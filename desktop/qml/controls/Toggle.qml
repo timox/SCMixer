@@ -33,7 +33,7 @@ Rectangle {
         hoverEnabled: true
         onClicked: toggle.toggled(!toggle.checked)
     }
-    ToolTip.visible: toggle.hint !== "" && mouse.hovered
+    ToolTip.visible: toggle.hint !== "" && mouse.containsMouse
     ToolTip.text: toggle.hint
     ToolTip.delay: 500
 }

@@ -1,15 +1,27 @@
 #include <QCommandLineParser>
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QQmlError>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QStandardPaths>
+#include <QTextStream>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QProcess>
 #include <QTimer>
 #include <QUrl>
 
 #include <functional>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 #include "ApiClient.h"
 #include "CurveMath.h"
@@ -19,6 +31,32 @@
 #include "TimoxVasioClient.h"
 
 namespace {
+QString startupLogPath()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("startup.log"));
+}
+
+void startupLog(const QString &message)
+{
+    const QString fileName = startupLogPath();
+    QDir().mkpath(QFileInfo(fileName).absolutePath());
+    QFile file(fileName);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+        QTextStream out(&file);
+        out << QDateTime::currentDateTime().toString(Qt::ISODate) << "  " << message << '\n';
+    }
+}
+
+void showStartupFailure(const QString &message)
+{
+#ifdef Q_OS_WIN
+    const QString text = message + QStringLiteral("\n\nJournal : ") + startupLogPath();
+    MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(text.utf16()), L"SCMixer — erreur de démarrage", MB_OK | MB_ICONERROR);
+#else
+    qCritical().noquote() << message;
+#endif
+}
+
 // Vérification visuelle : une fois l'état reçu de l'API, affiche chaque onglet puis chaque page d'étage
 // des traitements (première source, Master), l'enregistre en PNG dans `dir`, puis quitte (code 1 si l'API n'a pas répondu en 15 s).
 void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *store, const QString &dir)
@@ -56,13 +94,18 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
         for (int i = 0; i < tabNames.size(); ++i)
             steps.append({tabNames[i], [=]() { tabs->setProperty("currentIndex", i); }});
         if (workspace) {
-            for (const QString page : {QStringLiteral("input"), QStringLiteral("inputCompressor"), QStringLiteral("eq"),
-                                       QStringLiteral("filters"), QStringLiteral("pitch"), QStringLiteral("bandCompressor"),
-                                       QStringLiteral("mix")})
-                steps.append({QStringLiteral("source-") + page, [=]() {
-                                  tabs->setProperty("currentIndex", 1);
-                                  workspace->setProperty("page", page);
-                              }});
+            const QVariant sourceId = store->sources()->get(0).value(QStringLiteral("id"));
+            if (sourceId.isValid()) {
+                for (const QString page : {QStringLiteral("input"), QStringLiteral("inputCompressor"), QStringLiteral("eq"),
+                                           QStringLiteral("filters"), QStringLiteral("pitch"), QStringLiteral("bandCompressor"),
+                                           QStringLiteral("mix")})
+                    steps.append({QStringLiteral("source-") + page, [=]() {
+                                      if (page == QStringLiteral("input"))
+                                          QMetaObject::invokeMethod(processing, "show", Q_ARG(QVariant, sourceId));
+                                      tabs->setProperty("currentIndex", 1);
+                                      workspace->setProperty("page", page);
+                                  }});
+            }
             steps.append({QStringLiteral("master"), [=]() { QMetaObject::invokeMethod(processing, "showOutput", Q_ARG(QVariant, QStringLiteral("master"))); }});
             for (const QString page : {QStringLiteral("infraHpf"), QStringLiteral("sideHpf"), QStringLiteral("eq"),
                                        QStringLiteral("mix"), QStringLiteral("clipper"), QStringLiteral("limiter"),
@@ -87,6 +130,7 @@ int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("SCMixer"));
+    startupLog(QStringLiteral("Qt : démarrage de scmixer.exe"));
     QIcon icon;
     for (int size : {16, 32, 64, 256})
         icon.addFile(QStringLiteral(":/icons/scmixer-%1.png").arg(size), QSize(size, size));
@@ -106,6 +150,31 @@ int main(int argc, char *argv[])
     const QByteArray envUrl = qgetenv("SCMIXER_ENGINE_URL");
     const QUrl baseUrl(envUrl.isEmpty() ? QStringLiteral("http://127.0.0.1:3100") : QString::fromUtf8(envUrl));
 
+    // Dans l'installation, le moteur Node et SuperCollider sont voisins de desktop/ ; en développement,
+    // le service est lancé séparément, donc cette vérification évite de changer le flux local.
+    const QDir installRoot(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("..")));
+    const QString engineDir = installRoot.filePath(QStringLiteral("engine"));
+    const QString scDir = installRoot.filePath(QStringLiteral("supercollider"));
+    if (QFileInfo::exists(QDir(engineDir).filePath(QStringLiteral("tools/engine-launcher.mjs"))) &&
+        QFileInfo::exists(QDir(scDir).filePath(QStringLiteral("sclang.exe")))) {
+        QProcess process;
+        process.setProgram(QStringLiteral("node"));
+        process.setArguments({QStringLiteral("tools/engine-launcher.mjs"), QStringLiteral("start"),
+                              QStringLiteral("--sc-dir"), scDir});
+        process.setWorkingDirectory(engineDir);
+#ifdef Q_OS_WIN
+        process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+            args->flags |= CREATE_NO_WINDOW;
+        });
+#endif
+        if (process.startDetached())
+            startupLog(QStringLiteral("Node : lanceur du service démarré"));
+        else
+            startupLog(QStringLiteral("Node : impossible de démarrer le service — ") + process.errorString());
+    } else {
+        startupLog(QStringLiteral("Installation : fichiers du moteur Node ou de SuperCollider introuvables"));
+    }
+
     NetworkTransport transport(&app);
     WebSocketChannel channel(&app);
     ApiClient api(baseUrl, &transport, &channel, &app);
@@ -121,9 +190,29 @@ int main(int argc, char *argv[])
     qmlRegisterUncreatableType<SourceListModel>("SCMixer.Api", 1, 0, "SourceListModel", QStringLiteral("Fourni par Engine.sources"));
 
     QQmlApplicationEngine engine;
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, []() { QCoreApplication::exit(1); },
+    QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [](const QList<QQmlError> &warnings) {
+        for (const QQmlError &warning : warnings)
+            startupLog(QStringLiteral("Qt/QML : ") + warning.toString());
+    });
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, []() {
+                         const QString message = QStringLiteral("Qt/QML : la fenêtre SCMixer n'a pas pu être créée.");
+                         startupLog(message);
+                         showStartupFailure(message);
+                         QCoreApplication::exit(1);
+                     },
                      Qt::QueuedConnection);
     engine.loadFromModule("SCMixer.Desktop", "Main");
+    if (engine.rootObjects().isEmpty()) {
+        const QString message = QStringLiteral("Qt/QML : le module SCMixer.Desktop/Main ne s'est pas chargé.");
+        startupLog(message);
+        showStartupFailure(message);
+        return 1;
+    }
+    startupLog(QStringLiteral("Qt/QML : fenêtre chargée"));
+    QObject::connect(&api, &ApiClient::connectedChanged, &app, [&api]() {
+        startupLog(api.isConnected() ? QStringLiteral("API Node : connexion établie")
+                                     : QStringLiteral("API Node : connexion perdue, nouvelle tentative prévue"));
+    });
     api.start();
     if (parser.isSet(capture))
         captureTabs(&engine, &api, &store, parser.value(capture));

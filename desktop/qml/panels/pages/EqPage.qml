@@ -18,9 +18,9 @@ Item {
     property var docs: []
 
     readonly property var columns: [
-        { band: "low", color: Theme.bandLow, keys: ["low", "lowFreq", "lowRs", "lowMul", "lowAdd"] },
-        { band: "mid", color: Theme.bandMid, keys: ["mid", "midFreq", "midRq", "midMul", "midAdd"] },
-        { band: "high", color: Theme.bandHigh, keys: ["high", "highFreq", "highRs", "highMul", "highAdd"] }
+        { band: "low", color: Theme.bandLow, keys: ["low", "lowMute", "lowSolo", "lowFreq", "lowRs", "lowMul", "lowAdd"] },
+        { band: "mid", color: Theme.bandMid, keys: ["mid", "midMute", "midSolo", "midFreq", "midRq", "midMul", "midAdd"] },
+        { band: "high", color: Theme.bandHigh, keys: ["high", "highMute", "highSolo", "highFreq", "highRs", "highMul", "highAdd"] }
     ]
     // Aperçu : réglages confirmés avec la position en cours de la colonne qui glisse.
     readonly property var dragging: {
@@ -118,7 +118,7 @@ Item {
                 path: page.path
                 value: page.value
                 descriptors: page.descriptors
-                keys: ["rangeDb", "controlLag"]
+                keys: ["rangeDb", "lowMidFreq", "midHighFreq", "controlLag"]
                 resettable: true
                 docs: page.docs
             }

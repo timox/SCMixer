@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -95,6 +95,37 @@ function setup(opts = {}) {
 }
 
 const sessionWithSource = () => addSource(setup().store.load(), { name: 'Entrée', firstChannel: 1, width: 2 }).session;
+
+for (const phase of ['démarrage', 'ajout de source']) {
+  test(`arrêt pendant l'attente TimoxVasio : ${phase}`, { timeout: 3000 }, async () => {
+    let rejectActivation;
+    const timoxVasio = {
+      ...fakeTimoxVasio(),
+      publishInputs: (session) => session.sources.length === 0
+        ? Promise.resolve()
+        : new Promise((_, reject) => { rejectActivation = reject; }),
+      clearRouting: () => rejectActivation?.(new Error('Activation annulée')),
+    };
+    const boot = phase === 'démarrage';
+    const { engine, langs, store } = setup({ timoxVasio, session: boot ? sessionWithSource() : undefined });
+    if (!boot) await engine.start();
+    const before = store.load();
+    const waiting = once(engine, 'state');
+    const operation = boot ? engine.start() : engine.mutate((session) => ({
+      session: addSource(session, { name: 'Entrée', firstChannel: 1, width: 2 }).session,
+      code: '~mxAddSource',
+    }));
+    const cancelled = assert.rejects(operation, (error) => error.code === 'ENGINE_NOT_RUNNING');
+    cancelled.catch(() => {});
+    if (boot) assert.equal((await waiting)[0].status, 'starting');
+    else assert.equal((await waiting)[0].status, 'waitingTimox');
+    while (engine.state().status !== 'waitingTimox') await once(engine, 'state');
+    assert.equal((await engine.stop()).status, 'stopped');
+    await cancelled;
+    assert.deepEqual(store.load(), before);
+    assert.equal(langs[0].quitCalled, true);
+  });
+}
 
 test('mutate avant start : ENGINE_NOT_RUNNING', async () => {
   const { engine } = setup();

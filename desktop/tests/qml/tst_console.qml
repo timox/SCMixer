@@ -52,6 +52,58 @@ Item {
         when: windowShown
 
         function init() { testBridge.reset(); fakeApi.calls = []; tab.notice = ""; tab.dialog.close(); }
+        function cleanup() { root.width = 1400; root.height = 900; }
+
+        function test_shortConsoleScrollsToSourceControls() {
+            root.height = 400;
+            tryVerify(function () { return strip("src-1") !== null; });
+            var source = strip("src-1");
+            var fader = child(source, "fader-volume");
+            var button = child(source, "button-processing");
+            tryVerify(function () {
+                return fader.mapToItem(tab, 0, fader.height).y > tab.height;
+            }, 1000, "hauteur de la tranche " + source.implicitHeight + ", console " + tab.height);
+
+            mouseWheel(tab, 750, 200, 0, -1200);
+            tryVerify(function () {
+                var bottom = fader.mapToItem(tab, 0, fader.height).y;
+                return bottom > 0 && bottom < tab.height;
+            });
+            tryCompare(child(tab, "console-viewport"), "moving", false);
+            var center = button.mapToItem(tab, button.width / 2, button.height / 2);
+            verify(center.y > 0 && center.y < tab.height, "position du bouton : " + center);
+            var cueKnob = child(source, "knob-mix-cue");
+            verify(cueKnob.mapToItem(source, 0, cueKnob.height).y <= fader.mapToItem(source, 0, 0).y);
+
+            var spy = Qt.createQmlObject("import QtTest; SignalSpy { signalName: \"processingRequested\" }", root);
+            spy.target = tab;
+            mouseClick(button);
+            compare(spy.count, 1);
+            compare(spy.signalArguments[0][0], "src-1");
+            spy.destroy();
+        }
+
+        function test_narrowConsoleScrollsToCue() {
+            root.width = 420;
+            root.height = 400;
+            var cue = child(tab, "output-strip-cue");
+            tryVerify(function () {
+                return cue.mapToItem(tab, cue.width, 0).x > tab.width;
+            });
+            var scrollBar = child(tab, "console-horizontal-scrollbar");
+            verify(scrollBar.visible);
+            mouseDrag(scrollBar, scrollBar.width / 2, scrollBar.height / 2, scrollBar.width / 2 - 2, 0);
+            tryVerify(function () {
+                var right = cue.mapToItem(tab, cue.width, 0).x;
+                return right > cue.width && right < tab.width;
+            });
+            root.width = 1400;
+            root.height = 900;
+            var viewport = child(tab, "console-viewport");
+            tryCompare(viewport, "contentX", 0);
+            tryCompare(viewport, "contentHeight", viewport.height);
+            tryCompare(scrollBar, "visible", false);
+        }
 
         function test_faderSendsWholeMixStage() {
             tryVerify(function () { return strip("src-2") !== null; });
@@ -135,6 +187,7 @@ Item {
         }
 
         function test_sixtyFourSources() {
+            root.height = 400;
             var state = clone(stateFixture);
             var template = state.sources[0];
             state.sources = [];
@@ -147,7 +200,10 @@ Item {
             }
             testBridge.applyState(state);
             compare(tab.list.count, 64);
-            tab.list.positionViewAtEnd();
+            var scrollBar = child(tab, "sources-horizontal-scrollbar");
+            tryVerify(function () { return scrollBar.visible && scrollBar.width > 0; });
+            var thumb = Math.max(3, scrollBar.width * scrollBar.visualSize / 2);
+            mouseDrag(scrollBar, thumb, scrollBar.height / 2, scrollBar.width - thumb - 2, 0);
             tryVerify(function () { return strip("src-64") !== null; });
             testBridge.applyEvent("sourceMeter", { sourceId: "src-64", peakDb: -6, rmsDb: -12 });
             compare(strip("src-64").peakDb, -6);

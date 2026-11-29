@@ -32,6 +32,13 @@ ApplicationWindow {
             store: Engine
             connected: Api.connected
         }
+        AnalyzerPanel {
+            objectName: "analyzer-panel"
+            Layout.fillWidth: true
+            client: Api
+            store: Engine
+            connected: Api.connected
+        }
         TabBar {
             objectName: "tabs"
             id: tabs

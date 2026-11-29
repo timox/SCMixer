@@ -6,7 +6,7 @@
   1. Vérifie : branche main, arbre de travail propre, main à jour avec origin, étiquette vX.Y.Z inexistante.
   2. Exécute les tests du moteur (npm test) et de l'interface (ctest).
   3. Construit l'installateur (build-installer.ps1 -Version X.Y.Z).
-  4. Crée l'étiquette vX.Y.Z, la pousse, puis crée la release GitHub avec SCMixer-X.Y.Z-Setup.exe (gh).
+  4. Crée l'étiquette vX.Y.Z, la pousse, puis publie le setup (gh).
   Une étape en échec arrête le script avant toute étiquette ou publication.
 #>
 param(
@@ -51,13 +51,17 @@ Run ctest @('--preset', 'mingw') $desktop
 Write-Host '== Installateur'
 & (Join-Path $PSScriptRoot 'build-installer.ps1') -Version $Version
 $setup = Join-Path $PSScriptRoot "dist\SCMixer-$Version-Setup.exe"
+$silent = Join-Path $PSScriptRoot "dist\SCMixer-$Version-Silent.cmd"
+$updateRepo = Join-Path $PSScriptRoot "dist\SCMixer-$Version-UpdateRepo.zip"
 if (-not (Test-Path $setup)) { throw "Installateur absent : $setup" }
+if (-not (Test-Path $silent)) { throw "Commande d'installation silencieuse absente : $silent" }
+if (-not (Test-Path $updateRepo)) { throw "Dépôt local de mise à jour absent : $updateRepo" }
 
 Write-Host "== Étiquette $tag et release GitHub"
 Run git @('tag', '-a', $tag, '-m', "SCMixer $Version")
 Run git @('push', 'origin', $tag)
 if ($Notes -eq '') { $Notes = "SCMixer $Version. Prérequis : Node.js 22 ou plus récent, pilote ASIO TimoxVasio. SuperCollider 3.14.1 est embarqué (GPL v3)." }
-$ghArgs = @('release', 'create', $tag, $setup, '--title', "SCMixer $Version", '--notes', $Notes)
+$ghArgs = @('release', 'create', $tag, $setup, $silent, $updateRepo, '--title', "SCMixer $Version", '--notes', $Notes)
 if ($Prerelease) { $ghArgs += '--prerelease' }
 Run gh $ghArgs
 Write-Host "Release $tag publiée."

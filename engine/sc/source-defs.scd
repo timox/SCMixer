@@ -51,12 +51,35 @@
 ~mxEqChain = { |sig, group, lowFreq|
   var lg = { |field, default| ~mxLg.(group, field, default) };
   var range = lg.(\rangeDb, 12);
+  var lowMidFreq = lg.(\lowMidFreq, 250);
+  var midHighFreq = lg.(\midHighFreq, 4000);
   var lowDb = (lg.(\low, 0.5) * 2 - 1) * range;
   var midDb = (lg.(\mid, 0.5) * 2 - 1) * range;
   var highDb = (lg.(\high, 0.5) * 2 - 1) * range;
-  sig = BLowShelf.ar(sig, lg.(\lowFreq, lowFreq), lg.(\lowRs, 0.5), lowDb, lg.(\lowMul, 1), lg.(\lowAdd, 0));
-  sig = BPeakEQ.ar(sig, lg.(\midFreq, 1000), lg.(\midRq, 0.7), midDb, lg.(\midMul, 1), lg.(\midAdd, 0));
-  BHiShelf.ar(sig, lg.(\highFreq, 8000), lg.(\highRs, 0.5), highDb, lg.(\highMul, 1), lg.(\highAdd, 0))
+  var lowMute = lg.(\lowMute, 0);
+  var midMute = lg.(\midMute, 0);
+  var highMute = lg.(\highMute, 0);
+  var lowSolo = lg.(\lowSolo, 0);
+  var midSolo = lg.(\midSolo, 0);
+  var highSolo = lg.(\highSolo, 0);
+  var anySolo = lowSolo.max(midSolo).max(highSolo);
+  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);
+  var serial = BHiShelf.ar(
+    BPeakEQ.ar(
+      BLowShelf.ar(sig, lg.(\lowFreq, lowFreq), lg.(\lowRs, 0.5), lowDb, lg.(\lowMul, 1), lg.(\lowAdd, 0)),
+      lg.(\midFreq, 1000), lg.(\midRq, 0.7), midDb, lg.(\midMul, 1), lg.(\midAdd, 0)),
+    lg.(\highFreq, 8000), lg.(\highRs, 0.5), highDb, lg.(\highMul, 1), lg.(\highAdd, 0));
+  var lowBand = BLowShelf.ar(LPF.ar(LPF.ar(sig, lowMidFreq), lowMidFreq),
+    lg.(\lowFreq, lowFreq), lg.(\lowRs, 0.5), lowDb, lg.(\lowMul, 1), lg.(\lowAdd, 0));
+  var midBand = BPeakEQ.ar(LPF.ar(LPF.ar(HPF.ar(HPF.ar(sig, lowMidFreq), lowMidFreq), midHighFreq), midHighFreq),
+    lg.(\midFreq, 1000), lg.(\midRq, 0.7), midDb, lg.(\midMul, 1), lg.(\midAdd, 0));
+  var highBand = BHiShelf.ar(HPF.ar(HPF.ar(sig, midHighFreq), midHighFreq),
+    lg.(\highFreq, 8000), lg.(\highRs, 0.5), highDb, lg.(\highMul, 1), lg.(\highAdd, 0));
+  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);
+  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);
+  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);
+  var split = lowBand * lowGate.lag(0.01) + midBand * midGate.lag(0.01) + highBand * highGate.lag(0.01);
+  serial + ((split - serial) * isolated)
 };
 
 // Compresseur (Compander) d'un groupe CompBand : retourne [signal après contournement, bypass].

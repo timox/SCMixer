@@ -161,6 +161,14 @@ export function eqBenchSetCode(bench) {
 export const EQ_BENCH_STOP_CODE = '~mxEqBenchStop.()';
 export const EQ_BENCH_STATE_CODE = '~mxEqBenchState.()';
 
+export function analyzerStartCode(bandsHz) {
+  if (!Array.isArray(bandsHz) || bandsHz.length !== 31 || bandsHz.some((v) => !Number.isFinite(v) || v <= 0)) {
+    throw new Error('31 fréquences positives attendues');
+  }
+  return `~mxAnaStart.([${bandsHz.map(number).join(', ')}])`;
+}
+export const ANALYZER_STOP_CODE = '~mxAnaStop.()';
+
 /** Application d'un preset en un seul passage : retraits (fondu sortant), remplacements (fondu enchaîné), ajouts, puis sorties. */
 export function applyPresetCode(current, next, meterIdFor) {
   const kept = new Set(next.sources.map((s) => s.id));

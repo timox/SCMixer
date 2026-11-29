@@ -40,3 +40,9 @@ function formatValue(value, unit, step) {
         return (value / 1000).toFixed(Math.abs(value) >= 10000 ? 1 : 2) + " kHz";
     return unit ? s + " " + unit : s;
 }
+
+function formatBalance(value) {
+    var percent = Math.round((value * 2 - 1) * 100);
+    return percent < 0 ? "Gauche " + (-percent) + " %"
+         : percent > 0 ? "Droite " + percent + " %" : "Centre";
+}

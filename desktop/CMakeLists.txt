@@ -48,6 +48,7 @@ qt_add_qml_module(scmixer
         qml/graphs/ChainResponse.js
         qml/graphs/TransferGraph.qml
         qml/graphs/StereoPosition.qml
+        qml/graphs/SpectrumGraph.qml
         qml/panels/pages/CompressorView.qml
         qml/panels/pages/FiltersPage.qml
         qml/panels/pages/EqPage.qml
@@ -56,6 +57,7 @@ qt_add_qml_module(scmixer
         qml/panels/pages/LimiterPage.qml
         qml/panels/pages/CompactPage.qml
         qml/panels/ProcessingWorkspace.qml
+        qml/panels/ProcessingOverview.qml
         qml/panels/OutputStrip.qml
         qml/panels/SourceStrip.qml
         qml/panels/SourceDialog.qml
@@ -71,6 +73,7 @@ qt_add_qml_module(scmixer
         qml/tabs/ApiTab.qml
         qml/panels/EngineBar.qml
         qml/panels/RecordBar.qml
+        qml/panels/AnalyzerPanel.qml
 )
 target_link_libraries(scmixer PRIVATE desktop_core Qt6::Gui Qt6::Quick Qt6::QuickControls2)
 set_target_properties(scmixer PROPERTIES WIN32_EXECUTABLE ON)

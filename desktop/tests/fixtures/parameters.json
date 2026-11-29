@@ -217,7 +217,7 @@
           "type": "number",
           "default": -20,
           "label": "Seuil",
-          "description": "Seuil (dB)",
+          "description": "Niveau d’entrée où change la pente de compression. Le moteur le convertit en amplitude pour Compander.",
           "group": "main",
           "scale": "linear",
           "min": -80,
@@ -229,7 +229,7 @@
           "type": "number",
           "default": 1,
           "label": "Pente sous le seuil",
-          "description": "Pente sous le seuil",
+          "description": "Pente appliquée sous le seuil : 1 conserve le niveau ; une valeur plus élevée réduit davantage les signaux faibles.",
           "group": "main",
           "scale": "linear",
           "min": 0.05,
@@ -240,7 +240,7 @@
           "type": "number",
           "default": 0.25,
           "label": "Pente au-dessus du seuil",
-          "description": "Pente au-dessus du seuil",
+          "description": "Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.",
           "group": "main",
           "scale": "linear",
           "min": 0.05,
@@ -251,7 +251,7 @@
           "type": "number",
           "default": 10,
           "label": "Attaque",
-          "description": "Attaque (ms)",
+          "description": "Temps de réaction à une hausse de niveau ; utilisé comme clampTime par Compander. CompanderD ajoute aussi ce délai au chemin audio.",
           "group": "main",
           "scale": "linear",
           "min": 1,
@@ -263,7 +263,7 @@
           "type": "number",
           "default": 100,
           "label": "Relâchement",
-          "description": "Relâchement (ms)",
+          "description": "Temps de retour au gain normal ; utilisé comme relaxTime par Compander.",
           "group": "main",
           "scale": "linear",
           "min": 10,
@@ -275,7 +275,7 @@
           "type": "number",
           "default": 1,
           "label": "Gain de sortie",
-          "description": "Gain de sortie",
+          "description": "Multiplicateur appliqué par le SynthDef du compresseur à son signal traité.",
           "group": "main",
           "scale": "linear",
           "min": 0,
@@ -286,7 +286,7 @@
           "type": "number",
           "default": 0,
           "label": "Décalage",
-          "description": "Décalage",
+          "description": "Valeur ajoutée à la sortie du compresseur.",
           "group": "advanced",
           "scale": "linear",
           "min": -1,
@@ -297,7 +297,7 @@
           "type": "boolean",
           "default": true,
           "label": "Contournement",
-          "description": "Contournement",
+          "description": "Activé : transmet le signal sans compression ; désactivé : applique le modèle sélectionné.",
           "group": "main"
         },
         {
@@ -305,7 +305,7 @@
           "type": "number",
           "default": 0,
           "label": "Lissage",
-          "description": "Lissage (s)",
+          "description": "Durée d’interpolation des changements de paramètres continus ; zéro les applique sans lissage.",
           "group": "advanced",
           "scale": "linear",
           "min": 0,
@@ -376,6 +376,78 @@
           "min": 0,
           "max": 24,
           "unit": "dB"
+        },
+        {
+          "key": "lowMute",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupure grave",
+          "description": "Supprime la bande grave lorsque l’isolation EQ est active.",
+          "group": "main"
+        },
+        {
+          "key": "midMute",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupure médium",
+          "description": "Supprime la bande médium lorsque l’isolation EQ est active.",
+          "group": "main"
+        },
+        {
+          "key": "highMute",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupure aiguë",
+          "description": "Supprime la bande aiguë lorsque l’isolation EQ est active.",
+          "group": "main"
+        },
+        {
+          "key": "lowSolo",
+          "type": "boolean",
+          "default": false,
+          "label": "Solo grave",
+          "description": "N’écoute que cette bande (et les autres bandes mises en solo).",
+          "group": "main"
+        },
+        {
+          "key": "midSolo",
+          "type": "boolean",
+          "default": false,
+          "label": "Solo médium",
+          "description": "N’écoute que cette bande (et les autres bandes mises en solo).",
+          "group": "main"
+        },
+        {
+          "key": "highSolo",
+          "type": "boolean",
+          "default": false,
+          "label": "Solo aigu",
+          "description": "N’écoute que cette bande (et les autres bandes mises en solo).",
+          "group": "main"
+        },
+        {
+          "key": "lowMidFreq",
+          "type": "number",
+          "default": 250,
+          "label": "Croisement grave / médium",
+          "description": "Croisement grave / médium (Hz)",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
+        },
+        {
+          "key": "midHighFreq",
+          "type": "number",
+          "default": 4000,
+          "label": "Croisement médium / aigu",
+          "description": "Croisement médium / aigu (Hz)",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
         },
         {
           "key": "lowFreq",
@@ -528,17 +600,118 @@
     },
     "hp": {
       "label": "Passe-haut",
+      "slot": "hp",
+      "position": "Après EQ, avant passe-bas",
+      "channels": "Largeur de la source",
+      "structural": [
+        "bus"
+      ],
+      "synthDefs": [
+        {
+          "id": "BHiPass",
+          "def": "mx_hpBHiPass_{width}",
+          "ugen": "BHiPass",
+          "args": [
+            "freq",
+            "rq",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+            "rq": "inverse du contrôle q"
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "enabled",
+            "freq",
+            "q",
+            "minHz",
+            "maxHz",
+            "mul",
+            "add",
+            "controlLag"
+          ],
+          "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne."
+        },
+        {
+          "id": "RHPF",
+          "def": "mx_hpRHPF_{width}",
+          "ugen": "RHPF",
+          "args": [
+            "freq",
+            "rq",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz puis limitée par floorHz",
+            "rq": "inverse du contrôle q"
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "enabled",
+            "freq",
+            "q",
+            "minHz",
+            "maxHz",
+            "floorHz",
+            "mul",
+            "add",
+            "controlLag"
+          ],
+          "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne."
+        },
+        {
+          "id": "BHiPass4",
+          "def": "mx_hpBHiPass4_{width}",
+          "ugen": "BHiPass4",
+          "args": [
+            "freq",
+            "rq",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+            "rq": "inverse du contrôle q"
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "enabled",
+            "freq",
+            "q",
+            "minHz",
+            "maxHz",
+            "mul",
+            "add",
+            "controlLag"
+          ],
+          "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne."
+        }
+      ],
       "state": {
         "field": "enabled",
         "active": true
       },
       "fields": [
         {
+          "key": "inserted",
+          "type": "boolean",
+          "default": false,
+          "label": "Insérer dans la chaîne",
+          "description": "Ajoute ou retire ce filtre du graphe audio. Les réglages restent mémorisés lorsqu’il est retiré.",
+          "group": "main"
+        },
+        {
           "key": "enabled",
           "type": "boolean",
           "default": false,
           "label": "Activé",
-          "description": "Activé",
+          "description": "Active le filtre lorsqu’il est inséré ; désactivé, le signal reste sec.",
           "group": "main"
         },
         {
@@ -546,12 +719,65 @@
           "type": "enum",
           "default": "BHiPass",
           "label": "Modèle",
-          "description": "Modèle",
+          "description": "Choisit explicitement le SynthDef SuperCollider utilisé. Le modèle ne change pas lors de l’insertion.",
           "group": "main",
           "options": [
             "BHiPass",
             "RHPF",
             "BHiPass4"
+          ],
+          "optionInfo": [
+            {
+              "value": "BHiPass",
+              "synthDef": "mx_hpBHiPass_{width}",
+              "ugen": "BHiPass",
+              "args": [
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+                "rq": "inverse du contrôle q"
+              },
+              "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+              "doc": "https://doc.sccode.org/Classes/BHiPass.html"
+            },
+            {
+              "value": "RHPF",
+              "synthDef": "mx_hpRHPF_{width}",
+              "ugen": "RHPF",
+              "args": [
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz puis limitée par floorHz",
+                "rq": "inverse du contrôle q"
+              },
+              "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+              "doc": "https://doc.sccode.org/Classes/RHPF.html"
+            },
+            {
+              "value": "BHiPass4",
+              "synthDef": "mx_hpBHiPass4_{width}",
+              "ugen": "BHiPass4",
+              "args": [
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+                "rq": "inverse du contrôle q"
+              },
+              "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+              "doc": "https://doc.sccode.org/Classes/BHiPass4.html"
+            }
           ]
         },
         {
@@ -559,7 +785,7 @@
           "type": "number",
           "default": 0,
           "label": "Fréquence",
-          "description": "Fréquence",
+          "description": "Position de coupure normalisée, convertie exponentiellement entre la fréquence minimale et maximale.",
           "group": "main",
           "scale": "linear",
           "min": 0,
@@ -576,7 +802,7 @@
           "type": "number",
           "default": 20,
           "label": "Fréquence minimale",
-          "description": "Fréquence minimale (Hz)",
+          "description": "Borne basse de la conversion exponentielle de Fréquence.",
           "group": "advanced",
           "scale": "log",
           "min": 20,
@@ -588,7 +814,7 @@
           "type": "number",
           "default": 20000,
           "label": "Fréquence maximale",
-          "description": "Fréquence maximale (Hz)",
+          "description": "Borne haute de la conversion exponentielle de Fréquence.",
           "group": "advanced",
           "scale": "log",
           "min": 20,
@@ -600,7 +826,7 @@
           "type": "number",
           "default": 1,
           "label": "Facteur de qualité",
-          "description": "Facteur de qualité",
+          "description": "Contrôle la résonance autour de la coupure ; le moteur transmet son inverse comme rq aux filtres concernés.",
           "group": "main",
           "scale": "linear",
           "min": 0.5,
@@ -611,7 +837,7 @@
           "type": "number",
           "default": 1,
           "label": "Gain",
-          "description": "Gain",
+          "description": "Multiplicateur appliqué à la sortie du filtre.",
           "group": "main",
           "scale": "linear",
           "min": 0,
@@ -622,7 +848,7 @@
           "type": "number",
           "default": 0,
           "label": "Décalage",
-          "description": "Décalage",
+          "description": "Valeur ajoutée à la sortie du filtre.",
           "group": "advanced",
           "scale": "linear",
           "min": -1,
@@ -633,7 +859,7 @@
           "type": "number",
           "default": 40,
           "label": "Plancher",
-          "description": "Plancher (Hz)",
+          "description": "Fréquence minimale effective de RHPF, même si la fréquence calculée est plus basse.",
           "group": "main",
           "scale": "log",
           "min": 20,
@@ -650,7 +876,7 @@
           "type": "number",
           "default": 0,
           "label": "Lissage",
-          "description": "Lissage (s)",
+          "description": "Durée de l’interpolation des changements de paramètres ; zéro applique le réglage sans lissage.",
           "group": "advanced",
           "scale": "linear",
           "min": 0,
@@ -661,17 +887,150 @@
     },
     "lp": {
       "label": "Passe-bas",
+      "slot": "lp",
+      "position": "Après passe-haut, avant transposition",
+      "channels": "Largeur de la source",
+      "structural": [
+        "bus"
+      ],
+      "synthDefs": [
+        {
+          "id": "BLowPass",
+          "def": "mx_lpBLowPass_{width}",
+          "ugen": "BLowPass",
+          "args": [
+            "freq",
+            "rq",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+            "rq": "inverse du contrôle q"
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "enabled",
+            "freq",
+            "q",
+            "minHz",
+            "maxHz",
+            "mul",
+            "add",
+            "controlLag"
+          ],
+          "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne."
+        },
+        {
+          "id": "RLPF",
+          "def": "mx_lpRLPF_{width}",
+          "ugen": "RLPF",
+          "args": [
+            "freq",
+            "rq",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+            "rq": "inverse du contrôle q"
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "enabled",
+            "freq",
+            "q",
+            "minHz",
+            "maxHz",
+            "mul",
+            "add",
+            "controlLag"
+          ],
+          "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne."
+        },
+        {
+          "id": "BLowPass4",
+          "def": "mx_lpBLowPass4_{width}",
+          "ugen": "BLowPass4",
+          "args": [
+            "freq",
+            "rq",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+            "rq": "inverse du contrôle q"
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "enabled",
+            "freq",
+            "q",
+            "minHz",
+            "maxHz",
+            "mul",
+            "add",
+            "controlLag"
+          ],
+          "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne."
+        },
+        {
+          "id": "MoogFF",
+          "def": "mx_lpMoogFF_{width}",
+          "ugen": "MoogFF",
+          "args": [
+            "freq",
+            "gain",
+            "reset",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+            "gain": "gain de résonance MoogFF",
+            "reset": "action « Réinitialiser l’état du filtre »"
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "enabled",
+            "freq",
+            "minHz",
+            "maxHz",
+            "gain",
+            "mul",
+            "add",
+            "controlLag"
+          ],
+          "actions": [
+            "reset"
+          ],
+          "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne."
+        }
+      ],
       "state": {
         "field": "enabled",
         "active": true
       },
       "fields": [
         {
+          "key": "inserted",
+          "type": "boolean",
+          "default": false,
+          "label": "Insérer dans la chaîne",
+          "description": "Ajoute ou retire ce filtre du graphe audio. Les réglages restent mémorisés lorsqu’il est retiré.",
+          "group": "main"
+        },
+        {
           "key": "enabled",
           "type": "boolean",
           "default": false,
           "label": "Activé",
-          "description": "Activé",
+          "description": "Active le filtre lorsqu’il est inséré ; désactivé, le signal reste sec.",
           "group": "main"
         },
         {
@@ -679,13 +1038,85 @@
           "type": "enum",
           "default": "BLowPass",
           "label": "Modèle",
-          "description": "Modèle",
+          "description": "Choisit explicitement le SynthDef SuperCollider utilisé. Le modèle ne change pas lors de l’insertion.",
           "group": "main",
           "options": [
             "BLowPass",
             "RLPF",
             "BLowPass4",
             "MoogFF"
+          ],
+          "optionInfo": [
+            {
+              "value": "BLowPass",
+              "synthDef": "mx_lpBLowPass_{width}",
+              "ugen": "BLowPass",
+              "args": [
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+                "rq": "inverse du contrôle q"
+              },
+              "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+              "doc": "https://doc.sccode.org/Classes/BLowPass.html"
+            },
+            {
+              "value": "RLPF",
+              "synthDef": "mx_lpRLPF_{width}",
+              "ugen": "RLPF",
+              "args": [
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+                "rq": "inverse du contrôle q"
+              },
+              "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+              "doc": "https://doc.sccode.org/Classes/RLPF.html"
+            },
+            {
+              "value": "BLowPass4",
+              "synthDef": "mx_lpBLowPass4_{width}",
+              "ugen": "BLowPass4",
+              "args": [
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+                "rq": "inverse du contrôle q"
+              },
+              "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+              "doc": "https://doc.sccode.org/Classes/BLowPass4.html"
+            },
+            {
+              "value": "MoogFF",
+              "synthDef": "mx_lpMoogFF_{width}",
+              "ugen": "MoogFF",
+              "args": [
+                "freq",
+                "gain",
+                "reset",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
+                "gain": "gain de résonance MoogFF",
+                "reset": "action « Réinitialiser l’état du filtre »"
+              },
+              "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+              "doc": "https://doc.sccode.org/Classes/MoogFF.html"
+            }
           ]
         },
         {
@@ -693,7 +1124,7 @@
           "type": "number",
           "default": 1,
           "label": "Fréquence",
-          "description": "Fréquence",
+          "description": "Position de coupure normalisée, convertie exponentiellement entre la fréquence minimale et maximale.",
           "group": "main",
           "scale": "linear",
           "min": 0,
@@ -710,7 +1141,7 @@
           "type": "number",
           "default": 20,
           "label": "Fréquence minimale",
-          "description": "Fréquence minimale (Hz)",
+          "description": "Borne basse de la conversion exponentielle de Fréquence.",
           "group": "advanced",
           "scale": "log",
           "min": 20,
@@ -722,7 +1153,7 @@
           "type": "number",
           "default": 20000,
           "label": "Fréquence maximale",
-          "description": "Fréquence maximale (Hz)",
+          "description": "Borne haute de la conversion exponentielle de Fréquence.",
           "group": "advanced",
           "scale": "log",
           "min": 20,
@@ -734,7 +1165,7 @@
           "type": "number",
           "default": 1,
           "label": "Facteur de qualité",
-          "description": "Facteur de qualité",
+          "description": "Contrôle la résonance des modèles BLowPass, RLPF et BLowPass4.",
           "group": "main",
           "scale": "linear",
           "min": 0.5,
@@ -752,7 +1183,7 @@
           "type": "number",
           "default": 2,
           "label": "Résonance",
-          "description": "Résonance",
+          "description": "Contrôle la résonance propre à MoogFF ; ignoré pour les autres modèles.",
           "group": "main",
           "scale": "linear",
           "min": 0,
@@ -768,7 +1199,7 @@
           "type": "number",
           "default": 1,
           "label": "Gain",
-          "description": "Gain",
+          "description": "Multiplicateur appliqué à la sortie du filtre.",
           "group": "main",
           "scale": "linear",
           "min": 0,
@@ -779,7 +1210,7 @@
           "type": "number",
           "default": 0,
           "label": "Décalage",
-          "description": "Décalage",
+          "description": "Valeur ajoutée à la sortie du filtre.",
           "group": "advanced",
           "scale": "linear",
           "min": -1,
@@ -790,7 +1221,7 @@
           "type": "number",
           "default": 0,
           "label": "Lissage",
-          "description": "Lissage (s)",
+          "description": "Durée de l’interpolation des changements de paramètres ; zéro applique le réglage sans lissage.",
           "group": "advanced",
           "scale": "linear",
           "min": 0,
@@ -921,7 +1352,7 @@
             "type": "number",
             "default": -20,
             "label": "Seuil",
-            "description": "Seuil (dB)",
+            "description": "Niveau d’entrée où change la pente de compression. Le moteur le convertit en amplitude pour Compander.",
             "group": "main",
             "scale": "linear",
             "min": -80,
@@ -933,7 +1364,7 @@
             "type": "number",
             "default": 1,
             "label": "Pente sous le seuil",
-            "description": "Pente sous le seuil",
+            "description": "Pente appliquée sous le seuil : 1 conserve le niveau ; une valeur plus élevée réduit davantage les signaux faibles.",
             "group": "main",
             "scale": "linear",
             "min": 0.05,
@@ -944,7 +1375,7 @@
             "type": "number",
             "default": 0.25,
             "label": "Pente au-dessus du seuil",
-            "description": "Pente au-dessus du seuil",
+            "description": "Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.",
             "group": "main",
             "scale": "linear",
             "min": 0.05,
@@ -955,7 +1386,7 @@
             "type": "number",
             "default": 10,
             "label": "Attaque",
-            "description": "Attaque (ms)",
+            "description": "Temps de réaction à une hausse de niveau ; utilisé comme clampTime par Compander. CompanderD ajoute aussi ce délai au chemin audio.",
             "group": "main",
             "scale": "linear",
             "min": 1,
@@ -967,7 +1398,7 @@
             "type": "number",
             "default": 100,
             "label": "Relâchement",
-            "description": "Relâchement (ms)",
+            "description": "Temps de retour au gain normal ; utilisé comme relaxTime par Compander.",
             "group": "main",
             "scale": "linear",
             "min": 10,
@@ -979,7 +1410,7 @@
             "type": "number",
             "default": 1,
             "label": "Gain de sortie",
-            "description": "Gain de sortie",
+            "description": "Multiplicateur appliqué par le SynthDef du compresseur à son signal traité.",
             "group": "main",
             "scale": "linear",
             "min": 0,
@@ -990,7 +1421,7 @@
             "type": "number",
             "default": 0,
             "label": "Décalage",
-            "description": "Décalage",
+            "description": "Valeur ajoutée à la sortie du compresseur.",
             "group": "advanced",
             "scale": "linear",
             "min": -1,
@@ -1001,7 +1432,7 @@
             "type": "boolean",
             "default": true,
             "label": "Contournement",
-            "description": "Contournement",
+            "description": "Activé : transmet le signal sans compression ; désactivé : applique le modèle sélectionné.",
             "group": "main"
           },
           {
@@ -1009,7 +1440,7 @@
             "type": "number",
             "default": 0,
             "label": "Lissage",
-            "description": "Lissage (s)",
+            "description": "Durée d’interpolation des changements de paramètres continus ; zéro les applique sans lissage.",
             "group": "advanced",
             "scale": "linear",
             "min": 0,
@@ -1030,7 +1461,7 @@
             "type": "number",
             "default": -20,
             "label": "Seuil",
-            "description": "Seuil (dB)",
+            "description": "Niveau d’entrée où change la pente de compression. Le moteur le convertit en amplitude pour Compander.",
             "group": "main",
             "scale": "linear",
             "min": -80,
@@ -1042,7 +1473,7 @@
             "type": "number",
             "default": 1,
             "label": "Pente sous le seuil",
-            "description": "Pente sous le seuil",
+            "description": "Pente appliquée sous le seuil : 1 conserve le niveau ; une valeur plus élevée réduit davantage les signaux faibles.",
             "group": "main",
             "scale": "linear",
             "min": 0.05,
@@ -1053,7 +1484,7 @@
             "type": "number",
             "default": 0.25,
             "label": "Pente au-dessus du seuil",
-            "description": "Pente au-dessus du seuil",
+            "description": "Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.",
             "group": "main",
             "scale": "linear",
             "min": 0.05,
@@ -1064,7 +1495,7 @@
             "type": "number",
             "default": 10,
             "label": "Attaque",
-            "description": "Attaque (ms)",
+            "description": "Temps de réaction à une hausse de niveau ; utilisé comme clampTime par Compander. CompanderD ajoute aussi ce délai au chemin audio.",
             "group": "main",
             "scale": "linear",
             "min": 1,
@@ -1076,7 +1507,7 @@
             "type": "number",
             "default": 100,
             "label": "Relâchement",
-            "description": "Relâchement (ms)",
+            "description": "Temps de retour au gain normal ; utilisé comme relaxTime par Compander.",
             "group": "main",
             "scale": "linear",
             "min": 10,
@@ -1088,7 +1519,7 @@
             "type": "number",
             "default": 1,
             "label": "Gain de sortie",
-            "description": "Gain de sortie",
+            "description": "Multiplicateur appliqué par le SynthDef du compresseur à son signal traité.",
             "group": "main",
             "scale": "linear",
             "min": 0,
@@ -1099,7 +1530,7 @@
             "type": "number",
             "default": 0,
             "label": "Décalage",
-            "description": "Décalage",
+            "description": "Valeur ajoutée à la sortie du compresseur.",
             "group": "advanced",
             "scale": "linear",
             "min": -1,
@@ -1110,7 +1541,7 @@
             "type": "boolean",
             "default": true,
             "label": "Contournement",
-            "description": "Contournement",
+            "description": "Activé : transmet le signal sans compression ; désactivé : applique le modèle sélectionné.",
             "group": "main"
           },
           {
@@ -1118,7 +1549,7 @@
             "type": "number",
             "default": 0,
             "label": "Lissage",
-            "description": "Lissage (s)",
+            "description": "Durée d’interpolation des changements de paramètres continus ; zéro les applique sans lissage.",
             "group": "advanced",
             "scale": "linear",
             "min": 0,
@@ -1139,7 +1570,7 @@
             "type": "number",
             "default": -20,
             "label": "Seuil",
-            "description": "Seuil (dB)",
+            "description": "Niveau d’entrée où change la pente de compression. Le moteur le convertit en amplitude pour Compander.",
             "group": "main",
             "scale": "linear",
             "min": -80,
@@ -1151,7 +1582,7 @@
             "type": "number",
             "default": 1,
             "label": "Pente sous le seuil",
-            "description": "Pente sous le seuil",
+            "description": "Pente appliquée sous le seuil : 1 conserve le niveau ; une valeur plus élevée réduit davantage les signaux faibles.",
             "group": "main",
             "scale": "linear",
             "min": 0.05,
@@ -1162,7 +1593,7 @@
             "type": "number",
             "default": 0.25,
             "label": "Pente au-dessus du seuil",
-            "description": "Pente au-dessus du seuil",
+            "description": "Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.",
             "group": "main",
             "scale": "linear",
             "min": 0.05,
@@ -1173,7 +1604,7 @@
             "type": "number",
             "default": 10,
             "label": "Attaque",
-            "description": "Attaque (ms)",
+            "description": "Temps de réaction à une hausse de niveau ; utilisé comme clampTime par Compander. CompanderD ajoute aussi ce délai au chemin audio.",
             "group": "main",
             "scale": "linear",
             "min": 1,
@@ -1185,7 +1616,7 @@
             "type": "number",
             "default": 100,
             "label": "Relâchement",
-            "description": "Relâchement (ms)",
+            "description": "Temps de retour au gain normal ; utilisé comme relaxTime par Compander.",
             "group": "main",
             "scale": "linear",
             "min": 10,
@@ -1197,7 +1628,7 @@
             "type": "number",
             "default": 1,
             "label": "Gain de sortie",
-            "description": "Gain de sortie",
+            "description": "Multiplicateur appliqué par le SynthDef du compresseur à son signal traité.",
             "group": "main",
             "scale": "linear",
             "min": 0,
@@ -1208,7 +1639,7 @@
             "type": "number",
             "default": 0,
             "label": "Décalage",
-            "description": "Décalage",
+            "description": "Valeur ajoutée à la sortie du compresseur.",
             "group": "advanced",
             "scale": "linear",
             "min": -1,
@@ -1219,7 +1650,7 @@
             "type": "boolean",
             "default": true,
             "label": "Contournement",
-            "description": "Contournement",
+            "description": "Activé : transmet le signal sans compression ; désactivé : applique le modèle sélectionné.",
             "group": "main"
           },
           {
@@ -1227,7 +1658,7 @@
             "type": "number",
             "default": 0,
             "label": "Lissage",
-            "description": "Lissage (s)",
+            "description": "Durée d’interpolation des changements de paramètres continus ; zéro les applique sans lissage.",
             "group": "advanced",
             "scale": "linear",
             "min": 0,
@@ -1546,6 +1977,78 @@
           "min": 0,
           "max": 24,
           "unit": "dB"
+        },
+        {
+          "key": "lowMute",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupure grave",
+          "description": "Supprime la bande grave lorsque l’isolation EQ est active.",
+          "group": "main"
+        },
+        {
+          "key": "midMute",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupure médium",
+          "description": "Supprime la bande médium lorsque l’isolation EQ est active.",
+          "group": "main"
+        },
+        {
+          "key": "highMute",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupure aiguë",
+          "description": "Supprime la bande aiguë lorsque l’isolation EQ est active.",
+          "group": "main"
+        },
+        {
+          "key": "lowSolo",
+          "type": "boolean",
+          "default": false,
+          "label": "Solo grave",
+          "description": "N’écoute que cette bande (et les autres bandes mises en solo).",
+          "group": "main"
+        },
+        {
+          "key": "midSolo",
+          "type": "boolean",
+          "default": false,
+          "label": "Solo médium",
+          "description": "N’écoute que cette bande (et les autres bandes mises en solo).",
+          "group": "main"
+        },
+        {
+          "key": "highSolo",
+          "type": "boolean",
+          "default": false,
+          "label": "Solo aigu",
+          "description": "N’écoute que cette bande (et les autres bandes mises en solo).",
+          "group": "main"
+        },
+        {
+          "key": "lowMidFreq",
+          "type": "number",
+          "default": 250,
+          "label": "Croisement grave / médium",
+          "description": "Croisement grave / médium (Hz)",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
+        },
+        {
+          "key": "midHighFreq",
+          "type": "number",
+          "default": 4000,
+          "label": "Croisement médium / aigu",
+          "description": "Croisement médium / aigu (Hz)",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
         },
         {
           "key": "lowFreq",
@@ -1873,66 +2376,132 @@
         }
       ]
     },
-    "limiter": {
-      "label": "Limiteur",
-      "state": {
-        "field": "enabled",
-        "active": true
-      },
-      "fields": [
-        {
-          "key": "enabled",
-          "type": "boolean",
-          "default": false,
-          "label": "Activé",
-          "description": "Activé",
-          "group": "main"
-        },
-        {
-          "key": "ceilingDb",
-          "type": "number",
-          "default": -1,
-          "label": "Plafond",
-          "description": "Plafond (dB)",
-          "group": "main",
-          "scale": "linear",
-          "min": -24,
-          "max": 0,
-          "unit": "dB"
-        },
-        {
-          "key": "durMs",
-          "type": "number",
-          "default": 10,
-          "label": "Anticipation",
-          "description": "Anticipation (ms)",
-          "group": "main",
-          "scale": "linear",
-          "min": 1,
-          "max": 50,
-          "unit": "ms"
-        },
-        {
-          "key": "controlLag",
-          "type": "number",
-          "default": 0,
-          "label": "Lissage",
-          "description": "Lissage (s)",
-          "group": "advanced",
-          "scale": "linear",
-          "min": 0,
-          "max": 2,
-          "unit": "s"
-        }
-      ]
-    },
     "compressor": {
       "label": "Compresseur",
+      "slot": "compressor",
+      "position": "Après écrêteur, avant limiteur",
+      "channels": "Stéréo",
+      "structural": [
+        "bus"
+      ],
+      "synthDefs": [
+        {
+          "id": "Compander",
+          "def": "mx_output_compander",
+          "ugen": "Compander",
+          "args": [
+            "thresh",
+            "slopeBelow",
+            "slopeAbove",
+            "clampTime",
+            "relaxTime",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "thresh": "dbamp(thresholdDb)",
+            "clampTime": "attackMs / 1000",
+            "relaxTime": "releaseMs / 1000"
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "thresholdDb",
+            "slopeBelow",
+            "slopeAbove",
+            "attackMs",
+            "releaseMs",
+            "mul",
+            "add",
+            "bypass",
+            "controlLag"
+          ],
+          "availability": "Compander est fourni avec SuperCollider ; les SynthDef sont vérifiés au démarrage."
+        },
+        {
+          "id": "CompanderD",
+          "def": "mx_output_companderD",
+          "ugen": "CompanderD",
+          "implementation": [
+            "Compander",
+            "DelayN"
+          ],
+          "args": [
+            "thresh",
+            "slopeBelow",
+            "slopeAbove",
+            "clampTime",
+            "relaxTime",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "thresh": "dbamp(thresholdDb)",
+            "clampTime": "attackMs / 1000 et délai interne",
+            "relaxTime": "releaseMs / 1000"
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "thresholdDb",
+            "slopeBelow",
+            "slopeAbove",
+            "attackMs",
+            "releaseMs",
+            "mul",
+            "add",
+            "bypass",
+            "controlLag"
+          ],
+          "availability": "Compander est fourni avec SuperCollider ; les SynthDef sont vérifiés au démarrage."
+        },
+        {
+          "id": "FaustRMS",
+          "def": "mx_output_faustRMS",
+          "ugen": "MixetteFaustRMS",
+          "args": [
+            "threshold",
+            "slopeBelow",
+            "slopeAbove",
+            "attack",
+            "release",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "threshold": "thresholdDb transmis en dB",
+            "attack": "attackMs transmis en ms",
+            "release": "releaseMs transmis en ms"
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "thresholdDb",
+            "slopeBelow",
+            "slopeAbove",
+            "attackMs",
+            "releaseMs",
+            "mul",
+            "add",
+            "bypass",
+            "controlLag"
+          ],
+          "availability": "Nécessite le plug-in FaustRMS installé et chargé par SuperCollider."
+        }
+      ],
       "state": {
         "field": "bypass",
         "active": false
       },
       "fields": [
+        {
+          "key": "inserted",
+          "type": "boolean",
+          "default": false,
+          "label": "Insérer dans la chaîne",
+          "description": "Ajoute ou retire le modèle choisi du graphe, avant le limiteur. Les réglages restent mémorisés lorsqu’il est retiré.",
+          "group": "main"
+        },
         {
           "key": "model",
           "type": "enum",
@@ -1944,6 +2513,75 @@
             "Compander",
             "CompanderD",
             "FaustRMS"
+          ],
+          "optionInfo": [
+            {
+              "value": "Compander",
+              "synthDef": "mx_output_compander",
+              "ugen": "Compander",
+              "args": [
+                "thresh",
+                "slopeBelow",
+                "slopeAbove",
+                "clampTime",
+                "relaxTime",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "thresh": "dbamp(thresholdDb)",
+                "clampTime": "attackMs / 1000",
+                "relaxTime": "releaseMs / 1000"
+              },
+              "availability": "Compander est fourni avec SuperCollider ; les SynthDef sont vérifiés au démarrage.",
+              "doc": "https://doc.sccode.org/Classes/Compander.html"
+            },
+            {
+              "value": "CompanderD",
+              "synthDef": "mx_output_companderD",
+              "ugen": "CompanderD",
+              "implementation": [
+                "Compander",
+                "DelayN"
+              ],
+              "args": [
+                "thresh",
+                "slopeBelow",
+                "slopeAbove",
+                "clampTime",
+                "relaxTime",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "thresh": "dbamp(thresholdDb)",
+                "clampTime": "attackMs / 1000 et délai interne",
+                "relaxTime": "releaseMs / 1000"
+              },
+              "availability": "Compander est fourni avec SuperCollider ; les SynthDef sont vérifiés au démarrage.",
+              "doc": "https://doc.sccode.org/Classes/CompanderD.html"
+            },
+            {
+              "value": "FaustRMS",
+              "synthDef": "mx_output_faustRMS",
+              "ugen": "MixetteFaustRMS",
+              "args": [
+                "threshold",
+                "slopeBelow",
+                "slopeAbove",
+                "attack",
+                "release",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "threshold": "thresholdDb transmis en dB",
+                "attack": "attackMs transmis en ms",
+                "release": "releaseMs transmis en ms"
+              },
+              "availability": "Nécessite le plug-in FaustRMS installé et chargé par SuperCollider.",
+              "doc": "https://doc.sccode.org/Classes/MixetteFaustRMS.html"
+            }
           ]
         },
         {
@@ -1951,7 +2589,7 @@
           "type": "number",
           "default": -20,
           "label": "Seuil",
-          "description": "Seuil (dB)",
+          "description": "Niveau d’entrée où change la pente de compression. Le moteur le convertit en amplitude pour Compander.",
           "group": "main",
           "scale": "linear",
           "min": -80,
@@ -1963,7 +2601,7 @@
           "type": "number",
           "default": 1,
           "label": "Pente sous le seuil",
-          "description": "Pente sous le seuil",
+          "description": "Pente appliquée sous le seuil : 1 conserve le niveau ; une valeur plus élevée réduit davantage les signaux faibles.",
           "group": "main",
           "scale": "linear",
           "min": 0.05,
@@ -1974,7 +2612,7 @@
           "type": "number",
           "default": 0.25,
           "label": "Pente au-dessus du seuil",
-          "description": "Pente au-dessus du seuil",
+          "description": "Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.",
           "group": "main",
           "scale": "linear",
           "min": 0.05,
@@ -1985,7 +2623,7 @@
           "type": "number",
           "default": 10,
           "label": "Attaque",
-          "description": "Attaque (ms)",
+          "description": "Temps de réaction à une hausse de niveau ; utilisé comme clampTime par Compander. CompanderD ajoute aussi ce délai au chemin audio.",
           "group": "main",
           "scale": "linear",
           "min": 1,
@@ -1997,7 +2635,7 @@
           "type": "number",
           "default": 100,
           "label": "Relâchement",
-          "description": "Relâchement (ms)",
+          "description": "Temps de retour au gain normal ; utilisé comme relaxTime par Compander.",
           "group": "main",
           "scale": "linear",
           "min": 10,
@@ -2009,7 +2647,7 @@
           "type": "number",
           "default": 1,
           "label": "Gain de sortie",
-          "description": "Gain de sortie",
+          "description": "Multiplicateur appliqué par le SynthDef du compresseur à son signal traité.",
           "group": "main",
           "scale": "linear",
           "min": 0,
@@ -2020,7 +2658,7 @@
           "type": "number",
           "default": 0,
           "label": "Décalage",
-          "description": "Décalage",
+          "description": "Valeur ajoutée à la sortie du compresseur.",
           "group": "advanced",
           "scale": "linear",
           "min": -1,
@@ -2031,7 +2669,7 @@
           "type": "boolean",
           "default": true,
           "label": "Contournement",
-          "description": "Contournement",
+          "description": "Activé : transmet le signal sans compression ; désactivé : applique le modèle sélectionné.",
           "group": "main"
         },
         {
@@ -2039,22 +2677,100 @@
           "type": "number",
           "default": 0,
           "label": "Lissage",
-          "description": "Lissage (s)",
+          "description": "Durée d’interpolation des changements de paramètres continus ; zéro les applique sans lissage.",
           "group": "advanced",
           "scale": "linear",
           "min": 0,
           "max": 2,
           "unit": "s"
+        }
+      ]
+    },
+    "limiter": {
+      "label": "Limiteur",
+      "slot": "limiter",
+      "position": "Après compresseur",
+      "channels": "Stéréo",
+      "structural": [
+        "bus"
+      ],
+      "synthDefs": [
+        {
+          "id": "Limiter",
+          "def": "mx_output_limiter",
+          "ugen": "Limiter",
+          "args": [
+            "level",
+            "dur"
+          ],
+          "mapping": {
+            "level": "dbamp(ceilingDb)",
+            "dur": "durMs / 1000, fixé à la création"
+          },
+          "gui": [
+            "inserted",
+            "enabled",
+            "ceilingDb",
+            "durMs",
+            "controlLag"
+          ],
+          "availability": "UGen standard SuperCollider ; SynthDef vérifié au démarrage."
+        }
+      ],
+      "state": {
+        "field": "enabled",
+        "active": true
+      },
+      "fields": [
+        {
+          "key": "inserted",
+          "type": "boolean",
+          "default": false,
+          "label": "Insérer dans la chaîne",
+          "description": "Ajoute ou retire le SynthDef Limiter après le compresseur. Les réglages restent mémorisés lorsqu’il est retiré.",
+          "group": "main"
         },
         {
-          "key": "fadeSeconds",
+          "key": "enabled",
+          "type": "boolean",
+          "default": false,
+          "label": "Activé",
+          "description": "Active la limitation lorsqu’elle est insérée ; désactivé, le signal reste sec.",
+          "group": "main"
+        },
+        {
+          "key": "ceilingDb",
           "type": "number",
-          "default": 0.05,
-          "label": "Durée du fondu",
-          "description": "Durée du fondu (s)",
+          "default": -1,
+          "label": "Plafond",
+          "description": "Niveau maximal en sortie du limiteur.",
+          "group": "main",
+          "scale": "linear",
+          "min": -24,
+          "max": 0,
+          "unit": "dB"
+        },
+        {
+          "key": "durMs",
+          "type": "number",
+          "default": 10,
+          "label": "Anticipation",
+          "description": "Durée de regard en avant du Limiter ; fixe le délai du nœud et sa latence. Une modification recrée le nœud.",
+          "group": "main",
+          "scale": "linear",
+          "min": 1,
+          "max": 50,
+          "unit": "ms"
+        },
+        {
+          "key": "controlLag",
+          "type": "number",
+          "default": 0,
+          "label": "Lissage",
+          "description": "Durée d’interpolation des changements de paramètres ; zéro applique le réglage sans lissage.",
           "group": "advanced",
           "scale": "linear",
-          "min": 0.005,
+          "min": 0,
           "max": 2,
           "unit": "s"
         }

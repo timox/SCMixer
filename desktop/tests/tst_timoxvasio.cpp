@@ -50,7 +50,9 @@ private slots:
 
         const QVariantList outputs = client.outputs();
         QCOMPARE(outputs.size(), TimoxVasioClient::OutputChannels);
-        QCOMPARE(endpoints(outputs, "destinations"), QStringList{"physical:{C0E4A803-D72F-4B6E-89B1-903E90F1F71B}:output:1"});
+        QCOMPARE(endpoints(outputs, "destinations"), QStringList({
+            "physical:{C0E4A803-D72F-4B6E-89B1-903E90F1F71B}:output:1",
+            "physical:{C0E4A803-D72F-4B6E-89B1-903E90F1F71B}:output:5"}));
         QVERIFY(outputs[2].toMap().value("destinations").toList().first().toMap().value("mute").toBool());
         QVERIFY(outputs[3].toMap().value("destinations").toList().isEmpty());
     }

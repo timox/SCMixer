@@ -11,14 +11,20 @@ Item {
     QtObject {
         id: fakeApi
         property var calls: []
+        property var overview: ({})
         signal requestFailed(string method, string path, string code, string message)
         signal responseReceived(string method, string path, var body)
+        signal eventReceived(string type, var data)
         function put(path, body) { calls.push({ method: "PUT", path: path, body: body }); }
         function post(path, body) { calls.push({ method: "POST", path: path, body: body }); }
         function patch(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function del(path) { calls.push({ method: "DELETE", path: path }); }
         function get(path) {
             calls.push({ method: "GET", path: path });
+            if (path === "/api/processing/overview") {
+                responseReceived("GET", path, overview);
+                return;
+            }
             var m = path.match(/^\/api\/(sources|outputs)\/([^/]+)\/processing-graph$/);
             if (m) {
                 var chain = graphsFixture[m[1]][m[2]];
@@ -64,6 +70,42 @@ Item {
             tryVerify(function () { return tab.workspace.chain.length > 0; });
         }
 
+        function cleanup() { tab.workspace.page = "input"; }
+
+        function test_overviewShowsConfirmedFilterStateAndOpensMaster() {
+            var state = clone(stateFixture);
+            state.outputs.master.sideHpf.enabled = true;
+            state.outputs.cue.sideHpf.enabled = false;
+            testBridge.applyState(state);
+            var master = clone(graphsFixture.outputs.master);
+            var cue = clone(graphsFixture.outputs.cue);
+            master.find(function (stage) { return stage.stage === "sideHpf"; }).enabled = true;
+            cue.find(function (stage) { return stage.stage === "sideHpf"; }).enabled = false;
+            fakeApi.overview = { engineStatus: "running", targets: [
+                { scope: "output", id: "master", label: "Master", firstChannel: 1, width: 2, stages: master },
+                { scope: "output", id: "cue", label: "Cue", firstChannel: 3, width: 2, stages: cue }
+            ] };
+            mouseClick(child(tab, "pick-overview"));
+            tryVerify(function () { return child(tab, "overview-master-sideHpf") !== null; });
+            verify(child(tab, "overview-master-sideHpf").text.indexOf("Actif") >= 0);
+            verify(child(tab, "overview-cue-sideHpf").text.indexOf("Inactif") >= 0);
+            master.find(function (stage) { return stage.stage === "sideHpf"; }).enabled = false;
+            state.outputs.master.sideHpf.enabled = false;
+            testBridge.applyState(state);
+            fakeApi.eventReceived("stateChanged", state);
+            tryVerify(function () { return child(tab, "overview-master-sideHpf").text.indexOf("Inactif") >= 0; });
+            mouseClick(child(tab, "overview-master-sideHpf"));
+            compare(tab.output, "master");
+            compare(tab.workspace.page, "sideHpf");
+            var toggle = child(page(), "param-enabled").editor;
+            compare(toggle.checked, false);
+            compare(toggle.label, "Inactif");
+            state.outputs.master.sideHpf.enabled = true;
+            testBridge.applyState(state);
+            compare(toggle.checked, true);
+            compare(toggle.label, "Actif");
+        }
+
         function test_firstSourceShownByDefault() {
             compare(tab.sourceId, stateFixture.sources[0].id);
             compare(tab.source.id, stateFixture.sources[0].id);
@@ -98,6 +140,34 @@ Item {
             verify(child(page(), "indicator-stereo").visible);
             tab.workspace.page = "pitch";
             verify(child(page(), "indicator-pitch").visible);
+        }
+
+        function test_balanceDirectionAndSpreadAreIndependent() {
+            var state = clone(stateFixture);
+            var source = state.sources[0];
+            source.width = 8;
+            source.processing.mix.balance = 0;
+            source.processing.mix.center = 0.5;
+            source.processing.mix.spread = 1;
+            testBridge.applyState(state);
+            tab.workspace.page = "mix";
+            var graph = child(page(), "indicator-stereo");
+            tryVerify(function () { return graph.width > 0; });
+            var marker = child(graph, "stereo-marker");
+            var spread = child(graph, "stereo-spread");
+            var knob = child(page(), "param-balance").editor;
+            compare(knob.valueText, "Gauche 100 %");
+            compare(marker.x, 0);
+            verify(spread !== null);
+            compare(spread.x, graph.width / 4);
+            compare(spread.x + spread.width, graph.width);
+
+            source.processing.mix.balance = 1;
+            testBridge.applyState(state);
+            compare(knob.valueText, "Droite 100 %");
+            compare(marker.x + marker.width, graph.width);
+            compare(spread.x, graph.width / 4);
+            compare(spread.x + spread.width, graph.width);
         }
 
         function test_dragShowsPreviewThenConfirmedOnly() {
@@ -189,7 +259,33 @@ Item {
             compare(puts()[0].path, "/api/outputs/cue/limiter");
             var expected = clone(stateFixture.outputs.cue.limiter);
             expected.enabled = true;
+            expected.inserted = true;
             compare(JSON.stringify(puts()[0].body), JSON.stringify(expected));
+        }
+
+        function test_compressorActivationUsesTheSameButton() {
+            var state = clone(stateFixture);
+            state.outputs.cue.compressor.inserted = false;
+            state.outputs.cue.compressor.bypass = true;
+            testBridge.applyState(state);
+            tab.showOutput("cue");
+            tab.workspace.page = "compressor";
+            var editor = child(page(), "param-bypass").editor;
+            tryVerify(function () { return editor.width > 0; });
+            compare(child(page(), "param-inserted"), null);
+            compare(editor.label, "Inactif");
+            mouseClick(editor);
+            compare(puts().length, 1);
+            compare(puts()[0].body.bypass, false);
+            compare(puts()[0].body.inserted, true);
+            compare(editor.label, "Inactif", "état affiché avant confirmation");
+            state.outputs.cue.compressor = puts()[0].body;
+            testBridge.applyState(state);
+            compare(editor.label, "Actif");
+            mouseClick(editor);
+            compare(puts().length, 2);
+            compare(puts()[1].body.bypass, true);
+            compare(puts()[1].body.inserted, true);
         }
 
         function test_unavailableModelIsDisabled() {

@@ -18,6 +18,7 @@ Item {
     property string sourceId: ""
     property string output: "master"
     property string notice: ""
+    property bool showOverview: true
     property var source: null
     property var sourceMeter: ({ peakDb: -120, rmsDb: -120 })
     property alias workspace: workspace
@@ -25,8 +26,8 @@ Item {
     readonly property var sources: store ? store.sources : null
 
     function settings(s) { return JSON.stringify([s.id, s.name, s.firstChannel, s.width, s.processing]); }
-    function show(id) { notice = ""; scope = "source"; sourceId = id; refresh(); }
-    function showOutput(name) { notice = ""; scope = "output"; output = name; }
+    function show(id) { notice = ""; showOverview = false; scope = "source"; sourceId = id; refresh(); }
+    function showOutput(name) { notice = ""; showOverview = false; scope = "output"; output = name; }
     function refresh() {
         if (!sources || sources.count === 0) {
             if (sourceId !== "")
@@ -71,7 +72,7 @@ Item {
         Column {
             x: 10
             anchors.verticalCenter: parent.verticalCenter
-            Text { text: item.title; color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: item.current }
+                    Text { text: item.title; color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: item.current }
             Text { visible: item.detail !== ""; text: item.detail; color: Theme.dim; font.pixelSize: Theme.fontSmall }
         }
         MouseArea { anchors.fill: parent; onClicked: item.picked() }
@@ -90,6 +91,13 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 6
                 spacing: 4
+                Button {
+                    objectName: "pick-overview"
+                    Layout.fillWidth: true
+                    text: qsTr("Vue d’ensemble")
+                    highlighted: tab.showOverview
+                    onClicked: tab.showOverview = true
+                }
                 Text { text: "SOURCES"; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: 1; leftPadding: 4 }
                 ListView {
                     id: sourceList
@@ -107,7 +115,7 @@ Item {
                         title: model.name
                         detail: model.sourceId + " · " + (model.width === 1 ? "canal " + model.firstChannel
                                 : "canaux " + model.firstChannel + "–" + (model.firstChannel + model.width - 1))
-                        current: tab.scope === "source" && model.sourceId === tab.sourceId
+                        current: !tab.showOverview && tab.scope === "source" && model.sourceId === tab.sourceId
                         onPicked: tab.show(model.sourceId)
                     }
                     Text {
@@ -124,7 +132,7 @@ Item {
                     Layout.fillWidth: true
                     title: "Master"
                     detail: "sorties " + ((tab.store && tab.store.outputChannels.master) || 1) + "/" + (((tab.store && tab.store.outputChannels.master) || 1) + 1)
-                    current: tab.scope === "output" && tab.output === "master"
+                    current: !tab.showOverview && tab.scope === "output" && tab.output === "master"
                     onPicked: tab.showOutput("master")
                 }
                 RailItem {
@@ -132,7 +140,7 @@ Item {
                     Layout.fillWidth: true
                     title: "Cue"
                     detail: "sorties " + ((tab.store && tab.store.outputChannels.cue) || 3) + "/" + (((tab.store && tab.store.outputChannels.cue) || 3) + 1)
-                    current: tab.scope === "output" && tab.output === "cue"
+                    current: !tab.showOverview && tab.scope === "output" && tab.output === "cue"
                     onPicked: tab.showOutput("cue")
                 }
             }
@@ -142,8 +150,21 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 6
+            ProcessingOverview {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: tab.showOverview
+                client: tab.client
+                onStageSelected: function (scope, target, stage) {
+                    if (scope === "output")
+                        tab.showOutput(target);
+                    else
+                        tab.show(target);
+                    workspace.pick(stage);
+                }
+            }
             Text {
-                visible: tab.notice !== ""
+                visible: !tab.showOverview && tab.notice !== ""
                 Layout.fillWidth: true
                 text: tab.notice
                 color: Theme.warn
@@ -154,7 +175,7 @@ Item {
                 id: workspace
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                visible: tab.scope === "output" || tab.source !== null
+                visible: !tab.showOverview && (tab.scope === "output" || tab.source !== null)
                 client: tab.client
                 store: tab.store
                 curves: tab.curves

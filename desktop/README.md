@@ -21,8 +21,11 @@ flowchart LR
     VASIO -- "GET /api/v1/state<br/>(lecture seule)" --> TV["API TimoxVasio"]
 ```
 
-- **Seul point d'entrée : l'API du moteur.** L'interface ne lit aucun fichier du moteur (session, presets, registre). Sa seule configuration est l'adresse de l'API, `SCMIXER_ENGINE_URL` (défaut `http://127.0.0.1:3100`). L'adresse de TimoxVasio vient de `GET /api/engine` ; son routage configuré (`configuredRoutes`) est lisible même quand le moteur SCMixer est arrêté. TimoxVasio identifie scsynth par application (`app:scsynth.exe`), pas par PID.
+- **Point d'entrée des réglages : l'API du moteur.** L'interface ne lit aucun fichier de session ou preset. Dans l'installation, elle démarre le service Node déjà fourni avec SCMixer; en développement, le service reste lancé séparément. L'adresse de l'API est `SCMIXER_ENGINE_URL` (défaut `http://127.0.0.1:3100`). L'adresse de TimoxVasio vient de `GET /api/engine` ; son routage configuré (`configuredRoutes`) est lisible même quand le moteur SCMixer est arrêté. TimoxVasio identifie scsynth par application (`app:scsynth.exe`), pas par PID.
 - **Pas d'état optimiste.** `StateStore` n'est modifié que par une réponse de l'API ou un événement WebSocket. Pendant un glissement, un contrôle affiche sa position ; au relâchement, il revient à la valeur confirmée.
+
+- **Spectre Master.** Le panneau repliable affiche M/S ou G/D sur 31 bandes de tiers d’octave, avec niveaux dBFS, légende et repère du passe-haut latéral ; l’analyse se lance à la demande et s’arrête au repli du panneau.
+- **EQ 3 bandes.** Chaque bande grave, médium et aigu possède Mute et Solo. Mute retire sa bande de fréquence ; Solo n’écoute que les bandes en solo (plusieurs solos se cumulent). Les croisements LR4 sont réglables à 250 Hz et 4 kHz par défaut. Quand aucun Mute/Solo n’est actif, l’EQ conserve sa chaîne série habituelle.
 - **Plages venant de l'API.** Plages, pas, défauts, unités, échelles, libellés, groupes (principal, avancé), conversions vers la grandeur jouée (Hz, dB) et conditions d'usage (largeur de source, modèle) viennent de `GET /api/parameters`. La chaîne de chaque source et de chaque sortie (ordre, état, modèle, liens vers l'aide SuperCollider des UGens utilisés) vient de `GET …/processing-graph`. Aucune plage n'est écrite dans le QML ou le C++ ; `tests/tst_noranges.cpp` le vérifie.
 - **Regroupement des réglages.** Pour un même chemin, une seule requête `PUT` est en vol ; la plus récente remplace celle en attente.
 - **Connexion.** Sans connexion, un bandeau « API indisponible » s'affiche, les contrôles sont désactivés et une reconnexion est tentée toutes les 2 s. À chaque connexion, l'état complet et le catalogue des paramètres sont relus.
@@ -42,9 +45,9 @@ Les données de test (`tests/fixtures/state.json`, `parameters.json`) sont des r
 
 ## Lancement
 
-1. Démarrer le service moteur : `engine\engine.cmd start`. L'interface ne le lance pas.
-2. Lancer l'interface : `desktop\start-desktop.cmd`.
-3. Démarrer le moteur depuis l'onglet Moteur.
+1. Démarrer le service moteur : `engine\engine.cmd start`.
+2. Lancer directement `desktop\build\mingw\scmixer.exe`.
+3. Démarrer le moteur audio depuis l'onglet Moteur.
 
 Option de vérification : `scmixer.exe --capture <dossier>` attend l'état de l'API, enregistre une capture PNG de chaque onglet puis de chaque page d'étage (première source, Master), puis quitte.
 

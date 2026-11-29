@@ -67,7 +67,7 @@ Rectangle {
         width: parent.width - 20
         spacing: 8
         Text { text: "BANCS DE MESURE"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
-        ErrorBanner { Layout.fillWidth: true; text: bench.errorText; onTextChanged: bench.errorText = text }
+        ErrorBanner { Layout.fillWidth: true; text: bench.errorText; onDismissed: bench.errorText = "" }
 
         RowLayout {
             Toggle {

@@ -59,47 +59,88 @@ Item {
             }
         }
 
-        RowLayout {
+        Flickable {
+            id: viewport
+            objectName: "console-viewport"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 8
-            ListView {
-                id: stripList
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                orientation: ListView.Horizontal
-                spacing: 8
-                clip: true
-                model: tab.sources
-                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
-                delegate: SourceStrip {
-                    // Rôles lus par model.* : le rôle « width » (canaux) ne doit pas masquer la largeur de l'élément.
-                    required property var model
-                    height: stripList.height - 12
-                    client: tab.client
-                    parameters: tab.store ? tab.store.parameters : ({})
-                    sourceId: model.sourceId
-                    name: model.name
-                    firstChannel: model.firstChannel
-                    channelCount: model.width
-                    processing: model.processing
-                    peakDb: model.peakDb
-                    rmsDb: model.rmsDb
-                    onProcessingRequested: tab.processingRequested(sourceId)
-                    onEditRequested: sourceDialog.openFor(tab.sourceAt(sourceId))
-                }
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.AutoFlickIfNeeded
+            readonly property bool needsWidth: strips.implicitWidth > width
+            readonly property bool needsHeight: strips.implicitHeight > height
+            // Une barre peut prendre l'espace nécessaire à l'autre axe.
+            readonly property real scrollGutter: needsHeight || (needsWidth && strips.implicitHeight + horizontalBar.implicitHeight > height)
+                ? verticalBar.implicitWidth : 0
+            readonly property real bottomGutter: needsWidth || (needsHeight && strips.implicitWidth + verticalBar.implicitWidth > width)
+                ? horizontalBar.implicitHeight : 0
+            contentWidth: Math.max(width, strips.implicitWidth + scrollGutter)
+            contentHeight: Math.max(height, strips.implicitHeight + bottomGutter)
+
+            ScrollBar.vertical: ScrollBar {
+                id: verticalBar
+                policy: viewport.contentHeight > viewport.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
             }
-            Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Theme.line }
-            Repeater {
-                model: ["master", "cue"]
-                delegate: OutputStrip {
-                    required property string modelData
+            ScrollBar.horizontal: ScrollBar {
+                id: horizontalBar
+                objectName: "console-horizontal-scrollbar"
+                policy: viewport.contentWidth > viewport.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
+
+            RowLayout {
+                id: strips
+                width: viewport.contentWidth - viewport.scrollGutter
+                height: viewport.contentHeight - viewport.bottomGutter
+                spacing: 8
+                ListView {
+                    id: stripList
+                    Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.bottomMargin: 12
-                    client: tab.client
-                    store: tab.store
-                    output: modelData
-                    onProcessingRequested: tab.outputProcessingRequested(modelData)
+                    Layout.minimumWidth: currentItem ? currentItem.implicitWidth : 0
+                    Layout.preferredHeight: currentItem ? currentItem.implicitHeight + 12 : 0
+                    orientation: ListView.Horizontal
+                    flickableDirection: Flickable.HorizontalFlick
+                    spacing: 8
+                    clip: true
+                    model: tab.sources
+                    ScrollBar.horizontal: ScrollBar {
+                        objectName: "sources-horizontal-scrollbar"
+                        parent: viewport
+                        anchors.left: viewport.left
+                        anchors.bottom: viewport.bottom
+                        anchors.bottomMargin: viewport.bottomGutter
+                        width: Math.max(0, Math.min(stripList.width - viewport.contentX, viewport.width - viewport.scrollGutter))
+                        policy: stripList.contentWidth > stripList.width && width > 0 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                    }
+                    delegate: SourceStrip {
+                        // Rôles lus par model.* : le rôle « width » (canaux) ne doit pas masquer la largeur de l'élément.
+                        required property var model
+                        height: stripList.height - 12
+                        client: tab.client
+                        parameters: tab.store ? tab.store.parameters : ({})
+                        sourceId: model.sourceId
+                        name: model.name
+                        firstChannel: model.firstChannel
+                        channelCount: model.width
+                        processing: model.processing
+                        peakDb: model.peakDb
+                        rmsDb: model.rmsDb
+                        onProcessingRequested: tab.processingRequested(sourceId)
+                        onEditRequested: sourceDialog.openFor(tab.sourceAt(sourceId))
+                    }
+                }
+                Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Theme.line }
+                Repeater {
+                    model: ["master", "cue"]
+                    delegate: OutputStrip {
+                        required property string modelData
+                        Layout.fillHeight: true
+                        Layout.bottomMargin: 12
+                        client: tab.client
+                        store: tab.store
+                        output: modelData
+                        onProcessingRequested: tab.outputProcessingRequested(modelData)
+                    }
                 }
             }
         }

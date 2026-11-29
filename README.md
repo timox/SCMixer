@@ -31,6 +31,8 @@ Les chaînes de traitement affichent les graphes et réglages de la source séle
 
 ![Traitements SCMixer](docs/images/scmixer-processing.png)
 
+Le panneau Spectre Master affiche les niveaux par tiers d’octave en M/S ou G/D, à la demande.
+
 Le journal montre l’inventaire audio détecté par SuperCollider pendant le démarrage :
 
 ![Journal SCMixer](docs/images/scmixer-log.png)
@@ -42,7 +44,7 @@ Télécharger `SCMixer-<version>-Setup.exe` depuis la page [Releases](https://gi
 - Node.js 22 ou plus récent dans le `PATH` ;
 - le pilote ASIO TimoxVasio enregistré (`HKLM\SOFTWARE\ASIO\TimoxVasio`).
 
-SuperCollider 3.14.1 est embarqué. Le raccourci « SCMixer » démarre le service moteur puis l'interface. Les données (session, presets, journaux) restent dans `%LOCALAPPDATA%\SCMixer`, y compris après désinstallation.
+SuperCollider 3.14.1 est embarqué. Les raccourcis ouvrent directement `scmixer.exe` (interface Qt), qui démarre le service Node.js fourni avec SCMixer. Les sources et leurs réglages sont restaurés au démarrage; sessions, presets et journaux restent dans `%LOCALAPPDATA%\SCMixer`, y compris après désinstallation.
 
 ## Développement
 
@@ -50,7 +52,7 @@ SuperCollider 3.14.1 est embarqué. Le raccourci « SCMixer » démarre le servi
 cd engine && npm ci && npm test
 cd desktop && cmake --preset mingw && cmake --build --preset mingw && ctest --preset mingw
 engine\engine.cmd start
-desktop\start-desktop.cmd
+desktop\build\mingw\scmixer.exe
 ```
 
 Prérequis : Node.js, SuperCollider 3.14.1 dans `C:\Program Files\SuperCollider-3.14.1`, Qt 6.12.0 MinGW 64 dans `C:\Qt`, TimoxVasio.

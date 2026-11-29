@@ -63,6 +63,7 @@ if(options.firstPrivateBus != (options.numInputBusChannels + options.numOutputBu
 
 (dir +/+ "graph.scd").load;
 (dir +/+ "recording.scd").load;
+(dir +/+ "analyzer.scd").load;
 
 // Acquittement des commandes : la file Node attend '/mx/ack' (identifiant, "ok" ou "error", message).
 ~mxRelayPort = __MX_RELAY_PORT__;
@@ -77,13 +78,14 @@ if(options.firstPrivateBus != (options.numInputBusChannels + options.numOutputBu
 ~mxStopRelay = {
   ~mxRuntimeRoutine !? { ~mxRuntimeRoutine.stop };
   ~mxRuntimeRoutine = nil;
-  [\mxSourceMeterRelay, \mxOutputMeterRelay, \mxFailCapture, \mxStatusSeen].do { |name| OSCdef.all[name] !? { |def| def.free } };
+  [\mxSourceMeterRelay, \mxOutputMeterRelay, \mxSpectrumRelay, \mxFailCapture, \mxStatusSeen].do { |name| OSCdef.all[name] !? { |def| def.free } };
 };
 ~mxStartRelay = {
   var relay = NetAddr("127.0.0.1", ~mxRelayPort);
   ~mxStopRelay.value;
   OSCdef(\mxSourceMeterRelay, { |msg| relay.sendMsg(*msg) }, '/mx/source-meter', s.addr);
   OSCdef(\mxOutputMeterRelay, { |msg| relay.sendMsg(*msg) }, '/mx/output-meter', s.addr);
+  OSCdef(\mxSpectrumRelay, { |msg| relay.sendMsg(*msg) }, '/mx/spectrum', s.addr);
   OSCdef(\mxFailCapture, { |msg| ~mxLastFail = msg.drop(1).join(" ") }, '/fail', s.addr);
   // Heure de la dernière réponse /status.reply : son âge est envoyé avec chaque statut. scsynth répond au
   // rythme des appels audio ; sans audio, l'âge grandit et le service déclare le moteur en échec.

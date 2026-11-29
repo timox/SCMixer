@@ -14,9 +14,11 @@ Item {
 
     readonly property var engine: store ? store.engine : ({})
     readonly property string status: engine.status || ""
+    readonly property var statusLabels: ({ stopped: "arrêté", starting: "démarrage", waitingTimox: "attente TimoxVasio",
+                                           restoring: "restauration", running: "en marche", stopping: "arrêt en cours", failed: "en échec" })
     readonly property var runtime: store ? store.runtime : ({})
     readonly property bool canStart: status === "stopped" || status === "failed"
-    readonly property bool canStopOrRestart: status === "running"
+    readonly property bool canStop: status === "running" || status === "waitingTimox"
     property alias startButton: startButton
     property alias stopButton: stopButton
     property alias restartButton: restartButton
@@ -60,8 +62,8 @@ Item {
                     spacing: 6
                     Text { text: "MOTEUR"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
                     Text {
-                        text: "État : " + tab.status + (tab.engine.scsynthPid ? " — scsynth PID " + tab.engine.scsynthPid : "")
-                        color: tab.status === "running" ? Theme.ok : (tab.status === "failed" ? Theme.mute : Theme.text)
+                        text: "État : " + (tab.statusLabels[tab.status] || tab.status) + (tab.engine.scsynthPid ? " — scsynth PID " + tab.engine.scsynthPid : "")
+                        color: tab.status === "running" ? Theme.ok : (tab.status === "failed" ? Theme.mute : (tab.status === "waitingTimox" ? Theme.warn : Theme.text))
                         font.pixelSize: Theme.fontNormal
                     }
                     Text {
@@ -72,11 +74,11 @@ Item {
                         color: Theme.mute
                         font.pixelSize: Theme.fontSmall
                     }
-                    ErrorBanner { Layout.fillWidth: true; text: tab.errorText; onTextChanged: tab.errorText = text }
+                    ErrorBanner { Layout.fillWidth: true; text: tab.errorText; onDismissed: tab.errorText = "" }
                     RowLayout {
                         Toggle { id: startButton; objectName: "button-start"; label: "Démarrer"; enabled: tab.canStart; onToggled: tab.lifecycle("start") }
-                        Toggle { id: stopButton; objectName: "button-stop"; label: "Arrêter"; enabled: tab.canStopOrRestart; onToggled: tab.lifecycle("stop") }
-                        Toggle { id: restartButton; objectName: "button-restart"; label: "Redémarrer"; enabled: tab.canStopOrRestart; onToggled: tab.lifecycle("restart") }
+                        Toggle { id: stopButton; objectName: "button-stop"; label: "Arrêter"; enabled: tab.canStop; onToggled: tab.lifecycle("stop") }
+                        Toggle { id: restartButton; objectName: "button-restart"; label: "Redémarrer"; enabled: tab.status === "running"; onToggled: tab.lifecycle("restart") }
                     }
                     Text {
                         id: clock

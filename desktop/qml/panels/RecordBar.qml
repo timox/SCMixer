@@ -15,10 +15,21 @@ Rectangle {
     property string errorText: ""
 
     readonly property var recording: store && store.recording ? store.recording : ({})
+    readonly property var engine: store && store.engine ? store.engine : ({})
     readonly property string recState: recording.state || "stopped"
-    readonly property bool engineRunning: !!store && !!store.engine && store.engine.status === "running"
+    readonly property string engineStatus: engine.status || "stopped"
+    readonly property bool engineRunning: engineStatus === "running"
     readonly property var stateLabels: ({ stopped: "arrêté", recording: "enregistrement", paused: "en pause" })
     readonly property var reasonLabels: ({ sizeLimit: "taille limite atteinte", engineStopped: "moteur arrêté" })
+    readonly property string timoxInfo: !connected ? "TimoxVasio · API indisponible"
+        : engineStatus === "waitingTimox" ? "TimoxVasio · activation des entrées en attente" + (engine.scsynthPid ? " · PID " + engine.scsynthPid : "")
+        : engineStatus === "running" ? "TimoxVasio · entrées actives" + (engine.scsynthPid ? " · PID " + engine.scsynthPid : "")
+        : engineStatus === "failed" ? "TimoxVasio · " + (engine.error || "moteur en échec")
+        : engineStatus === "stopped" ? "TimoxVasio · moteur arrêté"
+        : "TimoxVasio · préparation du moteur"
+    readonly property color timoxInfoColor: !connected || engineStatus === "failed" ? Theme.mute
+        : engineStatus === "waitingTimox" ? Theme.warn
+        : engineStatus === "running" ? Theme.ok : Theme.dim
 
     function command(action, body) {
         errorText = "";
@@ -111,9 +122,37 @@ Rectangle {
         }
         Text {
             objectName: "rec-error"
+            Layout.preferredWidth: bar.errorText !== "" ? 180 : 0
+            visible: bar.errorText !== ""
+            elide: Text.ElideRight
             text: bar.errorText
             color: Theme.mute
             font.pixelSize: Theme.fontSmall
+        }
+        Rectangle {
+            objectName: "timox-info"
+            Layout.preferredWidth: 292
+            Layout.preferredHeight: 24
+            radius: 3
+            color: Theme.panel2
+            border.color: bar.timoxInfoColor
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                spacing: 6
+                Rectangle {
+                    width: 7; height: 7; radius: 4
+                    color: bar.timoxInfoColor
+                }
+                Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: bar.timoxInfo
+                    color: Theme.text
+                    font.pixelSize: Theme.fontSmall
+                }
+            }
         }
     }
 }

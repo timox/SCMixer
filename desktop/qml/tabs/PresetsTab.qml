@@ -56,7 +56,7 @@ Item {
             color: Theme.dim
             font.pixelSize: Theme.fontSmall
         }
-        ErrorBanner { Layout.fillWidth: true; text: tab.errorText; onTextChanged: tab.errorText = text }
+        ErrorBanner { Layout.fillWidth: true; text: tab.errorText; onDismissed: tab.errorText = "" }
 
         ListView {
             id: presetList

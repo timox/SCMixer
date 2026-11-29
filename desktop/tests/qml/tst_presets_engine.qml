@@ -83,6 +83,17 @@ Item {
             verify(engineTab.clockText.indexOf("48000 Hz") >= 0 && engineTab.clockText.indexOf("512") >= 0, engineTab.clockText);
         }
 
+        function test_waitingTimoxAllowsStop() {
+            testBridge.applyState(engineState("waitingTimox", null));
+            verify(engineTab.stopButton.enabled);
+            verify(child(bar, "bar-stop").enabled);
+            verify(!engineTab.restartButton.enabled);
+            verify(!child(bar, "bar-restart").enabled);
+            child(bar, "bar-stop").clicked();
+            engineTab.stopButton.toggled(true);
+            compare(posts("/api/engine/stop"), 2);
+        }
+
         function test_startErrorShownAsReturned() {
             testBridge.applyState(engineState("stopped", null));
             fakeApi.requestFailed("POST", "/api/engine/start", "TIMOXVASIO_NOT_READY", "TimoxVasio n'est pas prêt : transport arrêté.");

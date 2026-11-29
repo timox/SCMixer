@@ -6,6 +6,16 @@ Item {
     id: root
     width: 800
     height: 600
+    property string requestError: ""
+
+    ErrorBanner {
+        id: boundError
+        x: 20; y: 530
+        width: 350
+        height: implicitHeight
+        text: root.requestError
+        timeoutMs: 200
+    }
 
     // Faux client : enregistre les appels, émet requestFailed comme ApiClient.
     QtObject {
@@ -77,7 +87,30 @@ Item {
         name: "Controles"
         when: windowShown
 
-        function init() { fakeApi.calls = []; knob.movedValues = []; lpPanel.errorText = ""; }
+        function init() {
+            chainStrip.chain = graphsFixture.outputs.master;
+            chainStrip.lastPicked = "";
+            fakeApi.calls = [];
+            knob.movedValues = [];
+            lpPanel.errorText = "";
+            root.requestError = "";
+        }
+
+        function test_errorBannerCanDismissBoundMessages() {
+            root.requestError = "Première erreur";
+            verify(boundError.visible);
+            tryCompare(boundError, "visible", false);
+            compare(boundError.text, "Première erreur");
+
+            root.requestError = "Nouvelle erreur";
+            verify(boundError.visible);
+            mouseClick(child(boundError, "close-error"));
+            verify(!boundError.visible);
+
+            root.requestError = "Erreur suivante";
+            verify(boundError.visible);
+            compare(boundError.text, "Erreur suivante");
+        }
 
         function test_knobDragThenReturnsToConfirmed() {
             mousePress(knob, 28, 30);
@@ -159,11 +192,12 @@ Item {
             compare(lpPanel.preview.freq, lpPanel.value.freq);
         }
 
-        function test_advancedFieldsFoldedAndStateFirst() {
+        function test_advancedFieldsFoldedAndActivationFirst() {
             var adv = parametersFixture.source.lp.fields.filter(function (f) { return f.group === "advanced"; });
             verify(adv.length > 0);
             compare(lpPanel.advancedFields.length, adv.length);
-            compare(lpPanel.barFields[0].key, "enabled", "champ d'état en tête de barre");
+            compare(lpPanel.barFields[0].key, "enabled");
+            compare(lpPanel.control("inserted"), null);
             verify(lpPanel.mainFields.every(function (f) { return f.group === "main" && f.type !== "boolean" && f.type !== "enum"; }));
         }
 
@@ -180,19 +214,24 @@ Item {
                 verify(child(chainStrip, "block-" + stages[i]) !== null, stages[i]);
             var infra = child(chainStrip, "block-infraHpf");
             compare(child(infra, "led").color.a > 0, graphsFixture.outputs.master[0].enabled);
-            mouseClick(child(chainStrip, "block-eq"));
-            compare(chainStrip.lastPicked, "eq");
+            var block = child(chainStrip, "block-eq");
+            var lastBlock = child(chainStrip, "block-limiter");
+            tryVerify(function () { return block.mapToItem(chainStrip, 0, 0).x < lastBlock.mapToItem(chainStrip, 0, 0).x; });
+            mouseClick(block, block.width / 2, block.height / 2);
+            tryCompare(chainStrip, "lastPicked", "eq");
         }
 
         function test_chainStripFlagsUnloadedModel() {
             var chain = JSON.parse(JSON.stringify(graphsFixture.outputs.master));
-            var comp = chain[chain.length - 1];
+            var comp = chain.filter(function (stage) { return stage.stage === "compressor"; })[0];
+            verify(!!comp);
             comp.requestedModel = "FaustRMS";
             comp.loadedModel = null;
+            comp.inserted = true;
             chainStrip.chain = chain;
             verify(child(child(chainStrip, "block-compressor"), "mismatch").visible);
             chainStrip.chain = graphsFixture.outputs.master;
-            verify(!child(child(chainStrip, "block-compressor"), "mismatch").visible);
+            tryVerify(function () { return !child(child(chainStrip, "block-compressor"), "mismatch").visible; });
         }
     }
 }

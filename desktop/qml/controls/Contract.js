@@ -68,11 +68,15 @@ function played(descriptor, stageValue, v) {
 }
 
 // L'étage agit-il ? state publié par le catalogue (champ et valeur active) ; absent : toujours actif.
-function active(stageDescriptor, value) {
-    if (value && value.inserted === false)
+function active(stageDescriptor, value, unavailable = []) {
+    if (value && (value.inserted === false || unavailable.indexOf(value.model) >= 0))
         return false;
     var s = stageDescriptor ? stageDescriptor.state : null;
     if (!s || !value)
         return true;
     return value[s.field] === s.active;
+}
+
+function activationLabel(active) {
+    return active ? qsTr("Actif") : qsTr("Inactif");
 }

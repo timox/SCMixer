@@ -160,16 +160,43 @@ QVariantList CurveMath::eqResponse(const QVariantMap &eq, double sampleRate, int
 {
     if (sampleRate <= 0)
         return {};
-    // Bandes en série (sc/source-defs.scd ~mxEqChain) ; mul de chaque UGen appliqué à sa sortie.
-    const Biquad low = shelf(false, num(eq, "lowFreq"), num(eq, "lowRs", 1.0), eqBandDb(eq, QStringLiteral("low")), sampleRate);
-    const Biquad mid = peak(num(eq, "midFreq"), num(eq, "midRq", 1.0), eqBandDb(eq, QStringLiteral("mid")), sampleRate);
-    const Biquad high = shelf(true, num(eq, "highFreq"), num(eq, "highRs", 1.0), eqBandDb(eq, QStringLiteral("high")), sampleRate);
+    // Les trois filtres restent en série en mode normal; Mute/Solo bascule sur les bandes LR4 parallèles.
+    const Biquad lowFilter = shelf(false, num(eq, "lowFreq"), num(eq, "lowRs", 1.0), eqBandDb(eq, QStringLiteral("low")), sampleRate);
+    const Biquad midFilter = peak(num(eq, "midFreq"), num(eq, "midRq", 1.0), eqBandDb(eq, QStringLiteral("mid")), sampleRate);
+    const Biquad highFilter = shelf(true, num(eq, "highFreq"), num(eq, "highRs", 1.0), eqBandDb(eq, QStringLiteral("high")), sampleRate);
     const double lowMul = num(eq, "lowMul", 1.0), midMul = num(eq, "midMul", 1.0), highMul = num(eq, "highMul", 1.0);
+    const bool lowMute = eq.value(QStringLiteral("lowMute")).toBool();
+    const bool midMute = eq.value(QStringLiteral("midMute")).toBool();
+    const bool highMute = eq.value(QStringLiteral("highMute")).toBool();
+    const bool lowSolo = eq.value(QStringLiteral("lowSolo")).toBool();
+    const bool midSolo = eq.value(QStringLiteral("midSolo")).toBool();
+    const bool highSolo = eq.value(QStringLiteral("highSolo")).toBool();
+    const bool anySolo = lowSolo || midSolo || highSolo;
+    const bool isolation = lowMute || midMute || highMute || anySolo;
+    const double lowMidHz = num(eq, "lowMidFreq", 250.0);
+    const double midHighHz = num(eq, "midHighFreq", 4000.0);
+    const Biquad lowMidLp = passFilter(false, lowMidHz, kButterworthQ, sampleRate);
+    const Biquad lowMidHp = passFilter(true, lowMidHz, kButterworthQ, sampleRate);
+    const Biquad midHighLp = passFilter(false, midHighHz, kButterworthQ, sampleRate);
+    const Biquad midHighHp = passFilter(true, midHighHz, kButterworthQ, sampleRate);
     return frequencyCurve(sampleRate, points, [&](double hz) {
-        const double l = toDb(std::abs(low.at(hz, sampleRate)) * lowMul);
-        const double m = toDb(std::abs(mid.at(hz, sampleRate)) * midMul);
-        const double h = toDb(std::abs(high.at(hz, sampleRate)) * highMul);
-        return QVariantMap{{QStringLiteral("db"), std::max(kFloorDb, l + m + h)},
+        Complex low = lowFilter.at(hz, sampleRate) * lowMul;
+        Complex mid = midFilter.at(hz, sampleRate) * midMul;
+        Complex high = highFilter.at(hz, sampleRate) * highMul;
+        if (isolation) {
+            low *= lowMidLp.at(hz, sampleRate) * lowMidLp.at(hz, sampleRate);
+            mid *= lowMidHp.at(hz, sampleRate) * lowMidHp.at(hz, sampleRate)
+                   * midHighLp.at(hz, sampleRate) * midHighLp.at(hz, sampleRate);
+            high *= midHighHp.at(hz, sampleRate) * midHighHp.at(hz, sampleRate);
+            if (lowMute || (anySolo && !lowSolo)) low = {};
+            if (midMute || (anySolo && !midSolo)) mid = {};
+            if (highMute || (anySolo && !highSolo)) high = {};
+        }
+        const double l = toDb(std::abs(low));
+        const double m = toDb(std::abs(mid));
+        const double h = toDb(std::abs(high));
+        const double total = isolation ? toDb(std::abs(low + mid + high)) : std::max(kFloorDb, l + m + h);
+        return QVariantMap{{QStringLiteral("db"), total},
                            {QStringLiteral("low"), l}, {QStringLiteral("mid"), m}, {QStringLiteral("high"), h}};
     });
 }

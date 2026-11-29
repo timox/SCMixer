@@ -70,6 +70,7 @@ Item {
                 position: Math.max(0, page.norm("balance", page.value.balance))
                 previewPosition: controls.dragging ? page.norm("balance", controls.preview.balance) : -1
                 spread: page.context.width >= 3 ? page.norm("spread", page.shown.spread) : -1
+                spreadCenter: page.context.width >= 3 ? Math.max(0, page.norm("center", page.shown.center)) : 0.5
                 level: page.shown.mute ? 0 : Math.max(0, page.norm("volume", page.shown.volume))
                 active: !page.value.mute
             }

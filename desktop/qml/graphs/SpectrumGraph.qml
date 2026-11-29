@@ -1,0 +1,59 @@
+import QtQuick
+import "../controls/Theme.js" as Theme
+
+Canvas {
+    id: graph
+    property var bandsHz: []
+    property var series: []
+    property real markerHz: 0
+    property string markerLabel: ""
+    property real bottomDb: -96
+    property real topDb: 0
+    property string emptyText: ""
+    onSeriesChanged: requestPaint()
+    onBandsHzChanged: requestPaint()
+    onMarkerHzChanged: requestPaint()
+    onMarkerLabelChanged: requestPaint()
+    onWidthChanged: requestPaint()
+    onHeightChanged: requestPaint()
+
+    function xOf(hz) { return 42 + (width - 54) * Math.log(hz / 20) / Math.log(1000); }
+    function yOf(db) { return 8 + (height - 34) * (topDb - Math.max(bottomDb, Math.min(topDb, db))) / (topDb - bottomDb); }
+    onPaint: {
+        var ctx = getContext("2d"); ctx.reset();
+        var right = width - 12, bottom = height - 26;
+        ctx.fillStyle = Theme.panel; ctx.fillRect(0, 0, width, height);
+        ctx.font = "10px sans-serif"; ctx.textBaseline = "middle";
+        ctx.strokeStyle = Theme.line; ctx.fillStyle = Theme.dim; ctx.lineWidth = 1;
+        [20, 100, 1000, 10000, 20000].forEach(function (hz) {
+            var x = graph.xOf(hz); ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x, bottom); ctx.stroke();
+            ctx.textAlign = x > right - 42 ? "right" : "center";
+            ctx.fillText(hz >= 1000 ? (hz / 1000) + "k" : hz, x, height - 12);
+        });
+        [0, -24, -48, -72, -96].forEach(function (db) {
+            var y = graph.yOf(db); ctx.beginPath(); ctx.moveTo(42, y); ctx.lineTo(right, y); ctx.stroke();
+            ctx.textAlign = "right"; ctx.fillText(db, 36, y);
+        });
+        ctx.fillStyle = Theme.dim; ctx.textAlign = "right"; ctx.fillText("dBFS", right, 8);
+        if (graph.markerHz >= 20 && graph.markerHz <= 20000) {
+            var markerX = graph.xOf(graph.markerHz);
+            ctx.globalAlpha = 0.8; ctx.strokeStyle = Theme.bandLow; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(markerX, 8); ctx.lineTo(markerX, bottom); ctx.stroke();
+            ctx.globalAlpha = 1; ctx.fillStyle = Theme.bandLow;
+            ctx.textAlign = markerX > right - 92 ? "right" : "left";
+            ctx.fillText(graph.markerLabel, markerX + (ctx.textAlign === "left" ? 4 : -4), 16);
+        }
+        graph.series.forEach(function (line) {
+            if (!line.values || line.values.length !== graph.bandsHz.length) return;
+            ctx.beginPath(); ctx.strokeStyle = line.color; ctx.lineWidth = 2;
+            line.values.forEach(function (db, i) {
+                var x = graph.xOf(graph.bandsHz[i]), y = graph.yOf(db);
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+        });
+        if (graph.emptyText) {
+            ctx.fillStyle = Theme.dim; ctx.textAlign = "center"; ctx.fillText(graph.emptyText, width / 2, height / 2);
+        }
+    }
+}

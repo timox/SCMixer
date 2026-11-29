@@ -1,4 +1,4 @@
-import { STAGE_LABELS } from './descriptors.js';
+import { stageActivation, STAGE_LABELS } from './descriptors.js';
 import { outputSynthDefEntry, synthDefEntry } from './synthdef-catalog.js';
 
 /**
@@ -60,16 +60,18 @@ function outputDocs(stage, settings) {
   }
 }
 
+function configuredActive(settings) {
+  const activation = stageActivation(settings);
+  return settings.inserted !== false && (!activation || settings[activation.field] === activation.active);
+}
+
 function sourceEnabled(stage, settings) {
   switch (stage) {
-    case 'inputCompressor': return !settings.bypass;
-    case 'hp':
-    case 'lp': return settings.enabled;
     // blend = -1 : chemin direct seul (XFade2), la transposition n'agit pas.
     case 'pitch': return settings.blend > -1;
-    case 'bandCompressor': return ['low', 'mid', 'high'].some((band) => !settings[band].bypass);
+    case 'bandCompressor': return ['low', 'mid', 'high'].some((band) => configuredActive(settings[band]));
     case 'mix': return !settings.mute;
-    default: return true;
+    default: return configuredActive(settings);
   }
 }
 
@@ -81,7 +83,7 @@ export function sourceGraph(source) {
     return {
       stage,
       label: STAGE_LABELS.source[stage],
-      enabled: (stage === 'hp' || stage === 'lp') ? settings.inserted && settings.enabled : sourceEnabled(stage, settings),
+      enabled: sourceEnabled(stage, settings),
       inserted: stage === 'hp' || stage === 'lp' ? settings.inserted : null,
       requestedModel,
       loadedModel: requestedModel && settings.inserted ? requestedModel : null,
@@ -97,15 +99,15 @@ export function outputGraph(output, models) {
     const requestedModel = stage === 'compressor' ? settings.model : null;
     const plugin = stage === 'compressor' || stage === 'limiter';
     const inserted = plugin ? settings.inserted : null;
+    const loadedModel = stage === 'limiter' ? (inserted ? 'Limiter' : null)
+      : requestedModel && inserted && models[requestedModel] ? requestedModel : null;
     return {
       stage,
       label: STAGE_LABELS.output[stage],
-      enabled: stage === 'compressor' ? inserted && !settings.bypass
-        : stage === 'limiter' ? inserted && settings.enabled : (settings.enabled ?? true),
+      enabled: configuredActive(settings) && (!requestedModel || loadedModel === requestedModel),
       inserted,
       requestedModel,
-      loadedModel: stage === 'limiter' ? (inserted ? 'Limiter' : null)
-        : requestedModel && inserted && models[requestedModel] ? requestedModel : null,
+      loadedModel,
       docs: outputDocs(stage, settings),
     };
   });

@@ -24,6 +24,8 @@ function recordingReply(code) {
   if (code.includes('~mxRecStart')) return 'recording|48000';
   if (code.includes('~mxRecPause')) return 'paused';
   if (code.includes('~mxRecResume')) return 'recording';
+  if (code.includes('~mxAnaStart')) return 'running';
+  if (code.includes('~mxAnaStop')) return 'stopped';
   if (code.includes('~mxRecStop')) return 'stopped';
   return undefined;
 }

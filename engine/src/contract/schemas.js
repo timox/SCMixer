@@ -44,13 +44,18 @@ export const CompBand = z.strictObject({
 
 const eqShape = () => ({
   low: unit(), mid: unit(), high: unit(), rangeDb: range(0, 24),
+  lowMute: z.boolean().default(false), midMute: z.boolean().default(false), highMute: z.boolean().default(false),
+  lowSolo: z.boolean().default(false), midSolo: z.boolean().default(false), highSolo: z.boolean().default(false),
+  lowMidFreq: hz().default(250), midHighFreq: hz().default(4000),
   lowFreq: hz(), lowRs: range(0.1, 10), lowMul: mul(), lowAdd: add(),
   midFreq: hz(), midRq: range(0.05, 10), midMul: mul(), midAdd: add(),
   highFreq: hz(), highRs: range(0.1, 10), highMul: mul(), highAdd: add(),
   controlLag: controlLag(),
 });
-const SourceEq = z.strictObject(eqShape());
-const OutputEq = z.strictObject(eqShape());
+const Eq = z.strictObject(eqShape()).refine((v) => v.lowMidFreq < v.midHighFreq,
+  { message: 'lowMidFreq doit être inférieur à midHighFreq' });
+const SourceEq = Eq;
+const OutputEq = Eq;
 
 const hzOrder = (schema) => schema.refine((v) => v.minHz < v.maxHz, { message: 'minHz doit être inférieur à maxHz' });
 
@@ -193,6 +198,9 @@ function defaultCompBand() {
 function defaultEq(lowFreq) {
   return {
     low: 0.5, mid: 0.5, high: 0.5, rangeDb: 12,
+    lowMute: false, midMute: false, highMute: false,
+    lowSolo: false, midSolo: false, highSolo: false,
+    lowMidFreq: 250, midHighFreq: 4000,
     lowFreq, lowRs: 0.5, lowMul: 1, lowAdd: 0,
     midFreq: 1000, midRq: 0.7, midMul: 1, midAdd: 0,
     highFreq: 8000, highRs: 0.5, highMul: 1, highAdd: 0,

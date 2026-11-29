@@ -21,6 +21,8 @@ class StateStore : public QObject {
     Q_PROPERTY(QVariantMap runtime READ runtime NOTIFY runtimeChanged)
     Q_PROPERTY(QVariantMap parameters READ parameters NOTIFY parametersChanged)
     Q_PROPERTY(QVariantMap recording READ recording NOTIFY recordingChanged)
+    Q_PROPERTY(QVariantMap analyzer READ analyzer NOTIFY analyzerChanged)
+    Q_PROPERTY(QVariantMap masterSpectrum READ masterSpectrum NOTIFY masterSpectrumChanged)
 
 public:
     explicit StateStore(QObject *parent = nullptr);
@@ -34,6 +36,8 @@ public:
     QVariantMap runtime() const { return m_runtime; }
     QVariantMap parameters() const { return m_parameters; }
     QVariantMap recording() const { return m_recording; }
+    QVariantMap analyzer() const { return m_analyzer; }
+    QVariantMap masterSpectrum() const { return m_masterSpectrum; }
 
     void applyState(const QJsonObject &state);
     void applyEvent(const QString &type, const QJsonObject &data);
@@ -51,6 +55,8 @@ signals:
     void runtimeChanged();
     void parametersChanged();
     void recordingChanged();
+    void analyzerChanged();
+    void masterSpectrumChanged();
 
 private:
     void applyResponse(const QString &method, const QString &path, const QVariant &body);
@@ -64,4 +70,6 @@ private:
     QVariantMap m_runtime;
     QVariantMap m_parameters;
     QVariantMap m_recording;
+    QVariantMap m_analyzer;
+    QVariantMap m_masterSpectrum;
 };

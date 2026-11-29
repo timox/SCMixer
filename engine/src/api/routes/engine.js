@@ -1,6 +1,7 @@
 import { route } from '../async-route.js';
 import { ApiError } from '../../contract/errors.js';
 import { assertModelsAvailable } from '../../contract/models.js';
+import { outputGraph, sourceGraph } from '../../contract/chains.js';
 import { resetAllProcessing } from '../../session/session-model.js';
 import { sourceProcessingCode, outputCode } from '../../sc/commands.js';
 
@@ -12,11 +13,28 @@ export function statePayload(engine, session = engine.session()) {
     outputs: session.outputs,
     outputChannels: session.outputChannels,
     recording: engine.recorder.state(),
+    analyzer: engine.analyzer.state(),
   };
 }
 
 export function registerEngineRoutes(api, engine) {
   api.get('/state', route((req, res) => res.json(statePayload(engine))));
+  api.get('/processing/overview', route((req, res) => {
+    const session = engine.session();
+    const { status, models } = engine.state();
+    const targets = ['master', 'cue'].map((id) => ({
+      scope: 'output', id, label: id === 'master' ? 'Master' : 'Cue',
+      firstChannel: session.outputChannels[id], width: 2,
+      stages: outputGraph(session.outputs[id], models),
+    }));
+    for (const source of session.sources) {
+      targets.push({
+        scope: 'source', id: source.id, label: source.name,
+        firstChannel: source.firstChannel, width: source.width, stages: sourceGraph(source),
+      });
+    }
+    res.json({ engineStatus: status, targets });
+  }));
   api.get('/engine', route((req, res) => res.json(engine.state())));
   api.post('/engine/start', route(async (req, res) => res.json(await engine.start())));
   api.post('/engine/stop', route(async (req, res) => res.json(await engine.stop())));

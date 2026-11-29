@@ -35,6 +35,7 @@ Row {
                 objectName: "option-" + modelData
                 width: optionText.implicitWidth + 16
                 height: 24
+                enabled: !missing
                 color: current ? Theme.accent : Theme.panel2
                 border.color: Theme.line
                 opacity: missing || !selector.enabled ? 0.45 : 1
@@ -47,13 +48,13 @@ Row {
                 }
                 MouseArea {
                     anchors.fill: parent
-                    enabled: !option.missing && selector.enabled
+                    enabled: option.enabled && selector.enabled
                     onClicked: if (!option.current) selector.selected(option.modelData)
                 }
                 HoverHandler { id: optionHover }
                 ToolTip.visible: optionHover.hovered && option.info.ugen !== undefined
                 ToolTip.text: option.info.ugen + " — SynthDef " + option.info.synthDef
-                              + "\nArguments DSP : " + option.info.args.join(", ")
+                              + "\nArguments DSP : " + (option.info.args || []).join(", ")
                               + (option.info.implementation ? "\nConstruit avec : " + option.info.implementation.join(", ") : "")
                               + "\n" + Object.keys(option.info.mapping || {}).map(function (key) {
                                   return key + " : " + option.info.mapping[key];

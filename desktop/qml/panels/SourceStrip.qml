@@ -29,12 +29,13 @@ Rectangle {
 
     objectName: "strip-" + sourceId
     implicitWidth: 176
-    implicitHeight: 560
+    implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
     color: Theme.panel
     radius: 6
     border.color: Theme.line
 
     ColumnLayout {
+        id: contentLayout
         anchors.fill: parent
         anchors.margins: 8
         spacing: 6
@@ -65,17 +66,20 @@ Rectangle {
                     readonly property var desc: strip.d(modelData[0], modelData[1])
                     readonly property var stageValue: strip.processing[modelData[0]] || ({})
                     objectName: "knob-" + modelData[0] + "-" + modelData[1]
+                    enabled: desc.key === modelData[1]
                     dense: true
                     label: desc.label || modelData[1]
                     hint: desc.description || ""
                     formatter: function (v) {
+                        if (modelData[1] === "balance")
+                            return Theme.formatBalance(v);
                         var p = Contract.played(desc, stageValue, v);
                         return p ? Theme.formatValue(p.value, p.unit, 0) : Theme.formatValue(v, desc.unit || "", desc.step || 0);
                     }
-                    from: desc.min
-                    to: desc.max
+                    from: desc.min !== undefined ? desc.min : 0
+                    to: desc.max !== undefined ? desc.max : 1
                     stepSize: desc.step || 0
-                    defaultValue: desc["default"]
+                    defaultValue: desc["default"] !== undefined ? desc["default"] : 0
                     unit: desc.unit || ""
                     scale: desc.scale || "linear"
                     confirmedValue: strip.processing[modelData[0]] ? strip.processing[modelData[0]][modelData[1]] : 0
@@ -93,9 +97,10 @@ Rectangle {
                 objectName: "fader-volume"
                 readonly property var desc: strip.d("mix", "volume")
                 Layout.fillHeight: true
-                from: desc.min
-                to: desc.max
-                defaultValue: desc["default"]
+                enabled: desc.key === "volume"
+                from: desc.min !== undefined ? desc.min : 0
+                to: desc.max !== undefined ? desc.max : 1
+                defaultValue: desc["default"] !== undefined ? desc["default"] : 0
                 unit: desc.unit || ""
                 confirmedValue: strip.processing.mix ? strip.processing.mix.volume : 0
                 onMoved: function (v) { strip.send("mix", "volume", v) }

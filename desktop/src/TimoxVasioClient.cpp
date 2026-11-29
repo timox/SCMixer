@@ -61,16 +61,19 @@ void TimoxVasioClient::applyState(const QJsonObject &state)
                                                 : QStringLiteral("(?:app:scsynth\\.exe|%1)").arg(scsynthPid);
     const QRegularExpression endpoint(QStringLiteral("^virtual:TimoxVasio:%1:(input|output):(\\d+)$").arg(owner),
                                       QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpression scsynthOutput(QStringLiteral("^virtual:TimoxVasio:%1:output:\\d+$").arg(owner),
+                                           QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpression scsynthInput(QStringLiteral("^virtual:TimoxVasio:%1:input:\\d+$").arg(owner),
+                                          QRegularExpression::CaseInsensitiveOption);
     QMap<int, QVariantList> feeds;
     QMap<int, QVariantList> destinations;
-    QSet<int> activeInputs;
-    QSet<int> activeOutputs;
+    QSet<QString> activeRoutes;
     for (const QJsonValue &v : state.value(QStringLiteral("routes")).toArray()) {
         const QJsonObject route = v.toObject();
-        const auto to = endpoint.match(route.value(QStringLiteral("destinationEndpointId")).toString());
-        const auto from = endpoint.match(route.value(QStringLiteral("sourceEndpointId")).toString());
-        if (to.hasMatch() && to.captured(1) == QStringLiteral("input")) activeInputs.insert(to.captured(2).toInt());
-        if (from.hasMatch() && from.captured(1) == QStringLiteral("output")) activeOutputs.insert(from.captured(2).toInt());
+        const QString from = route.value(QStringLiteral("sourceEndpointId")).toString();
+        const QString to = route.value(QStringLiteral("destinationEndpointId")).toString();
+        if (endpoint.match(to).hasMatch() || endpoint.match(from).hasMatch())
+            activeRoutes.insert(from + QChar(0x1f) + to);
     }
     const QJsonArray configuredRoutes = state.value(QStringLiteral("configuredRoutes")).toArray();
     const QJsonArray routes = configuredRoutes.isEmpty() && !state.contains(QStringLiteral("configuredRoutes"))
@@ -82,16 +85,18 @@ void TimoxVasioClient::applyState(const QJsonObject &state)
         const QString to = route.value(QStringLiteral("destinationEndpointId")).toString();
         const QVariantMap info{{QStringLiteral("gainDb"), route.value(QStringLiteral("gainDb")).toDouble()},
                                {QStringLiteral("mute"), route.value(QStringLiteral("mute")).toBool()}};
-        if (const auto m = endpoint.match(to); m.hasMatch() && m.captured(1) == QStringLiteral("input")) {
+        if (const auto m = endpoint.match(to); m.hasMatch() && m.captured(1) == QStringLiteral("input")
+            && !scsynthOutput.match(from).hasMatch()) {
             QVariantMap entry = info;
             entry.insert(QStringLiteral("endpointId"), from);
-            entry.insert(QStringLiteral("active"), activeInputs.contains(m.captured(2).toInt()));
+            entry.insert(QStringLiteral("active"), activeRoutes.contains(from + QChar(0x1f) + to));
             feeds[m.captured(2).toInt()].append(entry);
         }
-        if (const auto m = endpoint.match(from); m.hasMatch() && m.captured(1) == QStringLiteral("output")) {
+        if (const auto m = endpoint.match(from); m.hasMatch() && m.captured(1) == QStringLiteral("output")
+            && !scsynthInput.match(to).hasMatch()) {
             QVariantMap entry = info;
             entry.insert(QStringLiteral("endpointId"), to);
-            entry.insert(QStringLiteral("active"), activeOutputs.contains(m.captured(2).toInt()));
+            entry.insert(QStringLiteral("active"), activeRoutes.contains(from + QChar(0x1f) + to));
             destinations[m.captured(2).toInt()].append(entry);
         }
     }

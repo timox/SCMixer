@@ -117,6 +117,12 @@ paths:
       responses:
         '200': { description: Journal, content: { application/json: { schema: { $ref: '#/components/schemas/EngineLog' } } } }
         '400': { $ref: '#/components/responses/Error' }
+  /api/processing/overview:
+    get:
+      tags: [Moteur]
+      summary: Vue d'ensemble des traitements des sorties et des sources
+      responses:
+        '200': { description: Chaînes de traitement confirmées, content: { application/json: { schema: { $ref: '#/components/schemas/ProcessingOverview' } } } }
   /api/processing/reset:
     post:
       tags: [Moteur]
@@ -492,6 +498,35 @@ paths:
       summary: État de l'enregistrement WAV de la sortie Master
       responses:
         '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Recording' } } } }
+  /api/analyzer:
+    get:
+      tags: [Analyseur]
+      summary: État de l’analyseur de spectre de la sortie Master
+      responses:
+        '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Analyzer' } } } }
+  /api/analyzer/start:
+    post:
+      tags: [Analyseur]
+      summary: Démarre l’analyse du spectre Master
+      description: Moteur démarré requis. Le coût DSP n’existe que pendant l’analyse.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Analyzer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/analyzer/stop:
+    post:
+      tags: [Analyseur]
+      summary: Arrête l’analyse du spectre Master
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Analyzer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/recording/start:
     post:
       tags: [Enregistrement]
@@ -568,6 +603,12 @@ x-websocket:
     recordingChanged:
       description: À chaque changement d'état de l'enregistrement, et une fois par seconde pendant l'enregistrement (durée, taille).
       data: { $ref: '#/components/schemas/Recording' }
+    analyzerChanged:
+      description: À chaque démarrage ou arrêt de l’analyseur.
+      data: { $ref: '#/components/schemas/Analyzer' }
+    masterSpectrum:
+      description: Quatre courbes de 31 bandes, mises à jour à 15 Hz seulement pendant l’analyse.
+      data: { $ref: '#/components/schemas/MasterSpectrum' }
 
 components:
   parameters:
@@ -797,11 +838,11 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION, NOT_FOUND, CHANNEL_OVERLAP, CHANNEL_LIMIT, ENGINE_NOT_RUNNING, ENGINE_BUSY, ENGINE_RESTART_REQUIRED, MODEL_UNAVAILABLE, TIMOXVASIO_NOT_READY, BENCH_RUNNING, BENCH_NOT_RUNNING, RECORDING_STATE, RECORDING_FILE_EXISTS, RECORDING_OPEN_FAILED, SC_COMMAND_FAILED, INTERNAL]
+              enum: [VALIDATION, NOT_FOUND, CHANNEL_OVERLAP, CHANNEL_LIMIT, ENGINE_NOT_RUNNING, ENGINE_BUSY, ENGINE_RESTART_REQUIRED, MODEL_UNAVAILABLE, TIMOXVASIO_NOT_READY, BENCH_RUNNING, BENCH_NOT_RUNNING, RECORDING_STATE, RECORDING_FILE_EXISTS, RECORDING_OPEN_FAILED, ANALYZER_STATE, SC_COMMAND_FAILED, INTERNAL]
               description: >
                 VALIDATION 400, NOT_FOUND 404, CHANNEL_OVERLAP 409, CHANNEL_LIMIT 400,
                 ENGINE_NOT_RUNNING 409, ENGINE_BUSY 409, ENGINE_RESTART_REQUIRED 409, MODEL_UNAVAILABLE 409, TIMOXVASIO_NOT_READY 409, BENCH_RUNNING 409, BENCH_NOT_RUNNING 409,
-                RECORDING_STATE 409, RECORDING_FILE_EXISTS 409, RECORDING_OPEN_FAILED 502,
+                RECORDING_STATE 409, RECORDING_FILE_EXISTS 409, RECORDING_OPEN_FAILED 502, ANALYZER_STATE 409,
                 SC_COMMAND_FAILED 502, INTERNAL 500.
             message: { type: string }
     EngineLogLine:
@@ -843,12 +884,28 @@ components:
         bytes: { type: integer, minimum: 0, description: Taille estimée des données audio. }
         stopReason: { type: [string, 'null'], enum: [user, sizeLimit, engineStopped, error, null], description: null pendant l'enregistrement ou avant le premier. }
         error: { type: [string, 'null'], description: Message si stopReason vaut error. }
+    Analyzer:
+      type: object
+      required: [state, bandsHz, rateHz]
+      properties:
+        state: { type: string, enum: [stopped, running] }
+        bandsHz: { type: array, minItems: 31, maxItems: 31, items: { type: number, exclusiveMinimum: 0 } }
+        rateHz: { type: integer, const: 15 }
+    MasterSpectrum:
+      type: object
+      required: [left, right, mid, side]
+      properties:
+        left: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
+        right: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
+        mid: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
+        side: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
     State:
       type: object
-      required: [engine, sources, outputs, outputChannels, recording]
+      required: [engine, sources, outputs, outputChannels, recording, analyzer]
       properties:
         engine: { $ref: '#/components/schemas/EngineState' }
         recording: { $ref: '#/components/schemas/Recording' }
+        analyzer: { $ref: '#/components/schemas/Analyzer' }
         sources: { type: array, items: { $ref: '#/components/schemas/Source' } }
         outputs:
           type: object
@@ -872,17 +929,18 @@ components:
       type: object
       required: [status, error, scsynthPid, timoxVasio, audioClock, models]
       properties:
-        status: { type: string, enum: [stopped, starting, restoring, running, stopping, failed] }
+        status: { type: string, enum: [stopped, starting, waitingTimox, restoring, running, stopping, failed] }
         error: { type: [string, 'null'] }
         scsynthPid: { type: [integer, 'null'] }
         timoxVasio:
           description: >
             Supervision de TimoxVasio (API 1.1). Au démarrage, le moteur lance l'hôte
             TimoxVirtualAsioEngine.exe s'il est absent (port lu dans l'événement api.ready), envoie engine.start si le
-            transport est arrêté avec un pilote physique configuré, puis lit l'horloge. Il ne crée aucune route
-            (TimoxVasio ajoute scsynth à son graphe) et n'arrête jamais l'hôte ni son transport. Champs null tant que le
-            moteur n'a pas démarré. Refus : 409 TIMOXVASIO_NOT_READY avec la cause (version d'API, hôte injoignable,
-            aucun pilote physique, transport resté arrêté, état error).
+            transport est arrêté avec un pilote physique configuré, puis lit l'horloge disponible pour lancer scsynth.
+            Une fois le client ASIO attaché, SCMixer déclare ses ports et attend la confirmation des entrées et des
+            callbacks. TimoxVasio applique le routage externe. L'hôte et son transport restent sous sa supervision.
+            Champs null avant préparation. Refus : 409 TIMOXVASIO_NOT_READY avec la cause (par exemple version d'API,
+            hôte injoignable, pilote ou horloge indisponible, état error).
           type: object
           required: [apiUrl, apiVersion, hostPid, launchedByEngine, physicalDriverId, state]
           properties:
@@ -1016,7 +1074,7 @@ components:
         volume: { type: number, minimum: 0, maximum: 1, default: 1, description: "Niveau du fader (amplitude 0..1), appliqué avant la répartition stéréo." }
         cue: { type: number, minimum: 0, maximum: 1, default: 0, description: "Niveau d'envoi vers le bus Cue (0..1)." }
         mute: { type: boolean, default: false, description: "Coupe la source : niveau = volume × (1 - mute)." }
-        balance: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "Position 0..1 (0.5 = centre) convertie en pos = balance × 2 - 1 : Pan2.pos (largeur 1), Balance2.pos (largeurs 2 et plus)." }
+        balance: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "0 = gauche, 0.5 = centre, 1 = droite. Pan2 déplace le signal mono. Balance2 atténue le canal opposé de la paire stéréo issue de la source ou de Splay." }
         panLevel: { type: number, minimum: 0, maximum: 2, default: 1, description: "Pan2.level (largeur 1 uniquement ; Pan2.schelp : « A control rate level input »)." }
         balanceLevel: { type: number, minimum: 0, maximum: 2, default: 1, description: "Balance2.level (largeurs 2 et plus ; Balance2.schelp : « a control rate level input »)." }
         spread: { type: number, minimum: 0, maximum: 1, default: 1, description: "Splay.spread (largeurs 3 et plus) : 0 = tous les canaux au centre, 1 = distribution maximale." }
@@ -1051,14 +1109,22 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     SourceEq:
       type: object
-      description: "EQ trois bandes de source : BLowShelf, BPeakEQ, BHiShelf. Contrôles de la SynthDef mx_eq_<largeur> : champ seul. Exactement neutre (low = mid = high = 0.5, mul = 1, add = 0) : SynthDef mx_eqdirect_<largeur> sans UGen d'égalisation. Entrer dans cet état ou en sortir recrée le Synth de l'étage : le changement est immédiat et ne passe pas par controlLag (sans effet au défaut 0)."
+      description: "EQ trois bandes de source : BLowShelf, BPeakEQ, BHiShelf. Mute/Solo active un répartiteur LR4 à deux croisements; sans Mute/Solo, le son reste identique à l'EQ série. Les fréquences de croisement par défaut sont 250 Hz et 4 kHz."
       additionalProperties: false
-      required: [low, mid, high, rangeDb, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
+      required: [low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
       properties:
         low: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BLowShelf.db en position 0..1 : db = (low × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         mid: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BPeakEQ.db en position 0..1 : db = (mid × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         high: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BHiShelf.db en position 0..1 : db = (high × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         rangeDb: { type: number, minimum: 0, maximum: 24, default: 12, description: "Étendue en dB de la position 0..1 : ± rangeDb." }
+        lowMute: { type: boolean, default: false, description: "Coupe complètement la bande grave pendant l'isolation EQ." }
+        midMute: { type: boolean, default: false, description: "Coupe complètement la bande médium pendant l'isolation EQ." }
+        highMute: { type: boolean, default: false, description: "Coupe complètement la bande aiguë pendant l'isolation EQ." }
+        lowSolo: { type: boolean, default: false, description: "Solo de la bande grave; les autres bandes non solo sont coupées." }
+        midSolo: { type: boolean, default: false, description: "Solo de la bande médium; les autres bandes non solo sont coupées." }
+        highSolo: { type: boolean, default: false, description: "Solo de la bande aiguë; les autres bandes non solo sont coupées." }
+        lowMidFreq: { type: number, minimum: 20, maximum: 20000, default: 250, description: "Croisement LR4 entre les bandes grave et médium (Hz). Doit rester inférieur à midHighFreq." }
+        midHighFreq: { type: number, minimum: 20, maximum: 20000, default: 4000, description: "Croisement LR4 entre les bandes médium et aiguë (Hz). Doit rester supérieur à lowMidFreq." }
         lowFreq: { type: number, minimum: 20, maximum: 20000, default: 80, description: "BLowShelf.freq en Hz (défaut 80 pour une source)." }
         lowRs: { type: number, minimum: 0.1, maximum: 10, default: 0.5, description: "BLowShelf.rs (inverse de la pente S du plateau)." }
         lowMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BLowShelf.mul : multiplicateur de sortie de l'UGen (BLowShelf.schelp)." }
@@ -1156,14 +1222,22 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     OutputEq:
       type: object
-      description: "EQ trois bandes de sortie (mêmes arguments que SourceEq, fréquence grave 200 Hz par défaut). Contrôles préfixés (eqLow, eqLowFreq...)."
+      description: "EQ trois bandes de sortie (mêmes paramètres que SourceEq, fréquence grave 200 Hz par défaut). Mute/Solo active un répartiteur LR4; contrôles préfixés (eqLow, eqLowFreq...)."
       additionalProperties: false
-      required: [low, mid, high, rangeDb, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
+      required: [low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
       properties:
         low: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BLowShelf.db en position 0..1 : db = (low × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         mid: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BPeakEQ.db en position 0..1 : db = (mid × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         high: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BHiShelf.db en position 0..1 : db = (high × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         rangeDb: { type: number, minimum: 0, maximum: 24, default: 12, description: "Étendue en dB de la position 0..1 : ± rangeDb." }
+        lowMute: { type: boolean, default: false, description: "Coupe complètement la bande grave pendant l'isolation EQ." }
+        midMute: { type: boolean, default: false, description: "Coupe complètement la bande médium pendant l'isolation EQ." }
+        highMute: { type: boolean, default: false, description: "Coupe complètement la bande aiguë pendant l'isolation EQ." }
+        lowSolo: { type: boolean, default: false, description: "Solo de la bande grave; les autres bandes non solo sont coupées." }
+        midSolo: { type: boolean, default: false, description: "Solo de la bande médium; les autres bandes non solo sont coupées." }
+        highSolo: { type: boolean, default: false, description: "Solo de la bande aiguë; les autres bandes non solo sont coupées." }
+        lowMidFreq: { type: number, minimum: 20, maximum: 20000, default: 250, description: "Croisement LR4 entre les bandes grave et médium (Hz). Doit rester inférieur à midHighFreq." }
+        midHighFreq: { type: number, minimum: 20, maximum: 20000, default: 4000, description: "Croisement LR4 entre les bandes médium et aiguë (Hz). Doit rester supérieur à lowMidFreq." }
         lowFreq: { type: number, minimum: 20, maximum: 20000, default: 200, description: "BLowShelf.freq en Hz (défaut 200 pour une sortie)." }
         lowRs: { type: number, minimum: 0.1, maximum: 10, default: 0.5, description: "BLowShelf.rs (inverse de la pente S du plateau)." }
         lowMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BLowShelf.mul : multiplicateur de sortie de l'UGen (BLowShelf.schelp)." }
@@ -1190,7 +1264,7 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     SideHpf:
       type: object
-      description: "Passe-haut du canal latéral de sortie (HPF.ar : freq, mul, add)."
+      description: "Passe-haut de la composante latérale, suivi de la reconstruction gauche/droite. Ce traitement peut réintroduire du signal dans le canal opposé à une balance de source réglée à fond."
       additionalProperties: false
       required: [enabled, hz, mul, add, controlLag]
       properties:
@@ -1237,6 +1311,28 @@ components:
         add: { type: number, minimum: -1, maximum: 1, default: 0, description: "add du modèle (Compander.add, CompanderD.add ; addition à la sortie pour FaustRMS)." }
         bypass: { type: boolean, default: true, description: "Select.which : true = signal non compressé." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+    ProcessingOverview:
+      type: object
+      required: [engineStatus, targets]
+      properties:
+        engineStatus: { $ref: '#/components/schemas/EngineState/properties/status' }
+        targets:
+          type: array
+          items:
+            type: object
+            required: [scope, id, label, firstChannel, width, stages]
+            properties:
+              scope: { type: string, enum: [output, source] }
+              id: { type: string }
+              label: { type: string }
+              firstChannel: { type: integer, minimum: 1 }
+              width: { type: integer, minimum: 1 }
+              stages:
+                type: array
+                items:
+                  anyOf:
+                    - $ref: '#/components/schemas/GraphStage'
+                    - $ref: '#/components/schemas/SourceGraphStage'
     GraphStage:
       type: object
       required: [stage, label, enabled, inserted, requestedModel, loadedModel, docs]

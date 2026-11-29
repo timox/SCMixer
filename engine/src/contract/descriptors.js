@@ -30,6 +30,14 @@ const EQ = {
   low: ['Grave'],
   mid: ['Médium'],
   high: ['Aigu'],
+  lowMute: ['Coupure grave', undefined, 'Supprime la bande grave lorsque l’isolation EQ est active.'],
+  midMute: ['Coupure médium', undefined, 'Supprime la bande médium lorsque l’isolation EQ est active.'],
+  highMute: ['Coupure aiguë', undefined, 'Supprime la bande aiguë lorsque l’isolation EQ est active.'],
+  lowSolo: ['Solo grave', undefined, 'N’écoute que cette bande (et les autres bandes mises en solo).'],
+  midSolo: ['Solo médium', undefined, 'N’écoute que cette bande (et les autres bandes mises en solo).'],
+  highSolo: ['Solo aigu', undefined, 'N’écoute que cette bande (et les autres bandes mises en solo).'],
+  lowMidFreq: ['Croisement grave / médium', 'Hz'],
+  midHighFreq: ['Croisement médium / aigu', 'Hz'],
   rangeDb: ['Plage', 'dB'],
   lowFreq: ['Fréquence grave', 'Hz'],
   lowRs: ['Pente grave'],
@@ -70,7 +78,7 @@ const SOURCE_META = {
     volume: ['Volume'],
     cue: ['Envoi Cue'],
     mute: ['Coupure'],
-    balance: ['Balance'],
+    balance: ['Balance', undefined, '0 = gauche, 0,5 = centre, 1 = droite. En mono, le signal se déplace. En stéréo, la balance atténue le canal opposé sans déplacer son contenu.'],
     panLevel: ['Niveau de panoramique'],
     balanceLevel: ['Niveau de balance'],
     spread: ['Écartement'],
@@ -143,7 +151,10 @@ const OUTPUT_META = {
   mix: { volume: ['Volume'], controlLag: ['Lissage', 's'] },
   eq: EQ,
   infraHpf: { ...OUTPUT_HPF, hz: ['Fréquence', 'Hz'] },
-  sideHpf: { ...OUTPUT_HPF, hz: ['Fréquence', 'Hz'] },
+  sideHpf: { ...OUTPUT_HPF,
+    enabled: ['Activé', undefined, 'Filtre la composante latérale de la sortie. Il peut remettre du signal dans le canal opposé même quand la balance d’une source est à fond.'],
+    hz: ['Fréquence', 'Hz'],
+  },
   clipper: {
     enabled: ['Activé'],
     lo: ['Seuil bas'],
@@ -213,10 +224,14 @@ export const STAGE_LABELS = {
  * Champ qui active ou contourne un étage : active vaut la valeur du champ pour laquelle l'étage agit.
  * Les étages absents de la table agissent toujours.
  */
-const STATE_FIELDS = {
-  enabled: { field: 'enabled', active: true },
-  bypass: { field: 'bypass', active: false },
-};
+const STATE_FIELDS = [
+  { field: 'enabled', active: true },
+  { field: 'bypass', active: false },
+];
+
+export function stageActivation(settings) {
+  return STATE_FIELDS.find(({ field }) => Object.hasOwn(settings, field));
+}
 
 /** Champs rangés dans « Avancé » : réglages de structure, lissage, décalage continu et gains de cellule. */
 const ADVANCED_KEYS = new Set([
@@ -297,7 +312,7 @@ function stage(schema, meta, defaults, prefix, label, appliesTable = {}, catalog
       if (unmapped.length) throw new Error(`${model.id} : arguments DSP sans commande GUI documentée (${unmapped.join(', ')}).`);
     }
   }
-  const state = keys.includes('enabled') ? STATE_FIELDS.enabled : keys.includes('bypass') ? STATE_FIELDS.bypass : undefined;
+  const state = stageActivation(schema.shape);
   return {
     label,
     ...(catalog ? { slot: catalog.slot, position: catalog.position, channels: catalog.channels,

@@ -66,7 +66,7 @@ flowchart LR
 
 ### Interface
 
-- Nouveau composant `SpectrumGraph.qml` (Qt Graphs) : axe X logarithmique 20 Hz – 20 kHz, axe Y −96 à 0 dBFS.
+- Nouveau composant `SpectrumGraph.qml` en QML Canvas, sur le modèle des graphes déjà présents : axe X logarithmique 20 Hz – 20 kHz, axe Y −96 à 0 dBFS. Qt Graphs reste une option non retenue ; Canvas évite une dépendance de déploiement supplémentaire.
 - Deux courbes à la fois, avec un sélecteur « M/S » ou « G/D ». En vue M/S, un repère vertical marque la
   fréquence du passe-haut latéral de la sortie Master quand il est actif.
 - Bouton « Spectre » pour démarrer et arrêter l'analyse ; désactivé quand le moteur est arrêté.

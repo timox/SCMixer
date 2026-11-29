@@ -5,6 +5,8 @@ import { promisify } from 'node:util';
 import { writeJsonAtomic } from '../session/atomic-file.js';
 
 const execFileAsync = promisify(execFile);
+// Utilise Windows PowerShell fourni par Windows ; pwsh.exe exige une installation séparée.
+const powershellExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 /**
  * Script PowerShell d'énumération des processus d'un exécutable donné.
@@ -20,7 +22,7 @@ export function buildListScript(executableName) {
 /** Énumère les processus de l'exécutable demandé (scsynth.exe par défaut) : [{ pid, name, command }]. */
 export async function listProcessesWindows(executableName = 'scsynth.exe') {
   const script = buildListScript(executableName);
-  const { stdout } = await execFileAsync('pwsh.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
+  const { stdout } = await execFileAsync(powershellExe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
     windowsHide: true, timeout: 20_000, maxBuffer: 1024 * 1024,
   });
   const text = stdout.trim();
@@ -98,7 +100,7 @@ export function buildResolveScript({ launcherPid, sclangPid, serverPort, serverE
 export async function resolveScsynthWindows(params) {
   const { launcherPid, sclangPid, serverPort } = params;
   const script = buildResolveScript(params);
-  const { stdout } = await execFileAsync('pwsh.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
+  const { stdout } = await execFileAsync(powershellExe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
     windowsHide: true, timeout: 20_000, maxBuffer: 16 * 1024,
   });
   const rec = JSON.parse(stdout.trim());

@@ -22,6 +22,12 @@ void StateStore::applyState(const QJsonObject &state)
     m_sources.setSources(state.value(QStringLiteral("sources")).toArray());
     m_recording = state.value(QStringLiteral("recording")).toObject().toVariantMap();
     emit recordingChanged();
+    m_analyzer = state.value(QStringLiteral("analyzer")).toObject().toVariantMap();
+    emit analyzerChanged();
+    if (m_analyzer.value(QStringLiteral("state")).toString() != QStringLiteral("running")) {
+        m_masterSpectrum.clear();
+        emit masterSpectrumChanged();
+    }
 }
 
 void StateStore::applyEvent(const QString &type, const QJsonObject &data)
@@ -34,6 +40,16 @@ void StateStore::applyEvent(const QString &type, const QJsonObject &data)
     } else if (type == QStringLiteral("recordingChanged")) {
         m_recording = data.toVariantMap();
         emit recordingChanged();
+    } else if (type == QStringLiteral("analyzerChanged")) {
+        m_analyzer = data.toVariantMap();
+        emit analyzerChanged();
+        if (m_analyzer.value(QStringLiteral("state")).toString() != QStringLiteral("running")) {
+            m_masterSpectrum.clear();
+            emit masterSpectrumChanged();
+        }
+    } else if (type == QStringLiteral("masterSpectrum")) {
+        m_masterSpectrum = data.toVariantMap();
+        emit masterSpectrumChanged();
     } else if (type == QStringLiteral("engineRuntimeChanged")) {
         m_runtime = data.toVariantMap();
         emit runtimeChanged();
@@ -86,6 +102,7 @@ void StateStore::applyResponse(const QString &method, const QString &path, const
     static const QRegularExpression outputPath(QStringLiteral("^/api/outputs/(master|cue)/([A-Za-z]+)$"));
     static const QRegularExpression outputResetPath(QStringLiteral("^/api/outputs/(master|cue)/([A-Za-z]+/)?reset$"));
     static const QRegularExpression recordingPath(QStringLiteral("^/api/recording(/(start|pause|resume|stop))?$"));
+    static const QRegularExpression analyzerPath(QStringLiteral("^/api/analyzer(/(start|stop))?$"));
     static const QRegularExpression enginePath(QStringLiteral("^/api/engine(/(start|stop|restart))?$"));
     const QJsonObject object = QJsonObject::fromVariantMap(body.toMap());
 
@@ -97,6 +114,13 @@ void StateStore::applyResponse(const QString &method, const QString &path, const
     } else if (recordingPath.match(path).hasMatch()) {
         m_recording = body.toMap();
         emit recordingChanged();
+    } else if (analyzerPath.match(path).hasMatch()) {
+        m_analyzer = body.toMap();
+        emit analyzerChanged();
+        if (m_analyzer.value(QStringLiteral("state")).toString() != QStringLiteral("running")) {
+            m_masterSpectrum.clear();
+            emit masterSpectrumChanged();
+        }
     } else if (enginePath.match(path).hasMatch()) {
         m_engine = body.toMap();
         emit engineChanged();

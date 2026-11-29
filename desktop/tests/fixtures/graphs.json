@@ -5,6 +5,7 @@
         "stage": "input",
         "label": "Entrée",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -22,6 +23,7 @@
         "stage": "inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -39,6 +41,7 @@
         "stage": "eq",
         "label": "EQ 3 bandes",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -64,8 +67,9 @@
         "stage": "hp",
         "label": "Passe-haut",
         "enabled": false,
+        "inserted": false,
         "requestedModel": "BHiPass",
-        "loadedModel": "BHiPass",
+        "loadedModel": null,
         "docs": [
           {
             "name": "BHiPass",
@@ -81,8 +85,9 @@
         "stage": "lp",
         "label": "Passe-bas",
         "enabled": false,
+        "inserted": false,
         "requestedModel": "BLowPass",
-        "loadedModel": "BLowPass",
+        "loadedModel": null,
         "docs": [
           {
             "name": "BLowPass",
@@ -98,6 +103,7 @@
         "stage": "pitch",
         "label": "Transposition",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -119,6 +125,7 @@
         "stage": "bandCompressor",
         "label": "Compresseur multibande",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -144,6 +151,7 @@
         "stage": "mix",
         "label": "Mix",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -163,6 +171,7 @@
         "stage": "input",
         "label": "Entrée",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -180,6 +189,7 @@
         "stage": "inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -197,6 +207,7 @@
         "stage": "eq",
         "label": "EQ 3 bandes",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -222,8 +233,9 @@
         "stage": "hp",
         "label": "Passe-haut",
         "enabled": false,
+        "inserted": false,
         "requestedModel": "BHiPass",
-        "loadedModel": "BHiPass",
+        "loadedModel": null,
         "docs": [
           {
             "name": "BHiPass",
@@ -239,8 +251,9 @@
         "stage": "lp",
         "label": "Passe-bas",
         "enabled": false,
+        "inserted": false,
         "requestedModel": "BLowPass",
-        "loadedModel": "BLowPass",
+        "loadedModel": null,
         "docs": [
           {
             "name": "BLowPass",
@@ -256,6 +269,7 @@
         "stage": "pitch",
         "label": "Transposition",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -277,6 +291,7 @@
         "stage": "bandCompressor",
         "label": "Compresseur multibande",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -302,6 +317,7 @@
         "stage": "mix",
         "label": "Mix",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -321,6 +337,7 @@
         "stage": "input",
         "label": "Entrée",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -338,6 +355,7 @@
         "stage": "inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -355,6 +373,7 @@
         "stage": "eq",
         "label": "EQ 3 bandes",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -380,8 +399,9 @@
         "stage": "hp",
         "label": "Passe-haut",
         "enabled": false,
+        "inserted": false,
         "requestedModel": "BHiPass",
-        "loadedModel": "BHiPass",
+        "loadedModel": null,
         "docs": [
           {
             "name": "BHiPass",
@@ -397,8 +417,9 @@
         "stage": "lp",
         "label": "Passe-bas",
         "enabled": false,
+        "inserted": false,
         "requestedModel": "BLowPass",
-        "loadedModel": "BLowPass",
+        "loadedModel": null,
         "docs": [
           {
             "name": "BLowPass",
@@ -414,6 +435,7 @@
         "stage": "pitch",
         "label": "Transposition",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -435,6 +457,7 @@
         "stage": "bandCompressor",
         "label": "Compresseur multibande",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -460,6 +483,7 @@
         "stage": "mix",
         "label": "Mix",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -485,6 +509,7 @@
         "stage": "infraHpf",
         "label": "Passe-haut infra",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -502,6 +527,7 @@
         "stage": "sideHpf",
         "label": "Passe-haut latéral",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -519,6 +545,7 @@
         "stage": "eq",
         "label": "EQ 3 bandes",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -544,6 +571,7 @@
         "stage": "mix",
         "label": "Volume",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -557,6 +585,7 @@
         "stage": "clipper",
         "label": "Écrêteur",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -571,15 +600,16 @@
         ]
       },
       {
-        "stage": "limiter",
-        "label": "Limiteur",
+        "stage": "compressor",
+        "label": "Compresseur",
         "enabled": false,
-        "requestedModel": null,
+        "inserted": false,
+        "requestedModel": "Compander",
         "loadedModel": null,
         "docs": [
           {
-            "name": "Limiter",
-            "url": "https://doc.sccode.org/Classes/Limiter.html"
+            "name": "Compander",
+            "url": "https://doc.sccode.org/Classes/Compander.html"
           },
           {
             "name": "Lag",
@@ -588,15 +618,16 @@
         ]
       },
       {
-        "stage": "compressor",
-        "label": "Compresseur",
+        "stage": "limiter",
+        "label": "Limiteur",
         "enabled": false,
-        "requestedModel": "Compander",
-        "loadedModel": "Compander",
+        "inserted": false,
+        "requestedModel": null,
+        "loadedModel": null,
         "docs": [
           {
-            "name": "Compander",
-            "url": "https://doc.sccode.org/Classes/Compander.html"
+            "name": "Limiter",
+            "url": "https://doc.sccode.org/Classes/Limiter.html"
           },
           {
             "name": "Lag",
@@ -610,6 +641,7 @@
         "stage": "infraHpf",
         "label": "Passe-haut infra",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -627,6 +659,7 @@
         "stage": "sideHpf",
         "label": "Passe-haut latéral",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -644,6 +677,7 @@
         "stage": "eq",
         "label": "EQ 3 bandes",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -669,6 +703,7 @@
         "stage": "mix",
         "label": "Volume",
         "enabled": true,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -682,6 +717,7 @@
         "stage": "clipper",
         "label": "Écrêteur",
         "enabled": false,
+        "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -696,15 +732,16 @@
         ]
       },
       {
-        "stage": "limiter",
-        "label": "Limiteur",
+        "stage": "compressor",
+        "label": "Compresseur",
         "enabled": false,
-        "requestedModel": null,
+        "inserted": false,
+        "requestedModel": "Compander",
         "loadedModel": null,
         "docs": [
           {
-            "name": "Limiter",
-            "url": "https://doc.sccode.org/Classes/Limiter.html"
+            "name": "Compander",
+            "url": "https://doc.sccode.org/Classes/Compander.html"
           },
           {
             "name": "Lag",
@@ -713,15 +750,16 @@
         ]
       },
       {
-        "stage": "compressor",
-        "label": "Compresseur",
+        "stage": "limiter",
+        "label": "Limiteur",
         "enabled": false,
-        "requestedModel": "Compander",
-        "loadedModel": "Compander",
+        "inserted": false,
+        "requestedModel": null,
+        "loadedModel": null,
         "docs": [
           {
-            "name": "Compander",
-            "url": "https://doc.sccode.org/Classes/Compander.html"
+            "name": "Limiter",
+            "url": "https://doc.sccode.org/Classes/Limiter.html"
           },
           {
             "name": "Lag",

@@ -8,6 +8,7 @@ import { ApiError } from '../contract/errors.js';
 import { applySessionCode } from '../sc/commands.js';
 import { CommandQueue } from './command-queue.js';
 import { MeterRelay } from './meter-relay.js';
+import { Analyzer } from './analyzer.js';
 import { OscListener } from './osc-listener.js';
 import { Recorder } from './recorder.js';
 import { ProcessRegistry, resolveScsynthWindows } from './process-registry.js';
@@ -32,6 +33,7 @@ export const SCSYNTH_STALL_STATUSES = 3;
 const fwd = (p) => p.replaceAll('\\', '/');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const busy = (message) => new ApiError('ENGINE_BUSY', 409, message);
+const sourceInputCount = (session) => Math.max(0, ...session.sources.map((source) => source.firstChannel + source.width - 1));
 
 export const DEFAULT_SC_DIR = 'C:\\Program Files\\SuperCollider-3.14.1';
 
@@ -111,7 +113,7 @@ if(tree.isNil) { Error("Pas de réponse /g_queryTree").throw };
 /**
  * Cycle de vie du moteur (sclang + scsynth) et unique point de mutation de la session.
  *
- * États : stopped → starting → restoring → running ; running → stopping → stopped ;
+ * États : stopped → starting → waitingTimox → starting → restoring → running ; running → waitingTimox → running ;
  * arrêt inattendu de sclang ou de scsynth → failed (session.json inchangé).
  * Événements : `state` (EngineState), `session` ({ session, generation }), `runtime`, `meter`
  * (alimentés par MeterRelay depuis le récepteur OSC).
@@ -165,6 +167,7 @@ export class EngineProcess extends EventEmitter {
     this.#session = store.load();
     /** Enregistrement WAV de la sortie Master ; commandes par la file sclang, sans modifier la session. */
     this.recorder = new Recorder({ run: (code) => this.diagnostic(code), dir: recordingsDir });
+    this.analyzer = new Analyzer({ run: (code) => this.diagnostic(code) });
   }
 
   state() {
@@ -183,8 +186,17 @@ export class EngineProcess extends EventEmitter {
   /** Session courante (copie profonde). */
   session() { return structuredClone(this.#session); }
 
-  publishRouting() {
-    if (this.#status === 'running') this.#timoxVasio.publishRouting?.(this.#session, this.#scsynthPid);
+  async #publishTimoxInputs(session) {
+    if (!this.#timoxVasio.publishInputs) return;
+    const inputCount = sourceInputCount(session);
+    if (inputCount === 0) {
+      await this.#timoxVasio.publishInputs(session, this.#scsynthPid);
+      return;
+    }
+    this.#journalAppend('timoxVasio', `attente de l'activation par TimoxVasio des entrées 1..${inputCount} de scsynth PID ${this.#scsynthPid}`);
+    await this.#timoxVasio.publishInputs(session, this.#scsynthPid);
+    this.#tvInfo = { ...this.#tvInfo, state: 'running' };
+    this.#journalAppend('timoxVasio', `configuration appliquée : entrées 1..${inputCount} actives, canaux ASIO et callbacks confirmés`);
   }
 
   /** Récepteur OSC de la session moteur en cours (null moteur arrêté) ; sert au relais de mesures. */
@@ -202,8 +214,7 @@ export class EngineProcess extends EventEmitter {
   #setStatus(status, error = null) {
     this.#status = status;
     this.#error = error;
-    if (status === 'running') this.publishRouting();
-    else if (status === 'stopped' || status === 'failed') this.#timoxVasio.clearRouting?.();
+    if (status === 'stopped' || status === 'failed') this.#timoxVasio.clearRouting?.();
     this.#journalAppend('service', error ? `moteur ${status} : ${error}` : `moteur ${status}`);
     this.emit('state', this.state());
   }
@@ -218,7 +229,6 @@ export class EngineProcess extends EventEmitter {
     this.#session = session;
     this.#generation += 1;
     this.emit('session', { session: structuredClone(session), generation: this.#generation });
-    this.publishRouting();
   }
 
   /**
@@ -292,10 +302,11 @@ export class EngineProcess extends EventEmitter {
 
   async start() {
     if (this.#status === 'running') return this.state();
-    if (this.#transition || ['starting', 'restoring', 'stopping'].includes(this.#status)) {
+    if (this.#transition || ['starting', 'waitingTimox', 'restoring', 'stopping'].includes(this.#status)) {
       throw busy('Le moteur change d\'état ; réessayer une fois la transition terminée.');
     }
-    this.#transition = true;
+    const transition = Symbol();
+    this.#transition = transition;
     try {
       // Une session persistée au-delà du dimensionnement ne peut pas être restaurée : refus avant tout démarrage.
       assertSessionFitsSizing(this.#session, this.#sizing);
@@ -311,6 +322,9 @@ export class EngineProcess extends EventEmitter {
       const { audioClock: clock, info } = await this.#timoxVasio.prepare();
       this.#tvInfo = info;
       this.#audioClock = { sampleRate: clock.sampleRate, bufferFrames: clock.bufferFrames };
+      if (info.state === 'stopped') {
+        this.#journalAppend('timoxVasio', 'Horloge TimoxVasio disponible, transport arrêté : lancement de scsynth pour attacher ses ports.');
+      }
       this.#setStatus('starting');
       const ctx = { lang: null, listener: null, queue: null, procs: [], watcher: null };
       this.#ctx = ctx;
@@ -327,7 +341,7 @@ export class EngineProcess extends EventEmitter {
       }
       return this.state();
     } finally {
-      this.#transition = false;
+      if (this.#transition === transition) this.#transition = false;
     }
   }
 
@@ -373,6 +387,7 @@ export class EngineProcess extends EventEmitter {
             + '(client TimoxVasio arrêté, par exemple après un redémarrage de TimoxVasio). Redémarrer le moteur.'));
         }
       } else {
+        if (event.type === 'masterSpectrum' && this.analyzer.state().state !== 'running') return;
         this.emit('meter', event);
       }
     });
@@ -437,6 +452,12 @@ export class EngineProcess extends EventEmitter {
     this.#scsynthPid = found.server.processId;
     this.#startWatcher(ctx);
 
+    if (this.#timoxVasio.publishInputs && sourceInputCount(this.#session) > 0) {
+      this.#setStatus('waitingTimox');
+      await this.#publishTimoxInputs(this.#session);
+      await this.#alive(ctx);
+      this.#setStatus('starting');
+    }
     await this.#waitReady(ctx);
     const [companderD, faustRMS] = await this.#ask(ctx, '[~mxModels[\\CompanderD], ~mxModels[\\FaustRMS]]');
     await this.#alive(ctx);
@@ -483,7 +504,7 @@ export class EngineProcess extends EventEmitter {
     if (!this.#watchMs) return;
     const pid = this.#scsynthPid;
     ctx.watcher = setInterval(() => {
-      if (this.#ctx === ctx && ['starting', 'restoring', 'running'].includes(this.#status) && !this.#isAlive(pid)) {
+      if (this.#ctx === ctx && ['starting', 'waitingTimox', 'restoring', 'running'].includes(this.#status) && !this.#isAlive(pid)) {
         this.#onFailure(ctx, new Error(`scsynth (PID ${pid}) s'est arrêté`));
       }
     }, this.#watchMs);
@@ -499,7 +520,7 @@ export class EngineProcess extends EventEmitter {
     if (this.#ctx !== ctx) return;
     if (ctx.audioCause) error = new Error(`${error.message} (cause audio : ${ctx.audioCause}, voir logs/sclang.log)`);
     if (this.#abortBoot) { this.#abortBoot(error); return; }
-    if (this.#status === 'running') this.#failInternal(error);
+    if (this.#status === 'running' || this.#status === 'waitingTimox') this.#failInternal(error);
   }
 
   #notRunning(message) {
@@ -508,6 +529,7 @@ export class EngineProcess extends EventEmitter {
 
   /** Passe en failed et libère les ressources ; l'état est publié sans attendre le nettoyage. */
   #failInternal(error) {
+    this.analyzer.engineStopped();
     const ctx = this.#ctx;
     this.#ctx = null;
     this.#runtime = null;
@@ -559,10 +581,12 @@ export class EngineProcess extends EventEmitter {
 
   async stop() {
     if (this.#status === 'stopped') return this.state();
-    if (this.#transition || ['starting', 'restoring', 'stopping'].includes(this.#status)) {
+    const waitingTimox = this.#status === 'waitingTimox';
+    if (!waitingTimox && (this.#transition || ['starting', 'restoring', 'stopping'].includes(this.#status))) {
       throw busy('Le moteur change d\'état ; réessayer une fois la transition terminée.');
     }
-    this.#transition = true;
+    const transition = Symbol();
+    this.#transition = transition;
     try {
       // Le fichier d'enregistrement est fermé tant que scsynth tourne encore.
       if (this.#status === 'running') {
@@ -580,6 +604,16 @@ export class EngineProcess extends EventEmitter {
       this.#runtime = null;
       this.#audioClock = null;
       this.#setStatus('stopping');
+      if (waitingTimox) {
+        this.#abortBoot?.(this.#notRunning('attente TimoxVasio annulée'));
+        try {
+          await this.recorder.closeForEngineStop((code) => ctx.queue.run(code, { result: true }));
+        } catch (e) {
+          this.#journalAppend('service', `fermeture de l'enregistrement impossible : ${e.message}`);
+        }
+        this.#timoxVasio.clearRouting?.();
+      }
+      this.analyzer.engineStopped();
       ctx?.queue?.dispose(this.#notRunning('arrêt en cours'));
       try {
         if (ctx) await this.#release(ctx, true);
@@ -592,7 +626,7 @@ export class EngineProcess extends EventEmitter {
       this.#setStatus('stopped');
       return this.state();
     } finally {
-      this.#transition = false;
+      if (this.#transition === transition) this.#transition = false;
     }
   }
 
@@ -635,13 +669,35 @@ export class EngineProcess extends EventEmitter {
     const { session, code } = fn(structuredClone(this.#session), { meterIdFor });
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#sizing);
-    await ctx.queue.run(code);
+    const portsChanged = sourceInputCount(session) !== sourceInputCount(this.#session)
+      || (sourceInputCount(session) > 0 && ['master', 'cue'].some((id) => session.outputChannels[id] !== this.#session.outputChannels[id]));
+    let inputsPublished = false;
+    try {
+      if (portsChanged && this.#timoxVasio.publishInputs) {
+        inputsPublished = true;
+        this.#setStatus('waitingTimox');
+        await this.#publishTimoxInputs(session);
+        if (this.#ctx !== ctx) throw this.#notRunning('attente TimoxVasio interrompue');
+      }
+      await ctx.queue.run(code);
+    } catch (error) {
+      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
+      if (inputsPublished) {
+        await this.#publishTimoxInputs(this.#session).catch(() => {});
+      }
+      if (this.#ctx === ctx && this.#status === 'waitingTimox') this.#setStatus('running');
+      throw error;
+    }
     if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
     const alive = new Set(session.sources.map((s) => s.id));
     for (const id of [...meterIds.keys()]) if (!alive.has(id)) meterIds.delete(id);
     this.#meterIds = meterIds;
     this.#nextMeterId = next;
-    this.#commitSession(session);
+    try {
+      this.#commitSession(session);
+    } finally {
+      if (inputsPublished && this.#ctx === ctx) this.#setStatus('running');
+    }
     return structuredClone(session);
   }
 

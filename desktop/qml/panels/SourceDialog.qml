@@ -73,7 +73,7 @@ Popup {
             Label { text: "Largeur (canaux)"; color: Theme.dim }
             TextField { id: widthField; objectName: "field-width"; Layout.fillWidth: true; validator: RegularExpressionValidator { regularExpression: /[0-9]{1,3}/ } }
         }
-        ErrorBanner { Layout.fillWidth: true; text: dialog.errorText; onTextChanged: dialog.errorText = text }
+        ErrorBanner { Layout.fillWidth: true; text: dialog.errorText; onDismissed: dialog.errorText = "" }
         RowLayout {
             Layout.fillWidth: true
             Toggle {

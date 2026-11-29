@@ -11,6 +11,7 @@ import { registerParameterRoutes } from './routes/parameters.js';
 import { registerPresetRoutes } from './routes/presets.js';
 import { registerBenchRoutes } from './routes/benches.js';
 import { registerRecordingRoutes } from './routes/recording.js';
+import { registerAnalyzerRoutes } from './routes/analyzer.js';
 
 const OPENAPI = parseYaml(fs.readFileSync(fileURLToPath(new URL('../../openapi.yaml', import.meta.url)), 'utf8'));
 
@@ -32,6 +33,7 @@ export function createServer({ engine, presets }) {
   registerPresetRoutes(api, engine, presets);
   registerBenchRoutes(api, engine);
   registerRecordingRoutes(api, engine);
+  registerAnalyzerRoutes(api, engine);
   api.get('/openapi.json', (req, res) => res.json(OPENAPI));
   app.use('/api', api);
 
@@ -74,6 +76,8 @@ export function createServer({ engine, presets }) {
     for (const [name, handler] of Object.entries(handlers)) engine.on(name, handler);
     const onRecording = (state) => send('recordingChanged', state);
     engine.recorder.on('changed', onRecording);
+    const onAnalyzer = (state) => send('analyzerChanged', state);
+    engine.analyzer.on('changed', onAnalyzer);
     wss.on('connection', (ws) => {
       ws.on('error', (e) => { console.error('Erreur client WebSocket :', e.message); ws.terminate(); });
       ws.send(JSON.stringify({ type: 'stateChanged', data: statePayload(engine) }));
@@ -82,6 +86,7 @@ export function createServer({ engine, presets }) {
     wss.on('close', () => {
       for (const [name, handler] of Object.entries(handlers)) engine.off(name, handler);
       engine.recorder.off('changed', onRecording);
+      engine.analyzer.off('changed', onAnalyzer);
     });
     return wss;
   }

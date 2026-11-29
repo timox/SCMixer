@@ -18,7 +18,7 @@ Rectangle {
     readonly property string status: engine.status || ""
     readonly property bool canStart: status === "stopped" || status === "failed"
     readonly property bool running: status === "running"
-    readonly property var statusLabels: ({ stopped: "arrêté", starting: "démarrage", restoring: "restauration", running: "en marche",
+    readonly property var statusLabels: ({ stopped: "arrêté", starting: "démarrage", waitingTimox: "attente TimoxVasio", restoring: "restauration", running: "en marche",
                                            stopping: "arrêt en cours", failed: "en échec" })
 
     function lifecycle(action) { errorText = ""; client.post("/api/engine/" + action); }
@@ -33,7 +33,7 @@ Rectangle {
     }
 
     implicitHeight: 36
-    color: !connected ? "#3a1f1f" : (running ? "#1f2a1f" : (status === "failed" ? "#3a1f1f" : Theme.panel))
+    color: !connected || status === "failed" ? "#3a1f1f" : (running ? "#1f2a1f" : (status === "waitingTimox" ? "#33301f" : Theme.panel))
 
     RowLayout {
         anchors.fill: parent
@@ -46,12 +46,13 @@ Rectangle {
             color: Theme.text
             font.pixelSize: Theme.fontNormal
             text: !bar.connected
-                  ? "API indisponible : " + bar.baseUrl + " (nouvel essai toutes les 2 s)"
-                  : "Moteur " + (bar.statusLabels[bar.status] || bar.status)
-                    + (bar.engine.scsynthPid ? " — scsynth PID " + bar.engine.scsynthPid : "")
+                  ? "Qt : interface prête  |  Node/API : indisponible (" + bar.baseUrl + ")  |  SuperCollider : état inconnu"
+                  : "Qt : interface prête  |  Node/API : connecté  |  SuperCollider : "
+                    + (bar.statusLabels[bar.status] || "état inconnu")
+                    + (bar.engine.scsynthPid ? " (scsynth PID " + bar.engine.scsynthPid + ")" : "")
         }
         ActionButton { objectName: "bar-start"; label: "Démarrer"; enabled: bar.connected && bar.canStart; onClicked: bar.lifecycle("start") }
-        ActionButton { objectName: "bar-stop"; label: "Arrêter"; enabled: bar.connected && bar.running; onClicked: bar.lifecycle("stop") }
+        ActionButton { objectName: "bar-stop"; label: "Arrêter"; enabled: bar.connected && (bar.running || bar.status === "waitingTimox"); onClicked: bar.lifecycle("stop") }
         ActionButton { objectName: "bar-restart"; label: "Redémarrer"; enabled: bar.connected && bar.running; onClicked: bar.lifecycle("restart") }
         Text {
             Layout.fillWidth: true

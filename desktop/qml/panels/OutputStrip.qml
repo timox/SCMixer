@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
 import "../controls/Theme.js" as Theme
@@ -19,11 +20,13 @@ Rectangle {
 
     objectName: "output-strip-" + output
     implicitWidth: 150
+    implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
     color: Theme.panel
     radius: 6
     border.color: Theme.accent
 
     ColumnLayout {
+        id: contentLayout
         anchors.fill: parent
         anchors.margins: 8
         spacing: 6
@@ -46,9 +49,10 @@ Rectangle {
                 objectName: "fader-output-volume"
                 Layout.fillHeight: true
                 label: strip.volume.label || ""
-                from: strip.volume.min
-                to: strip.volume.max
-                defaultValue: strip.volume["default"]
+                enabled: strip.volume.key === "volume"
+                from: strip.volume.min !== undefined ? strip.volume.min : 0
+                to: strip.volume.max !== undefined ? strip.volume.max : 1
+                defaultValue: strip.volume["default"] !== undefined ? strip.volume["default"] : 0
                 unit: strip.volume.unit || ""
                 confirmedValue: strip.value.mix ? strip.value.mix.volume : 0
                 onMoved: function (v) {

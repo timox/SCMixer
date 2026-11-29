@@ -150,6 +150,37 @@ private slots:
         QVERIFY(deepestHz > 900 && deepestHz < 1100);
     }
 
+    void eqMuteSoloCurvesIsolateBands()
+    {
+        CurveMath math;
+        QVariantMap eq{{"low", 0.5}, {"mid", 0.5}, {"high", 0.5}, {"rangeDb", 12},
+                       {"lowFreq", 200}, {"lowRs", 1}, {"midFreq", 1000}, {"midRq", 1},
+                       {"highFreq", 8000}, {"highRs", 1}, {"lowMul", 1}, {"midMul", 1}, {"highMul", 1},
+                       {"lowMidFreq", 250}, {"midHighFreq", 4000}};
+        auto nearest = [&](const QVariantList &curve, double hz) {
+            auto best = curve.first().toMap();
+            for (const QVariant &point : curve) {
+                const auto candidate = point.toMap();
+                if (std::abs(candidate.value("hz").toDouble() - hz) < std::abs(best.value("hz").toDouble() - hz))
+                    best = candidate;
+            }
+            return best;
+        };
+
+        eq["lowMute"] = true;
+        auto lowMuted = nearest(math.eqResponse(eq, kSampleRate, 2001), 1000);
+        QVERIFY(lowMuted.value("low").toDouble() <= -100.0);
+        QVERIFY(std::abs(lowMuted.value("db").toDouble()) < 1.0);
+
+        eq.remove("lowMute");
+        eq["midSolo"] = true;
+        const auto midSolo = nearest(math.eqResponse(eq, kSampleRate, 2001), 1000);
+        QVERIFY(midSolo.value("low").toDouble() <= -100.0);
+        QVERIFY(std::abs(midSolo.value("mid").toDouble()) < 1.0);
+        QVERIFY(midSolo.value("high").toDouble() <= -100.0);
+        QVERIFY(std::abs(midSolo.value("db").toDouble()) < 1.0);
+    }
+
     void crossoverSumsFlat()
     {
         CurveMath math;

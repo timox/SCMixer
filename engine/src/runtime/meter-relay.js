@@ -30,6 +30,7 @@ export class MeterRelay {
       if (address === '/mx/source-meter') return this.#source(args);
       if (address === '/mx/output-meter') return this.#output(args);
       if (address === '/mx/runtime') return this.#runtime(args);
+      if (address === '/mx/spectrum') return this.#spectrum(args);
       return null;
     } catch {
       return null;
@@ -70,5 +71,11 @@ export class MeterRelay {
       // Secondes depuis la dernière réponse /status.reply de scsynth, converties en ms.
       scsynthReplyAgeMs: Math.round(num(replyAge) * 1000),
     } };
+  }
+
+  #spectrum(args) {
+    if (args.length !== 126) return null;
+    const series = Array.from({ length: 4 }, (_, j) => args.slice(2 + j * 31, 33 + j * 31).map(toDb));
+    return { type: 'masterSpectrum', data: { left: series[0], right: series[1], mid: series[2], side: series[3] } };
   }
 }

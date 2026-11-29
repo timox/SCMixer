@@ -397,7 +397,8 @@
 ~mxEqKind = { |values|
   var neutral = [\low, \mid, \high].every { |key| values[key] == 0.5 }
     and: { [\lowMul, \midMul, \highMul].every { |key| values[key] == 1 }
-      and: { [\lowAdd, \midAdd, \highAdd].every { |key| values[key] == 0 } } };
+      and: { [\lowAdd, \midAdd, \highAdd].every { |key| values[key] == 0 }
+        and: { [\lowMute, \midMute, \highMute, \lowSolo, \midSolo, \highSolo].every { |key| values[key] != 1 } } } };
   if(neutral) { \eqdirect } { \eq }
 };
 

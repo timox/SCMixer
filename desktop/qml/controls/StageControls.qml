@@ -40,7 +40,7 @@ Rectangle {
         for (var d in draft) merged[d] = draft[d];
         return merged;
     }
-    readonly property bool active: Contract.active(descriptors, value)
+    readonly property bool active: Contract.active(descriptors, value, unavailableOptions)
     readonly property var fields: {
         var all = descriptors && descriptors.fields ? descriptors.fields : [];
         if (!keys || keys.length === 0)
@@ -62,11 +62,9 @@ Rectangle {
         });
     }
     readonly property var barFields: {
-        var list = fields.filter(function (f) { return panel.inBar(f) && panel.applicable(f); });
+        var list = fields.filter(function (f) { return f.key !== "inserted" && panel.inBar(f) && panel.applicable(f); });
         // Le champ d'état en premier.
         return list.sort(function (a, b) {
-            if (a.key === "inserted") return -1;
-            if (b.key === "inserted") return 1;
             return (b.key === panel.stateKey) - (a.key === panel.stateKey);
         });
     }
@@ -77,7 +75,10 @@ Rectangle {
         if (!client)
             return;
         errorText = "";
-        client.put(path, Contract.withField(value, key, v));
+        var body = Contract.withField(value, key, v);
+        if (key === stateKey && body.inserted === false && v === descriptors.state.active)
+            body.inserted = true;
+        client.put(path, body);
     }
     function onPreview(key, on, v) {
         if (on) {
@@ -144,7 +145,8 @@ Rectangle {
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
-                    unavailable: modelData.key === "model" ? panel.unavailableOptions : []
+                    activation: panel.descriptors.state || null
+                    unavailable: panel.unavailableOptions
                     onEdited: function (v) { panel.send(modelData.key, v) }
                 }
             }
@@ -178,7 +180,7 @@ Rectangle {
                 }
             }
         }
-        ErrorBanner { id: banner; Layout.fillWidth: true }
+        ErrorBanner { id: banner; Layout.fillWidth: true; onDismissed: banner.text = "" }
 
         Flow {
             Layout.fillWidth: true

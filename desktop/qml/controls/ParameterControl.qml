@@ -12,17 +12,21 @@ Item {
     property var descriptor: ({})
     property var confirmedValue
     property var stageValue: ({})
+    property var activation: null
     property var unavailable: []
     property bool dense: false
     signal edited(var value)
     signal previewChanged(string key, bool active, var value)
 
     readonly property string key: descriptor.key || ""
+    readonly property bool isActivation: !!activation && key === activation.field
     objectName: "param-" + key
     implicitWidth: loader.item ? loader.item.implicitWidth : 0
     implicitHeight: loader.item ? loader.item.implicitHeight : 0
 
     function format(v) {
+        if (control.key === "balance")
+            return Theme.formatBalance(v);
         var p = Contract.played(control.descriptor, control.stageValue, v);
         if (p)
             return Theme.formatValue(p.value, p.unit, 0);
@@ -60,10 +64,12 @@ Item {
         id: toggle
         Toggle {
             enabled: control.enabled
-            label: control.descriptor.label || control.key
+            label: control.isActivation ? Contract.activationLabel(checked)
+                 : control.descriptor.label || control.key
             hint: control.descriptor.description || ""
-            checked: control.confirmedValue === true
-            onToggled: function (value) { control.edited(value) }
+            checked: control.isActivation ? Contract.active({ state: control.activation }, control.stageValue, control.unavailable)
+                   : control.confirmedValue === true
+            onToggled: function (value) { control.edited(control.isActivation ? value === control.activation.active : value) }
         }
     }
     Component {

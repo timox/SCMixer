@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "Theme.js" as Theme
+import "Contract.js" as Contract
 
 // Chaîne de traitement (GET …/processing-graph) : un bloc par étage, reliés dans l'ordre du signal.
 // Voyant plein = étage actif, anneau = inactif ou contourné. Le modèle chargé s'affiche en 2e ligne ;
@@ -34,6 +35,7 @@ Item {
                     required property int index
                     readonly property bool mismatch: !!modelData.requestedModel && modelData.inserted !== false && modelData.loadedModel !== modelData.requestedModel
                     readonly property bool current: strip.pageOf(modelData.stage) === strip.currentPage
+                    readonly property bool stageActive: modelData.enabled
                     height: row.height
                     Text {
                         visible: cell.index > 0
@@ -47,19 +49,19 @@ Item {
                     Rectangle {
                         objectName: "block-" + cell.modelData.stage
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(104, caption.implicitWidth + 30)
+                        width: Math.max(104, caption.implicitWidth + 30, status.implicitWidth + 30)
                         height: 54
                         radius: 5
                         color: cell.current ? Theme.panel2 : Theme.panel
                         border.color: cell.current ? Theme.accent : Theme.line
                         border.width: cell.current ? 2 : 1
-                        opacity: cell.modelData.enabled ? 1 : 0.6
+                        opacity: cell.stageActive ? 1 : 0.65
                         Rectangle {
                             objectName: "led"
                             x: 8; y: 9
                             width: 9; height: 9; radius: 4.5
-                            color: cell.modelData.enabled ? Theme.ok : "transparent"
-                            border.color: cell.modelData.enabled ? Theme.ok : Theme.dim
+                            color: cell.stageActive ? Theme.ok : "transparent"
+                            border.color: cell.stageActive ? Theme.ok : Theme.dim
                             border.width: 1.5
                         }
                         Text {
@@ -71,10 +73,9 @@ Item {
                             font.bold: cell.current
                         }
                         Text {
+                            id: status
                             x: 22; y: 26
-                            text: cell.modelData.requestedModel
-                                  ? (cell.modelData.inserted === false ? "retiré" : (cell.modelData.loadedModel || "non chargé"))
-                                  : (cell.modelData.inserted === false ? "retiré" : (cell.modelData.enabled ? "actif" : "inactif"))
+                            text: Contract.activationLabel(cell.stageActive)
                             color: cell.mismatch ? Theme.warn : Theme.dim
                             font.pixelSize: Theme.fontSmall
                         }

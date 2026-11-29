@@ -78,7 +78,7 @@ Item {
             }
             ActionButton { label: "Actualiser"; onClicked: tab.load() }
         }
-        ErrorBanner { Layout.fillWidth: true; text: tab.errorText }
+        ErrorBanner { Layout.fillWidth: true; text: tab.errorText; onDismissed: tab.errorText = "" }
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
