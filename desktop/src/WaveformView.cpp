@@ -1,7 +1,11 @@
 #include "WaveformView.h"
 
+#include <QPainter>
+#include <QQuickWindow>
 #include <QSGFlatColorMaterial>
 #include <QSGGeometryNode>
+#include <QSGRenderNode>
+#include <QSGRendererInterface>
 #include <QtEndian>
 #include <QtQml/qqml.h>
 #include <algorithm>
@@ -48,11 +52,59 @@ public:
         }
     }
 
+    QColor color() const { return static_cast<const QSGFlatColorMaterial *>(material())->color(); }
+
 private:
     static float y(float sample, qreal height)
     {
         return float((1.0f - std::clamp(sample, -1.0f, 1.0f)) * height * 0.5);
     }
+};
+
+// L’adaptation logicielle de Qt ne dessine pas les géométries personnalisées.
+class SoftwareWaveform : public QSGRenderNode {
+public:
+    SoftwareWaveform(QQuickWindow *window, const WaveLines *pre, const WaveLines *post)
+        : m_window(window), m_traces{pre, post}
+    {
+    }
+
+    void updateFrame(qreal width, qreal height)
+    {
+        m_bounds = QRectF(0, 0, width, height);
+        markDirty(DirtyGeometry);
+    }
+
+    RenderingFlags flags() const override { return BoundedRectRendering; }
+    QRectF rect() const override { return m_bounds; }
+
+    void render(const RenderState *state) override
+    {
+        auto *painter = static_cast<QPainter *>(m_window->rendererInterface()->getResource(
+            m_window, QSGRendererInterface::PainterResource));
+        if (!painter)
+            return;
+        if (state->clipRegion())
+            painter->setClipRegion(*state->clipRegion(), Qt::IntersectClip);
+        painter->setTransform(matrix()->toTransform());
+        painter->setOpacity(inheritedOpacity());
+        painter->setClipRect(m_bounds, Qt::IntersectClip);
+        for (const WaveLines *trace : m_traces) {
+            const auto *geometry = trace->geometry();
+            const auto *points = geometry->vertexDataAsPoint2D();
+            m_lines.resize(geometry->vertexCount() / 2);
+            for (qsizetype i = 0; i < m_lines.size(); ++i)
+                m_lines[i].setLine(points[2 * i].x, points[2 * i].y, points[2 * i + 1].x, points[2 * i + 1].y);
+            painter->setPen(trace->color());
+            painter->drawLines(m_lines.constData(), int(m_lines.size()));
+        }
+    }
+
+private:
+    QQuickWindow *m_window;
+    std::array<const WaveLines *, 2> m_traces;
+    QRectF m_bounds;
+    QVector<QLineF> m_lines;
 };
 }
 
@@ -239,11 +291,19 @@ QSGNode *WaveformView::updatePaintNode(QSGNode *root, UpdatePaintNodeData *)
 {
     if (!root) {
         root = new QSGNode;
-        root->appendChildNode(new WaveLines);
-        root->appendChildNode(new WaveLines);
+        auto *pre = new WaveLines;
+        auto *post = new WaveLines;
+        root->appendChildNode(pre);
+        root->appendChildNode(post);
+        if (window() && window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software)
+            root->appendChildNode(new SoftwareWaveform(window(), pre, post));
     }
-    static_cast<WaveLines *>(root->firstChild())->draw(m_extrema[0], m_preColor, width(), height());
-    static_cast<WaveLines *>(root->lastChild())->draw(m_extrema[1], m_postColor, width(), height());
+    auto *pre = static_cast<WaveLines *>(root->firstChild());
+    auto *post = static_cast<WaveLines *>(pre->nextSibling());
+    pre->draw(m_extrema[0], m_preColor, width(), height());
+    post->draw(m_extrema[1], m_postColor, width(), height());
+    if (auto *software = static_cast<SoftwareWaveform *>(post->nextSibling()))
+        software->updateFrame(width(), height());
     return root;
 }
 

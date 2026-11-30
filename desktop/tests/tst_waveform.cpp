@@ -1,11 +1,18 @@
 #include <QHostAddress>
 #include <QQuickWindow>
+#include <QSGGeometryNode>
 #include <QWebSocketServer>
 #include <QtEndian>
 #include <QtTest>
 #include <memory>
 
 #include "WaveformView.h"
+
+class InspectableWaveform : public WaveformView {
+public:
+    using WaveformView::WaveformView;
+    using WaveformView::updatePaintNode;
+};
 
 class TestWaveform : public QObject {
     Q_OBJECT
@@ -40,9 +47,10 @@ private slots:
         QSignalSpy accepted(&server, &QWebSocketServer::newConnection);
         WaveformStream stream(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())));
         QQuickWindow window;
-        WaveformView pre(window.contentItem());
+        InspectableWaveform pre(window.contentItem());
         WaveformView other(window.contentItem());
-        for (auto *view : {&pre, &other}) {
+        pre.setSize(QSizeF(100, 100));
+        for (WaveformView *view : {static_cast<WaveformView *>(&pre), &other}) {
             view->setVisible(false);
             view->setSourceId(QStringLiteral("src-1"));
             view->setSourceIndex(0);
@@ -55,6 +63,23 @@ private slots:
         std::unique_ptr<QWebSocket> peer(server.nextPendingConnection());
         QVERIFY(peer);
         QCOMPARE(peer->requestUrl().path(), QStringLiteral("/api/ws/viz"));
+
+        const auto inspect = [&](QSGNode *root) {
+            pre.updatePaintNode(root, nullptr);
+            return static_cast<QSGGeometryNode *>(root->firstChild())->geometry();
+        };
+        std::unique_ptr<QSGNode> root(pre.updatePaintNode(nullptr, nullptr));
+        peer->sendBinaryMessage(QByteArray::fromHex("000000000100000080bf0000803f"));
+        QTRY_COMPARE(inspect(root.get())->vertexCount(), 2);
+        auto *geometry = inspect(root.get());
+        const auto *vertices = geometry->vertexDataAsPoint2D();
+        QCOMPARE(vertices[0].x, 50.0f);
+        QCOMPARE(vertices[0].y, 100.0f);
+        QCOMPARE(vertices[1].y, 0.0f);
+        peer->sendBinaryMessage(QByteArray::fromHex("000000000100000000bf0000003f"));
+        QTRY_COMPARE(inspect(root.get())->vertexDataAsPoint2D()[0].y, 75.0f);
+        QCOMPARE(geometry->vertexDataAsPoint2D(), vertices);
+
         pre.setVisible(false);
         QCOMPARE(peer->state(), QAbstractSocket::ConnectedState);
         other.setVisible(false);
