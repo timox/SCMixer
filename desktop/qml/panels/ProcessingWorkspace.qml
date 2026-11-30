@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import SCMixer.Viz
 import "../controls"
 import "../graphs"
 import "pages"
@@ -14,6 +15,7 @@ Item {
     property var client: null
     property var store: null
     property var curves: null
+    property var waveformStream: null
     property string scope: "source"
     property string target: ""
     property var source: null
@@ -29,6 +31,8 @@ Item {
     readonly property var processing: isSource ? (source ? source.processing : ({})) : output
     readonly property string base: isSource ? "/api/sources/" + target + "/processing/" : "/api/outputs/" + target + "/"
     readonly property string graphPath: isSource ? "/api/sources/" + target + "/processing-graph" : "/api/outputs/" + target + "/processing-graph"
+    readonly property string vizPath: "/api/sources/" + target + "/viz"
+    readonly property bool vizEnabled: isSource && !!source && source.vizEnabled === true
     readonly property var context: isSource && source ? { width: source.width } : ({})
     readonly property real sampleRate: store && store.runtime && store.runtime.sampleRateActual
                                        ? store.runtime.sampleRateActual
@@ -73,6 +77,7 @@ Item {
     // Les réglages changent souvent pendant un glissement : la chaîne est relue au plus toutes les 150 ms.
     Timer { id: debounce; interval: 150; onTriggered: ws.refresh() }
     onGraphPathChanged: { chain = []; refresh(); }
+    onVizPathChanged: if (waveformError) waveformError.text = ""
     onProcessingChanged: debounce.restart()
     Component.onCompleted: refresh()
     Connections {
@@ -83,6 +88,10 @@ Item {
                 ws.chain = body;
                 ws.ensurePage();
             }
+        }
+        function onRequestFailed(method, path, code, message) {
+            if (method === "PUT" && path === ws.vizPath)
+                waveformError.text = message;
         }
     }
 
@@ -121,6 +130,17 @@ Item {
                 label: ws.showChainResponse ? "Masquer la réponse cumulée" : "Réponse cumulée"
                 onClicked: ws.showChainResponse = !ws.showChainResponse
             }
+            Toggle {
+                objectName: "button-waveform"
+                visible: ws.isSource && !!ws.source
+                enabled: !!ws.client && !!ws.store && ws.store.engine.status === "running"
+                label: qsTr("Onde pré/post")
+                checked: ws.vizEnabled
+                onToggled: function (enabled) {
+                    waveformError.text = "";
+                    ws.client.put(ws.vizPath, { enabled: enabled });
+                }
+            }
         }
 
         ChainStrip {
@@ -130,6 +150,47 @@ Item {
             currentPage: ws.page
             pageOf: ws.pageOf
             onPicked: function (stage) { ws.pick(stage) }
+        }
+
+        ErrorBanner {
+            id: waveformError
+            Layout.fillWidth: true
+            onDismissed: text = ""
+        }
+
+        Loader {
+            objectName: "waveform-loader"
+            Layout.fillWidth: true
+            Layout.preferredHeight: active ? 144 : 0
+            active: ws.visible && ws.vizEnabled && ws.source.vizIndex !== null
+            visible: active
+            sourceComponent: Rectangle {
+                color: Theme.panel
+                border.color: Theme.line
+                radius: 6
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 4
+                    RowLayout {
+                        Text { text: qsTr("Avant les effets"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                        Text { text: qsTr("Après les effets"); color: Theme.accent; font.pixelSize: Theme.fontSmall }
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: Theme.line }
+                        WaveformView {
+                            anchors.fill: parent
+                            stream: ws.waveformStream
+                            sourceId: ws.target
+                            sourceIndex: ws.source ? (ws.source.vizIndex ?? -1) : -1
+                            preColor: Theme.dim
+                            postColor: Theme.accent
+                        }
+                    }
+                }
+            }
         }
 
         ChainResponseGraph {

@@ -142,6 +142,60 @@ Item {
             verify(child(page(), "indicator-pitch").visible);
         }
 
+        function test_multibandExpandsWithoutOverlappingAndFoldsIndependently() {
+            tab.workspace.page = "bandCompressor";
+            var view = page();
+            var crossover = child(view, "panel-crossover");
+            var section = child(view, "crossover-section");
+            var bands = child(view, "compressor-sections");
+            var low = child(view, "band-low");
+            var mid = child(view, "band-mid");
+            crossover.advancedOpen = true;
+            tryVerify(function () { return crossover.height > 260; });
+            tryVerify(function () {
+                return bands.mapToItem(view, 0, 0).y >= crossover.mapToItem(view, 0, crossover.height).y;
+            });
+            mouseClick(child(view, "toggle-crossover"));
+            tryCompare(section, "visible", false);
+            var bandButton = child(view, "toggle-band-low");
+            tryVerify(function () { return bandButton.mapToItem(root, 0, bandButton.height).y < root.height; });
+            mouseClick(bandButton);
+            tryCompare(low, "visible", false);
+            verify(mid.visible);
+            mouseClick(child(view, "toggle-crossover"));
+            tryCompare(section, "visible", true);
+            verify(crossover.advancedOpen);
+        }
+
+        function test_waveformWaitsForConfirmationAndUnloadsWhenHidden() {
+            var button = child(tab.workspace, "button-waveform");
+            var loader = child(tab.workspace, "waveform-loader");
+            verify(!button.checked);
+            compare(loader.item, null);
+            mouseClick(button);
+            compare(puts()[0].path, "/api/sources/" + stateFixture.sources[0].id + "/viz");
+            compare(puts()[0].body.enabled, true);
+            verify(!button.checked);
+            compare(loader.item, null);
+
+            var state = clone(stateFixture);
+            state.sources[0].vizEnabled = true;
+            state.sources[0].vizIndex = 0;
+            testBridge.applyState(state);
+            tryCompare(button, "checked", true);
+            tryVerify(function () { return loader.item !== null; });
+
+            tab.showOverview = true;
+            tryCompare(loader, "item", null);
+            tab.show(state.sources[0].id);
+            tryVerify(function () { return loader.item !== null; });
+            state.sources[0].vizEnabled = false;
+            state.sources[0].vizIndex = null;
+            testBridge.applyState(state);
+            tryCompare(button, "checked", false);
+            tryCompare(loader, "item", null);
+        }
+
         function test_eqAddsEditsAndRemovesExtraNotch() {
             tab.workspace.page = "eq";
             var state = clone(stateFixture);

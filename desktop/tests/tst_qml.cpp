@@ -7,6 +7,7 @@
 
 #include "CurveMath.h"
 #include "StateStore.h"
+#include "WaveformView.h"
 
 namespace {
 QJsonObject fixture(const char *name)
@@ -53,6 +54,8 @@ public slots:
         context->setContextProperty(QStringLiteral("testBridge"), bridge);
         context->setContextProperty(QStringLiteral("testCurves"), new CurveMath(engine));
     }
+
+    void applicationAvailable() { registerWaveformTypes(); }
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(qml, Setup)

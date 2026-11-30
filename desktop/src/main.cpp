@@ -28,6 +28,7 @@
 #include "EventChannel.h"
 #include "HttpTransport.h"
 #include "StateStore.h"
+#include "WaveformView.h"
 #include "TimoxVasioClient.h"
 
 namespace {
@@ -181,12 +182,15 @@ int main(int argc, char *argv[])
     StateStore store(&app);
     CurveMath curveMath(&app);
     TimoxVasioClient vasio(&transport, &app);
+    WaveformStream waveformStream(baseUrl, &app);
     store.attach(&api);
 
+    registerWaveformTypes();
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Api", &api);
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Engine", &store);
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "CurveMath", &curveMath);
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Vasio", &vasio);
+    qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Waveforms", &waveformStream);
     qmlRegisterUncreatableType<SourceListModel>("SCMixer.Api", 1, 0, "SourceListModel", QStringLiteral("Fourni par Engine.sources"));
 
     QQmlApplicationEngine engine;

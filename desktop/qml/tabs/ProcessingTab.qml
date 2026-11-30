@@ -14,6 +14,7 @@ Item {
     property var client: null
     property var store: null
     property var curves: null
+    property var waveformStream: null
     property string scope: "source"
     property string sourceId: ""
     property string output: "master"
@@ -25,7 +26,7 @@ Item {
 
     readonly property var sources: store ? store.sources : null
 
-    function settings(s) { return JSON.stringify([s.id, s.name, s.firstChannel, s.width, s.processing]); }
+    function settings(s) { return JSON.stringify([s.id, s.name, s.firstChannel, s.width, s.processing, s.vizEnabled, s.vizIndex]); }
     function show(id) { notice = ""; showOverview = false; scope = "source"; sourceId = id; refresh(); }
     function showOutput(name) { notice = ""; showOverview = false; scope = "output"; output = name; }
     function refresh() {
@@ -172,6 +173,7 @@ Item {
                 elide: Text.ElideRight
             }
             ProcessingWorkspace {
+                waveformStream: tab.waveformStream
                 id: workspace
                 Layout.fillWidth: true
                 Layout.fillHeight: true

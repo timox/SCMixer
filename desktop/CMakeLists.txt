@@ -21,6 +21,10 @@ add_library(desktop_core STATIC
 target_include_directories(desktop_core PUBLIC src)
 target_link_libraries(desktop_core PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets Qt6::Qml)
 
+qt_add_library(desktop_waveform STATIC src/WaveformView.h src/WaveformView.cpp)
+target_include_directories(desktop_waveform PUBLIC src)
+target_link_libraries(desktop_waveform PUBLIC Qt6::Quick Qt6::WebSockets)
+
 # Icône de l'exécutable (raccourcis, barre des tâches) : resources/scmixer.ico, rendu de assets/logo/scmix-icon.svg.
 qt_add_executable(scmixer src/main.cpp resources/scmixer.rc)
 qt_add_resources(scmixer "icons" PREFIX "/icons" BASE resources FILES
@@ -75,7 +79,7 @@ qt_add_qml_module(scmixer
         qml/panels/RecordBar.qml
         qml/panels/AnalyzerPanel.qml
 )
-target_link_libraries(scmixer PRIVATE desktop_core Qt6::Gui Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(scmixer PRIVATE desktop_core desktop_waveform Qt6::Gui Qt6::Quick Qt6::QuickControls2)
 set_target_properties(scmixer PROPERTIES WIN32_EXECUTABLE ON)
 
 enable_testing()
@@ -95,8 +99,12 @@ desktop_test(tst_curvemath)
 desktop_test(tst_noranges)
 desktop_test(tst_timoxvasio)
 
+qt_add_executable(tst_waveform tests/tst_waveform.cpp)
+target_link_libraries(tst_waveform PRIVATE desktop_waveform Qt6::Test)
+add_test(NAME tst_waveform COMMAND tst_waveform)
+
 # Tests QML (QuickTest) : composants chargés depuis qml/ par import de répertoire.
 qt_add_executable(tst_qml tests/tst_qml.cpp)
-target_link_libraries(tst_qml PRIVATE desktop_core Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
+target_link_libraries(tst_qml PRIVATE desktop_core desktop_waveform Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
 target_compile_definitions(tst_qml PRIVATE DESKTOP_FIXTURES="${DESKTOP_FIXTURES}" QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
 add_test(NAME tst_qml COMMAND tst_qml)

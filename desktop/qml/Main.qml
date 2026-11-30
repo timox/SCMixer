@@ -60,7 +60,7 @@ ApplicationWindow {
             onProcessingRequested: function (sourceId) { processingTab.show(sourceId); tabs.currentIndex = 1; }
             onOutputProcessingRequested: function (output) { processingTab.showOutput(output); tabs.currentIndex = 1; }
         }
-        ProcessingTab { id: processingTab; objectName: "processing"; client: Api; store: Engine; curves: CurveMath }
+        ProcessingTab { id: processingTab; objectName: "processing"; client: Api; store: Engine; curves: CurveMath; waveformStream: Waveforms }
         PresetsTab { client: Api }
         RoutingTab { store: Engine; vasio: Vasio }
         EngineTab { client: Api; store: Engine }
