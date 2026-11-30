@@ -142,6 +142,27 @@ Item {
             verify(child(page(), "indicator-pitch").visible);
         }
 
+        function test_eqAddsEditsAndRemovesExtraNotch() {
+            tab.workspace.page = "eq";
+            var state = clone(stateFixture);
+            var eq = state.sources[0].processing.eq;
+            child(page(), "eq-add-band").clicked();
+            compare(puts()[0].body.band1Enabled, true);
+            eq.band1Enabled = true;
+            testBridge.applyState(state);
+
+            var panel = child(page(), "eq-extra-band");
+            verify(panel.visible);
+            panel.control("band1Notch").edited(true);
+            compare(puts()[1].body.band1Notch, true);
+            eq.band1Notch = true;
+            testBridge.applyState(state);
+            compare(panel.control("band1Gain"), null);
+            verify(panel.control("band1Freq") !== null);
+            child(panel, "eq-remove-band").clicked();
+            compare(puts()[2].body.band1Enabled, false);
+        }
+
         function test_balanceDirectionAndSpreadAreIndependent() {
             var state = clone(stateFixture);
             var source = state.sources[0];

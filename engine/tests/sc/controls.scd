@@ -22,9 +22,10 @@ var audited = [\BLowShelf, \BPeakEQ, \BHiShelf, \BHiPass, \BLowPass, \BHiPass4, 
   \VarLag, \LinExp, \DelayN, \MixetteFaustRMS, \SendPeakRMS, \Lag];
 var sources = [\BLowShelf, \BPeakEQ, \BHiShelf, \BHiPass, \BLowPass, \BHiPass4, \BLowPass4, \RHPF, \RLPF,
   \MoogFF, \LPF, \HPF, \Compander, \PitchShift, \In, \MixetteFaustRMS];
-var describe, fromSource, walk;
+var describe, fromSource, walk, op;
 ~mxServer = nil;
 (root +/+ "sc" +/+ "graph.scd").load;
+op = { |ugen| if(ugen.isKindOf(BinaryOpUGen)) { ugen.operator } { \madd } };
 
 fromSource = { |input|
   var source = if(input.isKindOf(OutputProxy)) { input.source } { input };
@@ -37,7 +38,7 @@ walk = { |def, u, seen|
     seen.add(u);
     if(u.rate == \audio and: { [\MulAdd, \BinaryOpUGen].includes(u.class.name) }) {
       u.inputs.do { |in, i|
-        if(in.isNumber) { ("MX-PATH " ++ def.name ++ " " ++ u.class.name ++ "/" ++ u.operator ++ " " ++ i ++ " " ++ in).postln };
+        if(in.isNumber) { ("MX-PATH " ++ def.name ++ " " ++ u.class.name ++ "/" ++ op.(u) ++ " " ++ i ++ " " ++ in).postln };
       };
     };
     u.inputs.do { |in| var source = if(in.isKindOf(OutputProxy)) { in.source } { in }; if(source.isKindOf(UGen)) { walk.(def, source, seen) } };
@@ -72,7 +73,7 @@ describe = { |def|
     // mul/add cachés : constante numérique combinée directement à la sortie d'un UGen à mul/add.
     if([\MulAdd, \BinaryOpUGen].includes(u.class.name) and: { u.inputs.any { |in| fromSource.(in) } }) {
       u.inputs.do { |in, i|
-        if(in.isNumber) { ("MX-HIDDEN " ++ def.name ++ " " ++ u.class.name ++ "/" ++ u.operator ++ " " ++ i ++ " " ++ in).postln };
+        if(in.isNumber) { ("MX-HIDDEN " ++ def.name ++ " " ++ u.class.name ++ "/" ++ op.(u) ++ " " ++ i ++ " " ++ in).postln };
       };
     };
   };

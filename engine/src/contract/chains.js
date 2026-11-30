@@ -8,7 +8,7 @@ import { outputSynthDefEntry, synthDefEntry } from './synthdef-catalog.js';
  */
 
 /** Ordre du signal d'une source (sc/source-defs.scd, sc/graph.scd ~mxCreateSource). */
-export const SOURCE_GRAPH_ORDER = ['input', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor', 'mix'];
+export const SOURCE_GRAPH_ORDER = ['input', 'smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor', 'mix'];
 
 /** Ordre du signal d'une sortie (sc/graph.scd, SynthDef de traitement de sortie). */
 export const OUTPUT_GRAPH_ORDER = ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper', 'compressor', 'limiter'];
@@ -21,11 +21,12 @@ const doc = (name) => ({ name, url: `${SC_DOC_BASE}${name}.html` });
 const localDoc = (name) => ({ name, url: null });
 
 const LAG = doc('Lag');
-const EQ_DOCS = [doc('BLowShelf'), doc('BPeakEQ'), doc('BHiShelf'), LAG];
+const EQ_DOCS = [doc('BLowShelf'), doc('BPeakEQ'), doc('BHiShelf'), doc('BBandStop'), LAG];
 
 function sourceDocs(stage, settings, width) {
   switch (stage) {
     case 'input': return [doc('SoundIn'), LAG];
+    case 'smoothing': return [doc('Delay2'), doc('SOS'), LAG];
     case 'inputCompressor': return [doc('Compander'), LAG];
     case 'eq': return EQ_DOCS;
     case 'hp':

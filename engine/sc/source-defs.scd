@@ -48,6 +48,7 @@
 ~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\max) } { sig } };
 
 // Chaîne EQ trois bandes (plateau grave, cloche, plateau aigu) commune aux sources et aux sorties.
+~mxEqExtraBands = (1..3).collect { |i| ("band" ++ i).asSymbol };
 ~mxEqChain = { |sig, group, lowFreq|
   var lg = { |field, default| ~mxLg.(group, field, default) };
   var range = lg.(\rangeDb, 12);
@@ -79,7 +80,30 @@
   var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);
   var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);
   var split = lowBand * lowGate.lag(0.01) + midBand * midGate.lag(0.01) + highBand * highGate.lag(0.01);
-  serial + ((split - serial) * isolated)
+  sig = serial + ((split - serial) * isolated);
+  ~mxEqExtraBands.do { |band|
+    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };
+    var freq = knob.("Freq", 1000).min(SampleRate.ir * 0.45);
+    var bw = knob.("Bandwidth", 0.5);
+    var w0 = (2 * pi) * freq * SampleDur.ir;
+    var octaves = 0.34657359028 * bw * w0 / w0.sin;
+    var rq = octaves.exp - octaves.neg.exp;
+    var bell = BPeakEQ.ar(sig, freq, rq, knob.("Gain", 0));
+    var stop = BBandStop.ar(sig, freq, bw);
+    var filtered = bell + ((stop - bell) * knob.("Notch", 0));
+    sig = sig + ((filtered - sig) * knob.("Enabled", 0));
+  };
+  sig
+};
+
+// Ajustement quadratique de Savitzky–Golay sur cinq échantillons, centré avec deux échantillons de retard.
+~mxSmoothWave = { |sig|
+  var d2 = Delay2.ar(sig);
+  var smooth = SOS.ar(sig, -3/35, 12/35, 17/35, 0, 0) + SOS.ar(d2, 0, 12/35, -3/35, 0, 0);
+  var amount = ~mxLg.(\smoothing, \amount, 0.5);
+  var enabled = ~mxLg.(\smoothing, \enabled, 0);
+  var processed = d2 + ((smooth - d2) * amount);
+  sig + ((processed - sig) * enabled)
 };
 
 // Compresseur (Compander) d'un groupe CompBand : retourne [signal après contournement, bypass].
@@ -113,6 +137,7 @@
   [
     SynthDef(name.(\in), { |bus, firstChannel=1, meterId=0|
       var sig = SoundIn.ar((firstChannel - 1) + (0..w-1), ~mxLg.(\input, \mul, 1), ~mxLg.(\input, \add, 0));
+      sig = ~mxSmoothWave.(sig);
       sig = ~mxBandCompress.(sig, linked.(sig, w), \inputCompressor)[0];
       sig = sig * ~mxLg.(\input, \gain, 1);
       SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId);
@@ -155,7 +180,7 @@
       var sig = In.ar(bus, w);
       var lg = { |field, default| ~mxLg.(nil, field, default) };
       // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.
-      var window = ~mxCtl.(nil, \windowSize, ~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);
+      var window = \windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);
       var shifted = PitchShift.ar(sig, window, lg.(\semitones, 0).midiratio, lg.(\pitchDispersion, 0),
         lg.(\timeDispersion, 0.01), lg.(\mul, 1), lg.(\add, 0));
       // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.

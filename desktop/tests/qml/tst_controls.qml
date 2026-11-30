@@ -128,6 +128,34 @@ Item {
             compare(knob.movedValues[knob.movedValues.length - 1], 0.5);
         }
 
+        function test_knobEditsExactValueAndRejectsOutOfRange() {
+            var field = child(knob, "knob-value");
+            verify(field !== null);
+            mouseClick(field);
+            field.text = "0,2468";
+            keyClick(Qt.Key_Return);
+            compare(knob.movedValues, [0.2468]);
+            compare(knob.displayedValue, 0.25);
+
+            mouseClick(field);
+            field.text = "2";
+            keyClick(Qt.Key_Return);
+            compare(knob.movedValues.length, 1);
+            keyClick(Qt.Key_Escape);
+            compare(field.text, knob.valueText);
+        }
+
+        function test_filterKnobEditsFrequencyInHz() {
+            var field = child(lpPanel.control("freq").editor, "knob-value");
+            verify(field !== null);
+            mouseClick(field);
+            field.text = "1,25 kHz";
+            keyClick(Qt.Key_Return);
+            compare(fakeApi.calls.length, 1);
+            var value = lpPanel.value;
+            fuzzyCompare(fakeApi.calls[0].body.freq, Math.log(1250 / value.minHz) / Math.log(value.maxHz / value.minHz), 1e-8);
+        }
+
         function test_stagePanelSendsWholeStage() {
             var q = lpPanel.control("q");
             verify(q !== null);

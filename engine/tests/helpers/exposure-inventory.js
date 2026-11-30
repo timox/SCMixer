@@ -129,7 +129,6 @@ export const INVENTORY = [
   ['MixetteFaustRMS', 'slopeAbove', OUT, 'compressor', 'slopeAbove'],
   ['MixetteFaustRMS', 'attackMs', OUT, 'compressor', 'attackMs'],
   ['MixetteFaustRMS', 'releaseMs', OUT, 'compressor', 'releaseMs'],
-  ['VarLag', 'time', OUT, 'compressor', 'fadeSeconds'],
 ];
 
 /**
@@ -175,6 +174,7 @@ export const FIXED_CONSTANTS = [
 
 /** Arguments documentés volontairement non exposés, avec la justification écrite. */
 export const EXCLUSIONS = [
+  ['VarLag', 'time', 'Le fondu de retrait est contrôlé par le moteur sur mx_mix via fadeSeconds.'],
   ['VarLag', 'warp', 'Fixé à la construction du SynthDef : VarLag.new1 (Filter.sc) évalue `Env.shapeNames[warp]` et `curve != 1` dans sclang pour choisir entre le UGen VarLag (linéaire) et un EnvGen dont le niveau initial est `in` ; une valeur de contrôle (UGen) ne peut pas être évaluée à ce stade et un EnvGen à niveau initial `in` supprimerait la rampe (VarLag.schelp : warp « determines the shape », Env.shapeNumber requis pour piloter de l\'extérieur sans garantie de rampe). Rampe linéaire retenue, exposée par fadeSeconds.'],
   ['VarLag', 'curvature', 'N\'agit que si warp vaut 5 (VarLag.schelp : « Control curvature if warp input is 5 ») ; warp étant fixé linéaire, curvature est sans effet.'],
   ['VarLag', 'mul', 'mul appliqué à la rampe de mélange changerait le poids du second signal sans changer celui du premier : la somme des poids cesserait de valoir 1 (1 - blend, blend). Le fondu complémentaire n\'a de sens qu\'avec mul = 1.'],

@@ -58,6 +58,11 @@
           "bypass": true,
           "controlLag": 0
         },
+        "smoothing": {
+          "enabled": false,
+          "amount": 0.5,
+          "controlLag": 0
+        },
         "eq": {
           "low": 0.5,
           "mid": 0.5,
@@ -83,7 +88,22 @@
           "highRs": 0.5,
           "highMul": 1,
           "highAdd": 0,
-          "controlLag": 0
+          "controlLag": 0,
+          "band1Enabled": false,
+          "band1Notch": false,
+          "band1Freq": 1000,
+          "band1Bandwidth": 0.5,
+          "band1Gain": 0,
+          "band2Enabled": false,
+          "band2Notch": false,
+          "band2Freq": 1000,
+          "band2Bandwidth": 0.5,
+          "band2Gain": 0,
+          "band3Enabled": false,
+          "band3Notch": false,
+          "band3Freq": 1000,
+          "band3Bandwidth": 0.5,
+          "band3Gain": 0
         },
         "hp": {
           "inserted": false,
@@ -216,6 +236,11 @@
           "bypass": true,
           "controlLag": 0
         },
+        "smoothing": {
+          "enabled": false,
+          "amount": 0.5,
+          "controlLag": 0
+        },
         "eq": {
           "low": 0.5,
           "mid": 0.5,
@@ -241,7 +266,22 @@
           "highRs": 0.5,
           "highMul": 1,
           "highAdd": 0,
-          "controlLag": 0
+          "controlLag": 0,
+          "band1Enabled": false,
+          "band1Notch": false,
+          "band1Freq": 1000,
+          "band1Bandwidth": 0.5,
+          "band1Gain": 0,
+          "band2Enabled": false,
+          "band2Notch": false,
+          "band2Freq": 1000,
+          "band2Bandwidth": 0.5,
+          "band2Gain": 0,
+          "band3Enabled": false,
+          "band3Notch": false,
+          "band3Freq": 1000,
+          "band3Bandwidth": 0.5,
+          "band3Gain": 0
         },
         "hp": {
           "inserted": false,
@@ -374,6 +414,11 @@
           "bypass": true,
           "controlLag": 0
         },
+        "smoothing": {
+          "enabled": false,
+          "amount": 0.5,
+          "controlLag": 0
+        },
         "eq": {
           "low": 0.5,
           "mid": 0.5,
@@ -399,7 +444,22 @@
           "highRs": 0.5,
           "highMul": 1,
           "highAdd": 0,
-          "controlLag": 0
+          "controlLag": 0,
+          "band1Enabled": false,
+          "band1Notch": false,
+          "band1Freq": 1000,
+          "band1Bandwidth": 0.5,
+          "band1Gain": 0,
+          "band2Enabled": false,
+          "band2Notch": false,
+          "band2Freq": 1000,
+          "band2Bandwidth": 0.5,
+          "band2Gain": 0,
+          "band3Enabled": false,
+          "band3Notch": false,
+          "band3Freq": 1000,
+          "band3Bandwidth": 0.5,
+          "band3Gain": 0
         },
         "hp": {
           "inserted": false,
@@ -528,7 +588,22 @@
         "highRs": 0.5,
         "highMul": 1,
         "highAdd": 0,
-        "controlLag": 0
+        "controlLag": 0,
+        "band1Enabled": false,
+        "band1Notch": false,
+        "band1Freq": 1000,
+        "band1Bandwidth": 0.5,
+        "band1Gain": 0,
+        "band2Enabled": false,
+        "band2Notch": false,
+        "band2Freq": 1000,
+        "band2Bandwidth": 0.5,
+        "band2Gain": 0,
+        "band3Enabled": false,
+        "band3Notch": false,
+        "band3Freq": 1000,
+        "band3Bandwidth": 0.5,
+        "band3Gain": 0
       },
       "infraHpf": {
         "enabled": false,
@@ -601,7 +676,22 @@
         "highRs": 0.5,
         "highMul": 1,
         "highAdd": 0,
-        "controlLag": 0
+        "controlLag": 0,
+        "band1Enabled": false,
+        "band1Notch": false,
+        "band1Freq": 1000,
+        "band1Bandwidth": 0.5,
+        "band1Gain": 0,
+        "band2Enabled": false,
+        "band2Notch": false,
+        "band2Freq": 1000,
+        "band2Bandwidth": 0.5,
+        "band2Gain": 0,
+        "band3Enabled": false,
+        "band3Notch": false,
+        "band3Freq": 1000,
+        "band3Bandwidth": 0.5,
+        "band3Gain": 0
       },
       "infraHpf": {
         "enabled": false,

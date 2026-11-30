@@ -173,7 +173,7 @@ Item {
                     case "bandCompressor": return multibandPage;
                     case "infraHpf": case "sideHpf": return highPassPage;
                     case "clipper": case "limiter": return limiterPage;
-                    case "input": case "pitch": case "mix": return compactPage;
+                    case "input": case "smoothing": case "pitch": case "mix": return compactPage;
                     default: return null;
                     }
                 }

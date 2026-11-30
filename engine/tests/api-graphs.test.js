@@ -10,7 +10,7 @@ import { SC_DOC_BASE } from '../src/contract/chains.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const spec = parse(fs.readFileSync(path.join(here, '..', 'openapi.yaml'), 'utf8'));
-const SOURCE_ORDER = ['input', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor', 'mix'];
+const SOURCE_ORDER = ['input', 'smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor', 'mix'];
 const names = (stage) => stage.docs.map((d) => d.name);
 
 async function withSource(t, width) {
@@ -43,6 +43,7 @@ test('source : états selon les réglages (défauts puis modifications)', async 
   const d = defaultSourceProcessing();
   assert.deepEqual(await enabled(), {
     input: true,
+    smoothing: false,
     inputCompressor: !d.inputCompressor.bypass,
     eq: true,
     hp: d.hp.enabled,
@@ -51,11 +52,13 @@ test('source : états selon les réglages (défauts puis modifications)', async 
     bandCompressor: ['low', 'mid', 'high'].some((b) => !d.bandCompressor[b].bypass),
     mix: !d.mix.mute,
   });
-  assert.equal((await h.call('PUT', `/api/sources/${id}/processing/hp`, { ...d.hp, enabled: true })).status, 200);
+  assert.equal((await h.call('PUT', `/api/sources/${id}/processing/hp`, { ...d.hp, inserted: true, enabled: true })).status, 200);
+  assert.equal((await h.call('PUT', `/api/sources/${id}/processing/smoothing`, { ...d.smoothing, enabled: true, amount: 0.3 })).status, 200);
   assert.equal((await h.call('PUT', `/api/sources/${id}/processing/bandCompressor/mid`, { ...d.bandCompressor.mid, bypass: false })).status, 200);
   assert.equal((await h.call('PUT', `/api/sources/${id}/processing/mix`, { ...d.mix, mute: true })).status, 200);
   const after = await enabled();
   assert.equal(after.hp, true);
+  assert.equal(after.smoothing, true);
   assert.equal(after.bandCompressor, true);
   assert.equal(after.mix, false);
 });
@@ -69,12 +72,12 @@ test('source : documentation selon le modèle de filtre et la largeur', async (t
   let g = await graph();
   assert.deepEqual(names(g.lp), [d.lp.model, 'Lag']);
   assert.deepEqual(names(g.mix), ['Pan2', 'Lag']);
-  assert.deepEqual(names(g.eq), ['BLowShelf', 'BPeakEQ', 'BHiShelf', 'Lag']);
+  assert.deepEqual(names(g.eq), ['BLowShelf', 'BPeakEQ', 'BHiShelf', 'BBandStop', 'Lag']);
   assert.equal((await h.call('PUT', `/api/sources/${id}/processing/lp`, { ...d.lp, model: 'MoogFF' })).status, 200);
   assert.equal((await h.call('PATCH', `/api/sources/${id}`, { width: 4 })).status, 200);
   g = await graph();
   assert.equal(g.lp.requestedModel, 'MoogFF');
-  assert.equal(g.lp.loadedModel, 'MoogFF');
+  assert.equal(g.lp.loadedModel, null);
   assert.deepEqual(names(g.lp), ['MoogFF', 'Lag']);
   assert.deepEqual(names(g.mix), ['Splay', 'Balance2', 'Lag']);
   for (const stage of Object.values(g)) {
@@ -86,13 +89,13 @@ test('sortie : libellés et documentation du compresseur selon le modèle ; UGen
   const h = await startHarness({ lang: { faustRMS: true } }); t.after(() => h.close());
   let g = (await h.call('GET', '/api/outputs/master/processing-graph')).body;
   assert.deepEqual(g.map((s) => s.label),
-    ['Passe-haut infra', 'Passe-haut latéral', 'EQ 3 bandes', 'Volume', 'Écrêteur', 'Limiteur', 'Compresseur']);
+    ['Passe-haut infra', 'Passe-haut latéral', 'Égaliseur', 'Volume', 'Écrêteur', 'Compresseur', 'Limiteur']);
   assert.deepEqual(names(g.find((s) => s.stage === 'limiter')), ['Limiter', 'Lag']);
   const comp = (await h.call('GET', '/api/state')).body.outputs.master.compressor;
   assert.equal((await h.call('PUT', '/api/outputs/master/compressor', { ...comp, model: 'CompanderD' })).status, 200);
   g = (await h.call('GET', '/api/outputs/master/processing-graph')).body;
-  assert.deepEqual(names(g.at(-1)), ['CompanderD', 'DelayN', 'Lag']);
+  assert.deepEqual(names(g.find((s) => s.stage === 'compressor')), ['CompanderD', 'Compander', 'DelayN', 'Lag']);
   assert.equal((await h.call('PUT', '/api/outputs/master/compressor', { ...comp, model: 'FaustRMS' })).status, 200);
   g = (await h.call('GET', '/api/outputs/master/processing-graph')).body;
-  assert.deepEqual(g.at(-1).docs[0], { name: 'MixetteFaustRMS', url: null });
+  assert.deepEqual(g.find((s) => s.stage === 'compressor').docs.find((d) => d.name === 'MixetteFaustRMS'), { name: 'MixetteFaustRMS', url: null });
 });

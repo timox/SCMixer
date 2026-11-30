@@ -12,7 +12,7 @@ export const ATTACK_MS_MAX = 100;
 export const PITCH_WINDOW_MAX_SECONDS = 0.2;
 /** Maximum de la durée d'anticipation du Limiter (ms) : même principe (Limiter.schelp : dur « cannot be modulated »). */
 export const LIMITER_DUR_MAX_MS = 50;
-export const SOURCE_STAGES = ['mix', 'input', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch'];
+export const SOURCE_STAGES = ['mix', 'input', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'smoothing'];
 export const OUTPUT_STAGES = ['mix', 'eq', 'infraHpf', 'sideHpf', 'clipper', 'compressor', 'limiter'];
 export const BANDS = ['low', 'mid', 'high'];
 /** Objets adressables sous bandCompressor : les trois bandes et les filtres de répartition. */
@@ -42,6 +42,13 @@ export const CompBand = z.strictObject({
   controlLag: controlLag(),
 });
 
+export const EQ_EXTRA_BANDS = ['band1', 'band2', 'band3'];
+const eqBandShape = {
+  Enabled: z.boolean().default(false), Notch: z.boolean().default(false),
+  Freq: hz().default(1000), Bandwidth: range(0.05, 2).default(0.5), Gain: range(-24, 24).default(0),
+};
+const eqExtraShape = Object.fromEntries(EQ_EXTRA_BANDS.flatMap((band) =>
+  Object.entries(eqBandShape).map(([field, schema]) => [band + field, schema])));
 const eqShape = () => ({
   low: unit(), mid: unit(), high: unit(), rangeDb: range(0, 24),
   lowMute: z.boolean().default(false), midMute: z.boolean().default(false), highMute: z.boolean().default(false),
@@ -51,6 +58,7 @@ const eqShape = () => ({
   midFreq: hz(), midRq: range(0.05, 10), midMul: mul(), midAdd: add(),
   highFreq: hz(), highRs: range(0.1, 10), highMul: mul(), highAdd: add(),
   controlLag: controlLag(),
+  ...eqExtraShape,
 });
 const Eq = z.strictObject(eqShape()).refine((v) => v.lowMidFreq < v.midHighFreq,
   { message: 'lowMidFreq doit être inférieur à midHighFreq' });
@@ -70,6 +78,7 @@ export const Crossover = z.strictObject(crossoverShape).refine(
   (v) => v.lowMidFreq < v.midHighFreq, { message: 'lowMidFreq doit être inférieur à midHighFreq' },
 );
 
+const DEFAULT_SMOOTHING = { enabled: false, amount: 0.5, controlLag: 0 };
 export const SourceProcessing = z.strictObject({
   mix: z.strictObject({
     volume: unit(), cue: unit(), mute: z.boolean(), balance: unit(),
@@ -78,6 +87,9 @@ export const SourceProcessing = z.strictObject({
   }),
   input: z.strictObject({ gain: unit(), mul: mul(), add: add(), controlLag: controlLag() }),
   inputCompressor: CompBand,
+  smoothing: z.strictObject({
+    enabled: z.boolean(), amount: unit(), controlLag: controlLag(),
+  }).default(DEFAULT_SMOOTHING),
   eq: SourceEq,
   hp: hzOrder(z.strictObject({
     // Missing in saved v3 sessions means “existing filter node”; new sessions set false explicitly below.
@@ -205,6 +217,7 @@ function defaultEq(lowFreq) {
     midFreq: 1000, midRq: 0.7, midMul: 1, midAdd: 0,
     highFreq: 8000, highRs: 0.5, highMul: 1, highAdd: 0,
     controlLag: 0,
+    ...Object.fromEntries(Object.entries(eqExtraShape).map(([key, schema]) => [key, schema.parse(undefined)])),
   };
 }
 
@@ -227,6 +240,7 @@ export function defaultSourceProcessing() {
     },
     input: { gain: 1, mul: 1, add: 0, controlLag: 0 },
     inputCompressor: defaultCompBand(),
+    smoothing: { ...DEFAULT_SMOOTHING },
     eq: defaultEq(80),
     hp: {
       inserted: false, enabled: false, model: 'BHiPass', freq: 0, minHz: 20, maxHz: 20000, q: 1, mul: 1, add: 0, floorHz: 40, controlLag: 0,

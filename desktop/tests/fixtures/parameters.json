@@ -38,11 +38,17 @@
           "type": "number",
           "default": 0.5,
           "label": "Balance",
-          "description": "Balance",
+          "description": "0 = gauche, 0,5 = centre, 1 = droite. En mono, le signal se déplace. En stéréo, la balance atténue le canal opposé sans déplacer son contenu.",
           "group": "main",
           "scale": "linear",
           "min": 0,
-          "max": 1
+          "max": 1,
+          "display": {
+            "kind": "bipolar",
+            "range": 100,
+            "unit": "%",
+            "format": "balance"
+          }
         },
         {
           "key": "panLevel",
@@ -314,8 +320,48 @@
         }
       ]
     },
+    "smoothing": {
+      "label": "Lissage de l’onde",
+      "state": {
+        "field": "enabled",
+        "active": true
+      },
+      "fields": [
+        {
+          "key": "enabled",
+          "type": "boolean",
+          "default": false,
+          "label": "Activé",
+          "description": "Activé",
+          "group": "main"
+        },
+        {
+          "key": "amount",
+          "type": "number",
+          "default": 0.5,
+          "label": "Intensité",
+          "description": "Mélange entre le signal et le lissage polynomial de Savitzky–Golay.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "key": "controlLag",
+          "type": "number",
+          "default": 0,
+          "label": "Lissage des réglages",
+          "description": "Lissage des réglages (s)",
+          "group": "advanced",
+          "scale": "linear",
+          "min": 0,
+          "max": 2,
+          "unit": "s"
+        }
+      ]
+    },
     "eq": {
-      "label": "EQ 3 bandes",
+      "label": "Égaliseur",
       "fields": [
         {
           "key": "low",
@@ -595,7 +641,168 @@
           "min": 0,
           "max": 2,
           "unit": "s"
+        },
+        {
+          "key": "band1Enabled",
+          "type": "boolean",
+          "default": false,
+          "label": "Bande active",
+          "description": "Bande active",
+          "group": "main"
+        },
+        {
+          "key": "band1Notch",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupe-bande",
+          "description": "Atténue la fréquence centrale avec BBandStop.",
+          "group": "main"
+        },
+        {
+          "key": "band1Freq",
+          "type": "number",
+          "default": 1000,
+          "label": "Fréquence centrale",
+          "description": "Fréquence centrale (Hz)",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
+        },
+        {
+          "key": "band1Bandwidth",
+          "type": "number",
+          "default": 0.5,
+          "label": "Largeur de bande",
+          "description": "Largeur de la bande en octaves.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0.05,
+          "max": 2,
+          "unit": "oct."
+        },
+        {
+          "key": "band1Gain",
+          "type": "number",
+          "default": 0,
+          "label": "Gain de la cloche",
+          "description": "Gain de la cloche (dB)",
+          "group": "main",
+          "scale": "linear",
+          "min": -24,
+          "max": 24,
+          "unit": "dB"
+        },
+        {
+          "key": "band2Enabled",
+          "type": "boolean",
+          "default": false,
+          "label": "Bande active",
+          "description": "Bande active",
+          "group": "main"
+        },
+        {
+          "key": "band2Notch",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupe-bande",
+          "description": "Atténue la fréquence centrale avec BBandStop.",
+          "group": "main"
+        },
+        {
+          "key": "band2Freq",
+          "type": "number",
+          "default": 1000,
+          "label": "Fréquence centrale",
+          "description": "Fréquence centrale (Hz)",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
+        },
+        {
+          "key": "band2Bandwidth",
+          "type": "number",
+          "default": 0.5,
+          "label": "Largeur de bande",
+          "description": "Largeur de la bande en octaves.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0.05,
+          "max": 2,
+          "unit": "oct."
+        },
+        {
+          "key": "band2Gain",
+          "type": "number",
+          "default": 0,
+          "label": "Gain de la cloche",
+          "description": "Gain de la cloche (dB)",
+          "group": "main",
+          "scale": "linear",
+          "min": -24,
+          "max": 24,
+          "unit": "dB"
+        },
+        {
+          "key": "band3Enabled",
+          "type": "boolean",
+          "default": false,
+          "label": "Bande active",
+          "description": "Bande active",
+          "group": "main"
+        },
+        {
+          "key": "band3Notch",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupe-bande",
+          "description": "Atténue la fréquence centrale avec BBandStop.",
+          "group": "main"
+        },
+        {
+          "key": "band3Freq",
+          "type": "number",
+          "default": 1000,
+          "label": "Fréquence centrale",
+          "description": "Fréquence centrale (Hz)",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
+        },
+        {
+          "key": "band3Bandwidth",
+          "type": "number",
+          "default": 0.5,
+          "label": "Largeur de bande",
+          "description": "Largeur de la bande en octaves.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0.05,
+          "max": 2,
+          "unit": "oct."
+        },
+        {
+          "key": "band3Gain",
+          "type": "number",
+          "default": 0,
+          "label": "Gain de la cloche",
+          "description": "Gain de la cloche (dB)",
+          "group": "main",
+          "scale": "linear",
+          "min": -24,
+          "max": 24,
+          "unit": "dB"
         }
+      ],
+      "extraBands": [
+        "band1",
+        "band2",
+        "band3"
       ]
     },
     "hp": {
@@ -1916,7 +2123,7 @@
       ]
     },
     "eq": {
-      "label": "EQ 3 bandes",
+      "label": "Égaliseur",
       "fields": [
         {
           "key": "low",
@@ -2196,7 +2403,168 @@
           "min": 0,
           "max": 2,
           "unit": "s"
+        },
+        {
+          "key": "band1Enabled",
+          "type": "boolean",
+          "default": false,
+          "label": "Bande active",
+          "description": "Bande active",
+          "group": "main"
+        },
+        {
+          "key": "band1Notch",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupe-bande",
+          "description": "Atténue la fréquence centrale avec BBandStop.",
+          "group": "main"
+        },
+        {
+          "key": "band1Freq",
+          "type": "number",
+          "default": 1000,
+          "label": "Fréquence centrale",
+          "description": "Fréquence centrale (Hz)",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
+        },
+        {
+          "key": "band1Bandwidth",
+          "type": "number",
+          "default": 0.5,
+          "label": "Largeur de bande",
+          "description": "Largeur de la bande en octaves.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0.05,
+          "max": 2,
+          "unit": "oct."
+        },
+        {
+          "key": "band1Gain",
+          "type": "number",
+          "default": 0,
+          "label": "Gain de la cloche",
+          "description": "Gain de la cloche (dB)",
+          "group": "main",
+          "scale": "linear",
+          "min": -24,
+          "max": 24,
+          "unit": "dB"
+        },
+        {
+          "key": "band2Enabled",
+          "type": "boolean",
+          "default": false,
+          "label": "Bande active",
+          "description": "Bande active",
+          "group": "main"
+        },
+        {
+          "key": "band2Notch",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupe-bande",
+          "description": "Atténue la fréquence centrale avec BBandStop.",
+          "group": "main"
+        },
+        {
+          "key": "band2Freq",
+          "type": "number",
+          "default": 1000,
+          "label": "Fréquence centrale",
+          "description": "Fréquence centrale (Hz)",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
+        },
+        {
+          "key": "band2Bandwidth",
+          "type": "number",
+          "default": 0.5,
+          "label": "Largeur de bande",
+          "description": "Largeur de la bande en octaves.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0.05,
+          "max": 2,
+          "unit": "oct."
+        },
+        {
+          "key": "band2Gain",
+          "type": "number",
+          "default": 0,
+          "label": "Gain de la cloche",
+          "description": "Gain de la cloche (dB)",
+          "group": "main",
+          "scale": "linear",
+          "min": -24,
+          "max": 24,
+          "unit": "dB"
+        },
+        {
+          "key": "band3Enabled",
+          "type": "boolean",
+          "default": false,
+          "label": "Bande active",
+          "description": "Bande active",
+          "group": "main"
+        },
+        {
+          "key": "band3Notch",
+          "type": "boolean",
+          "default": false,
+          "label": "Coupe-bande",
+          "description": "Atténue la fréquence centrale avec BBandStop.",
+          "group": "main"
+        },
+        {
+          "key": "band3Freq",
+          "type": "number",
+          "default": 1000,
+          "label": "Fréquence centrale",
+          "description": "Fréquence centrale (Hz)",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
+        },
+        {
+          "key": "band3Bandwidth",
+          "type": "number",
+          "default": 0.5,
+          "label": "Largeur de bande",
+          "description": "Largeur de la bande en octaves.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0.05,
+          "max": 2,
+          "unit": "oct."
+        },
+        {
+          "key": "band3Gain",
+          "type": "number",
+          "default": 0,
+          "label": "Gain de la cloche",
+          "description": "Gain de la cloche (dB)",
+          "group": "main",
+          "scale": "linear",
+          "min": -24,
+          "max": 24,
+          "unit": "dB"
         }
+      ],
+      "extraBands": [
+        "band1",
+        "band2",
+        "band3"
       ]
     },
     "infraHpf": {
@@ -2274,7 +2642,7 @@
           "type": "boolean",
           "default": false,
           "label": "Activé",
-          "description": "Activé",
+          "description": "Filtre la composante latérale de la sortie. Il peut remettre du signal dans le canal opposé même quand la balance d’une source est à fond.",
           "group": "main"
         },
         {

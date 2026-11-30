@@ -43,8 +43,7 @@ Item {
                 anchors.margins: 8
                 topDb: 12
                 bottomDb: -48
-                active: (page.hp.inserted !== false && page.hp.enabled === true)
-                        || (page.lp.inserted !== false && page.lp.enabled === true)
+                active: hpControls.active || lpControls.active
                 emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
                 series: {
                     var confirmed = page.response(page.hp, page.lp);
@@ -59,9 +58,9 @@ Item {
                 }
                 markers: {
                     var list = [];
-                    if (page.hp.inserted !== false && page.hp.enabled)
+                    if (hpControls.active && page.curves && page.hp.enabled !== undefined)
                         list.push({ hz: page.curves.cutoffHz(page.hp), label: page.cutoffLabel("HP", page.hp), color: Theme.bandLow });
-                    if (page.lp.inserted !== false && page.lp.enabled)
+                    if (lpControls.active && page.curves && page.lp.enabled !== undefined)
                         list.push({ hz: page.curves.cutoffHz(page.lp), label: page.cutoffLabel("LP", page.lp), color: Theme.bandHigh });
                     if (hpControls.dragging)
                         list.push({ hz: page.curves.cutoffHz(hpControls.preview), label: "aperçu " + page.cutoffLabel("HP", hpControls.preview), color: Theme.preview });

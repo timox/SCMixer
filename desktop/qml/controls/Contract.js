@@ -63,8 +63,21 @@ function played(descriptor, stageValue, v) {
         return { value: lo * Math.pow(hi / lo, v), unit: d.unit };
     }
     if (d.kind === "bipolar")
-        return { value: (v * 2 - 1) * Number(stageValue[d.rangeField]), unit: d.unit };
+        return { value: (v * 2 - 1) * Number(d.rangeField ? stageValue[d.rangeField] : d.range), unit: d.unit };
     return null;
+}
+
+function stored(descriptor, stageValue, v) {
+    var d = descriptor.display;
+    if (d && d.kind === "linexp") {
+        var lo = Number(stageValue[d.minField]), hi = Number(stageValue[d.maxField]);
+        return Math.log(v / lo) / Math.log(hi / lo);
+    }
+    if (d && d.kind === "bipolar") {
+        var range = Number(d.rangeField ? stageValue[d.rangeField] : d.range);
+        return range > 0 ? (v / range + 1) / 2 : NaN;
+    }
+    return v;
 }
 
 // L'étage agit-il ? state publié par le catalogue (champ et valeur active) ; absent : toujours actif.

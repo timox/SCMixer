@@ -126,6 +126,20 @@ private slots:
         QVERIFY(math.eqResponse(eq, 0, 64).isEmpty());
     }
 
+    void extraNotchRejectsItsCentreAndRemainsFlatFarAway()
+    {
+        CurveMath math;
+        const double centre = 20 * std::pow(1000.0, 0.5);
+        const QVariantMap eq{{"low", 0.5}, {"mid", 0.5}, {"high", 0.5},
+                             {"lowFreq", 80}, {"midFreq", 1000}, {"highFreq", 8000},
+                             {"band1Enabled", true}, {"band1Notch", true},
+                             {"band1Freq", centre}, {"band1Bandwidth", 0.5}, {"band1Gain", 0}};
+        const QVariantList curve = math.eqResponse(eq, kSampleRate, 101);
+        QVERIFY(curve[50].toMap().value("db").toDouble() < -100);
+        QVERIFY(std::abs(curve.first().toMap().value("db").toDouble()) < 0.1);
+        QVERIFY(std::abs(curve.last().toMap().value("db").toDouble()) < 0.1);
+    }
+
     void eqBandsReachTheirGain()
     {
         CurveMath math;

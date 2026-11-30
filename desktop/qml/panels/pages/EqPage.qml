@@ -16,6 +16,10 @@ Item {
     property var value: ({})
     property real sampleRate: 0
     property var docs: []
+    property string selectedBand: ""
+    readonly property var extraBands: descriptors.extraBands || []
+    readonly property var activeBands: extraBands.filter(function (band) { return page.value[band + "Enabled"] === true; })
+    readonly property string editedBand: activeBands.indexOf(selectedBand) >= 0 ? selectedBand : (activeBands[0] || "")
 
     readonly property var columns: [
         { band: "low", color: Theme.bandLow, keys: ["low", "lowMute", "lowSolo", "lowFreq", "lowRs", "lowMul", "lowAdd"] },
@@ -29,7 +33,7 @@ Item {
             if (c && c.dragging)
                 return c;
         }
-        return common.dragging ? common : null;
+        return extra.dragging ? extra : (common.dragging ? common : null);
     }
     readonly property var chainPreviewOverrides: dragging ? ({ eq: dragging.preview }) : ({})
     function response(v) { return curves && sampleRate > 0 ? curves.eqResponse(v, sampleRate, 160) : []; }
@@ -43,6 +47,17 @@ Item {
     function bandLabel(v, band) {
         return fieldLabel(band) + " " + Theme.formatValue(v[band + "Freq"], "Hz", 0) + ", "
                + (curves.eqBandDb(v, band) >= 0 ? "+" : "") + curves.eqBandDb(v, band).toFixed(1) + " dB";
+    }
+    function bandName(band) { return qsTr("Bande %1").arg(extraBands.indexOf(band) + 4); }
+    function setBand(band, enabled) {
+        var next = Object.assign({}, value);
+        if (enabled) {
+            descriptors.fields.filter(function (field) { return field.key.indexOf(band) === 0; })
+                .forEach(function (field) { next[field.key] = field["default"]; });
+            selectedBand = band;
+        }
+        next[band + "Enabled"] = enabled;
+        client.put(path, next);
     }
     readonly property real span: Math.max(12, Math.ceil((Number(value.rangeDb) + 3) / 6) * 6)
 
@@ -62,7 +77,8 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 8
                 topDb: page.span
-                bottomDb: -page.span
+                bottomDb: page.activeBands.some(function (band) { return page.value[band + "Notch"]; })
+                          ? Math.min(-48, -page.span) : -page.span
                 gridDb: page.span > 12 ? 6 : 3
                 emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
                 series: {
@@ -73,6 +89,9 @@ Item {
                         { points: confirmed, key: "high", color: Theme.bandHigh, width: 1 },
                         { points: confirmed, key: "db", color: Theme.accent, width: 2.5 }
                     ];
+                    page.activeBands.forEach(function (band) {
+                        list.push({ points: confirmed, key: band, color: Theme.warn, width: 1 });
+                    });
                     if (page.dragging)
                         list.push({ points: page.response(page.dragging.preview), key: "db", color: Theme.preview, width: 1.5, dashed: true });
                     return list;
@@ -81,9 +100,15 @@ Item {
                     if (!page.curves || page.value.lowFreq === undefined)
                         return [];
                     var v = page.dragging ? page.dragging.preview : page.value;
-                    return page.columns.map(function (c) {
+                    var list = page.columns.map(function (c) {
                         return { hz: v[c.band + "Freq"], label: page.bandLabel(v, c.band), color: c.color };
                     });
+                    page.activeBands.forEach(function (band) {
+                        var hz = Math.min(v[band + "Freq"], page.sampleRate * 0.45);
+                        var label = v[band + "Notch"] ? qsTr("Coupe-bande") : page.bandName(band);
+                        list.push({ hz: hz, label: label + " " + Theme.formatValue(hz, "Hz", 0), color: Theme.warn });
+                    });
+                    return list;
                 }
             }
         }
@@ -121,6 +146,44 @@ Item {
                 keys: ["rangeDb", "lowMidFreq", "midHighFreq", "controlLag"]
                 resettable: true
                 docs: page.docs
+            }
+        }
+        Flow {
+            Layout.fillWidth: true
+            visible: page.extraBands.length > 0
+            spacing: 6
+            Repeater {
+                model: page.activeBands
+                delegate: Toggle {
+                    required property string modelData
+                    label: page.bandName(modelData)
+                    checked: page.editedBand === modelData
+                    onToggled: page.selectedBand = modelData
+                }
+            }
+            ActionButton {
+                objectName: "eq-add-band"
+                label: qsTr("Ajouter une bande")
+                enabled: !!page.client && page.activeBands.length < page.extraBands.length
+                onClicked: page.setBand(page.extraBands.find(function (band) { return !page.value[band + "Enabled"]; }), true)
+            }
+        }
+        StageControls {
+            id: extra
+            objectName: "eq-extra-band"
+            Layout.fillWidth: true
+            visible: page.editedBand !== ""
+            client: page.client
+            path: page.path
+            value: page.value
+            descriptors: page.descriptors
+            title: page.bandName(page.editedBand)
+            keys: ["Notch", "Freq", "Bandwidth"].concat(page.value[page.editedBand + "Notch"] ? [] : ["Gain"])
+                .map(function (field) { return page.editedBand + field; })
+            ActionButton {
+                objectName: "eq-remove-band"
+                label: qsTr("Retirer la bande")
+                onClicked: page.setBand(page.editedBand, false)
             }
         }
     }

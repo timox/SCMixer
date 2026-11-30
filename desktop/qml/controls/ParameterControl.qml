@@ -1,5 +1,4 @@
 import QtQuick
-import "Theme.js" as Theme
 import "Contract.js" as Contract
 
 // Contrôle d'un paramètre, construit depuis son descripteur (GET /api/parameters) :
@@ -24,15 +23,6 @@ Item {
     implicitWidth: loader.item ? loader.item.implicitWidth : 0
     implicitHeight: loader.item ? loader.item.implicitHeight : 0
 
-    function format(v) {
-        if (control.key === "balance")
-            return Theme.formatBalance(v);
-        var p = Contract.played(control.descriptor, control.stageValue, v);
-        if (p)
-            return Theme.formatValue(p.value, p.unit, 0);
-        return Theme.formatValue(v, control.descriptor.unit || "", control.descriptor.step || 0);
-    }
-
     Loader {
         id: loader
         sourceComponent: control.descriptor.type === "boolean" ? toggle
@@ -53,7 +43,8 @@ Item {
             defaultValue: control.descriptor["default"]
             unit: control.descriptor.unit || ""
             scale: control.descriptor.scale || "linear"
-            formatter: control.format
+            descriptor: control.descriptor
+            stageValue: control.stageValue
             confirmedValue: Number(control.confirmedValue)
             onMoved: function (value) { control.edited(value) }
             onDraggingChanged: control.previewChanged(control.key, dragging, dragValue)

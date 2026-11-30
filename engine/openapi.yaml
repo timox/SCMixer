@@ -19,7 +19,7 @@ info:
 
     Noms de contrôles de SynthDef. Le nom du contrôle est le nom du champ. Une SynthDef qui porte
     plusieurs objets du contrat préfixe le champ par le nom de l'objet,
-    premier caractère du champ en majuscule : mx_in_<largeur> (input, inputCompressor : inputGain,
+    premier caractère du champ en majuscule : mx_in_<largeur> (input, smoothing, inputCompressor : inputGain,
     inputCompressorThresholdDb), mx_dyn_<largeur> (low, mid, high, crossover : lowThresholdDb,
     crossoverLowMidFreq). Les sorties utilisent une SynthDef de base et des inserts distincts ; leurs contrôles
     sont préfixés par l'étage (mixVolume, eqLowFreq, limiterDurMs). Les autres SynthDefs de source (eq, hp, lp, pitch,
@@ -212,7 +212,7 @@ paths:
       tags: [Sources]
       summary: Étages ordonnés de la source avec libellé, état, modèle et documentation des UGens utilisés
       description: >
-        Les étages sont listés dans l'ordre de traversée du signal : input, inputCompressor, eq, hp, lp,
+        Les étages sont listés dans l'ordre de traversée du signal : input, smoothing, inputCompressor, eq, hp, lp,
         pitch, bandCompressor, mix. Le gain d'entrée (input.gain) agit après le compresseur d'entrée.
         enabled vaut false pour un compresseur contourné, un filtre désactivé, une transposition sans signal
         décalé (blend = -1), un multibande dont les trois bandes sont contournées et une source coupée.
@@ -227,7 +227,7 @@ paths:
       - name: stage
         in: path
         required: true
-        schema: { type: string, enum: [mix, input, inputCompressor, eq, hp, lp, pitch] }
+        schema: { type: string, enum: [mix, input, inputCompressor, eq, hp, lp, pitch, smoothing] }
     put:
       tags: [Sources]
       summary: Remplace un étage de traitement (objet complet)
@@ -241,6 +241,7 @@ paths:
                 - $ref: '#/components/schemas/SourceInput'
                 - $ref: '#/components/schemas/CompBand'
                 - $ref: '#/components/schemas/SourceEq'
+                - $ref: '#/components/schemas/SourceSmoothing'
                 - $ref: '#/components/schemas/Hp'
                 - $ref: '#/components/schemas/Lp'
                 - $ref: '#/components/schemas/Pitch'
@@ -287,7 +288,7 @@ paths:
       - name: stage
         in: path
         required: true
-        schema: { type: string, enum: [mix, input, inputCompressor, eq, hp, lp, pitch] }
+        schema: { type: string, enum: [mix, input, inputCompressor, eq, hp, lp, pitch, smoothing] }
     post:
       tags: [Sources]
       summary: Rétablit les valeurs par défaut d'un étage de la source
@@ -709,11 +710,12 @@ components:
       properties:
         source:
           type: object
-          required: [mix, input, inputCompressor, eq, hp, lp, pitch, bandCompressor]
+          required: [mix, input, inputCompressor, eq, hp, lp, pitch, smoothing, bandCompressor]
           properties:
             mix: { $ref: '#/components/schemas/ParameterStage' }
             input: { $ref: '#/components/schemas/ParameterStage' }
             inputCompressor: { $ref: '#/components/schemas/ParameterStage' }
+            smoothing: { $ref: '#/components/schemas/ParameterStage' }
             eq: { $ref: '#/components/schemas/ParameterStage' }
             hp: { $ref: '#/components/schemas/ParameterStage' }
             lp: { $ref: '#/components/schemas/ParameterStage' }
@@ -773,6 +775,10 @@ components:
           type: array
           description: Champs dans l'ordre du schéma.
           items: { $ref: '#/components/schemas/ParameterField' }
+        extraBands:
+          type: array
+          description: Préfixes des champs des bandes paramétriques supplémentaires de l’égaliseur.
+          items: { type: string }
     ParameterField:
       type: object
       required: [key, type, default, label, description, group]
@@ -782,13 +788,15 @@ components:
           type: object
           description: >
             Grandeur jouée par le moteur. linexp : valeur 0..1 vers minField..maxField (exponentiel, champs du même étage) ;
-            bipolar : (valeur * 2 - 1) * rangeField.
+            bipolar : (valeur * 2 - 1) multiplié par le champ rangeField ou par la constante range.
           required: [kind, unit]
           properties:
             kind: { type: string, enum: [linexp, bipolar] }
             minField: { type: string }
             maxField: { type: string }
             rangeField: { type: string }
+            range: { type: number }
+            format: { type: string, enum: [balance] }
             unit: { type: string }
         key: { type: string }
         type: { type: string, enum: [number, integer, boolean, enum] }
@@ -1038,6 +1046,7 @@ components:
         mix: { $ref: '#/components/schemas/SourceMix' }
         input: { $ref: '#/components/schemas/SourceInput' }
         inputCompressor: { $ref: '#/components/schemas/CompBand' }
+        smoothing: { $ref: '#/components/schemas/SourceSmoothing' }
         eq: { $ref: '#/components/schemas/SourceEq' }
         hp: { $ref: '#/components/schemas/Hp' }
         lp: { $ref: '#/components/schemas/Lp' }
@@ -1107,9 +1116,18 @@ components:
         add: { type: number, minimum: -1, maximum: 1, default: 0, description: "Compander.add : valeur ajoutée à la sortie de l'UGen (Compander.schelp)." }
         bypass: { type: boolean, default: true, description: "Select.which : true = signal non compressé (la bande ou le compresseur est contourné)." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+    SourceSmoothing:
+      type: object
+      description: "Lissage de Savitzky–Golay sur cinq échantillons, avant le compresseur d’entrée. L’activation ajoute deux échantillons de délai."
+      additionalProperties: false
+      required: [enabled, amount, controlLag]
+      properties:
+        enabled: { type: boolean, default: false, description: "Active le lissage de la forme d’onde." }
+        amount: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "Proportion de signal lissé." }
+        controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Lissage des changements de réglage, en secondes." }
     SourceEq:
       type: object
-      description: "EQ trois bandes de source : BLowShelf, BPeakEQ, BHiShelf. Mute/Solo active un répartiteur LR4 à deux croisements; sans Mute/Solo, le son reste identique à l'EQ série. Les fréquences de croisement par défaut sont 250 Hz et 4 kHz."
+      description: "Trois bandes d’origine et jusqu’à trois bandes supplémentaires en cloche ou en coupe-bande. Mute/Solo active le répartiteur LR4 des trois bandes d’origine."
       additionalProperties: false
       required: [low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
       properties:
@@ -1138,6 +1156,21 @@ components:
         highMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BHiShelf.mul : multiplicateur de sortie de l'UGen (BHiShelf.schelp)." }
         highAdd: { type: number, minimum: -1, maximum: 1, default: 0, description: "BHiShelf.add : valeur ajoutée à la sortie de l'UGen (BHiShelf.schelp)." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+        band1Enabled: &eqBandEnabled { type: boolean, default: false, description: "Insère la bande supplémentaire dans la réponse de l’EQ." }
+        band1Notch: &eqBandNotch { type: boolean, default: false, description: "Active le filtre BBandStop. Sinon, filtre en cloche BPeakEQ." }
+        band1Freq: &eqBandFreq { type: number, minimum: 20, maximum: 20000, default: 1000, description: "Fréquence centrale, plafonnée à 45 % de la fréquence d’échantillonnage." }
+        band1Bandwidth: &eqBandBandwidth { type: number, minimum: 0.05, maximum: 2, default: 0.5, description: "Largeur de bande en octaves." }
+        band1Gain: &eqBandGain { type: number, minimum: -24, maximum: 24, default: 0, description: "Gain en dB du filtre en cloche." }
+        band2Enabled: *eqBandEnabled
+        band2Notch: *eqBandNotch
+        band2Freq: *eqBandFreq
+        band2Bandwidth: *eqBandBandwidth
+        band2Gain: *eqBandGain
+        band3Enabled: *eqBandEnabled
+        band3Notch: *eqBandNotch
+        band3Freq: *eqBandFreq
+        band3Bandwidth: *eqBandBandwidth
+        band3Gain: *eqBandGain
     Hp:
       type: object
       description: "Passe-haut de source. inserted ajoute ou retire un vrai nœud à l'emplacement fixe ; les réglages restent mémorisés lorsqu'il est retiré. Champs applicables par modèle : BHiPass et BHiPass4 : enabled, freq, minHz, maxHz, q, mul, add, controlLag ; RHPF : les mêmes et floorHz. Les champs non applicables au modèle chargé sont mémorisés et ignorés. Contrôles : champ seul."
@@ -1222,7 +1255,7 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     OutputEq:
       type: object
-      description: "EQ trois bandes de sortie (mêmes paramètres que SourceEq, fréquence grave 200 Hz par défaut). Mute/Solo active un répartiteur LR4; contrôles préfixés (eqLow, eqLowFreq...)."
+      description: "Mêmes paramètres que SourceEq, fréquence grave 200 Hz par défaut. Les contrôles sont préfixés par eq."
       additionalProperties: false
       required: [low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
       properties:
@@ -1251,6 +1284,21 @@ components:
         highMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BHiShelf.mul : multiplicateur de sortie de l'UGen (BHiShelf.schelp)." }
         highAdd: { type: number, minimum: -1, maximum: 1, default: 0, description: "BHiShelf.add : valeur ajoutée à la sortie de l'UGen (BHiShelf.schelp)." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+        band1Enabled: *eqBandEnabled
+        band1Notch: *eqBandNotch
+        band1Freq: *eqBandFreq
+        band1Bandwidth: *eqBandBandwidth
+        band1Gain: *eqBandGain
+        band2Enabled: *eqBandEnabled
+        band2Notch: *eqBandNotch
+        band2Freq: *eqBandFreq
+        band2Bandwidth: *eqBandBandwidth
+        band2Gain: *eqBandGain
+        band3Enabled: *eqBandEnabled
+        band3Notch: *eqBandNotch
+        band3Freq: *eqBandFreq
+        band3Bandwidth: *eqBandBandwidth
+        band3Gain: *eqBandGain
     InfraHpf:
       type: object
       description: "Passe-haut infrasonore de sortie (HPF.ar : freq, mul, add)."
@@ -1348,7 +1396,7 @@ components:
       type: object
       required: [stage, label, enabled, requestedModel, loadedModel, docs]
       properties:
-        stage: { type: string, enum: [input, inputCompressor, eq, hp, lp, pitch, bandCompressor, mix] }
+        stage: { type: string, enum: [input, smoothing, inputCompressor, eq, hp, lp, pitch, bandCompressor, mix] }
         label: { type: string }
         enabled: { type: boolean }
         inserted: { type: [boolean, 'null'], description: "Pour HP/LP, indique si le nœud de filtre est présent dans la chaîne." }

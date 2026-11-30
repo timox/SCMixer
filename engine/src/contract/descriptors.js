@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  SourceProcessing, Output, EqBench, CROSSOVER_CASCADES, defaultSourceProcessing, defaultOutput, defaultEqBench,
+  SourceProcessing, Output, EqBench, CROSSOVER_CASCADES, EQ_EXTRA_BANDS, defaultSourceProcessing, defaultOutput, defaultEqBench,
 } from './schemas.js';
 import { SYNTHDEF_CATALOG, outputSynthDefEntry } from './synthdef-catalog.js';
 
@@ -53,6 +53,15 @@ const EQ = {
   highAdd: ['Décalage aigu'],
   controlLag: ['Lissage', 's'],
 };
+for (const band of EQ_EXTRA_BANDS) {
+  Object.assign(EQ, {
+    [band + 'Enabled']: ['Bande active'],
+    [band + 'Notch']: ['Coupe-bande', undefined, 'Atténue la fréquence centrale avec BBandStop.'],
+    [band + 'Freq']: ['Fréquence centrale', 'Hz'],
+    [band + 'Bandwidth']: ['Largeur de bande', 'oct.', 'Largeur de la bande en octaves.'],
+    [band + 'Gain']: ['Gain de la cloche', 'dB'],
+  });
+}
 
 const CASCADE_LABELS = {
   lowLp: 'passe-bas grave',
@@ -94,6 +103,11 @@ const SOURCE_META = {
     controlLag: ['Lissage', 's'],
   },
   inputCompressor: COMP,
+  smoothing: {
+    enabled: ['Activé'],
+    amount: ['Intensité', undefined, 'Mélange entre le signal et le lissage polynomial de Savitzky–Golay.'],
+    controlLag: ['Lissage des réglages', 's'],
+  },
   eq: EQ,
   hp: {
     inserted: ['Insérer dans la chaîne', undefined, 'Ajoute ou retire ce filtre du graphe audio. Les réglages restent mémorisés lorsqu’il est retiré.'],
@@ -201,7 +215,8 @@ export const STAGE_LABELS = {
   source: {
     input: 'Entrée',
     inputCompressor: 'Compresseur d\x27entrée',
-    eq: 'EQ 3 bandes',
+    eq: 'Égaliseur',
+    smoothing: 'Lissage de l’onde',
     hp: 'Passe-haut',
     lp: 'Passe-bas',
     pitch: 'Transposition',
@@ -212,7 +227,7 @@ export const STAGE_LABELS = {
   output: {
     infraHpf: 'Passe-haut infra',
     sideHpf: 'Passe-haut latéral',
-    eq: 'EQ 3 bandes',
+    eq: 'Égaliseur',
     mix: 'Volume',
     clipper: 'Écrêteur',
     limiter: 'Limiteur',
@@ -256,6 +271,7 @@ const DISPLAY = {
   'eq.low': EQ_DISPLAY,
   'eq.mid': EQ_DISPLAY,
   'eq.high': EQ_DISPLAY,
+  'mix.balance': { kind: 'bipolar', range: 100, unit: '%', format: 'balance' },
 };
 
 function describe(schema, meta, defaultValue, key, applies) {
@@ -337,7 +353,8 @@ function buildCatalog() {
       mix: stage(src.mix, SOURCE_META.mix, srcDefaults.mix, 'mix', STAGE_LABELS.source.mix, SOURCE_APPLIES),
       input: stage(src.input, SOURCE_META.input, srcDefaults.input, 'input', STAGE_LABELS.source.input),
       inputCompressor: stage(src.inputCompressor, SOURCE_META.inputCompressor, srcDefaults.inputCompressor, 'inputCompressor', STAGE_LABELS.source.inputCompressor),
-      eq: stage(src.eq, SOURCE_META.eq, srcDefaults.eq, 'eq', STAGE_LABELS.source.eq),
+      smoothing: stage(src.smoothing.unwrap(), SOURCE_META.smoothing, srcDefaults.smoothing, 'smoothing', STAGE_LABELS.source.smoothing),
+      eq: { ...stage(src.eq, SOURCE_META.eq, srcDefaults.eq, 'eq', STAGE_LABELS.source.eq), extraBands: EQ_EXTRA_BANDS },
       hp: stage(src.hp, SOURCE_META.hp, srcDefaults.hp, 'hp', STAGE_LABELS.source.hp, SOURCE_APPLIES, SYNTHDEF_CATALOG.source.hp),
       lp: stage(src.lp, SOURCE_META.lp, srcDefaults.lp, 'lp', STAGE_LABELS.source.lp, SOURCE_APPLIES, SYNTHDEF_CATALOG.source.lp),
       pitch: stage(src.pitch, SOURCE_META.pitch, srcDefaults.pitch, 'pitch', STAGE_LABELS.source.pitch),
@@ -366,6 +383,7 @@ function buildCatalog() {
 }
 
 const CATALOG = buildCatalog();
+CATALOG.output.eq.extraBands = EQ_EXTRA_BANDS;
 
 /** Copie du catalogue : la route et les tests ne peuvent pas le modifier. */
 export function buildParameterCatalog() {

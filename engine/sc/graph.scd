@@ -35,7 +35,7 @@
  * RÈGLE DE NOMMAGE DES CONTRÔLES (une seule, sans table de correspondance).
  *   Le nom d'un contrôle de SynthDef est le nom du champ du contrat. Quand une SynthDef porte
  *   plusieurs groupes du contrat, le nom est préfixé : <groupe><Champ> (premier caractère du champ
- *   en majuscule). Groupes multiples : \mx_in_<w> (input, inputCompressor), \mx_dyn_<w> (low, mid,
+ *   en majuscule). Groupes multiples : \mx_in_<w> (input, smoothing, inputCompressor), \mx_dyn_<w> (low, mid,
  *   high, crossover : lowThresholdDb, crossoverLowMidFreq...) ; la SynthDef de sortie de base porte
  *   les contrôles des étages fixes, et les inserts ont leurs contrôles dédiés (compressorThresholdDb,
  *   limiterCeilingDb...). Les autres SynthDefs de source portent un seul groupe : champ seul.
@@ -136,13 +136,16 @@
 
 // Contrôles d'une liste de paires applicables à une SynthDef. `strict` : un contrôle inconnu lève une
 // erreur ; sinon il est ignoré (champ non applicable au modèle chargé).
-~mxForDef = { |defName, pairs, strict|
+~mxForDef = { |defName, pairs, strict, live = false|
   var desc = SynthDescLib.global[defName];
   var known, kept = List.new;
   if(desc.isNil) { Error("SynthDef inconnue : " ++ defName).throw };
-  known = desc.controls.collect { |control| control.name };
+  known = IdentityDictionary.new;
+  desc.controls.do { |control| known[control.name] = control.rate };
   pairs.pairsDo { |key, value|
-    if(known.includes(key)) { kept.add(key); kept.add(value) } {
+    if(known[key].notNil) {
+      if(live.not or: { known[key] != \scalar }) { kept.add(key); kept.add(value) };
+    } {
       if(strict) { Error("Contrôle inconnu " ++ key ++ " pour " ++ defName).throw };
     };
   };
@@ -188,12 +191,13 @@
   })
 };
 
-~mxOutputLimiterDef = SynthDef(\mx_output_limiter, { |dur=0.01|
+~mxOutputLimiterDef = SynthDef(\mx_output_limiter, {
   var bus = \bus.kr(0);
   var lg = { |field, default| ~mxLg.(\limiter, field, default) };
   var sig = In.ar(bus, 2);
+  var dur = (~mxName.(\limiter, \durMs).ir(10) / 1000).min(~mxLimiterDurMaxSeconds);
   // Limiter.dur est fixé à la création ; changer durMs recrée uniquement ce nœud.
-  var limited = Limiter.ar(sig, lg.(\ceilingDb, -1).dbamp, dur.min(~mxLimiterDurMaxSeconds));
+  var limited = Limiter.ar(sig, lg.(\ceilingDb, -1).dbamp, dur);
   ReplaceOut.ar(bus, sig + ((limited - sig) * lg.(\enabled, 0)));
 });
 
@@ -398,7 +402,8 @@
   var neutral = [\low, \mid, \high].every { |key| values[key] == 0.5 }
     and: { [\lowMul, \midMul, \highMul].every { |key| values[key] == 1 }
       and: { [\lowAdd, \midAdd, \highAdd].every { |key| values[key] == 0 }
-        and: { [\lowMute, \midMute, \highMute, \lowSolo, \midSolo, \highSolo].every { |key| values[key] != 1 } } } };
+        and: { [\lowMute, \midMute, \highMute, \lowSolo, \midSolo, \highSolo].every { |key| values[key] != 1 }
+          and: { ~mxEqExtraBands.every { |band| values[(band ++ "Enabled").asSymbol] != 1 } } } } };
   if(neutral) { \eqdirect } { \eq }
 };
 
@@ -415,7 +420,7 @@
 };
 
 // Étage de `proc` -> clé du nœud de la chaîne qui le porte.
-~mxStageNode = (mix: \mix, input: \input, inputCompressor: \input, eq: \eq, hp: \hp, lp: \lp,
+~mxStageNode = (mix: \mix, input: \input, smoothing: \input, inputCompressor: \input, eq: \eq, hp: \hp, lp: \lp,
   pitch: \pitch, bandCompressor: \dyn);
 ~mxBandGroups = [\low, \mid, \high, \crossover];
 
@@ -448,7 +453,8 @@
     ~mxEnsureWidth.(width);
     args = (
       input: ~mxForDef.(~mxDefName.(\in, width),
-        ~mxControls.(~mxStageValues.(proc, \input)) ++ ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
+        ~mxControls.(~mxStageValues.(proc, \input)) ++ ~mxControls.(proc[\smoothing] ? ())
+          ++ ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
       eq: if(kinds[\eq] == \eq) { ~mxForDef.(~mxDefName.(\eq, width), ~mxControls.(proc[\eq]), true) } { [] },
       hp: if(proc[\hp][\inserted] == 1) { ~mxForDef.(~mxDefName.(kinds[\hp], width), ~mxControls.(proc[\hp]), false) } { [] },
       lp: if(proc[\lp][\inserted] == 1) { ~mxForDef.(~mxDefName.(kinds[\lp], width), ~mxControls.(proc[\lp]), false) } { [] },
@@ -588,14 +594,14 @@
     \hp, { ~mxSetOptionalFilter.(source, \hp, ~mxHpKind.(values), values) },
     \lp, { ~mxSetOptionalFilter.(source, \lp, ~mxLpKind.(values), values) },
     \pitch, {
-      args = ~mxForDef.(~mxNodeDef.(source, \pitch), ~mxControls.(values), true);
+      args = ~mxControls.(values);
       window = values[\windowSize];
       if(window.notNil and: { window != source[\pitchWindow] }) {
         // PitchShift alloue son tampon à la création : un nouveau windowSize recrée le Synth.
-        ~mxReplaceStage.(source, \pitch, \pitch, args);
+        ~mxReplaceStage.(source, \pitch, \pitch, ~mxForDef.(~mxNodeDef.(source, \pitch), args, true));
         source[\pitchWindow] = window;
       } {
-        nodes[\pitch].set(*args);
+        nodes[\pitch].set(*~mxForDef.(~mxNodeDef.(source, \pitch), args, true, true));
       };
     },
     {
@@ -620,7 +626,7 @@
   var inserted = values[\inserted] == 1;
   var node = state[\nodes][stage];
   var model = if(stage == \compressor) { values[\model] ?? { state[\model] } } { \Limiter };
-  var defName, args, predecessor, durationChanged, setArgs, createArgs, pluginControls;
+  var defName, args, predecessor, durationChanged, setArgs;
   if(stage == \compressor) {
     defName = ~mxCompressorDefs[model];
     if(defName.isNil) { Error("Modèle de compresseur inconnu : " ++ model).throw };
@@ -630,39 +636,30 @@
   } {
     defName = \mx_output_limiter;
   };
-  pluginControls = if(stage == \limiter) {
-    var kept = List.new;
-    all.pairsDo { |key, value| if(key != \limiterDurMs) { kept.add(key); kept.add(value) } };
-    kept.asArray
-  } { all };
-  args = ~mxForDef.(defName, pluginControls, true);
-  createArgs = if(stage == \limiter) { args ++ [\dur, (values[\limiterDurMs] / 1000).min(~mxLimiterDurMaxSeconds)] } { args };
+  args = ~mxForDef.(defName, all, true);
   if(inserted) {
     if(node.isNil) {
       predecessor = if(stage == \limiter) { state[\nodes][\compressor] ?? { state[\nodes][\base] } } {
         state[\nodes][\base]
       };
       node = if(stage == \compressor and: { state[\nodes][\limiter].notNil }) {
-        Synth.before(state[\nodes][\limiter], defName, [\bus, state[\bus].index] ++ createArgs)
+        Synth.before(state[\nodes][\limiter], defName, [\bus, state[\bus].index] ++ args)
       } {
-        Synth.after(predecessor, defName, [\bus, state[\bus].index] ++ createArgs)
+        Synth.after(predecessor, defName, [\bus, state[\bus].index] ++ args)
       };
       state[\nodes][stage] = node;
     } {
       durationChanged = stage == \limiter and: { state[\limiterDurMs] != values[\limiterDurMs] };
       if(durationChanged) {
-        node = Synth.replace(node, defName, [\bus, state[\bus].index] ++ createArgs);
+        node = Synth.replace(node, defName, [\bus, state[\bus].index] ++ args);
         state[\nodes][stage] = node;
       } {
         if(stage == \compressor and: { model != state[\model] }) {
           node = Synth.replace(node, defName, [\bus, state[\bus].index] ++ args);
           state[\nodes][stage] = node;
         } {
-          setArgs = List.new;
-          args.pairsDo { |key, value|
-            if(key != \limiterDurMs) { setArgs.add(key); setArgs.add(value) };
-          };
-          if(setArgs.notEmpty) { node.set(*setArgs.asArray) };
+          setArgs = ~mxForDef.(defName, all, true, true);
+          if(setArgs.notEmpty) { node.set(*setArgs) };
         };
       };
     };

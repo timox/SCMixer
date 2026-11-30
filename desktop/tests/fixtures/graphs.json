@@ -20,6 +20,28 @@
         ]
       },
       {
+        "stage": "smoothing",
+        "label": "Lissage de l’onde",
+        "enabled": false,
+        "inserted": null,
+        "requestedModel": null,
+        "loadedModel": null,
+        "docs": [
+          {
+            "name": "Delay2",
+            "url": "https://doc.sccode.org/Classes/Delay2.html"
+          },
+          {
+            "name": "SOS",
+            "url": "https://doc.sccode.org/Classes/SOS.html"
+          },
+          {
+            "name": "Lag",
+            "url": "https://doc.sccode.org/Classes/Lag.html"
+          }
+        ]
+      },
+      {
         "stage": "inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
@@ -39,7 +61,7 @@
       },
       {
         "stage": "eq",
-        "label": "EQ 3 bandes",
+        "label": "Égaliseur",
         "enabled": true,
         "inserted": null,
         "requestedModel": null,
@@ -56,6 +78,10 @@
           {
             "name": "BHiShelf",
             "url": "https://doc.sccode.org/Classes/BHiShelf.html"
+          },
+          {
+            "name": "BBandStop",
+            "url": "https://doc.sccode.org/Classes/BBandStop.html"
           },
           {
             "name": "Lag",
@@ -186,6 +212,28 @@
         ]
       },
       {
+        "stage": "smoothing",
+        "label": "Lissage de l’onde",
+        "enabled": false,
+        "inserted": null,
+        "requestedModel": null,
+        "loadedModel": null,
+        "docs": [
+          {
+            "name": "Delay2",
+            "url": "https://doc.sccode.org/Classes/Delay2.html"
+          },
+          {
+            "name": "SOS",
+            "url": "https://doc.sccode.org/Classes/SOS.html"
+          },
+          {
+            "name": "Lag",
+            "url": "https://doc.sccode.org/Classes/Lag.html"
+          }
+        ]
+      },
+      {
         "stage": "inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
@@ -205,7 +253,7 @@
       },
       {
         "stage": "eq",
-        "label": "EQ 3 bandes",
+        "label": "Égaliseur",
         "enabled": true,
         "inserted": null,
         "requestedModel": null,
@@ -222,6 +270,10 @@
           {
             "name": "BHiShelf",
             "url": "https://doc.sccode.org/Classes/BHiShelf.html"
+          },
+          {
+            "name": "BBandStop",
+            "url": "https://doc.sccode.org/Classes/BBandStop.html"
           },
           {
             "name": "Lag",
@@ -352,6 +404,28 @@
         ]
       },
       {
+        "stage": "smoothing",
+        "label": "Lissage de l’onde",
+        "enabled": false,
+        "inserted": null,
+        "requestedModel": null,
+        "loadedModel": null,
+        "docs": [
+          {
+            "name": "Delay2",
+            "url": "https://doc.sccode.org/Classes/Delay2.html"
+          },
+          {
+            "name": "SOS",
+            "url": "https://doc.sccode.org/Classes/SOS.html"
+          },
+          {
+            "name": "Lag",
+            "url": "https://doc.sccode.org/Classes/Lag.html"
+          }
+        ]
+      },
+      {
         "stage": "inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
@@ -371,7 +445,7 @@
       },
       {
         "stage": "eq",
-        "label": "EQ 3 bandes",
+        "label": "Égaliseur",
         "enabled": true,
         "inserted": null,
         "requestedModel": null,
@@ -388,6 +462,10 @@
           {
             "name": "BHiShelf",
             "url": "https://doc.sccode.org/Classes/BHiShelf.html"
+          },
+          {
+            "name": "BBandStop",
+            "url": "https://doc.sccode.org/Classes/BBandStop.html"
           },
           {
             "name": "Lag",
@@ -543,7 +621,7 @@
       },
       {
         "stage": "eq",
-        "label": "EQ 3 bandes",
+        "label": "Égaliseur",
         "enabled": true,
         "inserted": null,
         "requestedModel": null,
@@ -560,6 +638,10 @@
           {
             "name": "BHiShelf",
             "url": "https://doc.sccode.org/Classes/BHiShelf.html"
+          },
+          {
+            "name": "BBandStop",
+            "url": "https://doc.sccode.org/Classes/BBandStop.html"
           },
           {
             "name": "Lag",
@@ -675,7 +757,7 @@
       },
       {
         "stage": "eq",
-        "label": "EQ 3 bandes",
+        "label": "Égaliseur",
         "enabled": true,
         "inserted": null,
         "requestedModel": null,
@@ -692,6 +774,10 @@
           {
             "name": "BHiShelf",
             "url": "https://doc.sccode.org/Classes/BHiShelf.html"
+          },
+          {
+            "name": "BBandStop",
+            "url": "https://doc.sccode.org/Classes/BBandStop.html"
           },
           {
             "name": "Lag",

@@ -11,7 +11,7 @@
 
 /** Groupes du contrat portés par chaque SynthDef de source. */
 export const SOURCE_SYNTH_GROUPS = Object.freeze({
-  in: ['input', 'inputCompressor'],
+  in: ['input', 'smoothing', 'inputCompressor'],
   eq: ['eq'],
   hp: ['hp'],
   lp: ['lp'],

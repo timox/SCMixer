@@ -49,6 +49,18 @@ Biquad peak(double freq, double rq, double db, double sampleRate)
     return {1.0 + alpha * a, -2.0 * std::cos(w0), 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * std::cos(w0), 1.0 - alpha / a};
 }
 
+Biquad parametricBand(bool notch, double freq, double bandwidth, double db, double sampleRate)
+{
+    const double w0 = 2.0 * kPi * freq / sampleRate;
+    const double sine = std::sin(w0);
+    const double rq = 2.0 * std::sinh(std::log(2.0) * 0.5 * bandwidth * w0 / sine);
+    if (!notch)
+        return peak(freq, rq, db, sampleRate);
+    const double alpha = sine * 0.5 * rq;
+    const double b1 = -2.0 * std::cos(w0);
+    return {1.0, b1, 1.0, 1.0 + alpha, b1, 1.0 - alpha};
+}
+
 // BLowShelf et BHiShelf : plateau, rs = inverse de la pente S du Cookbook.
 Biquad shelf(bool high, double freq, double rs, double db, double sampleRate)
 {
@@ -179,6 +191,19 @@ QVariantList CurveMath::eqResponse(const QVariantMap &eq, double sampleRate, int
     const Biquad lowMidHp = passFilter(true, lowMidHz, kButterworthQ, sampleRate);
     const Biquad midHighLp = passFilter(false, midHighHz, kButterworthQ, sampleRate);
     const Biquad midHighHp = passFilter(true, midHighHz, kButterworthQ, sampleRate);
+    QList<QPair<QString, Biquad>> extraBands;
+    for (int i = 1; ; ++i) {
+        const QString band = QStringLiteral("band%1").arg(i);
+        const QString enabled = band + QStringLiteral("Enabled");
+        if (!eq.contains(enabled))
+            break;
+        if (eq.value(enabled).toBool()) {
+            const double freq = std::min(eq.value(band + QStringLiteral("Freq")).toDouble(), sampleRate * 0.45);
+            extraBands.append({band, parametricBand(eq.value(band + QStringLiteral("Notch")).toBool(),
+                freq, eq.value(band + QStringLiteral("Bandwidth")).toDouble(),
+                eq.value(band + QStringLiteral("Gain")).toDouble(), sampleRate)});
+        }
+    }
     return frequencyCurve(sampleRate, points, [&](double hz) {
         Complex low = lowFilter.at(hz, sampleRate) * lowMul;
         Complex mid = midFilter.at(hz, sampleRate) * midMul;
@@ -195,9 +220,15 @@ QVariantList CurveMath::eqResponse(const QVariantMap &eq, double sampleRate, int
         const double l = toDb(std::abs(low));
         const double m = toDb(std::abs(mid));
         const double h = toDb(std::abs(high));
-        const double total = isolation ? toDb(std::abs(low + mid + high)) : std::max(kFloorDb, l + m + h);
-        return QVariantMap{{QStringLiteral("db"), total},
-                           {QStringLiteral("low"), l}, {QStringLiteral("mid"), m}, {QStringLiteral("high"), h}};
+        Complex total = isolation ? low + mid + high : low * mid * high;
+        QVariantMap row{{QStringLiteral("low"), l}, {QStringLiteral("mid"), m}, {QStringLiteral("high"), h}};
+        for (const auto &[band, filter] : extraBands) {
+            const Complex response = filter.at(hz, sampleRate);
+            row.insert(band, toDb(std::abs(response)));
+            total *= response;
+        }
+        row.insert(QStringLiteral("db"), toDb(std::abs(total)));
+        return row;
     });
 }
 

@@ -30,11 +30,11 @@ test('les besoins sont ceux de l\'audit : bus 528, interconnexions 1283, nœuds 
   assert.equal(needs.firstPrivateBus, 264);
 });
 
-test('wireBufsNeeded : borne mesurée par sclang (5 w + 3, au moins 6 pour les SynthDefs de sortie)', () => {
+test('wireBufsNeeded : borne mesurée par sclang (5 w + 3, au moins 9 pour les SynthDefs de sortie)', () => {
   assert.equal(wireBufsNeeded(256), 1283);
   assert.equal(wireBufsNeeded(64), 323);
   assert.equal(wireBufsNeeded(8), 43);
-  assert.equal(wireBufsNeeded(1), 8);
+  assert.equal(wireBufsNeeded(1), 9);
 });
 
 test('dimensionnement minimal : les plafonds de SuperCollider servent de plancher pour les nœuds et les tampons', () => {
@@ -85,7 +85,8 @@ test('numWireBufs majore le maximum mesuré de chaque SynthDef (sclang sans serv
   const conf = path.join(dir, 'sclang_conf.yaml');
   fs.writeFileSync(conf, `includePaths:\n  - '${path.resolve(here, '..', 'sc', 'plugins')}'\nexcludePaths: []\npostInlineWarnings: false\n`);
   const result = await new Promise((resolve) => {
-    const child = spawn(sclang, ['-u', WIRE_TEST_PORT, '-l', conf, path.resolve(here, 'sc', 'wirebufs.scd')], { windowsHide: true });
+    const library = path.join(path.dirname(sclang), 'SCClassLibrary');
+    const child = spawn(sclang, ['-a', '--include-path', library, '-u', WIRE_TEST_PORT, '-l', conf, path.resolve(here, 'sc', 'wirebufs.scd')], { windowsHide: true });
     let output = '';
     const collect = (c) => { output += String(c); };
     child.stdout.on('data', collect);
@@ -98,7 +99,7 @@ test('numWireBufs majore le maximum mesuré de chaque SynthDef (sclang sans serv
   const rows = [...result.matchAll(/^MX-WIRE (\d+) (\S+) (\d+)/gm)].map((m) => ({ width: Number(m[1]), name: m[2], max: Number(m[3]) }));
   assert.ok(rows.some((r) => r.width === 256 && r.name === 'mx_dyn_256' && r.max === 1283), 'mx_dyn_256 doit mesurer 1283');
   for (const row of rows) {
-    const bound = row.width === 0 ? 6 : wireBufsNeeded(row.width);
+    const bound = wireBufsNeeded(row.width);
     assert.ok(row.max <= bound, `${row.name} : mesure ${row.max} > borne ${bound}`);
   }
   const widest = Math.max(...rows.filter((r) => r.width > 0).map((r) => r.max));
