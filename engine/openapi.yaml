@@ -206,6 +206,28 @@ paths:
         '204': { description: Supprimée }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /api/sources/{id}/viz:
+    parameters: [ { $ref: '#/components/parameters/SourceId' } ]
+    put:
+      tags: [Sources]
+      summary: Active ou désactive la télémétrie de forme d’onde d’une source
+      description: L’état retourné est confirmé par le moteur. Il revient à désactivé à l’arrêt du moteur. Les échantillons sont diffusés séparément sur /api/ws/viz.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/sources/{id}/processing-graph:
     parameters: [ { $ref: '#/components/parameters/SourceId' } ]
     get:
@@ -1031,13 +1053,15 @@ components:
     Source:
       type: object
       additionalProperties: false
-      required: [id, name, firstChannel, width, processing]
+      required: [id, name, firstChannel, width, processing, vizEnabled, vizIndex]
       properties:
         id: { type: string, pattern: '^src-[0-9]+$' }
         name: { type: string, minLength: 1, maxLength: 60 }
         firstChannel: { type: integer, minimum: 1, maximum: 256 }
         width: { type: integer, minimum: 1, maximum: 256 }
         processing: { $ref: '#/components/schemas/SourceProcessing' }
+        vizEnabled: { type: boolean, readOnly: true, description: État confirmé de la collecte d’onde. }
+        vizIndex: { type: [integer, 'null'], minimum: 0, maximum: 65535, readOnly: true, description: Index transmis sur /api/ws/viz pendant l’activation ou null. }
     SourceProcessing:
       type: object
       additionalProperties: false

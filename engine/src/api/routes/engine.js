@@ -4,12 +4,13 @@ import { assertModelsAvailable } from '../../contract/models.js';
 import { outputGraph, sourceGraph } from '../../contract/chains.js';
 import { resetAllProcessing } from '../../session/session-model.js';
 import { sourceProcessingCode, outputCode } from '../../sc/commands.js';
+import { sourcePayload } from './sources.js';
 
 /** Charge utile de GET /api/state et de l'événement stateChanged. */
 export function statePayload(engine, session = engine.session()) {
   return {
     engine: engine.state(),
-    sources: session.sources,
+    sources: session.sources.map((source) => sourcePayload(engine, source)),
     outputs: session.outputs,
     outputChannels: session.outputChannels,
     recording: engine.recorder.state(),

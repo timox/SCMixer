@@ -1,7 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { parse as parseYaml } from 'yaml';
 import { ApiError } from '../contract/errors.js';
 import { registerEngineRoutes, statePayload } from './routes/engine.js';
@@ -12,6 +12,7 @@ import { registerPresetRoutes } from './routes/presets.js';
 import { registerBenchRoutes } from './routes/benches.js';
 import { registerRecordingRoutes } from './routes/recording.js';
 import { registerAnalyzerRoutes } from './routes/analyzer.js';
+import { encodeVizFrame } from '../contract/viz.js';
 
 const OPENAPI = parseYaml(fs.readFileSync(fileURLToPath(new URL('../../openapi.yaml', import.meta.url)), 'utf8'));
 
@@ -61,13 +62,36 @@ export function createServer({ engine, presets }) {
     Object.keys(l.route.methods).map((m) => ({ method: m.toUpperCase(), path: `/api${l.route.path}` }))));
 
   function attachWebSocket(httpServer) {
-    const wss = new WebSocketServer({ server: httpServer, path: '/api/ws' });
+    const wss = new WebSocketServer({ noServer: true });
+    const viz = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+    const upgrade = (request, socket, head) => {
+      const path = request.url?.split('?')[0];
+      const target = path === '/api/ws' ? wss : path === '/api/ws/viz' ? viz : null;
+      if (!target) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
+      const { origin, host } = request.headers;
+      const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host ?? '');
+      if (target === viz && origin && (!localHost || origin !== `http://${host}`)) {
+        socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        return;
+      }
+      target.handleUpgrade(request, socket, head, (ws) => target.emit('connection', ws));
+    };
+    httpServer.on('upgrade', upgrade);
+    const onViz = ({ index, tap, phase, args }) => {
+      const clients = [...viz.clients].filter((client) => client.readyState === WebSocket.OPEN && client.bufferedAmount === 0);
+      if (clients.length === 0) return;
+      const frame = encodeVizFrame(index, tap, phase, args.slice(3));
+      if (frame) for (const client of clients) client.send(frame, { binary: true });
+    };
+    viz.on('connection', (ws) => ws.on('error', () => ws.terminate()));
+    engine.on('viz', onViz);
     const send = (type, data) => {
       const text = JSON.stringify({ type, data });
       for (const client of wss.clients) if (client.readyState === 1) client.send(text);
     };
     const handlers = {
       session: ({ session }) => send('stateChanged', statePayload(engine, session)),
+      vizState: () => send('stateChanged', statePayload(engine)),
       state: (state) => send('engineStateChanged', state),
       runtime: (event) => send('engineRuntimeChanged', event.data),
       meter: (event) => send(event.type, event.data),
@@ -84,6 +108,10 @@ export function createServer({ engine, presets }) {
     });
     wss.on('error', (e) => console.error('Erreur serveur WebSocket :', e.message));
     wss.on('close', () => {
+      httpServer.off('upgrade', upgrade);
+      engine.off('viz', onViz);
+      for (const client of viz.clients) client.terminate();
+      viz.close();
       for (const [name, handler] of Object.entries(handlers)) engine.off(name, handler);
       engine.recorder.off('changed', onRecording);
       engine.analyzer.off('changed', onAnalyzer);

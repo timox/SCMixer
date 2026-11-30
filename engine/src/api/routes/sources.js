@@ -1,8 +1,9 @@
+import { z } from 'zod';
 import { SOURCE_STAGES, BAND_GROUPS } from '../../contract/schemas.js';
 import { route } from '../async-route.js';
 import { ApiError } from '../../contract/errors.js';
 import {
-  addSource, patchSource, removeSource, setSourceStage, setSourceBand, resetSourceStage, resetSourceBand, resetSource,
+  addSource, patchSource, removeSource, setSourceStage, setSourceBand, resetSourceStage, resetSourceBand, resetSource, parse,
 } from '../../session/session-model.js';
 import {
   addSourceCode, replaceSourceCode, removeSourceCode, setSourceStageCode, setSourceBandCode, resetMoogCode, sourceProcessingCode,
@@ -22,10 +23,16 @@ const known = (list, value, what) => {
   if (!list.includes(value)) throw new ApiError('NOT_FOUND', 404, `${what} inconnu : ${value}.`);
 };
 
-const sourceOf = (session, id) => structuredClone(find(session, id));
+const VizRequest = z.strictObject({ enabled: z.boolean() });
+
+export function sourcePayload(engine, source) {
+  const vizIndex = engine.vizIndex(source.id);
+  return { ...source, vizEnabled: vizIndex !== null, vizIndex };
+}
 
 export function registerSourceRoutes(api, engine) {
-  api.get('/sources', route((req, res) => res.json(engine.session().sources)));
+  const sourceOf = (session, id) => sourcePayload(engine, find(session, id));
+  api.get('/sources', route((req, res) => res.json(engine.session().sources.map((source) => sourcePayload(engine, source)))));
 
   api.post('/sources', route(async (req, res) => {
     let created;
@@ -38,6 +45,10 @@ export function registerSourceRoutes(api, engine) {
   }));
 
   api.get('/sources/:id', route((req, res) => res.json(sourceOf(engine.session(), req.params.id))));
+  api.put('/sources/:id/viz', route(async (req, res) => {
+    const { enabled } = parse(VizRequest, req.body, 'Télémétrie de source');
+    res.json(sourcePayload(engine, await engine.setSourceViz(req.params.id, enabled)));
+  }));
 
   api.get('/sources/:id/processing-graph', route((req, res) => res.json(sourceGraph(find(engine.session(), req.params.id)))));
 
