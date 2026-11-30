@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApiError } from '../contract/errors.js';
-import { applySessionCode } from '../sc/commands.js';
+import { applySessionCode, setSourceVizCode } from '../sc/commands.js';
+import { VIZ_MAX_INDEX } from '../contract/viz.js';
 import { CommandQueue } from './command-queue.js';
 import { MeterRelay } from './meter-relay.js';
 import { Analyzer } from './analyzer.js';
@@ -185,6 +186,8 @@ export class EngineProcess extends EventEmitter {
 
   /** Session courante (copie profonde). */
   session() { return structuredClone(this.#session); }
+
+  vizIndex(id) { return this.#ctx?.viz?.get(id) ?? null; }
 
   async #publishTimoxInputs(session) {
     if (!this.#timoxVasio.publishInputs) return;
@@ -373,6 +376,12 @@ export class EngineProcess extends EventEmitter {
     let staleStatuses = 0;
     ctx.listener.on('message', (message) => {
       if (this.#ctx !== ctx) return;
+      if (message.address === '/viz') {
+        const [id, tap, phase] = message.args;
+        const index = this.vizIndex(id);
+        if (index !== null) this.emit('viz', { index, tap, phase, args: message.args });
+        return;
+      }
       const event = relay.handle(message);
       if (!event) return;
       if (event.type === 'engineRuntimeChanged') {
@@ -537,6 +546,7 @@ export class EngineProcess extends EventEmitter {
     const message = error?.message ?? String(error);
     ctx?.queue?.dispose(this.#notRunning(message));
     this.#setStatus('failed', message);
+    if (ctx?.viz?.size) this.emit('vizState');
     this.recorder.engineFailed(message);
     this.#scsynthPid = null;
     this.#cleanup = ctx ? this.#release(ctx, false).catch(() => {}) : Promise.resolve();
@@ -604,6 +614,7 @@ export class EngineProcess extends EventEmitter {
       this.#runtime = null;
       this.#audioClock = null;
       this.#setStatus('stopping');
+      if (ctx?.viz?.size) this.emit('vizState');
       if (waitingTimox) {
         this.#abortBoot?.(this.#notRunning('attente TimoxVasio annulée'));
         try {
@@ -644,9 +655,37 @@ export class EngineProcess extends EventEmitter {
    */
   mutate(fn) {
     try { this.#assertMutable(); } catch (e) { return Promise.reject(e); }
-    const job = this.#mutations.then(() => this.#applyMutation(fn));
+    return this.#serializeMutation(() => this.#applyMutation(fn));
+  }
+
+  #serializeMutation(fn) {
+    const job = this.#mutations.then(fn);
     this.#mutations = job.catch(() => {});
     return job;
+  }
+
+  setSourceViz(id, enabled) {
+    return this.#serializeMutation(async () => {
+      const source = this.#session.sources.find((item) => item.id === id);
+      if (!source) throw new ApiError('NOT_FOUND', 404, `Source inconnue : ${id}.`);
+      if ((this.vizIndex(id) !== null) === enabled) return structuredClone(source);
+      this.#assertMutable();
+      const ctx = this.#ctx;
+      await ctx.queue.run(setSourceVizCode(id, enabled));
+      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
+      if (enabled) {
+        ctx.viz ??= new Map();
+        const used = new Set(ctx.viz.values());
+        let next = ctx.nextVizIndex ?? 0;
+        while (used.has(next)) next = (next + 1) & VIZ_MAX_INDEX;
+        ctx.viz.set(id, next);
+        ctx.nextVizIndex = (next + 1) & VIZ_MAX_INDEX;
+      } else {
+        ctx.viz.delete(id);
+      }
+      this.emit('vizState');
+      return structuredClone(source);
+    });
   }
 
   #assertMutable() {
@@ -691,6 +730,7 @@ export class EngineProcess extends EventEmitter {
     if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
     const alive = new Set(session.sources.map((s) => s.id));
     for (const id of [...meterIds.keys()]) if (!alive.has(id)) meterIds.delete(id);
+    for (const id of ctx.viz?.keys() ?? []) if (!alive.has(id)) ctx.viz.delete(id);
     this.#meterIds = meterIds;
     this.#nextMeterId = next;
     try {

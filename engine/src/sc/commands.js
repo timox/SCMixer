@@ -1,5 +1,6 @@
 import { SOURCE_STAGES, OUTPUT_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
 import { sourceControls, outputControls } from '../contract/controls.js';
+import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
 
 const OUTPUTS = ['master', 'cue'];
 const SOURCE_ID = /^src-\d+$/;
@@ -80,6 +81,10 @@ export function ensureWidthCode(width) {
 
 export function removeSourceCode(id) {
   return `~mxRemoveSource.(${sourceId(id)})`;
+}
+
+export function setSourceVizCode(id, enabled) {
+  return `~mxSetViz.(${sourceId(id)}, ${enabled}, ${VIZ_FRAMES}, ${VIZ_RATE_HZ})`;
 }
 
 export function setSourceStageCode(id, stage, value) {
