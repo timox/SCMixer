@@ -642,8 +642,8 @@
   } {
     defName = \mx_output_limiter;
   };
-  args = ~mxForDef.(defName, all, true);
   if(inserted) {
+    args = ~mxForDef.(defName, all, true);
     if(node.isNil) {
       predecessor = if(stage == \limiter) { state[\nodes][\compressor] ?? { state[\nodes][\base] } } {
         state[\nodes][\base]

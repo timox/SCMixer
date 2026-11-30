@@ -178,8 +178,8 @@ fork {
   })) assert.match(logged, new RegExp(`${key}=${value}(\\s|$)`), `${key} : ${logged}`);
   // Ligne de commande effectivement passée à scsynth (-a bus audio, -w interconnexions, -n nœuds, -m mémoire, -Z tampon matériel ; -z absent = bloc de 64 par défaut).
   const cmd = /MX-TEST-CMDLINE (.*)/.exec(output)?.[1] ?? '';
-  for (const flag of [`-a ${options.numAudioBusChannels}`, `-w ${options.numWireBufs}`, `-n ${options.maxNodes}`, `-m ${options.memSize}`, '-Z 1024', '-o 4']) {
+  for (const flag of [`-a ${options.numAudioBusChannels}`, `-w ${options.numWireBufs}`, `-n ${options.maxNodes}`, `-m ${options.memSize}`, '-Z 1024', '-o 8']) {
     assert.ok(cmd.includes(`${flag} `) || cmd.endsWith(flag), `${flag} absent de : ${cmd}`);
   }
-  assert.match(output, /MX-TEST-MASTER 4 FIRST 4/);
+  assert.match(output, /MX-TEST-MASTER 8 FIRST 8/);
 });

@@ -25,7 +25,7 @@ test('defaultSourceProcessing reproduit les défauts du contrat', () => {
 });
 test('defaultOutput reproduit les défauts', () => {
   const o = defaultOutput();
-  assert.deepEqual(o.limiter, { enabled: false, ceilingDb: -1, durMs: 10, controlLag: 0 });
+  assert.deepEqual(o.limiter, { inserted: false, enabled: false, ceilingDb: -1, durMs: 10, controlLag: 0 });
   assert.deepEqual(o.clipper, { enabled: false, lo: -1, hi: 1, controlLag: 0 });
   assert.deepEqual(o.infraHpf, { enabled: false, hz: 25, mul: 1, add: 0, controlLag: 0 });
   assert.equal(o.eq.lowFreq, 200);
@@ -49,8 +49,8 @@ test('pitch : semitones entiers, windowSize borné par le maximum de dimensionne
 });
 test('constantes', () => {
   assert.equal(MAX_CHANNELS, 256);
-  assert.deepEqual(SOURCE_STAGES, ['mix', 'input', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch']);
-  assert.deepEqual(OUTPUT_STAGES, ['mix', 'eq', 'infraHpf', 'sideHpf', 'clipper', 'limiter', 'compressor']);
+  assert.deepEqual(SOURCE_STAGES, ['mix', 'input', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'smoothing']);
+  assert.deepEqual(OUTPUT_STAGES, ['mix', 'eq', 'infraHpf', 'sideHpf', 'clipper', 'compressor', 'limiter']);
 });
 test('session, création, patch, preset', () => {
   const s = { version: 3, nextSourceSeq: 1, sources: [], outputs: { master: defaultOutput(), cue: defaultOutput() } };

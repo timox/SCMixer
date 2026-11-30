@@ -22,11 +22,11 @@ test('dimensionnement par défaut (256 sources, largeur 256, 48 kHz) : valeurs �
   });
 });
 
-test('les besoins sont ceux de l\'audit : bus 528, interconnexions 1283, nœuds 2060', () => {
+test('les besoins sont ceux de l\'audit : bus 528, interconnexions 1283, nœuds 2062', () => {
   const needs = serverNeeds({ maxSourceWidth: 256, maxSources: 256 });
   assert.equal(needs.audioBuses, 528);
   assert.equal(needs.wireBufs, 1283);
-  assert.equal(needs.nodes, 2060);
+  assert.equal(needs.nodes, 2062);
   assert.equal(needs.firstPrivateBus, 264);
 });
 

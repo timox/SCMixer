@@ -45,12 +45,16 @@ server.waitForBoot({
     check.(~mxModels[\FaustRMS] == false, "FaustRMS déclaré disponible alors que scsynth n'a pas chargé le plug-in : " ++ ~mxModels);
     check.(~mxModels[\Compander] == true and: { ~mxModels[\CompanderD] == true }, "modèles standard " ++ ~mxModels);
     check.(~mxCompressorDefs[\FaustRMS].notNil, "table des défs");
-    // Une bascule vers un modèle indisponible est refusée.
+    // Un modèle indisponible peut être sélectionné tant que son insert est retiré.
+    ~mxSetOutputStage.(\master, \compressor, (inserted: 0, model: \FaustRMS, compressorThresholdDb: -20));
+    check.(~mxOutputs[\master][\nodes][\compressor].isNil, "compresseur retiré présent dans le graphe");
+    check.(~mxOutputs[\master][\model] == \FaustRMS, "modèle du compresseur retiré perdu");
+    // Seule l'insertion du modèle indisponible est refusée.
     raised = false;
     try {
-      ~mxSetOutputStage.(\master, \compressor, (model: \FaustRMS, compressorThresholdDb: -20, compressorBypass: 0))
+      ~mxSetOutputStage.(\master, \compressor, (inserted: 1, compressorThresholdDb: -20, compressorBypass: 0))
     } { |error| raised = error.errorString.find("indisponible").notNil };
-    check.(raised, "bascule vers FaustRMS indisponible acceptée");
+    check.(raised, "insertion de FaustRMS indisponible acceptée");
 
     // Échec de /d_recv côté serveur (UGen absent) : ~mxEnsureWidth lève et ne marque pas la largeur.
     ~mxBuildSourceDefs = { |w|

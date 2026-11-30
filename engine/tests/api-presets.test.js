@@ -61,6 +61,7 @@ test('preset contenant un modèle indisponible : 409, session et fichier inchang
   const file = h.presets.fileOf('preset-1');
   const preset = JSON.parse(fs.readFileSync(file, 'utf8'));
   preset.content.outputs.master.compressor.model = 'FaustRMS';
+  preset.content.outputs.master.compressor.inserted = true;
   fs.writeFileSync(file, JSON.stringify(preset));
   const fileBefore = fs.readFileSync(file, 'utf8');
   const stateBefore = (await h.call('GET', '/api/state')).body;
