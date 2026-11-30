@@ -82,6 +82,7 @@
  */
 
 (thisProcess.nowExecutingPath.dirname +/+ "source-defs.scd").load;
+(thisProcess.nowExecutingPath.dirname +/+ "viz.scd").load;
 
 // Délai maximal du DelayN du modèle CompanderD : maximum de la plage d'attaque du contrat
 // (attackMs 1..100, soit 0.1 s). Constante de SynthDef : la taille du tampon est fixée à la
@@ -451,6 +452,7 @@
       lp: ~mxLpKind.(~mxStageValues.(proc, \lp)), pitch: \pitch, dyn: \dyn, mix: \mix);
     bands = ~mxStageValues.(proc, \bandCompressor);
     ~mxEnsureWidth.(width);
+    if(old.notNil and: { old[\viz].notNil }) { ~mxVizEnsure.(server, width) };
     args = (
       input: ~mxForDef.(~mxDefName.(\in, width),
         ~mxControls.(~mxStageValues.(proc, \input)) ++ ~mxControls.(proc[\smoothing] ? ())
@@ -493,7 +495,10 @@
       pitchWindow: proc[\pitch][\windowSize]);
     ~mxSources[id] = source;
     ~mxSync.(server);
-    if(old.notNil) { ~mxScheduleFree.(old) };
+    if(old.notNil) {
+      if(old[\viz].notNil) { ~mxVizAttach.(source, old.removeAt(\viz)) };
+      ~mxScheduleFree.(old);
+    };
   } { |error|
     // Échec après réservation : libère l'id et ce qui a déjà été alloué.
     if(group.notNil) { group.free };
@@ -530,6 +535,7 @@
 // Retrait : fondu à zéro (étage \mix), puis libération différée du groupe et du bus (voir l'en-tête).
 ~mxRemoveSource = { |id|
   var source = ~mxSource.(id);
+  ~mxVizClear.(source);
   source[\nodes][\mix].set(\fadeSeconds, ~mxRemoveRamp.(~mxServer), \fadeGate, 0);
   // Un seul vumètre par identifiant.
   source[\nodes][\input].set(\meterId, -1);

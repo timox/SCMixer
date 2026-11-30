@@ -21,7 +21,8 @@ function runSclang(file) {
   const conf = path.join(dir, 'sclang_conf.yaml');
   fs.writeFileSync(conf, `includePaths:\n  - '${pluginsDir}'\nexcludePaths: []\npostInlineWarnings: false\n`);
   return new Promise((resolve) => {
-    const child = spawn(sclang, ['-u', SCLANG_TEST_PORT, '-l', conf, file], { windowsHide: true });
+    const library = path.join(path.dirname(sclang), 'SCClassLibrary');
+    const child = spawn(sclang, ['-a', '--include-path', library, '-u', SCLANG_TEST_PORT, '-l', conf, file], { windowsHide: true });
     let output = '';
     let timedOut = false;
     const collect = (chunk) => { output += String(chunk); };
@@ -66,6 +67,12 @@ test('graphe SuperCollider : sources par largeur, ordre des étages, retrait', {
   const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
   assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
   assert.ok(verdict.includes('MX-TEST-OK'), `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`);
+});
+
+test('visualisation SuperCollider : fenêtres alignées, niveaux pré/post et libération des ressources', { timeout: TIMEOUT_MS + 10000 }, async () => {
+  const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'viz.scd'));
+  assert.equal(timedOut, false, output.slice(-4000));
+  assert.match(output, /^MX-TEST-OK$/m, output.slice(-4000));
 });
 
 test('modèles : FaustRMS indisponible si scsynth ne charge pas le plug-in ; échec /d_recv signalé', { timeout: TIMEOUT_MS + 10000 }, async () => {
