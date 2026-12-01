@@ -21,10 +21,10 @@ static_assert(sizeof(float) == sizeof(quint32) && std::numeric_limits<float>::is
 
 class WaveLines : public QSGGeometryNode {
 public:
-    WaveLines()
+    explicit WaveLines(float thickness) : m_halfWidth(thickness / 2)
     {
         auto *geometry = new QSGGeometry(QSGGeometry::defaultAttributes_Point2D(), 0);
-        geometry->setDrawingMode(QSGGeometry::DrawLines);
+        geometry->setDrawingMode(QSGGeometry::DrawTriangles);
         geometry->setVertexDataPattern(QSGGeometry::DynamicPattern);
         setGeometry(geometry);
         setMaterial(new QSGFlatColorMaterial);
@@ -34,14 +34,23 @@ public:
     void draw(const QVector<float> &values, const QColor &color, qreal width, qreal height)
     {
         auto *vertices = geometry();
-        if (vertices->vertexCount() != values.size())
-            vertices->allocate(int(values.size()));
+        if (vertices->vertexCount() != 3 * values.size())
+            vertices->allocate(int(3 * values.size()));
         auto *points = vertices->vertexDataAsPoint2D();
         const auto size = values.size();
         for (qsizetype i = 0; i < size; i += 2) {
             const float x = float((i + 1) * width / size);
-            points[i].set(x, y(values.at(i), height));
-            points[i + 1].set(x, y(values.at(i + 1), height));
+            const float left = std::max(0.0f, x - m_halfWidth);
+            const float right = std::min(float(width), x + m_halfWidth);
+            const float top = std::max(0.0f, y(values.at(i + 1), height) - m_halfWidth);
+            const float bottom = std::min(float(height), y(values.at(i), height) + m_halfWidth);
+            auto *quad = points + 3 * i;
+            quad[0].set(left, bottom);
+            quad[1].set(left, top);
+            quad[2].set(right, top);
+            quad[3] = quad[0];
+            quad[4] = quad[2];
+            quad[5].set(right, bottom);
         }
         vertices->markVertexDataDirty();
         markDirty(DirtyGeometry);
@@ -55,6 +64,7 @@ public:
     QColor color() const { return static_cast<const QSGFlatColorMaterial *>(material())->color(); }
 
 private:
+    const float m_halfWidth;
     static float y(float sample, qreal height)
     {
         return float((1.0f - std::clamp(sample, -1.0f, 1.0f)) * height * 0.5);
@@ -92,11 +102,14 @@ public:
         for (const WaveLines *trace : m_traces) {
             const auto *geometry = trace->geometry();
             const auto *points = geometry->vertexDataAsPoint2D();
-            m_lines.resize(geometry->vertexCount() / 2);
-            for (qsizetype i = 0; i < m_lines.size(); ++i)
-                m_lines[i].setLine(points[2 * i].x, points[2 * i].y, points[2 * i + 1].x, points[2 * i + 1].y);
-            painter->setPen(trace->color());
-            painter->drawLines(m_lines.constData(), int(m_lines.size()));
+            m_rects.resize(geometry->vertexCount() / 6);
+            for (qsizetype i = 0; i < m_rects.size(); ++i) {
+                const auto *quad = points + i * 6;
+                m_rects[i].setCoords(quad[0].x, quad[1].y, quad[2].x, quad[0].y);
+            }
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(trace->color());
+            painter->drawRects(m_rects.constData(), int(m_rects.size()));
         }
     }
 
@@ -104,7 +117,7 @@ private:
     QQuickWindow *m_window;
     std::array<const WaveLines *, 2> m_traces;
     QRectF m_bounds;
-    QVector<QLineF> m_lines;
+    QVector<QRectF> m_rects;
 };
 }
 
@@ -291,8 +304,8 @@ QSGNode *WaveformView::updatePaintNode(QSGNode *root, UpdatePaintNodeData *)
 {
     if (!root) {
         root = new QSGNode;
-        auto *pre = new WaveLines;
-        auto *post = new WaveLines;
+        auto *pre = new WaveLines(3.0f);
+        auto *post = new WaveLines(2.0f);
         root->appendChildNode(pre);
         root->appendChildNode(post);
         if (window() && window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software)

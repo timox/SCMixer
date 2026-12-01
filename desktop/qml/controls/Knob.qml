@@ -13,6 +13,8 @@ RangeControl {
     property string hint: ""
     property var descriptor: ({})
     property var stageValue: ({})
+    property bool dspHighlighted: false
+    readonly property bool hovered: hover.hovered
     readonly property string editUnit: descriptor.display ? descriptor.display.unit : unit
     readonly property real dial: dense ? Theme.dialSizeDense : Theme.dialSize
     formatter: function (v) {
@@ -126,6 +128,14 @@ RangeControl {
         text: knob.label
         color: Theme.dim
         font.pixelSize: Theme.fontSmall
+    }
+    Rectangle {
+        anchors.fill: canvas
+        radius: width / 2
+        color: "transparent"
+        border.color: Theme.dspHighlight
+        border.width: 2
+        visible: knob.dspHighlighted
     }
     HoverHandler { id: hover }
     ToolTip.visible: knob.hint !== "" && hover.hovered && !knob.dragging && !valueLabel.activeFocus

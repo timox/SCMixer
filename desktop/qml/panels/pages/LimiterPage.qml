@@ -15,6 +15,7 @@ Item {
     property string path: ""
     property var value: ({})
     property var docs: []
+    property var appliedVariant: null
     property string kind: "limiter"
 
     function field(key) {
@@ -47,6 +48,7 @@ Item {
             color: Theme.panel; radius: 6; border.color: Theme.line
             TransferGraph {
                 objectName: "graph-" + page.kind
+                emptyText: page.appliedVariant ? qsTr("Courbe de transfert indisponible pour %1").arg(page.appliedVariant.name) : ""
                 anchors.centerIn: parent
                 width: Math.min(parent.width, parent.height) - 16
                 height: width
@@ -58,12 +60,14 @@ Item {
                 unit: page.limiter ? "dB" : "amplitude"
                 active: controls.active
                 series: {
+                    if (page.appliedVariant)
+                        return [];
                     var list = [{ points: page.curve(page.value), xKey: page.xKey, yKey: page.yKey, color: Theme.dynamics, width: 2.5 }];
                     if (controls.dragging)
                         list.push({ points: page.curve(controls.preview), xKey: page.xKey, yKey: page.yKey, color: Theme.preview, width: 1.5, dashed: true });
                     return list;
                 }
-                thresholds: page.limiter
+                thresholds: page.appliedVariant ? [] : page.limiter
                             ? [{ value: page.value.ceilingDb, label: "plafond " + Number(page.value.ceilingDb).toFixed(1) + " dB (courbe statique)" }]
                             : [{ value: page.value.lo, label: "bas " + Number(page.value.lo).toFixed(2) }, { value: page.value.hi, label: "haut " + Number(page.value.hi).toFixed(2) }]
             }
@@ -79,6 +83,7 @@ Item {
             value: page.value
             descriptors: page.descriptors
             docs: page.docs
+            appliedVariant: page.appliedVariant
         }
     }
 }

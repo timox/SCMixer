@@ -20,6 +20,7 @@ Item {
     // Faux client : enregistre les appels, émet requestFailed comme ApiClient.
     QtObject {
         id: fakeApi
+        property string baseUrl: "http://127.0.0.1:3100"
         property var calls: []
         signal requestFailed(string method, string path, string code, string message)
         function put(path, body) { calls.push({ method: "PUT", path: path, body: body }); }
@@ -231,9 +232,15 @@ Item {
 
         function test_docLinksFromProcessingGraph() {
             var model = stateFixture.sources[1].processing.lp.model;
-            var link = child(lpPanel, "doc-" + model);
+            var fiche = child(lpPanel, "toggle-dsp-implementation");
+            fiche.notesLocation = testDspNotesLocation;
+            mouseClick(fiche);
+            tryVerify(function () { return fiche.popup.visible; });
+            var link = child(fiche.popup.contentItem, "doc-" + model);
             verify(link !== null, "lien vers l'aide de " + model);
-            verify(link.text.indexOf("https://doc.sccode.org/Classes/" + model + ".html") >= 0, link.text);
+            compare(link.url, fakeApi.baseUrl + "/api/supercollider/help/" + model);
+            fiche.popup.close();
+            tryCompare(fiche.popup, "visible", false);
         }
 
         function test_chainStripOrderStateAndPick() {

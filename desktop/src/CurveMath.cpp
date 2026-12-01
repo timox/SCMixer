@@ -4,6 +4,7 @@
 #include <cmath>
 #include <complex>
 #include <functional>
+#include <limits>
 
 namespace {
 using Complex = std::complex<double>;
@@ -13,6 +14,36 @@ const double kMinHz = 20.0;
 const double kMaxHz = 20000.0;
 // Q d'un filtre de Butterworth du 2e ordre : LPF et HPF de SuperCollider.
 const double kButterworthQ = 0.70710678118654752440;
+
+enum class FilterKind { Biquad, Moog, Unknown };
+
+struct FilterResponseModel {
+    FilterKind kind = FilterKind::Unknown;
+    int sections = 0;
+    QString minHzControl;
+    bool squareRootQ = false;
+};
+
+FilterResponseModel filterModel(const QVariantMap &stage)
+{
+    const QVariantMap response = stage.value(QStringLiteral("response")).toMap();
+    const QString kind = response.value(QStringLiteral("kind")).toString();
+    const QString minHzControl = response.value(QStringLiteral("minHzControl")).toString();
+    if (!minHzControl.isEmpty()) {
+        bool ok = false;
+        const double floor = stage.value(minHzControl).toDouble(&ok);
+        if (!ok || !std::isfinite(floor))
+            return {};
+    }
+    if (kind == QStringLiteral("moog"))
+        return {FilterKind::Moog, 0, minHzControl};
+    const double sections = response.value(QStringLiteral("sections")).toDouble();
+    const QString qTransform = response.value(QStringLiteral("qTransform")).toString();
+    if (kind == QStringLiteral("biquad") && (sections == 1 || sections == 2)
+        && (qTransform.isEmpty() || qTransform == QStringLiteral("sqrt")))
+        return {FilterKind::Biquad, static_cast<int>(sections), minHzControl, !qTransform.isEmpty()};
+    return {};
+}
 
 double toDb(double magnitude) { return magnitude > 0 ? std::max(kFloorDb, 20.0 * std::log10(magnitude)) : kFloorDb; }
 double num(const QVariantMap &map, const char *key, double fallback = 0.0)
@@ -87,6 +118,40 @@ double moogMagnitude(double cutoff, double k, double hz)
     return std::abs((1.0 + k) / (stage * stage * stage * stage + k));
 }
 
+double cutoffHz(const QVariantMap &stage, const FilterResponseModel &model)
+{
+    if (model.kind == FilterKind::Unknown)
+        return std::numeric_limits<double>::quiet_NaN();
+    const double minHz = num(stage, "minHz", kMinHz);
+    const double maxHz = num(stage, "maxHz", kMaxHz);
+    const double hz = minHz * std::pow(maxHz / minHz, num(stage, "freq"));
+    return model.minHzControl.isEmpty() ? hz : std::max(hz, stage.value(model.minHzControl).toDouble());
+}
+
+double stageDb(const QVariantMap &stage, const FilterResponseModel &model, bool highPass, double hz, double sampleRate)
+{
+    if (!stage.value(QStringLiteral("enabled")).toBool()
+        || (stage.contains(QStringLiteral("inserted")) && !stage.value(QStringLiteral("inserted")).toBool()))
+        return 0.0;
+    if (model.kind == FilterKind::Unknown)
+        return std::numeric_limits<double>::quiet_NaN();
+
+    const double cutoff = cutoffHz(stage, model);
+    double magnitude;
+    if (model.kind == FilterKind::Moog) {
+        // Le gain de MoogFF n'est pas normalisé dans SuperCollider : le niveau de passage baisse avec k.
+        const double k = num(stage, "gain");
+        magnitude = moogMagnitude(cutoff, k, hz) / (1.0 + k);
+    } else {
+        const double q = num(stage, "q", 1.0);
+        const double sectionQ = model.squareRootQ ? std::sqrt(q) : q;
+        magnitude = std::abs(passFilter(highPass, cutoff, sectionQ, sampleRate).at(hz, sampleRate));
+        if (model.sections == 2)
+            magnitude *= magnitude;
+    }
+    return toDb(magnitude * num(stage, "mul", 1.0));
+}
+
 double logHz(int i, int points) { return kMinHz * std::pow(kMaxHz / kMinHz, double(i) / (points - 1)); }
 
 // Liste de `points` fréquences log de 20 Hz à 20 kHz ; `row(hz)` donne les champs autres que hz.
@@ -123,12 +188,7 @@ QVariantList transferCurve(double lo, double hi, int points, const char *inKey, 
 
 double CurveMath::cutoffHz(const QVariantMap &stage) const
 {
-    const double minHz = num(stage, "minHz", kMinHz);
-    const double maxHz = num(stage, "maxHz", kMaxHz);
-    double hz = minHz * std::pow(maxHz / minHz, num(stage, "freq"));
-    if (stage.value(QStringLiteral("model")).toString() == QStringLiteral("RHPF"))
-        hz = std::max(hz, num(stage, "floorHz"));
-    return hz;
+    return ::cutoffHz(stage, filterModel(stage));
 }
 
 double CurveMath::eqBandDb(const QVariantMap &eq, const QString &band) const
@@ -138,33 +198,24 @@ double CurveMath::eqBandDb(const QVariantMap &eq, const QString &band) const
 
 double CurveMath::stageDb(const QVariantMap &stage, bool highPass, double hz, double sampleRate) const
 {
-    if (!stage.value(QStringLiteral("enabled")).toBool()
-        || (stage.contains(QStringLiteral("inserted")) && !stage.value(QStringLiteral("inserted")).toBool()))
-        return 0.0;
-    const QString model = stage.value(QStringLiteral("model")).toString();
-    const double cutoff = cutoffHz(stage);
-    double magnitude;
-    if (model == QStringLiteral("MoogFF")) {
-        // Le gain de MoogFF n'est pas normalisé dans SuperCollider : le niveau de passage baisse avec k.
-        const double k = num(stage, "gain");
-        magnitude = moogMagnitude(cutoff, k, hz) / (1.0 + k);
-    } else {
-        // RHPF/RLPF : 2e ordre résonant, approché par le même biquad (rq = 1/q).
-        magnitude = std::abs(passFilter(highPass, cutoff, num(stage, "q", 1.0), sampleRate).at(hz, sampleRate));
-        if (model.endsWith(QLatin1Char('4')))
-            magnitude *= magnitude; // BHiPass4 / BLowPass4 : deux étages en série.
-    }
-    return toDb(magnitude * num(stage, "mul", 1.0));
+    return ::stageDb(stage, filterModel(stage), highPass, hz, sampleRate);
 }
 
 QVariantList CurveMath::filterResponse(const QVariantMap &hp, const QVariantMap &lp, double sampleRate, int points) const
 {
+    const FilterResponseModel hpModel = filterModel(hp);
+    const FilterResponseModel lpModel = filterModel(lp);
     return frequencyCurve(sampleRate, points, [&](double hz) {
-        const double hpDb = stageDb(hp, true, hz, sampleRate);
-        const double lpDb = stageDb(lp, false, hz, sampleRate);
-        return QVariantMap{{QStringLiteral("db"), std::max(kFloorDb, hpDb + lpDb)},
-                           {QStringLiteral("hpDb"), hpDb},
-                           {QStringLiteral("lpDb"), lpDb}};
+        const double hpDb = ::stageDb(hp, hpModel, true, hz, sampleRate);
+        const double lpDb = ::stageDb(lp, lpModel, false, hz, sampleRate);
+        QVariantMap row;
+        if (std::isfinite(hpDb))
+            row.insert(QStringLiteral("hpDb"), hpDb);
+        if (std::isfinite(lpDb))
+            row.insert(QStringLiteral("lpDb"), lpDb);
+        if (std::isfinite(hpDb) && std::isfinite(lpDb))
+            row.insert(QStringLiteral("db"), std::max(kFloorDb, hpDb + lpDb));
+        return row;
     });
 }
 

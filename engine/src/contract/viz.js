@@ -1,4 +1,4 @@
-export const VIZ_RATE_HZ = 30;
+export const VIZ_RATE_HZ = 12;
 export const VIZ_FRAMES = 2048;
 export const VIZ_PAIRS = 512;
 export const VIZ_MAX_INDEX = 0xffff;

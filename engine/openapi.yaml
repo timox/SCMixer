@@ -5,9 +5,8 @@ info:
   description: >
     Contrat HTTP et WebSocket du moteur SuperCollider. Écoute sur 127.0.0.1 uniquement
     (port 3100, variable SCMIXER_ENGINE_PORT). Les corps de requête sont stricts : un champ
-    inconnu ou une valeur hors plage renvoie 400 VALIDATION. Toute mutation exige un moteur
-    en état running (409 ENGINE_NOT_RUNNING sinon). Les routes de presets et de bancs d'essai
-    sont décrites par leurs tâches respectives.
+    inconnu ou une valeur hors plage renvoie 400 VALIDATION. Les mutations du graphe et la
+    vérification des formules DSP exigent un moteur en état running (409 ENGINE_NOT_RUNNING sinon).
 
     Paramètres de traitement. Chaque argument de contrôle de chaque UGen utilisé par un étage de
     source ou de sortie est un champ du contrat, avec sa plage et son défaut ; les défauts reproduisent
@@ -46,6 +45,7 @@ tags:
   - name: Moteur
   - name: Sources
   - name: Sorties
+  - name: Variantes DSP
 
 paths:
   /api/state:
@@ -73,6 +73,18 @@ paths:
       summary: État du moteur
       responses:
         '200': { $ref: '#/components/responses/EngineState' }
+  /api/supercollider/help/{name}:
+    get:
+      tags: [Moteur]
+      summary: Aide locale d’une classe SuperCollider
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_]*$' }
+      responses:
+        '200': { description: Aide du SuperCollider installé, content: { text/html: { schema: { type: string } } } }
+        '404': { description: Classe sans aide locale }
   /api/engine/start:
     post:
       tags: [Moteur]
@@ -131,6 +143,30 @@ paths:
       responses:
         '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/State' } } } }
         '409': { $ref: '#/components/responses/Error' }
+  /api/processing/panic:
+    post:
+      tags: [Moteur]
+      summary: Suspend ou rétablit les sorties Master et Cue dans scsynth
+      description: >
+        Suspend ou réactive le groupe des sorties dans scsynth. La réponse contient le même état que
+        GET /api/state, avec la coupure confirmée dans engine.panic. La coupure est transitoire et prend
+        fin à l’arrêt ou au redémarrage du moteur. Les gains, les réglages de traitement et le routage
+        de la session restent en place.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean, description: "True suspend Master et Cue. False les réactive." }
+      responses:
+        '200': { description: État avec coupure confirmée, content: { application/json: { schema: { $ref: '#/components/schemas/State' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/engine/runtime:
     get:
       tags: [Moteur]
@@ -467,6 +503,83 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
+  /api/processing-variants:
+    get:
+      tags: [Variantes DSP]
+      summary: Liste les modèles natifs et les copies enregistrées pour un étage
+      parameters:
+        - { name: scope, in: query, required: true, schema: { type: string, enum: [source, output] } }
+        - { name: stage, in: query, required: true, schema: { type: string, enum: [hp, lp, compressor, limiter] } }
+      responses:
+        '200': { description: Variantes, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ProcessingVariant' } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Variantes DSP]
+      summary: Copie une variante existante ou les réglages confirmés de la cible
+      description: >
+        Le nom est généré s'il est omis. La copie reprend la formule d'origine, sauf si une formule est
+        fournie. La formule est compilée avant l'écriture. La création ne change pas la cible.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VariantCreate' } } }
+      responses:
+        '201': { description: Copie enregistrée, content: { application/json: { schema: { $ref: '#/components/schemas/ProcessingVariant' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/processing-variants/{id}:
+    parameters: [ { $ref: '#/components/parameters/ProcessingVariantId' } ]
+    patch:
+      tags: [Variantes DSP]
+      summary: Modifie le nom, la note ou la formule d'une copie
+      description: Une formule modifiée est vérifiée avant sauvegarde. Chaque cible conserve sa version appliquée jusqu'à une nouvelle application.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VariantEdit' } } }
+      responses:
+        '200': { description: Copie mise à jour, content: { application/json: { schema: { $ref: '#/components/schemas/ProcessingVariant' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Variantes DSP]
+      summary: Supprime une copie de la bibliothèque
+      description: Les variantes déjà appliquées et les presets conservent leurs instantanés.
+      responses:
+        '204': { description: Supprimée }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/processing-variants/{id}/validate:
+    parameters: [ { $ref: '#/components/parameters/ProcessingVariantId' } ]
+    post:
+      tags: [Variantes DSP]
+      summary: Valide une formule candidate sans l'enregistrer ni l'appliquer
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [formula], properties: { formula: { $ref: '#/components/schemas/VariantFormula' } } } } }
+      responses:
+        '200': { description: Formule compilée, content: { application/json: { schema: { type: object, required: [valid], properties: { valid: { const: true } } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/processing-variants/{id}/apply:
+    parameters: [ { $ref: '#/components/parameters/ProcessingVariantId' } ]
+    post:
+      tags: [Variantes DSP]
+      summary: Applique les réglages d'une variante à une cible compatible
+      description: Une copie installe sa SynthDef propre et conserve une version autonome dans la session. Un modèle natif rétablit sa SynthDef et ses réglages d'origine.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [target], properties: { target: { $ref: '#/components/schemas/VariantTarget' } } } } }
+      responses:
+        '200': { description: État confirmé, content: { application/json: { schema: { $ref: '#/components/schemas/State' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/benches/compressor/run:
     post:
       tags: [Bancs]
@@ -647,6 +760,12 @@ components:
       required: true
       description: Identifiant de la forme preset-<n>
       schema: { type: string, pattern: '^preset-[1-9][0-9]*$' }
+    ProcessingVariantId:
+      name: id
+      in: path
+      required: true
+      description: Identifiant d’une copie (variant-UUID) ou d’une définition native (native-scope-stage-model).
+      schema: { type: string }
     Output:
       name: output
       in: path
@@ -728,8 +847,12 @@ components:
               rmsDb: { type: [number, 'null'], description: "RMS en dBFS (plancher -120), null sans mesure." }
     ParameterCatalog:
       type: object
-      required: [source, output, bench]
+      required: [source, output, bench, internalSynthDefs]
       properties:
+        internalSynthDefs:
+          type: object
+          description: "Dictionnaire des SynthDefs de routage, télémétrie, enregistrement et mesure, indexés par leur nom."
+          additionalProperties: { $ref: '#/components/schemas/ParameterStage' }
         source:
           type: object
           required: [mix, input, inputCompressor, eq, hp, lp, pitch, smoothing, bandCompressor]
@@ -770,22 +893,60 @@ components:
         position: { type: string, description: "Étages précédant et suivant cet insert." }
         channels: { type: string, description: "Largeur de canal prise en charge." }
         structural: { type: array, items: { type: string }, description: "Contrôles de câblage gérés par SCMixer, sans widget DSP (par exemple bus)." }
+        variants: { const: true, description: Cet étage permet de dupliquer sa SynthDef et de modifier la formule. }
+        implementation:
+          type: object
+          description: "Fonction SuperCollider interne, choix fixes et correspondance avec les champs du catalogue."
+          required: [name, synthDef, functions, calls]
+          properties:
+            name: { type: string }
+            synthDef: { type: string, description: "Nom du SynthDef ; {width} désigne la largeur de la source." }
+            summary: { type: string }
+            source: { type: string, description: "Chemin de provenance à titre informatif." }
+            code: { type: string, description: "Extrait en lecture seule provenant du moteur embarqué." }
+            fixed: { type: string }
+            controls: { type: object, additionalProperties: { type: string }, description: "Correspondance avec les clés de fields." }
+            functions:
+              type: array
+              items: { $ref: '#/components/schemas/DspFunction' }
+            calls:
+              type: array
+              items: { $ref: '#/components/schemas/DspCall' }
         synthDefs:
           type: array
           description: "Choix explicites du catalogue interne ; aucun modèle n'est choisi implicitement."
           items:
             type: object
-            required: [id, def, ugen, args, gui]
+            required: [id, def, ugen, args, gui, functions, calls]
             properties:
               id: { type: string }
               def: { type: string, description: "Nom du SynthDef généré ; {width} est remplacé par la largeur de la source." }
               ugen: { type: string, description: "Classe SuperCollider dont la documentation décrit le traitement." }
+              source: { type: string, description: "Fichier SuperCollider d’origine de l’extrait." }
+              code: { type: string, description: "Extrait de la définition et de l’appel sélectionnés." }
               implementation: { type: array, items: { type: string }, description: "UGens réellement assemblés par le SynthDef interne, si le modèle reproduit un traitement composite." }
               availability: { type: string, description: "Motif d'indisponibilité lorsque le modèle dépend d'un UGen optionnel." }
               args: { type: array, items: { type: string }, description: "Arguments DSP de l'UGen ; le bus de câblage est structurel." }
               gui: { type: array, items: { type: string }, description: "Contrôles GUI couverts par le contrat pour ce modèle." }
               mapping: { type: object, additionalProperties: { type: string }, description: "Conversions entre contrôles GUI et arguments DSP." }
               actions: { type: array, items: { type: string }, description: "Actions GUI complémentaires aux contrôles continus." }
+              response:
+                type: object
+                description: "Modèle de réponse fréquentielle déclaré par le catalogue."
+                required: [kind]
+                properties:
+                  kind: { type: string, enum: [biquad, moog] }
+                  sections: { type: integer, enum: [1, 2], description: "Nombre de sections biquad en cascade." }
+                  qTransform: { type: string, enum: [sqrt], description: "Transformation de Q appliquée à chaque section." }
+                  minHzControl: { type: string, description: "Contrôle fixant une fréquence minimale supplémentaire." }
+                  approximate: { type: boolean, description: "Indique une réponse estimée." }
+              functions:
+                type: array
+                description: "Appels et calculs effectivement utilisés par SCMixer, avec l’origine et le mode de réglage de chaque argument."
+                items: { $ref: '#/components/schemas/DspFunction' }
+              calls:
+                type: array
+                items: { $ref: '#/components/schemas/DspCall' }
         state:
           type: object
           description: "Champ booléen qui active l'étage ; l'étage agit lorsque ce champ vaut active. Absent : l'étage agit toujours."
@@ -801,6 +962,39 @@ components:
           type: array
           description: Préfixes des champs des bandes paramétriques supplémentaires de l’égaliseur.
           items: { type: string }
+    DspCall:
+      type: object
+      required: [name, arguments, doc]
+      properties:
+        name: { type: string, description: "Identifiant de la méthode SuperCollider appelée." }
+        arguments:
+          type: array
+          description: "Noms des arguments déclarés par la méthode, dans leur ordre d’origine."
+          items: { type: string }
+        doc: { type: [string, 'null'], description: "Nom de la classe dans l’aide locale, null pour un plug-in propre à SCMixer." }
+        width: { type: string, enum: [mono, stereoOrMore, multichannel], description: "Largeurs de source concernées, toutes en l’absence de ce champ." }
+    DspFunction:
+      type: object
+      required: [name, parameters]
+      properties:
+        name: { type: string }
+        width: { type: string, enum: [mono, stereoOrMore, multichannel], description: "Largeurs pour lesquelles cette fonction est utilisée, toutes en l’absence de ce champ." }
+        parameters:
+          type: array
+          items:
+            type: object
+            required: [name, access, impact, controls]
+            properties:
+              name: { type: string }
+              access: { type: string, enum: [direct, derived, action, api, fixed, signal] }
+              impact: { type: string, description: "Effet sur le signal ou le graphe, avec la conversion appliquée le cas échéant." }
+              controls: { type: array, items: { type: string }, description: "Champs modifiables dont dépend cet argument, le cas échéant." }
+              constraint:
+                type: object
+                description: "Origine de la limite ou de la valeur imposée. Un choix SCMixer peut être réexaminé indépendamment d’une contrainte de SuperCollider."
+                properties:
+                  project: { type: string }
+                  supercollider: { type: string }
     ParameterField:
       type: object
       required: [key, type, default, label, description, group]
@@ -868,10 +1062,11 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION, NOT_FOUND, CHANNEL_OVERLAP, CHANNEL_LIMIT, ENGINE_NOT_RUNNING, ENGINE_BUSY, ENGINE_RESTART_REQUIRED, MODEL_UNAVAILABLE, TIMOXVASIO_NOT_READY, BENCH_RUNNING, BENCH_NOT_RUNNING, RECORDING_STATE, RECORDING_FILE_EXISTS, RECORDING_OPEN_FAILED, ANALYZER_STATE, SC_COMMAND_FAILED, INTERNAL]
+              enum: [VALIDATION, NOT_FOUND, CHANNEL_OVERLAP, CHANNEL_LIMIT, ENGINE_NOT_RUNNING, ENGINE_BUSY, ENGINE_RESTART_REQUIRED, MODEL_UNAVAILABLE, NATIVE_VARIANT, VARIANT_NAME_EXISTS, TIMOXVASIO_NOT_READY, BENCH_RUNNING, BENCH_NOT_RUNNING, RECORDING_STATE, RECORDING_FILE_EXISTS, RECORDING_OPEN_FAILED, ANALYZER_STATE, SC_COMMAND_FAILED, INTERNAL]
               description: >
                 VALIDATION 400, NOT_FOUND 404, CHANNEL_OVERLAP 409, CHANNEL_LIMIT 400,
                 ENGINE_NOT_RUNNING 409, ENGINE_BUSY 409, ENGINE_RESTART_REQUIRED 409, MODEL_UNAVAILABLE 409, TIMOXVASIO_NOT_READY 409, BENCH_RUNNING 409, BENCH_NOT_RUNNING 409,
+                NATIVE_VARIANT 409, VARIANT_NAME_EXISTS 409,
                 RECORDING_STATE 409, RECORDING_FILE_EXISTS 409, RECORDING_OPEN_FAILED 502, ANALYZER_STATE 409,
                 SC_COMMAND_FAILED 502, INTERNAL 500.
             message: { type: string }
@@ -957,9 +1152,10 @@ components:
         firstChannel: { type: integer, enum: [1, 3, 5, 7], description: Premier canal de la paire stéréo affectée. }
     EngineState:
       type: object
-      required: [status, error, scsynthPid, timoxVasio, audioClock, models]
+      required: [status, error, scsynthPid, timoxVasio, audioClock, models, panic]
       properties:
         status: { type: string, enum: [stopped, starting, waitingTimox, restoring, running, stopping, failed] }
+        panic: { type: boolean, description: "Coupure transitoire confirmée du groupe de sorties Master et Cue. False lorsque le moteur est arrêté ou vient de redémarrer." }
         error: { type: [string, 'null'] }
         scsynthPid: { type: [integer, 'null'] }
         timoxVasio:
@@ -1060,6 +1256,13 @@ components:
         firstChannel: { type: integer, minimum: 1, maximum: 256 }
         width: { type: integer, minimum: 1, maximum: 256 }
         processing: { $ref: '#/components/schemas/SourceProcessing' }
+        variants:
+          type: object
+          description: Copies appliquées par étage. Une clé absente indique un modèle natif.
+          additionalProperties: false
+          properties:
+            hp: { $ref: '#/components/schemas/AppliedProcessingVariant' }
+            lp: { $ref: '#/components/schemas/AppliedProcessingVariant' }
         vizEnabled: { type: boolean, readOnly: true, description: État confirmé de la collecte d’onde. }
         vizIndex: { type: [integer, 'null'], minimum: 0, maximum: 65535, readOnly: true, description: Index transmis sur /api/ws/viz pendant l’activation ou null. }
     SourceProcessing:
@@ -1098,6 +1301,73 @@ components:
         clipper: { $ref: '#/components/schemas/Clipper' }
         compressor: { $ref: '#/components/schemas/OutputCompressor' }
         limiter: { $ref: '#/components/schemas/Limiter' }
+        variants:
+          type: object
+          description: Copies appliquées par étage. Une clé absente indique un modèle natif.
+          additionalProperties: false
+          properties:
+            compressor: { $ref: '#/components/schemas/AppliedProcessingVariant' }
+            limiter: { $ref: '#/components/schemas/AppliedProcessingVariant' }
+    VariantTarget:
+      type: string
+      pattern: '^(src-[0-9]+|master|cue)$'
+    VariantFormula:
+      type: string
+      minLength: 1
+      maxLength: 4096
+      description: Expression DSP validée dans la famille de traitement d’origine, avec les arguments de sa formule native.
+    VariantCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        scope: { type: string, enum: [source, output] }
+        stage: { type: string, enum: [hp, lp, compressor, limiter] }
+        target: { $ref: '#/components/schemas/VariantTarget' }
+        variantId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        note: { type: string, maxLength: 4000 }
+        formula: { $ref: '#/components/schemas/VariantFormula' }
+      oneOf:
+        - required: [scope, stage, target]
+          not: { required: [variantId] }
+        - required: [variantId]
+          not:
+            anyOf:
+              - required: [scope]
+              - required: [stage]
+              - required: [target]
+    VariantEdit:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        note: { type: string, maxLength: 4000 }
+        formula: { $ref: '#/components/schemas/VariantFormula' }
+    ProcessingVariant:
+      type: object
+      additionalProperties: false
+      required: [id, scope, stage, model, name, note, native, settings, formula, def]
+      properties:
+        id: { type: string, description: Identifiant stable de la variante. }
+        scope: { type: string, enum: [source, output] }
+        stage: { type: string, enum: [hp, lp, compressor, limiter] }
+        model: { type: string, description: Modèle natif qui fournit les réglages et la signature de départ. }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        note: { type: string, maxLength: 4000 }
+        native: { type: boolean, description: "Une valeur true protège la variante contre les modifications et la suppression." }
+        settings:
+          oneOf:
+            - { $ref: '#/components/schemas/Hp' }
+            - { $ref: '#/components/schemas/Lp' }
+            - { $ref: '#/components/schemas/OutputCompressor' }
+            - { $ref: '#/components/schemas/Limiter' }
+        formula: { $ref: '#/components/schemas/VariantFormula' }
+        def: { type: string, description: "Nom de la SynthDef pour cette formule. {width} représente la largeur de la source." }
+    AppliedProcessingVariant:
+      allOf:
+        - { $ref: '#/components/schemas/ProcessingVariant' }
+        - properties: { native: { const: false } }
     SourceMix:
       type: object
       description: "Étage mix de source : fader, envoi Cue, répartition stéréo (Pan2 pour la largeur 1, Balance2 pour 2, Splay puis Balance2 pour 3 et plus). Contrôles de la SynthDef mx_mix_<largeur> : champ seul."
@@ -1414,7 +1684,7 @@ components:
         enabled: { type: boolean }
         inserted: { type: [boolean, 'null'], description: "État d'insertion des plugs compresseur/limiteur ; null pour les étages fixes." }
         requestedModel: { type: [string, 'null'] }
-        loadedModel: { type: [string, 'null'] }
+        loadedModel: { type: [string, 'null'], description: "Modèle identifié dans le graphe scsynth. Null si absent ou si sa présence n’est pas confirmée." }
         docs: { type: array, items: { $ref: '#/components/schemas/UGenDoc' } }
     SourceGraphStage:
       type: object
@@ -1423,9 +1693,9 @@ components:
         stage: { type: string, enum: [input, smoothing, inputCompressor, eq, hp, lp, pitch, bandCompressor, mix] }
         label: { type: string }
         enabled: { type: boolean }
-        inserted: { type: [boolean, 'null'], description: "Pour HP/LP, indique si le nœud de filtre est présent dans la chaîne." }
+        inserted: { type: [boolean, 'null'], description: "État d’insertion configuré pour HP/LP." }
         requestedModel: { type: [string, 'null'], description: "Modèle du filtre (hp, lp) ; null pour les autres étages." }
-        loadedModel: { type: [string, 'null'], description: "Modèle réellement inséré ; null si le filtre est retiré." }
+        loadedModel: { type: [string, 'null'], description: "Modèle identifié dans le graphe scsynth. Null si absent ou si sa présence n’est pas confirmée." }
         docs: { type: array, items: { $ref: '#/components/schemas/UGenDoc' } }
     UGenDoc:
       type: object

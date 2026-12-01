@@ -18,6 +18,7 @@ Item {
     property var value: ({})
     property var descriptors: ({ fields: [] })
     property var docs: []
+    property var appliedVariant: null
     property var unavailableOptions: []
     property bool vertical: false
     property bool dense: false
@@ -47,6 +48,7 @@ Item {
         TransferGraph {
             id: graph
             objectName: "graph-transfer"
+            emptyText: view.appliedVariant ? qsTr("Courbe de transfert indisponible pour %1").arg(view.appliedVariant.name) : ""
             Layout.fillWidth: true
             Layout.fillHeight: !view.vertical
             Layout.preferredHeight: view.vertical ? 170 : -1
@@ -58,12 +60,16 @@ Item {
             highOut: view.topOut
             active: controls.active
             series: {
+                if (view.appliedVariant)
+                    return [];
                 var list = [{ points: view.curve(view.value), xKey: "inDb", yKey: "outDb", color: Theme.dynamics, width: 2.5 }];
                 if (controls.dragging)
                     list.push({ points: view.curve(controls.preview), xKey: "inDb", yKey: "outDb", color: Theme.preview, width: 1.5, dashed: true });
                 return list;
             }
             thresholds: {
+                if (view.appliedVariant)
+                    return [];
                 var list = [{ value: view.value.thresholdDb, label: "seuil " + Number(view.value.thresholdDb).toFixed(1) + " dB", color: Theme.text }];
                 if (controls.dragging && controls.preview.thresholdDb !== view.value.thresholdDb)
                     list.push({ value: controls.preview.thresholdDb, label: "aperçu", color: Theme.preview });
@@ -82,6 +88,7 @@ Item {
             value: view.value
             descriptors: view.descriptors
             docs: view.docs
+            appliedVariant: view.appliedVariant
             dense: view.dense
             unavailableOptions: view.unavailableOptions
         }

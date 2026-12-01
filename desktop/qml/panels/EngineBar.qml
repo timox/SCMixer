@@ -27,7 +27,7 @@ Rectangle {
         target: bar.client
         ignoreUnknownSignals: true
         function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/engine/") === 0 || path === "/api/processing/reset")
+            if (path.indexOf("/api/engine/") === 0 || path.indexOf("/api/processing/") === 0)
                 bar.errorText = message;
         }
     }
@@ -60,6 +60,15 @@ Rectangle {
             text: bar.errorText !== "" ? bar.errorText : (bar.status === "failed" && bar.engine.error ? bar.engine.error : "")
             color: Theme.mute
             font.pixelSize: Theme.fontSmall
+        }
+        ActionButton {
+            objectName: "bar-panic"
+            label: bar.engine.panic ? "Rétablir le son" : "Panic"
+            enabled: bar.connected && bar.running
+            onClicked: {
+                bar.errorText = ""
+                bar.client.post("/api/processing/panic", { enabled: !bar.engine.panic })
+            }
         }
         ConfirmButton {
             objectName: "bar-reset-all"

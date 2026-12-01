@@ -155,6 +155,10 @@ server.waitForBoot({
     expectChain.("src-1", 1, neutral);
     expectChain.("src-2", 2, neutral);
     expectChain.("src-3", 5, neutral);
+    ~mxFixture[\applyCopy].value;
+    check.(sourceTree.("src-1")[\children].any { |n| n[\def] == "mx_variant_test_1" }, "copie DSP absente du graphe");
+    ~mxFixture[\restoreNative].value;
+    expectChain.("src-1", 1, neutral);
     sourcesTree = query.(~mxSourcesGroup.nodeID);
     check.(sourcesTree[\children].collect { |c| c[\id] }.asArray
       == ["src-1", "src-2", "src-3"].collect { |id| ~mxSources[id][\group].nodeID }, "groupes de sources inattendus");
@@ -184,6 +188,23 @@ server.waitForBoot({
     expectChain.("src-1", 1, [\in, \eqdirect, \hpRHPF, \lpBLowPass4, \pitch, \dyn, \mix]);
     node = ~mxSources["src-1"][\nodes];
     check.((getControl.(node[\hp], \floorHz) - 55).abs < 1e-6, "floorHz de RHPF");
+    // Le contrat sclang connaît le modèle, mais le serveur l'a perdu. Le remplacement ne retire pas le RHPF.
+    {
+      var missingDef = \mx_hpBHiPass4_1;
+      var before = ~mxNodeIds.("src-1");
+      server.sendMsg('/d_free', missingDef);
+      server.sync;
+      raised = false;
+      try {
+        ~mxSetSourceStage.("src-1", \hp, with.(defaultProc.()[\hp], [\model, \BHiPass4]));
+      } { |error| raised = error.errorString.find("Installation non confirmée").notNil };
+      SynthDescLib.global[missingDef].def.send(server);
+      server.sync;
+      check.(raised, "remplacement accepté malgré le SynthDef absent du serveur");
+      check.(~mxNodeIds.("src-1") == before, "identifiants modifiés après le refus du passe-haut");
+      expectChain.("src-1", 1, [\in, \eqdirect, \hpRHPF, \lpBLowPass4, \pitch, \dyn, \mix]);
+      check.(getControl.(node[\hp], \floorHz) == 55, "réglage perdu après le refus du passe-haut");
+    }.value;
     // Un champ non applicable au modèle chargé (gain hors MoogFF) est ignoré ; un contrôle inconnu lève.
     ~mxSetSourceStage.("src-1", \lp, with.(defaultProc.()[\lp], [\model, \BLowPass4, \gain, 3]));
     raised = false;
@@ -250,6 +271,36 @@ server.waitForBoot({
     check.(~mxOutputs[\cue][\nodes][\limiter].nodeID != oldPitch, "durée modifiée sans remplacement du limiteur");
     check.(getControl.(~mxOutputs[\cue][\nodes][\limiter], \limiterDurMs) == 30, "limiterDurMs du nouveau processeur");
     check.(getControl.(node, \eqLowFreq) == 150, "les réglages précédents suivent le remplacement");
+    check.(~mxProcessingModelSnapshot.(["src-1"], true).interpret == [
+      ["src-1", "hp", "mx_hpRHPF_1"], ["src-1", "lp", "mx_lpBLowPass4_1"],
+      ["master", "compressor", "mx_output_companderD"], ["cue", "compressor", "mx_output_faustRMS"],
+      ["cue", "limiter", "mx_output_limiter"]
+    ], "la lecture des modèles ne reflète pas les SynthDefs chargés dans le graphe");
+    // Si la confirmation échoue après le basculement, l'ancien limiteur revient et le candidat disparaît.
+    {
+      var original = ~mxOutputs[\cue][\nodes][\limiter];
+      var before = query.(~mxOutputGroup.nodeID)[\children].collect { |child| child[\id] }.asArray;
+      var realQuery = ~mxQueryStageGroup, count = 0, resumed = false;
+      var responder = OSCFunc({ resumed = true }, '/n_on', server.addr, argTemplate: [original.nodeID]);
+      ~mxQueryStageGroup = { |group, bundle|
+        var result = realQuery.(group, bundle);
+        count = count + 1;
+        if(count == 2) { Error("confirmation perdue (test)").throw };
+        result
+      };
+      raised = false;
+      try {
+        ~mxSetOutputStage.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterDurMs, 45]));
+      } { |error| raised = error.errorString.find("confirmation perdue").notNil };
+      ~mxQueryStageGroup = realQuery;
+      server.sync;
+      responder.free;
+      check.(raised and: { resumed }, "limiteur précédent non réactivé après perte de confirmation");
+      check.(~mxOutputs[\cue][\nodes][\limiter] == original, "identifiant du limiteur modifié sur échec");
+      check.(~mxOutputs[\cue][\limiterDurMs] == 30, "durée confirmée du limiteur modifiée sur échec");
+      check.(query.(~mxOutputGroup.nodeID)[\children].collect { |child| child[\id] }.asArray == before,
+        "candidat orphelin après l'échec du basculement");
+    }.value;
 
     // Review Focus 5 : changer la largeur de src-2 laisse src-1 et src-3 intacts.
     ids1 = ~mxNodeIds.("src-1");

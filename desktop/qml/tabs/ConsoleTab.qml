@@ -13,6 +13,7 @@ Item {
     property var client: null
     property var store: null
     property string notice: ""
+    property var expandedSections: ({})
     signal processingRequested(string sourceId)
     signal outputProcessingRequested(string output)
 
@@ -23,6 +24,13 @@ Item {
     function sourceAt(id) {
         var row = sources ? sources.indexOf(id) : -1;
         return row < 0 ? null : sources.get(row);
+    }
+    function setSection(sourceId, sectionId, expanded) {
+        var sections = Object.assign({}, expandedSections[sourceId]);
+        sections[sectionId] = expanded;
+        var next = Object.assign({}, expandedSections);
+        next[sourceId] = sections;
+        expandedSections = next;
     }
     function checkOpenViews() {
         if (sourceDialog.opened && sourceDialog.source && sources.indexOf(sourceDialog.sourceId) < 0) {
@@ -97,7 +105,14 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.minimumWidth: currentItem ? currentItem.implicitWidth : 0
-                    Layout.preferredHeight: currentItem ? currentItem.implicitHeight + 12 : 0
+                    Layout.preferredHeight: tallestSource + 12
+                    readonly property real tallestSource: {
+                        var highest = 0;
+                        for (var item of contentItem.children)
+                            if (item instanceof SourceStrip)
+                                highest = Math.max(highest, item.implicitHeight);
+                        return highest;
+                    }
                     orientation: ListView.Horizontal
                     flickableDirection: Flickable.HorizontalFlick
                     spacing: 8
@@ -115,7 +130,7 @@ Item {
                     delegate: SourceStrip {
                         // Rôles lus par model.* : le rôle « width » (canaux) ne doit pas masquer la largeur de l'élément.
                         required property var model
-                        height: stripList.height - 12
+                        height: Math.max(implicitHeight, viewport.height - viewport.bottomGutter - 12)
                         client: tab.client
                         parameters: tab.store ? tab.store.parameters : ({})
                         sourceId: model.sourceId
@@ -123,10 +138,12 @@ Item {
                         firstChannel: model.firstChannel
                         channelCount: model.width
                         processing: model.processing
+                        expandedSections: tab.expandedSections[sourceId] || ({})
                         peakDb: model.peakDb
                         rmsDb: model.rmsDb
                         onProcessingRequested: tab.processingRequested(sourceId)
                         onEditRequested: sourceDialog.openFor(tab.sourceAt(sourceId))
+                        onSectionToggled: function (sectionId, expanded) { tab.setSection(sourceId, sectionId, expanded); }
                     }
                 }
                 Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Theme.line }
@@ -135,6 +152,8 @@ Item {
                     delegate: OutputStrip {
                         required property string modelData
                         Layout.fillHeight: true
+                        Layout.maximumHeight: Math.max(implicitHeight, viewport.height - viewport.bottomGutter - 12)
+                        Layout.alignment: Qt.AlignTop
                         Layout.bottomMargin: 12
                         client: tab.client
                         store: tab.store

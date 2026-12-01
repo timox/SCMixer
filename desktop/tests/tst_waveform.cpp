@@ -70,14 +70,14 @@ private slots:
         };
         std::unique_ptr<QSGNode> root(pre.updatePaintNode(nullptr, nullptr));
         peer->sendBinaryMessage(QByteArray::fromHex("000000000100000080bf0000803f"));
-        QTRY_COMPARE(inspect(root.get())->vertexCount(), 2);
+        QTRY_COMPARE(inspect(root.get())->vertexCount(), 6);
         auto *geometry = inspect(root.get());
         const auto *vertices = geometry->vertexDataAsPoint2D();
-        QCOMPARE(vertices[0].x, 50.0f);
+        QCOMPARE(vertices[0].x, 48.5f);
         QCOMPARE(vertices[0].y, 100.0f);
         QCOMPARE(vertices[1].y, 0.0f);
         peer->sendBinaryMessage(QByteArray::fromHex("000000000100000000bf0000003f"));
-        QTRY_COMPARE(inspect(root.get())->vertexDataAsPoint2D()[0].y, 75.0f);
+        QTRY_COMPARE(inspect(root.get())->vertexDataAsPoint2D()[0].y, 76.5f);
         QCOMPARE(geometry->vertexDataAsPoint2D(), vertices);
 
         pre.setVisible(false);

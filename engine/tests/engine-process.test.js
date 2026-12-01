@@ -353,6 +353,51 @@ test('scsynth inconnu présent : start refusé sans connexion', async () => {
   assert.equal(engine.state().status, 'stopped');
 });
 
+test('restart récupère les processus enregistrés après la disparition de leur service', async () => {
+  const processes = [
+    { pid: 7101, name: 'sclang.exe', command: '"C:\\SC\\sclang.exe" -u 57131' },
+    { pid: 7102, name: 'scsynth.exe', command: '"C:\\SC\\scsynth.exe" -u 57130' },
+  ];
+  const killed = [];
+  const { engine, registry, langs } = setup({
+    listProcesses: async (name = 'scsynth.exe') => processes.filter((proc) => proc.name === name),
+    isAlive: (pid) => processes.some((proc) => proc.pid === pid),
+    killProcess: (pid) => {
+      killed.push(pid);
+      processes.splice(processes.findIndex((proc) => proc.pid === pid), 1);
+    },
+  });
+  registry.add({ role: 'sclang', pid: 7101, command: 'C:\\SC\\sclang.exe -u 57131', ownerPid: 7100 });
+  registry.add({ role: 'scsynth', pid: 7102, command: processes[1].command, ownerPid: 7100 });
+  assert.equal((await engine.restart()).status, 'running');
+  assert.deepEqual(killed, [7101, 7102]);
+  assert.equal(langs.length, 1);
+  assert.ok(registry.entries().every(({ pid }) => !killed.includes(pid)));
+});
+
+test('start protège les processus SC enregistrés dont le service est encore présent', async () => {
+  const scsynth = { pid: 7102, name: 'scsynth.exe', command: 'scsynth.exe -u 57130' };
+  const { engine, registry, langs } = setup({
+    listProcesses: async () => [scsynth],
+    isAlive: (pid) => [7100, 7102].includes(pid),
+    killProcess: () => assert.fail('Arrêt du processus appartenant au service actif'),
+  });
+  registry.add({ role: 'scsynth', ...scsynth, ownerPid: 7100 });
+  await assert.rejects(engine.start(), (error) => error.code === 'ENGINE_BUSY' && /7100/.test(error.message));
+  assert.equal(langs.length, 0);
+});
+
+test('un port OSC occupé est signalé avant le démarrage de TimoxVasio', async () => {
+  let prepared = false;
+  const { engine, langs } = setup({
+    engine: { verifyPorts: async () => { throw new ApiError('ENGINE_BUSY', 409, 'UDP 57131 occupé'); } },
+    timoxVasio: { prepare: async () => { prepared = true; } },
+  });
+  await assert.rejects(engine.start(), (error) => error.code === 'ENGINE_BUSY' && /57131/.test(error.message));
+  assert.equal(prepared, false);
+  assert.equal(langs.length, 0);
+});
+
 test('nodeTree décode la réponse /g_queryTree', async () => {
   const flat = [0, 0, 1, 1, 2, 2, -1, 'a', 3, -1, 'mx_x'];
   const { engine } = setup({ lang: { payload: (c) => (c.includes('g_queryTree') ? JSON.stringify(flat) : '') } });

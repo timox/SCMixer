@@ -1,5 +1,5 @@
 import { stageActivation, STAGE_LABELS } from './descriptors.js';
-import { outputSynthDefEntry, synthDefEntry } from './synthdef-catalog.js';
+import { outputSynthDefEntry, synthDefEntry, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
 
 /**
  * Chaînes de traitement publiées par GET /api/sources/{id}/processing-graph et
@@ -76,39 +76,49 @@ function sourceEnabled(stage, settings) {
   }
 }
 
-/** Chaîne d'une source ; un filtre retiré n'a pas de modèle chargé. */
-export function sourceGraph(source) {
+function confirmedModel(scope, id, stage, definitions, width, variant) {
+  const definition = definitions?.get(`${id}:${stage}`);
+  if (variant && definition === variant.def.replace('{width}', width)) return variant.id;
+  return SYNTHDEF_CATALOG[scope][stage]?.models.find(({ def }) =>
+    def.replace('{width}', width) === definition)?.id ?? null;
+}
+
+/** Chaîne d'une source, avec identité du modèle confirmée par scsynth. */
+export function sourceGraph(source, definitions) {
   return SOURCE_GRAPH_ORDER.map((stage) => {
     const settings = source.processing[stage];
-    const requestedModel = stage === 'hp' || stage === 'lp' ? settings.model : null;
+    const variant = source.variants?.[stage];
+    const requestedModel = variant?.id ?? (stage === 'hp' || stage === 'lp' ? settings.model : null);
     return {
       stage,
       label: STAGE_LABELS.source[stage],
       enabled: sourceEnabled(stage, settings),
       inserted: stage === 'hp' || stage === 'lp' ? settings.inserted : null,
       requestedModel,
-      loadedModel: requestedModel && settings.inserted ? requestedModel : null,
+      loadedModel: confirmedModel('source', source.id, stage, definitions, source.width, variant),
+      ...(variant && { variantName: variant.name }),
       docs: sourceDocs(stage, settings, source.width),
     };
   });
 }
 
-/** Chaîne d'une sortie ; `models` : disponibilité des modèles de compresseur (GET /api/engine). */
-export function outputGraph(output, models) {
+/** Chaîne d'une sortie, avec identité du modèle confirmée par scsynth. */
+export function outputGraph(output, id, definitions) {
   return OUTPUT_GRAPH_ORDER.map((stage) => {
     const settings = output[stage];
-    const requestedModel = stage === 'compressor' ? settings.model : null;
+    const variant = output.variants?.[stage];
+    const requestedModel = variant?.id ?? (stage === 'compressor' ? settings.model : null);
     const plugin = stage === 'compressor' || stage === 'limiter';
     const inserted = plugin ? settings.inserted : null;
-    const loadedModel = stage === 'limiter' ? (inserted ? 'Limiter' : null)
-      : requestedModel && inserted && models[requestedModel] ? requestedModel : null;
+    const loadedModel = confirmedModel('output', id, stage, definitions, 2, variant);
     return {
       stage,
       label: STAGE_LABELS.output[stage],
-      enabled: configuredActive(settings) && (!requestedModel || loadedModel === requestedModel),
+      enabled: configuredActive(settings),
       inserted,
       requestedModel,
       loadedModel,
+      ...(variant && { variantName: variant.name }),
       docs: outputDocs(stage, settings),
     };
   });

@@ -70,8 +70,9 @@ export function registerOutputRoutes(api, engine) {
     res.json(session.outputs[output]);
   }));
 
-  api.get('/outputs/:output/processing-graph', route((req, res) => {
-    const output = engine.session().outputs[checkOutput(req.params.output)];
-    res.json(outputGraph(output, engine.state().models));
+  api.get('/outputs/:output/processing-graph', route(async (req, res) => {
+    const id = checkOutput(req.params.output);
+    const { session, definitions } = await engine.processingSnapshot({ includeOutputs: true });
+    res.json(outputGraph(session.outputs[id], id, definitions));
   }));
 }

@@ -16,6 +16,6 @@ Le WebSocket en lecture seule `/api/ws/viz` transmet la télémétrie. Chaque me
 | 4–5 | uint16 | Nombre de paires |
 | 6… | float32 | Minimum puis maximum pour chaque colonne, de la plus ancienne à la plus récente |
 
-Une trame contient 512 paires et occupe 4 102 octets. Les deux positions sont relevées à 30 Hz dans une fenêtre de 2 048 échantillons. scsynth renvoie deux lectures `/b_getn` de 1 024 échantillons par buffer pour garder chaque réponse sous 8 Kio. Les lectures et la lecture des deux curseurs sont groupées sur le même bloc du serveur. Le service parcourt le buffer à partir du curseur et réduit chaque groupe de quatre échantillons à ses extrema.
+Une trame contient 512 paires et occupe 4 102 octets. Les deux positions sont relevées à 12 Hz dans une fenêtre de 2 048 échantillons. scsynth renvoie deux lectures `/b_getn` de 1 024 échantillons par buffer pour garder chaque réponse sous 8 Kio. Les lectures et la lecture des deux curseurs sont groupées sur le même bloc du serveur. Le service parcourt le buffer à partir du curseur et réduit chaque groupe de quatre échantillons à ses extrema.
 
 Le service n’encode et ne diffuse aucune trame sans client prêt. Il saute les fenêtres qui arriveraient derrière une écriture en attente. Côté Qt, seul un panneau visible s’abonne à son index. Côté SuperCollider, désactiver la collecte supprime les deux sondes, les deux buffers, le bus de contrôle et la routine associés à la source.

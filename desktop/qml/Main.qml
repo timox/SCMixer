@@ -65,6 +65,6 @@ ApplicationWindow {
         RoutingTab { store: Engine; vasio: Vasio }
         EngineTab { client: Api; store: Engine }
         LogTab { client: Api; connected: Api.connected }
-        ApiTab { client: Api }
+        ApiTab { client: Api; parameters: Engine.parameters }
     }
 }

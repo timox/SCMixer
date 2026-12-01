@@ -45,7 +45,10 @@ qt_add_qml_module(scmixer
         qml/controls/ParameterControl.qml
         qml/controls/Contract.js
         qml/controls/StageControls.qml
+        qml/controls/DspImplementation.qml
+        qml/controls/DspVariants.qml
         qml/controls/ActionButton.qml
+        qml/controls/SectionButton.qml
         qml/controls/ChainStrip.qml
         qml/graphs/FrequencyGraph.qml
         qml/graphs/ChainResponseGraph.qml

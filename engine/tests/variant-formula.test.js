@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { SYNTHDEF_CATALOG } from '../src/contract/synthdef-catalog.js';
+import { nativeVariantFormula, variantSynthDefCode } from '../src/sc/variant-formula.js';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const sclang = process.env.SCLANG_PATH || 'C:\\Program Files\\SuperCollider-3.14.1\\sclang.exe';
+const spec = { scope: 'source', stage: 'hp', nativeModel: 'BHiPass', width: 2, defName: 'mx_test_formula' };
+
+test('formule DSP : analyse syntaxique, appels et contrôles réservés', () => {
+  assert.equal(nativeVariantFormula('source', 'eq', 'EQ'), null);
+  assert.match(nativeVariantFormula('source', 'hp', 'BHiPass'), /^BHiPass\.ar\(dry, cutoff,/);
+  const formula = 'BHiPass.ar(dry, cutoff * 2, lg.(\\q, 1).reciprocal)';
+  assert.match(variantSynthDefCode({ ...spec, formula }), /BHiPass\.ar\(dry, cutoff \* 2/);
+  for (const invalid of [
+    '', 'BHiPass.ar(dry, cutoff', 'BHiPass.ar(dry cutoff)', 'BHiPass.ar(dry,)',
+    'BHiPass.ar(dry); SynthDef.removeAll', 'BHiPass.ar(dry).perform', 'Out.ar(0, dry)',
+    'In.ar(0, 2)', 'dry + ~mxServer', 'lg.(\\bus, 0)', 'dry / 1e999',
+    'DelayN.ar(dry, 100, 1)', `${'('.repeat(70)}dry${')'.repeat(70)}`,
+  ]) {
+    assert.throws(() => variantSynthDefCode({ ...spec, formula: invalid }), { code: 'VALIDATION', status: 400 }, invalid);
+  }
+});
+
+test('formules natives et variante modifiée : compilation sclang hors serveur à toutes les largeurs testées', () => {
+  const definitions = [];
+  for (const [scope, stages] of Object.entries(SYNTHDEF_CATALOG)) {
+    for (const [stage, { models }] of Object.entries(stages)) {
+      for (const { id: nativeModel } of models) {
+        const formula = nativeVariantFormula(scope, stage, nativeModel);
+        assert.ok(formula, nativeModel);
+        for (const width of scope === 'source' ? [1, 2, 3] : [2]) {
+          const defName = `mx_test_${nativeModel}_${width}`;
+          const code = variantSynthDefCode({ scope, stage, nativeModel, defName, width, formula });
+          definitions.push(`check.(${code}, \\${defName}, ${width});`);
+        }
+      }
+    }
+  }
+  const edited = variantSynthDefCode({ ...spec, formula: 'BHiPass.ar(dry, cutoff * 2, lg.(\\q, 1).reciprocal)' });
+  definitions.push(`check.(${edited}, \\${spec.defName}, ${spec.width});`);
+  const invalid = variantSynthDefCode({ ...spec, formula: 'dry[0]' });
+  definitions.push(`try { ${invalid}; Error("la largeur aurait dû être refusée").throw } { |e|
+    if(e.errorString.contains("Nombre de canaux incorrect").not) { e.throw }
+  };`);
+  const graph = JSON.stringify(path.join(root, 'sc', 'graph.scd').replaceAll('\\', '/'));
+  const script = `(
+var check = { |def, name, width|
+  var output = def.children.detect { |ugen| ugen.class == ReplaceOut };
+  if(def.name != name or: { output.inputs.size != (width + 1) }) { Error("identité ou largeur incorrecte").throw };
+};
+try {
+  ${graph}.load;
+  ${definitions.join('\n  ')}
+  "MX-FORMULAS-OK".postln;
+  0.exit;
+} { |e| e.reportError; 1.exit };
+)
+`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-variant-test-'));
+  const config = path.join(dir, 'sclang_conf.yaml');
+  const file = path.join(dir, 'formulas.scd');
+  try {
+    fs.writeFileSync(config, `includePaths:\n  - '${path.join(root, 'sc', 'plugins')}'\nexcludePaths: []\npostInlineWarnings: false\n`);
+    fs.writeFileSync(file, script);
+    const result = spawnSync(sclang, ['-a', '--include-path', path.join(path.dirname(sclang), 'SCClassLibrary'),
+      '-u', '57154', '-l', config, file], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`.slice(-7000));
+    assert.match(result.stdout, /^MX-FORMULAS-OK$/m, result.stdout.slice(-7000));
+  } finally {
+    fs.rmSync(config, { force: true });
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(dir);
+  }
+});

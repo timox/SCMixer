@@ -50,7 +50,10 @@ export function registerSourceRoutes(api, engine) {
     res.json(sourcePayload(engine, await engine.setSourceViz(req.params.id, enabled)));
   }));
 
-  api.get('/sources/:id/processing-graph', route((req, res) => res.json(sourceGraph(find(engine.session(), req.params.id)))));
+  api.get('/sources/:id/processing-graph', route(async (req, res) => {
+    const { session, definitions } = await engine.processingSnapshot({ sourceId: req.params.id });
+    res.json(sourceGraph(find(session, req.params.id), definitions));
+  }));
 
   api.patch('/sources/:id', route(async (req, res) => {
     const { id } = req.params;

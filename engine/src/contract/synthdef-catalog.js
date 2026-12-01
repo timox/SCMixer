@@ -1,37 +1,42 @@
+const passSnippet = Object.freeze({ file: 'sc/source-defs.scd', shared: Object.freeze(['mxPassDef']) });
+
 /** Catalogue fermé des SynthDef internes insérables dans les chaînes source et Master/Cue. */
 export const SYNTHDEF_CATALOG = Object.freeze({
   source: Object.freeze({
     hp: Object.freeze({
       slot: 'hp',
+      snippet: passSnippet,
       structural: ['bus'],
       availability: 'UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.',
       position: 'Après EQ, avant passe-bas',
       channels: 'Largeur de la source',
       label: 'Passe-haut',
       models: Object.freeze([
-        Object.freeze({ id: 'BHiPass', def: 'mx_hpBHiPass_{width}', ugen: 'BHiPass', args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
-        Object.freeze({ id: 'RHPF', def: 'mx_hpRHPF_{width}', ugen: 'RHPF', args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz puis limitée par floorHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'floorHz', 'mul', 'add', 'controlLag'] }),
-        Object.freeze({ id: 'BHiPass4', def: 'mx_hpBHiPass4_{width}', ugen: 'BHiPass4', args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
+        Object.freeze({ id: 'BHiPass', def: 'mx_hpBHiPass_{width}', ugen: 'BHiPass', response: Object.freeze({ kind: 'biquad', sections: 1 }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
+        Object.freeze({ id: 'RHPF', def: 'mx_hpRHPF_{width}', ugen: 'RHPF', response: Object.freeze({ kind: 'biquad', sections: 1, minHzControl: 'floorHz', approximate: true }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz puis limitée par floorHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'floorHz', 'mul', 'add', 'controlLag'] }),
+        Object.freeze({ id: 'BHiPass4', def: 'mx_hpBHiPass4_{width}', ugen: 'BHiPass4', response: Object.freeze({ kind: 'biquad', sections: 2, qTransform: 'sqrt' }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
       ]),
     }),
     lp: Object.freeze({
       slot: 'lp',
+      snippet: passSnippet,
       structural: ['bus'],
       availability: 'UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.',
       position: 'Après passe-haut, avant transposition',
       channels: 'Largeur de la source',
       label: 'Passe-bas',
       models: Object.freeze([
-        Object.freeze({ id: 'BLowPass', def: 'mx_lpBLowPass_{width}', ugen: 'BLowPass', args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
-        Object.freeze({ id: 'RLPF', def: 'mx_lpRLPF_{width}', ugen: 'RLPF', args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
-        Object.freeze({ id: 'BLowPass4', def: 'mx_lpBLowPass4_{width}', ugen: 'BLowPass4', args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
-        Object.freeze({ id: 'MoogFF', def: 'mx_lpMoogFF_{width}', ugen: 'MoogFF', args: ['freq', 'gain', 'reset', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', gain: 'gain de résonance MoogFF', reset: 'action « Réinitialiser l’état du filtre »' }, gui: ['inserted', 'model', 'enabled', 'freq', 'minHz', 'maxHz', 'gain', 'mul', 'add', 'controlLag'], actions: ['reset'] }),
+        Object.freeze({ id: 'BLowPass', def: 'mx_lpBLowPass_{width}', ugen: 'BLowPass', response: Object.freeze({ kind: 'biquad', sections: 1 }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
+        Object.freeze({ id: 'RLPF', def: 'mx_lpRLPF_{width}', ugen: 'RLPF', response: Object.freeze({ kind: 'biquad', sections: 1, approximate: true }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
+        Object.freeze({ id: 'BLowPass4', def: 'mx_lpBLowPass4_{width}', ugen: 'BLowPass4', response: Object.freeze({ kind: 'biquad', sections: 2, qTransform: 'sqrt' }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
+        Object.freeze({ id: 'MoogFF', def: 'mx_lpMoogFF_{width}', ugen: 'MoogFF', response: Object.freeze({ kind: 'moog', approximate: true }), args: ['freq', 'gain', 'reset', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', gain: 'gain de résonance MoogFF', reset: 'action « Réinitialiser l’état du filtre »' }, gui: ['inserted', 'model', 'enabled', 'freq', 'minHz', 'maxHz', 'gain', 'mul', 'add', 'controlLag'], actions: ['reset'] }),
       ]),
     }),
   }),
   output: Object.freeze({
     compressor: Object.freeze({
       slot: 'compressor',
+      snippet: Object.freeze({ file: 'sc/graph.scd', shared: Object.freeze(['mxOutputCompressorDef']) }),
       structural: ['bus'],
       availability: 'Compander est fourni avec SuperCollider ; les SynthDef sont vérifiés au démarrage.',
       position: 'Après écrêteur, avant limiteur',
@@ -45,6 +50,7 @@ export const SYNTHDEF_CATALOG = Object.freeze({
     }),
     limiter: Object.freeze({
       slot: 'limiter',
+      snippet: Object.freeze({ file: 'sc/graph.scd', shared: Object.freeze([]) }),
       structural: ['bus'],
       availability: 'UGen standard SuperCollider ; SynthDef vérifié au démarrage.',
       position: 'Après compresseur',
@@ -56,6 +62,22 @@ export const SYNTHDEF_CATALOG = Object.freeze({
     }),
   }),
 });
+
+const defNames = new Set();
+for (const [family, slots] of Object.entries(SYNTHDEF_CATALOG)) {
+  const defPattern = family === 'source' ? /^mx_[A-Za-z][A-Za-z0-9_]*_\{width\}$/ : /^mx_output_[A-Za-z][A-Za-z0-9_]*$/;
+  for (const [slot, catalog] of Object.entries(slots)) {
+    if (catalog.slot !== slot) throw new Error(`Emplacement DSP incohérent : ${family}.${slot}.`);
+    const modelIds = new Set();
+    for (const model of catalog.models) {
+      if (modelIds.has(model.id)) throw new Error(`Modèle DSP dupliqué : ${family}.${slot}.${model.id}.`);
+      if (!defPattern.test(model.def)) throw new Error(`Nom de SynthDef invalide : ${model.def}.`);
+      if (defNames.has(model.def)) throw new Error(`SynthDef dupliquée dans le catalogue : ${model.def}.`);
+      modelIds.add(model.id);
+      defNames.add(model.def);
+    }
+  }
+}
 
 export function synthDefEntry(slot, model) {
   const entry = SYNTHDEF_CATALOG.source[slot];
@@ -73,4 +95,101 @@ export function outputSynthDefEntry(slot, model) {
 
 export function outputSynthDefModelIds(slot) {
   return SYNTHDEF_CATALOG.output[slot].models.map(({ id }) => id);
+}
+
+export const argument = (name, access, impact, controls = [], constraint) => ({
+  name, access, impact, controls, ...(constraint ? { constraint } : {}),
+});
+const signal = (name, description) => argument(name, 'signal', description);
+const direct = (name, description) => argument(name, 'direct', description, [name]);
+const derived = (name, description, controls) => argument(name, 'derived', description, controls);
+const audio = signal('in', 'Signal audio fourni par le bus de traitement.');
+const mul = direct('mul', 'Multiplicateur appliqué à la sortie du traitement.');
+const add = direct('add', 'Valeur ajoutée à chaque échantillon de sortie.');
+
+export const LAG_FUNCTION = {
+  name: 'Lag.kr',
+  parameters: [
+    signal('in', 'Valeur de contrôle à interpoler, fournie par le câblage de la SynthDef.'),
+    argument('lagTime', 'direct', 'Temps d’interpolation en secondes. Zéro applique immédiatement le réglage.', ['controlLag']),
+  ],
+};
+
+function filterFunction(model) {
+  const floor = model.gui.includes('floorHz');
+  return {
+    name: `${model.ugen}.ar`,
+    parameters: [
+      audio,
+      derived('freq', 'Déplace la coupure. La fréquence en Hz est calculée par interpolation exponentielle entre minHz et maxHz d’après freq (0 à 1).'
+        + (floor ? ' La valeur finale ne peut descendre sous floorHz.' : ''),
+      floor ? ['freq', 'minHz', 'maxHz', 'floorHz'] : ['freq', 'minHz', 'maxHz']),
+      ...(model.args.includes('rq') ? [derived('rq', 'Inverse du facteur de qualité Q : rq = 1 / q.', ['q'])] : []),
+      ...(model.args.includes('gain') ? [direct('gain', 'Gain de résonance, entre 0 et 4.')] : []),
+      ...(model.actions?.includes('reset') ? [
+        argument('reset', 'action', 'Le bouton « Réinitialiser l’état du filtre » envoie une impulsion qui efface l’état interne du filtre.'),
+      ] : []),
+      mul, add,
+    ],
+  };
+}
+
+function dynamicsFunctions(model) {
+  if (model.ugen === 'Limiter') return [{ name: 'Limiter.ar', parameters: [
+    audio,
+    derived('level', 'Plafond de crête converti des dB en amplitude linéaire.', ['ceilingDb']),
+    argument('dur', 'derived', 'Augmente l’anticipation, avec une latence de deux fois dur. La valeur en ms est convertie en secondes et le nœud est recréé.', ['durMs'], {
+      project: 'Plafond choisi de 50 ms.', supercollider: 'Limiter fixe dur à sa création.',
+    }),
+  ] }];
+
+  const slopes = [
+    direct('slopeBelow', 'Pente de la courbe sous le seuil. Une valeur de 1 conserve le niveau.'),
+    direct('slopeAbove', 'Pente de la courbe au-dessus du seuil. Une valeur de 0,25 donne une compression 4:1.'),
+  ];
+  const gain = { name: 'Gain et décalage après compression', parameters: [mul, add] };
+  if (model.ugen === 'MixetteFaustRMS') return [{ name: 'MixetteFaustRMS.ar', parameters: [
+    signal('left', 'Canal gauche du bus de traitement.'),
+    signal('right', 'Canal droit du bus de traitement.'),
+    direct('thresholdDb', 'Seuil de compression exprimé directement en dB.'),
+    ...slopes,
+    direct('attackMs', 'Temps d’attaque exprimé directement en millisecondes.'),
+    direct('releaseMs', 'Temps de relâchement exprimé directement en millisecondes.'),
+  ] }, gain];
+
+  if (model.ugen !== 'Compander' && !model.implementation?.includes('Compander'))
+    throw new Error(`Fonctions DSP à documenter pour ${model.id}.`);
+  const delayed = model.implementation?.includes('DelayN');
+  const compander = { name: 'Compander.ar', parameters: [
+    delayed ? signal('in', 'Signal retardé par DelayN avant compression.') : audio,
+    signal('control', 'Signal direct du même bus, utilisé pour mesurer le niveau qui pilote la compression.'),
+    derived('thresh', 'Seuil converti des dB en amplitude linéaire.', ['thresholdDb']),
+    ...slopes,
+    derived('clampTime', 'Temps d’attaque converti des millisecondes en secondes.', ['attackMs']),
+    derived('relaxTime', 'Temps de relâchement converti des millisecondes en secondes.', ['releaseMs']),
+    ...(delayed ? [
+      argument('mul', 'fixed', 'Valeur 1 par défaut dans Compander. Le réglage de gain est appliqué ensuite.'),
+      argument('add', 'fixed', 'Valeur 0 par défaut dans Compander. Le décalage est appliqué ensuite.'),
+    ] : [mul, add]),
+  ] };
+  if (!delayed) return [compander];
+  return [{ name: 'DelayN.ar', parameters: [
+    audio,
+    argument('maxdelaytime', 'fixed', 'Dimensionne le tampon et plafonne l’anticipation.', [], {
+      project: 'Tampon de 100 ms.', supercollider: 'DelayN alloue ce tampon à la création du nœud.',
+    }),
+    derived('delaytime', 'Anticipation égale au temps d’attaque en secondes, plafonnée à 100 ms.', ['attackMs']),
+    argument('mul', 'fixed', 'Valeur 1 par défaut : le retard conserve l’amplitude.'),
+    argument('add', 'fixed', 'Valeur 0 par défaut : le retard n’ajoute pas de décalage.'),
+  ] }, compander, gain];
+}
+
+export function synthDefFunctions(slot, model) {
+  const functions = slot === 'hp' || slot === 'lp' ? [filterFunction(model)] : dynamicsFunctions(model);
+  const stageControls = [argument('inserted', 'api', 'Insère ou retire le nœud du graphe sans effacer ses valeurs. Activer le traitement depuis l’interface insère aussi le nœud si nécessaire.', ['inserted'])];
+  if (slot !== 'limiter') stageControls.push(direct('model', 'Change la fonction utilisée. Le moteur remplace le nœud lorsqu’il est inséré.'));
+  stageControls.push(slot === 'compressor'
+    ? direct('bypass', 'Choisit entre le signal direct et le signal compressé.')
+    : direct('enabled', 'Active le chemin traité ou laisse passer le signal direct.'));
+  return [...functions, LAG_FUNCTION, { name: 'Commandes du graphe', parameters: stageControls }];
 }

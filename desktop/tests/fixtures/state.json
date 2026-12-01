@@ -1,6 +1,7 @@
 {
   "engine": {
     "status": "running",
+    "panic": false,
     "error": null,
     "scsynthPid": 7003,
     "timoxVasio": {

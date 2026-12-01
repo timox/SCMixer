@@ -54,11 +54,7 @@ Row {
                 HoverHandler { id: optionHover }
                 ToolTip.visible: optionHover.hovered && option.info.ugen !== undefined
                 ToolTip.text: option.info.ugen + " — SynthDef " + option.info.synthDef
-                              + "\nArguments DSP : " + (option.info.args || []).join(", ")
-                              + (option.info.implementation ? "\nConstruit avec : " + option.info.implementation.join(", ") : "")
-                              + "\n" + Object.keys(option.info.mapping || {}).map(function (key) {
-                                  return key + " : " + option.info.mapping[key];
-                              }).join(" ; ")
+                              + "\n" + qsTr("Voir la correspondance des paramètres dans Fonction SuperCollider.")
                               + (option.info.availability ? "\n" + option.info.availability : "")
                 ToolTip.delay: 500
             }

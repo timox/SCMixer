@@ -1,0 +1,68 @@
+// SuperCollider 3.14 class method arguments. Function groups refer to these methods by identifier.
+const FILTER_ARGS = 'in freq rq mul add';
+const PASS_ARGS = 'in freq mul add';
+const SHELF_ARGS = 'in freq rs db mul add';
+const SIGNATURES = {
+  'Balance2.ar': 'left right pos level',
+  'BBandStop.ar': 'in freq bw mul add',
+  'BHiPass.ar': FILTER_ARGS,
+  'BHiPass4.ar': FILTER_ARGS,
+  'BHiShelf.ar': SHELF_ARGS,
+  'BLowPass.ar': FILTER_ARGS,
+  'BLowPass4.ar': FILTER_ARGS,
+  'BLowShelf.ar': SHELF_ARGS,
+  'BPeakEQ.ar': 'in freq rq db mul add',
+  'BPF.ar': FILTER_ARGS,
+  'BufWr.ar': 'inputArray bufnum phase loop',
+  'Clip.ar': 'in lo hi',
+  'Compander.ar': 'in control thresh slopeBelow slopeAbove clampTime relaxTime mul add',
+  'Delay2.ar': 'in mul add x1 x2',
+  'DelayN.ar': 'in maxdelaytime delaytime mul add',
+  'DiskOut.ar': 'bufnum channelsArray',
+  'HPF.ar': PASS_ARGS,
+  'In.ar': 'bus numChannels',
+  'Lag.kr': 'in lagTime mul add',
+  'Limiter.ar': 'in level dur',
+  'LPF.ar': PASS_ARGS,
+  'Mix.new': 'array',
+  'MixetteFaustRMS.ar': 'left right thresholdDb slopeBelow slopeAbove attackMs releaseMs',
+  'MoogFF.ar': 'in freq gain reset mul add',
+  'Out.ar': 'bus channelsArray',
+  'Pan2.ar': 'in pos level',
+  'Phasor.ar': 'trig rate start end resetPos',
+  'PinkNoise.ar': 'mul add',
+  'PitchShift.ar': 'in windowSize pitchRatio pitchDispersion timeDispersion mul add',
+  'ReplaceOut.ar': 'bus channelsArray',
+  'ReplaceOut.kr': 'bus channelsArray',
+  'RHPF.ar': FILTER_ARGS,
+  'RLPF.ar': FILTER_ARGS,
+  'Select.ar': 'which array',
+  'SendPeakRMS.kr': 'sig replyRate peakLag cmdName replyID',
+  'SendReply.kr': 'trig cmdName values replyID',
+  'SinOsc.ar': 'freq phase mul add',
+  'SOS.ar': 'in a0 a1 a2 b1 b2 mul add',
+  'SoundIn.ar': 'bus mul add',
+  'Splay.ar': 'inArray spread level center levelComp',
+  'VarLag.kr': 'in time curvature warp start mul add',
+  'XFade2.ar': 'inA inB pan level',
+};
+
+export function dspCallArguments(callee) {
+  return Object.hasOwn(SIGNATURES, callee) ? SIGNATURES[callee].split(' ') : null;
+}
+
+export function catalogCalls(functions) {
+  const calls = new Map();
+  for (const { name, callNames, width } of functions) {
+    const declared = callNames || (/^[A-Za-z][A-Za-z0-9_]*\.(?:ar|kr|ir|new)$/.test(name) ? [name] : []);
+    for (const callee of declared) {
+      const signature = dspCallArguments(callee);
+      if (!signature) throw new Error(`Signature DSP inconnue : ${callee}`);
+      const doc = callee === 'MixetteFaustRMS.ar' ? null : callee.split('.')[0];
+      calls.set(`${callee}/${width || ''}`, {
+        name: callee, arguments: signature, doc, ...(width ? { width } : {}),
+      });
+    }
+  }
+  return [...calls.values()];
+}

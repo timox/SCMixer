@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { outputSynthDefModelIds, synthDefModelIds } from './synthdef-catalog.js';
+import { outputSynthDefModelIds, synthDefModelIds, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
+import { VARIANT_ID, variantDefName } from './variant-identity.js';
 
 export const MAX_CHANNELS = 256;
 /** Maximum de la plage d'attaque (ms) : borne unique du contrat, dont dérive le délai maximal de CompanderD. */
@@ -138,12 +139,59 @@ export const SourceCreate = z.strictObject({
 
 export const SourcePatch = SourceCreate.partial();
 
+export const VARIANT_STAGES = Object.freeze({
+  source: Object.freeze(Object.keys(SYNTHDEF_CATALOG.source)),
+  output: Object.freeze(Object.keys(SYNTHDEF_CATALOG.output)),
+});
+export const VariantName = z.string().trim().min(1).max(60);
+export const VariantNote = z.string().max(4000);
+export const MAX_VARIANT_FORMULA_LENGTH = 4096;
+export const VariantFormula = z.string().max(MAX_VARIANT_FORMULA_LENGTH).refine((text) => text.trim().length > 0, 'expression attendue');
+
+export const ProcessingVariantSnapshot = z.strictObject({
+  id: z.string().regex(VARIANT_ID),
+  scope: z.enum(['source', 'output']),
+  stage: z.string(),
+  model: z.string(),
+  name: VariantName,
+  note: VariantNote,
+  native: z.literal(false),
+  settings: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
+  formula: VariantFormula,
+  def: z.string(),
+}).superRefine((entry, ctx) => {
+  if (!VARIANT_STAGES[entry.scope].includes(entry.stage)) {
+    ctx.addIssue({ code: 'custom', path: ['stage'], message: 'étage inconnu' });
+    return;
+  }
+  const { models } = SYNTHDEF_CATALOG[entry.scope][entry.stage];
+  if (!variantSettingsSchema(entry.scope, entry.stage).safeParse(entry.settings).success
+    || !models.some(({ id }) => id === entry.model)
+    || (entry.settings.model ?? models[0].id) !== entry.model) {
+    ctx.addIssue({ code: 'custom', path: ['settings'], message: 'réglages incompatibles avec l’étage ou le modèle' });
+  }
+  if (entry.def !== variantDefName(entry.id, entry.scope, entry.formula)) {
+    ctx.addIssue({ code: 'custom', path: ['def'], message: 'nom de SynthDef incohérent avec l’identifiant ou la formule' });
+  }
+});
+
+function variantSelection(scope) {
+  return z.partialRecord(z.enum(VARIANT_STAGES[scope]), ProcessingVariantSnapshot).superRefine((variants, ctx) => {
+    for (const [stage, entry] of Object.entries(variants)) {
+      if (entry.scope !== scope || entry.stage !== stage) {
+        ctx.addIssue({ code: 'custom', path: [stage], message: 'variante incompatible avec l’étage' });
+      }
+    }
+  }).optional();
+}
+
 export const Source = z.strictObject({
   id: z.string().min(1),
   name: name(),
   firstChannel: z.number().int().min(1).max(MAX_CHANNELS),
   width: z.number().int().min(1).max(MAX_CHANNELS),
   processing: SourceProcessing,
+  variants: variantSelection('source'),
 });
 
 export const Output = z.strictObject({
@@ -171,6 +219,11 @@ export const Output = z.strictObject({
     durMs: range(1, LIMITER_DUR_MAX_MS), controlLag: controlLag(),
   }),
 });
+export const OutputSnapshot = Output.extend({ variants: variantSelection('output') });
+
+export function variantSettingsSchema(scope, stage) {
+  return (scope === 'output' ? Output : SourceProcessing).shape[stage];
+}
 
 export const OutputChannels = z.strictObject({ master: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]), cue: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]) });
 
@@ -178,7 +231,7 @@ export const Session = z.strictObject({
   version: z.literal(3),
   nextSourceSeq: z.number().int().min(1),
   sources: z.array(Source),
-  outputs: z.strictObject({ master: Output, cue: Output }),
+  outputs: z.strictObject({ master: OutputSnapshot, cue: OutputSnapshot }),
   outputChannels: OutputChannels.default({ master: 1, cue: 3 }),
 });
 

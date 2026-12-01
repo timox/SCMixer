@@ -31,6 +31,46 @@ test('source : étages ordonnés, libellés du catalogue, ordre identique à ope
   for (const stage of r.body.filter((s) => s.stage !== 'bandCompressor')) {
     assert.equal(stage.label, catalog.source[stage.stage].label, stage.stage);
   }
+  const smoothing = catalog.source.smoothing;
+  assert.deepEqual(Object.keys(smoothing.implementation.controls).sort(), smoothing.fields.map((field) => field.key).sort());
+  const sourceDefs = fs.readFileSync(new URL('../sc/source-defs.scd', import.meta.url), 'utf8');
+  assert.ok(smoothing.implementation.code.startsWith('~mxSmoothWave = {'));
+  assert.ok(sourceDefs.includes(smoothing.implementation.code));
+  assert.ok(smoothing.implementation.code.includes('SOS.ar'));
+  assert.equal(smoothing.implementation.functions.filter(({ name }) => name.startsWith('SOS.ar')).length, 2);
+  assert.deepEqual(smoothing.implementation.calls.find(({ name }) => name === 'SOS.ar'), {
+    name: 'SOS.ar', arguments: ['in', 'a0', 'a1', 'a2', 'b1', 'b2', 'mul', 'add'], doc: 'SOS',
+  });
+  const moog = catalog.source.lp.synthDefs.find(({ id }) => id === 'MoogFF');
+  const moogArgs = Object.fromEntries(moog.functions[0].parameters.map((arg) => [arg.name, arg]));
+  assert.equal(moogArgs.reset.access, 'action');
+  assert.equal(moogArgs.gain.access, 'direct');
+  assert.deepEqual(moogArgs.freq.controls, ['freq', 'minHz', 'maxHz']);
+  assert.match(moog.code, /MoogFF\.ar\(dry, cutoff/);
+  assert.doesNotMatch(moog.code, /RLPF\.ar/);
+  const delayed = catalog.output.compressor.synthDefs.find(({ id }) => id === 'CompanderD');
+  assert.deepEqual(delayed.functions.map(({ name }) => name), ['DelayN.ar', 'Compander.ar', 'Gain et décalage après compression', 'Lag.kr', 'Commandes du graphe']);
+  assert.equal(delayed.functions[0].parameters.find(({ name }) => name === 'maxdelaytime').access, 'fixed');
+  assert.ok(catalog.internalSynthDefs.mx_record.implementation.functions.some(({ name }) => name === 'DiskOut.ar'));
+  assert.ok(catalog.internalSynthDefs['mx_viz_{width}'].implementation.functions.some(({ name }) => name === 'Phasor.ar / BufWr.ar'));
+  const { bandCompressor, ...sourceStages } = catalog.source;
+  for (const stage of [...Object.values(sourceStages), ...Object.values(bandCompressor), ...Object.values(catalog.output)]) {
+    const functions = [...(stage.implementation?.functions || []), ...(stage.synthDefs || []).flatMap((model) => model.functions)];
+    const args = functions.flatMap(({ parameters }) => parameters);
+    assert.ok(args.length > 0, stage.label);
+    assert.ok(args.every(({ impact }) => impact), stage.label);
+    const covered = [...new Set([...args.flatMap(({ controls }) => controls), ...Object.keys(stage.implementation?.controls || {})])];
+    assert.deepEqual(covered.sort(), stage.fields.map(({ key }) => key).sort(), stage.label);
+    for (const implementation of [stage.implementation, ...(stage.synthDefs || [])].filter(Boolean)) {
+      assert.ok(implementation.calls.length > 0, stage.label);
+      for (const call of implementation.calls) {
+        assert.ok(call.name && Array.isArray(call.arguments));
+        assert.ok(call.doc === null || /^[\w_]+$/.test(call.doc));
+      }
+    }
+  }
+  const hpf = catalog.output.infraHpf.implementation.calls.find(({ name }) => name === 'HPF.ar');
+  assert.deepEqual(hpf.arguments, ['in', 'freq', 'mul', 'add']);
   assert.equal(r.body.find((s) => s.stage === 'bandCompressor').label, 'Compresseur multibande');
   assert.equal((await h.call('GET', '/api/sources/src-99/processing-graph')).status, 404);
 });

@@ -56,7 +56,11 @@ test('POST cue/copy-master', async (t) => {
 });
 
 test('processing-graph : étages ordonnés, modèle demandé et chargé', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  let observed = [];
+  const h = await startHarness({ lang: {
+    reply: (code) => code.includes('~mxProcessingModelSnapshot') ? JSON.stringify(observed) : undefined,
+  } });
+  t.after(() => h.close());
   const r = await h.call('GET', '/api/outputs/master/processing-graph');
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.map((s) => s.stage), ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper', 'compressor', 'limiter']);
@@ -65,6 +69,7 @@ test('processing-graph : étages ordonnés, modèle demandé et chargé', async 
   assert.equal(comp.loadedModel, null);
   const stage = { ...defaultOutput().compressor, inserted: true };
   assert.equal((await h.call('PUT', '/api/outputs/master/compressor', stage)).status, 200);
+  observed = [['master', 'compressor', 'mx_output_compander']];
   const active = await h.call('GET', '/api/outputs/master/processing-graph');
   assert.equal(active.body.find((s) => s.stage === 'compressor').loadedModel, 'Compander');
   assert.equal((await h.call('GET', '/api/outputs/aux/processing-graph')).status, 404);

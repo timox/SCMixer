@@ -9,6 +9,7 @@ import { registerSourceRoutes } from './routes/sources.js';
 import { registerOutputRoutes } from './routes/outputs.js';
 import { registerParameterRoutes } from './routes/parameters.js';
 import { registerPresetRoutes } from './routes/presets.js';
+import { registerProcessingVariantRoutes } from './routes/processing-variants.js';
 import { registerBenchRoutes } from './routes/benches.js';
 import { registerRecordingRoutes } from './routes/recording.js';
 import { registerAnalyzerRoutes } from './routes/analyzer.js';
@@ -20,9 +21,9 @@ const notFound = (req) => new ApiError('NOT_FOUND', 404, `Route inconnue : ${req
 
 /**
  * Serveur HTTP + WebSocket du moteur. `engine` est l'unique point d'accès à la session ;
- * `presets` est réservé aux routes de presets.
+ * Les bibliothèques de presets et de variantes sont indépendantes de la session.
  */
-export function createServer({ engine, presets }) {
+export function createServer({ engine, presets, variants, scDir }) {
   const app = express();
   app.disable('x-powered-by');
   const api = express.Router();
@@ -30,8 +31,9 @@ export function createServer({ engine, presets }) {
   registerEngineRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerOutputRoutes(api, engine);
-  registerParameterRoutes(api);
+  registerParameterRoutes(api, scDir);
   registerPresetRoutes(api, engine, presets);
+  registerProcessingVariantRoutes(api, engine, variants);
   registerBenchRoutes(api, engine);
   registerRecordingRoutes(api, engine);
   registerAnalyzerRoutes(api, engine);

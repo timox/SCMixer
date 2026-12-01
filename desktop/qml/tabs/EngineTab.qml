@@ -103,7 +103,12 @@ Item {
                     id: runtimeColumn
                     x: 10; y: 10
                     spacing: 3
-                    Text { text: "EXÉCUTION"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
+                    SectionButton {
+                        id: runtimeHeader
+                        title: qsTr("Mesures du moteur")
+                        expanded: true
+                        onClicked: expanded = !expanded
+                    }
                     Repeater {
                         model: [["CPU moyen", "cpuAvg", "%"], ["CPU crête", "cpuPeak", "%"], ["Synths", "synths", ""], ["UGens", "ugens", ""],
                                 ["Groupes", "groups", ""], ["Fréquence demandée", "sampleRateRequested", "Hz"],
@@ -111,13 +116,13 @@ Item {
                                 ["Buffer matériel", "hardwareBufferFrames", "trames"], ["Latence", "latencyMs", "ms"], ["Dernier /fail", "lastFail", ""]]
                         delegate: Text {
                             required property var modelData
-                            visible: text !== ""
+                            visible: runtimeHeader.expanded && text !== ""
                             text: tab.runtimeLine(modelData[0], tab.runtime ? tab.runtime[modelData[1]] : undefined, modelData[2])
                             color: Theme.text
                             font.pixelSize: Theme.fontSmall
                         }
                     }
-                    Text { visible: !tab.runtime || tab.runtime.cpuAvg === undefined; text: "Aucune mesure (moteur arrêté)"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                    Text { visible: runtimeHeader.expanded && (!tab.runtime || tab.runtime.cpuAvg === undefined); text: "Aucune mesure (moteur arrêté)"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
                 }
             }
 

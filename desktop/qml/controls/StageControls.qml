@@ -25,9 +25,13 @@ Rectangle {
     property var context: ({})
     property var unavailableOptions: []
     property var docs: []
+    property var appliedVariant: null
     property bool dense: false
+    property bool collapsible: false
+    property bool expanded: true
     property bool advancedOpen: false
     property var keys: []
+    property var dspView: stageDsp
     property bool resettable: keys.length === 0
     property alias errorText: banner.text
     default property alias actions: actionRow.data
@@ -70,7 +74,6 @@ Rectangle {
     }
     readonly property var mainFields: pick("main")
     readonly property var advancedFields: pick("advanced")
-
     function send(key, v) {
         if (!client)
             return;
@@ -130,11 +133,19 @@ Rectangle {
             Text {
                 height: 24
                 verticalAlignment: Text.AlignVCenter
-                visible: panel.title !== ""
+                visible: panel.title !== "" && !panel.collapsible
                 text: panel.title
                 color: panel.active ? panel.titleColor : Theme.dim
                 font.pixelSize: Theme.fontTitle
                 font.bold: true
+            }
+            SectionButton {
+                objectName: "toggle-stage-controls"
+                visible: panel.title !== "" && panel.collapsible
+                title: panel.title
+                titleColor: panel.active ? panel.titleColor : Theme.dim
+                expanded: panel.expanded
+                onClicked: panel.expanded = !panel.expanded
             }
             Repeater {
                 id: barRepeater
@@ -158,32 +169,33 @@ Rectangle {
                 onClicked: { panel.errorText = ""; panel.client.post(panel.path + "/reset"); }
             }
             Row { id: actionRow; spacing: 6 }
-            Row {
-                spacing: 6
-                visible: panel.docs.length > 0
-                height: 24
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "Aide :"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
-                Repeater {
-                    model: panel.docs
-                    delegate: Text {
-                        required property var modelData
-                        objectName: "doc-" + modelData.name
-                        anchors.verticalCenter: parent.verticalCenter
-                        textFormat: Text.StyledText
-                        text: modelData.url ? "<a href=\"" + modelData.url + "\">" + modelData.name + "</a>" : modelData.name
-                        linkColor: Theme.accent
-                        color: Theme.dim
-                        font.pixelSize: Theme.fontSmall
-                        onLinkActivated: function (link) { Qt.openUrlExternally(link) }
-                        HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
-                    }
-                }
+            DspImplementation {
+                id: stageDsp
+                visible: panel.dspView === stageDsp && stageDsp.available
+                client: panel.client
+                appliedVariant: panel.appliedVariant
+                descriptors: panel.descriptors
+                value: panel.value
+                context: panel.context
+                noteScope: panel.path
+                docs: panel.docs
+                apiBase: panel.client && panel.client.baseUrl ? String(panel.client.baseUrl) : ""
             }
+        }
+        Text {
+            objectName: "active-dsp-variant"
+            Layout.fillWidth: true
+            visible: !!panel.appliedVariant
+            text: panel.appliedVariant ? qsTr("Variante appliquée · %1").arg(panel.appliedVariant.name) : ""
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: Theme.accent
         }
         ErrorBanner { id: banner; Layout.fillWidth: true; onDismissed: banner.text = "" }
 
         Flow {
             Layout.fillWidth: true
+            visible: panel.expanded && panel.mainFields.length > 0
             spacing: 4
             Repeater {
                 id: mainRepeater
@@ -192,6 +204,7 @@ Rectangle {
                     required property var modelData
                     descriptor: modelData
                     dense: panel.dense
+                    dspView: panel.dspView
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
@@ -201,17 +214,16 @@ Rectangle {
             }
         }
 
-        Text {
+        SectionButton {
             objectName: "toggle-advanced"
-            visible: panel.advancedFields.length > 0
-            text: (panel.advancedOpen ? "▾ " : "▸ ") + "Avancé (" + panel.advancedFields.length + ")"
-            color: Theme.dim
-            font.pixelSize: Theme.fontSmall
-            MouseArea { anchors.fill: parent; onClicked: panel.advancedOpen = !panel.advancedOpen }
+            visible: panel.expanded && panel.advancedFields.length > 0
+            title: qsTr("Réglages avancés (%1)").arg(panel.advancedFields.length)
+            expanded: panel.advancedOpen
+            onClicked: panel.advancedOpen = !panel.advancedOpen
         }
         Flow {
             Layout.fillWidth: true
-            visible: panel.advancedOpen
+            visible: panel.expanded && panel.advancedOpen
             spacing: 4
             Repeater {
                 id: advancedRepeater
@@ -220,6 +232,7 @@ Rectangle {
                     required property var modelData
                     descriptor: modelData
                     dense: true
+                    dspView: panel.dspView
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
@@ -228,5 +241,6 @@ Rectangle {
                 }
             }
         }
+
     }
 }

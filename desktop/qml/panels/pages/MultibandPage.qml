@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
@@ -31,16 +30,6 @@ Item {
     function bandActive(band) { return value[band] ? !value[band].bypass : false; }
 
     implicitHeight: multibandLayout.implicitHeight
-
-    component SectionButton: Button {
-        property string title: ""
-        property bool expanded: true
-        property color titleColor: Theme.text
-        palette.button: Theme.panel2
-        palette.buttonText: titleColor
-        text: expanded ? qsTr("▾ %1").arg(title) : qsTr("▸ %1").arg(title)
-        Accessible.description: expanded ? qsTr("Panneau ouvert") : qsTr("Panneau replié")
-    }
 
     ColumnLayout {
         id: multibandLayout

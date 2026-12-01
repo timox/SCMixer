@@ -97,6 +97,10 @@ try {
     foreach ($item in 'src', 'sc', 'tools', 'package.json', 'package-lock.json', 'engine.cmd', 'openapi.yaml', 'README.md') {
         Copy-Item (Join-Path $engine $item) $engineData -Recurse
     }
+    $helpClasses = Join-Path $ScDir 'HelpSource\Classes'
+    Need $helpClasses 'Aide locale SuperCollider'
+    $engineHelp = New-Item -ItemType Directory -Force (Join-Path $engineData 'HelpSource')
+    Copy-Item $helpClasses $engineHelp.FullName -Recurse
     Run 'npm' @('ci', '--omit=dev', '--no-audit', '--no-fund') $engineData
     Step "SuperCollider : copie depuis $ScDir"
     New-Item -ItemType Directory -Force $scData | Out-Null

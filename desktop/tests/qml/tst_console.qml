@@ -51,29 +51,22 @@ Item {
         name: "Console"
         when: windowShown
 
-        function init() { testBridge.reset(); fakeApi.calls = []; tab.notice = ""; tab.dialog.close(); }
+        function init() { testBridge.reset(); tab.expandedSections = ({}); fakeApi.calls = []; tab.notice = ""; tab.dialog.close(); }
         function cleanup() { root.width = 1400; root.height = 900; }
 
-        function test_shortConsoleScrollsToSourceControls() {
+        function test_shortConsoleKeepsLiveControlsAboveFoldedSections() {
             root.height = 400;
             tryVerify(function () { return strip("src-1") !== null; });
             var source = strip("src-1");
             var fader = child(source, "fader-volume");
             var button = child(source, "button-processing");
             tryVerify(function () {
-                return fader.mapToItem(tab, 0, fader.height).y > tab.height;
-            }, 1000, "hauteur de la tranche " + source.implicitHeight + ", console " + tab.height);
-
-            mouseWheel(tab, 750, 200, 0, -1200);
-            tryVerify(function () {
                 var bottom = fader.mapToItem(tab, 0, fader.height).y;
                 return bottom > 0 && bottom < tab.height;
             });
-            tryCompare(child(tab, "console-viewport"), "moving", false);
             var center = button.mapToItem(tab, button.width / 2, button.height / 2);
             verify(center.y > 0 && center.y < tab.height, "position du bouton : " + center);
-            var cueKnob = child(source, "knob-mix-cue");
-            verify(cueKnob.mapToItem(source, 0, cueKnob.height).y <= fader.mapToItem(source, 0, 0).y);
+            compare(child(source, "knob-mix-cue"), null);
 
             var spy = Qt.createQmlObject("import QtTest; SignalSpy { signalName: \"processingRequested\" }", root);
             spy.target = tab;
@@ -81,6 +74,37 @@ Item {
             compare(spy.count, 1);
             compare(spy.signalArguments[0][0], "src-1");
             spy.destroy();
+        }
+
+        function test_nonCurrentSourceExpandsIndependentlyAndRemainsScrollable() {
+            root.height = 400;
+            tryVerify(function () { return strip("src-2") !== null; });
+            var first = strip("src-1");
+            var second = strip("src-2");
+            var eq = child(second, "toggle-knobs-eq");
+            var viewport = child(tab, "console-viewport");
+            waitForPolish(viewport);
+            var compactHeight = viewport.contentHeight;
+            verify(eq !== null);
+            eq.forceActiveFocus();
+            keyClick(Qt.Key_Space);
+            tryVerify(function () { return child(second, "knob-eq-high") !== null; });
+            compare(child(first, "knob-eq-high"), null);
+            compare(child(second, "knob-mix-cue"), null);
+            tryVerify(function () { return viewport.contentHeight > compactHeight; });
+            var firstFader = child(first, "fader-volume");
+            verify(firstFader.mapToItem(tab, 0, firstFader.height).y < tab.height);
+            mouseWheel(tab, 750, 200, 0, -1200);
+            var high = child(second, "knob-eq-high");
+            tryVerify(function () {
+                var bottom = high.mapToItem(tab, 0, high.height).y;
+                return bottom > 0 && bottom < tab.height;
+            });
+            compare(fakeApi.calls.length, 0);
+            eq.forceActiveFocus();
+            keyClick(Qt.Key_Space);
+            compare(child(second, "knob-eq-high"), null);
+            tryCompare(viewport, "contentHeight", compactHeight);
         }
 
         function test_narrowConsoleScrollsToCue() {
@@ -158,9 +182,26 @@ Item {
         }
 
         function test_stripShowsEqGainInDb() {
+            tab.list.positionViewAtBeginning();
             tryVerify(function () { return strip("src-1") !== null; });
-            var low = child(strip("src-1"), "knob-eq-low");
+            var source = strip("src-1");
+            child(source, "toggle-knobs-eq").clicked();
+            var low = child(source, "knob-eq-low");
             verify(low.valueText.indexOf("dB") > 0, low.valueText);
+            var fiche = child(source, "toggle-dsp-implementation");
+            fiche.notesLocation = testDspNotesLocation;
+            waitForPolish(source);
+            verify(fiche.visible);
+            var position = fiche.mapToItem(tab, fiche.width / 2, fiche.height / 2);
+            verify(position.x > 0 && position.x < tab.width && position.y > 0 && position.y < tab.height,
+                   "button clipped: " + position);
+            mouseClick(fiche);
+            tryVerify(function () { return fiche.popup.visible; });
+            mouseMove(low, low.width / 2, low.height / 2);
+            tryCompare(fiche, "hoveredControl", "low");
+            fiche.popup.close();
+            tryCompare(fiche.popup, "visible", false);
+            compare(fakeApi.calls.length, 0);
         }
 
         function test_dialogClosesWhenSourceDisappears() {

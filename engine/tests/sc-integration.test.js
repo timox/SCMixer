@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { computeServerOptions, SYNTHDEF_TIMEOUT_SECONDS } from '../src/runtime/server-options.js';
 import { OUTPUT_STAGES, defaultOutput, defaultSourceProcessing } from '../src/contract/schemas.js';
 import { outputStageEventCode, processingEventCode } from '../src/sc/commands.js';
+import { variantSessionCode, nativeVariantFormula } from '../src/sc/variant-code.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sclang = process.env.SCLANG_PATH || 'C:\\Program Files\\SuperCollider-3.14.1\\sclang.exe';
@@ -52,7 +53,18 @@ function runSclang(file) {
 function fixtureScript(testFile) {
   const outputs = OUTPUT_STAGES.map((stage) => `${stage}: ${outputStageEventCode(stage, defaultOutput()[stage])}`).join(', ');
   const forward = testFile.split(path.sep).join('/');
-  return `~mxFixture = (proc: ${processingEventCode(defaultSourceProcessing())}, outputs: (${outputs}));\n"${forward}".load;\n`;
+  const processing = defaultSourceProcessing();
+  processing.hp.inserted = true;
+  const model = processing.hp.model;
+  const session = { sources: [{ id: 'src-1', width: 1, processing }], outputs: { master: defaultOutput(), cue: defaultOutput() } };
+  const custom = structuredClone(session);
+  custom.sources[0].variants = { hp: {
+    model, scope: 'source', stage: 'hp', def: 'mx_variant_test_{width}',
+    formula: `(${nativeVariantFormula('source', 'hp', model)}) * 0.5`,
+  } };
+  return `~mxFixture = (proc: ${processingEventCode(defaultSourceProcessing())}, outputs: (${outputs}),
+    applyCopy: { ${variantSessionCode(custom, session)} }, restoreNative: { ${variantSessionCode(session, custom)} });
+    "${forward}".load;\n`;
 }
 
 async function runWithFixture(testFile) {

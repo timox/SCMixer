@@ -16,6 +16,7 @@ Item {
     property var value: ({})
     property real sampleRate: 0
     property var docs: []
+    property var context: ({})
     property string selectedBand: ""
     readonly property var extraBands: descriptors.extraBands || []
     readonly property var activeBands: extraBands.filter(function (band) { return page.value[band + "Enabled"] === true; })
@@ -67,6 +68,17 @@ Item {
         id: eqLayout
         anchors.fill: parent
         spacing: 10
+        DspImplementation {
+            id: eqDsp
+            client: page.client
+            descriptors: page.descriptors
+            value: page.value
+            context: page.context
+            noteScope: page.path
+            docs: page.docs
+            apiBase: page.client && page.client.baseUrl ? String(page.client.baseUrl) : ""
+            visible: available
+        }
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -121,6 +133,7 @@ Item {
                 delegate: StageControls {
                     required property var modelData
                     objectName: "eq-" + modelData.band
+                    collapsible: true
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     Layout.alignment: Qt.AlignTop
@@ -130,19 +143,22 @@ Item {
                     path: page.path
                     value: page.value
                     descriptors: page.descriptors
+                    dspView: eqDsp
                     keys: modelData.keys
                 }
             }
             StageControls {
                 id: common
                 objectName: "eq-common"
+                collapsible: true
                 Layout.preferredWidth: 220
                 Layout.alignment: Qt.AlignTop
                 client: page.client
-                title: "Commun"
+                title: qsTr("Réglages communs")
                 path: page.path
                 value: page.value
                 descriptors: page.descriptors
+                dspView: eqDsp
                 keys: ["rangeDb", "lowMidFreq", "midHighFreq", "controlLag"]
                 resettable: true
                 docs: page.docs
@@ -152,6 +168,14 @@ Item {
             Layout.fillWidth: true
             visible: page.extraBands.length > 0
             spacing: 6
+            Text {
+                height: 22
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("Bandes supplémentaires")
+                color: Theme.text
+                font.bold: true
+                font.pixelSize: Theme.fontNormal
+            }
             Repeater {
                 model: page.activeBands
                 delegate: Toggle {
@@ -171,12 +195,14 @@ Item {
         StageControls {
             id: extra
             objectName: "eq-extra-band"
+            collapsible: true
             Layout.fillWidth: true
             visible: page.editedBand !== ""
             client: page.client
             path: page.path
             value: page.value
             descriptors: page.descriptors
+            dspView: eqDsp
             title: page.bandName(page.editedBand)
             keys: ["Notch", "Freq", "Bandwidth"].concat(page.value[page.editedBand + "Notch"] ? [] : ["Gain"])
                 .map(function (field) { return page.editedBand + field; })

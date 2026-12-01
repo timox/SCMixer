@@ -1,0 +1,76 @@
+import { readFileSync } from 'node:fs';
+
+const sourceFile = 'sc/source-defs.scd';
+const outputFile = 'sc/graph.scd';
+const marker = /^\s*\/\/ dsp:(begin|end) ([A-Za-z][A-Za-z0-9_]*(?:\{width\})?)\s*$/;
+
+export function readDspRegions(contents, file) {
+  const regions = new Map();
+  let open = null;
+  const newline = contents.includes('\r\n') ? '\r\n' : '\n';
+  for (const [index, line] of contents.split(/\r?\n/).entries()) {
+    const match = marker.exec(line);
+    if (!match) {
+      if (/^\s*\/\/ dsp:/.test(line)) throw new Error(`${file}:${index + 1} : marqueur DSP invalide.`);
+      open?.lines.push(line);
+      continue;
+    }
+
+    const [, action, id] = match;
+    const location = `${file}:${index + 1}`;
+    if (action === 'begin') {
+      if (open) throw new Error(`${location} : extrait DSP ${open.id} encore ouvert.`);
+      if (regions.has(id)) throw new Error(`${location} : extrait DSP dupliqué (${id}).`);
+      open = { id, lines: [], location };
+      continue;
+    }
+    if (open?.id !== id) throw new Error(`${location} : fin d’extrait DSP inattendue (${id}).`);
+    const code = open.lines.join(newline).trim();
+    if (!code) throw new Error(`${open.location} : extrait DSP vide (${id}).`);
+    regions.set(id, code);
+    open = null;
+  }
+  if (open) throw new Error(`${open.location} : extrait DSP sans fin (${open.id}).`);
+  return regions;
+}
+
+const files = new Map([sourceFile, outputFile].map((file) => [
+  file, readDspRegions(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'), file),
+]));
+
+function sc(source, ...ids) {
+  const blocks = ids.map((id) => {
+    const code = files.get(source)?.get(id);
+    if (!code) throw new Error(`Extrait DSP introuvable dans ${source} : ${id}.`);
+    return code;
+  });
+  return { source, code: blocks.join('\n\n') };
+}
+
+export const SOURCE_SNIPPETS = {
+  input: sc(sourceFile, 'mx_in_{width}'),
+  inputCompressor: sc(sourceFile, 'mxLinkedControl', 'mxBandCompress'),
+  smoothing: sc(sourceFile, 'mxSmoothWave'),
+  eq: sc(sourceFile, 'mxEqChain'),
+  pitch: sc(sourceFile, 'mx_pitch_{width}'),
+  mix: sc(sourceFile, 'mx_mix_{width}'),
+  bandCompressor: sc(sourceFile, 'mxBandCompress', 'mx_dyn_{width}'),
+  crossover: sc(sourceFile, 'mx_dyn_{width}'),
+};
+
+const outputBase = sc(outputFile, 'mxOutputDef');
+export const OUTPUT_SNIPPETS = {
+  mix: outputBase,
+  eq: SOURCE_SNIPPETS.eq,
+  infraHpf: outputBase,
+  sideHpf: outputBase,
+  clipper: outputBase,
+};
+
+export function modelSnippet(catalog, model) {
+  return sc(catalog.snippet.file, ...catalog.snippet.shared, model.def);
+}
+
+export function modelDefinition(catalog, model) {
+  return sc(catalog.snippet.file, model.def).code;
+}

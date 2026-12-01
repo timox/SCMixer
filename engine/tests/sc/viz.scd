@@ -69,7 +69,7 @@ server.waitForBoot({
       };
     };
     check.(source[\viz].isNil and: { packets == 0 }, "télémétrie présente avant activation");
-    ~mxSetViz.("src-1", true, 2048, 30);
+    ~mxSetViz.("src-1", true, 2048, 12);
     waitFor.({ received.every(_.notNil) });
     check.(received.every(_.notNil), "trames pré/post manquantes");
     received.do { |msg|
@@ -88,7 +88,7 @@ server.waitForBoot({
     0.15.wait;
     check.(source[\viz].isNil and: { packets == 0 }, "télémétrie après désactivation");
 
-    ~mxSetViz.("src-1", true, 2048, 30);
+    ~mxSetViz.("src-1", true, 2048, 12);
     ids = source[\viz][\nodes].collect(_.nodeID);
     buffers = source[\viz][\buffers].collect(_.bufnum);
     ~mxRemoveSource.("src-1");

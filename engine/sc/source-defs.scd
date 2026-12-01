@@ -45,10 +45,13 @@
 ~mxLg = { |group, field, default| ~mxCtl.(group, field, default).lag(~mxCtl.(group, \controlLag, 0)) };
 
 // Compression liée : un seul signal de contrôle (maximum des valeurs absolues) pour tous les canaux.
+// dsp:begin mxLinkedControl
 ~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\max) } { sig } };
+// dsp:end mxLinkedControl
 
 // Chaîne EQ trois bandes (plateau grave, cloche, plateau aigu) commune aux sources et aux sorties.
 ~mxEqExtraBands = (1..3).collect { |i| ("band" ++ i).asSymbol };
+// dsp:begin mxEqChain
 ~mxEqChain = { |sig, group, lowFreq|
   var lg = { |field, default| ~mxLg.(group, field, default) };
   var range = lg.(\rangeDb, 12);
@@ -95,8 +98,10 @@
   };
   sig
 };
+// dsp:end mxEqChain
 
 // Ajustement quadratique de Savitzky–Golay sur cinq échantillons, centré avec deux échantillons de retard.
+// dsp:begin mxSmoothWave
 ~mxSmoothWave = { |sig|
   var d2 = Delay2.ar(sig);
   var smooth = SOS.ar(sig, -3/35, 12/35, 17/35, 0, 0) + SOS.ar(d2, 0, 12/35, -3/35, 0, 0);
@@ -105,8 +110,10 @@
   var processed = d2 + ((smooth - d2) * amount);
   sig + ((processed - sig) * enabled)
 };
+// dsp:end mxSmoothWave
 
 // Compresseur (Compander) d'un groupe CompBand : retourne [signal après contournement, bypass].
+// dsp:begin mxBandCompress
 ~mxBandCompress = { |input, control, group|
   var lg = { |field, default| ~mxLg.(group, field, default) };
   var compressed = Compander.ar(input, control, lg.(\thresholdDb, -20).dbamp, lg.(\slopeBelow, 1),
@@ -115,11 +122,13 @@
   var bypass = ~mxCtl.(group, \bypass, 1);
   [Select.ar(bypass, [compressed, input]), bypass]
 };
+// dsp:end mxBandCompress
 
 // Étage passe-haut ou passe-bas : fréquence 0..1 -> linexp(minHz, maxHz), mélange sec/filtré par enabled.
 // `filter.(dry, cutoff, lg)` construit le UGen du modèle ; lg.(champ, défaut) donne un contrôle lissé.
-~mxPassDef = { |kind, w, freqDefault, filter|
-  SynthDef(~mxDefName.(kind, w), {
+// dsp:begin mxPassDef
+~mxPassDef = { |name, w, freqDefault, filter|
+  SynthDef(name, {
     var bus = \bus.kr(0);
     var lg = { |field, default| ~mxLg.(nil, field, default) };
     var dry = In.ar(bus, w);
@@ -129,12 +138,14 @@
     ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\enabled, 0)))
   })
 };
+// dsp:end mxPassDef
 
 ~mxBuildSourceDefs = { |w|
   var name = { |kind| ~mxDefName.(kind, w) };
   var linked = ~mxLinkedControl;
   var pass = ~mxPassDef;
   [
+    // dsp:begin mx_in_{width}
     SynthDef(name.(\in), { |bus, firstChannel=1, meterId=0|
       var sig = SoundIn.ar((firstChannel - 1) + (0..w-1), ~mxLg.(\input, \mul, 1), ~mxLg.(\input, \add, 0));
       sig = ~mxSmoothWave.(sig);
@@ -143,6 +154,7 @@
       SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId);
       ReplaceOut.ar(bus, sig);
     }),
+    // dsp:end mx_in_{width}
 
     SynthDef(name.(\eq), { |bus|
       ReplaceOut.ar(bus, ~mxEqChain.(In.ar(bus, w), nil, 80));
@@ -153,29 +165,58 @@
       ReplaceOut.ar(bus, In.ar(bus, w));
     }),
 
-    pass.(\hpBHiPass, w, 0, { |dry, cutoff, lg|
+    // dsp:begin mx_hpBHiPass_{width}
+    pass.(name.(\hpBHiPass), w, 0, { |dry, cutoff, lg|
+      // formula:begin
       BHiPass.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+      // formula:end
     }),
-    pass.(\hpRHPF, w, 0, { |dry, cutoff, lg|
+    // dsp:end mx_hpBHiPass_{width}
+    // dsp:begin mx_hpRHPF_{width}
+    pass.(name.(\hpRHPF), w, 0, { |dry, cutoff, lg|
+      // formula:begin
       RHPF.ar(dry, cutoff.max(lg.(\floorHz, 40)), lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+      // formula:end
     }),
-    pass.(\hpBHiPass4, w, 0, { |dry, cutoff, lg|
+    // dsp:end mx_hpRHPF_{width}
+    // dsp:begin mx_hpBHiPass4_{width}
+    pass.(name.(\hpBHiPass4), w, 0, { |dry, cutoff, lg|
+      // formula:begin
       BHiPass4.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+      // formula:end
     }),
-    pass.(\lpBLowPass, w, 1, { |dry, cutoff, lg|
+    // dsp:end mx_hpBHiPass4_{width}
+    // dsp:begin mx_lpBLowPass_{width}
+    pass.(name.(\lpBLowPass), w, 1, { |dry, cutoff, lg|
+      // formula:begin
       BLowPass.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+      // formula:end
     }),
-    pass.(\lpRLPF, w, 1, { |dry, cutoff, lg|
+    // dsp:end mx_lpBLowPass_{width}
+    // dsp:begin mx_lpRLPF_{width}
+    pass.(name.(\lpRLPF), w, 1, { |dry, cutoff, lg|
+      // formula:begin
       RLPF.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+      // formula:end
     }),
-    pass.(\lpBLowPass4, w, 1, { |dry, cutoff, lg|
+    // dsp:end mx_lpRLPF_{width}
+    // dsp:begin mx_lpBLowPass4_{width}
+    pass.(name.(\lpBLowPass4), w, 1, { |dry, cutoff, lg|
+      // formula:begin
       BLowPass4.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+      // formula:end
     }),
+    // dsp:end mx_lpBLowPass4_{width}
     // MoogFF : reset est un déclencheur (POST .../lp/reset-state), pas un champ du contrat.
-    pass.(\lpMoogFF, w, 1, { |dry, cutoff, lg|
+    // dsp:begin mx_lpMoogFF_{width}
+    pass.(name.(\lpMoogFF), w, 1, { |dry, cutoff, lg|
+      // formula:begin
       MoogFF.ar(dry, cutoff, lg.(\gain, 2), \reset.tr(0), lg.(\mul, 1), lg.(\add, 0))
+      // formula:end
     }),
+    // dsp:end mx_lpMoogFF_{width}
 
+    // dsp:begin mx_pitch_{width}
     SynthDef(name.(\pitch), { |bus|
       var sig = In.ar(bus, w);
       var lg = { |field, default| ~mxLg.(nil, field, default) };
@@ -186,9 +227,11 @@
       // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.
       ReplaceOut.ar(bus, XFade2.ar(sig, shifted, lg.(\blend, -1), lg.(\level, 1)));
     }),
+    // dsp:end mx_pitch_{width}
 
     // Compresseur trois bandes ; chaque bande est liée sur l'ensemble des canaux. Répartition LR4 :
     // chaque cascade est formée de deux filtres identiques (mul et add propres à chaque UGen).
+    // dsp:begin mx_dyn_{width}
     SynthDef(name.(\dyn), { |bus|
       var sig = In.ar(bus, w);
       var cl = { |field, default| ~mxLg.(\crossover, field, default) };
@@ -213,9 +256,11 @@
       // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.
       ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));
     }),
+    // dsp:end mx_dyn_{width}
 
     // Entrée et retrait : le VarLag part de 0 (start fixe : état initial d'un fondu d'entrée) vers fadeGate 1 ; fadeGate 0 au
     // retrait ; rampe linéaire de fadeSeconds, avant /n_free (graph.scd).
+    // dsp:begin mx_mix_{width}
     SynthDef(name.(\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05|
       var input = In.ar(bus, w);
       var lg = { |field, default| ~mxLg.(nil, field, default) };
@@ -240,6 +285,7 @@
       Out.ar(out, stereo);
       Out.ar(cueOut, stereo * cue);
     })
+    // dsp:end mx_mix_{width}
   ]
 };
 

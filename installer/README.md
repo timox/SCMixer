@@ -33,7 +33,11 @@ SCMixer-<version>-Silent.cmd "D:\Applications\SCMixer"
 "C:\Program Files\SCMixer\Desinstaller-SCMixer.exe" --confirm-command purge
 ```
 
-Fermer SCMixer avant d'installer ou de mettre à niveau. Les sessions `%LOCALAPPDATA%\SCMixer` restent hors du dossier programme et sont conservées. Une installation mise à niveau doit conserver son Maintenance Tool IFW. Le setup seul est destiné aux installations neuves ; un lancement direct sur une racine déjà enregistrée échoue avec `TargetDirectoryInUse`. Le dépôt local permet au Maintenance Tool de traiter la mise à jour sans purge préalable, conformément à la [CLI Qt Installer Framework](https://doc.qt.io/qtinstallerframework/ifw-cli.html).
+## Mise à jour depuis le setup graphique
+
+Fermer SCMixer, placer `SCMixer-<version>-Setup.exe` et `SCMixer-<version>-UpdateRepo.zip` dans le même dossier, puis ouvrir le setup. Sur la page de choix du dossier, l’assistant propose de mettre à jour l’installation qu’il détecte. Si tu choisis un autre dossier qui contient déjà SCMixer, le lien **Mettre à jour SCMixer** ouvre la même confirmation. Pour une installation neuve, le setup s’utilise seul.
+
+Après confirmation, l’outil de maintenance applique le dépôt local dans le dossier sélectionné. Les sessions `%LOCALAPPDATA%\SCMixer` restent hors du dossier programme et sont conservées. En cas d’échec, la boîte de dialogue indique le chemin du journal de mise à jour dans `%TEMP%`. [CLI Qt Installer Framework](https://doc.qt.io/qtinstallerframework/ifw-cli.html)
 
 PowerShell est uniquement un outil de construction/publication pour les développeurs ; il n'est pas requis pour installer, mettre à jour ou désinstaller SCMixer. Le moteur utilise encore Windows PowerShell fourni par Windows pour certaines vérifications de processus après son lancement.
 

@@ -23,17 +23,17 @@ Item {
     property var sourceMeter: ({ peakDb: -120, rmsDb: -120 })
     property string page: ""
     property var chain: []
-    property bool showChainResponse: true
 
     readonly property var parameters: store ? store.parameters : ({})
     readonly property bool isSource: scope === "source"
     readonly property var output: !isSource && store ? (target === "master" ? store.master : store.cue) : ({})
     readonly property var processing: isSource ? (source ? source.processing : ({})) : output
+    readonly property var variants: (isSource ? (source || ({})) : output).variants || ({})
     readonly property string base: isSource ? "/api/sources/" + target + "/processing/" : "/api/outputs/" + target + "/"
     readonly property string graphPath: isSource ? "/api/sources/" + target + "/processing-graph" : "/api/outputs/" + target + "/processing-graph"
     readonly property string vizPath: "/api/sources/" + target + "/viz"
     readonly property bool vizEnabled: isSource && !!source && source.vizEnabled === true
-    readonly property var context: isSource && source ? { width: source.width } : ({})
+    readonly property var context: isSource && source ? { width: source.width, targetLabel: source.name } : ({})
     readonly property real sampleRate: store && store.runtime && store.runtime.sampleRateActual
                                        ? store.runtime.sampleRateActual
                                        : (store && store.engine.audioClock ? store.engine.audioClock.sampleRate : 0)
@@ -79,6 +79,7 @@ Item {
     onGraphPathChanged: { chain = []; refresh(); }
     onVizPathChanged: if (waveformError) waveformError.text = ""
     onProcessingChanged: debounce.restart()
+    onVariantsChanged: debounce.restart()
     Component.onCompleted: refresh()
     Connections {
         target: ws.client
@@ -125,22 +126,6 @@ Item {
                 label: "Copier Master → Cue"
                 onClicked: ws.client.post("/api/outputs/cue/copy-master")
             }
-            ActionButton {
-                objectName: "button-chain-response"
-                label: ws.showChainResponse ? "Masquer la réponse cumulée" : "Réponse cumulée"
-                onClicked: ws.showChainResponse = !ws.showChainResponse
-            }
-            Toggle {
-                objectName: "button-waveform"
-                visible: ws.isSource && !!ws.source
-                enabled: !!ws.client && !!ws.store && ws.store.engine.status === "running"
-                label: qsTr("Onde pré/post")
-                checked: ws.vizEnabled
-                onToggled: function (enabled) {
-                    waveformError.text = "";
-                    ws.client.put(ws.vizPath, { enabled: enabled });
-                }
-            }
         }
 
         ChainStrip {
@@ -150,6 +135,18 @@ Item {
             currentPage: ws.page
             pageOf: ws.pageOf
             onPicked: function (stage) { ws.pick(stage) }
+        }
+
+        Toggle {
+            objectName: "button-waveform"
+            visible: ws.isSource && !!ws.source
+            enabled: !!ws.client && !!ws.store && ws.store.engine.status === "running"
+            label: qsTr("Onde avant et après les effets")
+            checked: ws.vizEnabled
+            onToggled: function (enabled) {
+                waveformError.text = "";
+                ws.client.put(ws.vizPath, { enabled: enabled });
+            }
         }
 
         ErrorBanner {
@@ -196,9 +193,9 @@ Item {
         ChainResponseGraph {
             objectName: "panel-chain-response"
             Layout.fillWidth: true
-            Layout.preferredHeight: ws.showChainResponse ? 260 : 0
-            visible: ws.showChainResponse
             processing: ws.processing
+            variants: ws.variants
+            parameters: ws.parameters
             curves: ws.curves
             sampleRate: ws.sampleRate
             isSource: ws.isSource
@@ -275,13 +272,14 @@ Item {
         FiltersPage {
             client: ws.client; curves: ws.curves; parameters: ws.parameters; base: ws.base
             processing: ws.processing; context: ws.context; sampleRate: ws.sampleRate; docsOf: ws.docsOf
+            variants: ws.variants
         }
     }
     Component {
         id: eqPage
         EqPage {
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor("eq"); path: ws.base + "eq"
-            value: ws.processing.eq || ({}); sampleRate: ws.sampleRate; docs: ws.docsOf("eq")
+            value: ws.processing.eq || ({}); sampleRate: ws.sampleRate; docs: ws.docsOf("eq"); context: ws.context
         }
     }
     Component {
@@ -291,6 +289,7 @@ Item {
             title: ws.stageDescriptor(ws.page).label || ""
             value: ws.processing[ws.page] || ({}); descriptors: ws.stageDescriptor(ws.page); docs: ws.docsOf(ws.page)
             unavailableOptions: ws.isSource ? [] : ws.unavailableModels
+            appliedVariant: ws.variants[ws.page] || null
         }
     }
     Component {
@@ -314,6 +313,7 @@ Item {
         LimiterPage {
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor(ws.page); path: ws.base + ws.page
             value: ws.processing[ws.page] || ({}); docs: ws.docsOf(ws.page); kind: ws.page
+            appliedVariant: ws.variants[ws.page] || null
         }
     }
     Component {

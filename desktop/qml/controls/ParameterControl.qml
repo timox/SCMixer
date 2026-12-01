@@ -14,6 +14,8 @@ Item {
     property var activation: null
     property var unavailable: []
     property bool dense: false
+    property var dspView: null
+    readonly property bool dspHighlighted: !!dspView && dspView.highlightedKeys.includes(key)
     signal edited(var value)
     signal previewChanged(string key, bool active, var value)
 
@@ -37,6 +39,7 @@ Item {
             dense: control.dense
             label: control.descriptor.label || control.key
             hint: control.descriptor.description || ""
+            dspHighlighted: control.dspHighlighted
             from: control.descriptor.min
             to: control.descriptor.max
             stepSize: control.descriptor.step || 0
@@ -47,6 +50,7 @@ Item {
             stageValue: control.stageValue
             confirmedValue: Number(control.confirmedValue)
             onMoved: function (value) { control.edited(value) }
+            onHoveredChanged: if (control.dspView) control.dspView.highlightControl(control.key, hovered)
             onDraggingChanged: control.previewChanged(control.key, dragging, dragValue)
             onDragValueChanged: if (dragging) control.previewChanged(control.key, true, dragValue)
         }

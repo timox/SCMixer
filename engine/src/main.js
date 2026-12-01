@@ -5,6 +5,7 @@ import { createServer } from './api/server.js';
 import { DEFAULT_SC_DIR, EngineProcess } from './runtime/engine-process.js';
 import { documentsDir } from './runtime/documents-dir.js';
 import { PresetStore } from './session/preset-store.js';
+import { ProcessingVariantStore } from './session/processing-variant-store.js';
 import { SessionStore } from './session/session-store.js';
 
 export const DEFAULT_PORT = 3100;
@@ -44,7 +45,9 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const dataDir = defaultDataDir(env);
   const recordingsDir = defaultRecordingsDir(env);
   const engine = new EngineProcess({ store: new SessionStore(dataDir), dataDir, scDir, recordingsDir });
-  const api = createServer({ engine, presets: new PresetStore(dataDir) });
+  const api = createServer({
+    engine, presets: new PresetStore(dataDir), variants: new ProcessingVariantStore(dataDir), scDir,
+  });
   const httpServer = await new Promise((resolve, reject) => {
     const server = api.app.listen(port, HOST, () => resolve(server));
     server.once('error', (e) => {

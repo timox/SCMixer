@@ -4,6 +4,7 @@
  * Construit les SynthDefs de source (largeurs 1, 2 et 3) et de sortie (trois modèles de compresseur
  * et écrivain), puis écrit sur la sortie standard :
  *   MX-CTL <def> <contrôle> <défaut> <débit>         un contrôle de la SynthDef
+ *   MX-MODEL <famille> <étage> <modèle> <def>       SynthDef sélectionnée par le graphe
  *   MX-UNUSED <def> <contrôle>                        contrôle sans consommateur dans le graphe
  *   MX-CONST <def> <UGen> <index d'entrée> <valeur>   constante en position d'argument d'un UGen audité
  *   MX-HIDDEN <def> <opérateur> <index> <valeur>      multiplicateur ou décalage numérique appliqué directement à la
@@ -25,6 +26,17 @@ var sources = [\BLowShelf, \BPeakEQ, \BHiShelf, \BHiPass, \BLowPass, \BHiPass4, 
 var describe, fromSource, walk, op;
 ~mxServer = nil;
 (root +/+ "sc" +/+ "graph.scd").load;
+
+~mxHpModels.do { |model|
+  ("MX-MODEL source hp " ++ model ++ " " ++ ~mxDefName.(~mxHpKind.((model: model)), 2)).postln;
+};
+~mxLpModels.do { |model|
+  ("MX-MODEL source lp " ++ model ++ " " ++ ~mxDefName.(~mxLpKind.((model: model)), 2)).postln;
+};
+~mxCompressorDefs.keysValuesDo { |model, def|
+  ("MX-MODEL output compressor " ++ model ++ " " ++ def).postln;
+};
+
 op = { |ugen| if(ugen.isKindOf(BinaryOpUGen)) { ugen.operator } { \madd } };
 
 fromSource = { |input|

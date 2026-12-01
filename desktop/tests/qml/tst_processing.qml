@@ -10,6 +10,7 @@ Item {
     // Faux client : enregistre les appels ; GET processing-graph répond avec les chaînes produites par l'API.
     QtObject {
         id: fakeApi
+        property string baseUrl: "http://127.0.0.1:3100"
         property var calls: []
         property var overview: ({})
         signal requestFailed(string method, string path, string code, string message)
@@ -142,6 +143,243 @@ Item {
             verify(child(page(), "indicator-pitch").visible);
         }
 
+        function test_smoothingShowsActualCodeAndControlMapping() {
+            tab.workspace.page = "smoothing";
+            var panel = child(page(), "stage-controls");
+            var disclosure = child(panel, "toggle-dsp-implementation");
+            disclosure.notesLocation = testDspNotesLocation;
+            verify(disclosure.visible);
+            verify(!disclosure.popup || !disclosure.popup.visible);
+            waitForPolish(disclosure.parent);
+            mouseClick(disclosure);
+            tryVerify(function () { return disclosure.popup.visible; });
+            var popupContent = disclosure.popup.contentItem;
+            var doc = child(popupContent, "doc-SOS");
+            mouseClick(child(popupContent, "dsp-help-tab"));
+            verify(doc.visible && doc.enabled);
+            mouseClick(child(popupContent, "dsp-parameters-tab"));
+            compare(doc.url, fakeApi.baseUrl + "/api/supercollider/help/SOS");
+            var signature = child(popupContent, "dsp-signature-SOS.ar");
+            verify(signature.visible);
+            compare(signature.text, "SOS.ar(in, a0, a1, a2, b1, b2, mul, add)");
+            var amount = panel.control("amount").editor;
+            var amountRow = child(popupContent, "dsp-control-amount");
+            var windowRow = child(popupContent, "dsp-argument-Fenêtre");
+            compare(windowRow.access, "fixed");
+            verify(windowRow.constraint.project.includes("5 échantillons"));
+            compare(child(popupContent, "dsp-argument-Retard").access, "derived");
+            mouseMove(amountRow, 20, 20);
+            tryCompare(amount, "dspHighlighted", true);
+            mouseMove(amount, amount.width / 2, amount.height / 2);
+            tryCompare(disclosure, "hoveredControl", "amount");
+            verify(amountRow.emphasized);
+            var codeTab = child(popupContent, "dsp-code-tab");
+            verify(codeTab.visible && codeTab.enabled);
+            waitForPolish(codeTab.parent);
+            waitForRendering(popupContent);
+            mouseClick(codeTab);
+            tryCompare(codeTab, "checked", true);
+            var code = child(popupContent, "dsp-source-code");
+            tryCompare(code, "visible", true);
+            verify(code.readOnly);
+            verify(code.text.includes("~mxSmoothWave"));
+            verify(code.text.includes("<span"));
+            mouseClick(child(popupContent, "dsp-notes-tab"));
+            var editor = child(popupContent, "dsp-note-editor");
+            verify(editor.visible);
+            editor.text = "Comparer plusieurs fenêtres";
+            disclosure.popup.close();
+            tryCompare(disclosure.popup, "visible", false);
+
+            mouseClick(disclosure);
+            tryVerify(function () { return disclosure.popup.visible; });
+            mouseClick(child(popupContent, "dsp-notes-tab"));
+            compare(child(popupContent, "dsp-note-editor").text, "Comparer plusieurs fenêtres");
+            disclosure.popup.close();
+            tryCompare(disclosure.popup, "visible", false);
+            compare(puts().length, 0);
+        }
+
+        function test_filterSettingsFoldIndependently() {
+            tab.workspace.page = "filters";
+            var hp = child(page(), "panel-hp");
+            var lp = child(page(), "panel-lp");
+            var toggle = child(hp, "toggle-stage-controls");
+            var freq = hp.control("freq");
+            verify(freq.visible);
+            waitForPolish(toggle.parent);
+            mouseClick(toggle);
+            verify(!freq.visible);
+            verify(lp.control("freq").visible);
+            verify(child(page(), "graph-filters").visible);
+            compare(puts().length, 0);
+            waitForPolish(toggle.parent);
+            mouseClick(toggle);
+            verify(freq.visible);
+        }
+
+        function test_duplicateSymbolCopiesCurrentStage() {
+            tab.workspace.page = "filters";
+            var panel = child(page(), "panel-hp");
+            var button = child(panel, "duplicate-synthdef");
+            verify(button.visible);
+            mouseClick(button);
+            var path = "/api/processing-variants?scope=source&stage=hp";
+            tryVerify(function () { return fakeApi.calls.some(function (call) { return call.path === path; }); });
+            fakeApi.responseReceived("GET", path, []);
+            var call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.method, "POST");
+            compare(call.body.stage, "hp");
+            compare(call.path, "/api/processing-variants");
+            child(panel, "toggle-dsp-implementation").popup.close();
+        }
+
+        function test_dspVariantsFollowConfirmedReplies() {
+            tab.workspace.page = "filters";
+            var parameters = clone(parametersFixture);
+            parameters.source.hp.variants = true;
+            testBridge.applyParameters(parameters);
+            var panel = child(page(), "panel-hp");
+            var disclosure = child(panel, "toggle-dsp-implementation");
+            disclosure.notesLocation = testDspNotesLocation;
+            waitForPolish(disclosure.parent);
+            mouseClick(disclosure);
+            tryCompare(disclosure.popup, "visible", true);
+            var content = disclosure.popup.contentItem;
+            var tabButton = child(content, "dsp-variants-tab");
+            verify(disclosure.popup.transientParent !== null);
+            disclosure.popup.width = 750;
+            tryCompare(disclosure.popup.contentItem, "width", 750);
+            verify(tabButton !== null);
+            mouseClick(tabButton);
+            var collection = "/api/processing-variants";
+            var listPath = collection + "?scope=source&stage=hp";
+            tryVerify(function () { return fakeApi.calls.some(function (call) {
+                return call.method === "GET" && call.path === listPath;
+            }); });
+            var original = { id: "original", scope: "source", stage: "hp", name: "Original", note: "", formula: "in", native: true, model: "BHiPass4" };
+            fakeApi.responseReceived("GET", listPath, [original]);
+            var picker = child(content, "dsp-variant-picker");
+            compare(child(content, "dsp-variant-apply").text, "Appliquer à " + stateFixture.sources[0].name);
+            compare(picker.count, 1);
+            verify(!child(content, "dsp-variant-delete").enabled);
+            verify(!child(content, "dsp-variant-save").enabled);
+            child(content, "dsp-variant-copy-native").clicked();
+            var call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.method, "POST");
+            compare(call.path, collection);
+            compare(call.body.variantId, original.id);
+            compare(picker.count, 1);
+
+            var copy = { id: "variant-test", scope: "source", stage: "hp", name: "Copie", note: "", formula: "in", native: false, model: "BHiPass4" };
+            fakeApi.responseReceived("POST", collection, copy);
+            compare(picker.count, 2);
+            compare(picker.currentValue, copy.id);
+            child(content, "dsp-variant-note").text = "Note qui accompagne la copie";
+            var formula = child(content, "dsp-variant-formula");
+            compare(formula.text, original.formula);
+            formula.text = "in * 0.5";
+            verify(!child(content, "dsp-variant-apply").enabled);
+            child(content, "dsp-variant-validate").clicked();
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.path, collection + "/" + copy.id + "/validate");
+            compare(call.body.formula, "in * 0.5");
+            fakeApi.responseReceived("POST", call.path, { valid: true });
+            compare(formula.text, "in * 0.5");
+            child(content, "dsp-variant-save").clicked();
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.method, "PATCH");
+            compare(call.path, collection + "/" + copy.id);
+            compare(call.body.note, "Note qui accompagne la copie");
+            compare(call.body.formula, "in * 0.5");
+            fakeApi.requestFailed("PATCH", call.path, "REFUSED", "Formule refusée");
+            compare(formula.text, "in * 0.5");
+            compare(child(content, "dsp-variant-error").text, "Formule refusée");
+            child(content, "dsp-variant-save").clicked();
+            copy = Object.assign({}, copy, { note: call.body.note, formula: call.body.formula });
+            fakeApi.responseReceived("PATCH", call.path, copy);
+            child(content, "dsp-variant-reset-formula").clicked();
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.body.formula, original.formula);
+            verify(call.body.note === undefined);
+            compare(formula.text, copy.formula);
+            copy = Object.assign({}, copy, { formula: original.formula });
+            fakeApi.responseReceived("PATCH", call.path, copy);
+            compare(formula.text, original.formula);
+            compare(child(content, "dsp-variant-note").text, copy.note);
+
+            var checkedFrequency = panel.value.freq;
+            child(content, "dsp-variant-apply").clicked();
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.path, collection + "/" + copy.id + "/apply");
+            compare(call.body.target, stateFixture.sources[0].id);
+            compare(panel.value.freq, checkedFrequency);
+            fakeApi.requestFailed("POST", call.path, "REFUSED", "Application refusée");
+            compare(child(content, "dsp-variant-error").text, "Application refusée");
+
+            var deleteButton = child(content, "dsp-variant-delete");
+            verify(deleteButton.enabled);
+            deleteButton.toggled(true);
+            deleteButton.toggled(true);
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.method, "DELETE");
+            compare(call.path, collection + "/" + copy.id);
+            compare(picker.count, 2);
+            fakeApi.responseReceived("DELETE", call.path, null);
+            compare(picker.count, 1);
+            child(content, "dsp-variant-copy-current").clicked();
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.path, collection);
+            compare(call.body.scope, "source");
+            compare(call.body.stage, "hp");
+            compare(call.body.target, stateFixture.sources[0].id);
+            disclosure.popup.close();
+            tryCompare(disclosure.popup, "visible", false);
+        }
+
+        function test_appliedFilterVariantSuppressesNativeCurves() {
+            tab.workspace.page = "filters";
+            var state = clone(stateFixture);
+            state.sources[0].processing.hp.enabled = true;
+            state.sources[0].processing.hp.inserted = true;
+            testBridge.applyState(state);
+            var filters = child(page(), "graph-filters");
+            verify(filters.series.some(function (line) { return line.key === "hpDb"; }));
+            state.sources[0].variants = { hp: { id: "variant-test", name: "Filtre personnel",
+                                               formula: "in * 0.5", formulaModified: true } };
+            testBridge.applyState(state);
+            verify(!filters.series.some(function (line) { return line.key === "hpDb" || line.key === "db"; }));
+            verify(child(page(), "filters-response-notice").text.includes("Filtre personnel"));
+            compare(child(tab.workspace, "panel-chain-response").confirmed.mid.length, 0);
+            verify(child(child(page(), "panel-hp"), "active-dsp-variant").text.includes("Filtre personnel"));
+        }
+
+        function test_appliedOutputVariantSuppressesNativeTransferCurve() {
+            tab.showOutput("master");
+            tab.workspace.page = "limiter";
+            var graph = child(page(), "graph-limiter");
+            verify(graph.series.length > 0);
+            var state = clone(stateFixture);
+            state.outputs.master.variants = { limiter: { id: "variant-limiter", name: "Limiteur personnel" } };
+            testBridge.applyState(state);
+            compare(graph.series.length, 0);
+            verify(graph.emptyText.includes("Limiteur personnel"));
+            verify(child(child(page(), "stage-controls"), "active-dsp-variant").visible);
+        }
+
+        function test_chainCurveFoldsFromItsOwnHeader() {
+            var panel = child(tab.workspace, "panel-chain-response");
+            var toggle = child(panel, "button-chain-response");
+            verify(toggle !== null);
+            verify(toggle.text.indexOf("Courbe des filtres") >= 0);
+            verify(child(panel, "graph-chain-response").visible);
+            mouseClick(toggle);
+            verify(!child(panel, "graph-chain-response").visible);
+            verify(toggle.visible);
+            mouseClick(toggle);
+            verify(child(panel, "graph-chain-response").visible);
+        }
+
         function test_multibandExpandsWithoutOverlappingAndFoldsIndependently() {
             tab.workspace.page = "bandCompressor";
             var view = page();
@@ -170,9 +408,12 @@ Item {
         function test_waveformWaitsForConfirmationAndUnloadsWhenHidden() {
             var button = child(tab.workspace, "button-waveform");
             var loader = child(tab.workspace, "waveform-loader");
+            waitForPolish(button.parent);
+            verify(button.visible && button.enabled && button.width > 0 && button.height > 0);
             verify(!button.checked);
             compare(loader.item, null);
             mouseClick(button);
+            compare(puts().length, 1);
             compare(puts()[0].path, "/api/sources/" + stateFixture.sources[0].id + "/viz");
             compare(puts()[0].body.enabled, true);
             verify(!button.checked);
@@ -263,6 +504,39 @@ Item {
             compare(lp.value.freq, stateFixture.sources[1].processing.lp.freq, "affichage = état confirmé");
             lp.control("freq").previewChanged("freq", false, 0.3);
             compare(graph.series.length, before);
+        }
+
+        function test_filterResponseUsesPublishedMetadataAndDisclosesUnknownModel() {
+            var state = clone(stateFixture);
+            var parameters = clone(parametersFixture);
+            var model = parameters.source.hp.synthDefs.find(function (entry) { return entry.id === "BHiPass4"; });
+            verify(model && model.response);
+            model.id = "Renamed";
+            var source = state.sources[1];
+            source.processing.hp.model = model.id;
+            source.processing.hp.inserted = true;
+            source.processing.hp.enabled = true;
+            testBridge.applyParameters(parameters);
+            testBridge.applyState(state);
+            tab.show(source.id);
+            tab.workspace.page = "filters";
+            var filters = child(page(), "graph-filters");
+            var chain = child(tab.workspace, "graph-chain-response");
+            compare(filters.series.length, 3);
+            verify(chain.series.length > 0);
+
+            source.processing.hp.model = "Unknown4";
+            testBridge.applyState(state);
+            compare(filters.series.length, 1);
+            compare(filters.series[0].key, "lpDb");
+            verify(child(page(), "filters-response-notice").text.indexOf("Unknown4") >= 0);
+            compare(chain.series.length, 0);
+            verify(chain.emptyText.indexOf("Unknown4") >= 0);
+
+            source.processing.hp.inserted = false;
+            testBridge.applyState(state);
+            compare(filters.series.length, 3);
+            verify(chain.series.length > 0);
         }
 
         function test_moogShowsGainNotQ() {

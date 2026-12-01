@@ -75,7 +75,10 @@ Item {
                         Text {
                             id: status
                             x: 22; y: 26
-                            text: Contract.activationLabel(cell.stageActive)
+                            text: cell.modelData.loadedModel
+                                  ? (cell.modelData.variantName && !cell.mismatch ? cell.modelData.variantName : cell.modelData.loadedModel)
+                                    + " · " + Contract.activationLabel(cell.stageActive)
+                                  : Contract.activationLabel(cell.stageActive)
                             color: cell.mismatch ? Theme.warn : Theme.dim
                             font.pixelSize: Theme.fontSmall
                         }
@@ -89,7 +92,9 @@ Item {
                         }
                         HoverHandler { id: hover }
                         ToolTip.visible: cell.mismatch && hover.hovered
-                        ToolTip.text: "Demandé " + cell.modelData.requestedModel + ", chargé " + (cell.modelData.loadedModel || "aucun")
+                        ToolTip.text: cell.modelData.loadedModel
+                                      ? qsTr("Modèle demandé %1, modèle chargé %2").arg(cell.modelData.requestedModel).arg(cell.modelData.loadedModel)
+                                      : qsTr("Chargement de %1 non confirmé").arg(cell.modelData.requestedModel)
                         MouseArea { anchors.fill: parent; onClicked: strip.picked(cell.modelData.stage) }
                     }
                 }

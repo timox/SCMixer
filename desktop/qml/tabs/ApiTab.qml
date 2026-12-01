@@ -7,12 +7,26 @@ import "../controls/Theme.js" as Theme
 Item {
     id: tab
     property var client: null
+    property var parameters: ({})
+    property bool dictionaryShown: false
     property var operations: []
     property var selectedOperation: null
     property string errorText: ""
+    readonly property var dictionaryRows: dictionaryShown ? [
+        [qsTr("Source"), parameters.source || ({})],
+        [qsTr("Multibande"), (parameters.source || ({})).bandCompressor || ({})],
+        [qsTr("Master et Cue"), parameters.output || ({})],
+        [qsTr("Bancs de mesure"), parameters.bench || ({})],
+        [qsTr("Moteur"), parameters.internalSynthDefs || ({})]
+    ].reduce(function (rows, group) {
+        return rows.concat(Object.keys(group[1]).filter(function (key) { return group[1][key].fields; }).map(function (key) {
+            var stage = group[1][key];
+            return { method: "DSP", path: group[0] + " / " + key, summary: stage.label, details: JSON.stringify(stage, null, 2) };
+        }));
+    }, []) : []
     readonly property var visibleOperations: {
         var query = search.text.toLowerCase().trim();
-        return operations.filter(function (item) {
+        return (dictionaryShown ? dictionaryRows : operations).filter(function (item) {
             return !query || (item.method + " " + item.path + " " + item.summary).toLowerCase().indexOf(query) >= 0;
         });
     }
@@ -40,8 +54,12 @@ Item {
         }
         rows.sort(function (a, b) { return a.path.localeCompare(b.path) || a.method.localeCompare(b.method); });
         operations = rows;
-        selectedOperation = rows.length ? rows[0] : null;
+        if (!dictionaryShown)
+            selectedOperation = rows[0] || null;
     }
+
+    onDictionaryRowsChanged: if (dictionaryShown) selectedOperation = dictionaryRows[0] || null
+    onDictionaryShownChanged: if (!dictionaryShown) selectedOperation = operations[0] || null
 
     onVisibleChanged: if (visible) load()
     Connections {
@@ -66,17 +84,23 @@ Item {
             Layout.fillWidth: true
             ColumnLayout {
                 Layout.fillWidth: true
-                Text { text: "API SCMixer"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
-                Text { text: "OpenAPI " + (tab.client && tab.operations.length ? "3.1 · " + tab.operations.length + " opérations" : "3.1"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                Text { text: tab.dictionaryShown ? qsTr("Dictionnaire DSP") : "API SCMixer"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
+                Text { text: tab.dictionaryShown ? "GET /api/parameters" : "OpenAPI " + (tab.client && tab.operations.length ? "3.1 · " + tab.operations.length + " opérations" : "3.1"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
             }
             TextField {
                 id: search
                 objectName: "api-search"
                 Layout.preferredWidth: 320
-                placeholderText: "Filtrer méthode, route ou résumé"
-                Accessible.name: "Filtrer les opérations de l’API"
+                placeholderText: tab.dictionaryShown ? qsTr("Filtrer les étages DSP") : "Filtrer méthode, route ou résumé"
+                Accessible.name: placeholderText
             }
-            ActionButton { label: "Actualiser"; onClicked: tab.load() }
+            SectionButton {
+                objectName: "toggle-dsp-dictionary"
+                title: qsTr("Dictionnaire DSP")
+                expanded: tab.dictionaryShown
+                onClicked: { search.clear(); tab.dictionaryShown = !tab.dictionaryShown }
+            }
+            ActionButton { visible: !tab.dictionaryShown; label: "Actualiser"; onClicked: tab.load() }
         }
         ErrorBanner { Layout.fillWidth: true; text: tab.errorText; onDismissed: tab.errorText = "" }
         RowLayout {
@@ -106,7 +130,8 @@ Item {
                 Layout.fillHeight: true
                 Text {
                     Layout.fillWidth: true
-                    text: tab.selectedOperation ? tab.selectedOperation.method + "  " + tab.selectedOperation.path : "Sélectionne une opération"
+                    text: tab.selectedOperation ? tab.selectedOperation.method + "  " + tab.selectedOperation.path
+                                               : tab.dictionaryShown ? qsTr("Dictionnaire indisponible") : "Sélectionne une opération"
                     color: Theme.text
                     font.pixelSize: Theme.fontNormal
                     font.bold: true

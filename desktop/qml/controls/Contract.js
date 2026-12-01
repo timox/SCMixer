@@ -27,6 +27,11 @@ function stage(parameters, scope, name) {
     return node && node.fields ? node : { fields: [] };
 }
 
+function synthDef(descriptor, id) {
+    var models = descriptor.synthDefs || [];
+    return models.find(function (model) { return model.id === id; }) || null;
+}
+
 // Copie de l'objet confirmé d'un étage avec un champ modifié : corps complet attendu par PUT.
 function withField(value, key, v) {
     var body = {};

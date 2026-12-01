@@ -91,6 +91,19 @@ test('stop : entrée vivante et de même commande → arrêt du moteur puis du P
   assert.deepEqual(sys.registry.entries().map((e) => e.role), ['scsynth']);
 });
 
+test('stop : un refus ENGINE_BUSY conserve le service et son registre', async () => {
+  const sys = fakeSystem({ processes: [{ pid: 77, name: 'node.exe', command: SERVICE_CMD }] });
+  sys.registry.add({ role: 'service', pid: 77, command: SERVICE_CMD });
+  sys.deps.fetch = async () => ({
+    ok: false, status: 409,
+    json: async () => ({ error: { code: 'ENGINE_BUSY', message: 'Restauration en cours' } }),
+  });
+  assert.equal(await run(['stop'], sys.deps), 1);
+  assert.deepEqual(sys.killed, []);
+  assert.equal(sys.registry.entries()[0].pid, 77);
+  assert.match(sys.lines.join('\n'), /Restauration en cours/);
+});
+
 test('stop : PID vivant avec une autre commande → aucun arrêt, entrée retirée, message', async () => {
   const sys = fakeSystem({ processes: [{ pid: 77, name: 'node.exe', command: 'node autre-programme.js' }] });
   sys.registry.add({ role: 'service', pid: 77, command: SERVICE_CMD });

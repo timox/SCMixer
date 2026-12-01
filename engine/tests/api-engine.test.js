@@ -214,3 +214,15 @@ test('RAZ globale : traitements de toutes les sources et des sorties, volumes co
   const g = await startHarness({ running: false }); t.after(() => g.close());
   assert.equal((await g.call('POST', '/api/processing/reset')).status, 409);
 });
+test('panic suspend puis rétablit les sorties et conserve les paramètres', async (t) => {
+  const h = await startHarness(); t.after(() => h.close());
+  const session = h.engine.session();
+  for (const enabled of [true, false]) {
+    const r = await h.call('POST', '/api/processing/panic', { enabled });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.engine.panic, enabled);
+    assert.ok(h.langs[0].commands().at(-1).includes(`~mxOutputGroup.run(${!enabled})`));
+    assert.deepEqual(h.engine.session(), session);
+  }
+  assert.equal((await h.call('POST', '/api/processing/panic', { enabled: 'true' })).status, 400);
+});

@@ -1,11 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { z } from 'zod';
 import { startHarness } from './helpers/api-harness.js';
 import {
   SourceProcessing, Output, EqBench, defaultSourceProcessing, defaultOutput, defaultEqBench,
 } from '../src/contract/schemas.js';
 import { buildParameterCatalog } from '../src/contract/descriptors.js';
+
+test('aide locale SuperCollider : lit la classe du moteur configuré et affiche ses arguments', async (t) => {
+  const scDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mx-sc-help-'));
+  t.after(() => fs.rm(scDir, { recursive: true, force: true }));
+  const classes = path.join(scDir, 'HelpSource', 'Classes');
+  await fs.mkdir(classes, { recursive: true });
+  await fs.writeFile(path.join(classes, 'SOS.schelp'), 'class:: SOS\nargument:: a0\nCoefficient local\ncode::\n1 < 2\n::\n');
+  const h = await startHarness({ running: false, engineOptions: { scDir } });
+  t.after(() => h.close());
+  const response = await fetch(h.base + '/api/supercollider/help/SOS');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/html/);
+  const html = await response.text();
+  assert.match(html, /<h2>a0<\/h2>/);
+  assert.match(html, /Coefficient local/);
+  assert.match(html, /<pre>1 &lt; 2<\/pre>/);
+  assert.equal((await fetch(h.base + '/api/supercollider/help/%2e%2e%2fSOS')).status, 404);
+});
 
 /** Chemins feuilles d'un schéma zod objet, sous la forme « a.b.c ». */
 function leaves(schema, prefix = '') {

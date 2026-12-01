@@ -100,7 +100,13 @@ Les EQ de source, Master et Cue offrent Mute et Solo sur les bandes grave, médi
 - `GET /api/state` : état complet ; `GET /api/parameters` : catalogue des paramètres (plages, défauts, unités, conditions d'usage) ;
 - `/api/engine` : cycle de vie, runtime, arbre des nœuds ;
 - `/api/sources` et `/api/sources/{id}/processing/...` ; `/api/outputs/{master|cue}/...` ;
-- `/api/presets` ; `/api/benches/...`.
+- `/api/presets` ; `/api/processing-variants` ; `/api/benches/...`.
+
+### Variantes de traitement
+
+Les variantes sont disponibles pour les passe-haut et passe-bas des sources, ainsi que le compresseur et le limiteur Master/Cue. Chaque copie reprend la formule et les réglages de son modèle natif ou d'une variante existante. Une copie depuis la cible reprend ses réglages confirmés. Le moteur valide l'expression DSP à partir des arguments de la formule native et construit sa propre SynthDef pour la largeur de la source ou la sortie stéréo. Les modèles natifs sont protégés.
+
+La bibliothèque est enregistrée dans `processing-variants.json`. Chaque application sauvegarde un instantané autonome dans la session et inclut le nœud dans le graphe. Le contournement et les réglages de traitement de la copie sont reproduits. Une modification de la bibliothèque prend effet sur une cible à sa prochaine application. La suppression d'une copie dans la bibliothèque conserve les instantanés déjà appliqués et ceux des presets. Le retour à un modèle natif et la remise à zéro effacent l'instantané actif de l'étage.
 
 ## Niveaux de preuve
 

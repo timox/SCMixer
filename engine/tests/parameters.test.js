@@ -13,6 +13,8 @@ import {
   SOURCE_SYNTH_GROUPS, OUTPUT_GROUPS, controlName, sourceControls, outputControls,
 } from '../src/contract/controls.js';
 import { INVENTORY, DOCUMENTED_ARGS, EXCLUSIONS, FIXED_CONSTANTS } from './helpers/exposure-inventory.js';
+import { buildParameterCatalog } from '../src/contract/descriptors.js';
+import { SYNTHDEF_CATALOG } from '../src/contract/synthdef-catalog.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -36,10 +38,13 @@ function runSclang(file) {
 
 /** Introspection sclang unique pour tout le fichier (sans serveur). */
 let introspection;
+let dispatch;
 const negatives = new Map();
 const defs = async () => {
   introspection ??= runSclang(path.join(here, 'sc', 'controls.scd')).then((out) => {
-    assert.match(out, /MX-TEST-OK/, out.slice(-3000));
+    assert.ok(/^MX-TEST-OK$/m.test(out), out.slice(-3000));
+    dispatch = [...out.matchAll(/^MX-MODEL (\S+) (\S+) (\S+) (\S+)/gm)]
+      .map(([, family, slot, id, def]) => `${family}.${slot}.${id}=${def}`).sort();
     const byDef = new Map();
     const entry = (name) => { if (!byDef.has(name)) byDef.set(name, { controls: new Map(), unused: new Set(), consts: [], hidden: [], path: [] }); return byDef.get(name); };
     for (const m of out.matchAll(/^MX-CTL (\S+) (\S+) (\S+) (\S+)/gm)) entry(m[1]).controls.set(m[2], { value: Number(m[3]), rate: m[4] });
@@ -59,28 +64,17 @@ const num = (v) => (typeof v === 'boolean' ? Number(v) : v);
 /** Contrôles de câblage et internes (pas des paramètres : bus, identifiants, retrait de source). */
 const WIRING = {
   in: ['bus', 'firstChannel', 'meterId'],
-  eq: ['bus'], eqdirect: ['bus'], hp: ['bus'], lp: ['bus'], pitch: ['bus'], dyn: ['bus'],
+  eq: ['bus'], eqdirect: ['bus'], pitch: ['bus'], dyn: ['bus'],
   mix: ['bus', 'out', 'cueOut', 'fadeGate', 'fadeSeconds'],
   output: ['in', 'out'],
   writer: ['in', 'out', 'meterId'],
 };
 
-/** Champs du contrat applicables à chaque modèle (documentation par modèle, openapi.yaml). */
-const PASS_FIELDS = ['enabled', 'freq', 'minHz', 'maxHz', 'q', 'mul', 'add', 'controlLag'];
-const MODEL_FIELDS = {
-  hpBHiPass: PASS_FIELDS,
-  hpBHiPass4: PASS_FIELDS,
-  hpRHPF: [...PASS_FIELDS, 'floorHz'],
-  lpBLowPass: PASS_FIELDS,
-  lpBLowPass4: PASS_FIELDS,
-  lpRLPF: PASS_FIELDS,
-  lpMoogFF: ['enabled', 'freq', 'minHz', 'maxHz', 'gain', 'mul', 'add', 'controlLag'],
-};
-
 const sourceDefaults = defaultSourceProcessing();
 const outputDefaults = defaultOutput();
+const fixedSourceKinds = ['in', 'eq', 'eqdirect', 'pitch', 'dyn', 'mix'];
 
-function sourceExpected(kind, width) {
+function sourceExpected(kind) {
   const names = (group, object) => Object.entries(sourceControls(group, object))
     .filter(([key]) => key !== 'model').map(([key, value]) => [key, num(value)]);
   const p = sourceDefaults;
@@ -92,14 +86,33 @@ function sourceExpected(kind, width) {
   else if (kind === 'mix') list = names('mix', p.mix);
   else if (kind === 'dyn') {
     list = ['low', 'mid', 'high', 'crossover'].flatMap((g) => names(g, p.bandCompressor[g]));
-  } else {
-    const stage = kind.startsWith('hp') ? 'hp' : 'lp';
-    list = names(stage, p[stage]).filter(([key]) => MODEL_FIELDS[kind].includes(key));
   }
-  return { list, width };
+  return list;
 }
 
-const SOURCE_KINDS = ['in', 'eq', 'eqdirect', 'hpBHiPass', 'hpRHPF', 'hpBHiPass4', 'lpBLowPass', 'lpRLPF', 'lpBLowPass4', 'lpMoogFF', 'pitch', 'dyn', 'mix'];
+function checkControls(def, list, wiring, name) {
+  assert.ok(def, `SynthDef ${name} absente`);
+  assert.deepEqual([...def.controls.keys()].sort(), [...list.map(([control]) => control), ...wiring].sort(), `contrôles de ${name}`);
+  for (const [control, value] of list) {
+    const actual = def.controls.get(control).value;
+    assert.ok(Math.abs(actual - value) < 1e-9, `${control} : défaut sclang ${actual}, contrat ${value}`);
+  }
+}
+
+test('chaque SynthDef introspectée ou nommée dans le moteur dispose d’une fiche DSP', async () => {
+  const { source: { bandCompressor, ...source }, output, internalSynthDefs } = buildParameterCatalog();
+  const stages = [...Object.values(source), ...Object.values(bandCompressor), ...Object.values(output), ...Object.values(internalSynthDefs)];
+  const documented = new Set(stages.flatMap((stage) => [
+    ...(stage.implementation?.functions?.length ? [stage.implementation.synthDef] : []),
+    ...(stage.synthDefs || []).filter(({ functions }) => functions?.length).map(({ def }) => def),
+  ]));
+  const sc = path.join(root, 'sc');
+  const named = fs.readdirSync(sc).filter((file) => file.endsWith('.scd')).flatMap((file) => (
+    [...fs.readFileSync(path.join(sc, file), 'utf8').matchAll(/\bSynthDef\(\s*\\(mx_\w+)/g)].map((match) => match[1])
+  ));
+  const compiled = [...(await defs()).keys()].map((name) => name.replace(/_\d+$/, '_{width}'));
+  assert.deepEqual([...new Set([...named, ...compiled])].filter((name) => !documented.has(name)), []);
+});
 
 test('règle de nommage : contrôle = champ ; préfixe de groupe si la SynthDef en porte plusieurs', () => {
   assert.equal(controlName(false, 'eq', 'lowFreq'), 'lowFreq');
@@ -113,36 +126,53 @@ test('règle de nommage : contrôle = champ ; préfixe de groupe si la SynthDef 
   assert.deepEqual(OUTPUT_GROUPS, ['mix', 'eq', 'infraHpf', 'sideHpf', 'clipper', 'compressor', 'limiter']);
 });
 
+test('les sélecteurs de modèles SuperCollider pointent vers les SynthDefs du catalogue', async () => {
+  await defs();
+  const selectable = Object.entries(SYNTHDEF_CATALOG).flatMap(([family, slots]) => (
+    Object.values(slots).flatMap(({ slot, models }) => models.filter(({ gui }) => gui.includes('model'))
+      .map(({ id, def }) => `${family}.${slot}.${id}=${def.replace('{width}', '2')}`))
+  ));
+  assert.deepEqual(dispatch, selectable.sort());
+});
+
 for (const width of [1, 2, 3]) {
-  for (const kind of SOURCE_KINDS) {
-    test(`SynthDef mx_${kind}_${width} : contrôles = champs du contrat (+ câblage), défauts identiques`, async () => {
-      const def = (await defs()).get(`mx_${kind}_${width}`);
-      assert.ok(def, `SynthDef mx_${kind}_${width} absente`);
-      const { list } = sourceExpected(kind, width);
-      const wiring = WIRING[kind === 'lpMoogFF' ? 'lp' : kind.replace(/^(hp|lp).+/, '$1')] ?? WIRING[kind];
-      const reset = kind === 'lpMoogFF' ? ['reset'] : [];
-      const expected = [...list.map(([name]) => name), ...wiring, ...reset].sort();
-      assert.deepEqual([...def.controls.keys()].sort(), expected, `contrôles de mx_${kind}_${width}`);
-      for (const [name, value] of list) {
-        assert.ok(Math.abs(def.controls.get(name).value - value) < 1e-9, `${name} : défaut sclang ${def.controls.get(name).value}, contrat ${value}`);
-      }
+  for (const kind of fixedSourceKinds) {
+    const name = `mx_${kind}_${width}`;
+    test(`SynthDef ${name} : contrôles et défauts du contrat`, async () => {
+      checkControls((await defs()).get(name), sourceExpected(kind), WIRING[kind], name);
     });
+  }
+  for (const { slot, structural, models } of Object.values(SYNTHDEF_CATALOG.source)) {
+    for (const model of models) {
+      const name = model.def.replace('{width}', width);
+      test(`SynthDef ${name} : contrôles et défauts du contrat`, async () => {
+        const values = sourceControls(slot, sourceDefaults[slot]);
+        const list = Object.entries(values).filter(([key]) => !['model', 'inserted'].includes(key) && model.gui.includes(key))
+          .map(([key, value]) => [key, num(value)]);
+        checkControls((await defs()).get(name), list, [...structural, ...(model.actions || [])], name);
+      });
+    }
   }
 }
 
-for (const [kind, groups] of [
-  ['base', OUTPUT_GROUPS.filter((group) => !['compressor', 'limiter'].includes(group))],
-  ['compander', ['compressor']], ['companderD', ['compressor']], ['faustRMS', ['compressor']], ['limiter', ['limiter']],
-]) {
-  test(`SynthDef de sortie ${kind} : contrôles = champs du contrat (+ câblage), défauts identiques`, async () => {
-    const def = (await defs()).get(`mx_output_${kind}`);
-    assert.ok(def, 'SynthDef de sortie absente');
-    const list = groups.flatMap((g) => Object.entries(outputControls(g, outputDefaults[g]))
-      .filter(([key]) => key !== 'model').map(([key, value]) => [key, num(value)]));
-    const wiring = kind === 'base' ? WIRING.output : ['bus'];
-    assert.deepEqual([...def.controls.keys()].sort(), [...list.map(([n]) => n), ...wiring].sort());
-    for (const [name, value] of list) assert.ok(Math.abs(def.controls.get(name).value - value) < 1e-9, `${name} : ${def.controls.get(name).value} / ${value}`);
-  });
+test('SynthDef mx_output_base : contrôles et défauts du contrat', async () => {
+  const groups = OUTPUT_GROUPS.filter((group) => !Object.hasOwn(SYNTHDEF_CATALOG.output, group));
+  const list = groups.flatMap((group) => Object.entries(outputControls(group, outputDefaults[group]))
+    .map(([key, value]) => [key, num(value)]));
+  checkControls((await defs()).get('mx_output_base'), list, WIRING.output, 'mx_output_base');
+});
+
+for (const { slot, structural, models } of Object.values(SYNTHDEF_CATALOG.output)) {
+  for (const model of models) {
+    const name = model.def;
+    test(`SynthDef ${name} : contrôles et défauts du contrat`, async () => {
+      const values = Object.fromEntries(model.gui.flatMap((key) => (
+        ['model', 'inserted'].includes(key) ? [] : [[key, outputDefaults[slot][key]]]
+      )));
+      const list = Object.entries(outputControls(slot, values)).map(([key, value]) => [key, num(value)]);
+      checkControls((await defs()).get(name), list, [...structural, ...(model.actions || [])], name);
+    });
+  }
 }
 
 test('écrivain de sortie : uniquement les contrôles de câblage et de mesure', async () => {
