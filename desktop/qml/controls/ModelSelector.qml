@@ -34,7 +34,6 @@ Row {
                 objectName: "option-" + modelData
                 width: optionText.implicitWidth + 16
                 height: 24
-                enabled: !missing
                 color: current ? Theme.accent : Theme.panel2
                 border.color: Theme.line
                 opacity: !selector.enabled ? 0.45 : 1

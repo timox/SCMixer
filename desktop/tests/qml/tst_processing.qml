@@ -678,14 +678,13 @@ Item {
             compare(patches()[1].body.inserted, undefined);
         }
 
-        function test_unavailableModelIsDisabled() {
+        function test_unavailableModelIsHidden() {
             verify(stateFixture.engine.models.FaustRMS === false, "la fixture publie FaustRMS indisponible");
             tab.showOutput("master");
             tryVerify(function () { return tab.workspace.chain.length > 0; });
             tab.workspace.page = "compressor";
             var option = child(page(), "option-FaustRMS");
-            verify(option !== null);
-            verify(!option.enabled, "FaustRMS désactivé");
+            verify(!option, "FaustRMS absent du sélecteur");
             verify(child(page(), "option-Compander").enabled);
         }
 

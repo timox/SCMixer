@@ -43,6 +43,12 @@ function offerUpdate(directory)
             "Mettre à jour l’installation de SCMixer vers la version " + version + " ?\n\n" + directory
             + "\n\nLes sessions sont conservées.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) !== QMessageBox.Yes)
         return;
+    var probe = installer.execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", "@VERSION_PROBE@"], directory + "\n", "UTF-8", "UTF-8");
+    if (probe.length === 2 && probe[1] === 0) {
+        QMessageBox.information("scmixer.update.current", title, "SCMixer " + version + " est déjà à jour.");
+        gui.rejectWithoutPrompt();
+        return;
+    }
     if (installer.isProcessRunning("scmixer.exe")) {
         QMessageBox.warning("scmixer.update.running", title, "Ferme SCMixer, puis relance la mise à jour.");
         return;

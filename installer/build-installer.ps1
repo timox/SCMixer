@@ -54,11 +54,15 @@ $silent = Join-Path $dist "SCMixer-$Version-Silent.cmd"
 $updateArchive = Join-Path $dist "SCMixer-$Version-UpdateRepo.zip"
 $updateRepo = Join-Path $stage "SCMixer-$Version-UpdateRepo"
 if ((Test-Path $setup) -or (Test-Path $silent) -or (Test-Path $updateArchive)) { throw "Un artefact de cette version existe déjà ; aucun ne sera écrasé : $setup" }
+$probe = [IO.File]::ReadAllText((Join-Path $here 'installed-version.ps1')).Replace('@VERSION@', $Version)
+$encodedProbe = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))
 try {
     Step 'Préparation du paquet temporaire'
     New-Item -ItemType Directory -Force $stage, $packages, $dist | Out-Null
     Copy-Item (Join-Path $here 'packages\*') $packages -Recurse
     Copy-Item (Join-Path $here 'config') (Join-Path $stage 'config') -Recurse
+    $controller = Join-Path $stage 'config/controlscript.qs'
+    [IO.File]::WriteAllText($controller, [IO.File]::ReadAllText($controller).Replace('@VERSION_PROBE@', $encodedProbe))
     $xmlFiles = @(Join-Path $stage 'config\config.xml') + @(Get-ChildItem $packages -Recurse -Filter package.xml | ForEach-Object FullName)
     foreach ($file in $xmlFiles) {
         $text = [IO.File]::ReadAllText($file)
@@ -128,6 +132,13 @@ set "UPDATE_REPO=%~dp0SCMixer-$Version-UpdateRepo.zip"
 if not exist "%SETUP%" (
   echo Setup introuvable : "%SETUP%" 1>&2
   exit /b 2
+)
+if exist "%INSTALL_ROOT%\Desinstaller-SCMixer.exe" (
+  powershell.exe -NoProfile -NonInteractive -EncodedCommand $encodedProbe <nul
+  if not errorlevel 1 (
+    echo SCMixer $Version est deja a jour.
+    exit /b 0
+  )
 )
 tasklist /FI "IMAGENAME eq scmixer.exe" /NH | findstr /I /C:"scmixer.exe" >nul
 if not errorlevel 1 (
