@@ -10,6 +10,7 @@ import "../controls/Theme.js" as Theme
 // la boîte disparaît (preset, autre fenêtre), la boîte se ferme et un message l'indique.
 Item {
     id: tab
+    property bool includeOutputs: true
     property var client: null
     property var store: null
     property string notice: ""
@@ -121,8 +122,8 @@ Item {
                     ScrollBar.horizontal: ScrollBar {
                         objectName: "sources-horizontal-scrollbar"
                         parent: viewport
-                        anchors.left: viewport.left
-                        anchors.bottom: viewport.bottom
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
                         anchors.bottomMargin: viewport.bottomGutter
                         width: Math.max(0, Math.min(stripList.width - viewport.contentX, viewport.width - viewport.scrollGutter))
                         policy: stripList.contentWidth > stripList.width && width > 0 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
@@ -146,9 +147,9 @@ Item {
                         onSectionToggled: function (sectionId, expanded) { tab.setSection(sourceId, sectionId, expanded); }
                     }
                 }
-                Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Theme.line }
+                Rectangle { visible: tab.includeOutputs; Layout.fillHeight: true; implicitWidth: 1; color: Theme.line }
                 Repeater {
-                    model: ["master", "cue"]
+                    model: tab.includeOutputs ? ["master", "cue"] : []
                     delegate: OutputStrip {
                         required property string modelData
                         Layout.fillHeight: true

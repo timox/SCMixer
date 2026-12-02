@@ -16,6 +16,10 @@ Item {
     property var store: null
     property var curves: null
     property var waveformStream: null
+    property Item waveformHost: null
+    property Item responseHost: null
+    readonly property real hauteurOndeRepliee: vizEnabled ? -1 : waveSection.implicitHeight
+    readonly property real hauteurReponseRepliee: responseGraph.expanded ? -1 : responseGraph.implicitHeight
     property string scope: "source"
     property string target: ""
     property var source: null
@@ -97,6 +101,7 @@ Item {
     }
 
     ColumnLayout {
+        id: inlinePanels
         anchors.fill: parent
         spacing: 8
 
@@ -137,53 +142,81 @@ Item {
             onPicked: function (stage) { ws.pick(stage) }
         }
 
-        Toggle {
-            objectName: "button-waveform"
-            visible: ws.isSource && !!ws.source
-            enabled: !!ws.client && !!ws.store && ws.store.engine.status === "running"
-            label: qsTr("Onde avant et après les effets")
-            checked: ws.vizEnabled
-            onToggled: function (enabled) {
-                waveformError.text = "";
-                ws.client.put(ws.vizPath, { enabled: enabled });
+        ColumnLayout {
+            id: waveSection
+            parent: ws.waveformHost || inlinePanels
+            anchors.left: parent && parent === ws.waveformHost ? parent.left : undefined
+            anchors.right: parent && parent === ws.waveformHost ? parent.right : undefined
+            anchors.top: parent && parent === ws.waveformHost ? parent.top : undefined
+            anchors.bottom: ws.vizEnabled && parent && parent === ws.waveformHost ? parent.bottom : undefined
+            Layout.fillWidth: true
+            Toggle {
+                objectName: "button-waveform"
+                visible: ws.isSource && !!ws.source
+                enabled: !!ws.client && !!ws.store && ws.store.engine.status === "running"
+                label: ws.vizEnabled ? qsTr("Arrêter l’onde en direct") : qsTr("Afficher l’onde en direct")
+                hint: qsTr("Comparer le signal de cette source avant et après ses effets.")
+                checked: ws.vizEnabled
+                onToggled: function (enabled) {
+                    waveformError.text = "";
+                    ws.client.put(ws.vizPath, { enabled: enabled });
+                }
             }
-        }
 
-        ErrorBanner {
-            id: waveformError
-            Layout.fillWidth: true
-            onDismissed: text = ""
-        }
+            ErrorBanner {
+                id: waveformError
+                Layout.fillWidth: true
+                onDismissed: text = ""
+            }
 
-        Loader {
-            objectName: "waveform-loader"
-            Layout.fillWidth: true
-            Layout.preferredHeight: active ? 144 : 0
-            active: ws.visible && ws.vizEnabled && ws.source.vizIndex !== null
-            visible: active
-            sourceComponent: Rectangle {
-                color: Theme.panel
-                border.color: Theme.line
-                radius: 6
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 4
-                    RowLayout {
-                        Text { text: qsTr("Avant les effets"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
-                        Text { text: qsTr("Après les effets"); color: Theme.accent; font.pixelSize: Theme.fontSmall }
-                    }
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: Theme.line }
-                        WaveformView {
-                            anchors.fill: parent
-                            stream: ws.waveformStream
-                            sourceId: ws.target
-                            sourceIndex: ws.source ? (ws.source.vizIndex ?? -1) : -1
-                            preColor: Theme.dim
-                            postColor: Theme.accent
+            Loader {
+                objectName: "waveform-loader"
+                Layout.fillWidth: true
+                Layout.preferredHeight: active ? 144 : 0
+                Layout.fillHeight: !!ws.waveformHost
+                active: waveSection.visible && ws.vizEnabled && ws.source.vizIndex !== null
+                visible: active
+                sourceComponent: Rectangle {
+                    color: Theme.panel
+                    border.color: Theme.line
+                    radius: 6
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 4
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            ActionButton {
+                                objectName: "wave-freeze"
+                                label: wave.frozen ? qsTr("Reprendre le direct") : qsTr("Figer l’image")
+                                enabled: wave.hasFrame
+                                onClicked: wave.frozen = !wave.frozen
+                            }
+                            ComboBox {
+                                id: rate
+                                objectName: "wave-display-rate"
+                                Accessible.name: qsTr("Cadence d’affichage de l’onde")
+                                model: [qsTr("1 image/s"), qsTr("4 images/s"), qsTr("Cadence du flux")]
+                                currentIndex: 1
+                            }
+                            Text { text: qsTr("Avant les effets"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                            Text { text: qsTr("Après les effets"); color: Theme.accent; font.pixelSize: Theme.fontSmall }
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: Theme.line }
+                            WaveformView {
+                                id: wave
+                                displayInterval: [1000, 250, 0][rate.currentIndex] ?? 250
+                                anchors.fill: parent
+                                stream: ws.waveformStream
+                                sourceId: ws.target
+                                sourceIndex: ws.source ? (ws.source.vizIndex ?? -1) : -1
+                                preColor: Theme.dim
+                                postColor: Theme.accent
+                            }
                         }
                     }
                 }
@@ -191,7 +224,10 @@ Item {
         }
 
         ChainResponseGraph {
+            id: responseGraph
             objectName: "panel-chain-response"
+            parent: ws.responseHost || inlinePanels
+            anchors.fill: parent && parent === ws.responseHost ? parent : undefined
             Layout.fillWidth: true
             processing: ws.processing
             variants: ws.variants

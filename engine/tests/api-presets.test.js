@@ -19,6 +19,9 @@ const snapshot = (state) => ({ sources: state.sources, outputs: state.outputs })
 test('presets : création, liste, application qui restaure exactement l\'instantané', async (t) => {
   const h = await startHarness(); t.after(() => h.close());
   const { a, b } = await sessionWithAB(h);
+  const named = await h.call('PATCH', `/api/sources/${b.id}/processing/eq`, { band1Name: 'Résonance caisse' });
+  assert.equal(named.body.processing.eq.band1Name, 'Résonance caisse');
+  assert.doesNotMatch(h.langs[0].commands().at(-1), /band1Name|Résonance caisse/);
   const saved = snapshot((await h.call('GET', '/api/state')).body);
 
   const created = await h.call('POST', '/api/presets', { name: 'Deux sources' });

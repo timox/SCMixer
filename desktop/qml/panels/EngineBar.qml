@@ -13,11 +13,13 @@ Rectangle {
     property bool connected: false
     property string baseUrl: ""
     property string errorText: ""
+    property string workspaceError: ""
 
     readonly property var engine: store ? store.engine : ({})
     readonly property string status: engine.status || ""
     readonly property bool canStart: status === "stopped" || status === "failed"
     readonly property bool running: status === "running"
+    readonly property string recordingState: store?.recording?.state || "stopped"
     readonly property var statusLabels: ({ stopped: "arrêté", starting: "démarrage", waitingTimox: "attente TimoxVasio", restoring: "restauration", running: "en marche",
                                            stopping: "arrêt en cours", failed: "en échec" })
 
@@ -27,13 +29,13 @@ Rectangle {
         target: bar.client
         ignoreUnknownSignals: true
         function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/engine/") === 0 || path.indexOf("/api/processing/") === 0)
+            if (path.indexOf("/api/engine/") === 0 || path.indexOf("/api/processing/") === 0 || path === "/api/recording/stop")
                 bar.errorText = message;
         }
     }
 
     implicitHeight: 36
-    color: !connected || status === "failed" ? "#3a1f1f" : (running ? "#1f2a1f" : (status === "waitingTimox" ? "#33301f" : Theme.panel))
+    color: !connected || status === "failed" ? "#3a1f1f" : (running ? Theme.bg : (status === "waitingTimox" ? "#33301f" : Theme.panel))
 
     RowLayout {
         anchors.fill: parent
@@ -43,6 +45,9 @@ Rectangle {
 
         Text {
             objectName: "engine-status"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            elide: Text.ElideRight
             color: Theme.text
             font.pixelSize: Theme.fontNormal
             text: !bar.connected
@@ -55,11 +60,22 @@ Rectangle {
         ActionButton { objectName: "bar-stop"; label: "Arrêter"; enabled: bar.connected && (bar.running || bar.status === "waitingTimox"); onClicked: bar.lifecycle("stop") }
         ActionButton { objectName: "bar-restart"; label: "Redémarrer"; enabled: bar.connected && bar.running; onClicked: bar.lifecycle("restart") }
         Text {
-            Layout.fillWidth: true
+            visible: text.length > 0
+            Layout.maximumWidth: Math.max(100, bar.width / 5)
             elide: Text.ElideRight
-            text: bar.errorText !== "" ? bar.errorText : (bar.status === "failed" && bar.engine.error ? bar.engine.error : "")
+            text: bar.errorText || bar.workspaceError || (bar.status === "failed" ? bar.engine.error || "" : "")
             color: Theme.mute
             font.pixelSize: Theme.fontSmall
+        }
+        ActionButton {
+            objectName: "bar-recording-stop"
+            visible: bar.recordingState === "recording" || bar.recordingState === "paused"
+            label: bar.recordingState === "paused" ? "WAV en pause · Arrêter" : "REC Master · Arrêter"
+            enabled: bar.connected
+            onClicked: {
+                bar.errorText = ""
+                bar.client.post("/api/recording/stop")
+            }
         }
         ActionButton {
             objectName: "bar-panic"

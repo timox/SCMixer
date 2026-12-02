@@ -19,6 +19,7 @@ ScrollView {
     readonly property bool connected: !!client && client.connected !== false
     property var variants: []
     property string selectedId: ""
+    required property var drafts
     property bool copyOnOpen: false
     readonly property var selected: variants.find(function (entry) { return entry.id === selectedId; }) || null
     readonly property var original: selected ? variants.find(function (entry) {
@@ -39,14 +40,22 @@ ScrollView {
     contentWidth: availableWidth
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
+    function keepDraft() {
+        if (modified)
+            drafts.set(selectedId, { name: nameField.text, formula: formulaField.text, note: noteField.text });
+    }
+
     function select(id) {
+        if (selectedId !== id) keepDraft();
         selectedId = id;
-        var entry = selected;
+        var entry = drafts.get(id) || selected;
+        drafts.delete(id);
         nameField.text = entry ? entry.name : "";
         formulaField.text = entry ? entry.formula || "" : "";
         noteField.text = entry ? entry.note || "" : "";
         removeButton.armed = false;
         error = "";
+        status = "";
     }
 
     function send(method, path, body) {

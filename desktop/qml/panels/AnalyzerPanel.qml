@@ -11,7 +11,7 @@ ColumnLayout {
     property var store: null
     property bool connected: false
     property bool expanded: false
-    property bool startRequested: false
+    property bool commandPending: false
     property string errorText: ""
     readonly property var analyzer: store && store.analyzer ? store.analyzer : ({})
     readonly property var spectrum: store && store.masterSpectrum ? store.masterSpectrum : ({})
@@ -20,39 +20,55 @@ ColumnLayout {
     readonly property var sideHpf: store && store.master ? (store.master.sideHpf || ({})) : ({})
     function command(action) {
         errorText = "";
-        startRequested = action === "start";
+        commandPending = true;
         client.post("/api/analyzer/" + action, {});
     }
-    function toggle() {
-        if (expanded) { expanded = false; if (running || startRequested) command("stop"); }
-        else { expanded = true; if (!running) command("start"); }
-    }
-    Connections {
-        target: panel.store
-        ignoreUnknownSignals: true
-        function onAnalyzerChanged() { panel.startRequested = false; }
-    }
+    onConnectedChanged: if (!connected) commandPending = false
     Connections {
         target: panel.client
         ignoreUnknownSignals: true
+        function onResponseReceived(method, path, body) {
+            if (method === "POST" && path.startsWith("/api/analyzer/")) {
+                panel.commandPending = false;
+                if (path === "/api/analyzer/start") panel.expanded = true;
+            }
+        }
         function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/analyzer") === 0) panel.errorText = message;
+            if (path.indexOf("/api/analyzer") === 0) {
+                panel.commandPending = false;
+                panel.errorText = message;
+            }
         }
     }
     spacing: 0
     Rectangle {
-        Layout.fillWidth: true; implicitHeight: panel.expanded ? 224 : 34
+        Layout.fillWidth: true
+        Layout.fillHeight: panel.expanded
+        implicitHeight: content.implicitHeight + 8
         color: Theme.panel
         ColumnLayout {
-            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 4
-            RowLayout {
-                Layout.fillWidth: true; implicitHeight: 32
-                ActionButton {
+            id: content
+            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 4
+            Flow {
+                Layout.fillWidth: true
+                spacing: 5
+                SectionButton {
                     objectName: "ana-toggle"
-                    label: panel.expanded ? "Masquer le spectre" : "Spectre Master"
-                    enabled: panel.connected && panel.store && panel.store.engine.status === "running"
-                    onClicked: panel.toggle()
+                    title: qsTr("Spectre")
+                    expanded: panel.expanded
+                    onClicked: panel.expanded = !panel.expanded
                 }
+                Button {
+                    objectName: "ana-acquisition"
+                    text: panel.running ? qsTr("Arrêter l’analyse") : qsTr("Démarrer l’analyse")
+                    enabled: !panel.commandPending && panel.connected && panel.store && panel.store.engine.status === "running"
+                    onClicked: panel.command(panel.running ? "stop" : "start")
+                }
+            }
+            Flow {
+                visible: panel.expanded
+                Layout.fillWidth: true
+                spacing: 6
                 ComboBox {
                     objectName: "ana-view"
                     id: panelMode
@@ -68,15 +84,15 @@ ColumnLayout {
                     text: panelMode.currentIndex === 0 ? "S · côtés" : "D · droite"
                 }
                 Text {
-                    Layout.fillWidth: true; color: Theme.dim; font.pixelSize: Theme.fontSmall
+                    color: Theme.dim; font.pixelSize: Theme.fontSmall
                     text: panel.running ? "Tiers d’octave · 15 Hz" : "Analyse arrêtée"
                 }
-                Text { objectName: "ana-error"; color: Theme.mute; text: panel.errorText; font.pixelSize: Theme.fontSmall }
             }
+            ErrorBanner { objectName: "ana-error"; Layout.fillWidth: true; text: panel.errorText; onDismissed: panel.errorText = "" }
             SpectrumGraph {
                 objectName: "ana-graph"
                 visible: panel.expanded
-                Layout.fillWidth: true; Layout.fillHeight: true
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 160
                 bandsHz: panel.bands
                 markerHz: panelMode.currentIndex === 0 && panel.sideHpf.enabled ? (panel.sideHpf.hz || 0) : 0
                 markerLabel: "Side HPF " + Math.round(panel.sideHpf.hz || 0) + " Hz"

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
@@ -6,7 +7,7 @@ import "../../controls/Theme.js" as Theme
 
 // EQ 3 bandes (source ou sortie) : réponse totale (trait épais) et réponse de chaque bande (couleur de
 // bande), repère par bande avec fréquence et gain en dB ; une colonne de réglages par bande sous le
-// graphe, puis les réglages communs. Les colonnes envoient toutes l'étage complet sur le même chemin.
+// graphe, puis les réglages communs. Les colonnes envoient les modifications de leur bande sur le même chemin.
 Item {
     id: page
     property var client: null
@@ -49,16 +50,16 @@ Item {
         return fieldLabel(band) + " " + Theme.formatValue(v[band + "Freq"], "Hz", 0) + ", "
                + (curves.eqBandDb(v, band) >= 0 ? "+" : "") + curves.eqBandDb(v, band).toFixed(1) + " dB";
     }
-    function bandName(band) { return qsTr("Bande %1").arg(extraBands.indexOf(band) + 4); }
+    function bandName(band) { return value[band + "Name"] || qsTr("Bande %1").arg(extraBands.indexOf(band) + 4); }
     function setBand(band, enabled) {
-        var next = Object.assign({}, value);
+        var next = {};
         if (enabled) {
             descriptors.fields.filter(function (field) { return field.key.indexOf(band) === 0; })
                 .forEach(function (field) { next[field.key] = field["default"]; });
             selectedBand = band;
         }
         next[band + "Enabled"] = enabled;
-        client.put(path, next);
+        client.patchStage(path, next);
     }
     readonly property real span: Math.max(12, Math.ceil((Number(value.rangeDb) + 3) / 6) * 6)
 
@@ -117,51 +118,11 @@ Item {
                     });
                     page.activeBands.forEach(function (band) {
                         var hz = Math.min(v[band + "Freq"], page.sampleRate * 0.45);
-                        var label = v[band + "Notch"] ? qsTr("Coupe-bande") : page.bandName(band);
+                        var label = page.bandName(band);
                         list.push({ hz: hz, label: label + " " + Theme.formatValue(hz, "Hz", 0), color: Theme.warn });
                     });
                     return list;
                 }
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
-            Repeater {
-                id: bandRepeater
-                model: page.columns
-                delegate: StageControls {
-                    required property var modelData
-                    objectName: "eq-" + modelData.band
-                    collapsible: true
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.alignment: Qt.AlignTop
-                    client: page.client
-                    title: page.fieldLabel(modelData.band)
-                    titleColor: modelData.color
-                    path: page.path
-                    value: page.value
-                    descriptors: page.descriptors
-                    dspView: eqDsp
-                    keys: modelData.keys
-                }
-            }
-            StageControls {
-                id: common
-                objectName: "eq-common"
-                collapsible: true
-                Layout.preferredWidth: 220
-                Layout.alignment: Qt.AlignTop
-                client: page.client
-                title: qsTr("Réglages communs")
-                path: page.path
-                value: page.value
-                descriptors: page.descriptors
-                dspView: eqDsp
-                keys: ["rangeDb", "lowMidFreq", "midHighFreq", "controlLag"]
-                resettable: true
-                docs: page.docs
             }
         }
         Flow {
@@ -204,12 +165,61 @@ Item {
             descriptors: page.descriptors
             dspView: eqDsp
             title: page.bandName(page.editedBand)
-            keys: ["Notch", "Freq", "Bandwidth"].concat(page.value[page.editedBand + "Notch"] ? [] : ["Gain"])
+            keys: ["Name", "Freq", "Bandwidth"].concat(page.value[page.editedBand + "Notch"] ? [] : ["Gain"])
                 .map(function (field) { return page.editedBand + field; })
+            ComboBox {
+                objectName: "eq-band-shape"
+                Accessible.name: qsTr("Forme de la bande")
+                model: [qsTr("Cloche (bell)"), qsTr("Coupe-bande")]
+                currentIndex: page.value[page.editedBand + "Notch"] ? 1 : 0
+                onActivated: index => page.client.patchStage(page.path, { [page.editedBand + "Notch"]: index === 1 })
+            }
             ActionButton {
                 objectName: "eq-remove-band"
                 label: qsTr("Retirer la bande")
                 onClicked: page.setBand(page.editedBand, false)
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            Repeater {
+                id: bandRepeater
+                model: page.columns
+                delegate: StageControls {
+                    required property var modelData
+                    objectName: "eq-" + modelData.band
+                    collapsible: true
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.alignment: Qt.AlignTop
+                    client: page.client
+                    title: page.fieldLabel(modelData.band)
+                    titleColor: modelData.color
+                    path: page.path
+                    value: page.value
+                    descriptors: page.descriptors
+                    dspView: eqDsp
+                    keys: modelData.keys
+                }
+            }
+            StageControls {
+                id: common
+                objectName: "eq-common"
+                collapsible: true
+                Layout.preferredWidth: 1
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
+                client: page.client
+                title: qsTr("Réglages communs")
+                path: page.path
+                value: page.value
+                descriptors: page.descriptors
+                dspView: eqDsp
+                keys: ["rangeDb", "lowMidFreq", "midHighFreq", "controlLag"]
+                resettable: true
+                resetHint: qsTr("Réinitialiser tout l’égaliseur")
+                docs: page.docs
             }
         }
     }

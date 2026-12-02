@@ -3,6 +3,8 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 
+#include <utility>
+
 ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel *channel, QObject *parent)
     : QObject(parent)
     , m_base(baseUrl)
@@ -14,12 +16,21 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
     connect(&m_reconnect, &QTimer::timeout, this, &ApiClient::start);
 
     connect(m_channel, &EventChannel::connected, this, [this]() {
-        setConnected(true);
+        m_reconnect.stop();
+        m_channelOpen = true;
         get(QStringLiteral("/api/state"));
         get(QStringLiteral("/api/parameters"));
     });
     connect(m_channel, &EventChannel::disconnected, this, [this]() {
+        m_channelOpen = false;
+        const auto cancelled = std::exchange(m_requests, {});
+        m_stageChanges.clear();
+        m_putPending.clear();
+        m_putInFlight.clear();
         setConnected(false);
+        for (const auto &request : cancelled)
+            emit requestFailed(request.first, request.second, QStringLiteral("CONNECTION_LOST"),
+                               QStringLiteral("Connexion interrompue. Vérifier l’état après reconnexion."));
         if (!m_reconnect.isActive())
             m_reconnect.start();
     });
@@ -27,14 +38,19 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
         const QJsonDocument doc = QJsonDocument::fromJson(text.toUtf8());
         const QJsonObject event = doc.object();
         const QString type = event.value(QStringLiteral("type")).toString();
-        if (!doc.isObject() || type.isEmpty())
+        if (!doc.isObject() || type.isEmpty() || !event.value(QStringLiteral("data")).isObject())
+            return;
+        if (m_started && !m_channelOpen)
             return;
         emit eventReceived(type, event.value(QStringLiteral("data")).toObject());
+        if (m_channelOpen && type == QStringLiteral("stateChanged"))
+            setConnected(true);
     });
 }
 
 void ApiClient::start()
 {
+    m_started = true;
     QUrl ws = m_base;
     ws.setScheme(m_base.scheme() == QStringLiteral("https") ? QStringLiteral("wss") : QStringLiteral("ws"));
     ws.setPath(QStringLiteral("/api/ws"));
@@ -54,6 +70,18 @@ void ApiClient::post(const QString &path, const QVariantMap &body) { send(QStrin
 void ApiClient::patch(const QString &path, const QVariantMap &body) { send(QStringLiteral("PATCH"), path, &body); }
 void ApiClient::del(const QString &path) { send(QStringLiteral("DELETE"), path, nullptr); }
 
+void ApiClient::patchStage(const QString &path, const QVariantMap &changes)
+{
+    auto pending = m_stageChanges.find(path);
+    if (pending != m_stageChanges.end()) {
+        for (auto field = changes.cbegin(); field != changes.cend(); ++field)
+            pending.value().insert(field.key(), field.value());
+        return;
+    }
+    m_stageChanges.insert(path, {});
+    patch(path, changes);
+}
+
 void ApiClient::put(const QString &path, const QVariantMap &body)
 {
     if (m_putInFlight.value(path)) {
@@ -66,13 +94,25 @@ void ApiClient::put(const QString &path, const QVariantMap &body)
 
 void ApiClient::send(const QString &method, const QString &path, const QVariantMap *body)
 {
+    if (m_started && !m_connected && method != QStringLiteral("GET")) {
+        HttpReply reply;
+        reply.status = 409;
+        reply.body = R"({"error":{"code":"NOT_CONNECTED","message":"Attendre la synchronisation avec le moteur."}})";
+        finish(method, path, reply);
+        return;
+    }
     QUrl url = m_base;
     const int query = path.indexOf(QLatin1Char('?'));
     url.setPath(query < 0 ? path : path.left(query));
     if (query >= 0)
         url.setQuery(path.mid(query + 1));
     const QByteArray payload = body ? QJsonDocument(QJsonObject::fromVariantMap(*body)).toJson(QJsonDocument::Compact) : QByteArray();
-    m_transport->send(method, url, payload, [this, method, path](const HttpReply &reply) { finish(method, path, reply); });
+    const quint64 id = ++m_nextRequestId;
+    m_requests.insert(id, {method, path});
+    m_transport->send(method, url, payload, [this, id, method, path](const HttpReply &reply) {
+        if (m_requests.remove(id))
+            finish(method, path, reply);
+    });
 }
 
 void ApiClient::finish(const QString &method, const QString &path, const HttpReply &reply)
@@ -92,6 +132,11 @@ void ApiClient::finish(const QString &method, const QString &path, const HttpRep
         } else {
             emit responseReceived(method, path, doc.toVariant());
         }
+    }
+    if (method == QStringLiteral("PATCH") && m_stageChanges.contains(path)) {
+        const QVariantMap next = m_stageChanges.take(path);
+        if (!next.isEmpty())
+            patchStage(path, next);
     }
     // Regroupement des PUT : la valeur la plus récente part dès que la précédente a répondu.
     if (method == QStringLiteral("PUT")) {

@@ -3,8 +3,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
+import "../espace"
 
-Button {
+CommandePanneau {
     id: view
     property var descriptors: ({})
     property var value: ({})
@@ -17,14 +18,39 @@ Button {
     readonly property var variantContext: noteScope.match(/^\/api\/(sources|outputs)\/([^/]+)\/(?:processing\/)?(.+)$/)
     readonly property bool hasVariants: !!client && descriptors.variants === true && !!variantContext
     property bool copyRequested: false
-    rightPadding: hasVariants ? 34 : leftPadding
-    ToolButton {
+    readonly property var variantDrafts: new Map()
+    implicitHeight: 28
+    implicitWidth: 32 + (hasVariants ? 28 : 0)
+    padding: 0
+    rightPadding: hasVariants ? 28 : 0
+    Accessible.name: qsTr("Fiche DSP — %1").arg(descriptors.label || implementationKey)
+    ToolTip.text: Accessible.name
+    ToolTip.visible: (hovered && !duplicate.hovered) || visualFocus
+    ToolTip.delay: 450
+    contentItem: Item {
+        Rectangle {
+            anchors.centerIn: parent
+            width: 12
+            height: 15
+            radius: 2
+            color: "transparent"
+            border.color: view.hovered || view.visualFocus ? Theme.text : Theme.dim
+            Column {
+                anchors.centerIn: parent
+                spacing: 2
+                Rectangle { width: 6; height: 1; color: parent.parent.border.color }
+                Rectangle { width: 4; height: 1; color: parent.parent.border.color }
+            }
+        }
+    }
+    CommandePanneau {
+        id: duplicate
         objectName: "duplicate-synthdef"
         visible: view.hasVariants
         enabled: !view.popup || !view.popup.visible
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        width: 30
+        width: 28
         height: parent.height
         text: "⧉"
         Accessible.name: qsTr("Dupliquer ce traitement")
@@ -44,9 +70,6 @@ Button {
     readonly property bool available: !!implementation
     readonly property string implementationKey: implementation ? implementation.id || implementation.name : ""
     objectName: "toggle-dsp-implementation"
-    text: qsTr("Fiche DSP")
-    palette.button: Theme.panel2
-    palette.buttonText: Theme.text
     onNoteScopeChanged: if (popup && popup.visible) popup.close()
     onImplementationKeyChanged: if (popup && popup.visible) popup.close()
     onClicked: openSheet()
@@ -204,10 +227,7 @@ Button {
             color: Theme.panel
             Shortcut { sequence: "Escape"; enabled: details.active; onActivated: details.close() }
             title: qsTr("Fiche DSP — %1").arg(view.descriptors.label || qsTr("SuperCollider"))
-            palette.window: Theme.panel
-            palette.windowText: Theme.text
-            palette.button: Theme.panel2
-            palette.buttonText: Theme.text
+            palette: MixerPalette {}
             onClosing: {
                 if (transientParent) transientParent.requestActivate();
                 view.copyRequested = false;
@@ -224,7 +244,10 @@ Button {
                 active: details.visible
                 sourceComponent: ColumnLayout {
                     spacing: 10
-                    function saveNotes() { notes.sync(); }
+                    function saveNotes() {
+                        notes.sync();
+                        if (variantEditor.item) variantEditor.item.keepDraft();
+                    }
                     Settings { id: notes; category: "DSP"; location: view.notesLocation }
                     Text {
                         Layout.fillWidth: true
@@ -243,19 +266,23 @@ Button {
                     }
                     TabBar {
                         id: sections
+                        implicitWidth: 0
+                        spacing: 0
+                        readonly property real tabWidth: availableWidth / (view.hasVariants ? 5 : 4)
                         property bool variantsVisited: false
                         Component.onCompleted: if (view.copyRequested) currentIndex = 3
                         Layout.fillWidth: true
                         onCurrentIndexChanged: if (currentIndex === 3) variantsVisited = true
-                        TabButton { objectName: "dsp-parameters-tab"; text: qsTr("Paramètres") }
-                        TabButton { objectName: "dsp-code-tab"; text: qsTr("Code"); enabled: !!(view.implementation || {}).code }
-                        TabButton { objectName: "dsp-notes-tab"; text: qsTr("Notes") }
+                        TabButton { objectName: "dsp-parameters-tab"; width: sections.tabWidth; text: qsTr("Paramètres") }
+                        TabButton { objectName: "dsp-code-tab"; width: sections.tabWidth; text: qsTr("Code"); enabled: !!(view.implementation || {}).code }
+                        TabButton { objectName: "dsp-notes-tab"; width: sections.tabWidth; text: qsTr("Notes") }
                         TabButton {
                             objectName: "dsp-variants-tab"
                             visible: view.hasVariants
+                            width: visible ? sections.tabWidth : 0
                             text: qsTr("Variantes")
                         }
-                        TabButton { objectName: "dsp-help-tab"; text: qsTr("Aide"); enabled: view.localDocs.length > 0 }
+                        TabButton { objectName: "dsp-help-tab"; width: sections.tabWidth; text: qsTr("Aide"); enabled: view.localDocs.length > 0 }
                     }
                     StackLayout {
                         Layout.fillWidth: true
@@ -422,8 +449,10 @@ Button {
                             }
                         }
                         Loader {
+                            id: variantEditor
                             active: view.hasVariants && sections.variantsVisited
                             sourceComponent: DspVariants {
+                                drafts: view.variantDrafts
                                 copyOnOpen: view.copyRequested
                                 client: view.client
                                 scope: view.variantContext[1] === "sources" ? "source" : "output"

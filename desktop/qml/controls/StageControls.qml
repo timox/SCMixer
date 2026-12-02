@@ -1,9 +1,10 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
 import "Contract.js" as Contract
 
-// Réglages d'un étage de traitement (route PUT `path`), construits depuis le catalogue de l'API :
+// Réglages d'un étage de traitement (route PATCH `path`), construits depuis le catalogue de l'API :
 // - barre d'étage : titre, champ d'état (state du catalogue), modèles et autres booléens, actions
 //   (enfants du composant) et liens vers l'aide des UGens utilisés (`docs`, fournis par processing-graph) ;
 // - réglages principaux (group main), puis « Avancé » replié (group advanced) ;
@@ -18,7 +19,7 @@ Rectangle {
     id: panel
     property var client: null
     property string title: ""
-    property color titleColor: Theme.text
+    property color titleColor: Theme.title
     property string path: ""
     property var value: ({})
     property var descriptors: ({ fields: [] })
@@ -33,6 +34,7 @@ Rectangle {
     property var keys: []
     property var dspView: stageDsp
     property bool resettable: keys.length === 0
+    property string resetHint: qsTr("Réinitialiser les paramètres de cet étage")
     property alias errorText: banner.text
     default property alias actions: actionRow.data
 
@@ -59,7 +61,7 @@ Rectangle {
     readonly property var stateKey: descriptors && descriptors.state ? descriptors.state.field : ""
 
     function applicable(f) { return Contract.applies(f, value, context); }
-    function inBar(f) { return f.type === "boolean" || f.type === "enum"; }
+    function inBar(f) { return f.type === "boolean" || f.type === "enum" || f.type === "string"; }
     function pick(group) {
         return fields.filter(function (f) {
             return !panel.inBar(f) && (f.group || "main") === group && panel.applicable(f);
@@ -78,10 +80,10 @@ Rectangle {
         if (!client)
             return;
         errorText = "";
-        var body = Contract.withField(value, key, v);
-        if (key === stateKey && body.inserted === false && v === descriptors.state.active)
+        var body = { [key]: v };
+        if (key === stateKey && value.inserted === false && v === descriptors.state.active)
             body.inserted = true;
-        client.put(path, body);
+        client.patchStage(path, body);
     }
     function onPreview(key, on, v) {
         if (on) {
@@ -165,7 +167,10 @@ Rectangle {
                 objectName: "button-reset"
                 visible: panel.resettable && panel.path !== ""
                 enabled: panel.enabled
-                label: "Réinitialiser"
+                label: "↺"
+                Accessible.name: panel.resetHint
+                ToolTip.visible: hovered || visualFocus
+                ToolTip.text: panel.resetHint
                 onClicked: { panel.errorText = ""; panel.client.post(panel.path + "/reset"); }
             }
             Row { id: actionRow; spacing: 6 }

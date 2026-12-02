@@ -77,15 +77,16 @@ export function registerSourceRoutes(api, engine) {
   }));
 
   // Routes littérales avant la route à paramètre `:stage`.
-  api.put('/sources/:id/processing/bandCompressor/:band', route(async (req, res) => {
+  const editBand = route(async (req, res) => {
     const { id, band } = req.params;
     known(BAND_GROUPS, band, 'Bande');
     const session = await engine.mutate((current) => {
-      const next = setSourceBand(current, id, band, req.body);
+      const next = setSourceBand(current, id, band, req.body, req.method === 'PATCH');
       return { session: next, code: setSourceBandCode(id, band, find(next, id).processing.bandCompressor[band]) };
     });
     res.json(sourceOf(session, id));
-  }));
+  });
+  api.route('/sources/:id/processing/bandCompressor/:band').put(editBand).patch(editBand);
 
   api.post('/sources/:id/processing/reset', route(async (req, res) => {
     const { id } = req.params;
@@ -127,13 +128,14 @@ export function registerSourceRoutes(api, engine) {
     res.json(sourceOf(session, id));
   }));
 
-  api.put('/sources/:id/processing/:stage', route(async (req, res) => {
+  const editStage = route(async (req, res) => {
     const { id, stage } = req.params;
     known(SOURCE_STAGES, stage, 'Étage de source');
     const session = await engine.mutate((current) => {
-      const next = setSourceStage(current, id, stage, req.body);
+      const next = setSourceStage(current, id, stage, req.body, req.method === 'PATCH');
       return { session: next, code: setSourceStageCode(id, stage, find(next, id).processing[stage]) };
     });
     res.json(sourceOf(session, id));
-  }));
+  });
+  api.route('/sources/:id/processing/:stage').put(editStage).patch(editStage);
 }

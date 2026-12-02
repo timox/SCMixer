@@ -13,6 +13,7 @@ Item {
         signal requestFailed(string method, string path, string code, string message)
         signal responseReceived(string method, string path, var body)
         function put(path, body) { calls.push({ method: "PUT", path: path, body: body }); }
+        function patchStage(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function post(path, body) { calls.push({ method: "POST", path: path, body: body }); }
         function patch(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function del(path) { calls.push({ method: "DELETE", path: path }); }
@@ -129,16 +130,15 @@ Item {
             tryCompare(scrollBar, "visible", false);
         }
 
-        function test_faderSendsWholeMixStage() {
+        function test_faderSendsOnlyVolume() {
             tryVerify(function () { return strip("src-2") !== null; });
             var fader = child(strip("src-2"), "fader-volume");
             verify(fader !== null);
             fader.moved(0.42);
             compare(fakeApi.calls.length, 1);
-            compare(fakeApi.calls[0].method, "PUT");
+            compare(fakeApi.calls[0].method, "PATCH");
             compare(fakeApi.calls[0].path, "/api/sources/src-2/processing/mix");
-            var expected = clone(stateFixture.sources[1].processing.mix);
-            expected.volume = 0.42;
+            var expected = { volume: 0.42 };
             compare(JSON.stringify(fakeApi.calls[0].body), JSON.stringify(expected));
             compare(fader.confirmedValue, stateFixture.sources[1].processing.mix.volume, "affichage inchangé sans réponse de l'API");
         }
@@ -153,14 +153,13 @@ Item {
             compare(fakeApi.calls.length, 0);
         }
 
-        function test_outputStripVolumeSendsWholeMixStage() {
+        function test_outputStripVolumeSendsOnlyVolume() {
             var strip = child(tab, "output-strip-master");
             verify(strip !== null);
             child(strip, "fader-output-volume").moved(0.6);
             compare(fakeApi.calls.length, 1);
             compare(fakeApi.calls[0].path, "/api/outputs/master/mix");
-            var expected = clone(stateFixture.outputs.master.mix);
-            expected.volume = 0.6;
+            var expected = { volume: 0.6 };
             compare(JSON.stringify(fakeApi.calls[0].body), JSON.stringify(expected));
         }
 
@@ -181,6 +180,25 @@ Item {
             compare(child(child(tab, "output-strip-master"), "meter-right").rmsDb, -120);
         }
 
+        function test_eachStageHasItsOwnSheetBesideItsKnob() {
+            const source = strip("src-1")
+            child(source, "toggle-knobs-input").clicked()
+            for (const [stage, key] of [["input", "gain"], ["pitch", "semitones"]]) {
+                const knob = child(source, "knob-" + stage + "-" + key)
+                const sheet = child(knob.parent.parent, "toggle-dsp-implementation")
+                verify(sheet.noteScope.endsWith("/" + stage))
+                verify(sheet.Accessible.name.includes(sheet.descriptors.label))
+                tryVerify(() => Math.abs(sheet.mapToItem(knob, 0, 0).y) < 2)
+                verify(sheet.mapToItem(knob, 0, 0).x >= knob.width)
+                sheet.forceActiveFocus()
+                tryCompare(sheet, "activeFocus", true)
+                keyClick(Qt.Key_Space)
+                tryVerify(() => sheet.popup && sheet.popup.visible)
+                sheet.popup.close()
+            }
+            compare(fakeApi.calls.length, 0)
+        }
+
         function test_stripShowsEqGainInDb() {
             tab.list.positionViewAtBeginning();
             tryVerify(function () { return strip("src-1") !== null; });
@@ -192,6 +210,10 @@ Item {
             fiche.notesLocation = testDspNotesLocation;
             waitForPolish(source);
             verify(fiche.visible);
+            tryVerify(function () {
+                var point = fiche.mapToItem(source, fiche.width, fiche.height / 2);
+                return point.x <= source.width && point.y <= source.height;
+            });
             var position = fiche.mapToItem(tab, fiche.width / 2, fiche.height / 2);
             verify(position.x > 0 && position.x < tab.width && position.y > 0 && position.y < tab.height,
                    "button clipped: " + position);

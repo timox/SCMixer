@@ -64,95 +64,89 @@ Rectangle {
         }
     }
 
-    implicitHeight: 32
+    implicitWidth: 300
+    implicitHeight: column.implicitHeight + 12
     color: recState === "recording" ? "#3a1f1f" : (recState === "paused" ? "#33301f" : Theme.panel)
 
-    RowLayout {
-        anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        spacing: 10
+    Column {
+        id: column
+        x: 6
+        y: 6
+        width: Math.max(0, bar.width - 12)
+        spacing: 6
 
-        Rectangle {
-            width: 10; height: 10; radius: 5
-            color: bar.recState === "recording" ? Theme.mute : (bar.recState === "paused" ? Theme.warn : "transparent")
-            border.color: Theme.dim
-        }
-        ComboBox {
-            objectName: "rec-format"
-            Layout.preferredWidth: 160
-            enabled: bar.recState === "stopped"
-            textRole: "text"
-            valueRole: "value"
-            model: [
-                { text: "16 bits", value: "int16" },
-                { text: "24 bits", value: "int24" },
-                { text: "32 bits flottants", value: "float" }
-            ]
-            currentIndex: 1
-            id: format
-        }
-        ActionButton {
-            objectName: "rec-start"; label: "Enregistrer"
-            enabled: bar.connected && bar.engineRunning && bar.recState === "stopped"
-            onClicked: bar.command("start", { sampleFormat: format.currentValue })
-        }
-        ActionButton {
-            objectName: "rec-pause"; label: "Pause"
-            enabled: bar.connected && bar.recState === "recording"
-            onClicked: bar.command("pause")
-        }
-        ActionButton {
-            objectName: "rec-resume"; label: "Reprendre"
-            enabled: bar.connected && bar.recState === "paused"
-            onClicked: bar.command("resume")
-        }
-        ActionButton {
-            objectName: "rec-stop"; label: "Arrêter l'enregistrement"
-            enabled: bar.connected && bar.recState !== "stopped"
-            onClicked: bar.command("stop")
+        Flow {
+            width: parent.width
+            spacing: 6
+            ActionButton {
+                objectName: "rec-stop"
+                label: "Arrêter l’enregistrement"
+                visible: bar.recState !== "stopped"
+                enabled: bar.connected && visible
+                onClicked: bar.command("stop")
+            }
+            ActionButton {
+                objectName: "rec-pause"
+                label: "Pause"
+                visible: bar.recState === "recording"
+                enabled: bar.connected && visible
+                onClicked: bar.command("pause")
+            }
+            ActionButton {
+                objectName: "rec-resume"
+                label: "Reprendre"
+                visible: bar.recState === "paused"
+                enabled: bar.connected && visible
+                onClicked: bar.command("resume")
+            }
+            ComboBox {
+                id: format
+                objectName: "rec-format"
+                width: Math.min(160, parent.width)
+                visible: bar.recState === "stopped"
+                enabled: visible
+                Accessible.name: "Format WAV"
+                textRole: "text"
+                valueRole: "value"
+                model: [
+                    { text: "16 bits", value: "int16" },
+                    { text: "24 bits", value: "int24" },
+                    { text: "32 bits flottants", value: "float" }
+                ]
+                currentIndex: 1
+            }
+            ActionButton {
+                objectName: "rec-start"
+                label: "Enregistrer"
+                visible: bar.recState === "stopped"
+                enabled: bar.connected && bar.engineRunning && visible
+                onClicked: bar.command("start", { sampleFormat: format.currentValue })
+            }
         }
         Text {
             objectName: "rec-status"
-            Layout.fillWidth: true
-            elide: Text.ElideRight
+            width: parent.width
+            wrapMode: Text.Wrap
             color: Theme.text
             font.pixelSize: Theme.fontNormal
             text: bar.statusText()
         }
         Text {
             objectName: "rec-error"
-            Layout.preferredWidth: bar.errorText !== "" ? 180 : 0
+            width: parent.width
+            wrapMode: Text.Wrap
             visible: bar.errorText !== ""
-            elide: Text.ElideRight
             text: bar.errorText
             color: Theme.mute
             font.pixelSize: Theme.fontSmall
         }
-        Rectangle {
+        Text {
             objectName: "timox-info"
-            Layout.preferredWidth: 292
-            Layout.preferredHeight: 24
-            radius: 3
-            color: Theme.panel2
-            border.color: bar.timoxInfoColor
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 8
-                anchors.rightMargin: 8
-                spacing: 6
-                Rectangle {
-                    width: 7; height: 7; radius: 4
-                    color: bar.timoxInfoColor
-                }
-                Text {
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: bar.timoxInfo
-                    color: Theme.text
-                    font.pixelSize: Theme.fontSmall
-                }
-            }
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: bar.timoxInfo
+            color: bar.timoxInfoColor
+            font.pixelSize: Theme.fontSmall
         }
     }
 }

@@ -1,0 +1,29 @@
+import QtQuick
+import "../controls/Theme.js" as Theme
+
+// Graduations logarithmiques communes au spectre et aux courbes de réponse.
+FontMetrics {
+    id: axis
+    required property real left
+    required property real right
+    property var ticks: [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
+    font.family: "Segoe UI"
+    font.pixelSize: Theme.fontSmall
+    readonly property string canvasFont: font.pixelSize + "px '" + font.family + "', sans-serif"
+    function position(hz) { return left + (right - left) * Math.log(hz / 20) / Math.log(1000) }
+    readonly property var labels: {
+        const placed = []
+        const primary = [20, 20000, 1000, 100, 10000]
+        const priorities = primary.concat(ticks.filter(hz => !primary.includes(hz)))
+        for (const hz of priorities) {
+            if (!ticks.includes(hz)) continue
+            const text = hz >= 1000 ? (hz / 1000) + "k" : String(hz)
+            const width = axis.advanceWidth(text)
+            const start = Math.max(left, Math.min(right - width, position(hz) - width / 2))
+            const end = start + width
+            if (end <= right && placed.every(p => end + 5 <= p.start || start >= p.end + 5))
+                placed.push({ hz, text, start, end })
+        }
+        return placed
+    }
+}

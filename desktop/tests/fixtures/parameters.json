@@ -1378,6 +1378,14 @@
           "unit": "s"
         },
         {
+          "key": "band1Name",
+          "type": "string",
+          "default": "",
+          "label": "Nom de la bande",
+          "description": "Libellé conservé dans la session et les presets. Sans effet sur le signal.",
+          "group": "main"
+        },
+        {
           "key": "band1Enabled",
           "type": "boolean",
           "default": false,
@@ -1430,6 +1438,14 @@
           "unit": "dB"
         },
         {
+          "key": "band2Name",
+          "type": "string",
+          "default": "",
+          "label": "Nom de la bande",
+          "description": "Libellé conservé dans la session et les presets. Sans effet sur le signal.",
+          "group": "main"
+        },
+        {
           "key": "band2Enabled",
           "type": "boolean",
           "default": false,
@@ -1480,6 +1496,14 @@
           "min": -24,
           "max": 24,
           "unit": "dB"
+        },
+        {
+          "key": "band3Name",
+          "type": "string",
+          "default": "",
+          "label": "Nom de la bande",
+          "description": "Libellé conservé dans la session et les presets. Sans effet sur le signal.",
+          "group": "main"
         },
         {
           "key": "band3Enabled",
@@ -1882,6 +1906,14 @@
             "name": "Sélection de la bande 4",
             "parameters": [
               {
+                "name": "Libellé de session",
+                "access": "direct",
+                "impact": "Nomme cette bande dans le graphe et les presets. Ce texte reste dans la session et ne pilote aucun argument de SynthDef.",
+                "controls": [
+                  "band1Name"
+                ]
+              },
+              {
                 "name": "notch",
                 "access": "direct",
                 "impact": "Choisit entre filtre en cloche et coupe-bande.",
@@ -1996,6 +2028,14 @@
             "name": "Sélection de la bande 5",
             "parameters": [
               {
+                "name": "Libellé de session",
+                "access": "direct",
+                "impact": "Nomme cette bande dans le graphe et les presets. Ce texte reste dans la session et ne pilote aucun argument de SynthDef.",
+                "controls": [
+                  "band2Name"
+                ]
+              },
+              {
                 "name": "notch",
                 "access": "direct",
                 "impact": "Choisit entre filtre en cloche et coupe-bande.",
@@ -2109,6 +2149,14 @@
           {
             "name": "Sélection de la bande 6",
             "parameters": [
+              {
+                "name": "Libellé de session",
+                "access": "direct",
+                "impact": "Nomme cette bande dans le graphe et les presets. Ce texte reste dans la session et ne pilote aucun argument de SynthDef.",
+                "controls": [
+                  "band3Name"
+                ]
+              },
               {
                 "name": "notch",
                 "access": "direct",
@@ -5630,6 +5678,14 @@
           "unit": "s"
         },
         {
+          "key": "band1Name",
+          "type": "string",
+          "default": "",
+          "label": "Nom de la bande",
+          "description": "Libellé conservé dans la session et les presets. Sans effet sur le signal.",
+          "group": "main"
+        },
+        {
           "key": "band1Enabled",
           "type": "boolean",
           "default": false,
@@ -5682,6 +5738,14 @@
           "unit": "dB"
         },
         {
+          "key": "band2Name",
+          "type": "string",
+          "default": "",
+          "label": "Nom de la bande",
+          "description": "Libellé conservé dans la session et les presets. Sans effet sur le signal.",
+          "group": "main"
+        },
+        {
           "key": "band2Enabled",
           "type": "boolean",
           "default": false,
@@ -5732,6 +5796,14 @@
           "min": -24,
           "max": 24,
           "unit": "dB"
+        },
+        {
+          "key": "band3Name",
+          "type": "string",
+          "default": "",
+          "label": "Nom de la bande",
+          "description": "Libellé conservé dans la session et les presets. Sans effet sur le signal.",
+          "group": "main"
         },
         {
           "key": "band3Enabled",
@@ -6134,6 +6206,14 @@
             "name": "Sélection de la bande 4",
             "parameters": [
               {
+                "name": "Libellé de session",
+                "access": "direct",
+                "impact": "Nomme cette bande dans le graphe et les presets. Ce texte reste dans la session et ne pilote aucun argument de SynthDef.",
+                "controls": [
+                  "band1Name"
+                ]
+              },
+              {
                 "name": "notch",
                 "access": "direct",
                 "impact": "Choisit entre filtre en cloche et coupe-bande.",
@@ -6248,6 +6328,14 @@
             "name": "Sélection de la bande 5",
             "parameters": [
               {
+                "name": "Libellé de session",
+                "access": "direct",
+                "impact": "Nomme cette bande dans le graphe et les presets. Ce texte reste dans la session et ne pilote aucun argument de SynthDef.",
+                "controls": [
+                  "band2Name"
+                ]
+              },
+              {
                 "name": "notch",
                 "access": "direct",
                 "impact": "Choisit entre filtre en cloche et coupe-bande.",
@@ -6361,6 +6449,14 @@
           {
             "name": "Sélection de la bande 6",
             "parameters": [
+              {
+                "name": "Libellé de session",
+                "access": "direct",
+                "impact": "Nomme cette bande dans le graphe et les presets. Ce texte reste dans la session et ne pilote aucun argument de SynthDef.",
+                "controls": [
+                  "band3Name"
+                ]
+              },
               {
                 "name": "notch",
                 "access": "direct",

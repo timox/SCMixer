@@ -1,26 +1,29 @@
 import QtQuick
+import "../../../desktop/qml/espace" as Espace
 import QtQuick.Controls.Basic
-import QtQuick.Layouts
 
 Cadre {
     espace: "Console et inspecteur"
-    RowLayout {
+    panneaux: [sources, sorties, cible, chaine, fiche]
+    Espace.Zone {
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 10
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Panneau { titre: "Tranches de sources"; attente: "Les sources apparaîtront ici." }
-            Panneau { titre: "Sorties · Master et Cue"; attente: "Aucune sortie disponible."; Layout.maximumHeight: 150 }
+        anchors.margins: 6
+        Espace.Zone {
+            orientation: Qt.Vertical
+            visible: transfert || Array.from(contentChildren).some(p => p.ancre)
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: 190
+            Panneau { id: sources; titre: "Tranches de sources"; attente: "Les sources apparaîtront ici."; SplitView.fillHeight: true }
+            Panneau { id: sorties; titre: "Sorties · Master et Cue"; attente: "Aucune sortie disponible."; SplitView.preferredHeight: 150 }
         }
-        ColumnLayout {
-            Layout.fillWidth: false
-            Layout.preferredWidth: 290
-            Layout.fillHeight: true
-            Panneau { titre: "Source sélectionnée"; attente: "Sélectionnez une tranche pour afficher ses réglages." }
-            Panneau { titre: "Chaîne de traitements"; attente: "Aucune source sélectionnée." }
-            Panneau { titre: "Fiche DSP"; attente: "Sélectionnez un traitement."; ouvert: false }
+        Espace.Zone {
+            orientation: Qt.Vertical
+            visible: transfert || Array.from(contentChildren).some(p => p.ancre)
+            SplitView.preferredWidth: 330
+            SplitView.minimumWidth: 190
+            Panneau { id: cible; titre: "Source sélectionnée"; attente: "Sélectionnez une tranche pour afficher ses réglages."; SplitView.fillHeight: true }
+            Panneau { id: chaine; titre: "Chaîne de traitements"; attente: "Aucune source sélectionnée."; SplitView.preferredHeight: 220 }
+            Panneau { id: fiche; titre: "Fiche DSP"; attente: "Sélectionnez un traitement."; ouvert: false }
         }
     }
 }

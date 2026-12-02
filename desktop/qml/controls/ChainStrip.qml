@@ -19,6 +19,7 @@ Item {
     implicitWidth: row.implicitWidth
 
     Flickable {
+        id: viewport
         anchors.fill: parent
         contentWidth: row.implicitWidth
         clip: true
@@ -28,6 +29,7 @@ Item {
             height: parent.height
             spacing: 0
             Repeater {
+                id: stages
                 model: strip.chain
                 delegate: Row {
                     id: cell
@@ -47,15 +49,38 @@ Item {
                         font.pixelSize: 14
                     }
                     Rectangle {
+                        id: block
                         objectName: "block-" + cell.modelData.stage
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: cell.modelData.label + ", " + status.text
+                        Accessible.selected: cell.current
+                        Accessible.onPressAction: strip.picked(cell.modelData.stage)
+                        Keys.onReturnPressed: strip.picked(cell.modelData.stage)
+                        Keys.onSpacePressed: strip.picked(cell.modelData.stage)
+                        Keys.onRightPressed: selectOffset(1)
+                        Keys.onLeftPressed: selectOffset(-1)
+                        function selectOffset(offset) {
+                            const next = stages.itemAt(cell.index + offset)
+                            if (next) {
+                                next.focusBlock()
+                                strip.picked(next.modelData.stage)
+                            }
+                        }
+                        onActiveFocusChanged: if (activeFocus) {
+                            const left = mapToItem(row, 0, 0).x
+                            if (left < viewport.contentX)
+                                viewport.contentX = left
+                            else if (left + width > viewport.contentX + viewport.width)
+                                viewport.contentX = Math.max(0, left + width - viewport.width)
+                        }
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.max(104, caption.implicitWidth + 30, status.implicitWidth + 30)
                         height: 54
                         radius: 5
                         color: cell.current ? Theme.panel2 : Theme.panel
-                        border.color: cell.current ? Theme.accent : Theme.line
-                        border.width: cell.current ? 2 : 1
-                        opacity: cell.stageActive ? 1 : 0.65
+                        border.color: activeFocus ? Theme.text : cell.current ? Theme.accent : Theme.line
+                        border.width: activeFocus || cell.current ? 2 : 1
                         Rectangle {
                             objectName: "led"
                             x: 8; y: 9
@@ -95,8 +120,9 @@ Item {
                         ToolTip.text: cell.modelData.loadedModel
                                       ? qsTr("Modèle demandé %1, modèle chargé %2").arg(cell.modelData.requestedModel).arg(cell.modelData.loadedModel)
                                       : qsTr("Chargement de %1 non confirmé").arg(cell.modelData.requestedModel)
-                        MouseArea { anchors.fill: parent; onClicked: strip.picked(cell.modelData.stage) }
+                        MouseArea { anchors.fill: parent; onClicked: { block.forceActiveFocus(Qt.MouseFocusReason); strip.picked(cell.modelData.stage) } }
                     }
+                    function focusBlock() { block.forceActiveFocus(Qt.TabFocusReason) }
                 }
             }
         }

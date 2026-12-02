@@ -3,23 +3,12 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../../../desktop/qml/controls/Theme.js" as Theme
 
-ApplicationWindow {
+import "../../../desktop/qml/espace" as Espace
+
+Espace.FenetrePanneaux {
     id: window
     required property string espace
-    width: 1120
-    height: 680
-    minimumWidth: 760
-    minimumHeight: 520
-    visible: true
-    color: Theme.bg
     title: "SCMixer — " + espace
-    font.family: "Segoe UI"
-    palette.windowText: Theme.text
-    palette.text: Theme.text
-    palette.buttonText: Theme.text
-    palette.button: Theme.panel2
-    palette.window: Theme.panel
-    palette.highlight: Theme.accent
 
     header: ToolBar {
         implicitHeight: 52

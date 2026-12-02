@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCMixer · Comparer les propositions graphiques</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0 auto; padding: 1.1rem; max-width: 1440px; color: #e5e8eb; background: #191c20; font: 1rem/1.45 "Segoe UI", sans-serif }
+h1 { margin: 0; font-size: 1.4rem; font-weight: 600 }
+.controls { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin: .8rem 0 }
+fieldset { margin: 0; padding: 0; border: 0 }
+legend { font-size: .85rem; color: #b6c0c8 }
+label { display: inline-flex; gap: .4rem; align-items: center; padding: .35rem .65rem; cursor: pointer; border-radius: .3rem }
+label:has(:checked) { background: #384752 }
+input { accent-color: #9dc7cc }
+figure { margin: 0 } img { display: block; width: 100%; height: auto; border: 1px solid #49515a }
+figcaption { margin: .65rem 0 } a { color: #abcedb }
+</style>
+<h1>SCMixer · Propositions graphiques</h1>
+<div class="controls">
+  <fieldset><legend>Direction graphique</legend>
+    <label><input type="radio" name="style" value="actuel">Version auditée</label>
+    <label><input type="radio" name="style" value="ardoise" checked>Ardoise</label>
+    <label><input type="radio" name="style" value="papier">Graphite et sable</label>
+  </fieldset>
+  <fieldset><legend>Écran</legend>
+    <label><input type="radio" name="screen" value="mixage" checked>Mixage</label>
+    <label><input type="radio" name="screen" value="traitements">Traitements</label>
+  </fieldset>
+</div>
+<figure><a id="zoom" href="ardoise-mixage.png" aria-label="Ouvrir la capture à sa taille originale"><img id="shot" width="1280" height="800" src="ardoise-mixage.png" alt="Console de mixage dans la proposition Ardoise"></a>
+<figcaption id="caption" aria-live="polite"></figcaption></figure>
+<script>
+const descriptions = {
+  actuel: "Version auditée. Les titres de famille sont répétés sur les panneaux et les sections des tranches prennent toute la largeur.",
+  ardoise: "Ardoise. Le bleu grisé repère l’onglet actif. Chaque panneau commence par son titre sur une ligne. Les noms des sources et les sections alignées à gauche facilitent la lecture verticale.",
+  papier: "Graphite et sable. Le fond est plus chaud. Chaque panneau porte sa famille au-dessus d’un titre plus grand. Ce repère accompagne le panneau lorsqu’on compose un espace personnel."
+};
+function update() {
+  const style = document.querySelector('[name="style"]:checked').value;
+  const screen = document.querySelector('[name="screen"]:checked').value;
+  const file = style === "actuel" ? "../../audits/interface-onglets/captures/" + screen + ".png" : style + "-" + screen + ".png";
+  document.getElementById("shot").src = file;
+  document.getElementById("shot").alt = screen + " · " + descriptions[style];
+  document.getElementById("zoom").href = file;
+  document.getElementById("caption").textContent = descriptions[style];
+}
+document.addEventListener("change", update);
+update();
+</script>
+</html>

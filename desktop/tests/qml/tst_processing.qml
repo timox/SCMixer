@@ -17,6 +17,7 @@ Item {
         signal responseReceived(string method, string path, var body)
         signal eventReceived(string type, var data)
         function put(path, body) { calls.push({ method: "PUT", path: path, body: body }); }
+        function patchStage(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function post(path, body) { calls.push({ method: "POST", path: path, body: body }); }
         function patch(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function del(path) { calls.push({ method: "DELETE", path: path }); }
@@ -57,6 +58,7 @@ Item {
         return null;
     }
     function page() { return child(tab.workspace, "page-loader").item; }
+    function patches() { return fakeApi.calls.filter(function (c) { return c.method === "PATCH"; }); }
     function puts() { return fakeApi.calls.filter(function (c) { return c.method === "PUT"; }); }
 
     TestCase {
@@ -154,6 +156,10 @@ Item {
             mouseClick(disclosure);
             tryVerify(function () { return disclosure.popup.visible; });
             var popupContent = disclosure.popup.contentItem;
+            const notesTab = child(popupContent, "dsp-notes-tab");
+            const helpTab = child(popupContent, "dsp-help-tab");
+            verify(!child(popupContent, "dsp-variants-tab").visible);
+            tryVerify(() => Math.abs(notesTab.x + notesTab.width - helpTab.x) <= 1);
             var doc = child(popupContent, "doc-SOS");
             mouseClick(child(popupContent, "dsp-help-tab"));
             verify(doc.visible && doc.enabled);
@@ -223,6 +229,7 @@ Item {
             var panel = child(page(), "panel-hp");
             var button = child(panel, "duplicate-synthdef");
             verify(button.visible);
+            waitForPolish(button.parent.parent);
             mouseClick(button);
             var path = "/api/processing-variants?scope=source&stage=hp";
             tryVerify(function () { return fakeApi.calls.some(function (call) { return call.path === path; }); });
@@ -279,6 +286,26 @@ Item {
             var formula = child(content, "dsp-variant-formula");
             compare(formula.text, original.formula);
             formula.text = "in * 0.5";
+            disclosure.popup.close();
+            tryCompare(disclosure.popup, "visible", false);
+            tryVerify(() => !child(content, "dsp-variants-tab"));
+            disclosure.openSheet();
+            tryCompare(disclosure.popup, "visible", true);
+            const reopenedTab = child(content, "dsp-variants-tab");
+            waitForPolish(reopenedTab);
+            tryVerify(() => reopenedTab.mapToItem(content, 0, 0).x >= 2 * reopenedTab.width);
+            mouseClick(reopenedTab);
+            tryVerify(() => !!child(content, "dsp-variant-picker"));
+            fakeApi.responseReceived("GET", listPath, [original, copy]);
+            picker = child(content, "dsp-variant-picker");
+            picker.activated(1);
+            formula = child(content, "dsp-variant-formula");
+            compare(formula.text, "in * 0.5");
+            picker.activated(0);
+            compare(formula.text, original.formula);
+            picker.activated(1);
+            compare(formula.text, "in * 0.5");
+            compare(child(content, "dsp-variant-note").text, "Note qui accompagne la copie");
             verify(!child(content, "dsp-variant-apply").enabled);
             child(content, "dsp-variant-validate").clicked();
             call = fakeApi.calls[fakeApi.calls.length - 1];
@@ -425,6 +452,13 @@ Item {
             testBridge.applyState(state);
             tryCompare(button, "checked", true);
             tryVerify(function () { return loader.item !== null; });
+            const freeze = child(loader.item, "wave-freeze");
+            verify(!freeze.enabled, "Attendre les premières trames avant de figer");
+            const rate = child(loader.item, "wave-display-rate");
+            compare(rate.currentIndex, 1);
+            const count = fakeApi.calls.length;
+            rate.currentIndex = 0;
+            compare(fakeApi.calls.length, count, "La cadence de lecture reste locale");
 
             tab.showOverview = true;
             tryCompare(loader, "item", null);
@@ -442,20 +476,29 @@ Item {
             var state = clone(stateFixture);
             var eq = state.sources[0].processing.eq;
             child(page(), "eq-add-band").clicked();
-            compare(puts()[0].body.band1Enabled, true);
+            compare(patches()[0].body.band1Enabled, true);
             eq.band1Enabled = true;
             testBridge.applyState(state);
 
             var panel = child(page(), "eq-extra-band");
             verify(panel.visible);
-            panel.control("band1Notch").edited(true);
-            compare(puts()[1].body.band1Notch, true);
+            compare(child(panel, "eq-band-shape").currentText, "Cloche (bell)");
+            child(panel, "eq-band-shape").activated(1);
+            compare(patches()[1].body.band1Notch, true);
             eq.band1Notch = true;
             testBridge.applyState(state);
             compare(panel.control("band1Gain"), null);
             verify(panel.control("band1Freq") !== null);
+            const name = panel.control("band1Name").editor;
+            name.forceActiveFocus();
+            keyClick(Qt.Key_R);
+            keyClick(Qt.Key_Return);
+            compare(patches()[2].body.band1Name.toLowerCase(), "r");
+            eq.band1Name = "Résonance";
+            testBridge.applyState(state);
+            compare(panel.title, "Résonance");
             child(panel, "eq-remove-band").clicked();
-            compare(puts()[2].body.band1Enabled, false);
+            compare(patches()[3].body.band1Enabled, false);
         }
 
         function test_balanceDirectionAndSpreadAreIndependent() {
@@ -496,11 +539,11 @@ Item {
             lp.control("freq").previewChanged("freq", true, 0.3);
             compare(graph.series.length, before + 1, "courbe d\x27aperçu ajoutée");
             verify(graph.series[graph.series.length - 1].dashed);
-            compare(puts().length, 0, "l\x27aperçu n\x27envoie rien");
+            compare(patches().length, 0, "l\x27aperçu n\x27envoie rien");
             lp.control("freq").edited(0.3);
-            compare(puts().length, 1);
-            compare(puts()[0].path, "/api/sources/src-2/processing/lp");
-            compare(puts()[0].body.freq, 0.3);
+            compare(patches().length, 1);
+            compare(patches()[0].path, "/api/sources/src-2/processing/lp");
+            compare(patches()[0].body.freq, 0.3);
             compare(lp.value.freq, stateFixture.sources[1].processing.lp.freq, "affichage = état confirmé");
             lp.control("freq").previewChanged("freq", false, 0.3);
             compare(graph.series.length, before);
@@ -604,12 +647,10 @@ Item {
             tryVerify(function () { return tab.workspace.chain.length > 0; });
             tab.workspace.page = "limiter";
             child(page(), "stage-controls").control("enabled").edited(true);
-            compare(puts().length, 1);
-            compare(puts()[0].path, "/api/outputs/cue/limiter");
-            var expected = clone(stateFixture.outputs.cue.limiter);
-            expected.enabled = true;
-            expected.inserted = true;
-            compare(JSON.stringify(puts()[0].body), JSON.stringify(expected));
+            compare(patches().length, 1);
+            compare(patches()[0].path, "/api/outputs/cue/limiter");
+            var expected = { enabled: true, inserted: true };
+            compare(JSON.stringify(patches()[0].body), JSON.stringify(expected));
         }
 
         function test_compressorActivationUsesTheSameButton() {
@@ -624,17 +665,17 @@ Item {
             compare(child(page(), "param-inserted"), null);
             compare(editor.label, "Inactif");
             mouseClick(editor);
-            compare(puts().length, 1);
-            compare(puts()[0].body.bypass, false);
-            compare(puts()[0].body.inserted, true);
+            compare(patches().length, 1);
+            compare(patches()[0].body.bypass, false);
+            compare(patches()[0].body.inserted, true);
             compare(editor.label, "Inactif", "état affiché avant confirmation");
-            state.outputs.cue.compressor = puts()[0].body;
+            Object.assign(state.outputs.cue.compressor, patches()[0].body);
             testBridge.applyState(state);
             compare(editor.label, "Actif");
             mouseClick(editor);
-            compare(puts().length, 2);
-            compare(puts()[1].body.bypass, true);
-            compare(puts()[1].body.inserted, true);
+            compare(patches().length, 2);
+            compare(patches()[1].body.bypass, true);
+            compare(patches()[1].body.inserted, undefined);
         }
 
         function test_unavailableModelIsDisabled() {

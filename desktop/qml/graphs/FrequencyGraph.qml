@@ -29,25 +29,25 @@ Canvas {
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
 
-    function xOf(hz) { return padLeft + plotW * Math.log(hz / 20) / Math.log(1000); }
+    FrequencyAxis { id: axis; left: graph.padLeft; right: graph.padLeft + graph.plotW }
+    function xOf(hz) { return axis.position(hz); }
     function yOf(db) { return 8 + plotH * (topDb - Math.max(bottomDb, Math.min(topDb, db))) / (topDb - bottomDb); }
-    function hzText(hz) { return hz >= 1000 ? (hz / 1000) + "k" : String(hz); }
 
     onPaint: {
         var ctx = getContext("2d");
         ctx.reset();
         ctx.fillStyle = Theme.meterBg;
         ctx.fillRect(padLeft, 8, plotW, plotH);
-        ctx.font = "10px sans-serif";
+        ctx.font = axis.canvasFont;
         ctx.lineWidth = 1;
-        [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000].forEach(function (hz) {
+        axis.ticks.forEach(function (hz) {
             var x = xOf(hz);
             ctx.strokeStyle = Theme.line;
             ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x, 8 + plotH); ctx.stroke();
-            ctx.fillStyle = Theme.dim;
-            ctx.textAlign = hz === 20 ? "left" : (hz === 20000 ? "right" : "center");
-            ctx.fillText(hzText(hz), x, height - 5);
         });
+        ctx.fillStyle = Theme.dim;
+        ctx.textAlign = "left";
+        axis.labels.forEach(label => ctx.fillText(label.text, label.start, height - 5));
         for (var db = Math.floor(topDb / gridDb) * gridDb; db >= bottomDb; db -= gridDb) {
             var y = yOf(db);
             ctx.strokeStyle = db === 0 ? Theme.dim : Theme.line;
@@ -73,6 +73,7 @@ Canvas {
             ctx.stroke();
         }
         ctx.setLineDash([]);
+        const labelRows = [];
         for (var m = 0; m < markers.length; ++m) {
             var mk = markers[m];
             if (!(mk.hz >= 20 && mk.hz <= 20000))
@@ -84,8 +85,14 @@ Canvas {
             ctx.beginPath(); ctx.moveTo(mx, 8); ctx.lineTo(mx, 8 + plotH); ctx.stroke();
             ctx.setLineDash([]);
             ctx.fillStyle = mk.color || Theme.text;
-            ctx.textAlign = mx > padLeft + plotW - 80 ? "right" : "left";
-            ctx.fillText(mk.label || "", mx + (ctx.textAlign === "left" ? 4 : -4), 20 + 13 * (m % 3));
+            const label = axis.elidedText(mk.label || "", Qt.ElideRight, Math.max(0, plotW));
+            const width = axis.advanceWidth(label);
+            const left = Math.max(padLeft, Math.min(mx + 4, padLeft + plotW - width));
+            let lane = labelRows.findIndex(row => row.every(r => r.end + 4 <= left || left + width + 4 <= r.left));
+            if (lane < 0) { lane = labelRows.length; labelRows.push([]); }
+            labelRows[lane].push({left, end: left + width});
+            ctx.textAlign = "left";
+            ctx.fillText(label, left, 20 + (axis.height + 2) * lane);
         }
         ctx.globalAlpha = 1;
     }

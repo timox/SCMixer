@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import "Contract.js" as Contract
 
 // Contrôle d'un paramètre, construit depuis son descripteur (GET /api/parameters) :
@@ -28,8 +29,27 @@ Item {
     Loader {
         id: loader
         sourceComponent: control.descriptor.type === "boolean" ? toggle
+                       : control.descriptor.type === "string" ? textEditor
                        : control.descriptor.type === "enum" ? selector
                        : knob
+    }
+
+    Component {
+        id: textEditor
+        TextField {
+            id: field
+            implicitWidth: 144
+            Accessible.name: control.descriptor.label
+            placeholderText: control.descriptor.label
+            property var pending: null
+            Binding on text { value: String(control.confirmedValue || ""); when: !field.activeFocus }
+            onTextEdited: pending = text.trim()
+            onEditingFinished: {
+                if (pending !== null && pending !== control.confirmedValue) control.edited(pending)
+                pending = null
+            }
+            onHoveredChanged: if (control.dspView) control.dspView.highlightControl(control.key, hovered)
+        }
     }
 
     Component {

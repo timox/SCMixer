@@ -4,9 +4,7 @@ import "Theme.js" as Theme
 import "Contract.js" as Contract
 
 // Potentiomètre : glissement vertical, molette, double-clic pour la valeur par défaut.
-// Disque, valeur dessous, puis libellé dans une hauteur de deux lignes, jamais tronqué : si la police ne
-// le permet pas, la taille des caractères est réduite (jusqu'à 8 px). L'info-bulle donne
-// la description du catalogue.
+// La cellule réserve deux lignes de légende et s'allonge pour les libellés du catalogue.
 RangeControl {
     id: knob
     property bool dense: false
@@ -120,10 +118,8 @@ RangeControl {
         anchors.topMargin: 2
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
-        height: Theme.fontSmall * 2.8
-        wrapMode: Text.WordWrap
-        fontSizeMode: Text.Fit
-        minimumPixelSize: 8
+        height: Math.max(Theme.fontSmall * 2.8, implicitHeight)
+        wrapMode: Text.Wrap
         verticalAlignment: Text.AlignTop
         text: knob.label
         color: Theme.dim

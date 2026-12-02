@@ -69,16 +69,37 @@ private slots:
             return static_cast<QSGGeometryNode *>(root->firstChild())->geometry();
         };
         std::unique_ptr<QSGNode> root(pre.updatePaintNode(nullptr, nullptr));
-        peer->sendBinaryMessage(QByteArray::fromHex("000000000100000080bf0000803f"));
+        const auto sendPair = [&](QByteArray bytes) {
+            peer->sendBinaryMessage(bytes);
+            bytes[2] = 1;
+            peer->sendBinaryMessage(bytes);
+        };
+        sendPair(QByteArray::fromHex("000000000100000080bf0000803f"));
         QTRY_COMPARE(inspect(root.get())->vertexCount(), 6);
         auto *geometry = inspect(root.get());
         const auto *vertices = geometry->vertexDataAsPoint2D();
         QCOMPARE(vertices[0].x, 48.5f);
         QCOMPARE(vertices[0].y, 100.0f);
         QCOMPARE(vertices[1].y, 0.0f);
-        peer->sendBinaryMessage(QByteArray::fromHex("000000000100000000bf0000003f"));
+        sendPair(QByteArray::fromHex("000000000100000000bf0000003f"));
+        QTest::qWait(50);
+        QCOMPARE(inspect(root.get())->vertexDataAsPoint2D()[0].y, 100.0f);
+        pre.setFrozen(true);
+        QTest::qWait(260);
+        sendPair(QByteArray::fromHex("000000000100000000bf0000003f"));
+        QTest::qWait(50);
+        QCOMPARE(inspect(root.get())->vertexDataAsPoint2D()[0].y, 100.0f);
+        QCOMPARE(static_cast<QSGGeometryNode *>(root->firstChild()->nextSibling())->geometry()->vertexDataAsPoint2D()[0].y, 100.0f);
+        pre.setFrozen(false);
+        sendPair(QByteArray::fromHex("000000000100000000bf0000003f"));
         QTRY_COMPARE(inspect(root.get())->vertexDataAsPoint2D()[0].y, 76.5f);
         QCOMPARE(geometry->vertexDataAsPoint2D(), vertices);
+
+        pre.setFrozen(true);
+        pre.setSourceIndex(1);
+        QVERIFY(!pre.frozen());
+        QVERIFY(!pre.hasFrame());
+        QCOMPARE(inspect(root.get())->vertexCount(), 0);
 
         pre.setVisible(false);
         QCOMPARE(peer->state(), QAbstractSocket::ConnectedState);

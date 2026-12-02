@@ -45,6 +45,7 @@ export const CompBand = z.strictObject({
 
 export const EQ_EXTRA_BANDS = ['band1', 'band2', 'band3'];
 const eqBandShape = {
+  Name: z.string().trim().default(''),
   Enabled: z.boolean().default(false), Notch: z.boolean().default(false),
   Freq: hz().default(1000), Bandwidth: range(0.05, 2).default(0.5), Gain: range(-24, 24).default(0),
 };

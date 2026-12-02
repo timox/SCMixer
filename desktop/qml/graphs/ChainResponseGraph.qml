@@ -24,7 +24,8 @@ Item {
     implicitHeight: expanded ? 260 : disclosure.implicitHeight
 
     ColumnLayout {
-        anchors.fill: parent
+        width: parent.width
+        height: view.expanded ? parent.height : implicitHeight
         spacing: 4
         RowLayout {
             Layout.fillWidth: true

@@ -17,19 +17,20 @@ Canvas {
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
 
-    function xOf(hz) { return 42 + (width - 54) * Math.log(hz / 20) / Math.log(1000); }
+    FrequencyAxis { id: axis; left: 42; right: graph.width - 12; ticks: [20, 100, 1000, 10000, 20000] }
+    function xOf(hz) { return axis.position(hz); }
     function yOf(db) { return 8 + (height - 34) * (topDb - Math.max(bottomDb, Math.min(topDb, db))) / (topDb - bottomDb); }
     onPaint: {
         var ctx = getContext("2d"); ctx.reset();
         var right = width - 12, bottom = height - 26;
         ctx.fillStyle = Theme.panel; ctx.fillRect(0, 0, width, height);
-        ctx.font = "10px sans-serif"; ctx.textBaseline = "middle";
+        ctx.font = axis.canvasFont; ctx.textBaseline = "middle";
         ctx.strokeStyle = Theme.line; ctx.fillStyle = Theme.dim; ctx.lineWidth = 1;
-        [20, 100, 1000, 10000, 20000].forEach(function (hz) {
+        axis.ticks.forEach(function (hz) {
             var x = graph.xOf(hz); ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x, bottom); ctx.stroke();
-            ctx.textAlign = x > right - 42 ? "right" : "center";
-            ctx.fillText(hz >= 1000 ? (hz / 1000) + "k" : hz, x, height - 12);
         });
+        ctx.textAlign = "left";
+        axis.labels.forEach(label => ctx.fillText(label.text, label.start, height - 12));
         [0, -24, -48, -72, -96].forEach(function (db) {
             var y = graph.yOf(db); ctx.beginPath(); ctx.moveTo(42, y); ctx.lineTo(right, y); ctx.stroke();
             ctx.textAlign = "right"; ctx.fillText(db, 36, y);

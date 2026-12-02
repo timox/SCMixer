@@ -92,7 +92,12 @@ void StateStore::applyParameters(const QJsonObject &catalog)
 void StateStore::attach(ApiClient *api)
 {
     connect(api, &ApiClient::eventReceived, this, &StateStore::applyEvent);
-    connect(api, &ApiClient::responseReceived, this, &StateStore::applyResponse);
+    connect(api, &ApiClient::responseReceived, this, [this, api](const QString &method, const QString &path, const QVariant &body) {
+        // Après l’instantané initial, les mutations, le moteur, l’analyseur et l’enregistrement
+        // arrivent dans l’ordre sur /api/ws. Une réponse HTTP antérieure peut arriver après eux.
+        if (!api->isConnected() || path == QStringLiteral("/api/parameters"))
+            applyResponse(method, path, body);
+    });
 }
 
 // Réponses qui portent un état confirmé, selon la forme décrite par openapi.yaml pour chaque route.
@@ -131,7 +136,7 @@ void StateStore::applyResponse(const QString &method, const QString &path, const
     } else if (const auto c = QRegularExpression(QStringLiteral("^/api/outputs/(master|cue)/channels$")).match(path); c.hasMatch() && method == QStringLiteral("PUT")) {
         m_outputChannels.insert(c.captured(1), object.value(QStringLiteral("firstChannel")).toInt());
         emit outputsChanged();
-    } else if (const auto m = outputPath.match(path); m.hasMatch() && method == QStringLiteral("PUT")) {
+    } else if (const auto m = outputPath.match(path); m.hasMatch() && (method == QStringLiteral("PUT") || method == QStringLiteral("PATCH"))) {
         applyOutputResponse(m.captured(1), object);
     } else if (const auto r = outputResetPath.match(path); r.hasMatch() && method == QStringLiteral("POST")) {
         applyOutputResponse(r.captured(1), object);

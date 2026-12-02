@@ -5,7 +5,7 @@ import "../controls/Theme.js" as Theme
 import "../controls/Contract.js" as Contract
 
 // Tranche d'une source : réglages courants (mix, gain d'entrée, EQ, transposition) et vumètre.
-// Chaque contrôle envoie l'étage complet à l'API ; l'affichage suit l'état confirmé.
+// Chaque contrôle envoie les champs modifiés à l'API ; l'affichage suit l'état confirmé.
 Rectangle {
     id: strip
     property var client: null
@@ -26,13 +26,13 @@ Rectangle {
     function d(stage, key) { return Contract.field(parameters, "source", stage, key) || ({}); }
     function send(stage, key, v) {
         if (client)
-            client.put(base + stage, Contract.withField(processing[stage], key, v));
+            client.patchStage(base + stage, { [key]: v });
     }
 
     objectName: "strip-" + sourceId
     implicitWidth: 176
     implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
-    color: Theme.panel
+    color: Theme.sourceStrip
     radius: 6
     border.color: Theme.line
 
@@ -44,9 +44,11 @@ Rectangle {
 
         Text {
             Layout.fillWidth: true
+            topPadding: 4
+            bottomPadding: 4
             text: strip.name
             color: Theme.text
-            font.pixelSize: Theme.fontNormal
+            font.pixelSize: Theme.fontTitle
             font.bold: true
             elide: Text.ElideRight
             MouseArea { anchors.fill: parent; onClicked: strip.editRequested() }
@@ -127,59 +129,55 @@ Rectangle {
                     sourceComponent: ColumnLayout {
                         id: group
                         spacing: 3
-                        property var stageViews: ({})
-                        readonly property var stages: section.modelData.fields.map(function (field) { return field[0]; })
-                            .filter(function (stage, index, stages) { return stages.indexOf(stage) === index; })
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 3
-                            Repeater {
-                                model: group.stages
-                                onItemAdded: function (index, item) {
-                                    group.stageViews = Object.assign({}, group.stageViews, { [item.modelData]: item });
+                        readonly property var stages: section.modelData.fields.map(field => field[0])
+                            .filter((stage, index, stages) => stages.indexOf(stage) === index)
+                        Repeater {
+                            model: group.stages
+                            delegate: RowLayout {
+                                id: stageRow
+                                required property string modelData
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Flow {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: Theme.cellWidthDense
+                                    Layout.minimumWidth: 0
+                                    spacing: 2
+                                    Repeater {
+                                        model: section.modelData.fields.filter(field => field[0] === stageRow.modelData)
+                                        delegate: Knob {
+                                            required property var modelData
+                                            readonly property var desc: strip.d(modelData[0], modelData[1])
+                                            objectName: "knob-" + modelData[0] + "-" + modelData[1]
+                                            enabled: desc.key === modelData[1]
+                                            dense: true
+                                            label: desc.label || modelData[1]
+                                            hint: desc.description || ""
+                                            dspHighlighted: fiche.highlightedKeys.includes(modelData[1])
+                                            descriptor: desc
+                                            stageValue: strip.processing[modelData[0]] || ({})
+                                            from: desc.min !== undefined ? desc.min : 0
+                                            to: desc.max !== undefined ? desc.max : 1
+                                            stepSize: desc.step || 0
+                                            defaultValue: desc["default"] !== undefined ? desc["default"] : 0
+                                            unit: desc.unit || ""
+                                            scale: desc.scale || "linear"
+                                            confirmedValue: stageValue[modelData[1]] ?? 0
+                                            onMoved: function (v) { strip.send(modelData[0], modelData[1], v) }
+                                            onHoveredChanged: fiche.highlightControl(modelData[1], hovered)
+                                        }
+                                    }
                                 }
-                                onItemRemoved: function (index, item) {
-                                    group.stageViews = Object.assign({}, group.stageViews, { [item.modelData]: null });
-                                }
-                                delegate: DspImplementation {
-                                    required property string modelData
+                                DspImplementation {
+                                    id: fiche
+                                    Layout.alignment: Qt.AlignTop
                                     client: strip.client
-                                    descriptors: (strip.parameters.source || ({}))[modelData] || ({})
-                                    value: strip.processing[modelData] || ({})
+                                    descriptors: (strip.parameters.source || ({}))[stageRow.modelData] || ({})
+                                    value: strip.processing[stageRow.modelData] || ({})
                                     context: ({ width: strip.channelCount, targetLabel: strip.name })
-                                    noteScope: strip.base + modelData
+                                    noteScope: strip.base + stageRow.modelData
                                     apiBase: strip.client && strip.client.baseUrl ? String(strip.client.baseUrl) : ""
                                     visible: available
-                                    text: group.stages.length === 1 ? qsTr("Fiche DSP") : qsTr("Fiche DSP · %1").arg(descriptors.label || modelData)
-                                }
-                            }
-                        }
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Repeater {
-                                model: section.modelData.fields
-                                delegate: Knob {
-                                    required property var modelData
-                                    readonly property var desc: strip.d(modelData[0], modelData[1])
-                                    readonly property var fiche: group.stageViews[modelData[0]] || null
-                                    objectName: "knob-" + modelData[0] + "-" + modelData[1]
-                                    enabled: desc.key === modelData[1]
-                                    dense: true
-                                    label: desc.label || modelData[1]
-                                    hint: desc.description || ""
-                                    dspHighlighted: !!fiche && fiche.highlightedKeys.includes(modelData[1])
-                                    descriptor: desc
-                                    stageValue: strip.processing[modelData[0]] || ({})
-                                    from: desc.min !== undefined ? desc.min : 0
-                                    to: desc.max !== undefined ? desc.max : 1
-                                    stepSize: desc.step || 0
-                                    defaultValue: desc["default"] !== undefined ? desc["default"] : 0
-                                    unit: desc.unit || ""
-                                    scale: desc.scale || "linear"
-                                    confirmedValue: stageValue[modelData[1]] ?? 0
-                                    onMoved: function (v) { strip.send(modelData[0], modelData[1], v) }
-                                    onHoveredChanged: if (fiche) fiche.highlightControl(modelData[1], hovered)
                                 }
                             }
                         }

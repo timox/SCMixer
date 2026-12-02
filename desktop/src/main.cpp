@@ -24,6 +24,7 @@
 #endif
 
 #include "ApiClient.h"
+#include "WorkspaceSettings.h"
 #include "CurveMath.h"
 #include "EventChannel.h"
 #include "HttpTransport.h"
@@ -76,12 +77,13 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
             return;
         poll->stop();
         auto *window = qobject_cast<QQuickWindow *>(engine->rootObjects().value(0));
-        QObject *tabs = window ? window->findChild<QObject *>(QStringLiteral("tabs")) : nullptr;
-        if (!tabs) {
-            qWarning("Capture : barre d'onglets introuvable.");
+        if (!window) {
             QCoreApplication::exit(1);
             return;
         }
+        auto showPanel = [window](int index) {
+            QMetaObject::invokeMethod(window, "capturePage", Q_ARG(QVariant, index));
+        };
         QObject *processing = window->findChild<QObject *>(QStringLiteral("processing"));
         QObject *workspace = processing ? processing->property("workspace").value<QObject *>() : nullptr;
         // Étapes : onglet, puis pour l'onglet Traitements chaque page d'étage d'une source et de Master.
@@ -93,7 +95,7 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
         const QStringList tabNames{QStringLiteral("console"), QStringLiteral("traitements"), QStringLiteral("presets"),
                                    QStringLiteral("routage"), QStringLiteral("moteur"), QStringLiteral("journal"), QStringLiteral("api")};
         for (int i = 0; i < tabNames.size(); ++i)
-            steps.append({tabNames[i], [=]() { tabs->setProperty("currentIndex", i); }});
+            steps.append({tabNames[i], [=]() { showPanel(i); }});
         if (workspace) {
             const QVariant sourceId = store->sources()->get(0).value(QStringLiteral("id"));
             if (sourceId.isValid()) {
@@ -103,7 +105,7 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
                     steps.append({QStringLiteral("source-") + page, [=]() {
                                       if (page == QStringLiteral("input"))
                                           QMetaObject::invokeMethod(processing, "show", Q_ARG(QVariant, sourceId));
-                                      tabs->setProperty("currentIndex", 1);
+                                      showPanel(1);
                                       workspace->setProperty("page", page);
                                   }});
             }
@@ -187,6 +189,7 @@ int main(int argc, char *argv[])
 
     registerWaveformTypes();
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Api", &api);
+    qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Engine", &store);
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "CurveMath", &curveMath);
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Vasio", &vasio);

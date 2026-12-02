@@ -8,6 +8,7 @@
 #include <QtQuickTest>
 
 #include "CurveMath.h"
+#include "WorkspaceSettings.h"
 #include "StateStore.h"
 #include "WaveformView.h"
 
@@ -59,7 +60,10 @@ public slots:
         context->setContextProperty(QStringLiteral("testDspNotesLocation"), QUrl::fromLocalFile(m_notes.filePath(QStringLiteral("dsp-notes.ini"))));
     }
 
-    void applicationAvailable() { registerWaveformTypes(); }
+    void applicationAvailable() {
+        registerWaveformTypes();
+        qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
+    }
 
 private:
     QTemporaryDir m_notes;

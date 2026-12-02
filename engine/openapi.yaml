@@ -308,6 +308,20 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Sources]
+      summary: Modifie les champs fournis sur le dernier état confirmé
+      description: Les champs et leurs limites sont ceux de la variante PUT de la ressource ciblée. Le moteur fusionne et valide l’étage complet dans la file des mutations. Les champs absents conservent leur valeur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StageChanges' }
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/sources/{id}/processing/bandCompressor/{band}:
     parameters:
       - { $ref: '#/components/parameters/SourceId' }
@@ -326,6 +340,20 @@ paths:
               oneOf:
                 - $ref: '#/components/schemas/CompBand'
                 - $ref: '#/components/schemas/Crossover'
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Sources]
+      summary: Modifie les champs fournis sur le dernier état confirmé
+      description: Les champs et leurs limites sont ceux de la variante PUT de la ressource ciblée. Le moteur fusionne et valide l’étage complet dans la file des mutations. Les champs absents conservent leur valeur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StageChanges' }
       responses:
         '200': { $ref: '#/components/responses/Source' }
         '400': { $ref: '#/components/responses/Error' }
@@ -445,6 +473,20 @@ paths:
                 - $ref: '#/components/schemas/Clipper'
                 - $ref: '#/components/schemas/Limiter'
                 - $ref: '#/components/schemas/OutputCompressor'
+      responses:
+        '200': { $ref: '#/components/responses/Output' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Sorties]
+      summary: Modifie les champs fournis sur le dernier état confirmé
+      description: Les champs et leurs limites sont ceux de la variante PUT de la ressource ciblée. Le moteur fusionne et valide l’étage complet dans la file des mutations. Les champs absents conservent leur valeur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StageChanges' }
       responses:
         '200': { $ref: '#/components/responses/Output' }
         '400': { $ref: '#/components/responses/Error' }
@@ -716,7 +758,10 @@ x-websocket:
   path: /api/ws
   description: >
     Messages JSON { type, data } diffusés à tous les clients. À la connexion, un message
-    stateChanged est envoyé immédiatement.
+    stateChanged est envoyé immédiatement. Un client peut utiliser ce premier instantané puis les
+    événements ordonnés de cette connexion pour afficher l’état. Qt garde les réponses HTTP pour
+    les confirmations de commande et le catalogue des paramètres. Les réponses HTTP en vol lors
+    d’une déconnexion sont écartées à la reconnexion.
   events:
     stateChanged:
       description: Après chaque modification de session validée ; même charge utile que GET /api/state.
@@ -785,6 +830,11 @@ components:
       description: Sortie confirmée
       content: { application/json: { schema: { $ref: '#/components/schemas/Output' } } }
   schemas:
+    StageChanges:
+      description: Sous-ensemble non vide des réglages de l’étage ou de la bande ciblée. Tout champ inconnu est refusé.
+      type: object
+      minProperties: 1
+      additionalProperties: { type: [number, boolean, string] }
     PresetCreate:
       type: object
       additionalProperties: false
@@ -1015,7 +1065,7 @@ components:
             format: { type: string, enum: [balance] }
             unit: { type: string }
         key: { type: string }
-        type: { type: string, enum: [number, integer, boolean, enum] }
+        type: { type: string, enum: [number, integer, boolean, enum, string] }
         default: {}
         label: { type: string }
         description: { type: string }
@@ -1450,16 +1500,19 @@ components:
         highMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BHiShelf.mul : multiplicateur de sortie de l'UGen (BHiShelf.schelp)." }
         highAdd: { type: number, minimum: -1, maximum: 1, default: 0, description: "BHiShelf.add : valeur ajoutée à la sortie de l'UGen (BHiShelf.schelp)." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+        band1Name: &eqBandName { type: string, default: "", description: "Nom de bande enregistré dans la session et les presets." }
         band1Enabled: &eqBandEnabled { type: boolean, default: false, description: "Insère la bande supplémentaire dans la réponse de l’EQ." }
         band1Notch: &eqBandNotch { type: boolean, default: false, description: "Active le filtre BBandStop. Sinon, filtre en cloche BPeakEQ." }
         band1Freq: &eqBandFreq { type: number, minimum: 20, maximum: 20000, default: 1000, description: "Fréquence centrale, plafonnée à 45 % de la fréquence d’échantillonnage." }
         band1Bandwidth: &eqBandBandwidth { type: number, minimum: 0.05, maximum: 2, default: 0.5, description: "Largeur de bande en octaves." }
         band1Gain: &eqBandGain { type: number, minimum: -24, maximum: 24, default: 0, description: "Gain en dB du filtre en cloche." }
+        band2Name: *eqBandName
         band2Enabled: *eqBandEnabled
         band2Notch: *eqBandNotch
         band2Freq: *eqBandFreq
         band2Bandwidth: *eqBandBandwidth
         band2Gain: *eqBandGain
+        band3Name: *eqBandName
         band3Enabled: *eqBandEnabled
         band3Notch: *eqBandNotch
         band3Freq: *eqBandFreq
@@ -1578,16 +1631,19 @@ components:
         highMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BHiShelf.mul : multiplicateur de sortie de l'UGen (BHiShelf.schelp)." }
         highAdd: { type: number, minimum: -1, maximum: 1, default: 0, description: "BHiShelf.add : valeur ajoutée à la sortie de l'UGen (BHiShelf.schelp)." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+        band1Name: *eqBandName
         band1Enabled: *eqBandEnabled
         band1Notch: *eqBandNotch
         band1Freq: *eqBandFreq
         band1Bandwidth: *eqBandBandwidth
         band1Gain: *eqBandGain
+        band2Name: *eqBandName
         band2Enabled: *eqBandEnabled
         band2Notch: *eqBandNotch
         band2Freq: *eqBandFreq
         band2Bandwidth: *eqBandBandwidth
         band2Gain: *eqBandGain
+        band3Name: *eqBandName
         band3Enabled: *eqBandEnabled
         band3Notch: *eqBandNotch
         band3Freq: *eqBandFreq

@@ -116,20 +116,28 @@ export function removeSource(session, id) {
   return next;
 }
 
-export function setSourceStage(session, id, stage, value) {
+function stageValue(current, value, partial) {
+  if (!partial) return value;
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.keys(value).length) {
+    throw fail('VALIDATION', 'Indiquer au moins un champ de réglage dans un objet.');
+  }
+  return { ...current, ...value };
+}
+
+export function setSourceStage(session, id, stage, value, partial = false) {
   const i = indexOfSource(session, id);
   if (!SOURCE_STAGES.includes(stage)) throw fail('VALIDATION', `Étage de source inconnu : ${stage}.`);
-  const data = parse(SourceProcessing.shape[stage], value, `Étage ${stage}`);
+  const data = parse(SourceProcessing.shape[stage], stageValue(session.sources[i].processing[stage], value, partial), `Étage ${stage}`);
   const source = clone(session.sources[i]);
   source.processing[stage] = data;
   clearIncompatibleVariant(source, stage, data);
   return withSource(session, i, source);
 }
 
-export function setSourceBand(session, id, band, value) {
+export function setSourceBand(session, id, band, value, partial = false) {
   const i = indexOfSource(session, id);
   if (!BAND_GROUPS.includes(band)) throw fail('VALIDATION', `Bande inconnue : ${band}.`);
-  const data = parse(band === 'crossover' ? Crossover : CompBand, value, `Bande ${band}`);
+  const data = parse(band === 'crossover' ? Crossover : CompBand, stageValue(session.sources[i].processing.bandCompressor[band], value, partial), `Bande ${band}`);
   const source = clone(session.sources[i]);
   source.processing.bandCompressor[band] = data;
   return withSource(session, i, source);
@@ -163,10 +171,10 @@ export function resetSource(session, id) {
   return withSource(session, i, source);
 }
 
-export function setOutputStage(session, output, stage, value) {
+export function setOutputStage(session, output, stage, value, partial = false) {
   if (output !== 'master' && output !== 'cue') throw fail('NOT_FOUND', `Sortie inconnue : ${output}.`);
   if (!OUTPUT_STAGES.includes(stage)) throw fail('VALIDATION', `Étage de sortie inconnu : ${stage}.`);
-  const data = parse(Output.shape[stage], value, `Étage ${stage}`);
+  const data = parse(Output.shape[stage], stageValue(session.outputs[output][stage], value, partial), `Étage ${stage}`);
   const next = clone(session);
   next.outputs[output][stage] = data;
   clearIncompatibleVariant(next.outputs[output], stage, data);

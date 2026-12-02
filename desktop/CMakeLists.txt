@@ -10,6 +10,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 # Couche cliente de l'API moteur : sans interface graphique, testée seule.
 add_library(desktop_core STATIC
+    src/WorkspaceSettings.h src/WorkspaceSettings.cpp
     src/HttpTransport.h src/HttpTransport.cpp
     src/EventChannel.h src/EventChannel.cpp
     src/ApiClient.h src/ApiClient.cpp
@@ -34,7 +35,15 @@ qt_add_qml_module(scmixer
     VERSION 1.0
     QML_FILES
         qml/Main.qml
+        qml/MixerWindow.qml
+        qml/espace/FenetrePanneaux.qml
+        qml/espace/OngletsEspaces.qml
+        qml/espace/Zone.qml
+        qml/espace/Jonction.qml
+        qml/espace/Panneau.qml
+        qml/espace/CommandePanneau.qml
         qml/controls/Theme.js
+        qml/controls/MixerPalette.qml
         qml/controls/RangeControl.qml
         qml/controls/Knob.qml
         qml/controls/Fader.qml
@@ -51,6 +60,7 @@ qt_add_qml_module(scmixer
         qml/controls/SectionButton.qml
         qml/controls/ChainStrip.qml
         qml/graphs/FrequencyGraph.qml
+        qml/graphs/FrequencyAxis.qml
         qml/graphs/ChainResponseGraph.qml
         qml/graphs/ChainResponse.js
         qml/graphs/TransferGraph.qml

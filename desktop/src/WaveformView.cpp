@@ -94,6 +94,7 @@ public:
             m_window, QSGRendererInterface::PainterResource));
         if (!painter)
             return;
+        painter->save();
         if (state->clipRegion())
             painter->setClipRegion(*state->clipRegion(), Qt::IntersectClip);
         painter->setTransform(matrix()->toTransform());
@@ -111,6 +112,7 @@ public:
             painter->setBrush(trace->color());
             painter->drawRects(m_rects.constData(), int(m_rects.size()));
         }
+        painter->restore();
     }
 
 private:
@@ -153,7 +155,8 @@ WaveformStream::WaveformStream(const QUrl &baseUrl, QObject *parent) : QObject(p
     connect(&m_socket, &QWebSocket::errorOccurred, this, &WaveformStream::reconnect);
     connect(&m_socket, &QWebSocket::disconnected, this, [this] {
         for (WaveformView *view : m_views)
-            view->clear();
+            if (!view->frozen())
+                view->clear();
         reconnect();
     });
     connect(&m_socket, &QWebSocket::binaryMessageReceived, this, [this](const QByteArray &bytes) {
@@ -207,6 +210,8 @@ WaveformView::WaveformView(QQuickItem *parent) : QQuickItem(parent)
 
 WaveformView::~WaveformView()
 {
+    // QQuickItem can emit windowChanged while its base destructor detaches the item.
+    disconnect(this, nullptr, this, nullptr);
     if (m_subscribed && m_stream)
         m_stream->unsubscribe(this);
 }
@@ -282,14 +287,44 @@ void WaveformView::unsubscribe()
 
 void WaveformView::clear()
 {
+    const bool displayed = hasFrame();
     for (auto &values : m_extrema)
         values.clear();
+    m_pending = {};
+    m_lastDisplay.invalidate();
+    setFrozen(false);
+    if (displayed)
+        emit hasFrameChanged();
     update();
+}
+
+void WaveformView::setFrozen(bool frozen)
+{
+    if (m_frozen == frozen || (frozen && !hasFrame()))
+        return;
+    m_frozen = frozen;
+    m_pending = {};
+    m_lastDisplay.invalidate();
+    emit frozenChanged();
 }
 
 void WaveformView::receive(const WaveformFrame &frame)
 {
-    m_extrema[frame.tap] = frame.extrema;
+    if (m_frozen)
+        return;
+    m_pending[frame.tap] = frame.extrema;
+    if (m_pending[0].isEmpty() || m_pending[1].isEmpty())
+        return;
+    if (m_lastDisplay.isValid() && m_lastDisplay.elapsed() < m_displayInterval) {
+        m_pending = {};
+        return;
+    }
+    const bool first = !hasFrame();
+    m_extrema.swap(m_pending);
+    m_pending = {};
+    m_lastDisplay.start();
+    if (first)
+        emit hasFrameChanged();
     update();
 }
 

@@ -37,6 +37,7 @@ function eqFunctions(extraBands) {
       group(`BBandStop.ar · bande ${index + 4}`, ['BBandStop.ar'], audio, freq,
         direct('bw', `${band}Bandwidth`, 'Élargit ou resserre la bande supprimée, en octaves.'), unity, zero),
       fn(`Sélection de la bande ${index + 4}`,
+        direct('Libellé de session', `${band}Name`, 'Nomme cette bande dans le graphe et les presets. Ce texte reste dans la session et ne pilote aucun argument de SynthDef.'),
         direct('notch', `${band}Notch`, 'Choisit entre filtre en cloche et coupe-bande.'),
         direct('enabled', `${band}Enabled`, 'Ajoute ou retire l’effet de cette bande sur le signal.'))];
     }),

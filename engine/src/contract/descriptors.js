@@ -59,6 +59,7 @@ const EQ = {
 for (const band of EQ_EXTRA_BANDS) {
   Object.assign(EQ, {
     [band + 'Enabled']: ['Bande active'],
+    [band + 'Name']: ['Nom de la bande', undefined, 'Libellé conservé dans la session et les presets. Sans effet sur le signal.'],
     [band + 'Notch']: ['Coupe-bande', undefined, 'Atténue la fréquence centrale avec BBandStop.'],
     [band + 'Freq']: ['Fréquence centrale', 'Hz'],
     [band + 'Bandwidth']: ['Largeur de bande', 'oct.', 'Largeur de la bande en octaves.'],

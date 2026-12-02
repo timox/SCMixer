@@ -1,12 +1,12 @@
 # Trois espaces de travail pour SCMixer
 
-Ces maquettes Qt se lancent indépendamment sur une session vide. On peut redimensionner la fenêtre, replier les panneaux depuis leur titre et parcourir les commandes au clavier. Dans l’Atelier, le menu **Affichage** permet aussi de fermer et de retrouver le journal et la fiche DSP. Aucun moteur, fichier de session, périphérique ou signal simulé n’est nécessaire.
+Ces maquettes Qt représentent trois espaces partiels et indépendants de SCMixer, sur une session vide. Glissez le titre sur un autre panneau, puis relâchez sur le cadre bleu pour échanger leurs places. Le chevron replie le panneau. Faites glisser les séparateurs pour répartir la surface. Détacher ouvre une fenêtre redimensionnable. Rattacher ou fermer cette fenêtre remet le panneau dans sa zone. Un panneau replié rejoint la barre du haut et libère la place pour les voisins. On peut redimensionner la fenêtre, replier les panneaux depuis leur titre et parcourir les commandes au clavier. Dans l’Atelier, le menu **Affichage** permet aussi de fermer et de retrouver le journal et la fiche DSP. Aucun moteur, fichier de session, périphérique ou signal simulé n’est nécessaire.
 
 | Disposition | Question à trancher | Compromis à observer |
 |---|---|---|
 | [Console et inspecteur](Console.qml) · [Aperçu](Console.png) | Peut-on surveiller plusieurs tranches tout en réglant une source et en gardant Master et Cue visibles ? | Sur petit écran, la largeur de l’inspecteur réduit le nombre de tranches visibles. |
 | [Édition de la chaîne](Chaine.qml) · [Aperçu](Chaine.png) | Peut-on suivre le chemin source → étage → paramètre → onde sans quitter la sélection ? | Priorité aux réglages d’un étage. La comparaison de plusieurs sources demande de changer de sélection. |
-| [Atelier à panneaux](Atelier.qml) · [Aperçu](Atelier.png) | Peut-on ajouter le journal ou la fiche à côté de la console, puis retrouver une disposition connue ? | Plus de liberté, mais davantage de largeur requise et de dispositions à tester. Le détachement multi-écran serait un essai ultérieur. |
+| [Atelier à panneaux](Atelier.qml) · [Aperçu](Atelier.png) | Peut-on ajouter le journal ou la fiche à côté de la console, puis retrouver une disposition connue ? | Plus de liberté, mais davantage de largeur requise et de dispositions à tester. La récupération après débranchement du second écran reste à essayer. |
 
 ### Ce qu’apportent les références externes
 

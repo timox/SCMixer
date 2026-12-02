@@ -24,6 +24,7 @@ Item {
         property var calls: []
         signal requestFailed(string method, string path, string code, string message)
         function put(path, body) { calls.push({ method: "PUT", path: path, body: body }); }
+        function patchStage(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function post(path, body) { calls.push({ method: "POST", path: path, body: body }); }
     }
 
@@ -124,6 +125,27 @@ Item {
             compare(knob.displayedValue, 0.25, "au relâchement, l'affichage reprend la valeur confirmée");
         }
 
+        function test_chainKeyboardBringsLastStageIntoView() {
+            const previousWidth = chainStrip.width;
+            try {
+                chainStrip.width = 200;
+                const stages = chainStrip.chain;
+                child(chainStrip, "block-" + stages[0].stage).forceActiveFocus();
+                for (let i = 1; i < stages.length; ++i) {
+                    keyClick(Qt.Key_Right);
+                    compare(chainStrip.lastPicked, stages[i].stage);
+                }
+                const last = child(chainStrip, "block-" + stages[stages.length - 1].stage);
+                verify(last.activeFocus);
+                const x = last.mapToItem(chainStrip, 0, 0).x;
+                verify(x >= 0 && x + last.width <= chainStrip.width + 1);
+                keyClick(Qt.Key_Left);
+                compare(chainStrip.lastPicked, stages[stages.length - 2].stage);
+            } finally {
+                chainStrip.width = previousWidth;
+            }
+        }
+
         function test_knobDoubleClickSendsDefault() {
             mouseDoubleClickSequence(knob, 28, 30);
             compare(knob.movedValues[knob.movedValues.length - 1], 0.5);
@@ -157,22 +179,22 @@ Item {
             fuzzyCompare(fakeApi.calls[0].body.freq, Math.log(1250 / value.minHz) / Math.log(value.maxHz / value.minHz), 1e-8);
         }
 
-        function test_stagePanelSendsWholeStage() {
+        function test_stagePanelSendsEditedField() {
             var q = lpPanel.control("q");
             verify(q !== null);
             q.edited(2.5);
             compare(fakeApi.calls.length, 1);
             compare(fakeApi.calls[0].path, "/api/sources/src-2/processing/lp");
             compare(fakeApi.calls[0].body.q, 2.5);
-            compare(fakeApi.calls[0].body.model, lpPanel.value.model);
-            compare(Object.keys(fakeApi.calls[0].body).length, Object.keys(lpPanel.value).length);
+            compare(Object.keys(fakeApi.calls[0].body), ["q"]);
+            compare(fakeApi.calls[0].method, "PATCH");
         }
 
         function test_stagePanelShowsApiErrorAndKeepsConfirmed() {
             var freq = lpPanel.control("freq").editor;
-            fakeApi.requestFailed("PUT", "/api/sources/src-9/processing/lp", "VALIDATION", "autre chemin");
+            fakeApi.requestFailed("PATCH", "/api/sources/src-9/processing/lp", "VALIDATION", "autre chemin");
             compare(lpPanel.errorText, "");
-            fakeApi.requestFailed("PUT", "/api/sources/src-2/processing/lp", "MODEL_UNAVAILABLE", "Modèle refusé.");
+            fakeApi.requestFailed("PATCH", "/api/sources/src-2/processing/lp", "MODEL_UNAVAILABLE", "Modèle refusé.");
             compare(lpPanel.errorText, "Modèle refusé.");
             compare(freq.displayedValue, lpPanel.value.freq);
         }
@@ -196,6 +218,8 @@ Item {
         function test_longLabelWrapsWithoutTruncation() {
             var caption = child(longLabel, "knob-caption");
             verify(caption !== null);
+            compare(caption.fontSizeMode, Text.FixedSize);
+            verify(caption.font.pixelSize >= 11);
             verify(!caption.truncated, "libellé non tronqué");
             verify(caption.contentHeight <= caption.height + 1, "contenu dans la hauteur réservée");
         }

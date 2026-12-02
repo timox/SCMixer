@@ -14,7 +14,7 @@ Item {
     property var curves: null
     property string path: ""
     property string title: ""
-    property color titleColor: Theme.text
+    property color titleColor: Theme.title
     property var value: ({})
     property var descriptors: ({ fields: [] })
     property var docs: []

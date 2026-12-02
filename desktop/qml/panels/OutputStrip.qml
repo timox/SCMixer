@@ -21,9 +21,9 @@ Rectangle {
     objectName: "output-strip-" + output
     implicitWidth: 150
     implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
-    color: Theme.panel
+    color: Theme.outputStrip
     radius: 6
-    border.color: Theme.accent
+    border.color: Theme.line
 
     ColumnLayout {
         id: contentLayout
@@ -57,7 +57,7 @@ Rectangle {
                 confirmedValue: strip.value.mix ? strip.value.mix.volume : 0
                 onMoved: function (v) {
                     if (strip.client)
-                        strip.client.put("/api/outputs/" + strip.output + "/mix", Contract.withField(strip.value.mix, "volume", v));
+                        strip.client.patchStage("/api/outputs/" + strip.output + "/mix", { volume: v });
                 }
             }
             Meter {

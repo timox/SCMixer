@@ -31,7 +31,7 @@ Les chaînes de traitement affichent les graphes et réglages de la source séle
 
 ![Traitements SCMixer](docs/images/scmixer-processing.png)
 
-Le panneau Spectre Master affiche les niveaux par tiers d’octave en M/S ou G/D, à la demande.
+Dans l’onglet Mesures, le panneau Spectre Master affiche les niveaux par tiers d’octave en M/S ou G/D. « Démarrer l’analyse » et « Arrêter l’analyse » commandent l’acquisition. Le chevron replie ou déplie le graphique pendant la mesure.
 
 Le journal montre l’inventaire audio détecté par SuperCollider pendant le démarrage :
 

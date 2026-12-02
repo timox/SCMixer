@@ -2,6 +2,7 @@
 
 #include <QByteArrayView>
 #include <QColor>
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QQuickItem>
 #include <QSet>
@@ -48,6 +49,9 @@ class WaveformView : public QQuickItem {
     Q_PROPERTY(QColor preColor READ preColor WRITE setPreColor NOTIFY preColorChanged)
     Q_PROPERTY(QColor postColor READ postColor WRITE setPostColor NOTIFY postColorChanged)
     Q_PROPERTY(WaveformStream *stream READ stream WRITE setStream NOTIFY streamChanged)
+    Q_PROPERTY(bool frozen READ frozen WRITE setFrozen NOTIFY frozenChanged)
+    Q_PROPERTY(bool hasFrame READ hasFrame NOTIFY hasFrameChanged)
+    Q_PROPERTY(int displayInterval MEMBER m_displayInterval)
 
 public:
     explicit WaveformView(QQuickItem *parent = nullptr);
@@ -58,6 +62,9 @@ public:
     QColor preColor() const { return m_preColor; }
     QColor postColor() const { return m_postColor; }
     WaveformStream *stream() const { return m_stream; }
+    bool frozen() const { return m_frozen; }
+    bool hasFrame() const { return !m_extrema[0].isEmpty(); }
+    void setFrozen(bool frozen);
 
     void setSourceId(const QString &id);
     void setSourceIndex(int index);
@@ -71,6 +78,8 @@ signals:
     void preColorChanged();
     void postColorChanged();
     void streamChanged();
+    void frozenChanged();
+    void hasFrameChanged();
 
 protected:
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
@@ -90,6 +99,10 @@ private:
     QPointer<WaveformStream> m_stream;
     bool m_subscribed = false;
     std::array<QVector<float>, 2> m_extrema;
+    std::array<QVector<float>, 2> m_pending;
+    QElapsedTimer m_lastDisplay;
+    int m_displayInterval = 250;
+    bool m_frozen = false;
 };
 
 void registerWaveformTypes();
