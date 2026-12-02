@@ -68,6 +68,17 @@ void ApiClient::setConnected(bool value)
 }
 
 void ApiClient::get(const QString &path) { send(QStringLiteral("GET"), path, nullptr); }
+void ApiClient::getLatest(const QString &path)
+{
+    const auto request = qMakePair(QStringLiteral("GET"), path);
+    for (auto it = m_requests.begin(); it != m_requests.end();) {
+        if (it.value() == request)
+            it = m_requests.erase(it);
+        else
+            ++it;
+    }
+    get(path);
+}
 void ApiClient::post(const QString &path, const QVariantMap &body) { send(QStringLiteral("POST"), path, &body); }
 void ApiClient::patch(const QString &path, const QVariantMap &body) { send(QStringLiteral("PATCH"), path, &body); }
 void ApiClient::del(const QString &path) { send(QStringLiteral("DELETE"), path, nullptr); }

@@ -75,6 +75,8 @@ qt_add_qml_module(scmixer
         qml/panels/pages/CompactPage.qml
         qml/panels/ProcessingWorkspace.qml
         qml/panels/ProcessingOverview.qml
+        qml/panels/SignalGraphLane.qml
+        qml/panels/SignalGraphView.qml
         qml/panels/OutputStrip.qml
         qml/panels/SourceStrip.qml
         qml/panels/SourceDialog.qml

@@ -22,6 +22,16 @@ Présenter le nom de la source, la position, l’état confirmé et trois action
 
 Pendant le chargement, afficher la demande en cours. Après un rappel avec un plug-in manquant, préserver l’entrée et sa position, afficher la raison reçue et proposer les actions que le moteur autorise. Le texte distingue un contournement confirmé, une panne et un état inconnu. Indiquer l’absence de courbe théorique lorsqu’un effet actif rend la réponse calculée partielle. Les mesures pré/post restent accessibles dans **Mesures**.
 
+## Graphe de signal dans Traitements
+
+Le [rendu de la vue et ses essais de redimensionnement](qualification-interface.md) montrent une bifurcation vers Master et Cue, avec un insert VST3 simulé.
+
+Une connexion a une origine, une destination et un bus. La vue associe les identifiants de nœuds de l’API aux ports des cartes. Les sections nomment les groupes d’exécution et les lignes identifient les bus. La proximité de deux cartes ne crée aucune connexion. Une même sortie peut donc alimenter Master et Cue. Un trait signifie que le chemin existe, même si le niveau d’envoi est à zéro.
+
+SCMixer utilise Qt Quick. Un chemin vectoriel `ShapePath` et une courbe `PathCubic` conviennent à un câble dont les deux extrémités suivent les ports. Qt assure le dessin. La vue reste responsable du placement et le moteur reste responsable des connexions. Cette distinction permet de replier ou de redimensionner un panneau sans modifier le son. [Qt Quick Shapes](https://doc.qt.io/qt-6/qml-qtquick-shapes-shapepath.html) · [PathCubic](https://doc.qt.io/qt-6/qml-qtquick-pathcubic.html)
+
+Pour un futur éditeur, l’exemple officiel *Diagram Scene* illustre les déplacements, la sélection et la création de connexions dans Qt Widgets. Intégrer une deuxième scène Widgets demanderait aussi de traiter son focus et son intégration aux panneaux QML. Un geste de recâblage devra d’abord soumettre la modification au moteur et attendre un nouveau graphe confirmé. [Qt Diagram Scene](https://doc.qt.io/qt-6/qtwidgets-graphicsview-diagramscene-example.html)
+
 ## Preuves attendues
 
 - **Qt Quick** — tester dans `tst_parcours.qml`, `tst_processing.qml` et `tst_espace.qml` la navigation entièrement au clavier, le choix explicite de la cible, les homonymes, deux instances du même effet et le retour du focus après retrait. Détacher, replier et changer d’onglet doit produire zéro mutation audio. Recharger aussi une ancienne disposition contenant un espace « Plug-ins ».

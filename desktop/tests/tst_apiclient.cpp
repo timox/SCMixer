@@ -40,6 +40,24 @@ class TestApiClient : public QObject {
     Q_OBJECT
 
 private slots:
+    void latestReadDiscardsSupersededReply()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1:3100"), &transport, &channel);
+        QSignalSpy received(&api, &ApiClient::responseReceived);
+        QSignalSpy failed(&api, &ApiClient::requestFailed);
+        api.getLatest("/api/signal-graph");
+        api.get("/api/state");
+        api.getLatest("/api/signal-graph");
+        transport.reply(2, 503, "{}");
+        transport.reply(0, 200, R"({"status":"running"})");
+        transport.reply(1, 200, "{}");
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(received.size(), 1);
+        QCOMPARE(received[0][1].toString(), QStringLiteral("/api/state"));
+    }
+
     void putCoalescesPerPath()
     {
         FakeTransport transport;

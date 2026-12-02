@@ -13,6 +13,7 @@ Item {
         property string baseUrl: "http://127.0.0.1:3100"
         property var calls: []
         property var overview: ({})
+        property bool connected: true
         signal requestFailed(string method, string path, string code, string message)
         signal responseReceived(string method, string path, var body)
         signal eventReceived(string type, var data)
@@ -21,6 +22,7 @@ Item {
         function post(path, body) { calls.push({ method: "POST", path: path, body: body }); }
         function patch(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function del(path) { calls.push({ method: "DELETE", path: path }); }
+        function getLatest(path) { get(path); }
         function get(path) {
             calls.push({ method: "GET", path: path });
             if (path === "/api/processing/overview") {
@@ -74,6 +76,98 @@ Item {
         }
 
         function cleanup() { tab.workspace.page = "input"; }
+
+        function test_signalGraphReadOnlyAndFailure() {
+            const path = "/api/signal-graph";
+            const body = { status: "running", groups: [{ id: "s", label: "Sources", lanes: [
+                { id: "p", label: "Mixxx", width: 8, nodes: [
+                    { id: "1", label: "Entrée", synthDef: "mx_in_8", kind: "native" },
+                    { id: "2", label: "Filtre", synthDef: "mx_vst_8", kind: "vst3" },
+                    { id: "3", label: "Mix", synthDef: "mx_mix_8", kind: "native" }
+                ] }
+            ] }, { id: "m", label: "Master", lanes: [
+                { id: "m0", label: "Somme Master", width: 2, nodes: [
+                    { id: "4", label: "Sortie", synthDef: "mx_output_base", kind: "native" }
+                ] }
+            ] }], connections: [
+                { from: "1", to: "2", busId: "p" }, { from: "1", to: "3", busId: "p" },
+                { from: "3", to: "4", busId: "m0" }
+            ] };
+            const source = tab.sourceId;
+            const previousPage = tab.workspace.page;
+            mouseClick(child(tab, "pick-signal-graph"));
+            tryCompare(tab, "showSignalGraph", true);
+            tryVerify(() => !!child(tab, "signal-graph-back"));
+            compare(testStore.engine.status, "running");
+            tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === path));
+            fakeApi.responseReceived("GET", path, body);
+            tryVerify(() => !!child(tab, "signal-node-2"));
+            const vst = child(tab, "signal-node-2");
+            verify(vst.text.includes("VST3"));
+            const wire = child(tab, "signal-link-1-2");
+            verify(!!wire && wire.visible);
+            verify(!child(tab, "signal-link-2-3"));
+            verify(child(tab, "signal-link-1-3").rail > 0);
+            verify(!!child(tab, "signal-link-3-4"));
+            function portsAligned() {
+                const start = child(tab, "signal-out-1");
+                const end = child(tab, "signal-in-2");
+                const a = start.mapToItem(wire, start.width / 2, start.height / 2);
+                const b = end.mapToItem(wire, end.width / 2, end.height / 2);
+                return Math.abs(wire.ax - a.x) < 0.1 && Math.abs(wire.ay - a.y) < 0.1
+                    && Math.abs(wire.bx - b.x) < 0.1 && Math.abs(wire.by - b.y) < 0.1;
+            }
+            tryVerify(portsAligned);
+            verify(wire.bx > wire.ax);
+            const originalWidth = root.width;
+            try {
+                root.width = 355;
+                const first = child(tab, "signal-node-1");
+                tryVerify(() => vst.mapToItem(tab, 0, 0).y > first.mapToItem(tab, 0, 0).y);
+                verify(vst.mapToItem(tab, vst.width, 0).x <= tab.width);
+                tryVerify(() => portsAligned() && wire.by > wire.ay && wire.bx === wire.ax);
+            } finally { root.width = originalWidth; }
+            vst.forceActiveFocus();
+            keyClick(Qt.Key_Space);
+            tryVerify(() => child(tab, "signal-node-detail")?.text.includes("mx_vst_8"));
+            const reordered = clone(body);
+            reordered.groups[0].lanes[0].nodes.reverse();
+            reordered.connections = [{ from: "3", to: "1", busId: "p" }];
+            mouseClick(child(tab, "signal-graph-refresh"));
+            fakeApi.responseReceived("GET", path, reordered);
+            tryVerify(() => !child(tab, "signal-link-1-2") && !!child(tab, "signal-link-3-1"));
+            verify(!child(tab, "signal-link-3-4"));
+
+            // Une somme alimentée par de nombreuses sources garde des cartes lisibles.
+            const fanIn = clone(body);
+            for (let i = 5; i < 45; ++i) {
+                fanIn.groups[0].lanes[0].nodes.push({ id: String(i), label: "Mix " + i, synthDef: "mx_mix", kind: "native" });
+                fanIn.connections.push({ from: String(i), to: "4", busId: "m0" });
+            }
+            fanIn.groups.reverse();
+            root.width = 355;
+            try {
+                mouseClick(child(tab, "signal-graph-refresh"));
+                fakeApi.responseReceived("GET", path, fanIn);
+                tryVerify(() => !!child(tab, "signal-link-44-4"));
+                verify(child(tab, "signal-node-4").width >= 240);
+            } finally { root.width = originalWidth; }
+            mouseClick(child(tab, "signal-graph-refresh"));
+            fakeApi.requestFailed("GET", path, "HOST_UNAVAILABLE", "Hôte indisponible");
+            tryVerify(() => !child(tab, "signal-node-2"));
+            verify(!child(tab, "signal-node-detail"));
+            mouseClick(child(tab, "signal-graph-refresh"));
+            fakeApi.responseReceived("GET", path, body);
+            tryVerify(() => !!child(tab, "signal-node-1"));
+            fakeApi.connected = false;
+            tryVerify(() => !child(tab, "signal-node-1"));
+            fakeApi.connected = true;
+            mouseClick(child(tab, "signal-graph-back"));
+            tryCompare(tab, "showSignalGraph", false);
+            compare(tab.sourceId, source);
+            compare(tab.workspace.page, previousPage);
+            verify(fakeApi.calls.every(call => call.method === "GET"));
+        }
 
         function test_overviewShowsConfirmedFilterStateAndOpensMaster() {
             var state = clone(stateFixture);

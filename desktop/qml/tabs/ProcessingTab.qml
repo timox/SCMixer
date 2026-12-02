@@ -22,6 +22,7 @@ Item {
     property string output: "master"
     property string notice: ""
     property bool showOverview: true
+    property bool showSignalGraph: false
     property var source: null
     property var sourceMeter: ({ peakDb: -120, rmsDb: -120 })
     property alias workspace: workspace
@@ -29,8 +30,8 @@ Item {
     readonly property var sources: store ? store.sources : null
 
     function settings(s) { return JSON.stringify([s.id, s.name, s.firstChannel, s.width, s.processing, s.variants, s.vizEnabled, s.vizIndex]); }
-    function show(id) { notice = ""; showOverview = false; scope = "source"; sourceId = id; refresh(); }
-    function showOutput(name) { notice = ""; showOverview = false; scope = "output"; output = name; }
+    function show(id) { notice = ""; showSignalGraph = false; showOverview = false; scope = "source"; sourceId = id; refresh(); }
+    function showOutput(name) { notice = ""; showSignalGraph = false; showOverview = false; scope = "output"; output = name; }
     function refresh() {
         if (!sources || sources.count === 0) {
             if (sourceId !== "")
@@ -87,6 +88,7 @@ Item {
         spacing: 10
 
         Rectangle {
+            visible: !tab.showSignalGraph
             Layout.preferredWidth: 200
             Layout.fillHeight: true
             color: Theme.panel; radius: 6; border.color: Theme.line
@@ -100,6 +102,13 @@ Item {
                     text: qsTr("Vue d’ensemble")
                     highlighted: tab.showOverview
                     onClicked: tab.showOverview = true
+                }
+                Button {
+                    id: graphButton
+                    objectName: "pick-signal-graph"
+                    Layout.fillWidth: true
+                    text: qsTr("Graphe audio")
+                    onClicked: tab.showSignalGraph = true
                 }
                 Text { text: "SOURCES"; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: 1; leftPadding: 4 }
                 ListView {
@@ -150,6 +159,7 @@ Item {
         }
 
         ColumnLayout {
+            visible: !tab.showSignalGraph
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 6
@@ -187,6 +197,20 @@ Item {
                 target: tab.scope === "source" ? tab.sourceId : tab.output
                 source: tab.source
                 sourceMeter: tab.sourceMeter
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            active: tab.showSignalGraph && tab.visible
+            visible: active
+            sourceComponent: SignalGraphView {
+                client: tab.client
+                running: tab.store?.engine.status === "running" && tab.client?.connected === true
+                onBackRequested: {
+                    tab.showSignalGraph = false;
+                    graphButton.forceActiveFocus();
+                }
             }
         }
     }
