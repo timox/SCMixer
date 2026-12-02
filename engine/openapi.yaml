@@ -1277,9 +1277,19 @@ components:
           description: Millisecondes depuis la dernière réponse de scsynth à /status. Au-delà de 5000 ms sur trois statuts de suite, scsynth ne reçoit plus d'audio et le moteur passe en échec.
     SignalGraph:
       type: object
-      required: [status, groups]
+      required: [status, groups, connections]
       properties:
         status: { type: string, enum: [running, unavailable] }
+        connections:
+          type: array
+          description: Connexions des étages natifs en série et des envois du mix vers les sommes Master et Cue. Le moteur vérifie l’ordre des nœuds et leurs bus de lecture et d’écriture dans scsynth. Une liaison vers Cue décrit le câblage, même lorsque son niveau est nul. Un nœud inconnu, ou un échec de lecture, rend le graphe indisponible et vide. Une extension aux branches parallèles ou VST3 devra déclarer leurs ports et leurs règles d’écriture sur les bus.
+          items:
+            type: object
+            required: [from, to, busId]
+            properties:
+              from: { type: string, description: Identifiant du nœud émetteur }
+              to: { type: string, description: Identifiant du nœud récepteur }
+              busId: { type: string, description: Index du premier canal du bus audio partagé }
         groups:
           type: array
           items:

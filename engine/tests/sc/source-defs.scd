@@ -155,10 +155,25 @@ server.waitForBoot({
     {
       var lane = ~mxSignalLane.("src-2", false).interpret;
       var output = ~mxSignalLane.("cue", true).interpret;
+      var unknown, refused = false;
       check.(lane[0] == ~mxSources["src-2"][\group].nodeID, "groupe de src-2 incorrect");
       check.(lane[2] == 2 and: { lane[1] == ~mxSources["src-2"][\bus].index }, "bus de src-2 incorrect");
       check.(lane[5].collect { |row| row[2] } == neutral.collect { |kind| ~mxDefName.(kind, 2).asString }, "ordre des SynthDefs du bus");
       check.(output[5].collect { |row| row[1] } == ["base", "writer"], "sortie Cue ambiguë dans le groupe partagé");
+      check.(lane[5].last[3] == lane[1] and: { lane[5].last[4] == [~mxMasterBus.index, ~mxCueBus.index] }, "ports réels du mix");
+      check.(output[5][0][3] == ~mxCueBus.index and: { output[5][0][4] == [output[1]] }, "ports du traitement Cue");
+      check.(output[5][1][3] == output[1], "bus en entrée de l’écrivain Cue");
+      ~mxSources["src-2"][\nodes][\mix].set(\cueOut, ~mxMasterBus.index);
+      server.sync;
+      check.(~mxSignalLane.("src-2", false).interpret[5].last[4] == [~mxMasterBus.index, ~mxMasterBus.index], "bus Cue lu au serveur");
+      ~mxSources["src-2"][\nodes][\mix].set(\cueOut, ~mxCueBus.index);
+      server.sync;
+      unknown = Synth.before(~mxSources["src-2"][\nodes][\mix], ~mxDefName.(\eqdirect, 2), [\bus, lane[1]]);
+      server.sync;
+      try { ~mxSignalLane.("src-2", false) } { |error| refused = error.errorString.contains("Nœud audio non identifié") };
+      unknown.free;
+      server.sync;
+      check.(refused, "continuité inventée à travers un étage inconnu");
     }.value;
     expectChain.("src-1", 1, neutral);
     expectChain.("src-2", 2, neutral);

@@ -446,13 +446,50 @@
   rows.asArray.asCompileString
 };
 
-// Ordre physique relu dans scsynth, bus alloués par le graphe actif.
+// Une réponse /n_set par synthé. Seuls les contrôles de câblage sont demandés.
+~mxSignalPorts = { |rows|
+  var server = ~mxServer, condition = Condition(false), responders = List.new, pending = rows.size;
+  var messages = rows.collect { |row|
+    var stage = row[1].asSymbol, names = switch(stage,
+      \mix, { [\bus, \out, \cueOut] },
+      \base, { [\in, \out] },
+      \writer, { [\in] },
+      { [\bus] });
+    responders.add(OSCFunc({ |reply|
+      var pairs = reply.drop(2).clump(2);
+      if(row[4].isNil and: { pairs.collect { |pair| pair[0].asSymbol } == names }) {
+        var values = pairs.collect { |pair| if(pair[1].isNumber) { pair[1].asInteger } { -1 } };
+        row[3] = if(stage == \input) { -1 } { values[0] };
+        row[4] = switch(stage,
+          \mix, { [values[1], values[2]] },
+          \base, { [values[1]] },
+          \writer, { [] },
+          { [values[0]] });
+        pending = pending - 1;
+        if(pending == 0) { condition.test = true; condition.signal };
+      };
+    }, '/n_set', server.addr, argTemplate: [row[0]]));
+    ['/s_get', row[0]] ++ names
+  };
+  if(pending > 0) {
+    protect {
+      server.sendBundle(nil, *messages);
+      SystemClock.sched(~mxSynthDefTimeout, { condition.test = true; condition.signal; nil });
+      condition.wait;
+    } { responders.do(_.free) };
+    if(pending > 0) { Error("Bus de traitement non confirmés par scsynth").throw };
+  };
+};
+
+// Ordre physique et contrôles de câblage relus dans scsynth.
 ~mxSignalLane = { |id, output|
-  var state, group, nodes, bus, rows, sum, channel;
+  var state, group, nodes, bus, rows, sum, channel, other, otherOutputNodes = [];
   if(output) {
     state = ~mxOutputs[id.asSymbol];
     group = ~mxOutputGroup;
     nodes = state[\nodes].copy.put(\writer, state[\writer]);
+    other = ~mxOutputs[if(id.asSymbol == \master) { \cue } { \master }];
+    otherOutputNodes = other[\nodes].values.asArray.add(other[\writer]).collect(_.nodeID);
     sum = if(id.asSymbol == \master) { ~mxMasterBus.index } { ~mxCueBus.index };
     channel = state[\firstChannel] ?? { if(id.asSymbol == \master) { 1 } { 3 } };
   } {
@@ -466,8 +503,16 @@
   rows = List.new;
   ~mxQueryStageGroup.(group).do { |entry|
     var stage = nodes.keys.detect { |key| nodes[key].nodeID == entry[0] };
-    if(stage.notNil) { rows.add([entry[0], stage.asString, entry[2].asString]) };
+    if(stage.notNil) {
+      if([\input, \eq, \hp, \lp, \pitch, \dyn, \mix, \base, \compressor, \limiter, \writer].includes(stage).not) {
+        Error("Ports audio non décrits pour l’étage " ++ stage).throw
+      };
+      rows.add([entry[0], stage.asString, entry[2].asString, -1, nil])
+    } {
+      if(otherOutputNodes.includes(entry[0]).not) { Error("Nœud audio non identifié : " ++ entry[0]).throw };
+    };
   };
+  ~mxSignalPorts.(rows);
   [group.nodeID, bus.index, bus.numChannels, sum, channel, rows.asArray].asCompileString
 };
 

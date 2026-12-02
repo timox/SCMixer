@@ -227,21 +227,41 @@ test('panic suspend puis rétablit les sorties et conserve les paramètres', asy
   assert.equal((await h.call('POST', '/api/processing/panic', { enabled: 'true' })).status, 400);
 });
 test('signal-graph : bus et ordre lus au serveur, vide après arrêt', async (t) => {
-  const h = await startHarness({ lang: { reply: (code) => {
+  let unreadable = false;
+  const h = await startHarness({ lang: { reject: (code) => unreadable && code.includes('~mxSignalLane.("cue"') && 'Lecture Cue impossible', reply: (code) => {
     if (!code.includes('~mxSignalLane')) return undefined;
+    if (code.includes('"src-1"') || code.includes('"src-2"')) {
+      const first = code.includes('"src-1"');
+      const index = first ? 40 : 50, bus = first ? 272 : 274;
+      return JSON.stringify([index, bus, 2, -1, first ? 1 : 3, [
+        [index + 1, 'input', 'mx_in_2', -1, [bus]],
+        [index + 2, 'mix', 'mx_mix_2', bus, [264, first ? 266 : 999]],
+      ]]);
+    }
     const cue = code.includes('"cue"');
-    const base = cue ? 23 : 21;
-    return JSON.stringify([11, cue ? 270 : 268, 2, cue ? 266 : 264, cue ? 3 : 1,
-      [[base, 'base', 'mx_output_base'], [base + 1, 'writer', 'mx_output_writer']]]);
+    const base = cue ? 23 : 21, bus = cue ? 270 : 268, sum = cue ? 266 : 264;
+    return JSON.stringify([11, bus, 2, sum, cue ? 3 : 1,
+      [[base, 'base', 'mx_output_base', sum, [bus]], [base + 1, 'writer', 'mx_output_writer', bus, []]]]);
   } } });
   t.after(() => h.close());
+  for (const firstChannel of [1, 3]) {
+    assert.equal((await h.call('POST', '/api/sources', { name: 'Stéréo', firstChannel, width: 2 })).status, 201);
+  }
   const { body, status } = await h.call('GET', '/api/signal-graph');
   assert.equal(status, 200);
   assert.equal(body.status, 'running');
-  assert.deepEqual(body.groups.map(g => [g.id, g.groupId]), [['master', 11], ['cue', 11]]);
-  assert.deepEqual(body.groups[1].lanes.map(l => [l.id, l.width, l.nodes[0].synthDef]), [
+  assert.deepEqual(body.groups.map(g => [g.id, g.groupId]), [['src-1', 40], ['src-2', 50], ['master', 11], ['cue', 11]]);
+  assert.deepEqual(body.groups[3].lanes.map(l => [l.id, l.width, l.nodes[0].synthDef]), [
     ['266', 2, 'mx_output_base'], ['270', 2, 'mx_output_writer'],
   ]);
+  assert.deepEqual(body.connections.map(({ from, to, busId }) => [from, to, busId]), [
+    ['41', '42', '272'], ['51', '52', '274'],
+    ['42', '21', '264'], ['52', '21', '264'], ['21', '22', '268'],
+    ['42', '23', '266'], ['23', '24', '270'],
+  ]);
+  unreadable = true;
+  const unavailable = { status: 'unavailable', groups: [], connections: [] };
+  assert.deepEqual((await h.call('GET', '/api/signal-graph')).body, unavailable);
   await h.call('POST', '/api/engine/stop');
-  assert.deepEqual((await h.call('GET', '/api/signal-graph')).body, { status: 'unavailable', groups: [] });
+  assert.deepEqual((await h.call('GET', '/api/signal-graph')).body, unavailable);
 });

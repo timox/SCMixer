@@ -849,16 +849,24 @@ export class EngineProcess extends EventEmitter {
 
   signalGraph() {
     return this.#serializeMutation(async () => {
-      const unavailable = { status: 'unavailable', groups: [] };
+      const unavailable = { status: 'unavailable', groups: [], connections: [] };
       const ctx = this.#ctx;
       if (this.#status !== 'running') return unavailable;
       const groups = [];
+      const connections = [];
+      const sends = [];
       const targets = [
         ...this.#session.sources.map(({ id, name }) => ({ id, label: name, output: false })),
         { id: 'master', label: 'Master', output: true }, { id: 'cue', label: 'Cue', output: true },
       ];
       for (const { id, label, output } of targets) {
-        const payload = await ctx.queue.run(`~mxSignalLane.(${JSON.stringify(id)}, ${output})`, { result: true });
+        let payload;
+        try {
+          payload = await ctx.queue.run(`~mxSignalLane.(${JSON.stringify(id)}, ${output})`, { result: true });
+        } catch (error) {
+          this.#journalAppend('service', `Graphe du signal non confirmé : ${error.message}`);
+          return unavailable;
+        }
         if (ctx !== this.#ctx || this.#status !== 'running') return unavailable;
         const [groupId, bus, width, sum, channel, rows] = JSON.parse(payload);
         const lanes = [];
@@ -866,13 +874,23 @@ export class EngineProcess extends EventEmitter {
         const privateLane = { id: String(bus), label: `Bus privé ${bus}–${bus + width - 1} · ${routing}`, width, nodes: [] };
         if (output) lanes.push({ id: String(sum), label: `Somme ${label} · bus ${sum}–${sum + 1}`, width, nodes: [] });
         lanes.push(privateLane);
-        for (const [nodeId, stage, synthDef] of rows) {
+        let previous;
+        for (const [nodeId, stage, synthDef, inputBus, outputBuses] of rows) {
           const lane = output && stage === 'base' ? lanes[0] : privateLane;
-          lane.nodes.push({ id: String(nodeId), label: SIGNAL_STAGE_LABELS[stage] ?? stage, kind: 'native', synthDef });
+          const to = String(nodeId);
+          lane.nodes.push({ id: to, label: SIGNAL_STAGE_LABELS[stage] ?? stage, kind: 'native', synthDef });
+          if (Number.isInteger(inputBus) && inputBus >= 0) {
+            const upstream = output && stage === 'base' ? sends : previous ? [previous] : [];
+            for (const { from, buses } of upstream) {
+              if (buses.includes(inputBus)) connections.push({ from, to, busId: String(inputBus) });
+            }
+          }
+          previous = { from: to, buses: outputBuses };
+          if (!output && stage === 'mix') sends.push(previous);
         }
         groups.push({ id, label, groupId, lanes });
       }
-      return { status: 'running', groups };
+      return { status: 'running', groups, connections };
     });
   }
 
