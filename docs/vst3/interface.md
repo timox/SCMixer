@@ -34,6 +34,10 @@ Pour un futur éditeur, l’exemple officiel *Diagram Scene* illustre les dépla
 
 ## Preuves attendues
 
+Lors d’un crash confirmé par le moteur, afficher une alerte visible depuis l’onglet courant et inscrire l’incident dans le journal. Nommer le plug-in et la source, y compris si plusieurs instances utilisent le même effet. Exemple pour Renoise avec un seul insert concerné « kHs Gain a planté sur Renoise. Reprise audio en attente. » Indiquer « Signal direct rétabli » après confirmation du moteur. Pour un processus encore vivant qui ne répond plus, afficher « Ne répond plus » et proposer l’éjection ciblée. Le rechargement du plug-in reste une action de l’utilisateur.
+
+Tester un crash depuis un autre onglet, puis une confirmation de reprise retardée. Vérifier que l’alerte arrive dès le signalement du crash, que le journal identifie l’instance et que l’interface attend la confirmation avant d’annoncer la reprise.
+
 - **Qt Quick** — tester dans `tst_parcours.qml`, `tst_processing.qml` et `tst_espace.qml` la navigation entièrement au clavier, le choix explicite de la cible, les homonymes, deux instances du même effet et le retour du focus après retrait. Détacher, replier et changer d’onglet doit produire zéro mutation audio. Recharger aussi une ancienne disposition contenant un espace « Plug-ins ».
 - **Transport simulé** — dans `tst_apiclient.cpp`, retarder ou refuser une commande de contournement, éditer un paramètre dans deux instances, changer de source puis recevoir les réponses dans le désordre. Vérifier la cible, l’état final et une seule commande par geste. Exporter les données de test depuis le contrat moteur.
 - **Poste Windows** — tester l’éditeur natif de Fuse Compressor, la propagation d’une modification dans les deux sens, le rappel de la session et la fermeture lors du retrait. Contrôler le retour du focus, la lecture avec Narrateur, le panneau en colonne de 355 px et le déplacement entre deux écrans à échelles différentes. Ces essais restent à réaliser.

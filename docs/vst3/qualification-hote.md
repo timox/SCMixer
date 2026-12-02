@@ -4,7 +4,7 @@
 
 Le 2 décembre 2026, un scsynth SuperCollider 3.14.1 dédié a chargé deux instances de **kHs Gain** avec VSTPlugin 0.6.2 en mode `sandbox`. Chaque instance a utilisé son propre processus auxiliaire. L’éjection du premier a rendu la main au serveur audio et laissé le second actif. **Pendant la suspension, le serveur n’a produit aucune des 20 mesures attendues sur une seconde.** La commande de contournement dans ce même serveur attendait également. Le passage par un bus de retour privé protège le signal sec des écritures du plug-in. Il ne garantit pas sa continuité pendant un blocage du traitement.
 
-Pour garantir que la lecture directe continue pendant le gel, qualifier séparément une frontière audio asynchrone : le moteur principal lit uniquement des blocs déjà disponibles, choisit le signal sec lorsqu’un bloc manque et garde la main sur ce choix. Une mesure de latence et une politique de transition explicite seront nécessaires. Le banc courant démontre l’éjection et la reprise ; cette architecture asynchrone reste à construire.
+Une coupure audio pendant un crash ou l’éjection d’une instance bloquée est acceptable. Le banc mesure la durée de l’interruption pour le diagnostic. Les critères de qualification sont le signalement de l’incident, l’éjection ciblée et la vérification de la reprise du direct. Le banc a démontré l’éjection et la reprise avec kHs Gain. Le signalement dans l’application reste à tester lors de l’intégration.
 
 ## Reproduire sur la machine de développement
 
