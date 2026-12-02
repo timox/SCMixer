@@ -8,6 +8,8 @@ Une coupure audio pendant un crash ou l’éjection d’une instance bloquée es
 
 ## Reproduire sur la machine de développement
 
+Pour qualifier le confinement dans SCMixer, comparer avant et après l’incident les identités des processus du moteur et de l’instance témoin, son réglage et son signal de sortie, ainsi que les sources et les routages de la session. Pendant la panne, vérifier depuis Qt que l’incident est visible et que la commande d’éjection reste accessible. Refaire le parcours pour un crash spontané et pour un processus bloqué. Le résultat du banc isolé ci-dessus couvre le gel suivi d’une éjection.
+
 Le banc utilise PowerShell 7 sur Windows, deux ports UDP éphémères, une sortie MME, zéro entrée matérielle et des bus audio privés. Le test vise un seul fichier VST3 désigné. Les signaux de mesure restent sur ces bus. Aucune commande ne part vers l’API du mixer. Les scripts sont [le superviseur Windows](../../engine/tests/vst3-lab.ps1) et [le graphe de test](../../engine/tests/sc/vst3-lab.scd).
 
 L’archive Windows x64 officielle v0.6.2 téléchargée pour l’essai a l’empreinte SHA-256 `778767c62f6d1340826fdb9e79d1f623e15104dfa0ba1d6b9c3a5d9ad376a3ef`. Les fichiers utiles sont dans `sc/VSTPlugin`, dont `plugins/VSTPlugin.scx` et `plugins/host.exe`. Le test charge les classes et l’UGen depuis ce dossier privé. [Release de l’auteur](https://git.iem.at/pd/vstplugin/-/releases/v0.6.2) · [Archive officielle](https://git.iem.at/api/v4/projects/485/uploads/c262d8a3f23a03d761c5d7575772480d/vstplugin_v0.6.2_win64.zip)

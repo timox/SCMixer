@@ -25,6 +25,8 @@ Pour le prototype, proposer le mode `sandbox` qui lance un processus par instanc
 
 ## Panne et surcharge : deux essais distincts
 
+Le confinement se juge à ce qui survit à la panne d’une instance. SCMixer doit garder son interface et son superviseur disponibles, préserver la session, ses routages et les réglages des autres instances, puis retrouver un mix utilisable après l’éjection ciblée. Une interruption momentanée du son, y compris sur une source témoin, est admise. Un redémarrage général nécessaire pour reprendre le mix constitue un échec du confinement.
+
 **Éjecter une instance** doit rester disponible depuis le superviseur du moteur si l’éditeur ou le thread audio ne répond plus. La commande cible l’identifiant d’instance et sa génération. Le superviseur conserve une référence système au processus dédié dès son lancement ou son identification vérifiée. Il refuse toute terminaison lorsque l’association est ambiguë. La sélection par nom d’exécutable ou la saisie d’un PID dans la GUI seraient insuffisantes.
 
 Demander le retour au direct puis, si l’hôte bloque, pouvoir terminer l’auxiliaire sans attendre un acquittement de sa part ou de la file audio bloquée. Confirmer séparément la sortie effective du processus et la reprise mesurée du signal. Conserver les derniers réglages sauvegardés pour un rechargement explicite. Une seconde demande ou une réponse tardive de l’ancienne génération doit laisser intacte l’instance de remplacement.
