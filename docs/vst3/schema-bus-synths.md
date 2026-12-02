@@ -68,6 +68,10 @@ L’arbre confirme la présence et l’ordre des nœuds. Les connexions de bus e
 
 ## 4. Proposition VST3 · détail du début de chaîne
 
+![Comparaison horizontale de trois Synths indépendants sur un bus partagé ou trois bus distincts](bus-entree-comparaison.svg)
+
+Les deux organisations permettent un insert entre lissage et compression. Avec un bus partagé, le VST lit puis remplace P avant le compresseur. Avec des bus distincts, il lit B et écrit sur un nouveau bus que le compresseur prend en entrée. Dans le premier cas, une sonde ordonnée juste après le lissage peut aussi capturer son résultat. Dans le second, une sonde en fin de chaîne peut encore lire B. Dans les deux cas, scsynth doit exécuter chaque producteur avant son lecteur et respecter la largeur des canaux.
+
 ```mermaid
 flowchart TD
   I[("Entrée matérielle")] --> A["Synth acquisition · mul/add"]
