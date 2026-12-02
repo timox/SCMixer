@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="824" viewBox="0 0 1280 824" role="img" aria-labelledby="heading alt">
+<title id="heading">SCMixer · Graphe audio de Mixxx</title>
+<desc id="alt">Maquette en lecture seule du relevé 0.1.34. Sept Synths de Mixxx ordonnés sur huit canaux. Le Mix distribue la stéréo au Master et au Cue. L’inspecteur explique le Synth d’entrée sélectionné.</desc>
+<defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#99c3cb"/></marker></defs>
+<style>text{font-family:"Segoe UI",sans-serif;fill:#d3dee6}.dim{fill:#a4b2be}.muted{fill:#a4b2be;font-size:13px}.label{font-weight:600}.mono{font-family:Consolas,monospace;fill:#adcad1}.bus{fill:none;stroke:#99c3cb;stroke-width:3}.edge{fill:none;stroke:#99c3cb;stroke-width:2}.group{fill:#212b35;stroke:#516271}</style>
+<rect x="0" y="0" width="1280" height="824" rx="0" fill="#171e25" stroke="none"/>
+<text x="52.5" y="32" font-size="14" class="dim" text-anchor="middle">Mixage</text>
+<rect x="89" y="10" width="111" height="34" rx="5" fill="#35424e" stroke="none"/>
+<text x="144.5" y="32" font-size="14" class="label" text-anchor="middle">Traitements</text>
+<text x="241.0" y="32" font-size="14" class="dim" text-anchor="middle">Mesures</text>
+<text x="320.5" y="32" font-size="14" class="dim" text-anchor="middle">Session</text>
+<text x="408.0" y="32" font-size="14" class="dim" text-anchor="middle">Diagnostic</text>
+<text x="1254" y="31" font-size="13" class="muted" text-anchor="end">SCMixer  ·  0.1.34</text>
+<rect x="16" y="60" width="165" height="744" rx="5" fill="#202a34" stroke="#43525f"/>
+<text x="30" y="93" font-size="16" class="label" text-anchor="start">Sources</text>
+<rect x="24" y="111" width="149" height="58" rx="5" fill="#303e4b" stroke="#7198a4"/>
+<text x="35" y="136" font-size="16" class="label" text-anchor="start">Mixxx</text>
+<text x="35" y="155" font-size="13" class="dim" text-anchor="start">8 canaux · 1–8</text>
+<text x="30" y="213" font-size="16" class="label" text-anchor="start">Sorties</text>
+<text x="35" y="245" font-size="14" class="" text-anchor="start">Master</text>
+<text x="35" y="272" font-size="14" class="" text-anchor="start">Cue</text>
+<text x="202" y="85" font-size="25" class="label" text-anchor="start">Mixxx</text>
+<text x="289" y="84" font-size="14" class="dim" text-anchor="start">Entrées 1–8</text>
+<rect x="202" y="103" width="103" height="31" rx="5" fill="#212b35" stroke="#43525f"/>
+<text x="254" y="124" font-size="14" class="" text-anchor="middle">Réglages</text>
+<rect x="312" y="103" width="125" height="31" rx="5" fill="#364650" stroke="#83a9b3"/>
+<text x="374" y="124" font-size="14" class="label" text-anchor="middle">Graphe audio</text>
+<text x="1250" y="121" font-size="14" class="dim" text-anchor="end">Lecture seule · Exemple du 2 décembre 2026</text>
+<rect x="202" y="152" width="1058" height="182" rx="5" fill="#212b35" stroke="#516271"/>
+<text x="220" y="179" font-size="17" class="label" text-anchor="start">Groupe de la source · Mixxx</text>
+<text x="220" y="203" font-size="14" class="dim" text-anchor="start">Bus privé partagé · 8 canaux</text>
+<text x="1238" y="203" font-size="14" class="dim" text-anchor="end">Ordre d’exécution  →</text>
+<text x="222" y="239" font-size="13" class="label" text-anchor="start">ASIO</text>
+<text x="222" y="257" font-size="13" class="dim" text-anchor="start">1–8</text>
+<path class="edge" d="M251 257 H272" marker-end="url(#tip)"/>
+<rect x="274" y="230" width="124" height="52" rx="5" fill="#30434e" stroke="#99c3cb"/>
+<text x="336.0" y="252" font-size="14" class="label" text-anchor="middle">Entrée</text>
+<text x="336.0" y="271" font-size="12" class="muted" text-anchor="middle">3 traitements</text>
+<path class="bus" d="M398 257 H416" marker-end="url(#tip)"/>
+<rect x="419" y="230" width="114" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="476.0" y="252" font-size="14" class="label" text-anchor="middle">Égaliseur</text>
+<text x="476.0" y="271" font-size="12" class="muted" text-anchor="middle">EQ</text>
+<path class="bus" d="M533 257 H550" marker-end="url(#tip)"/>
+<rect x="553" y="230" width="117" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="611.5" y="252" font-size="14" class="label" text-anchor="middle">Passe-haut</text>
+<text x="611.5" y="271" font-size="12" class="muted" text-anchor="middle">BHiPass4</text>
+<path class="bus" d="M670 257 H687" marker-end="url(#tip)"/>
+<rect x="690" y="230" width="112" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="746.0" y="252" font-size="14" class="label" text-anchor="middle">Passe-bas</text>
+<text x="746.0" y="271" font-size="12" class="muted" text-anchor="middle">BLowPass</text>
+<path class="bus" d="M802 257 H820" marker-end="url(#tip)"/>
+<rect x="823" y="230" width="118" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="882.0" y="252" font-size="14" class="label" text-anchor="middle">Transposition</text>
+<text x="882.0" y="271" font-size="12" class="muted" text-anchor="middle">Pitch</text>
+<path class="bus" d="M941 257 H959" marker-end="url(#tip)"/>
+<rect x="962" y="230" width="123" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="1023.5" y="252" font-size="14" class="label" text-anchor="middle">Multibande</text>
+<text x="1023.5" y="271" font-size="12" class="muted" text-anchor="middle">Dynamique</text>
+<path class="bus" d="M1085 257 H1105" marker-end="url(#tip)"/>
+<rect x="1108" y="230" width="128" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="1172.0" y="252" font-size="14" class="label" text-anchor="middle">Mix</text>
+<text x="1172.0" y="271" font-size="12" class="muted" text-anchor="middle">8 → stéréo</text>
+<text x="274" y="312" font-size="14" class="label" text-anchor="start">Sélection : Entrée</text>
+<text x="425" y="312" font-size="14" class="dim" text-anchor="start">Lecture ASIO puis écriture sur le bus privé. Les cinq Synths suivants le relisent et le réécrivent.</text>
+<path class="edge" d="M1172 282 V346 H1248 V580"/>
+<path class="edge" d="M1248 431 H1212" marker-end="url(#tip)"/>
+<path class="edge" d="M1248 580 H1212" marker-end="url(#tip)"/>
+<rect x="202" y="357" width="1010" height="128" rx="5" fill="#212b35" stroke="#516271"/>
+<text x="220" y="384" font-size="16" class="label" text-anchor="start">Groupe Sorties · Master</text>
+<text x="1192" y="384" font-size="13" class="dim" text-anchor="end">Depuis Mix</text>
+<rect x="1025" y="404" width="160" height="52" rx="24" fill="#202c35" stroke="#99c3cb"/>
+<text x="1105.0" y="426" font-size="14" class="label" text-anchor="middle">Somme stéréo</text>
+<text x="1105.0" y="445" font-size="12" class="muted" text-anchor="middle">264–265</text>
+<rect x="813" y="404" width="157" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="891.5" y="426" font-size="14" class="label" text-anchor="middle">Traitement de base</text>
+<text x="891.5" y="445" font-size="12" class="muted" text-anchor="middle">mx_output_base</text>
+<rect x="337" y="404" width="156" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="415.0" y="426" font-size="14" class="label" text-anchor="middle">Écriture</text>
+<text x="415.0" y="445" font-size="12" class="muted" text-anchor="middle">mx_output_writer</text>
+<text x="224" y="427" font-size="13" class="dim" text-anchor="start">Sorties ASIO</text>
+<text x="243" y="448" font-size="16" class="label" text-anchor="start">1–2</text>
+<path class="edge" d="M1025 431 H973" marker-end="url(#tip)"/>
+<path class="edge" d="M337 431 H305" marker-end="url(#tip)"/>
+<path class="edge" d="M1204 431 H1188" marker-end="url(#tip)"/>
+<rect x="560" y="404" width="166" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="643.0" y="426" font-size="14" class="label" text-anchor="middle">Limiteur</text>
+<text x="643.0" y="445" font-size="12" class="muted" text-anchor="middle">mx_output_limiter</text>
+<path class="bus" d="M813 431 H729" marker-end="url(#tip)"/>
+<path class="bus" d="M560 431 H496" marker-end="url(#tip)"/>
+<text x="670" y="476" font-size="13" class="dim" text-anchor="middle">Bus de traitement 268–269 · stéréo</text>
+<rect x="202" y="506" width="1010" height="128" rx="5" fill="#212b35" stroke="#516271"/>
+<text x="220" y="533" font-size="16" class="label" text-anchor="start">Groupe Sorties · Cue</text>
+<text x="1192" y="533" font-size="13" class="dim" text-anchor="end">Depuis Mix</text>
+<rect x="1025" y="553" width="160" height="52" rx="24" fill="#202c35" stroke="#99c3cb"/>
+<text x="1105.0" y="575" font-size="14" class="label" text-anchor="middle">Somme stéréo</text>
+<text x="1105.0" y="594" font-size="12" class="muted" text-anchor="middle">266–267</text>
+<rect x="813" y="553" width="157" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="891.5" y="575" font-size="14" class="label" text-anchor="middle">Traitement de base</text>
+<text x="891.5" y="594" font-size="12" class="muted" text-anchor="middle">mx_output_base</text>
+<rect x="337" y="553" width="156" height="52" rx="5" fill="#293741" stroke="#5c6e7c"/>
+<text x="415.0" y="575" font-size="14" class="label" text-anchor="middle">Écriture</text>
+<text x="415.0" y="594" font-size="12" class="muted" text-anchor="middle">mx_output_writer</text>
+<text x="224" y="576" font-size="13" class="dim" text-anchor="start">Sorties ASIO</text>
+<text x="243" y="597" font-size="16" class="label" text-anchor="start">3–4</text>
+<path class="edge" d="M1025 580 H973" marker-end="url(#tip)"/>
+<path class="edge" d="M337 580 H305" marker-end="url(#tip)"/>
+<path class="edge" d="M1204 580 H1188" marker-end="url(#tip)"/>
+<path class="bus" d="M813 580 H496" marker-end="url(#tip)"/>
+<text x="670" y="625" font-size="13" class="dim" text-anchor="middle">Bus de traitement 270–271 · stéréo</text>
+<rect x="202" y="653" width="1058" height="151" rx="5" fill="#242f39" stroke="#526371"/>
+<text x="220" y="683" font-size="20" class="label" text-anchor="start">Entrée</text>
+<text x="303" y="683" font-size="15" class="mono" text-anchor="start">mx_in_8</text>
+<text x="1239" y="680" font-size="14" class="dim" text-anchor="end">Nœud présent dans le relevé</text>
+<text x="220" y="716" font-size="14" class="label" text-anchor="start">Ordre interne</text>
+<text x="353" y="716" font-size="14" class="" text-anchor="start">SoundIn (mul/add) → lissage → compresseur lié → gain → vumètre → bus privé</text>
+<text x="220" y="743" font-size="14" class="label" text-anchor="start">Câblage</text>
+<text x="353" y="743" font-size="14" class="dim" text-anchor="start">Entrées ASIO 1–8 (bus 8–15). Largeur et trajet issus du schéma de la version 0.1.34.</text>
+<rect x="220" y="758" width="136" height="31" rx="5" fill="#303e4b" stroke="#536572"/>
+<text x="288.0" y="779" font-size="13" class="" text-anchor="middle">Réglages d’entrée</text>
+<rect x="366" y="758" width="101" height="31" rx="5" fill="#303e4b" stroke="#536572"/>
+<text x="416.5" y="779" font-size="13" class="" text-anchor="middle">Lissage</text>
+<rect x="477" y="758" width="184" height="31" rx="5" fill="#303e4b" stroke="#536572"/>
+<text x="569.0" y="779" font-size="13" class="" text-anchor="middle">Compresseur d’entrée</text>
+</svg>

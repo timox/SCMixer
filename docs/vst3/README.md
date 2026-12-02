@@ -50,3 +50,5 @@ L’essai stéréo n’impose aucune conversion à une source multicanal. Avant 
 - [Hôte audio et déploiement](hote.md)
 - [Contrat API et persistance](contrat.md)
 - [Interface Qt](interface.md)
+- [Maquette de la vue du graphe dans Traitements](maquette-graphe.md)
+- [Routage proposé pour alterner deux chaînes](alternance-chaines.md)
