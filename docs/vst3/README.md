@@ -48,6 +48,7 @@ L’essai stéréo n’impose aucune conversion à une source multicanal. Avant 
 ## Études détaillées
 
 - [Hôte audio et déploiement](hote.md)
+- [Essais Windows de gel, d’éjection et de rappel](qualification-hote.md)
 - [Contrat API et persistance](contrat.md)
 - [Interface Qt](interface.md)
 - [Maquette de la vue du graphe dans Traitements](maquette-graphe.md)

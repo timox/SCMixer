@@ -1,0 +1,44 @@
+# Qualification de l’hôte VST3 sous Windows
+
+## Résultat pour la conception
+
+Le 2 décembre 2026, un scsynth SuperCollider 3.14.1 dédié a chargé deux instances de **kHs Gain** avec VSTPlugin 0.6.2 en mode `sandbox`. Chaque instance a utilisé son propre processus auxiliaire. L’éjection du premier a rendu la main au serveur audio et laissé le second actif. **Pendant la suspension, le serveur n’a produit aucune des 20 mesures attendues sur une seconde.** La commande de contournement dans ce même serveur attendait également. Le passage par un bus de retour privé protège le signal sec des écritures du plug-in. Il ne garantit pas sa continuité pendant un blocage du traitement.
+
+Pour garantir que la lecture directe continue pendant le gel, qualifier séparément une frontière audio asynchrone : le moteur principal lit uniquement des blocs déjà disponibles, choisit le signal sec lorsqu’un bloc manque et garde la main sur ce choix. Une mesure de latence et une politique de transition explicite seront nécessaires. Le banc courant démontre l’éjection et la reprise ; cette architecture asynchrone reste à construire.
+
+## Reproduire sur la machine de développement
+
+Le banc utilise PowerShell 7 sur Windows, deux ports UDP éphémères, une sortie MME, zéro entrée matérielle et des bus audio privés. Le test vise un seul fichier VST3 désigné. Les signaux de mesure restent sur ces bus. Aucune commande ne part vers l’API du mixer. Les scripts sont [le superviseur Windows](../../engine/tests/vst3-lab.ps1) et [le graphe de test](../../engine/tests/sc/vst3-lab.scd).
+
+L’archive Windows x64 officielle v0.6.2 téléchargée pour l’essai a l’empreinte SHA-256 `778767c62f6d1340826fdb9e79d1f623e15104dfa0ba1d6b9c3a5d9ad376a3ef`. Les fichiers utiles sont dans `sc/VSTPlugin`, dont `plugins/VSTPlugin.scx` et `plugins/host.exe`. Le test charge les classes et l’UGen depuis ce dossier privé. [Release de l’auteur](https://git.iem.at/pd/vstplugin/-/releases/v0.6.2) · [Archive officielle](https://git.iem.at/api/v4/projects/485/uploads/c262d8a3f23a03d761c5d7575772480d/vstplugin_v0.6.2_win64.zip)
+
+```powershell
+$lab = New-Item -ItemType Directory -Force tmp/vst3-lab
+$zip = Join-Path $lab 'vstplugin_v0.6.2_win64.zip'
+Invoke-WebRequest 'https://git.iem.at/api/v4/projects/485/uploads/c262d8a3f23a03d761c5d7575772480d/vstplugin_v0.6.2_win64.zip' -OutFile $zip
+if ((Get-FileHash $zip).Hash -ne '778767c62f6d1340826fdb9e79d1f623e15104dfa0ba1d6b9c3a5d9ad376a3ef') { throw 'Archive inattendue' }
+tar -xf $zip -C $lab sc/VSTPlugin
+
+$ext = 'tmp/vst3-lab/sc/VSTPlugin'
+$effect = 'C:/Program Files/Common Files/VST3/kiloHearts/kHs Gain.vst3'
+./engine/tests/vst3-lab.ps1 -Extension $ext -Effect $effect
+```
+
+Ajouter `-ManualEject` pour contrôler l’éjection au clavier. L’invite apparaît après l’observation du blocage et indique le PID de la première instance. Appuyer sur Entrée dans les cinq minutes. Le second processus reste actif. La commande par défaut automatise aussi cette étape. Le script indique le journal brut de chaque essai, dans un répertoire temporaire unique.
+
+## Mesures et contre-exemples
+
+| Mesure | Observation |
+|---|---|
+| Configuration | Windows x64, serveur de test MME, 44,1 kHz, blocs scsynth de 64 échantillons, éditeur natif fermé. Deux sinusoïdes distinctes alimentent un bus sec stéréo. Les deux instances écrivent chacune sur leur propre bus. |
+| Classe et état initial | kHs Gain `5116ABA77200CC4400E35A8D00748379`, deux entrées et deux sorties principales. Les deux contrôleurs annoncent zéro échantillon de latence. La latence de bout en bout reste à mesurer. |
+| Traitement | Avec `-Parameter Gain -Value 0.65`, sur un relevé représentatif, amplitudes sèches gauche/droite 0,081/0,096 et traitées 0,228/0,269. La seconde instance reste au niveau d’entrée. |
+| État opaque | Les callbacks de lecture et d’écriture réussissent (609 octets). Après avoir mémorisé Gain à 0,65 puis remis le réglage à 0,50, le rappel donne 0,50 et le gain mesuré retombe à l’unité. L’essai strict termine en échec après avoir testé la reprise. Le rappel effectif des paramètres et le comportement de l’éditeur natif doivent être qualifiés avant de promettre la fidélité des sessions. |
+| Gel et reprise | Le superviseur suspend le premier auxiliaire et sclang demande le passage au sec. Sur une seconde, zéro nouvelle trame du moniteur scsynth. Après terminaison de l’auxiliaire, le contrôleur reçoit `pluginCrashed`, les deux canaux du direct redeviennent identiques à leur référence et la sortie saine reprend. Aucune écoute ni mesure de xrun ASIO pendant ce banc. |
+| Autre effet | La sonde de Fuse Compressor n’a pas abouti pendant le délai de l’essai. L’arbre propre au banc a été arrêté. La compatibilité de ce produit reste ouverte. |
+
+## Conditions pour une éjection ciblée
+
+Les deux ouvertures du banc sont sérialisées. Après confirmation de chaque contrôleur, le superviseur énumère uniquement les descendants du sclang qu’il a lancé. Il exige exactement un nouvel auxiliaire dont le chemin absolu correspond au `host.exe` privé. Il garde un handle Windows ouvert, vérifie le chemin de l’image et l’heure de création, et utilise ce même objet pour suspendre et terminer le processus. Un résultat ambigu fait échouer le test avant l’injection. Les seuils de temps ici bornent l’expérience.
+
+L’API documentée fournit un événement de crash et un mode sandbox. Elle n’expose pas dans les méthodes consultées un identifiant système contractuel permettant de retrouver le processus à partir d’une instance. En production, établir l’association entre l’identifiant d’instance, sa génération et un handle propriétaire dès le lancement, idéalement par une confirmation explicite du lanceur. Tester les ouvertures concurrentes, les sondes simultanées, le recyclage de PID et la destruction d’une source pendant le chargement. Le processus qui reçoit la commande d’éjection doit pouvoir agir même quand le graphe DSP attend. [Contrôleur VSTPlugin upstream](https://github.com/Spacechild1/vstplugin/blob/master/sc/HelpSource/Classes/VSTPluginController.schelp)
