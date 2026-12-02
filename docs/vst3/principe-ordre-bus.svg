@@ -1,0 +1,60 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 548" role="img" aria-labelledby="title desc">
+  <title id="title">Principe de la chaîne modulaire SCMixer</title>
+  <desc id="desc">Le groupe ordonne les Synths. Deux chaînes série illustrent EQ et compression dans les deux ordres sur P. En parallèle le compresseur lit P et écrit Q, puis la somme lit P et Q.</desc>
+  <rect x="0" y="0" width="920" height="548" fill="#17232b" rx="6" />
+  <text x="20" y="35" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="25">Ordre des Synths dans le groupe d’une source</text>
+  <text x="20" y="64" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">De gauche à droite : ordre d’exécution dans chaque bloc audio.</text>
+  <text x="20" y="104" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="20">1 · EQ avant compression</text>
+  <rect x="18" y="116" width="883" height="54" fill="#223541" rx="6" />
+  <text x="31" y="149" fill="#a9dcd4" font-family="Segoe UI,Arial,sans-serif" font-size="16">Bus privé P</text>
+  <rect x="150" y="124" width="145" height="38" fill="#355363" rx="6" />
+  <text x="160" y="149" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Entrée ASIO</text>
+  <rect x="350" y="124" width="145" height="38" fill="#355363" rx="6" />
+  <text x="360" y="149" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Égaliseur</text>
+  <rect x="550" y="124" width="145" height="38" fill="#355363" rx="6" />
+  <text x="560" y="149" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Compresseur</text>
+  <rect x="745" y="124" width="145" height="38" fill="#355363" rx="6" />
+  <text x="755" y="149" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Mix</text>
+  <text x="309" y="151" fill="#aedbd4" font-family="Segoe UI,Arial,sans-serif" font-size="22">→</text>
+  <text x="509" y="151" fill="#aedbd4" font-family="Segoe UI,Arial,sans-serif" font-size="22">→</text>
+  <text x="709" y="151" fill="#aedbd4" font-family="Segoe UI,Arial,sans-serif" font-size="22">→</text>
+  <text x="20" y="213" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="20">2 · Compression avant EQ</text>
+  <rect x="18" y="225" width="883" height="54" fill="#223541" rx="6" />
+  <text x="31" y="258" fill="#a9dcd4" font-family="Segoe UI,Arial,sans-serif" font-size="16">Bus privé P</text>
+  <rect x="150" y="233" width="145" height="38" fill="#355363" rx="6" />
+  <text x="160" y="258" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Entrée ASIO</text>
+  <rect x="350" y="233" width="145" height="38" fill="#355363" rx="6" />
+  <text x="360" y="258" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Compresseur</text>
+  <rect x="550" y="233" width="145" height="38" fill="#355363" rx="6" />
+  <text x="560" y="258" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Égaliseur</text>
+  <rect x="745" y="233" width="145" height="38" fill="#355363" rx="6" />
+  <text x="755" y="258" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Mix</text>
+  <text x="309" y="260" fill="#aedbd4" font-family="Segoe UI,Arial,sans-serif" font-size="22">→</text>
+  <text x="509" y="260" fill="#aedbd4" font-family="Segoe UI,Arial,sans-serif" font-size="22">→</text>
+  <text x="709" y="260" fill="#aedbd4" font-family="Segoe UI,Arial,sans-serif" font-size="22">→</text>
+  <text x="20" y="308" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Entrée écrit P. Chaque effet lit P et remplace P. Mix lit P et ajoute le résultat à Master et Cue.</text>
+  <text x="20" y="362" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="20">3 · Compression parallèle : garder le signal direct</text>
+  <rect x="18" y="381" width="883" height="54" fill="#223541" rx="6" />
+  <text x="31" y="414" fill="#a9dcd4" font-family="Segoe UI,Arial,sans-serif" font-size="16">Bus P · direct</text>
+  <rect x="18" y="443" width="883" height="54" fill="#223541" rx="6" />
+  <text x="31" y="476" fill="#a9dcd4" font-family="Segoe UI,Arial,sans-serif" font-size="16">Bus Q · traité</text>
+  <rect x="150" y="389" width="145" height="38" fill="#355363" rx="6" />
+  <text x="160" y="414" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Entrée ASIO</text>
+  <rect x="550" y="389" width="145" height="38" fill="#355363" rx="6" />
+  <text x="560" y="414" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Somme P + Q</text>
+  <rect x="745" y="389" width="145" height="38" fill="#355363" rx="6" />
+  <text x="755" y="414" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Mix</text>
+  <rect x="350" y="451" width="145" height="38" fill="#355363" rx="6" />
+  <text x="360" y="476" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Compresseur</text>
+  <path d="M295 407 H542" fill="none" stroke="#a9dcd4" stroke-width="2" marker-end="url(#fleche)" />
+  <path d="M317 407 V470 H343" fill="none" stroke="#a9dcd4" stroke-width="2" marker-end="url(#fleche)" />
+  <path d="M495 470 H518 V425 H543" fill="none" stroke="#a9dcd4" stroke-width="2" marker-end="url(#fleche)" />
+  <path d="M695 407 H737" fill="none" stroke="#a9dcd4" stroke-width="2" marker-end="url(#fleche)" />
+  <defs>
+    <marker id="fleche" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#a9dcd4" />
+    </marker>
+  </defs>
+  <text x="20" y="527" fill="#e5eef4" font-family="Segoe UI,Arial,sans-serif" font-size="17">Le compresseur lit P et écrit Q. La somme dose les deux chemins et réécrit P avant Mix.</text>
+</svg>

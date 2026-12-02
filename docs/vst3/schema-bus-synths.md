@@ -1,5 +1,11 @@
 # SCMixer 0.1.34 · Bus audio et ordre des Synths
 
+## Principe de la chaîne modulaire proposée
+
+![Ordre des Synths sur un bus privé et dérivation parallèle sur deux bus](principe-ordre-bus.svg)
+
+Les deux premières lignes représentent deux configurations possibles de la même source. Le troisième cas montre une compression parallèle avec dosage du signal direct et du signal traité. Pour un effet qui introduit une latence, leur alignement doit être vérifié avant sommation.
+
 ## Lecture par bus
 
 ![Trajet de Mixxx sur des bus horizontaux, avec les SynthDefs dans leur ordre d’exécution](bus-horizontaux.svg)
