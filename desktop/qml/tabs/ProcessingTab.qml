@@ -29,7 +29,7 @@ Item {
 
     readonly property var sources: store ? store.sources : null
 
-    function settings(s) { return JSON.stringify([s.id, s.name, s.firstChannel, s.width, s.processing, s.variants, s.vizEnabled, s.vizIndex]); }
+    function settings(s) { return JSON.stringify([s.id, s.name, s.firstChannel, s.width, s.processing, s.variants, s.inserts, s.vizEnabled, s.vizIndex]); }
     function show(id) { notice = ""; showSignalGraph = false; showOverview = false; scope = "source"; sourceId = id; refresh(); }
     function showOutput(name) { notice = ""; showSignalGraph = false; showOverview = false; scope = "output"; output = name; }
     function refresh() {

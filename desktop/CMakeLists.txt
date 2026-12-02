@@ -77,6 +77,7 @@ qt_add_qml_module(scmixer
         qml/panels/ProcessingOverview.qml
         qml/panels/SignalGraphLane.qml
         qml/panels/SignalGraphView.qml
+        qml/panels/SourceInserts.qml
         qml/panels/OutputStrip.qml
         qml/panels/SourceStrip.qml
         qml/panels/SourceDialog.qml
@@ -90,6 +91,7 @@ qt_add_qml_module(scmixer
         qml/tabs/RoutingTab.qml
         qml/tabs/LogTab.qml
         qml/tabs/ApiTab.qml
+        qml/controls/InsertFailureBanner.qml
         qml/panels/EngineBar.qml
         qml/panels/RecordBar.qml
         qml/panels/AnalyzerPanel.qml

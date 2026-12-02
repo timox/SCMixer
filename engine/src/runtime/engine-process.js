@@ -9,11 +9,13 @@ import { STAGE_LABELS } from '../contract/descriptors.js';
 import { ApiError } from '../contract/errors.js';
 import { applySessionCode, processingModelsCode, restoreSessionCode, setSourceVizCode } from '../sc/commands.js';
 import { VIZ_MAX_INDEX } from '../contract/viz.js';
+import { VstInserts } from './vst-inserts.js';
 import { CommandQueue } from './command-queue.js';
 import { buildVariant, variantSessionCode } from '../sc/variant-code.js';
 import { MeterRelay } from './meter-relay.js';
 import { Analyzer } from './analyzer.js';
 import { OscListener } from './osc-listener.js';
+import { resolveVstExtension } from './vst-extension.js';
 import { Recorder } from './recorder.js';
 import { ProcessRegistry, resolveScsynthWindows } from './process-registry.js';
 import { DEFAULT_SIZING, SYNTHDEF_TIMEOUT_SECONDS, assertSessionFitsSizing, computeServerOptions } from './server-options.js';
@@ -148,7 +150,7 @@ if(tree.isNil) { Error("Pas de réponse /g_queryTree").throw };
 class StaleBoot extends Error {}
 
 export class EngineProcess extends EventEmitter {
-  #verifyPorts;
+  #verifyPorts; #vstDirectory; #vstSupervisorFactory; #vstExtensionResolver;
   #store; #registry; #langFactory; #listenerFactory; #resolveScsynth; #isAlive; #kill; #watchMs;
   #timoxVasio; #tvInfo = null; #audioClock = null; #scDir; #langPort; #logFile; #askTimeoutMs; #resolveAttempts; #sizing;
   #status = 'stopped'; #error = null; #scsynthPid = null;
@@ -168,12 +170,20 @@ export class EngineProcess extends EventEmitter {
     apiUrl = process.env.SCMIXER_TIMOXVASIO_URL || DEFAULT_TIMOXVASIO_URL,
     timoxVasioEngineExe = process.env.SCMIXER_TIMOXVASIO_ENGINE_EXE || DEFAULT_TIMOXVASIO_ENGINE_EXE,
     scDir = DEFAULT_SC_DIR, timoxVasio,
+    vstDirectory = path.join(process.env.CommonProgramFiles || 'C:/Program Files/Common Files', 'VST3'),
+    vstSupervisorFactory = async options => {
+      const { VstHostSupervisor } = await import('./vst-host-supervisor.js');
+      return new VstHostSupervisor(options);
+    }, vstExtensionResolver = resolveVstExtension,
     sizing = DEFAULT_SIZING, recordingsDir = null,
   }) {
     super();
     this.#sizing = Object.freeze({ maxSourceWidth: sizing.maxSourceWidth, maxSources: sizing.maxSources });
     computeServerOptions(this.#sizing); // valide le dimensionnement dès la construction
     this.#verifyPorts = verifyPorts;
+    this.#vstDirectory = vstDirectory;
+    this.#vstSupervisorFactory = vstSupervisorFactory;
+    this.#vstExtensionResolver = vstExtensionResolver;
     this.#store = store;
     this.#registry = registry ?? new ProcessRegistry({ dataDir });
     this.#langFactory = langFactory;
@@ -301,7 +311,7 @@ export class EngineProcess extends EventEmitter {
     return computeServerOptions({ ...this.#sizing, sampleRate: this.#audioClock.sampleRate });
   }
 
-  #bootSource(relayPort) {
+  #bootSource(relayPort, vstExtension) {
     const { sampleRate, bufferFrames } = this.#audioClock;
     const options = this.#serverOptions();
     const tokens = {
@@ -314,6 +324,7 @@ export class EngineProcess extends EventEmitter {
       __MX_BLOCK_SIZE__: String(options.blockSize),
       __MX_SYNTHDEF_TIMEOUT__: String(SYNTHDEF_TIMEOUT_SECONDS),
       __MX_SC_DIR__: fwd(SC_DIR),
+      __MX_VST_DIR__: vstExtension ? JSON.stringify(fwd(vstExtension)) : 'nil',
       __MX_DEVICE__: AUDIO_DEVICE,
       __MX_SAMPLE_RATE__: String(sampleRate),
       __MX_BUFFER__: String(bufferFrames),
@@ -322,7 +333,7 @@ export class EngineProcess extends EventEmitter {
     let source = fs.readFileSync(path.join(SC_DIR, 'engine.scd'), 'utf8');
     for (const [token, value] of Object.entries(tokens)) {
       if (!source.includes(token)) throw new Error(`Jeton ${token} absent de engine.scd`);
-      source = source.replaceAll(token, value);
+      source = source.replaceAll(token, () => value);
     }
     return source;
   }
@@ -416,6 +427,11 @@ export class EngineProcess extends EventEmitter {
         // scsynth traite ses commandes au rythme des appels audio : s'il ne répond plus à /status, il ne
         // reçoit plus d'audio. Un retard isolé (sclang occupé) ne compte pas ; trois statuts de suite, si.
         staleStatuses = event.data.scsynthReplyAgeMs > SCSYNTH_STALL_MS ? staleStatuses + 1 : 0;
+        if (!staleStatuses) ctx.vst?.markServerResponse(false);
+        if (staleStatuses >= SCSYNTH_STALL_STATUSES && ctx.vst?.markServerResponse(true)) {
+          staleStatuses = 0;
+          return;
+        }
         if (staleStatuses >= SCSYNTH_STALL_STATUSES && this.#status === 'running') {
           const seconds = Math.round(event.data.scsynthReplyAgeMs / 1000);
           this.#failInternal(new Error(`scsynth ne répond plus depuis ${seconds} s : il ne reçoit plus d'audio `
@@ -429,6 +445,8 @@ export class EngineProcess extends EventEmitter {
     const relayPort = await ctx.listener.start();
     await this.#alive(ctx);
     const includePaths = [path.join(SC_DIR, 'plugins')];
+    ctx.vstExtension = this.#vstExtensionResolver();
+    if (ctx.vstExtension) includePaths.push(ctx.vstExtension);
     const writeLog = this.#openLog();
     writeLog('stdout', `MX-SIZING ${JSON.stringify({ ...this.#sizing, sampleRate: this.#audioClock.sampleRate, ...this.#serverOptions() })}`);
     const onOutput = (stream, text) => {
@@ -454,7 +472,7 @@ export class EngineProcess extends EventEmitter {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scmixer-engine-'));
     try {
       const file = path.join(dir, 'engine.scd');
-      fs.writeFileSync(file, this.#bootSource(relayPort), 'utf8');
+      fs.writeFileSync(file, this.#bootSource(relayPort, ctx.vstExtension), 'utf8');
       await lang.executeFile(fwd(file));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -605,6 +623,10 @@ export class EngineProcess extends EventEmitter {
     const { lang, listener, procs, watcher } = ctx;
     ctx.lang = null; ctx.queue = null; ctx.listener = null; ctx.procs = []; ctx.watcher = null;
     if (watcher) clearInterval(watcher);
+    if (ctx.vst) {
+      await ctx.vst.dispose().catch(error => this.#journalAppend('service', `Fermeture de l’hôte VST3 : ${error.message}`));
+      this.emit('vstState');
+    }
     const scsynth = procs.find((p) => p.role === 'scsynth');
     if (lang && graceful) {
       try { await Promise.race([lang.interpret('s.quit'), sleep(3000)]); } catch { /* sclang peut être mort */ }
@@ -646,6 +668,13 @@ export class EngineProcess extends EventEmitter {
     const transition = Symbol();
     this.#transition = transition;
     try {
+      // Libérer les processus VST avant de demander à scsynth de finaliser le fichier audio.
+      if (this.#ctx?.vst) {
+        const rack = this.#ctx.vst;
+        this.#ctx.vst = null;
+        await rack.dispose().catch(error => this.#journalAppend('service', `Fermeture de l’hôte VST3 : ${error.message}`));
+        this.emit('vstState');
+      }
       // Le fichier d'enregistrement est fermé tant que scsynth tourne encore.
       if (this.#status === 'running') {
         try { await this.recorder.closeForEngineStop(); } catch (e) {
@@ -720,6 +749,46 @@ export class EngineProcess extends EventEmitter {
     if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la compilation');
   }
 
+  vstAvailable() { return this.#status === 'running' && Boolean(this.#ctx?.vstExtension); }
+  vstInserts(sourceId) { return this.#ctx?.vst?.list(sourceId) ?? []; }
+
+  openVst(sourceId, instanceId, pluginPath) {
+    return this.#serializeMutation(async () => {
+      this.#assertMutable();
+      const source = this.#session.sources.find(({ id }) => id === sourceId);
+      if (!source) throw new ApiError('NOT_FOUND', 404, 'Source inconnue.');
+      if (source.width !== 2) throw new ApiError('VALIDATION', 400, 'Une source stéréo est requise pour cet insert.');
+      if (!this.vstAvailable()) throw new ApiError('MODEL_UNAVAILABLE', 409, 'Extension VST3 indisponible sur ce moteur.');
+      const ctx = this.#ctx;
+      ctx.vst ??= new VstInserts({
+        supervisor: await this.#vstSupervisorFactory(),
+        scsynthPid: this.#scsynthPid, hostExecutable: path.join(ctx.vstExtension, 'plugins', 'host.exe'),
+        directory: this.#vstDirectory, run: (code) => ctx.queue.run(code, { result: true }),
+        log: message => this.#journalAppend('service', message), changed: () => this.emit('vstState'),
+      });
+      if (this.#ctx !== ctx) {
+        await ctx.vst.dispose();
+        throw this.#notRunning('ouverture VST3 interrompue');
+      }
+      return ctx.vst.open(sourceId, instanceId, pluginPath);
+    });
+  }
+
+  #vstRack() {
+    this.#assertMutable();
+    if (!this.#ctx.vst) throw new ApiError('NOT_FOUND', 404, 'Instance VST3 inconnue.');
+    return this.#ctx.vst;
+  }
+
+  ejectVst(sourceId, instanceId, generation) {
+    // Une commande dans la file sclang peut déjà attendre le plug-in bloqué.
+    return this.#vstRack().eject(sourceId, instanceId, generation);
+  }
+
+  removeVst(sourceId, instanceId) {
+    return this.#serializeMutation(() => this.#vstRack().remove(sourceId, instanceId));
+  }
+
   setPanic(enabled) {
     return this.#serializeMutation(async () => {
       this.#assertMutable();
@@ -772,7 +841,7 @@ export class EngineProcess extends EventEmitter {
       if (!meterIds.has(sourceId)) meterIds.set(sourceId, next++);
       return meterIds.get(sourceId);
     };
-    const { session, code } = fn(structuredClone(this.#session), { meterIdFor });
+    const { session, code, replaceAllSources } = fn(structuredClone(this.#session), { meterIdFor });
     const processingCode = [code, variantSessionCode(session, this.#session)].filter(Boolean).join('; ');
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#sizing);
@@ -782,6 +851,14 @@ export class EngineProcess extends EventEmitter {
     let dispatched = false;
     let acknowledged = false;
     try {
+      if (ctx.vst) {
+        for (const before of this.#session.sources) {
+          const after = session.sources.find(source => source.id === before.id);
+          if (replaceAllSources || !after || before.width !== after.width || before.firstChannel !== after.firstChannel) {
+            for (const insert of ctx.vst.list(before.id)) await ctx.vst.remove(before.id, insert.instanceId);
+          }
+        }
+      }
       if (portsChanged && this.#timoxVasio.publishInputs) {
         inputsPublished = true;
         this.#setStatus('waitingTimox');
@@ -874,19 +951,30 @@ export class EngineProcess extends EventEmitter {
         const privateLane = { id: String(bus), label: `Bus privé ${bus}–${bus + width - 1} · ${routing}`, width, nodes: [] };
         if (output) lanes.push({ id: String(sum), label: `Somme ${label} · bus ${sum}–${sum + 1}`, width, nodes: [] });
         lanes.push(privateLane);
-        let previous;
-        for (const [nodeId, stage, synthDef, inputBus, outputBuses] of rows) {
-          const lane = output && stage === 'base' ? lanes[0] : privateLane;
+        const writers = new Map();
+        const inserts = this.vstInserts(id);
+        for (const [nodeId, stage, synthDef, inputBus, outputBuses, instanceId, dryBus] of rows) {
+          const insert = instanceId && inserts.find(item => item.instanceId === instanceId);
+          let lane = output && stage === 'base' ? lanes[0] : privateLane;
+          if (stage === 'vst') {
+            lane = { id: String(outputBuses[0]), label: `Retour VST3 · bus ${outputBuses[0]} · ${insert?.name ?? synthDef}`, width, nodes: [] };
+            lanes.push(lane);
+          }
           const to = String(nodeId);
-          lane.nodes.push({ id: to, label: SIGNAL_STAGE_LABELS[stage] ?? stage, kind: 'native', synthDef });
-          if (Number.isInteger(inputBus) && inputBus >= 0) {
-            const upstream = output && stage === 'base' ? sends : previous ? [previous] : [];
-            for (const { from, buses } of upstream) {
-              if (buses.includes(inputBus)) connections.push({ from, to, busId: String(inputBus) });
+          const label = stage === 'vstReturn' ? `Direct / effet · ${insert?.name ?? synthDef}` : insert?.name ?? SIGNAL_STAGE_LABELS[stage] ?? stage;
+          lane.nodes.push({ id: to, label, kind: stage === 'vst' ? 'vst3' : 'native', synthDef });
+          for (const read of new Set([inputBus, dryBus])) {
+            if (!Number.isInteger(read) || read < 0) continue;
+            if (output && stage === 'base') {
+              for (const { from, buses } of sends) {
+                if (buses.includes(read)) connections.push({ from, to, busId: String(read) });
+              }
+            } else if (writers.has(read)) {
+              connections.push({ from: writers.get(read), to, busId: String(read) });
             }
           }
-          previous = { from: to, buses: outputBuses };
-          if (!output && stage === 'mix') sends.push(previous);
+          for (const written of outputBuses) writers.set(written, to);
+          if (!output && stage === 'mix') sends.push({ from: to, buses: outputBuses });
         }
         groups.push({ id, label, groupId, lanes });
       }

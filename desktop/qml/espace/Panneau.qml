@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import "../controls"
 import "../controls/Theme.js" as Theme
 
 Item {
@@ -60,6 +61,11 @@ Item {
             id: pile
             anchors.fill: parent
             anchors.margins: 4
+            InsertFailureBanner {
+                Layout.fillWidth: true
+                failures: panel.flottant ? panel.espace?.store?.insertFailures || [] : []
+                onInspect: (sourceId, instanceId) => panel.espace.afficherInsert(sourceId, instanceId)
+            }
             RowLayout {
                 id: entete
                 Layout.minimumHeight: 41

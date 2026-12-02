@@ -29,7 +29,7 @@ export function registerPresetRoutes(api, engine, presets) {
     const session = await engine.mutate((current, { meterIdFor }) => {
       const next = applyPreset(current, content);
       assertModelsAvailable(next, engine.state().models);
-      return { session: next, code: applyPresetCode(current, next, meterIdFor) };
+      return { session: next, replaceAllSources: true, code: applyPresetCode(current, next, meterIdFor) };
     });
     res.json(statePayload(engine, session));
   }));

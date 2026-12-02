@@ -27,7 +27,8 @@ const VizRequest = z.strictObject({ enabled: z.boolean() });
 
 export function sourcePayload(engine, source) {
   const vizIndex = engine.vizIndex(source.id);
-  return { ...source, vizEnabled: vizIndex !== null, vizIndex };
+  const inserts = engine.vstInserts(source.id);
+  return { ...source, ...(inserts.length && { inserts }), vizEnabled: vizIndex !== null, vizIndex };
 }
 
 export function registerSourceRoutes(api, engine) {

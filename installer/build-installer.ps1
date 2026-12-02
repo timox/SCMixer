@@ -15,7 +15,8 @@ param(
     [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
     [string]$ScDir = 'C:\Program Files\SuperCollider-3.14.1',
     [string]$QtDir = 'C:\Qt\6.12.0\mingw_64',
-    [string]$QtTools = 'C:\Qt\Tools'
+    [string]$QtTools = 'C:\Qt\Tools',
+    [string]$VstExtension = $env:SCMIXER_VST_EXTENSION
 )
 $ErrorActionPreference = 'Stop'
 
@@ -100,6 +101,13 @@ try {
     New-Item -ItemType Directory -Force $engineData | Out-Null
     foreach ($item in 'src', 'sc', 'tools', 'package.json', 'package-lock.json', 'engine.cmd', 'openapi.yaml', 'README.md') {
         Copy-Item (Join-Path $engine $item) $engineData -Recurse
+    }
+    if ($VstExtension) {
+        foreach ($file in 'classes/VSTPlugin.sc', 'plugins/VSTPlugin.scx', 'plugins/host.exe', 'LICENSE.txt') {
+            Need (Join-Path $VstExtension $file) 'Extension VSTPlugin'
+        }
+        New-Item -ItemType Directory -Force (Join-Path $engineData 'vendor') | Out-Null
+        Copy-Item -LiteralPath $VstExtension -Destination (Join-Path $engineData 'vendor/VSTPlugin') -Recurse
     }
     $helpClasses = Join-Path $ScDir 'HelpSource\Classes'
     Need $helpClasses 'Aide locale SuperCollider'

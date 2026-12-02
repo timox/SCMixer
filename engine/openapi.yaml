@@ -180,6 +180,80 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/Runtime'
                   - type: 'null'
+  /api/plugins:
+    get:
+      tags: [Moteur]
+      summary: Disponibilité de l’hôte VST3 du moteur actif
+      responses:
+        '200':
+          description: Capacité de chargement des effets VST3
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available]
+                properties:
+                  available: { type: boolean }
+  /api/sources/{id}/inserts/{instanceId}:
+    parameters:
+      - { $ref: '#/components/parameters/SourceId' }
+      - { $ref: '#/components/parameters/VstInstanceId' }
+    put:
+      tags: [Sources]
+      summary: Charger un effet VST3 temporaire sur une source stéréo
+      description: UUID fourni par le client. Le chemin local du module doit appartenir au dossier VST3 commun après résolution des liens. Le chargement peut être suivi sur le WebSocket d’état. Les sessions et presets audio ne mémorisent pas ces inserts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pluginPath, beforeStage]
+              properties:
+                pluginPath: { type: string, description: Chemin absolu du fichier ou bundle .vst3 }
+                beforeStage: { const: mix }
+      responses:
+        '200': { $ref: '#/components/responses/VstInsert' }
+        '201': { $ref: '#/components/responses/VstInsert' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Sources]
+      summary: Retirer l’instance VST3 et son diagnostic
+      responses:
+        '204': { description: Instance retirée }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/sources/{id}/inserts/{instanceId}/eject:
+    parameters:
+      - { $ref: '#/components/parameters/SourceId' }
+      - { $ref: '#/components/parameters/VstInstanceId' }
+    post:
+      tags: [Sources]
+      summary: Éjecter le processus isolé d’une instance VST3
+      description: La génération doit correspondre à l’instance visée. L’enregistrement temporaire reste consultable après son éjection.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [generation]
+              properties:
+                generation: { type: integer, minimum: 1 }
+      responses:
+        '200': { $ref: '#/components/responses/VstInsert' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
   /api/signal-graph:
     get:
       tags: [Moteur]
@@ -811,6 +885,11 @@ components:
       required: true
       description: Identifiant de la forme src-<n>
       schema: { type: string, pattern: '^src-[0-9]+$' }
+    VstInstanceId:
+      name: instanceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     PresetId:
       name: id
       in: path
@@ -829,6 +908,9 @@ components:
       required: true
       schema: { type: string, enum: [master, cue] }
   responses:
+    VstInsert:
+      description: Instance VST3 confirmée
+      content: { application/json: { schema: { $ref: '#/components/schemas/VstInsert' } } }
     Error:
       description: Erreur
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
@@ -842,6 +924,21 @@ components:
       description: Sortie confirmée
       content: { application/json: { schema: { $ref: '#/components/schemas/Output' } } }
   schemas:
+    VstInsert:
+      type: object
+      required: [instanceId, sourceId, pluginPath, name, beforeStage, generation, status, reason, directConfirmed]
+      properties:
+        instanceId: { type: string, format: uuid }
+        sourceId: { type: string }
+        pluginPath: { type: string }
+        name: { type: string }
+        beforeStage: { const: mix }
+        generation: { type: integer, minimum: 1 }
+        status: { type: string, enum: [opening, active, unresponsive, failed, ejected] }
+        reason: { type: [string, 'null'] }
+        directConfirmed:
+          type: boolean
+          description: Vrai lorsque scsynth a confirmé le retrait du nœud et le chemin direct de cette source. La seule fin du processus isolé ne confirme pas le rétablissement audio.
     StageChanges:
       description: Sous-ensemble non vide des réglages de l’étage ou de la bande ciblée. Tout champ inconnu est refusé.
       type: object
@@ -1368,6 +1465,11 @@ components:
           properties:
             hp: { $ref: '#/components/schemas/AppliedProcessingVariant' }
             lp: { $ref: '#/components/schemas/AppliedProcessingVariant' }
+        inserts:
+          type: array
+          readOnly: true
+          description: Instances temporaires du moteur courant. Champ omis si la source en est dépourvue.
+          items: { $ref: '#/components/schemas/VstInsert' }
         vizEnabled: { type: boolean, readOnly: true, description: État confirmé de la collecte d’onde. }
         vizIndex: { type: [integer, 'null'], minimum: 0, maximum: 65535, readOnly: true, description: Index transmis sur /api/ws/viz pendant l’activation ou null. }
     SourceProcessing:

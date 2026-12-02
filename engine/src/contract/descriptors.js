@@ -4,7 +4,7 @@ import {
 } from './schemas.js';
 import { SYNTHDEF_CATALOG, LAG_FUNCTION, argument, outputSynthDefEntry, synthDefFunctions } from './synthdef-catalog.js';
 import { fixedStageImplementations, INTERNAL_SYNTH_DEFS } from './processing-functions.js';
-import { SOURCE_SNIPPETS, OUTPUT_SNIPPETS, modelSnippet } from './dsp-source.js';
+import { SOURCE_SNIPPETS, OUTPUT_SNIPPETS, VST_SNIPPETS, modelSnippet } from './dsp-source.js';
 import { catalogCalls } from './dsp-calls.js';
 
 /**
@@ -451,7 +451,7 @@ function buildCatalog() {
 
 const CATALOG = buildCatalog();
 CATALOG.internalSynthDefs = Object.fromEntries(Object.entries(INTERNAL_SYNTH_DEFS).map(([name, functions]) => [
-  name, { label: name, fields: [], implementation: withCalls({ name, synthDef: name, functions }) },
+  name, { label: name, fields: [], implementation: withCalls({ name, synthDef: name, functions, ...VST_SNIPPETS[name] }) },
 ]));
 CATALOG.output.eq.extraBands = EQ_EXTRA_BANDS;
 const fixedStages = fixedStageImplementations(EQ_EXTRA_BANDS, CROSSOVER_CASCADES);

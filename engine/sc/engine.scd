@@ -16,6 +16,7 @@
  * indisponible dans ~mxModels (sonde côté serveur dans ~mxInit).
  */
 var dir = "__MX_SC_DIR__";
+var vstDir = __MX_VST_DIR__;
 var options;
 
 // Échec de démarrage : une ligne "MX-ENGINE-FAIL <cause>" est écrite sur la sortie de sclang (capturée par le
@@ -49,6 +50,7 @@ options.numWireBufs = __MX_WIRE_BUFS__;
 options.maxNodes = __MX_MAX_NODES__;
 options.memSize = __MX_MEM_SIZE_KB__;
 options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", dir +/+ "plugins"];
+if(vstDir.notNil) { options.ugenPluginsPath = options.ugenPluginsPath.add(vstDir +/+ "plugins") };
 // Vérification du résultat des setters (un ordre inversé décalerait le premier bus privé).
 if(options.firstPrivateBus != (options.numInputBusChannels + options.numOutputBusChannels)
   or: { options.numAudioBusChannels != __MX_NUM_AUDIO_BUSES__ }) {
@@ -62,6 +64,7 @@ if(options.firstPrivateBus != (options.numInputBusChannels + options.numOutputBu
 }.join(" ")).postln;
 
 (dir +/+ "graph.scd").load;
+if(vstDir.notNil) { (dir +/+ "vst-host.scd").load };
 (dir +/+ "recording.scd").load;
 (dir +/+ "analyzer.scd").load;
 

@@ -20,6 +20,7 @@ void StateStore::applyState(const QJsonObject &state)
     m_outputChannels = state.value(QStringLiteral("outputChannels")).toObject().toVariantMap();
     emit outputsChanged();
     m_sources.setSources(state.value(QStringLiteral("sources")).toArray());
+    updateInsertFailures();
     m_recording = state.value(QStringLiteral("recording")).toObject().toVariantMap();
     emit recordingChanged();
     m_analyzer = state.value(QStringLiteral("analyzer")).toObject().toVariantMap();
@@ -70,6 +71,30 @@ void StateStore::applyEvent(const QString &type, const QJsonObject &data)
 void StateStore::applySourceResponse(const QJsonObject &source)
 {
     m_sources.updateSource(source);
+    updateInsertFailures();
+}
+
+void StateStore::updateInsertFailures()
+{
+    QVariantList failures;
+    for (int i = 0; i < m_sources.rowCount(); ++i) {
+        const auto source = m_sources.get(i);
+        const auto inserts = source.value(QStringLiteral("inserts")).toList();
+        for (const auto &value : inserts) {
+            auto insert = value.toMap();
+            const auto status = insert.value(QStringLiteral("status")).toString();
+            if (status != QStringLiteral("failed") && status != QStringLiteral("missing")
+                && status != QStringLiteral("unresponsive") && status != QStringLiteral("ejected"))
+                continue;
+            insert.insert(QStringLiteral("sourceId"), source.value(QStringLiteral("id")));
+            insert.insert(QStringLiteral("sourceName"), source.value(QStringLiteral("name")));
+            failures.append(insert);
+        }
+    }
+    if (m_insertFailures != failures) {
+        m_insertFailures = failures;
+        emit insertFailuresChanged();
+    }
 }
 
 void StateStore::applyOutputResponse(const QString &output, const QJsonObject &value)

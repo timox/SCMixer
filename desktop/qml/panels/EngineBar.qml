@@ -34,11 +34,24 @@ Rectangle {
         }
     }
 
-    implicitHeight: 36
+    signal inspectInsert(string sourceId, string instanceId)
+    implicitHeight: 36 + (alerts.visible ? alerts.implicitHeight + 4 : 0)
+    InsertFailureBanner {
+        id: alerts
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 3
+        failures: bar.store?.insertFailures || []
+        onInspect: (sourceId, instanceId) => bar.inspectInsert(sourceId, instanceId)
+    }
     color: !connected || status === "failed" ? "#3a1f1f" : (running ? Theme.bg : (status === "waitingTimox" ? "#33301f" : Theme.panel))
 
     RowLayout {
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 36
         anchors.leftMargin: 12
         anchors.rightMargin: 12
         spacing: 10

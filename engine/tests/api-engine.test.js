@@ -265,3 +265,23 @@ test('signal-graph : bus et ordre lus au serveur, vide après arrêt', async (t)
   await h.call('POST', '/api/engine/stop');
   assert.deepEqual((await h.call('GET', '/api/signal-graph')).body, unavailable);
 });
+
+test('signal-graph : le retour VST reçoit le direct et la sortie privée de l’effet', async t => {
+  const h = await startHarness({ lang: { reply: code => {
+    if (!code.includes('~mxSignalLane')) return undefined;
+    if (code.includes('"src-1"')) return JSON.stringify([10, 300, 2, -1, 1, [
+      [41, 'input', 'mx_in_2', -1, [300]],
+      [42, 'vst', 'mx_vst3_2', 300, [302], 'instance', -1],
+      [43, 'vstReturn', 'mx_vst3_return_2', 302, [300], 'instance', 300],
+      [44, 'mix', 'mx_mix_2', 300, [264, 266]],
+    ]]);
+    return JSON.stringify([11, 268, 2, 264, 1, []]);
+  } } });
+  t.after(() => h.close());
+  await h.call('POST', '/api/sources', { name: 'Stéréo', firstChannel: 1, width: 2 });
+  const { body } = await h.call('GET', '/api/signal-graph');
+  assert.equal(body.groups[0].lanes[1].nodes[0].kind, 'vst3');
+  assert.deepEqual(body.connections.map(e => [e.from, e.to, e.busId]), [
+    ['41', '42', '300'], ['42', '43', '302'], ['41', '43', '300'], ['43', '44', '300'],
+  ]);
+});

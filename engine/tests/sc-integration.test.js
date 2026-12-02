@@ -123,6 +123,7 @@ function testEngineSource(options) {
     __MX_SAMPLE_RATE__: '48000',
     __MX_BUFFER__: '1024',
     __MX_RELAY_PORT__: '45999',
+    __MX_VST_DIR__: 'nil',
     __MX_NUM_INPUTS__: '0',
     __MX_NUM_OUTPUTS__: String(options.numOutputBusChannels),
     __MX_NUM_AUDIO_BUSES__: String(options.numAudioBusChannels),

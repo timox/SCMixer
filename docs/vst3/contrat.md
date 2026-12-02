@@ -1,5 +1,18 @@
 # VST3 · Contrat moteur, session et presets proposés
 
+## Première tranche implémentée
+
+L’API accepte un effet stéréo par requête sur une source stéréo, avant Mix. Plusieurs instances peuvent coexister. Chaque insert est temporaire et son état est publié sous `sources[].inserts` par HTTP et par `stateChanged`. Appliquer un preset, supprimer la source, changer sa plage de canaux ou arrêter le moteur libère les instances concernées. Les sections suivantes décrivent les évolutions envisagées.
+
+| Opération | Résultat dans cette tranche |
+|---|---|
+| `GET /api/plugins` | `available` indique si le moteur fonctionne avec l’extension. |
+| `PUT /api/sources/{id}/inserts/{uuid}` | `pluginPath` est le chemin absolu d’un module local sous le dossier Windows Common Files/VST3. `beforeStage` vaut `mix`. L’ouverture doit être confirmée par scsynth et le superviseur Windows. |
+| `POST /api/sources/{id}/inserts/{uuid}/eject` | La génération affichée dans la fiche est obligatoire. L’éjection du processus Windows identifié est traitée indépendamment de la file de commandes scsynth. La fiche conserve le chemin, le motif et l’état de l’instance. |
+| `DELETE /api/sources/{id}/inserts/{uuid}` | Retire le traitement et sa fiche temporaire. Si le retrait dans scsynth reste à confirmer, l’API conserve la fiche et permet un nouvel essai. |
+
+`unresponsive` signale un retard répété du serveur audio, dont l’origine reste inconnue. `failed` indique un échec d’ouverture ou une panne remontée par le superviseur. `ejected` confirme la terminaison ciblée. Le champ séparé `directConfirmed` passe à vrai lorsque scsynth confirme le rétablissement du chemin direct. Une fiche d’instance éjectée ou en panne reste consultable jusqu’au retrait.
+
 ## Trois identités
 
 | Objet | Identité et durée de vie | Propriétaire |

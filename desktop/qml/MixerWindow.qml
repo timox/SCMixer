@@ -184,6 +184,10 @@ FenetrePanneaux {
         else traitements.show(cible)
         ouvrir(processingPane)
     }
+    function afficherInsert(sourceId, instanceId) {
+        afficherTraitements(sourceId, false)
+        traitements.workspace.showInserts(instanceId)
+    }
     function capturePage(index) {
         const target = panneaux[index]
         ouvrir(target)
@@ -199,6 +203,7 @@ FenetrePanneaux {
         connected: win.client.connected
         baseUrl: win.client.baseUrl
         workspaceError: win.erreurEspaces
+        onInspectInsert: (sourceId, instanceId) => win.afficherInsert(sourceId, instanceId)
     }
 
     Zone {

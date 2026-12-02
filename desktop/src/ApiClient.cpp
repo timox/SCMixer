@@ -2,6 +2,7 @@
 
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QUuid>
 
 #include <utility>
 
@@ -68,6 +69,7 @@ void ApiClient::setConnected(bool value)
 }
 
 void ApiClient::get(const QString &path) { send(QStringLiteral("GET"), path, nullptr); }
+QString ApiClient::newInsertId() const { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 void ApiClient::getLatest(const QString &path)
 {
     const auto request = qMakePair(QStringLiteral("GET"), path);

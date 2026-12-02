@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 const sourceFile = 'sc/source-defs.scd';
 const outputFile = 'sc/graph.scd';
+const vstFile = 'sc/vst-host.scd';
 const marker = /^\s*\/\/ dsp:(begin|end) ([A-Za-z][A-Za-z0-9_]*(?:\{width\})?)\s*$/;
 
 export function readDspRegions(contents, file) {
@@ -34,7 +35,7 @@ export function readDspRegions(contents, file) {
   return regions;
 }
 
-const files = new Map([sourceFile, outputFile].map((file) => [
+const files = new Map([sourceFile, outputFile, vstFile].map((file) => [
   file, readDspRegions(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'), file),
 ]));
 
@@ -57,6 +58,8 @@ export const SOURCE_SNIPPETS = {
   bandCompressor: sc(sourceFile, 'mxBandCompress', 'mx_dyn_{width}'),
   crossover: sc(sourceFile, 'mx_dyn_{width}'),
 };
+
+export const VST_SNIPPETS = Object.fromEntries([...files.get(vstFile).keys()].map(name => [name, sc(vstFile, name)]));
 
 const outputBase = sc(outputFile, 'mxOutputDef');
 export const OUTPUT_SNIPPETS = {

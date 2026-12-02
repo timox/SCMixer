@@ -36,6 +36,8 @@ public:
 
     Q_INVOKABLE void get(const QString &path);
     Q_INVOKABLE void getLatest(const QString &path);
+    Q_INVOKABLE QString newInsertId() const;
+    Q_INVOKABLE QString localPath(const QUrl &file) const { return file.toLocalFile(); }
     Q_INVOKABLE void put(const QString &path, const QVariantMap &body);
     // Édition partielle d’un étage : conserve la dernière valeur de chaque champ en attente.
     Q_INVOKABLE void patchStage(const QString &path, const QVariantMap &changes);

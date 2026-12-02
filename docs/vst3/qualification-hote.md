@@ -4,7 +4,9 @@
 
 Le 2 décembre 2026, un scsynth SuperCollider 3.14.1 dédié a chargé deux instances de **kHs Gain** avec VSTPlugin 0.6.2 en mode `sandbox`. Chaque instance a utilisé son propre processus auxiliaire. L’éjection du premier a rendu la main au serveur audio et laissé le second actif. **Pendant la suspension, le serveur n’a produit aucune des 20 mesures attendues sur une seconde.** La commande de contournement dans ce même serveur attendait également. Le passage par un bus de retour privé protège le signal sec des écritures du plug-in. Il ne garantit pas sa continuité pendant un blocage du traitement.
 
-Une coupure audio pendant un crash ou l’éjection d’une instance bloquée est acceptable. Le banc mesure la durée de l’interruption pour le diagnostic. Les critères de qualification sont le signalement de l’incident, l’éjection ciblée et la vérification de la reprise du direct. Le banc a démontré l’éjection et la reprise avec kHs Gain. Le signalement dans l’application reste à tester lors de l’intégration.
+Une coupure audio pendant un crash ou l’éjection d’une instance bloquée est acceptable. Le banc mesure la durée de l’interruption pour le diagnostic. Les critères de qualification sont le signalement de l’incident, l’éjection ciblée et la vérification de la reprise du direct.
+
+Le parcours intégré sous TimoxVasio a chargé deux kHs Gain par l’API sur une copie de session. La terminaison inattendue du premier auxiliaire a produit une fiche en panne avec le motif et `directConfirmed: true`. La seconde instance est restée active avec le même processus, le PID de scsynth a été conservé, puis l’éjection explicite de la seconde instance a abouti. L’empreinte du fichier de session était identique avant et après. Les tests Qt couvrent le bandeau commun aux onglets, l'identification de la source et le traitement distinct d’une éjection volontaire.
 
 ## Reproduire sur la machine de développement
 
@@ -25,6 +27,8 @@ $ext = 'tmp/vst3-lab/sc/VSTPlugin'
 $effect = 'C:/Program Files/Common Files/VST3/kiloHearts/kHs Gain.vst3'
 ./engine/tests/vst3-lab.ps1 -Extension $ext -Effect $effect
 ```
+
+Pour lancer la version de travail avec cette extension, définir `SCMIXER_VST_EXTENSION` au chemin absolu de `sc/VSTPlugin` **dans l’environnement du service Node** avant son démarrage. Le moteur charge depuis cette même distribution les classes de sclang et les binaires de scsynth. Une installation privée peut aussi fournir `engine/vendor/VSTPlugin`. Le script de construction de l’installateur accepte le dossier avec `-VstExtension` et copie la distribution avec sa licence. Sans extension, le mixeur démarre avec les traitements natifs.
 
 Ajouter `-ManualEject` pour contrôler l’éjection au clavier. L’invite apparaît après l’observation du blocage et indique le PID de la première instance. Appuyer sur Entrée dans les cinq minutes. Le second processus reste actif. La commande par défaut automatise aussi cette étape. Le script indique le journal brut de chaque essai, dans un répertoire temporaire unique.
 

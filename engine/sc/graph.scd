@@ -454,6 +454,8 @@
       \mix, { [\bus, \out, \cueOut] },
       \base, { [\in, \out] },
       \writer, { [\in] },
+      \vst, { [\inBus, \outBus] },
+      \vstReturn, { [\wetBus, \bus] },
       { [\bus] });
     responders.add(OSCFunc({ |reply|
       var pairs = reply.drop(2).clump(2);
@@ -464,6 +466,8 @@
           \mix, { [values[1], values[2]] },
           \base, { [values[1]] },
           \writer, { [] },
+          \vst, { [values[1]] },
+          \vstReturn, { row[6] = values[1]; [values[1]] },
           { [values[0]] });
         pending = pending - 1;
         if(pending == 0) { condition.test = true; condition.signal };
@@ -503,12 +507,18 @@
   rows = List.new;
   ~mxQueryStageGroup.(group).do { |entry|
     var stage = nodes.keys.detect { |key| nodes[key].nodeID == entry[0] };
-    if(stage.notNil) {
+    var vst;
+    if(output.not and: { stage.isNil and: { ~mxVstNodeInfo.notNil } }) {
+      vst = ~mxVstNodeInfo.(id, entry[0])
+    };
+    case { vst.notNil } {
+      rows.add([entry[0], vst[0], entry[2].asString, -1, nil, vst[1], -1])
+    } { stage.notNil } {
       if([\input, \eq, \hp, \lp, \pitch, \dyn, \mix, \base, \compressor, \limiter, \writer].includes(stage).not) {
         Error("Ports audio non décrits pour l’étage " ++ stage).throw
       };
       rows.add([entry[0], stage.asString, entry[2].asString, -1, nil])
-    } {
+    } { true } {
       if(otherOutputNodes.includes(entry[0]).not) { Error("Nœud audio non identifié : " ++ entry[0]).throw };
     };
   };

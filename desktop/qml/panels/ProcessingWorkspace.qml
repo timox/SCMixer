@@ -27,6 +27,9 @@ Item {
     property var sourceMeter: ({ peakDb: -120, rmsDb: -120 })
     property string page: ""
     property var chain: []
+    function showInserts(instanceId) {
+        inserts.open(instanceId);
+    }
 
     readonly property var parameters: store ? store.parameters : ({})
     readonly property bool isSource: scope === "source"
@@ -140,6 +143,17 @@ Item {
             currentPage: ws.page
             pageOf: ws.pageOf
             onPicked: function (stage) { ws.pick(stage) }
+        }
+
+        SourceInserts {
+            id: inserts
+            Layout.fillWidth: true
+            visible: ws.isSource && !!ws.source
+            source: ws.isSource ? ws.source : null
+            dspEnvelope: ws.parameters.internalSynthDefs?.mx_vst3_2 || null
+            returnEnvelope: ws.parameters.internalSynthDefs?.mx_vst3_return_2 || null
+            client: ws.client
+            running: ws.store?.engine.status === "running" && ws.client?.connected === true
         }
 
         ColumnLayout {

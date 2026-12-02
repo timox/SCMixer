@@ -8102,6 +8102,243 @@
     }
   },
   "internalSynthDefs": {
+    "mx_vst3_2": {
+      "label": "mx_vst3_2",
+      "fields": [],
+      "implementation": {
+        "name": "mx_vst3_2",
+        "synthDef": "mx_vst3_2",
+        "functions": [
+          {
+            "name": "In.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus privé de la source avant son fader.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "fixed",
+                "impact": "Lit la paire gauche et droite.",
+                "controls": [],
+                "constraint": {
+                  "project": "Première version stéréo."
+                }
+              }
+            ]
+          },
+          {
+            "name": "VSTPlugin.ar",
+            "parameters": [
+              {
+                "name": "input",
+                "access": "signal",
+                "impact": "Signal stéréo du bus de la source.",
+                "controls": []
+              },
+              {
+                "name": "numOut",
+                "access": "fixed",
+                "impact": "Le retour du plug-in occupe deux canaux.",
+                "controls": [],
+                "constraint": {
+                  "project": "Deux sorties."
+                }
+              },
+              {
+                "name": "bypass",
+                "access": "fixed",
+                "impact": "Le sélecteur externe peut rétablir le direct.",
+                "controls": [],
+                "constraint": {
+                  "project": "Valeur par défaut du UGen, 0."
+                }
+              },
+              {
+                "name": "params",
+                "access": "fixed",
+                "impact": "Aucun paramètre du fabricant relié à un contrôle du Synth.",
+                "controls": [],
+                "constraint": {
+                  "project": "Valeur par défaut."
+                }
+              },
+              {
+                "name": "id",
+                "access": "fixed",
+                "impact": "Le contrôleur désigne le seul UGen VST du Synth.",
+                "controls": [],
+                "constraint": {
+                  "project": "Valeur par défaut."
+                }
+              },
+              {
+                "name": "info",
+                "access": "fixed",
+                "impact": "La classe du module est identifiée à l’ouverture.",
+                "controls": [],
+                "constraint": {
+                  "project": "Valeur par défaut."
+                }
+              },
+              {
+                "name": "blockSize",
+                "access": "fixed",
+                "impact": "Le traitement suit la taille de bloc du serveur.",
+                "controls": [],
+                "constraint": {
+                  "project": "Valeur par défaut."
+                }
+              }
+            ]
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus de retour privé de cette instance.",
+                "controls": []
+              },
+              {
+                "name": "channelsArray",
+                "access": "signal",
+                "impact": "Deux canaux traités par le plug-in.",
+                "controls": []
+              }
+            ]
+          }
+        ],
+        "source": "sc/vst-host.scd",
+        "code": "SynthDef(\\mx_vst3_2, { |inBus, outBus|\r\n      ReplaceOut.ar(outBus, VSTPlugin.ar(In.ar(inBus, 2), 2));\r\n    }).add;",
+        "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "VSTPlugin.ar",
+            "arguments": [
+              "input",
+              "numOut",
+              "bypass",
+              "params",
+              "id",
+              "info",
+              "blockSize"
+            ],
+            "doc": "VSTPlugin"
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "arguments": [
+              "bus",
+              "channelsArray"
+            ],
+            "doc": "ReplaceOut"
+          }
+        ]
+      }
+    },
+    "mx_vst3_return_2": {
+      "label": "mx_vst3_return_2",
+      "fields": [],
+      "implementation": {
+        "name": "mx_vst3_return_2",
+        "synthDef": "mx_vst3_return_2",
+        "functions": [
+          {
+            "name": "In.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Relit le chemin direct et le retour privé du plug-in.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "fixed",
+                "impact": "Les deux chemins sont stéréo.",
+                "controls": [],
+                "constraint": {
+                  "project": "Deux canaux."
+                }
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "signal",
+                "impact": "La commande de contournement du moteur choisit entre le signal traité et le direct.",
+                "controls": []
+              },
+              {
+                "name": "array",
+                "access": "signal",
+                "impact": "Signal traité et signal direct de la même source.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus de la source, en amont du Mix.",
+                "controls": []
+              },
+              {
+                "name": "channelsArray",
+                "access": "signal",
+                "impact": "Signal stéréo sélectionné.",
+                "controls": []
+              }
+            ]
+          }
+        ],
+        "source": "sc/vst-host.scd",
+        "code": "SynthDef(\\mx_vst3_return_2, { |bus, wetBus, bypass=1|\r\n      ReplaceOut.ar(bus, Select.ar(bypass, [In.ar(wetBus, 2), In.ar(bus, 2)]));\r\n    }).add;",
+        "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "arguments": [
+              "bus",
+              "channelsArray"
+            ],
+            "doc": "ReplaceOut"
+          }
+        ]
+      }
+    },
     "mx_eqdirect_{width}": {
       "label": "mx_eqdirect_{width}",
       "fields": [],

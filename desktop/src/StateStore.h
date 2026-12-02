@@ -23,6 +23,7 @@ class StateStore : public QObject {
     Q_PROPERTY(QVariantMap recording READ recording NOTIFY recordingChanged)
     Q_PROPERTY(QVariantMap analyzer READ analyzer NOTIFY analyzerChanged)
     Q_PROPERTY(QVariantMap masterSpectrum READ masterSpectrum NOTIFY masterSpectrumChanged)
+    Q_PROPERTY(QVariantList insertFailures READ insertFailures NOTIFY insertFailuresChanged)
 
 public:
     explicit StateStore(QObject *parent = nullptr);
@@ -38,6 +39,7 @@ public:
     QVariantMap recording() const { return m_recording; }
     QVariantMap analyzer() const { return m_analyzer; }
     QVariantMap masterSpectrum() const { return m_masterSpectrum; }
+    QVariantList insertFailures() const { return m_insertFailures; }
 
     void applyState(const QJsonObject &state);
     void applyEvent(const QString &type, const QJsonObject &data);
@@ -57,9 +59,11 @@ signals:
     void recordingChanged();
     void analyzerChanged();
     void masterSpectrumChanged();
+    void insertFailuresChanged();
 
 private:
     void applyResponse(const QString &method, const QString &path, const QVariant &body);
+    void updateInsertFailures();
 
     QVariantMap m_engine;
     QVariantMap m_master;
@@ -72,4 +76,5 @@ private:
     QVariantMap m_recording;
     QVariantMap m_analyzer;
     QVariantMap m_masterSpectrum;
+    QVariantList m_insertFailures;
 };

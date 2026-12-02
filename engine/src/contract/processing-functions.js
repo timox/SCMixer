@@ -117,6 +117,23 @@ export function fixedStageImplementations(extraBands, cascades) {
 }
 
 export const INTERNAL_SYNTH_DEFS = {
+  mx_vst3_2: [
+    fn('In.ar', signal('bus', 'Bus privé de la source avant son fader.'), fixed('numChannels', 'Lit la paire gauche et droite.', 'Première version stéréo.')),
+    fn('VSTPlugin.ar', signal('input', 'Signal stéréo du bus de la source.'),
+      fixed('numOut', 'Le retour du plug-in occupe deux canaux.', 'Deux sorties.'),
+      fixed('bypass', 'Le sélecteur externe peut rétablir le direct.', 'Valeur par défaut du UGen, 0.'),
+      fixed('params', 'Aucun paramètre du fabricant relié à un contrôle du Synth.', 'Valeur par défaut.'),
+      fixed('id', 'Le contrôleur désigne le seul UGen VST du Synth.', 'Valeur par défaut.'),
+      fixed('info', 'La classe du module est identifiée à l’ouverture.', 'Valeur par défaut.'),
+      fixed('blockSize', 'Le traitement suit la taille de bloc du serveur.', 'Valeur par défaut.')),
+    fn('ReplaceOut.ar', signal('bus', 'Bus de retour privé de cette instance.'), signal('channelsArray', 'Deux canaux traités par le plug-in.')),
+  ],
+  mx_vst3_return_2: [
+    fn('In.ar', signal('bus', 'Relit le chemin direct et le retour privé du plug-in.'), fixed('numChannels', 'Les deux chemins sont stéréo.', 'Deux canaux.')),
+    fn('Select.ar', signal('which', 'La commande de contournement du moteur choisit entre le signal traité et le direct.'),
+      signal('array', 'Signal traité et signal direct de la même source.')),
+    fn('ReplaceOut.ar', signal('bus', 'Bus de la source, en amont du Mix.'), signal('channelsArray', 'Signal stéréo sélectionné.')),
+  ],
   'mx_eqdirect_{width}': [group('In.ar / ReplaceOut.ar', ['In.ar', 'ReplaceOut.ar'], audio,
     signal('bus', 'Le signal est relu et réécrit sur le même bus sans calcul d’égalisation. Cette variante est choisie par le moteur quand l’EQ est neutre.'))],
   mx_output_writer: [fn('Out.ar', audio, signal('bus', 'Paire matérielle configurée par le routage Master ou Cue.')),

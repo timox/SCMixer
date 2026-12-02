@@ -17,6 +17,7 @@ Item {
         signal requestFailed(string method, string path, string code, string message)
         signal responseReceived(string method, string path, var body)
         signal eventReceived(string type, var data)
+        function newInsertId() { return "2d0b7087-a5e2-4934-9485-176d894f341c"; }
         function put(path, body) { calls.push({ method: "PUT", path: path, body: body }); }
         function patchStage(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function post(path, body) { calls.push({ method: "POST", path: path, body: body }); }
@@ -76,6 +77,48 @@ Item {
         }
 
         function cleanup() { tab.workspace.page = "input"; }
+
+        function test_vstInsertionAndEjectionWhileOpening() {
+            const state = clone(stateFixture);
+            const source = state.sources.find(s => s.width === 2);
+            tab.show(source.id);
+            tab.workspace.showInserts("");
+            const toggle = child(tab, "source-inserts-toggle");
+            tryVerify(() => fakeApi.calls.some(call => call.path === "/api/plugins"));
+            const field = child(tab, "vst-plugin-path");
+            const add = child(tab, "vst-insert-add");
+            field.text = "C:/Program Files/Common Files/VST3/Test.vst3";
+            verify(!add.enabled);
+            fakeApi.responseReceived("GET", "/api/plugins", {available: true});
+            tryCompare(add, "enabled", true);
+            mouseClick(add);
+            const id = fakeApi.newInsertId();
+            const path = "/api/sources/" + source.id + "/inserts/" + id;
+            tryVerify(() => puts().some(c => c.path === path && c.body.pluginPath === field.text && c.body.beforeStage === "mix"));
+            verify(!child(tab, "vst-status-" + id));
+            source.inserts = [{instanceId: id, name: "Test", generation: 7, status: "opening"}];
+            testBridge.applyState(state);
+            tryVerify(() => child(tab, "vst-status-" + id)?.text.includes("Ouverture"));
+            waitForRendering(tab);
+            mouseClick(child(tab, "vst-eject-" + id));
+            verify(fakeApi.calls.some(c => c.method === "POST" && c.path === path + "/eject" && c.body.generation === 7));
+            verify(child(tab, "vst-status-" + id).text.includes("Ouverture"));
+            fakeApi.responseReceived("PUT", path, {});
+            fakeApi.responseReceived("POST", path + "/eject", {});
+            source.inserts[0].status = "ejected";
+            testBridge.applyState(state);
+            tryVerify(() => child(tab, "vst-status-" + id)?.text.includes("Éjecté"));
+            const remove = child(tab, "vst-remove-" + id);
+            mouseClick(remove);
+            verify(!fakeApi.calls.some(c => c.method === "DELETE"));
+            mouseClick(remove);
+            verify(fakeApi.calls.some(c => c.method === "DELETE" && c.path === path));
+            fakeApi.responseReceived("DELETE", path, {});
+            source.inserts = [];
+            testBridge.applyState(state);
+            tryVerify(() => !child(tab, "vst-status-" + id));
+            mouseClick(toggle);
+        }
 
         function test_signalGraphReadOnlyAndFailure() {
             const path = "/api/signal-graph";

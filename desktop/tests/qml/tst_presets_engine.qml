@@ -51,6 +51,32 @@ Item {
 
         function init() { testBridge.reset(); fakeApi.calls = []; }
 
+        function test_alerteInsertIdentifieSourceEtInstance() {
+            const state = engineState("running", {});
+            const source = state.sources[1];
+            source.inserts = [{instanceId: "55921b01-abcd", name: "Piano", status: "unresponsive"}];
+            testBridge.applyState(state);
+            const alert = child(bar, "vst-global-alert");
+            tryVerify(() => alert.visible && alert.text.includes("Chaîne sans réponse"));
+            verify(alert.text.includes(source.name) && alert.text.includes("Piano") && alert.text.includes("55921b01"));
+            compare(testStore.insertFailures[0].sourceId, source.id);
+            source.inserts[0].status = "active";
+            testBridge.applyState(state);
+            tryVerify(() => !alert.visible);
+            source.inserts[0].status = "failed";
+            testBridge.applyState(state);
+            tryVerify(() => alert.visible && alert.text.includes("Incident VST3"));
+            source.inserts[0].status = "ejected";
+            testBridge.applyState(state);
+            tryVerify(() => alert.visible && alert.text.includes("éjecté") && alert.text.includes("à confirmer"));
+            source.inserts[0].directConfirmed = true;
+            testBridge.applyState(state);
+            tryVerify(() => alert.visible && alert.text.includes("Chemin direct confirmé"));
+            delete source.inserts;
+            testBridge.applyState(state);
+            tryVerify(() => !alert.visible);
+        }
+
         function test_journalEnColonneEtroite() {
             const previousWidth = logTab.width;
             try {

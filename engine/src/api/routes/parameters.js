@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { route } from '../async-route.js';
 import { buildParameterCatalog } from '../../contract/descriptors.js';
 import { DEFAULT_SC_DIR } from '../../runtime/engine-process.js';
+import { resolveVstExtension } from '../../runtime/vst-extension.js';
 
 const html = (text) => text.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const bundledHelpRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -37,7 +38,7 @@ export function registerParameterRoutes(api, engine, scDir = DEFAULT_SC_DIR) {
   api.get('/supercollider/help/:name', route(async (req, res) => {
     const { name } = req.params;
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) return res.sendStatus(404);
-    for (const root of new Set([scDir, bundledHelpRoot, DEFAULT_SC_DIR])) {
+    for (const root of new Set([scDir, bundledHelpRoot, DEFAULT_SC_DIR, resolveVstExtension()].filter(Boolean))) {
       try {
         const source = await fs.readFile(path.join(root, 'HelpSource', 'Classes', `${name}.schelp`), 'utf8');
         return res.type('html').send(helpPage(name, source));

@@ -1,3 +1,4 @@
+import { registerVstRoutes } from './routes/vst.js';
 import express from 'express';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +31,7 @@ export function createServer({ engine, presets, variants, scDir }) {
   api.use(express.json());
   registerEngineRoutes(api, engine);
   registerSourceRoutes(api, engine);
+  registerVstRoutes(api, engine);
   registerOutputRoutes(api, engine);
   registerParameterRoutes(api, engine, scDir);
   registerPresetRoutes(api, engine, presets);
@@ -93,6 +95,7 @@ export function createServer({ engine, presets, variants, scDir }) {
     };
     const handlers = {
       session: ({ session }) => send('stateChanged', statePayload(engine, session)),
+      vstState: () => send('stateChanged', statePayload(engine)),
       vizState: () => send('stateChanged', statePayload(engine)),
       state: (state) => send('engineStateChanged', state),
       runtime: (event) => send('engineRuntimeChanged', event.data),
