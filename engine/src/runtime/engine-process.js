@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { STAGE_LABELS } from '../contract/descriptors.js';
 import { ApiError } from '../contract/errors.js';
 import { applySessionCode, processingModelsCode, restoreSessionCode, setSourceVizCode } from '../sc/commands.js';
 import { VIZ_MAX_INDEX } from '../contract/viz.js';
@@ -115,6 +116,12 @@ export function decodeServerTree(args) {
   if (cursor !== values.length) throw new Error('Réponse /g_queryTree contient des champs non interprétés');
   return { rootId, nodes };
 }
+
+const SIGNAL_STAGE_LABELS = {
+  ...STAGE_LABELS.source, ...STAGE_LABELS.output, input: 'Entrée, lissage et compression',
+  dyn: STAGE_LABELS.source.bandCompressor, mix: 'Mix vers Master et Cue',
+  base: 'Traitements de sortie', writer: 'Sortie matérielle',
+};
 
 /** Requête /g_queryTree ; `flag` 1 ajoute les valeurs des contrôles de chaque Synth (Server-Command-Reference). */
 const nodeTreeCode = (flag) => `var tree, cond = Condition.new, resp;
@@ -837,6 +844,35 @@ export class EngineProcess extends EventEmitter {
         }
       }
       return { session, status: this.#status, definitions };
+    });
+  }
+
+  signalGraph() {
+    return this.#serializeMutation(async () => {
+      const unavailable = { status: 'unavailable', groups: [] };
+      const ctx = this.#ctx;
+      if (this.#status !== 'running') return unavailable;
+      const groups = [];
+      const targets = [
+        ...this.#session.sources.map(({ id, name }) => ({ id, label: name, output: false })),
+        { id: 'master', label: 'Master', output: true }, { id: 'cue', label: 'Cue', output: true },
+      ];
+      for (const { id, label, output } of targets) {
+        const payload = await ctx.queue.run(`~mxSignalLane.(${JSON.stringify(id)}, ${output})`, { result: true });
+        if (ctx !== this.#ctx || this.#status !== 'running') return unavailable;
+        const [groupId, bus, width, sum, channel, rows] = JSON.parse(payload);
+        const lanes = [];
+        const routing = output ? `sorties ${channel}–${channel + width - 1}` : `entrées ${channel}–${channel + width - 1}`;
+        const privateLane = { id: String(bus), label: `Bus privé ${bus}–${bus + width - 1} · ${routing}`, width, nodes: [] };
+        if (output) lanes.push({ id: String(sum), label: `Somme ${label} · bus ${sum}–${sum + 1}`, width, nodes: [] });
+        lanes.push(privateLane);
+        for (const [nodeId, stage, synthDef] of rows) {
+          const lane = output && stage === 'base' ? lanes[0] : privateLane;
+          lane.nodes.push({ id: String(nodeId), label: SIGNAL_STAGE_LABELS[stage] ?? stage, kind: 'native', synthDef });
+        }
+        groups.push({ id, label, groupId, lanes });
+      }
+      return { status: 'running', groups };
     });
   }
 

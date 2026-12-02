@@ -152,6 +152,14 @@ server.waitForBoot({
     ~mxAddSource.("src-3", 3, 4, 5, defaultProc.());
     server.sync;
 
+    {
+      var lane = ~mxSignalLane.("src-2", false).interpret;
+      var output = ~mxSignalLane.("cue", true).interpret;
+      check.(lane[0] == ~mxSources["src-2"][\group].nodeID, "groupe de src-2 incorrect");
+      check.(lane[2] == 2 and: { lane[1] == ~mxSources["src-2"][\bus].index }, "bus de src-2 incorrect");
+      check.(lane[5].collect { |row| row[2] } == neutral.collect { |kind| ~mxDefName.(kind, 2).asString }, "ordre des SynthDefs du bus");
+      check.(output[5].collect { |row| row[1] } == ["base", "writer"], "sortie Cue ambiguë dans le groupe partagé");
+    }.value;
     expectChain.("src-1", 1, neutral);
     expectChain.("src-2", 2, neutral);
     expectChain.("src-3", 5, neutral);

@@ -25,6 +25,10 @@ Pour le prototype, proposer le mode `sandbox` qui lance un processus par instanc
 
 ## Panne et surcharge : deux essais distincts
 
+**Éjecter une instance** doit rester disponible depuis le superviseur du moteur si l’éditeur ou le thread audio ne répond plus. La commande cible l’identifiant d’instance et sa génération. Le superviseur conserve une référence système au processus dédié dès son lancement ou son identification vérifiée. Il refuse toute terminaison lorsque l’association est ambiguë. La sélection par nom d’exécutable ou la saisie d’un PID dans la GUI seraient insuffisantes.
+
+Demander le retour au direct puis, si l’hôte bloque, pouvoir terminer l’auxiliaire sans attendre un acquittement de sa part ou de la file audio bloquée. Confirmer séparément la sortie effective du processus et la reprise mesurée du signal. Conserver les derniers réglages sauvegardés pour un rechargement explicite. Une seconde demande ou une réponse tardive de l’ancienne génération doit laisser intacte l’instance de remplacement.
+
 - **Panne ou blocage.** Sur le banc isolé, terminer le processus auxiliaire d’une seule instance, puis essayer un auxiliaire vivant qui cesse de répondre. Sur une deuxième source témoin, mesurer toute interruption. Relever le délai de détection, le temps de retour au direct et les discontinuités. Vérifier la libération de l’instance et le rechargement explicite. Une notification de crash seule ne détecte pas un blocage.
 - **Surcharge.** Au même réglage ASIO, comparer les xruns, les pics de charge audio et la latence avec zéro, une puis plusieurs instances actives. Comparer aussi « contourné » et « déchargé » : sélectionner le chemin direct peut laisser le plug-in calculer. Vérifier qu’une action de déchargement libère effectivement ses ressources. Si le pont VST attend le processus auxiliaire sur le chemin audio, isoler le processus et sa sortie ne garantit pas de respecter l’échéance du bloc.
 - **Politique utilisateur.** Rendre le retour au direct et le déchargement explicites. Tout seuil de surcharge ou contournement automatique reste à définir après mesure et accord de l’utilisateur.

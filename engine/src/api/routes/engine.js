@@ -36,6 +36,7 @@ export function registerEngineRoutes(api, engine) {
     }
     res.json({ engineStatus: status, targets });
   }));
+  api.get('/signal-graph', route(async (req, res) => res.json(await engine.signalGraph())));
   api.get('/engine', route((req, res) => res.json(engine.state())));
   api.post('/engine/start', route(async (req, res) => res.json(await engine.start())));
   api.post('/engine/stop', route(async (req, res) => res.json(await engine.stop())));

@@ -226,3 +226,22 @@ test('panic suspend puis rétablit les sorties et conserve les paramètres', asy
   }
   assert.equal((await h.call('POST', '/api/processing/panic', { enabled: 'true' })).status, 400);
 });
+test('signal-graph : bus et ordre lus au serveur, vide après arrêt', async (t) => {
+  const h = await startHarness({ lang: { reply: (code) => {
+    if (!code.includes('~mxSignalLane')) return undefined;
+    const cue = code.includes('"cue"');
+    const base = cue ? 23 : 21;
+    return JSON.stringify([11, cue ? 270 : 268, 2, cue ? 266 : 264, cue ? 3 : 1,
+      [[base, 'base', 'mx_output_base'], [base + 1, 'writer', 'mx_output_writer']]]);
+  } } });
+  t.after(() => h.close());
+  const { body, status } = await h.call('GET', '/api/signal-graph');
+  assert.equal(status, 200);
+  assert.equal(body.status, 'running');
+  assert.deepEqual(body.groups.map(g => [g.id, g.groupId]), [['master', 11], ['cue', 11]]);
+  assert.deepEqual(body.groups[1].lanes.map(l => [l.id, l.width, l.nodes[0].synthDef]), [
+    ['266', 2, 'mx_output_base'], ['270', 2, 'mx_output_writer'],
+  ]);
+  await h.call('POST', '/api/engine/stop');
+  assert.deepEqual((await h.call('GET', '/api/signal-graph')).body, { status: 'unavailable', groups: [] });
+});

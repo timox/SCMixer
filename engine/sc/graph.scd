@@ -446,6 +446,31 @@
   rows.asArray.asCompileString
 };
 
+// Ordre physique relu dans scsynth, bus alloués par le graphe actif.
+~mxSignalLane = { |id, output|
+  var state, group, nodes, bus, rows, sum, channel;
+  if(output) {
+    state = ~mxOutputs[id.asSymbol];
+    group = ~mxOutputGroup;
+    nodes = state[\nodes].copy.put(\writer, state[\writer]);
+    sum = if(id.asSymbol == \master) { ~mxMasterBus.index } { ~mxCueBus.index };
+    channel = state[\firstChannel] ?? { if(id.asSymbol == \master) { 1 } { 3 } };
+  } {
+    state = ~mxSource.(id);
+    group = state[\group];
+    nodes = state[\nodes];
+    sum = -1;
+    channel = state[\firstChannel];
+  };
+  bus = state[\bus];
+  rows = List.new;
+  ~mxQueryStageGroup.(group).do { |entry|
+    var stage = nodes.keys.detect { |key| nodes[key].nodeID == entry[0] };
+    if(stage.notNil) { rows.add([entry[0], stage.asString, entry[2].asString]) };
+  };
+  [group.nodeID, bus.index, bus.numChannels, sum, channel, rows.asArray].asCompileString
+};
+
 // === SOURCES ===
 
 ~mxSource = { |id|

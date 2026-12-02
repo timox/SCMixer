@@ -180,6 +180,18 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/Runtime'
                   - type: 'null'
+  /api/signal-graph:
+    get:
+      tags: [Moteur]
+      summary: Groupes et bus des chaînes de traitement actives
+      description: >-
+        Ordre et noms des nœuds relus dans scsynth, bus alloués par le graphe SCMixer.
+        Les sorties Master et Cue partagent un groupe physique et ont chacune leurs propres bus.
+        Une transition ou un moteur arrêté renvoie unavailable et une liste vide.
+      responses:
+        '200': { description: Topologie, content: { application/json: { schema: { $ref: '#/components/schemas/SignalGraph' } } } }
+        '502': { $ref: '#/components/responses/Error' }
+
   /api/engine/node-tree:
     get:
       tags: [Moteur]
@@ -1263,6 +1275,39 @@ components:
         scsynthReplyAgeMs:
           type: integer
           description: Millisecondes depuis la dernière réponse de scsynth à /status. Au-delà de 5000 ms sur trois statuts de suite, scsynth ne reçoit plus d'audio et le moteur passe en échec.
+    SignalGraph:
+      type: object
+      required: [status, groups]
+      properties:
+        status: { type: string, enum: [running, unavailable] }
+        groups:
+          type: array
+          items:
+            type: object
+            required: [id, label, groupId, lanes]
+            properties:
+              id: { type: string, description: Identifiant de source ou de sortie }
+              label: { type: string }
+              groupId: { type: integer, description: Groupe physique scsynth de cette chaîne }
+              lanes:
+                type: array
+                items:
+                  type: object
+                  required: [id, label, width, nodes]
+                  properties:
+                    id: { type: string, description: Index du premier canal du bus audio }
+                    label: { type: string }
+                    width: { type: integer, minimum: 1 }
+                    nodes:
+                      type: array
+                      items:
+                        type: object
+                        required: [id, label, kind, synthDef]
+                        properties:
+                          id: { type: string, description: Identité du nœud dans le serveur actif }
+                          label: { type: string }
+                          kind: { type: string, enum: [native, vst3] }
+                          synthDef: { type: string }
     NodeTree:
       type: object
       required: [rootId, nodes]
