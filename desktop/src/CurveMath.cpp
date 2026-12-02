@@ -5,6 +5,7 @@
 #include <complex>
 #include <functional>
 #include <limits>
+#include <optional>
 
 namespace {
 using Complex = std::complex<double>;
@@ -22,6 +23,7 @@ struct FilterResponseModel {
     int sections = 0;
     QString minHzControl;
     bool squareRootQ = false;
+    std::optional<double> fixedQ;
 };
 
 FilterResponseModel filterModel(const QVariantMap &stage)
@@ -39,9 +41,16 @@ FilterResponseModel filterModel(const QVariantMap &stage)
         return {FilterKind::Moog, 0, minHzControl};
     const double sections = response.value(QStringLiteral("sections")).toDouble();
     const QString qTransform = response.value(QStringLiteral("qTransform")).toString();
+    std::optional<double> fixedQ;
+    if (response.contains(QStringLiteral("fixedQ"))) {
+        const double q = response.value(QStringLiteral("fixedQ")).toDouble();
+        if (!std::isfinite(q) || q <= 0.0 || !qTransform.isEmpty())
+            return {};
+        fixedQ = q;
+    }
     if (kind == QStringLiteral("biquad") && (sections == 1 || sections == 2)
         && (qTransform.isEmpty() || qTransform == QStringLiteral("sqrt")))
-        return {FilterKind::Biquad, static_cast<int>(sections), minHzControl, !qTransform.isEmpty()};
+        return {FilterKind::Biquad, static_cast<int>(sections), minHzControl, !qTransform.isEmpty(), fixedQ};
     return {};
 }
 
@@ -80,15 +89,19 @@ Biquad peak(double freq, double rq, double db, double sampleRate)
     return {1.0 + alpha * a, -2.0 * std::cos(w0), 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * std::cos(w0), 1.0 - alpha / a};
 }
 
-Biquad parametricBand(bool notch, double freq, double bandwidth, double db, double sampleRate)
+enum class BandShape { Bell, Notch, BandPass };
+
+Biquad parametricBand(BandShape shape, double freq, double bandwidth, double db, double sampleRate)
 {
     const double w0 = 2.0 * kPi * freq / sampleRate;
     const double sine = std::sin(w0);
     const double rq = 2.0 * std::sinh(std::log(2.0) * 0.5 * bandwidth * w0 / sine);
-    if (!notch)
+    if (shape == BandShape::Bell)
         return peak(freq, rq, db, sampleRate);
     const double alpha = sine * 0.5 * rq;
     const double b1 = -2.0 * std::cos(w0);
+    if (shape == BandShape::BandPass)
+        return {alpha, 0.0, -alpha, 1.0 + alpha, b1, 1.0 - alpha};
     return {1.0, b1, 1.0, 1.0 + alpha, b1, 1.0 - alpha};
 }
 
@@ -143,7 +156,7 @@ double stageDb(const QVariantMap &stage, const FilterResponseModel &model, bool 
         const double k = num(stage, "gain");
         magnitude = moogMagnitude(cutoff, k, hz) / (1.0 + k);
     } else {
-        const double q = num(stage, "q", 1.0);
+        const double q = model.fixedQ.value_or(num(stage, "q", 1.0));
         const double sectionQ = model.squareRootQ ? std::sqrt(q) : q;
         magnitude = std::abs(passFilter(highPass, cutoff, sectionQ, sampleRate).at(hz, sampleRate));
         if (model.sections == 2)
@@ -250,8 +263,9 @@ QVariantList CurveMath::eqResponse(const QVariantMap &eq, double sampleRate, int
             break;
         if (eq.value(enabled).toBool()) {
             const double freq = std::min(eq.value(band + QStringLiteral("Freq")).toDouble(), sampleRate * 0.45);
-            extraBands.append({band, parametricBand(eq.value(band + QStringLiteral("Notch")).toBool(),
-                freq, eq.value(band + QStringLiteral("Bandwidth")).toDouble(),
+            const auto shape = eq.value(band + QStringLiteral("BandPass")).toBool() ? BandShape::BandPass
+                : eq.value(band + QStringLiteral("Notch")).toBool() ? BandShape::Notch : BandShape::Bell;
+            extraBands.append({band, parametricBand(shape, freq, eq.value(band + QStringLiteral("Bandwidth")).toDouble(),
                 eq.value(band + QStringLiteral("Gain")).toDouble(), sampleRate)});
         }
     }

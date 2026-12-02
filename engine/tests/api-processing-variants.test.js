@@ -12,7 +12,7 @@ test('bibliothèque : modèles protégés, copies nommées persistantes et valid
   const h = await startHarness();
   t.after(() => h.close());
   const { body: native } = await list(h, 'source', 'hp');
-  assert.deepEqual(native.map(({ model }) => model), ['BHiPass', 'RHPF', 'BHiPass4']);
+  assert.deepEqual(native.map(({ model }) => model), ['BHiPass', 'RHPF', 'BHiPass4', 'HPF']);
   const original = native[0];
   assert.equal(original.native, true);
   assert.match(original.formula, /BHiPass\.ar/);

@@ -109,8 +109,8 @@
 // Durée du fondu de retrait : au moins une période matérielle (deux ici), jamais sous ~mxFadeSeconds.
 ~mxRemoveRamp = { |server| max(~mxFadeSeconds, 2 * ~mxHardwarePeriod.(server)) };
 ~mxInitDone = false;
-~mxHpModels = [\BHiPass, \RHPF, \BHiPass4];
-~mxLpModels = [\BLowPass, \RLPF, \BLowPass4, \MoogFF];
+~mxHpModels = [\BHiPass, \RHPF, \BHiPass4, \HPF];
+~mxLpModels = [\BLowPass, \RLPF, \BLowPass4, \MoogFF, \LPF];
 ~mxCompressorDefs = (Compander: \mx_output_compander, CompanderD: \mx_output_companderD,
   FaustRMS: \mx_output_faustRMS);
 // Contrôles de sortie lus à la création du UGen (voir ARGUMENTS FIXÉS À LA CRÉATION).

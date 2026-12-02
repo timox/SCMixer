@@ -8,8 +8,8 @@
  *
  * Chaque étage lit et réécrit (ReplaceOut) le bus privé de w canaux de la
  * source ; seul \mx_mix_<w> écrit vers les bus stéréo Master et Cue.
- * Familles : in, eq, eqdirect (EQ neutre, sans UGen), hp<Modèle> (BHiPass, RHPF,
- * BHiPass4), lp<Modèle> (BLowPass, RLPF, BLowPass4, MoogFF), pitch, dyn, mix.
+ * Familles : in, eq, eqdirect (EQ neutre, sans UGen), hp<Modèle> (HPF, BHiPass, RHPF,
+ * BHiPass4), lp<Modèle> (LPF, BLowPass, RLPF, BLowPass4, MoogFF), pitch, dyn, mix.
  *
  * Noms des contrôles (règle unique, voir l'en-tête de graph.scd) : le nom du
  * contrôle est le nom du champ du contrat ; une SynthDef qui porte plusieurs
@@ -93,7 +93,11 @@
     var rq = octaves.exp - octaves.neg.exp;
     var bell = BPeakEQ.ar(sig, freq, rq, knob.("Gain", 0));
     var stop = BBandStop.ar(sig, freq, bw);
+    // BPF emploie tan(w0*rq/2). Reprendre alpha de BBandStop aligne leurs fréquences à −3 dB.
+    var passRq = 2 * (w0.sin * rq * 0.5).atan / w0;
+    var pass = BPF.ar(sig, freq, passRq);
     var filtered = bell + ((stop - bell) * knob.("Notch", 0));
+    filtered = filtered + ((pass - filtered) * knob.("BandPass", 0));
     sig = sig + ((filtered - sig) * knob.("Enabled", 0));
   };
   sig
@@ -165,6 +169,13 @@
       ReplaceOut.ar(bus, In.ar(bus, w));
     }),
 
+    // dsp:begin mx_hpHPF_{width}
+    pass.(name.(\hpHPF), w, 0, { |dry, cutoff, lg|
+      // formula:begin
+      HPF.ar(dry, cutoff, lg.(\mul, 1), lg.(\add, 0))
+      // formula:end
+    }),
+    // dsp:end mx_hpHPF_{width}
     // dsp:begin mx_hpBHiPass_{width}
     pass.(name.(\hpBHiPass), w, 0, { |dry, cutoff, lg|
       // formula:begin
@@ -186,6 +197,13 @@
       // formula:end
     }),
     // dsp:end mx_hpBHiPass4_{width}
+    // dsp:begin mx_lpLPF_{width}
+    pass.(name.(\lpLPF), w, 1, { |dry, cutoff, lg|
+      // formula:begin
+      LPF.ar(dry, cutoff, lg.(\mul, 1), lg.(\add, 0))
+      // formula:end
+    }),
+    // dsp:end mx_lpLPF_{width}
     // dsp:begin mx_lpBLowPass_{width}
     pass.(name.(\lpBLowPass), w, 1, { |dry, cutoff, lg|
       // formula:begin

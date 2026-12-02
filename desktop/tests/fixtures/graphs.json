@@ -84,6 +84,10 @@
             "url": "https://doc.sccode.org/Classes/BBandStop.html"
           },
           {
+            "name": "BPF",
+            "url": "https://doc.sccode.org/Classes/BPF.html"
+          },
+          {
             "name": "Lag",
             "url": "https://doc.sccode.org/Classes/Lag.html"
           }
@@ -274,6 +278,10 @@
           {
             "name": "BBandStop",
             "url": "https://doc.sccode.org/Classes/BBandStop.html"
+          },
+          {
+            "name": "BPF",
+            "url": "https://doc.sccode.org/Classes/BPF.html"
           },
           {
             "name": "Lag",
@@ -468,6 +476,10 @@
             "url": "https://doc.sccode.org/Classes/BBandStop.html"
           },
           {
+            "name": "BPF",
+            "url": "https://doc.sccode.org/Classes/BPF.html"
+          },
+          {
             "name": "Lag",
             "url": "https://doc.sccode.org/Classes/Lag.html"
           }
@@ -644,6 +656,10 @@
             "url": "https://doc.sccode.org/Classes/BBandStop.html"
           },
           {
+            "name": "BPF",
+            "url": "https://doc.sccode.org/Classes/BPF.html"
+          },
+          {
             "name": "Lag",
             "url": "https://doc.sccode.org/Classes/Lag.html"
           }
@@ -778,6 +794,10 @@
           {
             "name": "BBandStop",
             "url": "https://doc.sccode.org/Classes/BBandStop.html"
+          },
+          {
+            "name": "BPF",
+            "url": "https://doc.sccode.org/Classes/BPF.html"
           },
           {
             "name": "Lag",

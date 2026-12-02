@@ -21,6 +21,12 @@ flowchart LR
 
 L'API est le seul point de passage entre l'interface et le moteur : l'interface ne lit aucun fichier du moteur et n'affiche que l'état confirmé par l'API.
 
+## Traitements des sources
+
+Dans **Traitements**, les étages **Passe-haut** et **Passe-bas** d’une source proposent les modèles simples SuperCollider `HPF` et `LPF`. Leur réglage est la fréquence de coupure. Dans **Égaliseur → Bandes supplémentaires**, la forme **Passe-bande (BPF)** conserve la région autour de la fréquence centrale et atténue les deux extrémités du spectre. Sa largeur se règle en octaves. Les bandes supplémentaires traitent le signal en série.
+
+Le panneau **Inserts VST3** d’une source stéréo charge un effet avant Mix lorsque l’extension VSTPlugin est disponible. L’alerte identifie l’instance en panne et le retour au direct confirmé. Les inserts sont temporaires. [Installation de l’extension et essais de confinement](docs/vst3/qualification-hote.md)
+
 ## Captures d’écran
 
 La console réunit les sources, les niveaux Master/Cue et leurs contrôles :

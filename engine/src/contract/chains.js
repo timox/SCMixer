@@ -21,7 +21,7 @@ const doc = (name) => ({ name, url: `${SC_DOC_BASE}${name}.html` });
 const localDoc = (name) => ({ name, url: null });
 
 const LAG = doc('Lag');
-const EQ_DOCS = [doc('BLowShelf'), doc('BPeakEQ'), doc('BHiShelf'), doc('BBandStop'), LAG];
+const EQ_DOCS = [doc('BLowShelf'), doc('BPeakEQ'), doc('BHiShelf'), doc('BBandStop'), doc('BPF'), LAG];
 
 function sourceDocs(stage, settings, width) {
   switch (stage) {

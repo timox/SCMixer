@@ -16,6 +16,36 @@ async function sessionWithAB(h) {
 
 const snapshot = (state) => ({ sources: state.sources, outputs: state.outputs });
 
+test('formes EQ : validation du PUT et du PATCH fusionné, compatibilité des sessions et presets antérieurs', async (t) => {
+  const h = await startHarness(); t.after(() => h.close());
+  const { a } = await sessionWithAB(h);
+  for (const [url, eq] of [
+    [`/api/sources/${a.id}/processing/eq`, a.processing.eq],
+    ['/api/outputs/master/eq', (await h.call('GET', '/api/state')).body.outputs.master.eq],
+  ]) {
+    const both = { band1Notch: true, band1BandPass: true };
+    assert.equal((await h.call('PUT', url, { ...eq, ...both })).status, 400);
+    assert.equal((await h.call('PATCH', url, { band1BandPass: true })).status, 200);
+    assert.equal((await h.call('PATCH', url, { band1Notch: true })).status, 400);
+    assert.equal((await h.call('PATCH', url, { band1Notch: true, band1BandPass: false, band1Enabled: true })).status, 200);
+  }
+  const saved = snapshot((await h.call('GET', '/api/state')).body);
+  const savedSession = h.store.load();
+  const { body: preset } = await h.call('POST', '/api/presets', { name: 'Ancien EQ' });
+  for (const file of [h.store.file, h.presets.fileOf(preset.id)]) {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const session = data.content ?? data;
+    for (const eq of [...session.sources.map(s => s.processing.eq), session.outputs.master.eq, session.outputs.cue.eq]) {
+      for (const band of ['band1', 'band2', 'band3']) delete eq[band + 'BandPass'];
+    }
+    fs.writeFileSync(file, JSON.stringify(data));
+  }
+  assert.deepEqual(h.store.load(), savedSession);
+  const applied = await h.call('POST', `/api/presets/${preset.id}/apply`);
+  assert.equal(applied.status, 200);
+  assert.deepEqual(snapshot(applied.body), saved);
+});
+
 test('presets : création, liste, application qui restaure exactement l\'instantané', async (t) => {
   const h = await startHarness(); t.after(() => h.close());
   const { a, b } = await sessionWithAB(h);

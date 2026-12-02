@@ -638,6 +638,32 @@ Item {
             compare(patches()[3].body.band1Enabled, false);
         }
 
+        function test_eqBandPassShapeWaitsForConfirmation() {
+            tab.workspace.page = "eq";
+            const state = clone(stateFixture);
+            const eq = state.sources[0].processing.eq;
+            eq.band1Enabled = true;
+            eq.band1Notch = true;
+            eq.band1BandPass = false;
+            testBridge.applyState(state);
+            const panel = child(page(), "eq-extra-band");
+            const picker = child(panel, "eq-band-shape");
+            compare(picker.count, 3);
+            picker.activated(2);
+            compare(patches().length, 1);
+            compare(patches()[0].body, {band1Notch: false, band1BandPass: true});
+            compare(picker.currentIndex, 1);
+            eq.band1Notch = false;
+            eq.band1BandPass = true;
+            testBridge.applyState(state);
+            compare(picker.currentText, "Passe-bande (BPF)");
+            verify(!!panel.control("band1Freq") && !!panel.control("band1Bandwidth"));
+            compare(panel.control("band1Gain"), null);
+            verify(child(page(), "eq-bandpass-description").visible);
+            picker.activated(0);
+            compare(patches()[1].body, {band1Notch: false, band1BandPass: false});
+        }
+
         function test_balanceDirectionAndSpreadAreIndependent() {
             var state = clone(stateFixture);
             var source = state.sources[0];
@@ -717,6 +743,27 @@ Item {
             testBridge.applyState(state);
             compare(filters.series.length, 3);
             verify(chain.series.length > 0);
+        }
+
+        function test_nativePassModelsUseCatalogKnobsAndSignatures() {
+            const state = clone(stateFixture);
+            const source = state.sources[1];
+            source.processing.hp.model = "HPF";
+            source.processing.lp.model = "LPF";
+            testBridge.applyState(state);
+            tab.show(source.id);
+            tab.workspace.page = "filters";
+            for (const stage of ["hp", "lp"]) {
+                const controls = child(page(), "panel-" + stage);
+                verify(!!controls.control("freq"));
+                compare(controls.control("q"), null);
+                compare(controls.control("gain"), null);
+                const sheet = controls.dspView;
+                compare(sheet.implementationKey, source.processing[stage].model);
+                verify(sheet.signatures.some(call => call.name === sheet.implementationKey + ".ar"
+                    && call.arguments.length === 4));
+            }
+            compare(child(page(), "graph-filters").series.length, 3);
         }
 
         function test_moogShowsGainNotQ() {
@@ -816,7 +863,9 @@ Item {
         }
 
         function test_unavailableModelIsHidden() {
-            verify(stateFixture.engine.models.FaustRMS === false, "la fixture publie FaustRMS indisponible");
+            const state = clone(stateFixture);
+            state.engine.models.FaustRMS = false;
+            testBridge.applyState(state);
             tab.showOutput("master");
             tryVerify(function () { return tab.workspace.chain.length > 0; });
             tab.workspace.page = "compressor";

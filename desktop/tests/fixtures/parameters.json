@@ -1402,6 +1402,14 @@
           "group": "main"
         },
         {
+          "key": "band1BandPass",
+          "type": "boolean",
+          "default": false,
+          "label": "Passe-bande",
+          "description": "BPF conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne.",
+          "group": "main"
+        },
+        {
           "key": "band1Freq",
           "type": "number",
           "default": 1000,
@@ -1462,6 +1470,14 @@
           "group": "main"
         },
         {
+          "key": "band2BandPass",
+          "type": "boolean",
+          "default": false,
+          "label": "Passe-bande",
+          "description": "BPF conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne.",
+          "group": "main"
+        },
+        {
           "key": "band2Freq",
           "type": "number",
           "default": 1000,
@@ -1519,6 +1535,14 @@
           "default": false,
           "label": "Coupe-bande",
           "description": "Atténue la fréquence centrale avec BBandStop.",
+          "group": "main"
+        },
+        {
+          "key": "band3BandPass",
+          "type": "boolean",
+          "default": false,
+          "label": "Passe-bande",
+          "description": "BPF conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne.",
           "group": "main"
         },
         {
@@ -1903,6 +1927,49 @@
             ]
           },
           {
+            "name": "BPF.ar · bande 4",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "freq",
+                "access": "derived",
+                "impact": "Déplace le centre de la bande. La valeur est limitée à 45 % de la fréquence d’échantillonnage.",
+                "controls": [
+                  "band1Freq"
+                ],
+                "constraint": {
+                  "project": "Marge choisie par rapport à Nyquist (50 %)."
+                }
+              },
+              {
+                "name": "rq",
+                "access": "derived",
+                "impact": "Pour w = 2π × fréquence / fréquence d’échantillonnage et α = sin(w) × sinh(ln(2)/2 × largeur × w/sin(w)), rq = 2 × atan(α)/w. Les limites à −3 dB coïncident avec celles du coupe-bande. Élargir la bande laisse passer davantage de fréquences.",
+                "controls": [
+                  "band1Bandwidth",
+                  "band1Freq"
+                ]
+              },
+              {
+                "name": "mul",
+                "access": "fixed",
+                "impact": "1 par défaut, le niveau de la bande est conservé après le filtre.",
+                "controls": []
+              },
+              {
+                "name": "add",
+                "access": "fixed",
+                "impact": "0 par défaut, le filtre n’ajoute pas de décalage.",
+                "controls": []
+              }
+            ]
+          },
+          {
             "name": "Sélection de la bande 4",
             "parameters": [
               {
@@ -1916,9 +1983,17 @@
               {
                 "name": "notch",
                 "access": "direct",
-                "impact": "Choisit entre filtre en cloche et coupe-bande.",
+                "impact": "Active le coupe-bande. Lorsque les deux sélecteurs sont éteints, la cloche utilise le gain de la bande.",
                 "controls": [
                   "band1Notch"
+                ]
+              },
+              {
+                "name": "bandPass",
+                "access": "direct",
+                "impact": "Active le passe-bande en série. Tout le signal traverse le filtre. Le gain est unitaire à la fréquence centrale.",
+                "controls": [
+                  "band1BandPass"
                 ]
               },
               {
@@ -2025,6 +2100,49 @@
             ]
           },
           {
+            "name": "BPF.ar · bande 5",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "freq",
+                "access": "derived",
+                "impact": "Déplace le centre de la bande. La valeur est limitée à 45 % de la fréquence d’échantillonnage.",
+                "controls": [
+                  "band2Freq"
+                ],
+                "constraint": {
+                  "project": "Marge choisie par rapport à Nyquist (50 %)."
+                }
+              },
+              {
+                "name": "rq",
+                "access": "derived",
+                "impact": "Pour w = 2π × fréquence / fréquence d’échantillonnage et α = sin(w) × sinh(ln(2)/2 × largeur × w/sin(w)), rq = 2 × atan(α)/w. Les limites à −3 dB coïncident avec celles du coupe-bande. Élargir la bande laisse passer davantage de fréquences.",
+                "controls": [
+                  "band2Bandwidth",
+                  "band2Freq"
+                ]
+              },
+              {
+                "name": "mul",
+                "access": "fixed",
+                "impact": "1 par défaut, le niveau de la bande est conservé après le filtre.",
+                "controls": []
+              },
+              {
+                "name": "add",
+                "access": "fixed",
+                "impact": "0 par défaut, le filtre n’ajoute pas de décalage.",
+                "controls": []
+              }
+            ]
+          },
+          {
             "name": "Sélection de la bande 5",
             "parameters": [
               {
@@ -2038,9 +2156,17 @@
               {
                 "name": "notch",
                 "access": "direct",
-                "impact": "Choisit entre filtre en cloche et coupe-bande.",
+                "impact": "Active le coupe-bande. Lorsque les deux sélecteurs sont éteints, la cloche utilise le gain de la bande.",
                 "controls": [
                   "band2Notch"
+                ]
+              },
+              {
+                "name": "bandPass",
+                "access": "direct",
+                "impact": "Active le passe-bande en série. Tout le signal traverse le filtre. Le gain est unitaire à la fréquence centrale.",
+                "controls": [
+                  "band2BandPass"
                 ]
               },
               {
@@ -2147,6 +2273,49 @@
             ]
           },
           {
+            "name": "BPF.ar · bande 6",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "freq",
+                "access": "derived",
+                "impact": "Déplace le centre de la bande. La valeur est limitée à 45 % de la fréquence d’échantillonnage.",
+                "controls": [
+                  "band3Freq"
+                ],
+                "constraint": {
+                  "project": "Marge choisie par rapport à Nyquist (50 %)."
+                }
+              },
+              {
+                "name": "rq",
+                "access": "derived",
+                "impact": "Pour w = 2π × fréquence / fréquence d’échantillonnage et α = sin(w) × sinh(ln(2)/2 × largeur × w/sin(w)), rq = 2 × atan(α)/w. Les limites à −3 dB coïncident avec celles du coupe-bande. Élargir la bande laisse passer davantage de fréquences.",
+                "controls": [
+                  "band3Bandwidth",
+                  "band3Freq"
+                ]
+              },
+              {
+                "name": "mul",
+                "access": "fixed",
+                "impact": "1 par défaut, le niveau de la bande est conservé après le filtre.",
+                "controls": []
+              },
+              {
+                "name": "add",
+                "access": "fixed",
+                "impact": "0 par défaut, le filtre n’ajoute pas de décalage.",
+                "controls": []
+              }
+            ]
+          },
+          {
             "name": "Sélection de la bande 6",
             "parameters": [
               {
@@ -2160,9 +2329,17 @@
               {
                 "name": "notch",
                 "access": "direct",
-                "impact": "Choisit entre filtre en cloche et coupe-bande.",
+                "impact": "Active le coupe-bande. Lorsque les deux sélecteurs sont éteints, la cloche utilise le gain de la bande.",
                 "controls": [
                   "band3Notch"
+                ]
+              },
+              {
+                "name": "bandPass",
+                "access": "direct",
+                "impact": "Active le passe-bande en série. Tout le signal traverse le filtre. Le gain est unitaire à la fréquence centrale.",
+                "controls": [
+                  "band3BandPass"
                 ]
               },
               {
@@ -2196,7 +2373,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxEqChain = { |sig, group, lowFreq|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var range = lg.(\\rangeDb, 12);\r\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\r\n  var midHighFreq = lg.(\\midHighFreq, 4000);\r\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\r\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\r\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\r\n  var lowMute = lg.(\\lowMute, 0);\r\n  var midMute = lg.(\\midMute, 0);\r\n  var highMute = lg.(\\highMute, 0);\r\n  var lowSolo = lg.(\\lowSolo, 0);\r\n  var midSolo = lg.(\\midSolo, 0);\r\n  var highSolo = lg.(\\highSolo, 0);\r\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\r\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\r\n  var serial = BHiShelf.ar(\r\n    BPeakEQ.ar(\r\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\r\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowBand = BLowShelf.ar(LPF.ar(LPF.ar(sig, lowMidFreq), lowMidFreq),\r\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\r\n  var midBand = BPeakEQ.ar(LPF.ar(LPF.ar(HPF.ar(HPF.ar(sig, lowMidFreq), lowMidFreq), midHighFreq), midHighFreq),\r\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\r\n  var highBand = BHiShelf.ar(HPF.ar(HPF.ar(sig, midHighFreq), midHighFreq),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\r\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\r\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\r\n  var split = lowBand * lowGate.lag(0.01) + midBand * midGate.lag(0.01) + highBand * highGate.lag(0.01);\r\n  sig = serial + ((split - serial) * isolated);\r\n  ~mxEqExtraBands.do { |band|\r\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\r\n    var freq = knob.(\"Freq\", 1000).min(SampleRate.ir * 0.45);\r\n    var bw = knob.(\"Bandwidth\", 0.5);\r\n    var w0 = (2 * pi) * freq * SampleDur.ir;\r\n    var octaves = 0.34657359028 * bw * w0 / w0.sin;\r\n    var rq = octaves.exp - octaves.neg.exp;\r\n    var bell = BPeakEQ.ar(sig, freq, rq, knob.(\"Gain\", 0));\r\n    var stop = BBandStop.ar(sig, freq, bw);\r\n    var filtered = bell + ((stop - bell) * knob.(\"Notch\", 0));\r\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\r\n  };\r\n  sig\r\n};",
+        "code": "~mxEqChain = { |sig, group, lowFreq|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var range = lg.(\\rangeDb, 12);\r\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\r\n  var midHighFreq = lg.(\\midHighFreq, 4000);\r\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\r\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\r\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\r\n  var lowMute = lg.(\\lowMute, 0);\r\n  var midMute = lg.(\\midMute, 0);\r\n  var highMute = lg.(\\highMute, 0);\r\n  var lowSolo = lg.(\\lowSolo, 0);\r\n  var midSolo = lg.(\\midSolo, 0);\r\n  var highSolo = lg.(\\highSolo, 0);\r\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\r\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\r\n  var serial = BHiShelf.ar(\r\n    BPeakEQ.ar(\r\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\r\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowBand = BLowShelf.ar(LPF.ar(LPF.ar(sig, lowMidFreq), lowMidFreq),\r\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\r\n  var midBand = BPeakEQ.ar(LPF.ar(LPF.ar(HPF.ar(HPF.ar(sig, lowMidFreq), lowMidFreq), midHighFreq), midHighFreq),\r\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\r\n  var highBand = BHiShelf.ar(HPF.ar(HPF.ar(sig, midHighFreq), midHighFreq),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\r\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\r\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\r\n  var split = lowBand * lowGate.lag(0.01) + midBand * midGate.lag(0.01) + highBand * highGate.lag(0.01);\r\n  sig = serial + ((split - serial) * isolated);\r\n  ~mxEqExtraBands.do { |band|\r\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\r\n    var freq = knob.(\"Freq\", 1000).min(SampleRate.ir * 0.45);\r\n    var bw = knob.(\"Bandwidth\", 0.5);\r\n    var w0 = (2 * pi) * freq * SampleDur.ir;\r\n    var octaves = 0.34657359028 * bw * w0 / w0.sin;\r\n    var rq = octaves.exp - octaves.neg.exp;\r\n    var bell = BPeakEQ.ar(sig, freq, rq, knob.(\"Gain\", 0));\r\n    var stop = BBandStop.ar(sig, freq, bw);\r\n    // BPF uses tan(w0*rq/2); matching BBandStop's alpha aligns their half-power frequencies.\r\n    var passRq = 2 * (w0.sin * rq * 0.5).atan / w0;\r\n    var pass = BPF.ar(sig, freq, passRq);\r\n    var filtered = bell + ((stop - bell) * knob.(\"Notch\", 0));\r\n    filtered = filtered + ((pass - filtered) * knob.(\"BandPass\", 0));\r\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\r\n  };\r\n  sig\r\n};",
         "calls": [
           {
             "name": "BLowShelf.ar",
@@ -2264,6 +2441,17 @@
               "add"
             ],
             "doc": "BBandStop"
+          },
+          {
+            "name": "BPF.ar",
+            "arguments": [
+              "in",
+              "freq",
+              "rq",
+              "mul",
+              "add"
+            ],
+            "doc": "BPF"
           },
           {
             "name": "Lag.kr",
@@ -2748,6 +2936,147 @@
               "doc": "Lag"
             }
           ]
+        },
+        {
+          "id": "HPF",
+          "def": "mx_hpHPF_{width}",
+          "ugen": "HPF",
+          "response": {
+            "kind": "biquad",
+            "sections": 1,
+            "fixedQ": 0.7071067811865476
+          },
+          "args": [
+            "freq",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "freq": "Coupure à −3 dB du filtre Butterworth du deuxième ordre, en Hz. Sa forme est propre à la fonction SuperCollider."
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "enabled",
+            "freq",
+            "minHz",
+            "maxHz",
+            "mul",
+            "add",
+            "controlLag"
+          ],
+          "source": "sc/source-defs.scd",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\r\n  SynthDef(name, {\r\n    var bus = \\bus.kr(0);\r\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\r\n    var dry = In.ar(bus, w);\r\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\r\n    var filtered = filter.(dry, cutoff, lg);\r\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\r\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\r\n  })\r\n};\n\npass.(name.(\\hpHPF), w, 0, { |dry, cutoff, lg|\r\n      // formula:begin\r\n      HPF.ar(dry, cutoff, lg.(\\mul, 1), lg.(\\add, 0))\r\n      // formula:end\r\n    }),",
+          "functions": [
+            {
+              "name": "HPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Signal audio fourni par le bus de traitement.",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "derived",
+                  "impact": "Déplace la coupure. La fréquence en Hz est calculée par interpolation exponentielle entre minHz et maxHz d’après freq (0 à 1). À cette fréquence, le filtre Butterworth du deuxième ordre atténue le signal de 3 dB. Sa forme est imposée par la fonction SuperCollider.",
+                  "controls": [
+                    "freq",
+                    "minHz",
+                    "maxHz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "direct",
+                  "impact": "Multiplicateur appliqué à la sortie du traitement.",
+                  "controls": [
+                    "mul"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "direct",
+                  "impact": "Valeur ajoutée à chaque échantillon de sortie.",
+                  "controls": [
+                    "add"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Lag.kr",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Valeur de contrôle à interpoler, fournie par le câblage de la SynthDef.",
+                  "controls": []
+                },
+                {
+                  "name": "lagTime",
+                  "access": "direct",
+                  "impact": "Temps d’interpolation en secondes. Zéro applique immédiatement le réglage.",
+                  "controls": [
+                    "controlLag"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Commandes du graphe",
+              "parameters": [
+                {
+                  "name": "inserted",
+                  "access": "api",
+                  "impact": "Insère ou retire le nœud du graphe sans effacer ses valeurs. Activer le traitement depuis l’interface insère aussi le nœud si nécessaire.",
+                  "controls": [
+                    "inserted"
+                  ]
+                },
+                {
+                  "name": "model",
+                  "access": "direct",
+                  "impact": "Change la fonction utilisée. Le moteur remplace le nœud lorsqu’il est inséré.",
+                  "controls": [
+                    "model"
+                  ]
+                },
+                {
+                  "name": "enabled",
+                  "access": "direct",
+                  "impact": "Active le chemin traité ou laisse passer le signal direct.",
+                  "controls": [
+                    "enabled"
+                  ]
+                }
+              ]
+            }
+          ],
+          "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+          "calls": [
+            {
+              "name": "HPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "mul",
+                "add"
+              ],
+              "doc": "HPF"
+            },
+            {
+              "name": "Lag.kr",
+              "arguments": [
+                "in",
+                "lagTime",
+                "mul",
+                "add"
+              ],
+              "doc": "Lag"
+            }
+          ]
         }
       ],
       "state": {
@@ -2781,7 +3110,8 @@
           "options": [
             "BHiPass",
             "RHPF",
-            "BHiPass4"
+            "BHiPass4",
+            "HPF"
           ],
           "optionInfo": [
             {
@@ -2834,6 +3164,21 @@
               },
               "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
               "doc": "https://doc.sccode.org/Classes/BHiPass4.html"
+            },
+            {
+              "value": "HPF",
+              "synthDef": "mx_hpHPF_{width}",
+              "ugen": "HPF",
+              "args": [
+                "freq",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "freq": "Coupure à −3 dB du filtre Butterworth du deuxième ordre, en Hz. Sa forme est propre à la fonction SuperCollider."
+              },
+              "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+              "doc": "https://doc.sccode.org/Classes/HPF.html"
             }
           ]
         },
@@ -2887,7 +3232,14 @@
           "group": "main",
           "scale": "linear",
           "min": 0.5,
-          "max": 10
+          "max": 10,
+          "appliesTo": {
+            "model": [
+              "BHiPass",
+              "RHPF",
+              "BHiPass4"
+            ]
+          }
         },
         {
           "key": "mul",
@@ -3573,6 +3925,147 @@
               "doc": "Lag"
             }
           ]
+        },
+        {
+          "id": "LPF",
+          "def": "mx_lpLPF_{width}",
+          "ugen": "LPF",
+          "response": {
+            "kind": "biquad",
+            "sections": 1,
+            "fixedQ": 0.7071067811865476
+          },
+          "args": [
+            "freq",
+            "mul",
+            "add"
+          ],
+          "mapping": {
+            "freq": "Coupure à −3 dB du filtre Butterworth du deuxième ordre, en Hz. Sa forme est propre à la fonction SuperCollider."
+          },
+          "gui": [
+            "inserted",
+            "model",
+            "enabled",
+            "freq",
+            "minHz",
+            "maxHz",
+            "mul",
+            "add",
+            "controlLag"
+          ],
+          "source": "sc/source-defs.scd",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\r\n  SynthDef(name, {\r\n    var bus = \\bus.kr(0);\r\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\r\n    var dry = In.ar(bus, w);\r\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\r\n    var filtered = filter.(dry, cutoff, lg);\r\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\r\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\r\n  })\r\n};\n\npass.(name.(\\lpLPF), w, 1, { |dry, cutoff, lg|\r\n      // formula:begin\r\n      LPF.ar(dry, cutoff, lg.(\\mul, 1), lg.(\\add, 0))\r\n      // formula:end\r\n    }),",
+          "functions": [
+            {
+              "name": "LPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Signal audio fourni par le bus de traitement.",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "derived",
+                  "impact": "Déplace la coupure. La fréquence en Hz est calculée par interpolation exponentielle entre minHz et maxHz d’après freq (0 à 1). À cette fréquence, le filtre Butterworth du deuxième ordre atténue le signal de 3 dB. Sa forme est imposée par la fonction SuperCollider.",
+                  "controls": [
+                    "freq",
+                    "minHz",
+                    "maxHz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "direct",
+                  "impact": "Multiplicateur appliqué à la sortie du traitement.",
+                  "controls": [
+                    "mul"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "direct",
+                  "impact": "Valeur ajoutée à chaque échantillon de sortie.",
+                  "controls": [
+                    "add"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Lag.kr",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Valeur de contrôle à interpoler, fournie par le câblage de la SynthDef.",
+                  "controls": []
+                },
+                {
+                  "name": "lagTime",
+                  "access": "direct",
+                  "impact": "Temps d’interpolation en secondes. Zéro applique immédiatement le réglage.",
+                  "controls": [
+                    "controlLag"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Commandes du graphe",
+              "parameters": [
+                {
+                  "name": "inserted",
+                  "access": "api",
+                  "impact": "Insère ou retire le nœud du graphe sans effacer ses valeurs. Activer le traitement depuis l’interface insère aussi le nœud si nécessaire.",
+                  "controls": [
+                    "inserted"
+                  ]
+                },
+                {
+                  "name": "model",
+                  "access": "direct",
+                  "impact": "Change la fonction utilisée. Le moteur remplace le nœud lorsqu’il est inséré.",
+                  "controls": [
+                    "model"
+                  ]
+                },
+                {
+                  "name": "enabled",
+                  "access": "direct",
+                  "impact": "Active le chemin traité ou laisse passer le signal direct.",
+                  "controls": [
+                    "enabled"
+                  ]
+                }
+              ]
+            }
+          ],
+          "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+          "calls": [
+            {
+              "name": "LPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "mul",
+                "add"
+              ],
+              "doc": "LPF"
+            },
+            {
+              "name": "Lag.kr",
+              "arguments": [
+                "in",
+                "lagTime",
+                "mul",
+                "add"
+              ],
+              "doc": "Lag"
+            }
+          ]
         }
       ],
       "state": {
@@ -3607,7 +4100,8 @@
             "BLowPass",
             "RLPF",
             "BLowPass4",
-            "MoogFF"
+            "MoogFF",
+            "LPF"
           ],
           "optionInfo": [
             {
@@ -3679,6 +4173,21 @@
               },
               "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
               "doc": "https://doc.sccode.org/Classes/MoogFF.html"
+            },
+            {
+              "value": "LPF",
+              "synthDef": "mx_lpLPF_{width}",
+              "ugen": "LPF",
+              "args": [
+                "freq",
+                "mul",
+                "add"
+              ],
+              "mapping": {
+                "freq": "Coupure à −3 dB du filtre Butterworth du deuxième ordre, en Hz. Sa forme est propre à la fonction SuperCollider."
+              },
+              "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
+              "doc": "https://doc.sccode.org/Classes/LPF.html"
             }
           ]
         },
@@ -5702,6 +6211,14 @@
           "group": "main"
         },
         {
+          "key": "band1BandPass",
+          "type": "boolean",
+          "default": false,
+          "label": "Passe-bande",
+          "description": "BPF conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne.",
+          "group": "main"
+        },
+        {
           "key": "band1Freq",
           "type": "number",
           "default": 1000,
@@ -5762,6 +6279,14 @@
           "group": "main"
         },
         {
+          "key": "band2BandPass",
+          "type": "boolean",
+          "default": false,
+          "label": "Passe-bande",
+          "description": "BPF conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne.",
+          "group": "main"
+        },
+        {
           "key": "band2Freq",
           "type": "number",
           "default": 1000,
@@ -5819,6 +6344,14 @@
           "default": false,
           "label": "Coupe-bande",
           "description": "Atténue la fréquence centrale avec BBandStop.",
+          "group": "main"
+        },
+        {
+          "key": "band3BandPass",
+          "type": "boolean",
+          "default": false,
+          "label": "Passe-bande",
+          "description": "BPF conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne.",
           "group": "main"
         },
         {
@@ -6203,6 +6736,49 @@
             ]
           },
           {
+            "name": "BPF.ar · bande 4",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "freq",
+                "access": "derived",
+                "impact": "Déplace le centre de la bande. La valeur est limitée à 45 % de la fréquence d’échantillonnage.",
+                "controls": [
+                  "band1Freq"
+                ],
+                "constraint": {
+                  "project": "Marge choisie par rapport à Nyquist (50 %)."
+                }
+              },
+              {
+                "name": "rq",
+                "access": "derived",
+                "impact": "Pour w = 2π × fréquence / fréquence d’échantillonnage et α = sin(w) × sinh(ln(2)/2 × largeur × w/sin(w)), rq = 2 × atan(α)/w. Les limites à −3 dB coïncident avec celles du coupe-bande. Élargir la bande laisse passer davantage de fréquences.",
+                "controls": [
+                  "band1Bandwidth",
+                  "band1Freq"
+                ]
+              },
+              {
+                "name": "mul",
+                "access": "fixed",
+                "impact": "1 par défaut, le niveau de la bande est conservé après le filtre.",
+                "controls": []
+              },
+              {
+                "name": "add",
+                "access": "fixed",
+                "impact": "0 par défaut, le filtre n’ajoute pas de décalage.",
+                "controls": []
+              }
+            ]
+          },
+          {
             "name": "Sélection de la bande 4",
             "parameters": [
               {
@@ -6216,9 +6792,17 @@
               {
                 "name": "notch",
                 "access": "direct",
-                "impact": "Choisit entre filtre en cloche et coupe-bande.",
+                "impact": "Active le coupe-bande. Lorsque les deux sélecteurs sont éteints, la cloche utilise le gain de la bande.",
                 "controls": [
                   "band1Notch"
+                ]
+              },
+              {
+                "name": "bandPass",
+                "access": "direct",
+                "impact": "Active le passe-bande en série. Tout le signal traverse le filtre. Le gain est unitaire à la fréquence centrale.",
+                "controls": [
+                  "band1BandPass"
                 ]
               },
               {
@@ -6325,6 +6909,49 @@
             ]
           },
           {
+            "name": "BPF.ar · bande 5",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "freq",
+                "access": "derived",
+                "impact": "Déplace le centre de la bande. La valeur est limitée à 45 % de la fréquence d’échantillonnage.",
+                "controls": [
+                  "band2Freq"
+                ],
+                "constraint": {
+                  "project": "Marge choisie par rapport à Nyquist (50 %)."
+                }
+              },
+              {
+                "name": "rq",
+                "access": "derived",
+                "impact": "Pour w = 2π × fréquence / fréquence d’échantillonnage et α = sin(w) × sinh(ln(2)/2 × largeur × w/sin(w)), rq = 2 × atan(α)/w. Les limites à −3 dB coïncident avec celles du coupe-bande. Élargir la bande laisse passer davantage de fréquences.",
+                "controls": [
+                  "band2Bandwidth",
+                  "band2Freq"
+                ]
+              },
+              {
+                "name": "mul",
+                "access": "fixed",
+                "impact": "1 par défaut, le niveau de la bande est conservé après le filtre.",
+                "controls": []
+              },
+              {
+                "name": "add",
+                "access": "fixed",
+                "impact": "0 par défaut, le filtre n’ajoute pas de décalage.",
+                "controls": []
+              }
+            ]
+          },
+          {
             "name": "Sélection de la bande 5",
             "parameters": [
               {
@@ -6338,9 +6965,17 @@
               {
                 "name": "notch",
                 "access": "direct",
-                "impact": "Choisit entre filtre en cloche et coupe-bande.",
+                "impact": "Active le coupe-bande. Lorsque les deux sélecteurs sont éteints, la cloche utilise le gain de la bande.",
                 "controls": [
                   "band2Notch"
+                ]
+              },
+              {
+                "name": "bandPass",
+                "access": "direct",
+                "impact": "Active le passe-bande en série. Tout le signal traverse le filtre. Le gain est unitaire à la fréquence centrale.",
+                "controls": [
+                  "band2BandPass"
                 ]
               },
               {
@@ -6447,6 +7082,49 @@
             ]
           },
           {
+            "name": "BPF.ar · bande 6",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "freq",
+                "access": "derived",
+                "impact": "Déplace le centre de la bande. La valeur est limitée à 45 % de la fréquence d’échantillonnage.",
+                "controls": [
+                  "band3Freq"
+                ],
+                "constraint": {
+                  "project": "Marge choisie par rapport à Nyquist (50 %)."
+                }
+              },
+              {
+                "name": "rq",
+                "access": "derived",
+                "impact": "Pour w = 2π × fréquence / fréquence d’échantillonnage et α = sin(w) × sinh(ln(2)/2 × largeur × w/sin(w)), rq = 2 × atan(α)/w. Les limites à −3 dB coïncident avec celles du coupe-bande. Élargir la bande laisse passer davantage de fréquences.",
+                "controls": [
+                  "band3Bandwidth",
+                  "band3Freq"
+                ]
+              },
+              {
+                "name": "mul",
+                "access": "fixed",
+                "impact": "1 par défaut, le niveau de la bande est conservé après le filtre.",
+                "controls": []
+              },
+              {
+                "name": "add",
+                "access": "fixed",
+                "impact": "0 par défaut, le filtre n’ajoute pas de décalage.",
+                "controls": []
+              }
+            ]
+          },
+          {
             "name": "Sélection de la bande 6",
             "parameters": [
               {
@@ -6460,9 +7138,17 @@
               {
                 "name": "notch",
                 "access": "direct",
-                "impact": "Choisit entre filtre en cloche et coupe-bande.",
+                "impact": "Active le coupe-bande. Lorsque les deux sélecteurs sont éteints, la cloche utilise le gain de la bande.",
                 "controls": [
                   "band3Notch"
+                ]
+              },
+              {
+                "name": "bandPass",
+                "access": "direct",
+                "impact": "Active le passe-bande en série. Tout le signal traverse le filtre. Le gain est unitaire à la fréquence centrale.",
+                "controls": [
+                  "band3BandPass"
                 ]
               },
               {
@@ -6496,7 +7182,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxEqChain = { |sig, group, lowFreq|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var range = lg.(\\rangeDb, 12);\r\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\r\n  var midHighFreq = lg.(\\midHighFreq, 4000);\r\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\r\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\r\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\r\n  var lowMute = lg.(\\lowMute, 0);\r\n  var midMute = lg.(\\midMute, 0);\r\n  var highMute = lg.(\\highMute, 0);\r\n  var lowSolo = lg.(\\lowSolo, 0);\r\n  var midSolo = lg.(\\midSolo, 0);\r\n  var highSolo = lg.(\\highSolo, 0);\r\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\r\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\r\n  var serial = BHiShelf.ar(\r\n    BPeakEQ.ar(\r\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\r\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowBand = BLowShelf.ar(LPF.ar(LPF.ar(sig, lowMidFreq), lowMidFreq),\r\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\r\n  var midBand = BPeakEQ.ar(LPF.ar(LPF.ar(HPF.ar(HPF.ar(sig, lowMidFreq), lowMidFreq), midHighFreq), midHighFreq),\r\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\r\n  var highBand = BHiShelf.ar(HPF.ar(HPF.ar(sig, midHighFreq), midHighFreq),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\r\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\r\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\r\n  var split = lowBand * lowGate.lag(0.01) + midBand * midGate.lag(0.01) + highBand * highGate.lag(0.01);\r\n  sig = serial + ((split - serial) * isolated);\r\n  ~mxEqExtraBands.do { |band|\r\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\r\n    var freq = knob.(\"Freq\", 1000).min(SampleRate.ir * 0.45);\r\n    var bw = knob.(\"Bandwidth\", 0.5);\r\n    var w0 = (2 * pi) * freq * SampleDur.ir;\r\n    var octaves = 0.34657359028 * bw * w0 / w0.sin;\r\n    var rq = octaves.exp - octaves.neg.exp;\r\n    var bell = BPeakEQ.ar(sig, freq, rq, knob.(\"Gain\", 0));\r\n    var stop = BBandStop.ar(sig, freq, bw);\r\n    var filtered = bell + ((stop - bell) * knob.(\"Notch\", 0));\r\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\r\n  };\r\n  sig\r\n};",
+        "code": "~mxEqChain = { |sig, group, lowFreq|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var range = lg.(\\rangeDb, 12);\r\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\r\n  var midHighFreq = lg.(\\midHighFreq, 4000);\r\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\r\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\r\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\r\n  var lowMute = lg.(\\lowMute, 0);\r\n  var midMute = lg.(\\midMute, 0);\r\n  var highMute = lg.(\\highMute, 0);\r\n  var lowSolo = lg.(\\lowSolo, 0);\r\n  var midSolo = lg.(\\midSolo, 0);\r\n  var highSolo = lg.(\\highSolo, 0);\r\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\r\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\r\n  var serial = BHiShelf.ar(\r\n    BPeakEQ.ar(\r\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\r\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowBand = BLowShelf.ar(LPF.ar(LPF.ar(sig, lowMidFreq), lowMidFreq),\r\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\r\n  var midBand = BPeakEQ.ar(LPF.ar(LPF.ar(HPF.ar(HPF.ar(sig, lowMidFreq), lowMidFreq), midHighFreq), midHighFreq),\r\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\r\n  var highBand = BHiShelf.ar(HPF.ar(HPF.ar(sig, midHighFreq), midHighFreq),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\r\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\r\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\r\n  var split = lowBand * lowGate.lag(0.01) + midBand * midGate.lag(0.01) + highBand * highGate.lag(0.01);\r\n  sig = serial + ((split - serial) * isolated);\r\n  ~mxEqExtraBands.do { |band|\r\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\r\n    var freq = knob.(\"Freq\", 1000).min(SampleRate.ir * 0.45);\r\n    var bw = knob.(\"Bandwidth\", 0.5);\r\n    var w0 = (2 * pi) * freq * SampleDur.ir;\r\n    var octaves = 0.34657359028 * bw * w0 / w0.sin;\r\n    var rq = octaves.exp - octaves.neg.exp;\r\n    var bell = BPeakEQ.ar(sig, freq, rq, knob.(\"Gain\", 0));\r\n    var stop = BBandStop.ar(sig, freq, bw);\r\n    // BPF uses tan(w0*rq/2); matching BBandStop's alpha aligns their half-power frequencies.\r\n    var passRq = 2 * (w0.sin * rq * 0.5).atan / w0;\r\n    var pass = BPF.ar(sig, freq, passRq);\r\n    var filtered = bell + ((stop - bell) * knob.(\"Notch\", 0));\r\n    filtered = filtered + ((pass - filtered) * knob.(\"BandPass\", 0));\r\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\r\n  };\r\n  sig\r\n};",
         "calls": [
           {
             "name": "BLowShelf.ar",
@@ -6564,6 +7250,17 @@
               "add"
             ],
             "doc": "BBandStop"
+          },
+          {
+            "name": "BPF.ar",
+            "arguments": [
+              "in",
+              "freq",
+              "rq",
+              "mul",
+              "add"
+            ],
+            "doc": "BPF"
           },
           {
             "name": "Lag.kr",

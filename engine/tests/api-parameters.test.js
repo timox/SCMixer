@@ -153,6 +153,7 @@ test('les bandes paramétriques et le lissage passent par le catalogue et les sc
   for (const scope of ['source', 'output']) {
     assert.equal(flat.get(`${scope}:eq.band1Freq`).unit, 'Hz');
     assert.equal(flat.get(`${scope}:eq.band3Notch`).default, false);
+    assert.equal(flat.get(`${scope}:eq.band3BandPass`).default, false);
   }
   const previous = defaultSourceProcessing();
   delete previous.smoothing;

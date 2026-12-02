@@ -41,6 +41,29 @@ private slots:
         QVERIFY(std::abs(math.stageDb(hp, true, 15000, kSampleRate)) < 0.5);
     }
 
+    void nativePassFiltersMatchButterworthAtSteadyState()
+    {
+        CurveMath math;
+        auto response = biquad();
+        response["fixedQ"] = std::sqrt(0.5);
+        auto stage = highPass("arbitrary-id", 6400, response);
+        stage["q"] = 6.0; // Une valeur conservée pour un autre modèle doit être ignorée.
+        for (const double sampleRate : {44100.0, 48000.0, 96000.0}) {
+            for (const double hz : {500.0, 6400.0, 14000.0}) {
+                // Butterworth bilinéaire : tan(pi*f/fs), comme LPF_next et HPF_next de scsynth.
+                const double pi = std::acos(-1.0);
+                const double ratio = std::tan(pi * hz / sampleRate) / std::tan(pi * 6400 / sampleRate);
+                const double lpDb = -10.0 * std::log10(1.0 + std::pow(ratio, 4));
+                const double hpDb = -10.0 * std::log10(1.0 + std::pow(ratio, -4));
+                QVERIFY(std::abs(math.stageDb(stage, false, hz, sampleRate) - lpDb) < 1e-8);
+                QVERIFY(std::abs(math.stageDb(stage, true, hz, sampleRate) - hpDb) < 1e-8);
+            }
+        }
+        response["fixedQ"] = 0;
+        stage["response"] = response;
+        QVERIFY(std::isnan(math.stageDb(stage, true, 6400, kSampleRate)));
+    }
+
     void fourthOrderDoublesSlope()
     {
         CurveMath math;
@@ -197,6 +220,38 @@ private slots:
         QVERIFY(curve[50].toMap().value("db").toDouble() < -100);
         QVERIFY(std::abs(curve.first().toMap().value("db").toDouble()) < 0.1);
         QVERIFY(std::abs(curve.last().toMap().value("db").toDouble()) < 0.1);
+    }
+
+    void eqBandPassMatchesNativeBpfAndCascades()
+    {
+        CurveMath math;
+        const double pi = std::acos(-1.0);
+        const double centre = 20 * std::pow(1000.0, 0.5);
+        QVariantMap eq{{"low", 0.5}, {"mid", 0.5}, {"high", 0.5}, {"lowFreq", 80}, {"midFreq", 1000}, {"highFreq", 8000},
+                       {"band1Enabled", true}, {"band1BandPass", true}, {"band1Freq", centre},
+                       {"band1Bandwidth", 0.5}, {"band1Gain", 12}};
+        const auto band = math.eqResponse(eq, kSampleRate, 101);
+        QVERIFY(std::abs(band[50].toMap().value("band1").toDouble()) < 1e-8);
+        QVERIFY(band.first().toMap().value("db").toDouble() < -30);
+        QVERIFY(band.last().toMap().value("db").toDouble() < -30);
+
+        eq["band2Enabled"] = true;
+        eq["band2BandPass"] = true;
+        eq["band2Freq"] = 20000;
+        eq["band2Bandwidth"] = 4;
+        const double sampleRate = 44100;
+        const double w = 2 * pi * std::min(20000., sampleRate * 0.45) / sampleRate;
+        const double rqBell = 2 * std::sinh(std::log(2.) * 2 * w / std::sin(w));
+        const double rqBpf = 2 * std::atan(std::sin(w) * rqBell / 2) / w;
+        const double c = 1 / std::tan(w * rqBpf / 2);
+        // Module de la récurrence BPF_next de scsynth, sous forme trigonométrique.
+        for (const auto &point : math.eqResponse(eq, sampleRate, 101)) {
+            const auto row = point.toMap();
+            const double x = 2 * pi * row.value("hz").toDouble() / sampleRate;
+            const double expected = -10 * std::log10(1 + std::pow(c * (std::cos(x) - std::cos(w)) / std::sin(x), 2));
+            QVERIFY(std::abs(row.value("band2").toDouble() - expected) < 1e-7);
+            QVERIFY(std::abs(row.value("db").toDouble() - row.value("band1").toDouble() - expected) < 1e-7);
+        }
     }
 
     void eqBandsReachTheirGain()

@@ -39,18 +39,17 @@ Item {
     }
     readonly property var chainPreviewOverrides: dragging ? ({ eq: dragging.preview }) : ({})
     function response(v) { return curves && sampleRate > 0 ? curves.eqResponse(v, sampleRate, 160) : []; }
-    function fieldLabel(key) {
-        var list = descriptors && descriptors.fields ? descriptors.fields : [];
-        for (var i = 0; i < list.length; ++i)
-            if (list[i].key === key)
-                return list[i].label;
-        return key;
-    }
+    function field(key) { return descriptors.fields?.find(entry => entry.key === key); }
     function bandLabel(v, band) {
-        return fieldLabel(band) + " " + Theme.formatValue(v[band + "Freq"], "Hz", 0) + ", "
+        return (field(band)?.label || band) + " " + Theme.formatValue(v[band + "Freq"], "Hz", 0) + ", "
                + (curves.eqBandDb(v, band) >= 0 ? "+" : "") + curves.eqBandDb(v, band).toFixed(1) + " dB";
     }
     function bandName(band) { return value[band + "Name"] || qsTr("Bande %1").arg(extraBands.indexOf(band) + 4); }
+    function shapeIndex(band) {
+        if (value[band + "BandPass"]) return 2;
+        return value[band + "Notch"] ? 1 : 0;
+    }
+    readonly property var bandPassField: field(editedBand + "BandPass")
     function setBand(band, enabled) {
         var next = {};
         if (enabled) {
@@ -90,7 +89,7 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 8
                 topDb: page.span
-                bottomDb: page.activeBands.some(function (band) { return page.value[band + "Notch"]; })
+                bottomDb: page.activeBands.some(function (band) { return page.shapeIndex(band) !== 0; })
                           ? Math.min(-48, -page.span) : -page.span
                 gridDb: page.span > 12 ? 6 : 3
                 emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
@@ -165,20 +164,35 @@ Item {
             descriptors: page.descriptors
             dspView: eqDsp
             title: page.bandName(page.editedBand)
-            keys: ["Name", "Freq", "Bandwidth"].concat(page.value[page.editedBand + "Notch"] ? [] : ["Gain"])
+            keys: ["Name", "Freq", "Bandwidth"].concat(page.shapeIndex(page.editedBand) === 0 ? ["Gain"] : [])
                 .map(function (field) { return page.editedBand + field; })
             ComboBox {
                 objectName: "eq-band-shape"
                 Accessible.name: qsTr("Forme de la bande")
-                model: [qsTr("Cloche (bell)"), qsTr("Coupe-bande")]
-                currentIndex: page.value[page.editedBand + "Notch"] ? 1 : 0
-                onActivated: index => page.client.patchStage(page.path, { [page.editedBand + "Notch"]: index === 1 })
+                model: [qsTr("Cloche (bell)"), qsTr("Coupe-bande")].concat(page.bandPassField ? [qsTr("Passe-bande (BPF)")] : [])
+                currentIndex: page.shapeIndex(page.editedBand)
+                onActivated: index => {
+                    const band = page.editedBand;
+                    const change = { [band + "Notch"]: index === 1 };
+                    if (page.bandPassField) change[band + "BandPass"] = index === 2;
+                    currentIndex = Qt.binding(() => page.shapeIndex(page.editedBand));
+                    page.client.patchStage(page.path, change);
+                }
             }
             ActionButton {
                 objectName: "eq-remove-band"
                 label: qsTr("Retirer la bande")
                 onClicked: page.setBand(page.editedBand, false)
             }
+        }
+        Text {
+            objectName: "eq-bandpass-description"
+            visible: extra.visible && page.shapeIndex(page.editedBand) === 2
+            Layout.fillWidth: true
+            color: Theme.dim
+            font.pixelSize: Theme.fontSmall
+            wrapMode: Text.Wrap
+            text: page.bandPassField?.description || ""
         }
         RowLayout {
             Layout.fillWidth: true
@@ -194,7 +208,7 @@ Item {
                     Layout.preferredWidth: 1
                     Layout.alignment: Qt.AlignTop
                     client: page.client
-                    title: page.fieldLabel(modelData.band)
+                    title: page.field(modelData.band)?.label || modelData.band
                     titleColor: modelData.color
                     path: page.path
                     value: page.value

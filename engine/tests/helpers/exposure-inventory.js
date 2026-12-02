@@ -44,9 +44,9 @@ const eq = (scope, stage) => [
   ['Lag', 'lagTime', scope, stage, 'controlLag'],
 ];
 
-const pass = (ugens, stage) => ugens.flatMap((ugen) => [
+const pass = (ugens, stage, resonance = true) => ugens.flatMap((ugen) => [
   [ugen, 'freq', SRC, stage, 'freq'],
-  [ugen, 'rq', SRC, stage, 'q'],
+  ...(resonance ? [[ugen, 'rq', SRC, stage, 'q']] : []),
   [ugen, 'mul', SRC, stage, 'mul'],
   [ugen, 'add', SRC, stage, 'add'],
 ]);
@@ -58,11 +58,13 @@ export const INVENTORY = [
   ...compander('Compander', SRC, 'inputCompressor'),
   ...eq(SRC, 'eq'),
   ...pass(['BHiPass', 'RHPF', 'BHiPass4'], 'hp'),
+  ...pass(['HPF'], 'hp', false),
   ['RHPF', 'freq (plancher)', SRC, 'hp', 'floorHz'],
   ['LinExp', 'dstlo', SRC, 'hp', 'minHz'],
   ['LinExp', 'dsthi', SRC, 'hp', 'maxHz'],
   ['Lag', 'lagTime', SRC, 'hp', 'controlLag'],
-  ...pass(['BLowPass', 'RLPF', 'BLowPass4', 'MoogFF'], 'lp'),
+  ...pass(['BLowPass', 'RLPF', 'BLowPass4'], 'lp'),
+  ...pass(['MoogFF', 'LPF'], 'lp', false),
   ['MoogFF', 'gain', SRC, 'lp', 'gain'],
   ['MoogFF', 'reset', SRC, 'lp', 'reset (action)'],
   ['LinExp', 'dstlo', SRC, 'lp', 'minHz'],

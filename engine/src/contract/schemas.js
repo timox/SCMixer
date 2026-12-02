@@ -46,7 +46,7 @@ export const CompBand = z.strictObject({
 export const EQ_EXTRA_BANDS = ['band1', 'band2', 'band3'];
 const eqBandShape = {
   Name: z.string().trim().default(''),
-  Enabled: z.boolean().default(false), Notch: z.boolean().default(false),
+  Enabled: z.boolean().default(false), Notch: z.boolean().default(false), BandPass: z.boolean().default(false),
   Freq: hz().default(1000), Bandwidth: range(0.05, 2).default(0.5), Gain: range(-24, 24).default(0),
 };
 const eqExtraShape = Object.fromEntries(EQ_EXTRA_BANDS.flatMap((band) =>
@@ -63,7 +63,12 @@ const eqShape = () => ({
   ...eqExtraShape,
 });
 const Eq = z.strictObject(eqShape()).refine((v) => v.lowMidFreq < v.midHighFreq,
-  { message: 'lowMidFreq doit être inférieur à midHighFreq' });
+  { message: 'lowMidFreq doit être inférieur à midHighFreq' }).superRefine((eq, ctx) => {
+    for (const band of EQ_EXTRA_BANDS) {
+      if (eq[band + 'Notch'] && eq[band + 'BandPass'])
+        ctx.addIssue({ code: 'custom', path: [band + 'BandPass'], message: 'Choisir une seule forme par bande : coupe-bande ou passe-bande.' });
+    }
+  });
 const SourceEq = Eq;
 const OutputEq = Eq;
 

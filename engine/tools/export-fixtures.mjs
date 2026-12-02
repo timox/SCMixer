@@ -15,7 +15,8 @@ import { startHarness } from '../tests/helpers/api-harness.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.resolve(here, '..', '..', 'desktop', 'tests', 'fixtures');
 
-const h = await startHarness();
+// Exercer aussi les fiches des modèles optionnels dans les tests de l’interface.
+const h = await startHarness({ lang: { faustRMS: true } });
 try {
   const ok = async (method, url, body) => {
     const r = await h.call(method, url, body);

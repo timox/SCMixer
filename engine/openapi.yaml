@@ -23,7 +23,7 @@ info:
     crossoverLowMidFreq). Les sorties utilisent une SynthDef de base et des inserts distincts ; leurs contrôles
     sont préfixés par l'étage (mixVolume, eqLowFreq, limiterDurMs). Les autres SynthDefs de source (eq, hp, lp, pitch,
     mix) portent un seul objet : champ seul. Le champ model n'est pas un contrôle : il choisit la
-    SynthDef (BHiPass, RHPF, BHiPass4 ; BLowPass, RLPF, BLowPass4, MoogFF ; Compander, CompanderD,
+    SynthDef (BHiPass, RHPF, BHiPass4, HPF ; BLowPass, RLPF, BLowPass4, MoogFF, LPF ; Compander, CompanderD,
     FaustRMS). Les conversions (dB vers amplitude, 0..1 vers Hz, demi-tons vers rapport, ms vers s) sont
     dans les SynthDefs. Les filtres HP/LP, le compresseur et le limiteur sont insérables à leurs emplacements fixes.
 
@@ -1628,7 +1628,12 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Lissage des changements de réglage, en secondes." }
     SourceEq:
       type: object
-      description: "Trois bandes d’origine et jusqu’à trois bandes supplémentaires en cloche ou en coupe-bande. Mute/Solo active le répartiteur LR4 des trois bandes d’origine."
+      description: "Trois bandes d’origine et jusqu’à trois bandes supplémentaires en série, chacune en cloche, en coupe-bande ou en passe-bande. Mute/Solo active le répartiteur LR4 des trois bandes d’origine."
+      not: &eqConflictingShapes
+        anyOf:
+          - { required: [band1Notch, band1BandPass], properties: { band1Notch: { enum: [true] }, band1BandPass: { enum: [true] } } }
+          - { required: [band2Notch, band2BandPass], properties: { band2Notch: { enum: [true] }, band2BandPass: { enum: [true] } } }
+          - { required: [band3Notch, band3BandPass], properties: { band3Notch: { enum: [true] }, band3BandPass: { enum: [true] } } }
       additionalProperties: false
       required: [low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
       properties:
@@ -1659,52 +1664,55 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
         band1Name: &eqBandName { type: string, default: "", description: "Nom de bande enregistré dans la session et les presets." }
         band1Enabled: &eqBandEnabled { type: boolean, default: false, description: "Insère la bande supplémentaire dans la réponse de l’EQ." }
-        band1Notch: &eqBandNotch { type: boolean, default: false, description: "Active le filtre BBandStop. Sinon, filtre en cloche BPeakEQ." }
+        band1Notch: &eqBandNotch { type: boolean, default: false, description: "Active BBandStop. Avec BandPass et Notch désactivés, utilise BPeakEQ." }
+        band1BandPass: &eqBandPass { type: boolean, default: false, description: "Active le passe-bande BPF sur tout le signal. Gain unitaire au centre. Pour changer de forme par PATCH, envoyer ensemble les deux sélecteurs." }
         band1Freq: &eqBandFreq { type: number, minimum: 20, maximum: 20000, default: 1000, description: "Fréquence centrale, plafonnée à 45 % de la fréquence d’échantillonnage." }
         band1Bandwidth: &eqBandBandwidth { type: number, minimum: 0.05, maximum: 2, default: 0.5, description: "Largeur de bande en octaves." }
         band1Gain: &eqBandGain { type: number, minimum: -24, maximum: 24, default: 0, description: "Gain en dB du filtre en cloche." }
         band2Name: *eqBandName
         band2Enabled: *eqBandEnabled
         band2Notch: *eqBandNotch
+        band2BandPass: *eqBandPass
         band2Freq: *eqBandFreq
         band2Bandwidth: *eqBandBandwidth
         band2Gain: *eqBandGain
         band3Name: *eqBandName
         band3Enabled: *eqBandEnabled
         band3Notch: *eqBandNotch
+        band3BandPass: *eqBandPass
         band3Freq: *eqBandFreq
         band3Bandwidth: *eqBandBandwidth
         band3Gain: *eqBandGain
     Hp:
       type: object
-      description: "Passe-haut de source. inserted ajoute ou retire un vrai nœud à l'emplacement fixe ; les réglages restent mémorisés lorsqu'il est retiré. Champs applicables par modèle : BHiPass et BHiPass4 : enabled, freq, minHz, maxHz, q, mul, add, controlLag ; RHPF : les mêmes et floorHz. Les champs non applicables au modèle chargé sont mémorisés et ignorés. Contrôles : champ seul."
+      description: "Passe-haut de source. inserted ajoute ou retire un vrai nœud à l'emplacement fixe ; les réglages restent mémorisés lorsqu'il est retiré. Champs applicables par modèle : BHiPass et BHiPass4 : enabled, freq, minHz, maxHz, q, mul, add, controlLag ; RHPF : les mêmes et floorHz. HPF utilise la coupure sans q. Les champs non applicables au modèle chargé sont mémorisés et ignorés. Contrôles : champ seul."
       additionalProperties: false
       required: [inserted, enabled, model, freq, minHz, maxHz, q, mul, add, floorHz, controlLag]
       properties:
         inserted: { type: boolean, default: false, description: "Insère le SynthDef choisi dans le graphe de source ou le retire sans effacer ses réglages." }
         enabled: { type: boolean, default: false, description: "Mélange sec/filtré : 0 = signal sec, 1 = signal filtré (lissé par controlLag)." }
-        model: { type: string, enum: [BHiPass, RHPF, BHiPass4], default: BHiPass, description: "Modèle de filtre : choisit la SynthDef (BHiPass, RHPF ou BHiPass4) ; un changement de modèle remplace le Synth (opération de structure)." }
+        model: { type: string, enum: [BHiPass, RHPF, BHiPass4, HPF], default: BHiPass, description: "Modèle de filtre : choisit la SynthDef (BHiPass, RHPF, BHiPass4 ou HPF) ; un changement de modèle remplace le Synth (opération de structure)." }
         freq: { type: number, minimum: 0, maximum: 1, default: 0, description: "Position 0..1 convertie en fréquence : freq = linexp(position, 0, 1, minHz, maxHz) (UGen.freq)." }
         minHz: { type: number, minimum: 20, maximum: 20000, default: 20, description: "Fréquence (Hz) de la position 0 de freq." }
         maxHz: { type: number, minimum: 20, maximum: 20000, default: 20000, description: "Fréquence (Hz) de la position 1 de freq ; doit dépasser minHz." }
-        q: { type: number, minimum: 0.5, maximum: 10, default: 1, description: "Facteur de qualité : rq = 1 / q (BHiPass.rq, RHPF.rq, BHiPass4.rq ; tous modèles)." }
+        q: { type: number, minimum: 0.5, maximum: 10, default: 1, description: "Facteur de qualité : rq = 1 / q (BHiPass.rq, RHPF.rq, BHiPass4.rq ; sans effet pour HPF)." }
         mul: { type: number, minimum: 0, maximum: 2, default: 1, description: "UGen.mul du filtre du modèle chargé (tous modèles)." }
         add: { type: number, minimum: -1, maximum: 1, default: 0, description: "UGen.add du filtre du modèle chargé (tous modèles)." }
-        floorHz: { type: number, minimum: 20, maximum: 20000, default: 40, description: "RHPF seulement : plancher de fréquence en Hz (freq = max(freq, floorHz)) ; sans effet pour BHiPass et BHiPass4." }
+        floorHz: { type: number, minimum: 20, maximum: 20000, default: 40, description: "RHPF seulement : plancher de fréquence en Hz (freq = max(freq, floorHz)) ; sans effet pour HPF, BHiPass et BHiPass4." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     Lp:
       type: object
-      description: "Passe-bas de source. inserted ajoute ou retire un vrai nœud à l'emplacement fixe ; les réglages restent mémorisés lorsqu'il est retiré. Champs applicables par modèle : BLowPass, RLPF et BLowPass4 : enabled, freq, minHz, maxHz, q, mul, add, controlLag ; MoogFF : les mêmes sauf q, avec gain à la place (et le déclencheur reset de POST .../lp/reset-state). Les champs non applicables au modèle chargé sont mémorisés et ignorés."
+      description: "Passe-bas de source. inserted ajoute ou retire un vrai nœud à l'emplacement fixe ; les réglages restent mémorisés lorsqu'il est retiré. Champs applicables par modèle : BLowPass, RLPF et BLowPass4 : enabled, freq, minHz, maxHz, q, mul, add, controlLag ; MoogFF : les mêmes sauf q, avec gain à la place (et le déclencheur reset de POST .../lp/reset-state). LPF utilise la coupure sans q ni gain. Les champs non applicables au modèle chargé sont mémorisés et ignorés."
       additionalProperties: false
       required: [inserted, enabled, model, freq, minHz, maxHz, q, gain, mul, add, controlLag]
       properties:
         inserted: { type: boolean, default: false, description: "Insère le SynthDef choisi dans le graphe de source ou le retire sans effacer ses réglages." }
         enabled: { type: boolean, default: false, description: "Mélange sec/filtré : 0 = signal sec, 1 = signal filtré (lissé par controlLag)." }
-        model: { type: string, enum: [BLowPass, RLPF, BLowPass4, MoogFF], default: BLowPass, description: "Modèle de filtre : choisit la SynthDef (BLowPass, RLPF, BLowPass4 ou MoogFF) ; un changement de modèle remplace le Synth (opération de structure)." }
+        model: { type: string, enum: [BLowPass, RLPF, BLowPass4, MoogFF, LPF], default: BLowPass, description: "Modèle de filtre : choisit la SynthDef (BLowPass, RLPF, BLowPass4, MoogFF ou LPF) ; un changement de modèle remplace le Synth (opération de structure)." }
         freq: { type: number, minimum: 0, maximum: 1, default: 1, description: "Position 0..1 convertie en fréquence : freq = linexp(position, 0, 1, minHz, maxHz) (UGen.freq)." }
         minHz: { type: number, minimum: 20, maximum: 20000, default: 20, description: "Fréquence (Hz) de la position 0 de freq." }
         maxHz: { type: number, minimum: 20, maximum: 20000, default: 20000, description: "Fréquence (Hz) de la position 1 de freq ; doit dépasser minHz." }
-        q: { type: number, minimum: 0.5, maximum: 10, default: 1, description: "Facteur de qualité : rq = 1 / q (BLowPass, RLPF, BLowPass4 ; sans effet pour MoogFF)." }
+        q: { type: number, minimum: 0.5, maximum: 10, default: 1, description: "Facteur de qualité : rq = 1 / q (BLowPass, RLPF, BLowPass4 ; sans effet pour MoogFF et LPF)." }
         gain: { type: number, minimum: 0, maximum: 4, default: 2, description: "MoogFF seulement : MoogFF.gain, résonance entre 0 et 4 (MoogFF.schelp) ; sans effet pour les autres modèles." }
         mul: { type: number, minimum: 0, maximum: 2, default: 1, description: "UGen.mul du filtre du modèle chargé (tous modèles)." }
         add: { type: number, minimum: -1, maximum: 1, default: 0, description: "UGen.add du filtre du modèle chargé (tous modèles)." }
@@ -1759,6 +1767,7 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     OutputEq:
       type: object
+      not: *eqConflictingShapes
       description: "Mêmes paramètres que SourceEq, fréquence grave 200 Hz par défaut. Les contrôles sont préfixés par eq."
       additionalProperties: false
       required: [low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
@@ -1791,18 +1800,21 @@ components:
         band1Name: *eqBandName
         band1Enabled: *eqBandEnabled
         band1Notch: *eqBandNotch
+        band1BandPass: *eqBandPass
         band1Freq: *eqBandFreq
         band1Bandwidth: *eqBandBandwidth
         band1Gain: *eqBandGain
         band2Name: *eqBandName
         band2Enabled: *eqBandEnabled
         band2Notch: *eqBandNotch
+        band2BandPass: *eqBandPass
         band2Freq: *eqBandFreq
         band2Bandwidth: *eqBandBandwidth
         band2Gain: *eqBandGain
         band3Name: *eqBandName
         band3Enabled: *eqBandEnabled
         band3Notch: *eqBandNotch
+        band3BandPass: *eqBandPass
         band3Freq: *eqBandFreq
         band3Bandwidth: *eqBandBandwidth
         band3Gain: *eqBandGain

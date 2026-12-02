@@ -61,6 +61,7 @@ for (const band of EQ_EXTRA_BANDS) {
     [band + 'Enabled']: ['Bande active'],
     [band + 'Name']: ['Nom de la bande', undefined, 'Libellé conservé dans la session et les presets. Sans effet sur le signal.'],
     [band + 'Notch']: ['Coupe-bande', undefined, 'Atténue la fréquence centrale avec BBandStop.'],
+    [band + 'BandPass']: ['Passe-bande', undefined, 'BPF conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne.'],
     [band + 'Freq']: ['Fréquence centrale', 'Hz'],
     [band + 'Bandwidth']: ['Largeur de bande', 'oct.', 'Largeur de la bande en octaves.'],
     [band + 'Gain']: ['Gain de la cloche', 'dB'],

@@ -59,6 +59,21 @@ test('PUT processing/hp RHPF : 200 et code sclang envoyé', async (t) => {
   assert.match(last, /~mxSetSourceStage\.\("src-1", \\hp, \(.*model: \\RHPF.*\)\)/);
 });
 
+test('HPF et LPF : changer de modèle conserve la résonance du modèle précédent', async t => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.call('POST', '/api/sources', NEW);
+  for (const [stage, model] of [['hp', 'HPF'], ['lp', 'LPF']]) {
+    const url = '/api/sources/src-1/processing/' + stage;
+    await h.call('PATCH', url, { q: 4 });
+    const simple = await h.call('PATCH', url, { model });
+    assert.equal(simple.status, 200);
+    assert.equal(simple.body.processing[stage].model, model);
+    const restored = await h.call('PATCH', url, { model: D[stage].model });
+    assert.equal(restored.body.processing[stage].q, 4);
+  }
+});
+
 test('PUT bandCompressor/{band} et étage inconnu', async (t) => {
   const h = await startHarness(); t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);

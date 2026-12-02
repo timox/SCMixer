@@ -80,7 +80,9 @@ const sclang = process.env.SCLANG_PATH || 'C:\\Program Files\\SuperCollider-3.14
 // Port UDP propre à ce sclang : ni 57120 ni 57150 (autre test d'intégration).
 const WIRE_TEST_PORT = '57151';
 
-test('numWireBufs majore le maximum mesuré de chaque SynthDef (sclang sans serveur)', { timeout: 120000 }, async () => {
+// La construction de toute la banque à 256 canaux peut dépasser 100 s dans la suite complète.
+const WIRE_MEASURE_TIMEOUT_MS = 240_000;
+test('numWireBufs majore le maximum mesuré de chaque SynthDef (sclang sans serveur)', { timeout: WIRE_MEASURE_TIMEOUT_MS + 10000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-wire-'));
   const conf = path.join(dir, 'sclang_conf.yaml');
   fs.writeFileSync(conf, `includePaths:\n  - '${path.resolve(here, '..', 'sc', 'plugins')}'\nexcludePaths: []\npostInlineWarnings: false\n`);
@@ -91,7 +93,7 @@ test('numWireBufs majore le maximum mesuré de chaque SynthDef (sclang sans serv
     const collect = (c) => { output += String(c); };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
-    const timer = setTimeout(() => child.kill(), 100000);
+    const timer = setTimeout(() => child.kill(), WIRE_MEASURE_TIMEOUT_MS);
     child.on('close', () => { clearTimeout(timer); resolve(output); });
   });
   fs.rmSync(dir, { recursive: true, force: true });

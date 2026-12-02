@@ -1,5 +1,15 @@
 const passSnippet = Object.freeze({ file: 'sc/source-defs.scd', shared: Object.freeze(['mxPassDef']) });
 
+function butterworthModel(stage, ugen) {
+  return Object.freeze({
+    id: ugen, def: `mx_${stage}${ugen}_{width}`, ugen,
+    response: Object.freeze({ kind: 'biquad', sections: 1, fixedQ: Math.SQRT1_2 }),
+    args: ['freq', 'mul', 'add'],
+    mapping: { freq: 'Coupure à −3 dB du filtre Butterworth du deuxième ordre, en Hz. Sa forme est propre à la fonction SuperCollider.' },
+    gui: ['inserted', 'model', 'enabled', 'freq', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'],
+  });
+}
+
 /** Catalogue fermé des SynthDef internes insérables dans les chaînes source et Master/Cue. */
 export const SYNTHDEF_CATALOG = Object.freeze({
   source: Object.freeze({
@@ -15,6 +25,7 @@ export const SYNTHDEF_CATALOG = Object.freeze({
         Object.freeze({ id: 'BHiPass', def: 'mx_hpBHiPass_{width}', ugen: 'BHiPass', response: Object.freeze({ kind: 'biquad', sections: 1 }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
         Object.freeze({ id: 'RHPF', def: 'mx_hpRHPF_{width}', ugen: 'RHPF', response: Object.freeze({ kind: 'biquad', sections: 1, minHzControl: 'floorHz', approximate: true }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz puis limitée par floorHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'floorHz', 'mul', 'add', 'controlLag'] }),
         Object.freeze({ id: 'BHiPass4', def: 'mx_hpBHiPass4_{width}', ugen: 'BHiPass4', response: Object.freeze({ kind: 'biquad', sections: 2, qTransform: 'sqrt' }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
+        butterworthModel('hp', 'HPF'),
       ]),
     }),
     lp: Object.freeze({
@@ -30,6 +41,7 @@ export const SYNTHDEF_CATALOG = Object.freeze({
         Object.freeze({ id: 'RLPF', def: 'mx_lpRLPF_{width}', ugen: 'RLPF', response: Object.freeze({ kind: 'biquad', sections: 1, approximate: true }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
         Object.freeze({ id: 'BLowPass4', def: 'mx_lpBLowPass4_{width}', ugen: 'BLowPass4', response: Object.freeze({ kind: 'biquad', sections: 2, qTransform: 'sqrt' }), args: ['freq', 'rq', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', rq: 'inverse du contrôle q' }, gui: ['inserted', 'model', 'enabled', 'freq', 'q', 'minHz', 'maxHz', 'mul', 'add', 'controlLag'] }),
         Object.freeze({ id: 'MoogFF', def: 'mx_lpMoogFF_{width}', ugen: 'MoogFF', response: Object.freeze({ kind: 'moog', approximate: true }), args: ['freq', 'gain', 'reset', 'mul', 'add'], mapping: { freq: 'fréquence affichée en Hz, calculée avec minHz et maxHz', gain: 'gain de résonance MoogFF', reset: 'action « Réinitialiser l’état du filtre »' }, gui: ['inserted', 'model', 'enabled', 'freq', 'minHz', 'maxHz', 'gain', 'mul', 'add', 'controlLag'], actions: ['reset'] }),
+        butterworthModel('lp', 'LPF'),
       ]),
     }),
   }),
@@ -122,7 +134,8 @@ function filterFunction(model) {
     parameters: [
       audio,
       derived('freq', 'Déplace la coupure. La fréquence en Hz est calculée par interpolation exponentielle entre minHz et maxHz d’après freq (0 à 1).'
-        + (floor ? ' La valeur finale ne peut descendre sous floorHz.' : ''),
+        + (floor ? ' La valeur finale ne peut descendre sous floorHz.' : '')
+        + (model.response?.fixedQ ? ' À cette fréquence, le filtre Butterworth du deuxième ordre atténue le signal de 3 dB. Sa forme est imposée par la fonction SuperCollider.' : ''),
       floor ? ['freq', 'minHz', 'maxHz', 'floorHz'] : ['freq', 'minHz', 'maxHz']),
       ...(model.args.includes('rq') ? [derived('rq', 'Inverse du facteur de qualité Q : rq = 1 / q.', ['q'])] : []),
       ...(model.args.includes('gain') ? [direct('gain', 'Gain de résonance, entre 0 et 4.')] : []),

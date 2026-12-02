@@ -36,9 +36,12 @@ function eqFunctions(extraBands) {
         direct('db', `${band}Gain`, 'Amplifie ou atténue autour de la fréquence centrale.'), unity, zero),
       group(`BBandStop.ar · bande ${index + 4}`, ['BBandStop.ar'], audio, freq,
         direct('bw', `${band}Bandwidth`, 'Élargit ou resserre la bande supprimée, en octaves.'), unity, zero),
+      group(`BPF.ar · bande ${index + 4}`, ['BPF.ar'], audio, freq,
+        derived('rq', [`${band}Bandwidth`, `${band}Freq`], 'Pour w = 2π × fréquence / fréquence d’échantillonnage et α = sin(w) × sinh(ln(2)/2 × largeur × w/sin(w)), rq = 2 × atan(α)/w. Les limites à −3 dB coïncident avec celles du coupe-bande. Élargir la bande laisse passer davantage de fréquences.'), unity, zero),
       fn(`Sélection de la bande ${index + 4}`,
         direct('Libellé de session', `${band}Name`, 'Nomme cette bande dans le graphe et les presets. Ce texte reste dans la session et ne pilote aucun argument de SynthDef.'),
-        direct('notch', `${band}Notch`, 'Choisit entre filtre en cloche et coupe-bande.'),
+        direct('notch', `${band}Notch`, 'Active le coupe-bande. Lorsque les deux sélecteurs sont éteints, la cloche utilise le gain de la bande.'),
+        direct('bandPass', `${band}BandPass`, 'Active le passe-bande en série. Tout le signal traverse le filtre. Le gain est unitaire à la fréquence centrale.'),
         direct('enabled', `${band}Enabled`, 'Ajoute ou retire l’effet de cette bande sur le signal.'))];
     }),
   ];

@@ -205,6 +205,10 @@ server.waitForBoot({
     server.sync;
     expectChain.("src-1", 1, [\in, \eqdirect, \hpBHiPass4, \lpMoogFF, \pitch, \dyn, \mix]);
     ~mxResetMoog.("src-1");
+    ~mxSetSourceStage.("src-1", \hp, with.(defaultProc.()[\hp], [\enabled, 1, \model, \HPF, \freq, 0.3]));
+    ~mxSetSourceStage.("src-1", \lp, with.(defaultProc.()[\lp], [\enabled, 1, \model, \LPF, \freq, 0.7]));
+    server.sync;
+    expectChain.("src-1", 1, [\in, \eqdirect, \hpHPF, \lpLPF, \pitch, \dyn, \mix]);
     ~mxSetSourceStage.("src-1", \hp, with.(defaultProc.()[\hp], [\enabled, 1, \model, \RHPF, \freq, 0.2, \floorHz, 55]));
     ~mxSetSourceStage.("src-1", \lp, with.(defaultProc.()[\lp], [\enabled, 0, \model, \BLowPass4]));
     server.sync;
