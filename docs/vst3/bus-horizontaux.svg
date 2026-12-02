@@ -1,0 +1,84 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg aria-labelledby="title desc" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 600" role="img">
+  <title id="title">SCMixer : un bus par ligne, de gauche à droite</title>
+  <desc id="desc">Mixxx traite ses huit canaux sur un bus privé. Mix écrit vers les sommes Master et Cue. Chaque somme alimente son bus de traitement stéréo puis sa paire de sorties.</desc>
+  <rect x="0" y="0" width="1240" height="600" fill="#16212a" stroke="none" rx="7" />
+  <text x="20" y="33" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="600">Mixxx vers Master et Cue</text>
+  <text x="20" y="58" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="400">Une ligne = un bus audio. Les blocs se lisent de gauche à droite. Les lettres indiquent les passages entre bus.</text>
+  <rect x="12" y="78" width="1216" height="62" fill="#22303b" stroke="none" rx="7" />
+  <text x="24" y="104" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="600">Entrées ASIO</text>
+  <text x="24" y="126" fill="#b6c8d4" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="400">Canaux utilisateur 1 à 8</text>
+  <text x="246" y="115" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="400">Signal brut de Mixxx   →   A · lu par le Synth d’entrée</text>
+  <rect x="12" y="150" width="1216" height="62" fill="#22303b" stroke="none" rx="7" />
+  <text x="24" y="176" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="600">Bus privé Mixxx</text>
+  <text x="24" y="198" fill="#b6c8d4" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="400">8 canaux · même bus</text>
+  <rect x="230" y="155" width="116" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="239" y="176" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">A · Entrée</text>
+  <text x="239" y="195" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_in_8</text>
+  <text x="347" y="187" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="367" y="155" width="103" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="376" y="176" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Égaliseur</text>
+  <text x="376" y="195" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_eq_8</text>
+  <text x="471" y="187" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="491" y="155" width="137" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="500" y="176" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Passe-haut</text>
+  <text x="500" y="195" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_hpBHiPass4_8</text>
+  <text x="629" y="187" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="649" y="155" width="138" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="658" y="176" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Passe-bas</text>
+  <text x="658" y="195" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_lpBLowPass_8</text>
+  <text x="788" y="187" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="808" y="155" width="119" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="817" y="176" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Transposition</text>
+  <text x="817" y="195" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_pitch_8</text>
+  <text x="928" y="187" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="948" y="155" width="115" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="957" y="176" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Multibande</text>
+  <text x="957" y="195" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_dyn_8</text>
+  <text x="1064" y="187" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="1084" y="155" width="129" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="1093" y="176" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Mix → B et C</text>
+  <text x="1093" y="195" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_mix_8</text>
+  <text x="230" y="235" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400">Mix lit le bus privé, produit un signal stéréo et l’ajoute aux deux sommes. Le départ Cue a son propre niveau.</text>
+  <rect x="12" y="255" width="1216" height="62" fill="#22303b" stroke="none" rx="7" />
+  <text x="24" y="281" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="600">B · Somme Master</text>
+  <text x="24" y="303" fill="#b6c8d4" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="400">Bus 264–265 · stéréo</text>
+  <text x="246" y="292" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="400">Addition des départs Master de toutes les sources</text>
+  <text x="655" y="292" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="695" y="260" width="255" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="704" y="281" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Base Master → D</text>
+  <text x="704" y="300" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_output_base</text>
+  <rect x="12" y="326" width="1216" height="62" fill="#22303b" stroke="none" rx="7" />
+  <text x="24" y="352" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="600">D · Traitement Master</text>
+  <text x="24" y="374" fill="#b6c8d4" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="400">Bus 268–269 · stéréo</text>
+  <text x="246" y="363" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="400">Signal de la base Master</text>
+  <text x="440" y="363" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="480" y="331" width="202" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="489" y="352" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Limiteur</text>
+  <text x="489" y="371" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_output_limiter</text>
+  <text x="691" y="363" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="732" y="331" width="203" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="741" y="352" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Écrivain Master</text>
+  <text x="741" y="371" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_output_writer</text>
+  <text x="950" y="363" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <text x="989" y="363" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="400">Sorties ASIO 1–2</text>
+  <rect x="12" y="405" width="1216" height="62" fill="#22303b" stroke="none" rx="7" />
+  <text x="24" y="431" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="600">C · Somme Cue</text>
+  <text x="24" y="453" fill="#b6c8d4" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="400">Bus 266–267 · stéréo</text>
+  <text x="246" y="442" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="400">Addition des départs Cue de toutes les sources</text>
+  <text x="655" y="442" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="695" y="410" width="255" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="704" y="431" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Base Cue → E</text>
+  <text x="704" y="450" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_output_base</text>
+  <rect x="12" y="476" width="1216" height="62" fill="#22303b" stroke="none" rx="7" />
+  <text x="24" y="502" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="600">E · Traitement Cue</text>
+  <text x="24" y="524" fill="#b6c8d4" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="400">Bus 270–271 · stéréo</text>
+  <text x="246" y="513" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="400">Signal de la base Cue</text>
+  <text x="440" y="513" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <rect x="480" y="481" width="202" height="52" fill="#314553" stroke="#688595" rx="7" />
+  <text x="489" y="502" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">Écrivain Cue</text>
+  <text x="489" y="521" fill="#dae8ec" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="400">mx_output_writer</text>
+  <text x="691" y="513" fill="#99d6cf" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="400">→</text>
+  <text x="732" y="513" fill="#e9f1f5" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="400">Sorties ASIO 3–4</text>
+  <text x="20" y="578" fill="#b6c8d4" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400">Session observée en 0.1.34. L’onde pré lit A ; l’onde post lit le bus privé Mixxx avant l’action du fader dans Mix.</text>
+</svg>

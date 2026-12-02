@@ -1,6 +1,14 @@
 # SCMixer 0.1.34 · Bus audio et ordre des Synths
 
-Lecture des schémas de haut en bas. Un rectangle représente un Synth. Les cylindres représentent des bus. Les flèches en pointillé indiquent des lectures pour mesure. Dans une source, les effets successifs lisent et réécrivent **la même plage de bus privés**, à la largeur de la source. Une flèche entre effets indique leur ordre d’exécution.
+## Lecture par bus
+
+![Trajet de Mixxx sur des bus horizontaux, avec les SynthDefs dans leur ordre d’exécution](bus-horizontaux.svg)
+
+**Règle de conception.** Plusieurs Synths indépendants peuvent lire et réécrire le même bus en série. Un chemin parallèle dont il faut conserver le signal, une somme commune ou un changement de largeur peuvent justifier un autre bus. Une sonde de mesure peut lire un bus existant. Les blocs à la frontière des lignes lisent un bus et écrivent dans un autre ; les lettres indiquent leur destination.
+
+## Lecture par nœuds
+
+Lecture des schémas suivants de haut en bas. Un rectangle représente un Synth. Les cylindres représentent des bus. Les flèches en pointillé indiquent des lectures pour mesure. Dans une source, les effets successifs lisent et réécrivent **la même plage de bus privés**, à la largeur de la source. Une flèche entre effets indique leur ordre d’exécution.
 
 ## 1. Une source, de l’entrée ASIO aux deux sommes stéréo
 
