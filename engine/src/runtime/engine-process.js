@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import dgram from 'node:dgram';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -35,6 +36,19 @@ export const SCSYNTH_STALL_STATUSES = 3;
 const fwd = (p) => p.replaceAll('\\', '/');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const busy = (message) => new ApiError('ENGINE_BUSY', 409, message);
+async function verifyOscPorts(ports) {
+  for (const port of ports) {
+    await new Promise((resolve, reject) => {
+      const probe = dgram.createSocket('udp4');
+      probe.once('error', (error) => {
+        probe.close();
+        reject(busy(`Port UDP ${port} indisponible : ${error.message}`));
+      });
+      probe.bind(port, '0.0.0.0', () => probe.close(resolve));
+    });
+  }
+}
+
 const sourceInputCount = (session) => Math.max(0, ...session.sources.map((source) => source.firstChannel + source.width - 1));
 
 export const DEFAULT_SC_DIR = 'C:\\Program Files\\SuperCollider-3.14.1';
@@ -127,6 +141,7 @@ if(tree.isNil) { Error("Pas de réponse /g_queryTree").throw };
 class StaleBoot extends Error {}
 
 export class EngineProcess extends EventEmitter {
+  #verifyPorts;
   #store; #registry; #langFactory; #listenerFactory; #resolveScsynth; #isAlive; #kill; #watchMs;
   #timoxVasio; #tvInfo = null; #audioClock = null; #scDir; #langPort; #logFile; #askTimeoutMs; #resolveAttempts; #sizing;
   #status = 'stopped'; #error = null; #scsynthPid = null;
@@ -142,7 +157,7 @@ export class EngineProcess extends EventEmitter {
     listenerFactory = () => new OscListener(), resolveScsynth = resolveScsynthWindows,
     isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } },
     killProcess = (pid) => process.kill(pid, 'SIGTERM'),
-    watchIntervalMs = 1000, langPort = DEFAULT_LANG_PORT, askTimeoutMs = 30_000, resolveAttempts = 20,
+    verifyPorts = verifyOscPorts, watchIntervalMs = 1000, langPort = DEFAULT_LANG_PORT, askTimeoutMs = 30_000, resolveAttempts = 20,
     apiUrl = process.env.SCMIXER_TIMOXVASIO_URL || DEFAULT_TIMOXVASIO_URL,
     timoxVasioEngineExe = process.env.SCMIXER_TIMOXVASIO_ENGINE_EXE || DEFAULT_TIMOXVASIO_ENGINE_EXE,
     scDir = DEFAULT_SC_DIR, timoxVasio,
@@ -151,6 +166,7 @@ export class EngineProcess extends EventEmitter {
     super();
     this.#sizing = Object.freeze({ maxSourceWidth: sizing.maxSourceWidth, maxSources: sizing.maxSources });
     computeServerOptions(this.#sizing); // valide le dimensionnement dès la construction
+    this.#verifyPorts = verifyPorts;
     this.#store = store;
     this.#registry = registry ?? new ProcessRegistry({ dataDir });
     this.#langFactory = langFactory;
@@ -315,6 +331,7 @@ export class EngineProcess extends EventEmitter {
       // Une session persistée au-delà du dimensionnement ne peut pas être restaurée : refus avant tout démarrage.
       assertSessionFitsSizing(this.#session, this.#sizing);
       await this.#cleanup;
+      await this.#recoverOrphans();
       const foreign = await this.#registry.foreignScsynth();
       if (foreign.length > 0) {
         const pids = foreign.map((p) => p.pid).join(', ');
@@ -322,6 +339,7 @@ export class EngineProcess extends EventEmitter {
       }
       // TimoxVasio supervisé puis horloge imposée, lues à chaque démarrage ; aucune surveillance ensuite.
       // L'hôte et son transport ne sont jamais arrêtés par le moteur (voir TimoxVasioClient).
+      await this.#verifyPorts([this.#langPort, SERVER_PORT]);
       this.#tvInfo = null;
       const { audioClock: clock, info } = await this.#timoxVasio.prepare();
       this.#tvInfo = info;
@@ -479,9 +497,31 @@ export class EngineProcess extends EventEmitter {
     this.#setStatus('running');
   }
 
+  async #recoverOrphans() {
+    const names = { sclang: 'sclang.exe', scsynth: 'scsynth.exe' };
+    for (const entry of this.#registry.entries()) {
+      if (!Object.hasOwn(names, entry.role)) continue;
+      const live = (await this.#registry.listProcesses(names[entry.role])).find((p) => p.pid === entry.pid);
+      if (live) {
+        const command = live.command.replace(/^"([^"]+\.exe)"(?= |$)/i, '$1');
+        if (!entry.ownerPid || this.#isAlive(entry.ownerPid) ||
+            (live.command !== entry.command && command !== entry.command)) {
+          throw busy(`Processus ${entry.role} PID ${entry.pid} déjà actif (service ${entry.ownerPid ?? 'inconnu'}).`);
+        }
+        this.#kill(entry.pid);
+        const deadline = Date.now() + 3500;
+        while (this.#isAlive(entry.pid)) {
+          if (Date.now() >= deadline) throw busy(`PID ${entry.pid} toujours actif après arrêt.`);
+          await sleep(50);
+        }
+      }
+      this.#registry.remove(entry.pid);
+    }
+  }
+
   #register(ctx, entry) {
     ctx.procs.push(entry);
-    this.#registry.add(entry);
+    this.#registry.add({ ...entry, ownerPid: process.pid });
   }
 
   async #waitServerProcess(ctx, timeoutMs = this.#askTimeoutMs) {

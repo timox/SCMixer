@@ -32,9 +32,8 @@ function helpPage(name, source) {
 }
 
 /** Catalogue statique : publié moteur arrêté, sans lecture de la session. */
-export function registerParameterRoutes(api, scDir = DEFAULT_SC_DIR) {
-  const catalog = buildParameterCatalog();
-  api.get('/parameters', route((req, res) => res.json(catalog)));
+export function registerParameterRoutes(api, engine, scDir = DEFAULT_SC_DIR) {
+  api.get('/parameters', route((req, res) => res.json(buildParameterCatalog(engine.state().models))));
   api.get('/supercollider/help/:name', route(async (req, res) => {
     const { name } = req.params;
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) return res.sendStatus(404);

@@ -161,13 +161,18 @@ test('les bandes paramétriques et le lissage passent par le catalogue et les sc
   assert.equal(SourceProcessing.shape.eq.safeParse({ ...previous.eq, band1Freq: 0 }).success, false);
 });
 
-test('GET /api/parameters : 200 moteur arrêté, catalogue complet', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
-  const r = await h.call('GET', '/api/parameters');
+test('GET /api/parameters : options selon les modèles chargés', async (t) => {
+  const h = await startHarness({ running: false }); t.after(() => h.close());
+  let r = await h.call('GET', '/api/parameters');
   assert.equal(r.status, 200);
   assert.equal(Object.keys(r.body.source).length, 9);
   assert.ok(r.body.source.bandCompressor.crossover.fields.length > 0);
-  assert.equal(r.body.output.compressor.fields.find((f) => f.key === 'model').options.length, 3);
+  assert.deepEqual(r.body.output.compressor.fields.find((f) => f.key === 'model').options, ['Compander']);
+  assert.deepEqual(r.body.output.compressor.synthDefs.map((model) => model.id), ['Compander']);
+  await h.call('POST', '/api/engine/start');
+  r = await h.call('GET', '/api/parameters');
+  assert.deepEqual(r.body.output.compressor.fields.find((f) => f.key === 'model').options, ['Compander', 'CompanderD']);
+  assert.deepEqual(r.body.output.compressor.synthDefs.map((model) => model.id), ['Compander', 'CompanderD']);
   assert.equal(flatten(r.body).size, SOURCE_PATHS.length + OUTPUT_PATHS.length + BENCH_PATHS.length);
 });
 

@@ -51,9 +51,10 @@ export class ProcessRegistry {
   }
 
   /** `ownedByEngine` marque un processus lancé par ce moteur et laissé actif à son arrêt (hôte TimoxVasio). */
-  add({ role, pid, command, ownedByEngine }) {
+  add({ role, pid, command, ownedByEngine, ownerPid }) {
     const entries = this.entries().filter((e) => e.pid !== pid);
     const entry = { role, pid, command, startedAt: new Date().toISOString() };
+    if (Number.isSafeInteger(ownerPid) && ownerPid > 0) entry.ownerPid = ownerPid;
     if (ownedByEngine === true) entry.ownedByEngine = true;
     entries.push(entry);
     writeJsonAtomic(this.file, entries);

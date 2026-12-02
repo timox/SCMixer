@@ -71,6 +71,7 @@ export async function startHarness({ running = true, lang = {}, engineOptions = 
   const listener = new FakeListener();
   const langs = [];
   const engine = new EngineProcess({
+    verifyPorts: async () => {},
     store,
     dataDir,
     registry: new ProcessRegistry({ dataDir, listProcesses: async () => [] }),

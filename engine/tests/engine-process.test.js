@@ -71,6 +71,7 @@ function setup(opts = {}) {
   const listProcesses = opts.listProcesses ?? (async () => []);
   const registry = new ProcessRegistry({ dataDir, listProcesses });
   const engine = new EngineProcess({
+    verifyPorts: async () => {},
     store,
     dataDir,
     registry,

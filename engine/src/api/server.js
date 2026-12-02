@@ -31,7 +31,7 @@ export function createServer({ engine, presets, variants, scDir }) {
   registerEngineRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerOutputRoutes(api, engine);
-  registerParameterRoutes(api, scDir);
+  registerParameterRoutes(api, engine, scDir);
   registerPresetRoutes(api, engine, presets);
   registerProcessingVariantRoutes(api, engine, variants);
   registerBenchRoutes(api, engine);

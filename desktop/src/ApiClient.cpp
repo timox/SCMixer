@@ -42,6 +42,8 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
             return;
         if (m_started && !m_channelOpen)
             return;
+        if (type == QStringLiteral("engineStateChanged"))
+            get(QStringLiteral("/api/parameters"));
         emit eventReceived(type, event.value(QStringLiteral("data")).toObject());
         if (m_channelOpen && type == QStringLiteral("stateChanged"))
             setConnected(true);
