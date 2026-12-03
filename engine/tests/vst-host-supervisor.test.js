@@ -99,6 +99,27 @@ test('Windows : deux vrais VST3, éjection au gel, crash isolé, reprise audio',
   assert.equal(await command('forget','not-allocated'), 'forgotten');
   const first = await open('fx-1'), second = await open('fx-2');
   assert.notEqual(first.pid, second.pid);
+  const controls = async args => {
+    assert.equal(await command('controls', args), 'ok');
+    return JSON.parse(await fs.readFile(path.join(dir, 'parameters.json'), 'utf8'));
+  };
+  const [hasEditor, parameters] = await controls('fx-1');
+  assert.equal(typeof hasEditor, 'boolean');
+  assert.ok(parameters.length > 0);
+  const index = parameters.findIndex(([name]) => /gain/i.test(Buffer.from(name).toString('utf8')));
+  if (index >= 0) {
+    const target = parameters[index][2] > 0.5 ? 0.25 : 0.75;
+    await controls('fx-1|' + index + '|' + target);
+    const [, readBack] = await controls('fx-1');
+    assert.ok(Math.abs(readBack[index][2] - target) < 0.001);
+  }
+  if (hasEditor) {
+    const windowVisible = async () => (await ps(`(Get-Process -Id ${first.pid}).MainWindowHandle.ToInt64()`)) !== '0';
+    assert.equal(await command('editor','fx-1|true'), 'ok');
+    await wait(windowVisible);
+    assert.equal(await command('editor','fx-1|false'), 'ok');
+    await wait(async () => !(await windowVisible()));
+  }
   const initial = (await command('status', '')).split(',').map(Number);
   assert.equal(initial[0], 2);
   async function inject(pid, action) {
