@@ -55,27 +55,30 @@ QtObject {
     readonly property string signalPre: dim
     readonly property string signalPost: accent
     readonly property string recActive: mute
-    readonly property string badgeSourceIcon: "#c5edcd"
-    readonly property string badgeSourceFill: "#293e31"
-    readonly property string badgeSourceBorder: "#7baa86"
-    readonly property string badgeOutputIcon: "#f4d0e3"
-    readonly property string badgeOutputFill: "#44303e"
-    readonly property string badgeOutputBorder: "#b68ba3"
-    readonly property string badgeSynthIcon: "#c6e4ff"
-    readonly property string badgeSynthFill: "#28394c"
-    readonly property string badgeSynthBorder: "#7999b5"
-    readonly property string badgeVstIcon: "#e6d6ff"
-    readonly property string badgeVstFill: "#3d324c"
-    readonly property string badgeVstBorder: "#a393b8"
-    readonly property string badgeMergeIcon: "#ffd8ce"
-    readonly property string badgeMergeFill: "#493531"
-    readonly property string badgeMergeBorder: "#b68d80"
-    readonly property string badgeGroupIcon: "#bce9e5"
-    readonly property string badgeGroupFill: "#263f3e"
-    readonly property string badgeGroupBorder: "#82aaa6"
-    readonly property string badgeBusIcon: "#f6dda6"
-    readonly property string badgeBusFill: "#403726"
-    readonly property string badgeBusBorder: "#bca16c"
+    readonly property string nodeSource: "#c5edcd"
+    readonly property string nodeSourceBg: "#293e31"
+    readonly property string nodeSourceLine: "#7baa86"
+    readonly property string nodeOutput: "#f4d0e3"
+    readonly property string nodeOutputBg: "#44303e"
+    readonly property string nodeOutputLine: "#b68ba3"
+    readonly property string nodeSynth: "#c6e4ff"
+    readonly property string nodeSynthBg: "#28394c"
+    readonly property string nodeSynthLine: "#7999b5"
+    readonly property string nodeVst: "#e6d6ff"
+    readonly property string nodeVstBg: "#3d324c"
+    readonly property string nodeVstLine: "#a393b8"
+    readonly property string nodeMerge: "#ffd8ce"
+    readonly property string nodeMergeBg: "#493531"
+    readonly property string nodeMergeLine: "#b68d80"
+    readonly property string nodeGroup: "#bce9e5"
+    readonly property string nodeGroupBg: "#263f3e"
+    readonly property string nodeGroupLine: "#82aaa6"
+    readonly property string nodeBus: "#f6dda6"
+    readonly property string nodeBusBg: "#403726"
+    readonly property string nodeBusLine: "#bca16c"
+    readonly property string nodeGeneric: nodeSynth
+    readonly property string nodeGenericBg: nodeSynthBg
+    readonly property string nodeGenericLine: nodeSynthLine
     readonly property int fontPanelTitle: 17
     readonly property int fontTab: 14
     readonly property int fontSmall: 12
@@ -95,6 +98,14 @@ QtObject {
     readonly property int dialSize: 52
     readonly property int cellWidthDense: 96
     readonly property int dialSizeDense: 44
+    readonly property string nodeSourceGlyph: "M2 12h4l2-7 4 14 3-10 2 3h5"
+    readonly property string nodeOutputGlyph: "M2 9h5l6-5v16l-6-5H2zm14-1q6 4 0 8"
+    readonly property string nodeSynthGlyph: "M3 6h18M3 12h18M3 18h18M8 3v6m8 0v6m-7 0v6"
+    readonly property string nodeVstGlyph: "M8 2v5m8-5v5M5 7h14v4a7 7 0 0 1-14 0zM12 18v4"
+    readonly property string nodeMergeGlyph: "M2 5h4l8 7h8M2 19h4l8-7"
+    readonly property string nodeGroupGlyph: "M2 5h6l2 2h12v13H2z"
+    readonly property string nodeBusGlyph: "M2 8h20M2 16h20M5 5v6m14 2v6"
+    readonly property string nodeGenericGlyph: nodeSynthGlyph
 
     function formatValue(value, unit, step) { return Format.formatValue(value, unit, step) }
     function formatBalance(value) { return Format.formatBalance(value) }

@@ -12,7 +12,7 @@ const lines = [
     '    id: theme',
 ];
 const declared = new Set();
-for (const family of ['color', 'type', 'spacing', 'radius', 'size']) {
+for (const family of ['color', 'type', 'spacing', 'radius', 'size', 'glyph']) {
     for (const {name, value, usage} of tokens[family]) {
         if (!/^[a-z][A-Za-z0-9]*$/.test(name) || !usage || declared.has(name))
             throw new Error('Jeton invalide ou dupliqué : ' + name);
