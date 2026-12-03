@@ -137,6 +137,8 @@ Item {
             chain: ws.chain
             currentPage: ws.page
             pageOf: ws.pageOf
+            canBypass: stage => ws.stageDescriptor(stage).fields?.some(field => field.key === "enabled") ?? false
+            onBypassToggled: (stage, on) => ws.dspTarget?.setEnabled(stage, !on)
             onPicked: function (stage) { ws.pick(stage) }
         }
 

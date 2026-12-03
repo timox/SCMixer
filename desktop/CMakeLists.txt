@@ -101,6 +101,7 @@ qt_add_qml_module(scmixer
         qml/controls/DspVariants.qml
         qml/controls/ActionButton.qml
         qml/controls/SectionButton.qml
+        qml/controls/ChainStage.qml
         qml/controls/ChainStrip.qml
         qml/graphs/FrequencyGraph.qml
         qml/graphs/FrequencyAxis.qml

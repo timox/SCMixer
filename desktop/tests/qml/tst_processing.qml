@@ -72,6 +72,7 @@ Item {
             function reset() { fakeApi.post(base + "reset", {}) }
             function setVizEnabled(enabled) { fakeApi.put("/api/sources/" + targetId + "/viz", {enabled}) }
             function copyMasterToCue() { fakeApi.post("/api/outputs/cue/copy-master", {}) }
+            function setEnabled(stage, on) { setFields(stage, {enabled:on}) }
             function setFields(stage, fields) { fakeApi.patchStage(base + stage, fields) }
             function resetStage(stage) { fakeApi.post(base + stage + "/reset", {}) }
             function resetLowPassState() { fakeApi.post(base + "lp/reset-state", {}) }
@@ -1019,6 +1020,20 @@ Item {
             target.graph = saved;
             compare(tab.workspace.page, "mix");
             verify(page());
+        }
+
+        function test_chainBypassUsesConfirmedStage() {
+            const filter = child(tab, "block-hp");
+            const input = child(tab, "block-input");
+            verify(filter.bypassable);
+            verify(!input.bypassable);
+            input.bypassToggled(true);
+            compare(patches().length, 0);
+            const before = filter.stage.enabled;
+            filter.bypassToggled(before);
+            compare(patches().length, 1);
+            compare(patches()[0].body.enabled, !before);
+            compare(filter.stage.enabled, before);
         }
 
         function test_targetResetNeedsConfirmation() {
