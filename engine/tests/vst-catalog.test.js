@@ -107,3 +107,15 @@ test('le scan est partagé, survit à un échec local, puis invalide une sonde e
   assert.equal((await pending).effects.length,0);
   assert.equal(catalog.snapshot().scanning,false);
 });
+
+test('jonctions : visite unique des dossiers autorisés, aucun chargement hors racine', async t => {
+  const {root,temp,catalog} = await setup(t);
+  const publisher = path.join(root,'éditeur');
+  const inside = await makeBundle(publisher,'Echo',[effect()]);
+  const exterior = path.join(temp,'hors-racine');
+  await makeBundle(exterior,'Étranger',[{...effect(), CID:'AA112233445566778899AABBCCDDEEFF'}]);
+  await fs.symlink(root,path.join(publisher,'boucle'),'junction');
+  await fs.symlink(exterior,path.join(root,'lien-externe'),'junction');
+  assert.deepEqual((await catalog.scan()).effects.map(f=>f.path),[await fs.realpath(inside)]);
+  await assert.rejects(catalog.resolve(path.join(root,'lien-externe','Étranger.vst3')),{code:'VALIDATION'});
+});
