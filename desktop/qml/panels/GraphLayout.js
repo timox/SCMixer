@@ -283,6 +283,3 @@ function project(snapshot, level, folded, metrics) {
     return {frames:frames, tiles:tiles, strokes:strokes, labels:labels, pins:pins, width:width,
         height:Math.max(bottom,previousEnd, ...labels.map(l=>l.y+header))+padding}
 }
-
-
-

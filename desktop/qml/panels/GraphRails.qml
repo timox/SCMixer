@@ -33,4 +33,3 @@ Shape {
         PathSvg { path: rails.paths.sound }
     }
 }
-

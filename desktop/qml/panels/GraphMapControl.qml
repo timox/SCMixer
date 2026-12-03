@@ -52,5 +52,3 @@ AbstractButton {
     }
     background: null
 }
-
-

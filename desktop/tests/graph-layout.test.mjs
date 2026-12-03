@@ -123,4 +123,3 @@ test('new private bus in the next revision, two branches, no hints and a feedbac
   assert.equal(scene.tiles.find(t=>t.id===nextWriter).node.hints.kind,'future');
   assertRails(scene);
 });
-
