@@ -40,6 +40,35 @@ class TestApiClient : public QObject {
     Q_OBJECT
 
 private slots:
+    void scopedRequestsReplyOnlyToTheirOwner()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1:3100"), &transport, &channel);
+        QSignalSpy broadcast(&api, &ApiClient::responseReceived);
+        QList<QString> replies;
+        const auto route = ApiRoutes::getBenchesEq();
+        api.request(route, this, [&](const auto &r) { replies.append(r.body.toMap().value("key").toString()); });
+        api.request(route, this, [&](const auto &r) { replies.append(r.code); });
+        api.getLatest(route.path);
+        transport.reply(1, 409, R"({"error":{"code":"BUSY"}})");
+        transport.reply(0, 200, R"({"key":"first"})");
+        QCOMPARE(replies, QStringList({"BUSY","first"}));
+        QCOMPARE(broadcast.size(), 0);
+
+        {
+            QObject transient;
+            api.request(ApiRoutes::getSourcesById("a/b %"), &transient, [&](const auto &) { QFAIL("Vue détruite"); });
+        }
+        QCOMPARE(transport.requests.last().url.toEncoded(), QByteArray("http://127.0.0.1:3100/api/sources/a%2Fb%20%25"));
+        transport.reply(3, 200, "{}");
+        api.request(route, this, [&](const auto &r) { replies.append(r.code); });
+        emit channel.disconnected();
+        QCOMPARE(replies.last(), QString("CONNECTION_LOST"));
+        transport.reply(4, 200, "{}");
+        QCOMPARE(replies.size(), 3);
+    }
+
     void latestReadDiscardsSupersededReply()
     {
         FakeTransport transport;

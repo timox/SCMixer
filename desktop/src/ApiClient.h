@@ -7,6 +7,9 @@
 #include <QUrl>
 #include <QVariant>
 
+#include <functional>
+
+#include "ApiRoutes.h"
 #include "EventChannel.h"
 #include "HttpTransport.h"
 
@@ -27,6 +30,14 @@ public:
     static constexpr int ReconnectMs = 2000;
 
     ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel *channel, QObject *parent = nullptr);
+
+    struct Result {
+        QVariant body;
+        QString code;
+        QString message;
+    };
+    using Callback = std::function<void(const Result &)>;
+    void request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body = {});
 
     bool isConnected() const { return m_connected; }
     QUrl baseUrl() const { return m_base; }
@@ -50,14 +61,20 @@ public:
 
 signals:
     void connectedChanged();
+    // Compatibilité pendant la migration des vues vers request().
     void responseReceived(const QString &method, const QString &path, const QVariant &body);
     void requestFailed(const QString &method, const QString &path, const QString &code, const QString &message);
     void eventReceived(const QString &type, const QJsonObject &data);
     void externalReceived(const QUrl &url, const QVariant &body, const QString &error);
 
 private:
-    void send(const QString &method, const QString &path, const QVariantMap *body);
-    void finish(const QString &method, const QString &path, const HttpReply &reply);
+    struct Pending {
+        QString method;
+        QString path;
+        Callback callback;
+    };
+    void send(const QString &method, const QString &path, const QVariantMap *body, Callback callback = {});
+    void finish(const Pending &request, const HttpReply &reply);
     void setConnected(bool value);
 
     QUrl m_base;
@@ -67,7 +84,7 @@ private:
     bool m_started = false;
     bool m_channelOpen = false;
     quint64 m_nextRequestId = 0;
-    QHash<quint64, QPair<QString, QString>> m_requests;
+    QHash<quint64, Pending> m_requests;
     QTimer m_reconnect;
     QHash<QString, QVariantMap> m_stageChanges;
     QHash<QString, bool> m_putInFlight;
