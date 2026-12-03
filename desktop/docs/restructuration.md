@@ -125,3 +125,13 @@ Le lot 4 sur les courbes a reçu l’accord de l’utilisateur après validation
 La refonte utilise une branche par étape et des références visuelles de fin de restructuration. Les étapes A à F couvrent palette, barre commune, console, traitements, Master et finitions. L’étape G du graphe en rails exige la fusion du lot 7. Le modèle de vumètre expose une seule mesure par source et des mesures gauche et droite pour les sorties. La console présentera la mesure effectivement publiée.
 
 Validation du lot 3 sur Windows et Qt 6.12 : 10 suites CTest réussies, 359 tests moteur réussis et un test ignoré qui exige deux VST3 réels. Les 22 captures antérieures, associées par nom de vue pour tenir compte du nouvel ordre, respectent le seuil de 0,1 %. Vingt ont la même empreinte, les deux autres sont Presets et API. La vingt-troisième montre le lissage sélectionné avec son réglage d’intensité. Les 23 PNG sont dans `desktop/captures/reference-restructuration`. Ce jalon sert à contrôler les lots suivants avant la refonte.
+
+### Révision des consignes du 3 décembre, 20 h 33
+
+Le document consolidé conserve le texte des lots 0 à 6. L’accord donné pour la route de courbes après validation du lot 3 reste acquis. Les consignes révisées prennent comme référence les captures du graphe publiées sur main au commit 57c4af2.
+
+Pour le lot 7, la géométrie doit se déduire des groupes, de l’ordre des nœuds, des plages de bus lues ou écrites et des sorties matérielles. Les indices de présentation sont facultatifs. Les positions locales et la sélection doivent survivre à une renumérotation des nœuds. Un dépôt sur un bloc occupé doit trouver une place libre. Vérifier notamment une carte sans indices, un type inconnu, vingt sources, trois sommes, deux dérivations, un cycle, un groupe vide, les liens orphelins et l’absence de mutation lors des gestes de navigation.
+
+Après les lots 0 à 7, le rapport desktop/docs/verification-restructuration.md doit apporter une preuve par contrôle et un verdict par étape A à G. Le système de design accompagne toutes les étapes. Les choix du mode de déplacement, de l’ouverture de l’arbre, des commandes moteur, de la police et de la marque restent à soumettre à l’utilisateur.
+
+Point de relecture pour G4 et G5 : la comparaison prescrite depuis 0bfcde7 inclut du travail antérieur à la restructuration, dont cinq fichiers dans engine/sc et les modules VST du runtime. La comparaison de la branche du lot 3 à la référence locale 6fe1e0f présente zéro différence dans engine/sc. Conserver les deux comparaisons dans le rapport. Le lot 7 autorise la lecture de topologie dans runtime alors que G5 restreint les répertoires admissibles. Tout écart à G5 doit être soumis à l’utilisateur avant la refonte.
