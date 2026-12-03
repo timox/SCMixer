@@ -14,7 +14,6 @@ CommandePanneau {
     property var value: ({})
     property var context: ({})
     property var docs: []
-    property string apiBase: ""
     property var client: null
     property bool openOnGraph: false
     property string graphName: {
@@ -111,9 +110,7 @@ CommandePanneau {
             || (entry.width === "stereoOrMore" && view.context.width >= 2)
             || (entry.width === "multichannel" && view.context.width > 2);
     }
-    function helpUrl(doc) {
-        return apiBase.replace(/\/$/, "") + "/api/supercollider/help/" + encodeURIComponent(doc.name);
-    }
+
     function signature(call) {
         return call.name + "(" + call.arguments.join(", ") + ")";
     }
@@ -478,23 +475,18 @@ CommandePanneau {
                         }
                         ColumnLayout {
                             id: help
-                            property var request: null
+                            property int revision: 0
                             function loadClass(name) {
-                                if (!/^\w+$/.test(name)) return;
-                                if (request) request.abort();
+                                if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name) || !view.dspLibrary) return;
+                                const read = ++revision;
                                 article.text = qsTr("Chargement de %1…").arg(name);
-                                var xhr = new XMLHttpRequest();
-                                request = xhr;
-                                xhr.onreadystatechange = function () {
-                                    if (help.request !== xhr || xhr.readyState !== XMLHttpRequest.DONE) return;
-                                    article.text = xhr.status === 200 ? xhr.responseText : qsTr("Aide locale indisponible pour %1.").arg(name);
+                                view.dspLibrary.readHelp(name, help, (ok, html) => {
+                                    if (revision !== read) return;
+                                    article.text = ok ? html : qsTr("Aide locale indisponible pour %1.").arg(name);
                                     scroll.contentItem.contentY = 0;
-                                };
-                                xhr.open("GET", view.helpUrl({name: name}));
-                                xhr.send();
+                                });
                             }
-                            onVisibleChanged: if (visible && view.localDocs.length && !request) loadClass(view.localDocs[0].name)
-                            Component.onDestruction: if (request) { var old = request; request = null; old.abort(); }
+                            onVisibleChanged: if (visible && view.localDocs.length && !revision) loadClass(view.localDocs[0].name)
                             Flow {
                                 Layout.fillWidth: true
                                 spacing: 4
@@ -503,7 +495,7 @@ CommandePanneau {
                                     delegate: Button {
                                         required property var modelData
                                         objectName: "doc-" + modelData.name
-                                        readonly property string url: view.helpUrl(modelData)
+                                        readonly property string url: view.dspLibrary ? String(view.dspLibrary.helpUrl(modelData.name)) : ""
                                         text: modelData.name
                                         onClicked: help.loadClass(modelData.name)
                                     }

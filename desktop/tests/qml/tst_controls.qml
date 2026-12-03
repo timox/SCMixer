@@ -20,6 +20,8 @@ Item {
     // Faux client : enregistre les appels, émet requestFailed comme ApiClient.
     QtObject {
         id: fakeApi
+        function helpUrl(name) { return fakeApi.baseUrl + "/api/supercollider/help/" + name }
+        function readHelp(name, owner, done) { done(true, "<p>" + name + "</p>") }
         property string baseUrl: "http://127.0.0.1:3100"
         property var calls: []
         signal requestFailed(string method, string path, string code, string message)
@@ -41,6 +43,7 @@ Item {
         id: lpPanel
         x: 100; y: 20
         width: 640
+        dspLibrary: fakeApi
         client: fakeApi
         dspTarget: QtObject {
             readonly property string scope: "source"

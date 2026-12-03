@@ -80,7 +80,6 @@ Item {
             dspTarget: page.dspTarget
             stage: "eq"
             docs: page.docs
-            apiBase: page.client && page.client.baseUrl ? String(page.client.baseUrl) : ""
             visible: available
         }
         Rectangle {

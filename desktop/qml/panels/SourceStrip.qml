@@ -178,7 +178,6 @@ Rectangle {
                                     context: ({ width: strip.channelCount, targetLabel: strip.name })
                                     dspTarget: ({scope: "source", targetId: strip.sourceId})
                                     stage: stageRow.modelData
-                                    apiBase: strip.client && strip.client.baseUrl ? String(strip.client.baseUrl) : ""
                                     visible: available
                                 }
                             }

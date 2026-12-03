@@ -179,7 +179,6 @@ Rectangle {
                 dspTarget: panel.dspTarget
                 stage: panel.stage
                 docs: panel.docs
-                apiBase: panel.client && panel.client.baseUrl ? String(panel.client.baseUrl) : ""
             }
         }
         Text {

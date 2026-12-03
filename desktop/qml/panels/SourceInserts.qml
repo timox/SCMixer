@@ -69,7 +69,6 @@ ColumnLayout {
             context: ({width: panel.source?.width, targetLabel: panel.source?.name})
             dspTarget: ({scope: "insert", targetId: panel.sourceId})
             stage: "inserts"
-            apiBase: panel.client?.baseUrl || ""
             client: panel.client
         }
     }
@@ -88,7 +87,6 @@ ColumnLayout {
                 context: ({width: panel.source?.width, targetLabel: panel.source?.name})
                 dspTarget: ({scope: "insert", targetId: panel.sourceId})
                 stage: "inserts/return"
-                apiBase: panel.client?.baseUrl || ""
                 client: panel.client
             }
         }

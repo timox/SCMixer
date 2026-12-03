@@ -37,8 +37,9 @@ public:
         QString code;
         QString message;
     };
+    enum class Format { Json, Text };
     using Callback = std::function<void(const Result &)>;
-    void request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body = {});
+    void request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body = {}, Format format = Format::Json);
 
     void command(const ApiRoutes::Operation &route, QObject *owner, QJSValue done, const QVariantMap &fields = {});
 
@@ -76,8 +77,9 @@ private:
         QString method;
         QString path;
         Callback callback;
+        Format format = Format::Json;
     };
-    void send(const QString &method, const QString &path, const QVariantMap *body, Callback callback = {});
+    void send(const QString &method, const QString &path, const QVariantMap *body, Callback callback = {}, Format format = Format::Json);
     void finish(const Pending &request, const HttpReply &reply);
     void setConnected(bool value);
 

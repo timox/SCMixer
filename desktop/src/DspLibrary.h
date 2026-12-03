@@ -10,6 +10,17 @@ public:
         if (!owner || name.isEmpty()) return nullptr;
         return new ApiDocument(m_client, ApiRoutes::getSynthdefsByNameGraph(name), owner);
     }
+    Q_INVOKABLE QUrl helpUrl(const QString &name) const {
+        QUrl url = m_client->baseUrl();
+        url.setPath(ApiRoutes::getSupercolliderHelpByName(name).path, QUrl::TolerantMode);
+        return url;
+    }
+    Q_INVOKABLE void readHelp(const QString &name, QObject *owner, QJSValue done) {
+        if (!owner || !done.isCallable()) return;
+        m_client->request(ApiRoutes::getSupercolliderHelpByName(name), owner, [done](const ApiClient::Result &result) {
+            done.call({result.code.isEmpty(), result.body.toString()});
+        }, {}, ApiClient::Format::Text);
+    }
 private:
     ApiClient *m_client;
 };

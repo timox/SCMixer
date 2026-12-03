@@ -93,3 +93,5 @@ La vue API lit le contrat OpenAPI confirmé via ApiDocument. Une erreur de rafra
 Les boutons de démarrage, d’arrêt et de redémarrage du diagnostic et de la barre commune utilisent EngineCommands. Le rappel appartient à la vue qui a envoyé la commande. Panic utilise une opération générée et signale son échec dans la barre commune.
 
 Les opérations d’insert VST3 sont isolées dans VstInserts. La carte et l’égaliseur n’envoient aucune commande de plug-in. L’éjection utilise l’identifiant d’instance et la génération publiée par le moteur. Le test du panneau exerce l’éjection pendant l’ouverture, puis le retrait confirmé.
+
+Chaque fiche demande son graphe compilé et ses pages d’aide à DspLibrary. Deux fiches ouvertes sur la même définition reçoivent chacune leur réponse. L’aide HTML passe par le transport commun. Si la sélection change avant la réponse, la fiche garde la dernière classe demandée.

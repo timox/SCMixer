@@ -21,6 +21,28 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void helpReturnsHtmlToItsSheet()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1:3100"), &transport, &channel);
+        DspLibrary dsp(&api);
+        QJSEngine js;
+        const auto done = js.evaluate("(ok, text) => { result = ok; html = text; }");
+        QObject sheet;
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        dsp.readHelp("SOS", &sheet, done);
+        QCOMPARE(transport.requests.last().url, dsp.helpUrl("SOS"));
+        const QString html = QStringLiteral("<p>Fréquence</p>");
+        transport.reply(transport.requests.size() - 1, 200, html.toUtf8());
+        QVERIFY(js.globalObject().property("result").toBool());
+        QCOMPARE(js.globalObject().property("html").toString(), html);
+        dsp.readHelp("SOS", &sheet, done);
+        transport.reply(transport.requests.size() - 1, 404, R"({"error":{"code":"MISSING"}})");
+        QVERIFY(!js.globalObject().property("result").toBool());
+    }
+
     void compiledGraphsAreReadOnDemandForEachSheet()
     {
         FakeTransport transport;

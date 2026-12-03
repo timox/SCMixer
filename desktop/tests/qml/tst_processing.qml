@@ -99,6 +99,8 @@ Item {
     }
     QtObject {
         id: compiled
+        function helpUrl(name) { return fakeApi.baseUrl + "/api/supercollider/help/" + name }
+        function readHelp(name, owner, done) { done(true, "<p>" + name + "</p>") }
         property var document: ({})
         property string error: ""
         property bool loading: false

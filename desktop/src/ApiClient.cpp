@@ -155,14 +155,14 @@ void ApiClient::put(const QString &path, const QVariantMap &body)
     send(QStringLiteral("PUT"), path, &body);
 }
 
-void ApiClient::request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body)
+void ApiClient::request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body, Format format)
 {
     Q_ASSERT(owner && callback);
     send(route.method, route.path, route.method == "GET" || route.method == "DELETE" ? nullptr : &body,
          [guard = QPointer<QObject>(owner), callback = std::move(callback)](const Result &result) {
              if (guard)
                  callback(result);
-         });
+         }, format);
 }
 
 
@@ -175,7 +175,7 @@ void ApiClient::command(const ApiRoutes::Operation &route, QObject *owner, QJSVa
     }, fields);
 }
 
-void ApiClient::send(const QString &method, const QString &path, const QVariantMap *body, Callback callback)
+void ApiClient::send(const QString &method, const QString &path, const QVariantMap *body, Callback callback, Format format)
 {
     if (m_started && !m_connected && method != QStringLiteral("GET")) {
         HttpReply reply;
@@ -191,7 +191,7 @@ void ApiClient::send(const QString &method, const QString &path, const QVariantM
         url.setQuery(path.mid(query + 1));
     const QByteArray payload = body ? QJsonDocument(QJsonObject::fromVariantMap(*body)).toJson(QJsonDocument::Compact) : QByteArray();
     const quint64 id = ++m_nextRequestId;
-    m_requests.insert(id, {method, path, std::move(callback)});
+    m_requests.insert(id, {method, path, std::move(callback), format});
     m_transport->send(method, url, payload, [this, id](const HttpReply &reply) {
         const Pending pending = m_requests.take(id);
         if (!pending.method.isEmpty())
@@ -207,6 +207,8 @@ void ApiClient::finish(const Pending &pending, const HttpReply &reply)
     if (reply.status == 0) {
         result.code = QStringLiteral("NETWORK");
         result.message = reply.networkError.isEmpty() ? QStringLiteral("API injoignable.") : reply.networkError;
+    } else if (pending.format == Format::Text && reply.status < 400) {
+        result.body = QString::fromUtf8(reply.body);
     } else {
         QJsonParseError parseError{};
         const QJsonDocument doc = reply.body.isEmpty() ? QJsonDocument() : QJsonDocument::fromJson(reply.body, &parseError);

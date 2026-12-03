@@ -145,7 +145,6 @@ ScrollView {
                 : {scope: inspector.output ? "output" : "source", targetId: inspector.target.id}
             stage: inspector.sheetPath
             client: inspector.client
-            apiBase: inspector.client?.baseUrl || ""
         }
         Label {
             Layout.fillWidth: true
