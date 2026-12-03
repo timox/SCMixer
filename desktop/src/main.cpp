@@ -75,12 +75,12 @@ void showStartupFailure(const QString &message)
 
 // Vérification visuelle : une fois l'état reçu de l'API, affiche chaque onglet puis chaque page d'étage
 // des traitements (première source, Master), l'enregistre en PNG dans `dir`, puis quitte (code 1 si l'API n'a pas répondu en 15 s).
-void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *store, const QString &dir)
+void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *store, ProcessingResources *resources, const QString &dir)
 {
     QDir().mkpath(dir);
     auto *poll = new QTimer(engine);
     auto waited = std::make_shared<int>(0);
-    QObject::connect(poll, &QTimer::timeout, engine, [=]() {
+    QObject::connect(poll, &QTimer::timeout, engine, [=, requested = false]() mutable {
         *waited += 250;
         if (*waited > 15000) {
             qWarning("Capture : l'API n'a pas publié son état en 15 s.");
@@ -88,6 +88,17 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
             return;
         }
         if (!api->isConnected() || store->engine().isEmpty() || store->parameters().isEmpty())
+            return;
+        const QString sourceId = store->sources()->get(0).value("id").toString();
+        auto *sourceGraph = qobject_cast<ProcessingTarget *>(resources->source(sourceId));
+        auto *masterGraph = qobject_cast<ProcessingTarget *>(resources->output("master"));
+        if (!requested) {
+            if (sourceGraph)
+                sourceGraph->refresh();
+            masterGraph->refresh();
+            requested = true;
+        }
+        if ((sourceGraph && sourceGraph->graph().isEmpty()) || masterGraph->graph().isEmpty())
             return;
         poll->stop();
         auto *window = qobject_cast<QQuickWindow *>(engine->rootObjects().value(0));
@@ -111,23 +122,33 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
         for (int i = 0; i < tabNames.size(); ++i)
             steps.append({tabNames[i], [=]() { showPanel(i); }});
         if (workspace) {
-            const QVariant sourceId = store->sources()->get(0).value(QStringLiteral("id"));
-            if (sourceId.isValid()) {
-                for (const QString page : {QStringLiteral("input"), QStringLiteral("inputCompressor"), QStringLiteral("eq"),
-                                           QStringLiteral("filters"), QStringLiteral("pitch"), QStringLiteral("bandCompressor"),
-                                           QStringLiteral("mix")})
-                    steps.append({QStringLiteral("source-") + page, [=]() {
-                                      if (page == QStringLiteral("input"))
-                                          QMetaObject::invokeMethod(processing, "show", Q_ARG(QVariant, sourceId));
-                                      showPanel(1);
-                                      workspace->setProperty("page", page);
-                                  }});
-            }
-            steps.append({QStringLiteral("master"), [=]() { QMetaObject::invokeMethod(processing, "showOutput", Q_ARG(QVariant, QStringLiteral("master"))); }});
-            for (const QString page : {QStringLiteral("infraHpf"), QStringLiteral("sideHpf"), QStringLiteral("eq"),
-                                       QStringLiteral("mix"), QStringLiteral("clipper"), QStringLiteral("limiter"),
-                                       QStringLiteral("compressor")})
-                steps.append({QStringLiteral("master-") + page, [=]() { workspace->setProperty("page", page); }});
+            auto appendPages = [&](ProcessingTarget *target) {
+                QSet<QString> seen;
+                const auto stages = store->parameters().value(target->scope()).toMap();
+                for (const auto &entry : target->graph()) {
+                    const QString stage = entry.toMap().value("stage").toString();
+                    const auto ui = stages.value(stage).toMap().value("ui").toMap();
+                    const QString page = ui.value("group", stage).toString();
+                    if (seen.contains(page))
+                        continue;
+                    const bool firstSourcePage = target->isSource() && seen.isEmpty();
+                    seen.insert(page);
+                    const QString prefix = target->isSource() ? "source" : target->id();
+                    steps.append({prefix + "-" + page, [=] {
+                        if (firstSourcePage)
+                            QMetaObject::invokeMethod(processing, "show", Q_ARG(QVariant, sourceId));
+                        showPanel(1);
+                        workspace->setProperty("page", page);
+                    }});
+                }
+            };
+            if (sourceGraph)
+                appendPages(sourceGraph);
+            steps.append({"master", [=] {
+                showPanel(1);
+                QMetaObject::invokeMethod(processing, "showOutput", Q_ARG(QVariant, QStringLiteral("master")));
+            }});
+            appendPages(masterGraph);
         }
         auto *advance = new QTimer(window);
         advance->setSingleShot(true);
@@ -282,6 +303,6 @@ int main(int argc, char *argv[])
     });
     api.start();
     if (parser.isSet(capture))
-        captureTabs(&engine, &api, &store, parser.value(capture));
+        captureTabs(&engine, &api, &store, &processing, parser.value(capture));
     return app.exec();
 }

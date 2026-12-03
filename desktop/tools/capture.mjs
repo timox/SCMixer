@@ -35,7 +35,21 @@ try {
     const code=await new Promise((ok,fail)=>{app.once('exit',ok);app.once('error',fail)});
     if(code!==0)throw new Error('Sortie Qt '+code);
     const files=(await fs.readdir(dir)).filter(f=>f.endsWith('.png'));
-    if(!files.includes('01-console.png')||!files.some(f=>f.includes('master-compressor')))throw new Error('Parcours incomplet');
+    const catalog = (await h.call('GET', '/api/parameters')).body;
+    const source = (await h.call('GET', '/api/state')).body.sources[0];
+    const expected = new Set(['console', 'traitements', 'presets', 'routage', 'moteur', 'journal', 'api', 'master']);
+    for (const [prefix, scope, path] of [
+        ['source', 'source', '/api/sources/' + source.id + '/processing-graph'],
+        ['master', 'output', '/api/outputs/master/processing-graph'],
+    ]) {
+        const {status, body} = await h.call('GET', path);
+        if (status !== 200 || !body.length) throw new Error('Chaîne absente : ' + path);
+        for (const {stage} of body)
+            expected.add(prefix + '-' + (catalog[scope][stage]?.ui?.group || stage));
+    }
+    const names = new Set(files.map(file => file.replace(/^\d+-/, '').replace(/\.png$/, '')));
+    if (files.length !== expected.size || [...expected].some(name => !names.has(name)))
+        throw new Error('Captures incomplètes ou surnuméraires : ' + files.join(', '));
     console.log(files.length+' captures écrites');
 } finally { await h.close();driver.close(); }
 
