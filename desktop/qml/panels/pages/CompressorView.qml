@@ -10,6 +10,7 @@ import "../../controls/Contract.js" as Contract
 // Pendant un glissement, la courbe d'aperçu (pointillés) suit la souris.
 Item {
     id: view
+    property var dspLibrary: null
     property var dspTarget: null
     property string stage: ""
     property var client: null
@@ -78,6 +79,7 @@ Item {
             }
         }
         StageControls {
+            dspLibrary: view.dspLibrary
             id: controls
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop

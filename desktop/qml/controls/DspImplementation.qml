@@ -9,6 +9,7 @@ import "../espace"
 
 CommandePanneau {
     id: view
+    property var dspLibrary: null
     property var descriptors: ({})
     property var value: ({})
     property var context: ({})
@@ -527,7 +528,7 @@ CommandePanneau {
                         }
                         Loader {
                             active: sections.currentIndex === 5
-                            sourceComponent: DspGraph { client: view.client; synthDef: view.graphName }
+                            sourceComponent: DspGraph { library: view.dspLibrary; synthDef: view.graphName }
                         }
                     }
                 }

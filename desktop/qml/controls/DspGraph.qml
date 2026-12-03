@@ -8,11 +8,13 @@ import SCMixer.Theme
 
 ColumnLayout {
     id: graph
-    required property var client
+    required property var library
     required property string synthDef
-    readonly property string path: "/api/synthdefs/" + encodeURIComponent(synthDef) + "/graph"
-    property var nodes: []
-    property string status: ""
+    readonly property var resource: library?.graph(synthDef, graph) || null
+    readonly property var nodes: resource?.document?.synthDef === synthDef ? resource.document.nodes || [] : []
+    readonly property string status: !resource ? qsTr("Nom de SynthDef indisponible.")
+        : resource.error || (resource.loading ? qsTr("Lecture de la définition compilée…")
+        : !nodes.length ? qsTr("Aucun UGen dans cette définition.") : "")
     property int selected: -1
     readonly property var current: nodes[selected]
     readonly property var destinations: {
@@ -27,29 +29,9 @@ ColumnLayout {
         }
         return outgoing;
     }
-    function load() {
-        nodes = [];
-        selected = -1;
-        if (!client || !synthDef) {
-            status = qsTr("Nom de SynthDef indisponible.");
-            return;
-        }
-        status = qsTr("Lecture de la définition compilée…");
-        client.getLatest(path);
-    }
+    function load() { resource?.refresh() }
+    onNodesChanged: selected = nodes.length - 1
     Component.onCompleted: load()
-    Connections {
-        target: graph.client
-        function onResponseReceived(method, path, body) {
-            if (method !== "GET" || path !== graph.path || body?.synthDef !== graph.synthDef) return;
-            graph.nodes = body.nodes || [];
-            graph.selected = graph.nodes.length - 1;
-            graph.status = graph.nodes.length ? "" : qsTr("Aucun UGen dans cette définition.");
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (method === "GET" && path === graph.path) graph.status = message || qsTr("Graphe indisponible.");
-        }
-    }
 
     RowLayout {
         Layout.fillWidth: true

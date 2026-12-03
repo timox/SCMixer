@@ -22,6 +22,7 @@ FenetrePanneaux {
     property var apiDescription: null
     property var engineCommands: null
     property var vstInserts: null
+    property var dspLibrary: null
     property var engineLog: null
     property var presetsResource: null
     property var benches: null
@@ -255,6 +256,7 @@ FenetrePanneaux {
                 titre: "Console"
                 SplitView.fillHeight: true
                 ConsoleTab {
+                    dspLibrary: win.dspLibrary
                     sourceCommands: win.sourceCommands
                     processingResources: win.processingResources
                     anchors.fill: parent
@@ -275,6 +277,7 @@ FenetrePanneaux {
                 ouvert: false
                 SplitView.preferredHeight: 450
                 ProcessingTab {
+                    dspLibrary: win.dspLibrary
                     id: traitements
                     vstInserts: win.vstInserts
                     overviewResource: win.overviewResource

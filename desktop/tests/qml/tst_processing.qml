@@ -97,7 +97,17 @@ Item {
         function eject(source, id, generation, owner, done) { fakeApi.calls.push({action:"eject", id, generation}); acknowledgements.eject = done }
         function remove(source, id, owner, done) { fakeApi.calls.push({action:"remove", id}); acknowledgements.remove = done }
     }
+    QtObject {
+        id: compiled
+        property var document: ({})
+        property string error: ""
+        property bool loading: false
+        property string requested: ""
+        function graph(name, owner) { requested = name; return compiled }
+        function refresh() { fakeApi.get("/api/synthdefs/" + requested + "/graph") }
+    }
     ProcessingTab {
+        dspLibrary: compiled
         vstInserts: vst
         overviewResource: overviewDoc
         processingResources: targets
@@ -219,10 +229,10 @@ Item {
             waitForRendering(tab);
             mouseClick(sheetLink);
             tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === graphPath));
-            fakeApi.responseReceived("GET",graphPath,{synthDef:"mx_in_2",nodes:[
+            compiled.document = {synthDef:"mx_in_2",nodes:[
                 {id:0,name:"In",rate:"audio",inputs:[{value:272}]},
                 {id:1,name:"Out",rate:"audio",inputs:[{value:272},{node:0,output:0}]}
-            ]});
+            ]};
             const sheet = child(inspector,"toggle-dsp-implementation");
             tryVerify(() => sheet.popup && sheet.popup.visible);
             const picker = findChild(sheet.popup.contentItem, "ugen-picker");

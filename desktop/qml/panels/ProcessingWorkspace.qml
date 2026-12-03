@@ -13,6 +13,7 @@ import SCMixer.Theme
 // vumètres en gouttière. Les pages HP et LP d'une source sont réunies (« filters »).
 Item {
     id: ws
+    property var dspLibrary: null
     property var vstInserts: null
     property var client: null
     property var store: null
@@ -149,6 +150,7 @@ Item {
         }
 
         SourceInserts {
+            dspLibrary: ws.dspLibrary
             id: inserts
             resource: ws.vstInserts
             Layout.fillWidth: true
@@ -324,6 +326,7 @@ Item {
     Component {
         id: filtersPage
         FiltersPage {
+            dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             client: ws.client; curves: ws.curves; parameters: ws.parameters
             processing: ws.processing; context: ws.context; sampleRate: ws.sampleRate; docsOf: ws.docsOf
@@ -333,6 +336,7 @@ Item {
     Component {
         id: eqPage
         EqPage {
+            dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor("eq")
             value: ws.processing.eq || ({}); sampleRate: ws.sampleRate; docs: ws.docsOf("eq"); context: ws.context
@@ -341,6 +345,7 @@ Item {
     Component {
         id: compressorPage
         CompressorView {
+            dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             stage: ws.page
             client: ws.client; curves: ws.curves
@@ -353,6 +358,7 @@ Item {
     Component {
         id: multibandPage
         MultibandPage {
+            dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             client: ws.client; curves: ws.curves; parameters: ws.parameters
             processing: ws.processing; sampleRate: ws.sampleRate; docs: ws.docsOf("bandCompressor")
@@ -361,6 +367,7 @@ Item {
     Component {
         id: highPassPage
         HighPassPage {
+            dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             stage: ws.page
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor(ws.page)
@@ -372,6 +379,7 @@ Item {
     Component {
         id: limiterPage
         LimiterPage {
+            dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             stage: ws.page
             store: ws.store; output: ws.target
@@ -383,6 +391,7 @@ Item {
     Component {
         id: compactPage
         CompactPage {
+            dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             stage: ws.page
             client: ws.client; descriptors: ws.stageDescriptor(ws.page)

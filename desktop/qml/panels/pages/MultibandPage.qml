@@ -9,6 +9,7 @@ import SCMixer.Theme
 // au-dessus de ses réglages. Une bande contournée est grisée.
 Item {
     id: page
+    property var dspLibrary: null
     property var dspTarget: null
     property var client: null
     property var curves: null
@@ -84,6 +85,7 @@ Item {
                 }
             }
             StageControls {
+                dspLibrary: page.dspLibrary
                 id: crossover
                 objectName: "panel-crossover"
                 Layout.preferredWidth: 300
@@ -118,6 +120,7 @@ Item {
                         onClicked: bandPanel.expanded = !bandPanel.expanded
                     }
                     CompressorView {
+                        dspLibrary: page.dspLibrary
                         objectName: "band-" + bandPanel.modelData.band
                         Layout.fillWidth: true
                         visible: bandPanel.expanded

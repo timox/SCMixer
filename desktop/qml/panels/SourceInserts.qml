@@ -8,6 +8,7 @@ import SCMixer.Theme
 
 ColumnLayout {
     id: panel
+    property var dspLibrary: null
     required property var resource
     required property var client
     required property var source
@@ -62,6 +63,7 @@ ColumnLayout {
             onClicked: panel.expanded = !panel.expanded
         }
         DspImplementation {
+            dspLibrary: panel.dspLibrary
             descriptors: panel.dspEnvelope || ({})
             visible: available
             context: ({width: panel.source?.width, targetLabel: panel.source?.name})
@@ -81,6 +83,7 @@ ColumnLayout {
                 color: Theme.dim
             }
             DspImplementation {
+                dspLibrary: panel.dspLibrary
                 descriptors: panel.returnEnvelope || ({})
                 context: ({width: panel.source?.width, targetLabel: panel.source?.name})
                 dspTarget: ({scope: "insert", targetId: panel.sourceId})

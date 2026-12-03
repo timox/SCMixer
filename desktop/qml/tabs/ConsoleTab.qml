@@ -11,6 +11,7 @@ import SCMixer.Theme
 // la boîte disparaît (preset, autre fenêtre), la boîte se ferme et un message l'indique.
 Item {
     id: tab
+    property var dspLibrary: null
     property var sourceCommands: null
     property var processingResources: null
     property bool includeOutputs: true
@@ -132,6 +133,7 @@ Item {
                         policy: stripList.contentWidth > stripList.width && width > 0 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
                     }
                     delegate: SourceStrip {
+                        dspLibrary: tab.dspLibrary
                         // Rôles lus par model.* : le rôle « width » (canaux) ne doit pas masquer la largeur de l'élément.
                         required property var model
                         height: Math.max(implicitHeight, viewport.height - viewport.bottomGutter - 12)

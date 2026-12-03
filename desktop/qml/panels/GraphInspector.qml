@@ -9,6 +9,7 @@ import "GraphLayout.js" as LayoutData
 
 ScrollView {
     id: inspector
+    property var dspLibrary: null
     required property var groups
     required property var links
     required property var tree
@@ -131,6 +132,7 @@ ScrollView {
             }
         }
         DspImplementation {
+            dspLibrary: inspector.dspLibrary
             id: sheet
             visible: false
             descriptors: inspector.chosenSheet?.descriptor || ({})

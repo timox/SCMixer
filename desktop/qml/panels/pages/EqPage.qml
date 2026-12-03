@@ -11,6 +11,7 @@ import SCMixer.Theme
 // graphe, puis les réglages communs. Les colonnes envoient les modifications de leur bande sur le même chemin.
 Item {
     id: page
+    property var dspLibrary: null
     property var dspTarget: null
     property var client: null
     property var curves: null
@@ -70,6 +71,7 @@ Item {
         anchors.fill: parent
         spacing: 10
         DspImplementation {
+            dspLibrary: page.dspLibrary
             id: eqDsp
             client: page.client
             descriptors: page.descriptors
@@ -155,6 +157,7 @@ Item {
             }
         }
         StageControls {
+            dspLibrary: page.dspLibrary
             id: extra
             objectName: "eq-extra-band"
             collapsible: true
@@ -204,6 +207,7 @@ Item {
                 id: bandRepeater
                 model: page.columns
                 delegate: StageControls {
+                    dspLibrary: page.dspLibrary
                     required property var modelData
                     objectName: "eq-" + modelData.band
                     collapsible: true
@@ -222,6 +226,7 @@ Item {
                 }
             }
             StageControls {
+                dspLibrary: page.dspLibrary
                 id: common
                 objectName: "eq-common"
                 collapsible: true

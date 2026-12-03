@@ -9,6 +9,7 @@ import "Contract.js" as Contract
 // alimente uniquement les courbes d’aperçu. La valeur affichée reste celle du moteur.
 Rectangle {
     id: panel
+    property var dspLibrary: null
     property var client: null
     property string title: ""
     property color titleColor: Theme.title
@@ -167,6 +168,7 @@ Rectangle {
             }
             Row { id: actionRow; spacing: 6 }
             DspImplementation {
+                dspLibrary: panel.dspLibrary
                 id: stageDsp
                 visible: panel.dspView === stageDsp && stageDsp.available
                 client: panel.client

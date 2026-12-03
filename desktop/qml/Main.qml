@@ -13,6 +13,7 @@ MixerWindow {
     overviewResource: Overview
     engineCommands: EngineCommands
     vstInserts: Inserts
+    dspLibrary: DspLibrary
     sourceCommands: Sources
     presetsResource: Presets
     benches: Benches

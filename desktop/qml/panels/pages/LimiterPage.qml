@@ -9,6 +9,7 @@ import SCMixer.Theme
 // kind "clipper" : en amplitude, axes bornés par les plages de lo et hi publiées par le catalogue.
 Item {
     id: page
+    property var dspLibrary: null
     property var store: null
     property string output: ""
     property var dspTarget: null
@@ -79,6 +80,7 @@ Item {
             Layout.alignment: Qt.AlignTop
             ClipIndicator { visible: !page.limiter; store: page.store; output: page.output }
             StageControls {
+                dspLibrary: page.dspLibrary
                 id: controls
                 objectName: "stage-controls"
                 Layout.preferredWidth: 440

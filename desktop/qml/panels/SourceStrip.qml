@@ -8,6 +8,7 @@ import "../controls/Contract.js" as Contract
 // Chaque contrôle envoie les champs modifiés à l'API ; l'affichage suit l'état confirmé.
 Rectangle {
     id: strip
+    property var dspLibrary: null
     required property var resource
     property var client: null
     property var parameters: ({})
@@ -168,6 +169,7 @@ Rectangle {
                                     }
                                 }
                                 DspImplementation {
+                                    dspLibrary: strip.dspLibrary
                                     id: fiche
                                     Layout.alignment: Qt.AlignTop
                                     client: strip.client

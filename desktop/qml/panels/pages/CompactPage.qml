@@ -12,6 +12,7 @@ import "../../controls/Contract.js" as Contract
 // Les positions sont calculées sur les bornes publiées par le catalogue.
 Item {
     id: page
+    property var dspLibrary: null
     property var dspTarget: null
     property string stage: ""
     property var client: null
@@ -44,6 +45,7 @@ Item {
         anchors.fill: parent
         spacing: 12
         StageControls {
+            dspLibrary: page.dspLibrary
             id: controls
             objectName: "stage-controls"
             Layout.fillWidth: true

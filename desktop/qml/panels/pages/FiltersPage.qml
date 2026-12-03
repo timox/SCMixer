@@ -10,6 +10,7 @@ import SCMixer.Theme
 // (traits fins), fréquences de coupure en Hz ; réglages HP sous la moitié gauche, LP sous la droite.
 Item {
     id: page
+    property var dspLibrary: null
     property var dspTarget: null
     property var client: null
     property var curves: null
@@ -104,6 +105,7 @@ Item {
             Layout.fillWidth: true
             spacing: 10
             StageControls {
+                dspLibrary: page.dspLibrary
                 id: hpControls
                 objectName: "panel-hp"
                 collapsible: true
@@ -122,6 +124,7 @@ Item {
                 docs: page.docsOf("hp")
             }
             StageControls {
+                dspLibrary: page.dspLibrary
                 id: lpControls
                 objectName: "panel-lp"
                 collapsible: true

@@ -12,6 +12,7 @@ import SCMixer.Theme
 // un message l'indique et la première source restante est affichée.
 Item {
     id: tab
+    property var dspLibrary: null
     property var vstInserts: null
     property var overviewResource: null
     property var processingResources: null
@@ -194,6 +195,7 @@ Item {
                 elide: Text.ElideRight
             }
             ProcessingWorkspace {
+                dspLibrary: tab.dspLibrary
                 waveformStream: tab.waveformStream
                 id: workspace
                 vstInserts: tab.vstInserts
@@ -217,6 +219,7 @@ Item {
             active: tab.showSignalGraph && tab.visible
             visible: active
             sourceComponent: SignalGraphView {
+                dspLibrary: tab.dspLibrary
                 routing: tab.signalRouting
                 nodeTree: tab.nodeTree
                 initialPaneSizes: tab.graphPaneSizes

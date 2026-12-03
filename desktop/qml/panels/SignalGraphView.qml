@@ -7,6 +7,7 @@ import "../espace"
 
 ColumnLayout {
     id: graph
+    property var dspLibrary: null
     required property var routing
     required property var nodeTree
     required property var client
@@ -131,6 +132,7 @@ ColumnLayout {
             Item { visible: !snapshot.groups.length; Layout.fillHeight: true }
         }
         GraphInspector {
+            dspLibrary: graph.dspLibrary
             objectName: "graph-inspector-pane"
             SplitView.minimumWidth: 160
             SplitView.preferredWidth: Math.min(330, split.width * 0.25)

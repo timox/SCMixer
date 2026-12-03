@@ -7,6 +7,7 @@ import SCMixer.Theme
 // Passe-haut d'une sortie (infra ou latéral) : réponse du HPF du 2e ordre à côté de ses réglages.
 Item {
     id: page
+    property var dspLibrary: null
     property var dspTarget: null
     property string stage: ""
     property var client: null
@@ -58,6 +59,7 @@ Item {
             }
         }
         StageControls {
+            dspLibrary: page.dspLibrary
             id: controls
             objectName: "stage-controls"
             Layout.preferredWidth: 440

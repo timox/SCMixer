@@ -29,6 +29,7 @@
 #include "Sources.h"
 #include "ApiDocument.h"
 #include "EngineCommands.h"
+#include "DspLibrary.h"
 #include "VstInserts.h"
 #include "ProcessingResources.h"
 #include "EngineLog.h"
@@ -211,6 +212,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Inserts", &inserts);
     EngineCommands engineCommands(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "EngineCommands", &engineCommands);
+    DspLibrary dspLibrary(&api, &app);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "DspLibrary", &dspLibrary);
     Sources sources(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Sources", &sources);
     Presets presets(&api, &app);

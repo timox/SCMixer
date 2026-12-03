@@ -4,6 +4,7 @@
 #include "ApiDocument.h"
 #include "EngineCommands.h"
 #include "VstInserts.h"
+#include "DspLibrary.h"
 #include <QJSEngine>
 #include <QUuid>
 #include "ProcessingResources.h"
@@ -20,6 +21,29 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void compiledGraphsAreReadOnDemandForEachSheet()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        DspLibrary dsp(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QObject owner;
+        const int before = transport.requests.size();
+        auto *first = qobject_cast<ApiDocument *>(dsp.graph("mx_test", &owner));
+        auto *second = qobject_cast<ApiDocument *>(dsp.graph("mx_test", &owner));
+        QVERIFY(first && second && first != second);
+        QCOMPARE(transport.requests.size(), before);
+        first->refresh();
+        second->refresh();
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/synthdefs/mx_test/graph"));
+        transport.reply(before + 1, 200, R"({"synthDef":"mx_test","nodes":[]})");
+        transport.reply(before, 404, R"({"error":{"code":"MISSING","message":"Introuvable"}})");
+        QCOMPARE(first->error(), QString("Introuvable"));
+        QCOMPARE(second->document().value("synthDef").toString(), QString("mx_test"));
+    }
+
     void vstEjectAddressesTheConfirmedInstanceAndGeneration()
     {
         FakeTransport transport;
