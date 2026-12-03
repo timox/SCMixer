@@ -175,6 +175,7 @@ ColumnLayout {
                         }
                     }
                     GraphLegend {
+                        objectName: "graph-legend"
                         Layout.fillWidth: true
                         visible: !graph.compact
                         kinds: map.visibleKinds

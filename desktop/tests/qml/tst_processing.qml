@@ -285,6 +285,7 @@ Item {
             graph.pick("mixxx/1")
             mouseClick(child(tab,"graph-level-0"))
             compare(graph.detailLevel,0)
+            tryCompare(child(tab,"graph-legend"),"passages",0)
             mouseClick(child(tab,"graph-level-2"))
             mouseClick(child(tab,"route-active-circuits"))
             verify(graph.circuitsActive)
