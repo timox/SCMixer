@@ -1,5 +1,6 @@
 import QtQuick
 import SCMixer.Theme
+import "../controls"
 
 // Graduations logarithmiques communes au spectre et aux courbes de réponse.
 FontMetrics {
@@ -10,7 +11,11 @@ FontMetrics {
     font.family: "Segoe UI"
     font.pixelSize: Theme.fontSmall
     readonly property string canvasFont: font.pixelSize + "px '" + font.family + "', sans-serif"
-    function position(hz) { return left + (right - left) * Math.log(hz / 20) / Math.log(1000) }
+    readonly property ScaleAxis scale: ScaleAxis {
+        ticks: axis.ticks
+        position: hz => Math.log(hz / 20) / Math.log(1000)
+    }
+    function position(hz) { return scale.coordinate(hz, left, right) }
     readonly property var labels: {
         const placed = []
         const primary = [20, 20000, 1000, 100, 10000]

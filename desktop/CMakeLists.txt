@@ -89,6 +89,7 @@ qt_add_qml_module(scmixer
         qml/controls/Knob.qml
         qml/controls/Fader.qml
         qml/controls/ClipIndicator.qml
+        qml/controls/ScaleAxis.qml
         qml/controls/Meter.qml
         qml/controls/Toggle.qml
         qml/controls/ModelSelector.qml
