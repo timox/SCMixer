@@ -129,15 +129,26 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
                                        QStringLiteral("compressor")})
                 steps.append({QStringLiteral("master-") + page, [=]() { workspace->setProperty("page", page); }});
         }
-        for (int i = 0; i < steps.size(); ++i) {
-            QTimer::singleShot(1500 * (i + 1), window, steps[i].show);
-            QTimer::singleShot(1500 * (i + 1) + 1200, window, [=]() {
-                const QString file = QDir(dir).filePath(QStringLiteral("%1-%2.png").arg(i + 1, 2, 10, QLatin1Char('0')).arg(steps[i].name));
-                if (!window->grabWindow().save(file))
+        auto *advance = new QTimer(window);
+        advance->setSingleShot(true);
+        QObject::connect(advance, &QTimer::timeout, window, [window, advance, dir, steps, index = 0]() mutable {
+            if (index == steps.size()) {
+                QCoreApplication::quit();
+                return;
+            }
+            const auto &step = steps[index++];
+            step.show();
+            const QString file = QDir(dir).filePath(QStringLiteral("%1-%2.png").arg(index, 2, 10, QLatin1Char('0')).arg(step.name));
+            QTimer::singleShot(1200, window, [window, advance, file] {
+                if (!window->grabWindow().save(file)) {
                     qWarning("Capture : écriture impossible de %s", qPrintable(file));
+                    QCoreApplication::exit(1);
+                    return;
+                }
+                advance->start(300);
             });
-        }
-        QTimer::singleShot(1500 * (steps.size() + 1), window, []() { QCoreApplication::quit(); });
+        });
+        advance->start(1500);
     });
     poll->start(250);
 }
