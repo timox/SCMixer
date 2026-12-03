@@ -283,13 +283,16 @@ Item {
         }
 
         function test_dialogShowsApiErrorAsReturned() {
+            const state = clone(stateFixture)
+            state.inputDevice = {inputChannelCount: 16, pairAlignment: "any"}
+            testBridge.applyState(state)
             tab.dialog.openFor(null);
             tryVerify(function () { return tab.dialog.opened; });
             tab.dialog.submit();
             compare(fakeApi.calls[0].action, "save");
             compare(fakeApi.calls[0].id, "");
-            fakeSources.done(false, "Les canaux 2 à 3 sont déjà utilisés par src-2.");
-            compare(tab.dialog.errorText, "Les canaux 2 à 3 sont déjà utilisés par src-2.");
+            fakeSources.done(false, "Cette source ne peut plus être modifiée.");
+            compare(tab.dialog.errorText, "Cette source ne peut plus être modifiée.");
             verify(tab.dialog.opened);
             tab.dialog.submit();
             const stale = fakeSources.done;

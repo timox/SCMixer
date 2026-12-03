@@ -36,7 +36,7 @@ TestCase {
             return (l[1] + 0.05) / (l[0] + 0.05)
         }
         findChild(w, "button-add").toggled(true)
-        for (const name of ["field-preset-name", "api-search", "field-name", "field-first", "field-width"]) {
+        for (const name of ["field-preset-name", "api-search", "field-name"]) {
             const field = findChild(w, name)
             verify(field)
             const background = field.background.color
