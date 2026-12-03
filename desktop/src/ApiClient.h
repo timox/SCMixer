@@ -52,6 +52,7 @@ public:
     Q_INVOKABLE void put(const QString &path, const QVariantMap &body);
     // Édition partielle d’un étage : conserve la dernière valeur de chaque champ en attente.
     Q_INVOKABLE void patchStage(const QString &path, const QVariantMap &changes);
+    void patchStage(const ApiRoutes::Operation &route, const QVariantMap &changes, QObject *owner, Callback callback);
     Q_INVOKABLE void post(const QString &path, const QVariantMap &body = {});
     Q_INVOKABLE void patch(const QString &path, const QVariantMap &body);
     Q_INVOKABLE void del(const QString &path);
@@ -86,7 +87,15 @@ private:
     quint64 m_nextRequestId = 0;
     QHash<quint64, Pending> m_requests;
     QTimer m_reconnect;
-    QHash<QString, QVariantMap> m_stageChanges;
+    struct StageBatch {
+        QVariantMap fields;
+        QList<Callback> listeners;
+        bool legacy = false;
+    };
+    void queueStage(const QString &path, const QVariantMap &changes, Callback listener);
+    void sendStage(const QString &path, StageBatch batch);
+    quint64 m_connectionEpoch = 0;
+    QHash<QString, StageBatch> m_stageChanges;
     QHash<QString, bool> m_putInFlight;
     QHash<QString, QVariantMap> m_putPending;
 };

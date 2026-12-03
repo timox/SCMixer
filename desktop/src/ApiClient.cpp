@@ -24,9 +24,10 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
         get(QStringLiteral("/api/parameters"));
     });
     connect(m_channel, &EventChannel::disconnected, this, [this]() {
+        ++m_connectionEpoch;
         m_channelOpen = false;
         const auto cancelled = std::exchange(m_requests, {});
-        m_stageChanges.clear();
+        const auto queued = std::exchange(m_stageChanges, {});
         m_putPending.clear();
         m_putInFlight.clear();
         setConnected(false);
@@ -38,6 +39,9 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
             else
                 emit requestFailed(request.method, request.path, lost.code, lost.message);
         }
+        for (const auto &batch : queued)
+            for (const auto &listener : batch.listeners)
+                listener(lost);
         if (!m_reconnect.isActive())
             m_reconnect.start();
     });
@@ -92,14 +96,53 @@ void ApiClient::del(const QString &path) { send(QStringLiteral("DELETE"), path, 
 
 void ApiClient::patchStage(const QString &path, const QVariantMap &changes)
 {
-    auto pending = m_stageChanges.find(path);
-    if (pending != m_stageChanges.end()) {
-        for (auto field = changes.cbegin(); field != changes.cend(); ++field)
-            pending.value().insert(field.key(), field.value());
+    queueStage(path, changes, {});
+}
+
+void ApiClient::patchStage(const ApiRoutes::Operation &route, const QVariantMap &changes, QObject *owner, Callback callback)
+{
+    Q_ASSERT(route.method == "PATCH" && owner && callback);
+    queueStage(route.path, changes, [guard = QPointer<QObject>(owner), callback = std::move(callback)](const Result &result) {
+        if (guard)
+            callback(result);
+    });
+}
+
+void ApiClient::queueStage(const QString &path, const QVariantMap &changes, Callback listener)
+{
+    if (changes.isEmpty())
         return;
-    }
-    m_stageChanges.insert(path, {});
-    patch(path, changes);
+    const bool running = m_stageChanges.contains(path);
+    auto &next = m_stageChanges[path];
+    next.fields.insert(changes);
+    if (listener)
+        next.listeners.append(std::move(listener));
+    else
+        next.legacy = true;
+    if (!running)
+        sendStage(path, std::exchange(next, {}));
+}
+
+void ApiClient::sendStage(const QString &path, StageBatch batch)
+{
+    const auto body = batch.fields;
+    send("PATCH", path, &body, [this, path, epoch = m_connectionEpoch, batch = std::move(batch)](const Result &result) {
+        if (batch.legacy) {
+            if (result.code.isEmpty())
+                emit responseReceived("PATCH", path, result.body);
+            else
+                emit requestFailed("PATCH", path, result.code, result.message);
+        }
+        for (const auto &listener : batch.listeners)
+            listener(result);
+        if (epoch != m_connectionEpoch)
+            return;
+        const auto next = m_stageChanges.take(path);
+        if (!next.fields.isEmpty()) {
+            m_stageChanges.insert(path, {});
+            sendStage(path, next);
+        }
+    });
 }
 
 void ApiClient::put(const QString &path, const QVariantMap &body)
@@ -176,11 +219,6 @@ void ApiClient::finish(const Pending &pending, const HttpReply &reply)
         emit responseReceived(method, path, result.body);
     else
         emit requestFailed(method, path, result.code, result.message);
-    if (method == QStringLiteral("PATCH") && m_stageChanges.contains(path)) {
-        const QVariantMap next = m_stageChanges.take(path);
-        if (!next.isEmpty())
-            patchStage(path, next);
-    }
     // Regroupement des PUT : la valeur la plus récente part dès que la précédente a répondu.
     if (method == QStringLiteral("PUT")) {
         if (m_putPending.contains(path)) {

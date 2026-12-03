@@ -11,6 +11,39 @@ class TestApiClient : public QObject {
     Q_OBJECT
 
 private slots:
+    void scopedStageWritesCoalesceByFieldAndReportOnlyToTheirOwners()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        const auto route = ApiRoutes::patchSourcesByIdProcessingByStage("src-1", "eq");
+        QSignalSpy broadcast(&api, &ApiClient::responseReceived);
+        QList<QString> replies;
+        auto receive = [&](const ApiClient::Result &result) { replies.append(result.code); };
+        api.patchStage(route, {{"low", 1}}, this, receive);
+        api.patchStage(route, {{"mid", 2}}, this, receive);
+        {
+            QObject transient;
+            api.patchStage(route, {{"mid", 3}}, &transient, receive);
+        }
+        api.patchStage(route.path, {{"high", 4}});
+        QCOMPARE(transport.requests.size(), 1);
+        transport.reply(0, 400, R"({"error":{"code":"INVALID"}})");
+        QCOMPARE(replies, QStringList{"INVALID"});
+        QCOMPARE(transport.requests.size(), 2);
+        const QJsonObject expected{{"mid", 3}, {"high", 4}};
+        QCOMPARE(QJsonDocument::fromJson(transport.requests[1].body).object(), expected);
+        transport.reply(1, 200, "{}");
+        QCOMPARE(replies.size(), 2);
+        QCOMPARE(broadcast.size(), 1);
+        api.patchStage(route, {{"low", 5}}, this, receive);
+        api.patchStage(route, {{"mid", 6}}, this, receive);
+        emit channel.disconnected();
+        QCOMPARE(replies.count("CONNECTION_LOST"), 2);
+        transport.reply(2, 200, "{}");
+        QCOMPARE(transport.requests.size(), 3);
+    }
+
     void scopedRequestsReplyOnlyToTheirOwner()
     {
         FakeTransport transport;
