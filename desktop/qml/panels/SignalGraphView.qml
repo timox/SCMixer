@@ -1,152 +1,234 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "../controls"
 import SCMixer.Theme
-import "../espace"
+import "../controls"
+import "GraphNavigation.js" as Nav
 
 ColumnLayout {
     id: graph
-    property var dspLibrary: null
-    required property var routing
-    required property var nodeTree
+    objectName: "signal-graph-view"
+    required property var topology
     required property var client
     required property var store
+    required property var dspLibrary
     required property bool running
-    property string selectionKind: "root"
-    property string selectionId: ""
     signal backRequested()
-    property var initialPaneSizes: null
-    signal paneSizesChanged(var sizes)
-    spacing: 6
-
-    function navigate(kind, id) {
-        selectionKind = kind;
-        selectionId = String(id);
+    signal settingsRequested(var link)
+    readonly property var snapshot: topology?.snapshot || ({})
+    readonly property var modelIndex: Nav.index(snapshot)
+    property string selectionKey: ""
+    readonly property string selectedId: modelIndex.byId.has(selectionKey) ? selectionKey : modelIndex.root || ""
+    readonly property var trail: Nav.path(modelIndex, selectedId)
+    readonly property bool compact: width < Theme.graphCompactWidth
+    property int detailLevel: 1
+    property bool circuitsActive: false
+    property bool drawerOpen: false
+    property var folded: ({})
+    readonly property bool canMoveBlocks: false
+    readonly property string status: !client?.connected ? "disconnected" : !running ? "stopped" : topology?.status || "unavailable"
+    readonly property string timestamp: snapshot.capturedAt ? Qt.formatTime(new Date(snapshot.capturedAt), "hh:mm:ss") : ""
+    readonly property string statusLabel: {
+        const captions = {disconnected:qsTr("Déconnecté"), stopped:qsTr("Moteur arrêté"), stale:qsTr("Relevé ancien"), unavailable:qsTr("Relevé indisponible")}
+        if (status !== "running") return (captions[status] || qsTr("Relevé indisponible"))
+            + (timestamp ? qsTr(" · dernier relevé %1").arg(timestamp) : "")
+        return qsTr("Relevé %1 · %2 groupes · %3 bus").arg(timestamp)
+            .arg((snapshot.groups || []).filter(g => g.parent != null).length).arg(snapshot.buses?.length || 0)
     }
-    function checkSelection() {
-        const id = selectionId;
-        if (selectionKind === "root") return;
-        const groups = snapshot.groups;
-        const hasRoute = groups.some(g => selectionKind === "target" ? g.id === id
-            : selectionKind === "group" ? String(g.groupId) === id
-            : g.lanes.some(l => selectionKind === "bus" ? l.id === id : l.nodes.some(n => String(n.id) === id)));
-        const hasNode = (selectionKind === "group" || selectionKind === "synth")
-            && snapshot.tree?.nodes.some(n => n.kind === selectionKind && String(n.nodeId) === id);
-        if (!hasRoute && !hasNode) navigate("root", "");
+    spacing: Theme.graphSectionGap
+    function pick(id) {
+        if (!modelIndex.byId.has(id)) return
+        selectionKey = id
+        if (drawerOpen) reveal()
     }
-
-    SignalGraphSnapshot {
-        id: snapshot
-        routing: graph.routing
-        nodeTree: graph.nodeTree
-        store: graph.store
+    function fold(id) { folded = Object.assign({}, folded, {[id]: !folded[id]}) }
+    function toggleDrawer() {
+        if (drawerOpen) drawerOpen = false
+        else reveal()
+    }
+    function reveal() {
+        const next = Object.assign({}, folded)
+        for (const entry of trail.slice(0, -1)) delete next[entry.item.id]
+        folded = next
+        drawerOpen = true
+        Qt.callLater(() => tree.reveal(selectedId))
+    }
+    property bool ready: false
+    Component.onCompleted: {
+        ready = true
+        if (running) topology?.refresh()
+    }
+    onRunningChanged: if (ready && running) topology?.refresh()
+    Connections {
+        target: graph.running && graph.visible ? graph.client : null
+        function onEventReceived(type, data) {
+            if (type === "stateChanged") Qt.callLater(graph.refreshIfRunning)
+        }
+    }
+    function refreshIfRunning() { if (running && visible) topology?.refresh() }
+    GraphActivity {
+        id: meter
+        active: graph.visible && graph.status === "running" && graph.circuitsActive
+        nodes: graph.snapshot.nodes || []
+        client: graph.client
+    }
+    GraphToolbar {
+        Layout.fillWidth: true
+        compact: graph.compact
+        drawerOpen: graph.drawerOpen
         running: graph.running
-        onTreeChanged: graph.checkSelection()
-        onGroupsChanged: graph.checkSelection()
+        status: graph.status
+        statusLabel: graph.statusLabel
+        error: graph.topology?.error || ""
+        selectedId: graph.selectedId
+        trail: graph.trail
+        detailLevel: graph.detailLevel
+        circuitsActive: graph.circuitsActive
+        onPicked: id => graph.pick(id)
+        onLevelPicked: level => graph.detailLevel = level
+        onCircuitsToggled: value => graph.circuitsActive = value
+        onRefreshRequested: graph.refreshIfRunning()
+        onBackRequested: graph.backRequested()
+        onDrawerToggled: graph.toggleDrawer()
     }
-    onRunningChanged: if (!running) navigate("root", "")
-    Component.onCompleted: back.forceActiveFocus()
-
     RowLayout {
         Layout.fillWidth: true
-        ActionButton {
-            id: back
-            objectName: "signal-graph-back"
-            label: qsTr("Retour")
-            Accessible.name: qsTr("Retour aux traitements")
-            onClicked: graph.backRequested()
-        }
-        Label {
-            Layout.fillWidth: true
-            text: qsTr("Graphe audio")
-            color: Theme.title
-            font.pixelSize: Theme.fontPanelTitle
-            elide: Text.ElideRight
-        }
-        ActionButton {
-            objectName: "signal-graph-refresh"
-            label: qsTr("Actualiser")
-            enabled: graph.running
-            onClicked: snapshot.reload()
-        }
-    }
-
-    Zone {
-        id: split
-        objectName: "signal-graph-split"
-        Layout.fillWidth: true
         Layout.fillHeight: true
-        readonly property bool compact: width < 720
-        orientation: compact ? Qt.Vertical : Qt.Horizontal
-        Component.onCompleted: if (graph.initialPaneSizes) restoreState(graph.initialPaneSizes)
-        onResizingChanged: if (!resizing) graph.paneSizesChanged(saveState())
-        SignalGraphTree {
-            objectName: "graph-tree-pane"
-            SplitView.minimumWidth: 140
-            SplitView.preferredWidth: Math.min(290, split.width * 0.23)
-            SplitView.minimumHeight: Math.min(68, split.height * 0.18)
-            SplitView.preferredHeight: Math.min(180, split.height * 0.25)
-            clip: true
-            tree: snapshot.tree
-            groups: snapshot.groups
-            status: graph.running ? snapshot.treeStatus : qsTr("Moteur hors ligne")
-            selectionKind: graph.selectionKind
-            selectionId: graph.selectionId
-            onNavigate: (kind, id) => graph.navigate(kind, id)
+        spacing: Theme.graphControlGap
+        ActionButton {
+            visible: !graph.compact
+            Layout.alignment: Qt.AlignTop
+            Layout.fillHeight: true
+            Layout.preferredWidth: Theme.graphDrawerWidth
+            objectName: "graph-drawer-toggle"
+            Accessible.name: qsTr("Arbre SC")
+            Accessible.expanded: graph.drawerOpen
+            label: graph.drawerOpen ? "‹" : "☰"
+            contentItem: Label {
+                text: graph.compact ? parent.label : qsTr("☰  Arbre SC")
+                rotation: graph.compact ? 0 : -90
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                color: Theme.textSecondary
+                font.pixelSize: Theme.fontSmall
+            }
+            onClicked: graph.toggleDrawer()
         }
-        ColumnLayout {
-            objectName: "graph-map-pane"
-            SplitView.minimumWidth: 210
-            SplitView.fillWidth: !split.compact
-            SplitView.minimumHeight: Math.min(86, split.height * 0.26)
-            SplitView.fillHeight: split.compact
-            clip: true
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Cheminement du signal")
-                color: Theme.title
-                font.pixelSize: Theme.fontTitle
-                elide: Text.ElideRight
+        Item {
+            id: main
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            GridLayout {
+                anchors.fill: parent
+                columns: graph.compact ? 1 : 2
+                rowSpacing: Theme.graphSectionGap
+                columnSpacing: Theme.graphSectionGap
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: graph.compact ? main.height / 3 : 0
+                    Layout.preferredHeight: main.height / 2
+                    spacing: Theme.graphSectionGap
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        color: Theme.surfaceDeep
+                        border.color: Theme.controlBorder
+                        radius: Theme.radiusLg
+                        SignalRoutingMap {
+                            id: map
+                            objectName: "graph-map-pane"
+                            anchors.fill: parent
+                            visible: !graph.compact
+                            opacity: graph.status === "running" ? 1 : Theme.graphInactiveOpacity
+                            snapshot: graph.snapshot
+                            selectedId: graph.selectedId
+                            detailLevel: graph.detailLevel
+                            folded: graph.folded
+                            activity: meter.levels
+                            circuitsActive: graph.circuitsActive
+                            onPicked: id => graph.pick(id)
+                            onFoldRequested: id => graph.folded = Object.assign({}, graph.folded, {[id]: !map.diagram.frames.find(f => f.id === id)?.folded})
+                        }
+                        ListView {
+                            id: busList
+                            objectName: "graph-bus-list"
+                            anchors.fill: parent
+                            anchors.margins: Theme.graphControlGap
+                            clip: true
+                            visible: graph.compact
+                            opacity: graph.status === "running" ? 1 : 0.55
+                            model: visible ? (graph.snapshot.buses || []).slice().sort((a,b) => a.first-b.first || a.width-b.width) : []
+                            ScrollBar.vertical: ScrollBar {}
+                            delegate: ActionButton {
+                                required property var modelData
+                                width: busList.width
+                                label: graph.modelIndex.byId.get(modelData.id).label
+                                objectName: "graph-bus-" + modelData.id
+                                onClicked: graph.pick(modelData.id)
+                                background: Rectangle {
+                                    color: graph.selectedId === parent.modelData.id ? Theme.busLane : "transparent"
+                                    border.color: parent.visualFocus ? Theme.focusRing : Theme.controlBorder
+                                }
+                            }
+                        }
+                    }
+                    GraphLegend {
+                        Layout.fillWidth: true
+                        visible: !graph.compact
+                        kinds: map.visibleKinds
+                        hasLane: map.hasLane
+                        hasSelection: graph.trail.length > 0
+                        states: {
+                            if (!graph.circuitsActive) return []
+                            const items = []
+                            if (map.paths.sound) items.push({label:qsTr("Signal détecté"), color:Theme.stateOk, stroke:Theme.graphStrokeActive})
+                            if (map.paths.silent) items.push({label:qsTr("Silence mesuré"), color:Theme.controlBorder, stroke:Theme.graphStroke})
+                            if (map.paths.unknown) items.push({label:qsTr("Non mesuré"), color:Theme.controlBorder, stroke:Theme.graphStroke, dashed:true})
+                            return items
+                        }
+                    }
+                }
+                GraphInspector {
+                    id: inspector
+                    objectName: "graph-inspector-pane"
+                    Layout.preferredWidth: graph.compact ? main.width : Theme.graphInspectorWidth
+                    Layout.fillWidth: graph.compact
+                    Layout.fillHeight: true
+                    Layout.preferredHeight: main.height / 2
+                    modelIndex: graph.modelIndex
+                    trail: graph.trail
+                    selectedId: graph.selectedId
+                    snapshot: graph.snapshot
+                    store: graph.store
+                    dspLibrary: graph.dspLibrary
+                    onPicked: id => graph.pick(id)
+                    onSettingsRequested: link => graph.settingsRequested(link)
+                    onTreeRequested: graph.reveal()
+                }
             }
-            Label {
-                Layout.fillWidth: true
-                visible: !snapshot.groups.length
-                text: graph.running ? snapshot.routingStatus || qsTr("Lecture du routage…") : qsTr("Moteur hors ligne")
-                color: Theme.dim
-                wrapMode: Text.Wrap
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: Math.min(Theme.graphDrawerOpenWidth, parent.width)
+                visible: graph.drawerOpen
+                z: 1
+                color: Theme.surfacePanel
+                border.color: Theme.controlBorder
+                SignalGraphTree {
+                    id: tree
+                    objectName: "graph-tree-pane"
+                    anchors.fill: parent
+                    anchors.margins: Theme.graphControlGap
+                    modelIndex: graph.modelIndex
+                    trail: graph.trail
+                    folded: graph.folded
+                    onPicked: id => { graph.pick(id); if (graph.compact) graph.drawerOpen = false }
+                    onFoldRequested: id => graph.fold(id)
+                }
             }
-            SignalRoutingMap {
-                client: graph.client
-                running: graph.running
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: snapshot.groups.length > 0
-                groups: snapshot.groups
-                links: snapshot.links
-                tree: snapshot.tree
-                selectionKind: graph.selectionKind
-                selectionId: graph.selectionId
-                onNavigate: (kind, id) => graph.navigate(kind, id)
-            }
-            Item { visible: !snapshot.groups.length; Layout.fillHeight: true }
-        }
-        GraphInspector {
-            dspLibrary: graph.dspLibrary
-            objectName: "graph-inspector-pane"
-            SplitView.minimumWidth: 160
-            SplitView.preferredWidth: Math.min(330, split.width * 0.25)
-            SplitView.minimumHeight: Math.min(68, split.height * 0.18)
-            SplitView.preferredHeight: Math.min(180, split.height * 0.24)
-            clip: true
-            tree: snapshot.tree
-            groups: snapshot.groups
-            links: snapshot.links
-            client: graph.client
-            store: graph.store
-            selectionKind: graph.selectionKind
-            selectionId: graph.selectionId
-            onNavigate: (kind, id) => graph.navigate(kind, id)
         }
     }
 }

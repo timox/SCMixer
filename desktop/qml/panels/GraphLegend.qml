@@ -1,0 +1,58 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import QtQuick.Shapes
+import SCMixer.Theme
+
+Flow {
+    id: legend
+    required property var kinds
+    required property bool hasLane
+    required property bool hasSelection
+    required property var states
+    spacing: Theme.graphSectionGap
+    readonly property var knownKinds: Array.from(new Set(kinds.map(kind => Theme.graphBadgeKind(kind))))
+    component Caption: Label { font.pixelSize: Theme.fontCaption; color: Theme.textSecondary }
+    Repeater {
+        model: legend.knownKinds
+        delegate: RowLayout {
+            required property string modelData
+            spacing: Theme.graphControlGap
+            GraphBadge { kind: parent.modelData; size: Theme.graphBadgeSizeSmall }
+            Caption { text: Theme.graphBadgeKinds[parent.modelData].label }
+        }
+    }
+    RowLayout {
+        visible: legend.hasSelection
+        Rectangle { implicitWidth: Theme.graphBadgeSize; implicitHeight: Theme.graphBadgeSizeSmall; radius: Theme.radiusSm; color: Theme.selectionZone3; border.color: Theme.accent }
+        Caption { text: qsTr("Sélection") }
+    }
+    RowLayout {
+        visible: legend.hasLane
+        Rectangle { implicitWidth: Theme.graphBadgeSize; implicitHeight: Theme.graphBadgeSizeSmall; radius: Theme.radiusSm; color: Theme.busLane; border.color: Theme.nodeBusLine }
+        Caption { text: qsTr("Couloir de bus") }
+    }
+    Repeater {
+        model: legend.states
+        delegate: RowLayout {
+            id: key
+            required property var modelData
+            spacing: Theme.graphControlGap
+            Shape {
+                implicitWidth: Theme.graphBadgeSize
+                implicitHeight: Theme.graphBadgeSizeSmall
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: key.modelData.color
+                    strokeWidth: key.modelData.stroke
+                    strokeStyle: key.modelData.dashed ? ShapePath.DashLine : ShapePath.SolidLine
+                    startX: 0
+                    startY: Theme.graphBadgeSizeSmall / 2
+                    PathLine { x: Theme.graphBadgeSize; y: Theme.graphBadgeSizeSmall / 2 }
+                }
+            }
+            Caption { text: key.modelData.label }
+        }
+    }
+}

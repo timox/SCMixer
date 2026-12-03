@@ -2,172 +2,186 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "../controls"
 import SCMixer.Theme
-import "GraphSheets.js" as Sheets
-import "GraphLayout.js" as LayoutData
+import "../controls"
+import "GraphNavigation.js" as Nav
 
 ScrollView {
     id: inspector
-    property var dspLibrary: null
-    required property var groups
-    required property var links
-    required property var tree
-    required property var client
+    required property var modelIndex
+    required property var snapshot
+    required property string selectedId
+    required property var trail
     required property var store
-    required property string selectionKind
-    required property string selectionId
-    signal navigate(string kind, string id)
+    required property var dspLibrary
+    signal picked(string id)
+    signal settingsRequested(var link)
+    signal treeRequested()
+    readonly property var entry: modelIndex.byId.get(selectedId)
+    readonly property var record: entry?.item || ({})
+    readonly property bool isNode: entry?.category === "node"
+    readonly property var parentGroup: modelIndex.byId.get(record.parent)?.item
+    property var sheetLink: null
 
-    readonly property var catalog: store?.parameters || ({})
-    readonly property var index: LayoutData.indexGraph(groups)
-    readonly property var nodeEntry: selectionKind === "synth" ? index.byNode.get(selectionId) : null
-    readonly property var busEntry: selectionKind === "bus" ? index.byBus.get(selectionId) : null
-    readonly property var target: nodeEntry?.target || busEntry?.target ||
-        (selectionKind === "target" ? groups.find(g => g.id === selectionId) : null)
-    readonly property var serverNode: tree?.nodes?.find(n => String(n.nodeId) === selectionId)
-    readonly property string synthDef: selectionKind === "synth" ? (nodeEntry?.node.synthDef || serverNode?.synthDef || "") : ""
-    readonly property bool output: target?.id === "master" || target?.id === "cue"
-    readonly property var settings: {
-        if (!target || !store) return null;
-        if (output) return target.id === "master" ? store.master : store.cue;
-        const row = store.sources?.indexOf(target.id) ?? -1;
-        return row < 0 ? null : store.sources.get(row);
+    function links(ids, numbered) {
+        return (ids || []).map((id, i) => ({id, label: (numbered ? (i + 1) + ". " : "") + (modelIndex.byId.get(id)?.label || id)}))
     }
-    readonly property int channels: {
-        if (output) return 2;
-        if (settings?.width || nodeEntry?.lane.width) return settings?.width || nodeEntry.lane.width;
-        // The catalog verifies the full {width} pattern before linking the sheet for an unclaimed node.
-        const match = /_(\d+)$/.exec(synthDef);
-        return match ? Number(match[1]) : 0;
-    }
-    readonly property var sheets: {
-        if (!synthDef) return [];
-        const entries = Sheets.matchingSheets(catalog, output ? "output" : "source", synthDef, channels, settings?.variants);
-        return entries.length ? entries : [{ descriptor: {label: synthDef, implementation: {name: synthDef, synthDef}}, path: synthDef, internal: true, model: "", variant: null }];
-    }
-    property string sheetPath: ""
-    readonly property var chosenSheet: sheets.find(s => s.path === sheetPath)
-    function openSheet(path) {
-        if (sheet.popup?.visible) sheet.popup.close();
-        sheetPath = path;
-        sheet.openSheet();
-    }
-    readonly property var related: {
-        if (selectionKind === "root" || selectionKind === "group") {
-            const parent = selectionKind === "root" ? tree?.rootId : selectionId;
-            return (tree?.nodes || []).filter(n => String(n.parentId) === String(parent)).map(n =>
-                ({ kind: n.kind, id:String(n.nodeId), label:n.kind === "group" ? groupLabel(n.nodeId) : nodeLabel(n.nodeId) }));
+    function portLinks(ports) {
+        const buses = snapshot.buses || []
+        const rows = []
+        for (const port of ports || []) {
+            const matches = buses.filter(bus => bus.first >= port.first && bus.first + bus.width <= port.first + port.width)
+            if (matches.length) rows.push(...matches.map(bus => ({id:bus.id, label:Nav.range(bus)})))
+            else rows.push({label:Nav.range(port)})
         }
-        if (selectionKind === "target")
-            return (target?.lanes || []).map(l => ({ kind:"bus", id:String(l.id), label:l.label }));
-        if (selectionKind === "bus") {
-            const routes = links.filter(e => String(e.busId) === selectionId);
-            const writers = new Set(routes.map(e => String(e.from))), readers = new Set(routes.map(e => String(e.to)));
-            return [...Array.from(writers, id => ({kind:"synth", id, label:qsTr("Écrit · %1").arg(nodeLabel(id))})),
-                    ...Array.from(readers, id => ({kind:"synth", id, label:qsTr("Lit · %1").arg(nodeLabel(id))}))];
-        }
-        return links.filter(e => String(e.from) === selectionId || String(e.to) === selectionId).map(e => {
-            const receives = String(e.to) === selectionId;
-            return {kind:"bus", id:String(e.busId), label: (receives ? qsTr("Reçoit de %1 · bus %2") : qsTr("Envoie à %1 · bus %2"))
-                        .arg(nodeLabel(receives ? e.from : e.to)).arg(e.busId)};
-        });
+        return rows
     }
-
-    function groupLabel(id) {
-        const names = groups.filter(g => String(g.groupId) === String(id)).map(g => g.label);
-        return qsTr("Groupe #%1").arg(id) + (names.length ? " · " + names.join(" / ") : "");
+    readonly property var sections: {
+        if (isNode) return [{label:qsTr("Bus lus"), rows:portLinks(record.reads)}, {label:qsTr("Bus écrits"), rows:portLinks(record.writes)}]
+        if (entry?.category === "bus") return [
+            {label:qsTr("Écrit par · ordre d’exécution"), rows:links(record.writers, true)},
+            {label:qsTr("Lu par"), rows:links(record.readers, true)}]
+        return entry ? [{label:qsTr("Enfants dans l’ordre d’exécution · %1 nœud(s)").arg(
+            (snapshot.nodes || []).filter(n => Nav.ancestry(modelIndex,n.id).some(e => e === entry)).length),
+            rows:links(record.children,true)}] : []
     }
-    function nodeLabel(id) {
-        const entry = index.byNode.get(String(id));
-        if (entry) return entry.target.label + " · " + entry.node.label;
-        const n = tree?.nodes?.find(v => String(v.nodeId) === String(id));
-        return (n?.synthDef || qsTr("Synth")) + " #" + id;
-    }
-
+    readonly property var orphans: (snapshot.orphans || []).filter(o =>
+        entry?.category === "server" || trail.length && (Nav.ancestry(modelIndex, o.node).includes(entry)
+        || (entry.category === "bus" && [...record.readers, ...record.writers].includes(o.node))))
     clip: true
     contentWidth: availableWidth
+    padding: Theme.graphSectionGap
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+    background: Rectangle { color: Theme.surfacePanel; border.color: Theme.controlBorder; radius: Theme.radiusLg }
+    component Caption: Label {
+        Layout.fillWidth: true
+        color: Theme.textSecondary
+        wrapMode: Text.Wrap
+        font.pixelSize: Theme.fontCaption
+    }
+    component Link: ActionButton {
+        Layout.fillWidth: true
+        flat: true
+        background: Rectangle { color: parent.hovered ? Theme.surfaceRaised : "transparent"; border.color: parent.visualFocus ? Theme.focusRing : "transparent" }
+        contentItem: Label { text: parent.text; color: Theme.accent; font.pixelSize: Theme.fontSmall; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+    }
     ColumnLayout {
         width: inspector.availableWidth
-        spacing: 8
-        Label { text: qsTr("Inspecteur"); color: Theme.title; font.pixelSize: Theme.fontPanelTitle }
+        spacing: Theme.graphSectionGap
         RowLayout {
             Layout.fillWidth: true
-            GraphBadge {
-                glyphRole: inspector.selectionKind === "synth" ? LayoutData.nodeRole(inspector.nodeEntry?.node || {})
-                    : inspector.selectionKind === "target" ? (inspector.output ? "output" : "source")
-                    : inspector.selectionKind === "bus" ? "bus" : "group"
-            }
-            Label {
-                objectName: "graph-inspector-title"
+            visible: !!inspector.entry
+            GraphBadge { kind: inspector.entry?.kind || ""; size: Theme.graphBadgeSizeLarge }
+            ColumnLayout {
                 Layout.fillWidth: true
-                color: Theme.title
-                font.bold: true
-                wrapMode: Text.Wrap
-                text: inspector.selectionKind === "synth" ? inspector.nodeLabel(inspector.selectionId)
-                    : inspector.selectionKind === "group" ? inspector.groupLabel(inspector.selectionId)
-                    : inspector.selectionKind === "bus" ? inspector.busEntry?.lane.label || qsTr("Bus %1").arg(inspector.selectionId)
-                    : inspector.target?.label || qsTr("Session")
+                spacing: Theme.graphControlGap
+                Label {
+                    objectName: "graph-inspector-title"
+                    Layout.fillWidth: true
+                    text: inspector.entry?.label || ""
+                    wrapMode: Text.Wrap
+                    color: Theme.textTitle
+                    font.pixelSize: Theme.fontTitle
+                }
+                Caption {
+                    visible: inspector.isNode
+                    text: inspector.isNode ? qsTr("Nœud #%1 · %2 · %3").arg(inspector.record.nodeId)
+                        .arg(inspector.record.synthDef).arg(Theme.graphBadgeKinds[Theme.graphBadgeKind(inspector.entry.kind)].label) : ""
+                    wrapMode: Text.WrapAnywhere
+                }
             }
         }
+        Caption { visible: !!inspector.entry; text: qsTr("Position dans SuperCollider") }
         Label {
-            visible: !!inspector.synthDef
             Layout.fillWidth: true
-            text: inspector.synthDef + " · #" + inspector.selectionId
-            color: Theme.dim
-            wrapMode: Text.WrapAnywhere
+            visible: !!inspector.entry
+            padding: Theme.graphSectionGap
+            background: Rectangle { color: Theme.selectionZone3; radius: Theme.radiusSm }
+            color: Theme.textPrimary
+            font.pixelSize: Theme.fontSmall
+            wrapMode: Text.Wrap
+            text: inspector.trail.filter(e => e.category === "group" || e.category === "server").map(e => e.label).join(" › ")
+                  + (inspector.parentGroup ? "\n" + qsTr("Rang %1 sur %2 dans son groupe")
+                  .arg(inspector.parentGroup.children.indexOf(inspector.selectedId) + 1).arg(inspector.parentGroup.children.length) : "")
         }
-        Label { visible: inspector.sheets.length > 0; text: qsTr("Fiches DSP"); color: Theme.dim }
         Repeater {
-            model: inspector.sheets
-            delegate: ItemDelegate {
+            model: inspector.sections
+            delegate: ColumnLayout {
+                id: section
                 required property var modelData
-                objectName: "graph-sheet-" + modelData.path
                 Layout.fillWidth: true
-                text: modelData.variant?.name || modelData.descriptor.label
-                Accessible.name: qsTr("Fiche DSP et graphe · %1").arg(text)
-                contentItem: Label { text: parent.text; wrapMode: Text.Wrap; color: Theme.accent }
-                onClicked: inspector.openSheet(modelData.path)
+                spacing: Theme.graphControlGap
+                Caption { objectName: "graph-section-" + section.modelData.label; text: section.modelData.label }
+                Caption { visible: !section.modelData.rows.length; text: qsTr("Aucun") }
+                Repeater {
+                    model: section.modelData.rows
+                    delegate: Link {
+                        required property var modelData
+                        text: modelData.label
+                        contentItem: Label {
+                            text: parent.text
+                            font.family: inspector.isNode ? Theme.fontMono : Theme.fontFamily
+                            font.pixelSize: Theme.fontSmall
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                            color: Theme.textPrimary
+                        }
+                        enabled: !!modelData.id
+                        onClicked: inspector.picked(modelData.id)
+                    }
+                }
+            }
+        }
+        GraphToolbox { Layout.fillWidth: true; visible: inspector.isNode }
+        Caption { visible: inspector.orphans.length > 0; text: qsTr("Liaisons non rapprochées"); color: Theme.stateWarn }
+        Repeater {
+            model: inspector.orphans
+            delegate: Caption {
+                required property var modelData
+                text: (inspector.modelIndex.byId.get(modelData.node)?.label || modelData.node) + " · " + modelData.reason
+                color: Theme.stateWarn
+            }
+        }
+        Caption { visible: !!inspector.entry; text: qsTr("Aller à") }
+        Link {
+            visible: !!inspector.record.hints?.settingsLink
+            text: qsTr("Réglages · %1").arg(inspector.entry?.label || "")
+            onClicked: inspector.settingsRequested(inspector.record.hints.settingsLink)
+        }
+        Repeater {
+            model: inspector.record.hints?.sheets || []
+            delegate: Link {
+                required property var modelData
+                objectName: "graph-sheet-" + modelData.stage
+                text: qsTr("Fiche DSP · %1").arg(inspector.store?.parameters?.[modelData.scope]?.[modelData.stage]?.label || modelData.stage)
+                onClicked: {
+                    if (sheet.popup?.visible) sheet.popup.close()
+                    inspector.sheetLink = modelData
+                    sheet.openSheet()
+                }
             }
         }
         DspImplementation {
-            dspLibrary: inspector.dspLibrary
             id: sheet
             visible: false
-            descriptors: inspector.chosenSheet?.descriptor || ({})
-            appliedVariant: inspector.chosenSheet?.variant || null
-            value: ({ model: inspector.chosenSheet?.model || "" })
-            graphName: inspector.synthDef
+            readonly property var target: inspector.sheetLink
+            readonly property var sources: inspector.store?.sources
+            readonly property int row: target && sources ? sources.indexOf(target.target) : -1
+            readonly property var state: row >= 0 ? sources.get(row) : inspector.store?.[target?.target || ""]
+            descriptors: inspector.store?.parameters?.[target?.scope || ""]?.[target?.stage || ""] || ({})
+            dspLibrary: inspector.dspLibrary
+            stage: target?.stage || ""
+            dspTarget: ({scope:target?.scope || "", targetId:target?.target || ""})
+            graphName: inspector.record.synthDef || ""
             openOnGraph: true
-            context: ({width: inspector.channels, targetLabel: inspector.target?.label || ""})
-            dspTarget: inspector.chosenSheet?.internal || !inspector.target ? {scope:"synthdef"}
-                : {scope: inspector.output ? "output" : "source", targetId: inspector.target.id}
-            stage: inspector.sheetPath
+            context: ({width:state?.width, targetLabel:state?.name || target?.target || ""})
+            value: (state?.processing || state)?.[stage] || ({})
+            appliedVariant: state?.variants?.[stage] || null
         }
-        Label {
-            Layout.fillWidth: true
-            color: Theme.dim
-            text: inspector.selectionKind === "bus" || inspector.selectionKind === "synth" ? qsTr("Liaisons audio")
-                : inspector.selectionKind === "target" ? qsTr("Bus audio") : qsTr("Ordre d’exécution")
-        }
-        Repeater {
-            model: inspector.related
-            delegate: ItemDelegate {
-                required property var modelData
-                Layout.fillWidth: true
-                text: modelData.label
-                Accessible.name: text
-                contentItem: Label { text: parent.text; wrapMode: Text.Wrap; color: Theme.text }
-                onClicked: inspector.navigate(modelData.kind, modelData.id)
-            }
-        }
-        Label {
-            visible: inspector.related.length === 0
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: Theme.dim
-            text: qsTr("Aucun élément décrit pour cette sélection.")
+        Link {
+            visible: !!inspector.entry
+            text: qsTr("Dans l’arbre SC")
+            onClicked: inspector.treeRequested()
         }
     }
 }

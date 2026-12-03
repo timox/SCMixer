@@ -41,20 +41,12 @@ Item {
     }
 
     QtObject {
-        id: nodes
+        id: topology
         property var snapshot: ({})
+        property string status: "running"
         property string error: ""
         property int reads: 0
         function refresh() { ++reads }
-    }
-
-    QtObject {
-        id: routes
-        property var snapshot: ({})
-        property string error: ""
-        property int reads: 0
-        function refresh() { ++reads }
-        function confirm(body) { snapshot = body; error = "" }
     }
 
     Component {
@@ -142,8 +134,7 @@ Item {
         vstInserts: vst
         overviewResource: overviewDoc
         processingResources: targets
-        signalRouting: routes
-        nodeTree: nodes
+        signalTopology: topology
         id: tab
         anchors.fill: parent
         client: fakeApi
@@ -224,142 +215,94 @@ Item {
         }
 
         function test_serverTreePreservesParentAndOrder() {
-            mouseClick(child(tab, "pick-signal-graph"));
-            tryVerify(() => nodes.reads > 0);
-            nodes.snapshot = { rootId: 0, nodes: [
-                { nodeId: 8, parentId: 0, kind: "group" },
-                { nodeId: 5, parentId: 8, kind: "synth", synthDef: "mx_in_2" },
-                { nodeId: 3, parentId: 8, kind: "synth", synthDef: "mx_dyn_2" }
-            ] };
-            const source = stateFixture.sources.find(s => s.width === 2);
-            routes.confirm({ status: "running",
-                groups: [{id: source.id, label:source.name, groupId:8, lanes:[{id:"272", label:"Bus 272–273", width:2, nodes:[
-                    {id:"5",label:"Entrée",stage:"input",kind:"native",synthDef:"mx_in_2"},
-                    {id:"3",label:"Multibande",stage:"dyn",kind:"native",synthDef:"mx_dyn_2"}
-                ]}]}], connections: [{from:"5",to:"3",busId:"272"}] });
-            const split = child(tab, "signal-graph-split"), tree = child(tab, "graph-tree-pane");
-            const map = child(tab, "graph-map-pane"), inspector = child(tab, "graph-inspector-pane");
-            tryVerify(() => !!child(tab, "sc-tree-node-8"));
-            compare(split.orientation, Qt.Horizontal);
-            const left = tree.width, middle = map.width, right = inspector.width;
-            mouseDrag(split, left + split.epaisseur/2, split.height/2, 45, 0);
-            tryVerify(() => tree.width > left + 20 && map.width < middle - 20);
-            mouseDrag(split, inspector.x - split.epaisseur/2, split.height/2, -40, 0);
-            tryVerify(() => inspector.width > right + 20);
-            if (!child(tab, "sc-tree-node-5"))
-                mouseClick(child(tab, "fold-node-8"));
-            tryVerify(() => !!child(tab, "sc-tree-node-5"));
-            verify(child(tab, "sc-tree-node-5").y < child(tab, "sc-tree-node-3").y);
-            mouseClick(child(tab, "sc-tree-node-5"));
-            tryCompare(inspector,"selectionId","5");
-            tryVerify(() => !!child(inspector, "graph-sheet-input") && !!child(inspector, "graph-sheet-smoothing")
-                       && !!child(inspector, "graph-sheet-inputCompressor"));
-            const graphPath = "/api/synthdefs/mx_in_2/graph";
-            verify(!fakeApi.calls.some(call => call.path === graphPath));
-            const sheetLink=child(inspector,"graph-sheet-input");
-            waitForRendering(tab);
-            mouseClick(sheetLink);
-            tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === graphPath));
-            compiled.document = {synthDef:"mx_in_2",nodes:[
-                {id:0,name:"In",rate:"audio",inputs:[{value:272}]},
-                {id:1,name:"Out",rate:"audio",inputs:[{value:272},{node:0,output:0}]}
-            ]};
-            const sheet = child(inspector,"toggle-dsp-implementation");
-            tryVerify(() => sheet.popup && sheet.popup.visible);
-            const picker = findChild(sheet.popup.contentItem, "ugen-picker");
-            tryCompare(picker,"count",2);
-            sheet.popup.close();
-            mouseClick(child(tab,"sc-tree-node-8"));
-            tryCompare(inspector,"selectionKind","group");
-            verify(!!child(tab,"sc-tree-node-5"));
-            mouseClick(child(tab,"fold-node-8"));
-            tryVerify(() => !child(tab,"sc-tree-node-5"));
-            mouseClick(child(tab, "signal-graph-back"));
+            const snapshot = clone(topologyFixture)
+            const selected = snapshot.nodes.find(n => n.id === "mixxx/1")
+            const source = stateFixture.sources.find(s => s.width === 2)
+            selected.synthDef = "mx_in_2"
+            selected.hints.sheets = ["input","smoothing","inputCompressor"].map(stage => ({scope:"source",target:source.id,stage}))
+            topology.snapshot = snapshot
+            const reads = topology.reads
+            mouseClick(child(tab, "pick-signal-graph"))
+            const graph = child(tab, "signal-graph-view"), inspector = child(tab,"graph-inspector-pane")
+            tryCompare(topology,"reads",reads + 1)
+            mouseClick(child(tab,"graph-drawer-toggle"))
+            const tree = child(tab,"graph-tree-pane")
+            compare(tree.rows.filter(r=>r.entry.item.parent === "mixxx").map(r=>r.entry.item.id).join(","),snapshot.groups.find(g=>g.id === "mixxx").children.join(","))
+            tree.reveal(selected.id)
+            tryVerify(() => !!findChild(tree,"sc-tree-node-" + selected.id))
+            waitForRendering(tree)
+            tree.reveal(selected.id)
+            waitForRendering(tree)
+            const clicked = findChild(tree,"sc-tree-node-" + selected.id)
+            mouseClick(clicked)
+            compare(inspector.selectedId,selected.id)
+            compare(graph.trail.map(e=>e.item.id).join("/"),"root/session/sources/mixxx/mixxx/1")
+            mouseClick(child(tab,"graph-drawer-toggle"))
+            for (const link of selected.hints.sheets) verify(!!child(inspector,"graph-sheet-" + link.stage))
+            const graphPath = "/api/synthdefs/mx_in_2/graph"
+            verify(!fakeApi.calls.some(call=>call.path === graphPath))
+            child(inspector,"graph-sheet-input").clicked()
+            tryVerify(()=>fakeApi.calls.some(call=>call.method === "GET" && call.path === graphPath))
+            const sheet = child(inspector,"toggle-dsp-implementation")
+            tryVerify(()=>sheet.popup && sheet.popup.visible)
+            sheet.popup.close()
+            tryVerify(()=>!sheet.popup.visible)
+            waitForRendering(graph)
+            mouseClick(child(graph,"graph-crumb-mixxx"))
+            compare(inspector.selectedId,"mixxx")
+            graph.fold("mixxx")
+            verify(graph.folded["mixxx"])
+            compare(topology.reads,reads + 1)
+            mouseClick(child(tab,"signal-graph-back"))
         }
-
         function test_signalGraphReadOnlyAndFailure() {
-            const previousReads = routes.reads;
-            const body = { status: "running", groups: [{ id: "s", label: "Sources", lanes: [
-                { id: "p", label: "Mixxx", width: 8, nodes: [
-                    { id: "1", label: "Entrée", synthDef: "mx_in_8", kind: "native" },
-                    { id: "2", label: "Filtre", synthDef: "mx_vst_8", kind: "vst3" },
-                    { id: "3", label: "Mix", synthDef: "mx_mix_8", kind: "native" }
-                ] }
-            ] }, { id: "master", label: "Master", lanes: [
-                { id: "m0", label: "Somme Master", width: 2, nodes: [
-                    { id: "4", label: "Sortie", synthDef: "mx_output_base", kind: "native" }
-                ] }
-            ] }], connections: [
-                { from: "1", to: "2", busId: "p" }, { from: "1", to: "3", busId: "p" },
-                { from: "3", to: "4", busId: "m0" }
-            ] };
-            const source = tab.sourceId;
-            const previousPage = tab.workspace.page;
-            mouseClick(child(tab, "pick-signal-graph"));
-            tryCompare(tab, "showSignalGraph", true);
-            tryVerify(() => !!child(tab, "signal-graph-back"));
-            compare(testStore.engine.status, "running");
-            tryVerify(() => routes.reads > previousReads);
-            routes.confirm(body);
-            tryVerify(() => !!child(tab, "route-s-master"));
-            const cable = child(tab, "route-s-master");
-            tryVerify(() => cable.visible && cable.x2 > cable.x1);
-            waitForRendering(tab);
-            const tile = child(tab, "route-port-s"), other = child(tab, "route-port-master");
-            const original = Qt.point(tile.x, tile.y), endpoint = cable.y1;
-            const start = tile.mapToItem(root, tile.width/2, tile.height/2);
-            const end = other.mapToItem(root, other.width/2, other.height/2);
-            mousePress(root, start.x, start.y);
-            mouseMove(root, start.x + 16, start.y + 2, 20);
-            mouseMove(root, end.x, end.y, 20);
-            mouseRelease(root, end.x, end.y);
-            tryVerify(() => tile.x !== original.x || tile.y !== original.y);
-            verify(tile.x + tile.width <= other.x || other.x + other.width <= tile.x ||
-                   tile.y + tile.height <= other.y || other.y + other.height <= tile.y);
-            compare(cable.y1 - endpoint, tile.y - original.y);
-            const arrange = child(tab, "route-arrange");
-            waitForRendering(tab);
-            mouseClick(arrange);
-            tryCompare(tile, "x", original.x);
-            compare(tile.y, original.y);
-            mouseClick(child(tab, "route-port-s"));
-            tryCompare(cable, "highlighted", true);
-            mouseClick(child(tab, "zoom-bus-p"));
-            tryVerify(() => !!child(tab, "route-1-2") && !!child(tab, "route-1-3"));
-            verify(!child(tab, "route-2-3"));
-            verify(!child(tab, "route-3-4"));
-            verify(child(tab, "route-port-2").text.includes("mx_vst_8"));
-            root.width = 355;
+            topology.snapshot = topologyFixture
+            topology.status = "running"
+            const previousReads = topology.reads, beforeSource = tab.sourceId, beforePage = tab.workspace.page
+            mouseClick(child(tab,"pick-signal-graph"))
+            const graph = child(tab,"signal-graph-view")
+            tryCompare(topology,"reads",previousReads + 1)
+            graph.pick("mixxx/1")
+            const published = child(tab,"graph-inspector-pane")
+            compare(child(published,"graph-section-Bus lus").text,"Bus lus")
+            compare(child(published,"graph-section-Bus écrits").text,"Bus écrits")
+            compare(published.sections[0].rows[0].label,"274–281 · 8 can.")
+            mouseClick(child(tab,"graph-level-0"))
+            compare(graph.detailLevel,0)
+            mouseClick(child(tab,"graph-level-2"))
+            mouseClick(child(tab,"route-active-circuits"))
+            verify(graph.circuitsActive)
+            verify(!graph.canMoveBlocks)
+            const reboot = clone(topology.snapshot)
+            reboot.revision = "suivante"
+            reboot.nodes.find(n=>n.id === graph.selectedId).nodeId = 9876
+            topology.snapshot = reboot
+            compare(graph.selectedId,"mixxx/1")
+            tryVerify(()=>child(tab,"graph-crumb-mixxx/1").text.includes("9876"))
+            fakeApi.connected = false
+            tryVerify(()=>graph.statusLabel.includes("Déconnecté") && graph.statusLabel.includes("dernier relevé"))
+            compare(graph.selectedId,"mixxx/1")
+            fakeApi.connected = true
+            topology.status = "stale"
+            tryVerify(()=>graph.statusLabel.includes("ancien"))
+            topology.status = "running"
+            const oldWidth = root.width
+            root.width = 355
             try {
-                const edge = child(tab, "route-1-2");
-                tryVerify(() => edge.x2 > edge.x1 && edge.x2 <= tab.width);
-                waitForRendering(tab);
-                mouseClick(child(tab, "route-port-2"));
-                tryCompare(edge, "highlighted", true);
-            } finally { root.width = 1400; }
-            mouseClick(child(tab, "route-overview"));
-            tryVerify(() => !!child(tab, "route-s-master"));
-            mouseClick(child(tab, "route-port-master"));
-            mouseClick(child(tab, "zoom-bus-m0"));
-            tryVerify(() => !!child(tab, "route-3-4"));
-            mouseClick(child(tab, "signal-graph-refresh"));
-            routes.confirm({ status: "running", groups: body.groups, connections: [] });
-            tryVerify(() => !child(tab, "route-3-4"));
-            routes.snapshot = {};
-            routes.error = "Hôte indisponible";
-            tryCompare(child(tab, "graph-inspector-pane"), "selectionKind", "root");
-            verify(!child(tab, "route-port-master"));
-            mouseClick(child(tab, "signal-graph-refresh"));
-            routes.confirm(body);
-            tryVerify(() => !!child(tab, "route-port-s"));
-            fakeApi.connected = false;
-            tryVerify(() => !child(tab, "route-port-s"));
-            fakeApi.connected = true;
-            mouseClick(child(tab, "signal-graph-back"));
-            tryCompare(tab, "showSignalGraph", false);
-            compare(tab.sourceId, source);
-            compare(tab.workspace.page, previousPage);
-            verify(fakeApi.calls.every(call => call.method === "GET"));
+                const list = child(graph,"graph-bus-list"), inspector = child(graph,"graph-inspector-pane")
+                tryVerify(()=>list.visible && list.count === reboot.buses.length)
+                compare(list.model.map(b=>b.first).join(","),reboot.buses.map(b=>b.first).sort((a,b)=>a-b).join(","))
+                verify(inspector.mapToItem(graph,0,0).y >= list.mapToItem(graph,0,list.height).y)
+                mouseClick(findChild(list,"graph-bus-audio/0/2"))
+                compare(inspector.selectedId,"audio/0/2")
+            } finally { root.width = oldWidth }
+            const n = topology.reads
+            mouseClick(child(tab,"signal-graph-refresh"))
+            compare(topology.reads,n+1)
+            mouseClick(child(tab,"signal-graph-back"))
+            compare(tab.sourceId,beforeSource)
+            compare(tab.workspace.page,beforePage)
+            verify(fakeApi.calls.every(c=>c.method === "GET"))
         }
 
         function test_overviewShowsConfirmedFilterStateAndOpensMaster() {
