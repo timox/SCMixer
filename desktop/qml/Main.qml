@@ -5,6 +5,7 @@ import SCMixer.Api
 MixerWindow {
     signalRouting: SignalRouting
     nodeTree: ScNodes
+    analyzerResource: Analyzer
     recordingResource: Recording
     engineLog: EngineLog
     presetsResource: Presets

@@ -30,6 +30,7 @@
 #include "ScGraphResource.h"
 #include "GlobalActions.h"
 #include "Recording.h"
+#include "Analyzer.h"
 #include "WorkspaceSettings.h"
 #include "CurveMath.h"
 #include "EventChannel.h"
@@ -198,6 +199,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Presets", &presets);
     Benches benches(&api, &store, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Benches", &benches);
+    Analyzer analyzer(&api, &store, &app);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Analyzer", &analyzer);
     Recording recording(&api, &store, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Recording", &recording);
     GlobalActions actions(&store, &app);

@@ -14,6 +14,7 @@ FenetrePanneaux {
     id: win
     property var signalRouting: null
     property var nodeTree: null
+    property var analyzerResource: null
     property var recordingResource: null
     property var engineLog: null
     property var presetsResource: null
@@ -397,7 +398,7 @@ FenetrePanneaux {
                     id: spectrum
                     objectName: "analyzer-panel"
                     anchors.fill: parent
-                    client: win.client
+                    resource: win.analyzerResource
                     store: win.store
                     connected: win.client.connected
                 }

@@ -8,38 +8,20 @@ import SCMixer.Theme
 
 ColumnLayout {
     id: panel
-    property var client: null
+    required property var resource
     property var store: null
     property bool connected: false
     property bool expanded: false
-    property bool commandPending: false
-    property string errorText: ""
-    readonly property var analyzer: store && store.analyzer ? store.analyzer : ({})
-    readonly property var spectrum: store && store.masterSpectrum ? store.masterSpectrum : ({})
+    readonly property bool commandPending: resource?.pending || false
+    readonly property string errorText: resource?.error || ""
+    readonly property var analyzer: resource?.state || ({})
+    readonly property var spectrum: resource?.spectrum || ({})
     readonly property bool running: analyzer.state === "running"
     readonly property var bands: analyzer.bandsHz || []
     readonly property var sideHpf: store && store.master ? (store.master.sideHpf || ({})) : ({})
-    function command(action) {
-        errorText = "";
-        commandPending = true;
-        client.post("/api/analyzer/" + action, {});
-    }
-    onConnectedChanged: if (!connected) commandPending = false
     Connections {
-        target: panel.client
-        ignoreUnknownSignals: true
-        function onResponseReceived(method, path, body) {
-            if (method === "POST" && path.startsWith("/api/analyzer/")) {
-                panel.commandPending = false;
-                if (path === "/api/analyzer/start") panel.expanded = true;
-            }
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/analyzer") === 0) {
-                panel.commandPending = false;
-                panel.errorText = message;
-            }
-        }
+        target: panel.resource
+        function onStarted() { panel.expanded = true }
     }
     spacing: 0
     Rectangle {
@@ -63,7 +45,7 @@ ColumnLayout {
                     objectName: "ana-acquisition"
                     text: panel.running ? qsTr("Arrêter l’analyse") : qsTr("Démarrer l’analyse")
                     enabled: !panel.commandPending && panel.connected && panel.store && panel.store.engine.status === "running"
-                    onClicked: panel.command(panel.running ? "stop" : "start")
+                    onClicked: panel.running ? panel.resource.stop() : panel.resource.start()
                 }
             }
             Flow {
@@ -89,7 +71,7 @@ ColumnLayout {
                     text: panel.running ? "Tiers d’octave · 15 Hz" : "Analyse arrêtée"
                 }
             }
-            ErrorBanner { objectName: "ana-error"; Layout.fillWidth: true; text: panel.errorText; onDismissed: panel.errorText = "" }
+            ErrorBanner { objectName: "ana-error"; Layout.fillWidth: true; text: panel.errorText; onDismissed: panel.resource.dismissError() }
             SpectrumGraph {
                 objectName: "ana-graph"
                 visible: panel.expanded

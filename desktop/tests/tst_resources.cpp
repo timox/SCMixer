@@ -2,6 +2,7 @@
 #include "Presets.h"
 #include "EngineLog.h"
 #include "Recording.h"
+#include "Analyzer.h"
 #include "ScGraphResource.h"
 #include "FakeApiTransport.h"
 #include <QFile>
@@ -61,6 +62,42 @@ private slots:
         emit channel.textReceived(R"({"type":"stateChanged","data":{"engine":{"status":"stopped"}}})");
         transport.reply(last + 1, 200, R"({"status":"running","groups":[{"id":"master"}]})");
         QVERIFY(routes.snapshot().isEmpty());
+    }
+
+    void analyzerWaitsForConfirmationAndReleasesPendingOnFailure()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        StateStore store;
+        store.attach(&api);
+        Analyzer analyzer(&api, &store);
+        QSignalSpy started(&analyzer, &Analyzer::started);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{"analyzer":{"state":"stopped"}}})");
+        analyzer.start();
+        const int request = transport.requests.size() - 1;
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/analyzer/start"));
+        analyzer.start();
+        QCOMPARE(transport.requests.size(), request + 1);
+        QVERIFY(analyzer.pending());
+        transport.reply(request, 200, R"({"state":"running"})");
+        QCOMPARE(started.size(), 1);
+        QCOMPARE(analyzer.state().value("state").toString(), QString("stopped"));
+        emit channel.textReceived(R"({"type":"analyzerChanged","data":{"state":"running"}})");
+        emit channel.textReceived(R"({"type":"masterSpectrum","data":{"mid":[-6]}})");
+        QCOMPARE(analyzer.spectrum().value("mid").toList().first().toInt(), -6);
+        analyzer.stop();
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/analyzer/stop"));
+        transport.reply(request + 1, 503, R"({"error":{"code":"BUSY","message":"Occupé"}})");
+        QVERIFY(!analyzer.pending());
+        QCOMPARE(analyzer.error(), QString("Occupé"));
+        QCOMPARE(analyzer.state().value("state").toString(), QString("running"));
+        analyzer.dismissError();
+        QVERIFY(analyzer.error().isEmpty());
+        analyzer.stop();
+        emit channel.disconnected();
+        QVERIFY(!analyzer.pending());
     }
 
     void recordingCommandsWaitForStateAndExposeCurrentError()

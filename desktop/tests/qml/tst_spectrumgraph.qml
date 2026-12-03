@@ -45,15 +45,18 @@ Item {
                 connected: true
                 store: QtObject {
                     property var engine: ({status:"running"})
-                    property var analyzer: ({state:"stopped"})
                     property var master: ({})
-                    property var masterSpectrum: ({})
                 }
-                client: QtObject {
+                resource: QtObject {
                     property var calls: []
-                    signal responseReceived(string method, string path, var body)
-                    signal requestFailed(string method, string path, string code, string message)
-                    function post(path, body) { calls.push(path) }
+                    property var state: ({state:"stopped"})
+                    property var spectrum: ({})
+                    property bool pending: false
+                    property string error: ""
+                    signal started()
+                    function start() { calls.push("start"); pending = true }
+                    function stop() { calls.push("stop"); pending = true }
+                    function dismissError() { error = "" }
                 }
             }
         }
@@ -63,17 +66,19 @@ Item {
             const acquire = findChild(panel, "ana-acquisition")
             disclosure.clicked()
             compare(panel.expanded, true)
-            compare(panel.client.calls.length, 0)
+            compare(panel.resource.calls.length, 0)
             acquire.clicked()
             verify(!panel.running && panel.commandPending)
-            panel.store.analyzer = {state:"running"}
-            panel.client.responseReceived("POST","/api/analyzer/start",panel.store.analyzer)
+            panel.resource.state = {state:"running"}
+            panel.resource.pending = false
+            panel.resource.started()
             disclosure.clicked()
             verify(panel.running && !panel.expanded && acquire.enabled)
-            compare(panel.client.calls.length, 1)
+            compare(panel.resource.calls.length, 1)
             acquire.clicked()
-            compare(panel.client.calls[1], "/api/analyzer/stop")
-            panel.client.requestFailed("POST","/api/analyzer/stop","FAILED","Échec de l’arrêt")
+            compare(panel.resource.calls[1], "stop")
+            panel.resource.pending = false
+            panel.resource.error = "Échec de l’arrêt"
             verify(acquire.enabled && panel.running)
             compare(panel.errorText, "Échec de l’arrêt")
         }
