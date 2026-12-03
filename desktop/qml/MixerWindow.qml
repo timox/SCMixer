@@ -14,6 +14,7 @@ FenetrePanneaux {
     id: win
     property var signalRouting: null
     property var nodeTree: null
+    property var recordingResource: null
     property var engineLog: null
     property var presetsResource: null
     property var benches: null
@@ -219,6 +220,7 @@ FenetrePanneaux {
     }
 
     header: EngineBar {
+        recordingResource: win.recordingResource
         objectName: "engine-bar"
         client: win.client
         store: win.store
@@ -415,7 +417,7 @@ FenetrePanneaux {
                     ScrollBar.vertical: Styled.ScrollBar {}
                     contentWidth: width
                     contentHeight: transport.implicitHeight
-                    RecordBar { id: transport; objectName: "record-bar"; width: parent.width; client: win.client; store: win.store; connected: win.client.connected }
+                    RecordBar { id: transport; objectName: "record-bar"; width: parent.width; resource: win.recordingResource; store: win.store; connected: win.client.connected }
                 }
             }
             Panneau {

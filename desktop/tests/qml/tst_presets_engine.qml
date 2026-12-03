@@ -40,7 +40,8 @@ Item {
     }
     PresetsTab { id: presets; width: 700; height: 400; resource: presetModel }
     EngineTab { id: engineTab; benches: benchesModel; y: 400; width: 1400; height: 500; client: fakeApi; store: testStore }
-    EngineBar { id: bar; x: 700; width: 700; client: fakeApi; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
+    QtObject { id: recordingErrors; signal stopFailed(string message) }
+    EngineBar { id: bar; recordingResource: recordingErrors; x: 700; width: 700; client: fakeApi; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
     ListModel {
         id: logModel
         property string error: ""
@@ -231,6 +232,11 @@ Item {
             verify(reset.armed);
             reset.toggled(true);
             compare(posts("/api/processing/reset"), 1);
+        }
+
+        function test_failedGlobalStopRemainsVisible() {
+            recordingErrors.stopFailed("Échec de l’arrêt");
+            compare(bar.errorText, "Échec de l’arrêt");
         }
 
         function test_logOffersRetryOnError() {

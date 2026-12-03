@@ -9,6 +9,7 @@ import SCMixer.Theme
 // (POST /api/processing/reset, à confirmer : volumes compris). L'état affiché est celui publié par l'API.
 Rectangle {
     id: bar
+    property var recordingResource: null
     property var client: null
     property var store: null
     property bool connected: false
@@ -30,9 +31,15 @@ Rectangle {
         target: bar.client
         ignoreUnknownSignals: true
         function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/engine/") === 0 || path.indexOf("/api/processing/") === 0 || path === "/api/recording/stop")
+            if (path.indexOf("/api/engine/") === 0 || path.indexOf("/api/processing/") === 0)
                 bar.errorText = message;
         }
+    }
+
+    Connections {
+        target: bar.recordingResource
+        ignoreUnknownSignals: true
+        function onStopFailed(message) { bar.errorText = message }
     }
 
     signal inspectInsert(string sourceId, string instanceId)

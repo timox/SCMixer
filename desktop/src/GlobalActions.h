@@ -17,14 +17,16 @@ public:
     Q_INVOKABLE void stopRecording() {
         const auto state = m_store->recording().value("state").toString();
         if (state == "recording" || state == "paused")
-            emit postRequested("/api/recording/stop", {});
+            emit stopRequested();
     }
     Q_INVOKABLE void pauseRecording() {
         if (m_store->recording().value("state") == "recording")
-            emit postRequested("/api/recording/pause", {});
+            emit pauseRequested();
     }
 
 signals:
+    void stopRequested();
+    void pauseRequested();
     void postRequested(const QString &path, const QVariantMap &body);
 
 private:

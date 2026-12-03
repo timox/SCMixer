@@ -9,7 +9,9 @@ TestCase {
     name: "ParcoursErgonomie"
     property var fenetre
     Component { id: fichier; Settings { category: "Navigation" } }
-    Connections { target: GlobalActions; function onPostRequested(path, body) { api.post(path, body) } }
+    Connections { target: GlobalActions; function onPostRequested(path, body) { api.post(path, body) }
+        function onStopRequested() { api.post("/api/recording/stop", {}) }
+    }
     QtObject {
         id: api
         property bool connected: true
@@ -24,11 +26,13 @@ TestCase {
         function patch(path, body) { mutations.push(path) }
         function del(path) { mutations.push(path) }
     }
+    QtObject { id: rec; readonly property var state: testStore.recording; property string error: "" }
     Component {
         id: mixer
         MixerWindow {
             fichierEspaces: testDspNotesLocation
             client: api
+            recordingResource: rec
             store: testStore
             curves: testCurves
             vasio: null

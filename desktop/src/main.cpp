@@ -29,6 +29,7 @@
 #include "EngineLog.h"
 #include "ScGraphResource.h"
 #include "GlobalActions.h"
+#include "Recording.h"
 #include "WorkspaceSettings.h"
 #include "CurveMath.h"
 #include "EventChannel.h"
@@ -197,7 +198,11 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Presets", &presets);
     Benches benches(&api, &store, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Benches", &benches);
+    Recording recording(&api, &store, &app);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Recording", &recording);
     GlobalActions actions(&store, &app);
+    QObject::connect(&actions, &GlobalActions::stopRequested, &recording, &Recording::stop);
+    QObject::connect(&actions, &GlobalActions::pauseRequested, &recording, &Recording::pause);
     QObject::connect(&actions, &GlobalActions::postRequested, &api, [&api](const QString &path, const QVariantMap &body) {
         if (api.isConnected())
             api.post(path, body);

@@ -14,6 +14,7 @@ add_library(desktop_core STATIC
     src/HttpTransport.h src/HttpTransport.cpp
     src/EventChannel.h src/EventChannel.cpp
     src/ScGraphResource.cpp src/ScGraphResource.h
+    src/Recording.h src/Recording.cpp
     src/EngineLog.h src/EngineLog.cpp
     src/Presets.h src/Presets.cpp
     src/Benches.h src/Benches.cpp

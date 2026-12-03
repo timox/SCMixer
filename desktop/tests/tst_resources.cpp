@@ -1,6 +1,7 @@
 #include "Benches.h"
 #include "Presets.h"
 #include "EngineLog.h"
+#include "Recording.h"
 #include "ScGraphResource.h"
 #include "FakeApiTransport.h"
 #include <QFile>
@@ -60,6 +61,38 @@ private slots:
         emit channel.textReceived(R"({"type":"stateChanged","data":{"engine":{"status":"stopped"}}})");
         transport.reply(last + 1, 200, R"({"status":"running","groups":[{"id":"master"}]})");
         QVERIFY(routes.snapshot().isEmpty());
+    }
+
+    void recordingCommandsWaitForStateAndExposeCurrentError()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        StateStore store;
+        store.attach(&api);
+        Recording rec(&api, &store);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{"recording":{"state":"stopped"}}})");
+        rec.start("float");
+        int request = transport.requests.size() - 1;
+        QCOMPARE(transport.requests[request].url.path(), QString("/api/recording/start"));
+        QCOMPARE(QJsonDocument::fromJson(transport.requests[request].body).object()["sampleFormat"].toString(), QString("float"));
+        transport.reply(request, 200, R"({"state":"recording"})");
+        QCOMPARE(rec.state().value("state").toString(), QString("stopped"));
+        emit channel.textReceived(R"({"type":"recordingChanged","data":{"state":"recording"}})");
+        QCOMPARE(rec.state().value("state").toString(), QString("recording"));
+        rec.pause();
+        QCOMPARE(transport.requests[++request].url.path(), QString("/api/recording/pause"));
+        QSignalSpy failure(&rec, &Recording::stopFailed);
+        rec.stop();
+        QCOMPARE(transport.requests[request + 1].url.path(), QString("/api/recording/stop"));
+        transport.reply(request + 1, 409, R"({"error":{"code":"BUSY","message":"Occupé"}})");
+        transport.reply(request, 200, "{}");
+        QCOMPARE(rec.error(), QString("Occupé"));
+        QCOMPARE(failure.size(), 1);
+        rec.resume();
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/recording/resume"));
+        QVERIFY(rec.error().isEmpty());
     }
 
     void journalRecoversMissingHistoryAndMergesLiveEvents()

@@ -7,18 +7,21 @@ Item {
     width: 900
     height: 100
 
-    Connections { target: GlobalActions; function onPostRequested(path, body) { fakeApi.post(path, body) } }
+    Connections {
+        target: GlobalActions
+        function onStopRequested() { model.calls.push({action:"stop"}) }
+        function onPauseRequested() { model.calls.push({action:"pause"}) }
+    }
     QtObject {
-        id: fakeApi
+        id: model
         property var calls: []
-        signal requestFailed(string method, string path, string code, string message)
-        signal responseReceived(string method, string path, var body)
-        signal eventReceived(string type, var data)
-        function get(path) { calls.push({ method: "GET", path: path }); }
-        function post(path, body) { calls.push({ method: "POST", path: path, body: body }); }
+        readonly property var state: testStore.recording
+        property string error: ""
+        function start(format) { calls.push({action:"start", sampleFormat:format}) }
+        function resume() { calls.push({action:"resume"}) }
     }
 
-    RecordBar { id: rec; width: 900; client: fakeApi; store: testStore; connected: true }
+    RecordBar { id: rec; width: 900; resource: model; store: testStore; connected: true }
 
     function child(item, name) {
         if (!item)
@@ -31,10 +34,6 @@ Item {
                 return found;
         }
         return null;
-    }
-    function lastPost(path) {
-        var list = fakeApi.calls.filter(function (c) { return c.method === "POST" && c.path === path; });
-        return list.length ? list[list.length - 1] : null;
     }
     function recording(over) {
         var r = { state: "stopped", file: null, sampleFormat: null, sampleRate: null, channels: 2,
@@ -54,7 +53,7 @@ Item {
         name: "Enregistrement"
         when: windowShown
 
-        function init() { testBridge.reset(); fakeApi.calls = []; }
+        function init() { testBridge.reset(); model.calls = []; model.error = ""; }
 
         function test_timoxShowsPendingActivationAndPid() {
             var state = JSON.parse(JSON.stringify(stateFixture));
@@ -89,7 +88,7 @@ Item {
             compare(format.currentValue, "int24", "24 bits par défaut");
             format.currentIndex = 2;
             child(rec, "rec-start").clicked();
-            compare(lastPost("/api/recording/start").body.sampleFormat, "float");
+            compare(model.calls[model.calls.length - 1].sampleFormat, "float");
         }
 
         function test_recordingAndPausedCommands() {
@@ -99,14 +98,14 @@ Item {
             verify(!child(rec, "rec-format").enabled);
             verify(!child(rec, "rec-start").enabled);
             child(rec, "rec-pause").clicked();
-            verify(lastPost("/api/recording/pause") !== null);
+            compare(model.calls[model.calls.length - 1].action, "pause");
             testBridge.applyEvent("recordingChanged", recording({ state: "paused", sampleFormat: "int24", sampleRate: 48000 }));
             verify(child(rec, "rec-resume").enabled);
             verify(!child(rec, "rec-pause").enabled);
             child(rec, "rec-resume").clicked();
-            verify(lastPost("/api/recording/resume") !== null);
+            compare(model.calls[model.calls.length - 1].action, "resume");
             child(rec, "rec-stop").clicked();
-            verify(lastPost("/api/recording/stop") !== null);
+            compare(model.calls[model.calls.length - 1].action, "stop");
         }
 
         function test_statusShowsPublishedValues() {
@@ -128,7 +127,7 @@ Item {
 
         function test_requestErrorShown() {
             setRunning(recording({}));
-            fakeApi.requestFailed("POST", "/api/recording/start", "RECORDING_FILE_EXISTS", "Le fichier existe déjà.");
+            model.error = "Le fichier existe déjà.";
             compare(child(rec, "rec-error").text, "Le fichier existe déjà.");
         }
     }

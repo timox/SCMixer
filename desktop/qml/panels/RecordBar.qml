@@ -6,17 +6,14 @@ import QtQuick.Layouts
 import "../controls"
 import SCMixer.Theme
 
-// Enregistrement WAV de la sortie Master (POST /api/recording/start|pause|resume|stop). L'état, la durée,
-// la taille et le fichier sont ceux publiés par l'API (GET /api/recording, événement recordingChanged) ;
-// seules leurs mises en forme (h:mm:ss, Mo, nom du fichier) sont faites ici.
 Rectangle {
     id: bar
-    property var client: null
+    required property var resource
     property var store: null
     property bool connected: false
-    property string errorText: ""
+    readonly property string errorText: resource?.error || ""
 
-    readonly property var recording: store && store.recording ? store.recording : ({})
+    readonly property var recording: resource?.state || ({})
     readonly property var engine: store && store.engine ? store.engine : ({})
     readonly property string recState: recording.state || "stopped"
     readonly property string engineStatus: engine.status || "stopped"
@@ -33,10 +30,6 @@ Rectangle {
         : engineStatus === "waitingTimox" ? Theme.warn
         : engineStatus === "running" ? Theme.ok : Theme.dim
 
-    function command(action, body) {
-        errorText = "";
-        client.post("/api/recording/" + action, body);
-    }
     function statusText() {
         var parts = ["Enregistrement Master : " + (stateLabels[recState] || recState)];
         if (recording.file) {
@@ -49,15 +42,6 @@ Rectangle {
         else if (recording.stopReason && reasonLabels[recording.stopReason])
             parts.push(reasonLabels[recording.stopReason]);
         return parts.join(" — ");
-    }
-
-    Connections {
-        target: bar.client
-        ignoreUnknownSignals: true
-        function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/recording") === 0)
-                bar.errorText = message;
-        }
     }
 
     implicitWidth: 300
@@ -79,21 +63,20 @@ Rectangle {
                 recording: bar.recording
                 connected: bar.connected
                 buttonName: "rec-stop"
-                onStopping: bar.errorText = ""
             }
             ActionButton {
                 objectName: "rec-pause"
                 label: "Pause"
                 visible: bar.recState === "recording"
                 enabled: bar.connected && visible
-                onClicked: { bar.errorText = ""; GlobalActions.pauseRecording() }
+                onClicked: GlobalActions.pauseRecording()
             }
             ActionButton {
                 objectName: "rec-resume"
                 label: "Reprendre"
                 visible: bar.recState === "paused"
                 enabled: bar.connected && visible
-                onClicked: bar.command("resume")
+                onClicked: bar.resource.resume()
             }
             Styled.ComboBox {
                 id: format
@@ -116,7 +99,7 @@ Rectangle {
                 label: "Enregistrer"
                 visible: bar.recState === "stopped"
                 enabled: bar.connected && bar.engineRunning && visible
-                onClicked: bar.command("start", { sampleFormat: format.currentValue })
+                onClicked: bar.resource.start(format.currentValue)
             }
         }
         Text {
