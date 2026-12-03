@@ -17,6 +17,7 @@ add_library(desktop_core STATIC
     src/Analyzer.h src/Analyzer.cpp
     src/Recording.h src/Recording.cpp
     src/EngineLog.h src/EngineLog.cpp
+    src/DspNoteKeys.h
     src/ProcessingResources.h src/ProcessingResources.cpp
     src/Presets.h src/Presets.cpp
     src/Benches.h src/Benches.cpp

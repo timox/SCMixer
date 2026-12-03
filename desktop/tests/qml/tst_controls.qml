@@ -42,6 +42,8 @@ Item {
         x: 100; y: 20
         width: 640
         client: fakeApi
+        dspTarget: ({scope:"source", id:"src-2"})
+        stage: "lp"
         path: "/api/sources/src-2/processing/lp"
         descriptors: parametersFixture.source.lp
         value: stateFixture.sources[1].processing.lp

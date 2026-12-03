@@ -9,6 +9,7 @@ import SCMixer.Theme
 // au-dessus de ses réglages. Une bande contournée est grisée.
 Item {
     id: page
+    property var dspTarget: ({})
     property var client: null
     property var curves: null
     property var parameters: ({})
@@ -89,6 +90,8 @@ Item {
                 Layout.preferredWidth: 300
                 Layout.alignment: Qt.AlignTop
                 client: page.client
+                dspTarget: page.dspTarget
+                stage: "bandCompressor/crossover"
                 path: page.base + "bandCompressor/crossover"
                 value: page.value.crossover || ({})
                 descriptors: page.stages.crossover || ({ fields: [] })
@@ -124,6 +127,8 @@ Item {
                         dense: true
                         client: page.client
                         curves: page.curves
+                        dspTarget: page.dspTarget
+                        stage: "bandCompressor/" + bandPanel.modelData.band
                         path: page.base + "bandCompressor/" + bandPanel.modelData.band
                         value: page.value[bandPanel.modelData.band] || ({})
                         descriptors: page.stages[bandPanel.modelData.band] || ({ fields: [] })

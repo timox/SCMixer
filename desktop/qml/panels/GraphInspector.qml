@@ -139,9 +139,9 @@ ScrollView {
             graphName: inspector.synthDef
             openOnGraph: true
             context: ({width: inspector.channels, targetLabel: inspector.target?.label || ""})
-            noteScope: inspector.chosenSheet?.internal || !inspector.target ? "/synthdefs/" + inspector.sheetPath
-                : (inspector.output ? "/api/outputs/" : "/api/sources/") + inspector.target.id
-                    + (inspector.output ? "/" : "/processing/") + inspector.sheetPath
+            dspTarget: inspector.chosenSheet?.internal || !inspector.target ? {scope:"synthdef"}
+                : {scope: inspector.output ? "output" : "source", id: inspector.target.id}
+            stage: inspector.sheetPath
             client: inspector.client
             apiBase: inspector.client?.baseUrl || ""
         }

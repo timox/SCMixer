@@ -1,4 +1,5 @@
 import SCMixer.Style as Styled
+import SCMixer.Settings
 import QtCore
 import QtQuick
 import QtQuick.Controls
@@ -20,9 +21,12 @@ CommandePanneau {
         return pattern.includes("{width}") ? (context.width ? pattern.replace("{width}", String(context.width)) : "") : pattern;
     }
     property var appliedVariant: null
-    property string noteScope: ""
-    readonly property var variantContext: noteScope.match(/^\/api\/(sources|outputs)\/([^/]+)\/(?:processing\/)?(.+)$/)
-    readonly property bool hasVariants: !!client && descriptors.variants === true && !!variantContext
+    property var dspTarget: ({})
+    readonly property string targetId: dspTarget.id || ""
+    property string stage: ""
+    readonly property string noteScope: DspNoteKeys.scope(dspTarget.scope || "", stage)
+    readonly property bool hasVariants: !!client && descriptors.variants === true && !!dspTarget.id && !!stage
+        && (dspTarget.scope === "source" || dspTarget.scope === "output")
     property bool copyRequested: false
     readonly property var variantDrafts: new Map()
     implicitHeight: 28
@@ -77,6 +81,7 @@ CommandePanneau {
     readonly property string implementationKey: implementation ? implementation.id || implementation.name : ""
     objectName: "toggle-dsp-implementation"
     onGraphNameChanged: if (popup?.visible) popup.close()
+    onTargetIdChanged: if (popup?.visible) popup.close()
     onNoteScopeChanged: if (popup && popup.visible) popup.close()
     onImplementationKeyChanged: if (popup && popup.visible) popup.close()
     onClicked: openSheet()
@@ -86,7 +91,7 @@ CommandePanneau {
             popup.close();
             return;
         }
-        noteKey = encodeURIComponent(noteScope.replace(/^\/api\/(sources|outputs)\/[^/]+\//, "/api/$1/")
+        noteKey = encodeURIComponent(noteScope
             + "|" + implementationKey);
         popup.show();
         popup.requestActivate();
@@ -462,10 +467,10 @@ CommandePanneau {
                                 drafts: view.variantDrafts
                                 copyOnOpen: view.copyRequested
                                 client: view.client
-                                scope: view.variantContext[1] === "sources" ? "source" : "output"
-                                targetLabel: view.context.targetLabel || (view.variantContext[2] === "master" ? "Master" : view.variantContext[2] === "cue" ? "Cue" : qsTr("la source"))
-                                target: view.variantContext[2]
-                                stage: view.variantContext[3].replace(/\//g, ".")
+                                scope: view.dspTarget.scope
+                                targetLabel: view.context.targetLabel || (view.dspTarget.id === "master" ? "Master" : view.dspTarget.id === "cue" ? "Cue" : qsTr("la source"))
+                                target: view.dspTarget.id
+                                stage: view.stage.replace(/\//g, ".")
                                 modelId: view.implementationKey
                                 appliedVariant: view.appliedVariant
                             }

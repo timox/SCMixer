@@ -33,6 +33,7 @@
 #include "Recording.h"
 #include "Analyzer.h"
 #include "WorkspaceSettings.h"
+#include "DspNoteKeys.h"
 #include "CurveMath.h"
 #include "EventChannel.h"
 #include "HttpTransport.h"
@@ -221,6 +222,8 @@ int main(int argc, char *argv[])
 
     registerWaveformTypes();
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Api", &api);
+    qmlRegisterSingletonType<DspNoteKeys>("SCMixer.Settings", 1, 0, "DspNoteKeys",
+            [](QQmlEngine *, QJSEngine *) -> QObject * { return new DspNoteKeys; });
     qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Engine", &store);
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "CurveMath", &curveMath);

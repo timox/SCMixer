@@ -10,6 +10,8 @@ import "../../controls/Contract.js" as Contract
 // Pendant un glissement, la courbe d'aperçu (pointillés) suit la souris.
 Item {
     id: view
+    property var dspTarget: ({})
+    property string stage: ""
     property var client: null
     property var curves: null
     property string path: ""
@@ -84,6 +86,8 @@ Item {
             client: view.client
             title: view.title
             titleColor: view.titleColor
+            dspTarget: view.dspTarget
+            stage: view.stage
             path: view.path
             value: view.value
             descriptors: view.descriptors

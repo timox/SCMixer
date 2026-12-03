@@ -33,6 +33,7 @@ Item {
     }
 
     readonly property var parameters: store ? store.parameters : ({})
+    readonly property var dspTarget: ({scope, id:target})
     readonly property bool isSource: scope === "source"
     readonly property var output: !isSource && store ? (target === "master" ? store.master : store.cue) : ({})
     readonly property var processing: isSource ? (source ? source.processing : ({})) : output
@@ -321,6 +322,7 @@ Item {
     Component {
         id: filtersPage
         FiltersPage {
+            dspTarget: ws.dspTarget
             client: ws.client; curves: ws.curves; parameters: ws.parameters; base: ws.base
             processing: ws.processing; context: ws.context; sampleRate: ws.sampleRate; docsOf: ws.docsOf
             variants: ws.variants
@@ -329,6 +331,7 @@ Item {
     Component {
         id: eqPage
         EqPage {
+            dspTarget: ws.dspTarget
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor("eq"); path: ws.base + "eq"
             value: ws.processing.eq || ({}); sampleRate: ws.sampleRate; docs: ws.docsOf("eq"); context: ws.context
         }
@@ -336,6 +339,8 @@ Item {
     Component {
         id: compressorPage
         CompressorView {
+            dspTarget: ws.dspTarget
+            stage: ws.page
             client: ws.client; curves: ws.curves; path: ws.base + ws.page
             title: ws.stageDescriptor(ws.page).label || ""
             value: ws.processing[ws.page] || ({}); descriptors: ws.stageDescriptor(ws.page); docs: ws.docsOf(ws.page)
@@ -346,6 +351,7 @@ Item {
     Component {
         id: multibandPage
         MultibandPage {
+            dspTarget: ws.dspTarget
             client: ws.client; curves: ws.curves; parameters: ws.parameters; base: ws.base
             processing: ws.processing; sampleRate: ws.sampleRate; docs: ws.docsOf("bandCompressor")
         }
@@ -353,6 +359,8 @@ Item {
     Component {
         id: highPassPage
         HighPassPage {
+            dspTarget: ws.dspTarget
+            stage: ws.page
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor(ws.page); path: ws.base + ws.page
             value: ws.processing[ws.page] || ({}); sampleRate: ws.sampleRate; docs: ws.docsOf(ws.page)
             stageName: ws.page
@@ -362,6 +370,8 @@ Item {
     Component {
         id: limiterPage
         LimiterPage {
+            dspTarget: ws.dspTarget
+            stage: ws.page
             store: ws.store; output: ws.target
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor(ws.page); path: ws.base + ws.page
             value: ws.processing[ws.page] || ({}); docs: ws.docsOf(ws.page); kind: ws.page
@@ -371,6 +381,8 @@ Item {
     Component {
         id: compactPage
         CompactPage {
+            dspTarget: ws.dspTarget
+            stage: ws.page
             client: ws.client; descriptors: ws.stageDescriptor(ws.page); path: ws.base + ws.page
             value: ws.processing[ws.page] || ({}); context: ws.context; docs: ws.docsOf(ws.page)
             indicator: ws.isSource && ws.page === "mix" ? "stereo" : (ws.page === "pitch" ? "pitch" : "none")

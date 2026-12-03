@@ -80,7 +80,8 @@ ColumnLayout {
             descriptors: panel.dspEnvelope || ({})
             visible: available
             context: ({width: panel.source?.width, targetLabel: panel.source?.name})
-            noteScope: "/api/sources/" + panel.sourceId + "/inserts"
+            dspTarget: ({scope: "insert", id: panel.sourceId})
+            stage: "inserts"
             apiBase: panel.client?.baseUrl || ""
             client: panel.client
         }
@@ -97,7 +98,8 @@ ColumnLayout {
             DspImplementation {
                 descriptors: panel.returnEnvelope || ({})
                 context: ({width: panel.source?.width, targetLabel: panel.source?.name})
-                noteScope: "/api/sources/" + panel.sourceId + "/inserts/return"
+                dspTarget: ({scope: "insert", id: panel.sourceId})
+                stage: "inserts/return"
                 apiBase: panel.client?.baseUrl || ""
                 client: panel.client
             }

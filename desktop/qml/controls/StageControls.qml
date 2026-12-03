@@ -21,6 +21,8 @@ Rectangle {
     property var client: null
     property string title: ""
     property color titleColor: Theme.title
+    property var dspTarget: ({})
+    property string stage: ""
     property string path: ""
     property var value: ({})
     property var descriptors: ({ fields: [] })
@@ -183,7 +185,8 @@ Rectangle {
                 descriptors: panel.descriptors
                 value: panel.value
                 context: panel.context
-                noteScope: panel.path
+                dspTarget: panel.dspTarget
+                stage: panel.stage
                 docs: panel.docs
                 apiBase: panel.client && panel.client.baseUrl ? String(panel.client.baseUrl) : ""
             }

@@ -11,6 +11,8 @@ Item {
     id: page
     property var store: null
     property string output: ""
+    property var dspTarget: ({})
+    property string stage: ""
     property var client: null
     property var curves: null
     property var descriptors: ({ fields: [] })
@@ -84,6 +86,8 @@ Item {
                 Layout.alignment: Qt.AlignTop
                 client: page.client
                 title: page.descriptors.label || ""
+                dspTarget: page.dspTarget
+                stage: page.stage
                 path: page.path
                 value: page.value
                 descriptors: page.descriptors

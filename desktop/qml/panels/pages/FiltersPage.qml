@@ -10,6 +10,7 @@ import SCMixer.Theme
 // (traits fins), fréquences de coupure en Hz ; réglages HP sous la moitié gauche, LP sous la droite.
 Item {
     id: page
+    property var dspTarget: ({})
     property var client: null
     property var curves: null
     property var parameters: ({})
@@ -113,6 +114,8 @@ Item {
                 client: page.client
                 title: page.parameters.source ? page.parameters.source.hp.label : ""
                 titleColor: Theme.bandLow
+                dspTarget: page.dspTarget
+                stage: "hp"
                 path: page.base + "hp"
                 value: page.hp
                 descriptors: page.parameters.source ? page.parameters.source.hp : ({ fields: [] })
@@ -130,6 +133,8 @@ Item {
                 client: page.client
                 title: page.parameters.source ? page.parameters.source.lp.label : ""
                 titleColor: Theme.bandHigh
+                dspTarget: page.dspTarget
+                stage: "lp"
                 path: page.base + "lp"
                 value: page.lp
                 descriptors: page.parameters.source ? page.parameters.source.lp : ({ fields: [] })

@@ -9,6 +9,7 @@
 
 #include "CurveMath.h"
 #include "WorkspaceSettings.h"
+#include "DspNoteKeys.h"
 #include "StateStore.h"
 #include "GlobalActions.h"
 #include "WaveformView.h"
@@ -69,6 +70,8 @@ public slots:
                 auto *store = engine->rootContext()->contextProperty("testStore").value<StateStore *>();
                 return new GlobalActions(store, engine);
             });
+        qmlRegisterSingletonType<DspNoteKeys>("SCMixer.Settings", 1, 0, "DspNoteKeys",
+            [](QQmlEngine *, QJSEngine *) -> QObject * { return new DspNoteKeys; });
         qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
     }
 

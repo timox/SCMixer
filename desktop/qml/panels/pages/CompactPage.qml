@@ -12,6 +12,8 @@ import "../../controls/Contract.js" as Contract
 // Les positions sont calculées sur les bornes publiées par le catalogue.
 Item {
     id: page
+    property var dspTarget: ({})
+    property string stage: ""
     property var client: null
     property var descriptors: ({ fields: [] })
     property string path: ""
@@ -49,6 +51,8 @@ Item {
             Layout.alignment: Qt.AlignTop
             client: page.client
             title: page.descriptors.label || ""
+            dspTarget: page.dspTarget
+            stage: page.stage
             path: page.path
             value: page.value
             descriptors: page.descriptors

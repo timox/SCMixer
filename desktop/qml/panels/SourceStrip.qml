@@ -23,7 +23,6 @@ Rectangle {
     signal editRequested()
     signal sectionToggled(string sectionId, bool expanded)
 
-    readonly property string base: "/api/sources/" + sourceId + "/processing/"
     function d(stage, key) { return Contract.field(parameters, "source", stage, key) || ({}); }
     function send(stage, key, v) {
         resource?.setField(stage, key, v);
@@ -175,7 +174,8 @@ Rectangle {
                                     descriptors: (strip.parameters.source || ({}))[stageRow.modelData] || ({})
                                     value: strip.processing[stageRow.modelData] || ({})
                                     context: ({ width: strip.channelCount, targetLabel: strip.name })
-                                    noteScope: strip.base + stageRow.modelData
+                                    dspTarget: ({scope: "source", id: strip.sourceId})
+                                    stage: stageRow.modelData
                                     apiBase: strip.client && strip.client.baseUrl ? String(strip.client.baseUrl) : ""
                                     visible: available
                                 }

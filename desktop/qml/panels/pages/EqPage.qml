@@ -11,6 +11,7 @@ import SCMixer.Theme
 // graphe, puis les réglages communs. Les colonnes envoient les modifications de leur bande sur le même chemin.
 Item {
     id: page
+    property var dspTarget: ({})
     property var client: null
     property var curves: null
     property var descriptors: ({ fields: [] })
@@ -75,7 +76,8 @@ Item {
             descriptors: page.descriptors
             value: page.value
             context: page.context
-            noteScope: page.path
+            dspTarget: page.dspTarget
+            stage: "eq"
             docs: page.docs
             apiBase: page.client && page.client.baseUrl ? String(page.client.baseUrl) : ""
             visible: available
@@ -160,6 +162,8 @@ Item {
             Layout.fillWidth: true
             visible: page.editedBand !== ""
             client: page.client
+            dspTarget: page.dspTarget
+            stage: "eq"
             path: page.path
             value: page.value
             descriptors: page.descriptors
@@ -211,6 +215,8 @@ Item {
                     client: page.client
                     title: page.field(modelData.band)?.label || modelData.band
                     titleColor: modelData.color
+                    dspTarget: page.dspTarget
+                    stage: "eq"
                     path: page.path
                     value: page.value
                     descriptors: page.descriptors
@@ -227,6 +233,8 @@ Item {
                 Layout.alignment: Qt.AlignTop
                 client: page.client
                 title: qsTr("Réglages communs")
+                dspTarget: page.dspTarget
+                stage: "eq"
                 path: page.path
                 value: page.value
                 descriptors: page.descriptors
