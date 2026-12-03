@@ -6,7 +6,7 @@ import SCMixer.Theme
 
 ScrollView {
     id: view
-    required property var client
+    required property var library
     required property string scope
     required property string stage
     required property string target
@@ -14,11 +14,9 @@ ScrollView {
     property string modelId: ""
     property var appliedVariant: null
 
-    readonly property string collection: "/api/processing-variants"
-    readonly property string listPath: collection + "?scope=" + encodeURIComponent(scope)
-                                       + "&stage=" + encodeURIComponent(stage)
-    readonly property bool connected: !!client && client.connected !== false
-    property var variants: []
+    property var resource: null
+    readonly property bool connected: resource?.connected ?? false
+    readonly property var variants: resource?.entries || []
     property string selectedId: ""
     required property var drafts
     property bool copyOnOpen: false
@@ -26,10 +24,8 @@ ScrollView {
     readonly property var original: selected ? variants.find(function (entry) {
         return entry.native && entry.model === view.selected.model;
     }) || null : null
-    property string pendingMethod: ""
-    property string pendingPath: ""
     property bool restoringFormula: false
-    readonly property bool idle: connected && pendingMethod === ""
+    readonly property bool idle: connected && !resource.pending
     readonly property bool editable: !!selected && !selected.native
     readonly property bool modified: editable && (nameField.text.trim() !== selected.name
                                                   || formulaField.text !== selected.formula
@@ -59,87 +55,63 @@ ScrollView {
         status = "";
     }
 
-    function send(method, path, body) {
-        if (!idle)
-            return;
-        pendingMethod = method;
-        pendingPath = path;
-        error = "";
-        status = "";
-        switch (method) {
-        case "GET": client.get(path); break;
-        case "POST": client.post(path, body); break;
-        case "PATCH": client.patch(path, body); break;
-        case "DELETE": client.del(path); break;
-        }
-    }
-
-    function entryPath() { return collection + "/" + encodeURIComponent(selectedId); }
-    function refresh() { send("GET", listPath); }
     function initialSelection() {
         return variants.find(function (entry) { return view.appliedVariant && entry.id === view.appliedVariant.id; })
             || variants.find(function (entry) { return entry.native && entry.model === view.modelId; })
             || variants[0];
     }
 
-    Component.onCompleted: refresh()
+    Component.onCompleted: {
+        resource = library.variants(scope, stage, target, view);
+        if (connected) resource.refresh();
+    }
     Connections {
-        target: view.client
-        ignoreUnknownSignals: true
+        target: view.resource
         function onConnectedChanged() {
-            if (view.connected && !view.selected)
-                view.refresh();
+            if (view.connected && !view.selected) view.resource.refresh();
         }
-        function onResponseReceived(method, path, body) {
-            if (path !== view.pendingPath || method !== view.pendingMethod)
-                return;
-            if (method === "POST" && path === view.collection
-                    && (!body || body.scope !== view.scope || body.stage !== view.stage))
-                return;
-
-            view.pendingMethod = "";
-            view.pendingPath = "";
-            if (method === "GET") {
-                view.variants = body;
+        function onPendingChanged() {
+            if (view.resource.pending) { view.error = ""; view.status = ""; }
+        }
+        function onCompleted(action, entry) {
+            switch (action) {
+            case "list":
                 view.select(view.selected ? view.selectedId : (view.initialSelection() || {}).id || "");
                 if (view.copyOnOpen) {
                     view.copyOnOpen = false;
-                    view.send("POST", view.collection, { scope: view.scope, stage: view.stage, target: view.target });
+                    view.resource.copyCurrent();
                 }
-            } else if (method === "POST" && path === view.collection) {
-                view.variants = view.variants.concat([body]);
-                view.select(body.id);
+                break;
+            case "copy":
+                view.select(entry.id);
                 view.status = qsTr("Variante créée.");
-            } else if (method === "PATCH") {
-                view.variants = view.variants.map(function (entry) { return entry.id === body.id ? body : entry; });
+                break;
+            case "save":
                 if (view.restoringFormula) {
                     view.restoringFormula = false;
-                    formulaField.text = body.formula;
+                    formulaField.text = entry.formula;
                     view.status = qsTr("Formule d’origine rétablie.");
                 } else {
-                    view.select(body.id);
+                    view.select(entry.id);
                     view.status = qsTr("Variante enregistrée.");
                 }
-            } else if (method === "DELETE") {
-                view.variants = view.variants.filter(function (entry) { return entry.id !== view.selectedId; });
+                break;
+            case "remove":
                 view.select((view.variants[0] || {}).id || "");
                 view.status = qsTr("Variante supprimée.");
-            } else if (path.endsWith("/validate")) {
-                if (body && body.valid === true)
-                    view.status = qsTr("Syntaxe validée.");
-                else
-                    view.error = qsTr("La validation n’a pas été confirmée.");
-            } else {
+                break;
+            case "validate":
+                if (entry.valid === true) view.status = qsTr("Syntaxe validée.");
+                else view.error = qsTr("La validation n’a pas été confirmée.");
+                break;
+            case "apply":
                 view.status = qsTr("Variante appliquée.");
+                break;
             }
         }
-        function onRequestFailed(method, path, code, message) {
-            if (path === view.pendingPath && method === view.pendingMethod) {
-                view.pendingMethod = "";
-                view.pendingPath = "";
-                view.restoringFormula = false;
-                view.error = message;
-            }
+        function onFailed(message) {
+            view.restoringFormula = false;
+            view.error = message;
         }
     }
 
@@ -158,7 +130,7 @@ ScrollView {
         Text {
             Layout.fillWidth: true
             visible: text !== ""
-            text: !view.connected ? qsTr("API indisponible.") : view.pendingMethod !== "" ? qsTr("En attente du moteur…") : view.status
+            text: !view.connected ? qsTr("API indisponible.") : view.resource.pending ? qsTr("En attente du moteur…") : view.status
             color: Theme.dim
             wrapMode: Text.Wrap
         }
@@ -172,7 +144,7 @@ ScrollView {
         Button {
             visible: view.variants.length === 0 && view.idle
             text: qsTr("Recharger les variantes")
-            onClicked: view.refresh()
+            onClicked: view.resource.refresh()
         }
         Styled.ComboBox {
             id: picker
@@ -202,19 +174,19 @@ ScrollView {
                 objectName: "dsp-variant-copy-current"
                 text: qsTr("Copier le traitement actif")
                 enabled: view.idle
-                onClicked: view.send("POST", view.collection, { scope: view.scope, stage: view.stage, target: view.target })
+                onClicked: view.resource.copyCurrent()
             }
             Button {
                 objectName: "dsp-variant-copy-native"
                 text: qsTr("Dupliquer cette définition")
                 enabled: view.idle && !!view.selected
-                onClicked: view.send("POST", view.collection, { variantId: view.selectedId })
+                onClicked: view.resource.duplicate(view.selectedId)
             }
             Button {
                 objectName: "dsp-variant-apply"
                 text: qsTr("Appliquer à %1").arg(view.targetLabel)
                 enabled: view.idle && !!view.selected && !view.modified
-                onClicked: view.send("POST", view.entryPath() + "/apply", { target: view.target })
+                onClicked: view.resource.apply(view.selectedId)
             }
         }
         Label {
@@ -276,7 +248,7 @@ ScrollView {
                 objectName: "dsp-variant-validate"
                 text: qsTr("Tester la syntaxe")
                 enabled: view.editable && view.idle && formulaField.text.trim() !== ""
-                onClicked: view.send("POST", view.entryPath() + "/validate", { formula: formulaField.text })
+                onClicked: view.resource.validate(view.selectedId, formulaField.text)
             }
             Button {
                 objectName: "dsp-variant-save"
@@ -286,7 +258,7 @@ ScrollView {
                     var changes = { name: nameField.text.trim(), note: noteField.text };
                     if (formulaField.text !== view.selected.formula)
                         changes.formula = formulaField.text;
-                    view.send("PATCH", view.entryPath(), changes);
+                    view.resource.save(view.selectedId, changes);
                 }
             }
             Button {
@@ -299,7 +271,7 @@ ScrollView {
                         formulaField.text = view.original.formula;
                     else {
                         view.restoringFormula = true;
-                        view.send("PATCH", view.entryPath(), { formula: view.original.formula });
+                        view.resource.save(view.selectedId, { formula: view.original.formula });
                     }
                 }
             }
@@ -309,7 +281,7 @@ ScrollView {
                 text: qsTr("Supprimer la variante")
                 confirmText: qsTr("Confirmer la suppression")
                 enabled: view.editable && view.idle
-                onConfirmed: view.send("DELETE", view.entryPath())
+                onConfirmed: view.resource.remove(view.selectedId)
             }
         }
     }

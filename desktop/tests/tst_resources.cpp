@@ -21,6 +21,34 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void twoVariantEditorsReceiveOnlyTheirOwnCopy()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        DspLibrary library(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QObject owner;
+        auto *a = qobject_cast<DspVariantsResource *>(library.variants("source", "hp", "src-1", &owner));
+        auto *b = qobject_cast<DspVariantsResource *>(library.variants("source", "hp", "src-2", &owner));
+        QVERIFY(a && b);
+        const int request = transport.requests.size();
+        a->copyCurrent();
+        a->copyCurrent();
+        b->copyCurrent();
+        QCOMPARE(transport.requests.size(), request + 2);
+        transport.reply(request + 1, 201, R"({"scope":"source","stage":"hp","id":"copy-b"})");
+        QVERIFY(a->pending());
+        QVERIFY(a->entries().isEmpty());
+        QCOMPARE(b->entries().first().toMap().value("id"), "copy-b");
+        QSignalSpy failure(a, &DspVariantsResource::failed);
+        transport.reply(request, 201, R"({"scope":"source","stage":"lp","id":"wrong"})");
+        QCOMPARE(failure.size(), 1);
+        QVERIFY(!a->pending());
+        QVERIFY(a->entries().isEmpty());
+    }
+
     void helpReturnsHtmlToItsSheet()
     {
         FakeTransport transport;

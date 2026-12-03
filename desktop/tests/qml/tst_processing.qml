@@ -99,6 +99,7 @@ Item {
     }
     QtObject {
         id: compiled
+        function variants(scope, stage, target, owner) { return testBridge.variants(scope, stage, target, owner) }
         function helpUrl(name) { return fakeApi.baseUrl + "/api/supercollider/help/" + name }
         function readHelp(name, owner, done) { done(true, "<p>" + name + "</p>") }
         property var document: ({})
@@ -473,9 +474,9 @@ Item {
             waitForPolish(button.parent.parent);
             mouseClick(button);
             var path = "/api/processing-variants?scope=source&stage=hp";
-            tryVerify(function () { return fakeApi.calls.some(function (call) { return call.path === path; }); });
-            fakeApi.responseReceived("GET", path, []);
-            var call = fakeApi.calls[fakeApi.calls.length - 1];
+            tryVerify(() => testBridge.lastCall().path === path);
+            testBridge.reply(200, []);
+            var call = testBridge.lastCall();
             compare(call.method, "POST");
             compare(call.body.stage, "hp");
             compare(call.path, "/api/processing-variants");
@@ -502,25 +503,23 @@ Item {
             mouseClick(tabButton);
             var collection = "/api/processing-variants";
             var listPath = collection + "?scope=source&stage=hp";
-            tryVerify(function () { return fakeApi.calls.some(function (call) {
-                return call.method === "GET" && call.path === listPath;
-            }); });
+            tryVerify(() => testBridge.lastCall().method === "GET" && testBridge.lastCall().path === listPath);
             var original = { id: "original", scope: "source", stage: "hp", name: "Original", note: "", formula: "in", native: true, model: "BHiPass4" };
-            fakeApi.responseReceived("GET", listPath, [original]);
+            testBridge.reply(200, [original]);
             var picker = child(content, "dsp-variant-picker");
             compare(child(content, "dsp-variant-apply").text, "Appliquer à " + stateFixture.sources[0].name);
             compare(picker.count, 1);
             verify(!child(content, "dsp-variant-delete").enabled);
             verify(!child(content, "dsp-variant-save").enabled);
             child(content, "dsp-variant-copy-native").clicked();
-            var call = fakeApi.calls[fakeApi.calls.length - 1];
+            var call = testBridge.lastCall();
             compare(call.method, "POST");
             compare(call.path, collection);
             compare(call.body.variantId, original.id);
             compare(picker.count, 1);
 
             var copy = { id: "variant-test", scope: "source", stage: "hp", name: "Copie", note: "", formula: "in", native: false, model: "BHiPass4" };
-            fakeApi.responseReceived("POST", collection, copy);
+            testBridge.reply(200, copy);
             compare(picker.count, 2);
             compare(picker.currentValue, copy.id);
             child(content, "dsp-variant-note").text = "Note qui accompagne la copie";
@@ -537,7 +536,7 @@ Item {
             tryVerify(() => reopenedTab.mapToItem(content, 0, 0).x >= 2 * reopenedTab.width);
             mouseClick(reopenedTab);
             tryVerify(() => !!child(content, "dsp-variant-picker"));
-            fakeApi.responseReceived("GET", listPath, [original, copy]);
+            testBridge.reply(200, [original, copy]);
             picker = child(content, "dsp-variant-picker");
             picker.activated(1);
             formula = child(content, "dsp-variant-formula");
@@ -549,54 +548,54 @@ Item {
             compare(child(content, "dsp-variant-note").text, "Note qui accompagne la copie");
             verify(!child(content, "dsp-variant-apply").enabled);
             child(content, "dsp-variant-validate").clicked();
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.path, collection + "/" + copy.id + "/validate");
             compare(call.body.formula, "in * 0.5");
-            fakeApi.responseReceived("POST", call.path, { valid: true });
+            testBridge.reply(200, { valid: true });
             compare(formula.text, "in * 0.5");
             child(content, "dsp-variant-save").clicked();
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.method, "PATCH");
             compare(call.path, collection + "/" + copy.id);
             compare(call.body.note, "Note qui accompagne la copie");
             compare(call.body.formula, "in * 0.5");
-            fakeApi.requestFailed("PATCH", call.path, "REFUSED", "Formule refusée");
+            testBridge.reply(400, {error:{code:"REFUSED", message:"Formule refusée"}});
             compare(formula.text, "in * 0.5");
             compare(child(content, "dsp-variant-error").text, "Formule refusée");
             child(content, "dsp-variant-save").clicked();
             copy = Object.assign({}, copy, { note: call.body.note, formula: call.body.formula });
-            fakeApi.responseReceived("PATCH", call.path, copy);
+            testBridge.reply(200, copy);
             child(content, "dsp-variant-reset-formula").clicked();
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.body.formula, original.formula);
             verify(call.body.note === undefined);
             compare(formula.text, copy.formula);
             copy = Object.assign({}, copy, { formula: original.formula });
-            fakeApi.responseReceived("PATCH", call.path, copy);
+            testBridge.reply(200, copy);
             compare(formula.text, original.formula);
             compare(child(content, "dsp-variant-note").text, copy.note);
 
             var checkedFrequency = panel.value.freq;
             child(content, "dsp-variant-apply").clicked();
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.path, collection + "/" + copy.id + "/apply");
             compare(call.body.target, stateFixture.sources[0].id);
             compare(panel.value.freq, checkedFrequency);
-            fakeApi.requestFailed("POST", call.path, "REFUSED", "Application refusée");
+            testBridge.reply(400, {error:{code:"REFUSED", message:"Application refusée"}});
             compare(child(content, "dsp-variant-error").text, "Application refusée");
 
             var deleteButton = child(content, "dsp-variant-delete");
             verify(deleteButton.enabled);
             deleteButton.toggled(true);
             deleteButton.toggled(true);
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.method, "DELETE");
             compare(call.path, collection + "/" + copy.id);
             compare(picker.count, 2);
-            fakeApi.responseReceived("DELETE", call.path, null);
+            testBridge.reply(200, null);
             compare(picker.count, 1);
             child(content, "dsp-variant-copy-current").clicked();
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.path, collection);
             compare(call.body.scope, "source");
             compare(call.body.stage, "hp");

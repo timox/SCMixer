@@ -144,7 +144,6 @@ ScrollView {
             dspTarget: inspector.chosenSheet?.internal || !inspector.target ? {scope:"synthdef"}
                 : {scope: inspector.output ? "output" : "source", targetId: inspector.target.id}
             stage: inspector.sheetPath
-            client: inspector.client
         }
         Label {
             Layout.fillWidth: true

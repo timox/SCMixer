@@ -171,7 +171,6 @@ Rectangle {
                 dspLibrary: panel.dspLibrary
                 id: stageDsp
                 visible: panel.dspView === stageDsp && stageDsp.available
-                client: panel.client
                 appliedVariant: panel.appliedVariant
                 descriptors: panel.descriptors
                 value: panel.value

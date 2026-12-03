@@ -14,7 +14,6 @@ CommandePanneau {
     property var value: ({})
     property var context: ({})
     property var docs: []
-    property var client: null
     property bool openOnGraph: false
     property string graphName: {
         const pattern = appliedVariant?.def || implementation?.synthDef || implementation?.def || "";
@@ -25,7 +24,7 @@ CommandePanneau {
     readonly property string targetId: dspTarget?.targetId || ""
     property string stage: ""
     readonly property string noteScope: DspNoteKeys.scope(dspTarget?.scope || "", stage)
-    readonly property bool hasVariants: !!client && descriptors.variants === true && !!targetId && !!stage
+    readonly property bool hasVariants: !!dspLibrary && descriptors.variants === true && !!targetId && !!stage
         && (dspTarget.scope === "source" || dspTarget.scope === "output")
     property bool copyRequested: false
     readonly property var variantDrafts: new Map()
@@ -291,7 +290,7 @@ CommandePanneau {
                             text: qsTr("Variantes")
                         }
                         TabButton { objectName: "dsp-help-tab"; width: sections.tabWidth; text: qsTr("Aide"); enabled: view.localDocs.length > 0 }
-                        TabButton { objectName: "dsp-graph-tab"; width: sections.tabWidth; text: qsTr("Graphe"); enabled: !!view.client && !!view.graphName }
+                        TabButton { objectName: "dsp-graph-tab"; width: sections.tabWidth; text: qsTr("Graphe"); enabled: !!view.dspLibrary && !!view.graphName }
 
                     }
                     StackLayout {
@@ -464,7 +463,7 @@ CommandePanneau {
                             sourceComponent: DspVariants {
                                 drafts: view.variantDrafts
                                 copyOnOpen: view.copyRequested
-                                client: view.client
+                                library: view.dspLibrary
                                 scope: view.dspTarget.scope
                                 targetLabel: view.context.targetLabel || (view.targetId === "master" ? "Master" : view.targetId === "cue" ? "Cue" : qsTr("la source"))
                                 target: view.targetId

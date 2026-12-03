@@ -95,3 +95,7 @@ Les boutons de démarrage, d’arrêt et de redémarrage du diagnostic et de la 
 Les opérations d’insert VST3 sont isolées dans VstInserts. La carte et l’égaliseur n’envoient aucune commande de plug-in. L’éjection utilise l’identifiant d’instance et la génération publiée par le moteur. Le test du panneau exerce l’éjection pendant l’ouverture, puis le retrait confirmé.
 
 Chaque fiche demande son graphe compilé et ses pages d’aide à DspLibrary. Deux fiches ouvertes sur la même définition reçoivent chacune leur réponse. L’aide HTML passe par le transport commun. Si la sélection change avant la réponse, la fiche garde la dernière classe demandée.
+
+L’éditeur de variantes dispose de sa propre ressource par fiche. Les brouillons et la sélection restent dans la vue. La liste confirmée, la duplication, le test de syntaxe, l’application et la suppression passent par le client C++. Le test QML utilise ce client avec un transport simulé et vérifie aussi la conservation du brouillon après un refus du moteur.
+
+La comparaison visuelle a détecté la disparition du compteur dans Diagnostic → API. Le compteur lit de nouveau la liste des opérations et son libellé est testé. Un autre écart vient de la référence du lot 0 : 19-master-mix.png affiche l’écrêteur alors que son nom désigne le volume Master. La comparaison de cette page reste à établir sur une capture du bon étage du code de référence.

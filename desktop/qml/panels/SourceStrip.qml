@@ -172,7 +172,6 @@ Rectangle {
                                     dspLibrary: strip.dspLibrary
                                     id: fiche
                                     Layout.alignment: Qt.AlignTop
-                                    client: strip.client
                                     descriptors: (strip.parameters.source || ({}))[stageRow.modelData] || ({})
                                     value: strip.processing[stageRow.modelData] || ({})
                                     context: ({ width: strip.channelCount, targetLabel: strip.name })

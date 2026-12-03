@@ -8,6 +8,8 @@
 #include <QtQuickTest>
 
 #include "CurveMath.h"
+#include "FakeApiTransport.h"
+#include "DspLibrary.h"
 #include "WorkspaceSettings.h"
 #include "DspNoteKeys.h"
 #include "StateStore.h"
@@ -28,7 +30,25 @@ QJsonObject fixture(const char *name)
 class TestBridge : public QObject {
     Q_OBJECT
 public:
-    explicit TestBridge(StateStore *store) : m_store(store) {}
+    explicit TestBridge(StateStore *store) : m_store(store)
+    {
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+    }
+    Q_INVOKABLE QObject *variants(const QString &scope, const QString &stage, const QString &target, QObject *owner)
+    {
+        return library.variants(scope, stage, target, owner);
+    }
+    Q_INVOKABLE QVariantMap lastCall() const
+    {
+        const auto &last = transport.requests.last();
+        return {{"method", last.method}, {"path", last.url.toString(QUrl::RemoveScheme | QUrl::RemoveAuthority)},
+                {"body", QJsonDocument::fromJson(last.body).toVariant()}};
+    }
+    Q_INVOKABLE void reply(int status, QJSValue body)
+    {
+        transport.reply(transport.requests.size() - 1, status, QJsonDocument::fromVariant(body.toVariant()).toJson());
+    }
     Q_INVOKABLE void applyState(const QVariantMap &state) { m_store->applyState(QJsonObject::fromVariantMap(state)); }
     Q_INVOKABLE void applyParameters(const QVariantMap &parameters) { m_store->applyParameters(QJsonObject::fromVariantMap(parameters)); }
     Q_INVOKABLE void applyEvent(const QString &type, const QVariantMap &data) { m_store->applyEvent(type, QJsonObject::fromVariantMap(data)); }
@@ -40,6 +60,10 @@ public:
 
 private:
     StateStore *m_store;
+    FakeChannel channel;
+    FakeTransport transport;
+    ApiClient api{QUrl("http://127.0.0.1"), &transport, &channel};
+    DspLibrary library{&api};
 };
 
 // Données de test produites par l'API (engine/tools/export-fixtures.mjs) et magasin d'état réel.

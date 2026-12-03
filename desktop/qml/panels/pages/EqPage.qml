@@ -73,7 +73,6 @@ Item {
         DspImplementation {
             dspLibrary: page.dspLibrary
             id: eqDsp
-            client: page.client
             descriptors: page.descriptors
             value: page.value
             context: page.context

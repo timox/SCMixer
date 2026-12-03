@@ -1,11 +1,16 @@
 #pragma once
 
 #include "ApiDocument.h"
+#include "DspVariantsResource.h"
 
 class DspLibrary : public QObject {
     Q_OBJECT
 public:
     explicit DspLibrary(ApiClient *client, QObject *parent = nullptr) : QObject(parent), m_client(client) {}
+    Q_INVOKABLE QObject *variants(const QString &scope, const QString &stage, const QString &target, QObject *owner) {
+        if (!owner) return nullptr;
+        return new DspVariantsResource(m_client, scope, stage, target, owner);
+    }
     Q_INVOKABLE QObject *graph(const QString &name, QObject *owner) {
         if (!owner || name.isEmpty()) return nullptr;
         return new ApiDocument(m_client, ApiRoutes::getSynthdefsByNameGraph(name), owner);
