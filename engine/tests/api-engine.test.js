@@ -24,9 +24,10 @@ test('cycle de vie : start, stop, restart renvoient EngineState', async (t) => {
 test('GET /api/state', async (t) => {
   const h = await startHarness({ running: false }); t.after(() => h.close());
   const { body } = await h.call('GET', '/api/state');
-  assert.deepEqual(Object.keys(body).sort(), ['analyzer', 'engine', 'outputChannels', 'outputs', 'recording', 'sources']);
+  assert.deepEqual(Object.keys(body).sort(), ['analyzer', 'engine', 'inputDevice', 'outputChannels', 'outputs', 'recording', 'sources']);
   assert.equal(body.engine.status, 'stopped');
   assert.equal(body.engine.audioClock, null);
+  assert.deepEqual(body.inputDevice, {inputChannelCount: null, pairAlignment: 'any'});
 });
 
 test('synthèse des traitements : distingue les filtres de Master et de Cue après mutation', async (t) => {
