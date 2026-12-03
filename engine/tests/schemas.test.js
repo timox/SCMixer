@@ -38,7 +38,7 @@ test('les schémas sont stricts', () => {
   assert.throws(() => CompBand.parse({ ...defaultSourceProcessing().inputCompressor, ratio: 4 }), /ratio/);
   assert.throws(() => CompBand.parse({ ...defaultSourceProcessing().inputCompressor, makeupDb: 0 }), /makeupDb/);
   assert.throws(() => SourceCreate.parse({ name: 'A', firstChannel: 0, width: 2 }));
-  assert.throws(() => SourceCreate.parse({ name: '', firstChannel: 1, width: 2 }));
+  assert.doesNotThrow(() => SourceCreate.parse({ name: '', firstChannel: 1, width: 2 }));
 });
 test('pitch : semitones entiers, windowSize borné par le maximum de dimensionnement', () => {
   const pitch = defaultSourceProcessing().pitch;

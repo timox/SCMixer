@@ -137,13 +137,20 @@ export const SourceProcessing = z.strictObject({
   bandCompressor: z.strictObject({ low: CompBand, mid: CompBand, high: CompBand, crossover: Crossover }),
 });
 
-export const SourceCreate = z.strictObject({
-  name: name(),
-  firstChannel: z.number().int().min(1).max(MAX_CHANNELS),
-  width: z.number().int().min(1).max(MAX_CHANNELS),
+const channel = z.number().int().min(1).max(MAX_CHANNELS);
+const inputId = z.string().regex(/^src-[1-9]\d*\.in[1-9]\d*$/);
+const SourceInput = z.strictObject({
+  id: inputId.optional(), first: channel, width: z.union([z.literal(1), z.literal(2)]),
+  name: z.string().trim().max(40).optional(),
 });
-
-export const SourcePatch = SourceCreate.partial();
+export const SourcePatch = z.strictObject({
+  name: z.string().trim().max(60).optional(),
+  inputs: z.array(SourceInput).min(1).max(MAX_CHANNELS).optional(),
+  firstChannel: channel.optional(), width: channel.optional(),
+}).refine(value => !value.inputs || (value.firstChannel === undefined && value.width === undefined),
+  'Indiquer les entrées ou une plage contiguë.');
+export const SourceCreate = SourcePatch.refine(value => !!value.inputs || (value.firstChannel !== undefined && value.width !== undefined),
+  'Indiquer les entrées de la source.');
 
 export const VARIANT_STAGES = Object.freeze({
   source: Object.freeze(Object.keys(SYNTHDEF_CATALOG.source)),
@@ -193,9 +200,10 @@ function variantSelection(scope) {
 
 export const Source = z.strictObject({
   id: z.string().min(1),
-  name: name(),
-  firstChannel: z.number().int().min(1).max(MAX_CHANNELS),
-  width: z.number().int().min(1).max(MAX_CHANNELS),
+  name: name().optional(),
+  inputs: z.array(SourceInput.extend({ id: inputId })).min(1),
+  nextInputSeq: z.number().int().positive(),
+  firstChannel: channel, width: channel,
   processing: SourceProcessing,
   variants: variantSelection('source'),
 });

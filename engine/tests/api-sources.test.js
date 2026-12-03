@@ -19,15 +19,15 @@ test('POST /api/sources : 201, src-1 et traitement par défaut', async (t) => {
   assert.equal((await h.call('GET', '/api/sources/src-1')).body.name, 'A');
 });
 
-test('création : champ inconnu 400, chevauchement 409, moteur arrêté 409', async (t) => {
+test('création : champ inconnu 400, partage signalé, moteur arrêté 409', async (t) => {
   const h = await startHarness(); t.after(() => h.close());
   const bad = await h.call('POST', '/api/sources', { ...NEW, extra: 1 });
   assert.equal(bad.status, 400);
   assert.equal(bad.body.error.code, 'VALIDATION');
   await h.call('POST', '/api/sources', NEW);
   const overlap = await h.call('POST', '/api/sources', { name: 'B', firstChannel: 2, width: 1 });
-  assert.equal(overlap.status, 409);
-  assert.equal(overlap.body.error.code, 'CHANNEL_OVERLAP');
+  assert.equal(overlap.status, 201);
+  assert.equal(overlap.body.warnings[0].code, 'INPUT_SHARED');
   const g = await startHarness({ running: false }); t.after(() => g.close());
   const stopped = await g.call('POST', '/api/sources', NEW);
   assert.equal(stopped.status, 409);
@@ -159,7 +159,7 @@ test('PATCH : nom seul sans recréation, largeur recrée la source ; DELETE 204'
   assert.equal(wide.body.width, 4);
   const code = h.langs[0].commands().at(-1);
   // Un seul appel : construction de la largeur, puis fondu enchaîné ancienne/nouvelle chaîne dans un seul bundle.
-  assert.match(code, /~mxReplaceSource\.\("src-1", 0, 1, 4,/);
+  assert.match(code, /~mxReplaceSource\.\("src-1", 0, \[1, 2, 3, 4\], 4,/);
   assert.doesNotMatch(code, /mxRemoveSource|mxAddSource/);
   assert.equal((await h.call('PATCH', '/api/sources/src-1', {})).status, 400);
   const del = await h.call('DELETE', '/api/sources/src-1');
@@ -239,4 +239,26 @@ test('étage mis à jour : le code sclang porte les noms de contrôles du contra
   assert.match(h.langs[0].commands().at(-1), /\\eq, \(low: 0\.5, mid: 0\.5, high: 0\.5, rangeDb: 12, .*\blowFreq: 120, lowRs: 0\.5, /);
   await h.call('PUT', '/api/sources/src-1/processing/pitch', { ...D.pitch, semitones: 5, blend: 1, windowSize: 0.1 });
   assert.match(h.langs[0].commands().at(-1), /\\pitch, \(semitones: 5, blend: 1, level: 1, windowSize: 0\.1, /);
+});
+test('prévisualiser publie les mêmes noms et avertissements que le stockage, sans créer de source', async t => {
+  const h = await startHarness(); t.after(() => h.close());
+  await h.call('POST','/api/sources',{name:'Console',inputs:[{first:8,width:2,name:'Retour'}]});
+  const body = {inputs:[{first:9,width:2,name:'Retour'},{first:3,width:1}]};
+  const preview = await h.call('POST','/api/sources/preview',body);
+  assert.equal(preview.status,200);
+  assert.equal(preview.body.source.defaultName,'Source 1');
+  assert.equal(preview.body.source.inputs[1].displayName,'Entrée 3');
+  assert.deepEqual(preview.body.source.inputs[0].sameNameAs,['src-1.in1']);
+  assert.deepEqual(preview.body.source.inputs[0].sharedWith,['src-1.in1']);
+  assert.equal((await h.call('GET','/api/sources')).body.length,1);
+  const created = await h.call('POST','/api/sources',body);
+  assert.equal(created.status,201);
+  assert.deepEqual(created.body,preview.body.source);
+  const source = created.body;
+  const [a,b] = source.inputs.map(({id,width,first,name}) => ({id,width,first,name}));
+  const reversed = await h.call('PATCH','/api/sources/' + source.id,{inputs:[b,a]});
+  assert.equal(reversed.status,200);
+  assert.deepEqual(reversed.body.inputs.map(i => i.id),[b.id,a.id]);
+  assert.equal(reversed.body.firstChannel,3);
+  assert.equal((await h.call('GET','/api/state')).body.inputDevice.pairAlignment,'any');
 });

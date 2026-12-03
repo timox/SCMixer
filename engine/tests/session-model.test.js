@@ -42,9 +42,9 @@ test('addSource applique le traitement par défaut', () => {
   assert.deepEqual(source.processing, defaultSourceProcessing());
 });
 
-test('chevauchement refusé', () => {
+test('deux sources peuvent partager un canal', () => {
   const { session } = addSource(emptySession(), { name: 'A', firstChannel: 1, width: 4 });
-  assert.throws(() => addSource(session, { name: 'B', firstChannel: 4, width: 1 }), { code: 'CHANNEL_OVERLAP', status: 409 });
+  assert.doesNotThrow(() => addSource(session, { name: 'B', firstChannel: 4, width: 1 }));
 });
 
 test('limite 256', () => {
@@ -53,14 +53,14 @@ test('limite 256', () => {
 });
 
 test('création invalide → VALIDATION', () => {
-  assert.throws(() => addSource(emptySession(), { name: '', firstChannel: 1, width: 2 }), { code: 'VALIDATION' });
+  assert.throws(() => addSource(emptySession(), { name: 42, firstChannel: 1, width: 2 }), { code: 'VALIDATION' });
   assert.throws(() => addSource(emptySession(), { name: 'A', firstChannel: 0, width: 2 }), { code: 'VALIDATION' });
   assert.throws(() => addSource(emptySession(), { name: 'A', firstChannel: 1, width: 2, x: 1 }), { code: 'VALIDATION' });
 });
 
 test('patch de largeur revalide les canaux', () => {
   const s = withAB();
-  assert.throws(() => patchSource(s, 'src-1', { width: 3 }), { code: 'CHANNEL_OVERLAP' });
+  assert.doesNotThrow(() => patchSource(s, 'src-1', { width: 3 }));
   assert.throws(() => patchSource(s, 'src-2', { width: 256 }), { code: 'CHANNEL_LIMIT' });
   const ok = patchSource(s, 'src-1', { name: 'Z' });
   assert.equal(ok.sources[0].name, 'Z');
@@ -158,7 +158,7 @@ test('copyMasterToCue copie tous les étages', () => {
 test('validateChannels', () => {
   const s = withAB();
   assert.doesNotThrow(() => validateChannels(s.sources));
-  assert.throws(() => validateChannels([s.sources[0], { ...s.sources[1], firstChannel: 2 }]), { code: 'CHANNEL_OVERLAP' });
+  assert.throws(() => validateChannels([s.sources[0], { ...s.sources[1], firstChannel: 2 }]), { code: 'VALIDATION' });
 });
 
 test('replaceSessionContent', () => {
@@ -169,7 +169,7 @@ test('replaceSessionContent', () => {
   assert.equal(r.nextSourceSeq, 3);
   const keep = replaceSessionContent(s, { sources: [], outputs: s.outputs, nextSourceSeq: 1 });
   assert.equal(keep.nextSourceSeq, 3);
-  assert.throws(() => replaceSessionContent(s, { sources: [{ ...s.sources[0], width: 9 }, s.sources[1]], outputs: s.outputs, nextSourceSeq: 3 }), { code: 'CHANNEL_OVERLAP' });
+  assert.throws(() => replaceSessionContent(s, { sources: [{ ...s.sources[0], width: 9 }, s.sources[1]], outputs: s.outputs, nextSourceSeq: 3 }), { code: 'VALIDATION' });
   assert.throws(() => replaceSessionContent(s, { sources: [], outputs: { master: {} }, nextSourceSeq: 3 }), { code: 'VALIDATION' });
   assert.throws(() => replaceSessionContent(s, { sources: [], outputs: s.outputs, nextSourceSeq: 0 }), { code: 'VALIDATION' });
 });

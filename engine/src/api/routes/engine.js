@@ -6,13 +6,16 @@ import { assertModelsAvailable } from '../../contract/models.js';
 import { outputGraph, sourceGraph } from '../../contract/chains.js';
 import { parse, resetAllProcessing } from '../../session/session-model.js';
 import { sourceProcessingCode, outputCode } from '../../sc/commands.js';
+import { describeSources } from '../../session/source-inputs.js';
 import { sourcePayload } from './sources.js';
 
 /** Charge utile de GET /api/state et de l'événement stateChanged. */
 export function statePayload(engine, session = engine.session()) {
+  const device = engine.cachedInputDevice();
   return {
     engine: engine.state(),
-    sources: session.sources.map((source) => sourcePayload(engine, source)),
+    inputDevice: {inputChannelCount: device.inputChannelCount, pairAlignment: device.pairAlignment},
+    sources: describeSources(session.sources, device).map((source) => sourcePayload(engine, source)),
     outputs: session.outputs,
     outputChannels: session.outputChannels,
     recording: engine.recorder.state(),
@@ -21,7 +24,10 @@ export function statePayload(engine, session = engine.session()) {
 }
 
 export function registerEngineRoutes(api, engine) {
-  api.get('/state', route((req, res) => res.json(statePayload(engine))));
+  api.get('/state', route(async (req, res) => {
+    await engine.inputDevice();
+    res.json(statePayload(engine));
+  }));
   api.get('/processing/overview', route(async (req, res) => {
     const { session, status, definitions } = await engine.processingSnapshot({ overview: true, includeOutputs: true });
     const targets = ['master', 'cue'].map((id) => ({
@@ -29,9 +35,9 @@ export function registerEngineRoutes(api, engine) {
       firstChannel: session.outputChannels[id], width: 2,
       stages: outputGraph(session.outputs[id], id, definitions),
     }));
-    for (const source of session.sources) {
+    for (const source of describeSources(session.sources, engine.cachedInputDevice())) {
       targets.push({
-        scope: 'source', id: source.id, label: source.name,
+        scope: 'source', id: source.id, label: source.displayName, displayName: source.displayName, inputs: source.inputs,
         firstChannel: source.firstChannel, width: source.width, stages: sourceGraph(source, definitions),
       });
     }

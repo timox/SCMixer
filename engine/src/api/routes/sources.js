@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SOURCE_STAGES, BAND_GROUPS } from '../../contract/schemas.js';
+import { SOURCE_STAGES, BAND_GROUPS, SourcePatch } from '../../contract/schemas.js';
 import { stageResponse } from './curve-response.js';
 import { route } from '../async-route.js';
 import { ApiError } from '../../contract/errors.js';
@@ -9,6 +9,7 @@ import {
 import {
   addSourceCode, replaceSourceCode, removeSourceCode, setSourceStageCode, setSourceBandCode, resetMoogCode, sourceProcessingCode,
 } from '../../sc/commands.js';
+import { describeSources, inputChannels } from '../../session/source-inputs.js';
 import { sourceGraph } from '../../contract/chains.js';
 
 /** Instruction sclang sans effet : une mutation de métadonnées ne touche pas le graphe audio. */
@@ -24,6 +25,9 @@ const known = (list, value, what) => {
   if (!list.includes(value)) throw new ApiError('NOT_FOUND', 404, `${what} inconnu : ${value}.`);
 };
 
+const SourcePreview = z.strictObject({
+  sourceId: z.string().optional(), name: SourcePatch.shape.name, inputs: SourcePatch.shape.inputs.unwrap(),
+});
 const VizRequest = z.strictObject({ enabled: z.boolean() });
 
 export function sourcePayload(engine, source) {
@@ -33,13 +37,27 @@ export function sourcePayload(engine, source) {
 }
 
 export function registerSourceRoutes(api, engine) {
-  const sourceOf = (session, id) => sourcePayload(engine, find(session, id));
-  api.get('/sources', route((req, res) => res.json(engine.session().sources.map((source) => sourcePayload(engine, source)))));
+  const sourceOf = (session, id) => sourcePayload(engine, find({ sources: describeSources(session.sources, engine.cachedInputDevice()) }, id));
+  api.get('/sources', route(async (req, res) => {
+    const device = await engine.inputDevice();
+    res.json(describeSources(engine.session().sources, device).map(source => sourcePayload(engine, source)));
+  }));
+  api.post('/sources/preview', route(async (req, res) => {
+    const {sourceId, ...draft} = parse(SourcePreview, req.body, 'Aperçu de source');
+    const device = await engine.inputDevice();
+    const current = engine.session();
+    const next = sourceId === undefined ? addSource(current, draft, device.inputChannelCount).session
+      : patchSource(current, sourceId, draft, device.inputChannelCount);
+    const id = sourceId ?? next.sources.at(-1).id;
+    const source = describeSources(next.sources, device).find(s => s.id === id);
+    res.json({ source: sourcePayload(engine, source) });
+  }));
 
   api.post('/sources', route(async (req, res) => {
+    const device = await engine.inputDevice();
     let created;
     const session = await engine.mutate((current, { meterIdFor }) => {
-      const result = addSource(current, req.body);
+      const result = addSource(current, req.body, device.inputChannelCount);
       created = result.source;
       return { session: result.session, code: addSourceCode(created, meterIdFor(created.id)) };
     });
@@ -49,7 +67,8 @@ export function registerSourceRoutes(api, engine) {
   api.get('/sources/:id', route((req, res) => res.json(sourceOf(engine.session(), req.params.id))));
   api.put('/sources/:id/viz', route(async (req, res) => {
     const { enabled } = parse(VizRequest, req.body, 'Télémétrie de source');
-    res.json(sourcePayload(engine, await engine.setSourceViz(req.params.id, enabled)));
+    await engine.setSourceViz(req.params.id, enabled);
+    res.json(sourceOf(engine.session(), req.params.id));
   }));
 
   api.get('/sources/:id/processing-graph/response', route((req, res) => {
@@ -64,11 +83,12 @@ export function registerSourceRoutes(api, engine) {
 
   api.patch('/sources/:id', route(async (req, res) => {
     const { id } = req.params;
+    const device = await engine.inputDevice();
     const session = await engine.mutate((current, { meterIdFor }) => {
       const before = find(current, id);
-      const next = patchSource(current, id, req.body);
+      const next = patchSource(current, id, req.body, device.inputChannelCount);
       const after = find(next, id);
-      const moved = before.firstChannel !== after.firstChannel || before.width !== after.width;
+      const moved = inputChannels(before).join(',') !== inputChannels(after).join(',');
       // ~mxReplaceSource construit d'abord les SynthDefs de la nouvelle largeur (jusqu'à environ 9 s pour 256, l'ancienne chaîne reste audible),
       // puis fait descendre l'ancienne chaîne et monter la nouvelle dans un seul bundle.
       const code = moved ? replaceSourceCode(after, meterIdFor(id)) : NO_OP;

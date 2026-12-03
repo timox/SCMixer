@@ -34,7 +34,7 @@ info:
 
     Vumètres : replyRate (10 Hz) et peakLag (0.25 s) de SendPeakRMS sont des propriétés de mesure fixes, pas des paramètres de traitement (décision du contrôleur) ; le nom de commande et l'identifiant de réponse sont internes.
 
-    Déplacement d'une source (PATCH de firstChannel ou width) : la nouvelle chaîne entre en fondu (0 vers 1) pendant que l'ancienne sort (1 vers 0), sur la même durée, en amplitude linéaire complémentaire (somme des gains égale à 1 : gain unitaire pour un matériau corrélé). Le vumètre de l'ancienne chaîne est coupé pendant le chevauchement.
+    Modification de l'ordre ou des canaux physiques d'une source : la nouvelle chaîne entre en fondu (0 vers 1) pendant que l'ancienne sort (1 vers 0), sur la même durée, en amplitude linéaire complémentaire (somme des gains égale à 1 : gain unitaire pour un matériau corrélé). Le vumètre de l'ancienne chaîne est coupé pendant le chevauchement.
 
     Retrait d'une source (DELETE, changement de largeur ou de canaux, remplacement d'un preset) : le
     niveau de l'étage mix descend à zéro en au moins une période matérielle avant la libération du
@@ -426,6 +426,35 @@ paths:
         '201': { $ref: '#/components/responses/Source' }
         '400': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /api/sources/preview:
+    post:
+      tags: [Sources]
+      summary: Prévisualise une source et ses avertissements sans changer la session ni le signal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [inputs]
+              properties:
+                sourceId: { type: string }
+                name: { type: string, maxLength: 60 }
+                inputs: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SourceInputWrite' } }
+      responses:
+        '200':
+          description: Proposition pour le dialogue. Les identifiants des entrées nouvelles sont provisoires et ne doivent pas être renvoyés.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source]
+                properties:
+                  source: { $ref: '#/components/schemas/Source' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/sources/{id}:
     parameters: [ { $ref: '#/components/parameters/SourceId' } ]
     get:
@@ -1538,8 +1567,14 @@ components:
         side: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
     State:
       type: object
-      required: [engine, sources, outputs, outputChannels, recording, analyzer]
+      required: [engine, sources, outputs, outputChannels, recording, analyzer, inputDevice]
       properties:
+        inputDevice:
+          type: object
+          required: [inputChannelCount, pairAlignment]
+          properties:
+            inputChannelCount: { type: [integer, 'null'], minimum: 0, description: Capacité TimoxVasio ou null si inconnue. }
+            pairAlignment: { type: string, enum: [any, odd] }
         engine: { $ref: '#/components/schemas/EngineState' }
         recording: { $ref: '#/components/schemas/Recording' }
         analyzer: { $ref: '#/components/schemas/Analyzer' }
@@ -1695,6 +1730,13 @@ components:
       properties:
         label: { type: string }
         kind: { type: string }
+        inputs:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/SourceInput' }
+              - type: object
+                properties: { label: { type: string } }
         alignKey: { type: string }
         alignLabel: { type: string }
         processingActive:
@@ -1783,31 +1825,73 @@ components:
               kind: { type: string, enum: [group, synth] }
               synthDef: { type: string }
               controls: { type: object, additionalProperties: true }
+    SourceInputWrite:
+      type: object
+      additionalProperties: false
+      required: [first, width]
+      properties:
+        id: { type: string, pattern: '^src-[1-9]\d*\.in[1-9]\d*$', description: Omettre pour ajouter une entrée. }
+        first: { type: integer, minimum: 1, maximum: 256 }
+        width: { type: integer, enum: [1, 2] }
+        name: { type: string, maxLength: 40, description: Un nom vide rétablit le défaut. }
+    SourcePair:
+      type: object
+      required: [id, first, width, defaultName, displayName, sameNameAs, sharedWith]
+      properties:
+        id: { $ref: '#/components/schemas/SourceInputWrite/properties/id' }
+        first: { $ref: '#/components/schemas/SourceInputWrite/properties/first' }
+        width: { $ref: '#/components/schemas/SourceInputWrite/properties/width' }
+        name: { type: string, maxLength: 40 }
+        defaultName: { type: string, readOnly: true }
+        displayName: { type: string, readOnly: true }
+        sameNameAs: { type: array, items: { type: string }, description: Identifiants des autres entrées portant le même nom. }
+        sharedWith: { type: array, items: { type: string }, description: Entrées d’autres sources qui lisent au moins un canal commun. }
     SourceCreate:
       type: object
       additionalProperties: false
-      required: [name, firstChannel, width]
+      oneOf:
+        - required: [inputs]
+          not: { anyOf: [{required: [firstChannel]}, {required: [width]}] }
+        - required: [firstChannel, width]
+          not: { required: [inputs] }
       properties:
-        name: { type: string, minLength: 1, maxLength: 60 }
-        firstChannel: { type: integer, minimum: 1, maximum: 256 }
-        width: { type: integer, minimum: 1, maximum: 256 }
+        name: { type: string, maxLength: 60 }
+        inputs: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SourceInputWrite' } }
+        firstChannel: { type: integer, minimum: 1, maximum: 256, deprecated: true }
+        width: { type: integer, minimum: 1, maximum: 256, deprecated: true }
     SourcePatch:
       type: object
       additionalProperties: false
       minProperties: 1
+      not: { anyOf: [{required: [inputs, firstChannel]}, {required: [inputs, width]}] }
       properties:
-        name: { type: string, minLength: 1, maxLength: 60 }
-        firstChannel: { type: integer, minimum: 1, maximum: 256 }
-        width: { type: integer, minimum: 1, maximum: 256 }
+        name: { type: string, maxLength: 60 }
+        inputs: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SourceInputWrite' } }
+        firstChannel: { type: integer, minimum: 1, maximum: 256, deprecated: true }
+        width: { type: integer, minimum: 1, maximum: 256, deprecated: true }
     Source:
       type: object
       additionalProperties: false
-      required: [id, name, firstChannel, width, processing, vizEnabled, vizIndex]
+      required: [id, displayName, defaultName, firstChannel, width, inputs, warnings, processing, vizEnabled, vizIndex]
       properties:
         id: { type: string, pattern: '^src-[0-9]+$' }
         name: { type: string, minLength: 1, maxLength: 60 }
-        firstChannel: { type: integer, minimum: 1, maximum: 256 }
-        width: { type: integer, minimum: 1, maximum: 256 }
+        displayName: { type: string, readOnly: true }
+        defaultName: { type: string, readOnly: true }
+        firstChannel: { type: integer, minimum: 1, maximum: 256, readOnly: true, deprecated: true }
+        width: { type: integer, minimum: 1, maximum: 256, readOnly: true }
+        inputs: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SourcePair' } }
+        warnings:
+          type: array
+          items:
+            type: object
+            required: [code, input, inputId, with, text]
+            properties:
+              code: { const: INPUT_SHARED }
+              input: { type: string }
+              inputId: { type: string }
+              with: { type: string, description: Identifiant de l’autre source. }
+              text: { type: string }
         processing: { $ref: '#/components/schemas/SourceProcessing' }
         variants:
           type: object
@@ -2243,6 +2327,8 @@ components:
               scope: { type: string, enum: [output, source] }
               id: { type: string }
               label: { type: string }
+              displayName: { type: string }
+              inputs: { type: array, items: { $ref: '#/components/schemas/SourcePair' } }
               firstChannel: { type: integer, minimum: 1 }
               width: { type: integer, minimum: 1 }
               stages:
@@ -2287,6 +2373,16 @@ components:
         sourceId: { type: string }
         peakDb: { type: number }
         rmsDb: { type: number }
+        inputs:
+          type: array
+          description: Mesures par entrée nommée dans l'ordre de la chaîne. En stéréo, maximum des crêtes et des RMS des deux canaux.
+          items:
+            type: object
+            required: [inputId, peakDb, rmsDb]
+            properties:
+              inputId: { type: string }
+              peakDb: { type: number }
+              rmsDb: { type: number }
     OutputMeter:
       type: object
       required: [output, channel, peakDb, rmsDb]
