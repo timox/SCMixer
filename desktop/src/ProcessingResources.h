@@ -1,0 +1,50 @@
+#pragma once
+
+#include <optional>
+#include "ApiClient.h"
+#include "SourceListModel.h"
+
+class ProcessingTarget : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString id READ id CONSTANT)
+    Q_PROPERTY(bool isSource READ isSource CONSTANT)
+    Q_PROPERTY(QVariantList graph READ graph NOTIFY graphChanged)
+public:
+    ProcessingTarget(ApiClient *client, QString id, bool source, QObject *parent);
+    QString id() const { return m_id; }
+    bool isSource() const { return m_source; }
+    QVariantList graph() const { return m_graph; }
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE void setFields(const QString &stage, const QVariantMap &fields);
+    Q_INVOKABLE void setField(const QString &stage, const QString &key, const QVariant &value);
+    Q_INVOKABLE void setEnabled(const QString &stage, bool enabled);
+    Q_INVOKABLE void resetStage(const QString &stage);
+    Q_INVOKABLE void setFirstChannel(int channel);
+    Q_INVOKABLE void copyMasterToCue();
+
+signals:
+    void graphChanged();
+    void failed(const QString &stage, const QString &message);
+
+private:
+    ApiClient *m_client;
+    const QString m_id;
+    const bool m_source;
+    QVariantList m_graph;
+    quint64 m_read = 0;
+    bool m_channelPending = false;
+    std::optional<int> m_nextChannel;
+};
+
+class ProcessingResources : public QObject {
+    Q_OBJECT
+public:
+    ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent = nullptr);
+    Q_INVOKABLE QObject *source(const QString &id);
+    Q_INVOKABLE QObject *output(const QString &id);
+
+private:
+    ApiClient *m_client;
+    SourceListModel *m_sources;
+    QHash<QString, ProcessingTarget *> m_sourceTargets, m_outputTargets;
+};

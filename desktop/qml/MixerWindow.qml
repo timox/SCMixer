@@ -16,6 +16,7 @@ FenetrePanneaux {
     property var nodeTree: null
     property var analyzerResource: null
     property var recordingResource: null
+    property var processingResources: null
     property var engineLog: null
     property var presetsResource: null
     property var benches: null
@@ -249,6 +250,7 @@ FenetrePanneaux {
                 titre: "Console"
                 SplitView.fillHeight: true
                 ConsoleTab {
+                    processingResources: win.processingResources
                     anchors.fill: parent
                     client: win.client
                     store: win.store
@@ -376,7 +378,7 @@ FenetrePanneaux {
                                 required property string modelData
                                 Layout.fillHeight: true
                                 Layout.fillWidth: true
-                                client: win.client
+                                resource: win.processingResources?.output(modelData) || null
                                 store: win.store
                                 enabled: win.client.connected
                                 output: modelData

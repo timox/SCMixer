@@ -11,6 +11,7 @@ import SCMixer.Theme
 // la boîte disparaît (preset, autre fenêtre), la boîte se ferme et un message l'indique.
 Item {
     id: tab
+    property var processingResources: null
     property bool includeOutputs: true
     property var client: null
     property var store: null
@@ -157,7 +158,7 @@ Item {
                         Layout.maximumHeight: Math.max(implicitHeight, viewport.height - viewport.bottomGutter - 12)
                         Layout.alignment: Qt.AlignTop
                         Layout.bottomMargin: 12
-                        client: tab.client
+                        resource: tab.processingResources?.output(modelData) || null
                         store: tab.store
                         output: modelData
                         onProcessingRequested: tab.outputProcessingRequested(modelData)

@@ -19,7 +19,18 @@ Item {
         function del(path) { calls.push({ method: "DELETE", path: path }); }
     }
 
+    QtObject {
+        id: processing
+        function output(id) {
+            return {
+                setField: (stage, key, value) => fakeApi.calls.push({id, stage, body:{[key]: value}}),
+                setFirstChannel: channel => fakeApi.calls.push({id, channel}),
+                copyMasterToCue: () => fakeApi.calls.push({id, action:"copy"})
+            }
+        }
+    }
     ConsoleTab {
+        processingResources: processing
         id: tab
         anchors.fill: parent
         client: fakeApi
@@ -158,7 +169,8 @@ Item {
             verify(strip !== null);
             child(strip, "fader-output-volume").moved(0.6);
             compare(fakeApi.calls.length, 1);
-            compare(fakeApi.calls[0].path, "/api/outputs/master/mix");
+            compare(fakeApi.calls[0].id, "master");
+            compare(fakeApi.calls[0].stage, "mix");
             var expected = { volume: 0.6 };
             compare(JSON.stringify(fakeApi.calls[0].body), JSON.stringify(expected));
         }
@@ -170,7 +182,8 @@ Item {
             compare(spy.signalArguments[0][0], "cue");
             verify(!child(child(tab, "output-strip-master"), "button-copy-master").visible);
             child(child(tab, "output-strip-cue"), "button-copy-master").clicked();
-            compare(fakeApi.calls[fakeApi.calls.length - 1].path, "/api/outputs/cue/copy-master");
+            compare(fakeApi.calls[fakeApi.calls.length - 1].id, "cue");
+            compare(fakeApi.calls[fakeApi.calls.length - 1].action, "copy");
         }
 
         function test_clipperPulseTargetsOnlyItsOutputAndExpires() {

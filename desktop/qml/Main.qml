@@ -8,6 +8,7 @@ MixerWindow {
     analyzerResource: Analyzer
     recordingResource: Recording
     engineLog: EngineLog
+    processingResources: Processing
     presetsResource: Presets
     benches: Benches
     client: Api

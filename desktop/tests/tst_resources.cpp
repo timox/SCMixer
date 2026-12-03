@@ -1,5 +1,7 @@
 #include "Benches.h"
 #include "Presets.h"
+#include "ProcessingResources.h"
+#include <QPointer>
 #include "EngineLog.h"
 #include "Recording.h"
 #include "Analyzer.h"
@@ -12,6 +14,54 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void processingTargetsShareIdentityAndUseConfirmedGraphs()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        SourceListModel sources;
+        sources.setSources(QJsonArray{QJsonObject{{"id", "src-2"}}});
+        ProcessingResources resources(&api, &sources);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QPointer<ProcessingTarget> source = qobject_cast<ProcessingTarget *>(resources.source("src-2"));
+        QVERIFY(source);
+        QCOMPARE(resources.source("src-2"), source.data());
+        QVERIFY(!resources.source("src-404"));
+        const int before = transport.requests.size();
+        source->refresh();
+        source->refresh();
+        QCOMPARE(transport.requests[before].url.path(), QString("/api/sources/src-2/processing-graph"));
+        transport.reply(before + 1, 200, R"([{"stage":"eq"}])");
+        transport.reply(before, 200, "[]");
+        QCOMPARE(source->graph().size(), 1);
+        source->setEnabled("eq", true);
+        QCOMPARE(transport.requests.last().method, QString("PATCH"));
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-2/processing/eq"));
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object(), (QJsonObject{{"enabled", true}}));
+        sources.setSources({});
+        QTRY_VERIFY(source.isNull());
+        transport.reply(before + 2, 200, "{}");
+
+        auto *cue = qobject_cast<ProcessingTarget *>(resources.output("cue"));
+        QVERIFY(cue);
+        QCOMPARE(resources.output("cue"), cue);
+        cue->setField("mix", "volume", 0.6);
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/outputs/cue/mix"));
+        cue->setFirstChannel(3);
+        const int changing = transport.requests.size() - 1;
+        cue->setFirstChannel(5);
+        cue->setFirstChannel(7);
+        QCOMPARE(transport.requests.size(), changing + 1);
+        transport.reply(changing, 200, "{}");
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/outputs/cue/channels"));
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["firstChannel"].toInt(), 7);
+        cue->resetStage("eq");
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/outputs/cue/eq/reset"));
+        cue->copyMasterToCue();
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/outputs/cue/copy-master"));
+    }
+
     void nodeTreeUsesCurrentResponseAndClearsOnDisconnect()
     {
         FakeTransport transport;

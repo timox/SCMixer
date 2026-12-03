@@ -26,6 +26,7 @@
 #include "ApiClient.h"
 #include "Benches.h"
 #include "Presets.h"
+#include "ProcessingResources.h"
 #include "EngineLog.h"
 #include "ScGraphResource.h"
 #include "GlobalActions.h"
@@ -195,6 +196,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "ScNodes", &nodeTree);
     EngineLog log(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "EngineLog", &log);
+    ProcessingResources processing(&api, store.sources(), &app);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Processing", &processing);
     Presets presets(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Presets", &presets);
     Benches benches(&api, &store, &app);

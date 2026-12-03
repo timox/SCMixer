@@ -10,7 +10,7 @@ import "../controls/Contract.js" as Contract
 // traitements ; « Copier Master → Cue » sur la tranche Cue. L'affichage suit l'état confirmé.
 Rectangle {
     id: strip
-    property var client: null
+    required property var resource
     property var store: null
     property string output: "master"
     signal processingRequested()
@@ -41,8 +41,7 @@ Rectangle {
             model: ["1/2", "3/4", "5/6", "7/8"]
             currentIndex: Math.max(0, (((strip.store && strip.store.outputChannels[strip.output]) || (strip.output === "master" ? 1 : 3)) - 1) / 2)
             onActivated: function(index) {
-                if (strip.client)
-                    strip.client.put("/api/outputs/" + strip.output + "/channels", { firstChannel: index * 2 + 1 });
+                strip.resource?.setFirstChannel(index * 2 + 1);
             }
         }
         RowLayout {
@@ -60,8 +59,7 @@ Rectangle {
                 unit: strip.volume.unit || ""
                 confirmedValue: strip.value.mix ? strip.value.mix.volume : 0
                 onMoved: function (v) {
-                    if (strip.client)
-                        strip.client.patchStage("/api/outputs/" + strip.output + "/mix", { volume: v });
+                    strip.resource?.setField("mix", "volume", v);
                 }
             }
             Meter {
@@ -90,7 +88,7 @@ Rectangle {
             Layout.fillWidth: true
             visible: strip.output === "cue"
             label: "Copier Master → Cue"
-            onClicked: strip.client.post("/api/outputs/cue/copy-master")
+            onClicked: strip.resource?.copyMasterToCue()
         }
     }
 }
