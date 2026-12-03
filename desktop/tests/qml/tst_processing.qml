@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../qml/tabs"
+import "../../qml/graphs/ChainResponse.js" as ChainResponse
 
 Item {
     id: root
@@ -59,6 +60,7 @@ Item {
     Component {
         id: targetFactory
         QtObject {
+            readonly property bool connected: fakeApi.connected
             required property string scope
             required property string targetId
             readonly property string base: scope === "source" ? "/api/sources/" + targetId + "/processing/" : "/api/outputs/" + targetId + "/"
@@ -68,6 +70,22 @@ Item {
                 const group = scope === "source" ? "sources" : "outputs";
                 graph = graphsFixture[group][targetId] || [];
                 fakeApi.calls.push({method:"GET", path:"/api/" + group + "/" + targetId + "/processing-graph"});
+            }
+            // Le transport de test fournit les points confirmés, indépendamment de l’aperçu Qt.
+            function readCurve(stage, count, owner, done) {
+                if (!stage) {
+                    const ws = tab.workspace
+                    done(testCurves.evaluate("chainResponse", [ws.parameters[scope], ws.processing,
+                            ws.variants, ws.isSource, ws.sampleRate, count]), "")
+                    return
+                }
+                if (stage === "filters") {
+                    const ws = tab.workspace
+                    done(ChainResponse.sourceFilters(ws.parameters, ws.processing.hp, ws.processing.lp,
+                            testCurves, ws.sampleRate, count, ws.variants).rows, "")
+                    return
+                }
+                done([{hz: 20, db: 0, inDb: -60, outDb: -60}, {hz: 20000, db: 0, inDb: 0, outDb: 0}], "")
             }
             function reset() { fakeApi.post(base + "reset", {}) }
             function setVizEnabled(enabled) { fakeApi.put("/api/sources/" + targetId + "/viz", {enabled}) }
@@ -621,11 +639,11 @@ Item {
             state.sources[0].processing.hp.inserted = true;
             testBridge.applyState(state);
             var filters = child(page(), "graph-filters");
-            verify(filters.series.some(function (line) { return line.key === "hpDb"; }));
+            tryVerify(() => filters.series.some(function (line) { return line.key === "hpDb"; }));
             state.sources[0].variants = { hp: { id: "variant-test", name: "Filtre personnel",
                                                formula: "in * 0.5", formulaModified: true } };
             testBridge.applyState(state);
-            verify(!filters.series.some(function (line) { return line.key === "hpDb" || line.key === "db"; }));
+            tryVerify(() => filters.series.length > 0 && !filters.series.some(function (line) { return line.key === "hpDb" || line.key === "db"; }));
             verify(child(page(), "filters-response-notice").text.includes("Filtre personnel"));
             compare(child(tab.workspace, "panel-chain-response").confirmed.mid.length, 0);
             verify(child(child(page(), "panel-hp"), "active-dsp-variant").text.includes("Filtre personnel"));
@@ -811,6 +829,7 @@ Item {
             tab.workspace.page = "filters";
             var lp = child(page(), "panel-lp");
             var graph = child(page(), "graph-filters");
+            tryVerify(() => graph.series.length > 0);
             var before = graph.series.length;
             lp.control("freq").previewChanged("freq", true, 0.3);
             compare(graph.series.length, before + 1, "courbe d\x27aperçu ajoutée");
@@ -841,21 +860,21 @@ Item {
             tab.workspace.page = "filters";
             var filters = child(page(), "graph-filters");
             var chain = child(tab.workspace, "graph-chain-response");
-            compare(filters.series.length, 3);
-            verify(chain.series.length > 0);
+            tryVerify(() => filters.series.length === 3);
+            tryVerify(() => chain.series.length > 0);
 
             source.processing.hp.model = "Unknown4";
             testBridge.applyState(state);
-            compare(filters.series.length, 1);
+            tryVerify(() => filters.series.length === 1);
             compare(filters.series[0].key, "lpDb");
             verify(child(page(), "filters-response-notice").text.indexOf("Unknown4") >= 0);
             compare(chain.series.length, 0);
-            verify(chain.emptyText.indexOf("Unknown4") >= 0);
+            tryVerify(() => chain.emptyText.indexOf("Unknown4") >= 0);
 
             source.processing.hp.inserted = false;
             testBridge.applyState(state);
-            compare(filters.series.length, 3);
-            verify(chain.series.length > 0);
+            tryVerify(() => filters.series.length === 3);
+            tryVerify(() => chain.series.length > 0);
         }
 
         function test_nativePassModelsUseCatalogKnobsAndSignatures() {
@@ -876,7 +895,7 @@ Item {
                 verify(sheet.signatures.some(call => call.name === sheet.implementationKey + ".ar"
                     && call.arguments.length === 4));
             }
-            compare(child(page(), "graph-filters").series.length, 3);
+            tryVerify(() => child(page(), "graph-filters").series.length === 3);
         }
 
         function test_moogShowsGainNotQ() {

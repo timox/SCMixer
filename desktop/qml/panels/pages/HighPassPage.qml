@@ -7,6 +7,14 @@ import SCMixer.Theme
 // Passe-haut d'une sortie (infra ou latéral) : réponse du HPF du 2e ordre à côté de ses réglages.
 Item {
     id: page
+    StageResponse {
+        id: confirmedCurve
+        target: page.dspTarget
+        stage: page.stage
+        count: 160
+        settings: [page.value, page.sampleRate]
+        active: page.visible
+    }
     property var dspLibrary: null
     property var dspTarget: null
     property string stage: ""
@@ -27,7 +35,7 @@ Item {
         return values;
     }
 
-    function response(v) { return curves && sampleRate > 0 ? curves.highPassResponse(v, sampleRate, 160) : []; }
+    function response(v) { return curves && sampleRate > 0 ? curves.evaluate("highPassResponse", [v, sampleRate, 160]) : []; }
 
     implicitHeight: hpLayout.implicitHeight
 
@@ -48,7 +56,7 @@ Item {
                 active: controls.active
                 emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
                 series: {
-                    var list = [{ points: page.response(page.value), key: "db", color: Theme.accent, width: 2.5 }];
+                    var list = [{ points: confirmedCurve.rows, key: "db", color: Theme.accent, width: 2.5 }];
                     if (controls.dragging)
                         list.push({ points: page.response(controls.preview), key: "db", color: Theme.preview, width: 1.5, dashed: true });
                     return list;

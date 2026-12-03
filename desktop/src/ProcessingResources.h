@@ -8,15 +8,18 @@ class ProcessingTarget : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString targetId READ id CONSTANT)
     Q_PROPERTY(QString scope READ scope CONSTANT)
+    Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool isSource READ isSource CONSTANT)
     Q_PROPERTY(QVariantList graph READ graph NOTIFY graphChanged)
 public:
     ProcessingTarget(ApiClient *client, QString id, bool source, QObject *parent);
     QString scope() const { return m_source ? QStringLiteral("source") : QStringLiteral("output"); }
     QString id() const { return m_id; }
+    bool connected() const { return m_client->isConnected(); }
     bool isSource() const { return m_source; }
     QVariantList graph() const { return m_graph; }
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void readCurve(const QString &stage, int points, QObject *owner, QJSValue done);
     Q_INVOKABLE void setFields(const QString &stage, const QVariantMap &fields);
     Q_INVOKABLE void setField(const QString &stage, const QString &key, const QVariant &value);
     Q_INVOKABLE void setEnabled(const QString &stage, bool enabled);
@@ -28,6 +31,7 @@ public:
     Q_INVOKABLE void copyMasterToCue();
 
 signals:
+    void connectedChanged();
     void graphChanged();
     void failed(const QString &stage, const QString &message);
 

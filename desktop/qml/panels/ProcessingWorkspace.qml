@@ -241,6 +241,7 @@ Item {
 
         ChainResponseGraph {
             id: responseGraph
+            target: ws.dspTarget
             objectName: "panel-chain-response"
             parent: ws.responseHost || inlinePanels
             anchors.fill: parent && parent === ws.responseHost ? parent : undefined

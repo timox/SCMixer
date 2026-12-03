@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { startHarness } from './helpers/api-harness.js';
+import { stageResponse } from '../src/api/routes/curve-response.js';
 import { evaluate } from '../src/contract/curve-response.mjs';
 
 // Relevé du CurveMath Qt 6.12 au commit b30fb98, avant le portage des formules.
@@ -53,4 +54,72 @@ test('routes de courbes : les points proviennent de la cible demandée et une le
     assert.equal(response.body.points.length,7);
   }
   assert.deepEqual(h.engine.session(), state);
+});
+
+test('filtres combinés : seul le tracé connu subsiste en présence d’une variante active', () => {
+  const engine = {runtime: () => ({sampleRateActual: 48000})};
+  const processing = {hp:{enabled:true, model:'HPF', freq:0.3}, lp:{enabled:false}};
+  const query = {stage:'filters', points:'7'};
+  const native = stageResponse(query, 'source', processing, {}, engine);
+  assert.equal(native.points.length, 7);
+  assert.ok(native.points.every(row => Number.isFinite(row.db) && row.db === row.hpDb));
+  const custom = stageResponse(query, 'source', processing, {hp:{id:'custom'}}, engine);
+  assert.ok(custom.points.every(row => row.lpDb === 0 && !('hpDb' in row) && !('db' in row)));
+});
+test('réponse cumulée Master : le passe-haut latéral ne change que les côtés', async t => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const output = structuredClone(h.engine.session().outputs.master);
+  output.sideHpf = {...output.sideHpf, enabled:true, hz:800};
+  const clock = { runtime: () => ({sampleRateActual:48000}) };
+  const read = stage => stageResponse({stage, points:'17'}, 'output', output, {}, clock).points;
+  const combined = read(undefined);
+  const equalizer = read('eq'), common = read('infraHpf'), side = read('sideHpf');
+  assert.equal(combined.length, 17);
+  for (const [i, row] of combined.entries()) {
+    assert.equal(row.hz, equalizer[i].hz);
+    assert.equal(row.db, Math.max(-120, equalizer[i].db + common[i].db));
+    assert.equal(row.sideDb, Math.max(-120, row.db + side[i].db));
+  }
+  assert.ok(combined[0].sideDb < combined[0].db);
+  const route = await h.call('GET', '/api/outputs/master/processing-graph/response?points=17');
+  assert.equal(route.status, 200);
+  assert.equal(route.body.stage, null);
+  assert.equal(route.body.graph, 'chainResponse');
+});
+test('les routes HTTP et l’aperçu utilisent les mêmes unités, plages et points pour chaque famille', async t => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const created = await h.call('POST', '/api/sources', {name:'Parité', firstChannel:1, width:2});
+  const session = h.engine.session();
+  const catalog = (await h.call('GET', '/api/parameters')).body;
+  const source = session.sources.find(entry => entry.id === created.body.id).processing;
+  const master = session.outputs.master;
+  const originals = {runtime:h.engine.runtime};
+  t.after(() => Object.assign(h.engine, originals));
+  h.engine.runtime = () => ({sampleRateActual:48000});
+  const count = 13;
+  const field = (scope, stage, key) => catalog[scope][stage].fields.find(f => f.key === key);
+  const threshold = field('source', 'inputCompressor', 'thresholdDb');
+  const ceiling = field('output', 'limiter', 'ceilingDb');
+  const lo = field('output', 'clipper', 'lo'), hi = field('output', 'clipper', 'hi');
+  const withModel = key => Object.assign({}, source[key], {
+    response: catalog.source[key].synthDefs.find(m => m.id === source[key].model).response,
+  });
+  const targets = [
+    ['source', 'eq', 'eqResponse', [source.eq, 48000, count]],
+    ['source', 'filters', 'filterResponse', [withModel('hp'), withModel('lp'), 48000, count]],
+    ['source', 'bandCompressor', 'crossoverResponse', [source.bandCompressor.crossover, 48000, count]],
+    ['source', 'inputCompressor', 'compressorCurve', [source.inputCompressor, threshold.min, threshold.max, count]],
+    ['output', 'infraHpf', 'highPassResponse', [master.infraHpf, 48000, count]],
+    ['output', 'limiter', 'limiterCurve', [master.limiter, ceiling.min, ceiling.max+12, count]],
+    ['output', 'clipper', 'clipperCurve', [master.clipper, Math.min(lo.min, hi.min), Math.max(lo.max, hi.max), count]],
+  ];
+  for (const [scope, stage, method, args] of targets) {
+    const target = scope === 'source' ? 'sources/'+created.body.id : 'outputs/master';
+    const result = await h.call('GET', '/api/'+target+'/processing-graph/response?stage='+stage+'&points='+count);
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.points, evaluate(method, args), stage);
+    assert.equal(result.body.points.length, count);
+  }
 });

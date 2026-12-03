@@ -10,6 +10,14 @@ import "../../controls/Contract.js" as Contract
 // Pendant un glissement, la courbe d'aperçu (pointillés) suit la souris.
 Item {
     id: view
+    StageResponse {
+        id: confirmedCurve
+        target: view.dspTarget
+        stage: view.stage
+        count: 97
+        settings: [view.value, view.appliedVariant]
+        active: view.visible
+    }
     property var dspLibrary: null
     property var dspTarget: null
     property string stage: ""
@@ -37,7 +45,7 @@ Item {
     readonly property real highDb: Number(threshold.max)
     function makeup(v) { return v && v.mul > 0 ? 20 * Math.log(v.mul) / Math.LN10 : 0; }
     readonly property real topOut: highDb + Math.max(0, Math.ceil(Math.max(makeup(value), makeup(controls.preview)) / 6) * 6)
-    function curve(v) { return curves && v ? curves.compressorCurve(v, lowDb, highDb, 97) : []; }
+    function curve(v) { return curves && v ? curves.evaluate("compressorCurve", [v, lowDb, highDb, 97]) : []; }
 
     implicitWidth: vertical ? Math.max(controls.implicitWidth, 260) : 760
     implicitHeight: vertical ? 170 + controls.implicitHeight + 8 : Math.max(380, controls.implicitHeight)
@@ -64,7 +72,7 @@ Item {
             series: {
                 if (view.appliedVariant)
                     return [];
-                var list = [{ points: view.curve(view.value), xKey: "inDb", yKey: "outDb", color: Theme.dynamics, width: 2.5 }];
+                var list = [{ points: confirmedCurve.rows, xKey: "inDb", yKey: "outDb", color: Theme.dynamics, width: 2.5 }];
                 if (controls.dragging)
                     list.push({ points: view.curve(controls.preview), xKey: "inDb", yKey: "outDb", color: Theme.preview, width: 1.5, dashed: true });
                 return list;

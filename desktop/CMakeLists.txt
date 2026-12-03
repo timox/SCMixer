@@ -34,6 +34,9 @@ add_library(desktop_core STATIC
     src/CurveMath.h src/CurveMath.cpp
     src/TimoxVasioClient.h src/TimoxVasioClient.cpp
 )
+qt_add_resources(desktop_core "curve_response" PREFIX "/scmixer"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/contract"
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/contract/curve-response.mjs")
 target_include_directories(desktop_core PUBLIC src)
 target_link_libraries(desktop_core PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets Qt6::Qml)
 
@@ -106,6 +109,7 @@ qt_add_qml_module(scmixer
         qml/controls/ChainStrip.qml
         qml/graphs/FrequencyGraph.qml
         qml/graphs/FrequencyAxis.qml
+        qml/graphs/StageResponse.qml
         qml/graphs/ChainResponseGraph.qml
         qml/graphs/ChainResponse.js
         qml/graphs/TransferGraph.qml

@@ -181,8 +181,58 @@ function transfer(stage, low, high, points, kind) {
     });
 }
 
+export function filterPair(stages, processing, variants, rate, count) {
+    const pair = {};
+    for (const [key, descriptor] of Object.entries(stages)) {
+        const slot = descriptor.ui?.filter;
+        if (!slot) continue;
+        const value = processing[key];
+        const model = descriptor.synthDefs?.find(entry => entry.id === value?.model);
+        pair[slot] = Object.assign({}, value, {response: variants?.[key] ? null : model?.response});
+    }
+    return filterResponse(pair.highpass ?? {}, pair.lowpass ?? {}, rate, count);
+}
+
+function chainResponse(stages, processing, variants, source, rate, count) {
+    const filters = source ? filterPair(stages, processing, variants, rate, count) : [];
+    const rows = spectrum(rate, count, () => ({}));
+    for (let i = 0; i < rows.length; i++) {
+        if (source) Object.assign(rows[i], filters[i]);
+        else rows[i].db = 0;
+    }
+    function accumulate(samples, field, target) {
+        for (let i = 0; i < rows.length; i++) {
+            if (Number.isFinite(rows[i][target]))
+                rows[i][target] = Math.max(floorDb, rows[i][target] + samples[i][field]);
+        }
+    }
+    const items = Object.entries(stages).filter(([key]) => processing[key]);
+    function apply(kind, side) {
+        for (const [key, descriptor] of items) {
+            if (descriptor.ui?.graph !== kind || (descriptor.ui.signal === 'side') !== side) continue;
+            const target = side ? 'sideDb' : 'db';
+            if (variants?.[key]) {
+                for (const row of rows) delete row[target];
+                continue;
+            }
+            const crossover = kind === 'crossoverResponse';
+            const value = crossover ? processing[key].crossover : processing[key];
+            accumulate(evaluate(kind, [value, rate, count]), crossover ? 'sum' : 'db', target);
+        }
+    }
+    apply('eqResponse', false);
+    if (source) apply('crossoverResponse', false);
+    else {
+        apply('highPassResponse', false);
+        for (const row of rows) if (Number.isFinite(row.db)) row.sideDb = row.db;
+        apply('highPassResponse', true);
+    }
+    return rows;
+}
+
 export function evaluate(kind, args) {
     switch (kind) {
+    case 'chainResponse': return chainResponse(...args);
     case 'filterResponse': return filterResponse(...args);
     case 'eqResponse': return eqResponse(...args);
     case 'crossoverResponse': return crossoverResponse(...args);

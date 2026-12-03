@@ -9,6 +9,14 @@ import SCMixer.Theme
 // au-dessus de ses réglages. Une bande contournée est grisée.
 Item {
     id: page
+    StageResponse {
+        id: confirmedCurve
+        target: page.dspTarget
+        stage: page.stage
+        count: 160
+        settings: [page.value.crossover, page.sampleRate]
+        active: page.visible
+    }
     required property string stage
     property var dspLibrary: null
     property var dspTarget: null
@@ -28,7 +36,7 @@ Item {
         { band: "mid", color: Theme.bandMid },
         { band: "high", color: Theme.bandHigh }
     ]
-    function response(v) { return curves && sampleRate > 0 && v ? curves.crossoverResponse(v, sampleRate, 160) : []; }
+    function response(v) { return curves && sampleRate > 0 && v ? curves.evaluate("crossoverResponse", [v, sampleRate, 160]) : []; }
     function bandActive(band) { return value[band] ? !value[band].bypass : false; }
 
     implicitHeight: multibandLayout.implicitHeight
@@ -61,7 +69,7 @@ Item {
                     bottomDb: -48
                     emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
                     series: {
-                        var confirmed = page.response(page.value.crossover);
+                        var confirmed = confirmedCurve.rows;
                         var list = [
                             { points: confirmed, key: "low", color: Theme.bandLow, width: page.bandActive("low") ? 2 : 1 },
                             { points: confirmed, key: "mid", color: Theme.bandMid, width: page.bandActive("mid") ? 2 : 1 },

@@ -11,12 +11,12 @@ function filterStage(parameters, slot, settings, variant) {
     return Contract.withField(value, "response", !variant && model ? model.response : null);
 }
 
-function sourceFilters(parameters, hp, lp, curves, sampleRate, points, variants) {
+function sourceFilters(parameters, hp, lp, curves, sampleRate, points, variants, confirmedRows) {
     var highKey = stageFor(parameters.source, "filter", "highpass");
     var highPass = filterStage(parameters, highKey, hp, variants[highKey]);
     var lowKey = stageFor(parameters.source, "filter", "lowpass");
     var lowPass = filterStage(parameters, lowKey, lp, variants[lowKey]);
-    var rows = curves && sampleRate > 0 ? curves.filterResponse(highPass, lowPass, sampleRate, points) : [];
+    var rows = confirmedRows !== undefined ? confirmedRows : curves && sampleRate > 0 ? curves.evaluate("filterResponse", [highPass, lowPass, sampleRate, points]) : [];
     var unknown = [];
     var approximate = [];
     function classify(stage, key, variant) {
@@ -40,50 +40,17 @@ function filterNotice(filters) {
     return "";
 }
 
-function addDb(target, source, key) {
-    if (!source || source.length === 0)
-        return;
-    for (var i = 0; i < target.length; ++i)
-        target[i].db = Math.max(-120, target[i].db + source[i][key]);
-}
-
-function frequencyResponse(processing, parameters, isSource, curves, sampleRate, points, overrides, variants) {
-    if (!curves || sampleRate <= 0)
-        return { mid: [], side: [], notice: "" };
-
-    var value = {};
-    for (var stage in processing)
-        value[stage] = processing[stage];
-    for (var changedStage in overrides)
-        value[changedStage] = overrides[changedStage];
-
-    const stages = isSource ? parameters.source : parameters.output;
-    const eqStage = stageFor(stages, "graph", "eqResponse");
-    const crossover = value[stageFor(stages, "graph", "crossoverResponse")]?.crossover;
-    var filters = isSource ? sourceFilters(parameters, value[stageFor(stages, "filter", "highpass")], value[stageFor(stages, "filter", "lowpass")], curves, sampleRate, points, variants) : null;
-    if (filters && filters.unknown.length > 0)
-        return { mid: [], side: [], notice: filterNotice(filters) };
-    var eq = curves.eqResponse(value[eqStage] || ({}), sampleRate, points);
-    var mid = [];
-    for (var i = 0; i < eq.length; ++i)
-        mid.push({ hz: eq[i].hz, db: 0 });
-
-    if (isSource) {
-        addDb(mid, filters.rows, "db");
-        addDb(mid, eq, "db");
-        if (crossover)
-            addDb(mid, curves.crossoverResponse(crossover, sampleRate, points), "sum");
-        return { mid: mid, side: [], notice: filterNotice(filters) };
-    }
-
-    addDb(mid, eq, "db");
-    const highPassStages = Object.keys(stages || {}).filter(key => stages[key].ui?.graph === "highPassResponse" && value[key]);
-    for (const key of highPassStages)
-        if (stages[key].ui.signal !== "side")
-            addDb(mid, curves.highPassResponse(value[key], sampleRate, points), "db");
-    var side = mid.map(function (point) { return { hz: point.hz, db: point.db }; });
-    for (const key of highPassStages)
-        if (stages[key].ui.signal === "side")
-            addDb(side, curves.highPassResponse(value[key], sampleRate, points), "db");
-    return { mid: mid, side: side, notice: "" };
+function frequencyResponse(processing, parameters, isSource, curves, sampleRate, points, overrides, variants, confirmedRows) {
+    const values = Object.assign({}, processing, overrides);
+    const stages = (isSource ? parameters.source : parameters.output) || {};
+    const rows = confirmedRows !== undefined ? confirmedRows : curves && sampleRate > 0
+        ? curves.evaluate("chainResponse", [stages, values, variants, isSource, sampleRate, points]) : [];
+    const hp = values[stageFor(stages, "filter", "highpass")];
+    const lp = values[stageFor(stages, "filter", "lowpass")];
+    const filters = isSource ? sourceFilters(parameters, hp, lp, null, sampleRate, points, variants, rows) : null;
+    return {
+        mid: rows.length && Number.isFinite(rows[0].db) ? rows : [],
+        side: rows.length && Number.isFinite(rows[0].sideDb) ? rows.map(row => ({hz:row.hz, db:row.sideDb})) : [],
+        notice: filters ? filterNotice(filters) : ""
+    };
 }

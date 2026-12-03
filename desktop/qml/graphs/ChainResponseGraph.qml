@@ -6,6 +6,16 @@ import SCMixer.Theme
 
 Item {
     id: view
+    property var target: null
+    StageResponse {
+        id: response
+        target: view.target
+        stage: ""
+        wholeChain: true
+        count: 160
+        settings: [view.processing, view.variants, view.parameters, view.sampleRate]
+        active: view.visible && view.expanded
+    }
     property var processing: ({})
     property var variants: ({})
     property var parameters: ({})
@@ -17,7 +27,7 @@ Item {
 
     readonly property bool hasPreview: Object.keys(previewOverrides).length > 0
     readonly property var emptyCurve: ({ mid: [], side: [], notice: "" })
-    readonly property var confirmed: expanded ? ChainResponse.frequencyResponse(processing, parameters, isSource, curves, sampleRate, 160, ({}), variants) : emptyCurve
+    readonly property var confirmed: expanded ? ChainResponse.frequencyResponse(processing, parameters, isSource, curves, sampleRate, 160, ({}), variants, response.rows) : emptyCurve
     readonly property var preview: expanded && hasPreview
         ? ChainResponse.frequencyResponse(processing, parameters, isSource, curves, sampleRate, 160, previewOverrides, variants) : emptyCurve
 

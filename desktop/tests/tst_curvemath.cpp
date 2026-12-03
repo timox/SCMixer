@@ -1,4 +1,7 @@
 #include <QtTest>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <cmath>
 
 #include "CurveMath.h"
@@ -27,13 +30,51 @@ QVariantMap disabledLowPass()
 }
 }
 
+// Adaptateurs de test : conservent les cas numériques écrits pour le calcul Qt historique.
+class TestEvaluator : public CurveMath {
+public:
+    QVariantList filterResponse(const QVariantMap &hp, const QVariantMap &lp, double sampleRate, int points) { return evaluate("filterResponse", {hp, lp, sampleRate, points}).toList(); }
+    QVariantList eqResponse(const QVariantMap &eq, double sampleRate, int points) { return evaluate("eqResponse", {eq, sampleRate, points}).toList(); }
+    QVariantList crossoverResponse(const QVariantMap &crossover, double sampleRate, int points) { return evaluate("crossoverResponse", {crossover, sampleRate, points}).toList(); }
+    QVariantList highPassResponse(const QVariantMap &stage, double sampleRate, int points) { return evaluate("highPassResponse", {stage, sampleRate, points}).toList(); }
+    QVariantList compressorCurve(const QVariantMap &comp, double minDb, double maxDb, int points) { return evaluate("compressorCurve", {comp, minDb, maxDb, points}).toList(); }
+    QVariantList limiterCurve(const QVariantMap &stage, double minDb, double maxDb, int points) { return evaluate("limiterCurve", {stage, minDb, maxDb, points}).toList(); }
+    QVariantList clipperCurve(const QVariantMap &stage, double minIn, double maxIn, int points) { return evaluate("clipperCurve", {stage, minIn, maxIn, points}).toList(); }
+    double cutoffHz(const QVariantMap &stage) { return evaluate("cutoffHz", {stage}).toDouble(); }
+    double eqBandDb(const QVariantMap &eq, const QString &band) { return evaluate("eqBandDb", {eq, band}).toDouble(); }
+    double stageDb(const QVariantMap &stage, bool highPass, double hz, double sampleRate) { return evaluate("stageDb", {stage, highPass, hz, sampleRate}).toDouble(); }
+};
+
 class TestCurveMath : public QObject {
     Q_OBJECT
 
 private slots:
+    void referenceBeforePort()
+    {
+        QFile file(QStringLiteral(DESKTOP_SOURCES "/../engine/tests/fixtures/curve-reference.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto cases = QJsonDocument::fromJson(file.readAll()).array();
+        QCOMPARE(cases.size(), 15);
+        CurveMath preview;
+        for (const auto &item : cases) {
+            const auto entry = item.toObject();
+            const auto expected = entry.value("expected").toArray();
+            const auto actual = preview.evaluate(entry.value("method").toString(), entry.value("args").toArray().toVariantList()).toList();
+            QCOMPARE(actual.size(), expected.size());
+            for (qsizetype i = 0; i < actual.size(); ++i) {
+                const auto row = actual.at(i).toMap();
+                const auto reference = expected.at(i).toObject();
+                QCOMPARE(row.keys(), reference.keys());
+                for (auto it = reference.begin(); it != reference.end(); ++it)
+                    QVERIFY2(std::abs(row.value(it.key()).toDouble() - it.value().toDouble()) < 1e-6,
+                             qPrintable(entry.value("label").toString() + " / " + it.key()));
+            }
+        }
+    }
+
     void highPassSecondOrder()
     {
-        CurveMath math;
+        TestEvaluator math;
         const QVariantMap hp = highPass("BHiPass", 1000);
         QCOMPARE(math.cutoffHz(hp), 1000.0);
         QVERIFY(std::abs(math.stageDb(hp, true, 1000, kSampleRate) + 3.0) < 0.5);
@@ -43,7 +84,7 @@ private slots:
 
     void nativePassFiltersMatchButterworthAtSteadyState()
     {
-        CurveMath math;
+        TestEvaluator math;
         auto response = biquad();
         response["fixedQ"] = std::sqrt(0.5);
         auto stage = highPass("arbitrary-id", 6400, response);
@@ -66,7 +107,7 @@ private slots:
 
     void fourthOrderDoublesSlope()
     {
-        CurveMath math;
+        TestEvaluator math;
         const double second = math.stageDb(highPass("BHiPass", 1000), true, 100, kSampleRate);
         const double fourth = math.stageDb(highPass("BHiPass4", 1000, biquad(2)), true, 100, kSampleRate);
         QVERIFY(std::abs(fourth - 2 * second) < 0.1);
@@ -74,7 +115,7 @@ private slots:
 
     void fourthOrderMatchesMeasuredResponse()
     {
-        CurveMath math;
+        TestEvaluator math;
         auto specification = biquad(2);
         specification["qTransform"] = "sqrt";
         auto hp = highPass("BHiPass4", 1000, specification);
@@ -90,7 +131,7 @@ private slots:
 
     void disabledIsFlat()
     {
-        CurveMath math;
+        TestEvaluator math;
         QVariantMap hp = highPass("BHiPass", 1000);
         hp["enabled"] = false;
         const QVariantList curve = math.filterResponse(hp, disabledLowPass(), kSampleRate, 32);
@@ -101,7 +142,7 @@ private slots:
 
     void responseSpansAudioRangeLogarithmically()
     {
-        CurveMath math;
+        TestEvaluator math;
         const QVariantList curve = math.filterResponse(highPass("BHiPass", 1000), disabledLowPass(), kSampleRate, 64);
         QCOMPARE(curve.size(), 64);
         QVERIFY(std::abs(curve.first().toMap().value("hz").toDouble() - 20.0) < 1e-9);
@@ -114,7 +155,7 @@ private slots:
 
     void rhpfFloorAndMoogResonance()
     {
-        CurveMath math;
+        TestEvaluator math;
         QVariantMap specification = biquad();
         specification["minHzControl"] = "floorHz";
         const QVariantMap rhpf = highPass("RHPF", 25, specification);
@@ -129,7 +170,7 @@ private slots:
 
     void compressorStaticCurve()
     {
-        CurveMath math;
+        TestEvaluator math;
         const QVariantMap comp{{"thresholdDb", -20}, {"slopeBelow", 1}, {"slopeAbove", 0.25}, {"mul", 1}, {"bypass", false}};
         const QVariantList curve = math.compressorCurve(comp, -80, 0, 81);
         QCOMPARE(curve.size(), 81);
@@ -151,7 +192,7 @@ private slots:
 
     void filterResponseSplitsStages()
     {
-        CurveMath math;
+        TestEvaluator math;
         QVariantMap lp = disabledLowPass();
         lp["enabled"] = true;
         lp["freq"] = normalized(5000);
@@ -163,7 +204,7 @@ private slots:
 
     void filterResponseUsesMetadataAfterRename()
     {
-        CurveMath math;
+        TestEvaluator math;
         const auto oldId = highPass("BHiPass4", 1000, biquad(2));
         const auto newId = highPass("Renamed", 1000, biquad(2));
         QCOMPARE(math.filterResponse(oldId, disabledLowPass(), kSampleRate, 32),
@@ -174,7 +215,7 @@ private slots:
 
     void unknownActiveFilterOmitsItsGainAndCombinedCurve()
     {
-        CurveMath math;
+        TestEvaluator math;
         auto lp = disabledLowPass();
         lp["enabled"] = true;
         lp["freq"] = normalized(5000);
@@ -197,7 +238,7 @@ private slots:
 
     void eqNeutralIsFlat()
     {
-        CurveMath math;
+        TestEvaluator math;
         const QVariantMap eq{{"low", 0.5}, {"mid", 0.5}, {"high", 0.5}, {"rangeDb", 12}, {"lowFreq", 200}, {"lowRs", 1},
                              {"midFreq", 1000}, {"midRq", 1}, {"highFreq", 8000}, {"highRs", 1},
                              {"lowMul", 1}, {"midMul", 1}, {"highMul", 1}};
@@ -210,7 +251,7 @@ private slots:
 
     void extraNotchRejectsItsCentreAndRemainsFlatFarAway()
     {
-        CurveMath math;
+        TestEvaluator math;
         const double centre = 20 * std::pow(1000.0, 0.5);
         const QVariantMap eq{{"low", 0.5}, {"mid", 0.5}, {"high", 0.5},
                              {"lowFreq", 80}, {"midFreq", 1000}, {"highFreq", 8000},
@@ -224,7 +265,7 @@ private slots:
 
     void eqBandPassMatchesNativeBpfAndCascades()
     {
-        CurveMath math;
+        TestEvaluator math;
         const double pi = std::acos(-1.0);
         const double centre = 20 * std::pow(1000.0, 0.5);
         QVariantMap eq{{"low", 0.5}, {"mid", 0.5}, {"high", 0.5}, {"lowFreq", 80}, {"midFreq", 1000}, {"highFreq", 8000},
@@ -256,7 +297,7 @@ private slots:
 
     void eqBandsReachTheirGain()
     {
-        CurveMath math;
+        TestEvaluator math;
         // low = 0.75 : (0.75 * 2 - 1) * 12 = +6 dB ; mid = 0 : -12 dB ; high = 0.5 : 0 dB.
         const QVariantMap eq{{"low", 0.75}, {"mid", 0.0}, {"high", 0.5}, {"rangeDb", 12}, {"lowFreq", 200}, {"lowRs", 1},
                              {"midFreq", 1000}, {"midRq", 0.5}, {"highFreq", 8000}, {"highRs", 1},
@@ -280,7 +321,7 @@ private slots:
 
     void eqMuteSoloCurvesIsolateBands()
     {
-        CurveMath math;
+        TestEvaluator math;
         QVariantMap eq{{"low", 0.5}, {"mid", 0.5}, {"high", 0.5}, {"rangeDb", 12},
                        {"lowFreq", 200}, {"lowRs", 1}, {"midFreq", 1000}, {"midRq", 1},
                        {"highFreq", 8000}, {"highRs", 1}, {"lowMul", 1}, {"midMul", 1}, {"highMul", 1},
@@ -311,7 +352,7 @@ private slots:
 
     void crossoverSumsFlat()
     {
-        CurveMath math;
+        TestEvaluator math;
         const QVariantMap crossover{{"lowMidFreq", 250}, {"midHighFreq", 4000}};
         const QVariantList curve = math.crossoverResponse(crossover, kSampleRate, 128);
         QCOMPARE(curve.size(), 128);
@@ -326,7 +367,7 @@ private slots:
 
     void outputHighPass()
     {
-        CurveMath math;
+        TestEvaluator math;
         QVariantMap stage{{"enabled", true}, {"hz", 100}, {"mul", 1}, {"add", 0}};
         double at100 = 1, at20 = 0;
         for (const QVariant &p : math.highPassResponse(stage, kSampleRate, 301)) {
@@ -343,7 +384,7 @@ private slots:
 
     void limiterAndClipper()
     {
-        CurveMath math;
+        TestEvaluator math;
         QVariantMap limiter{{"enabled", true}, {"ceilingDb", -1}};
         const QVariantList lim = math.limiterCurve(limiter, -60, 12, 73);
         QCOMPARE(lim.last().toMap().value("outDb").toDouble(), -1.0);

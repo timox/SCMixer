@@ -1,9 +1,12 @@
 #include "ProcessingResources.h"
 #include <utility>
+#include <QQmlEngine>
+#include <QUrlQuery>
 
 ProcessingTarget::ProcessingTarget(ApiClient *client, QString id, bool source, QObject *parent)
     : QObject(parent), m_client(client), m_id(std::move(id)), m_source(source)
 {
+    connect(client, &ApiClient::connectedChanged, this, &ProcessingTarget::connectedChanged);
     connect(client, &ApiClient::connectedChanged, this, [this] {
         if (!m_client->isConnected()) {
             ++m_read;
@@ -32,6 +35,23 @@ void ProcessingTarget::refresh()
             m_graph = graph;
             emit graphChanged();
         }
+    });
+}
+
+void ProcessingTarget::readCurve(const QString &stage, int points, QObject *owner, QJSValue done)
+{
+    if (!owner || !done.isCallable())
+        return;
+    auto route = m_source ? ApiRoutes::getSourcesByIdProcessingGraphResponse(m_id)
+                          : ApiRoutes::getOutputsByOutputProcessingGraphResponse(m_id);
+    QUrlQuery query;
+    if (!stage.isEmpty())
+        query.addQueryItem("stage", stage);
+    query.addQueryItem("points", QString::number(points));
+    route.path += "?" + query.toString(QUrl::FullyEncoded);
+    m_client->request(route, owner, [owner, done = std::move(done)](const ApiClient::Result &result) {
+        if (auto *engine = qjsEngine(owner))
+            done.call({engine->toScriptValue(result.body.toMap().value("points").toList()), result.message});
     });
 }
 

@@ -11,6 +11,14 @@ import SCMixer.Theme
 // graphe, puis les réglages communs. Les colonnes envoient les modifications de leur bande sur le même chemin.
 Item {
     id: page
+    StageResponse {
+        id: confirmedCurve
+        target: page.dspTarget
+        stage: page.stage
+        count: 160
+        settings: [page.value, page.sampleRate]
+        active: page.visible
+    }
     required property string stage
     property var dspLibrary: null
     property var dspTarget: null
@@ -41,11 +49,11 @@ Item {
         return extra.dragging ? extra : (common.dragging ? common : null);
     }
     readonly property var chainPreviewOverrides: dragging ? ({ [stage]: dragging.preview }) : ({})
-    function response(v) { return curves && sampleRate > 0 ? curves.eqResponse(v, sampleRate, 160) : []; }
+    function response(v) { return curves && sampleRate > 0 ? curves.evaluate("eqResponse", [v, sampleRate, 160]) : []; }
     function field(key) { return descriptors.fields?.find(entry => entry.key === key); }
     function bandLabel(v, band) {
         return (field(band)?.label || band) + " " + Theme.formatValue(v[band + "Freq"], "Hz", 0) + ", "
-               + (curves.eqBandDb(v, band) >= 0 ? "+" : "") + curves.eqBandDb(v, band).toFixed(1) + " dB";
+               + (curves.evaluate("eqBandDb", [v, band]) >= 0 ? "+" : "") + curves.evaluate("eqBandDb", [v, band]).toFixed(1) + " dB";
     }
     function bandName(band) { return value[band + "Name"] || qsTr("Bande %1").arg(extraBands.indexOf(band) + 4); }
     function shapeIndex(band) {
@@ -97,7 +105,7 @@ Item {
                 gridDb: page.span > 12 ? 6 : 3
                 emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
                 series: {
-                    var confirmed = page.response(page.value);
+                    var confirmed = confirmedCurve.rows;
                     var list = [
                         { points: confirmed, key: "low", color: Theme.bandLow, width: 1 },
                         { points: confirmed, key: "mid", color: Theme.bandMid, width: 1 },

@@ -9,6 +9,14 @@ import SCMixer.Theme
 // kind "clipper" : en amplitude, axes bornés par les plages de lo et hi publiées par le catalogue.
 Item {
     id: page
+    StageResponse {
+        id: confirmedCurve
+        target: page.dspTarget
+        stage: page.stage
+        count: 97
+        settings: [page.value, page.appliedVariant]
+        active: page.visible
+    }
     property var dspLibrary: null
     property var store: null
     property string output: ""
@@ -35,7 +43,7 @@ Item {
     function curve(v) {
         if (!curves)
             return [];
-        return limiter ? curves.limiterCurve(v, low, high, 97) : curves.clipperCurve(v, low, high, 97);
+        return limiter ? curves.evaluate("limiterCurve", [v, low, high, 97]) : curves.evaluate("clipperCurve", [v, low, high, 97]);
     }
     readonly property string xKey: limiter ? "inDb" : "in"
     readonly property string yKey: limiter ? "outDb" : "out"
@@ -66,7 +74,7 @@ Item {
                 series: {
                     if (page.appliedVariant)
                         return [];
-                    var list = [{ points: page.curve(page.value), xKey: page.xKey, yKey: page.yKey, color: Theme.dynamics, width: 2.5 }];
+                    var list = [{ points: confirmedCurve.rows, xKey: page.xKey, yKey: page.yKey, color: Theme.dynamics, width: 2.5 }];
                     if (controls.dragging)
                         list.push({ points: page.curve(controls.preview), xKey: page.xKey, yKey: page.yKey, color: Theme.preview, width: 1.5, dashed: true });
                     return list;

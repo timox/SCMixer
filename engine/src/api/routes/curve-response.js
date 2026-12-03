@@ -2,11 +2,11 @@ import { z } from 'zod';
 import { ApiError } from '../../contract/errors.js';
 import { parse } from '../../session/session-model.js';
 import { buildParameterCatalog } from '../../contract/descriptors.js';
-import { evaluate } from '../../contract/curve-response.mjs';
+import { evaluate, filterPair } from '../../contract/curve-response.mjs';
 
 const catalog = buildParameterCatalog();
 const querySchema = z.strictObject({
-  stage: z.string().min(1),
+  stage: z.string().min(1).optional(),
   points: z.string().regex(/^[0-9]+$/).transform(Number).pipe(z.int().min(2).max(2048)).optional(),
 });
 
@@ -14,6 +14,13 @@ const querySchema = z.strictObject({
 export function stageResponse(query, scope, processing, variants, engine) {
   const {stage, points = 160} = parse(querySchema, query, 'Courbe de traitement');
   const stages = catalog[scope];
+  const rate = engine.runtime()?.sampleRateActual || engine.state().audioClock?.sampleRate || 0;
+  if (stage === undefined)
+    return {stage:null, graph:'chainResponse', points:evaluate('chainResponse', [
+      stages, processing, variants, scope === 'source', rate, points,
+    ])};
+  if (Object.values(stages).some(d => d.ui?.group === stage && d.ui.graph === 'filterResponse'))
+    return {stage, graph:'filterResponse', points:filterPair(stages, processing, variants, rate, points)};
   const [parent, band, ...rest] = stage.split('/');
   const unknown = () => new ApiError('NOT_FOUND', 404, 'Étage inconnu : ' + stage);
   if (!Object.hasOwn(stages, parent) || rest.length) throw unknown();
@@ -27,7 +34,6 @@ export function stageResponse(query, scope, processing, variants, engine) {
     kind = 'compressorCurve';
     value = value?.[band];
   }
-  const rate = engine.runtime()?.sampleRateActual || engine.state().audioClock?.sampleRate || 0;
   const result = {stage, graph:kind ?? null, points:[]};
   if (!kind || !value || variants?.[parent]) return result;
   const bounds = key => descriptor.fields.find(field => field.key === key);

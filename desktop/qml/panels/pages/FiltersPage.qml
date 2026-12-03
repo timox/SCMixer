@@ -28,14 +28,22 @@ Item {
     readonly property bool dragging: hpControls.dragging || lpControls.dragging
     readonly property var chainPreviewOverrides: dragging ? ({ [highStage]: hpControls.dragging ? hpControls.preview : hp,
                                                                [lowStage]: lpControls.dragging ? lpControls.preview : lp }) : ({})
-    readonly property var confirmed: response(hp, lp)
+    StageResponse {
+        id: confirmedCurve
+        target: page.dspTarget
+        stage: page.parameters.source?.[page.highStage]?.ui?.group || ""
+        count: 160
+        settings: [page.hp, page.lp, page.variants, page.parameters, page.sampleRate]
+        active: page.visible
+    }
+    readonly property var confirmed: ChainResponse.sourceFilters(parameters, hp, lp, null, sampleRate, 160, variants, confirmedCurve.rows)
     readonly property var preview: dragging ? response(chainPreviewOverrides[highStage], chainPreviewOverrides[lowStage]) : null
     readonly property var lpModel: Contract.synthDef(Contract.stage(parameters, "source", lowStage), lp.model)
     function response(highPass, lowPass) {
         return ChainResponse.sourceFilters(parameters, highPass, lowPass, curves, sampleRate, 160, variants);
     }
     function appendCutoff(markers, name, stage, color, previewMarker) {
-        var cutoff = page.curves.cutoffHz(stage);
+        var cutoff = page.curves.evaluate("cutoffHz", [stage]);
         if (Number.isFinite(cutoff)) {
             var value = Theme.formatValue(cutoff, "Hz", 0);
             markers.push({ hz: cutoff, label: previewMarker ? qsTr("aperçu %1 %2").arg(name).arg(value)

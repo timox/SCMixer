@@ -394,8 +394,9 @@ paths:
     parameters: [ { $ref: '#/components/parameters/SourceId' } ]
     get:
       summary: Courbe théorique d’un étage selon les réglages confirmés de la session
+      description: Sans étage demandé la réponse cumulée fournit hz et db et pour les sorties sideDb. Un gain inconnu est omis.
       parameters:
-        - { name: stage, in: query, required: true, description: Étage ou bande de compresseur (ex. bandCompressor/low), schema: { type: string } }
+        - { name: stage, in: query, required: false, description: Étage ou groupe du catalogue (ex. filters) ou bande de compresseur (ex. bandCompressor/low), schema: { type: string } }
         - { name: points, in: query, schema: { type: integer, minimum: 2, maximum: 2048, default: 160 } }
       responses:
         '200': { description: Courbe de présentation, content: { application/json: { schema: { $ref: '#/components/schemas/StageCurve' } } } }
@@ -634,8 +635,9 @@ paths:
     parameters: [ { $ref: '#/components/parameters/Output' } ]
     get:
       summary: Courbe théorique d’un étage selon les réglages confirmés de la session
+      description: Sans étage demandé la réponse cumulée fournit hz et db et pour les sorties sideDb. Un gain inconnu est omis.
       parameters:
-        - { name: stage, in: query, required: true, schema: { type: string } }
+        - { name: stage, in: query, required: false, schema: { type: string } }
         - { name: points, in: query, schema: { type: integer, minimum: 2, maximum: 2048, default: 160 } }
       responses:
         '200': { description: Courbe de présentation, content: { application/json: { schema: { $ref: '#/components/schemas/StageCurve' } } } }
@@ -1119,7 +1121,7 @@ components:
       type: object
       required: [stage, graph, points]
       properties:
-        stage: { type: string }
+        stage: { type: [string, 'null'] }
         graph: { type: [string, 'null'] }
         points:
           type: array
