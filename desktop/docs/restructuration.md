@@ -99,3 +99,9 @@ Chaque fiche demande son graphe compilé et ses pages d’aide à DspLibrary. De
 L’éditeur de variantes dispose de sa propre ressource par fiche. Les brouillons et la sélection restent dans la vue. La liste confirmée, la duplication, le test de syntaxe, l’application et la suppression passent par le client C++. Le test QML utilise ce client avec un transport simulé et vérifie aussi la conservation du brouillon après un refus du moteur.
 
 La comparaison visuelle a détecté la disparition du compteur dans Diagnostic → API. Le compteur lit de nouveau la liste des opérations et son libellé est testé. Un autre écart vient de la référence du lot 0 : 19-master-mix.png affiche l’écrêteur alors que son nom désigne le volume Master. La comparaison de cette page reste à établir sur une capture du bon étage du code de référence.
+
+### Clôture du lot 2
+
+Le dernier écran migré est ProcessingWorkspace. L’API publie 65 opérations HTTP. Aucun appel de transport ni chemin HTTP subsiste dans le code exécutable QML. Les réponses aux lectures et commandes reviennent au demandeur. Le magasin reçoit les événements WebSocket, le catalogue et, avant la synchronisation, l’état initial. Le test api_contract contrôle les routes générées et inspecte tous les fichiers QML et JS de la vue. Les dix suites CTest passent.
+
+Les minuteries simultanées du parcours pouvaient photographier la page suivante. Les captures sont désormais séquentielles. Les cinq références incorrectes ont été reprises sur le code du lot 0 (6fe1e0f), avec le même pilote de capture. Le passage source → Master garde le volume sélectionné pendant la lecture du graphe. Les 22 captures du lot 2 respectent le seuil de 0,1 %. Les tests moteur donnent 358 succès et un test VST3 ignoré faute de plug-ins réels configurés.
