@@ -129,10 +129,14 @@ qt_add_qml_module(scmixer
         qml/panels/GraphBadge.qml
         qml/panels/GraphLayout.js
         qml/panels/GraphInspector.qml
-        qml/panels/GraphSheets.js
+        qml/panels/GraphNavigation.js
+        qml/panels/GraphLegend.qml
+        qml/panels/GraphToolbox.qml
+        qml/panels/GraphToolbar.qml
+        qml/panels/GraphMapControl.qml
+        qml/panels/GraphRails.qml
         qml/controls/DspGraph.qml
         qml/panels/SignalGraphTree.qml
-        qml/panels/SignalGraphSnapshot.qml
         qml/panels/SignalRoutingMap.qml
         qml/panels/SignalGraphView.qml
         qml/panels/SourceInserts.qml
@@ -161,6 +165,7 @@ set_target_properties(scmixer PROPERTIES WIN32_EXECUTABLE ON)
 enable_testing()
 find_program(NODE_EXECUTABLE NAMES node REQUIRED)
 add_test(NAME api_contract COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-api-boundary.mjs")
+add_test(NAME graph_layout COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/graph-layout.test.mjs")
 set(DESKTOP_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 set(DESKTOP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}")
 

@@ -1,0 +1,1050 @@
+{
+  "status": "running",
+  "revision": "maquette-avec-insert",
+  "capturedAt": "2026-12-03T20:52:40Z",
+  "groups": [
+    {
+      "id": "root",
+      "nodeId": 0,
+      "parent": null,
+      "children": [
+        "session"
+      ]
+    },
+    {
+      "id": "session",
+      "nodeId": 1,
+      "parent": "root",
+      "order": 0,
+      "hints": {
+        "label": "",
+        "kind": "group"
+      },
+      "children": [
+        "sources",
+        "outputs"
+      ]
+    },
+    {
+      "id": "sources",
+      "nodeId": 1006,
+      "parent": "session",
+      "order": 1,
+      "hints": {
+        "label": "",
+        "kind": "group"
+      },
+      "children": [
+        "vlc",
+        "mixxx",
+        "firefoxwasapi",
+        "renoise910"
+      ]
+    },
+    {
+      "id": "vlc",
+      "nodeId": 1028,
+      "parent": "sources",
+      "order": 2,
+      "hints": {
+        "label": "vlc",
+        "kind": "group"
+      },
+      "children": [
+        "vlc/0",
+        "vlc/1",
+        "vlc/2",
+        "vlc/3",
+        "vlc/4",
+        "vlc/5"
+      ]
+    },
+    {
+      "id": "mixxx",
+      "nodeId": 1049,
+      "parent": "sources",
+      "order": 9,
+      "hints": {
+        "label": "mixxx",
+        "kind": "group"
+      },
+      "children": [
+        "mixxx/0",
+        "mixxx/1",
+        "mixxx/2",
+        "mixxx/3",
+        "mixxx/4",
+        "mixxx/5",
+        "mixxx/6"
+      ]
+    },
+    {
+      "id": "firefoxwasapi",
+      "nodeId": 1057,
+      "parent": "sources",
+      "order": 17,
+      "hints": {
+        "label": "firefoxwasapi",
+        "kind": "group"
+      },
+      "children": [
+        "firefoxwasapi/0",
+        "firefoxwasapi/1",
+        "firefoxwasapi/2",
+        "firefoxwasapi/3"
+      ]
+    },
+    {
+      "id": "renoise910",
+      "nodeId": 1065,
+      "parent": "sources",
+      "order": 22,
+      "hints": {
+        "label": "renoise910",
+        "kind": "group"
+      },
+      "children": [
+        "renoise910/0",
+        "renoise910/1",
+        "renoise910/2",
+        "renoise910/3"
+      ]
+    },
+    {
+      "id": "outputs",
+      "nodeId": 1008,
+      "parent": "session",
+      "order": 27,
+      "hints": {
+        "label": "",
+        "kind": "group"
+      },
+      "children": [
+        "outputs/0",
+        "outputs/1"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "vlc/0",
+      "nodeId": 1029,
+      "parent": "vlc",
+      "order": 3,
+      "hints": {
+        "label": "Entrée",
+        "kind": "input"
+      },
+      "synthDef": "demo_vlc_0",
+      "reads": [],
+      "writes": [
+        {
+          "first": 272,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "vlc/1",
+      "nodeId": 1030,
+      "parent": "vlc",
+      "order": 4,
+      "hints": {
+        "label": "Égaliseur",
+        "kind": "synth",
+        "settingsLink": {
+          "scope": "source",
+          "target": "vlc",
+          "stage": "eq"
+        },
+        "sheets": [
+          {
+            "scope": "source",
+            "target": "vlc",
+            "stage": "eq"
+          }
+        ]
+      },
+      "synthDef": "demo_vlc_1",
+      "reads": [
+        {
+          "first": 272,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 272,
+          "width": 2,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "vlc/2",
+      "nodeId": 1031,
+      "parent": "vlc",
+      "order": 5,
+      "hints": {
+        "label": "Transposition",
+        "kind": "synth"
+      },
+      "synthDef": "demo_vlc_2",
+      "reads": [
+        {
+          "first": 272,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 272,
+          "width": 2,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "vlc/3",
+      "nodeId": 1032,
+      "parent": "vlc",
+      "order": 6,
+      "hints": {
+        "label": "VST3",
+        "kind": "vst"
+      },
+      "synthDef": "demo_vlc_3",
+      "reads": [
+        {
+          "first": 272,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 286,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "vlc/4",
+      "nodeId": 1033,
+      "parent": "vlc",
+      "order": 7,
+      "hints": {
+        "label": "Sélecteur",
+        "kind": "selector"
+      },
+      "synthDef": "demo_vlc_4",
+      "reads": [
+        {
+          "first": 272,
+          "width": 2,
+          "type": "In"
+        },
+        {
+          "first": 286,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 272,
+          "width": 2,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "vlc/5",
+      "nodeId": 1034,
+      "parent": "vlc",
+      "order": 8,
+      "hints": {
+        "label": "Mix",
+        "kind": "synth"
+      },
+      "synthDef": "demo_vlc_5",
+      "reads": [
+        {
+          "first": 272,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 264,
+          "width": 2,
+          "type": "Out"
+        },
+        {
+          "first": 266,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "mixxx/0",
+      "nodeId": 1050,
+      "parent": "mixxx",
+      "order": 10,
+      "hints": {
+        "label": "Entrée",
+        "kind": "input"
+      },
+      "synthDef": "demo_mixxx_0",
+      "reads": [],
+      "writes": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "mixxx/1",
+      "nodeId": 1051,
+      "parent": "mixxx",
+      "order": 11,
+      "hints": {
+        "label": "Égaliseur",
+        "kind": "synth",
+        "settingsLink": {
+          "scope": "source",
+          "target": "mixxx",
+          "stage": "eq"
+        },
+        "sheets": [
+          {
+            "scope": "source",
+            "target": "mixxx",
+            "stage": "eq"
+          }
+        ]
+      },
+      "synthDef": "demo_mixxx_1",
+      "reads": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "mixxx/2",
+      "nodeId": 1052,
+      "parent": "mixxx",
+      "order": 12,
+      "hints": {
+        "label": "Passe-haut",
+        "kind": "synth"
+      },
+      "synthDef": "demo_mixxx_2",
+      "reads": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "mixxx/3",
+      "nodeId": 1053,
+      "parent": "mixxx",
+      "order": 13,
+      "hints": {
+        "label": "Passe-bas",
+        "kind": "synth"
+      },
+      "synthDef": "demo_mixxx_3",
+      "reads": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "mixxx/4",
+      "nodeId": 1054,
+      "parent": "mixxx",
+      "order": 14,
+      "hints": {
+        "label": "Transposition",
+        "kind": "synth"
+      },
+      "synthDef": "demo_mixxx_4",
+      "reads": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "mixxx/5",
+      "nodeId": 1055,
+      "parent": "mixxx",
+      "order": 15,
+      "hints": {
+        "label": "Multibande",
+        "kind": "synth"
+      },
+      "synthDef": "demo_mixxx_5",
+      "reads": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "mixxx/6",
+      "nodeId": 1056,
+      "parent": "mixxx",
+      "order": 16,
+      "hints": {
+        "label": "Mix",
+        "kind": "synth"
+      },
+      "synthDef": "demo_mixxx_6",
+      "reads": [
+        {
+          "first": 274,
+          "width": 8,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 264,
+          "width": 2,
+          "type": "Out"
+        },
+        {
+          "first": 266,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "firefoxwasapi/0",
+      "nodeId": 1058,
+      "parent": "firefoxwasapi",
+      "order": 18,
+      "hints": {
+        "label": "Entrée",
+        "kind": "input"
+      },
+      "synthDef": "demo_firefoxwasapi_0",
+      "reads": [],
+      "writes": [
+        {
+          "first": 282,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "firefoxwasapi/1",
+      "nodeId": 1059,
+      "parent": "firefoxwasapi",
+      "order": 19,
+      "hints": {
+        "label": "Égaliseur",
+        "kind": "synth",
+        "settingsLink": {
+          "scope": "source",
+          "target": "firefoxwasapi",
+          "stage": "eq"
+        },
+        "sheets": [
+          {
+            "scope": "source",
+            "target": "firefoxwasapi",
+            "stage": "eq"
+          }
+        ]
+      },
+      "synthDef": "demo_firefoxwasapi_1",
+      "reads": [
+        {
+          "first": 282,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 282,
+          "width": 2,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "firefoxwasapi/2",
+      "nodeId": 1060,
+      "parent": "firefoxwasapi",
+      "order": 20,
+      "hints": {
+        "label": "Transposition",
+        "kind": "synth"
+      },
+      "synthDef": "demo_firefoxwasapi_2",
+      "reads": [
+        {
+          "first": 282,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 282,
+          "width": 2,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "firefoxwasapi/3",
+      "nodeId": 1061,
+      "parent": "firefoxwasapi",
+      "order": 21,
+      "hints": {
+        "label": "Mix",
+        "kind": "synth"
+      },
+      "synthDef": "demo_firefoxwasapi_3",
+      "reads": [
+        {
+          "first": 282,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 264,
+          "width": 2,
+          "type": "Out"
+        },
+        {
+          "first": 266,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "renoise910/0",
+      "nodeId": 1066,
+      "parent": "renoise910",
+      "order": 23,
+      "hints": {
+        "label": "Entrée",
+        "kind": "input"
+      },
+      "synthDef": "demo_renoise910_0",
+      "reads": [],
+      "writes": [
+        {
+          "first": 284,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "renoise910/1",
+      "nodeId": 1067,
+      "parent": "renoise910",
+      "order": 24,
+      "hints": {
+        "label": "Égaliseur",
+        "kind": "synth",
+        "settingsLink": {
+          "scope": "source",
+          "target": "renoise910",
+          "stage": "eq"
+        },
+        "sheets": [
+          {
+            "scope": "source",
+            "target": "renoise910",
+            "stage": "eq"
+          }
+        ]
+      },
+      "synthDef": "demo_renoise910_1",
+      "reads": [
+        {
+          "first": 284,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 284,
+          "width": 2,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "renoise910/2",
+      "nodeId": 1068,
+      "parent": "renoise910",
+      "order": 25,
+      "hints": {
+        "label": "Multibande",
+        "kind": "synth"
+      },
+      "synthDef": "demo_renoise910_2",
+      "reads": [
+        {
+          "first": 284,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 284,
+          "width": 2,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "renoise910/3",
+      "nodeId": 1069,
+      "parent": "renoise910",
+      "order": 26,
+      "hints": {
+        "label": "Mix",
+        "kind": "synth"
+      },
+      "synthDef": "demo_renoise910_3",
+      "reads": [
+        {
+          "first": 284,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 264,
+          "width": 2,
+          "type": "Out"
+        },
+        {
+          "first": 266,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "outputs/0",
+      "nodeId": 1100,
+      "parent": "outputs",
+      "order": 28,
+      "hints": {
+        "label": "Master",
+        "kind": "output"
+      },
+      "synthDef": "demo_outputs_0",
+      "reads": [
+        {
+          "first": 264,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 0,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "outputs/1",
+      "nodeId": 1101,
+      "parent": "outputs",
+      "order": 29,
+      "hints": {
+        "label": "Cue",
+        "kind": "output"
+      },
+      "synthDef": "demo_outputs_1",
+      "reads": [
+        {
+          "first": 266,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 2,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    }
+  ],
+  "buses": [
+    {
+      "id": "audio/0/2",
+      "first": 0,
+      "width": 2,
+      "hardwareOutput": true,
+      "writers": [
+        "outputs/0"
+      ],
+      "readers": []
+    },
+    {
+      "id": "audio/2/2",
+      "first": 2,
+      "width": 2,
+      "hardwareOutput": true,
+      "writers": [
+        "outputs/1"
+      ],
+      "readers": []
+    },
+    {
+      "id": "audio/264/2",
+      "first": 264,
+      "width": 2,
+      "hardwareOutput": false,
+      "writers": [
+        "vlc/5",
+        "mixxx/6",
+        "firefoxwasapi/3",
+        "renoise910/3"
+      ],
+      "readers": [
+        "outputs/0"
+      ]
+    },
+    {
+      "id": "audio/266/2",
+      "first": 266,
+      "width": 2,
+      "hardwareOutput": false,
+      "writers": [
+        "vlc/5",
+        "mixxx/6",
+        "firefoxwasapi/3",
+        "renoise910/3"
+      ],
+      "readers": [
+        "outputs/1"
+      ]
+    },
+    {
+      "id": "audio/272/2",
+      "first": 272,
+      "width": 2,
+      "hardwareOutput": false,
+      "writers": [
+        "vlc/0",
+        "vlc/1",
+        "vlc/2",
+        "vlc/4"
+      ],
+      "readers": [
+        "vlc/1",
+        "vlc/2",
+        "vlc/3",
+        "vlc/4",
+        "vlc/5"
+      ]
+    },
+    {
+      "id": "audio/274/8",
+      "first": 274,
+      "width": 8,
+      "hardwareOutput": false,
+      "writers": [
+        "mixxx/0",
+        "mixxx/1",
+        "mixxx/2",
+        "mixxx/3",
+        "mixxx/4",
+        "mixxx/5"
+      ],
+      "readers": [
+        "mixxx/1",
+        "mixxx/2",
+        "mixxx/3",
+        "mixxx/4",
+        "mixxx/5",
+        "mixxx/6"
+      ]
+    },
+    {
+      "id": "audio/282/2",
+      "first": 282,
+      "width": 2,
+      "hardwareOutput": false,
+      "writers": [
+        "firefoxwasapi/0",
+        "firefoxwasapi/1",
+        "firefoxwasapi/2"
+      ],
+      "readers": [
+        "firefoxwasapi/1",
+        "firefoxwasapi/2",
+        "firefoxwasapi/3"
+      ]
+    },
+    {
+      "id": "audio/284/2",
+      "first": 284,
+      "width": 2,
+      "hardwareOutput": false,
+      "writers": [
+        "renoise910/0",
+        "renoise910/1",
+        "renoise910/2"
+      ],
+      "readers": [
+        "renoise910/1",
+        "renoise910/2",
+        "renoise910/3"
+      ]
+    },
+    {
+      "id": "audio/286/2",
+      "first": 286,
+      "width": 2,
+      "hardwareOutput": false,
+      "writers": [
+        "vlc/3"
+      ],
+      "readers": [
+        "vlc/4"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "vlc/5",
+      "to": "outputs/0",
+      "bus": "audio/264/2",
+      "feedback": false
+    },
+    {
+      "from": "mixxx/6",
+      "to": "outputs/0",
+      "bus": "audio/264/2",
+      "feedback": false
+    },
+    {
+      "from": "firefoxwasapi/3",
+      "to": "outputs/0",
+      "bus": "audio/264/2",
+      "feedback": false
+    },
+    {
+      "from": "renoise910/3",
+      "to": "outputs/0",
+      "bus": "audio/264/2",
+      "feedback": false
+    },
+    {
+      "from": "vlc/5",
+      "to": "outputs/1",
+      "bus": "audio/266/2",
+      "feedback": false
+    },
+    {
+      "from": "mixxx/6",
+      "to": "outputs/1",
+      "bus": "audio/266/2",
+      "feedback": false
+    },
+    {
+      "from": "firefoxwasapi/3",
+      "to": "outputs/1",
+      "bus": "audio/266/2",
+      "feedback": false
+    },
+    {
+      "from": "renoise910/3",
+      "to": "outputs/1",
+      "bus": "audio/266/2",
+      "feedback": false
+    },
+    {
+      "from": "vlc/0",
+      "to": "vlc/1",
+      "bus": "audio/272/2",
+      "feedback": false
+    },
+    {
+      "from": "vlc/1",
+      "to": "vlc/2",
+      "bus": "audio/272/2",
+      "feedback": false
+    },
+    {
+      "from": "vlc/2",
+      "to": "vlc/3",
+      "bus": "audio/272/2",
+      "feedback": false
+    },
+    {
+      "from": "vlc/2",
+      "to": "vlc/4",
+      "bus": "audio/272/2",
+      "feedback": false
+    },
+    {
+      "from": "vlc/4",
+      "to": "vlc/5",
+      "bus": "audio/272/2",
+      "feedback": false
+    },
+    {
+      "from": "mixxx/0",
+      "to": "mixxx/1",
+      "bus": "audio/274/8",
+      "feedback": false
+    },
+    {
+      "from": "mixxx/1",
+      "to": "mixxx/2",
+      "bus": "audio/274/8",
+      "feedback": false
+    },
+    {
+      "from": "mixxx/2",
+      "to": "mixxx/3",
+      "bus": "audio/274/8",
+      "feedback": false
+    },
+    {
+      "from": "mixxx/3",
+      "to": "mixxx/4",
+      "bus": "audio/274/8",
+      "feedback": false
+    },
+    {
+      "from": "mixxx/4",
+      "to": "mixxx/5",
+      "bus": "audio/274/8",
+      "feedback": false
+    },
+    {
+      "from": "mixxx/5",
+      "to": "mixxx/6",
+      "bus": "audio/274/8",
+      "feedback": false
+    },
+    {
+      "from": "firefoxwasapi/0",
+      "to": "firefoxwasapi/1",
+      "bus": "audio/282/2",
+      "feedback": false
+    },
+    {
+      "from": "firefoxwasapi/1",
+      "to": "firefoxwasapi/2",
+      "bus": "audio/282/2",
+      "feedback": false
+    },
+    {
+      "from": "firefoxwasapi/2",
+      "to": "firefoxwasapi/3",
+      "bus": "audio/282/2",
+      "feedback": false
+    },
+    {
+      "from": "renoise910/0",
+      "to": "renoise910/1",
+      "bus": "audio/284/2",
+      "feedback": false
+    },
+    {
+      "from": "renoise910/1",
+      "to": "renoise910/2",
+      "bus": "audio/284/2",
+      "feedback": false
+    },
+    {
+      "from": "renoise910/2",
+      "to": "renoise910/3",
+      "bus": "audio/284/2",
+      "feedback": false
+    },
+    {
+      "from": "vlc/3",
+      "to": "vlc/4",
+      "bus": "audio/286/2",
+      "feedback": false
+    }
+  ],
+  "orphans": []
+}
