@@ -1,7 +1,7 @@
 #include "Benches.h"
 #include "Presets.h"
 #include "EngineLog.h"
-#include "NodeTree.h"
+#include "ScGraphResource.h"
 #include "FakeApiTransport.h"
 #include <QFile>
 #include <QJsonDocument>
@@ -15,15 +15,18 @@ private slots:
         FakeTransport transport;
         FakeChannel channel;
         ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
-        NodeTree tree(&api);
+        ScGraphResource tree(ScGraphResource::Kind::NodeTree, &api);
         emit channel.connected();
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
         tree.refresh();
         const int first = transport.requests.size() - 1;
         QCOMPARE(transport.requests[first].url.path(), QString("/api/engine/node-tree"));
         tree.refresh();
-        transport.reply(first + 1, 200, R"({"rootId":0,"nodes":[{"nodeId":8,"parentId":0}]})");
+        tree.refresh();
+        QCOMPARE(transport.requests.size(), first + 1);
         transport.reply(first, 200, R"({"rootId":0,"nodes":[]})");
+        QCOMPARE(transport.requests.size(), first + 2);
+        transport.reply(first + 1, 200, R"({"rootId":0,"nodes":[{"nodeId":8,"parentId":0}]})");
         QCOMPARE(tree.snapshot().value("nodes").toList().size(), 1);
         tree.refresh();
         transport.reply(first + 2, 200, R"({"rootId":0})");
@@ -34,6 +37,29 @@ private slots:
         transport.reply(first + 3, 200, R"({"rootId":0,"nodes":[]})");
         QVERIFY(tree.snapshot().isEmpty());
         QVERIFY(tree.error().isEmpty());
+    }
+
+    void routingIsIndependentFromTheNodeTree()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        ScGraphResource tree(ScGraphResource::Kind::NodeTree, &api);
+        ScGraphResource routes(ScGraphResource::Kind::SignalRouting, &api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        tree.refresh();
+        routes.refresh();
+        const int last = transport.requests.size() - 1;
+        QCOMPARE(transport.requests[last].url.path(), QString("/api/signal-graph"));
+        transport.reply(last, 200, R"({"status":"running","groups":[{"id":"master"}],"connections":[]})");
+        transport.reply(last - 1, 503, R"({"error":{"code":"BUSY","message":"Indisponible"}})");
+        QCOMPARE(tree.error(), QString("Indisponible"));
+        QCOMPARE(routes.snapshot().value("groups").toList().size(), 1);
+        routes.refresh();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{"engine":{"status":"stopped"}}})");
+        transport.reply(last + 1, 200, R"({"status":"running","groups":[{"id":"master"}]})");
+        QVERIFY(routes.snapshot().isEmpty());
     }
 
     void journalRecoversMissingHistoryAndMergesLiveEvents()

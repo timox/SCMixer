@@ -7,6 +7,8 @@ import "../espace"
 
 ColumnLayout {
     id: graph
+    required property var routing
+    required property var nodeTree
     required property var client
     required property var store
     required property bool running
@@ -35,7 +37,9 @@ ColumnLayout {
 
     SignalGraphSnapshot {
         id: snapshot
-        client: graph.client
+        routing: graph.routing
+        nodeTree: graph.nodeTree
+        store: graph.store
         running: graph.running
         onTreeChanged: graph.checkSelection()
         onGroupsChanged: graph.checkSelection()

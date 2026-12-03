@@ -3,6 +3,7 @@ import SCMixer.Resources
 import SCMixer.Api
 
 MixerWindow {
+    signalRouting: SignalRouting
     nodeTree: ScNodes
     engineLog: EngineLog
     presetsResource: Presets

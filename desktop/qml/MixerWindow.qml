@@ -12,6 +12,7 @@ import SCMixer.Theme
 
 FenetrePanneaux {
     id: win
+    property var signalRouting: null
     property var nodeTree: null
     property var engineLog: null
     property var presetsResource: null
@@ -264,6 +265,8 @@ FenetrePanneaux {
                 SplitView.preferredHeight: 450
                 ProcessingTab {
                     id: traitements
+                    signalRouting: win.signalRouting
+                    nodeTree: win.nodeTree
                     objectName: "processing"
                     anchors.fill: parent
                     client: win.client

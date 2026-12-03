@@ -27,7 +27,7 @@
 #include "Benches.h"
 #include "Presets.h"
 #include "EngineLog.h"
-#include "NodeTree.h"
+#include "ScGraphResource.h"
 #include "GlobalActions.h"
 #include "WorkspaceSettings.h"
 #include "CurveMath.h"
@@ -187,7 +187,9 @@ int main(int argc, char *argv[])
     WebSocketChannel channel(&app);
     ApiClient api(baseUrl, &transport, &channel, &app);
     StateStore store(&app);
-    NodeTree nodeTree(&api, &app);
+    ScGraphResource routing(ScGraphResource::Kind::SignalRouting, &api, &app);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "SignalRouting", &routing);
+    ScGraphResource nodeTree(ScGraphResource::Kind::NodeTree, &api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "ScNodes", &nodeTree);
     EngineLog log(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "EngineLog", &log);

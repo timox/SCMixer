@@ -39,7 +39,26 @@ Item {
         }
     }
 
+    QtObject {
+        id: nodes
+        property var snapshot: ({})
+        property string error: ""
+        property int reads: 0
+        function refresh() { ++reads }
+    }
+
+    QtObject {
+        id: routes
+        property var snapshot: ({})
+        property string error: ""
+        property int reads: 0
+        function refresh() { ++reads }
+        function confirm(body) { snapshot = body; error = "" }
+    }
+
     ProcessingTab {
+        signalRouting: routes
+        nodeTree: nodes
         id: tab
         anchors.fill: parent
         client: fakeApi
@@ -122,15 +141,14 @@ Item {
 
         function test_serverTreePreservesParentAndOrder() {
             mouseClick(child(tab, "pick-signal-graph"));
-            const path = "/api/engine/node-tree";
-            tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === path));
-            fakeApi.responseReceived("GET", path, { rootId: 0, nodes: [
+            tryVerify(() => nodes.reads > 0);
+            nodes.snapshot = { rootId: 0, nodes: [
                 { nodeId: 8, parentId: 0, kind: "group" },
                 { nodeId: 5, parentId: 8, kind: "synth", synthDef: "mx_in_2" },
                 { nodeId: 3, parentId: 8, kind: "synth", synthDef: "mx_dyn_2" }
-            ] });
+            ] };
             const source = stateFixture.sources.find(s => s.width === 2);
-            fakeApi.responseReceived("GET", "/api/signal-graph", { status: "running",
+            routes.confirm({ status: "running",
                 groups: [{id: source.id, label:source.name, groupId:8, lanes:[{id:"272", label:"Bus 272–273", width:2, nodes:[
                     {id:"5",label:"Entrée",stage:"input",kind:"native",synthDef:"mx_in_2"},
                     {id:"3",label:"Multibande",stage:"dyn",kind:"native",synthDef:"mx_dyn_2"}
@@ -176,7 +194,7 @@ Item {
         }
 
         function test_signalGraphReadOnlyAndFailure() {
-            const path = "/api/signal-graph";
+            const previousReads = routes.reads;
             const body = { status: "running", groups: [{ id: "s", label: "Sources", lanes: [
                 { id: "p", label: "Mixxx", width: 8, nodes: [
                     { id: "1", label: "Entrée", synthDef: "mx_in_8", kind: "native" },
@@ -197,8 +215,8 @@ Item {
             tryCompare(tab, "showSignalGraph", true);
             tryVerify(() => !!child(tab, "signal-graph-back"));
             compare(testStore.engine.status, "running");
-            tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === path));
-            fakeApi.responseReceived("GET", path, body);
+            tryVerify(() => routes.reads > previousReads);
+            routes.confirm(body);
             tryVerify(() => !!child(tab, "route-s-master"));
             const cable = child(tab, "route-s-master");
             tryVerify(() => cable.visible && cable.x2 > cable.x1);
@@ -224,13 +242,14 @@ Item {
             mouseClick(child(tab, "zoom-bus-m0"));
             tryVerify(() => !!child(tab, "route-3-4"));
             mouseClick(child(tab, "signal-graph-refresh"));
-            fakeApi.responseReceived("GET", path, { status: "running", groups: body.groups, connections: [] });
+            routes.confirm({ status: "running", groups: body.groups, connections: [] });
             tryVerify(() => !child(tab, "route-3-4"));
-            fakeApi.requestFailed("GET", path, "HOST_UNAVAILABLE", "Hôte indisponible");
+            routes.snapshot = {};
+            routes.error = "Hôte indisponible";
             tryCompare(child(tab, "graph-inspector-pane"), "selectionKind", "root");
             verify(!child(tab, "route-port-master"));
             mouseClick(child(tab, "signal-graph-refresh"));
-            fakeApi.responseReceived("GET", path, body);
+            routes.confirm(body);
             tryVerify(() => !!child(tab, "route-port-s"));
             fakeApi.connected = false;
             tryVerify(() => !child(tab, "route-port-s"));

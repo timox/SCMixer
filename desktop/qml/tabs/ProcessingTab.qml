@@ -12,6 +12,8 @@ import SCMixer.Theme
 // un message l'indique et la première source restante est affichée.
 Item {
     id: tab
+    property var signalRouting: null
+    property var nodeTree: null
     property var client: null
     property var store: null
     property var curves: null
@@ -207,6 +209,8 @@ Item {
             active: tab.showSignalGraph && tab.visible
             visible: active
             sourceComponent: SignalGraphView {
+                routing: tab.signalRouting
+                nodeTree: tab.nodeTree
                 initialPaneSizes: tab.graphPaneSizes
                 onPaneSizesChanged: sizes => { tab.graphPaneSizes = sizes }
                 store: tab.store
