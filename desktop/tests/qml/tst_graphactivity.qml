@@ -1,57 +1,77 @@
 import QtQuick
 import QtTest
+import SCMixer.Theme
 import "../../qml/panels"
 
 Item {
-    width: 900
-    height: 480
+    width: 900; height: 480
     QtObject {
         id: api
         signal eventReceived(string type, var data)
     }
+    GraphActivity {
+        id: meter
+        client: api; nodes: map.snapshot.nodes; active: map.circuitsActive && map.visible
+    }
     SignalRoutingMap {
         id: map
         anchors.fill: parent
-        client: api
-        running: true
-        groups: [
-            {id:"src", groupId:10, label:"Source", lanes:[{id:"4", width:2, label:"Bus source", nodes:[
-                {id:"1", stage:"input", label:"Entrée", synthDef:"mx_in_2"},
-                {id:"3", stage:"mix", label:"Mix", synthDef:"mx_mix_2"}
-            ]}]},
-            {id:"master", groupId:11, label:"Master", lanes:[{id:"8", width:2, label:"Somme", nodes:[
-                {id:"5", stage:"writer", label:"Sortie", synthDef:"mx_output_writer"}
-            ]}]}
-        ]
-        links: [{from:"1", to:"3", busId:"4"}, {from:"3", to:"5", busId:"8"}]
+        circuitsActive: true
+        activity: meter.levels
+        snapshot: ({
+            groups:[{id:"s",nodeId:0,parent:null,children:["g"]},{id:"g",nodeId:1,parent:"s",children:["a","b","c"]}],
+            nodes:[{id:"a",nodeId:5,parent:"g",hints:{instrumented:{event:"sourceMeter",target:"src"}}},
+                   {id:"b",nodeId:6,parent:"g",hints:{instrumented:{event:"outputMeter",target:"out"}}},
+                   {id:"c",nodeId:7,parent:"g"}],
+            buses:[{id:"b1",first:8,width:2,writers:["a","b"],readers:["b","c"]}],
+            edges:[{from:"a",to:"b",bus:"b1"},{from:"b",to:"c",bus:"b1"}]
+        })
     }
     TestCase {
         name: "GraphActivity"
         when: windowShown
         function test_onlyMeasuredSegmentsCarrySound() {
-            mouseClick(findChild(map, "route-active-circuits"));
-            api.eventReceived("sourceMeter", {sourceId:"src", peakDb:-12});
-            compare(findChild(map, "route-src-master").level, "unknown");
-            map.selectionId = "10";
-            map.selectionKind = "group";
-            tryVerify(() => !!findChild(map, "route-1-3"));
-            const edge = findChild(map, "route-1-3");
-            tryCompare(edge, "level", "sound");
-            api.eventReceived("sourceMeter", {sourceId:"src", peakDb:-120});
-            tryCompare(edge, "level", "floor");
-            tryCompare(edge, "level", "unknown", 2000);
-            map.selectionId = "11";
-            tryVerify(() => !!findChild(map, "route-port-5"));
-            const output = findChild(map, "route-port-5");
-            api.eventReceived("outputMeter", {output:"master", channel:"left", peakDb:-120});
-            compare(output.level, "unknown");
-            api.eventReceived("outputMeter", {output:"master", channel:"right", peakDb:-120});
-            compare(output.level, "floor");
-            api.eventReceived("outputMeter", {output:"master", channel:"right", peakDb:-6});
-            compare(output.level, "sound");
-            compare(findChild(map, "route-src-5").level, "unknown");
-            map.visible = false;
-            compare(output.level, "unknown");
+            const [a,b]=map.diagram.strokes
+            compare(map.paths.unknown,a.path+b.path)
+            api.eventReceived("sourceMeter", {sourceId:"src",peakDb:-12})
+            compare(map.paths.sound,a.path)
+            api.eventReceived("sourceMeter", {sourceId:"src",peakDb:-120})
+            compare(map.paths.silent,a.path)
+            tryVerify(()=> !map.paths.silent,2000)
+            api.eventReceived("outputMeter", {output:"out",channel:"left",peakDb:-120})
+            compare(map.paths.unknown,a.path+b.path)
+            api.eventReceived("outputMeter", {output:"out",channel:"right",peakDb:-120})
+            compare(map.paths.silent,b.path)
+            api.eventReceived("outputMeter", {output:"out",channel:"right",peakDb:-6})
+            compare(map.paths.sound,b.path)
+            map.visible=false
+            compare(map.paths.sound,"")
+            map.visible=true
+        }
+        function test_selectionAndLayers() {
+            map.selectedId="b"
+            compare(findChild(map,"route-zone-g").color,Theme.selectionZone3)
+            compare(findChild(map,"route-zone-s").color,Theme.selectionZone1)
+            compare(findChild(map,"route-port-b").z,6)
+            compare(findChild(map,"route-tile-b").z,5)
+            verify(findChild(map,"route-zone-g").z < findChild(map,"route-frame-g").z)
+            map.selectedId="b1"
+            compare(map.paths.accent,map.diagram.strokes.map(e=>e.path).join(""))
+            verify(findChild(map,"route-tile-a").chosen)
+            verify(findChild(map,"route-tile-c").chosen)
+            map.selectedId=""
+            compare(findChild(map,"route-zone-g").color,"#00000000")
+        }
+        function test_zoomIsLocalGeometry() {
+            const before=JSON.stringify(map.snapshot)
+            const width=findChild(map,"route-tile-a").width
+            mouseWheel(map,50,50,0,120,Qt.NoButton,Qt.ControlModifier)
+            tryVerify(()=>map.zoom>1)
+            verify(findChild(map,"route-tile-a").width>width)
+            compare(JSON.stringify(map.snapshot),before)
+            mouseWheel(map,50,50,0,-120,Qt.NoButton,Qt.ControlModifier)
+            tryVerify(()=>Math.abs(map.zoom-1)<0.001)
         }
     }
 }
+
