@@ -6,6 +6,8 @@ Chaque ajout ou modification de SynthDef doit tenir à jour le dictionnaire publ
 
 Pour chaque réglage affiché, la fiche doit être accessible depuis le panneau qui le présente. Déclarer son lien avec l’argument DSP dans le catalogue pour permettre le surlignage au survol dans les deux sens. Déclarer les appels et leurs arguments réels dans le contrat commun, avec la classe de documentation associée. La fiche commune utilise ces données pour les signatures, les définitions, les liens d’aide locale et le code coloré. L’interface récupère la fiche par l’API du moteur. Les notes personnelles sont des données locales à l’interface.
 
+Extraire un composant Qt commun dès le deuxième usage du même comportement. Garder la première implémentation dans son contexte tant qu’elle reste unique.
+
 ## Ajouter une variante de traitement
 
 - Conserver un identifiant API stable par modèle dans `engine/src/contract/synthdef-catalog.js`. Son champ `def` porte le nom de la SynthDef, avec `mx_<type>_{width}` pour une source ou `mx_output_<type>` pour une sortie. Le type commence par une lettre ASCII et peut contenir des lettres, des chiffres et des caractères `_`. `{width}` est remplacé par le nombre de canaux à la création du nœud. Utiliser exactement le nom du catalogue, avec `{width}` s’il y a lieu, dans les commentaires `// dsp:begin <def>` et `// dsp:end <def>` autour du code réel. Déclarer les fonctions de construction communes dans `snippet.shared` de la famille et les délimiter avec leur propre identifiant.
