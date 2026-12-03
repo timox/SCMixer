@@ -10,12 +10,22 @@ Rectangle {
     property string hint: ""
     property color onColor: Theme.accent
     signal toggled(bool value)
+    activeFocusOnTab: true
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: label
+    Accessible.description: hint
+    Accessible.checkable: true
+    Accessible.checked: checked
+    Accessible.onPressAction: if (enabled) toggled(!checked)
+    Keys.onSpacePressed: event => { if (!event.isAutoRepeat) toggled(!checked) }
+    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) toggled(!checked) }
 
     implicitWidth: Math.max(44, caption.implicitWidth + 14)
     implicitHeight: 22
     radius: 3
     color: checked ? onColor : Theme.panel2
-    border.color: Theme.line
+    border.color: activeFocus ? Theme.accent : Theme.line
+    border.width: activeFocus ? 2 : 1
     opacity: enabled ? 1 : 0.5
 
     Text {
@@ -33,7 +43,7 @@ Rectangle {
         hoverEnabled: true
         onClicked: toggle.toggled(!toggle.checked)
     }
-    ToolTip.visible: toggle.hint !== "" && mouse.hovered
+    ToolTip.visible: toggle.hint !== "" && (mouse.containsMouse || activeFocus)
     ToolTip.text: toggle.hint
     ToolTip.delay: 500
 }

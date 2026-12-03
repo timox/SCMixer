@@ -1,15 +1,39 @@
 import QtQuick
 import "Theme.js" as Theme
 
-// Message d'erreur de l'API, affiché tel qu'il est renvoyé ; fermeture au clic.
+// Message d'erreur de l'API, fermé au clic ou après quelques secondes.
 Rectangle {
     id: banner
     property string text: ""
-    visible: text !== ""
+    property int timeoutMs: 5000
+    property bool expired: false
+    signal dismissed()
+
+    visible: text !== "" && !expired
     implicitHeight: visible ? message.implicitHeight + 10 : 0
     radius: 3
     color: "#3a1f1f"
     border.color: Theme.mute
+
+    function dismiss() {
+        timeout.stop();
+        expired = true;
+        dismissed();
+    }
+
+    onTextChanged: {
+        expired = false;
+        if (text === "")
+            timeout.stop();
+        else
+            timeout.restart();
+    }
+
+    Timer {
+        id: timeout
+        interval: banner.timeoutMs
+        onTriggered: banner.dismiss()
+    }
 
     Text {
         id: message
@@ -24,12 +48,13 @@ Rectangle {
     }
     Text {
         id: close
+        objectName: "close-error"
         anchors.right: parent.right
         anchors.rightMargin: 6
         anchors.verticalCenter: parent.verticalCenter
-        text: "Fermer"
+        text: qsTr("Fermer")
         color: Theme.dim
         font.pixelSize: Theme.fontSmall
-        MouseArea { anchors.fill: parent; onClicked: banner.text = "" }
+        MouseArea { anchors.fill: parent; onClicked: banner.dismiss() }
     }
 }

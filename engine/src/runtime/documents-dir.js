@@ -1,11 +1,14 @@
 import { execFileSync } from 'node:child_process';
 
 /**
- * Dossier Documents de l'utilisateur, tel que Windows le connaît (y compris redirigé vers OneDrive ou
- * déplacé) : [Environment]::GetFolderPath('MyDocuments').
+ * Dossier Documents défini par Windows, y compris lorsqu'il est redirigé vers OneDrive ou déplacé.
  */
-export function documentsDir(exec = (file, args) => execFileSync(file, args, { encoding: 'utf8', windowsHide: true })) {
-  const out = String(exec('powershell', ['-NoProfile', '-Command', "[Environment]::GetFolderPath('MyDocuments')"])).trim();
+export function documentsDir(exec = (file, args) => execFileSync(file, args, { encoding: 'utf8', windowsHide: true }), env = process.env) {
+  const out = String(exec('reg.exe', [
+    'query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders', '/v', 'Personal',
+  ])).match(/\bPersonal\s+REG_(?:EXPAND_)?SZ\s+(.+)\s*$/im)?.[1]?.trim()
+    .replace(/%([^%]+)%/g, (variable, name) => env[name] ?? variable);
   if (out === '') throw new Error('Dossier Documents introuvable : Windows ne renvoie aucun chemin.');
+  if (!out) throw new Error('Dossier Documents introuvable dans le registre Windows.');
   return out;
 }

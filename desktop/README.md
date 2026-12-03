@@ -21,9 +21,14 @@ flowchart LR
     VASIO -- "GET /api/v1/state<br/>(lecture seule)" --> TV["API TimoxVasio"]
 ```
 
-- **Seul point d'entrée : l'API du moteur.** L'interface ne lit aucun fichier du moteur (session, presets, registre). Sa seule configuration est l'adresse de l'API, `SCMIXER_ENGINE_URL` (défaut `http://127.0.0.1:3100`). L'adresse de TimoxVasio vient de `GET /api/engine` ; son routage configuré (`configuredRoutes`) est lisible même quand le moteur SCMixer est arrêté. TimoxVasio identifie scsynth par application (`app:scsynth.exe`), pas par PID.
+- **Point d'entrée des réglages : l'API du moteur.** L'interface ne lit aucun fichier de session ou preset. Dans l'installation, elle démarre le service Node déjà fourni avec SCMixer; en développement, le service reste lancé séparément. L'adresse de l'API est `SCMIXER_ENGINE_URL` (défaut `http://127.0.0.1:3100`). L'adresse de TimoxVasio vient de `GET /api/engine` ; son routage configuré (`configuredRoutes`) est lisible même quand le moteur SCMixer est arrêté. TimoxVasio identifie scsynth par application (`app:scsynth.exe`), pas par PID.
 - **Pas d'état optimiste.** `StateStore` n'est modifié que par une réponse de l'API ou un événement WebSocket. Pendant un glissement, un contrôle affiche sa position ; au relâchement, il revient à la valeur confirmée.
+
+- **Spectre Master.** Le panneau repliable affiche M/S ou G/D sur 31 bandes de tiers d’octave, avec niveaux dBFS, légende et repère du passe-haut latéral ; l’analyse se lance à la demande et s’arrête au repli du panneau.
+- **Égaliseur.** Les trois bandes grave, médium et aigu gardent leurs réglages Mute et Solo et leurs croisements LR4. « Ajouter une bande » crée jusqu’à trois bandes paramétriques en cloche ou en coupe-bande. Règle la fréquence et la largeur sous la courbe. Pour une saisie précise, clique sur la valeur sous le potentiomètre puis valide avec Entrée.
+- **Lissage de l’onde.** Cet étage optionnel de chaque source applique un filtre de Savitzky–Golay sur cinq échantillons avant le compresseur d’entrée. L’intensité règle la proportion du signal lissé. Actif, l’étage ajoute deux échantillons de délai.
 - **Plages venant de l'API.** Plages, pas, défauts, unités, échelles, libellés, groupes (principal, avancé), conversions vers la grandeur jouée (Hz, dB) et conditions d'usage (largeur de source, modèle) viennent de `GET /api/parameters`. La chaîne de chaque source et de chaque sortie (ordre, état, modèle, liens vers l'aide SuperCollider des UGens utilisés) vient de `GET …/processing-graph`. Aucune plage n'est écrite dans le QML ou le C++ ; `tests/tst_noranges.cpp` le vérifie.
+- **Dictionnaire DSP.** Le bouton « Fiche DSP » ouvre une fiche latérale avec les définitions des arguments, les liens vers l’aide locale de SuperCollider et l’extrait de code coloré. Le survol d’un argument ou d’un potentiomètre met en évidence son correspondant. L’onglet « Notes » conserve du texte libre localement, par traitement et par modèle. Dans API, « Dictionnaire DSP » affiche les données JSON du même catalogue, y compris les SynthDefs techniques du moteur.
 - **Regroupement des réglages.** Pour un même chemin, une seule requête `PUT` est en vol ; la plus récente remplace celle en attente.
 - **Connexion.** Sans connexion, un bandeau « API indisponible » s'affiche, les contrôles sont désactivés et une reconnexion est tentée toutes les 2 s. À chaque connexion, l'état complet et le catalogue des paramètres sont relus.
 
@@ -42,9 +47,9 @@ Les données de test (`tests/fixtures/state.json`, `parameters.json`) sont des r
 
 ## Lancement
 
-1. Démarrer le service moteur : `engine\engine.cmd start`. L'interface ne le lance pas.
-2. Lancer l'interface : `desktop\start-desktop.cmd`.
-3. Démarrer le moteur depuis l'onglet Moteur.
+1. Démarrer le service moteur : `engine\engine.cmd start`.
+2. Lancer directement `desktop\build\mingw\scmixer.exe`.
+3. Démarrer le moteur audio depuis l'onglet Moteur.
 
 Option de vérification : `scmixer.exe --capture <dossier>` attend l'état de l'API, enregistre une capture PNG de chaque onglet puis de chaque page d'étage (première source, Master), puis quitte.
 

@@ -1,5 +1,7 @@
+import { isDeepStrictEqual } from 'node:util';
 import { SOURCE_STAGES, OUTPUT_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
 import { sourceControls, outputControls } from '../contract/controls.js';
+import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
 
 const OUTPUTS = ['master', 'cue'];
 const SOURCE_ID = /^src-\d+$/;
@@ -82,6 +84,10 @@ export function removeSourceCode(id) {
   return `~mxRemoveSource.(${sourceId(id)})`;
 }
 
+export function setSourceVizCode(id, enabled) {
+  return `~mxSetViz.(${sourceId(id)}, ${enabled}, ${VIZ_FRAMES}, ${VIZ_RATE_HZ})`;
+}
+
 export function setSourceStageCode(id, stage, value) {
   const symbol = oneOf(SOURCE_STAGES, stage, 'Étage de source');
   return `~mxSetSourceStage.(${sourceId(id)}, ${symbol}, ${toScEvent(sourceControls(stage, value))})`;
@@ -161,6 +167,14 @@ export function eqBenchSetCode(bench) {
 export const EQ_BENCH_STOP_CODE = '~mxEqBenchStop.()';
 export const EQ_BENCH_STATE_CODE = '~mxEqBenchState.()';
 
+export function analyzerStartCode(bandsHz) {
+  if (!Array.isArray(bandsHz) || bandsHz.length !== 31 || bandsHz.some((v) => !Number.isFinite(v) || v <= 0)) {
+    throw new Error('31 fréquences positives attendues');
+  }
+  return `~mxAnaStart.([${bandsHz.map(number).join(', ')}])`;
+}
+export const ANALYZER_STOP_CODE = '~mxAnaStop.()';
+
 /** Application d'un preset en un seul passage : retraits (fondu sortant), remplacements (fondu enchaîné), ajouts, puis sorties. */
 export function applyPresetCode(current, next, meterIdFor) {
   const kept = new Set(next.sources.map((s) => s.id));
@@ -173,6 +187,51 @@ export function applyPresetCode(current, next, meterIdFor) {
   for (const output of OUTPUTS) {
     statements.push(outputChannelsCode(output, next.outputChannels[output]));
     for (const stage of OUTPUT_STAGES) statements.push(setOutputStageCode(output, stage, next.outputs[output][stage]));
+  }
+  return statements.join('; ');
+}
+
+export function processingModelsCode(ids, includeOutputs) {
+  return `~mxProcessingModelSnapshot.([${ids.map(sourceId).join(', ')}], ${includeOutputs})`;
+}
+
+/** Rétablit les réglages précédents même si sclang s'est interrompu au milieu d'un preset. */
+export function restoreSessionCode(previous, attempted, meterIds, viz) {
+  const wanted = new Map(previous.sources.map((source) => [source.id, source]));
+  const statements = [];
+  for (const { id } of attempted.sources) {
+    if (!wanted.has(id)) statements.push(`if(~mxSources.includesKey(${sourceId(id)})) { ${removeSourceCode(id)} }`);
+  }
+  const attemptedSources = new Map(attempted.sources.map((source) => [source.id, source]));
+  for (const source of previous.sources) {
+    const { id } = source;
+    const other = attemptedSources.get(id);
+    if (!other || source.firstChannel !== other.firstChannel || source.width !== other.width) {
+      statements.push(`if(~mxSources.includesKey(${sourceId(id)})) { ${replaceSourceCode(source, meterIds.get(id))} } { ${addSourceCode(source, meterIds.get(id))} }`);
+      if (viz?.has(id)) statements.push(setSourceVizCode(id, true));
+    } else {
+      for (const stage of SOURCE_STAGES) {
+        if (!isDeepStrictEqual(source.processing[stage], other.processing[stage])) {
+          statements.push(setSourceStageCode(id, stage, source.processing[stage]));
+        }
+      }
+      for (const band of BAND_GROUPS) {
+        const values = source.processing.bandCompressor[band];
+        if (!isDeepStrictEqual(values, other.processing.bandCompressor[band])) {
+          statements.push(setSourceBandCode(id, band, values));
+        }
+      }
+    }
+  }
+  for (const output of OUTPUTS) {
+    if (previous.outputChannels[output] !== attempted.outputChannels[output]) {
+      statements.push(outputChannelsCode(output, previous.outputChannels[output]));
+    }
+    for (const stage of OUTPUT_STAGES) {
+      if (!isDeepStrictEqual(previous.outputs[output][stage], attempted.outputs[output][stage])) {
+        statements.push(setOutputStageCode(output, stage, previous.outputs[output][stage]));
+      }
+    }
   }
   return statements.join('; ');
 }

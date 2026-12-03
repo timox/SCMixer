@@ -148,7 +148,13 @@ export async function stop(deps) {
     }
     // Arrêt propre de SuperCollider d'abord (le service n'exécute pas son propre arrêt quand Windows le termine).
     try {
-      await deps.fetch(`${ctx.base}/api/engine/stop`, { method: 'POST', signal: AbortSignal.timeout(STOP_TIMEOUT_MS) });
+      const response = await deps.fetch(`${ctx.base}/api/engine/stop`, { method: 'POST', signal: AbortSignal.timeout(STOP_TIMEOUT_MS) });
+      if (response.ok === false) {
+        const body = await response.json().catch(() => ({}));
+        deps.log(body.error?.message ?? `Arrêt refusé (HTTP ${response.status}).`);
+        code = 1;
+        continue;
+      }
     } catch { /* moteur déjà arrêté ou service muet : l'arrêt du processus suit */ }
     try {
       deps.kill(entry.pid);

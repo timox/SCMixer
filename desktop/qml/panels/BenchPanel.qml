@@ -67,16 +67,17 @@ Rectangle {
         width: parent.width - 20
         spacing: 8
         Text { text: "BANCS DE MESURE"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
-        ErrorBanner { Layout.fillWidth: true; text: bench.errorText; onTextChanged: bench.errorText = text }
+        ErrorBanner { Layout.fillWidth: true; text: bench.errorText; onDismissed: bench.errorText = "" }
 
         RowLayout {
+            Layout.fillWidth: true
             Toggle {
                 objectName: "button-compressor-bench"
                 label: bench.compressorRunning ? "Mesure en cours (3 s)…" : "Banc compresseur"
                 enabled: !bench.compressorRunning
                 onToggled: bench.runCompressor()
             }
-            Text { text: "Signal interne, jamais envoyé vers Master ni Cue."; color: Theme.dim; font.pixelSize: Theme.fontSmall }
+            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Signal interne, jamais envoyé vers Master ni Cue."; color: Theme.dim; font.pixelSize: Theme.fontSmall }
         }
         Repeater {
             model: bench.compressorResult ? bench.compressorResult.cases : []
@@ -96,13 +97,14 @@ Rectangle {
         }
 
         RowLayout {
+            Layout.fillWidth: true
             Toggle {
                 objectName: "button-eq-bench"
                 label: bench.eqState.running ? "Arrêter le banc EQ" : "Démarrer le banc EQ"
                 checked: bench.eqState.running
                 onToggled: bench.eqState.running ? bench.stopEq() : bench.startEq()
             }
-            Text { text: "Le banc EQ remplace Master par un bruit rose traité."; color: Theme.warn; font.pixelSize: Theme.fontSmall }
+            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Le banc EQ remplace Master par un bruit rose traité."; color: Theme.warn; font.pixelSize: Theme.fontSmall }
         }
         Flow {
             Layout.fillWidth: true

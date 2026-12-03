@@ -11,7 +11,7 @@
 
 /** Groupes du contrat portés par chaque SynthDef de source. */
 export const SOURCE_SYNTH_GROUPS = Object.freeze({
-  in: ['input', 'inputCompressor'],
+  in: ['input', 'smoothing', 'inputCompressor'],
   eq: ['eq'],
   hp: ['hp'],
   lp: ['lp'],
@@ -30,6 +30,7 @@ export function controlName(prefixed, group, field) {
 function flatten(prefixed, group, object) {
   const out = {};
   for (const [field, value] of Object.entries(object)) {
+    if (group === 'eq' && field.endsWith('Name')) continue;
     if (prefixed && field === 'inserted') continue;
     out[field === 'model' ? 'model' : controlName(prefixed, group, field)] = value;
   }

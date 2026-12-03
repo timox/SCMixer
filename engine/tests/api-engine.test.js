@@ -24,9 +24,65 @@ test('cycle de vie : start, stop, restart renvoient EngineState', async (t) => {
 test('GET /api/state', async (t) => {
   const h = await startHarness({ running: false }); t.after(() => h.close());
   const { body } = await h.call('GET', '/api/state');
-  assert.deepEqual(Object.keys(body).sort(), ['engine', 'outputs', 'recording', 'sources']);
+  assert.deepEqual(Object.keys(body).sort(), ['analyzer', 'engine', 'outputChannels', 'outputs', 'recording', 'sources']);
   assert.equal(body.engine.status, 'stopped');
   assert.equal(body.engine.audioClock, null);
+});
+
+test('synthèse des traitements : distingue les filtres de Master et de Cue après mutation', async (t) => {
+  const h = await startHarness(); t.after(() => h.close());
+  await h.call('POST', '/api/sources', { name: 'Entrée', firstChannel: 9, width: 2 });
+  const config = { ...defaultOutput().sideHpf, enabled: true, hz: 423 };
+  assert.equal((await h.call('PUT', '/api/outputs/master/sideHpf', config)).status, 200);
+  const overview = async () => {
+    const response = await h.call('GET', '/api/processing/overview');
+    assert.equal(response.status, 200);
+    assert.equal(response.body.engineStatus, 'running');
+    return response.body.targets;
+  };
+  const targets = await overview();
+  assert.deepEqual(targets.map(({ id, firstChannel, width }) => [id, firstChannel, width]), [
+    ['master', 1, 2], ['cue', 3, 2], ['src-1', 9, 2],
+  ]);
+  assert.deepEqual(targets[0].stages, (await h.call('GET', '/api/outputs/master/processing-graph')).body);
+  assert.equal(targets[0].stages.find(({ stage }) => stage === 'sideHpf').enabled, true);
+  assert.equal(targets[1].stages.find(({ stage }) => stage === 'sideHpf').enabled, false);
+  assert.equal(targets[2].stages.find(({ stage }) => stage === 'hp').inserted, false);
+  await h.call('PUT', '/api/outputs/master/sideHpf', { ...config, enabled: false });
+  assert.equal((await overview())[0].stages.find(({ stage }) => stage === 'sideHpf').enabled, false);
+});
+
+test('le descripteur d’activation correspond à chaque étage et bande commandables', async (t) => {
+  const h = await startHarness(); t.after(() => h.close());
+  await h.call('POST', '/api/sources', { name: 'Entrée', firstChannel: 1, width: 2 });
+  const catalog = (await h.call('GET', '/api/parameters')).body;
+  const state = (await h.call('GET', '/api/state')).body;
+  const source = state.sources[0];
+  const sourceBase = `/api/sources/${source.id}/processing`;
+  const families = [
+    { id: source.id, base: sourceBase, descriptors: catalog.source, settings: source.processing },
+    { id: 'master', base: '/api/outputs/master', descriptors: catalog.output, settings: state.outputs.master },
+    { id: 'cue', base: '/api/outputs/cue', descriptors: catalog.output, settings: state.outputs.cue },
+    { id: source.id, base: `${sourceBase}/bandCompressor`, descriptors: catalog.source.bandCompressor,
+      settings: source.processing.bandCompressor, parentStage: 'bandCompressor' },
+  ];
+  for (const family of families) {
+    for (const [stage, descriptor] of Object.entries(family.descriptors)) {
+      if (!descriptor.state) continue;
+      const { field, active } = descriptor.state;
+      for (const on of [true, false]) {
+        const settings = { ...family.settings[stage], [field]: on ? active : !active };
+        if (Object.hasOwn(settings, 'inserted')) settings.inserted = on;
+        const path = `${family.base}/${stage}`;
+        const saved = await h.call('PUT', path, settings);
+        assert.equal(saved.status, 200, path);
+        const targets = (await h.call('GET', '/api/processing/overview')).body.targets;
+        const target = targets.find(({ id }) => id === family.id);
+        const summary = target.stages.find((entry) => entry.stage === (family.parentStage ?? stage));
+        assert.equal(summary.enabled, on, path);
+      }
+    }
+  }
 });
 
 test('runtime null et node-tree', async (t) => {
@@ -157,4 +213,16 @@ test('RAZ globale : traitements de toutes les sources et des sorties, volumes co
   assert.deepEqual(r.body.outputs, { master: defaultOutput(), cue: defaultOutput() });
   const g = await startHarness({ running: false }); t.after(() => g.close());
   assert.equal((await g.call('POST', '/api/processing/reset')).status, 409);
+});
+test('panic suspend puis rétablit les sorties et conserve les paramètres', async (t) => {
+  const h = await startHarness(); t.after(() => h.close());
+  const session = h.engine.session();
+  for (const enabled of [true, false]) {
+    const r = await h.call('POST', '/api/processing/panic', { enabled });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.engine.panic, enabled);
+    assert.ok(h.langs[0].commands().at(-1).includes(`~mxOutputGroup.run(${!enabled})`));
+    assert.deepEqual(h.engine.session(), session);
+  }
+  assert.equal((await h.call('POST', '/api/processing/panic', { enabled: 'true' })).status, 400);
 });

@@ -1,0 +1,413 @@
+import QtQuick
+import QtCore
+import SCMixer.Settings
+import QtQuick.Controls
+import QtQuick.Layouts
+import "espace"
+import "tabs"
+import "panels"
+import "controls/Theme.js" as Theme
+
+FenetrePanneaux {
+    id: win
+    required property var client
+    required property var store
+    required property var curves
+    required property var vasio
+    required property var waveformStream
+
+    width: 1440
+    height: 860
+    title: "SCMixer"
+    minimumWidth: Math.max(760, zones.SplitView.minimumWidth + 2 * zones.anchors.margins)
+    minimumHeight: Math.max(520, zones.SplitView.minimumHeight + 2 * zones.anchors.margins
+                            + header.height + (menuBar.visible ? menuBar.height : 0))
+    panneaux: [consolePane, processingPane, presetsPane, routingPane, enginePane, logPane,
+               apiPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane]
+    readonly property var familles: [Theme.mixage, Theme.traitements, Theme.mesures, Theme.session, Theme.diagnostic]
+    property var personnalisations: []
+    readonly property var onglets: familles.map(f => f.label).concat(personnalisations.map(e => e.nom))
+    property int onglet: 0
+    readonly property bool personnel: onglet >= familles.length
+    readonly property var membres: personnel
+        ? panneaux.filter(p => personnalisations[onglet - familles.length]?.panneaux.includes(p.objectName))
+        : panneaux.filter(p => p.famille?.label === familles[onglet]?.label)
+    property url fichierEspaces: String(StandardPaths.writableLocation(StandardPaths.AppLocalDataLocation)) + "/espaces.ini"
+    Settings { id: preferences; location: win.fichierEspaces; category: "Navigation" }
+    WorkspaceSettings { id: stockage }
+    property var versionLue: []
+    property string erreurEspaces: ""
+
+    readonly property var dispositions: new Map()
+    property var initiale: null
+    function lireDisposition() {
+        const hauteurs = {}
+        panneaux.forEach(p => hauteurs[p.objectName] = p.SplitView.preferredHeight)
+        return {
+            ordre: [gauche, droite].map(zone => Array.from(zone.contentChildren, p => p.objectName)),
+            largeurs: [gauche.SplitView.preferredWidth, droite.SplitView.preferredWidth],
+            hauteurs: hauteurs,
+            replies: membres.filter(p => !p.ouvert).map(p => p.objectName)
+        }
+    }
+    function appliquerDisposition() {
+        if (!initiale) return
+        const saved = dispositions.get(onglets[onglet]) || (personnel && personnalisations[onglet - familles.length]?.disposition)
+        const ordre = initiale.ordre.map(zone => zone.slice())
+        const valide = saved?.ordre
+        if (Array.isArray(valide) && valide.length === 2 && valide.every(Array.isArray)) {
+            const connus = new Set(ordre[0].concat(ordre[1]))
+            const vus = new Set()
+            for (let side = 0; side < 2; side++) {
+                ordre[side] = valide[side].filter(id => {
+                    if (!connus.has(id) || vus.has(id)) return false
+                    vus.add(id)
+                    return true
+                })
+            }
+            initiale.ordre.forEach((zone, side) => ordre[side].push(...zone.filter(id => !vus.has(id))))
+        }
+        ordre.forEach((items, side) => {
+            const zone = side === 0 ? gauche : droite
+            items.forEach((key, index) => {
+                const p = panneaux.find(item => item.objectName === key)
+                const occupant = zone.itemAt(index)
+                if (p && occupant && occupant !== p) echanger(p, occupant)
+            })
+        })
+        membres.forEach(p => {
+            const replies = Array.isArray(saved?.replies) ? saved.replies : (personnel ? [] : initiale.replies)
+            if (!p.flottant) p.ouvert = !replies.includes(p.objectName)
+        })
+        function taille(valeur, defaut) { return Number.isFinite(valeur) && (valeur === -1 || valeur >= 0) ? valeur : defaut }
+        gauche.SplitView.preferredWidth = taille(saved?.largeurs?.[0], initiale.largeurs[0])
+        droite.SplitView.preferredWidth = taille(saved?.largeurs?.[1], initiale.largeurs[1])
+        panneaux.forEach(p => p.SplitView.preferredHeight =
+            taille(saved?.hauteurs?.[p.objectName], initiale.hauteurs[p.objectName]))
+    }
+    function choisir(index) {
+        if (index === onglet || index < 0 || index >= onglets.length) return
+        dispositions.set(onglets[onglet], lireDisposition())
+        if (personnel) enregistrerEspaces()
+        onglet = index
+        appliquerDisposition()
+    }
+    onClosing: {
+        if (personnel) {
+            dispositions.set(onglets[onglet], lireDisposition())
+            enregistrerEspaces()
+        }
+    }
+    function enregistrerEspaces(liste = personnalisations) {
+        const saved = liste.map(e => Object.assign({}, e, {disposition: dispositions.get(e.nom) || e.disposition}))
+        const prochaine = JSON.parse(JSON.stringify(saved))
+        erreurEspaces = stockage.merge(fichierEspaces, versionLue, prochaine)
+        if (!erreurEspaces) versionLue = prochaine
+        return !erreurEspaces
+    }
+    function configurer(nom, ids, modifier) {
+        const list = personnalisations.slice()
+        const entry = {nom: nom.trim(), panneaux: ids}
+        if (!entry.nom || !ids.length || onglets.some((n, i) => n.toLowerCase() === entry.nom.toLowerCase() && !(modifier && i === onglet))) return false
+        if (modifier) {
+            const old = onglets[onglet]
+            const saved = lireDisposition()
+            entry.disposition = saved
+            list[onglet - familles.length] = entry
+            dispositions.set(old, saved)
+            if (!enregistrerEspaces(list)) return false
+            dispositions.delete(old)
+            personnalisations = list
+            dispositions.set(entry.nom, saved)
+            appliquerDisposition()
+        } else {
+            if (personnel) dispositions.set(onglets[onglet], lireDisposition())
+            list.push(entry)
+            if (!enregistrerEspaces(list)) return false
+            personnalisations = list
+            choisir(onglets.length - 1)
+        }
+        return true
+    }
+    function supprimerEspace() {
+        if (!personnel) return
+        const nom = onglets[onglet]
+        const restants = personnalisations.filter(e => e.nom !== nom)
+        if (!enregistrerEspaces(restants)) return false
+        onglet = 0
+        personnalisations = restants
+        dispositions.delete(nom)
+        appliquerDisposition()
+        return true
+    }
+    function chargerEspaces() {
+        const nomCourant = onglets[onglet]
+        try {
+            preferences.sync()
+            const stored = JSON.parse(preferences.value("espaces", "[]"))
+            if (Array.isArray(stored)) {
+                const noms = new Set(familles.map(f => f.label.toLowerCase()))
+                personnalisations.forEach(e => dispositions.delete(e.nom))
+                personnalisations = stored.filter(e => {
+                    const nom = typeof e?.nom === "string" ? e.nom.trim().toLowerCase() : ""
+                    if (!nom || noms.has(nom) || !Array.isArray(e.panneaux)
+                        || !e.panneaux.some(id => panneaux.some(p => p.objectName === id))) return false
+                    noms.add(nom)
+                    return true
+                })
+                versionLue = personnalisations
+                onglet = Math.max(0, onglets.indexOf(nomCourant))
+                erreurEspaces = ""
+            } else {
+                erreurEspaces = "La liste des espaces enregistrés est illisible."
+            }
+        } catch (error) { erreurEspaces = "La liste des espaces enregistrés est illisible." }
+        appliquerDisposition()
+    }
+    Component.onCompleted: {
+        initiale = lireDisposition()
+        // Chaque famille présente ses outils dès son ouverture, sauf le routage secondaire du mix.
+        initiale.replies = ["routing"]
+        chargerEspaces()
+    }
+    function ouvrir(panneau) {
+        if (!panneau.flottant && !membres.includes(panneau))
+            choisir(familles.findIndex(f => f.label === panneau.famille.label))
+        panneau.ouvert = true
+        if (panneau.flottant) {
+            panneau.fenetreFlottante.raise()
+            panneau.fenetreFlottante.requestActivate()
+        }
+    }
+    function afficherTraitements(cible, sortie) {
+        if (sortie) traitements.showOutput(cible)
+        else traitements.show(cible)
+        ouvrir(processingPane)
+    }
+    function capturePage(index) {
+        const target = panneaux[index]
+        ouvrir(target)
+        membres.forEach(p => p.ouvert = p === target)
+    }
+
+    menuBar: OngletsEspaces { mixer: win }
+
+    header: EngineBar {
+        objectName: "engine-bar"
+        client: win.client
+        store: win.store
+        connected: win.client.connected
+        baseUrl: win.client.baseUrl
+        workspaceError: win.erreurEspaces
+    }
+
+    Zone {
+        id: zones
+        anchors.fill: parent
+        anchors.margins: 6
+        Zone {
+            id: gauche
+            orientation: Qt.Vertical
+            visible: win.transfert || Array.from(contentChildren).some(p => p.ancre)
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: Math.max(250, minimum(true))
+            Panneau {
+                id: consolePane
+                objectName: "console"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.mixage
+                titre: "Console"
+                SplitView.fillHeight: true
+                ConsoleTab {
+                    anchors.fill: parent
+                    client: win.client
+                    store: win.store
+                    enabled: win.client.connected
+                    includeOutputs: false
+                    onProcessingRequested: id => win.afficherTraitements(id, false)
+                    onOutputProcessingRequested: name => win.afficherTraitements(name, true)
+                }
+            }
+            Panneau {
+                id: processingPane
+                objectName: "stage-editor"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.traitements
+                titre: "Chaîne de traitements"
+                ouvert: false
+                SplitView.preferredHeight: 450
+                ProcessingTab {
+                    id: traitements
+                    objectName: "processing"
+                    anchors.fill: parent
+                    client: win.client
+                    store: win.store
+                    enabled: win.client.connected
+                    curves: win.curves
+                    waveformStream: win.waveformStream
+                    waveformHost: waveHost
+                    responseHost: responseHostItem
+                }
+            }
+            Panneau {
+                id: presetsPane
+                objectName: "presets"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.session
+                titre: "Presets"
+                ouvert: false
+                PresetsTab { anchors.fill: parent; client: win.client; enabled: win.client.connected }
+            }
+            Panneau {
+                id: routingPane
+                objectName: "routing"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.mixage
+                titre: "Routage"
+                ouvert: false
+                RoutingTab { anchors.fill: parent; store: win.store; vasio: win.vasio; enabled: win.client.connected }
+            }
+            Panneau {
+                id: wavePane
+                objectName: "wave"
+                dansOnglet: win.membres.includes(this)
+                titreMenu: "Onde avant / après"
+                famille: Theme.mesures
+                hauteurCompacte: traitements.workspace.hauteurOndeRepliee < 0 ? -1 : Math.max(waveHint.visible ? waveHint.implicitHeight : 0, traitements.workspace.hauteurOndeRepliee)
+                titre: "Onde avant / après" + (traitements.source && traitements.scope === "source" ? " · " + traitements.source.name : "")
+                ouvert: false
+                SplitView.preferredHeight: 230
+                Item {
+                    id: waveHost
+                    anchors.fill: parent
+                    enabled: win.client.connected
+                    Label {
+                        anchors.centerIn: parent
+                        id: waveHint
+                        visible: !traitements.source || traitements.scope !== "source"
+                        text: "Sélectionnez une source dans Traitements."
+                    }
+                }
+            }
+            Panneau {
+                id: responsePane
+                objectName: "response"
+                dansOnglet: win.membres.includes(this)
+                titreMenu: "Réponse en fréquence"
+                famille: Theme.mesures
+                hauteurCompacte: traitements.workspace.hauteurReponseRepliee
+                titre: "Réponse en fréquence · " + (traitements.scope === "output" ? traitements.output : traitements.source?.name || "Sources")
+                ouvert: false
+                SplitView.preferredHeight: 270
+                Item { id: responseHostItem; anchors.fill: parent }
+            }
+            Panneau {
+                id: apiPane
+                objectName: "api"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.diagnostic
+                titre: "API"
+                ouvert: false
+                ApiTab { anchors.fill: parent; client: win.client; parameters: win.store.parameters }
+            }
+        }
+        Zone {
+            id: droite
+            orientation: Qt.Vertical
+            visible: win.transfert || Array.from(contentChildren).some(p => p.ancre)
+            SplitView.preferredWidth: 355
+            SplitView.minimumWidth: Math.max(215, minimum(true))
+            Panneau {
+                id: outputsPane
+                objectName: "outputs"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.mixage
+                SplitView.minimumWidth: Math.ceil(outputRow.implicitWidth) + 8
+                titre: "Sorties · Master et Cue"
+                SplitView.fillHeight: true
+                Flickable {
+                    id: outputScroll
+                    anchors.fill: parent
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.horizontal: ScrollBar {}
+                    contentWidth: Math.max(width, outputRow.implicitWidth)
+                    contentHeight: Math.max(height, outputRow.implicitHeight)
+                    RowLayout {
+                        id: outputRow
+                        width: outputScroll.contentWidth
+                        height: outputScroll.contentHeight
+                        Repeater {
+                            model: ["master", "cue"]
+                            OutputStrip {
+                                required property string modelData
+                                Layout.fillHeight: true
+                                Layout.fillWidth: true
+                                client: win.client
+                                store: win.store
+                                enabled: win.client.connected
+                                output: modelData
+                                onProcessingRequested: win.afficherTraitements(modelData, true)
+                            }
+                        }
+                    }
+                }
+            }
+            Panneau {
+                id: spectrumPane
+                objectName: "spectrum"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.mesures
+                hauteurCompacte: spectrum.expanded ? -1 : spectrum.implicitHeight
+                titre: "Spectre Master"
+                ouvert: false
+                AnalyzerPanel {
+                    id: spectrum
+                    objectName: "analyzer-panel"
+                    anchors.fill: parent
+                    client: win.client
+                    store: win.store
+                    connected: win.client.connected
+                }
+            }
+            Panneau {
+                id: recordingPane
+                objectName: "recording"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.session
+                hauteurCompacte: transport.implicitHeight + 16
+                titre: "Enregistrement"
+                ouvert: false
+                Flickable {
+                    anchors.fill: parent
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    contentWidth: width
+                    contentHeight: transport.implicitHeight
+                    RecordBar { id: transport; objectName: "record-bar"; width: parent.width; client: win.client; store: win.store; connected: win.client.connected }
+                }
+            }
+            Panneau {
+                id: enginePane
+                objectName: "engine"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.diagnostic
+                titre: "Moteur"
+                ouvert: false
+                EngineTab { anchors.fill: parent; client: win.client; store: win.store; enabled: win.client.connected }
+            }
+            Panneau {
+                id: logPane
+                objectName: "log"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.diagnostic
+                titre: "Journal"
+                ouvert: false
+                LogTab { anchors.fill: parent; client: win.client; connected: win.client.connected }
+            }
+        }
+    }
+}
+

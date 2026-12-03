@@ -4,13 +4,15 @@ import { startHarness } from './helpers/api-harness.js';
 import { assertModelsAvailable } from '../src/contract/models.js';
 import { defaultOutput } from '../src/contract/schemas.js';
 
-const COMP = { ...defaultOutput().compressor, model: 'FaustRMS', bypass: false };
+const COMP = { ...defaultOutput().compressor, inserted: true, model: 'FaustRMS', bypass: false };
 const LIMITER = (extra) => ({ ...defaultOutput().limiter, enabled: true, ...extra });
 
 test('assertModelsAvailable', () => {
   const outputs = { master: defaultOutput(), cue: defaultOutput() };
   assertModelsAvailable({ outputs }, { Compander: true, CompanderD: false, FaustRMS: false });
   outputs.cue.compressor.model = 'FaustRMS';
+  assert.doesNotThrow(() => assertModelsAvailable(outputs, { Compander: true, FaustRMS: false }));
+  outputs.cue.compressor.inserted = true;
   assert.throws(() => assertModelsAvailable(outputs, { Compander: true, CompanderD: true, FaustRMS: false }),
     (e) => e.code === 'MODEL_UNAVAILABLE' && e.status === 409);
 });
@@ -54,19 +56,28 @@ test('POST cue/copy-master', async (t) => {
 });
 
 test('processing-graph : étages ordonnés, modèle demandé et chargé', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  let observed = [];
+  const h = await startHarness({ lang: {
+    reply: (code) => code.includes('~mxProcessingModelSnapshot') ? JSON.stringify(observed) : undefined,
+  } });
+  t.after(() => h.close());
   const r = await h.call('GET', '/api/outputs/master/processing-graph');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.map((s) => s.stage), ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper', 'limiter', 'compressor']);
+  assert.deepEqual(r.body.map((s) => s.stage), ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper', 'compressor', 'limiter']);
   const comp = r.body.find((s) => s.stage === 'compressor');
   assert.equal(comp.requestedModel, 'Compander');
-  assert.equal(comp.loadedModel, 'Compander');
+  assert.equal(comp.loadedModel, null);
+  const stage = { ...defaultOutput().compressor, inserted: true };
+  assert.equal((await h.call('PUT', '/api/outputs/master/compressor', stage)).status, 200);
+  observed = [['master', 'compressor', 'mx_output_compander']];
+  const active = await h.call('GET', '/api/outputs/master/processing-graph');
+  assert.equal(active.body.find((s) => s.stage === 'compressor').loadedModel, 'Compander');
   assert.equal((await h.call('GET', '/api/outputs/aux/processing-graph')).status, 404);
 });
 
 test('modèle stocké indisponible : PUT eq réussit, PUT compressor FaustRMS refusé', async (t) => {
   const h = await startHarness({ lang: { faustRMS: true } }); t.after(() => h.close());
-  assert.equal((await h.call('PUT', '/api/outputs/master/compressor', COMP)).status, 200);
+  assert.equal((await h.call('PUT', '/api/outputs/master/compressor', { ...COMP, inserted: false })).status, 200);
   h.lang.faustRMS = false;
   await h.call('POST', '/api/engine/restart');
   assert.equal(h.engine.state().models.FaustRMS, false);

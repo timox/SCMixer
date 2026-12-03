@@ -25,7 +25,7 @@ test('defaultSourceProcessing reproduit les défauts du contrat', () => {
 });
 test('defaultOutput reproduit les défauts', () => {
   const o = defaultOutput();
-  assert.deepEqual(o.limiter, { enabled: false, ceilingDb: -1, durMs: 10, controlLag: 0 });
+  assert.deepEqual(o.limiter, { inserted: false, enabled: false, ceilingDb: -1, durMs: 10, controlLag: 0 });
   assert.deepEqual(o.clipper, { enabled: false, lo: -1, hi: 1, controlLag: 0 });
   assert.deepEqual(o.infraHpf, { enabled: false, hz: 25, mul: 1, add: 0, controlLag: 0 });
   assert.equal(o.eq.lowFreq, 200);
@@ -49,8 +49,8 @@ test('pitch : semitones entiers, windowSize borné par le maximum de dimensionne
 });
 test('constantes', () => {
   assert.equal(MAX_CHANNELS, 256);
-  assert.deepEqual(SOURCE_STAGES, ['mix', 'input', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch']);
-  assert.deepEqual(OUTPUT_STAGES, ['mix', 'eq', 'infraHpf', 'sideHpf', 'clipper', 'limiter', 'compressor']);
+  assert.deepEqual(SOURCE_STAGES, ['mix', 'input', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'smoothing']);
+  assert.deepEqual(OUTPUT_STAGES, ['mix', 'eq', 'infraHpf', 'sideHpf', 'clipper', 'compressor', 'limiter']);
 });
 test('session, création, patch, preset', () => {
   const s = { version: 3, nextSourceSeq: 1, sources: [], outputs: { master: defaultOutput(), cue: defaultOutput() } };
@@ -69,8 +69,9 @@ test('session, création, patch, preset', () => {
 test('ApiError et codes', () => {
   assert.deepEqual(codes, {
     VALIDATION: 400, NOT_FOUND: 404, CHANNEL_OVERLAP: 409, CHANNEL_LIMIT: 400, ENGINE_NOT_RUNNING: 409,
+    NATIVE_VARIANT: 409, VARIANT_NAME_EXISTS: 409,
     ENGINE_BUSY: 409, ENGINE_RESTART_REQUIRED: 409, MODEL_UNAVAILABLE: 409, TIMOXVASIO_NOT_READY: 409, BENCH_RUNNING: 409, BENCH_NOT_RUNNING: 409,
-    RECORDING_STATE: 409, RECORDING_FILE_EXISTS: 409, RECORDING_OPEN_FAILED: 502, SC_COMMAND_FAILED: 502,
+    RECORDING_STATE: 409, RECORDING_FILE_EXISTS: 409, RECORDING_OPEN_FAILED: 502, ANALYZER_STATE: 409, SC_COMMAND_FAILED: 502,
   });
   const e = new ApiError('NOT_FOUND', 404, 'Source introuvable.');
   assert.ok(e instanceof Error);

@@ -1,6 +1,7 @@
 {
   "engine": {
     "status": "running",
+    "panic": false,
     "error": null,
     "scsynthPid": 7003,
     "timoxVasio": {
@@ -58,11 +59,24 @@
           "bypass": true,
           "controlLag": 0
         },
+        "smoothing": {
+          "enabled": false,
+          "amount": 0.5,
+          "controlLag": 0
+        },
         "eq": {
           "low": 0.5,
           "mid": 0.5,
           "high": 0.5,
           "rangeDb": 12,
+          "lowMute": false,
+          "midMute": false,
+          "highMute": false,
+          "lowSolo": false,
+          "midSolo": false,
+          "highSolo": false,
+          "lowMidFreq": 250,
+          "midHighFreq": 4000,
           "lowFreq": 80,
           "lowRs": 0.5,
           "lowMul": 1,
@@ -75,9 +89,28 @@
           "highRs": 0.5,
           "highMul": 1,
           "highAdd": 0,
-          "controlLag": 0
+          "controlLag": 0,
+          "band1Name": "",
+          "band1Enabled": false,
+          "band1Notch": false,
+          "band1Freq": 1000,
+          "band1Bandwidth": 0.5,
+          "band1Gain": 0,
+          "band2Name": "",
+          "band2Enabled": false,
+          "band2Notch": false,
+          "band2Freq": 1000,
+          "band2Bandwidth": 0.5,
+          "band2Gain": 0,
+          "band3Name": "",
+          "band3Enabled": false,
+          "band3Notch": false,
+          "band3Freq": 1000,
+          "band3Bandwidth": 0.5,
+          "band3Gain": 0
         },
         "hp": {
+          "inserted": false,
           "enabled": false,
           "model": "BHiPass",
           "freq": 0,
@@ -90,6 +123,7 @@
           "controlLag": 0
         },
         "lp": {
+          "inserted": false,
           "enabled": false,
           "model": "BLowPass",
           "freq": 1,
@@ -168,7 +202,9 @@
             "highHp2Add": 0
           }
         }
-      }
+      },
+      "vizEnabled": false,
+      "vizIndex": null
     },
     {
       "id": "src-2",
@@ -206,11 +242,24 @@
           "bypass": true,
           "controlLag": 0
         },
+        "smoothing": {
+          "enabled": false,
+          "amount": 0.5,
+          "controlLag": 0
+        },
         "eq": {
           "low": 0.5,
           "mid": 0.5,
           "high": 0.5,
           "rangeDb": 12,
+          "lowMute": false,
+          "midMute": false,
+          "highMute": false,
+          "lowSolo": false,
+          "midSolo": false,
+          "highSolo": false,
+          "lowMidFreq": 250,
+          "midHighFreq": 4000,
           "lowFreq": 80,
           "lowRs": 0.5,
           "lowMul": 1,
@@ -223,9 +272,28 @@
           "highRs": 0.5,
           "highMul": 1,
           "highAdd": 0,
-          "controlLag": 0
+          "controlLag": 0,
+          "band1Name": "",
+          "band1Enabled": false,
+          "band1Notch": false,
+          "band1Freq": 1000,
+          "band1Bandwidth": 0.5,
+          "band1Gain": 0,
+          "band2Name": "",
+          "band2Enabled": false,
+          "band2Notch": false,
+          "band2Freq": 1000,
+          "band2Bandwidth": 0.5,
+          "band2Gain": 0,
+          "band3Name": "",
+          "band3Enabled": false,
+          "band3Notch": false,
+          "band3Freq": 1000,
+          "band3Bandwidth": 0.5,
+          "band3Gain": 0
         },
         "hp": {
+          "inserted": false,
           "enabled": false,
           "model": "BHiPass",
           "freq": 0,
@@ -238,6 +306,7 @@
           "controlLag": 0
         },
         "lp": {
+          "inserted": false,
           "enabled": false,
           "model": "BLowPass",
           "freq": 1,
@@ -316,7 +385,9 @@
             "highHp2Add": 0
           }
         }
-      }
+      },
+      "vizEnabled": false,
+      "vizIndex": null
     },
     {
       "id": "src-3",
@@ -354,11 +425,24 @@
           "bypass": true,
           "controlLag": 0
         },
+        "smoothing": {
+          "enabled": false,
+          "amount": 0.5,
+          "controlLag": 0
+        },
         "eq": {
           "low": 0.5,
           "mid": 0.5,
           "high": 0.5,
           "rangeDb": 12,
+          "lowMute": false,
+          "midMute": false,
+          "highMute": false,
+          "lowSolo": false,
+          "midSolo": false,
+          "highSolo": false,
+          "lowMidFreq": 250,
+          "midHighFreq": 4000,
           "lowFreq": 80,
           "lowRs": 0.5,
           "lowMul": 1,
@@ -371,9 +455,28 @@
           "highRs": 0.5,
           "highMul": 1,
           "highAdd": 0,
-          "controlLag": 0
+          "controlLag": 0,
+          "band1Name": "",
+          "band1Enabled": false,
+          "band1Notch": false,
+          "band1Freq": 1000,
+          "band1Bandwidth": 0.5,
+          "band1Gain": 0,
+          "band2Name": "",
+          "band2Enabled": false,
+          "band2Notch": false,
+          "band2Freq": 1000,
+          "band2Bandwidth": 0.5,
+          "band2Gain": 0,
+          "band3Name": "",
+          "band3Enabled": false,
+          "band3Notch": false,
+          "band3Freq": 1000,
+          "band3Bandwidth": 0.5,
+          "band3Gain": 0
         },
         "hp": {
+          "inserted": false,
           "enabled": false,
           "model": "BHiPass",
           "freq": 0,
@@ -386,6 +489,7 @@
           "controlLag": 0
         },
         "lp": {
+          "inserted": false,
           "enabled": false,
           "model": "BLowPass",
           "freq": 1,
@@ -464,7 +568,9 @@
             "highHp2Add": 0
           }
         }
-      }
+      },
+      "vizEnabled": false,
+      "vizIndex": null
     }
   ],
   "outputs": {
@@ -478,6 +584,14 @@
         "mid": 0.5,
         "high": 0.5,
         "rangeDb": 12,
+        "lowMute": false,
+        "midMute": false,
+        "highMute": false,
+        "lowSolo": false,
+        "midSolo": false,
+        "highSolo": false,
+        "lowMidFreq": 250,
+        "midHighFreq": 4000,
         "lowFreq": 200,
         "lowRs": 0.5,
         "lowMul": 1,
@@ -490,7 +604,25 @@
         "highRs": 0.5,
         "highMul": 1,
         "highAdd": 0,
-        "controlLag": 0
+        "controlLag": 0,
+        "band1Name": "",
+        "band1Enabled": false,
+        "band1Notch": false,
+        "band1Freq": 1000,
+        "band1Bandwidth": 0.5,
+        "band1Gain": 0,
+        "band2Name": "",
+        "band2Enabled": false,
+        "band2Notch": false,
+        "band2Freq": 1000,
+        "band2Bandwidth": 0.5,
+        "band2Gain": 0,
+        "band3Name": "",
+        "band3Enabled": false,
+        "band3Notch": false,
+        "band3Freq": 1000,
+        "band3Bandwidth": 0.5,
+        "band3Gain": 0
       },
       "infraHpf": {
         "enabled": false,
@@ -512,13 +644,8 @@
         "hi": 1,
         "controlLag": 0
       },
-      "limiter": {
-        "enabled": false,
-        "ceilingDb": -1,
-        "durMs": 10,
-        "controlLag": 0
-      },
       "compressor": {
+        "inserted": false,
         "model": "Compander",
         "thresholdDb": -20,
         "slopeBelow": 1,
@@ -528,8 +655,14 @@
         "mul": 1,
         "add": 0,
         "bypass": true,
-        "controlLag": 0,
-        "fadeSeconds": 0.05
+        "controlLag": 0
+      },
+      "limiter": {
+        "inserted": false,
+        "enabled": false,
+        "ceilingDb": -1,
+        "durMs": 10,
+        "controlLag": 0
       }
     },
     "cue": {
@@ -542,6 +675,14 @@
         "mid": 0.5,
         "high": 0.5,
         "rangeDb": 12,
+        "lowMute": false,
+        "midMute": false,
+        "highMute": false,
+        "lowSolo": false,
+        "midSolo": false,
+        "highSolo": false,
+        "lowMidFreq": 250,
+        "midHighFreq": 4000,
         "lowFreq": 200,
         "lowRs": 0.5,
         "lowMul": 1,
@@ -554,7 +695,25 @@
         "highRs": 0.5,
         "highMul": 1,
         "highAdd": 0,
-        "controlLag": 0
+        "controlLag": 0,
+        "band1Name": "",
+        "band1Enabled": false,
+        "band1Notch": false,
+        "band1Freq": 1000,
+        "band1Bandwidth": 0.5,
+        "band1Gain": 0,
+        "band2Name": "",
+        "band2Enabled": false,
+        "band2Notch": false,
+        "band2Freq": 1000,
+        "band2Bandwidth": 0.5,
+        "band2Gain": 0,
+        "band3Name": "",
+        "band3Enabled": false,
+        "band3Notch": false,
+        "band3Freq": 1000,
+        "band3Bandwidth": 0.5,
+        "band3Gain": 0
       },
       "infraHpf": {
         "enabled": false,
@@ -576,13 +735,8 @@
         "hi": 1,
         "controlLag": 0
       },
-      "limiter": {
-        "enabled": false,
-        "ceilingDb": -1,
-        "durMs": 10,
-        "controlLag": 0
-      },
       "compressor": {
+        "inserted": false,
         "model": "Compander",
         "thresholdDb": -20,
         "slopeBelow": 1,
@@ -592,10 +746,20 @@
         "mul": 1,
         "add": 0,
         "bypass": true,
-        "controlLag": 0,
-        "fadeSeconds": 0.05
+        "controlLag": 0
+      },
+      "limiter": {
+        "inserted": false,
+        "enabled": false,
+        "ceilingDb": -1,
+        "durMs": 10,
+        "controlLag": 0
       }
     }
+  },
+  "outputChannels": {
+    "master": 1,
+    "cue": 3
   },
   "recording": {
     "state": "stopped",
@@ -607,5 +771,42 @@
     "bytes": 0,
     "stopReason": null,
     "error": null
+  },
+  "analyzer": {
+    "state": "stopped",
+    "bandsHz": [
+      19.68626640460739,
+      24.803141437003124,
+      31.25,
+      39.37253280921478,
+      49.60628287400625,
+      62.5,
+      78.74506561842958,
+      99.21256574801247,
+      125,
+      157.49013123685916,
+      198.42513149602493,
+      250,
+      314.9802624737183,
+      396.8502629920499,
+      500,
+      629.9605249474366,
+      793.7005259840998,
+      1000,
+      1259.9210498948732,
+      1587.4010519681995,
+      2000,
+      2519.8420997897465,
+      3174.8021039363994,
+      4000,
+      5039.684199579493,
+      6349.604207872798,
+      8000,
+      10079.368399158986,
+      12699.208415745596,
+      16000,
+      20158.73679831797
+    ],
+    "rateHz": 15
   }
 }

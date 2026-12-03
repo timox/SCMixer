@@ -1,31 +1,30 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import "Theme.js" as Theme
 
-// Bouton d'action (réinitialiser, copier) : pas d'état, cadre seul, distinct d'un Toggle.
-Rectangle {
+Button {
     id: button
-    property string label: ""
-    signal clicked()
-
+    property alias label: button.text
+    Accessible.name: text
+    Accessible.role: Accessible.Button
+    hoverEnabled: true
     implicitWidth: caption.implicitWidth + 18
     implicitHeight: 24
-    radius: 3
-    color: mouse.pressed ? Theme.panel2 : "transparent"
-    border.color: mouse.containsMouse && enabled ? Theme.accent : Theme.line
     opacity: enabled ? 1 : 0.5
+    padding: 0
 
-    Text {
+    contentItem: Text {
         id: caption
-        anchors.centerIn: parent
-        text: button.label
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        text: button.text
         color: Theme.text
         font.pixelSize: Theme.fontSmall
     }
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        hoverEnabled: true
-        enabled: button.enabled
-        onClicked: button.clicked()
+    background: Rectangle {
+        radius: 3
+        color: button.down ? Theme.panel2 : "transparent"
+        border.width: button.visualFocus ? 2 : 1
+        border.color: button.visualFocus || (button.hovered && button.enabled) ? Theme.accent : Theme.line
     }
 }

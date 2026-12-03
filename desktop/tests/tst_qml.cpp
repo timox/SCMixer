@@ -3,10 +3,14 @@
 #include <QJsonObject>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QTemporaryDir>
+#include <QUrl>
 #include <QtQuickTest>
 
 #include "CurveMath.h"
+#include "WorkspaceSettings.h"
 #include "StateStore.h"
+#include "WaveformView.h"
 
 namespace {
 QJsonObject fixture(const char *name)
@@ -24,6 +28,7 @@ class TestBridge : public QObject {
 public:
     explicit TestBridge(StateStore *store) : m_store(store) {}
     Q_INVOKABLE void applyState(const QVariantMap &state) { m_store->applyState(QJsonObject::fromVariantMap(state)); }
+    Q_INVOKABLE void applyParameters(const QVariantMap &parameters) { m_store->applyParameters(QJsonObject::fromVariantMap(parameters)); }
     Q_INVOKABLE void applyEvent(const QString &type, const QVariantMap &data) { m_store->applyEvent(type, QJsonObject::fromVariantMap(data)); }
     Q_INVOKABLE void reset()
     {
@@ -52,7 +57,16 @@ public slots:
         context->setContextProperty(QStringLiteral("testStore"), store);
         context->setContextProperty(QStringLiteral("testBridge"), bridge);
         context->setContextProperty(QStringLiteral("testCurves"), new CurveMath(engine));
+        context->setContextProperty(QStringLiteral("testDspNotesLocation"), QUrl::fromLocalFile(m_notes.filePath(QStringLiteral("dsp-notes.ini"))));
     }
+
+    void applicationAvailable() {
+        registerWaveformTypes();
+        qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
+    }
+
+private:
+    QTemporaryDir m_notes;
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(qml, Setup)

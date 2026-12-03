@@ -9,15 +9,21 @@ const double kSampleRate = 48000.0;
 // freq normalisé donnant `hz` entre 20 Hz et 20 kHz.
 double normalized(double hz) { return std::log(hz / 20.0) / std::log(1000.0); }
 
-QVariantMap highPass(const QString &model, double hz, double q = 1.0 / std::sqrt(2.0))
+QVariantMap biquad(int sections = 1)
+{
+    return {{"kind", "biquad"}, {"sections", sections}};
+}
+
+QVariantMap highPass(const QString &model, double hz, const QVariantMap &response = biquad())
 {
     return {{"enabled", true}, {"model", model}, {"freq", normalized(hz)}, {"minHz", 20}, {"maxHz", 20000},
-            {"q", q}, {"mul", 1}, {"add", 0}, {"floorHz", 40}};
+            {"q", 1.0 / std::sqrt(2.0)}, {"mul", 1}, {"add", 0}, {"floorHz", 40}, {"response", response}};
 }
 
 QVariantMap disabledLowPass()
 {
-    return {{"enabled", false}, {"model", "BLowPass"}, {"freq", 1}, {"minHz", 20}, {"maxHz", 20000}, {"q", 1}, {"gain", 2}, {"mul", 1}};
+    return {{"enabled", false}, {"model", "BLowPass"}, {"freq", 1}, {"minHz", 20}, {"maxHz", 20000},
+            {"q", 1}, {"gain", 2}, {"mul", 1}, {"response", biquad()}};
 }
 }
 
@@ -39,8 +45,24 @@ private slots:
     {
         CurveMath math;
         const double second = math.stageDb(highPass("BHiPass", 1000), true, 100, kSampleRate);
-        const double fourth = math.stageDb(highPass("BHiPass4", 1000), true, 100, kSampleRate);
+        const double fourth = math.stageDb(highPass("BHiPass4", 1000, biquad(2)), true, 100, kSampleRate);
         QVERIFY(std::abs(fourth - 2 * second) < 0.1);
+    }
+
+    void fourthOrderMatchesMeasuredResponse()
+    {
+        CurveMath math;
+        auto specification = biquad(2);
+        specification["qTransform"] = "sqrt";
+        auto hp = highPass("BHiPass4", 1000, specification);
+        hp["q"] = 2.0;
+        // Impulsion rendue par scsynth 3.14.1 hors ligne, coupure 1 kHz, Q = 2.
+        QVERIFY(std::abs(math.stageDb(hp, true, 500, kSampleRate) - (-20.87)) < 0.02);
+        QVERIFY(std::abs(math.stageDb(hp, true, 1000, kSampleRate) - 6.02) < 0.02);
+        auto lp = hp;
+        lp["model"] = "BLowPass4";
+        QVERIFY(std::abs(math.stageDb(lp, false, 1000, kSampleRate) - 6.02) < 0.02);
+        QVERIFY(std::abs(math.stageDb(lp, false, 2000, kSampleRate) - (-21.00)) < 0.02);
     }
 
     void disabledIsFlat()
@@ -70,10 +92,13 @@ private slots:
     void rhpfFloorAndMoogResonance()
     {
         CurveMath math;
-        QVariantMap rhpf = highPass("RHPF", 25);
+        QVariantMap specification = biquad();
+        specification["minHzControl"] = "floorHz";
+        const QVariantMap rhpf = highPass("RHPF", 25, specification);
         QCOMPARE(math.cutoffHz(rhpf), 40.0);
         const QVariantMap moog{{"enabled", true}, {"model", "MoogFF"}, {"freq", normalized(1000)}, {"minHz", 20},
-                               {"maxHz", 20000}, {"q", 1}, {"gain", 3.5}, {"mul", 1}};
+                               {"maxHz", 20000}, {"q", 1}, {"gain", 3.5}, {"mul", 1},
+                               {"response", QVariantMap{{"kind", "moog"}}}};
         // Résonance : bosse près de la coupure, puis atténuation forte au-delà.
         QVERIFY(math.stageDb(moog, false, 1000, kSampleRate) > math.stageDb(moog, false, 200, kSampleRate));
         QVERIFY(math.stageDb(moog, false, 10000, kSampleRate) < -30.0);
@@ -113,6 +138,40 @@ private slots:
         }
     }
 
+    void filterResponseUsesMetadataAfterRename()
+    {
+        CurveMath math;
+        const auto oldId = highPass("BHiPass4", 1000, biquad(2));
+        const auto newId = highPass("Renamed", 1000, biquad(2));
+        QCOMPARE(math.filterResponse(oldId, disabledLowPass(), kSampleRate, 32),
+                 math.filterResponse(newId, disabledLowPass(), kSampleRate, 32));
+        const auto misleadingId = highPass("BHiPass4", 1000, biquad(1));
+        QVERIFY(math.stageDb(misleadingId, true, 100, kSampleRate) > math.stageDb(newId, true, 100, kSampleRate));
+    }
+
+    void unknownActiveFilterOmitsItsGainAndCombinedCurve()
+    {
+        CurveMath math;
+        auto lp = disabledLowPass();
+        lp["enabled"] = true;
+        lp["freq"] = normalized(5000);
+        const QVariantMap unsupported{{"kind", "futureModel"}};
+        for (const auto &response : {QVariantMap{}, unsupported, biquad(3)}) {
+            auto hp = highPass("Unknown4", 100, response);
+            QVERIFY(std::isnan(math.cutoffHz(hp)));
+            for (const auto &point : math.filterResponse(hp, lp, kSampleRate, 16)) {
+                const auto row = point.toMap();
+                QVERIFY(!row.contains("hpDb"));
+                QVERIFY(!row.contains("db"));
+                QVERIFY(row.contains("lpDb"));
+            }
+            hp["inserted"] = false;
+            const auto bypassed = math.filterResponse(hp, lp, kSampleRate, 16).first().toMap();
+            QCOMPARE(bypassed.value("hpDb").toDouble(), 0.0);
+            QCOMPARE(bypassed.value("db"), bypassed.value("lpDb"));
+        }
+    }
+
     void eqNeutralIsFlat()
     {
         CurveMath math;
@@ -124,6 +183,20 @@ private slots:
         for (const QVariant &p : curve)
             QVERIFY(std::abs(p.toMap().value("db").toDouble()) < 1e-6);
         QVERIFY(math.eqResponse(eq, 0, 64).isEmpty());
+    }
+
+    void extraNotchRejectsItsCentreAndRemainsFlatFarAway()
+    {
+        CurveMath math;
+        const double centre = 20 * std::pow(1000.0, 0.5);
+        const QVariantMap eq{{"low", 0.5}, {"mid", 0.5}, {"high", 0.5},
+                             {"lowFreq", 80}, {"midFreq", 1000}, {"highFreq", 8000},
+                             {"band1Enabled", true}, {"band1Notch", true},
+                             {"band1Freq", centre}, {"band1Bandwidth", 0.5}, {"band1Gain", 0}};
+        const QVariantList curve = math.eqResponse(eq, kSampleRate, 101);
+        QVERIFY(curve[50].toMap().value("db").toDouble() < -100);
+        QVERIFY(std::abs(curve.first().toMap().value("db").toDouble()) < 0.1);
+        QVERIFY(std::abs(curve.last().toMap().value("db").toDouble()) < 0.1);
     }
 
     void eqBandsReachTheirGain()
@@ -148,6 +221,37 @@ private slots:
         QVERIFY(std::abs(atHigh) < 0.3);
         QVERIFY(std::abs(deepest + 12.0) < 0.3);
         QVERIFY(deepestHz > 900 && deepestHz < 1100);
+    }
+
+    void eqMuteSoloCurvesIsolateBands()
+    {
+        CurveMath math;
+        QVariantMap eq{{"low", 0.5}, {"mid", 0.5}, {"high", 0.5}, {"rangeDb", 12},
+                       {"lowFreq", 200}, {"lowRs", 1}, {"midFreq", 1000}, {"midRq", 1},
+                       {"highFreq", 8000}, {"highRs", 1}, {"lowMul", 1}, {"midMul", 1}, {"highMul", 1},
+                       {"lowMidFreq", 250}, {"midHighFreq", 4000}};
+        auto nearest = [&](const QVariantList &curve, double hz) {
+            auto best = curve.first().toMap();
+            for (const QVariant &point : curve) {
+                const auto candidate = point.toMap();
+                if (std::abs(candidate.value("hz").toDouble() - hz) < std::abs(best.value("hz").toDouble() - hz))
+                    best = candidate;
+            }
+            return best;
+        };
+
+        eq["lowMute"] = true;
+        auto lowMuted = nearest(math.eqResponse(eq, kSampleRate, 2001), 1000);
+        QVERIFY(lowMuted.value("low").toDouble() <= -100.0);
+        QVERIFY(std::abs(lowMuted.value("db").toDouble()) < 1.0);
+
+        eq.remove("lowMute");
+        eq["midSolo"] = true;
+        const auto midSolo = nearest(math.eqResponse(eq, kSampleRate, 2001), 1000);
+        QVERIFY(midSolo.value("low").toDouble() <= -100.0);
+        QVERIFY(std::abs(midSolo.value("mid").toDouble()) < 1.0);
+        QVERIFY(midSolo.value("high").toDouble() <= -100.0);
+        QVERIFY(std::abs(midSolo.value("db").toDouble()) < 1.0);
     }
 
     void crossoverSumsFlat()

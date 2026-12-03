@@ -10,15 +10,23 @@ Item {
     // Faux client : enregistre les appels ; GET processing-graph répond avec les chaînes produites par l'API.
     QtObject {
         id: fakeApi
+        property string baseUrl: "http://127.0.0.1:3100"
         property var calls: []
+        property var overview: ({})
         signal requestFailed(string method, string path, string code, string message)
         signal responseReceived(string method, string path, var body)
+        signal eventReceived(string type, var data)
         function put(path, body) { calls.push({ method: "PUT", path: path, body: body }); }
+        function patchStage(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function post(path, body) { calls.push({ method: "POST", path: path, body: body }); }
         function patch(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function del(path) { calls.push({ method: "DELETE", path: path }); }
         function get(path) {
             calls.push({ method: "GET", path: path });
+            if (path === "/api/processing/overview") {
+                responseReceived("GET", path, overview);
+                return;
+            }
             var m = path.match(/^\/api\/(sources|outputs)\/([^/]+)\/processing-graph$/);
             if (m) {
                 var chain = graphsFixture[m[1]][m[2]];
@@ -50,6 +58,7 @@ Item {
         return null;
     }
     function page() { return child(tab.workspace, "page-loader").item; }
+    function patches() { return fakeApi.calls.filter(function (c) { return c.method === "PATCH"; }); }
     function puts() { return fakeApi.calls.filter(function (c) { return c.method === "PUT"; }); }
 
     TestCase {
@@ -62,6 +71,42 @@ Item {
             fakeApi.calls = [];
             tab.notice = "";
             tryVerify(function () { return tab.workspace.chain.length > 0; });
+        }
+
+        function cleanup() { tab.workspace.page = "input"; }
+
+        function test_overviewShowsConfirmedFilterStateAndOpensMaster() {
+            var state = clone(stateFixture);
+            state.outputs.master.sideHpf.enabled = true;
+            state.outputs.cue.sideHpf.enabled = false;
+            testBridge.applyState(state);
+            var master = clone(graphsFixture.outputs.master);
+            var cue = clone(graphsFixture.outputs.cue);
+            master.find(function (stage) { return stage.stage === "sideHpf"; }).enabled = true;
+            cue.find(function (stage) { return stage.stage === "sideHpf"; }).enabled = false;
+            fakeApi.overview = { engineStatus: "running", targets: [
+                { scope: "output", id: "master", label: "Master", firstChannel: 1, width: 2, stages: master },
+                { scope: "output", id: "cue", label: "Cue", firstChannel: 3, width: 2, stages: cue }
+            ] };
+            mouseClick(child(tab, "pick-overview"));
+            tryVerify(function () { return child(tab, "overview-master-sideHpf") !== null; });
+            verify(child(tab, "overview-master-sideHpf").text.indexOf("Actif") >= 0);
+            verify(child(tab, "overview-cue-sideHpf").text.indexOf("Inactif") >= 0);
+            master.find(function (stage) { return stage.stage === "sideHpf"; }).enabled = false;
+            state.outputs.master.sideHpf.enabled = false;
+            testBridge.applyState(state);
+            fakeApi.eventReceived("stateChanged", state);
+            tryVerify(function () { return child(tab, "overview-master-sideHpf").text.indexOf("Inactif") >= 0; });
+            mouseClick(child(tab, "overview-master-sideHpf"));
+            compare(tab.output, "master");
+            compare(tab.workspace.page, "sideHpf");
+            var toggle = child(page(), "param-enabled").editor;
+            compare(toggle.checked, false);
+            compare(toggle.label, "Inactif");
+            state.outputs.master.sideHpf.enabled = true;
+            testBridge.applyState(state);
+            compare(toggle.checked, true);
+            compare(toggle.label, "Actif");
         }
 
         function test_firstSourceShownByDefault() {
@@ -100,6 +145,390 @@ Item {
             verify(child(page(), "indicator-pitch").visible);
         }
 
+        function test_smoothingShowsActualCodeAndControlMapping() {
+            tab.workspace.page = "smoothing";
+            var panel = child(page(), "stage-controls");
+            var disclosure = child(panel, "toggle-dsp-implementation");
+            disclosure.notesLocation = testDspNotesLocation;
+            verify(disclosure.visible);
+            verify(!disclosure.popup || !disclosure.popup.visible);
+            waitForPolish(disclosure.parent);
+            mouseClick(disclosure);
+            tryVerify(function () { return disclosure.popup.visible; });
+            var popupContent = disclosure.popup.contentItem;
+            const notesTab = child(popupContent, "dsp-notes-tab");
+            const helpTab = child(popupContent, "dsp-help-tab");
+            verify(!child(popupContent, "dsp-variants-tab").visible);
+            tryVerify(() => Math.abs(notesTab.x + notesTab.width - helpTab.x) <= 1);
+            var doc = child(popupContent, "doc-SOS");
+            mouseClick(child(popupContent, "dsp-help-tab"));
+            verify(doc.visible && doc.enabled);
+            mouseClick(child(popupContent, "dsp-parameters-tab"));
+            compare(doc.url, fakeApi.baseUrl + "/api/supercollider/help/SOS");
+            var signature = child(popupContent, "dsp-signature-SOS.ar");
+            verify(signature.visible);
+            compare(signature.text, "SOS.ar(in, a0, a1, a2, b1, b2, mul, add)");
+            var amount = panel.control("amount").editor;
+            var amountRow = child(popupContent, "dsp-control-amount");
+            var windowRow = child(popupContent, "dsp-argument-Fenêtre");
+            compare(windowRow.access, "fixed");
+            verify(windowRow.constraint.project.includes("5 échantillons"));
+            compare(child(popupContent, "dsp-argument-Retard").access, "derived");
+            mouseMove(amountRow, 20, 20);
+            tryCompare(amount, "dspHighlighted", true);
+            mouseMove(amount, amount.width / 2, amount.height / 2);
+            tryCompare(disclosure, "hoveredControl", "amount");
+            verify(amountRow.emphasized);
+            var codeTab = child(popupContent, "dsp-code-tab");
+            verify(codeTab.visible && codeTab.enabled);
+            waitForPolish(codeTab.parent);
+            waitForRendering(popupContent);
+            mouseClick(codeTab);
+            tryCompare(codeTab, "checked", true);
+            var code = child(popupContent, "dsp-source-code");
+            tryCompare(code, "visible", true);
+            verify(code.readOnly);
+            verify(code.text.includes("~mxSmoothWave"));
+            verify(code.text.includes("<span"));
+            mouseClick(child(popupContent, "dsp-notes-tab"));
+            var editor = child(popupContent, "dsp-note-editor");
+            verify(editor.visible);
+            editor.text = "Comparer plusieurs fenêtres";
+            disclosure.popup.close();
+            tryCompare(disclosure.popup, "visible", false);
+
+            mouseClick(disclosure);
+            tryVerify(function () { return disclosure.popup.visible; });
+            mouseClick(child(popupContent, "dsp-notes-tab"));
+            compare(child(popupContent, "dsp-note-editor").text, "Comparer plusieurs fenêtres");
+            disclosure.popup.close();
+            tryCompare(disclosure.popup, "visible", false);
+            compare(puts().length, 0);
+        }
+
+        function test_filterSettingsFoldIndependently() {
+            tab.workspace.page = "filters";
+            var hp = child(page(), "panel-hp");
+            var lp = child(page(), "panel-lp");
+            var toggle = child(hp, "toggle-stage-controls");
+            var freq = hp.control("freq");
+            verify(freq.visible);
+            waitForPolish(toggle.parent);
+            mouseClick(toggle);
+            verify(!freq.visible);
+            verify(lp.control("freq").visible);
+            verify(child(page(), "graph-filters").visible);
+            compare(puts().length, 0);
+            waitForPolish(toggle.parent);
+            mouseClick(toggle);
+            verify(freq.visible);
+        }
+
+        function test_duplicateSymbolCopiesCurrentStage() {
+            tab.workspace.page = "filters";
+            var panel = child(page(), "panel-hp");
+            var button = child(panel, "duplicate-synthdef");
+            verify(button.visible);
+            waitForPolish(button.parent.parent);
+            mouseClick(button);
+            var path = "/api/processing-variants?scope=source&stage=hp";
+            tryVerify(function () { return fakeApi.calls.some(function (call) { return call.path === path; }); });
+            fakeApi.responseReceived("GET", path, []);
+            var call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.method, "POST");
+            compare(call.body.stage, "hp");
+            compare(call.path, "/api/processing-variants");
+            child(panel, "toggle-dsp-implementation").popup.close();
+        }
+
+        function test_dspVariantsFollowConfirmedReplies() {
+            tab.workspace.page = "filters";
+            var parameters = clone(parametersFixture);
+            parameters.source.hp.variants = true;
+            testBridge.applyParameters(parameters);
+            var panel = child(page(), "panel-hp");
+            var disclosure = child(panel, "toggle-dsp-implementation");
+            disclosure.notesLocation = testDspNotesLocation;
+            waitForPolish(disclosure.parent);
+            mouseClick(disclosure);
+            tryCompare(disclosure.popup, "visible", true);
+            var content = disclosure.popup.contentItem;
+            var tabButton = child(content, "dsp-variants-tab");
+            verify(disclosure.popup.transientParent !== null);
+            disclosure.popup.width = 750;
+            tryCompare(disclosure.popup.contentItem, "width", 750);
+            verify(tabButton !== null);
+            mouseClick(tabButton);
+            var collection = "/api/processing-variants";
+            var listPath = collection + "?scope=source&stage=hp";
+            tryVerify(function () { return fakeApi.calls.some(function (call) {
+                return call.method === "GET" && call.path === listPath;
+            }); });
+            var original = { id: "original", scope: "source", stage: "hp", name: "Original", note: "", formula: "in", native: true, model: "BHiPass4" };
+            fakeApi.responseReceived("GET", listPath, [original]);
+            var picker = child(content, "dsp-variant-picker");
+            compare(child(content, "dsp-variant-apply").text, "Appliquer à " + stateFixture.sources[0].name);
+            compare(picker.count, 1);
+            verify(!child(content, "dsp-variant-delete").enabled);
+            verify(!child(content, "dsp-variant-save").enabled);
+            child(content, "dsp-variant-copy-native").clicked();
+            var call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.method, "POST");
+            compare(call.path, collection);
+            compare(call.body.variantId, original.id);
+            compare(picker.count, 1);
+
+            var copy = { id: "variant-test", scope: "source", stage: "hp", name: "Copie", note: "", formula: "in", native: false, model: "BHiPass4" };
+            fakeApi.responseReceived("POST", collection, copy);
+            compare(picker.count, 2);
+            compare(picker.currentValue, copy.id);
+            child(content, "dsp-variant-note").text = "Note qui accompagne la copie";
+            var formula = child(content, "dsp-variant-formula");
+            compare(formula.text, original.formula);
+            formula.text = "in * 0.5";
+            disclosure.popup.close();
+            tryCompare(disclosure.popup, "visible", false);
+            tryVerify(() => !child(content, "dsp-variants-tab"));
+            disclosure.openSheet();
+            tryCompare(disclosure.popup, "visible", true);
+            const reopenedTab = child(content, "dsp-variants-tab");
+            waitForPolish(reopenedTab);
+            tryVerify(() => reopenedTab.mapToItem(content, 0, 0).x >= 2 * reopenedTab.width);
+            mouseClick(reopenedTab);
+            tryVerify(() => !!child(content, "dsp-variant-picker"));
+            fakeApi.responseReceived("GET", listPath, [original, copy]);
+            picker = child(content, "dsp-variant-picker");
+            picker.activated(1);
+            formula = child(content, "dsp-variant-formula");
+            compare(formula.text, "in * 0.5");
+            picker.activated(0);
+            compare(formula.text, original.formula);
+            picker.activated(1);
+            compare(formula.text, "in * 0.5");
+            compare(child(content, "dsp-variant-note").text, "Note qui accompagne la copie");
+            verify(!child(content, "dsp-variant-apply").enabled);
+            child(content, "dsp-variant-validate").clicked();
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.path, collection + "/" + copy.id + "/validate");
+            compare(call.body.formula, "in * 0.5");
+            fakeApi.responseReceived("POST", call.path, { valid: true });
+            compare(formula.text, "in * 0.5");
+            child(content, "dsp-variant-save").clicked();
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.method, "PATCH");
+            compare(call.path, collection + "/" + copy.id);
+            compare(call.body.note, "Note qui accompagne la copie");
+            compare(call.body.formula, "in * 0.5");
+            fakeApi.requestFailed("PATCH", call.path, "REFUSED", "Formule refusée");
+            compare(formula.text, "in * 0.5");
+            compare(child(content, "dsp-variant-error").text, "Formule refusée");
+            child(content, "dsp-variant-save").clicked();
+            copy = Object.assign({}, copy, { note: call.body.note, formula: call.body.formula });
+            fakeApi.responseReceived("PATCH", call.path, copy);
+            child(content, "dsp-variant-reset-formula").clicked();
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.body.formula, original.formula);
+            verify(call.body.note === undefined);
+            compare(formula.text, copy.formula);
+            copy = Object.assign({}, copy, { formula: original.formula });
+            fakeApi.responseReceived("PATCH", call.path, copy);
+            compare(formula.text, original.formula);
+            compare(child(content, "dsp-variant-note").text, copy.note);
+
+            var checkedFrequency = panel.value.freq;
+            child(content, "dsp-variant-apply").clicked();
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.path, collection + "/" + copy.id + "/apply");
+            compare(call.body.target, stateFixture.sources[0].id);
+            compare(panel.value.freq, checkedFrequency);
+            fakeApi.requestFailed("POST", call.path, "REFUSED", "Application refusée");
+            compare(child(content, "dsp-variant-error").text, "Application refusée");
+
+            var deleteButton = child(content, "dsp-variant-delete");
+            verify(deleteButton.enabled);
+            deleteButton.toggled(true);
+            deleteButton.toggled(true);
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.method, "DELETE");
+            compare(call.path, collection + "/" + copy.id);
+            compare(picker.count, 2);
+            fakeApi.responseReceived("DELETE", call.path, null);
+            compare(picker.count, 1);
+            child(content, "dsp-variant-copy-current").clicked();
+            call = fakeApi.calls[fakeApi.calls.length - 1];
+            compare(call.path, collection);
+            compare(call.body.scope, "source");
+            compare(call.body.stage, "hp");
+            compare(call.body.target, stateFixture.sources[0].id);
+            disclosure.popup.close();
+            tryCompare(disclosure.popup, "visible", false);
+        }
+
+        function test_appliedFilterVariantSuppressesNativeCurves() {
+            tab.workspace.page = "filters";
+            var state = clone(stateFixture);
+            state.sources[0].processing.hp.enabled = true;
+            state.sources[0].processing.hp.inserted = true;
+            testBridge.applyState(state);
+            var filters = child(page(), "graph-filters");
+            verify(filters.series.some(function (line) { return line.key === "hpDb"; }));
+            state.sources[0].variants = { hp: { id: "variant-test", name: "Filtre personnel",
+                                               formula: "in * 0.5", formulaModified: true } };
+            testBridge.applyState(state);
+            verify(!filters.series.some(function (line) { return line.key === "hpDb" || line.key === "db"; }));
+            verify(child(page(), "filters-response-notice").text.includes("Filtre personnel"));
+            compare(child(tab.workspace, "panel-chain-response").confirmed.mid.length, 0);
+            verify(child(child(page(), "panel-hp"), "active-dsp-variant").text.includes("Filtre personnel"));
+        }
+
+        function test_appliedOutputVariantSuppressesNativeTransferCurve() {
+            tab.showOutput("master");
+            tab.workspace.page = "limiter";
+            var graph = child(page(), "graph-limiter");
+            verify(graph.series.length > 0);
+            var state = clone(stateFixture);
+            state.outputs.master.variants = { limiter: { id: "variant-limiter", name: "Limiteur personnel" } };
+            testBridge.applyState(state);
+            compare(graph.series.length, 0);
+            verify(graph.emptyText.includes("Limiteur personnel"));
+            verify(child(child(page(), "stage-controls"), "active-dsp-variant").visible);
+        }
+
+        function test_chainCurveFoldsFromItsOwnHeader() {
+            var panel = child(tab.workspace, "panel-chain-response");
+            var toggle = child(panel, "button-chain-response");
+            verify(toggle !== null);
+            verify(toggle.text.indexOf("Courbe des filtres") >= 0);
+            verify(child(panel, "graph-chain-response").visible);
+            mouseClick(toggle);
+            verify(!child(panel, "graph-chain-response").visible);
+            verify(toggle.visible);
+            mouseClick(toggle);
+            verify(child(panel, "graph-chain-response").visible);
+        }
+
+        function test_multibandExpandsWithoutOverlappingAndFoldsIndependently() {
+            tab.workspace.page = "bandCompressor";
+            var view = page();
+            var crossover = child(view, "panel-crossover");
+            var section = child(view, "crossover-section");
+            var bands = child(view, "compressor-sections");
+            var low = child(view, "band-low");
+            var mid = child(view, "band-mid");
+            crossover.advancedOpen = true;
+            tryVerify(function () { return crossover.height > 260; });
+            tryVerify(function () {
+                return bands.mapToItem(view, 0, 0).y >= crossover.mapToItem(view, 0, crossover.height).y;
+            });
+            mouseClick(child(view, "toggle-crossover"));
+            tryCompare(section, "visible", false);
+            var bandButton = child(view, "toggle-band-low");
+            tryVerify(function () { return bandButton.mapToItem(root, 0, bandButton.height).y < root.height; });
+            mouseClick(bandButton);
+            tryCompare(low, "visible", false);
+            verify(mid.visible);
+            mouseClick(child(view, "toggle-crossover"));
+            tryCompare(section, "visible", true);
+            verify(crossover.advancedOpen);
+        }
+
+        function test_waveformWaitsForConfirmationAndUnloadsWhenHidden() {
+            var button = child(tab.workspace, "button-waveform");
+            var loader = child(tab.workspace, "waveform-loader");
+            waitForPolish(button.parent);
+            verify(button.visible && button.enabled && button.width > 0 && button.height > 0);
+            verify(!button.checked);
+            compare(loader.item, null);
+            mouseClick(button);
+            compare(puts().length, 1);
+            compare(puts()[0].path, "/api/sources/" + stateFixture.sources[0].id + "/viz");
+            compare(puts()[0].body.enabled, true);
+            verify(!button.checked);
+            compare(loader.item, null);
+
+            var state = clone(stateFixture);
+            state.sources[0].vizEnabled = true;
+            state.sources[0].vizIndex = 0;
+            testBridge.applyState(state);
+            tryCompare(button, "checked", true);
+            tryVerify(function () { return loader.item !== null; });
+            const freeze = child(loader.item, "wave-freeze");
+            verify(!freeze.enabled, "Attendre les premières trames avant de figer");
+            const rate = child(loader.item, "wave-display-rate");
+            compare(rate.currentIndex, 1);
+            const count = fakeApi.calls.length;
+            rate.currentIndex = 0;
+            compare(fakeApi.calls.length, count, "La cadence de lecture reste locale");
+
+            tab.showOverview = true;
+            tryCompare(loader, "item", null);
+            tab.show(state.sources[0].id);
+            tryVerify(function () { return loader.item !== null; });
+            state.sources[0].vizEnabled = false;
+            state.sources[0].vizIndex = null;
+            testBridge.applyState(state);
+            tryCompare(button, "checked", false);
+            tryCompare(loader, "item", null);
+        }
+
+        function test_eqAddsEditsAndRemovesExtraNotch() {
+            tab.workspace.page = "eq";
+            var state = clone(stateFixture);
+            var eq = state.sources[0].processing.eq;
+            child(page(), "eq-add-band").clicked();
+            compare(patches()[0].body.band1Enabled, true);
+            eq.band1Enabled = true;
+            testBridge.applyState(state);
+
+            var panel = child(page(), "eq-extra-band");
+            verify(panel.visible);
+            compare(child(panel, "eq-band-shape").currentText, "Cloche (bell)");
+            child(panel, "eq-band-shape").activated(1);
+            compare(patches()[1].body.band1Notch, true);
+            eq.band1Notch = true;
+            testBridge.applyState(state);
+            compare(panel.control("band1Gain"), null);
+            verify(panel.control("band1Freq") !== null);
+            const name = panel.control("band1Name").editor;
+            name.forceActiveFocus();
+            keyClick(Qt.Key_R);
+            keyClick(Qt.Key_Return);
+            compare(patches()[2].body.band1Name.toLowerCase(), "r");
+            eq.band1Name = "Résonance";
+            testBridge.applyState(state);
+            compare(panel.title, "Résonance");
+            child(panel, "eq-remove-band").clicked();
+            compare(patches()[3].body.band1Enabled, false);
+        }
+
+        function test_balanceDirectionAndSpreadAreIndependent() {
+            var state = clone(stateFixture);
+            var source = state.sources[0];
+            source.width = 8;
+            source.processing.mix.balance = 0;
+            source.processing.mix.center = 0.5;
+            source.processing.mix.spread = 1;
+            testBridge.applyState(state);
+            tab.workspace.page = "mix";
+            var graph = child(page(), "indicator-stereo");
+            tryVerify(function () { return graph.width > 0; });
+            var marker = child(graph, "stereo-marker");
+            var spread = child(graph, "stereo-spread");
+            var knob = child(page(), "param-balance").editor;
+            compare(knob.valueText, "Gauche 100 %");
+            compare(marker.x, 0);
+            verify(spread !== null);
+            compare(spread.x, graph.width / 4);
+            compare(spread.x + spread.width, graph.width);
+
+            source.processing.mix.balance = 1;
+            testBridge.applyState(state);
+            compare(knob.valueText, "Droite 100 %");
+            compare(marker.x + marker.width, graph.width);
+            compare(spread.x, graph.width / 4);
+            compare(spread.x + spread.width, graph.width);
+        }
+
         function test_dragShowsPreviewThenConfirmedOnly() {
             tab.show("src-2");
             tryVerify(function () { return tab.workspace.chain.length > 0; });
@@ -110,14 +539,47 @@ Item {
             lp.control("freq").previewChanged("freq", true, 0.3);
             compare(graph.series.length, before + 1, "courbe d\x27aperçu ajoutée");
             verify(graph.series[graph.series.length - 1].dashed);
-            compare(puts().length, 0, "l\x27aperçu n\x27envoie rien");
+            compare(patches().length, 0, "l\x27aperçu n\x27envoie rien");
             lp.control("freq").edited(0.3);
-            compare(puts().length, 1);
-            compare(puts()[0].path, "/api/sources/src-2/processing/lp");
-            compare(puts()[0].body.freq, 0.3);
+            compare(patches().length, 1);
+            compare(patches()[0].path, "/api/sources/src-2/processing/lp");
+            compare(patches()[0].body.freq, 0.3);
             compare(lp.value.freq, stateFixture.sources[1].processing.lp.freq, "affichage = état confirmé");
             lp.control("freq").previewChanged("freq", false, 0.3);
             compare(graph.series.length, before);
+        }
+
+        function test_filterResponseUsesPublishedMetadataAndDisclosesUnknownModel() {
+            var state = clone(stateFixture);
+            var parameters = clone(parametersFixture);
+            var model = parameters.source.hp.synthDefs.find(function (entry) { return entry.id === "BHiPass4"; });
+            verify(model && model.response);
+            model.id = "Renamed";
+            var source = state.sources[1];
+            source.processing.hp.model = model.id;
+            source.processing.hp.inserted = true;
+            source.processing.hp.enabled = true;
+            testBridge.applyParameters(parameters);
+            testBridge.applyState(state);
+            tab.show(source.id);
+            tab.workspace.page = "filters";
+            var filters = child(page(), "graph-filters");
+            var chain = child(tab.workspace, "graph-chain-response");
+            compare(filters.series.length, 3);
+            verify(chain.series.length > 0);
+
+            source.processing.hp.model = "Unknown4";
+            testBridge.applyState(state);
+            compare(filters.series.length, 1);
+            compare(filters.series[0].key, "lpDb");
+            verify(child(page(), "filters-response-notice").text.indexOf("Unknown4") >= 0);
+            compare(chain.series.length, 0);
+            verify(chain.emptyText.indexOf("Unknown4") >= 0);
+
+            source.processing.hp.inserted = false;
+            testBridge.applyState(state);
+            compare(filters.series.length, 3);
+            verify(chain.series.length > 0);
         }
 
         function test_moogShowsGainNotQ() {
@@ -185,21 +647,44 @@ Item {
             tryVerify(function () { return tab.workspace.chain.length > 0; });
             tab.workspace.page = "limiter";
             child(page(), "stage-controls").control("enabled").edited(true);
-            compare(puts().length, 1);
-            compare(puts()[0].path, "/api/outputs/cue/limiter");
-            var expected = clone(stateFixture.outputs.cue.limiter);
-            expected.enabled = true;
-            compare(JSON.stringify(puts()[0].body), JSON.stringify(expected));
+            compare(patches().length, 1);
+            compare(patches()[0].path, "/api/outputs/cue/limiter");
+            var expected = { enabled: true, inserted: true };
+            compare(JSON.stringify(patches()[0].body), JSON.stringify(expected));
         }
 
-        function test_unavailableModelIsDisabled() {
+        function test_compressorActivationUsesTheSameButton() {
+            var state = clone(stateFixture);
+            state.outputs.cue.compressor.inserted = false;
+            state.outputs.cue.compressor.bypass = true;
+            testBridge.applyState(state);
+            tab.showOutput("cue");
+            tab.workspace.page = "compressor";
+            var editor = child(page(), "param-bypass").editor;
+            tryVerify(function () { return editor.width > 0; });
+            compare(child(page(), "param-inserted"), null);
+            compare(editor.label, "Inactif");
+            mouseClick(editor);
+            compare(patches().length, 1);
+            compare(patches()[0].body.bypass, false);
+            compare(patches()[0].body.inserted, true);
+            compare(editor.label, "Inactif", "état affiché avant confirmation");
+            Object.assign(state.outputs.cue.compressor, patches()[0].body);
+            testBridge.applyState(state);
+            compare(editor.label, "Actif");
+            mouseClick(editor);
+            compare(patches().length, 2);
+            compare(patches()[1].body.bypass, true);
+            compare(patches()[1].body.inserted, undefined);
+        }
+
+        function test_unavailableModelIsHidden() {
             verify(stateFixture.engine.models.FaustRMS === false, "la fixture publie FaustRMS indisponible");
             tab.showOutput("master");
             tryVerify(function () { return tab.workspace.chain.length > 0; });
             tab.workspace.page = "compressor";
             var option = child(page(), "option-FaustRMS");
-            verify(option !== null);
-            verify(!option.enabled, "FaustRMS désactivé");
+            verify(!option, "FaustRMS absent du sélecteur");
             verify(child(page(), "option-Compander").enabled);
         }
 

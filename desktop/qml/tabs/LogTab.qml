@@ -16,6 +16,9 @@ Item {
     readonly property int capacity: 5000
     property alias lines: model
     readonly property string logPath: "/api/engine/log"
+    property string pendingPath: ""
+    property string loadError: ""
+    property var liveDuringLoad: []
 
     function append(line) {
         if (line.seq <= lastSeq)
@@ -25,7 +28,17 @@ Item {
         if (model.count > capacity)
             model.remove(0, model.count - capacity);
     }
-    function reload() { if (client) client.get(logPath + "?after=" + lastSeq); }
+    function reload() {
+        if (!client || !connected || pendingPath) return;
+        pendingPath = logPath + "?after=" + lastSeq;
+        loadError = "";
+        client.get(pendingPath);
+    }
+    function finishLoad() {
+        pendingPath = "";
+        for (const line of liveDuringLoad) append(line);
+        liveDuringLoad = [];
+    }
     function colorOf(stream) {
         if (stream === "stderr" || stream === "error")
             return Theme.mute;
@@ -34,20 +47,40 @@ Item {
         return Theme.text;
     }
 
-    onConnectedChanged: if (connected) reload()
+    onConnectedChanged: if (connected) reload(); else finishLoad()
     Component.onCompleted: if (connected) reload()
 
     Connections {
         target: tab.client
         ignoreUnknownSignals: true
         function onResponseReceived(method, path, body) {
-            if (method === "GET" && path.indexOf(tab.logPath + "?") === 0)
-                for (var i = 0; i < body.lines.length; ++i)
-                    tab.append(body.lines[i]);
+            if (method !== "GET" || path !== tab.pendingPath) return;
+            if (body.lastSeq < tab.lastSeq) {
+                // Le processus Node a redémarré et numérote son nouveau journal depuis 1.
+                tab.pendingPath = "";
+                tab.lastSeq = 0;
+                model.clear();
+                tab.reload();
+                return;
+            }
+            for (var i = 0; i < body.lines.length; ++i)
+                tab.append(body.lines[i]);
+            tab.finishLoad();
+        }
+        function onRequestFailed(method, path, code, message) {
+            if (method === "GET" && path === tab.pendingPath) {
+                tab.finishLoad();
+                tab.loadError = message || qsTr("Erreur de lecture");
+            }
         }
         function onEventReceived(type, data) {
-            if (type === "engineLog")
+            if (type !== "engineLog") return;
+            if (tab.pendingPath) {
+                tab.liveDuringLoad.push(data);
+                if (tab.liveDuringLoad.length > tab.capacity) tab.liveDuringLoad.shift();
+            } else {
                 tab.append(data);
+            }
         }
     }
 
@@ -60,17 +93,38 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Text {
+                objectName: "journal-count"
                 Layout.fillWidth: true
-                text: "JOURNAL DU MOTEUR — sclang et scsynth (" + model.count + " lignes)"
+                Layout.minimumWidth: 0
+                elide: Text.ElideRight
+                text: qsTr("sclang et scsynth · %1").arg(model.count === 1 ? qsTr("1 ligne") : qsTr("%1 lignes").arg(model.count))
                 color: Theme.dim
-                font.pixelSize: 11
-                font.letterSpacing: 1
+                font.pixelSize: Theme.fontSmall
             }
             ActionButton {
                 objectName: "button-follow"
                 label: view.atYEnd ? "Fin du journal" : "Aller à la fin"
                 enabled: !view.atYEnd
                 onClicked: { view.follow = true; view.positionViewAtEnd(); }
+            }
+        }
+        RowLayout {
+            visible: !tab.connected || tab.loadError !== "" || model.count === 0
+            Layout.fillWidth: true
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: !tab.connected ? qsTr("API hors connexion")
+                    : tab.loadError ? qsTr("Journal indisponible · %1").arg(tab.loadError)
+                    : tab.pendingPath ? qsTr("Chargement…") : qsTr("Aucun événement")
+                color: tab.loadError ? Theme.warn : Theme.dim
+            }
+            ActionButton {
+                objectName: "journal-retry"
+                visible: tab.connected && tab.loadError !== ""
+                label: qsTr("Réessayer")
+                onClicked: tab.reload()
             }
         }
         Rectangle {

@@ -25,10 +25,16 @@ function world({ reachable = () => true, state = body(), hosts = [], startFlipsT
       return { ok: true, status: 200, json: async () => structuredClone(w.state) };
     },
     WebSocketImpl: class extends EventEmitter {
+      static OPEN = 1;
+      readyState = 0;
+
       constructor(url, protocol) {
         super();
         w.wsUrls.push([url, protocol]);
-        setImmediate(() => this.emit('open'));
+        setImmediate(() => {
+          this.readyState = this.constructor.OPEN;
+          this.emit('open');
+        });
       }
       send(text) {
         const msg = JSON.parse(text);
@@ -68,6 +74,61 @@ const mk = (w, extra = {}) => new TimoxVasioClient({
   timeouts: { read: 50, ready: 60, command: 200, running: 150, reconfiguring: 100, poll: 5 }, ...extra,
 });
 const tmpRegistry = () => new ProcessRegistry({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'mx-tv-')), listProcesses: async () => [] });
+
+test('publication des entrées : attend les canaux alloués et des callbacks actifs après acquittement', { timeout: 2000 }, async () => {
+  const w = world({ startFlipsTo: null });
+  const states = [
+    { channels: [1], callbacks: 1 },
+    { channels: [1, 2], callbacks: 1 },
+    { channels: [1, 2], callbacks: 2 },
+  ];
+  let readingsBeforeAttachment = 0;
+  const mixer = mk(w, {
+    fetchImpl: async () => {
+      if (!w.wsCommands.length && readingsBeforeAttachment++ === 0) {
+        return { ok: true, json: async () => body({ state: 'stopped' }) };
+      }
+      const { channels, callbacks } = w.wsCommands.length ? states.shift() : { channels: [], callbacks: 0 };
+      return { ok: true, json: async () => ({
+        ...body(),
+        clientRoutings: w.wsCommands.map((command) => command.payload),
+        virtualDrivers: [{ id: 'TimoxVasio', clients: [{
+          pid: 42, inputChannels: channels, activity: { state: 'running', callbackCount: callbacks },
+        }] }],
+      }) };
+    },
+  });
+  try {
+    await mixer.publishInputs({ sources: [{ firstChannel: 2, width: 1 }], outputChannels: { master: 5, cue: 1 } }, 42);
+    assert.equal(readingsBeforeAttachment, 2);
+    assert.equal(states.length, 0);
+    assert.equal(w.wsCommands[0].command, 'client.routing.publish');
+    assert.deepEqual(w.wsCommands[0].payload.sources[0].inputChannels, [1, 2]);
+    assert.deepEqual(w.wsCommands[0].payload.outputs.map((output) => output.outputChannels), [[5, 6], [1, 2]]);
+    assert.deepEqual(w.wsCommands[0].payload.routes, []);
+  } finally {
+    mixer.clearRouting();
+  }
+});
+
+test('publication des entrées : clearRouting interrompt la vérification après acquittement', { timeout: 2000 }, async () => {
+  const w = world({ startFlipsTo: null });
+  let polled;
+  const firstPoll = new Promise((resolve) => { polled = resolve; });
+  const mixer = mk(w, {
+    fetchImpl: async () => {
+      if (w.wsCommands.length) polled();
+      return { ok: true, json: async () => ({
+        ...body(), virtualDrivers: [{ id: 'TimoxVasio', clients: [{ pid: 42 }] }],
+      }) };
+    },
+  });
+  const publishing = mixer.publishInputs({ sources: [{ firstChannel: 1, width: 1 }], outputChannels: { master: 1, cue: 3 } }, 42);
+  const cancelled = assert.rejects(publishing, notReady(/annulée/));
+  await firstPoll;
+  mixer.clearRouting();
+  await cancelled;
+});
 
 test('hôte présent et running : horloge et informations, aucune commande, aucun lancement', async () => {
   const w = world({ hosts: [{ pid: 4242, name: 'TimoxVirtualAsioEngine.exe', command: `"${EXE}"` }] });
@@ -149,9 +210,11 @@ test('transport arrêté avec pilote : engine.start envoyé une fois sur vasio.a
   assert.equal(w.wsCommands.length, 1);
 });
 
-test('transport qui reste arrêté après engine.start (aucune route) : refus avec la cause', async () => {
-  const w = world({ state: body({ state: 'stopped', sampleRate: null, bufferFrames: null }), startFlipsTo: null });
-  await assert.rejects(mk(w).prepare(), notReady(/reste arrêté après engine\.start.*aucune route/s));
+test('transport arrêté sans route : prepare rend l’horloge pour lancer scsynth', async () => {
+  const w = world({ state: body({ state: 'stopped', sampleRate: 44100, bufferFrames: 256 }), startFlipsTo: null });
+  const res = await mk(w).prepare();
+  assert.equal(res.info.state, 'stopped');
+  assert.deepEqual(res.audioClock, { sampleRate: 44100, bufferFrames: 256 });
   assert.equal(w.wsCommands.length, 1);
 });
 

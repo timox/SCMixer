@@ -17,6 +17,7 @@ Canvas {
     property real grid: 20
     property string unit: "dB"
     property bool active: true
+    property string emptyText: ""
 
     readonly property real padLeft: 40
     readonly property real padBottom: 20
@@ -28,6 +29,7 @@ Canvas {
     onSeriesChanged: requestPaint()
     onThresholdsChanged: requestPaint()
     onActiveChanged: requestPaint()
+    onEmptyTextChanged: requestPaint()
     onLowInChanged: requestPaint()
     onHighInChanged: requestPaint()
     onLowOutChanged: requestPaint()
@@ -42,7 +44,7 @@ Canvas {
     onPaint: {
         var ctx = getContext("2d");
         ctx.reset();
-        if (!(highIn > lowIn) || !(highOut > lowOut))
+        if (emptyText !== "" || !(highIn > lowIn) || !(highOut > lowOut))
             return;
         ctx.fillStyle = Theme.meterBg;
         ctx.fillRect(padLeft, 8, plotW, plotH);
@@ -116,6 +118,17 @@ Canvas {
         ctx.globalAlpha = 1;
     }
 
-    Text { x: graph.padLeft + 4; y: graph.height - graph.padBottom - 16; text: "entrée (" + graph.unit + ")"; color: Theme.dim; font.pixelSize: 10 }
-    Text { x: graph.padLeft + 4; y: 10; text: "sortie (" + graph.unit + ")"; color: Theme.dim; font.pixelSize: 10 }
+    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: graph.height - graph.padBottom - 16; text: "entrée (" + graph.unit + ")"; color: Theme.dim; font.pixelSize: 10 }
+    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: 10; text: "sortie (" + graph.unit + ")"; color: Theme.dim; font.pixelSize: 10 }
+    Text {
+        anchors.centerIn: parent
+        width: Math.max(0, parent.width - 24)
+        visible: text !== ""
+        text: graph.emptyText
+        textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        color: Theme.dim
+        font.pixelSize: Theme.fontNormal
+    }
 }

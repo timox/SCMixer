@@ -6,6 +6,7 @@ import { EngineProcess } from '../../src/runtime/engine-process.js';
 import { ProcessRegistry } from '../../src/runtime/process-registry.js';
 import { SessionStore } from '../../src/session/session-store.js';
 import { PresetStore } from '../../src/session/preset-store.js';
+import { ProcessingVariantStore } from '../../src/session/processing-variant-store.js';
 import { createServer } from '../../src/api/server.js';
 
 /** Horloge TimoxVasio simulée : aucun appel réseau. */
@@ -24,6 +25,8 @@ function recordingReply(code) {
   if (code.includes('~mxRecStart')) return 'recording|48000';
   if (code.includes('~mxRecPause')) return 'paused';
   if (code.includes('~mxRecResume')) return 'recording';
+  if (code.includes('~mxAnaStart')) return 'running';
+  if (code.includes('~mxAnaStop')) return 'stopped';
   if (code.includes('~mxRecStop')) return 'stopped';
   return undefined;
 }
@@ -46,9 +49,12 @@ class FakeLang extends EventEmitter {
     if (code.includes('~mxModels')) return [this.opts.companderD ?? true, this.opts.faustRMS ?? false];
     const m = /~mxAck\.\((\d+), "ok"/.exec(code);
     if (m) {
+      const error = this.opts.reject?.(code);
       setImmediate(() => this.listener.emit('message', {
         address: '/mx/ack',
-        args: [Number(m[1]), 'ok', this.opts.reply?.(code) ?? recordingReply(code) ?? (code.includes('g_queryTree') ? '[0,0,0]' : '')],
+        args: error ? [Number(m[1]), 'error', error]
+          : [Number(m[1]), 'ok', this.opts.reply?.(code) ?? recordingReply(code)
+            ?? (code.includes('g_queryTree') ? '[0,0,0]' : code.includes('~mxProcessingModelSnapshot') ? '[]' : '')],
       }));
     }
     return undefined;
@@ -65,6 +71,7 @@ export async function startHarness({ running = true, lang = {}, engineOptions = 
   const listener = new FakeListener();
   const langs = [];
   const engine = new EngineProcess({
+    verifyPorts: async () => {},
     store,
     dataDir,
     registry: new ProcessRegistry({ dataDir, listProcesses: async () => [] }),
@@ -82,8 +89,9 @@ export async function startHarness({ running = true, lang = {}, engineOptions = 
     ...engineOptions,
   });
   const presets = new PresetStore(dataDir);
+  const variants = new ProcessingVariantStore(dataDir);
   if (running) await engine.start();
-  const api = createServer({ engine, presets });
+  const api = createServer({ engine, presets, variants, scDir: engineOptions.scDir });
   const httpServer = await new Promise((resolve) => {
     const s = api.app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -100,7 +108,7 @@ export async function startHarness({ running = true, lang = {}, engineOptions = 
     return { status: res.status, body: text ? JSON.parse(text) : undefined };
   };
   return {
-    engine, lang, store, presets, api, base, port, call, langs, wss, recordingsDir,
+    engine, lang, store, presets, variants, api, base, port, call, langs, wss, recordingsDir,
     async close() {
       for (const c of wss.clients) c.terminate();
       wss.close();

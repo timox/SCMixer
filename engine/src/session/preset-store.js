@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Source, Output, OutputChannels, PresetCreate } from '../contract/schemas.js';
+import { Source, OutputSnapshot, OutputChannels, PresetCreate } from '../contract/schemas.js';
 import { ApiError, codes } from '../contract/errors.js';
 import { migrateLegacyOutputFields, validateChannels } from './session-model.js';
 import { writeJsonAtomic } from './atomic-file.js';
@@ -17,7 +17,7 @@ const PresetFile = z.strictObject({
   createdAt: z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'date ISO attendue'),
   content: z.strictObject({
     sources: z.array(Source),
-    outputs: z.strictObject({ master: Output, cue: Output }),
+    outputs: z.strictObject({ master: OutputSnapshot, cue: OutputSnapshot }),
     outputChannels: OutputChannels.default({ master: 1, cue: 3 }),
   }),
 });

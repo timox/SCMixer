@@ -58,20 +58,22 @@ export function registerOutputRoutes(api, engine) {
     res.json(session.outputs[output]);
   }));
 
-  api.put('/outputs/:output/:stage', route(async (req, res) => {
+  const editStage = route(async (req, res) => {
     const { output, stage } = req.params;
     checkOutput(output);
     checkStage(OUTPUT_STAGES, stage, 'Étage de sortie');
     const session = await engine.mutate((current) => {
-      const next = setOutputStage(current, output, stage, req.body);
+      const next = setOutputStage(current, output, stage, req.body, req.method === 'PATCH');
       if (stage === 'compressor') assertModelsAvailable({ [output]: next.outputs[output] }, engine.state().models);
       return { session: next, code: setOutputStageCode(output, stage, next.outputs[output][stage]) };
     });
     res.json(session.outputs[output]);
-  }));
+  });
+  api.route('/outputs/:output/:stage').put(editStage).patch(editStage);
 
-  api.get('/outputs/:output/processing-graph', route((req, res) => {
-    const output = engine.session().outputs[checkOutput(req.params.output)];
-    res.json(outputGraph(output, engine.state().models));
+  api.get('/outputs/:output/processing-graph', route(async (req, res) => {
+    const id = checkOutput(req.params.output);
+    const { session, definitions } = await engine.processingSnapshot({ includeOutputs: true });
+    res.json(outputGraph(session.outputs[id], id, definitions));
   }));
 }

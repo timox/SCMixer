@@ -4,6 +4,7 @@
 #include <cmath>
 #include <complex>
 #include <functional>
+#include <limits>
 
 namespace {
 using Complex = std::complex<double>;
@@ -13,6 +14,36 @@ const double kMinHz = 20.0;
 const double kMaxHz = 20000.0;
 // Q d'un filtre de Butterworth du 2e ordre : LPF et HPF de SuperCollider.
 const double kButterworthQ = 0.70710678118654752440;
+
+enum class FilterKind { Biquad, Moog, Unknown };
+
+struct FilterResponseModel {
+    FilterKind kind = FilterKind::Unknown;
+    int sections = 0;
+    QString minHzControl;
+    bool squareRootQ = false;
+};
+
+FilterResponseModel filterModel(const QVariantMap &stage)
+{
+    const QVariantMap response = stage.value(QStringLiteral("response")).toMap();
+    const QString kind = response.value(QStringLiteral("kind")).toString();
+    const QString minHzControl = response.value(QStringLiteral("minHzControl")).toString();
+    if (!minHzControl.isEmpty()) {
+        bool ok = false;
+        const double floor = stage.value(minHzControl).toDouble(&ok);
+        if (!ok || !std::isfinite(floor))
+            return {};
+    }
+    if (kind == QStringLiteral("moog"))
+        return {FilterKind::Moog, 0, minHzControl};
+    const double sections = response.value(QStringLiteral("sections")).toDouble();
+    const QString qTransform = response.value(QStringLiteral("qTransform")).toString();
+    if (kind == QStringLiteral("biquad") && (sections == 1 || sections == 2)
+        && (qTransform.isEmpty() || qTransform == QStringLiteral("sqrt")))
+        return {FilterKind::Biquad, static_cast<int>(sections), minHzControl, !qTransform.isEmpty()};
+    return {};
+}
 
 double toDb(double magnitude) { return magnitude > 0 ? std::max(kFloorDb, 20.0 * std::log10(magnitude)) : kFloorDb; }
 double num(const QVariantMap &map, const char *key, double fallback = 0.0)
@@ -49,6 +80,18 @@ Biquad peak(double freq, double rq, double db, double sampleRate)
     return {1.0 + alpha * a, -2.0 * std::cos(w0), 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * std::cos(w0), 1.0 - alpha / a};
 }
 
+Biquad parametricBand(bool notch, double freq, double bandwidth, double db, double sampleRate)
+{
+    const double w0 = 2.0 * kPi * freq / sampleRate;
+    const double sine = std::sin(w0);
+    const double rq = 2.0 * std::sinh(std::log(2.0) * 0.5 * bandwidth * w0 / sine);
+    if (!notch)
+        return peak(freq, rq, db, sampleRate);
+    const double alpha = sine * 0.5 * rq;
+    const double b1 = -2.0 * std::cos(w0);
+    return {1.0, b1, 1.0, 1.0 + alpha, b1, 1.0 - alpha};
+}
+
 // BLowShelf et BHiShelf : plateau, rs = inverse de la pente S du Cookbook.
 Biquad shelf(bool high, double freq, double rs, double db, double sampleRate)
 {
@@ -73,6 +116,40 @@ double moogMagnitude(double cutoff, double k, double hz)
     const Complex s(0.0, hz / cutoff);
     const Complex stage = 1.0 + s;
     return std::abs((1.0 + k) / (stage * stage * stage * stage + k));
+}
+
+double cutoffHz(const QVariantMap &stage, const FilterResponseModel &model)
+{
+    if (model.kind == FilterKind::Unknown)
+        return std::numeric_limits<double>::quiet_NaN();
+    const double minHz = num(stage, "minHz", kMinHz);
+    const double maxHz = num(stage, "maxHz", kMaxHz);
+    const double hz = minHz * std::pow(maxHz / minHz, num(stage, "freq"));
+    return model.minHzControl.isEmpty() ? hz : std::max(hz, stage.value(model.minHzControl).toDouble());
+}
+
+double stageDb(const QVariantMap &stage, const FilterResponseModel &model, bool highPass, double hz, double sampleRate)
+{
+    if (!stage.value(QStringLiteral("enabled")).toBool()
+        || (stage.contains(QStringLiteral("inserted")) && !stage.value(QStringLiteral("inserted")).toBool()))
+        return 0.0;
+    if (model.kind == FilterKind::Unknown)
+        return std::numeric_limits<double>::quiet_NaN();
+
+    const double cutoff = cutoffHz(stage, model);
+    double magnitude;
+    if (model.kind == FilterKind::Moog) {
+        // Le gain de MoogFF n'est pas normalisé dans SuperCollider : le niveau de passage baisse avec k.
+        const double k = num(stage, "gain");
+        magnitude = moogMagnitude(cutoff, k, hz) / (1.0 + k);
+    } else {
+        const double q = num(stage, "q", 1.0);
+        const double sectionQ = model.squareRootQ ? std::sqrt(q) : q;
+        magnitude = std::abs(passFilter(highPass, cutoff, sectionQ, sampleRate).at(hz, sampleRate));
+        if (model.sections == 2)
+            magnitude *= magnitude;
+    }
+    return toDb(magnitude * num(stage, "mul", 1.0));
 }
 
 double logHz(int i, int points) { return kMinHz * std::pow(kMaxHz / kMinHz, double(i) / (points - 1)); }
@@ -111,12 +188,7 @@ QVariantList transferCurve(double lo, double hi, int points, const char *inKey, 
 
 double CurveMath::cutoffHz(const QVariantMap &stage) const
 {
-    const double minHz = num(stage, "minHz", kMinHz);
-    const double maxHz = num(stage, "maxHz", kMaxHz);
-    double hz = minHz * std::pow(maxHz / minHz, num(stage, "freq"));
-    if (stage.value(QStringLiteral("model")).toString() == QStringLiteral("RHPF"))
-        hz = std::max(hz, num(stage, "floorHz"));
-    return hz;
+    return ::cutoffHz(stage, filterModel(stage));
 }
 
 double CurveMath::eqBandDb(const QVariantMap &eq, const QString &band) const
@@ -126,33 +198,24 @@ double CurveMath::eqBandDb(const QVariantMap &eq, const QString &band) const
 
 double CurveMath::stageDb(const QVariantMap &stage, bool highPass, double hz, double sampleRate) const
 {
-    if (!stage.value(QStringLiteral("enabled")).toBool()
-        || (stage.contains(QStringLiteral("inserted")) && !stage.value(QStringLiteral("inserted")).toBool()))
-        return 0.0;
-    const QString model = stage.value(QStringLiteral("model")).toString();
-    const double cutoff = cutoffHz(stage);
-    double magnitude;
-    if (model == QStringLiteral("MoogFF")) {
-        // Le gain de MoogFF n'est pas normalisé dans SuperCollider : le niveau de passage baisse avec k.
-        const double k = num(stage, "gain");
-        magnitude = moogMagnitude(cutoff, k, hz) / (1.0 + k);
-    } else {
-        // RHPF/RLPF : 2e ordre résonant, approché par le même biquad (rq = 1/q).
-        magnitude = std::abs(passFilter(highPass, cutoff, num(stage, "q", 1.0), sampleRate).at(hz, sampleRate));
-        if (model.endsWith(QLatin1Char('4')))
-            magnitude *= magnitude; // BHiPass4 / BLowPass4 : deux étages en série.
-    }
-    return toDb(magnitude * num(stage, "mul", 1.0));
+    return ::stageDb(stage, filterModel(stage), highPass, hz, sampleRate);
 }
 
 QVariantList CurveMath::filterResponse(const QVariantMap &hp, const QVariantMap &lp, double sampleRate, int points) const
 {
+    const FilterResponseModel hpModel = filterModel(hp);
+    const FilterResponseModel lpModel = filterModel(lp);
     return frequencyCurve(sampleRate, points, [&](double hz) {
-        const double hpDb = stageDb(hp, true, hz, sampleRate);
-        const double lpDb = stageDb(lp, false, hz, sampleRate);
-        return QVariantMap{{QStringLiteral("db"), std::max(kFloorDb, hpDb + lpDb)},
-                           {QStringLiteral("hpDb"), hpDb},
-                           {QStringLiteral("lpDb"), lpDb}};
+        const double hpDb = ::stageDb(hp, hpModel, true, hz, sampleRate);
+        const double lpDb = ::stageDb(lp, lpModel, false, hz, sampleRate);
+        QVariantMap row;
+        if (std::isfinite(hpDb))
+            row.insert(QStringLiteral("hpDb"), hpDb);
+        if (std::isfinite(lpDb))
+            row.insert(QStringLiteral("lpDb"), lpDb);
+        if (std::isfinite(hpDb) && std::isfinite(lpDb))
+            row.insert(QStringLiteral("db"), std::max(kFloorDb, hpDb + lpDb));
+        return row;
     });
 }
 
@@ -160,17 +223,63 @@ QVariantList CurveMath::eqResponse(const QVariantMap &eq, double sampleRate, int
 {
     if (sampleRate <= 0)
         return {};
-    // Bandes en série (sc/source-defs.scd ~mxEqChain) ; mul de chaque UGen appliqué à sa sortie.
-    const Biquad low = shelf(false, num(eq, "lowFreq"), num(eq, "lowRs", 1.0), eqBandDb(eq, QStringLiteral("low")), sampleRate);
-    const Biquad mid = peak(num(eq, "midFreq"), num(eq, "midRq", 1.0), eqBandDb(eq, QStringLiteral("mid")), sampleRate);
-    const Biquad high = shelf(true, num(eq, "highFreq"), num(eq, "highRs", 1.0), eqBandDb(eq, QStringLiteral("high")), sampleRate);
+    // Les trois filtres restent en série en mode normal; Mute/Solo bascule sur les bandes LR4 parallèles.
+    const Biquad lowFilter = shelf(false, num(eq, "lowFreq"), num(eq, "lowRs", 1.0), eqBandDb(eq, QStringLiteral("low")), sampleRate);
+    const Biquad midFilter = peak(num(eq, "midFreq"), num(eq, "midRq", 1.0), eqBandDb(eq, QStringLiteral("mid")), sampleRate);
+    const Biquad highFilter = shelf(true, num(eq, "highFreq"), num(eq, "highRs", 1.0), eqBandDb(eq, QStringLiteral("high")), sampleRate);
     const double lowMul = num(eq, "lowMul", 1.0), midMul = num(eq, "midMul", 1.0), highMul = num(eq, "highMul", 1.0);
+    const bool lowMute = eq.value(QStringLiteral("lowMute")).toBool();
+    const bool midMute = eq.value(QStringLiteral("midMute")).toBool();
+    const bool highMute = eq.value(QStringLiteral("highMute")).toBool();
+    const bool lowSolo = eq.value(QStringLiteral("lowSolo")).toBool();
+    const bool midSolo = eq.value(QStringLiteral("midSolo")).toBool();
+    const bool highSolo = eq.value(QStringLiteral("highSolo")).toBool();
+    const bool anySolo = lowSolo || midSolo || highSolo;
+    const bool isolation = lowMute || midMute || highMute || anySolo;
+    const double lowMidHz = num(eq, "lowMidFreq", 250.0);
+    const double midHighHz = num(eq, "midHighFreq", 4000.0);
+    const Biquad lowMidLp = passFilter(false, lowMidHz, kButterworthQ, sampleRate);
+    const Biquad lowMidHp = passFilter(true, lowMidHz, kButterworthQ, sampleRate);
+    const Biquad midHighLp = passFilter(false, midHighHz, kButterworthQ, sampleRate);
+    const Biquad midHighHp = passFilter(true, midHighHz, kButterworthQ, sampleRate);
+    QList<QPair<QString, Biquad>> extraBands;
+    for (int i = 1; ; ++i) {
+        const QString band = QStringLiteral("band%1").arg(i);
+        const QString enabled = band + QStringLiteral("Enabled");
+        if (!eq.contains(enabled))
+            break;
+        if (eq.value(enabled).toBool()) {
+            const double freq = std::min(eq.value(band + QStringLiteral("Freq")).toDouble(), sampleRate * 0.45);
+            extraBands.append({band, parametricBand(eq.value(band + QStringLiteral("Notch")).toBool(),
+                freq, eq.value(band + QStringLiteral("Bandwidth")).toDouble(),
+                eq.value(band + QStringLiteral("Gain")).toDouble(), sampleRate)});
+        }
+    }
     return frequencyCurve(sampleRate, points, [&](double hz) {
-        const double l = toDb(std::abs(low.at(hz, sampleRate)) * lowMul);
-        const double m = toDb(std::abs(mid.at(hz, sampleRate)) * midMul);
-        const double h = toDb(std::abs(high.at(hz, sampleRate)) * highMul);
-        return QVariantMap{{QStringLiteral("db"), std::max(kFloorDb, l + m + h)},
-                           {QStringLiteral("low"), l}, {QStringLiteral("mid"), m}, {QStringLiteral("high"), h}};
+        Complex low = lowFilter.at(hz, sampleRate) * lowMul;
+        Complex mid = midFilter.at(hz, sampleRate) * midMul;
+        Complex high = highFilter.at(hz, sampleRate) * highMul;
+        if (isolation) {
+            low *= lowMidLp.at(hz, sampleRate) * lowMidLp.at(hz, sampleRate);
+            mid *= lowMidHp.at(hz, sampleRate) * lowMidHp.at(hz, sampleRate)
+                   * midHighLp.at(hz, sampleRate) * midHighLp.at(hz, sampleRate);
+            high *= midHighHp.at(hz, sampleRate) * midHighHp.at(hz, sampleRate);
+            if (lowMute || (anySolo && !lowSolo)) low = {};
+            if (midMute || (anySolo && !midSolo)) mid = {};
+            if (highMute || (anySolo && !highSolo)) high = {};
+        }
+        const double l = toDb(std::abs(low));
+        const double m = toDb(std::abs(mid));
+        const double h = toDb(std::abs(high));
+        Complex total = isolation ? low + mid + high : low * mid * high;
+        QVariantMap row{{QStringLiteral("low"), l}, {QStringLiteral("mid"), m}, {QStringLiteral("high"), h}};
+        for (const auto &[band, filter] : extraBands) {
+            const Complex response = filter.at(hz, sampleRate);
+            row.insert(band, toDb(std::abs(response)));
+            total *= response;
+        }
+        row.insert(QStringLiteral("db"), toDb(std::abs(total)));
+        return row;
     });
 }
 

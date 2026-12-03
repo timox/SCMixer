@@ -26,7 +26,7 @@ test("délai maximal de CompanderD : graph.scd = plage d'attaque du contrat = co
 test("fenêtre de PitchShift : source-defs.scd = borne du contrat = constante de dimensionnement (mémoire) ; défaut du contrat = maximum", () => {
   assert.equal(scNumber('source-defs.scd', 'mxPitchWindowMaxSeconds'), PITCH_WINDOW_MAX_SECONDS);
   assert.equal(defaultSourceProcessing().pitch.windowSize, PITCH_WINDOW_MAX_SECONDS);
-  assert.match(sc('source-defs.scd'), /~mxCtl\.\(nil, \\windowSize, ~mxPitchWindowMaxSeconds\)\.min\(~mxPitchWindowMaxSeconds\)/);
+  assert.match(sc('source-defs.scd'), /\\windowSize\.ir\(~mxPitchWindowMaxSeconds\)\.min\(~mxPitchWindowMaxSeconds\)/);
 });
 
 test('dur du Limiter : graph.scd = borne du contrat (mémoire de dimensionnement)', () => {
@@ -35,9 +35,10 @@ test('dur du Limiter : graph.scd = borne du contrat (mémoire de dimensionnement
   assert.match(sc('graph.scd'), /\.min\(~mxLimiterDurMaxSeconds\)/);
 });
 
-test("durée du fondu : le contrôle compressorFadeSeconds de l'écrivain a pour défaut ~mxFadeSeconds, égal au défaut du contrat", () => {
-  assert.equal(scNumber('graph.scd', 'mxFadeSeconds'), defaultOutput().compressor.fadeSeconds);
-  assert.match(sc('graph.scd'), /~mxCtl\.\(\\compressor, \\fadeSeconds, ~mxFadeSeconds\)/);
+test("durée du fondu de retrait : minimum fixé par le moteur sur le mix de source", () => {
+  assert.equal(scNumber('graph.scd', 'mxFadeSeconds'), 0.05);
+  assert.match(sc('graph.scd'), /source\[\\nodes\]\[\\mix\]\.set\(\\fadeSeconds, ~mxRemoveRamp/);
+  assert.match(sc('source-defs.scd'), /fadeSeconds=0\.05/);
   assert.doesNotMatch(sc('graph.scd'), /fadeSeconds=0\./);
   assert.doesNotMatch(sc('graph.scd'), /mxFadeMarginSeconds/);
 });

@@ -35,7 +35,7 @@
  * RÈGLE DE NOMMAGE DES CONTRÔLES (une seule, sans table de correspondance).
  *   Le nom d'un contrôle de SynthDef est le nom du champ du contrat. Quand une SynthDef porte
  *   plusieurs groupes du contrat, le nom est préfixé : <groupe><Champ> (premier caractère du champ
- *   en majuscule). Groupes multiples : \mx_in_<w> (input, inputCompressor), \mx_dyn_<w> (low, mid,
+ *   en majuscule). Groupes multiples : \mx_in_<w> (input, smoothing, inputCompressor), \mx_dyn_<w> (low, mid,
  *   high, crossover : lowThresholdDb, crossoverLowMidFreq...) ; la SynthDef de sortie de base porte
  *   les contrôles des étages fixes, et les inserts ont leurs contrôles dédiés (compressorThresholdDb,
  *   limiterCeilingDb...). Les autres SynthDefs de source portent un seul groupe : champ seul.
@@ -82,6 +82,7 @@
  */
 
 (thisProcess.nowExecutingPath.dirname +/+ "source-defs.scd").load;
+(thisProcess.nowExecutingPath.dirname +/+ "viz.scd").load;
 
 // Délai maximal du DelayN du modèle CompanderD : maximum de la plage d'attaque du contrat
 // (attackMs 1..100, soit 0.1 s). Constante de SynthDef : la taille du tampon est fixée à la
@@ -136,13 +137,16 @@
 
 // Contrôles d'une liste de paires applicables à une SynthDef. `strict` : un contrôle inconnu lève une
 // erreur ; sinon il est ignoré (champ non applicable au modèle chargé).
-~mxForDef = { |defName, pairs, strict|
+~mxForDef = { |defName, pairs, strict, live = false|
   var desc = SynthDescLib.global[defName];
   var known, kept = List.new;
   if(desc.isNil) { Error("SynthDef inconnue : " ++ defName).throw };
-  known = desc.controls.collect { |control| control.name };
+  known = IdentityDictionary.new;
+  desc.controls.do { |control| known[control.name] = control.rate };
   pairs.pairsDo { |key, value|
-    if(known.includes(key)) { kept.add(key); kept.add(value) } {
+    if(known[key].notNil) {
+      if(live.not or: { known[key] != \scalar }) { kept.add(key); kept.add(value) };
+    } {
       if(strict) { Error("Contrôle inconnu " ++ key ++ " pour " ++ defName).throw };
     };
   };
@@ -150,6 +154,7 @@
 };
 
 // === SORTIES : base fixe, puis inserts Compresseur et Limiteur ===
+// dsp:begin mxOutputDef
 ~mxOutputDef = { |name|
   SynthDef(name, {
     var in = \in.kr(0), out = \out.kr(0);
@@ -175,8 +180,10 @@
     Out.ar(out, sig);
   })
 };
+// dsp:end mxOutputDef
 
 // Les inserts lisent et réécrivent le bus stéréo fixe, dans l'ordre explicite des nœuds du groupe.
+// dsp:begin mxOutputCompressorDef
 ~mxOutputCompressorDef = { |name, compress|
   SynthDef(name, {
     var bus = \bus.kr(0);
@@ -187,36 +194,58 @@
     ReplaceOut.ar(bus, Select.ar(~mxCtl.(\compressor, \bypass, 1), [compressed, sig]));
   })
 };
+// dsp:end mxOutputCompressorDef
 
-~mxOutputLimiterDef = SynthDef(\mx_output_limiter, { |dur=0.01|
+// dsp:begin mx_output_limiter
+~mxOutputLimiterDef = SynthDef(\mx_output_limiter, {
   var bus = \bus.kr(0);
   var lg = { |field, default| ~mxLg.(\limiter, field, default) };
   var sig = In.ar(bus, 2);
+  var dur = (~mxName.(\limiter, \durMs).ir(10) / 1000).min(~mxLimiterDurMaxSeconds);
   // Limiter.dur est fixé à la création ; changer durMs recrée uniquement ce nœud.
-  var limited = Limiter.ar(sig, lg.(\ceilingDb, -1).dbamp, dur.min(~mxLimiterDurMaxSeconds));
+  var limited =
+    // formula:begin
+    Limiter.ar(sig, lg.(\ceilingDb, -1).dbamp, dur)
+    // formula:end
+  ;
   ReplaceOut.ar(bus, sig + ((limited - sig) * lg.(\enabled, 0)));
 });
+// dsp:end mx_output_limiter
 
 // SynthDefs de sortie : la base fixe et un insert par variante de compresseur.
 ~mxBuildOutputDefs = { |faust|
   var defs = [
     ~mxOutputDef.(\mx_output_base),
     ~mxOutputLimiterDef,
+    // dsp:begin mx_output_compander
     ~mxOutputCompressorDef.(\mx_output_compander, { |sig, threshold, below, above, attack, release, mul, add|
+      // formula:begin
       Compander.ar(sig, sig, threshold.dbamp, below, above, attack / 1000, release / 1000, mul, add)
+      // formula:end
     }),
+    // dsp:end mx_output_compander
     // Équivalent de CompanderD.ar (Compander.sc : DelayN.ar(in, clampTime, clampTime) en entrée de traitement,
     // signal direct en contrôle) mais avec un maxdelaytime fixe (~mxCompanderDMaxDelay) : une attaque
     // modifiée après la création du Synth reste valide.
+    // dsp:begin mx_output_companderD
     ~mxOutputCompressorDef.(\mx_output_companderD, { |sig, threshold, below, above, attack, release, mul, add|
+      // formula:begin
       Compander.ar(DelayN.ar(sig, ~mxCompanderDMaxDelay, (attack / 1000).min(~mxCompanderDMaxDelay)), sig,
         threshold.dbamp, below, above, attack / 1000, release / 1000).madd(mul, add)
+      // formula:end
     })
+    // dsp:end mx_output_companderD
   ];
   if(faust) {
-    defs = defs ++ [~mxOutputCompressorDef.(\mx_output_faustRMS, { |sig, threshold, below, above, attack, release, mul, add|
+    defs = defs ++ [
+    // dsp:begin mx_output_faustRMS
+    ~mxOutputCompressorDef.(\mx_output_faustRMS, { |sig, threshold, below, above, attack, release, mul, add|
+      // formula:begin
       \MixetteFaustRMS.asClass.ar(sig[0], sig[1], threshold, below, above, attack, release) * mul + add
-    })];
+      // formula:end
+    })
+    // dsp:end mx_output_faustRMS
+    ];
   };
   defs
 };
@@ -372,6 +401,51 @@
   if(answered.not) { Error("scsynth ne répond pas (aucune réponse /sync en " ++ seconds ++ " s)").throw };
 };
 
+// Les chaînes de traitement sont des groupes plats. Le numéro de groupe corrèle la réponse.
+~mxQueryStageGroup = { |group, preparationBundle|
+  var server = ~mxServer, condition = Condition(false), tree, responder;
+  responder = OSCFunc({ |message|
+    tree = message;
+    condition.test = true;
+    condition.signal;
+  }, '/g_queryTree.reply', server.addr, argTemplate: [0, group.nodeID]).oneShot;
+  server.sendBundle(nil, *((preparationBundle ?? { [] }) ++ [['/g_queryTree', group.nodeID, 0]]));
+  SystemClock.sched(~mxSynthDefTimeout, {
+    condition.test = true;
+    condition.signal;
+    nil
+  });
+  condition.wait;
+  responder.free;
+  if(tree.isNil) { Error("Aucune réponse scsynth pour le groupe " ++ group.nodeID).throw };
+  if(tree.size != (4 + (tree[3] * 3))) { Error("Groupe de traitement non plat : " ++ group.nodeID).throw };
+  Array.fill(tree[3], { |i| tree.copyRange(4 + (i * 3), 6 + (i * 3)) })
+};
+
+~mxProcessingModelSnapshot = { |sourceIds, includeOutputs|
+  var rows = List.new, append, outputTree;
+  append = { |id, nodes, tree, stages|
+    stages.do { |stage|
+      var node = nodes[stage], entry;
+      if(node.notNil) {
+        entry = tree.detect { |row| row[0] == node.nodeID };
+        if(entry.notNil) { rows.add([id.asString, stage.asString, entry[2].asString]) };
+      };
+    };
+  };
+  sourceIds.do { |id|
+    var source = ~mxSource.(id);
+    append.(id, source[\nodes], ~mxQueryStageGroup.(source[\group]), [\hp, \lp]);
+  };
+  if(includeOutputs) {
+    outputTree = ~mxQueryStageGroup.(~mxOutputGroup);
+    [\master, \cue].do { |id|
+      append.(id, ~mxOutputs[id][\nodes], outputTree, [\compressor, \limiter]);
+    };
+  };
+  rows.asArray.asCompileString
+};
+
 // === SOURCES ===
 
 ~mxSource = { |id|
@@ -397,7 +471,9 @@
 ~mxEqKind = { |values|
   var neutral = [\low, \mid, \high].every { |key| values[key] == 0.5 }
     and: { [\lowMul, \midMul, \highMul].every { |key| values[key] == 1 }
-      and: { [\lowAdd, \midAdd, \highAdd].every { |key| values[key] == 0 } } };
+      and: { [\lowAdd, \midAdd, \highAdd].every { |key| values[key] == 0 }
+        and: { [\lowMute, \midMute, \highMute, \lowSolo, \midSolo, \highSolo].every { |key| values[key] != 1 }
+          and: { ~mxEqExtraBands.every { |band| values[(band ++ "Enabled").asSymbol] != 1 } } } } };
   if(neutral) { \eqdirect } { \eq }
 };
 
@@ -414,7 +490,7 @@
 };
 
 // Étage de `proc` -> clé du nœud de la chaîne qui le porte.
-~mxStageNode = (mix: \mix, input: \input, inputCompressor: \input, eq: \eq, hp: \hp, lp: \lp,
+~mxStageNode = (mix: \mix, input: \input, smoothing: \input, inputCompressor: \input, eq: \eq, hp: \hp, lp: \lp,
   pitch: \pitch, bandCompressor: \dyn);
 ~mxBandGroups = [\low, \mid, \high, \crossover];
 
@@ -445,9 +521,11 @@
       lp: ~mxLpKind.(~mxStageValues.(proc, \lp)), pitch: \pitch, dyn: \dyn, mix: \mix);
     bands = ~mxStageValues.(proc, \bandCompressor);
     ~mxEnsureWidth.(width);
+    if(old.notNil and: { old[\viz].notNil }) { ~mxVizEnsure.(server, width) };
     args = (
       input: ~mxForDef.(~mxDefName.(\in, width),
-        ~mxControls.(~mxStageValues.(proc, \input)) ++ ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
+        ~mxControls.(~mxStageValues.(proc, \input)) ++ ~mxControls.(proc[\smoothing] ? ())
+          ++ ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
       eq: if(kinds[\eq] == \eq) { ~mxForDef.(~mxDefName.(\eq, width), ~mxControls.(proc[\eq]), true) } { [] },
       hp: if(proc[\hp][\inserted] == 1) { ~mxForDef.(~mxDefName.(kinds[\hp], width), ~mxControls.(proc[\hp]), false) } { [] },
       lp: if(proc[\lp][\inserted] == 1) { ~mxForDef.(~mxDefName.(kinds[\lp], width), ~mxControls.(proc[\lp]), false) } { [] },
@@ -486,12 +564,21 @@
       pitchWindow: proc[\pitch][\windowSize]);
     ~mxSources[id] = source;
     ~mxSync.(server);
-    if(old.notNil) { ~mxScheduleFree.(old) };
+    if(old.notNil) {
+      if(old[\viz].notNil) { ~mxVizAttach.(source, old.removeAt(\viz)) };
+      ~mxScheduleFree.(old);
+    };
   } { |error|
     // Échec après réservation : libère l'id et ce qui a déjà été alloué.
     if(group.notNil) { group.free };
     if(bus.notNil) { bus.free };
-    if(old.notNil) { ~mxSources[id] = old } { ~mxSources.removeAt(id) };
+    if(old.notNil) {
+      if(group.notNil) {
+        old[\nodes][\mix].set(\fadeGate, 1);
+        old[\nodes][\input].set(\meterId, old[\meterId]);
+      };
+      ~mxSources[id] = old;
+    } { ~mxSources.removeAt(id) };
     error.throw;
   };
   ~mxNodeIds.(id)
@@ -523,6 +610,7 @@
 // Retrait : fondu à zéro (étage \mix), puis libération différée du groupe et du bus (voir l'en-tête).
 ~mxRemoveSource = { |id|
   var source = ~mxSource.(id);
+  ~mxVizClear.(source);
   source[\nodes][\mix].set(\fadeSeconds, ~mxRemoveRamp.(~mxServer), \fadeGate, 0);
   // Un seul vumètre par identifiant.
   source[\nodes][\input].set(\meterId, -1);
@@ -531,10 +619,63 @@
   true
 };
 
+// Prépare un Synth muet à sa position réelle avant de toucher à l'étage en service.
+~mxInstallStage = { |old, predecessor, defName, args|
+  var target = old ?? { predecessor };
+  var action = if(old.isNil) { \addAfter } { \addBefore };
+  var server = target.server, group = target.group;
+  var candidate = Synth.basicNew(defName, server);
+  var stageMatches, nodes, switchSent = false, candidateMayExist = true;
+  stageMatches = { |tree|
+    var index = tree.detectIndex { |item| item[0] == candidate.nodeID };
+    var neighbor = if(old.isNil) { -1 } { 1 };
+    index.notNil and: { tree[index][1] == -1 and: { tree[index][2].asSymbol == defName.asSymbol } }
+      and: { tree.at(index + neighbor).tryPerform(\at, 0) == target.nodeID }
+  };
+  try {
+    nodes = ~mxQueryStageGroup.(group, [candidate.newMsg(target, args, action), candidate.runMsg(false)]);
+    candidateMayExist = nodes.any { |item| item[0] == candidate.nodeID };
+    if(stageMatches.(nodes).not) {
+      Error("Installation non confirmée par scsynth : " ++ defName).throw;
+    };
+    // Le serveur applique les deux commandes dans le même bloc. Le nouvel étage a son propre état DSP.
+    // On garde l'ancien en pause jusqu'à confirmation du bundle pour pouvoir le réactiver en cas d'échec.
+    switchSent = true;
+    nodes = ~mxQueryStageGroup.(group, [candidate.runMsg] ++ if(old.notNil) { [old.runMsg(false)] } { [] });
+    if(stageMatches.(nodes).not) {
+      Error("Basculement non confirmé par scsynth : " ++ defName).throw;
+    };
+    if(old.notNil) { old.free };
+  } { |error|
+    var recovery = if(switchSent and: { old.notNil }) { [old.runMsg] } { [] };
+    // En l'absence de réponse, le candidat a pu être créé. Le retirer par son ID ne touche pas à l'ancien.
+    if(candidateMayExist) { recovery = recovery.add(candidate.freeMsg) };
+    if(recovery.notEmpty) { server.sendBundle(nil, *recovery) };
+    error.throw;
+  };
+  candidate
+};
+
+// Les Synths en service conservent leur définition après /d_free. Une révision personnelle
+// est envoyée seulement quand le nœud doit changer et ne réserve aucun emplacement permanent.
+~mxApplyVariant = { |state, stage, baseName, desiredName, controls, factory|
+  var old = state[\nodes][stage], args;
+  if(old.isNil) { Error("Aucun noeud insere pour " ++ stage).throw };
+  if(old.defName.asSymbol != desiredName) {
+    args = [\bus, state[\bus].index] ++ ~mxForDef.(baseName, ~mxControls.(controls), false);
+    protect {
+      if(factory.notNil) { factory.value.send(~mxServer); ~mxSync.(~mxServer) };
+      state[\nodes][stage] = ~mxInstallStage.(old, nil, desiredName, args);
+    } {
+      if(factory.notNil) { ~mxServer.sendMsg('/d_free', desiredName) };
+    };
+  };
+};
+
 // Remplacement du Synth d'un étage à la même position (changement de modèle ou argument fixé à la création).
 ~mxReplaceStage = { |source, key, kind, args|
   var nodes = source[\nodes];
-  nodes[key] = Synth.replace(nodes[key], ~mxDefName.(kind, source[\width]), [\bus, source[\bus].index] ++ args);
+  nodes[key] = ~mxInstallStage.(nodes[key], nil, ~mxDefName.(kind, source[\width]), [\bus, source[\bus].index] ++ args);
   source[\kinds][key] = kind;
 };
 
@@ -558,14 +699,11 @@
   };
   var args = ~mxForDef.(~mxDefName.(kind, source[\width]), ~mxControls.(values), false);
   if(installed) {
-    if(node.isNil) {
-      node = Synth.after(predecessor, ~mxDefName.(kind, source[\width]), [\bus, source[\bus].index] ++ args);
-      source[\nodes][stage] = node;
+    if(node.isNil or: { source[\kinds][stage] != kind }) {
+      source[\nodes][stage] = ~mxInstallStage.(node, predecessor, ~mxDefName.(kind, source[\width]),
+        [\bus, source[\bus].index] ++ args);
     } {
-      if(source[\kinds][stage] != kind) {
-        node = Synth.replace(node, ~mxDefName.(kind, source[\width]), [\bus, source[\bus].index] ++ args);
-        source[\nodes][stage] = node;
-      } { if(args.notEmpty) { node.set(*args) } };
+      if(args.notEmpty) { node.set(*args) };
     };
   } {
     if(node.notNil) { node.free; source[\nodes].removeAt(stage) };
@@ -587,14 +725,14 @@
     \hp, { ~mxSetOptionalFilter.(source, \hp, ~mxHpKind.(values), values) },
     \lp, { ~mxSetOptionalFilter.(source, \lp, ~mxLpKind.(values), values) },
     \pitch, {
-      args = ~mxForDef.(~mxNodeDef.(source, \pitch), ~mxControls.(values), true);
+      args = ~mxControls.(values);
       window = values[\windowSize];
       if(window.notNil and: { window != source[\pitchWindow] }) {
         // PitchShift alloue son tampon à la création : un nouveau windowSize recrée le Synth.
-        ~mxReplaceStage.(source, \pitch, \pitch, args);
+        ~mxReplaceStage.(source, \pitch, \pitch, ~mxForDef.(~mxNodeDef.(source, \pitch), args, true));
         source[\pitchWindow] = window;
       } {
-        nodes[\pitch].set(*args);
+        nodes[\pitch].set(*~mxForDef.(~mxNodeDef.(source, \pitch), args, true, true));
       };
     },
     {
@@ -619,7 +757,8 @@
   var inserted = values[\inserted] == 1;
   var node = state[\nodes][stage];
   var model = if(stage == \compressor) { values[\model] ?? { state[\model] } } { \Limiter };
-  var defName, args, predecessor, durationChanged, setArgs, createArgs, pluginControls;
+  var defName, args, predecessor;
+  var changed = if(stage == \limiter) { state[\limiterDurMs] != values[\limiterDurMs] } { state[\model] != model };
   if(stage == \compressor) {
     defName = ~mxCompressorDefs[model];
     if(defName.isNil) { Error("Modèle de compresseur inconnu : " ++ model).throw };
@@ -629,41 +768,16 @@
   } {
     defName = \mx_output_limiter;
   };
-  pluginControls = if(stage == \limiter) {
-    var kept = List.new;
-    all.pairsDo { |key, value| if(key != \limiterDurMs) { kept.add(key); kept.add(value) } };
-    kept.asArray
-  } { all };
-  args = ~mxForDef.(defName, pluginControls, true);
-  createArgs = if(stage == \limiter) { args ++ [\dur, (values[\limiterDurMs] / 1000).min(~mxLimiterDurMaxSeconds)] } { args };
   if(inserted) {
-    if(node.isNil) {
+    if(node.isNil or: { changed }) {
       predecessor = if(stage == \limiter) { state[\nodes][\compressor] ?? { state[\nodes][\base] } } {
         state[\nodes][\base]
       };
-      node = if(stage == \compressor and: { state[\nodes][\limiter].notNil }) {
-        Synth.before(state[\nodes][\limiter], defName, [\bus, state[\bus].index] ++ createArgs)
-      } {
-        Synth.after(predecessor, defName, [\bus, state[\bus].index] ++ createArgs)
-      };
-      state[\nodes][stage] = node;
+      args = ~mxForDef.(defName, all, true);
+      state[\nodes][stage] = ~mxInstallStage.(node, predecessor, defName, [\bus, state[\bus].index] ++ args);
     } {
-      durationChanged = stage == \limiter and: { state[\limiterDurMs] != values[\limiterDurMs] };
-      if(durationChanged) {
-        node = Synth.replace(node, defName, [\bus, state[\bus].index] ++ createArgs);
-        state[\nodes][stage] = node;
-      } {
-        if(stage == \compressor and: { model != state[\model] }) {
-          node = Synth.replace(node, defName, [\bus, state[\bus].index] ++ args);
-          state[\nodes][stage] = node;
-        } {
-          setArgs = List.new;
-          args.pairsDo { |key, value|
-            if(key != \limiterDurMs) { setArgs.add(key); setArgs.add(value) };
-          };
-          if(setArgs.notEmpty) { node.set(*setArgs.asArray) };
-        };
-      };
+      args = ~mxForDef.(defName, all, true, true);
+      if(args.notEmpty) { node.set(*args) };
     };
   } {
     if(node.notNil) { node.free; state[\nodes].removeAt(stage) };

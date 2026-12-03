@@ -118,9 +118,9 @@ export class Recorder extends EventEmitter {
   }
 
   /** Avant l'arrêt du moteur : ferme le fichier en cours ou en pause ; sans effet à l'arrêt. */
-  closeForEngineStop() {
+  closeForEngineStop(run) {
     return this.#serial(async () => {
-      if (this.#state !== 'stopped') await this.#close('engineStopped', null);
+      if (this.#state !== 'stopped') await this.#close('engineStopped', null, run);
     });
   }
 
@@ -144,11 +144,11 @@ export class Recorder extends EventEmitter {
     });
   }
 
-  async #close(reason, error) {
+  async #close(reason, error, run = this.#run) {
     if (this.#state === 'stopped') throw stateError('Aucun enregistrement à arrêter.');
     let reply;
     try {
-      reply = await this.#run(REC_STOP_CODE);
+      reply = await run(REC_STOP_CODE);
     } catch (e) {
       this.#finish('error', e.message);
       throw e;

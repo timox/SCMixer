@@ -6,7 +6,7 @@
 
 **Architecture:** un synthé `\mx_analyzer` placé après les sorties lit le bus matériel Master et envoie 124 niveaux par `SendReply` à 15 Hz ; sclang les relaie au service comme les vumètres ; `MeterRelay` les convertit en événement `masterSpectrum` ; une classe `Analyzer` porte l'état (`stopped`/`running`) et les commandes ; l'interface affiche deux courbes à la fois.
 
-**Tech Stack:** SuperCollider 3.14.1 (sclang/scsynth), Node ESM + Express + zod, OpenAPI 3.1, Qt 6.12 QML + Qt Graphs.
+**Tech Stack:** SuperCollider 3.14.1 (sclang/scsynth), Node ESM + Express + zod, OpenAPI 3.1, Qt 6.12 QML Canvas.
 
 **Spec:** `docs/superpowers/specs/2026-11-06-analyseur-spectre-design.md`
 
@@ -97,12 +97,12 @@
 
 **Files:**
 - Create: `desktop/qml/graphs/SpectrumGraph.qml`, `desktop/qml/panels/AnalyzerPanel.qml`, `desktop/tests/qml/tst_analyzer.qml`
-- Modify: `desktop/CMakeLists.txt` (`Graphs` dans `find_package`, `Qt6::Graphs` lié à `scmixer` et `tst_qml`, fichiers QML), `desktop/src/StateStore.h/.cpp`, `desktop/qml/Main.qml` (panneau sous `RecordBar`), `desktop/tests/tst_statestore.cpp`, `desktop/tests/tst_apiclient.cpp`, `desktop/README.md`
+- Modify: `desktop/CMakeLists.txt` (ressources QML), `desktop/src/StateStore.h/.cpp`, `desktop/qml/Main.qml` (panneau sous `RecordBar`), `desktop/tests/tst_statestore.cpp`, `desktop/tests/tst_apiclient.cpp`, `desktop/README.md`
 
 **Interfaces:**
 - Consumes: routes et événements de la tâche 3 ; données de test régénérées.
 - Produces: `StateStore` : `Q_PROPERTY(QVariantMap analyzer … NOTIFY analyzerChanged)` alimentée par `applyState`, l'événement `analyzerChanged` et les réponses `^/api/analyzer(/(start|stop))?$` ; `Q_PROPERTY(QVariantMap masterSpectrum … NOTIFY masterSpectrumChanged)` alimentée par l'événement `masterSpectrum`, vidée quand `analyzer.state` passe à `stopped`.
-- Produces: `SpectrumGraph` : propriétés `bandsHz`, `first`, `second` (tableaux dB), `firstColor`, `secondColor`, `markerHz` (0 = aucun repère) ; `GraphsView` + `LogValueAxis` 20–20000 + `ValueAxis` −96–0 ; mise à jour par `replace(points)`.
+- Produces: `SpectrumGraph` : `Canvas` QML existant, axe fréquentiel logarithmique, axe dBFS et deux courbes M/S ou G/D ; aucune dépendance Qt Graphs.
 - Produces: `AnalyzerPanel` : identifiants d'objet `ana-toggle` (déplier/replier, démarre/arrête), `ana-view` (sélecteur `M/S` | `G/D`, défaut M/S), `ana-graph`, `ana-error` ; repère = `hz` du `sideHpf` de la sortie Master si `enabled`, en vue M/S seulement ; `ana-toggle` désactivé moteur arrêté.
 
 - [ ] **Step 1: Tests C++** : `tst_statestore` `analyzerFromStateAndEvents` (état, `analyzerChanged`, `masterSpectrum`, vidage à l'arrêt) ; `tst_apiclient` `analyzerResponsesUpdateStore`.

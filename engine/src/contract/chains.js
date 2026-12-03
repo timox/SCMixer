@@ -1,5 +1,5 @@
-import { STAGE_LABELS } from './descriptors.js';
-import { outputSynthDefEntry, synthDefEntry } from './synthdef-catalog.js';
+import { stageActivation, STAGE_LABELS } from './descriptors.js';
+import { outputSynthDefEntry, synthDefEntry, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
 
 /**
  * Chaînes de traitement publiées par GET /api/sources/{id}/processing-graph et
@@ -8,7 +8,7 @@ import { outputSynthDefEntry, synthDefEntry } from './synthdef-catalog.js';
  */
 
 /** Ordre du signal d'une source (sc/source-defs.scd, sc/graph.scd ~mxCreateSource). */
-export const SOURCE_GRAPH_ORDER = ['input', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor', 'mix'];
+export const SOURCE_GRAPH_ORDER = ['input', 'smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor', 'mix'];
 
 /** Ordre du signal d'une sortie (sc/graph.scd, SynthDef de traitement de sortie). */
 export const OUTPUT_GRAPH_ORDER = ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper', 'compressor', 'limiter'];
@@ -21,11 +21,12 @@ const doc = (name) => ({ name, url: `${SC_DOC_BASE}${name}.html` });
 const localDoc = (name) => ({ name, url: null });
 
 const LAG = doc('Lag');
-const EQ_DOCS = [doc('BLowShelf'), doc('BPeakEQ'), doc('BHiShelf'), LAG];
+const EQ_DOCS = [doc('BLowShelf'), doc('BPeakEQ'), doc('BHiShelf'), doc('BBandStop'), LAG];
 
 function sourceDocs(stage, settings, width) {
   switch (stage) {
     case 'input': return [doc('SoundIn'), LAG];
+    case 'smoothing': return [doc('Delay2'), doc('SOS'), LAG];
     case 'inputCompressor': return [doc('Compander'), LAG];
     case 'eq': return EQ_DOCS;
     case 'hp':
@@ -60,52 +61,64 @@ function outputDocs(stage, settings) {
   }
 }
 
+function configuredActive(settings) {
+  const activation = stageActivation(settings);
+  return settings.inserted !== false && (!activation || settings[activation.field] === activation.active);
+}
+
 function sourceEnabled(stage, settings) {
   switch (stage) {
-    case 'inputCompressor': return !settings.bypass;
-    case 'hp':
-    case 'lp': return settings.enabled;
     // blend = -1 : chemin direct seul (XFade2), la transposition n'agit pas.
     case 'pitch': return settings.blend > -1;
-    case 'bandCompressor': return ['low', 'mid', 'high'].some((band) => !settings[band].bypass);
+    case 'bandCompressor': return ['low', 'mid', 'high'].some((band) => configuredActive(settings[band]));
     case 'mix': return !settings.mute;
-    default: return true;
+    default: return configuredActive(settings);
   }
 }
 
-/** Chaîne d'une source ; un filtre retiré n'a pas de modèle chargé. */
-export function sourceGraph(source) {
+function confirmedModel(scope, id, stage, definitions, width, variant) {
+  const definition = definitions?.get(`${id}:${stage}`);
+  if (variant && definition === variant.def.replace('{width}', width)) return variant.id;
+  return SYNTHDEF_CATALOG[scope][stage]?.models.find(({ def }) =>
+    def.replace('{width}', width) === definition)?.id ?? null;
+}
+
+/** Chaîne d'une source, avec identité du modèle confirmée par scsynth. */
+export function sourceGraph(source, definitions) {
   return SOURCE_GRAPH_ORDER.map((stage) => {
     const settings = source.processing[stage];
-    const requestedModel = stage === 'hp' || stage === 'lp' ? settings.model : null;
+    const variant = source.variants?.[stage];
+    const requestedModel = variant?.id ?? (stage === 'hp' || stage === 'lp' ? settings.model : null);
     return {
       stage,
       label: STAGE_LABELS.source[stage],
-      enabled: (stage === 'hp' || stage === 'lp') ? settings.inserted && settings.enabled : sourceEnabled(stage, settings),
+      enabled: sourceEnabled(stage, settings),
       inserted: stage === 'hp' || stage === 'lp' ? settings.inserted : null,
       requestedModel,
-      loadedModel: requestedModel && settings.inserted ? requestedModel : null,
+      loadedModel: confirmedModel('source', source.id, stage, definitions, source.width, variant),
+      ...(variant && { variantName: variant.name }),
       docs: sourceDocs(stage, settings, source.width),
     };
   });
 }
 
-/** Chaîne d'une sortie ; `models` : disponibilité des modèles de compresseur (GET /api/engine). */
-export function outputGraph(output, models) {
+/** Chaîne d'une sortie, avec identité du modèle confirmée par scsynth. */
+export function outputGraph(output, id, definitions) {
   return OUTPUT_GRAPH_ORDER.map((stage) => {
     const settings = output[stage];
-    const requestedModel = stage === 'compressor' ? settings.model : null;
+    const variant = output.variants?.[stage];
+    const requestedModel = variant?.id ?? (stage === 'compressor' ? settings.model : null);
     const plugin = stage === 'compressor' || stage === 'limiter';
     const inserted = plugin ? settings.inserted : null;
+    const loadedModel = confirmedModel('output', id, stage, definitions, 2, variant);
     return {
       stage,
       label: STAGE_LABELS.output[stage],
-      enabled: stage === 'compressor' ? inserted && !settings.bypass
-        : stage === 'limiter' ? inserted && settings.enabled : (settings.enabled ?? true),
+      enabled: configuredActive(settings),
       inserted,
       requestedModel,
-      loadedModel: stage === 'limiter' ? (inserted ? 'Limiter' : null)
-        : requestedModel && inserted && models[requestedModel] ? requestedModel : null,
+      loadedModel,
+      ...(variant && { variantName: variant.name }),
       docs: outputDocs(stage, settings),
     };
   });

@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { z } from 'zod';
 import { startHarness } from './helpers/api-harness.js';
 import {
@@ -7,14 +10,33 @@ import {
 } from '../src/contract/schemas.js';
 import { buildParameterCatalog } from '../src/contract/descriptors.js';
 
+test('aide locale SuperCollider : lit la classe du moteur configuré et affiche ses arguments', async (t) => {
+  const scDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mx-sc-help-'));
+  t.after(() => fs.rm(scDir, { recursive: true, force: true }));
+  const classes = path.join(scDir, 'HelpSource', 'Classes');
+  await fs.mkdir(classes, { recursive: true });
+  await fs.writeFile(path.join(classes, 'SOS.schelp'), 'class:: SOS\nargument:: a0\nCoefficient local\ncode::\n1 < 2\n::\n');
+  const h = await startHarness({ running: false, engineOptions: { scDir } });
+  t.after(() => h.close());
+  const response = await fetch(h.base + '/api/supercollider/help/SOS');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/html/);
+  const html = await response.text();
+  assert.match(html, /<h2>a0<\/h2>/);
+  assert.match(html, /Coefficient local/);
+  assert.match(html, /<pre>1 &lt; 2<\/pre>/);
+  assert.equal((await fetch(h.base + '/api/supercollider/help/%2e%2e%2fSOS')).status, 404);
+});
+
 /** Chemins feuilles d'un schéma zod objet, sous la forme « a.b.c ». */
 function leaves(schema, prefix = '') {
+  if (schema.unwrap?.().shape) schema = schema.unwrap();
   if (!schema.shape) return [prefix];
   return Object.keys(schema.shape).flatMap((key) => leaves(schema.shape[key], prefix ? `${prefix}.${key}` : key));
 }
 
 function schemaAt(schema, dotted) {
-  return dotted.split('.').reduce((s, k) => s.shape[k], schema);
+  return dotted.split('.').reduce((s, k) => (s.shape || s.unwrap().shape)[k], schema);
 }
 
 function valueAt(obj, dotted) {
@@ -126,11 +148,24 @@ test('semitones est un entier de pas 1', () => {
   assert.equal(field.step, 1);
 });
 
-test('GET /api/parameters : options de compresseur limitées aux modèles chargés', async (t) => {
+test('les bandes paramétriques et le lissage passent par le catalogue et les schémas ordinaires', () => {
+  const flat = flatten(buildParameterCatalog());
+  for (const scope of ['source', 'output']) {
+    assert.equal(flat.get(`${scope}:eq.band1Freq`).unit, 'Hz');
+    assert.equal(flat.get(`${scope}:eq.band3Notch`).default, false);
+  }
+  const previous = defaultSourceProcessing();
+  delete previous.smoothing;
+  assert.equal(SourceProcessing.parse(previous).smoothing.enabled, false);
+  assert.equal(flat.get('source:smoothing.amount').default, 0.5);
+  assert.equal(SourceProcessing.shape.eq.safeParse({ ...previous.eq, band1Freq: 0 }).success, false);
+});
+
+test('GET /api/parameters : options selon les modèles chargés', async (t) => {
   const h = await startHarness({ running: false }); t.after(() => h.close());
   let r = await h.call('GET', '/api/parameters');
   assert.equal(r.status, 200);
-  assert.equal(Object.keys(r.body.source).length, 8);
+  assert.equal(Object.keys(r.body.source).length, 9);
   assert.ok(r.body.source.bandCompressor.crossover.fields.length > 0);
   assert.deepEqual(r.body.output.compressor.fields.find((f) => f.key === 'model').options, ['Compander']);
   assert.deepEqual(r.body.output.compressor.synthDefs.map((model) => model.id), ['Compander']);
@@ -166,7 +201,7 @@ test('groupes : réglages principaux et avancés', () => {
     assert.equal(flat.get(key).group, 'main', key);
   }
   for (const key of ['source:hp.minHz', 'source:eq.lowMul', 'source:eq.controlLag', 'source:pitch.windowSize',
-    'source:pitch.mul', 'source:bandCompressor.crossover.lowLp1Mul', 'output:compressor.controlLag', 'output:infraHpf.add']) {
+    'source:pitch.mul', 'source:bandCompressor.crossover.lowLp1Mul', 'source:smoothing.controlLag', 'output:infraHpf.add']) {
     assert.equal(flat.get(key).group, 'advanced', key);
   }
 });
@@ -182,5 +217,6 @@ test('conversions publiées : fréquence des filtres en linexp, gains d\'EQ en b
     assert.deepEqual(flat.get(`output:eq.${band}`).display, bipolar);
     assert.equal(flat.get(`bench:eq.${band}`).display, undefined);
   }
-  assert.equal([...flat.values()].filter((f) => f.display).length, 8);
+  assert.deepEqual(flat.get('source:mix.balance').display, { kind: 'bipolar', range: 100, unit: '%', format: 'balance' });
+  assert.equal([...flat.values()].filter((f) => f.display).length, 9);
 });

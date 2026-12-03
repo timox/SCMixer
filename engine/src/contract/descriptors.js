@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import {
-  SourceProcessing, Output, EqBench, CROSSOVER_CASCADES, defaultSourceProcessing, defaultOutput, defaultEqBench,
+  SourceProcessing, Output, EqBench, CROSSOVER_CASCADES, EQ_EXTRA_BANDS, defaultSourceProcessing, defaultOutput, defaultEqBench,
 } from './schemas.js';
-import { SYNTHDEF_CATALOG, outputSynthDefEntry } from './synthdef-catalog.js';
+import { SYNTHDEF_CATALOG, LAG_FUNCTION, argument, outputSynthDefEntry, synthDefFunctions } from './synthdef-catalog.js';
+import { fixedStageImplementations, INTERNAL_SYNTH_DEFS } from './processing-functions.js';
+import { SOURCE_SNIPPETS, OUTPUT_SNIPPETS, modelSnippet } from './dsp-source.js';
+import { catalogCalls } from './dsp-calls.js';
 
 /**
  * Catalogue des paramètres publié par GET /api/parameters.
@@ -30,6 +33,14 @@ const EQ = {
   low: ['Grave'],
   mid: ['Médium'],
   high: ['Aigu'],
+  lowMute: ['Coupure grave', undefined, 'Supprime la bande grave lorsque l’isolation EQ est active.'],
+  midMute: ['Coupure médium', undefined, 'Supprime la bande médium lorsque l’isolation EQ est active.'],
+  highMute: ['Coupure aiguë', undefined, 'Supprime la bande aiguë lorsque l’isolation EQ est active.'],
+  lowSolo: ['Solo grave', undefined, 'N’écoute que cette bande (et les autres bandes mises en solo).'],
+  midSolo: ['Solo médium', undefined, 'N’écoute que cette bande (et les autres bandes mises en solo).'],
+  highSolo: ['Solo aigu', undefined, 'N’écoute que cette bande (et les autres bandes mises en solo).'],
+  lowMidFreq: ['Croisement grave / médium', 'Hz'],
+  midHighFreq: ['Croisement médium / aigu', 'Hz'],
   rangeDb: ['Plage', 'dB'],
   lowFreq: ['Fréquence grave', 'Hz'],
   lowRs: ['Pente grave'],
@@ -45,6 +56,16 @@ const EQ = {
   highAdd: ['Décalage aigu'],
   controlLag: ['Lissage', 's'],
 };
+for (const band of EQ_EXTRA_BANDS) {
+  Object.assign(EQ, {
+    [band + 'Enabled']: ['Bande active'],
+    [band + 'Name']: ['Nom de la bande', undefined, 'Libellé conservé dans la session et les presets. Sans effet sur le signal.'],
+    [band + 'Notch']: ['Coupe-bande', undefined, 'Atténue la fréquence centrale avec BBandStop.'],
+    [band + 'Freq']: ['Fréquence centrale', 'Hz'],
+    [band + 'Bandwidth']: ['Largeur de bande', 'oct.', 'Largeur de la bande en octaves.'],
+    [band + 'Gain']: ['Gain de la cloche', 'dB'],
+  });
+}
 
 const CASCADE_LABELS = {
   lowLp: 'passe-bas grave',
@@ -70,7 +91,7 @@ const SOURCE_META = {
     volume: ['Volume'],
     cue: ['Envoi Cue'],
     mute: ['Coupure'],
-    balance: ['Balance'],
+    balance: ['Balance', undefined, '0 = gauche, 0,5 = centre, 1 = droite. En mono, le signal se déplace. En stéréo, la balance atténue le canal opposé sans déplacer son contenu.'],
     panLevel: ['Niveau de panoramique'],
     balanceLevel: ['Niveau de balance'],
     spread: ['Écartement'],
@@ -86,6 +107,11 @@ const SOURCE_META = {
     controlLag: ['Lissage', 's'],
   },
   inputCompressor: COMP,
+  smoothing: {
+    enabled: ['Activé'],
+    amount: ['Intensité', undefined, 'Mélange entre le signal et le lissage polynomial de Savitzky–Golay.'],
+    controlLag: ['Lissage des réglages', 's'],
+  },
   eq: EQ,
   hp: {
     inserted: ['Insérer dans la chaîne', undefined, 'Ajoute ou retire ce filtre du graphe audio. Les réglages restent mémorisés lorsqu’il est retiré.'],
@@ -143,7 +169,10 @@ const OUTPUT_META = {
   mix: { volume: ['Volume'], controlLag: ['Lissage', 's'] },
   eq: EQ,
   infraHpf: { ...OUTPUT_HPF, hz: ['Fréquence', 'Hz'] },
-  sideHpf: { ...OUTPUT_HPF, hz: ['Fréquence', 'Hz'] },
+  sideHpf: { ...OUTPUT_HPF,
+    enabled: ['Activé', undefined, 'Filtre la composante latérale de la sortie. Il peut remettre du signal dans le canal opposé même quand la balance d’une source est à fond.'],
+    hz: ['Fréquence', 'Hz'],
+  },
   clipper: {
     enabled: ['Activé'],
     lo: ['Seuil bas'],
@@ -180,9 +209,6 @@ const SOURCE_APPLIES = {
   'mix.splayLevel': { width: { min: 3 } },
   'mix.center': { width: { min: 3 } },
   'mix.levelComp': { width: { min: 3 } },
-  'hp.floorHz': { model: SYNTHDEF_CATALOG.source.hp.models.filter((item) => item.gui.includes('floorHz')).map(({ id }) => id) },
-  'lp.q': { model: SYNTHDEF_CATALOG.source.lp.models.filter((item) => item.gui.includes('q')).map(({ id }) => id) },
-  'lp.gain': { model: SYNTHDEF_CATALOG.source.lp.models.filter((item) => item.gui.includes('gain')).map(({ id }) => id) },
 };
 
 /** Libellés des étages (et des bandes du compresseur multibande). */
@@ -190,7 +216,8 @@ export const STAGE_LABELS = {
   source: {
     input: 'Entrée',
     inputCompressor: 'Compresseur d\x27entrée',
-    eq: 'EQ 3 bandes',
+    eq: 'Égaliseur',
+    smoothing: 'Lissage de l’onde',
     hp: 'Passe-haut',
     lp: 'Passe-bas',
     pitch: 'Transposition',
@@ -201,7 +228,7 @@ export const STAGE_LABELS = {
   output: {
     infraHpf: 'Passe-haut infra',
     sideHpf: 'Passe-haut latéral',
-    eq: 'EQ 3 bandes',
+    eq: 'Égaliseur',
     mix: 'Volume',
     clipper: 'Écrêteur',
     limiter: 'Limiteur',
@@ -213,10 +240,14 @@ export const STAGE_LABELS = {
  * Champ qui active ou contourne un étage : active vaut la valeur du champ pour laquelle l'étage agit.
  * Les étages absents de la table agissent toujours.
  */
-const STATE_FIELDS = {
-  enabled: { field: 'enabled', active: true },
-  bypass: { field: 'bypass', active: false },
-};
+const STATE_FIELDS = [
+  { field: 'enabled', active: true },
+  { field: 'bypass', active: false },
+];
+
+export function stageActivation(settings) {
+  return STATE_FIELDS.find(({ field }) => Object.hasOwn(settings, field));
+}
 
 /** Champs rangés dans « Avancé » : réglages de structure, lissage, décalage continu et gains de cellule. */
 const ADVANCED_KEYS = new Set([
@@ -241,6 +272,56 @@ const DISPLAY = {
   'eq.low': EQ_DISPLAY,
   'eq.mid': EQ_DISPLAY,
   'eq.high': EQ_DISPLAY,
+  'mix.balance': { kind: 'bipolar', range: 100, unit: '%', format: 'balance' },
+};
+
+const smoothingSOS = (input, a0, a1, a2) => ({
+  name: `SOS.ar (${input})`,
+  callNames: ['SOS.ar'],
+  parameters: [
+    argument('in', 'signal', input),
+    ...[a0, a1, a2].map((value, i) => argument(`a${i}`, 'derived', `${value}, poids d’un échantillon dans la somme. Valeur inscrite dans le code à partir de la fenêtre et du degré choisis.`)),
+    argument('b1', 'fixed', '0, aucune rétroaction de l’échantillon de sortie précédent.'),
+    argument('b2', 'fixed', '0, aucune rétroaction de l’avant-dernier échantillon de sortie.'),
+    argument('mul', 'fixed', '1 par défaut, aucun gain supplémentaire.'),
+    argument('add', 'fixed', '0 par défaut, aucun décalage supplémentaire.'),
+  ],
+});
+
+const withCalls = (entry) => ({
+  ...entry,
+  functions: entry.functions.map(({ callNames, ...group }) => group),
+  calls: catalogCalls(entry.functions),
+});
+
+const SMOOTHING_IMPLEMENTATION = {
+  name: '~mxSmoothWave',
+  synthDef: 'mx_in_{width}',
+  summary: 'Savitzky–Golay quadratique. Fenêtre de 5 échantillons, degré 2, retard de 2 échantillons quand le lissage est actif.',
+  ...SOURCE_SNIPPETS.smoothing,
+  fixed: 'Onde lissée y[n] = (−3·x[n] + 12·x[n−1] + 17·x[n−2] + 12·x[n−3] − 3·x[n−4]) / 35.\nLes deux appels à SOS utilisent des coefficients donnés par SCMixer et une rétroaction b1 = b2 = 0.',
+  controls: {
+    enabled: 'Mélange de contournement : désactivé = signal direct sans retard.',
+    amount: 'Mélange linéaire : 0 = signal direct retardé de 2 échantillons ; 1 = signal entièrement lissé.',
+    controlLag: 'Temps transmis à Lag par ~mxLg pour interpoler amount et enabled, en secondes.',
+  },
+  functions: [
+    { name: 'Ajustement de Savitzky–Golay', parameters: [
+      argument('Fenêtre', 'fixed', 'Change la durée locale observée et le retard de centrage.', [], { project: 'Fenêtre choisie de 5 échantillons.' }),
+      argument('Degré', 'fixed', 'Change les coefficients du filtre et la courbure que l’ajustement peut suivre.', [], { project: 'Ajustement quadratique choisi, degré 2.' }),
+      argument('Retard', 'derived', '2 échantillons, le centre de la fenêtre de 5 échantillons. Aucune commande directe.'),
+    ] },
+    { name: 'Delay2.ar', parameters: [
+      argument('in', 'signal', 'Signal original.'),
+      argument('mul', 'fixed', '1 par défaut, amplitude inchangée.'),
+      argument('add', 'fixed', '0 par défaut, aucun décalage.'),
+      argument('x1', 'fixed', '0 par défaut, silence au deuxième échantillon avant l’arrivée du signal retardé.'),
+      argument('x2', 'fixed', '0 par défaut, silence au premier échantillon avant l’arrivée du signal retardé.'),
+    ] },
+    smoothingSOS('signal original', '-3/35', '12/35', '17/35'),
+    smoothingSOS('signal retardé de 2 échantillons', '0', '12/35', '-3/35'),
+    LAG_FUNCTION,
+  ],
 };
 
 function describe(schema, meta, defaultValue, key, applies) {
@@ -288,25 +369,39 @@ function describe(schema, meta, defaultValue, key, applies) {
 
 function stage(schema, meta, defaults, prefix, label, appliesTable = {}, catalog = null) {
   const keys = Object.keys(schema.shape);
+  let synthDefs;
   if (catalog) {
     const guiFields = new Set(catalog.models.flatMap(({ gui }) => gui));
     const missing = keys.filter((key) => !guiFields.has(key));
     if (missing.length) throw new Error(`${catalog.slot} : contrôles GUI absents du catalogue (${missing.join(', ')}).`);
-    for (const model of catalog.models) {
+    synthDefs = catalog.models.map((model) => {
+      const unknown = model.gui.filter((key) => !Object.hasOwn(schema.shape, key));
+      if (unknown.length) throw new Error(`${model.id} : contrôles GUI absents du schéma (${unknown.join(', ')}).`);
       const unmapped = model.args.filter((arg) => !model.gui.includes(arg) && !model.mapping?.[arg] && !model.actions?.includes(arg));
       if (unmapped.length) throw new Error(`${model.id} : arguments DSP sans commande GUI documentée (${unmapped.join(', ')}).`);
-    }
+      const description = withCalls({
+        ...model, ...modelSnippet(catalog, model), functions: synthDefFunctions(catalog.slot, model),
+        availability: model.availability || catalog.availability,
+      });
+      const links = new Set(description.functions.flatMap(({ parameters }) => parameters.flatMap(({ controls }) => controls)));
+      const wrongLinks = [...model.gui.filter((key) => !links.has(key)), ...[...links].filter((key) => !model.gui.includes(key))];
+      if (wrongLinks.length) throw new Error(`${model.id} : liens de fiche DSP incohérents (${wrongLinks.join(', ')}).`);
+      return description;
+    });
   }
-  const state = keys.includes('enabled') ? STATE_FIELDS.enabled : keys.includes('bypass') ? STATE_FIELDS.bypass : undefined;
+  const state = stageActivation(schema.shape);
   return {
     label,
     ...(catalog ? { slot: catalog.slot, position: catalog.position, channels: catalog.channels,
-      structural: catalog.structural || [],
-      synthDefs: catalog.models.map((model) => ({ ...model, availability: model.availability || catalog.availability })) } : {}),
+      structural: catalog.structural || [], variants: true, synthDefs } : {}),
     ...(state ? { state } : {}),
-    fields: Object.keys(schema.shape).map((key) => {
+    fields: keys.map((key) => {
       const path = `${prefix}.${key}`;
-      return describe(schema.shape[key], meta[key], defaults[key], path, appliesTable[path]);
+      const models = catalog?.models.filter((model) => model.gui.includes(key));
+      const applies = models && models.length < catalog.models.length
+        ? { ...appliesTable[path], model: models.map(({ id }) => id) }
+        : appliesTable[path];
+      return describe(schema.shape[key], meta[key], defaults[key], path, applies);
     }),
   };
 }
@@ -322,7 +417,11 @@ function buildCatalog() {
       mix: stage(src.mix, SOURCE_META.mix, srcDefaults.mix, 'mix', STAGE_LABELS.source.mix, SOURCE_APPLIES),
       input: stage(src.input, SOURCE_META.input, srcDefaults.input, 'input', STAGE_LABELS.source.input),
       inputCompressor: stage(src.inputCompressor, SOURCE_META.inputCompressor, srcDefaults.inputCompressor, 'inputCompressor', STAGE_LABELS.source.inputCompressor),
-      eq: stage(src.eq, SOURCE_META.eq, srcDefaults.eq, 'eq', STAGE_LABELS.source.eq),
+      smoothing: {
+        ...stage(src.smoothing.unwrap(), SOURCE_META.smoothing, srcDefaults.smoothing, 'smoothing', STAGE_LABELS.source.smoothing),
+        implementation: withCalls(SMOOTHING_IMPLEMENTATION),
+      },
+      eq: { ...stage(src.eq, SOURCE_META.eq, srcDefaults.eq, 'eq', STAGE_LABELS.source.eq), extraBands: EQ_EXTRA_BANDS },
       hp: stage(src.hp, SOURCE_META.hp, srcDefaults.hp, 'hp', STAGE_LABELS.source.hp, SOURCE_APPLIES, SYNTHDEF_CATALOG.source.hp),
       lp: stage(src.lp, SOURCE_META.lp, srcDefaults.lp, 'lp', STAGE_LABELS.source.lp, SOURCE_APPLIES, SYNTHDEF_CATALOG.source.lp),
       pitch: stage(src.pitch, SOURCE_META.pitch, srcDefaults.pitch, 'pitch', STAGE_LABELS.source.pitch),
@@ -351,6 +450,24 @@ function buildCatalog() {
 }
 
 const CATALOG = buildCatalog();
+CATALOG.internalSynthDefs = Object.fromEntries(Object.entries(INTERNAL_SYNTH_DEFS).map(([name, functions]) => [
+  name, { label: name, fields: [], implementation: withCalls({ name, synthDef: name, functions }) },
+]));
+CATALOG.output.eq.extraBands = EQ_EXTRA_BANDS;
+const fixedStages = fixedStageImplementations(EQ_EXTRA_BANDS, CROSSOVER_CASCADES);
+for (const [scope, entries] of Object.entries(fixedStages)) {
+  for (const [name, implementation] of Object.entries(entries)) {
+    const snippet = (scope === 'source' ? SOURCE_SNIPPETS : OUTPUT_SNIPPETS)[name];
+    const documented = withCalls({ ...implementation, ...snippet });
+    if (name === 'bandCompressor') {
+      for (const band of ['low', 'mid', 'high']) CATALOG.source.bandCompressor[band].implementation = documented;
+    } else if (name === 'crossover') {
+      CATALOG.source.bandCompressor.crossover.implementation = documented;
+    } else {
+      CATALOG[scope][name].implementation = documented;
+    }
+  }
+}
 
 /** Copie du catalogue : la route et les tests ne peuvent pas le modifier. */
 export function buildParameterCatalog(models) {

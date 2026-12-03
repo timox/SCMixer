@@ -51,6 +51,37 @@ Item {
 
         function init() { testBridge.reset(); fakeApi.calls = []; }
 
+        function test_journalEnColonneEtroite() {
+            const previousWidth = logTab.width;
+            try {
+                logTab.width = 335;
+                const caption = findChild(logTab, "journal-count");
+                const action = findChild(logTab, "button-follow");
+                tryVerify(() => caption.x + caption.width <= action.x && caption.contentWidth <= caption.width);
+            } finally {
+                logTab.width = previousWidth;
+            }
+        }
+
+        function test_moteurEnColonneEtroite() {
+            const previousWidth = engineTab.width;
+            const previousHeight = engineTab.height;
+            try {
+                engineTab.width = 335;
+                engineTab.height = 140;
+                const viewport = findChild(engineTab, "engine-scroll");
+                const sections = findChild(engineTab, "engine-sections");
+                tryCompare(sections, "columns", 1);
+                tryVerify(() => viewport.contentHeight > viewport.availableHeight);
+                tryVerify(() => engineTab.restartButton.mapToItem(viewport, engineTab.restartButton.width, 0).x <= viewport.width);
+                engineTab.width = 1200;
+                tryCompare(sections, "columns", 2);
+            } finally {
+                engineTab.width = previousWidth;
+                engineTab.height = previousHeight;
+            }
+        }
+
         function test_applyNeedsConfirmation() {
             fakeApi.responseReceived("GET", "/api/presets", [{ id: "preset-1", name: "Soirée", createdAt: "2026-11-06T00:00:00.000Z" }]);
             tryVerify(function () { return child(presets.list, "preset-preset-1") !== null; });
@@ -81,6 +112,17 @@ Item {
             compare(child(engineTab, "control-bufferFrames"), null);
             testBridge.applyState(engineState("running", { sampleRate: 48000, bufferFrames: 512 }));
             verify(engineTab.clockText.indexOf("48000 Hz") >= 0 && engineTab.clockText.indexOf("512") >= 0, engineTab.clockText);
+        }
+
+        function test_waitingTimoxAllowsStop() {
+            testBridge.applyState(engineState("waitingTimox", null));
+            verify(engineTab.stopButton.enabled);
+            verify(child(bar, "bar-stop").enabled);
+            verify(!engineTab.restartButton.enabled);
+            verify(!child(bar, "bar-restart").enabled);
+            child(bar, "bar-stop").clicked();
+            engineTab.stopButton.toggled(true);
+            compare(posts("/api/engine/stop"), 2);
         }
 
         function test_startErrorShownAsReturned() {
@@ -143,6 +185,25 @@ Item {
             logTab.connected = false;
             logTab.connected = true;
             compare(gets("/api/engine/log?after=3"), 1, "reconnexion : reprise après la dernière ligne");
+            fakeApi.requestFailed("GET", "/api/engine/log?after=3", "NETWORK", "Délai dépassé");
+            compare(logTab.lines.count, 3);
+            compare(logTab.loadError, "Délai dépassé");
+            const retry = findChild(logTab, "journal-retry");
+            verify(retry.visible);
+            mouseClick(retry);
+            compare(gets("/api/engine/log?after=3"), 2);
+            fakeApi.eventReceived("engineLog", {seq: 5, time: "", stream: "service", text: "direct"});
+            fakeApi.responseReceived("GET", "/api/engine/log?after=3", {lastSeq: 4, lines: [
+                {seq: 4, time: "", stream: "service", text: "historique"}]});
+            compare(logTab.lines.get(3).message, "historique");
+            compare(logTab.lines.get(4).message, "direct");
+            logTab.reload();
+            fakeApi.responseReceived("GET", "/api/engine/log?after=5", {lastSeq: 1, lines: []});
+            compare(gets("/api/engine/log?after=0"), 2);
+            fakeApi.responseReceived("GET", "/api/engine/log?after=0", {lastSeq: 1, lines: [
+                {seq: 1, time: "", stream: "service", text: "nouveau processus"}]});
+            compare(logTab.lines.count, 1);
+            compare(logTab.lines.get(0).message, "nouveau processus");
         }
     }
 }

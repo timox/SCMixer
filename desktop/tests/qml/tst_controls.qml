@@ -6,13 +6,25 @@ Item {
     id: root
     width: 800
     height: 600
+    property string requestError: ""
+
+    ErrorBanner {
+        id: boundError
+        x: 20; y: 530
+        width: 350
+        height: implicitHeight
+        text: root.requestError
+        timeoutMs: 200
+    }
 
     // Faux client : enregistre les appels, émet requestFailed comme ApiClient.
     QtObject {
         id: fakeApi
+        property string baseUrl: "http://127.0.0.1:3100"
         property var calls: []
         signal requestFailed(string method, string path, string code, string message)
         function put(path, body) { calls.push({ method: "PUT", path: path, body: body }); }
+        function patchStage(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
         function post(path, body) { calls.push({ method: "POST", path: path, body: body }); }
     }
 
@@ -77,7 +89,30 @@ Item {
         name: "Controles"
         when: windowShown
 
-        function init() { fakeApi.calls = []; knob.movedValues = []; lpPanel.errorText = ""; }
+        function init() {
+            chainStrip.chain = graphsFixture.outputs.master;
+            chainStrip.lastPicked = "";
+            fakeApi.calls = [];
+            knob.movedValues = [];
+            lpPanel.errorText = "";
+            root.requestError = "";
+        }
+
+        function test_errorBannerCanDismissBoundMessages() {
+            root.requestError = "Première erreur";
+            verify(boundError.visible);
+            tryCompare(boundError, "visible", false);
+            compare(boundError.text, "Première erreur");
+
+            root.requestError = "Nouvelle erreur";
+            verify(boundError.visible);
+            mouseClick(child(boundError, "close-error"));
+            verify(!boundError.visible);
+
+            root.requestError = "Erreur suivante";
+            verify(boundError.visible);
+            compare(boundError.text, "Erreur suivante");
+        }
 
         function test_knobDragThenReturnsToConfirmed() {
             mousePress(knob, 28, 30);
@@ -90,27 +125,76 @@ Item {
             compare(knob.displayedValue, 0.25, "au relâchement, l'affichage reprend la valeur confirmée");
         }
 
+        function test_chainKeyboardBringsLastStageIntoView() {
+            const previousWidth = chainStrip.width;
+            try {
+                chainStrip.width = 200;
+                const stages = chainStrip.chain;
+                child(chainStrip, "block-" + stages[0].stage).forceActiveFocus();
+                for (let i = 1; i < stages.length; ++i) {
+                    keyClick(Qt.Key_Right);
+                    compare(chainStrip.lastPicked, stages[i].stage);
+                }
+                const last = child(chainStrip, "block-" + stages[stages.length - 1].stage);
+                verify(last.activeFocus);
+                const x = last.mapToItem(chainStrip, 0, 0).x;
+                verify(x >= 0 && x + last.width <= chainStrip.width + 1);
+                keyClick(Qt.Key_Left);
+                compare(chainStrip.lastPicked, stages[stages.length - 2].stage);
+            } finally {
+                chainStrip.width = previousWidth;
+            }
+        }
+
         function test_knobDoubleClickSendsDefault() {
             mouseDoubleClickSequence(knob, 28, 30);
             compare(knob.movedValues[knob.movedValues.length - 1], 0.5);
         }
 
-        function test_stagePanelSendsWholeStage() {
+        function test_knobEditsExactValueAndRejectsOutOfRange() {
+            var field = child(knob, "knob-value");
+            verify(field !== null);
+            mouseClick(field);
+            field.text = "0,2468";
+            keyClick(Qt.Key_Return);
+            compare(knob.movedValues, [0.2468]);
+            compare(knob.displayedValue, 0.25);
+
+            mouseClick(field);
+            field.text = "2";
+            keyClick(Qt.Key_Return);
+            compare(knob.movedValues.length, 1);
+            keyClick(Qt.Key_Escape);
+            compare(field.text, knob.valueText);
+        }
+
+        function test_filterKnobEditsFrequencyInHz() {
+            var field = child(lpPanel.control("freq").editor, "knob-value");
+            verify(field !== null);
+            mouseClick(field);
+            field.text = "1,25 kHz";
+            keyClick(Qt.Key_Return);
+            compare(fakeApi.calls.length, 1);
+            var value = lpPanel.value;
+            fuzzyCompare(fakeApi.calls[0].body.freq, Math.log(1250 / value.minHz) / Math.log(value.maxHz / value.minHz), 1e-8);
+        }
+
+        function test_stagePanelSendsEditedField() {
             var q = lpPanel.control("q");
             verify(q !== null);
             q.edited(2.5);
             compare(fakeApi.calls.length, 1);
             compare(fakeApi.calls[0].path, "/api/sources/src-2/processing/lp");
             compare(fakeApi.calls[0].body.q, 2.5);
-            compare(fakeApi.calls[0].body.model, lpPanel.value.model);
-            compare(Object.keys(fakeApi.calls[0].body).length, Object.keys(lpPanel.value).length);
+            compare(Object.keys(fakeApi.calls[0].body), ["q"]);
+            compare(fakeApi.calls[0].method, "PATCH");
         }
 
         function test_stagePanelShowsApiErrorAndKeepsConfirmed() {
             var freq = lpPanel.control("freq").editor;
-            fakeApi.requestFailed("PUT", "/api/sources/src-9/processing/lp", "VALIDATION", "autre chemin");
+            fakeApi.requestFailed("PATCH", "/api/sources/src-9/processing/lp", "VALIDATION", "autre chemin");
             compare(lpPanel.errorText, "");
-            fakeApi.requestFailed("PUT", "/api/sources/src-2/processing/lp", "MODEL_UNAVAILABLE", "Modèle refusé.");
+            fakeApi.requestFailed("PATCH", "/api/sources/src-2/processing/lp", "MODEL_UNAVAILABLE", "Modèle refusé.");
             compare(lpPanel.errorText, "Modèle refusé.");
             compare(freq.displayedValue, lpPanel.value.freq);
         }
@@ -134,6 +218,8 @@ Item {
         function test_longLabelWrapsWithoutTruncation() {
             var caption = child(longLabel, "knob-caption");
             verify(caption !== null);
+            compare(caption.fontSizeMode, Text.FixedSize);
+            verify(caption.font.pixelSize >= 11);
             verify(!caption.truncated, "libellé non tronqué");
             verify(caption.contentHeight <= caption.height + 1, "contenu dans la hauteur réservée");
         }
@@ -159,19 +245,26 @@ Item {
             compare(lpPanel.preview.freq, lpPanel.value.freq);
         }
 
-        function test_advancedFieldsFoldedAndStateFirst() {
+        function test_advancedFieldsFoldedAndActivationFirst() {
             var adv = parametersFixture.source.lp.fields.filter(function (f) { return f.group === "advanced"; });
             verify(adv.length > 0);
             compare(lpPanel.advancedFields.length, adv.length);
-            compare(lpPanel.barFields[0].key, "enabled", "champ d'état en tête de barre");
+            compare(lpPanel.barFields[0].key, "enabled");
+            compare(lpPanel.control("inserted"), null);
             verify(lpPanel.mainFields.every(function (f) { return f.group === "main" && f.type !== "boolean" && f.type !== "enum"; }));
         }
 
         function test_docLinksFromProcessingGraph() {
             var model = stateFixture.sources[1].processing.lp.model;
-            var link = child(lpPanel, "doc-" + model);
+            var fiche = child(lpPanel, "toggle-dsp-implementation");
+            fiche.notesLocation = testDspNotesLocation;
+            mouseClick(fiche);
+            tryVerify(function () { return fiche.popup.visible; });
+            var link = child(fiche.popup.contentItem, "doc-" + model);
             verify(link !== null, "lien vers l'aide de " + model);
-            verify(link.text.indexOf("https://doc.sccode.org/Classes/" + model + ".html") >= 0, link.text);
+            compare(link.url, fakeApi.baseUrl + "/api/supercollider/help/" + model);
+            fiche.popup.close();
+            tryCompare(fiche.popup, "visible", false);
         }
 
         function test_chainStripOrderStateAndPick() {
@@ -180,19 +273,24 @@ Item {
                 verify(child(chainStrip, "block-" + stages[i]) !== null, stages[i]);
             var infra = child(chainStrip, "block-infraHpf");
             compare(child(infra, "led").color.a > 0, graphsFixture.outputs.master[0].enabled);
-            mouseClick(child(chainStrip, "block-eq"));
-            compare(chainStrip.lastPicked, "eq");
+            var block = child(chainStrip, "block-eq");
+            var lastBlock = child(chainStrip, "block-limiter");
+            tryVerify(function () { return block.mapToItem(chainStrip, 0, 0).x < lastBlock.mapToItem(chainStrip, 0, 0).x; });
+            mouseClick(block, block.width / 2, block.height / 2);
+            tryCompare(chainStrip, "lastPicked", "eq");
         }
 
         function test_chainStripFlagsUnloadedModel() {
             var chain = JSON.parse(JSON.stringify(graphsFixture.outputs.master));
-            var comp = chain[chain.length - 1];
+            var comp = chain.filter(function (stage) { return stage.stage === "compressor"; })[0];
+            verify(!!comp);
             comp.requestedModel = "FaustRMS";
             comp.loadedModel = null;
+            comp.inserted = true;
             chainStrip.chain = chain;
             verify(child(child(chainStrip, "block-compressor"), "mismatch").visible);
             chainStrip.chain = graphsFixture.outputs.master;
-            verify(!child(child(chainStrip, "block-compressor"), "mismatch").visible);
+            tryVerify(function () { return !child(child(chainStrip, "block-compressor"), "mismatch").visible; });
         }
     }
 }

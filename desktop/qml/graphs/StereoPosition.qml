@@ -2,12 +2,12 @@ import QtQuick
 import "../controls/Theme.js" as Theme
 
 // Position stéréo : barre gauche–droite, repère de balance (position 0..1), largeur de répartition
-// (spread 0..1, sources de 3 canaux et plus) et niveau (level 0..1). Positions calculées par la page
-// à partir des bornes du catalogue.
+// avant balance (centre et écartement normalisés, pour 3 canaux et plus) et niveau (0..1).
 Item {
     id: view
     property real position: 0.5
     property real spread: -1
+    property real spreadCenter: 0.5
     property real level: 1
     property real previewPosition: -1
     property bool active: true
@@ -16,8 +16,9 @@ Item {
     implicitHeight: 90
     opacity: active ? 1 : 0.45
 
-    Text { x: 0; y: 0; text: "G"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
-    Text { anchors.right: parent.right; y: 0; text: "D"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
+    Text { x: 0; y: 0; text: qsTr("Gauche"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+    Text { anchors.horizontalCenter: parent.horizontalCenter; y: 0; text: qsTr("Centre"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+    Text { anchors.right: parent.right; y: 0; text: qsTr("Droite"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
     Rectangle {
         id: track
         x: 0; y: 20
@@ -28,23 +29,24 @@ Item {
         border.color: Theme.line
         Rectangle { x: parent.width / 2 - 1; width: 2; height: parent.height; color: Theme.line }
         Rectangle {
+            objectName: "stereo-spread"
             visible: view.spread >= 0
-            x: Math.max(0, view.position * track.width - view.spread * track.width / 2)
-            width: Math.min(track.width, Math.max(2, view.spread * track.width))
+            x: Math.max(0, view.spreadCenter - view.spread / 2) * track.width
+            width: Math.max(0, Math.min(1, view.spreadCenter + view.spread / 2) * track.width - x)
             height: parent.height
             radius: 4
             color: Qt.rgba(0.35, 0.66, 0.90, 0.25)
         }
         Rectangle {
             visible: view.previewPosition >= 0
-            x: view.previewPosition * track.width - 1
+            x: view.previewPosition * (track.width - width)
             width: 2; height: parent.height
             color: Theme.preview
             opacity: 0.8
         }
         Rectangle {
             objectName: "stereo-marker"
-            x: view.position * track.width - 3
+            x: view.position * (track.width - width)
             width: 6; height: parent.height
             radius: 2
             color: Theme.accent
@@ -58,5 +60,12 @@ Item {
         radius: 3
         color: Theme.meterBg
         Rectangle { width: parent.width * Math.max(0, Math.min(1, view.level)); height: parent.height; radius: 3; color: Theme.ok }
+    }
+    Text {
+        visible: view.spread >= 0
+        y: 72
+        text: qsTr("Zone bleue · répartition avant balance")
+        color: Theme.dim
+        font.pixelSize: Theme.fontSmall
     }
 }

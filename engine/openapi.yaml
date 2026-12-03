@@ -5,9 +5,8 @@ info:
   description: >
     Contrat HTTP et WebSocket du moteur SuperCollider. Écoute sur 127.0.0.1 uniquement
     (port 3100, variable SCMIXER_ENGINE_PORT). Les corps de requête sont stricts : un champ
-    inconnu ou une valeur hors plage renvoie 400 VALIDATION. Toute mutation exige un moteur
-    en état running (409 ENGINE_NOT_RUNNING sinon). Les routes de presets et de bancs d'essai
-    sont décrites par leurs tâches respectives.
+    inconnu ou une valeur hors plage renvoie 400 VALIDATION. Les mutations du graphe et la
+    vérification des formules DSP exigent un moteur en état running (409 ENGINE_NOT_RUNNING sinon).
 
     Paramètres de traitement. Chaque argument de contrôle de chaque UGen utilisé par un étage de
     source ou de sortie est un champ du contrat, avec sa plage et son défaut ; les défauts reproduisent
@@ -19,7 +18,7 @@ info:
 
     Noms de contrôles de SynthDef. Le nom du contrôle est le nom du champ. Une SynthDef qui porte
     plusieurs objets du contrat préfixe le champ par le nom de l'objet,
-    premier caractère du champ en majuscule : mx_in_<largeur> (input, inputCompressor : inputGain,
+    premier caractère du champ en majuscule : mx_in_<largeur> (input, smoothing, inputCompressor : inputGain,
     inputCompressorThresholdDb), mx_dyn_<largeur> (low, mid, high, crossover : lowThresholdDb,
     crossoverLowMidFreq). Les sorties utilisent une SynthDef de base et des inserts distincts ; leurs contrôles
     sont préfixés par l'étage (mixVolume, eqLowFreq, limiterDurMs). Les autres SynthDefs de source (eq, hp, lp, pitch,
@@ -46,6 +45,7 @@ tags:
   - name: Moteur
   - name: Sources
   - name: Sorties
+  - name: Variantes DSP
 
 paths:
   /api/state:
@@ -73,6 +73,18 @@ paths:
       summary: État du moteur
       responses:
         '200': { $ref: '#/components/responses/EngineState' }
+  /api/supercollider/help/{name}:
+    get:
+      tags: [Moteur]
+      summary: Aide locale d’une classe SuperCollider
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_]*$' }
+      responses:
+        '200': { description: Aide du SuperCollider installé, content: { text/html: { schema: { type: string } } } }
+        '404': { description: Classe sans aide locale }
   /api/engine/start:
     post:
       tags: [Moteur]
@@ -117,6 +129,12 @@ paths:
       responses:
         '200': { description: Journal, content: { application/json: { schema: { $ref: '#/components/schemas/EngineLog' } } } }
         '400': { $ref: '#/components/responses/Error' }
+  /api/processing/overview:
+    get:
+      tags: [Moteur]
+      summary: Vue d'ensemble des traitements des sorties et des sources
+      responses:
+        '200': { description: Chaînes de traitement confirmées, content: { application/json: { schema: { $ref: '#/components/schemas/ProcessingOverview' } } } }
   /api/processing/reset:
     post:
       tags: [Moteur]
@@ -125,6 +143,30 @@ paths:
       responses:
         '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/State' } } } }
         '409': { $ref: '#/components/responses/Error' }
+  /api/processing/panic:
+    post:
+      tags: [Moteur]
+      summary: Suspend ou rétablit les sorties Master et Cue dans scsynth
+      description: >
+        Suspend ou réactive le groupe des sorties dans scsynth. La réponse contient le même état que
+        GET /api/state, avec la coupure confirmée dans engine.panic. La coupure est transitoire et prend
+        fin à l’arrêt ou au redémarrage du moteur. Les gains, les réglages de traitement et le routage
+        de la session restent en place.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean, description: "True suspend Master et Cue. False les réactive." }
+      responses:
+        '200': { description: État avec coupure confirmée, content: { application/json: { schema: { $ref: '#/components/schemas/State' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/engine/runtime:
     get:
       tags: [Moteur]
@@ -200,13 +242,35 @@ paths:
         '204': { description: Supprimée }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /api/sources/{id}/viz:
+    parameters: [ { $ref: '#/components/parameters/SourceId' } ]
+    put:
+      tags: [Sources]
+      summary: Active ou désactive la télémétrie de forme d’onde d’une source
+      description: L’état retourné est confirmé par le moteur. Il revient à désactivé à l’arrêt du moteur. Les échantillons sont diffusés séparément sur /api/ws/viz.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/sources/{id}/processing-graph:
     parameters: [ { $ref: '#/components/parameters/SourceId' } ]
     get:
       tags: [Sources]
       summary: Étages ordonnés de la source avec libellé, état, modèle et documentation des UGens utilisés
       description: >
-        Les étages sont listés dans l'ordre de traversée du signal : input, inputCompressor, eq, hp, lp,
+        Les étages sont listés dans l'ordre de traversée du signal : input, smoothing, inputCompressor, eq, hp, lp,
         pitch, bandCompressor, mix. Le gain d'entrée (input.gain) agit après le compresseur d'entrée.
         enabled vaut false pour un compresseur contourné, un filtre désactivé, une transposition sans signal
         décalé (blend = -1), un multibande dont les trois bandes sont contournées et une source coupée.
@@ -221,7 +285,7 @@ paths:
       - name: stage
         in: path
         required: true
-        schema: { type: string, enum: [mix, input, inputCompressor, eq, hp, lp, pitch] }
+        schema: { type: string, enum: [mix, input, inputCompressor, eq, hp, lp, pitch, smoothing] }
     put:
       tags: [Sources]
       summary: Remplace un étage de traitement (objet complet)
@@ -235,9 +299,24 @@ paths:
                 - $ref: '#/components/schemas/SourceInput'
                 - $ref: '#/components/schemas/CompBand'
                 - $ref: '#/components/schemas/SourceEq'
+                - $ref: '#/components/schemas/SourceSmoothing'
                 - $ref: '#/components/schemas/Hp'
                 - $ref: '#/components/schemas/Lp'
                 - $ref: '#/components/schemas/Pitch'
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Sources]
+      summary: Modifie les champs fournis sur le dernier état confirmé
+      description: Les champs et leurs limites sont ceux de la variante PUT de la ressource ciblée. Le moteur fusionne et valide l’étage complet dans la file des mutations. Les champs absents conservent leur valeur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StageChanges' }
       responses:
         '200': { $ref: '#/components/responses/Source' }
         '400': { $ref: '#/components/responses/Error' }
@@ -266,6 +345,20 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Sources]
+      summary: Modifie les champs fournis sur le dernier état confirmé
+      description: Les champs et leurs limites sont ceux de la variante PUT de la ressource ciblée. Le moteur fusionne et valide l’étage complet dans la file des mutations. Les champs absents conservent leur valeur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StageChanges' }
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/sources/{id}/processing/reset:
     parameters: [ { $ref: '#/components/parameters/SourceId' } ]
     post:
@@ -281,7 +374,7 @@ paths:
       - name: stage
         in: path
         required: true
-        schema: { type: string, enum: [mix, input, inputCompressor, eq, hp, lp, pitch] }
+        schema: { type: string, enum: [mix, input, inputCompressor, eq, hp, lp, pitch, smoothing] }
     post:
       tags: [Sources]
       summary: Rétablit les valeurs par défaut d'un étage de la source
@@ -385,6 +478,20 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Sorties]
+      summary: Modifie les champs fournis sur le dernier état confirmé
+      description: Les champs et leurs limites sont ceux de la variante PUT de la ressource ciblée. Le moteur fusionne et valide l’étage complet dans la file des mutations. Les champs absents conservent leur valeur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StageChanges' }
+      responses:
+        '200': { $ref: '#/components/responses/Output' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/outputs/{output}/processing-graph:
     parameters: [ { $ref: '#/components/parameters/Output' } ]
     get:
@@ -432,6 +539,83 @@ paths:
         est refusé en bloc, session et fichier inchangés. Sources absentes du preset : retrait en fondu ;
         sources conservées : remplacement en fondu enchaîné (~mxReplaceSource) ; sources nouvelles : ajout en
         fondu ; puis tous les étages de Master et Cue. nextSourceSeq ne recule jamais. Moteur démarré requis.
+      responses:
+        '200': { description: État confirmé, content: { application/json: { schema: { $ref: '#/components/schemas/State' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/processing-variants:
+    get:
+      tags: [Variantes DSP]
+      summary: Liste les modèles natifs et les copies enregistrées pour un étage
+      parameters:
+        - { name: scope, in: query, required: true, schema: { type: string, enum: [source, output] } }
+        - { name: stage, in: query, required: true, schema: { type: string, enum: [hp, lp, compressor, limiter] } }
+      responses:
+        '200': { description: Variantes, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ProcessingVariant' } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Variantes DSP]
+      summary: Copie une variante existante ou les réglages confirmés de la cible
+      description: >
+        Le nom est généré s'il est omis. La copie reprend la formule d'origine, sauf si une formule est
+        fournie. La formule est compilée avant l'écriture. La création ne change pas la cible.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VariantCreate' } } }
+      responses:
+        '201': { description: Copie enregistrée, content: { application/json: { schema: { $ref: '#/components/schemas/ProcessingVariant' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/processing-variants/{id}:
+    parameters: [ { $ref: '#/components/parameters/ProcessingVariantId' } ]
+    patch:
+      tags: [Variantes DSP]
+      summary: Modifie le nom, la note ou la formule d'une copie
+      description: Une formule modifiée est vérifiée avant sauvegarde. Chaque cible conserve sa version appliquée jusqu'à une nouvelle application.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VariantEdit' } } }
+      responses:
+        '200': { description: Copie mise à jour, content: { application/json: { schema: { $ref: '#/components/schemas/ProcessingVariant' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Variantes DSP]
+      summary: Supprime une copie de la bibliothèque
+      description: Les variantes déjà appliquées et les presets conservent leurs instantanés.
+      responses:
+        '204': { description: Supprimée }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/processing-variants/{id}/validate:
+    parameters: [ { $ref: '#/components/parameters/ProcessingVariantId' } ]
+    post:
+      tags: [Variantes DSP]
+      summary: Valide une formule candidate sans l'enregistrer ni l'appliquer
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [formula], properties: { formula: { $ref: '#/components/schemas/VariantFormula' } } } } }
+      responses:
+        '200': { description: Formule compilée, content: { application/json: { schema: { type: object, required: [valid], properties: { valid: { const: true } } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/processing-variants/{id}/apply:
+    parameters: [ { $ref: '#/components/parameters/ProcessingVariantId' } ]
+    post:
+      tags: [Variantes DSP]
+      summary: Applique les réglages d'une variante à une cible compatible
+      description: Une copie installe sa SynthDef propre et conserve une version autonome dans la session. Un modèle natif rétablit sa SynthDef et ses réglages d'origine.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [target], properties: { target: { $ref: '#/components/schemas/VariantTarget' } } } } }
       responses:
         '200': { description: État confirmé, content: { application/json: { schema: { $ref: '#/components/schemas/State' } } } }
         '400': { $ref: '#/components/responses/Error' }
@@ -492,6 +676,35 @@ paths:
       summary: État de l'enregistrement WAV de la sortie Master
       responses:
         '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Recording' } } } }
+  /api/analyzer:
+    get:
+      tags: [Analyseur]
+      summary: État de l’analyseur de spectre de la sortie Master
+      responses:
+        '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Analyzer' } } } }
+  /api/analyzer/start:
+    post:
+      tags: [Analyseur]
+      summary: Démarre l’analyse du spectre Master
+      description: Moteur démarré requis. Le coût DSP n’existe que pendant l’analyse.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Analyzer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/analyzer/stop:
+    post:
+      tags: [Analyseur]
+      summary: Arrête l’analyse du spectre Master
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Analyzer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/recording/start:
     post:
       tags: [Enregistrement]
@@ -545,7 +758,10 @@ x-websocket:
   path: /api/ws
   description: >
     Messages JSON { type, data } diffusés à tous les clients. À la connexion, un message
-    stateChanged est envoyé immédiatement.
+    stateChanged est envoyé immédiatement. Un client peut utiliser ce premier instantané puis les
+    événements ordonnés de cette connexion pour afficher l’état. Qt garde les réponses HTTP pour
+    les confirmations de commande et le catalogue des paramètres. Les réponses HTTP en vol lors
+    d’une déconnexion sont écartées à la reconnexion.
   events:
     stateChanged:
       description: Après chaque modification de session validée ; même charge utile que GET /api/state.
@@ -568,6 +784,12 @@ x-websocket:
     recordingChanged:
       description: À chaque changement d'état de l'enregistrement, et une fois par seconde pendant l'enregistrement (durée, taille).
       data: { $ref: '#/components/schemas/Recording' }
+    analyzerChanged:
+      description: À chaque démarrage ou arrêt de l’analyseur.
+      data: { $ref: '#/components/schemas/Analyzer' }
+    masterSpectrum:
+      description: Quatre courbes de 31 bandes, mises à jour à 15 Hz seulement pendant l’analyse.
+      data: { $ref: '#/components/schemas/MasterSpectrum' }
 
 components:
   parameters:
@@ -583,6 +805,12 @@ components:
       required: true
       description: Identifiant de la forme preset-<n>
       schema: { type: string, pattern: '^preset-[1-9][0-9]*$' }
+    ProcessingVariantId:
+      name: id
+      in: path
+      required: true
+      description: Identifiant d’une copie (variant-UUID) ou d’une définition native (native-scope-stage-model).
+      schema: { type: string }
     Output:
       name: output
       in: path
@@ -602,6 +830,11 @@ components:
       description: Sortie confirmée
       content: { application/json: { schema: { $ref: '#/components/schemas/Output' } } }
   schemas:
+    StageChanges:
+      description: Sous-ensemble non vide des réglages de l’étage ou de la bande ciblée. Tout champ inconnu est refusé.
+      type: object
+      minProperties: 1
+      additionalProperties: { type: [number, boolean, string] }
     PresetCreate:
       type: object
       additionalProperties: false
@@ -664,15 +897,20 @@ components:
               rmsDb: { type: [number, 'null'], description: "RMS en dBFS (plancher -120), null sans mesure." }
     ParameterCatalog:
       type: object
-      required: [source, output, bench]
+      required: [source, output, bench, internalSynthDefs]
       properties:
+        internalSynthDefs:
+          type: object
+          description: "Dictionnaire des SynthDefs de routage, télémétrie, enregistrement et mesure, indexés par leur nom."
+          additionalProperties: { $ref: '#/components/schemas/ParameterStage' }
         source:
           type: object
-          required: [mix, input, inputCompressor, eq, hp, lp, pitch, bandCompressor]
+          required: [mix, input, inputCompressor, eq, hp, lp, pitch, smoothing, bandCompressor]
           properties:
             mix: { $ref: '#/components/schemas/ParameterStage' }
             input: { $ref: '#/components/schemas/ParameterStage' }
             inputCompressor: { $ref: '#/components/schemas/ParameterStage' }
+            smoothing: { $ref: '#/components/schemas/ParameterStage' }
             eq: { $ref: '#/components/schemas/ParameterStage' }
             hp: { $ref: '#/components/schemas/ParameterStage' }
             lp: { $ref: '#/components/schemas/ParameterStage' }
@@ -705,22 +943,60 @@ components:
         position: { type: string, description: "Étages précédant et suivant cet insert." }
         channels: { type: string, description: "Largeur de canal prise en charge." }
         structural: { type: array, items: { type: string }, description: "Contrôles de câblage gérés par SCMixer, sans widget DSP (par exemple bus)." }
+        variants: { const: true, description: Cet étage permet de dupliquer sa SynthDef et de modifier la formule. }
+        implementation:
+          type: object
+          description: "Fonction SuperCollider interne, choix fixes et correspondance avec les champs du catalogue."
+          required: [name, synthDef, functions, calls]
+          properties:
+            name: { type: string }
+            synthDef: { type: string, description: "Nom du SynthDef ; {width} désigne la largeur de la source." }
+            summary: { type: string }
+            source: { type: string, description: "Chemin de provenance à titre informatif." }
+            code: { type: string, description: "Extrait en lecture seule provenant du moteur embarqué." }
+            fixed: { type: string }
+            controls: { type: object, additionalProperties: { type: string }, description: "Correspondance avec les clés de fields." }
+            functions:
+              type: array
+              items: { $ref: '#/components/schemas/DspFunction' }
+            calls:
+              type: array
+              items: { $ref: '#/components/schemas/DspCall' }
         synthDefs:
           type: array
           description: "Choix explicites actuellement chargés ; un modèle absent ou non chargé n'est pas proposé. Aucun modèle de remplacement n'est sélectionné implicitement."
           items:
             type: object
-            required: [id, def, ugen, args, gui]
+            required: [id, def, ugen, args, gui, functions, calls]
             properties:
               id: { type: string }
               def: { type: string, description: "Nom du SynthDef généré ; {width} est remplacé par la largeur de la source." }
               ugen: { type: string, description: "Classe SuperCollider dont la documentation décrit le traitement." }
+              source: { type: string, description: "Fichier SuperCollider d’origine de l’extrait." }
+              code: { type: string, description: "Extrait de la définition et de l’appel sélectionnés." }
               implementation: { type: array, items: { type: string }, description: "UGens réellement assemblés par le SynthDef interne, si le modèle reproduit un traitement composite." }
               availability: { type: string, description: "Motif d'indisponibilité lorsque le modèle dépend d'un UGen optionnel." }
               args: { type: array, items: { type: string }, description: "Arguments DSP de l'UGen ; le bus de câblage est structurel." }
               gui: { type: array, items: { type: string }, description: "Contrôles GUI couverts par le contrat pour ce modèle." }
               mapping: { type: object, additionalProperties: { type: string }, description: "Conversions entre contrôles GUI et arguments DSP." }
               actions: { type: array, items: { type: string }, description: "Actions GUI complémentaires aux contrôles continus." }
+              response:
+                type: object
+                description: "Modèle de réponse fréquentielle déclaré par le catalogue."
+                required: [kind]
+                properties:
+                  kind: { type: string, enum: [biquad, moog] }
+                  sections: { type: integer, enum: [1, 2], description: "Nombre de sections biquad en cascade." }
+                  qTransform: { type: string, enum: [sqrt], description: "Transformation de Q appliquée à chaque section." }
+                  minHzControl: { type: string, description: "Contrôle fixant une fréquence minimale supplémentaire." }
+                  approximate: { type: boolean, description: "Indique une réponse estimée." }
+              functions:
+                type: array
+                description: "Appels et calculs effectivement utilisés par SCMixer, avec l’origine et le mode de réglage de chaque argument."
+                items: { $ref: '#/components/schemas/DspFunction' }
+              calls:
+                type: array
+                items: { $ref: '#/components/schemas/DspCall' }
         state:
           type: object
           description: "Champ booléen qui active l'étage ; l'étage agit lorsque ce champ vaut active. Absent : l'étage agit toujours."
@@ -732,6 +1008,43 @@ components:
           type: array
           description: Champs dans l'ordre du schéma.
           items: { $ref: '#/components/schemas/ParameterField' }
+        extraBands:
+          type: array
+          description: Préfixes des champs des bandes paramétriques supplémentaires de l’égaliseur.
+          items: { type: string }
+    DspCall:
+      type: object
+      required: [name, arguments, doc]
+      properties:
+        name: { type: string, description: "Identifiant de la méthode SuperCollider appelée." }
+        arguments:
+          type: array
+          description: "Noms des arguments déclarés par la méthode, dans leur ordre d’origine."
+          items: { type: string }
+        doc: { type: [string, 'null'], description: "Nom de la classe dans l’aide locale, null pour un plug-in propre à SCMixer." }
+        width: { type: string, enum: [mono, stereoOrMore, multichannel], description: "Largeurs de source concernées, toutes en l’absence de ce champ." }
+    DspFunction:
+      type: object
+      required: [name, parameters]
+      properties:
+        name: { type: string }
+        width: { type: string, enum: [mono, stereoOrMore, multichannel], description: "Largeurs pour lesquelles cette fonction est utilisée, toutes en l’absence de ce champ." }
+        parameters:
+          type: array
+          items:
+            type: object
+            required: [name, access, impact, controls]
+            properties:
+              name: { type: string }
+              access: { type: string, enum: [direct, derived, action, api, fixed, signal] }
+              impact: { type: string, description: "Effet sur le signal ou le graphe, avec la conversion appliquée le cas échéant." }
+              controls: { type: array, items: { type: string }, description: "Champs modifiables dont dépend cet argument, le cas échéant." }
+              constraint:
+                type: object
+                description: "Origine de la limite ou de la valeur imposée. Un choix SCMixer peut être réexaminé indépendamment d’une contrainte de SuperCollider."
+                properties:
+                  project: { type: string }
+                  supercollider: { type: string }
     ParameterField:
       type: object
       required: [key, type, default, label, description, group]
@@ -741,16 +1054,18 @@ components:
           type: object
           description: >
             Grandeur jouée par le moteur. linexp : valeur 0..1 vers minField..maxField (exponentiel, champs du même étage) ;
-            bipolar : (valeur * 2 - 1) * rangeField.
+            bipolar : (valeur * 2 - 1) multiplié par le champ rangeField ou par la constante range.
           required: [kind, unit]
           properties:
             kind: { type: string, enum: [linexp, bipolar] }
             minField: { type: string }
             maxField: { type: string }
             rangeField: { type: string }
+            range: { type: number }
+            format: { type: string, enum: [balance] }
             unit: { type: string }
         key: { type: string }
-        type: { type: string, enum: [number, integer, boolean, enum] }
+        type: { type: string, enum: [number, integer, boolean, enum, string] }
         default: {}
         label: { type: string }
         description: { type: string }
@@ -797,11 +1112,12 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION, NOT_FOUND, CHANNEL_OVERLAP, CHANNEL_LIMIT, ENGINE_NOT_RUNNING, ENGINE_BUSY, ENGINE_RESTART_REQUIRED, MODEL_UNAVAILABLE, TIMOXVASIO_NOT_READY, BENCH_RUNNING, BENCH_NOT_RUNNING, RECORDING_STATE, RECORDING_FILE_EXISTS, RECORDING_OPEN_FAILED, SC_COMMAND_FAILED, INTERNAL]
+              enum: [VALIDATION, NOT_FOUND, CHANNEL_OVERLAP, CHANNEL_LIMIT, ENGINE_NOT_RUNNING, ENGINE_BUSY, ENGINE_RESTART_REQUIRED, MODEL_UNAVAILABLE, NATIVE_VARIANT, VARIANT_NAME_EXISTS, TIMOXVASIO_NOT_READY, BENCH_RUNNING, BENCH_NOT_RUNNING, RECORDING_STATE, RECORDING_FILE_EXISTS, RECORDING_OPEN_FAILED, ANALYZER_STATE, SC_COMMAND_FAILED, INTERNAL]
               description: >
                 VALIDATION 400, NOT_FOUND 404, CHANNEL_OVERLAP 409, CHANNEL_LIMIT 400,
                 ENGINE_NOT_RUNNING 409, ENGINE_BUSY 409, ENGINE_RESTART_REQUIRED 409, MODEL_UNAVAILABLE 409, TIMOXVASIO_NOT_READY 409, BENCH_RUNNING 409, BENCH_NOT_RUNNING 409,
-                RECORDING_STATE 409, RECORDING_FILE_EXISTS 409, RECORDING_OPEN_FAILED 502,
+                NATIVE_VARIANT 409, VARIANT_NAME_EXISTS 409,
+                RECORDING_STATE 409, RECORDING_FILE_EXISTS 409, RECORDING_OPEN_FAILED 502, ANALYZER_STATE 409,
                 SC_COMMAND_FAILED 502, INTERNAL 500.
             message: { type: string }
     EngineLogLine:
@@ -843,12 +1159,28 @@ components:
         bytes: { type: integer, minimum: 0, description: Taille estimée des données audio. }
         stopReason: { type: [string, 'null'], enum: [user, sizeLimit, engineStopped, error, null], description: null pendant l'enregistrement ou avant le premier. }
         error: { type: [string, 'null'], description: Message si stopReason vaut error. }
+    Analyzer:
+      type: object
+      required: [state, bandsHz, rateHz]
+      properties:
+        state: { type: string, enum: [stopped, running] }
+        bandsHz: { type: array, minItems: 31, maxItems: 31, items: { type: number, exclusiveMinimum: 0 } }
+        rateHz: { type: integer, const: 15 }
+    MasterSpectrum:
+      type: object
+      required: [left, right, mid, side]
+      properties:
+        left: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
+        right: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
+        mid: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
+        side: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
     State:
       type: object
-      required: [engine, sources, outputs, outputChannels, recording]
+      required: [engine, sources, outputs, outputChannels, recording, analyzer]
       properties:
         engine: { $ref: '#/components/schemas/EngineState' }
         recording: { $ref: '#/components/schemas/Recording' }
+        analyzer: { $ref: '#/components/schemas/Analyzer' }
         sources: { type: array, items: { $ref: '#/components/schemas/Source' } }
         outputs:
           type: object
@@ -870,19 +1202,21 @@ components:
         firstChannel: { type: integer, enum: [1, 3, 5, 7], description: Premier canal de la paire stéréo affectée. }
     EngineState:
       type: object
-      required: [status, error, scsynthPid, timoxVasio, audioClock, models]
+      required: [status, error, scsynthPid, timoxVasio, audioClock, models, panic]
       properties:
-        status: { type: string, enum: [stopped, starting, restoring, running, stopping, failed] }
+        status: { type: string, enum: [stopped, starting, waitingTimox, restoring, running, stopping, failed] }
+        panic: { type: boolean, description: "Coupure transitoire confirmée du groupe de sorties Master et Cue. False lorsque le moteur est arrêté ou vient de redémarrer." }
         error: { type: [string, 'null'] }
         scsynthPid: { type: [integer, 'null'] }
         timoxVasio:
           description: >
             Supervision de TimoxVasio (API 1.1). Au démarrage, le moteur lance l'hôte
             TimoxVirtualAsioEngine.exe s'il est absent (port lu dans l'événement api.ready), envoie engine.start si le
-            transport est arrêté avec un pilote physique configuré, puis lit l'horloge. Il ne crée aucune route
-            (TimoxVasio ajoute scsynth à son graphe) et n'arrête jamais l'hôte ni son transport. Champs null tant que le
-            moteur n'a pas démarré. Refus : 409 TIMOXVASIO_NOT_READY avec la cause (version d'API, hôte injoignable,
-            aucun pilote physique, transport resté arrêté, état error).
+            transport est arrêté avec un pilote physique configuré, puis lit l'horloge disponible pour lancer scsynth.
+            Une fois le client ASIO attaché, SCMixer déclare ses ports et attend la confirmation des entrées et des
+            callbacks. TimoxVasio applique le routage externe. L'hôte et son transport restent sous sa supervision.
+            Champs null avant préparation. Refus : 409 TIMOXVASIO_NOT_READY avec la cause (par exemple version d'API,
+            hôte injoignable, pilote ou horloge indisponible, état error).
           type: object
           required: [apiUrl, apiVersion, hostPid, launchedByEngine, physicalDriverId, state]
           properties:
@@ -965,13 +1299,22 @@ components:
     Source:
       type: object
       additionalProperties: false
-      required: [id, name, firstChannel, width, processing]
+      required: [id, name, firstChannel, width, processing, vizEnabled, vizIndex]
       properties:
         id: { type: string, pattern: '^src-[0-9]+$' }
         name: { type: string, minLength: 1, maxLength: 60 }
         firstChannel: { type: integer, minimum: 1, maximum: 256 }
         width: { type: integer, minimum: 1, maximum: 256 }
         processing: { $ref: '#/components/schemas/SourceProcessing' }
+        variants:
+          type: object
+          description: Copies appliquées par étage. Une clé absente indique un modèle natif.
+          additionalProperties: false
+          properties:
+            hp: { $ref: '#/components/schemas/AppliedProcessingVariant' }
+            lp: { $ref: '#/components/schemas/AppliedProcessingVariant' }
+        vizEnabled: { type: boolean, readOnly: true, description: État confirmé de la collecte d’onde. }
+        vizIndex: { type: [integer, 'null'], minimum: 0, maximum: 65535, readOnly: true, description: Index transmis sur /api/ws/viz pendant l’activation ou null. }
     SourceProcessing:
       type: object
       additionalProperties: false
@@ -980,6 +1323,7 @@ components:
         mix: { $ref: '#/components/schemas/SourceMix' }
         input: { $ref: '#/components/schemas/SourceInput' }
         inputCompressor: { $ref: '#/components/schemas/CompBand' }
+        smoothing: { $ref: '#/components/schemas/SourceSmoothing' }
         eq: { $ref: '#/components/schemas/SourceEq' }
         hp: { $ref: '#/components/schemas/Hp' }
         lp: { $ref: '#/components/schemas/Lp' }
@@ -1007,6 +1351,73 @@ components:
         clipper: { $ref: '#/components/schemas/Clipper' }
         compressor: { $ref: '#/components/schemas/OutputCompressor' }
         limiter: { $ref: '#/components/schemas/Limiter' }
+        variants:
+          type: object
+          description: Copies appliquées par étage. Une clé absente indique un modèle natif.
+          additionalProperties: false
+          properties:
+            compressor: { $ref: '#/components/schemas/AppliedProcessingVariant' }
+            limiter: { $ref: '#/components/schemas/AppliedProcessingVariant' }
+    VariantTarget:
+      type: string
+      pattern: '^(src-[0-9]+|master|cue)$'
+    VariantFormula:
+      type: string
+      minLength: 1
+      maxLength: 4096
+      description: Expression DSP validée dans la famille de traitement d’origine, avec les arguments de sa formule native.
+    VariantCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        scope: { type: string, enum: [source, output] }
+        stage: { type: string, enum: [hp, lp, compressor, limiter] }
+        target: { $ref: '#/components/schemas/VariantTarget' }
+        variantId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        note: { type: string, maxLength: 4000 }
+        formula: { $ref: '#/components/schemas/VariantFormula' }
+      oneOf:
+        - required: [scope, stage, target]
+          not: { required: [variantId] }
+        - required: [variantId]
+          not:
+            anyOf:
+              - required: [scope]
+              - required: [stage]
+              - required: [target]
+    VariantEdit:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        note: { type: string, maxLength: 4000 }
+        formula: { $ref: '#/components/schemas/VariantFormula' }
+    ProcessingVariant:
+      type: object
+      additionalProperties: false
+      required: [id, scope, stage, model, name, note, native, settings, formula, def]
+      properties:
+        id: { type: string, description: Identifiant stable de la variante. }
+        scope: { type: string, enum: [source, output] }
+        stage: { type: string, enum: [hp, lp, compressor, limiter] }
+        model: { type: string, description: Modèle natif qui fournit les réglages et la signature de départ. }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        note: { type: string, maxLength: 4000 }
+        native: { type: boolean, description: "Une valeur true protège la variante contre les modifications et la suppression." }
+        settings:
+          oneOf:
+            - { $ref: '#/components/schemas/Hp' }
+            - { $ref: '#/components/schemas/Lp' }
+            - { $ref: '#/components/schemas/OutputCompressor' }
+            - { $ref: '#/components/schemas/Limiter' }
+        formula: { $ref: '#/components/schemas/VariantFormula' }
+        def: { type: string, description: "Nom de la SynthDef pour cette formule. {width} représente la largeur de la source." }
+    AppliedProcessingVariant:
+      allOf:
+        - { $ref: '#/components/schemas/ProcessingVariant' }
+        - properties: { native: { const: false } }
     SourceMix:
       type: object
       description: "Étage mix de source : fader, envoi Cue, répartition stéréo (Pan2 pour la largeur 1, Balance2 pour 2, Splay puis Balance2 pour 3 et plus). Contrôles de la SynthDef mx_mix_<largeur> : champ seul."
@@ -1016,7 +1427,7 @@ components:
         volume: { type: number, minimum: 0, maximum: 1, default: 1, description: "Niveau du fader (amplitude 0..1), appliqué avant la répartition stéréo." }
         cue: { type: number, minimum: 0, maximum: 1, default: 0, description: "Niveau d'envoi vers le bus Cue (0..1)." }
         mute: { type: boolean, default: false, description: "Coupe la source : niveau = volume × (1 - mute)." }
-        balance: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "Position 0..1 (0.5 = centre) convertie en pos = balance × 2 - 1 : Pan2.pos (largeur 1), Balance2.pos (largeurs 2 et plus)." }
+        balance: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "0 = gauche, 0.5 = centre, 1 = droite. Pan2 déplace le signal mono. Balance2 atténue le canal opposé de la paire stéréo issue de la source ou de Splay." }
         panLevel: { type: number, minimum: 0, maximum: 2, default: 1, description: "Pan2.level (largeur 1 uniquement ; Pan2.schelp : « A control rate level input »)." }
         balanceLevel: { type: number, minimum: 0, maximum: 2, default: 1, description: "Balance2.level (largeurs 2 et plus ; Balance2.schelp : « a control rate level input »)." }
         spread: { type: number, minimum: 0, maximum: 1, default: 1, description: "Splay.spread (largeurs 3 et plus) : 0 = tous les canaux au centre, 1 = distribution maximale." }
@@ -1049,16 +1460,33 @@ components:
         add: { type: number, minimum: -1, maximum: 1, default: 0, description: "Compander.add : valeur ajoutée à la sortie de l'UGen (Compander.schelp)." }
         bypass: { type: boolean, default: true, description: "Select.which : true = signal non compressé (la bande ou le compresseur est contourné)." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+    SourceSmoothing:
+      type: object
+      description: "Lissage de Savitzky–Golay sur cinq échantillons, avant le compresseur d’entrée. L’activation ajoute deux échantillons de délai."
+      additionalProperties: false
+      required: [enabled, amount, controlLag]
+      properties:
+        enabled: { type: boolean, default: false, description: "Active le lissage de la forme d’onde." }
+        amount: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "Proportion de signal lissé." }
+        controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Lissage des changements de réglage, en secondes." }
     SourceEq:
       type: object
-      description: "EQ trois bandes de source : BLowShelf, BPeakEQ, BHiShelf. Contrôles de la SynthDef mx_eq_<largeur> : champ seul. Exactement neutre (low = mid = high = 0.5, mul = 1, add = 0) : SynthDef mx_eqdirect_<largeur> sans UGen d'égalisation. Entrer dans cet état ou en sortir recrée le Synth de l'étage : le changement est immédiat et ne passe pas par controlLag (sans effet au défaut 0)."
+      description: "Trois bandes d’origine et jusqu’à trois bandes supplémentaires en cloche ou en coupe-bande. Mute/Solo active le répartiteur LR4 des trois bandes d’origine."
       additionalProperties: false
-      required: [low, mid, high, rangeDb, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
+      required: [low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
       properties:
         low: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BLowShelf.db en position 0..1 : db = (low × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         mid: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BPeakEQ.db en position 0..1 : db = (mid × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         high: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BHiShelf.db en position 0..1 : db = (high × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         rangeDb: { type: number, minimum: 0, maximum: 24, default: 12, description: "Étendue en dB de la position 0..1 : ± rangeDb." }
+        lowMute: { type: boolean, default: false, description: "Coupe complètement la bande grave pendant l'isolation EQ." }
+        midMute: { type: boolean, default: false, description: "Coupe complètement la bande médium pendant l'isolation EQ." }
+        highMute: { type: boolean, default: false, description: "Coupe complètement la bande aiguë pendant l'isolation EQ." }
+        lowSolo: { type: boolean, default: false, description: "Solo de la bande grave; les autres bandes non solo sont coupées." }
+        midSolo: { type: boolean, default: false, description: "Solo de la bande médium; les autres bandes non solo sont coupées." }
+        highSolo: { type: boolean, default: false, description: "Solo de la bande aiguë; les autres bandes non solo sont coupées." }
+        lowMidFreq: { type: number, minimum: 20, maximum: 20000, default: 250, description: "Croisement LR4 entre les bandes grave et médium (Hz). Doit rester inférieur à midHighFreq." }
+        midHighFreq: { type: number, minimum: 20, maximum: 20000, default: 4000, description: "Croisement LR4 entre les bandes médium et aiguë (Hz). Doit rester supérieur à lowMidFreq." }
         lowFreq: { type: number, minimum: 20, maximum: 20000, default: 80, description: "BLowShelf.freq en Hz (défaut 80 pour une source)." }
         lowRs: { type: number, minimum: 0.1, maximum: 10, default: 0.5, description: "BLowShelf.rs (inverse de la pente S du plateau)." }
         lowMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BLowShelf.mul : multiplicateur de sortie de l'UGen (BLowShelf.schelp)." }
@@ -1072,6 +1500,24 @@ components:
         highMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BHiShelf.mul : multiplicateur de sortie de l'UGen (BHiShelf.schelp)." }
         highAdd: { type: number, minimum: -1, maximum: 1, default: 0, description: "BHiShelf.add : valeur ajoutée à la sortie de l'UGen (BHiShelf.schelp)." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+        band1Name: &eqBandName { type: string, default: "", description: "Nom de bande enregistré dans la session et les presets." }
+        band1Enabled: &eqBandEnabled { type: boolean, default: false, description: "Insère la bande supplémentaire dans la réponse de l’EQ." }
+        band1Notch: &eqBandNotch { type: boolean, default: false, description: "Active le filtre BBandStop. Sinon, filtre en cloche BPeakEQ." }
+        band1Freq: &eqBandFreq { type: number, minimum: 20, maximum: 20000, default: 1000, description: "Fréquence centrale, plafonnée à 45 % de la fréquence d’échantillonnage." }
+        band1Bandwidth: &eqBandBandwidth { type: number, minimum: 0.05, maximum: 2, default: 0.5, description: "Largeur de bande en octaves." }
+        band1Gain: &eqBandGain { type: number, minimum: -24, maximum: 24, default: 0, description: "Gain en dB du filtre en cloche." }
+        band2Name: *eqBandName
+        band2Enabled: *eqBandEnabled
+        band2Notch: *eqBandNotch
+        band2Freq: *eqBandFreq
+        band2Bandwidth: *eqBandBandwidth
+        band2Gain: *eqBandGain
+        band3Name: *eqBandName
+        band3Enabled: *eqBandEnabled
+        band3Notch: *eqBandNotch
+        band3Freq: *eqBandFreq
+        band3Bandwidth: *eqBandBandwidth
+        band3Gain: *eqBandGain
     Hp:
       type: object
       description: "Passe-haut de source. inserted ajoute ou retire un vrai nœud à l'emplacement fixe ; les réglages restent mémorisés lorsqu'il est retiré. Champs applicables par modèle : BHiPass et BHiPass4 : enabled, freq, minHz, maxHz, q, mul, add, controlLag ; RHPF : les mêmes et floorHz. Les champs non applicables au modèle chargé sont mémorisés et ignorés. Contrôles : champ seul."
@@ -1156,14 +1602,22 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     OutputEq:
       type: object
-      description: "EQ trois bandes de sortie (mêmes arguments que SourceEq, fréquence grave 200 Hz par défaut). Contrôles préfixés (eqLow, eqLowFreq...)."
+      description: "Mêmes paramètres que SourceEq, fréquence grave 200 Hz par défaut. Les contrôles sont préfixés par eq."
       additionalProperties: false
-      required: [low, mid, high, rangeDb, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
+      required: [low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
       properties:
         low: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BLowShelf.db en position 0..1 : db = (low × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         mid: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BPeakEQ.db en position 0..1 : db = (mid × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         high: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BHiShelf.db en position 0..1 : db = (high × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         rangeDb: { type: number, minimum: 0, maximum: 24, default: 12, description: "Étendue en dB de la position 0..1 : ± rangeDb." }
+        lowMute: { type: boolean, default: false, description: "Coupe complètement la bande grave pendant l'isolation EQ." }
+        midMute: { type: boolean, default: false, description: "Coupe complètement la bande médium pendant l'isolation EQ." }
+        highMute: { type: boolean, default: false, description: "Coupe complètement la bande aiguë pendant l'isolation EQ." }
+        lowSolo: { type: boolean, default: false, description: "Solo de la bande grave; les autres bandes non solo sont coupées." }
+        midSolo: { type: boolean, default: false, description: "Solo de la bande médium; les autres bandes non solo sont coupées." }
+        highSolo: { type: boolean, default: false, description: "Solo de la bande aiguë; les autres bandes non solo sont coupées." }
+        lowMidFreq: { type: number, minimum: 20, maximum: 20000, default: 250, description: "Croisement LR4 entre les bandes grave et médium (Hz). Doit rester inférieur à midHighFreq." }
+        midHighFreq: { type: number, minimum: 20, maximum: 20000, default: 4000, description: "Croisement LR4 entre les bandes médium et aiguë (Hz). Doit rester supérieur à lowMidFreq." }
         lowFreq: { type: number, minimum: 20, maximum: 20000, default: 200, description: "BLowShelf.freq en Hz (défaut 200 pour une sortie)." }
         lowRs: { type: number, minimum: 0.1, maximum: 10, default: 0.5, description: "BLowShelf.rs (inverse de la pente S du plateau)." }
         lowMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BLowShelf.mul : multiplicateur de sortie de l'UGen (BLowShelf.schelp)." }
@@ -1177,6 +1631,24 @@ components:
         highMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BHiShelf.mul : multiplicateur de sortie de l'UGen (BHiShelf.schelp)." }
         highAdd: { type: number, minimum: -1, maximum: 1, default: 0, description: "BHiShelf.add : valeur ajoutée à la sortie de l'UGen (BHiShelf.schelp)." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+        band1Name: *eqBandName
+        band1Enabled: *eqBandEnabled
+        band1Notch: *eqBandNotch
+        band1Freq: *eqBandFreq
+        band1Bandwidth: *eqBandBandwidth
+        band1Gain: *eqBandGain
+        band2Name: *eqBandName
+        band2Enabled: *eqBandEnabled
+        band2Notch: *eqBandNotch
+        band2Freq: *eqBandFreq
+        band2Bandwidth: *eqBandBandwidth
+        band2Gain: *eqBandGain
+        band3Name: *eqBandName
+        band3Enabled: *eqBandEnabled
+        band3Notch: *eqBandNotch
+        band3Freq: *eqBandFreq
+        band3Bandwidth: *eqBandBandwidth
+        band3Gain: *eqBandGain
     InfraHpf:
       type: object
       description: "Passe-haut infrasonore de sortie (HPF.ar : freq, mul, add)."
@@ -1190,7 +1662,7 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     SideHpf:
       type: object
-      description: "Passe-haut du canal latéral de sortie (HPF.ar : freq, mul, add)."
+      description: "Passe-haut de la composante latérale, suivi de la reconstruction gauche/droite. Ce traitement peut réintroduire du signal dans le canal opposé à une balance de source réglée à fond."
       additionalProperties: false
       required: [enabled, hz, mul, add, controlLag]
       properties:
@@ -1237,6 +1709,28 @@ components:
         add: { type: number, minimum: -1, maximum: 1, default: 0, description: "add du modèle (Compander.add, CompanderD.add ; addition à la sortie pour FaustRMS)." }
         bypass: { type: boolean, default: true, description: "Select.which : true = signal non compressé." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+    ProcessingOverview:
+      type: object
+      required: [engineStatus, targets]
+      properties:
+        engineStatus: { $ref: '#/components/schemas/EngineState/properties/status' }
+        targets:
+          type: array
+          items:
+            type: object
+            required: [scope, id, label, firstChannel, width, stages]
+            properties:
+              scope: { type: string, enum: [output, source] }
+              id: { type: string }
+              label: { type: string }
+              firstChannel: { type: integer, minimum: 1 }
+              width: { type: integer, minimum: 1 }
+              stages:
+                type: array
+                items:
+                  anyOf:
+                    - $ref: '#/components/schemas/GraphStage'
+                    - $ref: '#/components/schemas/SourceGraphStage'
     GraphStage:
       type: object
       required: [stage, label, enabled, inserted, requestedModel, loadedModel, docs]
@@ -1246,18 +1740,18 @@ components:
         enabled: { type: boolean }
         inserted: { type: [boolean, 'null'], description: "État d'insertion des plugs compresseur/limiteur ; null pour les étages fixes." }
         requestedModel: { type: [string, 'null'] }
-        loadedModel: { type: [string, 'null'] }
+        loadedModel: { type: [string, 'null'], description: "Modèle identifié dans le graphe scsynth. Null si absent ou si sa présence n’est pas confirmée." }
         docs: { type: array, items: { $ref: '#/components/schemas/UGenDoc' } }
     SourceGraphStage:
       type: object
       required: [stage, label, enabled, requestedModel, loadedModel, docs]
       properties:
-        stage: { type: string, enum: [input, inputCompressor, eq, hp, lp, pitch, bandCompressor, mix] }
+        stage: { type: string, enum: [input, smoothing, inputCompressor, eq, hp, lp, pitch, bandCompressor, mix] }
         label: { type: string }
         enabled: { type: boolean }
-        inserted: { type: [boolean, 'null'], description: "Pour HP/LP, indique si le nœud de filtre est présent dans la chaîne." }
+        inserted: { type: [boolean, 'null'], description: "État d’insertion configuré pour HP/LP." }
         requestedModel: { type: [string, 'null'], description: "Modèle du filtre (hp, lp) ; null pour les autres étages." }
-        loadedModel: { type: [string, 'null'], description: "Modèle réellement inséré ; null si le filtre est retiré." }
+        loadedModel: { type: [string, 'null'], description: "Modèle identifié dans le graphe scsynth. Null si absent ou si sa présence n’est pas confirmée." }
         docs: { type: array, items: { $ref: '#/components/schemas/UGenDoc' } }
     UGenDoc:
       type: object

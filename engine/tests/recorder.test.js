@@ -37,7 +37,7 @@ test('nom de fichier : date locale du démarrage', () => {
 });
 
 test('dossier Documents : dossier connu de Windows ; sortie vide refusée', () => {
-  assert.equal(documentsDir(() => 'D:\\Docs\r\n'), 'D:\\Docs');
+  assert.equal(documentsDir(() => '    Personal    REG_EXPAND_SZ    %USERPROFILE%\\OneDrive\\Documents\r\n', { USERPROFILE: 'D:\\Users\\Timo' }), 'D:\\Users\\Timo\\OneDrive\\Documents');
   assert.throws(() => documentsDir(() => ''));
 });
 

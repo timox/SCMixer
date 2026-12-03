@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { computeServerOptions, SYNTHDEF_TIMEOUT_SECONDS } from '../src/runtime/server-options.js';
 import { OUTPUT_STAGES, defaultOutput, defaultSourceProcessing } from '../src/contract/schemas.js';
 import { outputStageEventCode, processingEventCode } from '../src/sc/commands.js';
+import { variantSessionCode, nativeVariantFormula } from '../src/sc/variant-code.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sclang = process.env.SCLANG_PATH || 'C:\\Program Files\\SuperCollider-3.14.1\\sclang.exe';
@@ -21,7 +22,8 @@ function runSclang(file) {
   const conf = path.join(dir, 'sclang_conf.yaml');
   fs.writeFileSync(conf, `includePaths:\n  - '${pluginsDir}'\nexcludePaths: []\npostInlineWarnings: false\n`);
   return new Promise((resolve) => {
-    const child = spawn(sclang, ['-u', SCLANG_TEST_PORT, '-l', conf, file], { windowsHide: true });
+    const library = path.join(path.dirname(sclang), 'SCClassLibrary');
+    const child = spawn(sclang, ['-a', '--include-path', library, '-u', SCLANG_TEST_PORT, '-l', conf, file], { windowsHide: true });
     let output = '';
     let timedOut = false;
     const collect = (chunk) => { output += String(chunk); };
@@ -51,7 +53,18 @@ function runSclang(file) {
 function fixtureScript(testFile) {
   const outputs = OUTPUT_STAGES.map((stage) => `${stage}: ${outputStageEventCode(stage, defaultOutput()[stage])}`).join(', ');
   const forward = testFile.split(path.sep).join('/');
-  return `~mxFixture = (proc: ${processingEventCode(defaultSourceProcessing())}, outputs: (${outputs}));\n"${forward}".load;\n`;
+  const processing = defaultSourceProcessing();
+  processing.hp.inserted = true;
+  const model = processing.hp.model;
+  const session = { sources: [{ id: 'src-1', width: 1, processing }], outputs: { master: defaultOutput(), cue: defaultOutput() } };
+  const custom = structuredClone(session);
+  custom.sources[0].variants = { hp: {
+    model, scope: 'source', stage: 'hp', def: 'mx_variant_test_{width}',
+    formula: `(${nativeVariantFormula('source', 'hp', model)}) * 0.5`,
+  } };
+  return `~mxFixture = (proc: ${processingEventCode(defaultSourceProcessing())}, outputs: (${outputs}),
+    applyCopy: { ${variantSessionCode(custom, session)} }, restoreNative: { ${variantSessionCode(session, custom)} });
+    "${forward}".load;\n`;
 }
 
 async function runWithFixture(testFile) {
@@ -66,6 +79,12 @@ test('graphe SuperCollider : sources par largeur, ordre des étages, retrait', {
   const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
   assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
   assert.ok(verdict.includes('MX-TEST-OK'), `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`);
+});
+
+test('visualisation SuperCollider : fenêtres alignées, niveaux pré/post et libération des ressources', { timeout: TIMEOUT_MS + 10000 }, async () => {
+  const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'viz.scd'));
+  assert.equal(timedOut, false, output.slice(-4000));
+  assert.match(output, /^MX-TEST-OK$/m, output.slice(-4000));
 });
 
 test('modèles : FaustRMS indisponible si scsynth ne charge pas le plug-in ; échec /d_recv signalé', { timeout: TIMEOUT_MS + 10000 }, async () => {
@@ -171,8 +190,8 @@ fork {
   })) assert.match(logged, new RegExp(`${key}=${value}(\\s|$)`), `${key} : ${logged}`);
   // Ligne de commande effectivement passée à scsynth (-a bus audio, -w interconnexions, -n nœuds, -m mémoire, -Z tampon matériel ; -z absent = bloc de 64 par défaut).
   const cmd = /MX-TEST-CMDLINE (.*)/.exec(output)?.[1] ?? '';
-  for (const flag of [`-a ${options.numAudioBusChannels}`, `-w ${options.numWireBufs}`, `-n ${options.maxNodes}`, `-m ${options.memSize}`, '-Z 1024', '-o 4']) {
+  for (const flag of [`-a ${options.numAudioBusChannels}`, `-w ${options.numWireBufs}`, `-n ${options.maxNodes}`, `-m ${options.memSize}`, '-Z 1024', '-o 8']) {
     assert.ok(cmd.includes(`${flag} `) || cmd.endsWith(flag), `${flag} absent de : ${cmd}`);
   }
-  assert.match(output, /MX-TEST-MASTER 4 FIRST 4/);
+  assert.match(output, /MX-TEST-MASTER 8 FIRST 8/);
 });

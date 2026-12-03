@@ -36,7 +36,7 @@ const NODES_PER_SOURCE = 8;
 /** Plancher : défauts de ServerOptions (maxNodes 1024, numWireBufs 64). */
 const MIN_MAX_NODES = 1024;
 const MIN_WIRE_BUFS = 64;
-const OUTPUT_WIRE_BUFS = 6; // SynthDefs de sortie (mesure : 5, écrivain 6)
+const OUTPUT_WIRE_BUFS = 9; // Maximum mesuré sur la SynthDef de base, avec les bandes paramétriques.
 
 /** Marges explicites. Les échecs de mémoire ou de tampons sont silencieux côté scsynth. */
 export const WIRE_MARGIN = 1.25; // numWireBufs ne peut pas croître : 25 % pour un SynthDef plus complexe ajouté plus tard

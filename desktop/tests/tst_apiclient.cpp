@@ -24,7 +24,8 @@ public:
         HttpReply r;
         r.status = status;
         r.body = body;
-        requests[index].done(r);
+        const auto done = requests.at(index).done;
+        done(r);
     }
 };
 
@@ -62,6 +63,28 @@ private slots:
         QCOMPARE(last.value("volume").toDouble(), 0.3);
         transport.reply(2, 200, R"({"id":"src-2"})");
         QCOMPARE(transport.requests.size(), 3);
+    }
+
+    void pendingStageEditsKeepDistinctFieldsAfterRefusal()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1:3100"), &transport, &channel);
+        const QString path = "/api/sources/src-2/processing/mix";
+        QSignalSpy failed(&api, &ApiClient::requestFailed);
+        api.patchStage(path, {{"volume", 1.1}});
+        api.patchStage(path, {{"volume", 0.4}});
+        api.patchStage(path, {{"mute", true}});
+        api.patchStage(path, {{"volume", 0.2}});
+        QCOMPARE(transport.requests.size(), 1);
+        transport.reply(0, 400, R"({"error":{"code":"VALIDATION","message":"volume"}})");
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(transport.requests.size(), 2);
+        QCOMPARE(transport.requests[1].method, QString("PATCH"));
+        const QJsonObject expected{{"volume", 0.2}, {"mute", true}};
+        QCOMPARE(QJsonDocument::fromJson(transport.requests[1].body).object(), expected);
+        transport.reply(1, 200, R"({"id":"src-2"})");
+        QCOMPARE(transport.requests.size(), 2);
     }
 
     void responsesAndErrorsAreForwarded()
@@ -108,6 +131,8 @@ private slots:
         QVERIFY(!api.isConnected());
 
         emit channel.connected();
+        QVERIFY(!api.isConnected());
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
         QVERIFY(api.isConnected());
         QCOMPARE(transport.requests.size(), 2);
         QCOMPARE(transport.requests[0].url.path(), QString("/api/state"));
@@ -121,6 +146,51 @@ private slots:
         emit channel.connected();
         QCOMPARE(transport.requests.size(), 4);
         QCOMPARE(transport.requests[2].url.path(), QString("/api/state"));
+    }
+
+    void orderedSnapshotAndReconnectDiscardStaleReplies()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1:3100"), &transport, &channel);
+        StateStore store;
+        store.attach(&api);
+        api.start();
+        emit channel.connected(); // GET état (0) et catalogue (1)
+        api.put("/api/outputs/master/channels", {{"firstChannel", 3}});
+        QCOMPARE(transport.requests.size(), 2);
+        emit channel.textReceived(R"({"type":"stateChanged","data":{"outputs":{"master":{"mix":{"volume":1}}}}})");
+        emit channel.textReceived(R"({"type":"stateChanged","data":{"outputs":{"master":{"mix":{"volume":0.2}}}}})");
+        auto volume = [&store]() { return store.master().value("mix").toMap().value("volume").toDouble(); };
+        transport.reply(0, 200, R"({"outputs":{"master":{"mix":{"volume":1}}}})");
+        QCOMPARE(volume(), 0.2);
+        transport.reply(1, 200, R"({"catalogue":true})");
+        QVERIFY(store.parameters().value("catalogue").toBool());
+
+        const QString path = "/api/outputs/master/mix";
+        api.patchStage(path, {{"volume", 0.4}});
+        transport.reply(2, 200, R"({"mix":{"volume":0.4}})");
+        QCOMPARE(volume(), 0.2); // confirmation HTTP antérieure au dernier événement
+        api.patchStage(path, {{"volume", 0.3}});
+        api.patchStage(path, {{"volume", 0.1}});
+        api.put("/api/outputs/master/channels", {{"firstChannel", 3}});
+        api.put("/api/outputs/master/channels", {{"firstChannel", 5}});
+        QCOMPARE(transport.requests.size(), 5);
+        emit channel.disconnected();
+        api.start();
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{"outputs":{"master":{"mix":{"volume":0.9}}}}})");
+        api.patchStage(path, {{"volume", 0.7}});
+        api.patchStage(path, {{"volume", 0.6}});
+        QCOMPARE(transport.requests.size(), 8);
+        transport.reply(3, 200, R"({"mix":{"volume":0.3}})");
+        transport.reply(4, 200, R"({"firstChannel":3})");
+        QCOMPARE(volume(), 0.9);
+        QCOMPARE(transport.requests.size(), 8);
+        QVERIFY(!store.outputChannels().contains("master"));
+        transport.reply(7, 200, R"({"mix":{"volume":0.7}})");
+        QCOMPARE(transport.requests.size(), 9);
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("volume").toDouble(), 0.6);
     }
 
     void eventsAreDecoded()

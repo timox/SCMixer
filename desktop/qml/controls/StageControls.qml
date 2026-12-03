@@ -1,9 +1,10 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
 import "Contract.js" as Contract
 
-// Réglages d'un étage de traitement (route PUT `path`), construits depuis le catalogue de l'API :
+// Réglages d'un étage de traitement (route PATCH `path`), construits depuis le catalogue de l'API :
 // - barre d'étage : titre, champ d'état (state du catalogue), modèles et autres booléens, actions
 //   (enfants du composant) et liens vers l'aide des UGens utilisés (`docs`, fournis par processing-graph) ;
 // - réglages principaux (group main), puis « Avancé » replié (group advanced) ;
@@ -18,17 +19,22 @@ Rectangle {
     id: panel
     property var client: null
     property string title: ""
-    property color titleColor: Theme.text
+    property color titleColor: Theme.title
     property string path: ""
     property var value: ({})
     property var descriptors: ({ fields: [] })
     property var context: ({})
     property var unavailableOptions: []
     property var docs: []
+    property var appliedVariant: null
     property bool dense: false
+    property bool collapsible: false
+    property bool expanded: true
     property bool advancedOpen: false
     property var keys: []
+    property var dspView: stageDsp
     property bool resettable: keys.length === 0
+    property string resetHint: qsTr("Réinitialiser les paramètres de cet étage")
     property alias errorText: banner.text
     default property alias actions: actionRow.data
 
@@ -40,7 +46,7 @@ Rectangle {
         for (var d in draft) merged[d] = draft[d];
         return merged;
     }
-    readonly property bool active: Contract.active(descriptors, value)
+    readonly property bool active: Contract.active(descriptors, value, unavailableOptions)
     readonly property var fields: {
         var all = descriptors && descriptors.fields ? descriptors.fields : [];
         if (!keys || keys.length === 0)
@@ -55,29 +61,29 @@ Rectangle {
     readonly property var stateKey: descriptors && descriptors.state ? descriptors.state.field : ""
 
     function applicable(f) { return Contract.applies(f, value, context); }
-    function inBar(f) { return f.type === "boolean" || f.type === "enum"; }
+    function inBar(f) { return f.type === "boolean" || f.type === "enum" || f.type === "string"; }
     function pick(group) {
         return fields.filter(function (f) {
             return !panel.inBar(f) && (f.group || "main") === group && panel.applicable(f);
         });
     }
     readonly property var barFields: {
-        var list = fields.filter(function (f) { return panel.inBar(f) && panel.applicable(f); });
+        var list = fields.filter(function (f) { return f.key !== "inserted" && panel.inBar(f) && panel.applicable(f); });
         // Le champ d'état en premier.
         return list.sort(function (a, b) {
-            if (a.key === "inserted") return -1;
-            if (b.key === "inserted") return 1;
             return (b.key === panel.stateKey) - (a.key === panel.stateKey);
         });
     }
     readonly property var mainFields: pick("main")
     readonly property var advancedFields: pick("advanced")
-
     function send(key, v) {
         if (!client)
             return;
         errorText = "";
-        client.put(path, Contract.withField(value, key, v));
+        var body = { [key]: v };
+        if (key === stateKey && value.inserted === false && v === descriptors.state.active)
+            body.inserted = true;
+        client.patchStage(path, body);
     }
     function onPreview(key, on, v) {
         if (on) {
@@ -129,11 +135,19 @@ Rectangle {
             Text {
                 height: 24
                 verticalAlignment: Text.AlignVCenter
-                visible: panel.title !== ""
+                visible: panel.title !== "" && !panel.collapsible
                 text: panel.title
                 color: panel.active ? panel.titleColor : Theme.dim
                 font.pixelSize: Theme.fontTitle
                 font.bold: true
+            }
+            SectionButton {
+                objectName: "toggle-stage-controls"
+                visible: panel.title !== "" && panel.collapsible
+                title: panel.title
+                titleColor: panel.active ? panel.titleColor : Theme.dim
+                expanded: panel.expanded
+                onClicked: panel.expanded = !panel.expanded
             }
             Repeater {
                 id: barRepeater
@@ -144,7 +158,8 @@ Rectangle {
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
-                    unavailable: modelData.key === "model" ? panel.unavailableOptions : []
+                    activation: panel.descriptors.state || null
+                    unavailable: panel.unavailableOptions
                     onEdited: function (v) { panel.send(modelData.key, v) }
                 }
             }
@@ -152,36 +167,40 @@ Rectangle {
                 objectName: "button-reset"
                 visible: panel.resettable && panel.path !== ""
                 enabled: panel.enabled
-                label: "Réinitialiser"
+                label: "↺"
+                Accessible.name: panel.resetHint
+                ToolTip.visible: hovered || visualFocus
+                ToolTip.text: panel.resetHint
                 onClicked: { panel.errorText = ""; panel.client.post(panel.path + "/reset"); }
             }
             Row { id: actionRow; spacing: 6 }
-            Row {
-                spacing: 6
-                visible: panel.docs.length > 0
-                height: 24
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "Aide :"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
-                Repeater {
-                    model: panel.docs
-                    delegate: Text {
-                        required property var modelData
-                        objectName: "doc-" + modelData.name
-                        anchors.verticalCenter: parent.verticalCenter
-                        textFormat: Text.StyledText
-                        text: modelData.url ? "<a href=\"" + modelData.url + "\">" + modelData.name + "</a>" : modelData.name
-                        linkColor: Theme.accent
-                        color: Theme.dim
-                        font.pixelSize: Theme.fontSmall
-                        onLinkActivated: function (link) { Qt.openUrlExternally(link) }
-                        HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
-                    }
-                }
+            DspImplementation {
+                id: stageDsp
+                visible: panel.dspView === stageDsp && stageDsp.available
+                client: panel.client
+                appliedVariant: panel.appliedVariant
+                descriptors: panel.descriptors
+                value: panel.value
+                context: panel.context
+                noteScope: panel.path
+                docs: panel.docs
+                apiBase: panel.client && panel.client.baseUrl ? String(panel.client.baseUrl) : ""
             }
         }
-        ErrorBanner { id: banner; Layout.fillWidth: true }
+        Text {
+            objectName: "active-dsp-variant"
+            Layout.fillWidth: true
+            visible: !!panel.appliedVariant
+            text: panel.appliedVariant ? qsTr("Variante appliquée · %1").arg(panel.appliedVariant.name) : ""
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: Theme.accent
+        }
+        ErrorBanner { id: banner; Layout.fillWidth: true; onDismissed: banner.text = "" }
 
         Flow {
             Layout.fillWidth: true
+            visible: panel.expanded && panel.mainFields.length > 0
             spacing: 4
             Repeater {
                 id: mainRepeater
@@ -190,6 +209,7 @@ Rectangle {
                     required property var modelData
                     descriptor: modelData
                     dense: panel.dense
+                    dspView: panel.dspView
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
@@ -199,17 +219,16 @@ Rectangle {
             }
         }
 
-        Text {
+        SectionButton {
             objectName: "toggle-advanced"
-            visible: panel.advancedFields.length > 0
-            text: (panel.advancedOpen ? "▾ " : "▸ ") + "Avancé (" + panel.advancedFields.length + ")"
-            color: Theme.dim
-            font.pixelSize: Theme.fontSmall
-            MouseArea { anchors.fill: parent; onClicked: panel.advancedOpen = !panel.advancedOpen }
+            visible: panel.expanded && panel.advancedFields.length > 0
+            title: qsTr("Réglages avancés (%1)").arg(panel.advancedFields.length)
+            expanded: panel.advancedOpen
+            onClicked: panel.advancedOpen = !panel.advancedOpen
         }
         Flow {
             Layout.fillWidth: true
-            visible: panel.advancedOpen
+            visible: panel.expanded && panel.advancedOpen
             spacing: 4
             Repeater {
                 id: advancedRepeater
@@ -218,6 +237,7 @@ Rectangle {
                     required property var modelData
                     descriptor: modelData
                     dense: true
+                    dspView: panel.dspView
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
@@ -226,5 +246,6 @@ Rectangle {
                 }
             }
         }
+
     }
 }

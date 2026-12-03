@@ -16,7 +16,7 @@ flowchart LR
 ```
 
 - Les mutations sont validées (corps stricts), sérialisées, exécutées dans sclang, puis la session confirmée est enregistrée et diffusée (`stateChanged`).
-- Au démarrage du moteur, la fréquence d'échantillonnage et la taille de bloc sont lues sur l'API TimoxVasio. Si l'hôte TimoxVasio est absent, le moteur le lance et l'inscrit au registre ; il ne crée aucune route TimoxVasio.
+- Au démarrage, SCMixer lit l'horloge du pilote TimoxVasio, même si le transport est arrêté. Il lance scsynth, attend son attachement ASIO, puis déclare ses entrées ainsi que les paires Master et Cue. TimoxVasio applique le routage externe.
 - scsynth est dimensionné au démarrage à partir des besoins calculés (`src/runtime/server-options.js`).
 
 ## Prérequis
@@ -85,6 +85,14 @@ stateDiagram-v2
     paused --> stopped : stop, engineStopped, error
 ```
 
+## Analyseur de spectre Master
+
+Le panneau Spectre affiche en direct 31 bandes de tiers d’octave pour M/S ou G/D. Il démarre uniquement à la demande (`POST /api/analyzer/start`) et s’arrête en repliant le panneau ou avec `POST /api/analyzer/stop`. Les niveaux dBFS arrivent à 15 Hz via l’événement WebSocket `masterSpectrum`; la sortie Cue n’est pas analysée.
+
+## EQ 3 bandes
+
+Les EQ de source, Master et Cue offrent Mute et Solo sur les bandes grave, médium et aigu. Ils utilisent une séparation parallèle LR4, avec croisements par défaut à 250 Hz et 4 kHz, dès qu’un Mute ou Solo est actif ; les solos multiples s’additionnent et un Mute reste prioritaire. Sans isolation, l’EQ garde son traitement série existant. Les anciens réglages de session reçoivent ces valeurs par défaut à la lecture.
+
 ## Contrat
 
 `openapi.yaml` décrit toutes les routes et les événements WebSocket (`/api/ws`). Points d'entrée principaux :
@@ -92,7 +100,13 @@ stateDiagram-v2
 - `GET /api/state` : état complet ; `GET /api/parameters` : catalogue des paramètres (plages, défauts, unités, conditions d'usage) ;
 - `/api/engine` : cycle de vie, runtime, arbre des nœuds ;
 - `/api/sources` et `/api/sources/{id}/processing/...` ; `/api/outputs/{master|cue}/...` ;
-- `/api/presets` ; `/api/benches/...`.
+- `/api/presets` ; `/api/processing-variants` ; `/api/benches/...`.
+
+### Variantes de traitement
+
+Les variantes sont disponibles pour les passe-haut et passe-bas des sources, ainsi que le compresseur et le limiteur Master/Cue. Chaque copie reprend la formule et les réglages de son modèle natif ou d'une variante existante. Une copie depuis la cible reprend ses réglages confirmés. Le moteur valide l'expression DSP à partir des arguments de la formule native et construit sa propre SynthDef pour la largeur de la source ou la sortie stéréo. Les modèles natifs sont protégés.
+
+La bibliothèque est enregistrée dans `processing-variants.json`. Chaque application sauvegarde un instantané autonome dans la session et inclut le nœud dans le graphe. Le contournement et les réglages de traitement de la copie sont reproduits. Une modification de la bibliothèque prend effet sur une cible à sa prochaine application. La suppression d'une copie dans la bibliothèque conserve les instantanés déjà appliqués et ceux des presets. Le retour à un modèle natif et la remise à zéro effacent l'instantané actif de l'étage.
 
 ## Niveaux de preuve
 

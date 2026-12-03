@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -71,6 +71,7 @@ function setup(opts = {}) {
   const listProcesses = opts.listProcesses ?? (async () => []);
   const registry = new ProcessRegistry({ dataDir, listProcesses });
   const engine = new EngineProcess({
+    verifyPorts: async () => {},
     store,
     dataDir,
     registry,
@@ -95,6 +96,37 @@ function setup(opts = {}) {
 }
 
 const sessionWithSource = () => addSource(setup().store.load(), { name: 'Entrée', firstChannel: 1, width: 2 }).session;
+
+for (const phase of ['démarrage', 'ajout de source']) {
+  test(`arrêt pendant l'attente TimoxVasio : ${phase}`, { timeout: 3000 }, async () => {
+    let rejectActivation;
+    const timoxVasio = {
+      ...fakeTimoxVasio(),
+      publishInputs: (session) => session.sources.length === 0
+        ? Promise.resolve()
+        : new Promise((_, reject) => { rejectActivation = reject; }),
+      clearRouting: () => rejectActivation?.(new Error('Activation annulée')),
+    };
+    const boot = phase === 'démarrage';
+    const { engine, langs, store } = setup({ timoxVasio, session: boot ? sessionWithSource() : undefined });
+    if (!boot) await engine.start();
+    const before = store.load();
+    const waiting = once(engine, 'state');
+    const operation = boot ? engine.start() : engine.mutate((session) => ({
+      session: addSource(session, { name: 'Entrée', firstChannel: 1, width: 2 }).session,
+      code: '~mxAddSource',
+    }));
+    const cancelled = assert.rejects(operation, (error) => error.code === 'ENGINE_NOT_RUNNING');
+    cancelled.catch(() => {});
+    if (boot) assert.equal((await waiting)[0].status, 'starting');
+    else assert.equal((await waiting)[0].status, 'waitingTimox');
+    while (engine.state().status !== 'waitingTimox') await once(engine, 'state');
+    assert.equal((await engine.stop()).status, 'stopped');
+    await cancelled;
+    assert.deepEqual(store.load(), before);
+    assert.equal(langs[0].quitCalled, true);
+  });
+}
 
 test('mutate avant start : ENGINE_NOT_RUNNING', async () => {
   const { engine } = setup();
@@ -320,6 +352,51 @@ test('scsynth inconnu présent : start refusé sans connexion', async () => {
   assert.equal(langs.length, 0);
   assert.equal(listener.started, 0);
   assert.equal(engine.state().status, 'stopped');
+});
+
+test('restart récupère les processus enregistrés après la disparition de leur service', async () => {
+  const processes = [
+    { pid: 7101, name: 'sclang.exe', command: '"C:\\SC\\sclang.exe" -u 57131' },
+    { pid: 7102, name: 'scsynth.exe', command: '"C:\\SC\\scsynth.exe" -u 57130' },
+  ];
+  const killed = [];
+  const { engine, registry, langs } = setup({
+    listProcesses: async (name = 'scsynth.exe') => processes.filter((proc) => proc.name === name),
+    isAlive: (pid) => processes.some((proc) => proc.pid === pid),
+    killProcess: (pid) => {
+      killed.push(pid);
+      processes.splice(processes.findIndex((proc) => proc.pid === pid), 1);
+    },
+  });
+  registry.add({ role: 'sclang', pid: 7101, command: 'C:\\SC\\sclang.exe -u 57131', ownerPid: 7100 });
+  registry.add({ role: 'scsynth', pid: 7102, command: processes[1].command, ownerPid: 7100 });
+  assert.equal((await engine.restart()).status, 'running');
+  assert.deepEqual(killed, [7101, 7102]);
+  assert.equal(langs.length, 1);
+  assert.ok(registry.entries().every(({ pid }) => !killed.includes(pid)));
+});
+
+test('start protège les processus SC enregistrés dont le service est encore présent', async () => {
+  const scsynth = { pid: 7102, name: 'scsynth.exe', command: 'scsynth.exe -u 57130' };
+  const { engine, registry, langs } = setup({
+    listProcesses: async () => [scsynth],
+    isAlive: (pid) => [7100, 7102].includes(pid),
+    killProcess: () => assert.fail('Arrêt du processus appartenant au service actif'),
+  });
+  registry.add({ role: 'scsynth', ...scsynth, ownerPid: 7100 });
+  await assert.rejects(engine.start(), (error) => error.code === 'ENGINE_BUSY' && /7100/.test(error.message));
+  assert.equal(langs.length, 0);
+});
+
+test('un port OSC occupé est signalé avant le démarrage de TimoxVasio', async () => {
+  let prepared = false;
+  const { engine, langs } = setup({
+    engine: { verifyPorts: async () => { throw new ApiError('ENGINE_BUSY', 409, 'UDP 57131 occupé'); } },
+    timoxVasio: { prepare: async () => { prepared = true; } },
+  });
+  await assert.rejects(engine.start(), (error) => error.code === 'ENGINE_BUSY' && /57131/.test(error.message));
+  assert.equal(prepared, false);
+  assert.equal(langs.length, 0);
 });
 
 test('nodeTree décode la réponse /g_queryTree', async () => {

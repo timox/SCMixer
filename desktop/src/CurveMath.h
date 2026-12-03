@@ -15,6 +15,7 @@ public:
     using QObject::QObject;
 
     // Passe-haut puis passe-bas d'une source -> [{hz, db, hpDb, lpDb}].
+    // Omet les gains qui dépendent d'un modèle de réponse inconnu.
     Q_INVOKABLE QVariantList filterResponse(const QVariantMap &hp, const QVariantMap &lp, double sampleRate, int points) const;
 
     // EQ 3 bandes (BLowShelf, BPeakEQ, BHiShelf) -> [{hz, db, low, mid, high}] ; db = somme des trois bandes.
@@ -36,7 +37,7 @@ public:
     // Écrêteur (Clip entre lo et hi, actif si enabled) : amplitude d'entrée de minIn à maxIn -> [{in, out}].
     Q_INVOKABLE QVariantList clipperCurve(const QVariantMap &stage, double minIn, double maxIn, int points) const;
 
-    // Fréquence de coupure en Hz d'un étage HP ou LP (freq 0..1 entre minHz et maxHz, plancher RHPF).
+    // Fréquence de coupure en Hz d'un étage HP ou LP ; NaN si son modèle de réponse est inconnu.
     Q_INVOKABLE double cutoffHz(const QVariantMap &stage) const;
 
     // Gain en dB d'une bande d'EQ (low, mid, high) : (v * 2 - 1) * rangeDb.

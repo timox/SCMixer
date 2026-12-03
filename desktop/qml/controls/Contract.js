@@ -27,6 +27,11 @@ function stage(parameters, scope, name) {
     return node && node.fields ? node : { fields: [] };
 }
 
+function synthDef(descriptor, id) {
+    var models = descriptor.synthDefs || [];
+    return models.find(function (model) { return model.id === id; }) || null;
+}
+
 // Copie de l'objet confirmé d'un étage avec un champ modifié : corps complet attendu par PUT.
 function withField(value, key, v) {
     var body = {};
@@ -63,16 +68,33 @@ function played(descriptor, stageValue, v) {
         return { value: lo * Math.pow(hi / lo, v), unit: d.unit };
     }
     if (d.kind === "bipolar")
-        return { value: (v * 2 - 1) * Number(stageValue[d.rangeField]), unit: d.unit };
+        return { value: (v * 2 - 1) * Number(d.rangeField ? stageValue[d.rangeField] : d.range), unit: d.unit };
     return null;
 }
 
+function stored(descriptor, stageValue, v) {
+    var d = descriptor.display;
+    if (d && d.kind === "linexp") {
+        var lo = Number(stageValue[d.minField]), hi = Number(stageValue[d.maxField]);
+        return Math.log(v / lo) / Math.log(hi / lo);
+    }
+    if (d && d.kind === "bipolar") {
+        var range = Number(d.rangeField ? stageValue[d.rangeField] : d.range);
+        return range > 0 ? (v / range + 1) / 2 : NaN;
+    }
+    return v;
+}
+
 // L'étage agit-il ? state publié par le catalogue (champ et valeur active) ; absent : toujours actif.
-function active(stageDescriptor, value) {
-    if (value && value.inserted === false)
+function active(stageDescriptor, value, unavailable = []) {
+    if (value && (value.inserted === false || unavailable.indexOf(value.model) >= 0))
         return false;
     var s = stageDescriptor ? stageDescriptor.state : null;
     if (!s || !value)
         return true;
     return value[s.field] === s.active;
+}
+
+function activationLabel(active) {
+    return active ? qsTr("Actif") : qsTr("Inactif");
 }

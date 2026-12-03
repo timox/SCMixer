@@ -12,7 +12,7 @@
 
 // Client de l'API du moteur (seul point d'entrée de l'interface). Exposé à QML sous le nom `Api`.
 //
-// - `connected` suit le canal WebSocket /api/ws ; à chaque (re)connexion, l'état complet et le catalogue
+// - `connected` indique que le premier état de /api/ws est reçu. À chaque (re)connexion, l’état et le catalogue
 //   des paramètres sont relus (GET /api/state, GET /api/parameters). Sans connexion, nouvel essai toutes
 //   les 2 s.
 // - `put` regroupe les requêtes par chemin : une seule en vol, la plus récente remplace celle en attente.
@@ -36,6 +36,8 @@ public:
 
     Q_INVOKABLE void get(const QString &path);
     Q_INVOKABLE void put(const QString &path, const QVariantMap &body);
+    // Édition partielle d’un étage : conserve la dernière valeur de chaque champ en attente.
+    Q_INVOKABLE void patchStage(const QString &path, const QVariantMap &changes);
     Q_INVOKABLE void post(const QString &path, const QVariantMap &body = {});
     Q_INVOKABLE void patch(const QString &path, const QVariantMap &body);
     Q_INVOKABLE void del(const QString &path);
@@ -59,7 +61,12 @@ private:
     HttpTransport *m_transport;
     EventChannel *m_channel;
     bool m_connected = false;
+    bool m_started = false;
+    bool m_channelOpen = false;
+    quint64 m_nextRequestId = 0;
+    QHash<quint64, QPair<QString, QString>> m_requests;
     QTimer m_reconnect;
+    QHash<QString, QVariantMap> m_stageChanges;
     QHash<QString, bool> m_putInFlight;
     QHash<QString, QVariantMap> m_putPending;
 };

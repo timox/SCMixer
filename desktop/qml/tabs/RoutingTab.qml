@@ -10,6 +10,7 @@ Item {
     id: tab
     property var store: null
     property var vasio: null
+    property var expandedSources: ({})
 
     readonly property var engine: store ? store.engine : ({})
     readonly property var sources: store ? store.sources : null
@@ -58,22 +59,32 @@ Item {
         }
         ErrorBanner { Layout.fillWidth: true; text: tab.vasio ? tab.vasio.error : "" }
 
-        Text { text: "SORTIES"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
-        Repeater {
-            model: [1, 2, 3, 4, 5, 6, 7, 8]
-            delegate: Text {
-                required property int modelData
-                readonly property int masterFirst: tab.store && tab.store.outputChannels.master ? tab.store.outputChannels.master : 1
-                readonly property int cueFirst: tab.store && tab.store.outputChannels.cue ? tab.store.outputChannels.cue : 3
-                readonly property string bus: modelData === masterFirst ? "Master G" : modelData === masterFirst + 1 ? "Master D" : modelData === cueFirst ? "Cue G" : modelData === cueFirst + 1 ? "Cue D" : "Libre"
-                text: "Sortie " + modelData + " (" + bus + ") → " + tab.describe(tab.destinationsOf(modelData))
-                color: Theme.text
-                font.pixelSize: Theme.fontSmall
+        SectionButton {
+            id: outputHeader
+            title: qsTr("Destinations des sorties")
+            expanded: true
+            onClicked: expanded = !expanded
+        }
+        Column {
+            Layout.fillWidth: true
+            visible: outputHeader.expanded
+            Repeater {
+                model: [1, 2, 3, 4, 5, 6, 7, 8]
+                delegate: Text {
+                    required property int modelData
+                    readonly property int masterFirst: tab.store && tab.store.outputChannels.master ? tab.store.outputChannels.master : 1
+                    readonly property int cueFirst: tab.store && tab.store.outputChannels.cue ? tab.store.outputChannels.cue : 3
+                    readonly property string bus: modelData === masterFirst ? "Master G" : modelData === masterFirst + 1 ? "Master D" : modelData === cueFirst ? "Cue G" : modelData === cueFirst + 1 ? "Cue D" : "Libre"
+                    text: "Sortie " + modelData + " (" + bus + ") → " + tab.describe(tab.destinationsOf(modelData))
+                    color: Theme.text
+                    font.pixelSize: Theme.fontSmall
+                }
             }
         }
 
         Text { text: "ENTRÉES DES SOURCES"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
         ListView {
+            id: sourceList
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -83,13 +94,23 @@ Item {
             delegate: Column {
                 id: sourceRow
                 required property var model
+                width: sourceList.width
                 spacing: 2
-                Text { text: sourceRow.model.name + " (" + sourceRow.model.sourceId + ")"; color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: true }
+                SectionButton {
+                    id: sourceHeader
+                    objectName: "route-inputs-" + sourceRow.model.sourceId
+                    width: parent.width - 16
+                    title: qsTr("%1 (%n canal(s))", "", sourceRow.model.width).arg(sourceRow.model.name)
+                    expanded: tab.expandedSources[sourceRow.model.sourceId] === true
+                    onClicked: tab.expandedSources = Object.assign({}, tab.expandedSources,
+                        { [sourceRow.model.sourceId]: !expanded })
+                }
                 Repeater {
-                    model: sourceRow.model.width
+                    model: sourceHeader.expanded ? sourceRow.model.width : 0
                     delegate: Text {
                         required property int index
                         readonly property int channel: sourceRow.model.firstChannel + index
+                        objectName: "route-channel-" + channel
                         text: "  canal " + channel + " ← " + tab.describe(tab.feedsOf(channel))
                         color: Theme.dim
                         font.pixelSize: Theme.fontSmall

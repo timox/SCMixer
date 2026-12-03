@@ -48,7 +48,7 @@ export class CommandQueue {
     if (id !== this.#pending.id) return;
     const { resolve, reject } = this.#pending;
     if (status === 'ok') resolve(String(message ?? ''));
-    else reject(fail(`Commande sclang refusée : ${message}`));
+    else reject(Object.assign(fail(`Commande sclang refusée : ${message}`), { acknowledged: true }));
   };
 
   /**

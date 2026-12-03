@@ -4,6 +4,7 @@
  * Construit les SynthDefs de source (largeurs 1, 2 et 3) et de sortie (trois modèles de compresseur
  * et écrivain), puis écrit sur la sortie standard :
  *   MX-CTL <def> <contrôle> <défaut> <débit>         un contrôle de la SynthDef
+ *   MX-MODEL <famille> <étage> <modèle> <def>       SynthDef sélectionnée par le graphe
  *   MX-UNUSED <def> <contrôle>                        contrôle sans consommateur dans le graphe
  *   MX-CONST <def> <UGen> <index d'entrée> <valeur>   constante en position d'argument d'un UGen audité
  *   MX-HIDDEN <def> <opérateur> <index> <valeur>      multiplicateur ou décalage numérique appliqué directement à la
@@ -22,9 +23,21 @@ var audited = [\BLowShelf, \BPeakEQ, \BHiShelf, \BHiPass, \BLowPass, \BHiPass4, 
   \VarLag, \LinExp, \DelayN, \MixetteFaustRMS, \SendPeakRMS, \Lag];
 var sources = [\BLowShelf, \BPeakEQ, \BHiShelf, \BHiPass, \BLowPass, \BHiPass4, \BLowPass4, \RHPF, \RLPF,
   \MoogFF, \LPF, \HPF, \Compander, \PitchShift, \In, \MixetteFaustRMS];
-var describe, fromSource, walk;
+var describe, fromSource, walk, op;
 ~mxServer = nil;
 (root +/+ "sc" +/+ "graph.scd").load;
+
+~mxHpModels.do { |model|
+  ("MX-MODEL source hp " ++ model ++ " " ++ ~mxDefName.(~mxHpKind.((model: model)), 2)).postln;
+};
+~mxLpModels.do { |model|
+  ("MX-MODEL source lp " ++ model ++ " " ++ ~mxDefName.(~mxLpKind.((model: model)), 2)).postln;
+};
+~mxCompressorDefs.keysValuesDo { |model, def|
+  ("MX-MODEL output compressor " ++ model ++ " " ++ def).postln;
+};
+
+op = { |ugen| if(ugen.isKindOf(BinaryOpUGen)) { ugen.operator } { \madd } };
 
 fromSource = { |input|
   var source = if(input.isKindOf(OutputProxy)) { input.source } { input };
@@ -37,7 +50,7 @@ walk = { |def, u, seen|
     seen.add(u);
     if(u.rate == \audio and: { [\MulAdd, \BinaryOpUGen].includes(u.class.name) }) {
       u.inputs.do { |in, i|
-        if(in.isNumber) { ("MX-PATH " ++ def.name ++ " " ++ u.class.name ++ "/" ++ u.operator ++ " " ++ i ++ " " ++ in).postln };
+        if(in.isNumber) { ("MX-PATH " ++ def.name ++ " " ++ u.class.name ++ "/" ++ op.(u) ++ " " ++ i ++ " " ++ in).postln };
       };
     };
     u.inputs.do { |in| var source = if(in.isKindOf(OutputProxy)) { in.source } { in }; if(source.isKindOf(UGen)) { walk.(def, source, seen) } };
@@ -72,7 +85,7 @@ describe = { |def|
     // mul/add cachés : constante numérique combinée directement à la sortie d'un UGen à mul/add.
     if([\MulAdd, \BinaryOpUGen].includes(u.class.name) and: { u.inputs.any { |in| fromSource.(in) } }) {
       u.inputs.do { |in, i|
-        if(in.isNumber) { ("MX-HIDDEN " ++ def.name ++ " " ++ u.class.name ++ "/" ++ u.operator ++ " " ++ i ++ " " ++ in).postln };
+        if(in.isNumber) { ("MX-HIDDEN " ++ def.name ++ " " ++ u.class.name ++ "/" ++ op.(u) ++ " " ++ i ++ " " ++ in).postln };
       };
     };
   };

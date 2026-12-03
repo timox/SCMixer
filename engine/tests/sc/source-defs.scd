@@ -29,7 +29,11 @@ finish = { |line|
 fail = { |reason| finish.("MX-TEST-FAIL " ++ reason) };
 check = { |condition, reason| if(condition.not) { Error(reason).throw } };
 
-defaultProc = { ~mxFixture[\proc] };
+defaultProc = {
+  var source = ~mxFixture[\proc].copy;
+  [\hp, \lp].do { |stage| source[stage] = with.(source[stage], [\inserted, 1]) };
+  source
+};
 with = { |event, pairs| var copy = event.copy; pairs.pairsDo { |key, value| copy[key] = value }; copy };
 outStage = { |stage, pairs| with.(~mxFixture[\outputs][stage], pairs ? []) };
 // Valeur d'un contrôle lue sur le serveur (/s_get), avec délai : prouve que le nom du contrat arrive à scsynth.
@@ -136,7 +140,7 @@ server.waitForBoot({
     // Sorties : un processeur et un écrivain par sortie.
     outputTree = query.(~mxOutputGroup.nodeID);
     outputDefs = outputTree[\children].collect { |c| c[\def] }.asArray.sort;
-    check.(outputDefs == ["mx_output_compander", "mx_output_compander", "mx_output_writer", "mx_output_writer"],
+    check.(outputDefs == ["mx_output_base", "mx_output_base", "mx_output_writer", "mx_output_writer"],
       "sorties inattendues " ++ outputDefs);
 
     // Construction des SynthDefs par largeur, sans reconstruction.
@@ -151,6 +155,10 @@ server.waitForBoot({
     expectChain.("src-1", 1, neutral);
     expectChain.("src-2", 2, neutral);
     expectChain.("src-3", 5, neutral);
+    ~mxFixture[\applyCopy].value;
+    check.(sourceTree.("src-1")[\children].any { |n| n[\def] == "mx_variant_test_1" }, "copie DSP absente du graphe");
+    ~mxFixture[\restoreNative].value;
+    expectChain.("src-1", 1, neutral);
     sourcesTree = query.(~mxSourcesGroup.nodeID);
     check.(sourcesTree[\children].collect { |c| c[\id] }.asArray
       == ["src-1", "src-2", "src-3"].collect { |id| ~mxSources[id][\group].nodeID }, "groupes de sources inattendus");
@@ -165,6 +173,9 @@ server.waitForBoot({
     node = ~mxSources["src-1"][\nodes];
     check.((getControl.(node[\eq], \lowFreq) - 150).abs < 1e-6, "lowFreq de l'EQ");
     check.((getControl.(node[\eq], \midRq) - 0.4).abs < 1e-6, "midRq de l'EQ");
+    ~mxSetSourceStage.("src-1", \eq, with.(defaultProc.()[\eq], [\band1Enabled, 1, \band1Notch, 1, \band1Freq, 734]));
+    server.sync;
+    check.(getControl.(~mxSources["src-1"][\nodes][\eq], \band1Freq) == 734, "fréquence du coupe-bande");
     ~mxSetSourceStage.("src-1", \eq, defaultProc.()[\eq]);
     ~mxSetSourceStage.("src-1", \hp, with.(defaultProc.()[\hp], [\enabled, 1, \model, \BHiPass4, \freq, 0.2]));
     ~mxSetSourceStage.("src-1", \lp, with.(defaultProc.()[\lp], [\enabled, 1, \model, \MoogFF, \freq, 0.8]));
@@ -177,6 +188,23 @@ server.waitForBoot({
     expectChain.("src-1", 1, [\in, \eqdirect, \hpRHPF, \lpBLowPass4, \pitch, \dyn, \mix]);
     node = ~mxSources["src-1"][\nodes];
     check.((getControl.(node[\hp], \floorHz) - 55).abs < 1e-6, "floorHz de RHPF");
+    // Le contrat sclang connaît le modèle, mais le serveur l'a perdu. Le remplacement ne retire pas le RHPF.
+    {
+      var missingDef = \mx_hpBHiPass4_1;
+      var before = ~mxNodeIds.("src-1");
+      server.sendMsg('/d_free', missingDef);
+      server.sync;
+      raised = false;
+      try {
+        ~mxSetSourceStage.("src-1", \hp, with.(defaultProc.()[\hp], [\model, \BHiPass4]));
+      } { |error| raised = error.errorString.find("Installation non confirmée").notNil };
+      SynthDescLib.global[missingDef].def.send(server);
+      server.sync;
+      check.(raised, "remplacement accepté malgré le SynthDef absent du serveur");
+      check.(~mxNodeIds.("src-1") == before, "identifiants modifiés après le refus du passe-haut");
+      expectChain.("src-1", 1, [\in, \eqdirect, \hpRHPF, \lpBLowPass4, \pitch, \dyn, \mix]);
+      check.(getControl.(node[\hp], \floorHz) == 55, "réglage perdu après le refus du passe-haut");
+    }.value;
     // Un champ non applicable au modèle chargé (gain hors MoogFF) est ignoré ; un contrôle inconnu lève.
     ~mxSetSourceStage.("src-1", \lp, with.(defaultProc.()[\lp], [\model, \BLowPass4, \gain, 3]));
     raised = false;
@@ -188,6 +216,7 @@ server.waitForBoot({
 
     ~mxSetSourceStage.("src-3", \mix, with.(defaultProc.()[\mix], [\volume, 0.8, \cue, 0.5, \mute, 1, \balance, 0.25, \splayLevel, 0.9, \spread, 0.6]));
     ~mxSetSourceStage.("src-3", \input, with.(defaultProc.()[\input], [\inputGain, 0.5]));
+    ~mxSetSourceStage.("src-3", \smoothing, with.(defaultProc.()[\smoothing], [\smoothingEnabled, 1, \smoothingAmount, 0.75]));
     ~mxSetSourceStage.("src-3", \inputCompressor, with.(defaultProc.()[\inputCompressor],
       [\inputCompressorThresholdDb, -30, \inputCompressorSlopeBelow, 1.5, \inputCompressorSlopeAbove, 0.125,
         \inputCompressorAttackMs, 5, \inputCompressorReleaseMs, 200, \inputCompressorMul, 2, \inputCompressorBypass, 0]));
@@ -197,6 +226,7 @@ server.waitForBoot({
     server.sync;
     node = ~mxSources["src-3"][\nodes];
     check.((getControl.(node[\input], \inputCompressorSlopeBelow) - 1.5).abs < 1e-6, "inputCompressorSlopeBelow");
+    check.(getControl.(node[\input], \smoothingAmount) == 0.75, "intensité du lissage");
     check.((getControl.(node[\dyn], \midThresholdDb) + 30).abs < 1e-6, "midThresholdDb");
     check.((getControl.(node[\dyn], \crossoverLowMidFreq) - 300).abs < 1e-6, "crossoverLowMidFreq");
     check.((getControl.(node[\mix], \splayLevel) - 0.9).abs < 1e-6, "splayLevel");
@@ -214,42 +244,63 @@ server.waitForBoot({
     expectChain.("src-3", 5, neutral);
     check.((getControl.(~mxSources["src-3"][\nodes][\pitch], \windowSize) - 0.1).abs < 1e-6, "windowSize");
 
-    // Compresseur de sortie : bascule de modèle avec fondu.
-    ~mxSetOutputStage.(\master, \compressor, outStage.(\compressor, [\model, \CompanderD, \compressorBypass, 0]));
-    ~mxSetOutputStage.(\cue, \compressor, outStage.(\compressor, [\model, \FaustRMS, \compressorBypass, 0]));
+    // Compresseur de sortie : inserts indépendants du traitement de base.
+    ~mxSetOutputStage.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorBypass, 0]));
+    ~mxSetOutputStage.(\cue, \compressor, outStage.(\compressor, [\inserted, 1, \model, \FaustRMS, \compressorBypass, 0]));
     1.wait;
     outputDefs = query.(~mxOutputGroup.nodeID)[\children].collect { |c| c[\def] }.asArray.sort;
-    check.(outputDefs == ["mx_output_companderD", "mx_output_faustRMS", "mx_output_writer", "mx_output_writer"],
+    check.(outputDefs == ["mx_output_base", "mx_output_base", "mx_output_companderD", "mx_output_faustRMS", "mx_output_writer", "mx_output_writer"],
       "bascule de compresseur inattendue " ++ outputDefs);
     // Une attaque de 100 ms après la création du Synth reste valide pour CompanderD.
-    ~mxSetOutputStage.(\master, \compressor, outStage.(\compressor, [\model, \CompanderD, \compressorAttackMs, 100, \compressorBypass, 0]));
+    ~mxSetOutputStage.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorAttackMs, 100, \compressorBypass, 0]));
     ~mxSetOutputStage.(\cue, \eq, outStage.(\eq, [\eqLow, 0.6, \eqHigh, 0.4, \eqLowFreq, 150, \eqMidRq, 0.5]));
     ~mxSetOutputStage.(\cue, \infraHpf, outStage.(\infraHpf, [\infraHpfEnabled, 1, \infraHpfHz, 30]));
     ~mxSetOutputStage.(\cue, \sideHpf, outStage.(\sideHpf, [\sideHpfEnabled, 1, \sideHpfHz, 120]));
     ~mxSetOutputStage.(\cue, \clipper, outStage.(\clipper, [\clipperEnabled, 1, \clipperLo, -0.8, \clipperHi, 0.9]));
-    ~mxSetOutputStage.(\cue, \limiter, outStage.(\limiter, [\limiterEnabled, 1, \limiterCeilingDb, -2]));
+    ~mxSetOutputStage.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterEnabled, 1, \limiterCeilingDb, -2]));
     server.sync;
-    node = ~mxOutputs[\cue][\synth];
+    node = ~mxOutputs[\cue][\nodes][\base];
     check.((getControl.(node, \eqLowFreq) - 150).abs < 1e-6, "eqLowFreq de sortie");
     check.((getControl.(node, \clipperLo) + 0.8).abs < 1e-6, "clipperLo");
-    check.((getControl.(node, \limiterCeilingDb) + 2).abs < 1e-6, "limiterCeilingDb");
+    check.((getControl.(~mxOutputs[\cue][\nodes][\limiter], \limiterCeilingDb) + 2).abs < 1e-6, "limiterCeilingDb");
     check.(getControl.(node, \infraHpfHz) == 30, "infraHpfHz");
-    // compressor.fadeSeconds pilote l'écrivain (VarLag du fondu), pas le processeur.
-    ~mxSetOutputStage.(\cue, \compressor, outStage.(\compressor, [\model, \FaustRMS, \compressorBypass, 0, \compressorFadeSeconds, 0.2]));
+    // Le contrôle initialisé du limiteur change par remplacement du seul insert.
+    oldPitch = ~mxOutputs[\cue][\nodes][\limiter].nodeID;
+    ~mxSetOutputStage.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterEnabled, 1, \limiterCeilingDb, -2, \limiterDurMs, 30]));
     server.sync;
-    check.((getControl.(~mxOutputs[\cue][\writer], \compressorFadeSeconds) - 0.2).abs < 1e-6, "compressorFadeSeconds de l'écrivain");
-    // dur du Limiter est fixé à la création du UGen : le changer bascule vers un nouveau processeur avec fondu.
-    ~mxSetOutputStage.(\cue, \limiter, outStage.(\limiter, [\limiterEnabled, 1, \limiterCeilingDb, -2, \limiterDurMs, 20]));
-    check.(~mxOutputs[\cue][\phase] == \warming, "changement de dur sans bascule : " ++ ~mxOutputs[\cue][\phase]);
-    // Une seconde bascule pendant la première attend sa fin, puis s'applique (jamais refusée).
-    raised = Main.elapsedTime;
-    ~mxSetOutputStage.(\cue, \limiter, outStage.(\limiter, [\limiterEnabled, 1, \limiterCeilingDb, -2, \limiterDurMs, 30]));
-    check.(Main.elapsedTime - raised >= 0.5, "seconde bascule sans attente de la première");
-    check.(~mxOutputs[\cue][\phase] == \warming, "seconde bascule non lancée : " ++ ~mxOutputs[\cue][\phase]);
-    1.2.wait;
-    check.(~mxOutputs[\cue][\phase] == \stable, "bascule non terminée : " ++ ~mxOutputs[\cue][\phase]);
-    check.(getControl.(~mxOutputs[\cue][\synth], \limiterDurMs) == 30, "limiterDurMs du nouveau processeur");
-    check.(getControl.(~mxOutputs[\cue][\synth], \eqLowFreq) == 150, "les réglages précédents suivent la bascule");
+    check.(~mxOutputs[\cue][\nodes][\limiter].nodeID != oldPitch, "durée modifiée sans remplacement du limiteur");
+    check.(getControl.(~mxOutputs[\cue][\nodes][\limiter], \limiterDurMs) == 30, "limiterDurMs du nouveau processeur");
+    check.(getControl.(node, \eqLowFreq) == 150, "les réglages précédents suivent le remplacement");
+    check.(~mxProcessingModelSnapshot.(["src-1"], true).interpret == [
+      ["src-1", "hp", "mx_hpRHPF_1"], ["src-1", "lp", "mx_lpBLowPass4_1"],
+      ["master", "compressor", "mx_output_companderD"], ["cue", "compressor", "mx_output_faustRMS"],
+      ["cue", "limiter", "mx_output_limiter"]
+    ], "la lecture des modèles ne reflète pas les SynthDefs chargés dans le graphe");
+    // Si la confirmation échoue après le basculement, l'ancien limiteur revient et le candidat disparaît.
+    {
+      var original = ~mxOutputs[\cue][\nodes][\limiter];
+      var before = query.(~mxOutputGroup.nodeID)[\children].collect { |child| child[\id] }.asArray;
+      var realQuery = ~mxQueryStageGroup, count = 0, resumed = false;
+      var responder = OSCFunc({ resumed = true }, '/n_on', server.addr, argTemplate: [original.nodeID]);
+      ~mxQueryStageGroup = { |group, bundle|
+        var result = realQuery.(group, bundle);
+        count = count + 1;
+        if(count == 2) { Error("confirmation perdue (test)").throw };
+        result
+      };
+      raised = false;
+      try {
+        ~mxSetOutputStage.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterDurMs, 45]));
+      } { |error| raised = error.errorString.find("confirmation perdue").notNil };
+      ~mxQueryStageGroup = realQuery;
+      server.sync;
+      responder.free;
+      check.(raised and: { resumed }, "limiteur précédent non réactivé après perte de confirmation");
+      check.(~mxOutputs[\cue][\nodes][\limiter] == original, "identifiant du limiteur modifié sur échec");
+      check.(~mxOutputs[\cue][\limiterDurMs] == 30, "durée confirmée du limiteur modifiée sur échec");
+      check.(query.(~mxOutputGroup.nodeID)[\children].collect { |child| child[\id] }.asArray == before,
+        "candidat orphelin après l'échec du basculement");
+    }.value;
 
     // Review Focus 5 : changer la largeur de src-2 laisse src-1 et src-3 intacts.
     ids1 = ~mxNodeIds.("src-1");
@@ -281,7 +332,7 @@ server.waitForBoot({
     check.(sourcesTree[\children].size == 2, "nombre de groupes de sources inattendu");
 
     // Déplacement (PATCH de largeur 2 -> 3, même firstChannel) : fondu enchaîné en amplitude linéaire complémentaire.
-    // Signal corrélé : un DC de 0.5 sur les canaux d'entrée 100..102 (bus 103..105 sur ce serveur sans entrée). Une sonde,
+    // Signal corrélé : un DC de 0.5 sur les canaux d'entrée virtuels 100..102. Une sonde,
     // placée entre les sources et les sorties, mémorise le maximum de la voie gauche du bus Master. Le maximum pendant le
     // déplacement ne doit pas dépasser le plus grand des deux régimes établis de plus de 0.5 dB (tolérance) ; sans fondu
     // d'entrée les deux chaînes se sommeraient (+6 dB).
@@ -297,7 +348,7 @@ server.waitForBoot({
     SynthDef(\mx_test_peak, { |bus, out| Out.kr(out, RunningMax.kr(A2K.kr(In.ar(bus, 1).abs), \reset.tr(0))) }).add;
     server.sync;
     peakBus = Bus.control(server, 1);
-    Synth.head(~mxSourcesGroup, \mx_test_dc, [\bus, 4 + 99]);
+    Synth.head(~mxSourcesGroup, \mx_test_dc, [\bus, server.options.numOutputBusChannels + 99]);
     probe = Synth.head(~mxBenchGroup, \mx_test_peak, [\bus, ~mxMasterBus.index, \out, peakBus.index]);
     ~mxAddSource.("xf", 20, 100, 2, defaultProc.());
     server.sync;

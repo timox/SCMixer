@@ -1,8 +1,9 @@
+import { z } from 'zod';
 import { SOURCE_STAGES, BAND_GROUPS } from '../../contract/schemas.js';
 import { route } from '../async-route.js';
 import { ApiError } from '../../contract/errors.js';
 import {
-  addSource, patchSource, removeSource, setSourceStage, setSourceBand, resetSourceStage, resetSourceBand, resetSource,
+  addSource, patchSource, removeSource, setSourceStage, setSourceBand, resetSourceStage, resetSourceBand, resetSource, parse,
 } from '../../session/session-model.js';
 import {
   addSourceCode, replaceSourceCode, removeSourceCode, setSourceStageCode, setSourceBandCode, resetMoogCode, sourceProcessingCode,
@@ -22,10 +23,16 @@ const known = (list, value, what) => {
   if (!list.includes(value)) throw new ApiError('NOT_FOUND', 404, `${what} inconnu : ${value}.`);
 };
 
-const sourceOf = (session, id) => structuredClone(find(session, id));
+const VizRequest = z.strictObject({ enabled: z.boolean() });
+
+export function sourcePayload(engine, source) {
+  const vizIndex = engine.vizIndex(source.id);
+  return { ...source, vizEnabled: vizIndex !== null, vizIndex };
+}
 
 export function registerSourceRoutes(api, engine) {
-  api.get('/sources', route((req, res) => res.json(engine.session().sources)));
+  const sourceOf = (session, id) => sourcePayload(engine, find(session, id));
+  api.get('/sources', route((req, res) => res.json(engine.session().sources.map((source) => sourcePayload(engine, source)))));
 
   api.post('/sources', route(async (req, res) => {
     let created;
@@ -38,8 +45,15 @@ export function registerSourceRoutes(api, engine) {
   }));
 
   api.get('/sources/:id', route((req, res) => res.json(sourceOf(engine.session(), req.params.id))));
+  api.put('/sources/:id/viz', route(async (req, res) => {
+    const { enabled } = parse(VizRequest, req.body, 'Télémétrie de source');
+    res.json(sourcePayload(engine, await engine.setSourceViz(req.params.id, enabled)));
+  }));
 
-  api.get('/sources/:id/processing-graph', route((req, res) => res.json(sourceGraph(find(engine.session(), req.params.id)))));
+  api.get('/sources/:id/processing-graph', route(async (req, res) => {
+    const { session, definitions } = await engine.processingSnapshot({ sourceId: req.params.id });
+    res.json(sourceGraph(find(session, req.params.id), definitions));
+  }));
 
   api.patch('/sources/:id', route(async (req, res) => {
     const { id } = req.params;
@@ -63,15 +77,16 @@ export function registerSourceRoutes(api, engine) {
   }));
 
   // Routes littérales avant la route à paramètre `:stage`.
-  api.put('/sources/:id/processing/bandCompressor/:band', route(async (req, res) => {
+  const editBand = route(async (req, res) => {
     const { id, band } = req.params;
     known(BAND_GROUPS, band, 'Bande');
     const session = await engine.mutate((current) => {
-      const next = setSourceBand(current, id, band, req.body);
+      const next = setSourceBand(current, id, band, req.body, req.method === 'PATCH');
       return { session: next, code: setSourceBandCode(id, band, find(next, id).processing.bandCompressor[band]) };
     });
     res.json(sourceOf(session, id));
-  }));
+  });
+  api.route('/sources/:id/processing/bandCompressor/:band').put(editBand).patch(editBand);
 
   api.post('/sources/:id/processing/reset', route(async (req, res) => {
     const { id } = req.params;
@@ -113,13 +128,14 @@ export function registerSourceRoutes(api, engine) {
     res.json(sourceOf(session, id));
   }));
 
-  api.put('/sources/:id/processing/:stage', route(async (req, res) => {
+  const editStage = route(async (req, res) => {
     const { id, stage } = req.params;
     known(SOURCE_STAGES, stage, 'Étage de source');
     const session = await engine.mutate((current) => {
-      const next = setSourceStage(current, id, stage, req.body);
+      const next = setSourceStage(current, id, stage, req.body, req.method === 'PATCH');
       return { session: next, code: setSourceStageCode(id, stage, find(next, id).processing[stage]) };
     });
     res.json(sourceOf(session, id));
-  }));
+  });
+  api.route('/sources/:id/processing/:stage').put(editStage).patch(editStage);
 }

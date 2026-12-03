@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import SCMixer.Viz
 import "../controls"
 import "../graphs"
 import "pages"
@@ -14,6 +15,11 @@ Item {
     property var client: null
     property var store: null
     property var curves: null
+    property var waveformStream: null
+    property Item waveformHost: null
+    property Item responseHost: null
+    readonly property real hauteurOndeRepliee: vizEnabled ? -1 : waveSection.implicitHeight
+    readonly property real hauteurReponseRepliee: responseGraph.expanded ? -1 : responseGraph.implicitHeight
     property string scope: "source"
     property string target: ""
     property var source: null
@@ -21,15 +27,17 @@ Item {
     property var sourceMeter: ({ peakDb: -120, rmsDb: -120 })
     property string page: ""
     property var chain: []
-    property bool showChainResponse: true
 
     readonly property var parameters: store ? store.parameters : ({})
     readonly property bool isSource: scope === "source"
     readonly property var output: !isSource && store ? (target === "master" ? store.master : store.cue) : ({})
     readonly property var processing: isSource ? (source ? source.processing : ({})) : output
+    readonly property var variants: (isSource ? (source || ({})) : output).variants || ({})
     readonly property string base: isSource ? "/api/sources/" + target + "/processing/" : "/api/outputs/" + target + "/"
     readonly property string graphPath: isSource ? "/api/sources/" + target + "/processing-graph" : "/api/outputs/" + target + "/processing-graph"
-    readonly property var context: isSource && source ? { width: source.width } : ({})
+    readonly property string vizPath: "/api/sources/" + target + "/viz"
+    readonly property bool vizEnabled: isSource && !!source && source.vizEnabled === true
+    readonly property var context: isSource && source ? { width: source.width, targetLabel: source.name } : ({})
     readonly property real sampleRate: store && store.runtime && store.runtime.sampleRateActual
                                        ? store.runtime.sampleRateActual
                                        : (store && store.engine.audioClock ? store.engine.audioClock.sampleRate : 0)
@@ -73,7 +81,9 @@ Item {
     // Les réglages changent souvent pendant un glissement : la chaîne est relue au plus toutes les 150 ms.
     Timer { id: debounce; interval: 150; onTriggered: ws.refresh() }
     onGraphPathChanged: { chain = []; refresh(); }
+    onVizPathChanged: if (waveformError) waveformError.text = ""
     onProcessingChanged: debounce.restart()
+    onVariantsChanged: debounce.restart()
     Component.onCompleted: refresh()
     Connections {
         target: ws.client
@@ -84,9 +94,14 @@ Item {
                 ws.ensurePage();
             }
         }
+        function onRequestFailed(method, path, code, message) {
+            if (method === "PUT" && path === ws.vizPath)
+                waveformError.text = message;
+        }
     }
 
     ColumnLayout {
+        id: inlinePanels
         anchors.fill: parent
         spacing: 8
 
@@ -116,11 +131,6 @@ Item {
                 label: "Copier Master → Cue"
                 onClicked: ws.client.post("/api/outputs/cue/copy-master")
             }
-            ActionButton {
-                objectName: "button-chain-response"
-                label: ws.showChainResponse ? "Masquer la réponse cumulée" : "Réponse cumulée"
-                onClicked: ws.showChainResponse = !ws.showChainResponse
-            }
         }
 
         ChainStrip {
@@ -132,12 +142,96 @@ Item {
             onPicked: function (stage) { ws.pick(stage) }
         }
 
-        ChainResponseGraph {
-            objectName: "panel-chain-response"
+        ColumnLayout {
+            id: waveSection
+            parent: ws.waveformHost || inlinePanels
+            anchors.left: parent && parent === ws.waveformHost ? parent.left : undefined
+            anchors.right: parent && parent === ws.waveformHost ? parent.right : undefined
+            anchors.top: parent && parent === ws.waveformHost ? parent.top : undefined
+            anchors.bottom: ws.vizEnabled && parent && parent === ws.waveformHost ? parent.bottom : undefined
             Layout.fillWidth: true
-            Layout.preferredHeight: ws.showChainResponse ? 260 : 0
-            visible: ws.showChainResponse
+            Toggle {
+                objectName: "button-waveform"
+                visible: ws.isSource && !!ws.source
+                enabled: !!ws.client && !!ws.store && ws.store.engine.status === "running"
+                label: ws.vizEnabled ? qsTr("Arrêter l’onde en direct") : qsTr("Afficher l’onde en direct")
+                hint: qsTr("Comparer le signal de cette source avant et après ses effets.")
+                checked: ws.vizEnabled
+                onToggled: function (enabled) {
+                    waveformError.text = "";
+                    ws.client.put(ws.vizPath, { enabled: enabled });
+                }
+            }
+
+            ErrorBanner {
+                id: waveformError
+                Layout.fillWidth: true
+                onDismissed: text = ""
+            }
+
+            Loader {
+                objectName: "waveform-loader"
+                Layout.fillWidth: true
+                Layout.preferredHeight: active ? 144 : 0
+                Layout.fillHeight: !!ws.waveformHost
+                active: waveSection.visible && ws.vizEnabled && ws.source.vizIndex !== null
+                visible: active
+                sourceComponent: Rectangle {
+                    color: Theme.panel
+                    border.color: Theme.line
+                    radius: 6
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 4
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            ActionButton {
+                                objectName: "wave-freeze"
+                                label: wave.frozen ? qsTr("Reprendre le direct") : qsTr("Figer l’image")
+                                enabled: wave.hasFrame
+                                onClicked: wave.frozen = !wave.frozen
+                            }
+                            ComboBox {
+                                id: rate
+                                objectName: "wave-display-rate"
+                                Accessible.name: qsTr("Cadence d’affichage de l’onde")
+                                model: [qsTr("1 image/s"), qsTr("4 images/s"), qsTr("Cadence du flux")]
+                                currentIndex: 1
+                            }
+                            Text { text: qsTr("Avant les effets"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                            Text { text: qsTr("Après les effets"); color: Theme.accent; font.pixelSize: Theme.fontSmall }
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: Theme.line }
+                            WaveformView {
+                                id: wave
+                                displayInterval: [1000, 250, 0][rate.currentIndex] ?? 250
+                                anchors.fill: parent
+                                stream: ws.waveformStream
+                                sourceId: ws.target
+                                sourceIndex: ws.source ? (ws.source.vizIndex ?? -1) : -1
+                                preColor: Theme.dim
+                                postColor: Theme.accent
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ChainResponseGraph {
+            id: responseGraph
+            objectName: "panel-chain-response"
+            parent: ws.responseHost || inlinePanels
+            anchors.fill: parent && parent === ws.responseHost ? parent : undefined
+            Layout.fillWidth: true
             processing: ws.processing
+            variants: ws.variants
+            parameters: ws.parameters
             curves: ws.curves
             sampleRate: ws.sampleRate
             isSource: ws.isSource
@@ -173,7 +267,7 @@ Item {
                     case "bandCompressor": return multibandPage;
                     case "infraHpf": case "sideHpf": return highPassPage;
                     case "clipper": case "limiter": return limiterPage;
-                    case "input": case "pitch": case "mix": return compactPage;
+                    case "input": case "smoothing": case "pitch": case "mix": return compactPage;
                     default: return null;
                     }
                 }
@@ -214,13 +308,14 @@ Item {
         FiltersPage {
             client: ws.client; curves: ws.curves; parameters: ws.parameters; base: ws.base
             processing: ws.processing; context: ws.context; sampleRate: ws.sampleRate; docsOf: ws.docsOf
+            variants: ws.variants
         }
     }
     Component {
         id: eqPage
         EqPage {
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor("eq"); path: ws.base + "eq"
-            value: ws.processing.eq || ({}); sampleRate: ws.sampleRate; docs: ws.docsOf("eq")
+            value: ws.processing.eq || ({}); sampleRate: ws.sampleRate; docs: ws.docsOf("eq"); context: ws.context
         }
     }
     Component {
@@ -230,6 +325,7 @@ Item {
             title: ws.stageDescriptor(ws.page).label || ""
             value: ws.processing[ws.page] || ({}); descriptors: ws.stageDescriptor(ws.page); docs: ws.docsOf(ws.page)
             unavailableOptions: ws.isSource ? [] : ws.unavailableModels
+            appliedVariant: ws.variants[ws.page] || null
         }
     }
     Component {
@@ -253,6 +349,7 @@ Item {
         LimiterPage {
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor(ws.page); path: ws.base + ws.page
             value: ws.processing[ws.page] || ({}); docs: ws.docsOf(ws.page); kind: ws.page
+            appliedVariant: ws.variants[ws.page] || null
         }
     }
     Component {

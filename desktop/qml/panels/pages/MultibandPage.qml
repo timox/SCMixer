@@ -16,6 +16,7 @@ Item {
     property var processing: ({})
     property real sampleRate: 0
     property var docs: []
+    property bool crossoverExpanded: true
 
     readonly property var stages: parameters.source ? parameters.source.bandCompressor : ({})
     readonly property var value: processing.bandCompressor || ({})
@@ -34,13 +35,21 @@ Item {
         id: multibandLayout
         anchors.fill: parent
         spacing: 10
+        SectionButton {
+            objectName: "toggle-crossover"
+            title: page.stages.crossover ? page.stages.crossover.label : ""
+            expanded: page.crossoverExpanded
+            onClicked: page.crossoverExpanded = !page.crossoverExpanded
+        }
         RowLayout {
+            objectName: "crossover-section"
             Layout.fillWidth: true
-            Layout.preferredHeight: 260
+            visible: page.crossoverExpanded
             spacing: 10
             Rectangle {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: 260
+                Layout.alignment: Qt.AlignTop
                 color: Theme.panel; radius: 6; border.color: Theme.line
                 FrequencyGraph {
                     objectName: "graph-crossover"
@@ -80,7 +89,6 @@ Item {
                 Layout.preferredWidth: 300
                 Layout.alignment: Qt.AlignTop
                 client: page.client
-                title: page.stages.crossover ? page.stages.crossover.label : ""
                 path: page.base + "bandCompressor/crossover"
                 value: page.value.crossover || ({})
                 descriptors: page.stages.crossover || ({ fields: [] })
@@ -88,26 +96,38 @@ Item {
             }
         }
         RowLayout {
+            objectName: "compressor-sections"
             Layout.fillWidth: true
-            Layout.fillHeight: true
             spacing: 10
             Repeater {
                 model: page.bands
-                delegate: CompressorView {
+                delegate: ColumnLayout {
+                    id: bandPanel
                     required property var modelData
-                    objectName: "band-" + modelData.band
+                    property bool expanded: true
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     Layout.alignment: Qt.AlignTop
-                    vertical: true
-                    dense: true
-                    client: page.client
-                    curves: page.curves
-                    title: page.stages[modelData.band] ? page.stages[modelData.band].label : ""
-                    titleColor: modelData.color
-                    path: page.base + "bandCompressor/" + modelData.band
-                    value: page.value[modelData.band] || ({})
-                    descriptors: page.stages[modelData.band] || ({ fields: [] })
+                    SectionButton {
+                        objectName: "toggle-band-" + bandPanel.modelData.band
+                        Layout.fillWidth: true
+                        title: page.stages[bandPanel.modelData.band] ? page.stages[bandPanel.modelData.band].label : ""
+                        titleColor: bandPanel.modelData.color
+                        expanded: bandPanel.expanded
+                        onClicked: bandPanel.expanded = !bandPanel.expanded
+                    }
+                    CompressorView {
+                        objectName: "band-" + bandPanel.modelData.band
+                        Layout.fillWidth: true
+                        visible: bandPanel.expanded
+                        vertical: true
+                        dense: true
+                        client: page.client
+                        curves: page.curves
+                        path: page.base + "bandCompressor/" + bandPanel.modelData.band
+                        value: page.value[bandPanel.modelData.band] || ({})
+                        descriptors: page.stages[bandPanel.modelData.band] || ({ fields: [] })
+                    }
                 }
             }
         }

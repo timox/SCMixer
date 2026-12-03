@@ -43,6 +43,18 @@ test('outputMeter : ID 0..3 vers master/cue et left/right', () => {
   });
 });
 
+test('masterSpectrum : 31 bandes par canal converties en dBFS, message incomplet ignoré', () => {
+  const values = [0.5, 0.25, 0.125, 0.0625];
+  const args = [7002, 0, ...values.flatMap((v) => Array(31).fill(v))];
+  const ev = relay().handle({ address: '/mx/spectrum', args });
+  assert.equal(ev.type, 'masterSpectrum');
+  assert.deepEqual(Object.keys(ev.data), ['left', 'right', 'mid', 'side']);
+  assert.equal(ev.data.left.length, 31);
+  assert.ok(Math.abs(ev.data.left[0] - 20 * Math.log10(0.5)) < 1e-9);
+  assert.ok(Math.abs(ev.data.right[0] - 20 * Math.log10(0.25)) < 1e-9);
+  assert.equal(relay().handle({ address: '/mx/spectrum', args: args.slice(0, -1) }), null);
+});
+
 test('engineRuntimeChanged : champs mappés, lastFail vide devient null, âge de la dernière réponse de scsynth en ms', () => {
   const args = [12.5, 20, 7, 300, 4, 48000, 47999.5, 64, 256, 11.2, '', 0.2504];
   const ev = relay().handle({ address: '/mx/runtime', args });

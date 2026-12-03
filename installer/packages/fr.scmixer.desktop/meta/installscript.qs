@@ -1,6 +1,4 @@
-// Raccourcis « SCMixer » (menu Démarrer et bureau) vers le lanceur SCMixer.cmd, qui démarre le service
-// moteur avec le SuperCollider embarqué puis l'interface. À la désinstallation, le service lancé depuis ce
-// dossier est d'abord arrêté (engine.cmd stop : seul un PID inscrit dans son registre est arrêté).
+// Raccourcis directs vers l'interface Qt. À la désinstallation, arrêter le service inscrit par le moteur.
 
 function Component()
 {
@@ -11,10 +9,16 @@ Component.prototype.createOperations = function ()
     component.createOperations();
     if (systemInfo.productType !== "windows")
         return;
-    var launcher = "@TargetDir@/SCMixer.cmd";
-    var options = "workingDirectory=@TargetDir@ iconPath=@TargetDir@/desktop/scmixer.exe iconId=0 description=Démarre le moteur SCMixer et son interface";
-    component.addOperation("CreateShortcut", launcher, "@StartMenuDir@/SCMixer.lnk", options);
-    component.addOperation("CreateShortcut", launcher, "@DesktopDir@/SCMixer.lnk", options);
+    var app = "@TargetDir@/desktop/scmixer.exe";
+    var options = "workingDirectory=@TargetDir@ iconId=0 description=Interface audio SCMixer";
+    component.addOperation("CreateShortcut", app, "@StartMenuDir@/SCMixer.lnk", options);
+    component.addOperation("CreateShortcut", app, "@DesktopDir@/SCMixer.lnk", options);
+    var runtimeFiles = ["D3Dcompiler_47.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"];
+    for (var i = 0; i < runtimeFiles.length; ++i) {
+        var payload = "@TargetDir@/desktop/" + runtimeFiles[i] + ".payload";
+        component.addOperation("Copy", payload, "@TargetDir@/desktop/" + runtimeFiles[i]);
+        component.addOperation("Delete", payload);
+    }
     component.addOperation("Execute", "cmd", "/c", "exit", "0",
                            "UNDOEXECUTE", "cmd", "/c", "@TargetDir@/engine/engine.cmd", "stop");
 };
