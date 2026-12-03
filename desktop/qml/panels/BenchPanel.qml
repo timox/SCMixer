@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "../controls/Contract.js" as Contract
 
 // Bancs de mesure : compresseur trois bandes (3 s sur signal interne) et banc EQ (bruit rose à la place de
@@ -38,7 +38,7 @@ Rectangle {
 
     Component.onCompleted: refreshEq()
     color: Theme.panel
-    radius: 6
+    radius: Theme.radiusXl
     border.color: Theme.line
     implicitHeight: layout.implicitHeight + 20
 
@@ -66,7 +66,7 @@ Rectangle {
         x: 10; y: 10
         width: parent.width - 20
         spacing: 8
-        Text { text: "BANCS DE MESURE"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
+        Text { text: "BANCS DE MESURE"; color: Theme.dim; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
         ErrorBanner { Layout.fillWidth: true; text: bench.errorText; onDismissed: bench.errorText = "" }
 
         RowLayout {

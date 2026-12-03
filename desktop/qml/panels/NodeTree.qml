@@ -1,7 +1,8 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Arbre des nœuds de scsynth (GET /api/engine/node-tree), relu à la demande.
 Rectangle {
@@ -19,7 +20,7 @@ Rectangle {
     }
 
     color: Theme.panel
-    radius: 6
+    radius: Theme.radiusXl
     border.color: Theme.line
 
     Connections {
@@ -40,7 +41,7 @@ Rectangle {
         spacing: 4
         Row {
             spacing: 8
-            Text { text: "ARBRE DES NŒUDS"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
+            Text { text: "ARBRE DES NŒUDS"; color: Theme.dim; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
             Toggle { label: "Actualiser"; onToggled: tree.refresh() }
             Text { text: tree.nodes.length + " nœud(s)"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
         }
@@ -53,7 +54,7 @@ Rectangle {
         anchors.margins: 10
         clip: true
         model: tree.nodes
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Styled.ScrollBar {}
         delegate: Text {
             required property var modelData
             x: modelData.depth * 14

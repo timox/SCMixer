@@ -1,3 +1,4 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtCore
 import SCMixer.Settings
@@ -6,7 +7,7 @@ import QtQuick.Layouts
 import "espace"
 import "tabs"
 import "panels"
-import "controls/Theme.js" as Theme
+import SCMixer.Theme
 
 FenetrePanneaux {
     id: win
@@ -335,8 +336,8 @@ FenetrePanneaux {
                     anchors.fill: parent
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
-                    ScrollBar.horizontal: ScrollBar {}
+                    ScrollBar.vertical: Styled.ScrollBar {}
+                    ScrollBar.horizontal: Styled.ScrollBar {}
                     contentWidth: Math.max(width, outputRow.implicitWidth)
                     contentHeight: Math.max(height, outputRow.implicitHeight)
                     RowLayout {
@@ -388,7 +389,7 @@ FenetrePanneaux {
                     anchors.fill: parent
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: Styled.ScrollBar {}
                     contentWidth: width
                     contentHeight: transport.implicitHeight
                     RecordBar { id: transport; objectName: "record-bar"; width: parent.width; client: win.client; store: win.store; connected: win.client.connected }

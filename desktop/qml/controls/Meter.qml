@@ -1,5 +1,5 @@
 import QtQuick
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 // Vumètre : RMS en barre, crête en trait ; échelle -60..0 dBFS (valeurs publiées par l'API en dBFS).
 Rectangle {
@@ -11,18 +11,18 @@ Rectangle {
 
     implicitWidth: 8
     implicitHeight: 120
-    radius: 2
+    radius: Theme.radiusXs
     color: Theme.meterBg
 
     Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
-        radius: 2
+        radius: Theme.radiusXs
         height: parent.height * meter.level(meter.rmsDb)
         gradient: Gradient {
             GradientStop { position: 0.0; color: meter.rmsDb > -3 ? Theme.mute : Theme.warn }
             GradientStop { position: 0.35; color: Theme.ok }
-            GradientStop { position: 1.0; color: "#2f7a4c" }
+            GradientStop { position: 1.0; color: Theme.meterLow }
         }
     }
     Rectangle {

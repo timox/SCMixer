@@ -1,8 +1,9 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Onglet Routage (lecture seule) : ce qui alimente les canaux de chaque source, et où vont Master et Cue,
 // d'après l'API TimoxVasio. Les routes se modifient dans l'interface TimoxVasio.
@@ -82,7 +83,7 @@ Item {
             }
         }
 
-        Text { text: "ENTRÉES DES SOURCES"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
+        Text { text: "ENTRÉES DES SOURCES"; color: Theme.dim; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
         ListView {
             id: sourceList
             Layout.fillWidth: true
@@ -90,7 +91,7 @@ Item {
             clip: true
             spacing: 6
             model: tab.sources
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Styled.ScrollBar {}
             delegate: Column {
                 id: sourceRow
                 required property var model

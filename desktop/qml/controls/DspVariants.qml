@@ -1,7 +1,8 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 ScrollView {
     id: view
@@ -173,7 +174,7 @@ ScrollView {
             text: qsTr("Recharger les variantes")
             onClicked: view.refresh()
         }
-        ComboBox {
+        Styled.ComboBox {
             id: picker
             objectName: "dsp-variant-picker"
             Layout.fillWidth: true
@@ -220,7 +221,7 @@ ScrollView {
             visible: !!view.selected
             text: qsTr("Nom")
         }
-        TextField {
+        Styled.TextField {
             id: nameField
             objectName: "dsp-variant-name"
             visible: !!view.selected
@@ -248,7 +249,7 @@ ScrollView {
             textFormat: TextEdit.PlainText
             wrapMode: TextEdit.WrapAnywhere
             Accessible.name: qsTr("Formule de la variante")
-            background: Rectangle { color: Theme.bg; radius: 4; border.color: Theme.line }
+            background: Rectangle { color: Theme.bg; radius: Theme.radiusMd; border.color: Theme.line }
         }
         Label {
             visible: !!view.selected
@@ -265,7 +266,7 @@ ScrollView {
             textFormat: TextEdit.PlainText
             wrapMode: TextEdit.Wrap
             Accessible.name: qsTr("Note associée à la variante")
-            background: Rectangle { color: Theme.bg; radius: 4; border.color: Theme.line }
+            background: Rectangle { color: Theme.bg; radius: Theme.radiusMd; border.color: Theme.line }
         }
         Flow {
             Layout.fillWidth: true

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Compresseur multibande d'une source : en haut, réponse de la répartition (une couleur par bande,
 // somme en trait fin) à côté de ses réglages ; dessous, une colonne par bande avec sa courbe de transfert
@@ -50,7 +50,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 260
                 Layout.alignment: Qt.AlignTop
-                color: Theme.panel; radius: 6; border.color: Theme.line
+                color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
                 FrequencyGraph {
                     objectName: "graph-crossover"
                     anchors.fill: parent

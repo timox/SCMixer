@@ -1,8 +1,9 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 Item {
     id: panel
@@ -54,7 +55,7 @@ Item {
         parent: panel.flottant ? satellite.contentItem : panel
         anchors.fill: parent
         color: Theme.panel
-        radius: 5
+        radius: Theme.radiusLg
         border.width: panel.espace?.cibleDepot === panel ? 3 : 1
         border.color: panel.espace?.cibleDepot === panel ? Theme.accent : Theme.line
         ColumnLayout {
@@ -102,9 +103,9 @@ Item {
                         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                         property point origine
                         property bool deplacement: false
-                        ToolTip.visible: containsMouse && !pressed
-                        ToolTip.delay: 600
-                        ToolTip.text: "Glisser sur un autre panneau pour échanger leurs places"
+                        Styled.ToolTip.visible: containsMouse && !pressed
+                        Styled.ToolTip.delay: 600
+                        Styled.ToolTip.text: "Glisser sur un autre panneau pour échanger leurs places"
                         onPressed: mouse => {
                             origine = mapToGlobal(mouse.x, mouse.y)
                             deplacement = false
@@ -129,12 +130,12 @@ Item {
                 CommandePanneau {
                     objectName: "detachButton"
                     text: panel.flottant ? "↙" : "↗"
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontTab
                     Layout.preferredWidth: 32
                     Accessible.name: panel.flottant ? qsTr("Rattacher le panneau") : qsTr("Détacher le panneau")
-                    ToolTip.text: Accessible.name
-                    ToolTip.visible: hovered || visualFocus
-                    ToolTip.delay: 450
+                    Styled.ToolTip.text: Accessible.name
+                    Styled.ToolTip.visible: hovered || visualFocus
+                    Styled.ToolTip.delay: 450
                     onClicked: panel.flottant = !panel.flottant
                 }
             }
@@ -171,7 +172,7 @@ Item {
                 anchors.centerIn: parent
                 width: 32
                 height: 2
-                radius: 1
+                radius: Theme.radiusHair
                 color: bord.containsMouse || bord.pressed ? Theme.accent : Theme.line
             }
         }

@@ -1,9 +1,10 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
 import "../controls/Contract.js" as Contract
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 Item {
     id: overview
@@ -73,7 +74,7 @@ Item {
             Layout.fillWidth: true
             text: qsTr("Vue d’ensemble des traitements")
             color: Theme.text
-            font.pixelSize: 15
+            font.pixelSize: Theme.fontTitle
             font.bold: true
         }
         Text {
@@ -92,13 +93,13 @@ Item {
             clip: true
             spacing: 8
             model: overview.snapshot ? overview.snapshot.targets : []
-            ScrollBar.vertical: ScrollBar { id: scrollbar; policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: Styled.ScrollBar { id: scrollbar; policy: ScrollBar.AsNeeded }
             delegate: Rectangle {
                 id: card
                 required property var modelData
                 width: list.width - scrollbar.implicitWidth
                 height: fields.implicitHeight + 16
-                radius: 6
+                radius: Theme.radiusXl
                 color: Theme.panel
                 border.color: Theme.line
 
@@ -138,7 +139,7 @@ Item {
                                     verticalAlignment: Text.AlignVCenter
                                 }
                                 background: Rectangle {
-                                    radius: 4
+                                    radius: Theme.radiusMd
                                     color: stageButton.down ? Theme.line : Theme.panel2
                                     border.color: stageButton.activeFocus || stageButton.hovered ? Theme.accent
                                         : stageButton.stageActive ? Theme.ok : Theme.line

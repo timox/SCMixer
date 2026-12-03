@@ -1,5 +1,5 @@
 import QtQuick
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 // Logique commune des contrôles continus (potentiomètre, fader).
 // - La valeur affichée est `confirmedValue` (publiée par l'API), sauf pendant un glissement où elle suit

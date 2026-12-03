@@ -1,8 +1,9 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Onglet Journal : sortie de sclang et de scsynth et repères du service, telle que publiée par l'API.
 // À chaque connexion, GET /api/engine/log?after=<dernier numéro affiché> ; ensuite, événements engineLog.
@@ -131,7 +132,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: Theme.panel
-            radius: 6
+            radius: Theme.radiusXl
             border.color: Theme.line
             ListView {
                 id: view
@@ -143,7 +144,7 @@ Item {
                 property bool follow: true
                 onMovementEnded: follow = atYEnd
                 onCountChanged: if (follow) Qt.callLater(positionViewAtEnd)
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: Styled.ScrollBar { }
                 delegate: Text {
                     required property int seq
                     required property string time

@@ -1,10 +1,11 @@
+import SCMixer.Style as Styled
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Shapes
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "GraphLayout.js" as GraphLayout
 
 ColumnLayout {
@@ -104,8 +105,8 @@ ColumnLayout {
         readonly property int rowHeight: 100
         contentWidth: Math.max(width, sheet.width * view.zoom)
         contentHeight: Math.max(height, sheet.height * view.zoom)
-        ScrollBar.horizontal: ScrollBar {}
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.horizontal: Styled.ScrollBar {}
+        ScrollBar.vertical: Styled.ScrollBar {}
         boundsBehavior: Flickable.StopAtBounds
 
         Item {
@@ -126,7 +127,7 @@ ColumnLayout {
                     y: sheet.yAt(modelData.top) - 28
                     width: viewport.cardWidth + 16 + (modelData.right - modelData.left) * viewport.step
                     height: viewport.cardHeight + 36 + (modelData.bottom - modelData.top) * viewport.rowHeight
-                    radius: 6
+                    radius: Theme.radiusXl
                     color: Qt.rgba(0.45,0.68,0.64, view.selectionKind === "group" && view.selectionId === modelData.id ? 0.17 : 0.055)
                     border.color: view.selectionKind === "group" && view.selectionId === modelData.id ? Theme.accent : Theme.line
                     ToolButton {
@@ -187,8 +188,8 @@ ColumnLayout {
                         padding: 2
                         text: cable.modelData.busLabel
                         Accessible.name: qsTr("Inspecter %1").arg(text)
-                        ToolTip.visible: hovered || visualFocus
-                        ToolTip.text: activity.active ? text + "\n" + activity.description(cable.level) : text
+                        Styled.ToolTip.visible: hovered || visualFocus
+                        Styled.ToolTip.text: activity.active ? text + "\n" + activity.description(cable.level) : text
                         contentItem: GraphBadge { glyphRole: "bus" }
                         onClicked: view.inspectBus(cable.modelData.bus)
                     }
@@ -209,11 +210,11 @@ ColumnLayout {
                     text: modelData.label + "\n" + modelData.detail
                     Accessible.name: text
                     Accessible.selected: selected
-                    ToolTip.visible: hovered || visualFocus
-                    ToolTip.text: activity.active ? text + "\n" + activity.description(level) : text
+                    Styled.ToolTip.visible: hovered || visualFocus
+                    Styled.ToolTip.text: activity.active ? text + "\n" + activity.description(level) : text
                     onClicked: view.navigate(modelData.kind, modelData.id)
                     background: Rectangle {
-                        radius: 5; color: Theme.panel2
+                        radius: Theme.radiusLg; color: Theme.panel2
                         border.color: tile.visualFocus || tile.selected ? Theme.accent : tile.level === "sound" ? Theme.ok : Theme.line
                     }
                     contentItem: RowLayout {

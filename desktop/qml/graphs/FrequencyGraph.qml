@@ -1,10 +1,10 @@
 import QtQuick
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Réponse en fréquence : abscisse logarithmique 20 Hz – 20 kHz, ordonnée en dB de topDb à bottomDb.
 // series : [{ points: [{hz, …}], key: "db", color, width, dashed }] tracées dans l'ordre ;
 // markers : [{ hz, label, color }] (fréquences de coupure, de bande). active = false : tracé grisé.
-Canvas {
+ThemeCanvas {
     id: graph
     property var series: []
     property var markers: []
@@ -29,7 +29,7 @@ Canvas {
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
 
-    FrequencyAxis { id: axis; left: graph.padLeft; right: graph.padLeft + graph.plotW }
+    FrequencyAxis { id: axis; onCanvasFontChanged: graph.requestPaint(); left: graph.padLeft; right: graph.padLeft + graph.plotW }
     function xOf(hz) { return axis.position(hz); }
     function yOf(db) { return 8 + plotH * (topDb - Math.max(bottomDb, Math.min(topDb, db))) / (topDb - bottomDb); }
 

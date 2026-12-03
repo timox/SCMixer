@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 SplitView {
     id: split

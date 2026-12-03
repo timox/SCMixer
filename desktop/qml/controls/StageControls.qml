@@ -1,7 +1,8 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "Theme.js" as Theme
+import SCMixer.Theme
 import "Contract.js" as Contract
 
 // Réglages d'un étage de traitement (route PATCH `path`), construits depuis le catalogue de l'API :
@@ -117,7 +118,7 @@ Rectangle {
     implicitWidth: layout.implicitWidth + 24
     implicitHeight: layout.implicitHeight + 20
     color: Theme.panel
-    radius: 6
+    radius: Theme.radiusXl
     border.color: Theme.line
     opacity: active ? 1 : 0.85
 
@@ -169,8 +170,8 @@ Rectangle {
                 enabled: panel.enabled
                 label: "↺"
                 Accessible.name: panel.resetHint
-                ToolTip.visible: hovered || visualFocus
-                ToolTip.text: panel.resetHint
+                Styled.ToolTip.visible: hovered || visualFocus
+                Styled.ToolTip.text: panel.resetHint
                 onClicked: { panel.errorText = ""; panel.client.post(panel.path + "/reset"); }
             }
             Row { id: actionRow; spacing: 6 }

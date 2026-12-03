@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "GraphSheets.js" as Sheets
 import "GraphLayout.js" as LayoutData
 

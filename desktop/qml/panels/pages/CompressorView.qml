@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "../../controls/Contract.js" as Contract
 
 // Compresseur (Compander) : courbe de transfert à côté de ses réglages (vertical = graphe au-dessus).

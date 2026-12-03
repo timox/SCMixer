@@ -57,6 +57,7 @@ public slots:
         context->setContextProperty(QStringLiteral("testStore"), store);
         context->setContextProperty(QStringLiteral("testBridge"), bridge);
         context->setContextProperty(QStringLiteral("testCurves"), new CurveMath(engine));
+        context->setContextProperty(QStringLiteral("testSpectrumCapture"), m_notes.filePath(QStringLiteral("spectrumgraph-visual-check.png")));
         context->setContextProperty(QStringLiteral("testDspNotesLocation"), QUrl::fromLocalFile(m_notes.filePath(QStringLiteral("dsp-notes.ini"))));
     }
 

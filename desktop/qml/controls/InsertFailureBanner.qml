@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 RowLayout {
     id: banner

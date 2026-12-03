@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Barre permanente en haut de la fenêtre : connexion à l'API, état du moteur (sclang + scsynth) et ses
 // commandes (POST /api/engine/start|stop|restart), remise à zéro de tous les traitements
@@ -45,7 +45,7 @@ Rectangle {
         failures: bar.store?.insertFailures || []
         onInspect: (sourceId, instanceId) => bar.inspectInsert(sourceId, instanceId)
     }
-    color: !connected || status === "failed" ? "#3a1f1f" : (running ? Theme.bg : (status === "waitingTimox" ? "#33301f" : Theme.panel))
+    color: !connected || status === "failed" ? Theme.dangerBg : (running ? Theme.bg : (status === "waitingTimox" ? Theme.cautionBg : Theme.panel))
 
     RowLayout {
         anchors.top: parent.top
@@ -54,7 +54,7 @@ Rectangle {
         height: 36
         anchors.leftMargin: 12
         anchors.rightMargin: 12
-        spacing: 10
+        spacing: Theme.engineBarGap
 
         Text {
             objectName: "engine-status"

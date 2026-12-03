@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Passe-haut d'une sortie (infra ou latéral) : réponse du HPF du 2e ordre à côté de ses réglages.
 Item {
@@ -36,7 +36,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.panel; radius: 6; border.color: Theme.line
+            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
             FrequencyGraph {
                 objectName: "graph-highpass"
                 anchors.fill: parent

@@ -1,8 +1,9 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Création (POST /api/sources) ou modification (PATCH /api/sources/{id}) d'une source : nom, premier
 // canal, largeur ; suppression après confirmation. Les bornes et chevauchements sont vérifiés par l'API,
@@ -53,27 +54,27 @@ Popup {
         }
     }
 
-    background: Rectangle { color: Theme.panel; radius: 6; border.color: Theme.line }
+    background: Rectangle { color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line }
 
     contentItem: ColumnLayout {
         spacing: 8
         Text {
             text: dialog.source ? "Modifier " + dialog.source.id : "Nouvelle source"
             color: Theme.text
-            font.pixelSize: 14
+            font.pixelSize: Theme.fontTab
             font.bold: true
         }
         Label { text: qsTr("Nom de la source"); color: Theme.dim }
-        TextField { id: nameField; objectName: "field-name"; Layout.fillWidth: true }
+        Styled.TextField { id: nameField; objectName: "field-name"; Layout.fillWidth: true }
         Label { text: qsTr("Canaux d’entrée"); color: Theme.text; font.bold: true }
         GridLayout {
             Layout.fillWidth: true
             columns: 2
             columnSpacing: 10
             Label { text: "Premier canal"; color: Theme.dim }
-            TextField { id: firstField; objectName: "field-first"; Layout.fillWidth: true; validator: RegularExpressionValidator { regularExpression: /[0-9]{1,3}/ } }
+            Styled.TextField { id: firstField; objectName: "field-first"; Layout.fillWidth: true; validator: RegularExpressionValidator { regularExpression: /[0-9]{1,3}/ } }
             Label { text: "Largeur (canaux)"; color: Theme.dim }
-            TextField { id: widthField; objectName: "field-width"; Layout.fillWidth: true; validator: RegularExpressionValidator { regularExpression: /[0-9]{1,3}/ } }
+            Styled.TextField { id: widthField; objectName: "field-width"; Layout.fillWidth: true; validator: RegularExpressionValidator { regularExpression: /[0-9]{1,3}/ } }
         }
         ErrorBanner { Layout.fillWidth: true; text: dialog.errorText; onDismissed: dialog.errorText = "" }
         RowLayout {

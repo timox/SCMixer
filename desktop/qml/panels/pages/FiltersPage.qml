@@ -4,7 +4,7 @@ import "../../controls"
 import "../../graphs"
 import "../../graphs/ChainResponse.js" as ChainResponse
 import "../../controls/Contract.js" as Contract
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Passe-haut et passe-bas d'une source : réponse combinée (trait épais) et réponses de chaque filtre
 // (traits fins), fréquences de coupure en Hz ; réglages HP sous la moitié gauche, LP sous la droite.
@@ -59,7 +59,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 220
-            color: Theme.panel; radius: 6; border.color: Theme.line
+            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
             FrequencyGraph {
                 id: graph
                 objectName: "graph-filters"

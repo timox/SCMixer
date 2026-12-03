@@ -1,9 +1,10 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // EQ 3 bandes (source ou sortie) : réponse totale (trait épais) et réponse de chaque bande (couleur de
 // bande), repère par bande avec fréquence et gain en dB ; une colonne de réglages par bande sous le
@@ -83,7 +84,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 220
-            color: Theme.panel; radius: 6; border.color: Theme.line
+            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
             FrequencyGraph {
                 objectName: "graph-eq"
                 anchors.fill: parent
@@ -166,7 +167,7 @@ Item {
             title: page.bandName(page.editedBand)
             keys: ["Name", "Freq", "Bandwidth"].concat(page.shapeIndex(page.editedBand) === 0 ? ["Gain"] : [])
                 .map(function (field) { return page.editedBand + field; })
-            ComboBox {
+            Styled.ComboBox {
                 objectName: "eq-band-shape"
                 Accessible.name: qsTr("Forme de la bande")
                 model: [qsTr("Cloche (bell)"), qsTr("Coupe-bande")].concat(page.bandPassField ? [qsTr("Passe-bande (BPF)")] : [])

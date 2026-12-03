@@ -1,8 +1,9 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Enregistrement WAV de la sortie Master (POST /api/recording/start|pause|resume|stop). L'état, la durée,
 // la taille et le fichier sont ceux publiés par l'API (GET /api/recording, événement recordingChanged) ;
@@ -66,7 +67,7 @@ Rectangle {
 
     implicitWidth: 300
     implicitHeight: column.implicitHeight + 12
-    color: recState === "recording" ? "#3a1f1f" : (recState === "paused" ? "#33301f" : Theme.panel)
+    color: recState === "recording" ? Theme.dangerBg : (recState === "paused" ? Theme.cautionBg : Theme.panel)
 
     Column {
         id: column
@@ -99,7 +100,7 @@ Rectangle {
                 enabled: bar.connected && visible
                 onClicked: bar.command("resume")
             }
-            ComboBox {
+            Styled.ComboBox {
                 id: format
                 objectName: "rec-format"
                 width: Math.min(160, parent.width)

@@ -1,8 +1,9 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 Item {
     id: tab
@@ -87,7 +88,7 @@ Item {
                 Text { text: tab.dictionaryShown ? qsTr("Dictionnaire DSP") : "API SCMixer"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
                 Text { text: tab.dictionaryShown ? "GET /api/parameters" : "OpenAPI " + (tab.client && tab.operations.length ? "3.1 · " + tab.operations.length + " opérations" : "3.1"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
             }
-            TextField {
+            Styled.TextField {
                 id: search
                 objectName: "api-search"
                 Layout.preferredWidth: 320
@@ -115,7 +116,7 @@ Item {
                 clip: true
                 spacing: 4
                 model: tab.visibleOperations
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: Styled.ScrollBar {}
                 delegate: Button {
                     required property var modelData
                     width: ListView.view.width - 8
@@ -148,7 +149,7 @@ Item {
                         font.family: "Consolas"
                         font.pixelSize: Theme.fontSmall
                         color: Theme.text
-                        background: Rectangle { color: Theme.panel; radius: 4; border.color: Theme.line }
+                        background: Rectangle { color: Theme.panel; radius: Theme.radiusMd; border.color: Theme.line }
                     }
                 }
             }

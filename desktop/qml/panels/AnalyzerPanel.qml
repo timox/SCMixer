@@ -1,9 +1,10 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
 import "../graphs"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 ColumnLayout {
     id: panel
@@ -69,7 +70,7 @@ ColumnLayout {
                 visible: panel.expanded
                 Layout.fillWidth: true
                 spacing: 6
-                ComboBox {
+                Styled.ComboBox {
                     objectName: "ana-view"
                     id: panelMode
                     visible: panel.expanded

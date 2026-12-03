@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
 import "../panels"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Onglet Moteur : cycle de vie, horloge audio (lue sur TimoxVasio, non réglable ici), indicateurs
 // d'exécution, arbre des nœuds et bancs de mesure.
@@ -69,7 +69,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: lifeColumn.implicitHeight + 20
-                    color: Theme.panel; radius: 6; border.color: Theme.line
+                    color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
                     ColumnLayout {
                         id: lifeColumn
                         x: 10; y: 10
@@ -118,7 +118,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: runtimeColumn.implicitHeight + 20
-                    color: Theme.panel; radius: 6; border.color: Theme.line
+                    color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
                     Column {
                         id: runtimeColumn
                         x: 10; y: 10

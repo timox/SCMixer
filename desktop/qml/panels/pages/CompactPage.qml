@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "../../controls/Contract.js" as Contract
 
 // Étage sans courbe de fréquence : réglages à gauche, indicateur graphique à droite.
@@ -60,7 +60,7 @@ Item {
             Layout.preferredWidth: 420
             Layout.preferredHeight: 200
             Layout.alignment: Qt.AlignTop
-            color: Theme.panel; radius: 6; border.color: Theme.line
+            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
 
             StereoPosition {
                 objectName: "indicator-stereo"
@@ -89,11 +89,11 @@ Item {
                 Item {
                     width: parent.width
                     height: 28
-                    Rectangle { y: 10; width: parent.width; height: 8; radius: 3; color: Theme.meterBg }
+                    Rectangle { y: 10; width: parent.width; height: 8; radius: Theme.radiusSm; color: Theme.meterBg }
                     Rectangle { x: parent.width / 2 - 1; width: 2; height: parent.height; color: Theme.line }
                     Rectangle {
                         x: Math.max(0, page.norm("semitones", page.shown.semitones)) * parent.width - 4
-                        width: 8; height: parent.height; radius: 2
+                        width: 8; height: parent.height; radius: Theme.radiusXs
                         color: controls.dragging ? Theme.preview : Theme.accent
                     }
                 }
@@ -101,11 +101,11 @@ Item {
                 Rectangle {
                     width: parent.width
                     height: 10
-                    radius: 3
+                    radius: Theme.radiusSm
                     color: Theme.meterBg
                     Rectangle {
                         width: parent.width * Math.max(0, page.norm("blend", page.shown.blend))
-                        height: parent.height; radius: 3
+                        height: parent.height; radius: Theme.radiusSm
                         color: Theme.bandMid
                     }
                 }

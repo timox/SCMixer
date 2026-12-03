@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 Button {
     id: button
@@ -22,7 +22,7 @@ Button {
         font.pixelSize: Theme.fontSmall
     }
     background: Rectangle {
-        radius: 3
+        radius: Theme.radiusSm
         color: button.down ? Theme.panel2 : "transparent"
         border.width: button.visualFocus ? 2 : 1
         border.color: button.visualFocus || (button.hovered && button.enabled) ? Theme.accent : Theme.line

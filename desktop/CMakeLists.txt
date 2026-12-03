@@ -30,6 +30,34 @@ target_link_libraries(desktop_waveform PUBLIC Qt6::Quick Qt6::WebSockets)
 qt_add_executable(scmixer src/main.cpp resources/scmixer.rc)
 qt_add_resources(scmixer "icons" PREFIX "/icons" BASE resources FILES
     resources/scmixer-16.png resources/scmixer-32.png resources/scmixer-64.png resources/scmixer-256.png)
+set_source_files_properties(qml/theme/Theme.qml PROPERTIES
+    QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Theme.qml)
+set_source_files_properties(qml/theme/ValueFormat.js PROPERTIES QT_RESOURCE_ALIAS ValueFormat.js)
+set_source_files_properties(qml/theme/ThemeCanvas.qml PROPERTIES QT_RESOURCE_ALIAS ThemeCanvas.qml)
+qt_add_qml_module(scmixer_theme STATIC
+    URI SCMixer.Theme
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/SCMixer/Theme"
+    QML_FILES qml/theme/Theme.qml qml/theme/ValueFormat.js qml/theme/ThemeCanvas.qml
+)
+target_link_libraries(scmixer_theme PRIVATE Qt6::Quick)
+set(style_files
+    qml/theme/SCMixer/TextField.qml
+    qml/theme/SCMixer/ComboBox.qml
+    qml/theme/SCMixer/Menu.qml
+    qml/theme/SCMixer/ScrollBar.qml
+    qml/theme/SCMixer/ToolTip.qml
+)
+foreach(style_file IN LISTS style_files)
+    get_filename_component(style_name "${style_file}" NAME)
+    set_source_files_properties("${style_file}" PROPERTIES QT_RESOURCE_ALIAS "${style_name}")
+endforeach()
+qt_add_qml_module(scmixer_style STATIC
+    URI SCMixer.Style
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/SCMixer/Style"
+    IMPORTS SCMixer.Theme
+    QML_FILES ${style_files}
+)
+target_link_libraries(scmixer_style PRIVATE scmixer_theme Qt6::QuickControls2)
 qt_add_qml_module(scmixer
     URI SCMixer.Desktop
     VERSION 1.0
@@ -42,7 +70,6 @@ qt_add_qml_module(scmixer
         qml/espace/Jonction.qml
         qml/espace/Panneau.qml
         qml/espace/CommandePanneau.qml
-        qml/controls/Theme.js
         qml/controls/MixerPalette.qml
         qml/controls/RangeControl.qml
         qml/controls/Knob.qml
@@ -105,7 +132,7 @@ qt_add_qml_module(scmixer
         qml/panels/RecordBar.qml
         qml/panels/AnalyzerPanel.qml
 )
-target_link_libraries(scmixer PRIVATE desktop_core desktop_waveform Qt6::Gui Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(scmixer PRIVATE scmixer_themeplugin scmixer_styleplugin desktop_core desktop_waveform Qt6::Gui Qt6::Quick Qt6::QuickControls2)
 set_target_properties(scmixer PROPERTIES WIN32_EXECUTABLE ON)
 
 enable_testing()
@@ -123,6 +150,7 @@ desktop_test(tst_statestore)
 desktop_test(tst_apiclient)
 desktop_test(tst_curvemath)
 desktop_test(tst_noranges)
+desktop_test(tst_notheme)
 desktop_test(tst_timoxvasio)
 
 qt_add_executable(tst_waveform tests/tst_waveform.cpp)
@@ -131,6 +159,6 @@ add_test(NAME tst_waveform COMMAND tst_waveform)
 
 # Tests QML (QuickTest) : composants chargés depuis qml/ par import de répertoire.
 qt_add_executable(tst_qml tests/tst_qml.cpp)
-target_link_libraries(tst_qml PRIVATE desktop_core desktop_waveform Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
+target_link_libraries(tst_qml PRIVATE scmixer_themeplugin scmixer_styleplugin desktop_core desktop_waveform Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
 target_compile_definitions(tst_qml PRIVATE DESKTOP_FIXTURES="${DESKTOP_FIXTURES}" QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
 add_test(NAME tst_qml COMMAND tst_qml)

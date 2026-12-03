@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 Button {
     id: button
@@ -22,7 +22,7 @@ Button {
         elide: Text.ElideRight
     }
     background: Rectangle {
-        radius: 3
+        radius: Theme.radiusSm
         implicitHeight: 28
         color: button.hovered || button.expanded ? Theme.panel2 : Theme.panel
         border.color: button.visualFocus ? Theme.accent : "transparent"

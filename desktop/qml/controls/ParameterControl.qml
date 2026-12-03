@@ -1,3 +1,4 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import "Contract.js" as Contract
@@ -36,7 +37,7 @@ Item {
 
     Component {
         id: textEditor
-        TextField {
+        Styled.TextField {
             id: field
             implicitWidth: 144
             Accessible.name: control.descriptor.label

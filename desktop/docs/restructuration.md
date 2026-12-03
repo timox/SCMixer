@@ -41,3 +41,11 @@ La carte locale ajoute notamment 21 couleurs pour les sept pastilles. Le nombre 
 Les sept suites CTest ont réussi sur les sources de référence. Deux parcours du même binaire ont donné 22 images de 1440 × 860 chacun, toutes conformes au seuil de 0,1 % par image. Une image absente, une dimension différente ou un nombre de pixels différents strictement supérieur au seuil fait échouer le comparateur. Les aléas de texte (horodatage du journal) peuvent varier sous ce seuil.
 
 Le parcours actuel ne traverse ni le lissage ni l’explorateur de graphe. Les captures n’attestent pas le rendu de ces vues. L’ajout du lissage au parcours est prévu au lot 3.
+
+## Lot 1 · Thème en rôles
+
+La palette locale Ardoise sert de source aux cinq familles de jetons de `design/tokens.json`. Le générateur Node reproduit `qml/theme/Theme.qml`. Il conserve les noms historiques, les objets de navigation, les fonctions de formatage et les rôles ajoutés pour la refonte. Les 60 imports du script ont été migrés vers le module statique SCMixer.Theme. Les quatre Canvas se redessinent lors d’un changement des propriétés du thème employées pour peindre. Le module SCMixer.Style s’appuie sur Qt Quick Controls Basic et définit les rôles de cinq contrôles.
+
+Les huit suites CTest passent, dont le contrôle des littéraux hors thème et le contraste du texte, du placeholder et de la sélection dans un TextField instancié. Le test d’export du spectre utilise maintenant le répertoire temporaire de la suite au lieu d’exiger une compilation Release préalable. Régénérer le singleton donne le même fichier.
+
+Les 22 images du parcours lot 0 respectent le seuil de 0,1 %. À seuil nul, 19 sont identiques. Presets et API diffèrent de 716 pixels chacune (0,0578 %) et le journal de 1 095 pixels (0,0884 %) sur le parcours contrôlé. La saisie dans un dialogue ouvert et le survol d’une infobulle ne sont pas inclus dans ces 22 images.

@@ -1,8 +1,9 @@
+import SCMixer.Style as Styled
 import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "Theme.js" as Theme
+import SCMixer.Theme
 import "../espace"
 
 CommandePanneau {
@@ -29,15 +30,15 @@ CommandePanneau {
     padding: 0
     rightPadding: hasVariants ? 28 : 0
     Accessible.name: qsTr("Fiche DSP — %1").arg(descriptors.label || implementationKey)
-    ToolTip.text: Accessible.name
-    ToolTip.visible: (hovered && !duplicate.hovered) || visualFocus
-    ToolTip.delay: 450
+    Styled.ToolTip.text: Accessible.name
+    Styled.ToolTip.visible: (hovered && !duplicate.hovered) || visualFocus
+    Styled.ToolTip.delay: 450
     contentItem: Item {
         Rectangle {
             anchors.centerIn: parent
             width: 12
             height: 15
-            radius: 2
+            radius: Theme.radiusXs
             color: "transparent"
             border.color: view.hovered || view.visualFocus ? Theme.text : Theme.dim
             Column {
@@ -59,8 +60,8 @@ CommandePanneau {
         height: parent.height
         text: "⧉"
         Accessible.name: qsTr("Dupliquer ce traitement")
-        ToolTip.visible: hovered
-        ToolTip.text: Accessible.name
+        Styled.ToolTip.visible: hovered
+        Styled.ToolTip.text: Accessible.name
         onClicked: { view.copyRequested = true; view.openSheet() }
     }
     property url notesLocation: String(StandardPaths.writableLocation(StandardPaths.AppLocalDataLocation)) + "/dsp-notes.ini"
@@ -135,8 +136,8 @@ CommandePanneau {
         var out = "", offset = 0, match;
         while ((match = pattern.exec(code)) !== null) {
             var token = match[0];
-            var color = token.startsWith("//") ? "#8996a8"
-                : token[0] === '"' ? "#a3d8a4" : /^\d/.test(token) ? "#efc889" : "#79c4f8";
+            var color = token.startsWith("//") ? Theme.codeComment
+                : token[0] === '"' ? Theme.codeString : /^\d/.test(token) ? Theme.codeNumber : Theme.codeIdent;
             out += codeText(code.slice(offset, match.index)) + '<span style="color:' + color + '">' + codeText(token) + '</span>';
             offset = match.index + token.length;
         }
@@ -153,7 +154,7 @@ CommandePanneau {
         readonly property bool emphasized: hover.hovered || keys.includes(view.hoveredControl) && view.hoveredControl !== ""
         Layout.fillWidth: true
         implicitHeight: copy.implicitHeight + 20
-        radius: 5
+        radius: Theme.radiusLg
         color: emphasized ? Theme.dspHighlightBg : Theme.panel
         border.color: emphasized ? Theme.dspHighlight : Theme.line
         ColumnLayout {
@@ -396,7 +397,7 @@ CommandePanneau {
                                     textFormat: TextEdit.RichText
                                     readOnly: true
                                     wrapMode: TextEdit.WrapAnywhere
-                                    background: Rectangle { color: Theme.bg; radius: 4; border.color: Theme.line }
+                                    background: Rectangle { color: Theme.bg; radius: Theme.radiusMd; border.color: Theme.line }
                                 }
                                 Text {
                                     Layout.fillWidth: true
@@ -431,7 +432,7 @@ CommandePanneau {
                                     color: Theme.text
                                     font.family: "Consolas"
                                     text: view.formatCode((view.implementation || {}).code || "")
-                                    background: Rectangle { color: Theme.bg; radius: 4; border.color: Theme.line }
+                                    background: Rectangle { color: Theme.bg; radius: Theme.radiusMd; border.color: Theme.line }
                                 }
                             }
                         }
@@ -444,7 +445,7 @@ CommandePanneau {
                                 placeholderText: qsTr("Note personnelle pour ce traitement et ce modèle")
                                 Accessible.name: qsTr("Note personnelle")
                                 color: Theme.text
-                                background: Rectangle { color: Theme.bg; radius: 4; border.color: Theme.line }
+                                background: Rectangle { color: Theme.bg; radius: Theme.radiusMd; border.color: Theme.line }
                                 property bool loaded: false
                                 Component.onCompleted: {
                                     notes.sync();

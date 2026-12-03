@@ -1,6 +1,7 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
-import "Theme.js" as Theme
+import SCMixer.Theme
 import "Contract.js" as Contract
 
 // Potentiomètre : glissement vertical, molette, double-clic pour la valeur par défaut.
@@ -41,7 +42,7 @@ RangeControl {
     implicitWidth: dense ? Theme.cellWidthDense : Theme.cellWidth
     implicitHeight: dial + 8 + valueLabel.implicitHeight + caption.height
 
-    Canvas {
+    ThemeCanvas {
         id: canvas
         width: knob.dial
         height: knob.dial
@@ -134,7 +135,7 @@ RangeControl {
         visible: knob.dspHighlighted
     }
     HoverHandler { id: hover }
-    ToolTip.visible: knob.hint !== "" && hover.hovered && !knob.dragging && !valueLabel.activeFocus
-    ToolTip.text: knob.hint
-    ToolTip.delay: 600
+    Styled.ToolTip.visible: knob.hint !== "" && hover.hovered && !knob.dragging && !valueLabel.activeFocus
+    Styled.ToolTip.text: knob.hint
+    Styled.ToolTip.delay: 600
 }

@@ -1,6 +1,7 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 // Bouton à deux états : affiche l'état confirmé par l'API, émet toggled(nouvel état) au clic.
 Rectangle {
@@ -22,7 +23,7 @@ Rectangle {
 
     implicitWidth: Math.max(44, caption.implicitWidth + 14)
     implicitHeight: 22
-    radius: 3
+    radius: Theme.radiusSm
     color: checked ? onColor : Theme.panel2
     border.color: activeFocus ? Theme.accent : Theme.line
     border.width: activeFocus ? 2 : 1
@@ -32,7 +33,7 @@ Rectangle {
         id: caption
         anchors.centerIn: parent
         text: toggle.label
-        color: toggle.checked ? "#101215" : Theme.text
+        color: toggle.checked ? Theme.onAccent : Theme.text
         font.pixelSize: Theme.fontSmall
         font.bold: true
     }
@@ -43,7 +44,7 @@ Rectangle {
         hoverEnabled: true
         onClicked: toggle.toggled(!toggle.checked)
     }
-    ToolTip.visible: toggle.hint !== "" && (mouse.containsMouse || activeFocus)
-    ToolTip.text: toggle.hint
-    ToolTip.delay: 500
+    Styled.ToolTip.visible: toggle.hint !== "" && (mouse.containsMouse || activeFocus)
+    Styled.ToolTip.text: toggle.hint
+    Styled.ToolTip.delay: 500
 }

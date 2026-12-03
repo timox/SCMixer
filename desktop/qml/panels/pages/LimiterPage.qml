@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Limiteur ou écrêteur d'une sortie : courbe de transfert statique à côté de ses réglages.
 // kind "limiter" : en dB, axe d'entrée du bas de la plage du plafond à 12 dB au-dessus de son haut ;
@@ -47,7 +47,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.panel; radius: 6; border.color: Theme.line
+            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
             TransferGraph {
                 objectName: "graph-" + page.kind
                 emptyText: page.appliedVariant ? qsTr("Courbe de transfert indisponible pour %1").arg(page.appliedVariant.name) : ""

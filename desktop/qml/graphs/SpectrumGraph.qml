@@ -1,7 +1,7 @@
 import QtQuick
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
-Canvas {
+ThemeCanvas {
     id: graph
     property var bandsHz: []
     property var series: []
@@ -17,7 +17,7 @@ Canvas {
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
 
-    FrequencyAxis { id: axis; left: 42; right: graph.width - 12; ticks: [20, 100, 1000, 10000, 20000] }
+    FrequencyAxis { id: axis; onCanvasFontChanged: graph.requestPaint(); left: 42; right: graph.width - 12; ticks: [20, 100, 1000, 10000, 20000] }
     function xOf(hz) { return axis.position(hz); }
     function yOf(db) { return 8 + (height - 34) * (topDb - Math.max(bottomDb, Math.min(topDb, db))) / (topDb - bottomDb); }
     onPaint: {

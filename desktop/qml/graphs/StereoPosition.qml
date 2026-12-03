@@ -1,5 +1,5 @@
 import QtQuick
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Position stéréo : barre gauche–droite, repère de balance (position 0..1), largeur de répartition
 // avant balance (centre et écartement normalisés, pour 3 canaux et plus) et niveau (0..1).
@@ -24,7 +24,7 @@ Item {
         x: 0; y: 20
         width: parent.width
         height: 24
-        radius: 4
+        radius: Theme.radiusMd
         color: Theme.meterBg
         border.color: Theme.line
         Rectangle { x: parent.width / 2 - 1; width: 2; height: parent.height; color: Theme.line }
@@ -34,7 +34,7 @@ Item {
             x: Math.max(0, view.spreadCenter - view.spread / 2) * track.width
             width: Math.max(0, Math.min(1, view.spreadCenter + view.spread / 2) * track.width - x)
             height: parent.height
-            radius: 4
+            radius: Theme.radiusMd
             color: Qt.rgba(0.35, 0.66, 0.90, 0.25)
         }
         Rectangle {
@@ -48,7 +48,7 @@ Item {
             objectName: "stereo-marker"
             x: view.position * (track.width - width)
             width: 6; height: parent.height
-            radius: 2
+            radius: Theme.radiusXs
             color: Theme.accent
         }
     }
@@ -57,9 +57,9 @@ Item {
         x: 50; y: 52
         width: parent.width - 50
         height: 10
-        radius: 3
+        radius: Theme.radiusSm
         color: Theme.meterBg
-        Rectangle { width: parent.width * Math.max(0, Math.min(1, view.level)); height: parent.height; radius: 3; color: Theme.ok }
+        Rectangle { width: parent.width * Math.max(0, Math.min(1, view.level)); height: parent.height; radius: Theme.radiusSm; color: Theme.ok }
     }
     Text {
         visible: view.spread >= 0

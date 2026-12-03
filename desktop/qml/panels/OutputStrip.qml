@@ -1,8 +1,9 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "../controls/Contract.js" as Contract
 
 // Tranche d'une sortie (Master ou Cue) pour la console : volume (étage mix), vumètres L/R, accès aux
@@ -22,7 +23,7 @@ Rectangle {
     implicitWidth: 150
     implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
     color: Theme.outputStrip
-    radius: 6
+    radius: Theme.radiusXl
     border.color: Theme.line
 
     ColumnLayout {
@@ -34,7 +35,7 @@ Rectangle {
             Text { text: strip.output === "master" ? "Master" : "Cue"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
             ClipIndicator { store: strip.store; output: strip.output }
         }
-        ComboBox {
+        Styled.ComboBox {
             objectName: "output-channel-pair-" + strip.output
             Layout.fillWidth: true
             model: ["1/2", "3/4", "5/6", "7/8"]

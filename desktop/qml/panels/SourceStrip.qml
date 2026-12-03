@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "../controls/Contract.js" as Contract
 
 // Tranche d'une source : réglages courants (mix, gain d'entrée, EQ, transposition) et vumètre.
@@ -33,7 +33,7 @@ Rectangle {
     implicitWidth: 176
     implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
     color: Theme.sourceStrip
-    radius: 6
+    radius: Theme.radiusXl
     border.color: Theme.line
 
     ColumnLayout {

@@ -1,9 +1,10 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
 import "../panels"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Onglet Console : une tranche par source (défilement horizontal), puis les tranches Master et Cue, et la
 // boîte de source. Le bouton « Traitements » d'une tranche ouvre l'onglet Traitements sur cet élément. Si la source affichée dans
@@ -86,11 +87,11 @@ Item {
             contentWidth: Math.max(width, strips.implicitWidth + scrollGutter)
             contentHeight: Math.max(height, strips.implicitHeight + bottomGutter)
 
-            ScrollBar.vertical: ScrollBar {
+            ScrollBar.vertical: Styled.ScrollBar {
                 id: verticalBar
                 policy: viewport.contentHeight > viewport.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
             }
-            ScrollBar.horizontal: ScrollBar {
+            ScrollBar.horizontal: Styled.ScrollBar {
                 id: horizontalBar
                 objectName: "console-horizontal-scrollbar"
                 policy: viewport.contentWidth > viewport.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
@@ -119,7 +120,7 @@ Item {
                     spacing: 8
                     clip: true
                     model: tab.sources
-                    ScrollBar.horizontal: ScrollBar {
+                    ScrollBar.horizontal: Styled.ScrollBar {
                         objectName: "sources-horizontal-scrollbar"
                         parent: viewport
                         anchors.left: parent.left

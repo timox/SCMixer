@@ -1,9 +1,10 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
 import "../panels"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Onglet Traitements : à gauche les sources puis les sorties Master et Cue ; à droite la chaîne de
 // traitement de l'élément choisi, un étage à la fois avec son graphe (ProcessingWorkspace).
@@ -71,7 +72,7 @@ Item {
         signal picked()
         implicitWidth: 180
         implicitHeight: detail !== "" ? 42 : 32
-        radius: 4
+        radius: Theme.radiusMd
         color: current ? Theme.panel2 : "transparent"
         border.color: current ? Theme.accent : "transparent"
         Column {
@@ -92,7 +93,7 @@ Item {
             visible: !tab.showSignalGraph
             Layout.preferredWidth: 200
             Layout.fillHeight: true
-            color: Theme.panel; radius: 6; border.color: Theme.line
+            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 6
@@ -120,7 +121,7 @@ Item {
                     clip: true
                     spacing: 2
                     model: tab.sources
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: Styled.ScrollBar {}
                     delegate: RailItem {
                         required property var model
                         objectName: "pick-" + model.sourceId

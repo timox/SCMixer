@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../controls"
 import "ChainResponse.js" as ChainResponse
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 Item {
     id: view
@@ -59,7 +59,7 @@ Item {
             visible: view.expanded
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.panel; radius: 6; border.color: Theme.line
+            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
             FrequencyGraph {
                 objectName: "graph-chain-response"
                 anchors.fill: parent

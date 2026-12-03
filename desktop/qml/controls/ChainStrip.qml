@@ -1,6 +1,7 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
-import "Theme.js" as Theme
+import SCMixer.Theme
 import "Contract.js" as Contract
 
 // Chaîne de traitement (GET …/processing-graph) : un bloc par étage, reliés dans l'ordre du signal.
@@ -46,7 +47,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         text: "→"
                         color: Theme.dim
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.fontTab
                     }
                     Rectangle {
                         id: block
@@ -77,14 +78,14 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.max(104, caption.implicitWidth + 30, status.implicitWidth + 30)
                         height: 54
-                        radius: 5
+                        radius: Theme.radiusLg
                         color: cell.current ? Theme.panel2 : Theme.panel
                         border.color: activeFocus ? Theme.text : cell.current ? Theme.accent : Theme.line
                         border.width: activeFocus || cell.current ? 2 : 1
                         Rectangle {
                             objectName: "led"
                             x: 8; y: 9
-                            width: 9; height: 9; radius: 4.5
+                            width: 9; height: 9; radius: width / 2
                             color: cell.stageActive ? Theme.ok : "transparent"
                             border.color: cell.stageActive ? Theme.ok : Theme.dim
                             border.width: 1.5
@@ -112,12 +113,12 @@ Item {
                             visible: cell.mismatch
                             anchors.right: parent.right; anchors.top: parent.top
                             anchors.margins: 5
-                            width: 8; height: 8; radius: 4
+                            width: 8; height: 8; radius: Theme.radiusMd
                             color: Theme.warn
                         }
                         HoverHandler { id: hover }
-                        ToolTip.visible: cell.mismatch && hover.hovered
-                        ToolTip.text: cell.modelData.loadedModel
+                        Styled.ToolTip.visible: cell.mismatch && hover.hovered
+                        Styled.ToolTip.text: cell.modelData.loadedModel
                                       ? qsTr("Modèle demandé %1, modèle chargé %2").arg(cell.modelData.requestedModel).arg(cell.modelData.loadedModel)
                                       : qsTr("Chargement de %1 non confirmé").arg(cell.modelData.requestedModel)
                         MouseArea { anchors.fill: parent; onClicked: { block.forceActiveFocus(Qt.MouseFocusReason); strip.picked(cell.modelData.stage) } }

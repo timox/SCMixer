@@ -1,12 +1,12 @@
 import QtQuick
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Courbe de transfert entrée -> sortie (compresseur, limiteur en dB ; écrêteur en amplitude).
 // Axes de lowIn à highIn (entrée) et de lowOut à highOut (sortie), graduations tous les `grid`.
 // series : [{ points, xKey, yKey, color, width, dashed }] ; diagonale 1:1 en pointillés ;
 // thresholds : [{ value, label, color }] repères verticaux sur l'axe d'entrée ; la zone entre la
 // diagonale et la première série est ombrée (réduction). active = false : tracé grisé.
-Canvas {
+ThemeCanvas {
     id: graph
     property var series: []
     property var thresholds: []
@@ -48,7 +48,7 @@ Canvas {
             return;
         ctx.fillStyle = Theme.meterBg;
         ctx.fillRect(padLeft, 8, plotW, plotH);
-        ctx.font = "10px sans-serif";
+        ctx.font = Theme.fontGraph + "px " + Theme.fontFamily;
         ctx.lineWidth = 1;
         for (var v = Math.ceil(lowIn / grid) * grid; v <= highIn + 1e-9; v += grid) {
             ctx.strokeStyle = Theme.line;
@@ -118,8 +118,8 @@ Canvas {
         ctx.globalAlpha = 1;
     }
 
-    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: graph.height - graph.padBottom - 16; text: "entrée (" + graph.unit + ")"; color: Theme.dim; font.pixelSize: 10 }
-    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: 10; text: "sortie (" + graph.unit + ")"; color: Theme.dim; font.pixelSize: 10 }
+    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: graph.height - graph.padBottom - 16; text: "entrée (" + graph.unit + ")"; color: Theme.dim; font.pixelSize: Theme.fontGraph }
+    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: 10; text: "sortie (" + graph.unit + ")"; color: Theme.dim; font.pixelSize: Theme.fontGraph }
     Text {
         anchors.centerIn: parent
         width: Math.max(0, parent.width - 24)

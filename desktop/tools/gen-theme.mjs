@@ -1,0 +1,34 @@
+import {readFile, writeFile} from 'node:fs/promises';
+
+const root = new URL('../', import.meta.url);
+const tokens = JSON.parse(await readFile(new URL('design/tokens.json', root), 'utf8'));
+const lines = [
+    '// Généré depuis design/tokens.json — ne pas éditer',
+    'pragma Singleton',
+    'import QtQml',
+    'import "ValueFormat.js" as Format',
+    '',
+    'QtObject {',
+    '    id: theme',
+];
+const declared = new Set();
+for (const family of ['color', 'type', 'spacing', 'radius', 'size']) {
+    for (const {name, value, usage} of tokens[family]) {
+        if (!/^[a-z][A-Za-z0-9]*$/.test(name) || !usage || declared.has(name))
+            throw new Error('Jeton invalide ou dupliqué : ' + name);
+        const reference = typeof value === 'string' && /^\{(\w+)\}$/.exec(value);
+        if (reference && !declared.has(reference[1]))
+            throw new Error('Référence inconnue : ' + value);
+        const type = typeof value === 'number' ? 'int' : typeof value === 'object' ? 'var' : 'string';
+        const expr = reference ? reference[1] : JSON.stringify(value);
+        // En QML, onX: est interprété comme un gestionnaire de signal dans une affectation.
+        const property = /^on[A-Z]/.test(name) ? 'value' + name[0].toUpperCase() + name.slice(1) : name;
+        if (property !== name) lines.push('    readonly property alias ' + name + ': theme.' + property);
+        lines.push('    readonly property ' + type + ' ' + property + ': ' + (type === 'var' ? '(' + expr + ')' : expr));
+        declared.add(name);
+    }
+}
+lines.push('', '    function formatValue(value, unit, step) { return Format.formatValue(value, unit, step) }',
+    '    function formatBalance(value) { return Format.formatBalance(value) }', '}', '');
+await writeFile(new URL('qml/theme/Theme.qml', root), lines.join('\n'), 'utf8');
+

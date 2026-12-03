@@ -1,8 +1,9 @@
+import SCMixer.Style as Styled
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "GraphLayout.js" as GraphLayout
 
 ColumnLayout {
@@ -85,7 +86,7 @@ ColumnLayout {
         Layout.fillHeight: true
         clip: true
         model: panel.rows
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Styled.ScrollBar {}
         delegate: ItemDelegate {
             id: row
             required property var modelData
@@ -109,7 +110,7 @@ ColumnLayout {
             Accessible.selected: highlighted
             onClicked: panel.navigate(key === String(panel.tree.rootId) ? "root" : node.kind, key)
             background: Rectangle {
-                radius: 4
+                radius: Theme.radiusMd
                 color: row.highlighted || row.hovered ? Theme.panel2 : "transparent"
                 border.color: row.highlighted || row.visualFocus ? Theme.accent : "transparent"
             }
@@ -134,8 +135,8 @@ ColumnLayout {
                     elide: Text.ElideRight
                 }
             }
-            ToolTip.visible: hovered && label.length > 0
-            ToolTip.text: group ? label : label + " · " + node.synthDef + " · #" + key
+            Styled.ToolTip.visible: hovered && label.length > 0
+            Styled.ToolTip.text: group ? label : label + " · " + node.synthDef + " · #" + key
         }
     }
 }

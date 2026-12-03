@@ -1,7 +1,8 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 ToolBar {
     id: bar
@@ -42,7 +43,7 @@ ToolBar {
                         verticalAlignment: Text.AlignVCenter
                     }
                     background: Rectangle {
-                        radius: 4
+                        radius: Theme.radiusMd
                         color: parent.checked ? Theme.accent : parent.hovered ? Theme.panel : "transparent"
                         border.width: parent.visualFocus ? 2 : 0
                         border.color: parent.visualFocus ? Theme.text : "transparent"
@@ -53,15 +54,15 @@ ToolBar {
         CommandePanneau {
             text: "+"
             Accessible.name: "Créer un espace"
-            ToolTip.text: Accessible.name
-            ToolTip.visible: hovered || visualFocus
+            Styled.ToolTip.text: Accessible.name
+            Styled.ToolTip.visible: hovered || visualFocus
             onClicked: editor.preparer(false)
         }
         CommandePanneau {
             id: options
             text: "Panneaux ▾"
             onClicked: menu.open()
-            Menu {
+            Styled.Menu {
                 id: menu
                 y: parent.height
                 Instantiator {
@@ -129,7 +130,7 @@ ToolBar {
                     if (!bar.mixer.erreurEspaces) editor.close()
                 }
             }
-            TextField {
+            Styled.TextField {
                 id: nameField
                 Layout.fillWidth: true
                 placeholderText: "Nom de l’espace"

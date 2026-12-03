@@ -1,8 +1,9 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Onglet Presets : liste (GET /api/presets), enregistrement de la session courante, application après
 // confirmation (remplace toute la session), suppression après confirmation.
@@ -46,7 +47,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Label { text: "Nom du preset"; color: Theme.dim }
-            TextField { id: nameField; objectName: "field-preset-name"; Layout.preferredWidth: 320 }
+            Styled.TextField { id: nameField; objectName: "field-preset-name"; Layout.preferredWidth: 320 }
             Toggle { objectName: "button-save"; label: "Enregistrer la session"; onToggled: tab.save() }
             Item { Layout.fillWidth: true }
             Toggle { label: "Actualiser"; onToggled: tab.refresh() }
@@ -70,7 +71,7 @@ Item {
                 objectName: "preset-" + modelData.id
                 width: presetList.width
                 height: 40
-                radius: 4
+                radius: Theme.radiusMd
                 color: Theme.panel
                 border.color: Theme.line
                 RowLayout {

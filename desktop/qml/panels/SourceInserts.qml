@@ -1,9 +1,10 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 ColumnLayout {
     id: panel
@@ -114,7 +115,7 @@ ColumnLayout {
             Layout.fillWidth: true
             visible: panel.source?.width === 2
             enabled: panel.running && panel.available === true
-            TextField {
+            Styled.TextField {
                 id: pluginPath
                 objectName: "vst-plugin-path"
                 Layout.fillWidth: true

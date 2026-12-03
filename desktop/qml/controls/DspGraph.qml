@@ -1,9 +1,10 @@
+import SCMixer.Style as Styled
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Shapes
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 ColumnLayout {
     id: graph
@@ -56,7 +57,7 @@ ColumnLayout {
             text: qsTr("UGens compilés (%1)").arg(graph.nodes.length)
             color: Theme.title
         }
-        ComboBox {
+        Styled.ComboBox {
             id: picker
             objectName: "ugen-picker"
             Layout.fillWidth: true
@@ -106,7 +107,7 @@ ColumnLayout {
                 height: parent.height
                 clip: true
                 model: ports.rows
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: Styled.ScrollBar {}
                 delegate: ItemDelegate {
                     id: portRow
                     required property var modelData
@@ -184,7 +185,7 @@ ColumnLayout {
                     height: focusLabel.implicitHeight + 20
                     color: Theme.panel2
                     border.color: Theme.accent
-                    radius: 4
+                    radius: Theme.radiusMd
                     Label {
                         id: focusLabel
                         anchors.centerIn: parent

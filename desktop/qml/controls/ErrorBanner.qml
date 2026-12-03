@@ -1,5 +1,5 @@
 import QtQuick
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 // Message d'erreur de l'API, fermé au clic ou après quelques secondes.
 Rectangle {
@@ -11,8 +11,8 @@ Rectangle {
 
     visible: text !== "" && !expired
     implicitHeight: visible ? message.implicitHeight + 10 : 0
-    radius: 3
-    color: "#3a1f1f"
+    radius: Theme.radiusSm
+    color: Theme.dangerBg
     border.color: Theme.mute
 
     function dismiss() {

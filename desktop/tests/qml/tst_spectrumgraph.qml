@@ -93,7 +93,7 @@ Item {
             let result = null
             verify(graph.grabToImage(function (image) { result = image }))
             tryVerify(function () { return result !== null })
-            compare(result.saveToFile(Qt.resolvedUrl("../../build/release/spectrumgraph-visual-check.png").toString()), true)
+            compare(result.saveToFile(testSpectrumCapture), true)
         }
     }
 }

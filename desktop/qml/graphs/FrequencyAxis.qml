@@ -1,5 +1,5 @@
 import QtQuick
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Graduations logarithmiques communes au spectre et aux courbes de réponse.
 FontMetrics {

@@ -1,3 +1,4 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -5,7 +6,7 @@ import SCMixer.Viz
 import "../controls"
 import "../graphs"
 import "pages"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Traitements d'une source ou d'une sortie : bandeau de la chaîne (GET …/processing-graph, relu à chaque
 // changement de réglages), puis la page de l'étage choisi (graphe et réglages côte à côte), et les
@@ -118,7 +119,7 @@ Item {
                       : (ws.target === "master" ? "Master — sorties " + ((ws.store && ws.store.outputChannels.master) || 1) + "/" + (((ws.store && ws.store.outputChannels.master) || 1) + 1)
                          : "Cue — sorties " + ((ws.store && ws.store.outputChannels.cue) || 3) + "/" + (((ws.store && ws.store.outputChannels.cue) || 3) + 1))
                 color: Theme.text
-                font.pixelSize: 15
+                font.pixelSize: Theme.fontTitle
                 font.bold: true
             }
             ConfirmButton {
@@ -193,7 +194,7 @@ Item {
                 sourceComponent: Rectangle {
                     color: Theme.panel
                     border.color: Theme.line
-                    radius: 6
+                    radius: Theme.radiusXl
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 8
@@ -207,15 +208,15 @@ Item {
                                 enabled: wave.hasFrame
                                 onClicked: wave.frozen = !wave.frozen
                             }
-                            ComboBox {
+                            Styled.ComboBox {
                                 id: rate
                                 objectName: "wave-display-rate"
                                 Accessible.name: qsTr("Cadence d’affichage de l’onde")
                                 model: [qsTr("1 image/s"), qsTr("4 images/s"), qsTr("Cadence du flux")]
                                 currentIndex: 1
                             }
-                            Text { text: qsTr("Avant les effets"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
-                            Text { text: qsTr("Après les effets"); color: Theme.accent; font.pixelSize: Theme.fontSmall }
+                            Text { text: qsTr("Avant les effets"); color: Theme.signalPre; font.pixelSize: Theme.fontSmall }
+                            Text { text: qsTr("Après les effets"); color: Theme.signalPost; font.pixelSize: Theme.fontSmall }
                         }
                         Item {
                             Layout.fillWidth: true
@@ -228,8 +229,8 @@ Item {
                                 stream: ws.waveformStream
                                 sourceId: ws.target
                                 sourceIndex: ws.source ? (ws.source.vizIndex ?? -1) : -1
-                                preColor: Theme.dim
-                                postColor: Theme.accent
+                                preColor: Theme.signalPre
+                                postColor: Theme.signalPost
                             }
                         }
                     }
@@ -267,7 +268,7 @@ Item {
                 contentHeight: Math.max(height, pageLoader.item ? pageLoader.item.implicitHeight : 0)
                 boundsBehavior: Flickable.StopAtBounds
                 interactive: contentHeight > height
-                ScrollBar.vertical: ScrollBar { policy: pageView.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                ScrollBar.vertical: Styled.ScrollBar { policy: pageView.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
             Loader {
                 id: pageLoader
                 objectName: "page-loader"
@@ -291,7 +292,7 @@ Item {
                 objectName: "gutter"
                 Layout.fillHeight: true
                 Layout.preferredWidth: 20 + ws.meters.length * 22
-                color: Theme.panel; radius: 6; border.color: Theme.line
+                color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
                 Row {
                     anchors.fill: parent
                     anchors.margins: 8
