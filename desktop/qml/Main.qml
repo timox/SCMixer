@@ -9,6 +9,7 @@ MixerWindow {
     recordingResource: Recording
     engineLog: EngineLog
     processingResources: Processing
+    apiDescription: ApiDescription
     overviewResource: Overview
     sourceCommands: Sources
     presetsResource: Presets

@@ -17,6 +17,26 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void apiDescriptionKeepsTheLastPublishedContract()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        ApiDocument description(&api, ApiRoutes::getOpenapiJson(), nullptr, ApiDocument::Retention::LastConfirmed);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        description.refresh();
+        const int request = transport.requests.size() - 1;
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/openapi.json"));
+        transport.reply(request, 200, R"({"openapi":"3.1.0","paths":{}})");
+        description.refresh();
+        transport.reply(request + 1, 503, R"({"error":{"code":"BUSY","message":"Occupé"}})");
+        QCOMPARE(description.error(), QString("Occupé"));
+        QCOMPARE(description.document().value("openapi").toString(), QString("3.1.0"));
+        emit channel.disconnected();
+        QVERIFY(description.document().contains("paths"));
+    }
+
     void overviewShowsStoredTargetsEvenWhenAudioIsStopped()
     {
         FakeTransport transport;

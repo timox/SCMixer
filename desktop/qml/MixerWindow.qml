@@ -19,6 +19,7 @@ FenetrePanneaux {
     property var processingResources: null
     property var sourceCommands: null
     property var overviewResource: null
+    property var apiDescription: null
     property var engineLog: null
     property var presetsResource: null
     property var benches: null
@@ -347,7 +348,7 @@ FenetrePanneaux {
                 famille: Theme.diagnostic
                 titre: "API"
                 ouvert: false
-                ApiTab { anchors.fill: parent; client: win.client; parameters: win.store.parameters }
+                ApiTab { anchors.fill: parent; resource: win.apiDescription; connected: win.client.connected; parameters: win.store.parameters }
             }
         }
         Zone {

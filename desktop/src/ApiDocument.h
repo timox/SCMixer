@@ -9,7 +9,9 @@ class ApiDocument : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 public:
-    ApiDocument(ApiClient *client, ApiRoutes::Operation route, QObject *parent = nullptr);
+    enum class Retention { Live, LastConfirmed };
+    ApiDocument(ApiClient *client, ApiRoutes::Operation route, QObject *parent = nullptr,
+                Retention retention = Retention::Live);
     QVariantMap document() const { return m_document; }
     QString error() const { return m_error; }
     bool loading() const { return m_loading; }
@@ -21,6 +23,7 @@ signals:
 private:
     ApiClient *m_client;
     const ApiRoutes::Operation m_route;
+    const Retention m_retention;
     QVariantMap m_document;
     QString m_error;
     bool m_loading = false;

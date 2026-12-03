@@ -7,12 +7,12 @@ import SCMixer.Theme
 
 Item {
     id: tab
-    property var client: null
+    property var resource: null
+    property bool connected: false
     property var parameters: ({})
     property bool dictionaryShown: false
-    property var operations: []
+    readonly property var operations: readOperations(resource?.document || ({}))
     property var selectedOperation: null
-    property string errorText: ""
     readonly property var dictionaryRows: dictionaryShown ? [
         [qsTr("Source"), parameters.source || ({})],
         [qsTr("Multibande"), (parameters.source || ({})).bandCompressor || ({})],
@@ -33,9 +33,10 @@ Item {
     }
 
     function load() {
-        errorText = "";
-        if (client && client.connected)
-            client.get("/api/openapi.json");
+        if (connected && resource) {
+            resource.dismissError();
+            resource.refresh();
+        }
     }
     function readOperations(document) {
         var rows = [];
@@ -54,28 +55,15 @@ Item {
             }
         }
         rows.sort(function (a, b) { return a.path.localeCompare(b.path) || a.method.localeCompare(b.method); });
-        operations = rows;
-        if (!dictionaryShown)
-            selectedOperation = rows[0] || null;
+        return rows;
     }
-
+    onOperationsChanged: if (!dictionaryShown) selectedOperation = operations[0] || null
     onDictionaryRowsChanged: if (dictionaryShown) selectedOperation = dictionaryRows[0] || null
     onDictionaryShownChanged: if (!dictionaryShown) selectedOperation = operations[0] || null
 
     onVisibleChanged: if (visible) load()
-    Connections {
-        target: tab.client
-        ignoreUnknownSignals: true
-        function onConnectedChanged() { if (tab.visible) tab.load() }
-        function onResponseReceived(method, path, body) {
-            if (method === "GET" && path === "/api/openapi.json")
-                tab.readOperations(body);
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (method === "GET" && path === "/api/openapi.json")
-                tab.errorText = message;
-        }
-    }
+    onConnectedChanged: if (visible && connected) load()
+    Component.onCompleted: if (visible && connected) load()
 
     ColumnLayout {
         anchors.fill: parent
@@ -103,7 +91,7 @@ Item {
             }
             ActionButton { visible: !tab.dictionaryShown; label: "Actualiser"; onClicked: tab.load() }
         }
-        ErrorBanner { Layout.fillWidth: true; text: tab.errorText; onDismissed: tab.errorText = "" }
+        ErrorBanner { Layout.fillWidth: true; text: tab.resource?.error || ""; onDismissed: tab.resource.dismissError() }
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true

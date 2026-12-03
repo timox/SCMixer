@@ -201,6 +201,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "EngineLog", &log);
     ProcessingResources processing(&api, store.sources(), &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Processing", &processing);
+    ApiDocument apiDescription(&api, ApiRoutes::getOpenapiJson(), &app, ApiDocument::Retention::LastConfirmed);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "ApiDescription", &apiDescription);
     ApiDocument overview(&api, ApiRoutes::getProcessingOverview(), &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Overview", &overview);
     Sources sources(&api, &app);

@@ -7,10 +7,25 @@ ApiTab {
     width: 1300
     height: 700
     parameters: testStore.parameters
+    resource: QtObject {
+        property var document: ({})
+        property string error: ""
+        function refresh() {}
+        function dismissError() { error = "" }
+    }
 
     TestCase {
         name: "DictionnaireDSP"
         when: windowShown
+
+        function test_openApiListsPublishedMethodsAndDetails() {
+            api.resource.document = {paths: {"/z": {post:{summary:"Écrire"}}, "/a": {get:{summary:"Lire"}}}};
+            tryCompare(api, "operations", api.visibleOperations);
+            compare(api.operations.length, 2);
+            compare(api.selectedOperation.path, "/a");
+            compare(api.selectedOperation.method, "GET");
+            compare(JSON.parse(api.selectedOperation.details).operation.summary, "Lire");
+        }
 
         function test_showsCatalogueFromApiState() {
             testBridge.reset();
