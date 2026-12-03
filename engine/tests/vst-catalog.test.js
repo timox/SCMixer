@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { defaultVstDirectories, VstCatalog } from '../src/runtime/vst-catalog.js';
+
+const cid = '00112233445566778899AABBCCDDEEFF';
+const effect = (name = 'Delay', tags = ['Fx', 'Delay']) => ({
+  CID:cid, Name:name, Vendor:'Éditeur', Category:'Audio Module Class', 'Sub Categories':tags,
+});
+
+async function setup(t, probe = assert.fail) {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'scmixer-fx-'));
+  t.after(() => fs.rm(temp, {recursive:true, force:true}));
+  const root = path.join(temp, 'VST3');
+  await fs.mkdir(root);
+  const options = {dataDir:path.join(temp,'data'), defaultDirectories:[root], probe};
+  const catalog = new VstCatalog(options);
+  return {temp, root, options, catalog};
+}
+
+async function makeBundle(root, filename, classes, arch = 'x86_64-win') {
+  const dir = path.join(root, filename + '.vst3');
+  await fs.mkdir(path.join(dir, 'Contents', arch), {recursive:true});
+  await fs.writeFile(path.join(dir, 'Contents', arch, path.basename(dir)), 'binaire de test');
+  if (classes) {
+    await fs.mkdir(path.join(dir, 'Contents', 'Resources'));
+    await fs.writeFile(path.join(dir,'Contents','Resources','moduleinfo.json'),
+      "{ // Steinberg autorise JSON5\n Classes:" + JSON.stringify(classes) + ",}");
+  }
+  return dir;
+}
+
+test('Windows : emplacements utilisateur, machine et application', () => {
+  const roots = defaultVstDirectories({LOCALAPPDATA:'C:/profil/AppData/Local', CommonProgramFiles:'C:/machine/Common Files'});
+  assert.equal(roots[0], path.join('C:/profil/AppData/Local','Programs','Common','VST3'));
+  assert.equal(roots[1], path.join('C:/machine/Common Files','VST3'));
+  assert.equal(path.basename(path.dirname(roots[2])), 'desktop');
+});
+
+test('scan récursif : JSON5, dédoublonnage par CID et exclusion des VST2 / instruments / bundles ambigus', async t => {
+  const {temp,root,catalog} = await setup(t);
+  const main = await makeBundle(path.join(root,'éditeur'), 'Echo', [effect(), {...effect(), Category:'Component Controller Class'}]);
+  await makeBundle(root, 'Synth', [effect('Synth',['Instrument','Synth'])]);
+  await makeBundle(root, 'Hybride', [effect('Hybride','Fx|Instrument')]);
+  const mixed = await makeBundle(root,'Mixte',[effect(),effect('Orgue',['Instrument'])]);
+  await makeBundle(root,'ancien',[effect()], 'x86-win');
+  await fs.writeFile(path.join(root,'Delay.dll'), 'VST2');
+  const extra = path.join(temp,'ailleurs');
+  await makeBundle(extra,'Copie',[effect()]);
+  catalog.configure({directories:[extra,extra]});
+  const result = await catalog.scan();
+  assert.equal(result.scanning,false);
+  assert.deepEqual(result.effects,[{cid,name:'Delay',vendor:'Éditeur',path:await fs.realpath(main)}]);
+  assert.equal(result.issues.length,2);
+  assert.ok(result.issues.some(entry=>entry.path === mixed && entry.message.includes('Plusieurs classes')));
+  assert.equal(await catalog.resolve(main), await fs.realpath(main));
+  await assert.rejects(catalog.resolve(mixed), {code:'VALIDATION'});
+  await assert.rejects(catalog.resolve(path.join(main,'Contents','x86_64-win',path.basename(main))),{code:'VALIDATION'});
+});
+
+test('liste noire persistante bloque les modules lors du scan et à l’ouverture', async t => {
+  let calls = 0;
+  const {temp,root,options,catalog} = await setup(t, async () => { calls++; return [effect()]; });
+  const blocked = path.join(root,'Bloqué.vst3');
+  const allowed = await makeBundle(root,'SansManifeste');
+  await fs.writeFile(blocked,'');
+  const outside = path.join(temp,'Autre.vst3');
+  await fs.writeFile(outside,'');
+  catalog.configure({blacklist:[blocked]});
+  const reopened = new VstCatalog(options);
+  const result = await reopened.scan();
+  assert.equal(calls,1);
+  assert.deepEqual(result.effects.map(f=>f.path),[await fs.realpath(allowed)]);
+  await assert.rejects(reopened.resolve(blocked),/liste noire/);
+  await assert.rejects(reopened.resolve(outside),{code:'VALIDATION'});
+  assert.equal(calls,1);
+  reopened.configure({blacklist:[]});
+  assert.equal(await reopened.resolve(blocked),await fs.realpath(blocked));
+  assert.equal(calls,2);
+});
+
+test('le scan est partagé, survit à un échec local, puis invalide une sonde en cours sur changement de politique', async t => {
+  let entered, finish;
+  const started = new Promise(resolve=>{entered=resolve;});
+  let hang = false;
+  const {root,catalog} = await setup(t, async (module, {signal}) => {
+    if (path.basename(module)==='A.vst3') throw new Error('Délai de sonde dépassé');
+    if (hang) { entered(signal); await new Promise(resolve=>{finish=resolve;}); }
+    return [effect()];
+  });
+  const blocked = path.join(root,'B.vst3');
+  for(const name of ['A.vst3','B.vst3']) await fs.writeFile(path.join(root,name),'');
+  const scan = catalog.scan();
+  assert.equal(catalog.snapshot().scanning,true);
+  assert.equal(scan,catalog.scan());
+  const result = await scan;
+  assert.equal(result.effects.length,1);
+  assert.equal(result.issues[0].message,'Délai de sonde dépassé');
+  hang = true;
+  const pending = catalog.scan();
+  const signal = await started;
+  catalog.configure({blacklist:[blocked]});
+  assert.equal(signal.aborted,true);
+  finish();
+  assert.equal((await pending).effects.length,0);
+  assert.equal(catalog.snapshot().scanning,false);
+});
