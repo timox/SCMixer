@@ -1,24 +1,62 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Dialogs
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
 import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
+import "VstCatalogRows.js" as CatalogRows
 
-ColumnLayout {
+Control {
     id: panel
-    signal effectChosen(string path)
     required property var client
     required property var catalog
+    property string sourceName: ""
+    property string insertionProblem: ""
+    property string selectedPath: ""
+    property bool externalHeader: false
+    property int section: 0
+    property bool grouped: true
+    property var collapsed: []
+    signal effectChosen(string path)
+    signal insertRequested(string path)
     readonly property var doc: catalog?.document || ({})
     readonly property bool connected: client?.connected === true
     readonly property bool editable: connected && !!doc.directories && !catalog?.loading && !doc.scanning
-    property int section: 0
     readonly property var directories: doc.directories || []
     readonly property var excluded: doc.blacklist || []
+    readonly property var roots: (doc.defaultDirectories || []).concat(directories)
+    readonly property var inventory: CatalogRows.inventory(doc.effects || [], roots)
+    readonly property var shown: CatalogRows.rows(inventory, filter.text, grouped, collapsed)
+    readonly property var directoryCounts: {
+        const counts = {}
+        for (const effect of inventory) counts[effect.root] = (counts[effect.root] || 0) + 1
+        return counts
+    }
+    readonly property var selected: inventory.find(effect => effect.path === selectedPath)
+    readonly property var sectionNames: [qsTr("Effets"), qsTr("Dossiers"), qsTr("Liste noire"), qsTr("Incidents")]
+    readonly property var counts: [inventory.length, roots.length, excluded.length, (doc.issues || []).length]
+    readonly property var settingsRows: section === 1
+        ? roots.map((path, i) => ({path: path, standard: i < (doc.defaultDirectories || []).length}))
+        : section === 2 ? excluded.map(path => ({path: path})) : section === 3 ? doc.issues || [] : []
+    readonly property bool narrow: availableWidth < Theme.graphCompactWidth
+    property var pendingExclusion: null
+    padding: Theme.space5
+
+    function effectCount(count) { return count === 1 ? qsTr("1 effet") : qsTr("%1 effets").arg(count) }
     function refresh() {
         if (visible && connected && catalog && !catalog.loading) catalog.refresh()
+    }
+    function appendPath(path) {
+        const value = path.trim()
+        if (!value || !editable) return
+        if (section === 1) catalog.save(directories.concat([value]), excluded)
+        else catalog.save(directories, excluded.concat([value]))
+    }
+    function confirmExclusion(effect) {
+        if (!editable || !effect) return
+        pendingExclusion = effect
+        confirmation.open()
     }
     onConnectedChanged: Qt.callLater(refresh)
     onVisibleChanged: Qt.callLater(refresh)
@@ -29,158 +67,259 @@ ColumnLayout {
         running: panel.visible && panel.connected && panel.doc.scanning === true
         onTriggered: panel.refresh()
     }
-    function appendPath(path) {
-        const value = path.trim()
-        if (!value || !editable) return
-        if (section === 1) catalog.save(directories.concat([value]), excluded)
-        else catalog.save(directories, excluded.concat([value]))
+    Shortcut {
+        sequences: [StandardKey.Find]
+        enabled: panel.visible && panel.Window.window?.active === true
+        onActivated: { panel.section = 0; filter.forceActiveFocus(); filter.selectAll() }
     }
-    function rows() {
-        if (section === 0) {
-            const query = filter.text.trim().toLocaleLowerCase()
-            return (doc.effects || []).filter(effect => !query || (effect.name + " " + effect.path).toLocaleLowerCase().includes(query))
-        }
-        if (section === 1) return (doc.defaultDirectories || []).map(p => ({path:p, standard:true}))
-                               .concat(directories.map(p => ({path:p})))
-        if (section === 2) return excluded.map(p => ({path:p}))
-        return doc.issues || []
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        ActionButton {
-            objectName: "vst-scan"
-            label: qsTr("Analyser les dossiers")
-            enabled: panel.editable
-            onClicked: panel.catalog.scan()
-        }
-        Label {
-            Layout.fillWidth: true
-            color: Theme.dim
-            wrapMode: Text.Wrap
-            text: panel.doc.scanning ? qsTr("Analyse en cours…") : panel.doc.scannedAt
-                ? qsTr("Dernière analyse le %1").arg(new Date(panel.doc.scannedAt).toLocaleString(Qt.locale(), Locale.ShortFormat))
-                : qsTr("Aucune analyse terminée")
-        }
-    }
-    Flow {
-        Layout.fillWidth: true
-        Layout.preferredHeight: childrenRect.height
-        spacing: 4
-        Repeater {
-            model: [qsTr("Effets"), qsTr("Dossiers"), qsTr("Liste noire"), qsTr("Incidents")]
-            delegate: ActionButton {
-                required property int index
-                required property string modelData
-                objectName: "vst-section-" + index
-                label: modelData
-                checked: panel.section === index
-                onClicked: { panel.section = index; entry.clear() }
-            }
-        }
-    }
-    Label {
-        color: Theme.dim
-        wrapMode: Text.Wrap
-        Layout.fillWidth: true
-        text: [qsTr("Effets VST3 disponibles pour les inserts de source."),
-               qsTr("Dossiers standard et dossiers supplémentaires à analyser."),
-               qsTr("Les modules exclus sont ignorés lors de l’analyse et de l’insertion."),
-               qsTr("Modules que la dernière analyse n’a pas pu identifier.")][panel.section]
-    }
-    Styled.TextField {
-        id: filter
-        Layout.fillWidth: true
-        visible: panel.section === 0
-        placeholderText: qsTr("Rechercher un effet par nom ou chemin")
-        Accessible.name: placeholderText
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        visible: panel.section === 1 || panel.section === 2
-        enabled: panel.editable
-        Styled.TextField {
-            id: entry
-            objectName: "vst-path-entry"
-            Layout.fillWidth: true
-            Layout.minimumWidth: 40
-            placeholderText: panel.section === 1 ? qsTr("Chemin d’un dossier") : qsTr("Chemin du module .vst3")
-            Accessible.name: placeholderText
-            onAccepted: panel.appendPath(text)
-        }
-        ActionButton {
-            label: qsTr("Parcourir…")
-            onClicked: panel.section === 1 ? folder.open() : file.open()
-        }
-        ActionButton {
-            objectName: "vst-path-add"
-            label: qsTr("Ajouter")
-            enabled: entry.text.trim().length > 0
-            onClicked: panel.appendPath(entry.text)
-        }
-    }
-    FolderDialog { id: folder; onAccepted: entry.text = panel.client.localPath(selectedFolder) }
-    FileDialog { id: file; nameFilters: [qsTr("Modules VST3 (*.vst3)")]; onAccepted: entry.text = panel.client.localPath(selectedFile) }
-    Label {
-        Layout.fillWidth: true
-        visible: text.length > 0
-        color: Theme.warn
-        wrapMode: Text.Wrap
-        text: panel.catalog?.error || ""
-    }
-    ListView {
-        id: list
-        objectName: "vst-catalog-rows"
-        Layout.fillHeight: true
-        Layout.fillWidth: true
-        clip: true
-        spacing: 4
-        model: panel.rows()
-        ScrollBar.vertical: ScrollBar {}
-        Label {
-            anchors.top: parent.top
-            color: Theme.dim
-            visible: !list.count
-            text: [qsTr("Aucun effet disponible."), qsTr("Aucun dossier configuré."),
-                   qsTr("Aucun module exclu."), qsTr("Aucun incident signalé.")][panel.section]
-        }
-        delegate: RowLayout {
-            id: row
-            width: list.width - 14
-            required property var modelData
-            ColumnLayout {
+
+    readonly property Component headerTools: Component {
+        RowLayout {
+            spacing: Theme.graphSectionGap
+            Label {
                 Layout.fillWidth: true
-                Label {
-                    visible: text.length > 0
-                    Layout.fillWidth: true
-                    color: Theme.text
-                    wrapMode: Text.Wrap
-                    text: row.modelData.name || row.modelData.message || (row.modelData.standard ? qsTr("Dossier standard") : "")
-                }
-                Label {
-                    Layout.fillWidth: true
-                    color: Theme.dim
-                    wrapMode: Text.WrapAnywhere
-                    text: row.modelData.path
-                }
+                Layout.minimumWidth: 0
+                text: panel.effectCount(panel.inventory.length) + (panel.doc.scannedAt
+                    ? qsTr(" · analysé le %1").arg(new Date(panel.doc.scannedAt).toLocaleString(Qt.locale(), Locale.ShortFormat))
+                    : qsTr(" · aucune analyse terminée"))
+                color: Theme.textSecondary
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
             }
             ActionButton {
-                visible: panel.section === 0
-                label: qsTr("Choisir")
+                objectName: "vst-scan"
+                label: panel.doc.scanning ? qsTr("Analyse en cours…") : qsTr("Analyser les dossiers")
                 enabled: panel.editable
-                onClicked: panel.effectChosen(row.modelData.path)
+                onClicked: panel.catalog.scan()
             }
-            ActionButton {
-                objectName: "vst-row-action"
-                visible: !row.modelData.standard && (panel.section !== 3 || /\.vst3$/i.test(row.modelData.path))
-                enabled: panel.editable && !((panel.section === 0 || panel.section === 3) && panel.excluded.includes(row.modelData.path))
-                label: [qsTr("Exclure"), qsTr("Retirer"), qsTr("Réautoriser"), qsTr("Exclure")][panel.section]
-                onClicked: {
-                    const path = row.modelData.path
-                    if (panel.section === 1) panel.catalog.save(panel.directories.filter(p => p !== path), panel.excluded)
-                    else if (panel.section === 2) panel.catalog.save(panel.directories, panel.excluded.filter(p => p !== path))
-                    else panel.catalog.save(panel.directories, panel.excluded.concat([path]))
+        }
+    }
+
+    contentItem: ColumnLayout {
+        spacing: Theme.graphSectionGap
+        Loader {
+            Layout.fillWidth: true
+            active: !panel.externalHeader
+            visible: active
+            sourceComponent: panel.headerTools
+        }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: panel.narrow ? 1 : 2
+            rowSpacing: Theme.graphControlGap
+            columnSpacing: Theme.graphSectionGap
+            Rectangle {
+                implicitWidth: segments.implicitWidth
+                implicitHeight: segments.implicitHeight
+                color: Theme.surfaceBase
+                border.color: Theme.actionBorder
+                radius: Theme.radiusSm
+                Row {
+                    id: segments
+                    spacing: 0
+                    Repeater {
+                        model: panel.sectionNames
+                        delegate: ActionButton {
+                            required property int index
+                            required property string modelData
+                            objectName: "vst-section-" + index
+                            checked: panel.section === index
+                            label: modelData + " " + panel.counts[index]
+                            implicitWidth: contentItem.implicitWidth + (panel.narrow ? Theme.graphSectionGap : Theme.space5 * 2)
+                            onClicked: { panel.section = index; entry.clear() }
+                            contentItem: Text {
+                                text: parent.label
+                                color: parent.checked ? Theme.onAccent
+                                    : index === 3 && panel.counts[3] ? Theme.stateWarn : Theme.textPrimary
+                                font.pixelSize: Theme.fontSmall
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                color: parent.checked ? Theme.accent : parent.hovered ? Theme.surfaceRaised : "transparent"
+                                border.width: parent.visualFocus ? Theme.radiusHair : 0
+                                border.color: Theme.focusRing
+                            }
+                        }
+                    }
                 }
             }
+            Toggle {
+                objectName: "vst-group"
+                Layout.alignment: panel.narrow ? Qt.AlignLeft : Qt.AlignRight
+                visible: panel.section === 0
+                checked: panel.grouped
+                label: qsTr("Regrouper par dossier")
+                onToggled: value => panel.grouped = value
+            }
+        }
+        Styled.TextField {
+            id: filter
+            objectName: "vst-search"
+            Layout.fillWidth: true
+            visible: panel.section === 0
+            leftPadding: Theme.listGroupHeight
+            placeholderText: qsTr("Rechercher par nom, dossier ou chemin")
+            Accessible.name: placeholderText
+            Item {
+                width: Theme.graphBadgeSize
+                height: width
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.graphSectionGap
+                anchors.verticalCenter: parent.verticalCenter
+                Rectangle {
+                    width: parent.width * 0.66; height: width
+                    radius: width / 2; color: "transparent"
+                    border.color: Theme.textSecondary
+                }
+                Rectangle {
+                    x: parent.width * 0.55; y: x
+                    width: parent.width / 2; height: Theme.radiusHair
+                    rotation: 45; transformOrigin: Item.Left
+                    color: Theme.textSecondary
+                }
+            }
+        }
+        RowLayout {
+            visible: panel.section === 1 || panel.section === 2
+            Layout.fillWidth: true
+            enabled: panel.editable
+            Styled.TextField {
+                id: entry
+                objectName: "vst-path-entry"
+                Layout.fillWidth: true
+                Layout.minimumWidth: Theme.listRowHeight
+                placeholderText: panel.section === 1 ? qsTr("Chemin d’un dossier") : qsTr("Chemin du module .vst3")
+                Accessible.name: placeholderText
+                onAccepted: panel.appendPath(text)
+            }
+            ActionButton { label: qsTr("Parcourir…"); onClicked: panel.section === 1 ? folder.open() : file.open() }
+            ActionButton { objectName: "vst-path-add"; label: qsTr("Ajouter"); enabled: !!entry.text.trim(); onClicked: panel.appendPath(entry.text) }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: !!text
+            color: Theme.stateDangerText
+            wrapMode: Text.Wrap
+            text: panel.catalog?.error || ""
+        }
+        VstEffectTable {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: panel.section === 0
+            rows: panel.shown
+            query: filter.text
+            collapsed: panel.collapsed
+            selectedPath: panel.selectedPath
+            sourceName: panel.sourceName
+            insertionProblem: panel.insertionProblem
+            editable: panel.editable
+            onScan: panel.catalog.scan()
+            onChoose: path => panel.effectChosen(path)
+            onInsert: path => panel.insertRequested(path)
+            onExclude: effect => panel.confirmExclusion(effect)
+            onToggleGroup: key => panel.collapsed = panel.collapsed.includes(key)
+                ? panel.collapsed.filter(it => it !== key) : panel.collapsed.concat([key])
+        }
+        ListView {
+            id: settings
+            objectName: "vst-catalog-rows"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: panel.section !== 0
+            clip: true
+            model: panel.settingsRows
+            ScrollBar.vertical: ScrollBar {}
+            delegate: Rectangle {
+                id: row
+                required property var modelData
+                width: settings.width
+                implicitHeight: Math.max(Theme.listRowHeight, settingContent.implicitHeight + Theme.space5)
+                color: Theme.surfacePanel
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.radiusHair; color: Theme.line }
+                RowLayout {
+                    id: settingContent
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.space5
+                    anchors.rightMargin: Theme.space5
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: Theme.graphControlGap
+                        Label {
+                            Layout.fillWidth: true
+                            color: Theme.textPrimary
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.vstPathFont
+                            elide: Text.ElideLeft
+                            text: row.modelData.path
+                            HoverHandler { id: settingHover }
+                            Styled.ToolTip.visible: settingHover.hovered
+                            Styled.ToolTip.text: text
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: !!text
+                            font.pixelSize: Theme.fontSmall
+                            color: panel.section === 3 ? Theme.stateDangerText : Theme.textSecondary
+                            wrapMode: Text.Wrap
+                            text: panel.section === 1 ? (row.modelData.standard ? qsTr("Dossier standard") : qsTr("Dossier supplémentaire"))
+                                + " · " + panel.effectCount(panel.directoryCounts[CatalogRows.normalized(row.modelData.path)] || 0)
+                                : panel.section === 3 ? qsTr("Analyse · %1").arg(row.modelData.message || "") : ""
+                        }
+                    }
+                    ActionButton {
+                        objectName: "vst-row-action"
+                        visible: !row.modelData.standard && (panel.section !== 3 || /\.vst3$/i.test(row.modelData.path))
+                        enabled: panel.editable && !(panel.section === 3 && panel.excluded.includes(row.modelData.path))
+                        label: panel.section === 1 ? qsTr("Retirer") : panel.section === 2 ? qsTr("Réintégrer") : qsTr("Exclure…")
+                        onClicked: {
+                            const path = row.modelData.path
+                            if (panel.section === 1) panel.catalog.save(panel.directories.filter(p => p !== path), panel.excluded)
+                            else if (panel.section === 2) panel.catalog.save(panel.directories, panel.excluded.filter(p => p !== path))
+                            else panel.confirmExclusion(row.modelData)
+                        }
+                    }
+                }
+            }
+            Label {
+                anchors.centerIn: parent
+                visible: !settings.count
+                color: Theme.textSecondary
+                text: [ "", qsTr("Aucun dossier configuré"), qsTr("Aucun module exclu"), qsTr("Aucun incident signalé") ][panel.section]
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: panel.section === 0
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSmall
+            wrapMode: Text.Wrap
+            text: (panel.selected ? qsTr("Sélection · %1").arg(panel.selected.name) : qsTr("Aucun effet sélectionné"))
+                + qsTr("    ↑ ↓ Choisir · Entrée Insérer · Suppr Exclure")
+        }
+    }
+    Dialogs.FolderDialog { id: folder; onAccepted: entry.text = panel.client.localPath(selectedFolder) }
+    Dialogs.FileDialog { id: file; nameFilters: [qsTr("Modules VST3 (*.vst3)")]; onAccepted: entry.text = panel.client.localPath(selectedFile) }
+    Dialog {
+        id: confirmation
+        objectName: "vst-exclusion-dialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(Theme.sidePanelWidth, parent ? parent.width - Theme.space5 * 2 : Theme.sidePanelWidth)
+        modal: true
+        title: qsTr("Exclure l’effet ?")
+        standardButtons: Dialog.Cancel | Dialog.Ok
+        onOpened: standardButton(Dialog.Ok).text = qsTr("Exclure")
+        onAccepted: {
+            const path = panel.pendingExclusion?.path
+            if (panel.editable && path && !panel.excluded.includes(path))
+                panel.catalog.save(panel.directories, panel.excluded.concat([path]))
+        }
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: qsTr("« %1 » passera dans la liste noire et ne sera plus proposé.").arg(panel.pendingExclusion?.name || panel.pendingExclusion?.path || "")
         }
     }
 }
