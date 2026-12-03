@@ -1,3 +1,4 @@
+import { stageResponse } from './curve-response.js';
 import { route } from '../async-route.js';
 import { ApiError } from '../../contract/errors.js';
 import { assertModelsAvailable } from '../../contract/models.js';
@@ -70,6 +71,11 @@ export function registerOutputRoutes(api, engine) {
     res.json(session.outputs[output]);
   });
   api.route('/outputs/:output/:stage').put(editStage).patch(editStage);
+
+  api.get('/outputs/:output/processing-graph/response', route((req, res) => {
+    const output = engine.session().outputs[checkOutput(req.params.output)];
+    res.json(stageResponse(req.query, 'output', output, output.variants, engine));
+  }));
 
   api.get('/outputs/:output/processing-graph', route(async (req, res) => {
     const id = checkOutput(req.params.output);

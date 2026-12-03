@@ -136,6 +136,11 @@ inline Operation putSourcesByIdViz(const QString &id)
     return {QStringLiteral("PUT"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/viz")};
 }
 
+inline Operation getSourcesByIdProcessingGraphResponse(const QString &id)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing-graph/response")};
+}
+
 inline Operation getSourcesByIdProcessingGraph(const QString &id)
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing-graph")};
@@ -209,6 +214,11 @@ inline Operation putOutputsByOutputByStage(const QString &output, const QString 
 inline Operation patchOutputsByOutputByStage(const QString &output, const QString &stage)
 {
     return {QStringLiteral("PATCH"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/") + QString::fromLatin1(QUrl::toPercentEncoding(stage))};
+}
+
+inline Operation getOutputsByOutputProcessingGraphResponse(const QString &output)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/processing-graph/response")};
 }
 
 inline Operation getOutputsByOutputProcessingGraph(const QString &output)

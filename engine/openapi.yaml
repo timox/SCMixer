@@ -390,6 +390,18 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
+  /api/sources/{id}/processing-graph/response:
+    parameters: [ { $ref: '#/components/parameters/SourceId' } ]
+    get:
+      summary: Courbe théorique d’un étage selon les réglages confirmés de la session
+      parameters:
+        - { name: stage, in: query, required: true, description: Étage ou bande de compresseur (ex. bandCompressor/low), schema: { type: string } }
+        - { name: points, in: query, schema: { type: integer, minimum: 2, maximum: 2048, default: 160 } }
+      responses:
+        '200': { description: Courbe de présentation, content: { application/json: { schema: { $ref: '#/components/schemas/StageCurve' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
   /api/sources/{id}/processing-graph:
     parameters: [ { $ref: '#/components/parameters/SourceId' } ]
     get:
@@ -618,6 +630,18 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /api/outputs/{output}/processing-graph/response:
+    parameters: [ { $ref: '#/components/parameters/Output' } ]
+    get:
+      summary: Courbe théorique d’un étage selon les réglages confirmés de la session
+      parameters:
+        - { name: stage, in: query, required: true, schema: { type: string } }
+        - { name: points, in: query, schema: { type: integer, minimum: 2, maximum: 2048, default: 160 } }
+      responses:
+        '200': { description: Courbe de présentation, content: { application/json: { schema: { $ref: '#/components/schemas/StageCurve' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
   /api/outputs/{output}/processing-graph:
     parameters: [ { $ref: '#/components/parameters/Output' } ]
     get:
@@ -1091,6 +1115,16 @@ components:
             eq:
               description: "Banc EQ : champs method, low, mid, high (corps de requête { method, parameters: { low, mid, high } })."
               allOf: [ { $ref: '#/components/schemas/ParameterStage' } ]
+    StageCurve:
+      type: object
+      required: [stage, graph, points]
+      properties:
+        stage: { type: string }
+        graph: { type: [string, 'null'] }
+        points:
+          type: array
+          description: Liste vide si le modèle ou la fréquence nécessaires au calcul sont inconnus.
+          items: { type: object, additionalProperties: { type: number } }
     StagePresentation:
       type: object
       required: [page]

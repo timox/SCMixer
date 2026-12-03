@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SOURCE_STAGES, BAND_GROUPS } from '../../contract/schemas.js';
+import { stageResponse } from './curve-response.js';
 import { route } from '../async-route.js';
 import { ApiError } from '../../contract/errors.js';
 import {
@@ -49,6 +50,11 @@ export function registerSourceRoutes(api, engine) {
   api.put('/sources/:id/viz', route(async (req, res) => {
     const { enabled } = parse(VizRequest, req.body, 'Télémétrie de source');
     res.json(sourcePayload(engine, await engine.setSourceViz(req.params.id, enabled)));
+  }));
+
+  api.get('/sources/:id/processing-graph/response', route((req, res) => {
+    const source = find(engine.session(), req.params.id);
+    res.json(stageResponse(req.query, 'source', source.processing, source.variants, engine));
   }));
 
   api.get('/sources/:id/processing-graph', route(async (req, res) => {
