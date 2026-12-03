@@ -74,7 +74,7 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 Text { text: tab.dictionaryShown ? qsTr("Dictionnaire DSP") : "API SCMixer"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
-                Text { text: tab.dictionaryShown ? "GET /api/parameters" : "OpenAPI " + (tab.client && tab.operations.length ? "3.1 · " + tab.operations.length + " opérations" : "3.1"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                Text { objectName: "api-summary"; text: tab.dictionaryShown ? "GET /api/parameters" : "OpenAPI " + (tab.operations.length ? "3.1 · " + tab.operations.length + " opérations" : "3.1"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
             }
             Styled.TextField {
                 id: search
