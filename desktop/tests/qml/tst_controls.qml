@@ -42,9 +42,14 @@ Item {
         x: 100; y: 20
         width: 640
         client: fakeApi
-        dspTarget: ({scope:"source", id:"src-2"})
+        dspTarget: QtObject {
+            readonly property string scope: "source"
+            readonly property string targetId: "src-2"
+            signal failed(string stage, string message)
+            function setFields(stage, body) { fakeApi.patchStage("/api/sources/src-2/processing/" + stage, body) }
+            function resetStage(stage) { fakeApi.post("/api/sources/src-2/processing/" + stage + "/reset", {}) }
+        }
         stage: "lp"
-        path: "/api/sources/src-2/processing/lp"
         descriptors: parametersFixture.source.lp
         value: stateFixture.sources[1].processing.lp
         context: ({ width: 2 })
@@ -194,9 +199,9 @@ Item {
 
         function test_stagePanelShowsApiErrorAndKeepsConfirmed() {
             var freq = lpPanel.control("freq").editor;
-            fakeApi.requestFailed("PATCH", "/api/sources/src-9/processing/lp", "VALIDATION", "autre chemin");
+            lpPanel.dspTarget.failed("hp", "autre étage");
             compare(lpPanel.errorText, "");
-            fakeApi.requestFailed("PATCH", "/api/sources/src-2/processing/lp", "MODEL_UNAVAILABLE", "Modèle refusé.");
+            lpPanel.dspTarget.failed("lp", "Modèle refusé.");
             compare(lpPanel.errorText, "Modèle refusé.");
             compare(freq.displayedValue, lpPanel.value.freq);
         }

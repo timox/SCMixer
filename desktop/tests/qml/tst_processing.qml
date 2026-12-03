@@ -56,7 +56,30 @@ Item {
         function confirm(body) { snapshot = body; error = "" }
     }
 
+    Component {
+        id: targetFactory
+        QtObject {
+            required property string scope
+            required property string targetId
+            readonly property string base: scope === "source" ? "/api/sources/" + targetId + "/processing/" : "/api/outputs/" + targetId + "/"
+            signal failed(string stage, string message)
+            function setFields(stage, fields) { fakeApi.patchStage(base + stage, fields) }
+            function resetStage(stage) { fakeApi.post(base + stage + "/reset", {}) }
+            function resetLowPassState() { fakeApi.post(base + "lp/reset-state", {}) }
+        }
+    }
+    QtObject {
+        id: targets
+        property var cache: new Map()
+        function get(scope, id) {
+            if (!cache.has(id)) cache.set(id, targetFactory.createObject(root, {scope:scope, targetId:id}))
+            return cache.get(id)
+        }
+        function source(id) { return get("source", id) }
+        function output(id) { return get("output", id) }
+    }
     ProcessingTab {
+        processingResources: targets
         signalRouting: routes
         nodeTree: nodes
         id: tab

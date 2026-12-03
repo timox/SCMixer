@@ -7,12 +7,11 @@ import SCMixer.Theme
 // Passe-haut d'une sortie (infra ou latéral) : réponse du HPF du 2e ordre à côté de ses réglages.
 Item {
     id: page
-    property var dspTarget: ({})
+    property var dspTarget: null
     property string stage: ""
     property var client: null
     property var curves: null
     property var descriptors: ({ fields: [] })
-    property string path: ""
     property var value: ({})
     property real sampleRate: 0
     property var docs: []
@@ -67,7 +66,6 @@ Item {
             title: page.descriptors.label || ""
             dspTarget: page.dspTarget
             stage: page.stage
-            path: page.path
             value: page.value
             descriptors: page.descriptors
             docs: page.docs

@@ -11,11 +11,10 @@ import SCMixer.Theme
 // graphe, puis les réglages communs. Les colonnes envoient les modifications de leur bande sur le même chemin.
 Item {
     id: page
-    property var dspTarget: ({})
+    property var dspTarget: null
     property var client: null
     property var curves: null
     property var descriptors: ({ fields: [] })
-    property string path: ""
     property var value: ({})
     property real sampleRate: 0
     property var docs: []
@@ -60,7 +59,7 @@ Item {
             selectedBand = band;
         }
         next[band + "Enabled"] = enabled;
-        client.patchStage(path, next);
+        dspTarget?.setFields("eq", next);
     }
     readonly property real span: Math.max(12, Math.ceil((Number(value.rangeDb) + 3) / 6) * 6)
 
@@ -164,7 +163,6 @@ Item {
             client: page.client
             dspTarget: page.dspTarget
             stage: "eq"
-            path: page.path
             value: page.value
             descriptors: page.descriptors
             dspView: eqDsp
@@ -181,7 +179,7 @@ Item {
                     const change = { [band + "Notch"]: index === 1 };
                     if (page.bandPassField) change[band + "BandPass"] = index === 2;
                     currentIndex = Qt.binding(() => page.shapeIndex(page.editedBand));
-                    page.client.patchStage(page.path, change);
+                    page.dspTarget?.setFields("eq", change);
                 }
             }
             ActionButton {
@@ -217,7 +215,6 @@ Item {
                     titleColor: modelData.color
                     dspTarget: page.dspTarget
                     stage: "eq"
-                    path: page.path
                     value: page.value
                     descriptors: page.descriptors
                     dspView: eqDsp
@@ -235,7 +232,6 @@ Item {
                 title: qsTr("Réglages communs")
                 dspTarget: page.dspTarget
                 stage: "eq"
-                path: page.path
                 value: page.value
                 descriptors: page.descriptors
                 dspView: eqDsp

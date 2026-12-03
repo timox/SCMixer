@@ -140,7 +140,7 @@ ScrollView {
             openOnGraph: true
             context: ({width: inspector.channels, targetLabel: inspector.target?.label || ""})
             dspTarget: inspector.chosenSheet?.internal || !inspector.target ? {scope:"synthdef"}
-                : {scope: inspector.output ? "output" : "source", id: inspector.target.id}
+                : {scope: inspector.output ? "output" : "source", targetId: inspector.target.id}
             stage: inspector.sheetPath
             client: inspector.client
             apiBase: inspector.client?.baseUrl || ""

@@ -39,7 +39,10 @@ void ProcessingTarget::setFields(const QString &stage, const QVariantMap &fields
 {
     if (!m_client->isConnected())
         return;
-    const auto route = m_source ? ApiRoutes::patchSourcesByIdProcessingByStage(m_id, stage)
+    const QString prefix = QStringLiteral("bandCompressor/");
+    const auto route = m_source && stage.startsWith(prefix)
+        ? ApiRoutes::patchSourcesByIdProcessingBandCompressorByBand(m_id, stage.sliced(prefix.size()))
+        : m_source ? ApiRoutes::patchSourcesByIdProcessingByStage(m_id, stage)
                                 : ApiRoutes::patchOutputsByOutputByStage(m_id, stage);
     m_client->patchStage(route, fields, this, [this, stage](const ApiClient::Result &result) {
         if (!result.code.isEmpty())
@@ -61,11 +64,24 @@ void ProcessingTarget::resetStage(const QString &stage)
 {
     if (!m_client->isConnected())
         return;
-    const auto route = m_source ? ApiRoutes::postSourcesByIdProcessingByStageReset(m_id, stage)
+    const QString prefix = QStringLiteral("bandCompressor/");
+    const auto route = m_source && stage.startsWith(prefix)
+        ? ApiRoutes::postSourcesByIdProcessingBandCompressorByBandReset(m_id, stage.sliced(prefix.size()))
+        : m_source ? ApiRoutes::postSourcesByIdProcessingByStageReset(m_id, stage)
                                 : ApiRoutes::postOutputsByOutputByStageReset(m_id, stage);
     m_client->request(route, this, [this, stage](const ApiClient::Result &result) {
         if (!result.code.isEmpty())
             emit failed(stage, result.message);
+    });
+}
+
+void ProcessingTarget::resetLowPassState()
+{
+    if (!m_source || !m_client->isConnected())
+        return;
+    m_client->request(ApiRoutes::postSourcesByIdProcessingLpResetState(m_id), this, [this](const ApiClient::Result &result) {
+        if (!result.code.isEmpty())
+            emit failed("lp", result.message);
     });
 }
 

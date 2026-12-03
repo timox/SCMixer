@@ -270,6 +270,7 @@ FenetrePanneaux {
                 SplitView.preferredHeight: 450
                 ProcessingTab {
                     id: traitements
+                    processingResources: win.processingResources
                     signalRouting: win.signalRouting
                     nodeTree: win.nodeTree
                     objectName: "processing"

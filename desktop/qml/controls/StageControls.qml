@@ -5,25 +5,15 @@ import QtQuick.Layouts
 import SCMixer.Theme
 import "Contract.js" as Contract
 
-// Réglages d'un étage de traitement (route PATCH `path`), construits depuis le catalogue de l'API :
-// - barre d'étage : titre, champ d'état (state du catalogue), modèles et autres booléens, actions
-//   (enfants du composant) et liens vers l'aide des UGens utilisés (`docs`, fournis par processing-graph) ;
-// - réglages principaux (group main), puis « Avancé » replié (group advanced) ;
-// - les champs non applicables (appliesTo : largeur, modèle) sont masqués.
-// `keys` (facultatif) restreint l'affichage à ces champs, dans cet ordre (colonnes d'un même étage).
-// « Réinitialiser » (POST `path`/reset) rétablit les défauts de tout l'étage : présent par défaut
-// seulement quand l'étage est affiché en entier (`resettable`).
-// Une modification envoie l'objet complet de l'étage ; l'affichage suit `value` (état confirmé).
-// Pendant un glissement, `preview` vaut `value` avec la position en cours : les graphes en tracent un
-// aperçu, rien n'est écrit dans le magasin ni envoyé en plus.
+// Les champs et leurs conditions proviennent du catalogue. Le brouillon de glissement
+// alimente uniquement les courbes d’aperçu. La valeur affichée reste celle du moteur.
 Rectangle {
     id: panel
     property var client: null
     property string title: ""
     property color titleColor: Theme.title
-    property var dspTarget: ({})
+    property var dspTarget: null
     property string stage: ""
-    property string path: ""
     property var value: ({})
     property var descriptors: ({ fields: [] })
     property var context: ({})
@@ -80,13 +70,13 @@ Rectangle {
     readonly property var mainFields: pick("main")
     readonly property var advancedFields: pick("advanced")
     function send(key, v) {
-        if (!client)
+        if (!dspTarget)
             return;
         errorText = "";
         var body = { [key]: v };
         if (key === stateKey && value.inserted === false && v === descriptors.state.active)
             body.inserted = true;
-        client.patchStage(path, body);
+        dspTarget.setFields(stage, body);
     }
     function onPreview(key, on, v) {
         if (on) {
@@ -109,10 +99,9 @@ Rectangle {
     }
 
     Connections {
-        target: panel.client
-        ignoreUnknownSignals: true
-        function onRequestFailed(method, path, code, message) {
-            if (path === panel.path || path === panel.path + "/reset")
+        target: panel.dspTarget || null
+        function onFailed(stage, message) {
+            if (stage === panel.stage)
                 panel.errorText = message;
         }
     }
@@ -168,13 +157,13 @@ Rectangle {
             }
             ActionButton {
                 objectName: "button-reset"
-                visible: panel.resettable && panel.path !== ""
+                visible: panel.resettable && !!panel.dspTarget && panel.stage !== ""
                 enabled: panel.enabled
                 label: "↺"
                 Accessible.name: panel.resetHint
                 Styled.ToolTip.visible: hovered || visualFocus
                 Styled.ToolTip.text: panel.resetHint
-                onClicked: { panel.errorText = ""; panel.client.post(panel.path + "/reset"); }
+                onClicked: { panel.errorText = ""; panel.dspTarget.resetStage(panel.stage); }
             }
             Row { id: actionRow; spacing: 6 }
             DspImplementation {

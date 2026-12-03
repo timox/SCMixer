@@ -22,10 +22,10 @@ CommandePanneau {
     }
     property var appliedVariant: null
     property var dspTarget: ({})
-    readonly property string targetId: dspTarget.id || ""
+    readonly property string targetId: dspTarget?.targetId || ""
     property string stage: ""
-    readonly property string noteScope: DspNoteKeys.scope(dspTarget.scope || "", stage)
-    readonly property bool hasVariants: !!client && descriptors.variants === true && !!dspTarget.id && !!stage
+    readonly property string noteScope: DspNoteKeys.scope(dspTarget?.scope || "", stage)
+    readonly property bool hasVariants: !!client && descriptors.variants === true && !!targetId && !!stage
         && (dspTarget.scope === "source" || dspTarget.scope === "output")
     property bool copyRequested: false
     readonly property var variantDrafts: new Map()
@@ -468,8 +468,8 @@ CommandePanneau {
                                 copyOnOpen: view.copyRequested
                                 client: view.client
                                 scope: view.dspTarget.scope
-                                targetLabel: view.context.targetLabel || (view.dspTarget.id === "master" ? "Master" : view.dspTarget.id === "cue" ? "Cue" : qsTr("la source"))
-                                target: view.dspTarget.id
+                                targetLabel: view.context.targetLabel || (view.targetId === "master" ? "Master" : view.targetId === "cue" ? "Cue" : qsTr("la source"))
+                                target: view.targetId
                                 stage: view.stage.replace(/\//g, ".")
                                 modelId: view.implementationKey
                                 appliedVariant: view.appliedVariant

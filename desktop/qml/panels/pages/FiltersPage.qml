@@ -10,11 +10,10 @@ import SCMixer.Theme
 // (traits fins), fréquences de coupure en Hz ; réglages HP sous la moitié gauche, LP sous la droite.
 Item {
     id: page
-    property var dspTarget: ({})
+    property var dspTarget: null
     property var client: null
     property var curves: null
     property var parameters: ({})
-    property string base: ""
     property var processing: ({})
     property var variants: ({})
     property var context: ({})
@@ -116,7 +115,6 @@ Item {
                 titleColor: Theme.bandLow
                 dspTarget: page.dspTarget
                 stage: "hp"
-                path: page.base + "hp"
                 value: page.hp
                 descriptors: page.parameters.source ? page.parameters.source.hp : ({ fields: [] })
                 appliedVariant: page.variants.hp || null
@@ -135,7 +133,6 @@ Item {
                 titleColor: Theme.bandHigh
                 dspTarget: page.dspTarget
                 stage: "lp"
-                path: page.base + "lp"
                 value: page.lp
                 descriptors: page.parameters.source ? page.parameters.source.lp : ({ fields: [] })
                 appliedVariant: page.variants.lp || null
@@ -144,7 +141,7 @@ Item {
                 ActionButton {
                     label: "Réinitialiser l'état du filtre"
                     visible: !!page.lpModel && (page.lpModel.actions || []).indexOf("reset") >= 0
-                    onClicked: page.client.post(page.base + "lp/reset-state")
+                    onClicked: page.dspTarget?.resetLowPassState()
                 }
             }
         }

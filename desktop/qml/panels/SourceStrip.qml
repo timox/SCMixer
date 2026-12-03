@@ -174,7 +174,7 @@ Rectangle {
                                     descriptors: (strip.parameters.source || ({}))[stageRow.modelData] || ({})
                                     value: strip.processing[stageRow.modelData] || ({})
                                     context: ({ width: strip.channelCount, targetLabel: strip.name })
-                                    dspTarget: ({scope: "source", id: strip.sourceId})
+                                    dspTarget: ({scope: "source", targetId: strip.sourceId})
                                     stage: stageRow.modelData
                                     apiBase: strip.client && strip.client.baseUrl ? String(strip.client.baseUrl) : ""
                                     visible: available

@@ -39,9 +39,17 @@ private slots:
         QCOMPARE(transport.requests.last().method, QString("PATCH"));
         QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-2/processing/eq"));
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object(), (QJsonObject{{"enabled", true}}));
+        transport.reply(before + 2, 200, "{}");
+        source->setField("bandCompressor/low", "thresholdDb", -12);
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-2/processing/bandCompressor/low"));
+        source->resetStage("bandCompressor/low");
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-2/processing/bandCompressor/low/reset"));
+        source->resetLowPassState();
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-2/processing/lp/reset-state"));
+        const int inFlight = transport.requests.size() - 1;
         sources.setSources({});
         QTRY_VERIFY(source.isNull());
-        transport.reply(before + 2, 200, "{}");
+        transport.reply(inFlight, 200, "{}");
 
         auto *cue = qobject_cast<ProcessingTarget *>(resources.output("cue"));
         QVERIFY(cue);

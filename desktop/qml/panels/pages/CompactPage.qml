@@ -12,11 +12,10 @@ import "../../controls/Contract.js" as Contract
 // Les positions sont calculées sur les bornes publiées par le catalogue.
 Item {
     id: page
-    property var dspTarget: ({})
+    property var dspTarget: null
     property string stage: ""
     property var client: null
     property var descriptors: ({ fields: [] })
-    property string path: ""
     property var value: ({})
     property var context: ({})
     property var docs: []
@@ -53,7 +52,6 @@ Item {
             title: page.descriptors.label || ""
             dspTarget: page.dspTarget
             stage: page.stage
-            path: page.path
             value: page.value
             descriptors: page.descriptors
             context: page.context

@@ -6,11 +6,13 @@
 
 class ProcessingTarget : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QString id READ id CONSTANT)
+    Q_PROPERTY(QString targetId READ id CONSTANT)
+    Q_PROPERTY(QString scope READ scope CONSTANT)
     Q_PROPERTY(bool isSource READ isSource CONSTANT)
     Q_PROPERTY(QVariantList graph READ graph NOTIFY graphChanged)
 public:
     ProcessingTarget(ApiClient *client, QString id, bool source, QObject *parent);
+    QString scope() const { return m_source ? QStringLiteral("source") : QStringLiteral("output"); }
     QString id() const { return m_id; }
     bool isSource() const { return m_source; }
     QVariantList graph() const { return m_graph; }
@@ -18,6 +20,7 @@ public:
     Q_INVOKABLE void setFields(const QString &stage, const QVariantMap &fields);
     Q_INVOKABLE void setField(const QString &stage, const QString &key, const QVariant &value);
     Q_INVOKABLE void setEnabled(const QString &stage, bool enabled);
+    Q_INVOKABLE void resetLowPassState();
     Q_INVOKABLE void resetStage(const QString &stage);
     Q_INVOKABLE void setFirstChannel(int channel);
     Q_INVOKABLE void copyMasterToCue();
