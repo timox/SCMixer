@@ -14,7 +14,7 @@ Item {
                 {role:"send",bus:"c",points:[[0,6],[9,6]]}
             ], pins:[]}
             compare(Navigation.unconnectedPassages(diagram),2)
-            diagram.pins.push({bus:"a",x:5,y:3})
+            diagram.pins.push({bus:"a",x:4.75,y:3.25})
             compare(Navigation.unconnectedPassages(diagram),1)
             diagram.pins.push({bus:"a",x:5,y:6})
             compare(Navigation.unconnectedPassages(diagram),0)

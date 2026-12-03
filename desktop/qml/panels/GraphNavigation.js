@@ -92,7 +92,7 @@ function treeRows(model, folded) {
 // Un point sur le rail marque une jonction. Les traversées orthogonales sans point restent indépendantes.
 function unconnectedPassages(diagram) {
     const rails = diagram.strokes.filter(s => s.role === "trunk")
-    const dots = new Set(diagram.pins.map(p => JSON.stringify([p.bus,p.x,p.y])))
+    const dots = new Set(diagram.pins.map(p => JSON.stringify([p.bus,Math.round(p.x),Math.round(p.y)])))
     const crossings = new Set()
     for (const rail of rails) {
         const [start,end] = rail.points, x = start[0]
