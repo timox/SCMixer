@@ -20,16 +20,22 @@ Flickable {
     signal foldRequested(string id)
     readonly property var nav: Navigation.index(snapshot)
     FontMetrics { id: caption; font.family:Theme.fontFamily; font.pixelSize: Theme.fontCaption }
+    FontMetrics { id: mono; font.family:Theme.fontMono; font.pixelSize:Theme.fontCaption }
     readonly property var metrics: ({
         padding:Math.round(Theme.graphFramePadding*zoom), rowGap:Math.round(Theme.graphRowGap*zoom),
         railGap:Math.round(Theme.graphRailGap*zoom), badge:Theme.graphBadgeSizeSmall,
-        nodeWidth:Math.round(Theme.graphNodeWidth*zoom), nodeHeight:Math.max(caption.height+Theme.graphFramePadding,Math.round(Theme.graphNodeHeight*zoom)),
+        nodeWidth:Math.round(Theme.graphNodeWidth*zoom), nodeHeight:Math.max(
+            detailLevel === 2 ? Math.ceil(2*mono.height+Theme.graphControlGap) : caption.height+Theme.graphFramePadding,
+            Math.round(Theme.graphNodeHeight*zoom)),
         detailWidth:Math.round(Theme.graphDetailWidth*zoom), titleWidth:Theme.graphGroupTitleWidth,
         viewportWidth:view.width,
         groupIdWidth:g=>caption.advanceWidth(qsTr("Groupe #%1").arg(g.nodeId)),
         nodePortsWidth:n=>caption.advanceWidth(view.shortPorts(n)),
+        nodeTitleWidth:n=>caption.advanceWidth(nav.byId.get(n.id).label),
+        nodeDetailWidth:n=>Math.max(caption.advanceWidth(nav.byId.get(n.id).label),
+            ...view.detailLines(n).map(line=>mono.advanceWidth(line))),
         groupTextWidth:g=>caption.advanceWidth(nav.byId.get(g.id).label),
-        busTextWidth:b=>caption.advanceWidth(Navigation.range(b)),
+        busTextWidth:b=>caption.advanceWidth(b.hardwareOutput ? qsTr("Sortie %1").arg(Navigation.range(b)) : Navigation.range(b)),
         rangeTextWidth:b=>caption.advanceWidth(Navigation.range(b).split(" · ")[0]),
         countTextWidth:n=>caption.advanceWidth(qsTr("%1 nœuds, replié").arg(n))
     })
@@ -49,7 +55,7 @@ Flickable {
         for (const stroke of diagram.strokes) {
             const pickedBus = stroke.bus === selectedId
             if (stroke.branch || pickedBus || stroke.bus === hoverBus) path.lane += stroke.path
-            if (pickedBus) path.accent += stroke.path
+            if (pickedBus || stroke.bus === hoverBus) path.accent += stroke.path
             let key = "normal"
             if (circuitsActive) {
                 const state = activity[stroke.writer]
@@ -76,21 +82,33 @@ Flickable {
     }
     function ports(items) { return (items || []).map(Navigation.range).join(", ") || "—" }
     function shortPorts(node) {
-        function ranges(ports) { return (ports || []).map(p=>Navigation.range(p).split(" · ")[0]).join(", ") || "—" }
-        return qsTr("Lit %1 · écrit %2").arg(ranges(node.reads)).arg(ranges(node.writes))
+        function ranges(ports) { return (ports || []).map(Navigation.channelRange).join(", ") || "—" }
+        return "⇥ " + ranges(node.reads) + "   ⇤ " + ranges(node.writes)
+    }
+    function detailLines(node) {
+        return ["#" + node.nodeId + " " + node.synthDef, "⇥ " + ports(node.reads), "⇤ " + ports(node.writes)]
     }
     function revealSelection() {
+        if (!width || !height) return
         const id=selectedId
-        const rect=diagram.tiles.find(t=>t.id===id) || diagram.labels.find(l=>l.bus.id===id)
+        const tile=diagram.tiles.find(t=>t.id===id)
+        const rect=tile || diagram.labels.find(l=>l.bus.id===id)
                 || diagram.frames.find(f=>f.id===id)
         if (!rect) return
         const margin=Theme.graphFramePadding
         const rw=rect.w || rect.width || Theme.graphNodeWidth, rh=rect.h || Theme.graphNodeHeight
-        contentX=Math.max(0, Math.min(contentWidth-width, Math.min(rect.x-margin, Math.max(contentX,rect.x+Math.min(width,rw)+margin-width))))
-        contentY=Math.max(0, Math.min(contentHeight-height, Math.min(rect.y-margin, Math.max(contentY,rect.y+Math.min(height,rh)+margin-height))))
+        const owner=diagram.frames.find(f=>f.id===(tile?.parent || rect.owner))
+        function position(offset, start, extent, parentStart, viewport, total) {
+            const end = start + Math.min(viewport,extent) + margin
+            const first = parentStart !== undefined && end - parentStart + margin <= viewport ? parentStart : start
+            return Math.max(0, Math.min(total-viewport,first-margin,Math.max(offset,end-viewport)))
+        }
+        contentX=position(contentX,rect.x,rw,owner?.x,width,contentWidth)
+        contentY=position(contentY,rect.y,rh,owner?.y,height,contentHeight)
     }
     onSelectedIdChanged: Qt.callLater(revealSelection)
-    onSelectedChanged: if (selected) Qt.callLater(revealSelection)
+    onWidthChanged: Qt.callLater(revealSelection)
+    onHeightChanged: Qt.callLater(revealSelection)
     function zoomAt(value, anchor) {
         const rx=(contentX+anchor.x)/contentWidth, ry=(contentY+anchor.y)/contentHeight
         zoom=Math.min(Theme.graphZoomMax, Math.max(Theme.graphZoomMin,value))
@@ -147,14 +165,13 @@ Flickable {
                 id: frame
                 required property var modelData
                 objectName: "route-frame-" + modelData.id
-                z: 2; visible: !modelData.root && (!modelData.organization || view.selectedId===modelData.id)
+                z: 2; visible: !modelData.root
                 x:modelData.x; y:modelData.y; width:modelData.w; height:modelData.h
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     readonly property bool closest: view.nearGroup?.item.id === frame.modelData.id
                     strokeColor: closest ? Theme.accent : Theme.line; fillColor: "transparent"
                     strokeWidth: closest ? Theme.graphFocusStroke : Theme.graphFrameStroke
-                    strokeStyle: frame.modelData.depth === 1 ? ShapePath.DashLine : ShapePath.SolidLine
                     PathRectangle { width:frame.width; height:frame.height; radius: Theme.radiusLg }
                 }
             }
@@ -213,7 +230,8 @@ Flickable {
                 objectName: "route-port-" + modelData.id
                 readonly property var entry: view.nav.byId.get(modelData.id)
                 readonly property bool detailed: view.detailLevel===2 && !modelData.compact
-                readonly property string portsText: qsTr("Lit %1 · écrit %2").arg(view.ports(modelData.node.reads)).arg(view.ports(modelData.node.writes))
+                readonly property var processingActive: modelData.node.hints?.processingActive
+                readonly property string portsText: qsTr("Bus lus : %1\nBus écrits : %2").arg(view.ports(modelData.node.reads)).arg(view.ports(modelData.node.writes))
                 z:6; x:modelData.x; y:modelData.y; width:modelData.w; height:modelData.h
                 kind:entry.kind; iconOnly:modelData.compact; badgeSize:iconOnly ? Theme.graphBadgeSizeSmall : Theme.graphBadgeSize
                 prominent:!!modelData.readerCard
@@ -221,8 +239,18 @@ Flickable {
                 rightPadding:leftPadding
                 ink: Theme.textPrimary; text:entry.label
                 detail:modelData.readerCard ? view.shortPorts(modelData.node)
-                    : detailed ? "#" + modelData.node.nodeId + " " + modelData.node.synthDef + "\n" + portsText : ""
-                tooltip:entry.label+"\n#"+modelData.node.nodeId+" "+modelData.node.synthDef+"\n"+portsText
+                    : detailed ? view.detailLines(modelData.node).join("\n") : ""
+                opacity: processingActive === false ? Theme.graphInactiveOpacity : 1
+                tooltip:entry.label + (processingActive === true ? qsTr(" · Actif") : processingActive === false ? qsTr(" · Inactif") : "")
+                    +"\n#"+modelData.node.nodeId+" "+modelData.node.synthDef+"\n"+portsText
+                Rectangle {
+                    objectName: "route-active-" + tileButton.modelData.id
+                    visible: tileButton.processingActive === true
+                    anchors.top:parent.top; anchors.right:parent.right
+                    anchors.margins:tileButton.iconOnly ? 0 : Theme.radiusSm
+                    width:tileButton.iconOnly ? Theme.graphControlGap : Theme.graphPinSize
+                    height:width; radius:width/2; color:Theme.stateOk
+                }
                 onClicked:view.picked(modelData.id)
                 onActiveFocusChanged: if (activeFocus) view.focusedControl=this
             }
@@ -232,7 +260,7 @@ Flickable {
             delegate: Item {
                 id: title
                 required property var modelData
-                visible: !modelData.root && !modelData.organization
+                visible: !modelData.root
                 z:6; x:modelData.x+Theme.graphFramePadding/2; y:modelData.y
                 width:modelData.w-Theme.graphFramePadding; height:view.metrics.badge+view.metrics.padding
                 AbstractButton {
@@ -267,7 +295,8 @@ Flickable {
                 Text {
                     visible:title.modelData.folded || !title.modelData.count && !title.modelData.group.children.length
                     x:title.modelData.folded ? title.modelData.countX-title.x : Theme.graphFramePadding
-                    y:title.modelData.summaryCard ? title.height*2 - (title.height-Theme.graphBadgeSizeSmall)/2
+                    y:title.modelData.countY !== undefined ? title.modelData.countY-title.y
+                      : title.modelData.summaryCard ? title.height*2 - (title.height-Theme.graphBadgeSizeSmall)/2
                       : title.modelData.folded ? 0 : title.height
                     height:title.height; verticalAlignment:Text.AlignVCenter
                     font.pixelSize:Theme.fontCaption; color:Theme.textSecondary
@@ -283,7 +312,12 @@ Flickable {
                 objectName:"route-bus-"+modelData.bus.id
                 z:6; x:modelData.x; y:modelData.y; width:modelData.width; height:view.metrics.badge+view.metrics.padding
                 kind:"bus"; ink:Theme.nodeBus; centerContents:!!modelData.vertical
-                text:modelData.hardware ? qsTr("Sortie %1").arg(Navigation.range(modelData.bus).split(" · ")[0])
+                readonly property bool highlighted: view.selectedId===modelData.bus.id || view.hoverBus===modelData.bus.id
+                background: Rectangle {
+                    visible:busLabel.highlighted; radius:Theme.radiusMd
+                    color:Theme.surfaceRaised; border.color:Theme.accent
+                }
+                text:modelData.bus.hardwareOutput ? qsTr("Sortie %1").arg(Navigation.range(modelData.bus))
                      : modelData.vertical ? Navigation.range(modelData.bus).split(" · ")[0] : Navigation.range(modelData.bus)
                 detail:modelData.bus.hints?.created ? qsTr("Bus créé") : ""
                 tooltip:qsTr("Bus %1").arg(Navigation.range(modelData.bus))
@@ -298,7 +332,7 @@ Flickable {
                 required property var modelData
                 z:6; width:Theme.graphPinSize; height:width; radius:width/2
                 x:modelData.x-width/2; y:modelData.y-height/2
-                color:view.selectedId===modelData.bus ? Theme.accent : Theme.textSecondary
+                color:view.selectedId===modelData.bus || view.hoverBus===modelData.bus ? Theme.accent : Theme.textSecondary
                 border.width:Theme.graphStroke; border.color:Theme.surfaceDeep
             }
         }

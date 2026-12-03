@@ -2,7 +2,7 @@
 
 // Geometry is computed from execution order and port membership, never from presentation kinds.
 function project(snapshot, level, folded, metrics) {
-    const {padding, rowGap, railGap, badge, nodeWidth, nodeHeight, detailWidth, titleWidth} = metrics
+    const {padding, rowGap, railGap, badge, nodeWidth, nodeHeight, detailWidth} = metrics
     const frames = [], tiles = [], strokes = [], labels = [], pins = []
     const groups = new Map((snapshot.groups || []).map(group => [group.id, group]))
     const nodes = new Map((snapshot.nodes || []).map(node => [node.id, node]))
@@ -47,81 +47,84 @@ function project(snapshot, level, folded, metrics) {
         const organization = compact && !isFolded && group.children.length > 0 && group.children.every(id=>groups.has(id))
         const local = (locals.get(group.id) || []).slice().sort((a,b) =>
             (b.readers.length + b.writers.length) - (a.readers.length + a.writers.length))
-        const headerBuses = local.filter(b => b === local[0] || !b.readers.length || !b.writers.length)
-        const title = Math.min(titleWidth, metrics.groupTextWidth(group) + badge * 2 + padding * 2)
+        const title = metrics.groupTextWidth(group) + badge * 2 + padding * 3
         const frame = {id:group.id, group:group, x:x, y:y, depth:depth, root:isRoot,
-            folded:isFolded, count:all.length, headerBuses:headerBuses, titleWidth:title,
+            folded:isFolded, count:all.length, titleWidth:title,
             summaryCard:summaryCard, organization:organization, role:all[0]?.hints?.kind || "group"}
         frameById.set(frame.id,frame)
         frames.push(frame)
-        const portsBelow = terminal.has(group.id) && !isFolded
-        const headerWidth = isRoot ? padding : title + (portsBelow ? 0 : headerBuses.reduce((sum,b)=>sum+metrics.busTextWidth(b)+badge+padding,0))
-        let right = x + headerWidth + padding
+        let right = x + (isRoot ? padding : title) + padding
         let cursor = y + (isRoot ? padding : header)
         const start = x + padding
-        const titleEnd = x + headerWidth
+        // A folded ancestor owns the visible labels of all its hidden children.
+        const hiddenNodes = isFolded ? new Set(all.map(n=>n.id)) : null
+        const visibleLocal = isFolded ? buses.filter(b=>!shared.includes(b)
+            && [...b.writers,...b.readers].some(id=>hiddenNodes.has(id))) : local
+        let labelX = start + (summaryCard ? metrics.groupIdWidth(group)+padding : 0)
+        for (const bus of visibleLocal) {
+            const width=metrics.busTextWidth(bus)+badge+padding
+            labels.push({bus, owner:group.id, x:labelX, y:cursor, width})
+            labelX+=width
+        }
+        if (visibleLocal.length || summaryCard) {
+            right=Math.max(right,labelX+padding)
+            cursor+=header
+        }
         if (isFolded) {
-            const firstBadge = summaryCard ? start + badge : titleEnd
+            const firstBadge = start
             all.forEach((node,i) => {
                 const tile = {id:node.id, node:node, compact:true, parent:group.id,
-                    x:firstBadge+i*(badge+padding/2), y:summaryCard ? y+header*2 : y+(header-badge)/2, w:badge, h:badge}
+                    x:firstBadge+i*(badge+padding/2), y:cursor+(header-badge)/2, w:badge, h:badge}
                 positions.set(node.id,tile)
                 tiles.push(tile)
-                right = tile.x + tile.w + padding
             })
-            frame.countX = right
-            right += metrics.countTextWidth(all.length) + padding
-            cursor = y + header*(summaryCard ? 3 : 1)
-            if (summaryCard) {
-                frame.metaWidth=metrics.groupIdWidth(group)+padding
-                right=Math.max(right,start+frame.metaWidth+headerBuses.reduce((sum,b)=>sum+metrics.busTextWidth(b)+badge+padding,0),
-                    x+titleWidth+padding)
-                frame.titleWidth=right-x
-            }
+            frame.countX = firstBadge + all.length*(badge+padding/2) + padding/2
+            frame.countY = cursor
+            right = Math.max(right, frame.countX + metrics.countTextWidth(all.length) + padding)
+            cursor += header
         } else {
-            if (organization) cursor=y+(isRoot ? header : 0)
             let run = []
             function placeRow() {
                 if (!run.length) return
-                if (compact && receiver) {
-                    // Nest reader elbows by bus address; execution order stays in the navigation tree.
-                    const incoming = id => Math.max(-1,...shared.filter(b=>b.readers.includes(id)).map(b=>b.first))
-                    run.sort((a,b)=>incoming(b.id)-incoming(a.id))
-                }
                 const row = new Set(run.map(n => n.id))
-                const secondary = local.filter(b => b !== local[0] && b.writers.some(id => row.has(id))
+                const secondary = receiver ? [] : local.filter(b => b !== local[0] && b.writers.some(id => row.has(id))
                         && b.readers.some(id => row.has(id)))
-                let column = 0
+                let column = 0, nextX = start
                 for (const node of run) {
                     const index = secondary.findIndex(b => b.writers.includes(node.id)
                         && !local[0]?.writers.includes(node.id))
                     const lane = index + 1
-                    const vertical = terminal.has(group.id)
+                    const vertical = receiver
+                    const textWidth = detailed ? metrics.nodeDetailWidth?.(node) : metrics.nodeTitleWidth?.(node)
+                    const tileWidth = Math.max(w, (textWidth || 0) + badge + padding * 3,
+                        compact && vertical ? Math.max(detailWidth, metrics.nodePortsWidth(node)+badge+padding*2) : 0)
                     const tile = {id:node.id, node:node, compact:false, parent:group.id, readerCard:compact && vertical,
-                        x:start+(vertical ? 0 : column)*(w+padding),
+                        x:vertical ? start : nextX,
                         y:cursor+lane*(h+rowGap+header)-(lane ? header : 0)+(vertical ? column*(h+rowGap+header) : 0),
-                        w:compact && vertical ? Math.max(detailWidth,metrics.nodePortsWidth(node)+badge+padding*2) : w,
+                        w:tileWidth,
                         h:compact && vertical ? h+padding : h}
                     positions.set(node.id,tile)
                     tiles.push(tile)
                     right = Math.max(right,tile.x+tile.w+padding)
+                    nextX+=tile.w+padding
                     column++
                 }
                 secondary.forEach((b,index) => {
                     const first = b.writers.map(id=>positions.get(id)).find(t => t && row.has(t.id))
-                    labels.push({bus:b, x:first.x, y:cursor+(index+1)*(h+rowGap+header)+h-header,
-                        width:Math.max(nodeWidth,titleWidth), branch:true})
-                    right = Math.max(right,first.x+titleWidth+padding)
+                    const label = labels.find(l=>l.owner===group.id && l.bus===b)
+                    label.x=first.x; label.y=cursor+(index+1)*(h+rowGap+header)+h-header
+                    label.branch=true
+                    right = Math.max(right,first.x+label.width+padding)
                 })
                 cursor += h + secondary.length*(h+rowGap+header) + rowGap
-                if (portsBelow) cursor += (run.length-1)*(h+rowGap+header)+header
+                if (receiver) cursor += (run.length-1)*(h+rowGap+header)+header
                 run = []
             }
             for (const id of group.children) {
                 if (nodes.has(id)) { run.push(nodes.get(id)); continue }
                 if (!groups.has(id)) continue
                 placeRow()
-                const child = layoutGroup(groups.get(id),organization ? x : start,cursor,depth+1,false)
+                const child = layoutGroup(groups.get(id),start,cursor,depth+1,false)
                 right = Math.max(right, child.x+child.w+padding)
                 cursor = child.y+child.h+(compact ? rowGap+padding : rowGap)
             }
@@ -169,8 +172,9 @@ function project(snapshot, level, folded, metrics) {
             frame.y=newY
             frame.x = readerStart
             if (frame.countX !== undefined) frame.countX += delta
+            if (frame.countY !== undefined) frame.countY += dy
             for (const tile of tiles.filter(t=>t.parent === frame.id)) { tile.x+=delta; tile.y+=dy }
-            for (const item of labels.filter(l=>locals.get(frame.id)?.includes(l.bus))) { item.x+=delta; item.y+=dy }
+            for (const item of labels.filter(l=>l.owner===frame.id)) { item.x+=delta; item.y+=dy }
             terminalBottom=frame.y+frame.h
             let child=frame
             for (let ancestor=frameById.get(frame.group.parent); ancestor; ancestor=frameById.get(ancestor.group.parent)) {
@@ -202,31 +206,25 @@ function project(snapshot, level, folded, metrics) {
     }
     const center = tile=>tile.y+tile.h/2
     // Draw only the producer/consumer pairs in the snapshot; adjacent nodes need not communicate.
-    for (const [parent,local] of locals) {
+    for (const local of locals.values()) {
         for (const b of local) {
             const branch = labels.some(l => l.bus === b && l.branch)
             for (const e of edges.filter(e=>e.bus===b.id)) {
                 const a=positions.get(e.from), c=positions.get(e.to)
                 if (!a || !c || (a.parent===c.parent && a.compact && c.compact)) continue
                 const x1=a.x+a.w, x2=c.x, y1=center(a), y2=center(c)
-                if (e.feedback || x2 < x1) {
+                if (terminal.has(a.parent) && a.parent===c.parent && !a.compact) {
+                    // Output processors execute vertically. Route outside the widest card on this stack.
+                    const outerX=frameById.get(a.parent).x+frameById.get(a.parent).w-padding/2
+                    segment(b,[[x1,y1],[outerX,y1],[outerX,y2],[c.x+c.w,y2]],a.id,e.feedback ? "feedback" : "local",branch)
+                } else if (e.feedback || x2 < x1 || (y1===y2 && tiles.some(t=>t.x>=x1 && t.x<x2
+                        && t.y<y1 && t.y+t.h>y1))) {
                     const below=Math.max(a.y+a.h,c.y+c.h)+rowGap/2
-                    segment(b,[[x1,y1],[x1+padding/2,y1],[x1+padding/2,below],[x2-padding/2,below],[x2-padding/2,y2],[x2,y2]],a.id,"feedback",branch)
+                    segment(b,[[x1,y1],[x1+padding/2,y1],[x1+padding/2,below],[x2-padding/2,below],[x2-padding/2,y2],[x2,y2]],a.id,e.feedback ? "feedback" : "local",branch)
                 } else {
                     const bend = y2<y1 ? x2-padding/2 : x1+padding/2
                     segment(b,[[x1,y1],[bend,y1],[bend,y2],[x2,y2]],a.id,branch && y2<y1 ? "return" : "local",branch)
                 }
-            }
-            const frame=frameById.get(parent)
-            if (frame && frame.headerBuses.includes(b)) {
-                const slot = frame.headerBuses.indexOf(b)
-                const previous=frame.headerBuses.slice(0,slot).reduce((s,p)=>s+metrics.busTextWidth(p)+badge+padding,0)
-                const endpoint=terminal.has(parent) && !frame.folded && positions.get(b.writers[0] || b.readers[0])
-                if (endpoint?.readerCard && b.hardwareOutput) {
-                    labels.push({bus:b,x:endpoint.x+endpoint.w+padding,y:center(endpoint)-header/2,
-                        width:metrics.busTextWidth(b)+badge+padding,hardware:true})
-                } else if (!endpoint?.readerCard) labels.push({bus:b,x:endpoint ? endpoint.x : frame.x+(frame.summaryCard ? padding+frame.metaWidth : frame.titleWidth)+previous,
-                    y:endpoint ? endpoint.y+endpoint.h : frame.y+(frame.summaryCard ? header : 0),width:metrics.busTextWidth(b)+badge+padding})
             }
             if (!edges.some(e=>e.bus===b.id)) {
                 for (const id of new Set([...b.readers,...b.writers])) {

@@ -9,6 +9,8 @@ import "GraphNavigation.js" as Nav
 ColumnLayout {
     id: header
     required property bool compact
+    required property bool compactBusList
+    required property bool inspectorOpen
     required property bool drawerOpen
     required property bool running
     required property string status
@@ -20,6 +22,8 @@ ColumnLayout {
     required property string selectedId
     signal backRequested()
     signal drawerToggled()
+    signal inspectorToggled()
+    signal busListToggled(bool value)
     signal refreshRequested()
     signal picked(string id)
     signal levelPicked(int level)
@@ -45,6 +49,20 @@ ColumnLayout {
             label: qsTr("Arbre SC")
             Accessible.expanded: header.drawerOpen
             onClicked: header.drawerToggled()
+        }
+        ActionButton {
+            visible: header.compact
+            objectName: "graph-compact-inspector"
+            label: qsTr("Inspecteur")
+            Accessible.expanded: header.inspectorOpen
+            onClicked: header.inspectorToggled()
+        }
+        Toggle {
+            visible: header.compact
+            objectName: "graph-compact-bus-list"
+            label: qsTr("Liste des bus")
+            checked: header.compactBusList
+            onToggled: value => header.busListToggled(value)
         }
         Row {
             id: mode

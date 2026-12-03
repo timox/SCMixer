@@ -16,6 +16,12 @@ Flow {
     spacing: Theme.graphSectionGap
     readonly property var knownKinds: Array.from(new Set(kinds.map(kind => Theme.graphBadgeKind(kind))))
     component Caption: Label { font.pixelSize: Theme.fontCaption; color: Theme.textSecondary }
+    Caption { text: qsTr("⇥ Lecture   ⇤ Écriture") }
+    RowLayout {
+        spacing: Theme.graphControlGap
+        Rectangle { implicitWidth:Theme.graphPinSize; implicitHeight:implicitWidth; radius:width/2; color:Theme.stateOk }
+        Caption { text:qsTr("Traitement actif") }
+    }
     Repeater {
         model: legend.knownKinds
         delegate: RowLayout {

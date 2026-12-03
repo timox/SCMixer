@@ -160,6 +160,31 @@ Item {
 
         function cleanup() { tab.workspace.page = "input"; }
 
+        function test_graphBusFromInspectorAndProcessingIndicators() {
+            const snapshot = clone(topologyFixture)
+            const active = snapshot.nodes.find(n=>n.id === "mixxx/1")
+            const bypassed = snapshot.nodes.find(n=>n.id === "mixxx/2")
+            active.hints.processingActive = true
+            bypassed.hints.processingActive = false
+            topology.snapshot = snapshot
+            mouseClick(child(tab, "pick-signal-graph"))
+            try {
+                const graph = child(tab, "signal-graph-view")
+                graph.pick(active.id)
+                const map = child(graph, "graph-map-pane")
+                verify(child(map, "route-active-" + active.id).visible)
+                verify(!child(map, "route-active-" + bypassed.id).visible)
+                verify(child(map, "route-port-" + bypassed.id).opacity < child(map, "route-port-" + active.id).opacity)
+                const inspector = child(graph, "graph-inspector-pane")
+                const bus = inspector.sections[0].rows[0].id
+                child(inspector, "graph-Bus lus-" + bus).clicked()
+                compare(graph.selectedId, bus)
+                verify(child(map, "route-bus-" + bus).highlighted)
+                verify(map.paths.accent.length > 0)
+                verify(map.endpoints.has(active.id))
+            } finally { tab.showSignalGraph = false }
+        }
+
         function test_graphVstLinkKeepsStageAndRequestsDedicatedView() {
             const snapshot = clone(topologyFixture)
             const selected = snapshot.nodes.find(n => n.id === "mixxx/1")
@@ -193,6 +218,15 @@ Item {
             mouseClick(child(tab,"graph-drawer-toggle"))
             const tree = child(tab,"graph-tree-pane")
             compare(tree.rows.filter(r=>r.entry.item.parent === "mixxx").map(r=>r.entry.item.id).join(","),snapshot.groups.find(g=>g.id === "mixxx").children.join(","))
+            const beforeFold = tree.rows.filter(row => row.entry.item.parent === "mixxx")
+            verify(beforeFold.every(row => row.branches.length === 4))
+            verify(beforeFold[0].branches[3])
+            const buses = graph.modelIndex.busesByGroup.get("mixxx")
+            const last = tree.rows.find(row => row.entry.item.id === buses[buses.length - 1])
+            verify(last && !last.branches[3])
+            graph.fold("mixxx")
+            verify(!tree.rows.some(row => row.entry.item.id === selected.id))
+            graph.fold("mixxx")
             tree.reveal(selected.id)
             tryVerify(() => !!findChild(tree,"sc-tree-node-" + selected.id))
             waitForRendering(tree)
@@ -201,6 +235,14 @@ Item {
             const clicked = findChild(tree,"sc-tree-node-" + selected.id)
             mouseClick(clicked)
             compare(inspector.selectedId,selected.id)
+            verify(clicked.chosen)
+            compare(clicked.Accessible.selected, true)
+            const parentIndex = tree.rows.findIndex(row => row.entry.item.id === selected.parent)
+            tryVerify(() => {
+                const parentRow = tree.itemAtIndex(parentIndex)
+                return parentRow && parentRow.mapToItem(tree,0,0).y >= -1
+                    && clicked.mapToItem(tree,0,clicked.height).y <= tree.height + 1
+            })
             compare(graph.trail.map(e=>e.item.id).join("/"),"root/session/sources/mixxx/mixxx/1")
             mouseClick(child(tab,"graph-drawer-toggle"))
             for (const link of selected.hints.sheets) verify(!!child(inspector,"graph-sheet-" + link.stage))
@@ -220,6 +262,43 @@ Item {
             compare(topology.reads,reads + 1)
             mouseClick(child(tab,"signal-graph-back"))
         }
+        function test_graphSidePanelsReserveSpaceAndMapPans() {
+            topology.snapshot = topologyFixture
+            mouseClick(child(tab, "pick-signal-graph"))
+            const graph = child(tab, "signal-graph-view"), map = child(graph,"graph-map-pane")
+            const treeToggle = child(graph,"graph-drawer-toggle"), inspectorToggle = child(graph,"graph-inspector-toggle")
+            const oldWidth = root.width
+            root.width = 1000
+            graph.drawerOpen = false
+            graph.inspectorOpen = true
+            try {
+                waitForRendering(graph)
+                const withInspector = map.width
+                mouseClick(inspectorToggle)
+                tryVerify(() => map.width > withInspector)
+                const fullWidth = map.width, left = map.mapToItem(graph,0,0).x
+                mouseClick(treeToggle)
+                const tree = child(graph,"graph-tree-pane")
+                tryVerify(() => map.width < fullWidth && map.mapToItem(graph,0,0).x > left)
+                verify(tree.mapToItem(graph,tree.width,0).x <= map.mapToItem(graph,0,0).x)
+                mouseClick(inspectorToggle)
+                const inspector = child(graph,"graph-inspector-pane")
+                tryVerify(() => map.mapToItem(graph,map.width,0).x <= inspector.mapToItem(graph,0,0).x)
+                graph.detailLevel = 2
+                waitForRendering(graph)
+                verify(map.contentWidth > map.width)
+                map.contentX = 0
+                const selection = graph.selectedId
+                mouseDrag(map, map.width / 2, map.height / 2, -100, 0, Qt.MiddleButton)
+                tryVerify(() => map.contentX > 0)
+                compare(graph.selectedId, selection)
+            } finally {
+                graph.drawerOpen = false
+                graph.inspectorOpen = true
+                root.width = oldWidth
+                tab.showSignalGraph = false
+            }
+        }
         function test_signalGraphReadOnlyAndFailure() {
             topology.snapshot = topologyFixture
             topology.status = "running"
@@ -231,7 +310,7 @@ Item {
             const published = child(tab,"graph-inspector-pane")
             compare(child(published,"graph-section-Bus lus").text,"Bus lus")
             compare(child(published,"graph-section-Bus écrits").text,"Bus écrits")
-            compare(published.sections[0].rows[0].label,"274–281 · 8 can.")
+            compare(published.sections[0].rows[0].label,"Bus 274–281 · 8 canaux")
             graph.pick("audio/264/2")
             verify(published.sections[0].rows.some(row => row.label.includes("mixxx")))
             compare(published.sections[0].rows[0].label,"1. vlc")
@@ -272,6 +351,10 @@ Item {
             root.width = 355
             try {
                 const list = child(graph,"graph-bus-list"), inspector = child(graph,"graph-inspector-pane")
+                tryCompare(graph,"compact",true)
+                waitForRendering(graph)
+                tryVerify(()=>child(graph,"graph-map-pane").visible && !list.visible)
+                mouseClick(child(graph,"graph-compact-bus-list"))
                 tryVerify(()=>list.visible && list.count === reboot.buses.length)
                 compare(list.model.map(b=>b.first).join(","),reboot.buses.map(b=>b.first).sort((a,b)=>a-b).join(","))
                 verify(inspector.mapToItem(graph,0,0).y >= list.mapToItem(graph,0,list.height).y)

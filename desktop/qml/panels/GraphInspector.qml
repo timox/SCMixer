@@ -22,7 +22,7 @@ ScrollView {
     readonly property bool isNode: entry?.category === "node"
     readonly property bool isBus: entry?.category === "bus"
     readonly property string busSummary: record.readers && record.writers ? qsTr("%1 · %2 · %3")
-        .arg(record.width === 2 ? qsTr("Stéréo") : qsTr("%1 can.").arg(record.width))
+        .arg(record.width === 2 ? qsTr("Stéréo") : record.width === 1 ? qsTr("1 canal") : qsTr("%1 canaux").arg(record.width))
         .arg(record.writers.length === 1 ? qsTr("1 écrivain") : qsTr("%1 écrivains").arg(record.writers.length))
         .arg(record.readers.length === 1 ? qsTr("1 lecteur") : qsTr("%1 lecteurs").arg(record.readers.length)) : ""
     readonly property var settingsLinks: {
@@ -73,13 +73,13 @@ ScrollView {
     }
     function portLinks(ports) {
         const buses = snapshot.buses || []
-        const rows = []
+        const rows = new Map()
         for (const port of ports || []) {
             const matches = buses.filter(bus => bus.first >= port.first && bus.first + bus.width <= port.first + port.width)
-            if (matches.length) rows.push(...matches.map(bus => ({id:bus.id, label:Nav.range(bus)})))
-            else rows.push({label:Nav.range(port)})
+            for (const bus of matches) rows.set(bus.id, {id:bus.id, label:qsTr("Bus %1").arg(Nav.range(bus))})
+            if (!matches.length) rows.set(Nav.range(port), {label:qsTr("Bus %1 · non localisé").arg(Nav.range(port))})
         }
-        return rows
+        return Array.from(rows.values())
     }
     readonly property var sections: {
         if (isNode) return [{label:qsTr("Bus lus"), rows:portLinks(record.reads)}, {label:qsTr("Bus écrits"), rows:portLinks(record.writes)}]
@@ -131,7 +131,9 @@ ScrollView {
                 Caption {
                     visible: inspector.isNode || inspector.isBus
                     text: inspector.isBus ? inspector.busSummary : inspector.isNode ? qsTr("Nœud #%1 · %2 · %3").arg(inspector.record.nodeId)
-                        .arg(inspector.record.synthDef).arg(Theme.graphBadgeKinds[Theme.graphBadgeKind(inspector.entry.kind)].label) : ""
+                        .arg(inspector.record.synthDef).arg(Theme.graphBadgeKinds[Theme.graphBadgeKind(inspector.entry.kind)].label)
+                        + (inspector.record.hints?.processingActive === true ? qsTr(" · Actif")
+                           : inspector.record.hints?.processingActive === false ? qsTr(" · Inactif") : "") : ""
                     wrapMode: Text.WrapAnywhere
                 }
             }
@@ -164,6 +166,7 @@ ScrollView {
                         required property var modelData
                         text: modelData.label
                         id: endpoint
+                        objectName: "graph-" + section.modelData.label + "-" + (modelData.id || "")
                         implicitHeight: Math.max(Theme.graphNodeHeight, contentItem.implicitHeight)
                         contentItem: ColumnLayout {
                             spacing: 0

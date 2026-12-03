@@ -95,6 +95,41 @@ test('realistic fixture preserves source groups and ordered badges at overview',
   assert.ok(outputs[0].y+outputs[0].h<outputs[1].y && outputs.every(t=>!t.compact && t.w>=metrics.detailWidth));
   for(const level of [1,2]) assertRails(layout(fixture,level,{firefoxwasapi:true,renoise910:true}));
 });
+test('every bus has a distinct selectable label, including hardware outputs and folded private buses',()=>{
+  const expected=fixture.buses.map(b=>b.id).sort();
+  for (const level of [0,1,2]) {
+    for (const folds of [{}, {sources:true}, {outputs:true}, {session:true}]) {
+      const {labels,tiles}=layout(fixture,level,folds);
+      assert.deepEqual(Array.from(labels,l=>l.bus.id).sort(),expected);
+      for (let i=0;i<labels.length;i++) {
+        const a=labels[i];
+        for (const b of labels.slice(i+1)) {
+          assert.ok(Math.abs(a.y-b.y)>=metrics.padding+metrics.badge || a.x+a.width<=b.x || b.x+b.width<=a.x,
+            'overlapping labels '+a.bus.id+' and '+b.bus.id);
+        }
+      }
+      const output=fixture.groups.find(g=>g.id==='outputs');
+      if (!folds.session) {
+        const visible=tiles.filter(t=>t.parent===output.id);
+        assert.deepEqual(Array.from(visible,t=>t.id),output.children);
+        for(let i=1;i<visible.length;i++)
+          assert.ok(visible[i].compact ? visible[i].x>visible[i-1].x : visible[i].y>visible[i-1].y);
+      }
+    }
+  }
+});
+test('a bus skips a processor with unknown ports and stays outside wide output cards',()=>{
+  const topology=structuredClone(fixture);
+  const group=topology.groups.find(g=>g.id==='mixxx'), [from,,to]=group.children;
+  const shared=topology.buses.find(b=>b.writers.includes(from) && b.readers.includes(to));
+  topology.edges.push({from,to,bus:shared.id});
+  const outputs=topology.groups.find(g=>g.id==='outputs');
+  const reader=outputs.children[1], writer=outputs.children[0];
+  topology.buses.push({id:'private-output', first:350, width:2, writers:[writer], readers:[reader]});
+  topology.edges.push({from:writer,to:reader,bus:'private-output'});
+  const sizes={...metrics, nodeDetailWidth:n=>n.id===reader ? 390 : 112};
+  assertRails(project(topology,2,{},sizes));
+});
 test('new private bus in the next revision, two branches, no hints and a feedback edge',()=>{
   const before=structuredClone(fixture);
   const first=before.buses.find(b=>b.first===286), source=before.groups.find(g=>g.id==='vlc');

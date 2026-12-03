@@ -36,7 +36,7 @@ function channelRange(port) {
 }
 
 function range(port) {
-    return channelRange(port) + qsTr(" · %1 can.").arg(port.width)
+    return channelRange(port) + " · " + (port.width === 1 ? qsTr("1 canal") : qsTr("%1 canaux").arg(port.width))
 }
 
 function ancestry(model, id) {
@@ -76,15 +76,15 @@ function zone(entry, trail, theme) {
 
 function treeRows(model, folded) {
     if (!model.root) return []
-    const result = [], seen = new Set(), stack = [{id:model.root, depth:0}]
+    const result = [], seen = new Set(), stack = [{id:model.root, branches:[]}]
     while (stack.length) {
-        const {id, depth} = stack.pop(), entry = model.byId.get(id)
+        const {id, branches} = stack.pop(), entry = model.byId.get(id)
         if (!entry || seen.has(id)) continue
         seen.add(id)
-        result.push({entry, depth})
+        const children = (entry.item.children || []).concat(model.busesByGroup.get(id) || []).filter(key => model.byId.has(key))
+        result.push({entry, branches, hasChildren: children.length > 0})
         if (folded[id]) continue
-        const children = (entry.item.children || []).concat(model.busesByGroup.get(id) || [])
-        for (let i = children.length - 1; i >= 0; --i) stack.push({id:children[i], depth:depth + 1})
+        for (let i = children.length - 1; i >= 0; --i) stack.push({id:children[i], branches:branches.concat(i < children.length - 1)})
     }
     return result
 }
