@@ -5,6 +5,8 @@ import "ValueFormat.js" as Format
 
 QtObject {
     id: theme
+    readonly property string actionBorder: "#8294a4"
+    readonly property string stateDangerText: "#f2a59c"
     readonly property string bg: "#171e25"
     readonly property string panel: "#212b35"
     readonly property string panel2: "#303e4b"
@@ -86,6 +88,7 @@ QtObject {
     readonly property string selectionZone3: "#2199c3cb"
     readonly property string selectionZone4: "#3d99c3cb"
     readonly property string busLane: "#1af6dda6"
+    readonly property real vstPathFont: 11.5
     readonly property int fontPanelTitle: 17
     readonly property int fontTab: 14
     readonly property int fontSmall: 12
@@ -95,6 +98,7 @@ QtObject {
     readonly property int fontGraph: 10
     readonly property int fontCaption: 11
     readonly property string fontMono: "Consolas"
+    readonly property int space5: 10
     readonly property int engineBarGap: 10
     readonly property int graphRowGap: 14
     readonly property int graphRailGap: 60
@@ -107,6 +111,9 @@ QtObject {
     readonly property int radiusMd: 4
     readonly property int radiusLg: 5
     readonly property int radiusXl: 6
+    readonly property int listRowHeight: 40
+    readonly property int listGroupHeight: 30
+    readonly property int sidePanelWidth: 420
     readonly property int cellWidth: 108
     readonly property int dialSize: 52
     readonly property int cellWidthDense: 96

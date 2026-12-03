@@ -376,4 +376,5 @@ inline Operation postRecordingStop()
     return {QStringLiteral("POST"), QStringLiteral("/api/recording/stop")};
 }
 
+inline QString vstBeforeStage() { return QStringLiteral("mix"); }
 } // namespace ApiRoutes

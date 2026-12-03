@@ -9,6 +9,7 @@ Item {
     id: panel
     required property string titre
     property string titreMenu: titre
+    property Component outilsEntete: null
     property var famille: null
     default property alias contenu: body.data
     readonly property alias fenetreFlottante: satellite
@@ -126,6 +127,11 @@ Item {
                         }
                         onCanceled: if (panel.espace) panel.espace.cibleDepot = null
                     }
+                }
+                Loader {
+                    active: panel.outilsEntete !== null
+                    visible: active
+                    sourceComponent: panel.outilsEntete
                 }
                 CommandePanneau {
                     objectName: "detachButton"

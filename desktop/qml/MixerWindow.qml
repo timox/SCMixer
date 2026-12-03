@@ -35,7 +35,9 @@ FenetrePanneaux {
     width: 1440
     height: 860
     title: "SCMixer"
-    minimumWidth: Math.max(760, zones.SplitView.minimumWidth + 2 * zones.anchors.margins)
+    readonly property bool espaceVst: familles[onglet]?.label === Theme.effetsVst.label
+    readonly property bool vstEmpile: espaceVst && width < Theme.sidePanelWidth * 2
+    minimumWidth: Math.max(espaceVst ? 320 : 760, zones.SplitView.minimumWidth + 2 * zones.anchors.margins)
     minimumHeight: Math.max(520, zones.SplitView.minimumHeight + 2 * zones.anchors.margins
                             + header.height + (menuBar.visible ? menuBar.height : 0))
     panneaux: [consolePane, processingPane, presetsPane, routingPane, enginePane, logPane,
@@ -97,7 +99,7 @@ FenetrePanneaux {
         })
         function taille(valeur, defaut) { return Number.isFinite(valeur) && (valeur === -1 || valeur >= 0) ? valeur : defaut }
         gauche.SplitView.preferredWidth = taille(saved?.largeurs?.[0], initiale.largeurs[0])
-        droite.SplitView.preferredWidth = taille(saved?.largeurs?.[1], initiale.largeurs[1])
+        droite.SplitView.preferredWidth = taille(saved?.largeurs?.[1], espaceVst ? Theme.sidePanelWidth : initiale.largeurs[1])
         panneaux.forEach(p => p.SplitView.preferredHeight =
             taille(saved?.hauteurs?.[p.objectName], initiale.hauteurs[p.objectName]))
     }
@@ -240,12 +242,14 @@ FenetrePanneaux {
 
     Zone {
         id: zones
+        orientation: win.vstEmpile ? Qt.Vertical : Qt.Horizontal
         anchors.fill: parent
         anchors.margins: 6
         Zone {
             id: gauche
             orientation: Qt.Vertical
             visible: win.transfert || Array.from(contentChildren).some(p => p.ancre)
+            SplitView.fillHeight: win.vstEmpile
             SplitView.fillWidth: true
             SplitView.minimumWidth: Math.max(250, minimum(true))
             Panneau {
@@ -301,11 +305,18 @@ FenetrePanneaux {
                 famille: Theme.effetsVst
                 titre: qsTr("Catalogue des effets")
                 SplitView.fillHeight: true
+                outilsEntete: vstCatalogue.externalHeader ? vstCatalogue.headerTools : null
                 VstCatalogTab {
+                    id: vstCatalogue
+                    externalHeader: width >= Theme.graphCompactWidth
                     anchors.fill: parent
                     client: win.client
                     catalog: win.vstInserts?.catalog || null
-                    onEffectChosen: path => { win.ouvrir(vstSourcePane); vstSource.chooseEffect(path) }
+                    sourceName: vstSource.sourceName
+                    insertionProblem: vstSource.insertionProblem
+                    selectedPath: vstSource.selectedPath
+                    onEffectChosen: path => vstSource.chooseEffect(path)
+                    onInsertRequested: path => vstSource.insertEffect(path)
                 }
             }
             Panneau {
@@ -372,6 +383,7 @@ FenetrePanneaux {
         }
         Zone {
             id: droite
+            SplitView.preferredHeight: win.vstEmpile ? zones.height / 2 : -1
             orientation: Qt.Vertical
             visible: win.transfert || Array.from(contentChildren).some(p => p.ancre)
             SplitView.preferredWidth: 355
@@ -439,6 +451,7 @@ FenetrePanneaux {
                 SplitView.fillHeight: true
                 VstSourcePanel {
                     id: vstSource
+                    processingResources: win.processingResources
                     anchors.fill: parent
                     client: win.client
                     store: win.store

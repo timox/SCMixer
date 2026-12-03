@@ -50,6 +50,20 @@ TestCase {
         }
     }
 
+    function test_dispositionDesPanneauxVst() {
+        const w = createTemporaryObject(mixer, null)
+        w.choisir(w.onglets.indexOf("Effets VST3"))
+        w.width = 1280
+        w.height = 800
+        const catalog = findChild(w, "vst-catalog")
+        const source = findChild(w, "vst-source")
+        const origin = item => item.mapToItem(w.contentItem, 0, 0)
+        tryVerify(() => origin(source).x >= origin(catalog).x + catalog.width && source.width >= 400)
+        w.width = 355
+        tryVerify(() => origin(source).y >= origin(catalog).y + catalog.height
+                  && source.width >= 320 && catalog.width >= 320)
+    }
+
     function test_navigationParFamille() {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)

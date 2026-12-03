@@ -140,6 +140,9 @@ qt_add_qml_module(scmixer
         qml/panels/SignalRoutingMap.qml
         qml/panels/SignalGraphView.qml
         qml/tabs/VstCatalogTab.qml
+        qml/tabs/VstCatalogRows.js
+        qml/tabs/VstEffectTable.qml
+        qml/panels/VstInsertCard.qml
         qml/panels/VstSourcePanel.qml
         qml/panels/VstControls.qml
         qml/panels/SourceInserts.qml
@@ -168,6 +171,7 @@ set_target_properties(scmixer PROPERTIES WIN32_EXECUTABLE ON)
 enable_testing()
 find_program(NODE_EXECUTABLE NAMES node REQUIRED)
 add_test(NAME api_contract COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-api-boundary.mjs")
+add_test(NAME tst_contrast COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/contrast.test.mjs")
 add_test(NAME graph_layout COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/graph-layout.test.mjs")
 set(DESKTOP_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 set(DESKTOP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}")

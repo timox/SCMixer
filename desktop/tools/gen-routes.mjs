@@ -40,7 +40,11 @@ for (const [path, entry] of Object.entries(spec.paths)) {
             '    return {QStringLiteral("' + verb.toUpperCase() + '"), ' + chunks.join(' + ') + '};', '}', '');
     }
 }
-lines.push('} // namespace ApiRoutes', '');
+const beforeStage = spec.paths['/api/sources/{id}/inserts/{instanceId}'].put.requestBody
+    .content['application/json'].schema.properties.beforeStage.const;
+if (typeof beforeStage !== 'string') throw new Error('Position des inserts VST3 absente du contrat.');
+lines.push('inline QString vstBeforeStage() { return QStringLiteral(' + JSON.stringify(beforeStage) + '); }',
+    '} // namespace ApiRoutes', '');
 const generated = lines.join('\n');
 if (process.argv.includes('--check')) {
     if ((await readFile(output,'utf8')).replaceAll('\r\n','\n') !== generated)

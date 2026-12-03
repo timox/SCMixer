@@ -12,7 +12,16 @@ ToolBar {
     RowLayout {
         anchors.fill: parent
         anchors.margins: 3
+        Styled.ComboBox {
+            visible: bar.width < Theme.graphCompactWidth
+            Layout.fillWidth: true
+            Accessible.name: qsTr("Espace de travail")
+            model: bar.mixer.onglets
+            currentIndex: bar.mixer.onglet
+            onActivated: index => bar.mixer.choisir(index)
+        }
         TabBar {
+            visible: bar.width >= Theme.graphCompactWidth
             id: tabs
             Layout.fillWidth: true
             Layout.fillHeight: true

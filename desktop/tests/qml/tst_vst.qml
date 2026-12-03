@@ -24,6 +24,7 @@ Item {
     QtObject {
         id: vst
         property var document: ({available:false})
+        property string beforeStage: "mix"
         property var catalog: root.library
         property bool loading: false
         property string error: ""
@@ -62,6 +63,7 @@ Item {
             compare(rows.count, 0)
             catalog.document = Object.assign({}, catalog.document, {blacklist:[path]})
             tryCompare(rows, "count", 1)
+            tryVerify(() => !!rows.itemAtIndex(0))
             const allow = findChild(rows.itemAtIndex(0), "vst-row-action")
             mouseClick(allow)
             compare(catalog.submitted.blocked.length, 0)
@@ -72,8 +74,7 @@ Item {
             const path = "C:/Common/VST3/Delay.vst3"
             catalog.document = Object.assign({}, catalog.document, {effects:[{name:"Delay",path,cid:"ABC"}]})
             const panel = createTemporaryObject(sourceView, root, {source})
-            const choice = findChild(panel, "vst-plugin-choice")
-            choice.activated(0)
+            panel.chooseEffect(path)
             const add = findChild(panel, "vst-insert-add")
             verify(!add.enabled)
             vst.document = {available:true}

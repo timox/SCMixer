@@ -17,12 +17,14 @@ class VstInserts : public ApiDocument {
     Q_OBJECT
 public:
     Q_PROPERTY(VstCatalog* catalog READ catalog CONSTANT)
+    Q_PROPERTY(QString beforeStage READ beforeStage CONSTANT)
+    QString beforeStage() const { return ApiRoutes::vstBeforeStage(); }
     VstCatalog *catalog() { return &m_catalog; }
     explicit VstInserts(ApiClient *client, QObject *parent = nullptr)
         : ApiDocument(client, ApiRoutes::getPlugins(), parent), m_client(client), m_catalog(client, this) {}
     Q_INVOKABLE void add(const QString &source, const QString &plugin, QObject *owner, QJSValue done) {
         const auto route = ApiRoutes::putSourcesByIdInsertsByInstanceId(source, m_client->newInsertId());
-        m_client->command(route, owner, done, {{"pluginPath", plugin}, {"beforeStage", "mix"}});
+        m_client->command(route, owner, done, {{"pluginPath", plugin}, {"beforeStage", beforeStage()}});
     }
     Q_INVOKABLE void eject(const QString &source, const QString &instance, qint64 generation, QObject *owner, QJSValue done) {
         m_client->command(ApiRoutes::postSourcesByIdInsertsByInstanceIdEject(source, instance), owner, done,

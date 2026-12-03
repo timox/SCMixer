@@ -37,7 +37,7 @@ Rectangle {
     }
 
     signal inspectInsert(string sourceId, string instanceId)
-    readonly property bool compact: width < 720 && (recordingState === "recording" || recordingState === "paused")
+    readonly property bool compact: width < Theme.graphCompactWidth || width < 720 && (recordingState === "recording" || recordingState === "paused")
     implicitHeight: (compact ? 98 : 36) + (alerts.visible ? alerts.implicitHeight + 4 : 0)
     InsertFailureBanner {
         id: alerts
@@ -72,7 +72,8 @@ Rectangle {
                 elide: Text.ElideRight
                 color: Theme.text
                 font.pixelSize: Theme.fontNormal
-                text: !bar.connected
+                text: bar.width < Theme.graphCompactWidth ? (bar.connected ? qsTr("Moteur %1").arg(bar.statusLabels[bar.status] || bar.status) : qsTr("API hors ligne"))
+                      : !bar.connected
                       ? "Qt : interface prête  |  Node/API : indisponible (" + bar.baseUrl + ")  |  SuperCollider : état inconnu"
                       : "Qt : interface prête  |  Node/API : connecté  |  SuperCollider : "
                         + (bar.statusLabels[bar.status] || "état inconnu")
