@@ -81,3 +81,5 @@ La console accède aux traitements par identifiant de source ou de sortie. Deux 
 Les fiches DSP reçoivent explicitement la portée, l’identifiant de la cible et l’étage, y compris depuis l’inspecteur. Le choix de la variante ne dépend plus d’une expression régulière sur une URL. DspNoteKeys conserve le format des clés de dsp-notes.ini, partagé entre les sources pour un même étage. Les tests de la console et de l’éditeur exercent l’ouverture, les notes et les variantes.
 
 StageControls et les pages d’égalisation, de filtres et de dynamique envoient les champs modifiés à la ressource de la cible. Les routes imbriquées des compresseurs de bande et la remise à zéro de la mémoire du filtre passe-bas passent par leurs opérations OpenAPI dédiées. L’aperçu pendant un glissement reste local au contrôle.
+
+La boîte de création, de modification et de suppression d’une source adresse sa réponse à la boîte qui a envoyé la commande. Un double envoi en attente est ignoré. Fermer puis rouvrir le dialogue pour une autre source invalide le rappel précédent. Les tests exercent aussi le refus de chevauchement.

@@ -5,15 +5,13 @@ import QtQuick.Layouts
 import "../controls"
 import SCMixer.Theme
 
-// Création (POST /api/sources) ou modification (PATCH /api/sources/{id}) d'une source : nom, premier
-// canal, largeur ; suppression après confirmation. Les bornes et chevauchements sont vérifiés par l'API,
-// dont le message d'erreur est affiché tel quel.
 Popup {
     id: dialog
-    property var client: null
+    required property var resource
+    property int revision: 0
+    property bool pending: false
     property var source: null           // null : création
     readonly property string sourceId: source ? source.id : ""
-    readonly property string path: source ? "/api/sources/" + source.id : "/api/sources"
     property string errorText: ""
     property bool confirmDelete: false
 
@@ -24,6 +22,8 @@ Popup {
     closePolicy: Popup.CloseOnEscape
 
     function openFor(s) {
+        ++revision;
+        pending = false;
         source = s;
         nameField.text = s ? s.name : "";
         firstField.text = s ? String(s.firstChannel) : "";
@@ -32,26 +32,19 @@ Popup {
         confirmDelete = false;
         open();
     }
-    function submit() {
-        var body = { name: nameField.text, firstChannel: parseInt(firstField.text), width: parseInt(widthField.text) };
+    function submit(removing = false) {
+        if (!resource || pending) return;
         errorText = "";
-        if (source)
-            client.patch(path, body);
-        else
-            client.post(path, body);
-    }
-
-    Connections {
-        target: dialog.client
-        ignoreUnknownSignals: true
-        function onResponseReceived(method, path) {
-            if (dialog.opened && path === dialog.path && (method === "POST" || method === "PATCH" || method === "DELETE"))
-                dialog.close();
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (dialog.opened && path === dialog.path)
-                dialog.errorText = message;
-        }
+        pending = true;
+        const request = ++revision;
+        const finish = (ok, message) => {
+            if (request !== revision) return;
+            pending = false;
+            if (ok) close();
+            else errorText = message;
+        };
+        if (removing) resource.remove(sourceId, dialog, finish);
+        else resource.save(sourceId, {name: nameField.text, firstChannel: parseInt(firstField.text), width: parseInt(widthField.text)}, dialog, finish);
     }
 
     background: Rectangle { color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line }
@@ -86,7 +79,7 @@ Popup {
                 checked: dialog.confirmDelete
                 onToggled: {
                     if (dialog.confirmDelete)
-                        dialog.client.del(dialog.path);
+                        dialog.submit(true);
                     else
                         dialog.confirmDelete = true;
                 }

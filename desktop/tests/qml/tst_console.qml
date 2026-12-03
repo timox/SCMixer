@@ -30,7 +30,17 @@ Item {
             }
         }
     }
+    QtObject {
+        id: fakeSources
+        property var done
+        function save(id, fields, owner, callback) {
+            fakeApi.calls.push({action:"save", id, fields});
+            done = callback;
+        }
+        function remove(id, owner, callback) { fakeApi.calls.push({action:"remove", id}); done = callback }
+    }
     ConsoleTab {
+        sourceCommands: fakeSources
         processingResources: processing
         id: tab
         anchors.fill: parent
@@ -264,12 +274,19 @@ Item {
             tab.dialog.openFor(null);
             tryVerify(function () { return tab.dialog.opened; });
             tab.dialog.submit();
-            compare(fakeApi.calls[0].method, "POST");
-            compare(fakeApi.calls[0].path, "/api/sources");
-            fakeApi.requestFailed("POST", "/api/sources", "CHANNEL_OVERLAP", "Les canaux 2 à 3 sont déjà utilisés par src-2.");
+            compare(fakeApi.calls[0].action, "save");
+            compare(fakeApi.calls[0].id, "");
+            fakeSources.done(false, "Les canaux 2 à 3 sont déjà utilisés par src-2.");
             compare(tab.dialog.errorText, "Les canaux 2 à 3 sont déjà utilisés par src-2.");
             verify(tab.dialog.opened);
-            fakeApi.responseReceived("POST", "/api/sources", {});
+            tab.dialog.submit();
+            const stale = fakeSources.done;
+            tab.dialog.close();
+            tab.dialog.openFor(tab.sourceAt("src-2"));
+            stale(true, "");
+            tryVerify(() => tab.dialog.opened);
+            tab.dialog.submit();
+            fakeSources.done(true, "");
             tryVerify(function () { return !tab.dialog.opened; });
         }
 

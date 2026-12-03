@@ -11,6 +11,7 @@ import SCMixer.Theme
 // la boîte disparaît (preset, autre fenêtre), la boîte se ferme et un message l'indique.
 Item {
     id: tab
+    property var sourceCommands: null
     property var processingResources: null
     property bool includeOutputs: true
     property var client: null
@@ -171,7 +172,7 @@ Item {
 
     SourceDialog {
         id: sourceDialog
-        client: tab.client
+        resource: tab.sourceCommands
         anchors.centerIn: parent
     }
 }

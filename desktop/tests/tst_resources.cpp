@@ -1,5 +1,7 @@
 #include "Benches.h"
 #include "Presets.h"
+#include "Sources.h"
+#include <QJSEngine>
 #include "ProcessingResources.h"
 #include <QPointer>
 #include "EngineLog.h"
@@ -14,6 +16,32 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void sourceCommandsDeliverOnlyToTheirDialog()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Sources sources(&api);
+        QJSEngine js;
+        const auto first = js.evaluate("(ok, msg) => { first = ok }");
+        const auto second = js.evaluate("(ok, msg) => { second = msg }");
+        sources.save({}, {{"name","A"}}, this, first);
+        sources.save({}, {{"name","B"}}, this, second);
+        QCOMPARE(transport.requests.first().method, QString("POST"));
+        QCOMPARE(transport.requests.first().url.path(), QString("/api/sources"));
+        transport.reply(1, 409, R"({"error":{"code":"CHANNEL_OVERLAP","message":"Chevauchement"}})");
+        QVERIFY(js.globalObject().property("first").isUndefined());
+        QCOMPARE(js.globalObject().property("second").toString(), QString("Chevauchement"));
+        transport.reply(0, 201, R"({"id":"src-1"})");
+        QVERIFY(js.globalObject().property("first").toBool());
+        sources.save("src-1", {{"name","C"}}, this, first);
+        QCOMPARE(transport.requests.last().method, QString("PATCH"));
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-1"));
+        sources.remove("src-1", this, first);
+        QCOMPARE(transport.requests.last().method, QString("DELETE"));
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-1"));
+    }
+
     void processingTargetsShareIdentityAndUseConfirmedGraphs()
     {
         FakeTransport transport;
