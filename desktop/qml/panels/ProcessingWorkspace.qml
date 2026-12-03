@@ -88,11 +88,11 @@ Item {
         if (waveformError) waveformError.text = "";
         refresh();
     }
-    onChainChanged: ensurePage()
+    onChainChanged: if (chain.length) ensurePage()
     onProcessingChanged: debounce.restart()
     onVariantsChanged: debounce.restart()
     Connections {
-        target: ws.dspTarget
+        target: ws.dspTarget || null
         function onFailed(stage, message) {
             if (stage === "viz") waveformError.text = message;
         }
@@ -267,6 +267,7 @@ Item {
                 ScrollBar.vertical: Styled.ScrollBar { policy: pageView.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
             Loader {
                 id: pageLoader
+                active: ws.chain.length > 0
                 objectName: "page-loader"
                 width: pageView.width - (pageView.interactive ? 12 : 0)
                 height: pageView.contentHeight

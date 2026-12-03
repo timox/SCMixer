@@ -1010,6 +1010,17 @@ Item {
                     JSON.stringify([base + "eq/reset", base + "bandCompressor/crossover/reset", base + "lp/reset", "/api/outputs/master/limiter/reset"]));
         }
 
+        function test_waitingForGraphKeepsTheSharedStage() {
+            tab.workspace.page = "mix";
+            const target = tab.workspace.dspTarget;
+            const saved = target.graph;
+            target.graph = [];
+            compare(page(), null);
+            target.graph = saved;
+            compare(tab.workspace.page, "mix");
+            verify(page());
+        }
+
         function test_targetResetNeedsConfirmation() {
             var reset = child(tab.workspace, "button-reset-target");
             reset.toggled(true);
