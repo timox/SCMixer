@@ -52,11 +52,11 @@ export const SOURCE_SNIPPETS = {
   input: sc(sourceFile, 'mx_in_{width}'),
   inputCompressor: sc(sourceFile, 'mxLinkedControl', 'mxBandCompress'),
   smoothing: sc(sourceFile, 'mxSmoothWave'),
-  eq: sc(sourceFile, 'mxEqChain'),
+  eq: sc(sourceFile, 'mxLR4Bands', 'mxEqChain'),
   pitch: sc(sourceFile, 'mx_pitch_{width}'),
   mix: sc(sourceFile, 'mx_mix_{width}'),
-  bandCompressor: sc(sourceFile, 'mxBandCompress', 'mx_dyn_{width}'),
-  crossover: sc(sourceFile, 'mx_dyn_{width}'),
+  bandCompressor: sc(sourceFile, 'mxLR4Bands', 'mxBandCompress', 'mx_dyn_{width}'),
+  crossover: sc(sourceFile, 'mxLR4Bands', 'mx_dyn_{width}'),
 };
 
 export const VST_SNIPPETS = Object.fromEntries([...files.get(vstFile).keys()].map(name => [name, sc(vstFile, name)]));

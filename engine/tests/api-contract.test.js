@@ -25,7 +25,7 @@ const specRoutes = () => {
 test('openapi.yaml : OpenAPI 3.1 avec événements WebSocket', () => {
   assert.match(spec.openapi, /^3\.1/);
   const events = Object.keys(spec['x-websocket'].events).sort();
-  assert.deepEqual(events, ['analyzerChanged', 'engineLog', 'engineRuntimeChanged', 'engineStateChanged', 'masterSpectrum', 'outputMeter', 'recordingChanged', 'sourceMeter', 'stateChanged']);
+  assert.deepEqual(events, ['analyzerChanged', 'engineLog', 'engineRuntimeChanged', 'engineStateChanged', 'masterSpectrum', 'outputClip', 'outputMeter', 'recordingChanged', 'sourceMeter', 'stateChanged']);
   assert.equal(spec['x-websocket'].path, '/api/ws');
 });
 
@@ -83,4 +83,13 @@ test('ordre de la chaîne de sortie : openapi.yaml identique à la réponse de l
   assert.deepEqual(spec.components.schemas.GraphStage.properties.stage.enum, served);
   const description = spec.paths['/api/outputs/{output}/processing-graph'].get.description;
   assert.ok(description.includes(served.join(', ').replace('mix', 'mix (volume)')));
+});
+
+test('graphe de SynthDef : validation du nom, définition absente et moteur arrêté', async (t) => {
+  const h = await startHarness({ lang: { reply: code => code.includes('synthdef-graph.scd') ? 'missing' : undefined } });
+  t.after(() => h.close());
+  assert.equal((await h.call('GET', '/api/synthdefs/mx-a/graph')).status, 400);
+  assert.equal((await h.call('GET', '/api/synthdefs/mx_absent/graph')).status, 404);
+  await h.call('POST', '/api/engine/stop');
+  assert.equal((await h.call('GET', '/api/synthdefs/mx_test/graph')).status, 409);
 });

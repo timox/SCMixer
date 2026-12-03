@@ -361,6 +361,7 @@ Item {
     Component {
         id: limiterPage
         LimiterPage {
+            store: ws.store; output: ws.target
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor(ws.page); path: ws.base + ws.page
             value: ws.processing[ws.page] || ({}); docs: ws.docsOf(ws.page); kind: ws.page
             appliedVariant: ws.variants[ws.page] || null

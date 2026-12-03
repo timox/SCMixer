@@ -254,6 +254,46 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
 
+  /api/synthdefs/{name}/graph:
+    get:
+      tags: [Moteur]
+      summary: UGens et connexions de la SynthDef compilée conservée par sclang
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,127}$' } }
+      responses:
+        '200':
+          description: Les références de nœud et de port sont indexées à partir de zéro.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [synthDef, nodes]
+                properties:
+                  synthDef: { type: string }
+                  nodes:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, rate, inputs]
+                      properties:
+                        id: { type: integer, minimum: 0 }
+                        name: { type: string }
+                        rate: { type: string, enum: [scalar, control, audio, demand] }
+                        inputs:
+                          type: array
+                          items:
+                            oneOf:
+                              - type: object
+                                required: [node, output]
+                                properties: { node: { type: integer, minimum: 0 }, output: { type: integer, minimum: 0 } }
+                              - type: object
+                                required: [value]
+                                properties: { value: { type: [number, string], description: 'Constante, chaîne pour une valeur non finie.' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
   /api/signal-graph:
     get:
       tags: [Moteur]
@@ -864,6 +904,13 @@ x-websocket:
     sourceMeter:
       description: Mesure d'une source, 10 Hz.
       data: { $ref: '#/components/schemas/SourceMeter' }
+    outputClip:
+      description: Échantillon effectivement écrêté à gauche ou à droite pendant la fenêtre de 100 ms. Événement transitoire avant le compresseur et le limiteur de sortie.
+      data:
+        type: object
+        required: [output]
+        properties:
+          output: { type: string, enum: [master, cue] }
     outputMeter:
       description: Mesure d'un canal de sortie, 10 Hz.
       data: { $ref: '#/components/schemas/OutputMeter' }
@@ -1414,6 +1461,7 @@ components:
                           id: { type: string, description: Identité du nœud dans le serveur actif }
                           label: { type: string }
                           kind: { type: string, enum: [native, vst3] }
+                          stage: { type: string, description: "Étage physique identifié par le moteur." }
                           synthDef: { type: string }
     NodeTree:
       type: object

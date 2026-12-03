@@ -1,3 +1,4 @@
+import { readSynthDefGraph } from '../../sc/synthdef-graph.js';
 import { route } from '../async-route.js';
 import { z } from 'zod';
 import { ApiError } from '../../contract/errors.js';
@@ -35,6 +36,9 @@ export function registerEngineRoutes(api, engine) {
       });
     }
     res.json({ engineStatus: status, targets });
+  }));
+  api.get('/synthdefs/:name/graph', route(async (req, res) => {
+    res.json(await readSynthDefGraph(req.params.name, (code) => engine.diagnostic(code)));
   }));
   api.get('/signal-graph', route(async (req, res) => res.json(await engine.signalGraph())));
   api.get('/engine', route((req, res) => res.json(engine.state())));

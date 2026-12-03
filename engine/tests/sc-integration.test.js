@@ -10,6 +10,8 @@ import { OUTPUT_STAGES, defaultOutput, defaultSourceProcessing } from '../src/co
 import { outputStageEventCode, processingEventCode } from '../src/sc/commands.js';
 import { variantSessionCode, nativeVariantFormula } from '../src/sc/variant-code.js';
 
+import { readSynthDefGraph } from '../src/sc/synthdef-graph.js';
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sclang = process.env.SCLANG_PATH || 'C:\\Program Files\\SuperCollider-3.14.1\\sclang.exe';
 const pluginsDir = path.resolve(here, '..', 'sc', 'plugins');
@@ -195,4 +197,23 @@ fork {
     assert.ok(cmd.includes(`${flag} `) || cmd.endsWith(flag), `${flag} absent de : ${cmd}`);
   }
   assert.match(output, /MX-TEST-MASTER 8 FIRST 8/);
+});
+
+test('fiche DSP : graphe compilé, entrée constante et second port du bus stéréo', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-sheet-test-'));
+  try {
+    const graph = await readSynthDefGraph('mx_sheet_test', async (query) => {
+      const file = path.join(dir, 'sheet.scd');
+      fs.writeFileSync(file, `SynthDef(\\mx_sheet_test, { Out.ar(6, In.ar(10, 2).reverse) }).asSynthDesc;
+        ("MX-GRAPH " ++ (${query})).postln; 0.exit;`);
+      const result = await runSclang(file);
+      assert.match(result.output, /^MX-GRAPH ok$/m, result.output.slice(-3500));
+      return 'ok';
+    });
+    const input = graph.nodes.find(n => n.name === 'In');
+    const output = graph.nodes.find(n => n.name === 'Out');
+    assert.equal(input.rate, 'audio');
+    assert.deepEqual(input.inputs, [{ value: 10 }]);
+    assert.deepEqual(output.inputs, [{ value: 6 }, { node: input.id, output: 1 }, { node: input.id, output: 0 }]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

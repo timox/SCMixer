@@ -81,13 +81,16 @@ if(vstDir.notNil) { (dir +/+ "vst-host.scd").load };
 ~mxStopRelay = {
   ~mxRuntimeRoutine !? { ~mxRuntimeRoutine.stop };
   ~mxRuntimeRoutine = nil;
-  [\mxSourceMeterRelay, \mxOutputMeterRelay, \mxSpectrumRelay, \mxFailCapture, \mxStatusSeen].do { |name| OSCdef.all[name] !? { |def| def.free } };
+  [\mxSourceMeterRelay, \mxOutputMeterRelay, \mxClipRelay, \mxSpectrumRelay, \mxFailCapture, \mxStatusSeen].do { |name| OSCdef.all[name] !? { |def| def.free } };
 };
 ~mxStartRelay = {
   var relay = NetAddr("127.0.0.1", ~mxRelayPort);
   ~mxStopRelay.value;
   OSCdef(\mxSourceMeterRelay, { |msg| relay.sendMsg(*msg) }, '/mx/source-meter', s.addr);
   OSCdef(\mxOutputMeterRelay, { |msg| relay.sendMsg(*msg) }, '/mx/output-meter', s.addr);
+  OSCdef(\mxClipRelay, { |msg|
+    if((msg[3] > 0) or: { msg[5] > 0 }) { relay.sendMsg(*msg) };
+  }, '/mx/output-clip', s.addr);
   OSCdef(\mxSpectrumRelay, { |msg| relay.sendMsg(*msg) }, '/mx/spectrum', s.addr);
   OSCdef(\mxFailCapture, { |msg| ~mxLastFail = msg.drop(1).join(" ") }, '/fail', s.addr);
   // Heure de la dernière réponse /status.reply : son âge est envoyé avec chaque statut. scsynth répond au

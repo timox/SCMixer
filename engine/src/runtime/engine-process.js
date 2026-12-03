@@ -962,7 +962,7 @@ export class EngineProcess extends EventEmitter {
           }
           const to = String(nodeId);
           const label = stage === 'vstReturn' ? `Direct / effet · ${insert?.name ?? synthDef}` : insert?.name ?? SIGNAL_STAGE_LABELS[stage] ?? stage;
-          lane.nodes.push({ id: to, label, kind: stage === 'vst' ? 'vst3' : 'native', synthDef });
+          lane.nodes.push({ id: to, stage, label, kind: stage === 'vst' ? 'vst3' : 'native', synthDef });
           for (const read of new Set([inputBus, dryBus])) {
             if (!Number.isInteger(read) || read < 0) continue;
             if (output && stage === 'base') {

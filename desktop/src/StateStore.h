@@ -54,6 +54,7 @@ signals:
     void engineChanged();
     void outputsChanged();
     void outputMetersChanged();
+    void outputClipped(const QString &output);
     void runtimeChanged();
     void parametersChanged();
     void recordingChanged();

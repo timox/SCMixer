@@ -120,6 +120,61 @@ Item {
             mouseClick(toggle);
         }
 
+        function test_serverTreePreservesParentAndOrder() {
+            mouseClick(child(tab, "pick-signal-graph"));
+            const path = "/api/engine/node-tree";
+            tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === path));
+            fakeApi.responseReceived("GET", path, { rootId: 0, nodes: [
+                { nodeId: 8, parentId: 0, kind: "group" },
+                { nodeId: 5, parentId: 8, kind: "synth", synthDef: "mx_in_2" },
+                { nodeId: 3, parentId: 8, kind: "synth", synthDef: "mx_dyn_2" }
+            ] });
+            const source = stateFixture.sources.find(s => s.width === 2);
+            fakeApi.responseReceived("GET", "/api/signal-graph", { status: "running",
+                groups: [{id: source.id, label:source.name, groupId:8, lanes:[{id:"272", label:"Bus 272–273", width:2, nodes:[
+                    {id:"5",label:"Entrée",stage:"input",kind:"native",synthDef:"mx_in_2"},
+                    {id:"3",label:"Multibande",stage:"dyn",kind:"native",synthDef:"mx_dyn_2"}
+                ]}]}], connections: [{from:"5",to:"3",busId:"272"}] });
+            const split = child(tab, "signal-graph-split"), tree = child(tab, "graph-tree-pane");
+            const map = child(tab, "graph-map-pane"), inspector = child(tab, "graph-inspector-pane");
+            tryVerify(() => !!child(tab, "sc-tree-node-8"));
+            compare(split.orientation, Qt.Horizontal);
+            const left = tree.width, middle = map.width, right = inspector.width;
+            mouseDrag(split, left + split.epaisseur/2, split.height/2, 45, 0);
+            tryVerify(() => tree.width > left + 20 && map.width < middle - 20);
+            mouseDrag(split, inspector.x - split.epaisseur/2, split.height/2, -40, 0);
+            tryVerify(() => inspector.width > right + 20);
+            if (!child(tab, "sc-tree-node-5"))
+                mouseClick(child(tab, "fold-node-8"));
+            tryVerify(() => !!child(tab, "sc-tree-node-5"));
+            verify(child(tab, "sc-tree-node-5").y < child(tab, "sc-tree-node-3").y);
+            mouseClick(child(tab, "sc-tree-node-5"));
+            tryCompare(inspector,"selectionId","5");
+            tryVerify(() => !!child(inspector, "graph-sheet-input") && !!child(inspector, "graph-sheet-smoothing")
+                       && !!child(inspector, "graph-sheet-inputCompressor"));
+            const graphPath = "/api/synthdefs/mx_in_2/graph";
+            verify(!fakeApi.calls.some(call => call.path === graphPath));
+            const sheetLink=child(inspector,"graph-sheet-input");
+            waitForRendering(tab);
+            mouseClick(sheetLink);
+            tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === graphPath));
+            fakeApi.responseReceived("GET",graphPath,{synthDef:"mx_in_2",nodes:[
+                {id:0,name:"In",rate:"audio",inputs:[{value:272}]},
+                {id:1,name:"Out",rate:"audio",inputs:[{value:272},{node:0,output:0}]}
+            ]});
+            const sheet = child(inspector,"toggle-dsp-implementation");
+            tryVerify(() => sheet.popup && sheet.popup.visible);
+            const picker = findChild(sheet.popup.contentItem, "ugen-picker");
+            tryCompare(picker,"count",2);
+            sheet.popup.close();
+            mouseClick(child(tab,"sc-tree-node-8"));
+            tryCompare(inspector,"selectionKind","group");
+            verify(!!child(tab,"sc-tree-node-5"));
+            mouseClick(child(tab,"fold-node-8"));
+            tryVerify(() => !child(tab,"sc-tree-node-5"));
+            mouseClick(child(tab, "signal-graph-back"));
+        }
+
         function test_signalGraphReadOnlyAndFailure() {
             const path = "/api/signal-graph";
             const body = { status: "running", groups: [{ id: "s", label: "Sources", lanes: [
@@ -128,7 +183,7 @@ Item {
                     { id: "2", label: "Filtre", synthDef: "mx_vst_8", kind: "vst3" },
                     { id: "3", label: "Mix", synthDef: "mx_mix_8", kind: "native" }
                 ] }
-            ] }, { id: "m", label: "Master", lanes: [
+            ] }, { id: "master", label: "Master", lanes: [
                 { id: "m0", label: "Somme Master", width: 2, nodes: [
                     { id: "4", label: "Sortie", synthDef: "mx_output_base", kind: "native" }
                 ] }
@@ -144,66 +199,41 @@ Item {
             compare(testStore.engine.status, "running");
             tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === path));
             fakeApi.responseReceived("GET", path, body);
-            tryVerify(() => !!child(tab, "signal-node-2"));
-            const vst = child(tab, "signal-node-2");
-            verify(vst.text.includes("VST3"));
-            const wire = child(tab, "signal-link-1-2");
-            verify(!!wire && wire.visible);
-            verify(!child(tab, "signal-link-2-3"));
-            verify(child(tab, "signal-link-1-3").rail > 0);
-            verify(!!child(tab, "signal-link-3-4"));
-            function portsAligned() {
-                const start = child(tab, "signal-out-1");
-                const end = child(tab, "signal-in-2");
-                const a = start.mapToItem(wire, start.width / 2, start.height / 2);
-                const b = end.mapToItem(wire, end.width / 2, end.height / 2);
-                return Math.abs(wire.ax - a.x) < 0.1 && Math.abs(wire.ay - a.y) < 0.1
-                    && Math.abs(wire.bx - b.x) < 0.1 && Math.abs(wire.by - b.y) < 0.1;
-            }
-            tryVerify(portsAligned);
-            verify(wire.bx > wire.ax);
-            const originalWidth = root.width;
-            try {
-                root.width = 355;
-                const first = child(tab, "signal-node-1");
-                tryVerify(() => vst.mapToItem(tab, 0, 0).y > first.mapToItem(tab, 0, 0).y);
-                verify(vst.mapToItem(tab, vst.width, 0).x <= tab.width);
-                tryVerify(() => portsAligned() && wire.by > wire.ay && wire.bx === wire.ax);
-            } finally { root.width = originalWidth; }
-            vst.forceActiveFocus();
-            keyClick(Qt.Key_Space);
-            tryVerify(() => child(tab, "signal-node-detail")?.text.includes("mx_vst_8"));
-            const reordered = clone(body);
-            reordered.groups[0].lanes[0].nodes.reverse();
-            reordered.connections = [{ from: "3", to: "1", busId: "p" }];
-            mouseClick(child(tab, "signal-graph-refresh"));
-            fakeApi.responseReceived("GET", path, reordered);
-            tryVerify(() => !child(tab, "signal-link-1-2") && !!child(tab, "signal-link-3-1"));
-            verify(!child(tab, "signal-link-3-4"));
-
-            // Une somme alimentée par de nombreuses sources garde des cartes lisibles.
-            const fanIn = clone(body);
-            for (let i = 5; i < 45; ++i) {
-                fanIn.groups[0].lanes[0].nodes.push({ id: String(i), label: "Mix " + i, synthDef: "mx_mix", kind: "native" });
-                fanIn.connections.push({ from: String(i), to: "4", busId: "m0" });
-            }
-            fanIn.groups.reverse();
+            tryVerify(() => !!child(tab, "route-s-master"));
+            const cable = child(tab, "route-s-master");
+            tryVerify(() => cable.visible && cable.x2 > cable.x1);
+            waitForRendering(tab);
+            mouseClick(child(tab, "route-port-s"));
+            tryCompare(cable, "highlighted", true);
+            mouseClick(child(tab, "zoom-bus-p"));
+            tryVerify(() => !!child(tab, "route-1-2") && !!child(tab, "route-1-3"));
+            verify(!child(tab, "route-2-3"));
+            verify(!child(tab, "route-3-4"));
+            verify(child(tab, "route-port-2").text.includes("mx_vst_8"));
             root.width = 355;
             try {
-                mouseClick(child(tab, "signal-graph-refresh"));
-                fakeApi.responseReceived("GET", path, fanIn);
-                tryVerify(() => !!child(tab, "signal-link-44-4"));
-                verify(child(tab, "signal-node-4").width >= 240);
-            } finally { root.width = originalWidth; }
+                const edge = child(tab, "route-1-2");
+                tryVerify(() => edge.x2 > edge.x1 && edge.x2 <= tab.width);
+                waitForRendering(tab);
+                mouseClick(child(tab, "route-port-2"));
+                tryCompare(edge, "highlighted", true);
+            } finally { root.width = 1400; }
+            mouseClick(child(tab, "route-overview"));
+            tryVerify(() => !!child(tab, "route-s-master"));
+            mouseClick(child(tab, "route-port-master"));
+            mouseClick(child(tab, "zoom-bus-m0"));
+            tryVerify(() => !!child(tab, "route-3-4"));
             mouseClick(child(tab, "signal-graph-refresh"));
+            fakeApi.responseReceived("GET", path, { status: "running", groups: body.groups, connections: [] });
+            tryVerify(() => !child(tab, "route-3-4"));
             fakeApi.requestFailed("GET", path, "HOST_UNAVAILABLE", "Hôte indisponible");
-            tryVerify(() => !child(tab, "signal-node-2"));
-            verify(!child(tab, "signal-node-detail"));
+            tryCompare(child(tab, "graph-inspector-pane"), "selectionKind", "root");
+            verify(!child(tab, "route-port-master"));
             mouseClick(child(tab, "signal-graph-refresh"));
             fakeApi.responseReceived("GET", path, body);
-            tryVerify(() => !!child(tab, "signal-node-1"));
+            tryVerify(() => !!child(tab, "route-port-s"));
             fakeApi.connected = false;
-            tryVerify(() => !child(tab, "signal-node-1"));
+            tryVerify(() => !child(tab, "route-port-s"));
             fakeApi.connected = true;
             mouseClick(child(tab, "signal-graph-back"));
             tryCompare(tab, "showSignalGraph", false);

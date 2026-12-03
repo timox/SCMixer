@@ -274,10 +274,12 @@ QVariantList CurveMath::eqResponse(const QVariantMap &eq, double sampleRate, int
         Complex mid = midFilter.at(hz, sampleRate) * midMul;
         Complex high = highFilter.at(hz, sampleRate) * highMul;
         if (isolation) {
-            low *= lowMidLp.at(hz, sampleRate) * lowMidLp.at(hz, sampleRate);
-            mid *= lowMidHp.at(hz, sampleRate) * lowMidHp.at(hz, sampleRate)
-                   * midHighLp.at(hz, sampleRate) * midHighLp.at(hz, sampleRate);
-            high *= midHighHp.at(hz, sampleRate) * midHighHp.at(hz, sampleRate);
+            const auto upper = std::pow(lowMidHp.at(hz, sampleRate), 2);
+            const auto lp = std::pow(midHighLp.at(hz, sampleRate), 2);
+            const auto hp = std::pow(midHighHp.at(hz, sampleRate), 2);
+            low *= std::pow(lowMidLp.at(hz, sampleRate), 2) * (lp + hp);
+            mid *= upper * lp;
+            high *= upper * hp;
             if (lowMute || (anySolo && !lowSolo)) low = {};
             if (midMute || (anySolo && !midSolo)) mid = {};
             if (highMute || (anySolo && !highSolo)) high = {};
@@ -301,8 +303,6 @@ QVariantList CurveMath::crossoverResponse(const QVariantMap &crossover, double s
 {
     if (sampleRate <= 0)
         return {};
-    // sc/source-defs.scd (\dyn) : grave = LPF² à lowMidFreq ; médium = HPF² à lowMidFreq puis LPF² à
-    // midHighFreq ; aigu = HPF² à midHighFreq. Chaque UGen a son mul (cellules <cascade><1|2>Mul).
     const double lowMid = num(crossover, "lowMidFreq");
     const double midHigh = num(crossover, "midHighFreq");
     const Biquad lpLowMid = passFilter(false, lowMid, kButterworthQ, sampleRate);
@@ -320,9 +320,9 @@ QVariantList CurveMath::crossoverResponse(const QVariantMap &crossover, double s
     return frequencyCurve(sampleRate, points, [&](double hz) {
         const Complex lp1 = lpLowMid.at(hz, sampleRate), hp1 = hpLowMid.at(hz, sampleRate);
         const Complex lp2 = lpMidHigh.at(hz, sampleRate), hp2 = hpMidHigh.at(hz, sampleRate);
-        const Complex low = lp1 * lp1 * lowGain;
+        const Complex low = lp1 * lp1 * (lp2 * lp2 + hp2 * hp2) * lowGain;
         const Complex mid = hp1 * hp1 * lp2 * lp2 * midGain;
-        const Complex high = hp2 * hp2 * highGain;
+        const Complex high = hp1 * hp1 * hp2 * hp2 * highGain;
         return QVariantMap{{QStringLiteral("low"), toDb(std::abs(low))}, {QStringLiteral("mid"), toDb(std::abs(mid))},
                            {QStringLiteral("high"), toDb(std::abs(high))}, {QStringLiteral("sum"), toDb(std::abs(low + mid + high))}};
     });

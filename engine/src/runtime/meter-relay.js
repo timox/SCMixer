@@ -29,6 +29,12 @@ export class MeterRelay {
       if (!Array.isArray(args)) return null;
       if (address === '/mx/source-meter') return this.#source(args);
       if (address === '/mx/output-meter') return this.#output(args);
+      if (address === '/mx/output-clip') {
+        const [, id, left, , right] = args;
+        if (args.length !== 6 || (id !== 0 && id !== 1) || !Number.isFinite(left) || !Number.isFinite(right)
+            || Math.max(left, right) <= 0) return null;
+        return { type: 'outputClip', data: { output: id === 0 ? 'master' : 'cue' } };
+      }
       if (address === '/mx/runtime') return this.#runtime(args);
       if (address === '/mx/spectrum') return this.#spectrum(args);
       return null;

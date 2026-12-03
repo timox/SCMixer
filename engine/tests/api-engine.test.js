@@ -281,6 +281,7 @@ test('signal-graph : le retour VST reçoit le direct et la sortie privée de l�
   await h.call('POST', '/api/sources', { name: 'Stéréo', firstChannel: 1, width: 2 });
   const { body } = await h.call('GET', '/api/signal-graph');
   assert.equal(body.groups[0].lanes[1].nodes[0].kind, 'vst3');
+  assert.equal(body.groups[0].lanes[0].nodes[0].stage, 'input');
   assert.deepEqual(body.connections.map(e => [e.from, e.to, e.busId]), [
     ['41', '42', '300'], ['42', '43', '302'], ['41', '43', '300'], ['43', '44', '300'],
   ]);

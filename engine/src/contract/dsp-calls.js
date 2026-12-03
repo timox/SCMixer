@@ -4,6 +4,7 @@ const PASS_ARGS = 'in freq mul add';
 const SHELF_ARGS = 'in freq rs db mul add';
 const SIGNATURES = {
   'Balance2.ar': 'left right pos level',
+  'BAllPass.ar': FILTER_ARGS,
   'BBandStop.ar': 'in freq bw mul add',
   'BHiPass.ar': FILTER_ARGS,
   'BHiPass4.ar': FILTER_ARGS,

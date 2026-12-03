@@ -3,102 +3,45 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
 import "../controls/Theme.js" as Theme
+import "../espace"
 
 ColumnLayout {
     id: graph
     required property var client
+    required property var store
     required property bool running
+    property string selectionKind: "root"
+    property string selectionId: ""
     signal backRequested()
-    readonly property string path: "/api/signal-graph"
-    property var groups: []
-    property var links: []
-    property string selectedId: ""
-    readonly property var endpoints: {
-        const names = new Map();
-        for (const group of groups)
-            for (const lane of group.lanes)
-                for (const node of lane.nodes)
-                    names.set(node.id, group.label + " · " + node.label);
-        return names;
-    }
-    property string message: ""
-    property bool loading: false
-    property bool pending: false
-    property bool ready: false
-    spacing: 8
+    property var initialPaneSizes: null
+    signal paneSizesChanged(var sizes)
+    spacing: 6
 
-    function reload() {
-        if (!running || !visible || !client) return;
-        if (loading) {
-            pending = true;
-            return;
-        }
-        loading = true;
-        client.getLatest(path);
+    function navigate(kind, id) {
+        selectionKind = kind;
+        selectionId = String(id);
+    }
+    function checkSelection() {
+        const id = selectionId;
+        if (selectionKind === "root") return;
+        const groups = snapshot.groups;
+        const hasRoute = groups.some(g => selectionKind === "target" ? g.id === id
+            : selectionKind === "group" ? String(g.groupId) === id
+            : g.lanes.some(l => selectionKind === "bus" ? l.id === id : l.nodes.some(n => String(n.id) === id)));
+        const hasNode = (selectionKind === "group" || selectionKind === "synth")
+            && snapshot.tree?.nodes.some(n => n.kind === selectionKind && String(n.nodeId) === id);
+        if (!hasRoute && !hasNode) navigate("root", "");
     }
 
-    function finishRead() {
-        loading = false;
-        if (pending) coalesce.restart();
-        pending = false;
+    SignalGraphSnapshot {
+        id: snapshot
+        client: graph.client
+        running: graph.running
+        onTreeChanged: graph.checkSelection()
+        onGroupsChanged: graph.checkSelection()
     }
-
-    function clearGraph(reason) {
-        groups = [];
-        links = [];
-        selectedId = "";
-        message = reason;
-    }
-
-    Component.onCompleted: {
-        ready = true;
-        Qt.callLater(reload);
-        back.forceActiveFocus();
-    }
-    onRunningChanged: {
-        if (!running) {
-            pending = false;
-            loading = false;
-            coalesce.stop();
-            clearGraph(qsTr("Graphe indisponible"));
-        } else if (ready)
-            reload();
-    }
-
-    Timer {
-        id: coalesce
-        interval: 120
-        onTriggered: graph.reload()
-    }
-    Connections {
-        target: graph.client
-        function onEventReceived(type, data) {
-            if (graph.running && type === "stateChanged" && !coalesce.running)
-                coalesce.start();
-        }
-        function onResponseReceived(method, path, body) {
-            if (method !== "GET" || path !== graph.path || !graph.running)
-                return;
-            graph.finishRead();
-            if (body?.status !== "running" || !Number.isInteger(body.groups?.length)) {
-                graph.clearGraph(qsTr("Graphe indisponible"));
-                return;
-            }
-            const groups = Array.from(body.groups);
-            if (JSON.stringify(graph.groups) !== JSON.stringify(groups))
-                graph.groups = groups;
-            graph.message = body.groups.length ? "" : qsTr("Aucun groupe confirmé.");
-            const links = Array.from(body.connections || []);
-            if (JSON.stringify(graph.links) !== JSON.stringify(links)) graph.links = links;
-            if (!graph.endpoints.has(graph.selectedId)) graph.selectedId = "";
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (method === "GET" && path === graph.path) {
-                graph.finishRead();
-                graph.clearGraph(message || qsTr("Graphe indisponible"));
-            }
-        }
-    }
+    onRunningChanged: if (!running) navigate("root", "")
+    Component.onCompleted: back.forceActiveFocus()
 
     RowLayout {
         Layout.fillWidth: true
@@ -120,60 +63,84 @@ ColumnLayout {
             objectName: "signal-graph-refresh"
             label: qsTr("Actualiser")
             enabled: graph.running
-            onClicked: graph.reload()
+            onClicked: snapshot.reload()
         }
     }
 
-    Label {
-        Layout.fillWidth: true
-        visible: graph.groups.length === 0
-        text: !graph.running ? qsTr("Graphe indisponible · moteur hors ligne")
-                            : graph.message || qsTr("Lecture du graphe…")
-        wrapMode: Text.Wrap
-        color: Theme.dim
-    }
-    ListView {
-        id: groupsView
+    Zone {
+        id: split
+        objectName: "signal-graph-split"
         Layout.fillWidth: true
         Layout.fillHeight: true
-        model: graph.groups
-        spacing: 8
-        clip: true
-        ScrollBar.vertical: ScrollBar { id: bar }
-        delegate: Rectangle {
-            id: groupCard
-            required property var modelData
-            width: groupsView.width - bar.implicitWidth
-            height: groupColumn.implicitHeight + 20
-            radius: 5
-            color: Theme.panel
-            border.color: Theme.line
-            Column {
-                id: groupColumn
-                x: 10; y: 10
-                width: groupCard.width - 20
-                spacing: 10
-                Label {
-                    width: parent.width
-                    text: groupCard.modelData.label
-                    color: Theme.title
-                    font.pixelSize: Theme.fontTitle
-                    font.bold: true
-                    wrapMode: Text.Wrap
-                }
-                Repeater {
-                    model: groupCard.modelData.lanes
-                    delegate: SignalGraphLane {
-                        required property var modelData
-                        width: groupColumn.width
-                        bus: modelData
-                        links: graph.links
-                        endpoints: graph.endpoints
-                        selectedId: graph.selectedId
-                        onPicked: nodeId => graph.selectedId = nodeId
-                    }
-                }
+        readonly property bool compact: width < 720
+        orientation: compact ? Qt.Vertical : Qt.Horizontal
+        Component.onCompleted: if (graph.initialPaneSizes) restoreState(graph.initialPaneSizes)
+        onResizingChanged: if (!resizing) graph.paneSizesChanged(saveState())
+        SignalGraphTree {
+            objectName: "graph-tree-pane"
+            SplitView.minimumWidth: 140
+            SplitView.preferredWidth: Math.min(290, split.width * 0.23)
+            SplitView.minimumHeight: Math.min(68, split.height * 0.18)
+            SplitView.preferredHeight: Math.min(180, split.height * 0.25)
+            clip: true
+            tree: snapshot.tree
+            groups: snapshot.groups
+            status: graph.running ? snapshot.treeStatus : qsTr("Moteur hors ligne")
+            selectionKind: graph.selectionKind
+            selectionId: graph.selectionId
+            onNavigate: (kind, id) => graph.navigate(kind, id)
+        }
+        ColumnLayout {
+            objectName: "graph-map-pane"
+            SplitView.minimumWidth: 210
+            SplitView.fillWidth: !split.compact
+            SplitView.minimumHeight: Math.min(86, split.height * 0.26)
+            SplitView.fillHeight: split.compact
+            clip: true
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Cheminement du signal")
+                color: Theme.title
+                font.pixelSize: Theme.fontTitle
+                elide: Text.ElideRight
             }
+            Label {
+                Layout.fillWidth: true
+                visible: !snapshot.groups.length
+                text: graph.running ? snapshot.routingStatus || qsTr("Lecture du routage…") : qsTr("Moteur hors ligne")
+                color: Theme.dim
+                wrapMode: Text.Wrap
+            }
+            SignalRoutingMap {
+                client: graph.client
+                running: graph.running
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: snapshot.groups.length > 0
+                groups: snapshot.groups
+                links: snapshot.links
+                tree: snapshot.tree
+                selectionKind: graph.selectionKind
+                selectionId: graph.selectionId
+                onNavigate: (kind, id) => graph.navigate(kind, id)
+            }
+            Item { visible: !snapshot.groups.length; Layout.fillHeight: true }
+        }
+        GraphInspector {
+            objectName: "graph-inspector-pane"
+            SplitView.minimumWidth: 160
+            SplitView.preferredWidth: Math.min(330, split.width * 0.25)
+            SplitView.minimumHeight: Math.min(68, split.height * 0.18)
+            SplitView.preferredHeight: Math.min(180, split.height * 0.24)
+            clip: true
+            tree: snapshot.tree
+            groups: snapshot.groups
+            links: snapshot.links
+            client: graph.client
+            store: graph.store
+            selectionKind: graph.selectionKind
+            selectionId: graph.selectionId
+            onNavigate: (kind, id) => graph.navigate(kind, id)
         }
     }
 }

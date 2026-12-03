@@ -160,7 +160,7 @@
     var in = \in.kr(0), out = \out.kr(0);
     var sig = In.ar(in, 2);
     var lg = { |group, field, default| ~mxLg.(group, field, default) };
-    var mid, side;
+    var mid, side, correction;
 
     sig = sig + ((HPF.ar(sig, lg.(\infraHpf, \hz, 25), lg.(\infraHpf, \mul, 1), lg.(\infraHpf, \add, 0)) - sig)
       * lg.(\infraHpf, \enabled, 0));
@@ -175,7 +175,9 @@
     // Le volume précède le compresseur final.
     sig = sig * lg.(\mix, \volume, 1);
 
-    sig = sig + ((Clip.ar(sig, lg.(\clipper, \lo, -1), lg.(\clipper, \hi, 1)) - sig) * lg.(\clipper, \enabled, 0));
+    correction = (Clip.ar(sig, lg.(\clipper, \lo, -1), lg.(\clipper, \hi, 1)) - sig) * lg.(\clipper, \enabled, 0);
+    SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \meterId.ir(0));
+    sig = sig + correction;
 
     Out.ar(out, sig);
   })
@@ -376,6 +378,7 @@
     var params = ~mxDefaults.(\mx_output_base);
     params[\in] = if(name == \master) { ~mxMasterBus.index } { ~mxCueBus.index };
     params[\out] = bus.index;
+    params[\meterId] = index;
     ~mxOutputs[name] = (name: name, bus: bus, model: \Compander,
       limiterDurMs: 10, nodes: IdentityDictionary.new);
     ~mxOutputs[name][\nodes][\base] = Synth.tail(~mxOutputGroup, \mx_output_base, params.asKeyValuePairs);

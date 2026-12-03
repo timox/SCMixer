@@ -47,6 +47,7 @@ qt_add_qml_module(scmixer
         qml/controls/RangeControl.qml
         qml/controls/Knob.qml
         qml/controls/Fader.qml
+        qml/controls/ClipIndicator.qml
         qml/controls/Meter.qml
         qml/controls/Toggle.qml
         qml/controls/ModelSelector.qml
@@ -75,7 +76,15 @@ qt_add_qml_module(scmixer
         qml/panels/pages/CompactPage.qml
         qml/panels/ProcessingWorkspace.qml
         qml/panels/ProcessingOverview.qml
-        qml/panels/SignalGraphLane.qml
+        qml/panels/GraphActivity.qml
+        qml/panels/GraphBadge.qml
+        qml/panels/GraphLayout.js
+        qml/panels/GraphInspector.qml
+        qml/panels/GraphSheets.js
+        qml/controls/DspGraph.qml
+        qml/panels/SignalGraphTree.qml
+        qml/panels/SignalGraphSnapshot.qml
+        qml/panels/SignalRoutingMap.qml
         qml/panels/SignalGraphView.qml
         qml/panels/SourceInserts.qml
         qml/panels/OutputStrip.qml
