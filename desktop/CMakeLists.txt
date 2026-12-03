@@ -13,6 +13,7 @@ add_library(desktop_core STATIC
     src/WorkspaceSettings.h src/WorkspaceSettings.cpp
     src/HttpTransport.h src/HttpTransport.cpp
     src/EventChannel.h src/EventChannel.cpp
+    src/Benches.h src/Benches.cpp
     src/GlobalActions.h
     src/ApiClient.h src/ApiClient.cpp
     src/SourceListModel.h src/SourceListModel.cpp
@@ -150,6 +151,7 @@ endfunction()
 
 desktop_test(tst_statestore)
 desktop_test(tst_apiclient)
+desktop_test(tst_resources)
 desktop_test(tst_curvemath)
 desktop_test(tst_noranges)
 desktop_test(tst_notheme)

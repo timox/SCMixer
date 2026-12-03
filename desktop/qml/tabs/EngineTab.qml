@@ -9,6 +9,7 @@ import SCMixer.Theme
 // d'exécution, arbre des nœuds et bancs de mesure.
 Item {
     id: tab
+    property var benches: null
     property var client: null
     property var store: null
     property string errorText: ""
@@ -151,7 +152,7 @@ Item {
 
                 BenchPanel {
                     Layout.fillWidth: true
-                    client: tab.client
+                    resource: tab.benches
                     parameters: tab.store ? tab.store.parameters : ({})
                     enabled: tab.status === "running"
                 }

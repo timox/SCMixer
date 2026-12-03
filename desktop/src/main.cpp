@@ -24,6 +24,7 @@
 #endif
 
 #include "ApiClient.h"
+#include "Benches.h"
 #include "GlobalActions.h"
 #include "WorkspaceSettings.h"
 #include "CurveMath.h"
@@ -183,6 +184,8 @@ int main(int argc, char *argv[])
     WebSocketChannel channel(&app);
     ApiClient api(baseUrl, &transport, &channel, &app);
     StateStore store(&app);
+    Benches benches(&api, &store, &app);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Benches", &benches);
     GlobalActions actions(&store, &app);
     QObject::connect(&actions, &GlobalActions::postRequested, &api, [&api](const QString &path, const QVariantMap &body) {
         if (api.isConnected())

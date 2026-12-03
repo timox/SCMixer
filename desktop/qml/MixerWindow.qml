@@ -12,6 +12,7 @@ import SCMixer.Theme
 
 FenetrePanneaux {
     id: win
+    property var benches: null
     required property var client
     required property var store
     required property var curves
@@ -418,7 +419,7 @@ FenetrePanneaux {
                 famille: Theme.diagnostic
                 titre: "Moteur"
                 ouvert: false
-                EngineTab { anchors.fill: parent; client: win.client; store: win.store; enabled: win.client.connected }
+                EngineTab { benches: win.benches; anchors.fill: parent; client: win.client; store: win.store; enabled: win.client.connected }
             }
             Panneau {
                 id: logPane

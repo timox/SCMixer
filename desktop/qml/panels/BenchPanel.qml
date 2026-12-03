@@ -8,58 +8,15 @@ import "../controls/Contract.js" as Contract
 // Master). L'état du banc EQ est relu dans l'API ; ses réglages viennent du catalogue (bench.eq).
 Rectangle {
     id: bench
-    property var client: null
+    required property var resource
     property var parameters: ({})
-    property var compressorResult: null
-    property var eqState: ({ running: false, method: null, parameters: null })
-    property string errorText: ""
-    property bool compressorRunning: false
-
+    readonly property var eqState: resource?.eqState || ({})
+    readonly property var compressorResult: resource?.compressorResult || ({})
     readonly property var eqStage: Contract.stage(parameters, "bench", "eq")
-    function eqField(key) { return Contract.field(parameters, "bench", "eq", key) || ({}); }
-    // Corps de requête du banc EQ à partir de l'état confirmé (ou des défauts du catalogue à l'arrêt).
-    function eqBody(key, value) {
-        var running = eqState.running;
-        var body = { method: running ? eqState.method : eqField("method")["default"], parameters: {} };
-        ["low", "mid", "high"].forEach(function (b) {
-            body.parameters[b] = running ? eqState.parameters[b] : eqField(b)["default"];
-        });
-        if (key === "method")
-            body.method = value;
-        else if (key)
-            body.parameters[key] = value;
-        return body;
-    }
-    function refreshEq() { if (client) client.get("/api/benches/eq"); }
-    function runCompressor() { errorText = ""; compressorRunning = true; client.post("/api/benches/compressor/run"); }
-    function startEq() { errorText = ""; client.post("/api/benches/eq/start", eqBody()); }
-    function stopEq() { errorText = ""; client.post("/api/benches/eq/stop"); }
-    function setEq(key, value) { if (eqState.running) client.put("/api/benches/eq", eqBody(key, value)); }
-
-    Component.onCompleted: refreshEq()
     color: Theme.panel
     radius: Theme.radiusXl
     border.color: Theme.line
     implicitHeight: layout.implicitHeight + 20
-
-    Connections {
-        target: bench.client
-        ignoreUnknownSignals: true
-        function onResponseReceived(method, path, body) {
-            if (path === "/api/benches/compressor/run") {
-                bench.compressorResult = body;
-                bench.compressorRunning = false;
-            } else if (path.indexOf("/api/benches/eq") === 0) {
-                bench.eqState = body;
-            }
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/benches") === 0) {
-                bench.errorText = message;
-                bench.compressorRunning = false;
-            }
-        }
-    }
 
     ColumnLayout {
         id: layout
@@ -67,20 +24,20 @@ Rectangle {
         width: parent.width - 20
         spacing: 8
         Text { text: "BANCS DE MESURE"; color: Theme.dim; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
-        ErrorBanner { Layout.fillWidth: true; text: bench.errorText; onDismissed: bench.errorText = "" }
+        ErrorBanner { Layout.fillWidth: true; text: bench.resource?.error || ""; onDismissed: bench.resource.dismissError() }
 
         RowLayout {
             Layout.fillWidth: true
             Toggle {
                 objectName: "button-compressor-bench"
-                label: bench.compressorRunning ? "Mesure en cours (3 s)…" : "Banc compresseur"
-                enabled: !bench.compressorRunning
-                onToggled: bench.runCompressor()
+                label: bench.resource?.compressorRunning ? "Mesure en cours (3 s)…" : "Banc compresseur"
+                enabled: !!bench.resource && !bench.resource.compressorRunning
+                onToggled: bench.resource.runCompressor()
             }
             Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Signal interne, jamais envoyé vers Master ni Cue."; color: Theme.dim; font.pixelSize: Theme.fontSmall }
         }
         Repeater {
-            model: bench.compressorResult ? bench.compressorResult.cases : []
+            model: bench.compressorResult.cases || []
             delegate: Text {
                 required property var modelData
                 text: "Cas « " + modelData.case + " » : crête " + (modelData.peakDb === null ? "—" : modelData.peakDb.toFixed(1) + " dBFS")
@@ -90,7 +47,7 @@ Rectangle {
             }
         }
         Text {
-            visible: bench.compressorResult !== null
+            visible: !!bench.compressorResult.status
             text: bench.compressorResult ? "Résultat : " + bench.compressorResult.status : ""
             color: Theme.dim
             font.pixelSize: Theme.fontSmall
@@ -101,15 +58,16 @@ Rectangle {
             Toggle {
                 objectName: "button-eq-bench"
                 label: bench.eqState.running ? "Arrêter le banc EQ" : "Démarrer le banc EQ"
-                checked: bench.eqState.running
-                onToggled: bench.eqState.running ? bench.stopEq() : bench.startEq()
+                checked: !!bench.eqState.running
+                enabled: !!bench.resource
+                onToggled: bench.eqState.running ? bench.resource.stopEq() : bench.resource.startEq()
             }
             Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Le banc EQ remplace Master par un bruit rose traité."; color: Theme.warn; font.pixelSize: Theme.fontSmall }
         }
         Flow {
             Layout.fillWidth: true
             spacing: 6
-            enabled: bench.eqState.running
+            enabled: !!bench.eqState.running
             Repeater {
                 model: bench.eqStage.fields
                 delegate: ParameterControl {
@@ -118,7 +76,7 @@ Rectangle {
                     confirmedValue: bench.eqState.running
                                     ? (modelData.key === "method" ? bench.eqState.method : bench.eqState.parameters[modelData.key])
                                     : modelData["default"]
-                    onEdited: function (v) { bench.setEq(modelData.key, v) }
+                    onEdited: function (v) { bench.resource.setEq(modelData.key, v) }
                 }
             }
         }

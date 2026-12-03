@@ -19,8 +19,17 @@ Item {
         function del(path) { calls.push({ method: "DELETE", path: path }); }
     }
 
+    QtObject {
+        id: benchesModel
+        property int starts: 0
+        property var eqState: ({running:false})
+        property var compressorResult: ({})
+        property bool compressorRunning: false
+        property string error: ""
+        function startEq() { ++starts }
+    }
     PresetsTab { id: presets; width: 700; height: 400; client: fakeApi }
-    EngineTab { id: engineTab; y: 400; width: 1400; height: 500; client: fakeApi; store: testStore }
+    EngineTab { id: engineTab; benches: benchesModel; y: 400; width: 1400; height: 500; client: fakeApi; store: testStore }
     EngineBar { id: bar; x: 700; width: 700; client: fakeApi; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
     LogTab { id: logTab; x: 700; y: 40; width: 700; height: 360; client: fakeApi }
 
@@ -157,13 +166,12 @@ Item {
             compare(engineTab.errorText, "TimoxVasio n'est pas prêt : transport arrêté.");
         }
 
-        function test_eqBenchStartsWithCatalogueDefaults() {
+        function test_eqBenchSendsStartIntent() {
             testBridge.applyState(engineState("running", { sampleRate: 48000, bufferFrames: 512 }));
+            const before = benchesModel.starts;
             child(engineTab, "button-eq-bench").toggled(true);
-            var call = fakeApi.calls.filter(function (c) { return c.path === "/api/benches/eq/start"; })[0];
-            verify(call !== undefined);
-            compare(call.body.method, "threeBand");
-            compare(call.body.parameters.low, 0.5);
+            compare(benchesModel.starts, before + 1);
+            verify(!child(engineTab, "button-eq-bench").checked);
         }
 
         function test_engineBarCommandsFollowStatus() {

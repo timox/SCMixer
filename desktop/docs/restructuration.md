@@ -57,3 +57,9 @@ Les 22 images du parcours lot 0 respectent le seuil de 0,1 %. À seuil nul, 19 s
 Les deux raccourcis ont la portée application et ignorent l’auto-répétition. Le test Qt Quick les exerce au clavier dans les cinq familles puis dans une fenêtre détachée active. Un deuxième test fixe la barre à 355 px, vérifie les quatre bords du bouton Arrêter et clique dessus. Les tests de transport couvrent aussi la pause, la reprise et la visibilité jusqu’à la confirmation du moteur.
 
 Les huit suites CTest passent et les 22 captures hors prise respectent le seuil de 0,1 % par rapport au lot 0. Les essais de commandes utilisent une prise simulée.
+
+## Lot 2 · Migration en cours
+
+Le générateur lit les opérations et les paramètres de chemin dans OpenAPI. `node desktop/tools/gen-routes.mjs --check` vérifie les 65 opérations et le fichier C++ généré. Les requêtes adressées à une ressource lui renvoient le résultat individuellement. Les tests exercent deux réponses inversées sur le même chemin, un propriétaire détruit, une déconnexion et un identifiant contenant un slash, un espace et le signe pour cent.
+
+La première vue migrée est le panneau des bancs. La ressource C++ Benches possède le résultat du compresseur, l’état confirmé du banc EQ, son rafraîchissement et les commandes de démarrage, d’arrêt et de réglage. Elle lit les défauts dans le catalogue et conserve les modifications de champs distincts arrivées pendant une requête. Le panneau ne contient plus de chemin API ni de filtrage de réponses. Neuf suites CTest passent après cette migration. Les autres vues utilisent encore le transport historique.
