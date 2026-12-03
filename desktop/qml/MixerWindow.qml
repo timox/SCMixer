@@ -12,7 +12,7 @@ import SCMixer.Theme
 
 FenetrePanneaux {
     id: win
-    property var signalRouting: null
+    property var signalTopology: null
     property var nodeTree: null
     property var analyzerResource: null
     property var recordingResource: null
@@ -282,8 +282,7 @@ FenetrePanneaux {
                     vstInserts: win.vstInserts
                     overviewResource: win.overviewResource
                     processingResources: win.processingResources
-                    signalRouting: win.signalRouting
-                    nodeTree: win.nodeTree
+                    signalTopology: win.signalTopology
                     objectName: "processing"
                     anchors.fill: parent
                     client: win.client

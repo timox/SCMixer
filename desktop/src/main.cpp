@@ -228,8 +228,8 @@ int main(int argc, char *argv[])
     WebSocketChannel channel(&app);
     ApiClient api(baseUrl, &transport, &channel, &app);
     StateStore store(&app);
-    ScGraphResource routing(ScGraphResource::Kind::SignalRouting, &api, &app);
-    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "SignalRouting", &routing);
+    ScGraphResource routing(ScGraphResource::Kind::SignalTopology, &api, &app);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "SignalTopology", &routing);
     ScGraphResource nodeTree(ScGraphResource::Kind::NodeTree, &api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "ScNodes", &nodeTree);
     EngineLog log(&api, &app);

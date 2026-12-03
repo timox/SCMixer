@@ -122,10 +122,12 @@ export function decodeServerTree(args) {
   return { rootId, nodes };
 }
 
+const SIGNAL_STAGE_KINDS = new Map(Object.entries({ input: 'input', writer: 'output', vst: 'vst', vstReturn: 'selector' }));
+
 const SIGNAL_STAGE_LABELS = {
   ...STAGE_LABELS.source, ...STAGE_LABELS.output, input: 'Entrée, lissage et compression',
   dyn: STAGE_LABELS.source.bandCompressor, mix: 'Mix vers Master et Cue',
-  base: 'Traitements de sortie', writer: 'Sortie matérielle',
+  base: 'Traitements de sortie', writer: 'Sortie matérielle', vst: 'Plugin VST3', vstReturn: 'Direct / effet',
 };
 
 /** Requête /g_queryTree ; `flag` 1 ajoute les valeurs des contrôles de chaque Synth (Server-Command-Reference). */
@@ -944,7 +946,7 @@ export class EngineProcess extends EventEmitter {
         const name = this.#session.sources.find(s => s.id === target)?.name ?? target;
         const id = [scope,target,stage,instance].map(encodeURIComponent).join('/');
         const label = stage ? SIGNAL_STAGE_LABELS[stage] ?? stage : name;
-        const kind = !stage ? 'group' : stage === 'vst' ? 'vst' : stage === 'vstReturn' ? 'merge' : 'synth';
+        const kind = stage ? SIGNAL_STAGE_KINDS.get(stage) ?? 'synth' : 'group';
         const hint = {label, kind};
         if (stage) {
           Object.assign(hint, {alignKey:stage, alignLabel:label});

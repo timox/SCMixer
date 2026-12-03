@@ -32,7 +32,7 @@ test('route de topologie : relevé cohérent, lecture sans mutation, arbre chang
     const filename = /File\.use\("(.*?)", "w"/.exec(code)?.[1];
     if (filename) {
       writeFileSync(filename,JSON.stringify([[['test_routes',[['reads','bus',2,'In'],['writes',0,2,'Out']]]],
-        [[104,[['bus',16]]]], []]));
+        [[104,[['bus',16]]]], [[104,'source','id','vstReturn','instance']]]));
       return 'ok';
     }
   }}});
@@ -42,6 +42,7 @@ test('route de topologie : relevé cohérent, lecture sans mutation, arbre chang
   assert.equal(first.status,200);
   assert.equal(first.body.status,'running');
   assert.equal(first.body.nodes[0].reads[0].first,16);
+  assert.equal(first.body.nodes[0].hints.kind,'selector');
   assert.equal(first.body.buses[0].hardwareOutput,true);
   const second = await h.call('GET','/api/signal-topology');
   assert.equal(second.body.revision,first.body.revision);

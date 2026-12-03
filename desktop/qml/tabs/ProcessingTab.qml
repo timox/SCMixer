@@ -17,8 +17,7 @@ Item {
     property var vstInserts: null
     property var overviewResource: null
     property var processingResources: null
-    property var signalRouting: null
-    property var nodeTree: null
+    property var signalTopology: null
     property var client: null
     property var store: null
     property var curves: null
@@ -31,7 +30,6 @@ Item {
     property string notice: ""
     property bool showOverview: true
     property bool showSignalGraph: false
-    property var graphPaneSizes: null
     property var source: null
     property alias workspace: workspace
 
@@ -218,10 +216,13 @@ Item {
             visible: active
             sourceComponent: SignalGraphView {
                 dspLibrary: tab.dspLibrary
-                routing: tab.signalRouting
-                nodeTree: tab.nodeTree
-                initialPaneSizes: tab.graphPaneSizes
-                onPaneSizesChanged: sizes => { tab.graphPaneSizes = sizes }
+                topology: tab.signalTopology
+                onSettingsRequested: link => {
+                    if (link.scope === "source") tab.show(link.target)
+                    else if (link.scope === "output") tab.showOutput(link.target)
+                    else return
+                    workspace.pick(link.stage)
+                }
                 store: tab.store
                 client: tab.client
                 running: tab.store?.engine.status === "running" && tab.client?.connected === true

@@ -3,7 +3,7 @@ import SCMixer.Resources
 import SCMixer.Api
 
 MixerWindow {
-    signalRouting: SignalRouting
+    signalTopology: SignalTopology
     nodeTree: ScNodes
     analyzerResource: Analyzer
     recordingResource: Recording

@@ -342,27 +342,35 @@ private slots:
         QVERIFY(tree.error().isEmpty());
     }
 
-    void routingIsIndependentFromTheNodeTree()
+    void topologyRetainsItsLastConfirmedRevision()
     {
         FakeTransport transport;
         FakeChannel channel;
         ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
         ScGraphResource tree(ScGraphResource::Kind::NodeTree, &api);
-        ScGraphResource routes(ScGraphResource::Kind::SignalRouting, &api);
+        ScGraphResource routes(ScGraphResource::Kind::SignalTopology, &api);
         emit channel.connected();
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
         tree.refresh();
         routes.refresh();
         const int last = transport.requests.size() - 1;
-        QCOMPARE(transport.requests[last].url.path(), QString("/api/signal-graph"));
-        transport.reply(last, 200, R"({"status":"running","groups":[{"id":"master"}],"connections":[]})");
+        QCOMPARE(transport.requests[last].url.path(), QString("/api/signal-topology"));
+        transport.reply(last, 200, R"({"status":"running","revision":"a","capturedAt":"2026-12-03T19:00:00Z","groups":[{"id":"root"}],"nodes":[],"buses":[],"edges":[],"orphans":[]})");
         transport.reply(last - 1, 503, R"({"error":{"code":"BUSY","message":"Indisponible"}})");
         QCOMPARE(tree.error(), QString("Indisponible"));
         QCOMPARE(routes.snapshot().value("groups").toList().size(), 1);
         routes.refresh();
+        transport.reply(last + 1, 200, R"({"status":"stale","revision":null,"capturedAt":null,"groups":[],"nodes":[],"buses":[],"edges":[],"orphans":[]})");
+        QCOMPARE(routes.status(), QString("stale"));
+        QCOMPARE(routes.snapshot().value("revision").toString(), QString("a"));
+        routes.refresh();
         emit channel.textReceived(R"({"type":"stateChanged","data":{"engine":{"status":"stopped"}}})");
-        transport.reply(last + 1, 200, R"({"status":"running","groups":[{"id":"master"}]})");
-        QVERIFY(routes.snapshot().isEmpty());
+        transport.reply(last + 2, 200, R"({"status":"running","groups":[{"id":"master"}]})");
+        QCOMPARE(routes.snapshot().value("revision").toString(), QString("a"));
+        QCOMPARE(routes.status(), QString("stopped"));
+        emit channel.disconnected();
+        QCOMPARE(routes.status(), QString("disconnected"));
+        QCOMPARE(routes.snapshot().value("revision").toString(), QString("a"));
     }
 
     void analyzerWaitsForConfirmationAndReleasesPendingOnFailure()
