@@ -83,3 +83,5 @@ Les fiches DSP reçoivent explicitement la portée, l’identifiant de la cible 
 StageControls et les pages d’égalisation, de filtres et de dynamique envoient les champs modifiés à la ressource de la cible. Les routes imbriquées des compresseurs de bande et la remise à zéro de la mémoire du filtre passe-bas passent par leurs opérations OpenAPI dédiées. L’aperçu pendant un glissement reste local au contrôle.
 
 La boîte de création, de modification et de suppression d’une source adresse sa réponse à la boîte qui a envoyé la commande. Un double envoi en attente est ignoré. Fermer puis rouvrir le dialogue pour une autre source invalide le rappel précédent. Les tests exercent aussi le refus de chevauchement.
+
+Contrôle visuel après les tranches, les fiches et le dialogue de source : 22 captures conformes au seuil de 0,1 %. Un premier passage dépassait le seuil dans le seul journal (1 255 pixels, tous dans ses horodatages). Le moteur simulé de capture fournit désormais les quatre heures du jeu de référence. Le PNG du journal a ensuite la même empreinte SHA-256 que la référence. Les neuf suites CTest passent.

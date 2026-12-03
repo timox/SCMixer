@@ -14,6 +14,17 @@ const apiUrl='http://127.0.0.1:'+driver.address().port;
 const timoxVasio={apiUrl,prepare:async()=>({audioClock:state.engine.audioClock,info:{...fakeInfo,apiUrl}})};
 const h=await startHarness({lang:{faustRMS:true},engineOptions:{timoxVasio}});
 try {
+    // Seuls les horodatages du journal sont figés, aux valeurs visibles dans la référence.
+    const referenceTimes = ['16:35:41.530', '16:35:41.536', '16:35:41.544', '16:35:41.547'];
+    const readLog = h.engine.log.bind(h.engine);
+    h.engine.log = after => {
+        const snapshot = readLog(after);
+        for (const line of snapshot.lines) {
+            const time = referenceTimes[line.seq - 1];
+            if (time) line.time = line.time.slice(0, 11) + time + 'Z';
+        }
+        return snapshot;
+    };
     for(const {id,name,firstChannel,width} of state.sources){
         const r=await h.call('POST','/api/sources',{name,firstChannel,width});
         if(r.status>=300)throw new Error(JSON.stringify(r));
