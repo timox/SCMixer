@@ -119,3 +119,38 @@ test('jonctions : visite unique des dossiers autorisés, aucun chargement hors r
   assert.deepEqual((await catalog.scan()).effects.map(f=>f.path),[await fs.realpath(inside)]);
   await assert.rejects(catalog.resolve(path.join(root,'lien-externe','Étranger.vst3')),{code:'VALIDATION'});
 });
+
+test('le dernier inventaire est restauré avec sa date, la liste noire et les changements de dossiers restent prioritaires', async t => {
+  const {root,options,catalog} = await setup(t);
+  const local = await makeBundle(root,'Test',[effect()]);
+  await makeBundle(root,'Incompatible',[effect()],'x86-win');
+  const actual = await catalog.scan();
+  const reopened = new VstCatalog(options);
+  assert.deepEqual(reopened.snapshot(),actual);
+  const policy = reopened.policySignal;
+  reopened.configure({blacklist:[local]});
+  assert.equal(policy.aborted,true);
+  assert.deepEqual(new VstCatalog(options).snapshot().effects,[]);
+  reopened.configure({directories:[path.join(root,'nouveau')]});
+  assert.equal(new VstCatalog(options).snapshot().scannedAt,null);
+});
+
+test('cache illisible : récupération par scan ; politique illisible : chargement bloqué jusqu’à réparation', async t => {
+  const {root,options,catalog} = await setup(t);
+  const local = await makeBundle(root,'Echo',[effect()]);
+  catalog.configure({blacklist:[local]});
+  await fs.writeFile(catalog.cacheFile,'invalide');
+  const missingCache = new VstCatalog(options);
+  assert.equal(missingCache.snapshot().effects.length,0);
+  assert.match(missingCache.snapshot().issues[0].message,/inventaire/i);
+  assert.equal((await missingCache.scan()).effects.length,0);
+  await assert.rejects(missingCache.resolve(local),/liste noire/);
+  await fs.writeFile(catalog.file,'{"directories":[]}');
+  const broken = new VstCatalog(options);
+  assert.match(broken.snapshot().issues[0].message,/préférences/i);
+  assert.throws(()=>broken.scan(),{code:'VALIDATION'});
+  await assert.rejects(broken.resolve(local),{code:'VALIDATION'});
+  assert.throws(()=>broken.configure({directories:[]}),{code:'VALIDATION'});
+  broken.configure({directories:[],blacklist:[]});
+  assert.equal(await broken.resolve(local),await fs.realpath(local));
+});

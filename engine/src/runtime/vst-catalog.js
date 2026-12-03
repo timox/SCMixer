@@ -2,6 +2,7 @@ import fs, { promises as files } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import JSON5 from 'json5';
+import { z } from 'zod';
 import { ApiError } from '../contract/errors.js';
 import { writeJsonAtomic } from '../session/atomic-file.js';
 import { probeVst3 } from './vst-probe.js';
@@ -93,9 +94,16 @@ function classify(classes, modulePath) {
   return {cid:c.CID.toUpperCase(), name:c.Name, vendor:String(c.Vendor || ''), path:modulePath};
 }
 
+const cachedCatalog = z.object({
+  roots:z.array(z.string()), blacklist:z.array(z.string()), scannedAt:z.iso.datetime().nullable(),
+  effects:z.array(z.object({cid:z.string().regex(/^[A-F0-9]{32}$/), name:z.string().min(1), vendor:z.string(), path:z.string()})),
+  issues:z.array(z.object({path:z.string(), message:z.string()})),
+});
+
 export class VstCatalog {
   constructor({dataDir, defaultDirectories = defaultVstDirectories(), probe = probeVst3} = {}) {
     this.file = dataDir && path.join(dataDir, 'vst-catalog.json');
+    this.cacheFile = dataDir && path.join(dataDir, 'vst-catalog-cache.json');
     this.defaultDirectories = normalizeList(defaultDirectories, false);
     this.probe = probe;
     this.directories = [];
@@ -105,10 +113,46 @@ export class VstCatalog {
     this.scannedAt = null;
     this.controller = new AbortController();
     this.pending = null;
-    if (this.file && fs.existsSync(this.file)) {
+    this.policyError = '';
+    if (!this.file) return;
+    try {
       const stored = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      this.directories = normalizeList(stored.directories, false);
+      const directories = normalizeList(stored.directories, false);
       this.blacklist = normalizeList(stored.blacklist, true);
+      this.directories = directories;
+    } catch (error) {
+      if (!absent(error)) {
+        this.policyError = 'Préférences VST3 illisibles. Enregistrer les dossiers et la liste noire pour réactiver le chargement.';
+        this.issues = [{path:this.file, message:this.policyError}];
+        return;
+      }
+    }
+    try {
+      const cached = cachedCatalog.parse(JSON.parse(fs.readFileSync(this.cacheFile, 'utf8')));
+      if (JSON.stringify(cached.roots) !== JSON.stringify(this.configuredRoots)
+          || JSON.stringify(cached.blacklist) !== JSON.stringify(this.blacklist)) return;
+      this.effects = cached.effects.filter(effect => !this.blocked(effect.path));
+      this.issues = cached.issues;
+      this.scannedAt = cached.scannedAt;
+    } catch (error) {
+      if (!absent(error)) this.issues = [{path:this.cacheFile, message:'Inventaire VST3 illisible. Relancer le scan.'}];
+    }
+  }
+
+  get configuredRoots() { return [...this.defaultDirectories, ...this.directories]; }
+
+  get policySignal() {
+    if (this.policyError) throw invalid(this.policyError);
+    return this.controller.signal;
+  }
+
+  saveCache() {
+    if (!this.cacheFile) return;
+    try {
+      writeJsonAtomic(this.cacheFile, {roots:this.configuredRoots, blacklist:this.blacklist,
+        scannedAt:this.scannedAt, effects:this.effects, issues:this.issues});
+    } catch (error) {
+      this.issues.push({path:this.cacheFile, message:'Inventaire non enregistré : ' + error.message});
     }
   }
 
@@ -117,17 +161,23 @@ export class VstCatalog {
       effects:this.effects, issues:this.issues, scannedAt:this.scannedAt, scanning:Boolean(this.pending)};
   }
 
-  configure({directories = this.directories, blacklist = this.blacklist}) {
+  configure(update) {
+    if (this.policyError && (!Object.hasOwn(update, 'directories') || !Object.hasOwn(update, 'blacklist'))) {
+      throw invalid(this.policyError);
+    }
+    const {directories = this.directories, blacklist = this.blacklist} = update;
     const settings = {directories:normalizeList(directories, false), blacklist:normalizeList(blacklist, true)};
     if (this.file) writeJsonAtomic(this.file, settings);
     this.controller.abort();
     this.controller = new AbortController();
     this.pending = null;
-    const rootsChanged = JSON.stringify(this.directories) !== JSON.stringify(settings.directories);
+    const rootsChanged = Boolean(this.policyError) || JSON.stringify(this.directories) !== JSON.stringify(settings.directories);
     Object.assign(this, settings);
     this.effects = rootsChanged ? [] : this.effects.filter(effect => !this.blocked(effect.path));
     this.issues = rootsChanged ? [] : this.issues.filter(issue => !this.blocked(issue.path));
     if (rootsChanged) this.scannedAt = null;
+    this.policyError = '';
+    this.saveCache();
     return this.snapshot();
   }
 
@@ -135,7 +185,7 @@ export class VstCatalog {
 
   async roots(issues) {
     const roots = new Set();
-    for (const candidate of [...this.defaultDirectories, ...this.directories]) {
+    for (const candidate of this.configuredRoots) {
       try { roots.add(localPath(await files.realpath(candidate))); }
       catch (error) {
         if (!absent(error) || this.directories.includes(candidate)) issues.push({path:candidate, message:error.message});
@@ -158,7 +208,7 @@ export class VstCatalog {
 
   scan() {
     if (this.pending) return this.pending;
-    const signal = this.controller.signal;
+    const signal = this.policySignal;
     this.pending = this.collect(signal).finally(() => {
       if (!signal.aborted) this.pending = null;
     }).then(() => this.snapshot());
@@ -196,10 +246,11 @@ export class VstCatalog {
     this.effects = [...found.values()].sort((a,b) => a.name.localeCompare(b.name) || a.cid.localeCompare(b.cid));
     this.scannedAt = new Date().toISOString();
     this.issues = issues;
+    this.saveCache();
   }
 
   async resolve(pluginPath) {
-    const signal = this.controller.signal;
+    const signal = this.policySignal;
     const candidate = localPath(pluginPath);
     if (!bundleName(candidate) || path.dirname(candidate).split(path.sep).some(bundleName)) throw invalid('Choisir un module .vst3 complet.');
     let location;
