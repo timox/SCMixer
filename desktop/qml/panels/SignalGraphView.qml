@@ -179,10 +179,13 @@ ColumnLayout {
                         visible: !graph.compact
                         kinds: map.visibleKinds
                         hasLane: map.hasLane
+                        hasJunction: map.diagram.pins.length > 0
+                        passages: graph.detailLevel === 0 && map.diagram.strokes.some(s => s.role === "trunk") ? Nav.unconnectedPassages(map.diagram) : -1
                         hasSelection: graph.trail.length > 0
                         states: {
-                            if (!graph.circuitsActive) return []
                             const items = []
+                            if (map.paths.accent) items.push({label:qsTr("Bus sélectionné"), color:Theme.accent, stroke:Theme.graphStrokeActive})
+                            if (!graph.circuitsActive) return items
                             if (map.paths.sound) items.push({label:qsTr("Signal détecté"), color:Theme.stateOk, stroke:Theme.graphStrokeActive})
                             if (map.paths.silent) items.push({label:qsTr("Silence mesuré"), color:Theme.controlBorder, stroke:Theme.graphStroke})
                             if (map.paths.unknown) items.push({label:qsTr("Non mesuré"), color:Theme.controlBorder, stroke:Theme.graphStroke, dashed:true})

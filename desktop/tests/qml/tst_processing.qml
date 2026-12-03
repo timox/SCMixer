@@ -269,7 +269,19 @@ Item {
             compare(published.sections[0].rows[0].label,"274–281 · 8 can.")
             graph.pick("audio/264/2")
             verify(published.sections[0].rows.some(row => row.label.includes("mixxx")))
-            verify(published.sections[0].rows.some(row => row.label.includes("vlc")))
+            compare(published.sections[0].rows[0].label,"1. vlc")
+            verify(published.sections[0].rows[0].detail.includes("Groupe #1028 · rang 6/6"))
+            compare(published.sections[1].rows[0].label,"1. Master")
+            const masterNode = topologyFixture.nodes.find(n=>n.id === "outputs/0")
+            verify(published.sections[1].rows[0].detail.includes("écrit " + masterNode.writes[0].first + "–"))
+            compare(published.busSummary,"Stéréo · 4 écrivains · 1 lecteur")
+            compare(published.settingsLinks.length,0)
+            const withLink = clone(topologyFixture), settingsLink = {scope:"output",target:"master",stage:"eq"}
+            withLink.nodes.find(n=>n.id === masterNode.id).hints.settingsLink = settingsLink
+            topology.snapshot = withLink
+            compare(published.settingsLinks.length,1)
+            compare(published.settingsLinks[0].link,settingsLink)
+            verify(!!child(published,"graph-settings-outputs/0"))
             graph.pick("mixxx/1")
             mouseClick(child(tab,"graph-level-0"))
             compare(graph.detailLevel,0)

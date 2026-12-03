@@ -30,10 +30,13 @@ function index(snapshot) {
     return model
 }
 
-function range(port) {
+function channelRange(port) {
     const end = port.first + port.width - 1
-    return (port.width === 1 ? String(port.first) : port.first + "–" + end)
-            + qsTr(" · %1 can.").arg(port.width)
+    return port.width === 1 ? String(port.first) : port.first + "–" + end
+}
+
+function range(port) {
+    return channelRange(port) + qsTr(" · %1 can.").arg(port.width)
 }
 
 function ancestry(model, id) {
@@ -84,4 +87,24 @@ function treeRows(model, folded) {
         for (let i = children.length - 1; i >= 0; --i) stack.push({id:children[i], depth:depth + 1})
     }
     return result
+}
+
+// Un point sur le rail marque une jonction. Les traversées orthogonales sans point restent indépendantes.
+function unconnectedPassages(diagram) {
+    const rails = diagram.strokes.filter(s => s.role === "trunk")
+    const dots = new Set(diagram.pins.map(p => JSON.stringify([p.bus,p.x,p.y])))
+    const crossings = new Set()
+    for (const rail of rails) {
+        const [start,end] = rail.points, x = start[0]
+        for (const stroke of diagram.strokes) {
+            if (stroke.bus === rail.bus) continue
+            for (let i=1; i<stroke.points.length; ++i) {
+                const [x0,y] = stroke.points[i-1], [x1,y1] = stroke.points[i]
+                if (y !== y1 || x <= Math.min(x0,x1) || x >= Math.max(x0,x1)) continue
+                if (y <= Math.min(start[1],end[1]) || y >= Math.max(start[1],end[1])) continue
+                if (!dots.has(JSON.stringify([rail.bus,x,y]))) crossings.add(JSON.stringify([x,y]))
+            }
+        }
+    }
+    return crossings.size
 }

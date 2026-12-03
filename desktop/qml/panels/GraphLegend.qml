@@ -10,6 +10,8 @@ Flow {
     required property var kinds
     required property bool hasLane
     required property bool hasSelection
+    required property bool hasJunction
+    required property int passages
     required property var states
     spacing: Theme.graphSectionGap
     readonly property var knownKinds: Array.from(new Set(kinds.map(kind => Theme.graphBadgeKind(kind))))
@@ -21,6 +23,28 @@ Flow {
             spacing: Theme.graphControlGap
             GraphBadge { kind: parent.modelData; size: Theme.graphBadgeSizeSmall }
             Caption { text: Theme.graphBadgeKinds[parent.modelData].label }
+        }
+    }
+    RowLayout {
+        visible: legend.hasJunction
+        spacing: Theme.graphControlGap
+        Rectangle {
+            implicitWidth: Theme.graphPinSize
+            implicitHeight: implicitWidth
+            radius: width / 2
+            color: Theme.textSecondary
+            border.width: Theme.graphStroke
+            border.color: Theme.surfaceDeep
+        }
+        Caption { text: qsTr("Connexion") }
+    }
+    RowLayout {
+        visible: legend.passages >= 0
+        spacing: Theme.graphControlGap
+        Rectangle { implicitWidth: Theme.graphBadgeSize; implicitHeight: Theme.graphStroke; color: Theme.textSecondary }
+        Caption {
+            text: legend.passages === 0 ? qsTr("Aucun passage sans connexion")
+                : qsTr("Passages sans connexion · %1").arg(legend.passages)
         }
     }
     RowLayout {

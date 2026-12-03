@@ -20,6 +20,15 @@ ScrollView {
     readonly property var entry: modelIndex.byId.get(selectedId)
     readonly property var record: entry?.item || ({})
     readonly property bool isNode: entry?.category === "node"
+    readonly property bool isBus: entry?.category === "bus"
+    readonly property string busSummary: record.readers && record.writers ? qsTr("%1 · %2 · %3")
+        .arg(record.width === 2 ? qsTr("Stéréo") : qsTr("%1 can.").arg(record.width))
+        .arg(record.writers.length === 1 ? qsTr("1 écrivain") : qsTr("%1 écrivains").arg(record.writers.length))
+        .arg(record.readers.length === 1 ? qsTr("1 lecteur") : qsTr("%1 lecteurs").arg(record.readers.length)) : ""
+    readonly property var settingsLinks: {
+        const records = record.readers ? record.readers.map(id => modelIndex.byId.get(id)) : [entry]
+        return records.filter(e => e?.item.hints?.settingsLink).map(e => ({id:e.item.id,label:e.label, link:e.item.hints.settingsLink}))
+    }
     readonly property var parentGroup: modelIndex.byId.get(record.parent)?.item
     property var sheetLink: null
 
@@ -40,6 +49,28 @@ ScrollView {
         return rows.map((row, i) => ({id:row.id, label:(numbered ? (i + 1) + ". " : "") + row.label
             + (qualified.get(row.label) > 1 ? " #" + row.nodeId : "")}))
     }
+    function endpoints(ids, writer) {
+        const rows = links(ids, false)
+        const ownerCounts = new Map()
+        for (const row of rows) {
+            const parent = modelIndex.byId.get(row.id)?.item.parent
+            ownerCounts.set(parent, (ownerCounts.get(parent) || 0) + 1)
+        }
+        return rows.map((row, i) => {
+            const node = modelIndex.byId.get(row.id), group = modelIndex.byId.get(node?.item.parent)
+            const owner = group?.item.hints?.label
+            const label = writer && owner && ownerCounts.get(group.item.id) === 1 ? owner : row.label
+            const details = []
+            if (group) {
+                details.push(qsTr("Groupe #%1").arg(group.item.nodeId))
+                const rank = group.item.children.indexOf(row.id)
+                if (rank >= 0) details.push(qsTr("rang %1/%2").arg(rank + 1).arg(group.item.children.length))
+            }
+            if (!writer && node?.item.writes?.length)
+                details.push(qsTr("écrit %1").arg(node.item.writes.map(Nav.channelRange).join(", ")))
+            return {id:row.id, label:(i + 1) + ". " + label, detail:details.join(" · ")}
+        })
+    }
     function portLinks(ports) {
         const buses = snapshot.buses || []
         const rows = []
@@ -52,9 +83,9 @@ ScrollView {
     }
     readonly property var sections: {
         if (isNode) return [{label:qsTr("Bus lus"), rows:portLinks(record.reads)}, {label:qsTr("Bus écrits"), rows:portLinks(record.writes)}]
-        if (entry?.category === "bus") return [
-            {label:qsTr("Écrit par · ordre d’exécution"), rows:links(record.writers, true)},
-            {label:qsTr("Lu par"), rows:links(record.readers, true)}]
+        if (isBus) return [
+            {label:qsTr("Écrit par · ordre d’exécution"), rows:endpoints(record.writers, true)},
+            {label:qsTr("Lu par"), rows:endpoints(record.readers, false)}]
         return entry ? [{label:qsTr("Enfants dans l’ordre d’exécution · %1 nœud(s)").arg(
             (snapshot.nodes || []).filter(n => Nav.ancestry(modelIndex,n.id).some(e => e === entry)).length),
             rows:links(record.children,true)}] : []
@@ -92,23 +123,23 @@ ScrollView {
                 Label {
                     objectName: "graph-inspector-title"
                     Layout.fillWidth: true
-                    text: inspector.entry?.label || ""
+                    text: inspector.isBus ? qsTr("Bus %1").arg(Nav.channelRange(inspector.record)) : inspector.entry?.label || ""
                     wrapMode: Text.Wrap
                     color: Theme.textTitle
                     font.pixelSize: Theme.fontTitle
                 }
                 Caption {
-                    visible: inspector.isNode
-                    text: inspector.isNode ? qsTr("Nœud #%1 · %2 · %3").arg(inspector.record.nodeId)
+                    visible: inspector.isNode || inspector.isBus
+                    text: inspector.isBus ? inspector.busSummary : inspector.isNode ? qsTr("Nœud #%1 · %2 · %3").arg(inspector.record.nodeId)
                         .arg(inspector.record.synthDef).arg(Theme.graphBadgeKinds[Theme.graphBadgeKind(inspector.entry.kind)].label) : ""
                     wrapMode: Text.WrapAnywhere
                 }
             }
         }
-        Caption { visible: !!inspector.entry; text: qsTr("Position dans SuperCollider") }
+        Caption { visible: !!inspector.entry && !inspector.isBus; text: qsTr("Position dans SuperCollider") }
         Label {
             Layout.fillWidth: true
-            visible: !!inspector.entry
+            visible: !!inspector.entry && !inspector.isBus
             padding: Theme.graphSectionGap
             background: Rectangle { color: Theme.selectionZone3; radius: Theme.radiusSm }
             color: Theme.textPrimary
@@ -132,13 +163,22 @@ ScrollView {
                     delegate: Link {
                         required property var modelData
                         text: modelData.label
-                        contentItem: Label {
-                            text: parent.text
-                            font.family: inspector.isNode ? Theme.fontMono : Theme.fontFamily
-                            font.pixelSize: Theme.fontSmall
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                            color: Theme.textPrimary
+                        id: endpoint
+                        implicitHeight: Math.max(Theme.graphNodeHeight, contentItem.implicitHeight)
+                        contentItem: ColumnLayout {
+                            spacing: 0
+                            Label {
+                                Layout.fillWidth: true
+                                text: endpoint.text
+                                font.family: inspector.isNode ? Theme.fontMono : Theme.fontFamily
+                                font.pixelSize: Theme.fontSmall
+                                elide: Text.ElideRight
+                                color: Theme.textPrimary
+                            }
+                            Caption {
+                                visible: !!endpoint.modelData.detail
+                                text: endpoint.modelData.detail || ""
+                            }
                         }
                         enabled: !!modelData.id
                         onClicked: inspector.picked(modelData.id)
@@ -157,10 +197,14 @@ ScrollView {
             }
         }
         Caption { visible: !!inspector.entry; text: qsTr("Aller à") }
-        Link {
-            visible: !!inspector.record.hints?.settingsLink
-            text: qsTr("Réglages · %1").arg(inspector.entry?.label || "")
-            onClicked: inspector.settingsRequested(inspector.record.hints.settingsLink)
+        Repeater {
+            model: inspector.settingsLinks
+            delegate: Link {
+                required property var modelData
+                objectName: "graph-settings-" + modelData.id
+                text: qsTr("Réglages · %1").arg(modelData.label)
+                onClicked: inspector.settingsRequested(modelData.link)
+            }
         }
         Repeater {
             model: inspector.record.hints?.sheets || []
