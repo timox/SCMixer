@@ -219,5 +219,8 @@ test('conversions publiées : fréquence des filtres en linexp, gains d\'EQ en b
     assert.equal(flat.get(`bench:eq.${band}`).display, undefined);
   }
   assert.deepEqual(flat.get('source:mix.balance').display, { kind: 'bipolar', range: 100, unit: '%', format: 'balance' });
-  assert.equal([...flat.values()].filter((f) => f.display).length, 9);
+  for (const scope of ['source', 'output']) {
+    assert.deepEqual(flat.get(scope + ':mix.volume').display, { kind: 'db', unit: 'dB' });
+  }
+  assert.equal([...flat.values()].filter((f) => f.display).length, 11);
 });
