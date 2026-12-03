@@ -19,6 +19,7 @@ add_library(desktop_core STATIC
     src/EngineLog.h src/EngineLog.cpp
     src/DspNoteKeys.h
     src/ProcessingResources.h src/ProcessingResources.cpp
+    src/VstInserts.h
     src/EngineCommands.h
     src/ApiDocument.h src/ApiDocument.cpp
     src/Sources.h src/Sources.cpp

@@ -12,6 +12,7 @@ MixerWindow {
     apiDescription: ApiDescription
     overviewResource: Overview
     engineCommands: EngineCommands
+    vstInserts: Inserts
     sourceCommands: Sources
     presetsResource: Presets
     benches: Benches

@@ -13,6 +13,7 @@ import SCMixer.Theme
 // vumètres en gouttière. Les pages HP et LP d'une source sont réunies (« filters »).
 Item {
     id: ws
+    property var vstInserts: null
     property var client: null
     property var store: null
     property var curves: null
@@ -149,6 +150,7 @@ Item {
 
         SourceInserts {
             id: inserts
+            resource: ws.vstInserts
             Layout.fillWidth: true
             visible: ws.isSource && !!ws.source
             source: ws.isSource ? ws.source : null

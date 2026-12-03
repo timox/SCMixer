@@ -8,20 +8,20 @@ import SCMixer.Theme
 
 ColumnLayout {
     id: panel
+    required property var resource
     required property var client
     required property var source
     property var dspEnvelope: null
     property var returnEnvelope: null
     required property bool running
     readonly property string sourceId: source?.id || ""
-    readonly property string base: "/api/sources/" + encodeURIComponent(sourceId) + "/inserts/"
     readonly property var inserts: source?.inserts || []
     property string focusInstance: ""
     property bool expanded: false
-    property var available: null
+    readonly property var available: running && expanded && !resource?.loading ? resource?.document?.available : null
+    property int revision: 0
     property var pending: ({})
     property string errorText: ""
-    property string createPath: ""
     readonly property var states: ({ opening: qsTr("Ouverture…"), active: qsTr("Actif"), failed: qsTr("En panne"),
                                      unresponsive: qsTr("Chaîne sans réponse"), missing: qsTr("Introuvable"), ejected: qsTr("Éjecté") })
 
@@ -30,20 +30,23 @@ ColumnLayout {
         focusInstance = instanceId || "";
     }
     function refreshAvailability() {
-        available = null;
-        if (expanded && running && client) client.getLatest("/api/plugins");
+        if (expanded && running) resource?.refresh();
     }
-    function begin(path) {
-        pending = Object.assign({}, pending, { [path]: true });
+    function begin(key) {
+        const requestRevision = revision;
+        pending = Object.assign({}, pending, {[key]: true});
         errorText = "";
-    }
-    function finish(path) {
-        const next = Object.assign({}, pending);
-        delete next[path];
-        pending = next;
-        if (createPath === path) createPath = "";
+        return (ok, message) => {
+            if (revision !== requestRevision) return;
+            const next = Object.assign({}, pending);
+            delete next[key];
+            pending = next;
+            if (!ok) errorText = message;
+        };
     }
     onSourceIdChanged: {
+        ++revision;
+        pending = ({});
         errorText = "";
         focusInstance = "";
         if (pluginPath) pluginPath.clear();
@@ -51,24 +54,6 @@ ColumnLayout {
     }
     onRunningChanged: refreshAvailability()
     onExpandedChanged: refreshAvailability()
-    Connections {
-        target: panel.client
-        ignoreUnknownSignals: true
-        function onResponseReceived(method, path, body) {
-            if (method === "GET" && path === "/api/plugins") panel.available = body?.available === true;
-            if (panel.pending[path]) panel.finish(path);
-        }
-        function onRequestFailed(method, path, code, message) {
-            const own = !!panel.pending[path];
-            if (own) panel.finish(path);
-            if (own && path.startsWith(panel.base)) panel.errorText = message;
-            if (method === "GET" && path === "/api/plugins") {
-                panel.available = null;
-                panel.errorText = message;
-            }
-        }
-    }
-
     RowLayout {
         SectionButton {
             objectName: "source-inserts-toggle"
@@ -133,12 +118,9 @@ ColumnLayout {
             ActionButton {
                 objectName: "vst-insert-add"
                 label: qsTr("Insérer")
-                enabled: pluginPath.text.trim() !== "" && !panel.createPath.startsWith(panel.base)
+                enabled: pluginPath.text.trim() !== "" && !panel.pending.add
                 onClicked: {
-                    const path = panel.base + panel.client.newInsertId();
-                    panel.createPath = path;
-                    panel.begin(path);
-                    panel.client.put(path, {pluginPath: pluginPath.text.trim(), beforeStage: "mix"});
+                    panel.resource.add(panel.sourceId, pluginPath.text.trim(), panel, panel.begin("add"));
                 }
             }
         }
@@ -150,9 +132,9 @@ ColumnLayout {
         }
         Label {
             Layout.fillWidth: true
-            visible: panel.errorText !== ""
+            visible: text !== ""
             color: Theme.warn
-            text: panel.errorText
+            text: panel.errorText || panel.resource?.error || ""
             wrapMode: Text.Wrap
         }
         ScrollView {
@@ -169,7 +151,7 @@ ColumnLayout {
                     delegate: ColumnLayout {
                         id: instance
                         required property var modelData
-                        readonly property string path: panel.base + encodeURIComponent(modelData.instanceId)
+                        readonly property string insertId: modelData.instanceId
                         Layout.fillWidth: true
                         RowLayout {
                             Layout.fillWidth: true
@@ -185,21 +167,19 @@ ColumnLayout {
                             ActionButton {
                                 objectName: "vst-eject-" + instance.modelData.instanceId
                                 label: qsTr("Éjecter")
-                                enabled: panel.client?.connected === true && !panel.pending[instance.path + "/eject"]
+                                enabled: panel.client?.connected === true && !panel.pending["eject:" + instance.insertId]
                                     && instance.modelData.status !== "ejected"
                                 onClicked: {
-                                    const path = instance.path + "/eject";
-                                    panel.begin(path);
-                                    panel.client.post(path, {generation: instance.modelData.generation});
+                                    panel.resource.eject(panel.sourceId, instance.insertId, instance.modelData.generation,
+                                                         panel, panel.begin("eject:" + instance.insertId));
                                 }
                             }
                             ConfirmButton {
                                 objectName: "vst-remove-" + instance.modelData.instanceId
                                 text: qsTr("Retirer")
-                                enabled: panel.client?.connected === true && !panel.pending[instance.path]
+                                enabled: panel.client?.connected === true && !panel.pending["remove:" + instance.insertId]
                                 onConfirmed: {
-                                    panel.begin(instance.path);
-                                    panel.client.del(instance.path);
+                                    panel.resource.remove(panel.sourceId, instance.insertId, panel, panel.begin("remove:" + instance.insertId));
                                 }
                             }
                         }

@@ -12,6 +12,7 @@ import SCMixer.Theme
 // un message l'indique et la première source restante est affichée.
 Item {
     id: tab
+    property var vstInserts: null
     property var overviewResource: null
     property var processingResources: null
     property var signalRouting: null
@@ -195,6 +196,7 @@ Item {
             ProcessingWorkspace {
                 waveformStream: tab.waveformStream
                 id: workspace
+                vstInserts: tab.vstInserts
                 dspTarget: tab.scope === "source" ? (tab.source ? tab.processingResources?.source(tab.sourceId) : null)
                                                     : tab.processingResources?.output(tab.output)
                 Layout.fillWidth: true

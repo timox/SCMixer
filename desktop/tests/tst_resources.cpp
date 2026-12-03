@@ -3,7 +3,9 @@
 #include "Sources.h"
 #include "ApiDocument.h"
 #include "EngineCommands.h"
+#include "VstInserts.h"
 #include <QJSEngine>
+#include <QUuid>
 #include "ProcessingResources.h"
 #include <QPointer>
 #include "EngineLog.h"
@@ -18,6 +20,33 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void vstEjectAddressesTheConfirmedInstanceAndGeneration()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        VstInserts inserts(&api);
+        QJSEngine js;
+        const auto done = js.evaluate("() => {}");
+        inserts.add("src-1", "C:/Test.vst3", this, done);
+        const auto add = transport.requests.last();
+        const auto id = add.url.fileName();
+        QVERIFY(!QUuid(id).isNull());
+        QCOMPARE(add.method, QString("PUT"));
+        QCOMPARE(add.url.path(), "/api/sources/src-1/inserts/" + id);
+        const auto body = QJsonDocument::fromJson(add.body).object();
+        QCOMPARE(body["pluginPath"].toString(), QString("C:/Test.vst3"));
+        QCOMPARE(body["beforeStage"].toString(), QString("mix"));
+        inserts.eject("src-1", id, 7, this, done);
+        const auto eject = transport.requests.last();
+        QCOMPARE(eject.method, QString("POST"));
+        QCOMPARE(eject.url.path(), add.url.path() + "/eject");
+        QCOMPARE(QJsonDocument::fromJson(eject.body).object()["generation"].toInt(), 7);
+        inserts.remove("src-1", id, this, done);
+        QCOMPARE(transport.requests.last().method, QString("DELETE"));
+        QCOMPARE(transport.requests.last().url, add.url);
+    }
+
     void engineCommandsUseTheirDeclaredOperations()
     {
         FakeTransport transport;

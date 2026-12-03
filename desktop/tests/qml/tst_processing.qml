@@ -85,7 +85,20 @@ Item {
         property bool loading: false
         function refresh() { document = JSON.parse(JSON.stringify(fakeApi.overview)) }
     }
+    QtObject {
+        id: vst
+        property int reads: 0
+        property var document: ({})
+        property string error: ""
+        property bool loading: false
+        property var acknowledgements: ({})
+        function refresh() { ++reads; loading = true }
+        function add(source, plugin, owner, done) { fakeApi.calls.push({action:"add", source, plugin}); acknowledgements.add = done }
+        function eject(source, id, generation, owner, done) { fakeApi.calls.push({action:"eject", id, generation}); acknowledgements.eject = done }
+        function remove(source, id, owner, done) { fakeApi.calls.push({action:"remove", id}); acknowledgements.remove = done }
+    }
     ProcessingTab {
+        vstInserts: vst
         overviewResource: overviewDoc
         processingResources: targets
         signalRouting: routes
@@ -134,36 +147,35 @@ Item {
             tab.show(source.id);
             tab.workspace.showInserts("");
             const toggle = child(tab, "source-inserts-toggle");
-            tryVerify(() => fakeApi.calls.some(call => call.path === "/api/plugins"));
+            tryVerify(() => vst.reads > 0);
             const field = child(tab, "vst-plugin-path");
             const add = child(tab, "vst-insert-add");
             field.text = "C:/Program Files/Common Files/VST3/Test.vst3";
             verify(!add.enabled);
-            fakeApi.responseReceived("GET", "/api/plugins", {available: true});
+            vst.document = {available:true}; vst.loading = false;
             tryCompare(add, "enabled", true);
             mouseClick(add);
             const id = fakeApi.newInsertId();
-            const path = "/api/sources/" + source.id + "/inserts/" + id;
-            tryVerify(() => puts().some(c => c.path === path && c.body.pluginPath === field.text && c.body.beforeStage === "mix"));
+            tryVerify(() => fakeApi.calls.some(c => c.action === "add" && c.source === source.id && c.plugin === field.text));
             verify(!child(tab, "vst-status-" + id));
             source.inserts = [{instanceId: id, name: "Test", generation: 7, status: "opening"}];
             testBridge.applyState(state);
             tryVerify(() => child(tab, "vst-status-" + id)?.text.includes("Ouverture"));
             waitForRendering(tab);
             mouseClick(child(tab, "vst-eject-" + id));
-            verify(fakeApi.calls.some(c => c.method === "POST" && c.path === path + "/eject" && c.body.generation === 7));
+            verify(fakeApi.calls.some(c => c.action === "eject" && c.id === id && c.generation === 7));
             verify(child(tab, "vst-status-" + id).text.includes("Ouverture"));
-            fakeApi.responseReceived("PUT", path, {});
-            fakeApi.responseReceived("POST", path + "/eject", {});
+            vst.acknowledgements.add(true, "");
+            vst.acknowledgements.eject(true, "");
             source.inserts[0].status = "ejected";
             testBridge.applyState(state);
             tryVerify(() => child(tab, "vst-status-" + id)?.text.includes("Éjecté"));
             const remove = child(tab, "vst-remove-" + id);
             mouseClick(remove);
-            verify(!fakeApi.calls.some(c => c.method === "DELETE"));
+            verify(!fakeApi.calls.some(c => c.action === "remove"));
             mouseClick(remove);
-            verify(fakeApi.calls.some(c => c.method === "DELETE" && c.path === path));
-            fakeApi.responseReceived("DELETE", path, {});
+            verify(fakeApi.calls.some(c => c.action === "remove" && c.id === id));
+            vst.acknowledgements.remove(true, "");
             source.inserts = [];
             testBridge.applyState(state);
             tryVerify(() => !child(tab, "vst-status-" + id));
