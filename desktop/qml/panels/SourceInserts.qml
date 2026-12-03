@@ -1,204 +1,329 @@
-import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
-
+import QtQuick.Dialogs
 import QtQuick.Layouts
-import "../controls"
+import QtQuick.Shapes
+import SCMixer.Style as Styled
 import SCMixer.Theme
+import "../controls"
 
 ColumnLayout {
     id: panel
-    property var dspLibrary: null
+
     required property var resource
     required property var client
     required property var source
+    required property bool running
+    property var dspLibrary: null
     property var dspEnvelope: null
     property var returnEnvelope: null
-    required property bool running
-    readonly property string sourceId: source?.id || ""
-    readonly property var inserts: source?.inserts || []
+    property var graph: []
     property string focusInstance: ""
-    property string pluginChoice: ""
-    property bool expanded: true
-    readonly property var effects: resource?.catalog?.document?.effects || []
-    readonly property var selected: inserts.find(i => i.instanceId === focusInstance) || null
-    readonly property var available: running && expanded && !resource?.loading ? resource?.document?.available : null
+    property string selectedPath: ""
+    property bool browsed: false
     property int revision: 0
     property var pending: ({})
     property string errorText: ""
-    readonly property var states: ({ opening: qsTr("Ouverture…"), active: qsTr("Actif"), failed: qsTr("En panne"),
-                                     unresponsive: qsTr("Chaîne sans réponse"), missing: qsTr("Introuvable"), ejected: qsTr("Éjecté") })
-
-    function open(instanceId) {
-        expanded = true;
-        focusInstance = instanceId || "";
+    readonly property string sourceId: source?.id || ""
+    readonly property var inserts: source?.inserts || []
+    readonly property var catalog: resource?.catalog?.document || {}
+    readonly property var selectedEffect: (catalog.effects || []).find(e => e.path === selectedPath)
+    readonly property string beforeStage: resource?.beforeStage || ""
+    readonly property int stageIndex: graph.findIndex(s => s.stage === beforeStage)
+    readonly property string nextLabel: graph[stageIndex]?.label || beforeStage
+    readonly property string previousLabel: stageIndex > 0 ? graph[stageIndex - 1].label : ""
+    readonly property bool connected: client?.connected === true
+    readonly property string mimeType: "application/x-scmixer-vst3-path"
+    readonly property string insertionProblem: {
+        if (!connected) return qsTr("Connexion au moteur interrompue.")
+        if (!running) return qsTr("Démarrer le moteur pour insérer un effet.")
+        if (!sourceId) return qsTr("Ajoutez une source pour y insérer un effet.")
+        if (source.width !== 2) return qsTr("L’insertion VST3 requiert une source stéréo.")
+        if (resource?.loading || resource?.document?.available === undefined) return qsTr("Vérification de l’hôte VST3…")
+        if (resource.document.available !== true) return qsTr("Hôte VST3 indisponible.")
+        if (pending.add) return qsTr("Insertion en cours…")
+        return ""
     }
+    readonly property string choiceProblem: problemFor(selectedPath, browsed)
+    spacing: Theme.space5
+
+    function pathKey(path) { return path.replace(/\\/g, "/").toLowerCase() }
+    function problemFor(path, fromBrowser) {
+        if (insertionProblem) return insertionProblem
+        if (!path) return qsTr("Choisissez un effet dans le catalogue, ou glissez-le ici.")
+        if (fromBrowser && !/\.vst3$/i.test(path)) return qsTr("Choisissez le fichier ou le dossier d’un module .vst3.")
+        if ((catalog.blacklist || []).some(entry => pathKey(entry) === pathKey(path))) return qsTr("Cet effet figure dans la liste noire.")
+        const incident = (catalog.issues || []).find(entry => entry.path && pathKey(entry.path) === pathKey(path))
+        if (incident) return incident.message || qsTr("Incident à l’analyse de cet effet.")
+        const effect = (catalog.effects || []).find(e => e.path === path)
+        if (effect && effect.status && effect.status !== "ready") return qsTr("Cet effet n’est pas prêt.")
+        if (!effect && !fromBrowser) return qsTr("Cet effet ne figure plus dans le catalogue.")
+        return ""
+    }
+    function chooseEffect(path, fromBrowser = false) {
+        selectedPath = path || ""
+        browsed = fromBrowser
+        errorText = ""
+    }
+    function insertEffect(path) {
+        if (path !== selectedPath) chooseEffect(path)
+        if (problemFor(path, browsed)) return false
+        resource.add(sourceId, path, panel, begin("add"))
+        return true
+    }
+    function open(instanceId) { focusInstance = instanceId || "" }
     function refreshAvailability() {
-        if (visible && expanded && running) resource?.refresh();
-        if (visible && expanded && client?.connected && !resource?.catalog?.loading) resource?.catalog?.refresh();
+        if (visible && running && connected && !resource?.loading) resource?.refresh()
     }
     function begin(key) {
-        const requestRevision = revision;
-        pending = Object.assign({}, pending, {[key]: true});
-        errorText = "";
+        const serial = revision
+        pending = Object.assign({}, pending, {[key]: true})
+        errorText = ""
         return (ok, message) => {
-            if (revision !== requestRevision) return;
-            const next = Object.assign({}, pending);
-            delete next[key];
-            pending = next;
-            if (!ok) errorText = message;
-        };
+            if (serial !== revision) return
+            const next = Object.assign({}, pending)
+            delete next[key]
+            pending = next
+            if (!ok) errorText = message
+        }
     }
-    onSourceIdChanged: {
-        ++revision;
-        pending = ({});
-        errorText = "";
-        focusInstance = "";
-
+    function invalidateRequests() { ++revision; pending = ({}); errorText = "" }
+    onSourceIdChanged: { invalidateRequests(); focusInstance = "" }
+    onRunningChanged: {
+        if (!running) invalidateRequests()
+        else Qt.callLater(refreshAvailability)
     }
-    onRunningChanged: refreshAvailability()
+    onConnectedChanged: if (!connected) invalidateRequests()
+    onVisibleChanged: if (visible) Qt.callLater(refreshAvailability)
     Component.onCompleted: Qt.callLater(refreshAvailability)
-    onVisibleChanged: Qt.callLater(refreshAvailability)
-    onExpandedChanged: refreshAvailability()
-    RowLayout {
-        SectionButton {
-            objectName: "source-inserts-toggle"
-            title: qsTr("Inserts VST3") + (panel.inserts.length ? " (" + panel.inserts.length + ")" : "")
-            expanded: panel.expanded
-            onClicked: panel.expanded = !panel.expanded
-        }
-        DspImplementation {
-            dspLibrary: panel.dspLibrary
-            descriptors: panel.dspEnvelope || ({})
-            visible: available
-            context: ({width: panel.source?.width, targetLabel: panel.source?.name})
-            dspTarget: ({scope: "insert", targetId: panel.sourceId})
-            stage: "inserts"
-        }
+
+    component Caption: Label {
+        color: Theme.textTitle
+        font.pixelSize: Theme.fontSmall
+        font.weight: Font.DemiBold
     }
-    ColumnLayout {
+    component StageChip: Label {
+        padding: Theme.graphControlGap
+        elide: Text.ElideRight
+        textFormat: Text.PlainText
+        color: Theme.textPrimary
+        font.pixelSize: Theme.fontSmall
+        background: Rectangle { radius: Theme.radiusMd; color: Theme.surfaceRaised }
+        HoverHandler { id: chipHover }
+        Styled.ToolTip.visible: truncated && chipHover.hovered
+        Styled.ToolTip.text: text
+    }
+    Label {
         Layout.fillWidth: true
-        visible: panel.expanded
-        RowLayout {
-            visible: panel.returnEnvelope !== null
-            Label {
-                text: qsTr("Retour vers Mix")
-                color: Theme.dim
-            }
-            DspImplementation {
-                dspLibrary: panel.dspLibrary
-                descriptors: panel.returnEnvelope || ({})
-                context: ({width: panel.source?.width, targetLabel: panel.source?.name})
-                dspTarget: ({scope: "insert", targetId: panel.sourceId})
-                stage: "inserts/return"
-            }
-        }
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: !panel.running ? qsTr("Démarrer le moteur pour insérer un effet.")
-                : panel.source?.width !== 2 ? qsTr("L’insertion VST3 requiert une source stéréo.")
-                : panel.available === false ? qsTr("Hôte VST3 indisponible.")
-                : qsTr("Avant Mix · effet de cette session moteur")
-            color: Theme.dim
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            visible: panel.source?.width === 2
-            enabled: panel.running && panel.available === true
-            Styled.ComboBox {
-                id: choice
-                objectName: "vst-plugin-choice"
+        text: panel.errorText || panel.resource?.error || panel.insertionProblem
+        textFormat: Text.PlainText
+        color: panel.errorText || panel.resource?.error ? Theme.stateDangerText : Theme.stateWarn
+        font.pixelSize: Theme.fontSmall
+        visible: !!text
+        wrapMode: Text.Wrap
+    }
+    Pane {
+        Layout.fillWidth: true
+        padding: Theme.graphSectionGap
+        visible: !!panel.sourceId
+        background: Rectangle { radius: Theme.radiusXl; color: Theme.surfaceBase }
+        contentItem: ColumnLayout {
+            Caption { text: qsTr("Position dans la chaîne") }
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.minimumWidth: 40
-                model: panel.effects
-                textRole: "name"
-                valueRole: "path"
-                currentIndex: panel.pluginChoice ? panel.effects.findIndex(e => e.path === panel.pluginChoice) : -1
-                displayText: currentIndex < 0 ? qsTr("Choisir un effet du catalogue…") : currentText
-                Accessible.name: qsTr("Effet VST3 à insérer")
-                onActivated: index => panel.pluginChoice = panel.effects[index].path
+                spacing: Theme.graphControlGap
+                StageChip {
+                    visible: !!panel.previousLabel
+                    Layout.maximumWidth: panel.width * 0.38
+                    text: "… " + panel.previousLabel
+                }
+                Rectangle { visible: !!panel.previousLabel; implicitWidth: Theme.graphSectionGap; implicitHeight: Theme.graphFrameStroke; color: Theme.textSecondary }
+                StageChip {
+                    text: qsTr("Inserts VST3 · %1").arg(panel.inserts.length)
+                    color: Theme.nodeVst
+                    background: Rectangle { radius: Theme.radiusMd; color: Theme.nodeVstBg; border.color: Theme.nodeVstLine }
+                }
+                Rectangle { visible: !!panel.nextLabel; implicitWidth: Theme.graphSectionGap; implicitHeight: Theme.graphFrameStroke; color: Theme.textSecondary }
+                StageChip { text: panel.nextLabel; visible: !!text; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth; Layout.minimumWidth: 0 }
+                Item { Layout.fillWidth: true }
             }
-            ActionButton {
-                objectName: "vst-insert-add"
-                label: qsTr("Insérer")
-                enabled: choice.currentIndex >= 0 && !panel.pending.add
-                onClicked: {
-                    panel.resource.add(panel.sourceId, panel.effects[choice.currentIndex].path, panel, panel.begin("add"));
+            Label {
+                Layout.fillWidth: true
+                visible: !!panel.nextLabel
+                text: qsTr("Placés avant %1, dans l’ordre ci-dessous.").arg(panel.nextLabel)
+                color: Theme.textSecondary
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
+            Flow {
+                Layout.fillWidth: true
+                Layout.preferredHeight: childrenRect.height
+                spacing: Theme.graphControlGap
+                visible: insertSheet.available || returnSheet.available
+                ActionButton {
+                    visible: returnSheet.available
+                    label: qsTr("Fiche DSP du retour vers %1").arg(panel.nextLabel)
+                    onClicked: returnSheet.openSheet()
+                }
+                ActionButton {
+                    visible: insertSheet.available
+                    label: qsTr("Fiche DSP de l’insert")
+                    onClicked: insertSheet.openSheet()
                 }
             }
         }
-        Label {
+    }
+    DspImplementation {
+        id: returnSheet
+        visible: false
+        dspLibrary: panel.dspLibrary
+        descriptors: panel.returnEnvelope || ({})
+        context: ({width: panel.source?.width, targetLabel: panel.source?.name})
+        dspTarget: ({scope: "insert", targetId: panel.sourceId})
+        stage: "inserts/return"
+    }
+    DspImplementation {
+        id: insertSheet
+        visible: false
+        dspLibrary: panel.dspLibrary
+        descriptors: panel.dspEnvelope || ({})
+        context: ({width: panel.source?.width, targetLabel: panel.source?.name})
+        dspTarget: ({scope: "insert", targetId: panel.sourceId})
+        stage: "inserts"
+    }
+    Repeater {
+        model: panel.inserts
+        delegate: ColumnLayout {
+            id: row
+            required property int index
+            required property var modelData
             Layout.fillWidth: true
-            visible: text !== ""
-            color: Theme.warn
-            text: panel.errorText || panel.resource?.error || ""
-            wrapMode: Text.Wrap
+            Layout.minimumWidth: 0
+            VstInsertCard {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                instance: row.modelData
+                position: row.index + 1
+                connected: panel.connected
+                pending: !!panel.pending[instanceId]
+                controlsOpen: panel.focusInstance === instanceId
+                onShowControls: panel.open(controlsOpen ? "" : instanceId)
+                onEject: panel.resource.eject(panel.sourceId, instanceId, instance.generation, panel, panel.begin(instanceId))
+                onRemove: panel.resource.remove(panel.sourceId, instanceId, panel, panel.begin(instanceId))
+            }
         }
-        ScrollView {
-            Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(rows.implicitHeight, 135)
-            visible: panel.inserts.length > 0
-            contentWidth: availableWidth
-            clip: true
-            ColumnLayout {
-                id: rows
-                width: parent.width
-                Repeater {
-                    model: panel.inserts
-                    delegate: ColumnLayout {
-                        id: instance
-                        required property var modelData
-                        readonly property string insertId: modelData.instanceId
+    }
+    VstControls {
+        Layout.fillWidth: true
+        resource: panel.resource
+        sourceId: panel.sourceId
+        instance: panel.inserts.find(item => item.instanceId === panel.focusInstance) || null
+        visible: panel.running && instance?.status === "active"
+    }
+    Pane {
+        id: addition
+        implicitWidth: 0
+        implicitHeight: contentItem.implicitHeight + topPadding + bottomPadding
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        padding: Theme.space5
+        background: Shape {
+            implicitWidth: 0
+            implicitHeight: 0
+            ShapePath {
+                strokeColor: dropZone.containsDrag ? Theme.accent : Theme.actionBorder
+                strokeWidth: Theme.graphFrameStroke
+                strokeStyle: ShapePath.DashLine
+                fillColor: dropZone.containsDrag ? Theme.selectionZone3 : "transparent"
+                PathRectangle {
+                    x: Theme.graphFrameStroke
+                    y: Theme.graphFrameStroke
+                    width: Math.max(0, addition.width - 2 * x)
+                    height: Math.max(0, addition.height - 2 * y)
+                    radius: Theme.radiusXl
+                }
+            }
+            DropArea {
+                id: dropZone
+                objectName: "vst-insert-drop"
+                anchors.fill: parent
+                keys: [panel.mimeType]
+                onDropped: drop => {
+                    const path = drop.getDataAsString(panel.mimeType) || drop.source?.pluginPath || ""
+                    if (path) { panel.chooseEffect(path); drop.acceptProposedAction() }
+                }
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: Theme.graphSectionGap
+            Caption { text: qsTr("Ajouter un insert") }
+            RowLayout {
+                Layout.fillWidth: true
+                GraphBadge { visible: !!panel.selectedPath; kind: "vst" }
+                ColumnLayout {
+                    visible: !!panel.selectedPath
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 0
+                    Label {
                         Layout.fillWidth: true
-                        RowLayout {
-                            Layout.fillWidth: true
-                            ActionButton {
-                                Layout.fillWidth: true
-                                checked: panel.focusInstance === instance.insertId
-                                objectName: "vst-status-" + instance.insertId
-                                label: instance.modelData.name + " · " + (panel.states[instance.modelData.status] || instance.modelData.status)
-                                Accessible.name: label + " · " + instance.insertId
-                                onClicked: panel.focusInstance = instance.insertId
-                            }
-                            ActionButton {
-                                objectName: "vst-eject-" + instance.modelData.instanceId
-                                label: qsTr("Éjecter")
-                                enabled: panel.client?.connected === true && !panel.pending["eject:" + instance.insertId]
-                                    && instance.modelData.status !== "ejected"
-                                onClicked: {
-                                    panel.resource.eject(panel.sourceId, instance.insertId, instance.modelData.generation,
-                                                         panel, panel.begin("eject:" + instance.insertId));
-                                }
-                            }
-                            ConfirmButton {
-                                objectName: "vst-remove-" + instance.modelData.instanceId
-                                text: qsTr("Retirer")
-                                enabled: panel.client?.connected === true && !panel.pending["remove:" + instance.insertId]
-                                onConfirmed: {
-                                    panel.resource.remove(panel.sourceId, instance.insertId, panel, panel.begin("remove:" + instance.insertId));
-                                }
-                            }
-                        }
-                        Label {
-                            visible: !!instance.modelData.reason || ["ejected", "failed"].includes(instance.modelData.status)
-                            Layout.fillWidth: true
-                            text: [instance.modelData.reason, ["ejected", "failed"].includes(instance.modelData.status)
-                                ? (instance.modelData.directConfirmed === true ? qsTr("Chemin direct confirmé") : qsTr("Chemin direct à confirmer")) : ""]
-                                .filter(Boolean).join(" · ")
-                            color: instance.modelData.status === "ejected" ? Theme.dim : Theme.warn
-                            wrapMode: Text.Wrap
-                        }
+                        text: panel.selectedEffect?.name || panel.selectedPath.split(/[\\/]/).pop()
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        font.weight: Font.DemiBold
+                        color: Theme.textPrimary
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: panel.selectedPath
+                        textFormat: Text.PlainText
+                        elide: Text.ElideLeft
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.vstPathFont
+                        color: Theme.textSecondary
+                        HoverHandler { id: pathHover }
+                        Styled.ToolTip.visible: pathHover.hovered
+                        Styled.ToolTip.text: text
                     }
                 }
+                ActionButton {
+                    objectName: "vst-insert-add"
+                    label: panel.nextLabel ? qsTr("Insérer avant %1").arg(panel.nextLabel) : qsTr("Insérer")
+                    checked: true
+                    enabled: !panel.choiceProblem
+                    onClicked: panel.insertEffect(panel.selectedPath)
+                }
+                Item { Layout.fillWidth: true; visible: !panel.selectedPath }
+            }
+            Label {
+                Layout.fillWidth: true
+                color: Theme.textSecondary
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+                visible: !panel.selectedPath || (!!panel.choiceProblem && !panel.insertionProblem)
+                text: panel.selectedPath ? panel.choiceProblem : qsTr("Choisissez un effet dans le catalogue, ou glissez-le ici.")
+            }
+            ActionButton {
+                label: qsTr("Parcourir…")
+                Accessible.name: qsTr("Parcourir les modules VST3 dans les dossiers autorisés")
+                onClicked: browseMenu.popup()
+                Menu {
+                    id: browseMenu
+                    MenuItem { text: qsTr("Choisir un fichier .vst3…"); onTriggered: file.open() }
+                    MenuItem { text: qsTr("Choisir un module en dossier .vst3…"); onTriggered: bundle.open() }
+                }
             }
         }
-        VstControls {
-            Layout.fillWidth: true
-            resource: panel.resource
-            sourceId: panel.sourceId
-            instance: panel.selected
-            visible: panel.running && panel.selected?.status === "active"
-        }
+    }
+    FolderDialog {
+        id: bundle
+        title: qsTr("Choisir le dossier du module .vst3")
+        onAccepted: panel.chooseEffect(panel.client.localPath(selectedFolder), true)
+    }
+    FileDialog {
+        id: file
+        title: qsTr("Choisir un effet dans les dossiers VST3 autorisés")
+        nameFilters: [qsTr("Modules VST3 (*.vst3)")]
+        onAccepted: panel.chooseEffect(panel.client.localPath(selectedFile), true)
     }
 }
