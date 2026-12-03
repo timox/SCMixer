@@ -42,7 +42,7 @@ function world({ reachable = () => true, state = body(), hosts = [], startFlipsT
         setImmediate(() => {
           this.emit('message', Buffer.from(JSON.stringify({ event: 'engine.status', payload: {} })));
           if (w.wsFail) {
-            this.emit('message', Buffer.from(JSON.stringify({ id: msg.id, success: false, error: { code: 'AUDIO_ENGINE_UNAVAILABLE', message: 'indisponible' } })));
+            this.emit('message', Buffer.from(JSON.stringify({ id: msg.id, success: false, error: { code: w.failureCode || 'AUDIO_ENGINE_UNAVAILABLE', message: 'indisponible' } })));
             return;
           }
           if (startFlipsTo) w.state = body({ state: startFlipsTo });
@@ -78,9 +78,9 @@ const tmpRegistry = () => new ProcessRegistry({ dataDir: fs.mkdtempSync(path.joi
 test('publication des entrées : attend les canaux alloués et des callbacks actifs après acquittement', { timeout: 2000 }, async () => {
   const w = world({ startFlipsTo: null });
   const states = [
-    { channels: [1], callbacks: 1 },
-    { channels: [1, 2], callbacks: 1 },
-    { channels: [1, 2], callbacks: 2 },
+    { channels: [13, 14], callbacks: 1 },
+    { channels: [13, 14], callbacks: 2 },
+    { channels: [9, 10, 13, 14], callbacks: 3 },
   ];
   let readingsBeforeAttachment = 0;
   const mixer = mk(w, {
@@ -99,13 +99,26 @@ test('publication des entrées : attend les canaux alloués et des callbacks act
     },
   });
   try {
-    await mixer.publishInputs({ sources: [{ firstChannel: 2, width: 1 }], outputChannels: { master: 5, cue: 1 } }, 42);
+    const sources = [{ id: 'src-1', name: 'Renoise', firstChannel: 13, width: 4, inputs: [
+      { id: 'src-1.in1', first: 13, width: 2, name: 'Batterie' }, { id: 'src-1.in2', first: 9, width: 2 },
+    ] }, { id: 'src-2', name: 'Enregistreur', firstChannel: 13, width: 2 }];
+    const session = { sources, outputChannels: { master: 5, cue: 1 } };
+    await mixer.publishInputs(session, 42);
     assert.equal(readingsBeforeAttachment, 2);
     assert.equal(states.length, 0);
     assert.equal(w.wsCommands[0].command, 'client.routing.publish');
-    assert.deepEqual(w.wsCommands[0].payload.sources[0].inputChannels, [1, 2]);
+    assert.deepEqual(w.wsCommands[0].payload.sources.map(s => [s.id, s.name, s.inputChannels]), [
+      ['src-1.in1', 'Renoise · Batterie', [13, 14]], ['src-1.in2', 'Renoise · Entrées 9–10', [9, 10]],
+      ['src-2.in1', 'Enregistreur', [13, 14]],
+    ]);
     assert.deepEqual(w.wsCommands[0].payload.outputs.map((output) => output.outputChannels), [[5, 6], [1, 2]]);
     assert.deepEqual(w.wsCommands[0].payload.routes, []);
+    sources[0].inputs[0].name = 'Basse';
+    states.push(...[4,5,6].map(callbacks => ({ channels: [9,10,13,14], callbacks })));
+    await mixer.publishInputs(session, 42);
+    assert.equal(w.wsCommands[1].payload.sources[0].id, 'src-1.in1');
+    assert.equal(w.wsCommands[1].payload.sources[0].name, 'Renoise · Basse');
+    assert.equal(w.wsCommands[1].payload.revision, w.wsCommands[0].payload.revision + 1);
   } finally {
     mixer.clearRouting();
   }
@@ -123,7 +136,7 @@ test('publication des entrées : clearRouting interrompt la vérification après
       }) };
     },
   });
-  const publishing = mixer.publishInputs({ sources: [{ firstChannel: 1, width: 1 }], outputChannels: { master: 1, cue: 3 } }, 42);
+  const publishing = mixer.publishInputs({ sources: [{ id: 'src-1', firstChannel: 1, width: 1 }], outputChannels: { master: 1, cue: 3 } }, 42);
   const cancelled = assert.rejects(publishing, notReady(/annulée/));
   await firstPoll;
   mixer.clearRouting();
@@ -140,6 +153,35 @@ test('hôte présent et running : horloge et informations, aucune commande, aucu
   assert.deepEqual(w.urls, ['http://127.0.0.1:52525/api/v1/state']);
   assert.equal(w.spawns.length, 0);
   assert.equal(w.wsCommands.length, 0);
+});
+
+test('paires : capacité et applications proviennent des routes configurées du client scsynth', async () => {
+  const route = (app, target, ch) => ({ sourceEndpointId: 'virtual:TimoxVasio:' + app + ':output:1',
+    destinationEndpointId: 'virtual:TimoxVasio:' + target + ':input:' + ch });
+  const w = world({state: { ...body(), virtualDrivers: [{ id: 'TimoxVasio', channelsPerDirection: 32,
+    clients:[{ pid:12, processName:'Renoise.exe' }] }], configuredRoutes: [
+    route('12', '42', 9), route('app:mixxx.exe', 'app:scsynth.exe', 13),
+    route('app:Autre.exe', '85', 9), route('app:mixxx.exe', '42', 6), route('12', '42', 6),
+  ] }});
+  const mixer = mk(w);
+  assert.deepEqual(await mixer.inputDevice(42), { inputChannelCount:32, pairAlignment:'any',
+    applicationByChannel:{9:'Renoise', 13:'mixxx'} });
+  w.reachable = () => false;
+  assert.equal((await mixer.inputDevice(42)).inputChannelCount, null);
+});
+
+test('refus INVALID_CLIENT_ROUTING journalisé et transmis au demandeur', async () => {
+  const w = world({state:{...body(), virtualDrivers:[{id:'TimoxVasio', clients:[{pid:42}]}]}});
+  w.wsFail = true;
+  w.failureCode = 'INVALID_CLIENT_ROUTING';
+  const mixer = mk(w);
+  const errors = [];
+  mixer.on('routingError', msg => errors.push(msg));
+  try {
+    await assert.rejects(mixer.publishInputs({sources:[{id:'src-2', firstChannel:3, width:2}],
+      outputChannels:{master:1, cue:3}}, 42), /INVALID_CLIENT_ROUTING/);
+    assert.match(errors[0], /INVALID_CLIENT_ROUTING/);
+  } finally { mixer.clearRouting(); }
 });
 
 test('apiVersion 1.0 refusée, 1.1 exigée', async () => {

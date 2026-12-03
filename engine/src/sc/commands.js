@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { SOURCE_STAGES, OUTPUT_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
 import { sourceControls, outputControls } from '../contract/controls.js';
 import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
+import { inputChannels } from '../session/source-inputs.js';
 
 const OUTPUTS = ['master', 'cue'];
 const SOURCE_ID = /^src-\d+$/;
@@ -66,13 +67,13 @@ export function outputStageEventCode(stage, value) {
 
 export function addSourceCode(source, meterId) {
   if (!Number.isInteger(meterId) || meterId < 0) throw new Error(`meterId invalide : ${meterId}`);
-  return `~mxAddSource.(${sourceId(source.id)}, ${meterId}, ${number(source.firstChannel)}, ${number(source.width)}, ${processingEventCode(source.processing)})`;
+  return `~mxAddSource.(${sourceId(source.id)}, ${meterId}, [${inputChannels(source).map(number).join(', ')}], ${number(source.width)}, ${processingEventCode(source.processing)})`;
 }
 
 /** Remplacement d'une source existante (déplacement) : construction de la largeur puis fondu enchaîné en un seul bundle. */
 export function replaceSourceCode(source, meterId) {
   if (!Number.isInteger(meterId) || meterId < 0) throw new Error(`meterId invalide : ${meterId}`);
-  return `~mxReplaceSource.(${sourceId(source.id)}, ${meterId}, ${number(source.firstChannel)}, ${number(source.width)}, ${processingEventCode(source.processing)})`;
+  return `~mxReplaceSource.(${sourceId(source.id)}, ${meterId}, [${inputChannels(source).map(number).join(', ')}], ${number(source.width)}, ${processingEventCode(source.processing)})`;
 }
 
 export function ensureWidthCode(width) {
@@ -206,7 +207,7 @@ export function restoreSessionCode(previous, attempted, meterIds, viz) {
   for (const source of previous.sources) {
     const { id } = source;
     const other = attemptedSources.get(id);
-    if (!other || source.firstChannel !== other.firstChannel || source.width !== other.width) {
+    if (!other || !isDeepStrictEqual(inputChannels(source), inputChannels(other))) {
       statements.push(`if(~mxSources.includesKey(${sourceId(id)})) { ${replaceSourceCode(source, meterIds.get(id))} } { ${addSourceCode(source, meterIds.get(id))} }`);
       if (viz?.has(id)) statements.push(setSourceVizCode(id, true));
     } else {

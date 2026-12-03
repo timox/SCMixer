@@ -232,11 +232,11 @@ test('topologie : les ports et largeurs proviennent de la définition compilée'
         SystemClock.sched(10, { 1.exit; nil });
         try {
         SynthDef(\test_routes,{ |bus=10| ReplaceOut.ar(6, In.ar(bus, 2)) }).asSynthDesc;
-        SynthDef(\test_input,{ |bus=10| Out.ar(6,SoundIn.ar(bus-1)) }).asSynthDesc;
+        SynthDef(\test_input,{ Out.ar(6, SoundIn.ar(Array.fill(4, { |i| ("inputChannel" ++ i).asSymbol.ir(i) }))) }).asSynthDesc;
         SynthDef(\mx_hpHPF_2,{ |bus=10, enabled=0| ReplaceOut.ar(bus, In.ar(bus, 2) * enabled) }).asSynthDesc;
         ~mxServer = (addr:endpoint, sendMsg:{ |self ...args| endpoint.sendMsg(*args) });
         OSCFunc({ |msg| endpoint.sendMsg(*(['/n_set',msg[1]] ++ msg.drop(2).collect { |name|
-          [name, if(name.asSymbol == \enabled){1}{17}]
+          [name, if(name.asString.beginsWith("inputChannel")) { [12,13,8,9][name.asString.last.digit] } { if(name.asSymbol == \enabled){1}{17} }]
         }.flatten)) }, '/s_get', endpoint);
         ~mxSources = Dictionary.new; ~mxOutputs = Dictionary.new; ~mxVstSlots = Dictionary.new;
         fork { try { ("MX-TOPOLOGY " ++ { ${code} }.value).postln } { |err| err.reportError }; 0.exit };
@@ -248,7 +248,7 @@ test('topologie : les ports et largeurs proviennent de la définition compilée'
     const input = snapshot.definitions.get('test_input').find(port => port.direction === 'reads');
     const model = projectTopology({rootId:0, nodes:[{kind:'synth',nodeId:124,parentId:0,order:0,
       synthDef:'test_input',controls:snapshot.controls.get(124)}]}, snapshot.definitions,new Map(),8);
-    assert.equal(model.nodes[0].reads[0]?.first, 24, JSON.stringify(input));
+    assert.deepEqual(model.nodes[0].reads.map(port => port.first).sort((a,b) => a-b), [16,17,20,21], JSON.stringify(input));
     assert.deepEqual(snapshot.controls.get(123), {bus:17});
     assert.deepEqual(snapshot.controls.get(125), {bus:17,enabled:1});
     assert.deepEqual(snapshot.definitions.get('mx_variant_test_2'), [

@@ -145,7 +145,7 @@ test('start exécute applySessionCode avant d\'émettre running', async () => {
   assert.deepEqual(state.timoxVasio, { apiUrl: 'http://127.0.0.1:52525', apiVersion: '1.1', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running' });
   const cmds = langs[0].commands();
   assert.equal(cmds.length, 1);
-  assert.match(cmds[0], /~mxAddSource\.\(\"src-1", 0, 1, 2,/);
+  assert.match(cmds[0], /~mxAddSource\.\(\"src-1", 0, \[1, 2\], 2,/);
   assert.match(cmds[0], /~mxSetOutputStage\.\(\\master/);
 });
 

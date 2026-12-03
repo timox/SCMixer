@@ -70,7 +70,7 @@ test('sorties, remove et reset moog', () => {
 
 test('addSourceCode imbrique le traitement complet sans le nom', () => {
   const code = addSourceCode(source('src-1', 'Secret'), 4);
-  assert.match(code, /^~mxAddSource\.\("src-1", 4, 1, 2, \(mix: \(/);
+  assert.match(code, /^~mxAddSource\.\("src-1", 4, \[1, 2\], 2, \(mix: \(/);
   assert.match(code, /bandCompressor: \(low: \(lowThresholdDb: -20/);
   assert.match(code, /crossover: \(crossoverLowMidFreq: 250, crossoverMidHighFreq: 4000, /);
   assert.doesNotMatch(code, /ratio|makeupDb|ceilingDb/);
@@ -94,7 +94,7 @@ test('applySessionCode : sources puis 14 sorties, sans noms', () => {
 
 test('replaceSourceCode : un seul appel ~mxReplaceSource avec le traitement complet', () => {
   const code = replaceSourceCode(source('src-1', 'Secret'), 4);
-  assert.match(code, /^~mxReplaceSource\.\("src-1", 4, 1, 2, \(mix: \(/);
+  assert.match(code, /^~mxReplaceSource\.\("src-1", 4, \[1, 2\], 2, \(mix: \(/);
   assert.ok(!code.includes('Secret'));
   assert.throws(() => replaceSourceCode(source('src-1', 'x'), -1));
 });

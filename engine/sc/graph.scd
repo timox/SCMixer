@@ -21,11 +21,11 @@
  *
  * Fonctions produites (arguments dans l'ordre) :
  *   ~mxInit.(server, inputChannels)             -> inputChannels : borne de
- *                                                 firstChannel + width - 1 (défaut :
+ *                                                 chaque numéro de canal physique (défaut :
  *                                                 server.options.numInputBusChannels)
  *   ~mxEnsureWidth.(width)                      -> true si construite, false si déjà présente
- *   ~mxAddSource.(id, meterId, firstChannel, width, proc)   -> ~mxNodeIds.(id)  (entrée en fondu, voir plus bas)
- *   ~mxReplaceSource.(id, meterId, firstChannel, width, proc)   -> ~mxNodeIds.(id)  (fondu enchaîné)
+ *   ~mxAddSource.(id, meterId, inputChannels, width, proc)   -> ~mxNodeIds.(id)  (entrée en fondu, voir plus bas)
+ *   ~mxReplaceSource.(id, meterId, inputChannels, width, proc)   -> ~mxNodeIds.(id)  (fondu enchaîné)
  *   ~mxRemoveSource.(id)                        -> fondu à zéro puis /n_free différé (voir plus bas)
  *   ~mxSetSourceStage.(id, stage, controls)
  *   ~mxSetOutputStage.(output, stage, controls)
@@ -68,7 +68,7 @@
  *   (meterId -1 : le relais ignore les identifiants inconnus), pour qu'un seul vumètre réponde sous un identifiant.
  *   Entrée en fondu : le VarLag de \mx_mix_<w> part de 0 (start: 0, constante fixe, Filter.sc : `start = start ? in`) vers
  *   fadeGate 1 (défaut) : toute chaîne monte de 0 à 1 en fadeSeconds = ~mxRemoveRamp dès son premier bloc de contrôle.
- *   Déplacement (PATCH de largeur ou de canaux, ~mxReplaceSource.(id, meterId, firstChannel, width, proc)) : les SynthDefs
+ *   Déplacement (PATCH de largeur ou de canaux, ~mxReplaceSource.(id, meterId, inputChannels, width, proc)) : les SynthDefs
  *   de la largeur sont construits d'abord (~mxEnsureWidth, avec attente), puis UN bundle fait descendre l'ancienne chaîne
  *   (fadeGate 0) et créer la nouvelle juste après elle (Group.after : Guides/Order-of-execution, les deux restent dans le
  *   groupe des sources, avant les sorties) : les deux rampes démarrent dans le même bloc, sans creux ni surcharge. Loi : amplitude linéaire
@@ -504,7 +504,7 @@
     group = state[\group];
     nodes = state[\nodes];
     sum = -1;
-    channel = state[\firstChannel];
+    channel = state[\inputChannels].first;
   };
   bus = state[\bus];
   rows = List.new;
@@ -582,19 +582,21 @@
 
 // Création d'une source. `old` (source à remplacer, ou nil) : le fondu de sortie de l'ancienne chaîne et la création de la
 // nouvelle partent dans le MÊME bundle (mêmes blocs de contrôle), la nouvelle chaîne étant placée juste après l'ancienne.
-~mxCreateSource = { |id, meterId, firstChannel, width, proc, old|
+~mxCreateSource = { |id, meterId, inputChannels, width, proc, old|
   var server = ~mxServer;
-  var source, group, bus, nodes, kinds, args, bands;
+  var source, group, bus, nodes, kinds, args, bands, channels;
   var ramp = ~mxRemoveRamp.(server);
   if(old.isNil and: { ~mxSources[id].notNil }) {
     if(~mxSources[id][\pending] == true) { Error("Source en cours de création : " ++ id).throw };
     Error("Source déjà présente : " ++ id).throw;
   };
-  if(firstChannel.isInteger.not or: { firstChannel < 1 }) { Error("Premier canal invalide : " ++ firstChannel).throw };
   if(width.isInteger.not or: { width < 1 }) { Error("Largeur invalide : " ++ width).throw };
-  if(firstChannel + width - 1 > ~mxInputChannels) {
-    Error("Canaux " ++ firstChannel ++ ".." ++ (firstChannel + width - 1)
-      ++ " au-delà des " ++ ~mxInputChannels ++ " entrées").throw;
+  // Les anciens appels sclang acceptent encore le premier canal d'un bloc contigu.
+  channels = if(inputChannels.isInteger) { inputChannels + (0..(width-1)) } { inputChannels };
+  if(channels.isArray.not or: { channels.size != width }
+    or: { channels.any { |n| n.isInteger.not or: { n < 1 or: { n > ~mxInputChannels } } } }
+    or: { channels.asSet.size != width }) {
+    Error("Entrées invalides, répétées ou au-delà des " ++ ~mxInputChannels ++ " entrées : " ++ channels).throw;
   };
   // Réservation avant toute attente (server.sync) : aucune autre commande ne peut prendre cet id.
   ~mxSources[id] = (id: id, pending: true);
@@ -631,7 +633,7 @@
       // Guides/Order-of-execution : la nouvelle chaîne reste dans le groupe des sources (avant les sorties), juste après l'ancienne.
       group = if(old.notNil) { Group.after(old[\group]) } { Group.tail(~mxSourcesGroup) };
       nodes[\input] = Synth.tail(group, ~mxDefName.(kinds[\input], width), [\bus, bus.index,
-        \firstChannel, firstChannel, \meterId, meterId] ++ args[\input]);
+        \meterId, meterId] ++ channels.collect { |n, i| [("inputChannel" ++ i).asSymbol, n-1] }.flat ++ args[\input]);
       nodes[\eq] = Synth.tail(group, ~mxDefName.(kinds[\eq], width), [\bus, bus.index] ++ args[\eq]);
       if(proc[\hp][\inserted] == 1) { nodes[\hp] = Synth.tail(group, ~mxDefName.(kinds[\hp], width), [\bus, bus.index] ++ args[\hp]) };
       if(proc[\lp][\inserted] == 1) { nodes[\lp] = Synth.tail(group, ~mxDefName.(kinds[\lp], width), [\bus, bus.index] ++ args[\lp]) };
@@ -642,7 +644,7 @@
         ++ [\fadeSeconds, ramp]);
     });
 
-    source = (id: id, meterId: meterId, firstChannel: firstChannel, width: width,
+    source = (id: id, meterId: meterId, inputChannels: channels, width: width,
       group: group, bus: bus, nodes: nodes, kinds: kinds,
       pitchWindow: proc[\pitch][\windowSize]);
     ~mxSources[id] = source;
@@ -667,18 +669,18 @@
   ~mxNodeIds.(id)
 };
 
-~mxAddSource = { |id, meterId, firstChannel, width, proc|
-  ~mxCreateSource.(id, meterId, firstChannel, width, proc, nil)
+~mxAddSource = { |id, meterId, inputChannels, width, proc|
+  ~mxCreateSource.(id, meterId, inputChannels, width, proc, nil)
 };
 
 // Déplacement ou remplacement d'une source existante (PATCH de largeur ou de canaux) : les SynthDefs de la largeur sont
 // construits d'abord (~mxEnsureWidth, avec attente), puis un seul bundle fait descendre l'ancienne chaîne et monter la nouvelle.
-~mxReplaceSource = { |id, meterId, firstChannel, width, proc|
+~mxReplaceSource = { |id, meterId, inputChannels, width, proc|
   var old = ~mxSource.(id);
   ~mxEnsureWidth.(width);
   // L'attente ci-dessus a pu laisser passer une autre commande : l'ancienne chaîne doit être toujours la source de l'id.
   if(~mxSources[id] !== old) { Error("Source modifiée pendant la construction : " ++ id).throw };
-  ~mxCreateSource.(id, meterId, firstChannel, width, proc, old)
+  ~mxCreateSource.(id, meterId, inputChannels, width, proc, old)
 };
 
 // Libération différée du groupe et du bus d'une source dont le fondu de sortie est lancé.

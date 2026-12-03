@@ -94,7 +94,7 @@ export function fixedStageImplementations(extraBands, cascades) {
   const eq = eqFunctions(extraBands);
   return {
     source: {
-      input: stage(entry, 'Acquisition source', [fn('SoundIn.ar', signal('bus', 'Canaux physiques déterminés par le routage de la source.'), gain(), offset()),
+      input: stage(entry, 'Acquisition source', [fn('SoundIn.ar', signal('bus', 'Un indice matériel par canal (inputChannel0, inputChannel1…), en base zéro, dans l’ordre des entrées choisi dans la source. Un recâblage remplace la chaîne avec fondu.'), gain(), offset()),
         fn('Gain d’entrée', direct('gain', 'gain', 'Multiplie le signal après le lissage et le compresseur d’entrée.'))]),
       inputCompressor: stage(entry, '~mxBandCompress', linkedCompression),
       eq: stage('mx_eq_{width}', '~mxEqChain', eq),
@@ -155,7 +155,7 @@ export const INTERNAL_SYNTH_DEFS = {
     fn('SendPeakRMS.kr', signal('in', 'Crêtes et niveau RMS mesurés séparément sur les deux canaux.'),
       fixed('replyRate', 'Une cadence plus élevée donne un vumètre plus réactif et augmente les messages.', '10 mesures par seconde.'),
       fixed('peakLag', 'Temps de décroissance de la crête.', '0,25 s.'))],
-  'mx_viz_{width}': [group('In.ar / Mix', ['In.ar', 'Mix.new'], signal('bus', 'Source avant ou après effets. Les canaux sont moyennés sans modifier le bus.')),
+  'mx_viz_{width}': [group('In.ar / Mix', ['In.ar', 'Mix.new'], signal('bus', 'Avant effets : un bus matériel par canal dans l’ordre des entrées. Après effets : les canaux du bus privé. La sonde moyenne ces lectures et suit le recâblage de la source.')),
     group('Phasor.ar / BufWr.ar', ['Phasor.ar', 'BufWr.ar'], signal('buffer', 'Buffer circulaire alloué par le moteur.'),
       derived('end', [], 'La position reboucle après le nombre de frames du buffer.'),
       fixed('rate', 'Écrit une valeur par échantillon de la source.', 'Pas de 1 frame.')),

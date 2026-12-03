@@ -24,7 +24,7 @@
  * application immédiate). windowSize de PitchShift est un argument fixé à la
  * création (PitchShift.schelp : « cannot be modulated ») : il n'est pas lissé
  * et son changement recrée le Synth (graph.scd).
- * Contrôles hors contrat : câblage (bus, out, cueOut, firstChannel, meterId) et
+ * Contrôles de câblage : bus, out, cueOut, inputChannel0…N (indices physiques en base zéro), meterId et
  * retrait de source (fadeGate, fadeSeconds de \mx_mix_<w>, voir graph.scd).
  */
 
@@ -170,8 +170,9 @@
   var pass = ~mxPassDef;
   [
     // dsp:begin mx_in_{width}
-    SynthDef(name.(\in), { |bus, firstChannel=1, meterId=0|
-      var sig = SoundIn.ar((firstChannel - 1) + (0..w-1), ~mxLg.(\input, \mul, 1), ~mxLg.(\input, \add, 0));
+    SynthDef(name.(\in), { |bus, meterId=0|
+      var channels = Array.fill(w, { |i| ("inputChannel" ++ i).asSymbol.ir(i) });
+      var sig = SoundIn.ar(channels, ~mxLg.(\input, \mul, 1), ~mxLg.(\input, \add, 0));
       sig = ~mxSmoothWave.(sig);
       sig = ~mxBandCompress.(sig, linked.(sig, w), \inputCompressor)[0];
       sig = sig * ~mxLg.(\input, \gain, 1);

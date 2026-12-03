@@ -40,7 +40,7 @@ server.waitForBoot({
     tone = Synth.head(server.defaultGroup, \mxVizToneTest, [\bus, input.index]);
     group = Group.after(tone);
     route = Synth.head(group, \mxVizRouteTest, [\input, input.index, \bus, bus.index]);
-    source = (group: group, bus: bus, width: 2, firstChannel: 1, nodes: (mix: route, input: route));
+    source = (group: group, bus: bus, width: 2, inputChannels: [1, 2], nodes: (mix: route, input: route));
     ~mxSources["src-1"] = source;
     receiver = OSCFunc({ |msg|
       packets = packets + 1;

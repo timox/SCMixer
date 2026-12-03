@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { describeSources, inputChannels } from '../session/source-inputs.js';
 import { processingActive, projectTopology } from '../contract/signal-topology.js';
 import { readTopologyPorts } from './topology-ports.js';
 import { spawn } from 'node:child_process';
@@ -56,7 +58,7 @@ async function verifyOscPorts(ports) {
   }
 }
 
-const sourceInputCount = (session) => Math.max(0, ...session.sources.map((source) => source.firstChannel + source.width - 1));
+const sourceInputCount = session => Math.max(0, ...session.sources.flatMap(inputChannels));
 
 export const DEFAULT_SC_DIR = 'C:\\Program Files\\SuperCollider-3.14.1';
 
@@ -228,6 +230,12 @@ export class EngineProcess extends EventEmitter {
   /** Session courante (copie profonde). */
   session() { return structuredClone(this.#session); }
 
+  cachedInputDevice() {
+    return this.#timoxVasio.cachedInputDevice?.() ?? { inputChannelCount: null, pairAlignment: 'any', applicationByChannel: {} };
+  }
+
+  async inputDevice() { return this.#timoxVasio.inputDevice?.(this.#scsynthPid) ?? this.cachedInputDevice(); }
+
   vizIndex(id) { return this.#ctx?.viz?.get(id) ?? null; }
 
   async #publishTimoxInputs(session) {
@@ -237,10 +245,11 @@ export class EngineProcess extends EventEmitter {
       await this.#timoxVasio.publishInputs(session, this.#scsynthPid);
       return;
     }
-    this.#journalAppend('timoxVasio', `attente de l'activation par TimoxVasio des entrées 1..${inputCount} de scsynth PID ${this.#scsynthPid}`);
+    const channels = [...new Set(session.sources.flatMap(inputChannels))].sort((a,b) => a-b).join(', ');
+    this.#journalAppend('timoxVasio', `attente de l'activation par TimoxVasio des entrées ${channels} de scsynth PID ${this.#scsynthPid}`);
     await this.#timoxVasio.publishInputs(session, this.#scsynthPid);
     this.#tvInfo = { ...this.#tvInfo, state: 'running' };
-    this.#journalAppend('timoxVasio', `configuration appliquée : entrées 1..${inputCount} actives, canaux ASIO et callbacks confirmés`);
+    this.#journalAppend('timoxVasio', `configuration appliquée : entrées ${channels} actives, canaux ASIO et callbacks confirmés`);
   }
 
   /** Récepteur OSC de la session moteur en cours (null moteur arrêté) ; sert au relais de mesures. */
@@ -415,7 +424,8 @@ export class EngineProcess extends EventEmitter {
   async #boot(ctx) {
     this.#rebuildMeterIds();
     ctx.listener = this.#listenerFactory();
-    const relay = new MeterRelay((meterId) => this.resolveSourceId(meterId) ?? null);
+    const relay = new MeterRelay((meterId) => this.resolveSourceId(meterId) ?? null,
+      sourceId => this.#session.sources.find(s => s.id === sourceId)?.inputs);
     let staleStatuses = 0;
     ctx.listener.on('message', (message) => {
       if (this.#ctx !== ctx) return;
@@ -859,7 +869,8 @@ export class EngineProcess extends EventEmitter {
     const processingCode = [code, variantSessionCode(session, this.#session)].filter(Boolean).join('; ');
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#sizing);
-    const portsChanged = sourceInputCount(session) !== sourceInputCount(this.#session)
+    const routing = s => s.sources.map(({ id, name, inputs }) => ({ id, name, inputs }));
+    const portsChanged = !isDeepStrictEqual(routing(session), routing(this.#session))
       || (sourceInputCount(session) > 0 && ['master', 'cue'].some((id) => session.outputChannels[id] !== this.#session.outputChannels[id]));
     let inputsPublished = false;
     let dispatched = false;
@@ -868,7 +879,7 @@ export class EngineProcess extends EventEmitter {
       if (ctx.vst) {
         for (const before of this.#session.sources) {
           const after = session.sources.find(source => source.id === before.id);
-          if (replaceAllSources || !after || before.width !== after.width || before.firstChannel !== after.firstChannel) {
+          if (replaceAllSources || !after || !isDeepStrictEqual(inputChannels(before), inputChannels(after))) {
             for (const insert of ctx.vst.list(before.id)) await ctx.vst.remove(before.id, insert.instanceId);
           }
         }
@@ -950,16 +961,22 @@ export class EngineProcess extends EventEmitter {
       const after = await this.nodeTree();
       if (ctx !== this.#ctx || this.#status !== 'running') return empty('unavailable');
       if (JSON.stringify(before) !== JSON.stringify(after)) return empty('stale');
+      const sources = describeSources(this.#session.sources, this.cachedInputDevice());
       const hints = new Map();
       const observed = new Map(after.nodes.map(node => [node.nodeId, node.synthDef]));
       const returns = new Map(identities.filter(([, , , stage]) => stage === 'vstReturn')
         .map(([node, , , , instance]) => [instance, controls.get(node)?.bypass]));
       for (const [node, scope, target, stage, instance] of identities) {
-        const name = this.#session.sources.find(s => s.id === target)?.name ?? target;
+        const source = sources.find(s => s.id === target);
+        const name = source?.displayName ?? target;
         const id = [scope,target,stage,instance].map(encodeURIComponent).join('/');
         const label = stage ? SIGNAL_STAGE_LABELS[stage] ?? stage : name;
         const kind = stage ? SIGNAL_STAGE_KINDS.get(stage) ?? 'synth' : 'group';
         const hint = {label, kind};
+        if (source && (!stage || stage === 'input')) {
+          hint.inputs = source.inputs.map(input => ({...input, label: name + ' · ' + input.displayName}));
+          if (stage) hint.label += ' · ' + source.inputs.map(input => input.displayName).join(' · ');
+        }
         if (stage) {
           const insert = instance && ctx.vst?.list(target).find(i => i.instanceId === instance);
           const active = processingActive(stage, observed.get(node), controls.get(node), insert, returns.get(instance));
@@ -993,10 +1010,10 @@ export class EngineProcess extends EventEmitter {
       const connections = [];
       const sends = [];
       const targets = [
-        ...this.#session.sources.map(({ id, name }) => ({ id, label: name, output: false })),
+        ...describeSources(this.#session.sources, this.cachedInputDevice()).map(({ id, displayName, inputs }) => ({ id, label: displayName, inputs, output: false })),
         { id: 'master', label: 'Master', output: true }, { id: 'cue', label: 'Cue', output: true },
       ];
-      for (const { id, label, output } of targets) {
+      for (const { id, label, output, inputs } of targets) {
         let payload;
         try {
           payload = await ctx.queue.run(`~mxSignalLane.(${JSON.stringify(id)}, ${output})`, { result: true });
@@ -1007,7 +1024,7 @@ export class EngineProcess extends EventEmitter {
         if (ctx !== this.#ctx || this.#status !== 'running') return unavailable;
         const [groupId, bus, width, sum, channel, rows] = JSON.parse(payload);
         const lanes = [];
-        const routing = output ? `sorties ${channel}–${channel + width - 1}` : `entrées ${channel}–${channel + width - 1}`;
+        const routing = output ? `sorties ${channel}–${channel + width - 1}` : 'entrées ' + inputs.map(i => i.width === 1 ? i.first : i.first + '–' + (i.first + i.width - 1)).join(', ');
         const privateLane = { id: String(bus), label: `Bus privé ${bus}–${bus + width - 1} · ${routing}`, width, nodes: [] };
         if (output) lanes.push({ id: String(sum), label: `Somme ${label} · bus ${sum}–${sum + 1}`, width, nodes: [] });
         lanes.push(privateLane);

@@ -19,9 +19,12 @@ function maxOf(values) {
  * `handle` renvoie null pour tout message non reconnu ou invalide (jamais d'exception).
  */
 export class MeterRelay {
-  #resolveSourceId;
+  #resolveSourceId; #resolveInputs;
 
-  constructor(resolveSourceId) { this.#resolveSourceId = resolveSourceId; }
+  constructor(resolveSourceId, resolveInputs) {
+    this.#resolveSourceId = resolveSourceId;
+    this.#resolveInputs = resolveInputs;
+  }
 
   handle(message) {
     try {
@@ -55,7 +58,17 @@ export class MeterRelay {
     if (peaks.length === 0) return null;
     const sourceId = this.#resolveSourceId(args[1]);
     if (!sourceId) return null;
-    return { type: 'sourceMeter', data: { sourceId, peakDb: toDb(maxOf(peaks)), rmsDb: toDb(maxOf(rms)) } };
+    const data = { sourceId, peakDb: toDb(maxOf(peaks)), rmsDb: toDb(maxOf(rms)) };
+    const inputs = this.#resolveInputs?.(sourceId);
+    if (inputs && inputs.reduce((n, input) => n + input.width, 0) === peaks.length) {
+      let end = 0;
+      data.inputs = inputs.map(({ id, width }) => {
+        const start = end;
+        end += width;
+        return { inputId: id, peakDb: toDb(maxOf(peaks.slice(start, end))), rmsDb: toDb(maxOf(rms.slice(start, end))) };
+      });
+    }
+    return { type: 'sourceMeter', data };
   }
 
   #output(args) {

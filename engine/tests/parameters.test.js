@@ -63,7 +63,7 @@ const num = (v) => (typeof v === 'boolean' ? Number(v) : v);
 
 /** Contrôles de câblage et internes (pas des paramètres : bus, identifiants, retrait de source). */
 const WIRING = {
-  in: ['bus', 'firstChannel', 'meterId'],
+  in: ['bus', 'meterId'],
   eq: ['bus'], eqdirect: ['bus'], pitch: ['bus'], dyn: ['bus'],
   mix: ['bus', 'out', 'cueOut', 'fadeGate', 'fadeSeconds'],
   output: ['in', 'out', 'meterId'],
@@ -139,7 +139,9 @@ for (const width of [1, 2, 3]) {
   for (const kind of fixedSourceKinds) {
     const name = `mx_${kind}_${width}`;
     test(`SynthDef ${name} : contrôles et défauts du contrat`, async () => {
-      checkControls((await defs()).get(name), sourceExpected(kind), WIRING[kind], name);
+      const expected = sourceExpected(kind);
+      if (kind === 'in') expected.push(...Array.from({length: width}, (_, i) => ['inputChannel' + i, i]));
+      checkControls((await defs()).get(name), expected, WIRING[kind], name);
     });
   }
   for (const { slot, structural, models } of Object.values(SYNTHDEF_CATALOG.source)) {

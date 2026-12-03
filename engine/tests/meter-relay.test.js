@@ -4,6 +4,14 @@ import { MeterRelay } from '../src/runtime/meter-relay.js';
 
 const relay = () => new MeterRelay((id) => (id === 3 ? 'src-1' : null));
 
+test('crêtes et RMS mesurés par entrée identifiée dans l’ordre réel de la chaîne', () => {
+  const r = new MeterRelay(() => 'src-1', () => [{ id:'src-1.in3', width:2 }, { id:'src-1.in1', width:1 }]);
+  const ev = r.handle({ address:'/mx/source-meter', args:[1001, 3, 0.1, 0.01, 1, 0.1, 0.01, 0.001] });
+  assert.deepEqual(ev.data.inputs, [
+    {inputId:'src-1.in3', peakDb:0, rmsDb:-20}, {inputId:'src-1.in1', peakDb:-40, rmsDb:-60},
+  ]);
+});
+
 test('sourceMeter : maximum des crêtes et des RMS sur 5 canaux', () => {
   const ev = relay().handle({ address: '/mx/source-meter', args: [1001, 3, 0.1, 0.01, 0.5, 0.05, 0.2, 0.3, 0.25, 0.02, 0.4, 0.1] });
   assert.equal(ev.type, 'sourceMeter');

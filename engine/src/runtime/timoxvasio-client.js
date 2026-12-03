@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import WebSocket from 'ws';
 import { ApiError } from '../contract/errors.js';
 import { listProcessesWindows } from './process-registry.js';
+import { describeSources } from '../session/source-inputs.js';
 
 /** Version de l'API TimoxVasio visée (GET /api/v1/state, champ apiVersion). Aucune autre version n'est acceptée. */
 export const TIMOXVASIO_API_VERSION = '1.1';
@@ -16,6 +17,34 @@ const notReady = (message) => new ApiError('TIMOXVASIO_NOT_READY', 409, message)
 const positiveInt = (v) => Number.isInteger(v) && v > 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const normCommand = (c) => String(c ?? '').replaceAll('"', '').trim().toLowerCase();
+
+export function reportedInputs(session, device) {
+  return describeSources(session.sources, device).flatMap(source => source.inputs.map(input => ({
+    id: input.id,
+    name: (source.inputs.length === 1 ? source.displayName : source.displayName + ' · ' + input.displayName).slice(0, 128),
+    inputChannels: Array.from({length: input.width}, (_, i) => input.first + i),
+    gain: 1, mute: false,
+  })));
+}
+
+function describeDevice(body, scsynthPid) {
+  const driver = body?.virtualDrivers?.find(d => d.id === 'TimoxVasio');
+  const configured = new Map();
+  for (const route of body?.configuredRoutes ?? []) {
+    const to = /^virtual:TimoxVasio:(app:scsynth\.exe|\d+):input:(\d+)$/i.exec(route.destinationEndpointId);
+    if (!to || (/^\d+$/.test(to[1]) && Number(to[1]) !== scsynthPid)) continue;
+    const from = /^virtual:TimoxVasio:(?:app:(.+)|(\d+)):output:\d+$/i.exec(route.sourceEndpointId);
+    if (!from) continue;
+    const name = (from[1] || driver?.clients?.find(c => c.pid === Number(from[2]))?.processName)?.replace(/\.exe$/i, '');
+    if (!name) continue;
+    if (!configured.has(to[2])) configured.set(to[2], new Set());
+    configured.get(to[2]).add(name);
+  }
+  const applicationByChannel = Object.fromEntries([...configured].filter(([, names]) => names.size === 1)
+    .map(([channel, names]) => [channel, [...names][0]]));
+  return { inputChannelCount: positiveInt(driver?.channelsPerDirection) ? driver.channelsPerDirection : null,
+    pairAlignment: 'any', applicationByChannel };
+}
 
 /**
  * Supervision de TimoxVasio au démarrage du moteur.
@@ -36,6 +65,7 @@ export class TimoxVasioClient extends EventEmitter {
   #url; #fetch; #WebSocket; #spawn; #listHost; #exe; #exists; #registry; #t;
   #routingSocket = null; #routingReconnect = null; #routingPayload = null; #routingRevision = 0;
   #routingWaiter = null; #routingPending = new Map();
+  #inputDevice = describeDevice(null);
 
   constructor({
     apiUrl = DEFAULT_TIMOXVASIO_URL, registry = null, fetchImpl = fetch, WebSocketImpl = WebSocket, spawnImpl = spawn,
@@ -57,16 +87,25 @@ export class TimoxVasioClient extends EventEmitter {
   /** URL effective de l'API TimoxVasio (celle configurée, ou celle annoncée par l'hôte lancé). */
   get apiUrl() { return this.#url; }
 
+  cachedInputDevice() { return this.#inputDevice; }
+
+  async inputDevice(processId) {
+    try {
+      const body = await this.#readState();
+      this.#inputDevice = describeDevice(body.apiVersion === TIMOXVASIO_API_VERSION ? body : null, processId);
+    } catch {
+      this.#inputDevice = describeDevice(null);
+    }
+    return this.#inputDevice;
+  }
+
   async publishInputs(session, processId) {
     if (!positiveInt(processId)) throw notReady('PID scsynth invalide pour déclarer ses entrées TimoxVasio.');
-    const inputCount = Math.max(0, ...session.sources.map((source) => source.firstChannel + source.width - 1));
-    if (inputCount === 0) { this.clearRouting(); return; }
+    const sources = reportedInputs(session, this.#inputDevice);
+    if (sources.length === 0) { this.clearRouting(); return; }
     const payload = {
       clientId: 'scmixer', processId, processName: 'scsynth.exe',
-      sources: [{
-        id: 'scmixer-inputs', name: 'SCMixer inputs',
-        inputChannels: Array.from({ length: inputCount }, (_, i) => i + 1), gain: 1, mute: false,
-      }],
+      sources,
       outputs: ['master', 'cue'].map((id) => ({
         id, name: id === 'master' ? 'Master' : 'Cue',
         outputChannels: [session.outputChannels[id], session.outputChannels[id] + 1], gain: 1,
@@ -186,7 +225,7 @@ export class TimoxVasioClient extends EventEmitter {
 
   async #waitForInputs(payload) {
     const { processId } = payload;
-    const expected = payload.sources[0].inputChannels;
+    const expected = [...new Set(payload.sources.flatMap(source => source.inputChannels))];
     let published = false;
     let previousCallbacks = null;
     let lastProblem = null;
@@ -433,6 +472,7 @@ export class TimoxVasioClient extends EventEmitter {
     if (!positiveInt(engine.bufferFrames)) {
       throw notReady(`TimoxVasio n'a pas de taille de tampon valide : bufferFrames ${JSON.stringify(engine.bufferFrames)}.`);
     }
+    this.#inputDevice = describeDevice(body);
     return {
       audioClock: { sampleRate: engine.sampleRate, bufferFrames: engine.bufferFrames },
       info: {

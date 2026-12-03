@@ -152,6 +152,31 @@ server.waitForBoot({
     ~mxAddSource.("src-3", 3, 4, 5, defaultProc.());
     server.sync;
 
+    // Écrit six niveaux distincts sur des entrées virtuelles et observe les canaux tels que la chaîne les reçoit.
+    {
+      var tone, capture, readback, verify;
+      SynthDef(\mx_test_pairs, { |bus| Out.ar(bus, DC.ar([0.1, 0.2, 0.3, 0.4, 0.5, 0.6])) }).add;
+      server.sync;
+      tone = Synth.head(~mxSourcesGroup, \mx_test_pairs, [\bus, server.options.numOutputBusChannels + 109]);
+      capture = OSCFunc({ |msg| if(msg[2] == 23) { readback = msg.drop(3).clump(2).collect(_.first) } },
+        '/mx/source-meter', server.addr);
+      verify = { |channels|
+        var expected = channels.collect { |ch| (ch - 109) / 10 };
+        readback = nil;
+        if(~mxSources["pairs"].isNil) { ~mxAddSource.("pairs", 23, channels, channels.size, defaultProc.()) }
+        { ~mxReplaceSource.("pairs", 23, channels, channels.size, defaultProc.()) };
+        server.sync;
+        0.4.wait;
+        check.(readback.notNil and: { readback.size == expected.size }
+          and: { (readback - expected).abs.maxItem < 0.005 }, "canaux " ++ channels ++ " : " ++ readback);
+      };
+      [[110,111], [110,111,112,113,114,115], [110,111,114,115], [114,115,110,111]].do(verify);
+      ~mxRemoveSource.("pairs");
+      capture.free;
+      tone.free;
+      (~mxRemoveRamp.(server) + ~mxFadeMargin.(server) + 0.1).wait;
+    }.value;
+
     {
       var lane = ~mxSignalLane.("src-2", false).interpret;
       var output = ~mxSignalLane.("cue", true).interpret;
