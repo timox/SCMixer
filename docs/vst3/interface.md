@@ -1,6 +1,16 @@
 # Plug-ins VST3 dans l’interface Qt
 
-## Deux parcours, une seule instance
+## Utiliser l’onglet Effets VST3
+
+Le catalogue et les inserts par source disposent de leurs propres panneaux dans **Effets VST3**. Le graphe permet de retrouver une instance précise dans cet onglet. Pour régler deux exemplaires du même effet indépendamment, sélectionner la source puis l’instance.
+
+Le catalogue recherche les modules `.vst3` dans les dossiers Windows commun et utilisateur, dans le dossier VST3 de l’application et dans les chemins locaux ajoutés. Une actualisation explicite lance la recherche. Le dernier inventaire est conservé. Un module placé sur liste noire est exclu des analyses suivantes et de toute nouvelle insertion.
+
+Le moteur lit la déclaration des classes du module et utilise une sonde isolée quand le manifeste manque. Seuls les effets identifiés sont proposés. Les instruments sont exclus. Un module à plusieurs classes audio est signalé, car l’ouverture actuelle par chemin ne garantit pas la sélection de la classe voulue. [Emplacements VST3 sous Windows](https://steinbergmedia.github.io/vst3_dev_portal/pages/Technical+Documentation/Locations+Format/Plugin+Locations.html)
+
+Les contrôles génériques reprennent les paramètres de l’instance, leur valeur normalisée de 0 à 1 et, si disponibles, la valeur formatée et l’unité du fabricant. **Actualiser** relit les réglages après une modification dans l’éditeur natif. Les actions d’ouverture et de fermeture de la fenêtre du fabricant sont disponibles lorsque l’effet fournit un éditeur.
+
+## Parcours envisagés pour les évolutions suivantes
 
 Depuis **Traitements → Renoise**, « Ajouter un plug-in… » ouvre le catalogue dans le contexte de la source. Le sélecteur montre le fabricant, le nom, les entrées/sorties compatibles et une position lisible, par exemple « Après Compresseur multibande, avant Mix ». L’utilisateur valide cette position. Le premier essai utilise une source stéréo et cet emplacement. Une source à huit canaux affiche la raison de son incompatibilité. La sélection seule laisse le son inchangé.
 

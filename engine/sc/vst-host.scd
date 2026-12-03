@@ -81,6 +81,41 @@
     };
   };
 };
+~mxVstController = { |sourceId, instanceId|
+  var slot = ~mxVstSlots[instanceId];
+  if(slot.isNil or: { slot[\sourceId] != sourceId } or: { slot[\direct] == true }) {
+    Error("Instance VST3 indisponible").throw
+  };
+  slot[\controller]
+};
+~mxVstEditor = { |sourceId, instanceId, visible|
+  var controller = ~mxVstController.(sourceId, instanceId);
+  if(controller.haveEditor) {
+    controller.editor(visible); ~mxSync.(~mxServer); "ok"
+  } { "unavailable" }
+};
+~mxVstControls = { |sourceId, instanceId, filename, index, value|
+  var controller = ~mxVstController.(sourceId, instanceId), count = controller.numParameters;
+  var bytes = { |text| (text ? "").asString.ascii.asArray }, rows;
+  if(index.notNil and: { (index < 0) or: { index >= count } }) { "index" } {
+    if(index.notNil) { controller.set(index,value); ~mxSync.(~mxServer) };
+    // Le contrôleur reçoit /vst_param pour chaque valeur et son affichage natif.
+    count.do { |i| controller.parameterCache[i] = nil };
+    count.div(16).do { |batch|
+      controller.sendMsg('/param_query', batch * 16, 16); ~mxSync.(~mxServer)
+    };
+    if(count.mod(16) > 0) {
+      controller.sendMsg('/param_query', count - count.mod(16), count.mod(16)); ~mxSync.(~mxServer)
+    };
+    rows = Array.fill(count, { |i|
+      var param = controller.info.parameters[i], pair = controller.parameterCache[i];
+      if(pair.isNil) { Error("Valeur VST3 non confirmee").throw };
+      [bytes.(param.name), bytes.(param.label), pair[0], bytes.(pair[1])]
+    });
+    File.use(filename, "w", { |file| file.write([controller.haveEditor, rows].asCompileString) });
+    "ok"
+  }
+};
 ~mxVstOpen = { |sourceId, instanceId, pluginPath|
   var source = ~mxSource.(sourceId), slot, group, mix, fx, selector, wet, controller, tree, ready;
   var position, deadline, ports;
@@ -119,7 +154,7 @@
         };
       };
     };
-    controller.open(pluginPath, editor: false, mode: \sandbox, action: { |item, ok| ready = ok });
+    controller.open(pluginPath, editor: true, mode: \sandbox, action: { |item, ok| ready = ok });
     deadline = Main.elapsedTime + ~mxSyncTimeout;
     while { ready.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
     if(ready != true) { Error("Ouverture du VST3 non confirmée").throw };

@@ -71,6 +71,36 @@ inline Operation getEngineRuntime()
     return {QStringLiteral("GET"), QStringLiteral("/api/engine/runtime")};
 }
 
+inline Operation getPluginsCatalog()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/plugins/catalog")};
+}
+
+inline Operation putPluginsSettings()
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/plugins/settings")};
+}
+
+inline Operation postPluginsScan()
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/plugins/scan")};
+}
+
+inline Operation getSourcesByIdInsertsByInstanceIdControls(const QString &id, const QString &instanceId)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId)) + QStringLiteral("/controls")};
+}
+
+inline Operation putSourcesByIdInsertsByInstanceIdControlsByIndex(const QString &id, const QString &instanceId, qint64 index)
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId)) + QStringLiteral("/controls/") + QString::number(index)};
+}
+
+inline Operation postSourcesByIdInsertsByInstanceIdEditor(const QString &id, const QString &instanceId)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId)) + QStringLiteral("/editor")};
+}
+
 inline Operation getPlugins()
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/plugins")};

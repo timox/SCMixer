@@ -1,32 +1,14 @@
 import { randomInt } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
 import { ApiError } from '../contract/errors.js';
 
 const invalid = (message) => new ApiError('VALIDATION', 400, message);
 
-export async function resolveVstModule(pluginPath, directory) {
-  if (!path.isAbsolute(pluginPath) || /^[/\\]{2}/.test(pluginPath) || /[\x00-\x1f]/.test(pluginPath)
-      || path.extname(pluginPath).toLowerCase() !== '.vst3') {
-    throw invalid('Choisir un fichier ou un bundle .vst3 local.');
-  }
-  let root, module;
-  try {
-    [root, module] = await Promise.all([fs.realpath(directory), fs.realpath(pluginPath)]);
-  } catch {
-    throw new ApiError('NOT_FOUND', 404, 'Module VST3 ou dossier VST3 introuvable.');
-  }
-  const rel = path.relative(root, module);
-  if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)
-      || path.extname(module).toLowerCase() !== '.vst3') {
-    throw invalid('Le module doit se trouver dans le dossier VST3 autorisé.');
-  }
-  return module;
-}
-
 let nextGeneration = randomInt(1, 0x40000000);
 export class VstInserts {
-  constructor({ supervisor, scsynthPid, hostExecutable, run, changed, log, directory }) {
+  constructor({ supervisor, scsynthPid, hostExecutable, run, changed, log, catalog }) {
     this.records = new Map();
     this.recoveries = new Map();
     this.openCommands = new WeakSet();
@@ -37,7 +19,7 @@ export class VstInserts {
     this.run = run;
     this.changed = changed;
     this.log = log;
-    this.directory = directory;
+    this.catalog = catalog;
     this.closed = false;
     this.supervisor.on('state', ({ instanceId: key, status, reason }) => {
       if (status !== 'failed') return;
@@ -65,7 +47,8 @@ export class VstInserts {
   }
 
   async open(sourceId, instanceId, pluginPath) {
-    const resolved = await resolveVstModule(pluginPath, this.directory);
+    const revision = this.catalog.policySignal;
+    const resolved = await this.catalog.resolve(pluginPath);
     if (this.closed) throw new ApiError('ENGINE_NOT_RUNNING', 409, 'Session moteur terminée.');
     const previous = this.records.get(instanceId);
     if (previous) {
@@ -81,7 +64,7 @@ export class VstInserts {
     this.opening.add(record);
     this.publish(record, 'opening');
     try {
-      await this.attach(record);
+      await this.attach(record, revision);
       if (this.closed || !['opening', 'unresponsive'].includes(record.status)) throw new Error('Ouverture interrompue.');
       if (record.status === 'opening') this.publish(record, 'active');
       return { created: true, record: { ...record } };
@@ -96,18 +79,52 @@ export class VstInserts {
     }
   }
 
-  async attach(record) {
+  async attach(record, revision) {
     const { sourceId, instanceId, generation, pluginPath } = record;
     const args = [sourceId, instanceId, pluginPath.replaceAll('\\', '/')].map(value => JSON.stringify(value)).join(',');
     await this.supervisor.open({
       instanceId: `${instanceId}/${generation}`, scsynthPid: this.scsynthPid, hostExecutable: this.hostExecutable,
       open: async () => {
         if (this.closed || !['opening', 'unresponsive'].includes(record.status)) throw new Error('Ouverture interrompue.');
+        if (revision.aborted) await this.catalog.resolve(pluginPath);
         this.openCommands.add(record);
         const reply = await this.run(`~mxVstOpen.(${args})`);
         if (reply !== 'active') throw new Error('Insertion non confirmée par scsynth.');
       },
     });
+  }
+
+  active(source, id, generation) {
+    const record = this.get(source, id);
+    if (this.closed || record.generation !== generation || record.status !== 'active')
+      throw new ApiError('ENGINE_BUSY', 409, 'Cette instance VST3 n’est plus active.');
+    return record;
+  }
+
+  async controls(source, id, generation, index, value) {
+    this.active(source, id, generation);
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mx-vst-controls-'));
+    const filename = path.join(dir, 'parameters.json');
+    try {
+      this.active(source, id, generation);
+      const args = [source, id, filename.replaceAll('\\','/')].map(arg => JSON.stringify(arg));
+      if (index !== undefined) args.push(index, value);
+      const result = await this.run(`~mxVstControls.(${args.join(',')})`);
+      this.active(source, id, generation);
+      if (result === 'index') throw invalid('Paramètre VST3 inconnu.');
+      if (result !== 'ok') throw new ApiError('SC_COMMAND_FAILED', 502, 'Lecture des paramètres non confirmée.');
+      const [hasEditor, rows] = JSON.parse(await fs.readFile(filename, 'utf8'));
+      const decode = bytes => Buffer.from(bytes).toString('utf8');
+      return { generation, hasEditor, parameters: rows.map(([name, unit, value, display], index) =>
+        ({index, name:decode(name), unit:decode(unit), value, display:decode(display)})) };
+    } finally { await fs.rm(dir, {recursive:true, force:true}); }
+  }
+
+  async editor(source, id, generation, visible) {
+    this.active(source, id, generation);
+    const reply = await this.run(`~mxVstEditor.(${JSON.stringify(source)},${JSON.stringify(id)},${visible})`);
+    this.active(source, id, generation);
+    if (reply !== 'ok') throw new ApiError('MODEL_UNAVAILABLE', 409, 'Cet effet ne fournit pas d’éditeur natif.');
   }
 
   crashed(instanceId, generation, reason) {

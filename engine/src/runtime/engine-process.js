@@ -12,6 +12,7 @@ import { STAGE_LABELS } from '../contract/descriptors.js';
 import { ApiError } from '../contract/errors.js';
 import { applySessionCode, processingModelsCode, restoreSessionCode, setSourceVizCode } from '../sc/commands.js';
 import { VIZ_MAX_INDEX } from '../contract/viz.js';
+import { VstCatalog } from './vst-catalog.js';
 import { VstInserts } from './vst-inserts.js';
 import { CommandQueue } from './command-queue.js';
 import { buildVariant, variantSessionCode } from '../sc/variant-code.js';
@@ -155,7 +156,7 @@ if(tree.isNil) { Error("Pas de réponse /g_queryTree").throw };
 class StaleBoot extends Error {}
 
 export class EngineProcess extends EventEmitter {
-  #verifyPorts; #vstDirectory; #vstSupervisorFactory; #vstExtensionResolver;
+  #verifyPorts; #vstSupervisorFactory; #vstExtensionResolver;
   #store; #registry; #langFactory; #listenerFactory; #resolveScsynth; #isAlive; #kill; #watchMs;
   #timoxVasio; #tvInfo = null; #audioClock = null; #scDir; #langPort; #logFile; #askTimeoutMs; #resolveAttempts; #sizing;
   #status = 'stopped'; #error = null; #scsynthPid = null;
@@ -175,7 +176,7 @@ export class EngineProcess extends EventEmitter {
     apiUrl = process.env.SCMIXER_TIMOXVASIO_URL || DEFAULT_TIMOXVASIO_URL,
     timoxVasioEngineExe = process.env.SCMIXER_TIMOXVASIO_ENGINE_EXE || DEFAULT_TIMOXVASIO_ENGINE_EXE,
     scDir = DEFAULT_SC_DIR, timoxVasio,
-    vstDirectory = path.join(process.env.CommonProgramFiles || 'C:/Program Files/Common Files', 'VST3'),
+    vstDirectory, vstProbe,
     vstSupervisorFactory = async options => {
       const { VstHostSupervisor } = await import('./vst-host-supervisor.js');
       return new VstHostSupervisor(options);
@@ -186,7 +187,7 @@ export class EngineProcess extends EventEmitter {
     this.#sizing = Object.freeze({ maxSourceWidth: sizing.maxSourceWidth, maxSources: sizing.maxSources });
     computeServerOptions(this.#sizing); // valide le dimensionnement dès la construction
     this.#verifyPorts = verifyPorts;
-    this.#vstDirectory = vstDirectory;
+    this.vstCatalog = new VstCatalog({dataDir, defaultDirectories:vstDirectory ? [vstDirectory] : undefined, probe:vstProbe});
     this.#vstSupervisorFactory = vstSupervisorFactory;
     this.#vstExtensionResolver = vstExtensionResolver;
     this.#store = store;
@@ -768,7 +769,7 @@ export class EngineProcess extends EventEmitter {
       ctx.vst ??= new VstInserts({
         supervisor: await this.#vstSupervisorFactory(),
         scsynthPid: this.#scsynthPid, hostExecutable: path.join(ctx.vstExtension, 'plugins', 'host.exe'),
-        directory: this.#vstDirectory, run: (code) => ctx.queue.run(code, { result: true }),
+        catalog: this.vstCatalog, run: (code) => ctx.queue.run(code, { result: true }),
         log: message => this.#journalAppend('service', message), changed: () => this.emit('vstState'),
       });
       if (this.#ctx !== ctx) {
@@ -777,6 +778,14 @@ export class EngineProcess extends EventEmitter {
       }
       return ctx.vst.open(sourceId, instanceId, pluginPath);
     });
+  }
+
+  vstControls(source, instance, generation, index, value) {
+    return this.#vstRack().controls(source, instance, generation, index, value);
+  }
+
+  vstEditor(source, instance, generation, visible) {
+    return this.#vstRack().editor(source, instance, generation, visible);
   }
 
   #vstRack() {
@@ -955,6 +964,8 @@ export class EngineProcess extends EventEmitter {
             : ['writer','vst','vstReturn'].includes(stage) ? [] : [stage];
           hint.sheets = sheets.map(key => ({scope, target, stage:key}));
           if (hint.sheets.length) hint.settingsLink = hint.sheets[0];
+          if (instance && (stage === 'vst' || stage === 'vstReturn'))
+            hint.settingsLink = {scope:'insert', target, stage, instanceId:instance};
           if (scope === 'source' && stage === 'input') hint.instrumented = {event:'sourceMeter', target};
           if (scope === 'output' && stage === 'writer') hint.instrumented = {event:'outputMeter', target};
         }

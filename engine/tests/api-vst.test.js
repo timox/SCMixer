@@ -1,18 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter, once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { startHarness } from './helpers/api-harness.js';
-import { resolveVstModule } from '../src/runtime/vst-inserts.js';
+import { VstCatalog } from '../src/runtime/vst-catalog.js';
 
 function vstReply(code, direct = true) {
+  const controls = code.match(/~mxVstControls\.\((.+)\)/);
+  if (controls) {
+    const [, , file, index, value = 0.5] = JSON.parse('[' + controls[1] + ']');
+    if (index > 0) return 'index';
+    writeFileSync(file, JSON.stringify([true, [[[71], [], value, []]]]));
+    return 'ok';
+  }
+  if (code.includes('~mxVstEditor.')) return 'ok';
   if (code.includes('~mxVstOpen.')) return 'active';
   if (code.includes('~mxVstRemove.') && direct) return 'direct';
   if (code.includes('~mxVstForget.')) return 'forgotten';
 }
+
+const vstProbe = async () => [{Category:'Audio Module Class', 'Sub Categories':['Fx'], CID:'0123456789ABCDEF0123456789ABCDEF', Name:'Effet test'}];
+
+test('catalogue hors session audio : scan, préférence confirmée et exclusion immédiate', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mx-vst-scan-'));
+  t.after(() => fs.rm(dir, {recursive:true, force:true}));
+  const file = path.join(dir, 'Effet.vst3');
+  await fs.writeFile(file, '');
+  const h = await startHarness({running:false, engineOptions:{vstDirectory:dir, vstProbe}});
+  t.after(() => h.close());
+  assert.equal((await h.call('POST', '/api/plugins/scan')).status, 202);
+  await h.engine.vstCatalog.scan();
+  const scanned = await h.call('GET', '/api/plugins/catalog');
+  assert.equal(scanned.body.effects[0].name, 'Effet test');
+  const settings = {directories:[], blacklist:[file]};
+  const denied = await fetch(h.base + '/api/plugins/settings', {method:'PUT',
+    headers:{origin:'https://example.test', 'content-type':'application/json'}, body:JSON.stringify(settings)});
+  assert.equal(denied.status, 400);
+  const updated = await h.call('PUT', '/api/plugins/settings', settings);
+  assert.equal(updated.status, 200);
+  assert.deepEqual(updated.body.effects, []);
+  await assert.rejects(h.engine.vstCatalog.resolve(file), {code:'VALIDATION'});
+});
 
 test('chemin VST3 : résolution locale sous le dossier autorisé', async (t) => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'mx-vst-dir-'));
@@ -20,13 +52,14 @@ test('chemin VST3 : résolution locale sous le dossier autorisé', async (t) => 
   const root = path.join(temp, 'VST3');
   await fs.mkdir(root);
   const local = path.join(root, 'Effet.vst3'), outside = path.join(temp, 'Autre.vst3');
-  await fs.mkdir(local);
+  await fs.writeFile(local, '');
+  const catalog = new VstCatalog({defaultDirectories:[root], probe:vstProbe});
   await fs.writeFile(outside, '');
-  assert.equal(await resolveVstModule(local, root), await fs.realpath(local));
+  assert.equal(await catalog.resolve(local), await fs.realpath(local));
   for (const name of [outside, '../Autre.vst3', 'https://example.test/x.vst3', path.join(root, 'texte.txt')]) {
-    await assert.rejects(resolveVstModule(name, root), { code: 'VALIDATION' });
+    await assert.rejects(catalog.resolve(name), { code: 'VALIDATION' });
   }
-  await assert.rejects(resolveVstModule(path.join(root, 'Manquant.vst3'), root), { code: 'NOT_FOUND' });
+  await assert.rejects(catalog.resolve(path.join(root, 'Manquant.vst3')), { code: 'NOT_FOUND' });
 });
 
 test('extension absente : capacité confirmée et aucun insert fantôme', async t => {
@@ -51,7 +84,7 @@ test('inserts temporaires : états confirmés, isolement, génération et nettoy
   supervisor.close = async () => {};
   supervisor.dispose = async () => {};
   const h = await startHarness({
-    engineOptions: { vstDirectory: dir, vstExtensionResolver: () => dir, vstSupervisorFactory: () => supervisor },
+    engineOptions: { vstDirectory: dir, vstProbe, vstExtensionResolver: () => dir, vstSupervisorFactory: () => supervisor },
     lang: { reply: vstReply },
   });
   t.after(() => h.close());
@@ -62,6 +95,17 @@ test('inserts temporaires : états confirmés, isolement, génération et nettoy
   assert.equal(first.status, 201, JSON.stringify(first.body));
   assert.equal(first.body.status, 'active');
   assert.equal(first.body.directConfirmed, false);
+  const { generation } = first.body;
+  const controls = root + a + '/controls';
+  const read = await h.call('GET', controls + '?generation=' + generation);
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  assert.deepEqual(read.body.parameters[0], {index:0, name:'G', unit:'', value:0.5, display:''});
+  const changed = await h.call('PUT', controls + '/0', {generation, value:0.75});
+  assert.equal(changed.body.parameters[0].value, 0.75);
+  assert.equal((await h.call('PUT', controls + '/0', {generation, value:1.5})).status, 400);
+  assert.equal((await h.call('PUT', controls + '/1', {generation, value:0})).status, 400);
+  assert.equal((await h.call('POST', root + a + '/editor', {generation, visible:true})).status, 204);
+  assert.equal((await h.call('GET', controls + '?generation=' + (generation+1))).status, 409);
   assert.equal((await h.call('PUT', root + a, body)).status, 200);
   assert.equal((await h.call('PUT', root + b, body)).status, 201);
   const preset = await h.call('POST', '/api/presets', { name: 'Temporaire' });
@@ -106,7 +150,7 @@ test('éjection pendant une ouverture suspendue, refus de rétablissement puis n
   supervisor.eject = async () => {};
   supervisor.dispose = supervisor.close = async () => {};
   const h = await startHarness({
-    engineOptions: { vstDirectory: dir, vstExtensionResolver: () => dir, vstSupervisorFactory: () => supervisor },
+    engineOptions: { vstDirectory: dir, vstProbe, vstExtensionResolver: () => dir, vstSupervisorFactory: () => supervisor },
     lang: { reply: code => vstReply(code, direct) },
   });
   t.after(() => h.close());
