@@ -111,3 +111,17 @@ Les minuteries simultanées du parcours pouvaient photographier la page suivante
 Les faders de volume source et sortie exposent la conversion en décibels du catalogue. Leur texte conserve sa présentation. ScaleAxis fournit les coordonnées aux vumètres et aux graphes de fréquence. Console et Traitements partagent désormais un MeterModel par cible, avec mesures RMS et crête par canal. Le maintien de crête est local à la présentation, désactivé par défaut et remis à la valeur courante dès sa désactivation. La suppression d’une source retire son modèle. ChainStage expose le contournement pour les étages qui publient enabled et transmet la commande à la ressource de traitement. AGENTS.md fixe la règle d’extraction au deuxième usage.
 
 Les dix suites Qt passent. Les tests QML couvrent les coordonnées, la conversion du volume nul et du gain unitaire, le contournement confirmé, deux vues partageant un vumètre et la recréation d’une source. Les 22 captures respectent chacune le seuil de 0,1 % face au lot 0 et au lot 2. Le moteur donne 358 succès et un test ignoré, celui qui requiert deux VST3 réels.
+
+## Lot 3 · Registre des pages de traitement
+
+Le catalogue décrit les sept familles de pages, le regroupement des filtres, les indicateurs, les courbes et les champs montrés sur les tranches. La ressource de traitement conserve la clé de l’étage pour ses commandes. StagePageRegistry choisit le composant d’après le catalogue. Le test de la vue ajoute une clé inconnue, vérifie son libellé et modifie son gain. Il exerce aussi le repli sur la page compacte pour une famille inconnue. Le gain affiché conserve sa dernière valeur confirmée.
+
+Le parcours de capture lit les deux graphes de traitement et déduplique les pages d’un même groupe. La référence antérieure comptait 22 vues, dont une seule page pour les deux filtres. Le nouveau parcours ajoute le lissage et visite les étages Master dans leur ordre publié.
+
+## Suite de la restructuration et refonte Ardoise
+
+Le lot 4 sur les courbes a reçu l’accord de l’utilisateur après validation technique du lot 3. Le lot 7 sur le graphe s’ajoute après relecture et fusion des lots 1 et 2, sur une branche contenant le graphe VST3. Le code local du lot 2 lit déjà l’arbre et la carte par deux ressources C++ et le lot 1 a extrait les couleurs des pastilles. Le travail restant porte notamment sur le relevé cohérent, les liens orphelins et la sélection après redémarrage.
+
+La refonte utilise une branche par étape et des références visuelles de fin de restructuration. Les étapes A à F couvrent palette, barre commune, console, traitements, Master et finitions. L’étape G du graphe en rails exige la fusion du lot 7. Le modèle de vumètre expose une seule mesure par source et des mesures gauche et droite pour les sorties. La console présentera la mesure effectivement publiée.
+
+Validation du lot 3 sur Windows et Qt 6.12 : 10 suites CTest réussies, 359 tests moteur réussis et un test ignoré qui exige deux VST3 réels. Les 22 captures antérieures, associées par nom de vue pour tenir compte du nouvel ordre, respectent le seuil de 0,1 %. Vingt ont la même empreinte, les deux autres sont Presets et API. La vingt-troisième montre le lissage sélectionné avec son réglage d’intensité. Les 23 PNG sont dans `desktop/captures/reference-restructuration`. Ce jalon sert à contrôler les lots suivants avant la refonte.
