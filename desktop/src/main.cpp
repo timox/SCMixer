@@ -221,10 +221,7 @@ int main(int argc, char *argv[])
     GlobalActions actions(&store, &app);
     QObject::connect(&actions, &GlobalActions::stopRequested, &recording, &Recording::stop);
     QObject::connect(&actions, &GlobalActions::pauseRequested, &recording, &Recording::pause);
-    QObject::connect(&actions, &GlobalActions::postRequested, &api, [&api](const QString &path, const QVariantMap &body) {
-        if (api.isConnected())
-            api.post(path, body);
-    });
+    QObject::connect(&actions, &GlobalActions::panicRequested, &engineCommands, &EngineCommands::setPanic);
     qmlRegisterSingletonInstance("SCMixer.Actions", 1, 0, "GlobalActions", &actions);
     CurveMath curveMath(&app);
     TimoxVasioClient vasio(&transport, &app);

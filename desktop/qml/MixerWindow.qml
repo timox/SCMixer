@@ -228,7 +228,7 @@ FenetrePanneaux {
     header: EngineBar {
         recordingResource: win.recordingResource
         objectName: "engine-bar"
-        client: win.client
+        commands: win.engineCommands
         store: win.store
         connected: win.client.connected
         baseUrl: win.client.baseUrl

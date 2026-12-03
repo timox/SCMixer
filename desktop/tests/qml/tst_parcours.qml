@@ -9,7 +9,7 @@ TestCase {
     name: "ParcoursErgonomie"
     property var fenetre
     Component { id: fichier; Settings { category: "Navigation" } }
-    Connections { target: GlobalActions; function onPostRequested(path, body) { api.post(path, body) }
+    Connections { target: GlobalActions; function onPanicRequested(enabled) { api.post("/api/processing/panic", {enabled}) }
         function onStopRequested() { api.post("/api/recording/stop", {}) }
     }
     QtObject {

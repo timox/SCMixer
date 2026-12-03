@@ -89,3 +89,5 @@ Contrôle visuel après les tranches, les fiches et le dialogue de source : 22 c
 La vue d’ensemble demande ses états enregistrés à une ressource dédiée. Deux rafraîchissements pendant la lecture sont regroupés. Le test vérifie les cibles quand scsynth est arrêté et écarte une réponse reçue après déconnexion.
 
 La vue API lit le contrat OpenAPI confirmé via ApiDocument. Une erreur de rafraîchissement laisse les opérations déjà publiées consultables. La vue conserve le tri, la recherche et la mise en forme des détails.
+
+Les boutons de démarrage, d’arrêt et de redémarrage du diagnostic et de la barre commune utilisent EngineCommands. Le rappel appartient à la vue qui a envoyé la commande. Panic utilise une opération générée et signale son échec dans la barre commune.

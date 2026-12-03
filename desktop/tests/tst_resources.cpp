@@ -38,6 +38,16 @@ private slots:
         QCOMPARE(paths, (QStringList{"/api/engine/start", "/api/engine/stop", "/api/engine/restart", "/api/processing/reset"}));
         transport.reply(1, 409, R"({"error":{"code":"BUSY","message":"Occupé"}})");
         QCOMPARE(js.globalObject().property("reply").toString(), QString("Occupé"));
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QSignalSpy failure(&commands, &EngineCommands::panicFailed);
+        commands.setPanic(true);
+        const auto panic = transport.requests.last();
+        QCOMPARE(panic.url.path(), QString("/api/processing/panic"));
+        QCOMPARE(QJsonDocument::fromJson(panic.body).object().value("enabled").toBool(), true);
+        transport.reply(transport.requests.size() - 1, 409, R"({"error":{"code":"BUSY","message":"Occupé"}})");
+        QCOMPARE(failure.size(), 1);
+
     }
 
     void apiDescriptionKeepsTheLastPublishedContract()

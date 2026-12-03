@@ -12,7 +12,7 @@ public:
     Q_INVOKABLE void panic() {
         const auto engine = m_store->engine();
         if (engine.value("status") == "running")
-            emit postRequested("/api/processing/panic", {{"enabled", !engine.value("panic").toBool()}});
+            emit panicRequested(!engine.value("panic").toBool());
     }
     Q_INVOKABLE void stopRecording() {
         const auto state = m_store->recording().value("state").toString();
@@ -27,7 +27,7 @@ public:
 signals:
     void stopRequested();
     void pauseRequested();
-    void postRequested(const QString &path, const QVariantMap &body);
+    void panicRequested(bool enabled);
 
 private:
     StateStore *m_store;

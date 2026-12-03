@@ -41,6 +41,7 @@ Item {
     PresetsTab { id: presets; width: 700; height: 400; resource: presetModel }
     QtObject {
         id: engineCommands
+        signal panicFailed(string message)
         property var done
         function send(action, callback) { fakeApi.post("/api/engine/" + action, {}); done = callback }
         function start(owner, callback) { send("start", callback) }
@@ -50,7 +51,7 @@ Item {
     }
     EngineTab { id: engineTab; benches: benchesModel; y: 400; width: 1400; height: 500; commands: engineCommands; store: testStore }
     QtObject { id: recordingErrors; signal stopFailed(string message) }
-    EngineBar { id: bar; recordingResource: recordingErrors; x: 700; width: 700; client: fakeApi; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
+    EngineBar { id: bar; recordingResource: recordingErrors; x: 700; width: 700; commands: engineCommands; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
     ListModel {
         id: logModel
         property string error: ""
@@ -230,7 +231,7 @@ Item {
             child(bar, "bar-stop").clicked();
             compare(posts("/api/engine/stop"), 1);
             verify(child(bar, "engine-status").text.indexOf("en marche") >= 0, child(bar, "engine-status").text);
-            fakeApi.requestFailed("POST", "/api/engine/stop", "ENGINE_BUSY", "Le moteur change d'état.");
+            engineCommands.done(false, "Le moteur change d'état.");
             compare(bar.errorText, "Le moteur change d'état.");
         }
 

@@ -4,13 +4,10 @@ import QtQuick.Layouts
 import "../controls"
 import SCMixer.Theme
 
-// Barre permanente en haut de la fenêtre : connexion à l'API, état du moteur (sclang + scsynth) et ses
-// commandes (POST /api/engine/start|stop|restart), remise à zéro de tous les traitements
-// (POST /api/processing/reset, à confirmer : volumes compris). L'état affiché est celui publié par l'API.
 Rectangle {
     id: bar
     property var recordingResource: null
-    property var client: null
+    property var commands: null
     property var store: null
     property bool connected: false
     property string baseUrl: ""
@@ -25,17 +22,14 @@ Rectangle {
     readonly property var statusLabels: ({ stopped: "arrêté", starting: "démarrage", waitingTimox: "attente TimoxVasio", restoring: "restauration", running: "en marche",
                                            stopping: "arrêt en cours", failed: "en échec" })
 
-    function lifecycle(action) { errorText = ""; client.post("/api/engine/" + action); }
-
-    Connections {
-        target: bar.client
-        ignoreUnknownSignals: true
-        function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/engine/") === 0 || path.indexOf("/api/processing/") === 0)
-                bar.errorText = message;
-        }
+    function lifecycle(action) {
+        errorText = "";
+        commands[action](bar, (ok, message) => { if (!ok) errorText = message });
     }
-
+    Connections {
+        target: bar.commands
+        function onPanicFailed(message) { bar.errorText = message }
+    }
     Connections {
         target: bar.recordingResource
         ignoreUnknownSignals: true
@@ -120,7 +114,7 @@ Rectangle {
             text: "Tout réinitialiser"
             confirmText: "Confirmer : tous les traitements et volumes"
             enabled: bar.connected && bar.running
-            onConfirmed: { bar.errorText = ""; bar.client.post("/api/processing/reset"); }
+            onConfirmed: bar.lifecycle("resetProcessing")
         }
     }
 }
