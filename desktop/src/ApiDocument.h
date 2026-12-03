@@ -17,6 +17,8 @@ public:
     bool loading() const { return m_loading; }
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void dismissError();
+protected:
+    void submit(const ApiRoutes::Operation &route, const QVariantMap &fields = {});
 signals:
     void changed();
     void loadingChanged();

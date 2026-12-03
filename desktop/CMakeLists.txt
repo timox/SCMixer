@@ -19,7 +19,7 @@ add_library(desktop_core STATIC
     src/EngineLog.h src/EngineLog.cpp
     src/DspNoteKeys.h
     src/ProcessingResources.h src/ProcessingResources.cpp
-    src/VstInserts.h
+    src/VstInserts.h src/VstInserts.cpp
     src/DspLibrary.h src/DspVariantsResource.cpp src/DspVariantsResource.h
     src/EngineCommands.h
     src/ApiDocument.h src/ApiDocument.cpp
@@ -139,6 +139,9 @@ qt_add_qml_module(scmixer
         qml/panels/SignalGraphTree.qml
         qml/panels/SignalRoutingMap.qml
         qml/panels/SignalGraphView.qml
+        qml/tabs/VstCatalogTab.qml
+        qml/panels/VstSourcePanel.qml
+        qml/panels/VstControls.qml
         qml/panels/SourceInserts.qml
         qml/panels/OutputStrip.qml
         qml/panels/SourceStrip.qml

@@ -13,8 +13,8 @@ import SCMixer.Theme
 // un message l'indique et la première source restante est affichée.
 Item {
     id: tab
+    signal insertRequested(string sourceId, string instanceId)
     property var dspLibrary: null
-    property var vstInserts: null
     property var overviewResource: null
     property var processingResources: null
     property var signalTopology: null
@@ -35,7 +35,7 @@ Item {
 
     readonly property var sources: store ? store.sources : null
 
-    function settings(s) { return JSON.stringify([s.id, s.name, s.firstChannel, s.width, s.processing, s.variants, s.inserts, s.vizEnabled, s.vizIndex]); }
+    function settings(s) { return JSON.stringify([s.id, s.name, s.firstChannel, s.width, s.processing, s.variants, s.vizEnabled, s.vizIndex]); }
     function show(id) { notice = ""; showSignalGraph = false; showOverview = false; scope = "source"; sourceId = id; refresh(); }
     function showOutput(name) { notice = ""; showSignalGraph = false; showOverview = false; scope = "output"; output = name; }
     function refresh() {
@@ -195,7 +195,6 @@ Item {
                 dspLibrary: tab.dspLibrary
                 waveformStream: tab.waveformStream
                 id: workspace
-                vstInserts: tab.vstInserts
                 dspTarget: tab.scope === "source" ? (tab.source ? tab.processingResources?.source(tab.sourceId) : null)
                                                     : tab.processingResources?.output(tab.output)
                 Layout.fillWidth: true
@@ -218,6 +217,7 @@ Item {
                 dspLibrary: tab.dspLibrary
                 topology: tab.signalTopology
                 onSettingsRequested: link => {
+                    if (link.scope === "insert") { tab.insertRequested(link.target, link.instanceId); return }
                     if (link.scope === "source") tab.show(link.target)
                     else if (link.scope === "output") tab.showOutput(link.target)
                     else return

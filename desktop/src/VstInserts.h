@@ -2,11 +2,24 @@
 
 #include "ApiDocument.h"
 
+class VstCatalog : public ApiDocument {
+    Q_OBJECT
+public:
+    explicit VstCatalog(ApiClient *client, QObject *parent)
+        : ApiDocument(client, ApiRoutes::getPluginsCatalog(), parent) {}
+    Q_INVOKABLE void save(const QStringList &directories, const QStringList &blacklist) {
+        submit(ApiRoutes::putPluginsSettings(), {{"directories", directories}, {"blacklist", blacklist}});
+    }
+    Q_INVOKABLE void scan() { submit(ApiRoutes::postPluginsScan()); }
+};
+
 class VstInserts : public ApiDocument {
     Q_OBJECT
 public:
+    Q_PROPERTY(VstCatalog* catalog READ catalog CONSTANT)
+    VstCatalog *catalog() { return &m_catalog; }
     explicit VstInserts(ApiClient *client, QObject *parent = nullptr)
-        : ApiDocument(client, ApiRoutes::getPlugins(), parent), m_client(client) {}
+        : ApiDocument(client, ApiRoutes::getPlugins(), parent), m_client(client), m_catalog(client, this) {}
     Q_INVOKABLE void add(const QString &source, const QString &plugin, QObject *owner, QJSValue done) {
         const auto route = ApiRoutes::putSourcesByIdInsertsByInstanceId(source, m_client->newInsertId());
         m_client->command(route, owner, done, {{"pluginPath", plugin}, {"beforeStage", "mix"}});
@@ -18,6 +31,15 @@ public:
     Q_INVOKABLE void remove(const QString &source, const QString &instance, QObject *owner, QJSValue done) {
         m_client->command(ApiRoutes::deleteSourcesByIdInsertsByInstanceId(source, instance), owner, done);
     }
+    Q_INVOKABLE void controls(const QString &source, const QString &instance, qint64 generation, QObject *owner, QJSValue done);
+    Q_INVOKABLE void setControl(const QString &source, const QString &instance, qint64 generation, int index, double value,
+                                QObject *owner, QJSValue done);
+    Q_INVOKABLE void editor(const QString &source, const QString &instance, qint64 generation, bool visible, QObject *owner, QJSValue done) {
+        m_client->command(ApiRoutes::postSourcesByIdInsertsByInstanceIdEditor(source, instance), owner, done,
+                          {{"generation", generation}, {"visible", visible}});
+    }
 private:
+    void readControls(const ApiRoutes::Operation &route, QObject *owner, QJSValue done, const QVariantMap &fields = {});
     ApiClient *m_client;
+    VstCatalog m_catalog;
 };

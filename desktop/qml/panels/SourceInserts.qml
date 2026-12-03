@@ -1,7 +1,7 @@
 import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Dialogs
+
 import QtQuick.Layouts
 import "../controls"
 import SCMixer.Theme
@@ -18,7 +18,10 @@ ColumnLayout {
     readonly property string sourceId: source?.id || ""
     readonly property var inserts: source?.inserts || []
     property string focusInstance: ""
-    property bool expanded: false
+    property string pluginChoice: ""
+    property bool expanded: true
+    readonly property var effects: resource?.catalog?.document?.effects || []
+    readonly property var selected: inserts.find(i => i.instanceId === focusInstance) || null
     readonly property var available: running && expanded && !resource?.loading ? resource?.document?.available : null
     property int revision: 0
     property var pending: ({})
@@ -31,7 +34,8 @@ ColumnLayout {
         focusInstance = instanceId || "";
     }
     function refreshAvailability() {
-        if (expanded && running) resource?.refresh();
+        if (visible && expanded && running) resource?.refresh();
+        if (visible && expanded && client?.connected && !resource?.catalog?.loading) resource?.catalog?.refresh();
     }
     function begin(key) {
         const requestRevision = revision;
@@ -50,10 +54,11 @@ ColumnLayout {
         pending = ({});
         errorText = "";
         focusInstance = "";
-        if (pluginPath) pluginPath.clear();
-        if (picker?.visible) picker.close();
+
     }
     onRunningChanged: refreshAvailability()
+    Component.onCompleted: Qt.callLater(refreshAvailability)
+    onVisibleChanged: Qt.callLater(refreshAvailability)
     onExpandedChanged: refreshAvailability()
     RowLayout {
         SectionButton {
@@ -101,33 +106,27 @@ ColumnLayout {
             Layout.fillWidth: true
             visible: panel.source?.width === 2
             enabled: panel.running && panel.available === true
-            Styled.TextField {
-                id: pluginPath
-                objectName: "vst-plugin-path"
+            Styled.ComboBox {
+                id: choice
+                objectName: "vst-plugin-choice"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 40
-                Accessible.name: qsTr("Chemin du plug-in VST3")
-                placeholderText: qsTr("Fichier ou dossier .vst3 dans Common Files/VST3")
-                selectByMouse: true
-            }
-            ActionButton {
-                label: qsTr("Parcourir…")
-                onClicked: picker.open()
+                model: panel.effects
+                textRole: "name"
+                valueRole: "path"
+                currentIndex: panel.pluginChoice ? panel.effects.findIndex(e => e.path === panel.pluginChoice) : -1
+                displayText: currentIndex < 0 ? qsTr("Choisir un effet du catalogue…") : currentText
+                Accessible.name: qsTr("Effet VST3 à insérer")
+                onActivated: index => panel.pluginChoice = panel.effects[index].path
             }
             ActionButton {
                 objectName: "vst-insert-add"
                 label: qsTr("Insérer")
-                enabled: pluginPath.text.trim() !== "" && !panel.pending.add
+                enabled: choice.currentIndex >= 0 && !panel.pending.add
                 onClicked: {
-                    panel.resource.add(panel.sourceId, pluginPath.text.trim(), panel, panel.begin("add"));
+                    panel.resource.add(panel.sourceId, panel.effects[choice.currentIndex].path, panel, panel.begin("add"));
                 }
             }
-        }
-        FileDialog {
-            id: picker
-            title: qsTr("Choisir un effet VST3")
-            nameFilters: [qsTr("Effets VST3 (*.vst3)")]
-            onAccepted: pluginPath.text = panel.client.localPath(selectedFile)
         }
         Label {
             Layout.fillWidth: true
@@ -154,14 +153,13 @@ ColumnLayout {
                         Layout.fillWidth: true
                         RowLayout {
                             Layout.fillWidth: true
-                            Label {
+                            ActionButton {
                                 Layout.fillWidth: true
-                                text: instance.modelData.name + " · " + instance.modelData.instanceId.slice(0, 8)
-                                    + " · " + (panel.states[instance.modelData.status] || instance.modelData.status)
-                                objectName: "vst-status-" + instance.modelData.instanceId
-                                color: panel.focusInstance === instance.modelData.instanceId ? Theme.accent : Theme.text
-                                wrapMode: Text.WrapAnywhere
-                                Accessible.name: text + ", " + instance.modelData.instanceId
+                                checked: panel.focusInstance === instance.insertId
+                                objectName: "vst-status-" + instance.insertId
+                                label: instance.modelData.name + " · " + (panel.states[instance.modelData.status] || instance.modelData.status)
+                                Accessible.name: label + " · " + instance.insertId
+                                onClicked: panel.focusInstance = instance.insertId
                             }
                             ActionButton {
                                 objectName: "vst-eject-" + instance.modelData.instanceId
@@ -194,6 +192,13 @@ ColumnLayout {
                     }
                 }
             }
+        }
+        VstControls {
+            Layout.fillWidth: true
+            resource: panel.resource
+            sourceId: panel.sourceId
+            instance: panel.selected
+            visible: panel.running && panel.selected?.status === "active"
         }
     }
 }

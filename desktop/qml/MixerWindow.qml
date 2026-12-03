@@ -39,8 +39,8 @@ FenetrePanneaux {
     minimumHeight: Math.max(520, zones.SplitView.minimumHeight + 2 * zones.anchors.margins
                             + header.height + (menuBar.visible ? menuBar.height : 0))
     panneaux: [consolePane, processingPane, presetsPane, routingPane, enginePane, logPane,
-               apiPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane]
-    readonly property var familles: [Theme.mixage, Theme.traitements, Theme.mesures, Theme.session, Theme.diagnostic]
+               apiPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane, vstCatalogPane, vstSourcePane]
+    readonly property var familles: [Theme.mixage, Theme.traitements, Theme.mesures, Theme.session, Theme.diagnostic, Theme.effetsVst]
     property var personnalisations: []
     readonly property var onglets: familles.map(f => f.label).concat(personnalisations.map(e => e.nom))
     property int onglet: 0
@@ -201,8 +201,8 @@ FenetrePanneaux {
         ouvrir(processingPane)
     }
     function afficherInsert(sourceId, instanceId) {
-        afficherTraitements(sourceId, false)
-        traitements.workspace.showInserts(instanceId)
+        ouvrir(vstSourcePane)
+        vstSource.show(sourceId, instanceId)
     }
     function capturePage(index) {
         const target = panneaux[index]
@@ -277,9 +277,9 @@ FenetrePanneaux {
                 ouvert: false
                 SplitView.preferredHeight: 450
                 ProcessingTab {
+                    onInsertRequested: (id, instanceId) => win.afficherInsert(id, instanceId)
                     dspLibrary: win.dspLibrary
                     id: traitements
-                    vstInserts: win.vstInserts
                     overviewResource: win.overviewResource
                     processingResources: win.processingResources
                     signalTopology: win.signalTopology
@@ -292,6 +292,20 @@ FenetrePanneaux {
                     waveformStream: win.waveformStream
                     waveformHost: waveHost
                     responseHost: responseHostItem
+                }
+            }
+            Panneau {
+                id: vstCatalogPane
+                objectName: "vst-catalog"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.effetsVst
+                titre: qsTr("Catalogue des effets")
+                SplitView.fillHeight: true
+                VstCatalogTab {
+                    anchors.fill: parent
+                    client: win.client
+                    catalog: win.vstInserts?.catalog || null
+                    onEffectChosen: path => { win.ouvrir(vstSourcePane); vstSource.chooseEffect(path) }
                 }
             }
             Panneau {
@@ -414,6 +428,22 @@ FenetrePanneaux {
                     resource: win.analyzerResource
                     store: win.store
                     connected: win.client.connected
+                }
+            }
+            Panneau {
+                id: vstSourcePane
+                objectName: "vst-source"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.effetsVst
+                titre: qsTr("Inserts par source")
+                SplitView.fillHeight: true
+                VstSourcePanel {
+                    id: vstSource
+                    anchors.fill: parent
+                    client: win.client
+                    store: win.store
+                    resource: win.vstInserts
+                    dspLibrary: win.dspLibrary
                 }
             }
             Panneau {

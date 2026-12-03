@@ -53,7 +53,7 @@ TestCase {
     function test_navigationParFamille() {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)
-        compare(w.onglets.slice(0, 5), ["Mixage", "Traitements", "Mesures", "Session", "Diagnostic"])
+        compare(w.onglets.slice(0, 6), ["Mixage", "Traitements", "Mesures", "Session", "Diagnostic", "Effets VST3"])
         const sorties = findChild(w, "outputs")
         const wave = findChild(w, "wave")
         verify(sorties.visible && !wave.visible)

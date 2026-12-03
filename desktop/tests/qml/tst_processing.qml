@@ -106,18 +106,6 @@ Item {
         function refresh() { document = JSON.parse(JSON.stringify(fakeApi.overview)) }
     }
     QtObject {
-        id: vst
-        property int reads: 0
-        property var document: ({})
-        property string error: ""
-        property bool loading: false
-        property var acknowledgements: ({})
-        function refresh() { ++reads; loading = true }
-        function add(source, plugin, owner, done) { fakeApi.calls.push({action:"add", source, plugin}); acknowledgements.add = done }
-        function eject(source, id, generation, owner, done) { fakeApi.calls.push({action:"eject", id, generation}); acknowledgements.eject = done }
-        function remove(source, id, owner, done) { fakeApi.calls.push({action:"remove", id}); acknowledgements.remove = done }
-    }
-    QtObject {
         id: compiled
         function variants(scope, stage, target, owner) { return testBridge.variants(scope, stage, target, owner) }
         function helpUrl(name) { return fakeApi.baseUrl + "/api/supercollider/help/" + name }
@@ -131,7 +119,6 @@ Item {
     }
     ProcessingTab {
         dspLibrary: compiled
-        vstInserts: vst
         overviewResource: overviewDoc
         processingResources: targets
         signalTopology: topology
@@ -173,45 +160,23 @@ Item {
 
         function cleanup() { tab.workspace.page = "input"; }
 
-        function test_vstInsertionAndEjectionWhileOpening() {
-            const state = clone(stateFixture);
-            const source = state.sources.find(s => s.width === 2);
-            tab.show(source.id);
-            tab.workspace.showInserts("");
-            const toggle = child(tab, "source-inserts-toggle");
-            tryVerify(() => vst.reads > 0);
-            const field = child(tab, "vst-plugin-path");
-            const add = child(tab, "vst-insert-add");
-            field.text = "C:/Program Files/Common Files/VST3/Test.vst3";
-            verify(!add.enabled);
-            vst.document = {available:true}; vst.loading = false;
-            tryCompare(add, "enabled", true);
-            mouseClick(add);
-            const id = fakeApi.newInsertId();
-            tryVerify(() => fakeApi.calls.some(c => c.action === "add" && c.source === source.id && c.plugin === field.text));
-            verify(!child(tab, "vst-status-" + id));
-            source.inserts = [{instanceId: id, name: "Test", generation: 7, status: "opening"}];
-            testBridge.applyState(state);
-            tryVerify(() => child(tab, "vst-status-" + id)?.text.includes("Ouverture"));
-            waitForRendering(tab);
-            mouseClick(child(tab, "vst-eject-" + id));
-            verify(fakeApi.calls.some(c => c.action === "eject" && c.id === id && c.generation === 7));
-            verify(child(tab, "vst-status-" + id).text.includes("Ouverture"));
-            vst.acknowledgements.add(true, "");
-            vst.acknowledgements.eject(true, "");
-            source.inserts[0].status = "ejected";
-            testBridge.applyState(state);
-            tryVerify(() => child(tab, "vst-status-" + id)?.text.includes("Éjecté"));
-            const remove = child(tab, "vst-remove-" + id);
-            mouseClick(remove);
-            verify(!fakeApi.calls.some(c => c.action === "remove"));
-            mouseClick(remove);
-            verify(fakeApi.calls.some(c => c.action === "remove" && c.id === id));
-            vst.acknowledgements.remove(true, "");
-            source.inserts = [];
-            testBridge.applyState(state);
-            tryVerify(() => !child(tab, "vst-status-" + id));
-            mouseClick(toggle);
+        function test_graphVstLinkKeepsStageAndRequestsDedicatedView() {
+            const snapshot = clone(topologyFixture)
+            const selected = snapshot.nodes.find(n => n.id === "mixxx/1")
+            selected.hints.settingsLink = {scope:"insert",target:"src-1",stage:"vst",instanceId:"delay-one"}
+            topology.snapshot = snapshot
+            let destination = null
+            function receive(source, instance) { destination = [source, instance] }
+            tab.insertRequested.connect(receive)
+            try {
+                mouseClick(child(tab, "pick-signal-graph"))
+                const graph = child(tab,"signal-graph-view")
+                graph.pick(selected.id)
+                const stage = tab.workspace.page
+                child(tab,"graph-settings-" + selected.id).clicked()
+                compare(destination, ["src-1","delay-one"])
+                compare(tab.workspace.page, stage)
+            } finally { tab.insertRequested.disconnect(receive); tab.showSignalGraph = false }
         }
 
         function test_serverTreePreservesParentAndOrder() {

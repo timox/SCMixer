@@ -15,7 +15,6 @@ import SCMixer.Theme
 Item {
     id: ws
     property var dspLibrary: null
-    property var vstInserts: null
     property var client: null
     property var store: null
     property var curves: null
@@ -29,9 +28,6 @@ Item {
     property var source: null
     property string page: ""
     readonly property var chain: dspTarget?.graph || []
-    function showInserts(instanceId) {
-        inserts.open(instanceId);
-    }
 
     readonly property var parameters: store ? store.parameters : ({})
     property var dspTarget: null
@@ -143,19 +139,6 @@ Item {
             canBypass: stage => ws.stageDescriptor(stage).fields?.some(field => field.key === "enabled") ?? false
             onBypassToggled: (stage, on) => ws.dspTarget?.setEnabled(stage, !on)
             onPicked: function (stage) { ws.pick(stage) }
-        }
-
-        SourceInserts {
-            dspLibrary: ws.dspLibrary
-            id: inserts
-            resource: ws.vstInserts
-            Layout.fillWidth: true
-            visible: ws.isSource && !!ws.source
-            source: ws.isSource ? ws.source : null
-            dspEnvelope: ws.parameters.internalSynthDefs?.mx_vst3_2 || null
-            returnEnvelope: ws.parameters.internalSynthDefs?.mx_vst3_return_2 || null
-            client: ws.client
-            running: ws.store?.engine.status === "running" && ws.client?.connected === true
         }
 
         ColumnLayout {

@@ -121,6 +121,57 @@ private slots:
         QCOMPARE(transport.requests.last().url, add.url);
     }
 
+    void vstCatalogRetainsConfirmedSettingsOnRejection()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        VstInserts inserts(&api);
+        auto *catalog = inserts.catalog();
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        catalog->refresh();
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/plugins/catalog"));
+        transport.reply(transport.requests.size() - 1, 200, R"({"directories":["D:/VST3"],"blacklist":[]})");
+        catalog->save({}, {"D:/bad.vst3"});
+        QCOMPARE(transport.requests.last().method, QString("PUT"));
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/plugins/settings"));
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["blacklist"].toArray().size(), 1);
+        transport.reply(transport.requests.size() - 1, 409, R"({"error":{"code":"BUSY","message":"Occupé"}})");
+        QCOMPARE(catalog->document()["directories"].toStringList(), QStringList{"D:/VST3"});
+        QCOMPARE(catalog->error(), QString("Occupé"));
+        catalog->scan();
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/plugins/scan"));
+        QCOMPARE(transport.requests.last().method, QString("POST"));
+        emit channel.disconnected();
+        transport.reply(transport.requests.size() - 1, 202, R"({"scanning":true})");
+        QVERIFY(catalog->document().isEmpty());
+    }
+
+    void vstControlsAddressGenerationAndNormalizedIndex()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        VstInserts inserts(&api);
+        QJSEngine js;
+        const auto done = js.evaluate("() => {}");
+        inserts.controls("src-1", "one", 4, this, done);
+        const auto &read = transport.requests.last();
+        QCOMPARE(read.url.path(), QString("/api/sources/src-1/inserts/one/controls"));
+        QCOMPARE(read.url.query(), QString("generation=4"));
+        inserts.setControl("src-1", "one", 4, 237, 0.123456, this, done);
+        const auto update = transport.requests.last();
+        QCOMPARE(update.url.path(), QString("/api/sources/src-1/inserts/one/controls/237"));
+        QCOMPARE(update.method, QString("PUT"));
+        const auto fields = QJsonDocument::fromJson(update.body).object();
+        QCOMPARE(fields["generation"].toInt(), 4);
+        QCOMPARE(fields["value"].toDouble(), 0.123456);
+        inserts.editor("src-1", "one", 4, true, this, done);
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-1/inserts/one/editor"));
+        QVERIFY(QJsonDocument::fromJson(transport.requests.last().body).object()["visible"].toBool());
+    }
+
     void engineCommandsUseTheirDeclaredOperations()
     {
         FakeTransport transport;
