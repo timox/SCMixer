@@ -165,6 +165,16 @@ void ApiClient::request(const ApiRoutes::Operation &route, QObject *owner, Callb
          });
 }
 
+
+void ApiClient::command(const ApiRoutes::Operation &route, QObject *owner, QJSValue done, const QVariantMap &fields)
+{
+    if (!owner || !done.isCallable())
+        return;
+    request(route, owner, [done = std::move(done)](const ApiClient::Result &result) {
+        done.call({result.code.isEmpty(), result.message});
+    }, fields);
+}
+
 void ApiClient::send(const QString &method, const QString &path, const QVariantMap *body, Callback callback)
 {
     if (m_started && !m_connected && method != QStringLiteral("GET")) {

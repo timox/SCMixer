@@ -11,7 +11,7 @@ Item {
     id: tab
     property var nodeTree: null
     property var benches: null
-    property var client: null
+    property var commands: null
     property var store: null
     property string errorText: ""
 
@@ -27,21 +27,15 @@ Item {
     property alias restartButton: restartButton
     property alias clockText: clock.text
 
-    function lifecycle(action) { errorText = ""; client.post("/api/engine/" + action); }
+    function lifecycle(action) {
+        errorText = "";
+        commands[action](tab, (ok, message) => { if (!ok) errorText = message });
+    }
     function runtimeLine(label, value, unit) {
         if (value === undefined || value === null)
             return "";
         var text = typeof value === "number" && !Number.isInteger(value) ? value.toFixed(1) : value;
         return label + " : " + text + (unit ? " " + unit : "");
-    }
-
-    Connections {
-        target: tab.client
-        ignoreUnknownSignals: true
-        function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/engine") === 0)
-                tab.errorText = message;
-        }
     }
 
     ScrollView {

@@ -11,6 +11,7 @@ MixerWindow {
     processingResources: Processing
     apiDescription: ApiDescription
     overviewResource: Overview
+    engineCommands: EngineCommands
     sourceCommands: Sources
     presetsResource: Presets
     benches: Benches

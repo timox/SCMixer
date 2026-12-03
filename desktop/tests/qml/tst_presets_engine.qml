@@ -39,7 +39,16 @@ Item {
         function refresh() {}
     }
     PresetsTab { id: presets; width: 700; height: 400; resource: presetModel }
-    EngineTab { id: engineTab; benches: benchesModel; y: 400; width: 1400; height: 500; client: fakeApi; store: testStore }
+    QtObject {
+        id: engineCommands
+        property var done
+        function send(action, callback) { fakeApi.post("/api/engine/" + action, {}); done = callback }
+        function start(owner, callback) { send("start", callback) }
+        function stop(owner, callback) { send("stop", callback) }
+        function restart(owner, callback) { send("restart", callback) }
+        function resetProcessing(owner, callback) { fakeApi.post("/api/processing/reset", {}); done = callback }
+    }
+    EngineTab { id: engineTab; benches: benchesModel; y: 400; width: 1400; height: 500; commands: engineCommands; store: testStore }
     QtObject { id: recordingErrors; signal stopFailed(string message) }
     EngineBar { id: bar; recordingResource: recordingErrors; x: 700; width: 700; client: fakeApi; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
     ListModel {
@@ -194,7 +203,8 @@ Item {
 
         function test_startErrorShownAsReturned() {
             testBridge.applyState(engineState("stopped", null));
-            fakeApi.requestFailed("POST", "/api/engine/start", "TIMOXVASIO_NOT_READY", "TimoxVasio n'est pas prêt : transport arrêté.");
+            engineTab.startButton.toggled(true);
+            engineCommands.done(false, "TimoxVasio n'est pas prêt : transport arrêté.");
             compare(engineTab.errorText, "TimoxVasio n'est pas prêt : transport arrêté.");
         }
 

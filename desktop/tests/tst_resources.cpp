@@ -2,6 +2,7 @@
 #include "Presets.h"
 #include "Sources.h"
 #include "ApiDocument.h"
+#include "EngineCommands.h"
 #include <QJSEngine>
 #include "ProcessingResources.h"
 #include <QPointer>
@@ -17,6 +18,28 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void engineCommandsUseTheirDeclaredOperations()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        EngineCommands commands(&api);
+        QJSEngine js;
+        const auto done = js.evaluate("(ok, message) => { reply = message }");
+        commands.start(this, done);
+        commands.stop(this, done);
+        commands.restart(this, done);
+        commands.resetProcessing(this, done);
+        QStringList paths;
+        for (const auto &request : transport.requests) {
+            QCOMPARE(request.method, QString("POST"));
+            paths.append(request.url.path());
+        }
+        QCOMPARE(paths, (QStringList{"/api/engine/start", "/api/engine/stop", "/api/engine/restart", "/api/processing/reset"}));
+        transport.reply(1, 409, R"({"error":{"code":"BUSY","message":"Occupé"}})");
+        QCOMPARE(js.globalObject().property("reply").toString(), QString("Occupé"));
+    }
+
     void apiDescriptionKeepsTheLastPublishedContract()
     {
         FakeTransport transport;

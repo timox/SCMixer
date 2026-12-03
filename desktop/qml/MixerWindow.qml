@@ -20,6 +20,7 @@ FenetrePanneaux {
     property var sourceCommands: null
     property var overviewResource: null
     property var apiDescription: null
+    property var engineCommands: null
     property var engineLog: null
     property var presetsResource: null
     property var benches: null
@@ -436,7 +437,7 @@ FenetrePanneaux {
                 famille: Theme.diagnostic
                 titre: "Moteur"
                 ouvert: false
-                EngineTab { nodeTree: win.nodeTree; benches: win.benches; anchors.fill: parent; client: win.client; store: win.store; enabled: win.client.connected }
+                EngineTab { commands: win.engineCommands; nodeTree: win.nodeTree; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
             }
             Panneau {
                 id: logPane

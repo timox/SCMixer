@@ -28,6 +28,7 @@
 #include "Presets.h"
 #include "Sources.h"
 #include "ApiDocument.h"
+#include "EngineCommands.h"
 #include "ProcessingResources.h"
 #include "EngineLog.h"
 #include "ScGraphResource.h"
@@ -205,6 +206,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "ApiDescription", &apiDescription);
     ApiDocument overview(&api, ApiRoutes::getProcessingOverview(), &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Overview", &overview);
+    EngineCommands engineCommands(&api, &app);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "EngineCommands", &engineCommands);
     Sources sources(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Sources", &sources);
     Presets presets(&api, &app);

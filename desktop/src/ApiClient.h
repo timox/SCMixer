@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJSValue>
 #include <QJsonObject>
 #include <QObject>
 #include <QTimer>
@@ -38,6 +39,8 @@ public:
     };
     using Callback = std::function<void(const Result &)>;
     void request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body = {});
+
+    void command(const ApiRoutes::Operation &route, QObject *owner, QJSValue done, const QVariantMap &fields = {});
 
     bool isConnected() const { return m_connected; }
     QUrl baseUrl() const { return m_base; }
