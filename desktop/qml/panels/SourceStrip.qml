@@ -8,6 +8,7 @@ import "../controls/Contract.js" as Contract
 // Chaque contrôle envoie les champs modifiés à l'API ; l'affichage suit l'état confirmé.
 Rectangle {
     id: strip
+    required property var resource
     property var client: null
     property var parameters: ({})
     property string sourceId: ""
@@ -25,8 +26,7 @@ Rectangle {
     readonly property string base: "/api/sources/" + sourceId + "/processing/"
     function d(stage, key) { return Contract.field(parameters, "source", stage, key) || ({}); }
     function send(stage, key, v) {
-        if (client)
-            client.patchStage(base + stage, { [key]: v });
+        resource?.setField(stage, key, v);
     }
 
     objectName: "strip-" + sourceId

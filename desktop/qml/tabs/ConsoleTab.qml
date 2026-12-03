@@ -136,6 +136,7 @@ Item {
                         height: Math.max(implicitHeight, viewport.height - viewport.bottomGutter - 12)
                         client: tab.client
                         parameters: tab.store ? tab.store.parameters : ({})
+                        resource: tab.processingResources?.source(model.sourceId) || null
                         sourceId: model.sourceId
                         name: model.name
                         firstChannel: model.firstChannel

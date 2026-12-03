@@ -21,6 +21,7 @@ Item {
 
     QtObject {
         id: processing
+        function source(id) { return {setField: (stage, key, value) => fakeApi.calls.push({id, stage, body:{[key]:value}})} }
         function output(id) {
             return {
                 setField: (stage, key, value) => fakeApi.calls.push({id, stage, body:{[key]: value}}),
@@ -147,8 +148,8 @@ Item {
             verify(fader !== null);
             fader.moved(0.42);
             compare(fakeApi.calls.length, 1);
-            compare(fakeApi.calls[0].method, "PATCH");
-            compare(fakeApi.calls[0].path, "/api/sources/src-2/processing/mix");
+            compare(fakeApi.calls[0].id, "src-2");
+            compare(fakeApi.calls[0].stage, "mix");
             var expected = { volume: 0.42 };
             compare(JSON.stringify(fakeApi.calls[0].body), JSON.stringify(expected));
             compare(fader.confirmedValue, stateFixture.sources[1].processing.mix.volume, "affichage inchangé sans réponse de l'API");
