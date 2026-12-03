@@ -96,6 +96,11 @@ inline Operation getSynthdefsByNameGraph(const QString &name)
     return {QStringLiteral("GET"), QStringLiteral("/api/synthdefs/") + QString::fromLatin1(QUrl::toPercentEncoding(name)) + QStringLiteral("/graph")};
 }
 
+inline Operation getSignalTopology()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/signal-topology")};
+}
+
 inline Operation getSignalGraph()
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/signal-graph")};

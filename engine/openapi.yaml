@@ -294,6 +294,14 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
 
+  /api/signal-topology:
+    get:
+      tags: [Moteur]
+      summary: Arbre et ports audio du même relevé scsynth
+      description: Une transition entre les deux lectures de l'arbre invalide le relevé. Les identités applicatives sont stables au redémarrage. Pour les nœuds anonymes, le chemin ordinal dépend de la fratrie.
+      responses:
+        '200': { description: Relevé de présentation, content: { application/json: { schema: { $ref: '#/components/schemas/SignalTopology' } } } }
+        '502': { $ref: '#/components/responses/Error' }
   /api/signal-graph:
     get:
       tags: [Moteur]
@@ -1478,6 +1486,99 @@ components:
         scsynthReplyAgeMs:
           type: integer
           description: Millisecondes depuis la dernière réponse de scsynth à /status. Au-delà de 5000 ms sur trois statuts de suite, scsynth ne reçoit plus d'audio et le moteur passe en échec.
+    SignalTopology:
+      type: object
+      required: [status, revision, capturedAt, groups, nodes, buses, edges, orphans]
+      properties:
+        status: { type: string, enum: [running, stale, unavailable] }
+        revision: { type: [string, 'null'] }
+        capturedAt: { type: [string, 'null'], format: date-time }
+        groups:
+          type: array
+          items:
+            type: object
+            required: [id, nodeId, parent, children]
+            properties:
+              id: { type: string }
+              nodeId: { type: integer }
+              parent: { type: [string, 'null'] }
+              children: { type: array, items: { type: string } }
+              hints: { $ref: '#/components/schemas/TopologyHints' }
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [id, nodeId, parent, order, synthDef, reads, writes]
+            properties:
+              id: { type: string }
+              nodeId: { type: integer }
+              parent: { type: string }
+              order: { type: integer }
+              synthDef: { type: string }
+              reads: { type: array, items: { $ref: '#/components/schemas/TopologyPort' } }
+              writes: { type: array, items: { $ref: '#/components/schemas/TopologyPort' } }
+              hints: { $ref: '#/components/schemas/TopologyHints' }
+        buses:
+          type: array
+          items:
+            type: object
+            required: [id, first, width, hardwareOutput, writers, readers]
+            properties:
+              id: { type: string }
+              first: { type: integer }
+              width: { type: integer }
+              hardwareOutput: { type: boolean }
+              writers: { type: array, items: { type: string } }
+              readers: { type: array, items: { type: string } }
+        edges:
+          type: array
+          items:
+            type: object
+            required: [from, to, bus, feedback]
+            properties:
+              from: { type: string }
+              to: { type: string }
+              bus: { type: string }
+              feedback: { type: boolean }
+        orphans:
+          type: array
+          items:
+            type: object
+            required: [node, reason]
+            properties:
+              node: { type: string }
+              reason: { type: string }
+              direction: { type: string }
+              type: { type: string }
+    TopologyHints:
+      type: object
+      description: Indices de présentation facultatifs. Ils ne déterminent ni la connectivité ni l'ordre physique.
+      properties:
+        label: { type: string }
+        kind: { type: string }
+        alignKey: { type: string }
+        alignLabel: { type: string }
+        instrumented:
+          type: object
+          properties:
+            event: { type: string }
+            target: { type: string }
+        settingsLink: { $ref: '#/components/schemas/TopologySettingsLink' }
+        sheets: { type: array, items: { $ref: '#/components/schemas/TopologySettingsLink' } }
+    TopologySettingsLink:
+      type: object
+      required: [scope, target, stage]
+      properties:
+        scope: { type: string }
+        target: { type: string }
+        stage: { type: string }
+    TopologyPort:
+      type: object
+      required: [first, width, type]
+      properties:
+        first: { type: integer }
+        width: { type: integer }
+        type: { type: string, description: Classe de l’UGen de lecture ou d’écriture }
     SignalGraph:
       type: object
       required: [status, groups, connections]

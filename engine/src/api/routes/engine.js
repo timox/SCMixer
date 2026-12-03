@@ -40,6 +40,7 @@ export function registerEngineRoutes(api, engine) {
   api.get('/synthdefs/:name/graph', route(async (req, res) => {
     res.json(await readSynthDefGraph(req.params.name, (code) => engine.diagnostic(code)));
   }));
+  api.get('/signal-topology', route(async (req, res) => res.json(await engine.signalTopology())));
   api.get('/signal-graph', route(async (req, res) => res.json(await engine.signalGraph())));
   api.get('/engine', route((req, res) => res.json(engine.state())));
   api.post('/engine/start', route(async (req, res) => res.json(await engine.start())));

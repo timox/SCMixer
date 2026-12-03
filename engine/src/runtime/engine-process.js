@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { projectTopology } from '../contract/signal-topology.js';
+import { readTopologyPorts } from './topology-ports.js';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import dgram from 'node:dgram';
@@ -921,6 +924,44 @@ export class EngineProcess extends EventEmitter {
         }
       }
       return { session, status: this.#status, definitions };
+    });
+  }
+
+  signalTopology() {
+    return this.#serializeMutation(async () => {
+      const empty = status => ({status, revision:null, capturedAt:null, groups:[], nodes:[], buses:[], edges:[], orphans:[]});
+      const ctx = this.#ctx;
+      if (!ctx || this.#status !== 'running') return empty('unavailable');
+      const query = code => ctx.queue.run(code, {result:true});
+      const before = await this.nodeTree();
+      const {definitions, controls, identities} = await readTopologyPorts(before, query);
+      if (ctx !== this.#ctx || this.#status !== 'running') return empty('unavailable');
+      const after = await this.nodeTree();
+      if (ctx !== this.#ctx || this.#status !== 'running') return empty('unavailable');
+      if (JSON.stringify(before) !== JSON.stringify(after)) return empty('stale');
+      const hints = new Map();
+      for (const [node, scope, target, stage, instance] of identities) {
+        const name = this.#session.sources.find(s => s.id === target)?.name ?? target;
+        const id = [scope,target,stage,instance].map(encodeURIComponent).join('/');
+        const label = stage ? SIGNAL_STAGE_LABELS[stage] ?? stage : name;
+        const kind = !stage ? 'group' : stage === 'vst' ? 'vst' : stage === 'vstReturn' ? 'merge' : 'synth';
+        const hint = {label, kind};
+        if (stage) {
+          Object.assign(hint, {alignKey:stage, alignLabel:label});
+          const sheets = stage === 'input' ? ['input','smoothing','inputCompressor']
+            : stage === 'dyn' ? ['bandCompressor'] : stage === 'base' ? ['eq','infraHpf','sideHpf','clipper','mix']
+            : ['writer','vst','vstReturn'].includes(stage) ? [] : [stage];
+          hint.sheets = sheets.map(key => ({scope, target, stage:key}));
+          if (hint.sheets.length) hint.settingsLink = hint.sheets[0];
+          if (scope === 'source' && stage === 'input') hint.instrumented = {event:'sourceMeter', target};
+          if (scope === 'output' && stage === 'writer') hint.instrumented = {event:'outputMeter', target};
+        }
+        hints.set(node, {id, hints:hint});
+      }
+      for (const node of after.nodes) node.controls = controls.get(node.nodeId);
+      const model = projectTopology(after, definitions, hints, computeServerOptions(this.#sizing).numOutputBusChannels);
+      const revision = createHash('sha256').update(JSON.stringify(model)).digest('hex');
+      return {status:'running', revision, capturedAt:new Date().toISOString(), ...model};
     });
   }
 

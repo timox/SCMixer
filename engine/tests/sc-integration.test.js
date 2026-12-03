@@ -217,3 +217,37 @@ test('fiche DSP : graphe compilé, entrée constante et second port du bus stér
     assert.deepEqual(output.inputs, [{ value: 6 }, { node: input.id, output: 1 }, { node: input.id, output: 0 }]);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+import { projectTopology } from '../src/contract/signal-topology.js';
+import { readTopologyPorts } from '../src/runtime/topology-ports.js';
+
+test('topologie : les ports et largeurs proviennent de la définition compilée', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-topology-test-'));
+  try {
+    const tree = {nodes:[{kind:'synth', nodeId:123, synthDef:'test_routes'}, {kind:'synth',nodeId:124,synthDef:'test_input'}]};
+    const snapshot = await readTopologyPorts(tree, async code => {
+      const file = path.join(dir,'read.scd');
+      fs.writeFileSync(file, String.raw`var endpoint = NetAddr("127.0.0.1", NetAddr.langPort);
+        SystemClock.sched(10, { 1.exit; nil });
+        try {
+        SynthDef(\test_routes,{ |bus=10| ReplaceOut.ar(6, In.ar(bus, 2)) }).asSynthDesc;
+        SynthDef(\test_input,{ |bus=10| Out.ar(6,SoundIn.ar(bus-1)) }).asSynthDesc;
+        ~mxServer = (addr:endpoint, sendMsg:{ |self ...args| endpoint.sendMsg(*args) });
+        OSCFunc({ |msg| endpoint.sendMsg('/n_set', msg[1], msg[2], 17) }, '/s_get', endpoint);
+        ~mxSources = Dictionary.new; ~mxOutputs = Dictionary.new; ~mxVstSlots = Dictionary.new;
+        fork { try { ("MX-TOPOLOGY " ++ { ${code} }.value).postln } { |err| err.reportError }; 0.exit };
+        } { |err| err.reportError; 1.exit };`);
+      const result = await runSclang(file);
+      assert.match(result.output, /^MX-TOPOLOGY ok$/m, result.output.slice(-3500));
+      return 'ok';
+    });
+    const input = snapshot.definitions.get('test_input').find(port => port.direction === 'reads');
+    const model = projectTopology({rootId:0, nodes:[{kind:'synth',nodeId:124,parentId:0,order:0,
+      synthDef:'test_input',controls:snapshot.controls.get(124)}]}, snapshot.definitions,new Map(),8);
+    assert.equal(model.nodes[0].reads[0]?.first, 24, JSON.stringify(input));
+    assert.deepEqual(snapshot.controls.get(123), {bus:17});
+    assert.deepEqual(snapshot.definitions.get('test_routes'), [
+      {direction:'reads',address:'bus',width:2,type:'In'},
+      {direction:'writes',address:6,width:2,type:'ReplaceOut'},
+    ]);
+  } finally { fs.rmSync(dir, {recursive:true,force:true}); }
+});
