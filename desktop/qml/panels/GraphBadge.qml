@@ -1,33 +1,47 @@
-import SCMixer.Theme
 import QtQuick
+import QtQuick.Layouts
 import QtQuick.Shapes
+import SCMixer.Theme
 
-Rectangle {
+Item {
     id: badge
-    property string glyphRole: "synth"
-    implicitWidth: 24
-    implicitHeight: 24
-    radius: Math.min(width, height) / 2
 
-    readonly property string styleKey: {
-        const key = "node" + glyphRole.charAt(0).toUpperCase() + glyphRole.slice(1)
-        return Theme[key + "Glyph"] && Theme[key] && Theme[key + "Bg"] && Theme[key + "Line"]
-                ? key : "nodeGeneric"
-    }
-    color: Theme[styleKey + "Bg"]
-    border.color: Theme[styleKey + "Line"]
+    property string kind
+    property int size: Theme.graphBadgeSize
+    readonly property var descriptor: Theme.graphBadgeKinds[Theme.graphBadgeKind(kind)]
+    readonly property real drawingScale: implicitWidth / Theme.graphBadgeViewBox
+
+    implicitWidth: Math.max(Theme.graphBadgeSizeSmall, size)
+    implicitHeight: implicitWidth
+    Layout.minimumWidth: implicitWidth
+    Layout.maximumWidth: implicitWidth
+    Layout.minimumHeight: implicitHeight
+    Layout.maximumHeight: implicitHeight
+    Accessible.ignored: true
+
     Shape {
-        width: 24
-        height: 24
-        anchors.centerIn: parent
-        scale: Math.min(badge.width, badge.height) / 32
+        width: Theme.graphBadgeViewBox
+        height: width
+        transformOrigin: Item.TopLeft
+        scale: badge.drawingScale
+        preferredRendererType: Shape.CurveRenderer
+
+        ShapePath {
+            fillColor: Theme[badge.descriptor.family + "Bg"]
+            strokeColor: Theme[badge.descriptor.family + "Line"]
+            strokeWidth: Theme.graphBadgeOutlineStroke
+            strokeStyle: badge.descriptor.dashed ? ShapePath.DashLine : ShapePath.SolidLine
+            dashPattern: Theme.graphBadgeDash
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: badge.descriptor.shape }
+        }
         ShapePath {
             fillColor: "transparent"
-            strokeColor: Theme[badge.styleKey]
-            strokeWidth: 1.8
+            strokeColor: Theme[badge.descriptor.family]
+            strokeWidth: Theme.graphBadgeGlyphStroke
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
-            PathSvg { path: Theme[badge.styleKey + "Glyph"] }
+            PathSvg { path: badge.descriptor.glyph }
         }
     }
 }

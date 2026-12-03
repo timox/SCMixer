@@ -19,7 +19,7 @@ for (const family of ['color', 'type', 'spacing', 'radius', 'size', 'glyph']) {
         const reference = typeof value === 'string' && /^\{(\w+)\}$/.exec(value);
         if (reference && !declared.has(reference[1]))
             throw new Error('Référence inconnue : ' + value);
-        const type = typeof value === 'number' ? 'int' : typeof value === 'object' ? 'var' : 'string';
+        const type = typeof value === 'number' ? (Number.isInteger(value) ? 'int' : 'real') : typeof value === 'object' ? 'var' : 'string';
         const expr = reference ? reference[1] : JSON.stringify(value);
         // En QML, onX: est interprété comme un gestionnaire de signal dans une affectation.
         const property = /^on[A-Z]/.test(name) ? 'value' + name[0].toUpperCase() + name.slice(1) : name;
@@ -28,7 +28,9 @@ for (const family of ['color', 'type', 'spacing', 'radius', 'size', 'glyph']) {
         declared.add(name);
     }
 }
-lines.push('', '    function formatValue(value, unit, step) { return Format.formatValue(value, unit, step) }',
+lines.push('', '    function graphBadgeKind(kind) {',
+    '        return Object.prototype.hasOwnProperty.call(graphBadgeKinds, kind) ? kind : "synth"',
+    '    }', '', '    function formatValue(value, unit, step) { return Format.formatValue(value, unit, step) }',
     '    function formatBalance(value) { return Format.formatBalance(value) }', '}', '');
 await writeFile(new URL('qml/theme/Theme.qml', root), lines.join('\n'), 'utf8');
 

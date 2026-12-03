@@ -79,6 +79,12 @@ QtObject {
     readonly property string nodeGeneric: nodeSynth
     readonly property string nodeGenericBg: nodeSynthBg
     readonly property string nodeGenericLine: nodeSynthLine
+    readonly property string surfaceDeep: meterBg
+    readonly property string selectionZone1: "#0d99c3cb"
+    readonly property string selectionZone2: "#1499c3cb"
+    readonly property string selectionZone3: "#2199c3cb"
+    readonly property string selectionZone4: "#3d99c3cb"
+    readonly property string busLane: "#1af6dda6"
     readonly property int fontPanelTitle: 17
     readonly property int fontTab: 14
     readonly property int fontSmall: 12
@@ -87,7 +93,13 @@ QtObject {
     readonly property string fontFamily: "sans-serif"
     readonly property int fontGraph: 10
     readonly property int fontCaption: 11
+    readonly property string fontMono: "Consolas"
     readonly property int engineBarGap: 10
+    readonly property int graphRowGap: 14
+    readonly property int graphRailGap: 60
+    readonly property int graphFramePadding: 12
+    readonly property int graphControlGap: 4
+    readonly property int graphSectionGap: 8
     readonly property int radiusHair: 1
     readonly property int radiusXs: 2
     readonly property int radiusSm: 3
@@ -98,14 +110,31 @@ QtObject {
     readonly property int dialSize: 52
     readonly property int cellWidthDense: 96
     readonly property int dialSizeDense: 44
-    readonly property string nodeSourceGlyph: "M2 12h4l2-7 4 14 3-10 2 3h5"
-    readonly property string nodeOutputGlyph: "M2 9h5l6-5v16l-6-5H2zm14-1q6 4 0 8"
-    readonly property string nodeSynthGlyph: "M3 6h18M3 12h18M3 18h18M8 3v6m8 0v6m-7 0v6"
-    readonly property string nodeVstGlyph: "M8 2v5m8-5v5M5 7h14v4a7 7 0 0 1-14 0zM12 18v4"
-    readonly property string nodeMergeGlyph: "M2 5h4l8 7h8M2 19h4l8-7"
-    readonly property string nodeGroupGlyph: "M2 5h6l2 2h12v13H2z"
-    readonly property string nodeBusGlyph: "M2 8h20M2 16h20M5 5v6m14 2v6"
-    readonly property string nodeGenericGlyph: nodeSynthGlyph
+    readonly property int graphNodeWidth: 66
+    readonly property int graphNodeHeight: 34
+    readonly property int graphBadgeSize: 16
+    readonly property int graphBadgeSizeSmall: 12
+    readonly property int graphBadgeSizeLarge: 28
+    readonly property int graphDrawerWidth: 34
+    readonly property int graphInspectorWidth: 280
+    readonly property int graphCompactWidth: 640
+    readonly property int graphDrawerOpenWidth: 230
+    readonly property int graphStroke: 2
+    readonly property int graphStrokeActive: 3
+    readonly property int graphFrameStroke: 1
+    readonly property real graphFocusStroke: 1.5
+    readonly property int graphPinSize: 8
+    readonly property int graphGroupTitleWidth: 180
+    readonly property int graphDetailWidth: 164
+    readonly property int graphBadgeViewBox: 24
+    readonly property real graphBadgeOutlineStroke: 1.4
+    readonly property real graphBadgeGlyphStroke: 1.9
+    readonly property var graphBadgeDash: ([2,1.6])
+    readonly property var graphBadgeKinds: ({"input":{"label":"Entrée","family":"nodeSource","shape":"M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z","glyph":"M5 12 H13 M10 8 L14 12 L10 16 M17 7 V17"},"synth":{"label":"Traitement","family":"nodeSynth","shape":"M5 1 H19 Q23 1 23 5 V19 Q23 23 19 23 H5 Q1 23 1 19 V5 Q1 1 5 1 Z","glyph":"M5 14 C8 14 8 6 11 10 S14 19 19 9"},"selector":{"label":"Sélecteur","family":"nodeMerge","shape":"M12 1 L23 12 L12 23 L1 12 Z","glyph":"M6 9 H9 L14 13 H18 M6 15 H9 L12 12"},"vst":{"label":"Plugin VST3","family":"nodeVst","shape":"M6 2 H18 L23 12 L18 22 H6 L1 12 Z","glyph":"M9 6 V10 M15 6 V10 M8 10 H16 V12 Q16 16 12 16 Q8 16 8 12 Z M12 16 V19"},"output":{"label":"Sortie son","family":"nodeOutput","shape":"M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z","glyph":"M5 10 H8 L13 6 V18 L8 14 H5 Z M16 9 Q19 12 16 15"},"bus":{"label":"Bus","family":"nodeBus","shape":"M7 5 H17 A7 7 0 0 1 17 19 H7 A7 7 0 0 1 7 5 Z","glyph":"M6 10 H18 M6 14 H18"},"group":{"label":"Groupe","family":"nodeGroup","shape":"M4 1 H20 Q23 1 23 4 V20 Q23 23 20 23 H4 Q1 23 1 20 V4 Q1 1 4 1 Z","glyph":"M7 10 V7 H10 M14 7 H17 V10 M17 14 V17 H14 M10 17 H7 V14","dashed":true}})
+
+    function graphBadgeKind(kind) {
+        return Object.prototype.hasOwnProperty.call(graphBadgeKinds, kind) ? kind : "synth"
+    }
 
     function formatValue(value, unit, step) { return Format.formatValue(value, unit, step) }
     function formatBalance(value) { return Format.formatBalance(value) }
