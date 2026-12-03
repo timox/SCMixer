@@ -175,6 +175,18 @@ Item {
             compare(fakeApi.calls.length, 0);
         }
 
+        function test_faderConvertsAmplitudeWithoutChangingItsReadout() {
+            const source = child(strip("src-1"), "fader-volume");
+            const master = child(child(tab, "output-strip-master"), "fader-output-volume");
+            for (const fader of [source, master]) {
+                compare(fader.display.kind, "db");
+                compare(fader.toDisplayValue(0), -Infinity);
+                compare(fader.toDisplayValue(1), 0);
+                fuzzyCompare(fader.toDisplayValue(0.5), -6.0206, 0.0001);
+                verify(!fader.valueText.includes("dB"));
+            }
+        }
+
         function test_outputStripVolumeSendsOnlyVolume() {
             var strip = child(tab, "output-strip-master");
             verify(strip !== null);

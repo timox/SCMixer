@@ -51,6 +51,7 @@ Rectangle {
             Fader {
                 objectName: "fader-output-volume"
                 Layout.fillHeight: true
+                display: strip.volume.display || null
                 label: strip.volume.label || ""
                 enabled: strip.volume.key === "volume"
                 from: strip.volume.min !== undefined ? strip.volume.min : 0

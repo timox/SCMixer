@@ -273,6 +273,7 @@ const DISPLAY = {
   'eq.low': EQ_DISPLAY,
   'eq.mid': EQ_DISPLAY,
   'eq.high': EQ_DISPLAY,
+  'mix.volume': { kind: 'db', unit: 'dB' },
   'mix.balance': { kind: 'bipolar', range: 100, unit: '%', format: 'balance' },
 };
 

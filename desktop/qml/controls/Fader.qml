@@ -4,6 +4,11 @@ import SCMixer.Theme
 // Fader vertical : même comportement que le potentiomètre (RangeControl).
 RangeControl {
     id: fader
+    property var display: null
+    function toDisplayValue(amplitude) {
+        return display?.kind === "db" ? 20 * Math.log10(amplitude) : amplitude;
+    }
+    readonly property real convertedValue: toDisplayValue(displayedValue)
     implicitWidth: 36
     implicitHeight: 160
     dragRange: Math.max(40, height - 34)

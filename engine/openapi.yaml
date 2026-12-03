@@ -1211,9 +1211,10 @@ components:
           description: >
             Grandeur jouée par le moteur. linexp : valeur 0..1 vers minField..maxField (exponentiel, champs du même étage) ;
             bipolar : (valeur * 2 - 1) multiplié par le champ rangeField ou par la constante range.
+            db : amplitude convertie en décibels par 20 log10(v), avec zéro à moins infini.
           required: [kind, unit]
           properties:
-            kind: { type: string, enum: [linexp, bipolar] }
+            kind: { type: string, enum: [linexp, bipolar, db] }
             minField: { type: string }
             maxField: { type: string }
             rangeField: { type: string }

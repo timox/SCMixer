@@ -14,7 +14,7 @@ RangeControl {
     property var stageValue: ({})
     property bool dspHighlighted: false
     readonly property bool hovered: hover.hovered
-    readonly property string editUnit: descriptor.display ? descriptor.display.unit : unit
+    readonly property string editUnit: Contract.played(descriptor, stageValue, confirmedValue)?.unit ?? unit
     readonly property real dial: dense ? Theme.dialSizeDense : Theme.dialSize
     formatter: function (v) {
         if (descriptor.display && descriptor.display.format === "balance")

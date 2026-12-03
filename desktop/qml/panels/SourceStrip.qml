@@ -70,6 +70,7 @@ Rectangle {
                 objectName: "fader-volume"
                 readonly property var desc: strip.d("mix", "volume")
                 Layout.fillHeight: true
+                display: desc.display || null
                 enabled: desc.key === "volume"
                 from: desc.min !== undefined ? desc.min : 0
                 to: desc.max !== undefined ? desc.max : 1
