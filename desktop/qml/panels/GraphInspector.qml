@@ -24,7 +24,21 @@ ScrollView {
     property var sheetLink: null
 
     function links(ids, numbered) {
-        return (ids || []).map((id, i) => ({id, label: (numbered ? (i + 1) + ". " : "") + (modelIndex.byId.get(id)?.label || id)}))
+        const rows = (ids || []).map(id => {
+            const item = modelIndex.byId.get(id)
+            return {id, label:item?.label || id, parent:modelIndex.byId.get(item?.item.parent), nodeId:item?.item.nodeId}
+        })
+        const counts = labels => {
+            const seen = new Map()
+            for (const label of labels) seen.set(label, (seen.get(label) || 0) + 1)
+            return seen
+        }
+        const names = counts(rows.map(row => row.label))
+        for (const row of rows)
+            if (names.get(row.label) > 1 && row.parent) row.label += " · " + (row.parent.item.hints?.label || row.parent.label)
+        const qualified = counts(rows.map(row => row.label))
+        return rows.map((row, i) => ({id:row.id, label:(numbered ? (i + 1) + ". " : "") + row.label
+            + (qualified.get(row.label) > 1 ? " #" + row.nodeId : "")}))
     }
     function portLinks(ports) {
         const buses = snapshot.buses || []
