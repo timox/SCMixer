@@ -1,0 +1,46 @@
+#include "ApiDocument.h"
+#include <utility>
+
+ApiDocument::ApiDocument(ApiClient *client, ApiRoutes::Operation route, QObject *parent)
+    : QObject(parent), m_client(client), m_route(std::move(route))
+{
+    connect(client, &ApiClient::connectedChanged, this, [this] {
+        if (!m_client->isConnected()) {
+            ++m_revision;
+            m_pending = m_loading = false;
+            m_error.clear();
+            m_document.clear();
+            emit loadingChanged();
+            emit changed();
+        }
+    });
+}
+
+void ApiDocument::dismissError()
+{
+    m_error.clear();
+    emit changed();
+}
+
+void ApiDocument::refresh()
+{
+    if (!m_client->isConnected()) return;
+    if (m_loading) {
+        m_pending = true;
+        return;
+    }
+    m_loading = true;
+    emit loadingChanged();
+    m_client->request(m_route, this, [this, revision = ++m_revision](const ApiClient::Result &result) {
+        if (revision != m_revision) return;
+        const auto next = result.code.isEmpty() ? result.body.toMap() : QVariantMap{};
+        if (next != m_document || m_error != result.message) {
+            m_document = next;
+            m_error = result.message;
+            emit changed();
+        }
+        m_loading = false;
+        emit loadingChanged();
+        if (std::exchange(m_pending, false)) refresh();
+    });
+}

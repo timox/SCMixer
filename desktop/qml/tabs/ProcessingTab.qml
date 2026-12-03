@@ -12,6 +12,7 @@ import SCMixer.Theme
 // un message l'indique et la première source restante est affichée.
 Item {
     id: tab
+    property var overviewResource: null
     property var processingResources: null
     property var signalRouting: null
     property var nodeTree: null
@@ -172,7 +173,9 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: tab.showOverview
-                client: tab.client
+                resource: tab.overviewResource
+                store: tab.store
+                connected: tab.client?.connected === true
                 onStageSelected: function (scope, target, stage) {
                     if (scope === "output")
                         tab.showOutput(target);

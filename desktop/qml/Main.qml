@@ -9,6 +9,7 @@ MixerWindow {
     recordingResource: Recording
     engineLog: EngineLog
     processingResources: Processing
+    overviewResource: Overview
     sourceCommands: Sources
     presetsResource: Presets
     benches: Benches

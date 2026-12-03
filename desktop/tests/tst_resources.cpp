@@ -1,6 +1,7 @@
 #include "Benches.h"
 #include "Presets.h"
 #include "Sources.h"
+#include "ApiDocument.h"
 #include <QJSEngine>
 #include "ProcessingResources.h"
 #include <QPointer>
@@ -16,6 +17,34 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void overviewShowsStoredTargetsEvenWhenAudioIsStopped()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        ApiDocument overview(&api, ApiRoutes::getProcessingOverview());
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        overview.refresh();
+        const int first = transport.requests.size() - 1;
+        QCOMPARE(transport.requests[first].url.path(), QString("/api/processing/overview"));
+        overview.refresh();
+        overview.refresh();
+        QCOMPARE(transport.requests.size(), first + 1);
+        transport.reply(first, 200, R"({"engineStatus":"stopped","targets":[{"id":"master"}]})");
+        QCOMPARE(overview.document().value("engineStatus").toString(), QString("stopped"));
+        QCOMPARE(transport.requests.size(), first + 2);
+        transport.reply(first + 1, 503, R"({"error":{"code":"BUSY","message":"Occupé"}})");
+        QVERIFY(!overview.loading());
+        QCOMPARE(overview.error(), QString("Occupé"));
+        QVERIFY(overview.document().isEmpty());
+        overview.refresh();
+        emit channel.disconnected();
+        transport.reply(first + 2, 200, R"({"targets":[]})");
+        QVERIFY(overview.document().isEmpty());
+        QVERIFY(!overview.loading());
+    }
+
     void sourceCommandsDeliverOnlyToTheirDialog()
     {
         FakeTransport transport;

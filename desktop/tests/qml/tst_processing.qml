@@ -78,7 +78,15 @@ Item {
         function source(id) { return get("source", id) }
         function output(id) { return get("output", id) }
     }
+    QtObject {
+        id: overviewDoc
+        property var document: ({})
+        property string error: ""
+        property bool loading: false
+        function refresh() { document = JSON.parse(JSON.stringify(fakeApi.overview)) }
+    }
     ProcessingTab {
+        overviewResource: overviewDoc
         processingResources: targets
         signalRouting: routes
         nodeTree: nodes

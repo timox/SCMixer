@@ -18,6 +18,7 @@ FenetrePanneaux {
     property var recordingResource: null
     property var processingResources: null
     property var sourceCommands: null
+    property var overviewResource: null
     property var engineLog: null
     property var presetsResource: null
     property var benches: null
@@ -272,6 +273,7 @@ FenetrePanneaux {
                 SplitView.preferredHeight: 450
                 ProcessingTab {
                     id: traitements
+                    overviewResource: win.overviewResource
                     processingResources: win.processingResources
                     signalRouting: win.signalRouting
                     nodeTree: win.nodeTree

@@ -8,63 +8,26 @@ import SCMixer.Theme
 
 Item {
     id: overview
-    property var client: null
+    required property var resource
+    required property var store
+    required property bool connected
     signal stageSelected(string scope, string target, string stage)
+    readonly property var snapshot: resource?.document?.targets ? resource.document : null
 
-    readonly property string path: "/api/processing/overview"
-    property var snapshot: null
-    property bool loading: false
-    property bool pending: false
-
-    function refresh() {
-        if (!visible || !client)
-            return;
-        pending = true;
-        if (!loading && !debounce.running)
-            debounce.start();
+    function scheduleRefresh() {
+        if (visible && connected && !debounce.running) debounce.start()
     }
-
-    onVisibleChanged: refresh()
-    Component.onCompleted: refresh()
-
+    onVisibleChanged: scheduleRefresh()
+    onConnectedChanged: scheduleRefresh()
+    Component.onCompleted: scheduleRefresh()
     Timer {
         id: debounce
         interval: 120
-        onTriggered: {
-            if (!overview.visible || !overview.client)
-                return;
-            overview.pending = false;
-            overview.loading = true;
-            overview.client.get(overview.path);
-        }
+        onTriggered: if (overview.visible && overview.connected) overview.resource?.refresh()
     }
-
     Connections {
-        target: overview.client
-        ignoreUnknownSignals: true
-        function onEventReceived(type, data) {
-            if (type === "stateChanged" || type === "engineStateChanged")
-                overview.refresh();
-        }
-        function onResponseReceived(method, path, body) {
-            if (method !== "GET" || path !== overview.path)
-                return;
-            overview.loading = false;
-            errorBanner.text = "";
-            if (JSON.stringify(overview.snapshot) !== JSON.stringify(body))
-                overview.snapshot = body;
-            if (overview.pending)
-                overview.refresh();
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (method !== "GET" || path !== overview.path)
-                return;
-            overview.loading = false;
-            overview.snapshot = null;
-            errorBanner.text = message;
-            if (overview.pending)
-                overview.refresh();
-        }
+        target: overview.store
+        function onEngineChanged() { overview.scheduleRefresh() }
     }
 
     ColumnLayout {
@@ -81,11 +44,11 @@ Item {
             Layout.fillWidth: true
             visible: !overview.snapshot || overview.snapshot.engineStatus !== "running"
             text: overview.snapshot ? qsTr("Moteur hors service · états enregistrés")
-                                     : (overview.loading ? qsTr("Lecture des états…") : "")
+                                     : (overview.resource?.loading ? qsTr("Lecture des états…") : "")
             color: Theme.dim
             font.pixelSize: Theme.fontSmall
         }
-        ErrorBanner { id: errorBanner; Layout.fillWidth: true; onDismissed: errorBanner.text = "" }
+        ErrorBanner { id: errorBanner; Layout.fillWidth: true; text: overview.resource?.error || ""; onDismissed: overview.resource.dismissError() }
         ListView {
             id: list
             Layout.fillWidth: true

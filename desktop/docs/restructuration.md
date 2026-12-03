@@ -85,3 +85,5 @@ StageControls et les pages d’égalisation, de filtres et de dynamique envoient
 La boîte de création, de modification et de suppression d’une source adresse sa réponse à la boîte qui a envoyé la commande. Un double envoi en attente est ignoré. Fermer puis rouvrir le dialogue pour une autre source invalide le rappel précédent. Les tests exercent aussi le refus de chevauchement.
 
 Contrôle visuel après les tranches, les fiches et le dialogue de source : 22 captures conformes au seuil de 0,1 %. Un premier passage dépassait le seuil dans le seul journal (1 255 pixels, tous dans ses horodatages). Le moteur simulé de capture fournit désormais les quatre heures du jeu de référence. Le PNG du journal a ensuite la même empreinte SHA-256 que la référence. Les neuf suites CTest passent.
+
+La vue d’ensemble demande ses états enregistrés à une ressource dédiée. Deux rafraîchissements pendant la lecture sont regroupés. Le test vérifie les cibles quand scsynth est arrêté et écarte une réponse reçue après déconnexion.
