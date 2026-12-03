@@ -52,6 +52,7 @@ function flatten(catalog) {
         for (const field of value.fields) out.set(`${scope}:${stage}.${field.key}`, field);
       } else {
         for (const [band, stage2] of Object.entries(value)) {
+          if (band === 'ui') continue;
           for (const field of stage2.fields) out.set(`${scope}:${stage}.${band}.${field.key}`, field);
         }
       }
@@ -59,6 +60,18 @@ function flatten(catalog) {
   }
   return out;
 }
+
+test('les pages de la chaîne sont publiées par le catalogue', () => {
+  const {source, output} = buildParameterCatalog();
+  for (const descriptor of [...Object.values(source), ...Object.values(output)]) {
+    assert.ok(['compact', 'eq', 'filters', 'dynamics', 'multiband', 'highpass', 'limiter'].includes(descriptor.ui.page));
+  }
+  assert.equal(source.hp.ui.group, source.lp.ui.group);
+  assert.equal(source.smoothing.ui.page, 'compact');
+  assert.equal(output.sideHpf.ui.graph, 'highPassResponse');
+  assert.equal(source.mix.ui.indicator, 'stereo');
+  assert.equal(output.mix.ui.indicator, undefined);
+});
 
 const SOURCE_PATHS = leaves(SourceProcessing).map((p) => `source:${p}`);
 const OUTPUT_PATHS = leaves(Output).map((p) => `output:${p}`);
@@ -180,7 +193,7 @@ test('GET /api/parameters : options selon les modèles chargés', async (t) => {
 test('étages : libellé non vide ; champ d\'état enabled (actif à true) ou bypass (actif à false)', () => {
   const catalog = buildParameterCatalog();
   const stages = [
-    ...Object.entries(catalog.source).flatMap(([name, v]) => (v.fields ? [[name, v]] : Object.entries(v))),
+    ...Object.entries(catalog.source).flatMap(([name, v]) => (v.fields ? [[name, v]] : Object.entries(v).filter(([key]) => key !== 'ui'))),
     ...Object.entries(catalog.output),
   ];
   for (const [name, stage] of stages) {

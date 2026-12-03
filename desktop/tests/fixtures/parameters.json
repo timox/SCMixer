@@ -164,6 +164,10 @@
           "unit": "s"
         }
       ],
+      "ui": {
+        "page": "compact",
+        "indicator": "stereo"
+      },
       "implementation": {
         "name": "Distribution stéréo et Cue",
         "synthDef": "mx_mix_{width}",
@@ -472,6 +476,9 @@
           "unit": "s"
         }
       ],
+      "ui": {
+        "page": "compact"
+      },
       "implementation": {
         "name": "Acquisition source",
         "synthDef": "mx_in_{width}",
@@ -669,6 +676,10 @@
           "unit": "s"
         }
       ],
+      "ui": {
+        "page": "dynamics",
+        "graph": "compressorCurve"
+      },
       "implementation": {
         "name": "~mxBandCompress",
         "synthDef": "mx_in_{width}",
@@ -1097,6 +1108,9 @@
             "doc": "Lag"
           }
         ]
+      },
+      "ui": {
+        "page": "compact"
       }
     },
     "eq": {
@@ -1591,6 +1605,10 @@
         "band2",
         "band3"
       ],
+      "ui": {
+        "page": "eq",
+        "graph": "eqResponse"
+      },
       "implementation": {
         "name": "~mxEqChain",
         "synthDef": "mx_eq_{width}",
@@ -3347,7 +3365,12 @@
           "max": 2,
           "unit": "s"
         }
-      ]
+      ],
+      "ui": {
+        "page": "filters",
+        "group": "filters",
+        "graph": "filterResponse"
+      }
     },
     "lp": {
       "label": "Passe-bas",
@@ -4355,7 +4378,12 @@
           "max": 2,
           "unit": "s"
         }
-      ]
+      ],
+      "ui": {
+        "page": "filters",
+        "group": "filters",
+        "graph": "filterResponse"
+      }
     },
     "pitch": {
       "label": "Transposition",
@@ -4465,6 +4493,10 @@
           "unit": "s"
         }
       ],
+      "ui": {
+        "page": "compact",
+        "indicator": "pitch"
+      },
       "implementation": {
         "name": "Transposition",
         "synthDef": "mx_pitch_{width}",
@@ -5957,6 +5989,10 @@
             }
           ]
         }
+      },
+      "ui": {
+        "page": "multiband",
+        "graph": "crossoverResponse"
       }
     }
   },
@@ -5992,6 +6028,9 @@
           "unit": "s"
         }
       ],
+      "ui": {
+        "page": "compact"
+      },
       "implementation": {
         "name": "Volume de sortie",
         "synthDef": "mx_output_base",
@@ -6532,6 +6571,10 @@
           "unit": "dB"
         }
       ],
+      "ui": {
+        "page": "eq",
+        "graph": "eqResponse"
+      },
       "extraBands": [
         "band1",
         "band2",
@@ -7529,6 +7572,10 @@
           "unit": "s"
         }
       ],
+      "ui": {
+        "page": "highpass",
+        "graph": "highPassResponse"
+      },
       "implementation": {
         "name": "Passe-haut de sortie",
         "synthDef": "mx_output_base",
@@ -7684,6 +7731,11 @@
           "unit": "s"
         }
       ],
+      "ui": {
+        "page": "highpass",
+        "graph": "highPassResponse",
+        "context": "sur le signal latéral (S)"
+      },
       "implementation": {
         "name": "Passe-haut latéral",
         "synthDef": "mx_output_base",
@@ -7827,6 +7879,10 @@
           "unit": "s"
         }
       ],
+      "ui": {
+        "page": "limiter",
+        "graph": "clipperCurve"
+      },
       "implementation": {
         "name": "Écrêtage",
         "synthDef": "mx_output_base",
@@ -8803,7 +8859,11 @@
           "max": 2,
           "unit": "s"
         }
-      ]
+      ],
+      "ui": {
+        "page": "dynamics",
+        "graph": "compressorCurve"
+      }
     },
     "limiter": {
       "label": "Limiteur",
@@ -8990,7 +9050,11 @@
           "max": 2,
           "unit": "s"
         }
-      ]
+      ],
+      "ui": {
+        "page": "limiter",
+        "graph": "limiterCurve"
+      }
     }
   },
   "bench": {

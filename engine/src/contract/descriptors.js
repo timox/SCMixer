@@ -452,6 +452,26 @@ function buildCatalog() {
 }
 
 const CATALOG = buildCatalog();
+const eqUi = { page: 'eq', graph: 'eqResponse' };
+const dynamicsUi = { page: 'dynamics', graph: 'compressorCurve' };
+const filterUi = { page: 'filters', group: 'filters', graph: 'filterResponse' };
+const presentations = {
+  source: {
+    mix: { indicator: 'stereo' }, pitch: { indicator: 'pitch' },
+    eq: eqUi, hp: filterUi, lp: filterUi, inputCompressor: dynamicsUi,
+    bandCompressor: { page: 'multiband', graph: 'crossoverResponse' },
+  },
+  output: {
+    eq: eqUi, compressor: dynamicsUi, infraHpf: { page: 'highpass', graph: 'highPassResponse' },
+    sideHpf: { page: 'highpass', graph: 'highPassResponse', context: 'sur le signal latéral (S)' },
+    clipper: { page: 'limiter', graph: 'clipperCurve' }, limiter: { page: 'limiter', graph: 'limiterCurve' },
+  },
+};
+for (const [scope, overrides] of Object.entries(presentations)) {
+  for (const [name, descriptor] of Object.entries(CATALOG[scope])) {
+    descriptor.ui = { page: 'compact', ...overrides[name] };
+  }
+}
 CATALOG.internalSynthDefs = Object.fromEntries(Object.entries(INTERNAL_SYNTH_DEFS).map(([name, functions]) => [
   name, { label: name, fields: [], implementation: withCalls({ name, synthDef: name, functions, ...VST_SNIPPETS[name] }) },
 ]));

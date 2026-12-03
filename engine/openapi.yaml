@@ -1073,8 +1073,9 @@ components:
             pitch: { $ref: '#/components/schemas/ParameterStage' }
             bandCompressor:
               type: object
-              required: [low, mid, high, crossover]
+              required: [low, mid, high, crossover, ui]
               properties:
+                ui: { $ref: '#/components/schemas/StagePresentation' }
                 low: { $ref: '#/components/schemas/ParameterStage' }
                 mid: { $ref: '#/components/schemas/ParameterStage' }
                 high: { $ref: '#/components/schemas/ParameterStage' }
@@ -1090,10 +1091,20 @@ components:
             eq:
               description: "Banc EQ : champs method, low, mid, high (corps de requête { method, parameters: { low, mid, high } })."
               allOf: [ { $ref: '#/components/schemas/ParameterStage' } ]
+    StagePresentation:
+      type: object
+      required: [page]
+      properties:
+        page: { type: string, enum: [compact, eq, filters, dynamics, multiband, highpass, limiter] }
+        group: { type: string, description: Identifiant partagé des étages présentés ensemble. }
+        graph: { type: string, description: Famille de courbe affichée. }
+        context: { type: string }
+        indicator: { type: string }
     ParameterStage:
       type: object
       required: [label, fields]
       properties:
+        ui: { $ref: '#/components/schemas/StagePresentation' }
         label: { type: string }
         slot: { type: string, description: "Emplacement fixe du SynthDef dans le graphe SCMixer." }
         position: { type: string, description: "Étages précédant et suivant cet insert." }

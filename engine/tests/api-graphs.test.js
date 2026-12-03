@@ -37,6 +37,7 @@ test('chaque champ publié pour la GUI accepte son PATCH indépendant sur source
     const url = '/api/sources/' + id + '/processing/' + stage;
     if (stage === 'bandCompressor') {
       for (const [band, sub] of Object.entries(descriptor)) {
+        if (band === 'ui') continue;
         await check(url + '/' + band, sub, source.processing[stage][band], (s) => s.processing[stage][band]);
       }
     } else {
@@ -84,7 +85,7 @@ test('source : étages ordonnés, libellés du catalogue, ordre identique à ope
   assert.ok(catalog.internalSynthDefs.mx_record.implementation.functions.some(({ name }) => name === 'DiskOut.ar'));
   assert.ok(catalog.internalSynthDefs['mx_viz_{width}'].implementation.functions.some(({ name }) => name === 'Phasor.ar / BufWr.ar'));
   const { bandCompressor, ...sourceStages } = catalog.source;
-  for (const stage of [...Object.values(sourceStages), ...Object.values(bandCompressor), ...Object.values(catalog.output)]) {
+  for (const stage of [...Object.values(sourceStages), ...Object.values(bandCompressor).filter(stage => stage.fields), ...Object.values(catalog.output)]) {
     const functions = [...(stage.implementation?.functions || []), ...(stage.synthDefs || []).flatMap((model) => model.functions)];
     const args = functions.flatMap(({ parameters }) => parameters);
     assert.ok(args.length > 0, stage.label);
