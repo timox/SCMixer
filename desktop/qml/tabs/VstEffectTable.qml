@@ -24,6 +24,10 @@ ColumnLayout {
     readonly property real gap: Theme.graphSectionGap
     readonly property real stateWidth: Theme.fontSmall * 5
     readonly property real actionWidth: compact ? Theme.listGroupHeight : Math.min(width * 0.30, Theme.cellWidth * 2)
+    // Share exact widths with headers and delegates. Nested layouts otherwise claim
+    // stretch space for their state label even when its preferred width is fixed.
+    readonly property real textWidth: Math.max(0, (width - 2 * Theme.space5 - stateWidth
+        - actionWidth - (compact ? 2 : 3) * gap) / (compact ? 1 : 2))
     spacing: Theme.graphControlGap
 
     function reason(effect) {
@@ -78,12 +82,13 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         Layout.leftMargin: Theme.space5
         Layout.rightMargin: Theme.space5
         spacing: table.gap
-        Caption { Layout.fillWidth: true; Layout.preferredWidth: 0; text: qsTr("Effet") }
-        Caption { Layout.fillWidth: true; Layout.preferredWidth: 0; visible: !table.compact; text: qsTr("Emplacement") }
-        Caption { Layout.preferredWidth: table.stateWidth; text: qsTr("État") }
+        Caption { Layout.preferredWidth: table.textWidth; Layout.maximumWidth: table.textWidth; text: qsTr("Effet") }
+        Caption { objectName: "vst-location-heading"; Layout.preferredWidth: table.textWidth; Layout.maximumWidth: table.textWidth; visible: !table.compact; text: qsTr("Emplacement") }
+        Caption { objectName: "vst-state-heading"; Layout.preferredWidth: table.stateWidth; text: qsTr("État") }
         Caption { Layout.preferredWidth: table.actionWidth; text: table.compact ? "" : qsTr("Actions") }
     }
 
@@ -173,14 +178,15 @@ ColumnLayout {
                         anchors.rightMargin: Theme.space5
                         spacing: table.gap
                         RowLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 0
-                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: table.textWidth
+                            Layout.minimumWidth: table.textWidth
+                            Layout.maximumWidth: table.textWidth
                             spacing: table.gap
                             GraphBadge { kind: "vst" }
                             Label {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
+                                objectName: "vst-effect-name"
                                 elide: Text.ElideRight
                                 color: Theme.textPrimary
                                 font.pixelSize: Theme.fontNormal
@@ -191,9 +197,10 @@ ColumnLayout {
                             }
                         }
                         Label {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 0
-                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: table.textWidth
+                            Layout.minimumWidth: table.textWidth
+                            Layout.maximumWidth: table.textWidth
+                            objectName: "vst-effect-location"
                             visible: !table.compact
                             color: Theme.textSecondary
                             font.family: Theme.fontMono
@@ -205,7 +212,9 @@ ColumnLayout {
                             Styled.ToolTip.text: strip.effect.path
                         }
                         RowLayout {
+                            objectName: "vst-effect-state"
                             Layout.preferredWidth: table.stateWidth
+                            Layout.maximumWidth: table.stateWidth
                             spacing: Theme.graphControlGap
                             Rectangle {
                                 width: Theme.graphPinSize

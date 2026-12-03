@@ -126,6 +126,32 @@ Item {
             keyClick(Qt.Key_Return)
             compare(panel.inserted, "")
         }
+        function test_namesAndColumnsAlignAtAllWidths() {
+            const panel = createTemporaryObject(catalogue, view)
+            panel.grouped = false
+            panel.selectedPath = view.fixtures[0].path
+            const list = findChild(panel, "vst-effects")
+            for (const width of [1280, 900, 355]) {
+                panel.width = width
+                for (const index of [0, 1]) {
+                    tryVerify(() => !!list.itemAtIndex(index))
+                    const row = list.itemAtIndex(index)
+                    const name = findChild(row, "vst-effect-name")
+                    const path = findChild(row, "vst-effect-location")
+                    const status = findChild(row, "vst-effect-state")
+                    const heading = findChild(panel, "vst-state-heading")
+                    tryVerify(() => name.width >= name.implicitWidth)
+                    tryVerify(() => Math.abs(status.mapToItem(panel, 0, 0).x - heading.mapToItem(panel, 0, 0).x) <= 1)
+                    if (width === 355) {
+                        tryCompare(path, "visible", false)
+                    } else {
+                        verify(path.width >= 120)
+                        const pathHeading = findChild(panel, "vst-location-heading")
+                        verify(Math.abs(path.mapToItem(panel, 0, 0).x - pathHeading.mapToItem(panel, 0, 0).x) <= 1)
+                    }
+                }
+            }
+        }
         function test_twoThousandEntriesStayVirtual() {
             const effects = Array.from({length:2000}, (_, i) => ({name:"Module " + i,path:"D:/Audio/" + i + ".vst3"}))
             library.document = Object.assign({}, library.document, {effects})

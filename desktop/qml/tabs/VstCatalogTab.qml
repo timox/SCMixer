@@ -204,6 +204,7 @@ Control {
             text: panel.catalog?.error || ""
         }
         VstEffectTable {
+            Layout.minimumWidth: 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: panel.section === 0
