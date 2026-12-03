@@ -305,6 +305,23 @@ Item {
             const cable = child(tab, "route-s-master");
             tryVerify(() => cable.visible && cable.x2 > cable.x1);
             waitForRendering(tab);
+            const tile = child(tab, "route-port-s"), other = child(tab, "route-port-master");
+            const original = Qt.point(tile.x, tile.y), endpoint = cable.y1;
+            const start = tile.mapToItem(root, tile.width/2, tile.height/2);
+            const end = other.mapToItem(root, other.width/2, other.height/2);
+            mousePress(root, start.x, start.y);
+            mouseMove(root, start.x + 16, start.y + 2, 20);
+            mouseMove(root, end.x, end.y, 20);
+            mouseRelease(root, end.x, end.y);
+            tryVerify(() => tile.x !== original.x || tile.y !== original.y);
+            verify(tile.x + tile.width <= other.x || other.x + other.width <= tile.x ||
+                   tile.y + tile.height <= other.y || other.y + other.height <= tile.y);
+            compare(cable.y1 - endpoint, tile.y - original.y);
+            const arrange = child(tab, "route-arrange");
+            waitForRendering(tab);
+            mouseClick(arrange);
+            tryCompare(tile, "x", original.x);
+            compare(tile.y, original.y);
             mouseClick(child(tab, "route-port-s"));
             tryCompare(cable, "highlighted", true);
             mouseClick(child(tab, "zoom-bus-p"));

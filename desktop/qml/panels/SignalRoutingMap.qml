@@ -36,7 +36,7 @@ ColumnLayout {
         }
         const cell = diagram.cells.find(c => c.kind === selectionKind && c.id === selectionId);
         if (!cell) return;
-        const x = sheet.xAt(cell.column) * zoom, y = sheet.yAt(cell.row) * zoom;
+        const x = sheet.cellX(cell) * zoom, y = sheet.cellY(cell) * zoom;
         viewport.contentX = Math.max(0, Math.min(x - 8, Math.max(viewport.contentX, x + viewport.cardWidth * zoom - viewport.width + 8)));
         viewport.contentY = Math.max(0, Math.min(y - 8, Math.max(viewport.contentY, y + viewport.cardHeight * zoom - viewport.height + 8)));
     }
@@ -47,6 +47,27 @@ ColumnLayout {
     readonly property string scopeId: busId || (scopeKind === "root" ? "" : selectionId)
     readonly property var diagram: GraphLayout.project(groups, links, tree, scopeKind, scopeId, busId)
     readonly property var target: selectionKind === "target" ? groups.find(g => g.id === selectionId) : diagram.target
+    property var offsets: ({})
+    function positionKey(cell) { return JSON.stringify([scopeKind, scopeId, cell.kind, cell.id]); }
+    function moveCell(cell, dx, dy) {
+        const pos = offsets[positionKey(cell)] || Qt.point(0, 0);
+        const x = Math.max(16 - sheet.xAt(cell.column), pos.x + dx);
+        const y = Math.max(34 - sheet.yAt(cell.row), pos.y + dy);
+        offsets = Object.assign({}, offsets, { [positionKey(cell)]: Qt.point(x, y) });
+    }
+    function finishMove(cell) {
+        const neighbours = diagram.cells.filter(other => other !== cell && other.id !== cell.id)
+        const x = sheet.cellX(cell)
+        const initialY = sheet.cellY(cell)
+        let y = initialY
+        for (const other of neighbours.sort((a,b) => sheet.cellY(a) - sheet.cellY(b))) {
+            const ox = sheet.cellX(other), oy = sheet.cellY(other)
+            if (Math.abs(x - ox) < viewport.cardWidth + 8 &&
+                y < oy + viewport.cardHeight + 8 && y + viewport.cardHeight + 8 > oy)
+                y = oy + viewport.cardHeight + 8
+        }
+        if (y !== initialY) moveCell(cell, 0, y - initialY)
+    }
     property real zoom: 1
     spacing: 5
 
@@ -68,6 +89,13 @@ ColumnLayout {
         }
         ActionButton { label: "−"; Accessible.name: qsTr("Réduire le zoom"); enabled: view.zoom > 0.6; onClicked: view.zoom = Math.max(0.6, view.zoom - 0.2) }
         ActionButton { label: "+"; Accessible.name: qsTr("Agrandir le zoom"); enabled: view.zoom < 1.8; onClicked: view.zoom = Math.min(1.8, view.zoom + 0.2) }
+        ActionButton {
+            objectName: "route-arrange"
+            visible: Object.keys(view.offsets).length > 0
+            label: qsTr("Réorganiser")
+            Accessible.name: qsTr("Rétablir la disposition automatique de la carte")
+            onClicked: view.offsets = ({})
+        }
         CheckBox {
             id: activeFilter
             objectName: "route-active-circuits"
@@ -100,7 +128,7 @@ ColumnLayout {
         clip: true
         readonly property real gap: 48
         readonly property real cardWidth: Math.max(88, Math.min(200,(width - 32 - gap) / 2))
-        readonly property real step: cardWidth + gap
+        readonly property real step: Math.max(cardWidth + gap, (width - 40 - cardWidth) / Math.max(1, view.diagram.columns - 1))
         readonly property int cardHeight: 50
         readonly property int rowHeight: 100
         contentWidth: Math.max(width, sheet.width * view.zoom)
@@ -113,20 +141,23 @@ ColumnLayout {
             id: sheet
             transformOrigin: Item.TopLeft
             scale: view.zoom
-            width: 32 + view.diagram.columns * viewport.step - viewport.gap
-            height: view.diagram.rows * viewport.rowHeight + 10
+            width: Math.max(viewport.width, ...view.diagram.cells.map(c => cellX(c) + viewport.cardWidth + 18))
+            height: Math.max(viewport.height, ...view.diagram.cells.map(c => cellY(c) + viewport.cardHeight + 20))
             function xAt(column) { return 16 + column * viewport.step }
             function yAt(row) { return 34 + row * viewport.rowHeight }
+            function cellX(c) { return Math.max(16, xAt(c.column) + (view.offsets[view.positionKey(c)]?.x || 0)) }
+            function cellY(c) { return Math.max(34, yAt(c.row) + (view.offsets[view.positionKey(c)]?.y || 0)) }
 
             Repeater {
                 model: view.diagram.frames
                 delegate: Rectangle {
                     id: frame
                     required property var modelData
-                    x: sheet.xAt(modelData.left) - 8
-                    y: sheet.yAt(modelData.top) - 28
-                    width: viewport.cardWidth + 16 + (modelData.right - modelData.left) * viewport.step
-                    height: viewport.cardHeight + 36 + (modelData.bottom - modelData.top) * viewport.rowHeight
+                    readonly property var members: view.diagram.cells.filter(c => String(c.g.groupId ?? c.g.id) === modelData.id)
+                    x: Math.min(...members.map(c => sheet.cellX(c))) - 8
+                    y: Math.min(...members.map(c => sheet.cellY(c))) - 28
+                    width: Math.max(...members.map(c => sheet.cellX(c))) + viewport.cardWidth + 8 - x
+                    height: Math.max(...members.map(c => sheet.cellY(c))) + viewport.cardHeight + 8 - y
                     radius: Theme.radiusXl
                     color: Qt.rgba(0.45,0.68,0.64, view.selectionKind === "group" && view.selectionId === modelData.id ? 0.17 : 0.055)
                     border.color: view.selectionKind === "group" && view.selectionId === modelData.id ? Theme.accent : Theme.line
@@ -157,13 +188,13 @@ ColumnLayout {
                     objectName: "route-" + modelData.from + "-" + modelData.to
                     readonly property bool highlighted: (view.selectionKind === "bus" && view.selectionId === modelData.bus)
                         || (["target","synth"].includes(view.selectionKind) && [modelData.from,modelData.to].includes(view.selectionId))
-                    readonly property real x1: sheet.xAt(modelData.writer.column) + viewport.cardWidth
-                    readonly property real x2: sheet.xAt(modelData.reader.column)
-                    readonly property real y1: sheet.yAt(modelData.writer.row) + viewport.cardHeight / 2
-                    readonly property real y2: sheet.yAt(modelData.reader.row) + viewport.cardHeight / 2
+                    readonly property real x1: sheet.cellX(modelData.writer) + viewport.cardWidth
+                    readonly property real x2: sheet.cellX(modelData.reader)
+                    readonly property real y1: sheet.cellY(modelData.writer) + viewport.cardHeight / 2
+                    readonly property real y2: sheet.cellY(modelData.reader) + viewport.cardHeight / 2
                     readonly property real midX: (x1 + x2) / 2
                     readonly property real bend: y1 === y2 && modelData.reader.column - modelData.writer.column > 1 ? 46 : 0
-                    readonly property real markT: 0.5 + (modelData.bundleIndex % 3) * 0.12
+                    readonly property real markT: 0.88
                     readonly property real otherT: 1 - markT
                     readonly property string level: activity.levelFor(modelData.writer, true)
                     z: highlighted || level === "sound" ? 1 : 0
@@ -203,7 +234,16 @@ ColumnLayout {
                     required property var modelData
                     objectName: "route-port-" + modelData.id
                     z: 2
-                    x: sheet.xAt(modelData.column); y: sheet.yAt(modelData.row)
+                    x: sheet.cellX(modelData); y: sheet.cellY(modelData)
+                    DragHandler {
+                        target: null
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                        onActiveChanged: if (!active) view.finishMove(tile.modelData)
+                        onTranslationChanged: delta => {
+                            if (active) view.moveCell(tile.modelData, delta.x / view.zoom, delta.y / view.zoom)
+                        }
+                    }
                     width: viewport.cardWidth; height: viewport.cardHeight
                     readonly property bool selected: view.selectionKind === modelData.kind && view.selectionId === modelData.id
                     readonly property string level: activity.levelFor(modelData, false)
