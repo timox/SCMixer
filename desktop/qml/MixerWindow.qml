@@ -344,7 +344,7 @@ FenetrePanneaux {
                 titreMenu: "Onde avant / après"
                 famille: Theme.mesures
                 hauteurCompacte: traitements.workspace.hauteurOndeRepliee < 0 ? -1 : Math.max(waveHint.visible ? waveHint.implicitHeight : 0, traitements.workspace.hauteurOndeRepliee)
-                titre: "Onde avant / après" + (traitements.source && traitements.scope === "source" ? " · " + traitements.source.name : "")
+                titre: "Onde avant / après" + (traitements.source && traitements.scope === "source" ? " · " + (traitements.source.displayName || traitements.source.name) : "")
                 ouvert: false
                 SplitView.preferredHeight: 230
                 Item {

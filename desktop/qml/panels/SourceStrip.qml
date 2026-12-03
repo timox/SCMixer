@@ -1,4 +1,5 @@
 import QtQuick
+import SCMixer.Style as Styled
 import QtQuick.Layouts
 import "../controls"
 import SCMixer.Theme
@@ -14,7 +15,8 @@ Rectangle {
     property var parameters: ({})
     property string sourceId: ""
     property string name: ""
-    property int firstChannel: 0
+    property var inputs: []
+    property var warnings: []
     property int channelCount: 0
     property var processing: ({})
     property var expandedSections: ({})
@@ -55,9 +57,13 @@ Rectangle {
             MouseArea { anchors.fill: parent; onClicked: strip.editRequested() }
         }
         Text {
-            text: strip.sourceId + " · " + (strip.channelCount === 1 ? "canal " + strip.firstChannel
-                  : "canaux " + strip.firstChannel + "–" + (strip.firstChannel + strip.channelCount - 1))
-            color: Theme.dim
+            Layout.fillWidth: true
+            text: (strip.warnings.length ? "● " : "") + Contract.inputSummary(strip.inputs, true)
+            elide: Text.ElideRight
+            color: strip.warnings.length ? Theme.stateWarn : Theme.textSecondary
+            HoverHandler { id: channelHover }
+            Styled.ToolTip.visible: channelHover.hovered
+            Styled.ToolTip.text: [text, ...strip.warnings.map(w => w.text)].join("\n")
             font.pixelSize: Theme.fontSmall
         }
 
@@ -80,7 +86,21 @@ Rectangle {
                 confirmedValue: strip.processing[strip.mixStage] ? strip.processing[strip.mixStage].volume : 0
                 onMoved: function (v) { strip.send(strip.mixStage, "volume", v) }
             }
+            Repeater {
+                model: strip.inputs
+                Meter {
+                    required property var modelData
+                    Layout.fillHeight: true
+                    implicitWidth: 8
+                    channel: modelData.id
+                    meterModel: strip.meterModel
+                    HoverHandler { id: pairHover }
+                    Styled.ToolTip.visible: pairHover.hovered
+                    Styled.ToolTip.text: modelData.displayName + " · " + Contract.inputRange(modelData)
+                }
+            }
             Meter {
+                visible: !strip.inputs.length
                 objectName: "meter-source"
                 Layout.fillHeight: true
                 implicitWidth: 10

@@ -35,7 +35,7 @@ Item {
 
     readonly property var sources: store ? store.sources : null
 
-    function settings(s) { return JSON.stringify([s.id, s.name, s.firstChannel, s.width, s.processing, s.variants, s.vizEnabled, s.vizIndex]); }
+    function settings(s) { return JSON.stringify([s.id, s.name, s.displayName, s.inputs, s.width, s.processing, s.variants, s.vizEnabled, s.vizIndex]); }
     function show(id) { notice = ""; showSignalGraph = false; showOverview = false; scope = "source"; sourceId = id; refresh(); }
     function showOutput(name) { notice = ""; showSignalGraph = false; showOverview = false; scope = "output"; output = name; }
     function refresh() {
@@ -130,8 +130,7 @@ Item {
                         objectName: "pick-" + model.sourceId
                         width: sourceList.width
                         title: model.name
-                        detail: model.sourceId + " · " + (model.width === 1 ? "canal " + model.firstChannel
-                                : "canaux " + model.firstChannel + "–" + (model.firstChannel + model.width - 1))
+                        detail: model.sourceId + " · " + Contract.inputSummary(model.inputs)
                         current: !tab.showOverview && tab.scope === "source" && model.sourceId === tab.sourceId
                         onPicked: tab.show(model.sourceId)
                     }

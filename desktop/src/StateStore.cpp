@@ -22,6 +22,11 @@ MeterModel *StateStore::meterModel(const QString &key)
 
 void StateStore::applyState(const QJsonObject &state)
 {
+    const auto device = state.value("inputDevice").toObject().toVariantMap();
+    if (device != m_inputDevice) {
+        m_inputDevice = device;
+        emit inputDeviceChanged();
+    }
     m_engine = state.value(QStringLiteral("engine")).toObject().toVariantMap();
     emit engineChanged();
     const QJsonObject outputs = state.value(QStringLiteral("outputs")).toObject();
@@ -76,8 +81,14 @@ void StateStore::applyEvent(const QString &type, const QJsonObject &data)
         const auto id = data.value("sourceId").toString();
         const double peak = data.value("peakDb").toDouble();
         const double rms = data.value("rmsDb").toDouble();
-        if (auto *model = meterModel(id))
+        if (auto *model = meterModel(id)) {
             model->update("source", peak, rms);
+            for (const auto &value : data.value("inputs").toArray()) {
+                const auto input = value.toObject();
+                model->update(input.value("inputId").toString(), input.value("peakDb").toDouble(),
+                              input.value("rmsDb").toDouble());
+            }
+        }
         m_sources.setMeter(id, peak, rms);
     } else if (type == QStringLiteral("outputClip")) {
         emit outputClipped(data.value(QStringLiteral("output")).toString());
@@ -107,7 +118,7 @@ void StateStore::updateInsertFailures()
                 && status != QStringLiteral("unresponsive") && status != QStringLiteral("ejected"))
                 continue;
             insert.insert(QStringLiteral("sourceId"), source.value(QStringLiteral("id")));
-            insert.insert(QStringLiteral("sourceName"), source.value(QStringLiteral("name")));
+            insert.insert(QStringLiteral("sourceName"), source.value("displayName", source.value("name")));
             failures.append(insert);
         }
     }

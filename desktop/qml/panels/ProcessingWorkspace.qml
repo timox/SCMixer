@@ -36,7 +36,7 @@ Item {
     readonly property var processing: isSource ? (source ? source.processing : ({})) : output
     readonly property var variants: (isSource ? (source || ({})) : output).variants || ({})
     readonly property bool vizEnabled: isSource && !!source && source.vizEnabled === true
-    readonly property var context: isSource && source ? { width: source.width, targetLabel: source.name } : ({})
+    readonly property var context: isSource && source ? { width: source.width, targetLabel: source.displayName || source.name } : ({})
     readonly property real sampleRate: store && store.runtime && store.runtime.sampleRateActual
                                        ? store.runtime.sampleRateActual
                                        : (store && store.engine.audioClock ? store.engine.audioClock.sampleRate : 0)
@@ -108,8 +108,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: ws.isSource
-                      ? (ws.source ? ws.source.name + " — " + ws.source.id + " · " + (ws.source.width === 1 ? "canal " + ws.source.firstChannel
-                         : "canaux " + ws.source.firstChannel + "–" + (ws.source.firstChannel + ws.source.width - 1)) : "")
+                      ? (ws.source ? (ws.source.displayName || ws.source.name) + " — " + ws.source.id + " · " + Contract.inputSummary(ws.source.inputs) : "")
                       : (ws.target === "master" ? "Master" : "Cue") + (ws.channelLabel ? " — " + ws.channelLabel : "")
                 color: Theme.text
                 font.pixelSize: Theme.fontTitle

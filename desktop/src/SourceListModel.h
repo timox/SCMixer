@@ -14,7 +14,7 @@ class SourceListModel : public QAbstractListModel {
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 
 public:
-    enum Role { SourceIdRole = Qt::UserRole + 1, NameRole, FirstChannelRole, WidthRole, ProcessingRole, PeakDbRole, RmsDbRole };
+    enum Role { SourceIdRole = Qt::UserRole + 1, NameRole, FirstChannelRole, WidthRole, ProcessingRole, PeakDbRole, RmsDbRole, InputsRole, WarningsRole };
     static constexpr double FloorDb = -120.0;
 
     using QAbstractListModel::QAbstractListModel;
@@ -31,6 +31,7 @@ public:
 
 signals:
     void countChanged();
+    void configurationChanged();
 
 private:
     struct Row {

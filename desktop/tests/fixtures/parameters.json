@@ -507,7 +507,7 @@
               {
                 "name": "bus",
                 "access": "signal",
-                "impact": "Canaux physiques déterminés par le routage de la source.",
+                "impact": "Un indice matériel par canal (inputChannel0, inputChannel1…), en base zéro, dans l’ordre des entrées choisi dans la source. Un recâblage remplace la chaîne avec fondu.",
                 "controls": []
               },
               {
@@ -562,7 +562,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "SynthDef(name.(\\in), { |bus, firstChannel=1, meterId=0|\r\n      var sig = SoundIn.ar((firstChannel - 1) + (0..w-1), ~mxLg.(\\input, \\mul, 1), ~mxLg.(\\input, \\add, 0));\r\n      sig = ~mxSmoothWave.(sig);\r\n      sig = ~mxBandCompress.(sig, linked.(sig, w), \\inputCompressor)[0];\r\n      sig = sig * ~mxLg.(\\input, \\gain, 1);\r\n      SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId);\r\n      ReplaceOut.ar(bus, sig);\r\n    }),",
+        "code": "SynthDef(name.(\\in), { |bus, meterId=0|\r\n      var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\r\n      var sig = SoundIn.ar(channels, ~mxLg.(\\input, \\mul, 1), ~mxLg.(\\input, \\add, 0));\r\n      sig = ~mxSmoothWave.(sig);\r\n      sig = ~mxBandCompress.(sig, linked.(sig, w), \\inputCompressor)[0];\r\n      sig = sig * ~mxLg.(\\input, \\gain, 1);\r\n      SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId);\r\n      ReplaceOut.ar(bus, sig);\r\n    }),",
         "calls": [
           {
             "name": "SoundIn.ar",
@@ -9522,7 +9522,7 @@
               {
                 "name": "bus",
                 "access": "signal",
-                "impact": "Source avant ou après effets. Les canaux sont moyennés sans modifier le bus.",
+                "impact": "Avant effets : un bus matériel par canal dans l’ordre des entrées. Après effets : les canaux du bus privé. La sonde moyenne ces lectures et suit le recâblage de la source.",
                 "controls": []
               }
             ]

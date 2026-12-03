@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import SCMixer.Theme
 import "../controls"
+import "../controls/Contract.js" as Contract
 import "GraphNavigation.js" as Nav
 
 ScrollView {
@@ -150,6 +151,21 @@ ScrollView {
             text: inspector.trail.filter(e => e.category === "group" || e.category === "server").map(e => e.label).join(" › ")
                   + (inspector.parentGroup ? "\n" + qsTr("Rang %1 sur %2 dans son groupe")
                   .arg(inspector.parentGroup.children.indexOf(inspector.selectedId) + 1).arg(inspector.parentGroup.children.length) : "")
+        }
+        Repeater {
+            model: inspector.record.hints?.inputs || []
+            delegate: Label {
+                required property var modelData
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                readonly property bool repeated: (modelData.sameNameAs || []).length > 0
+                color: repeated ? Theme.stateWarn : Theme.textSecondary
+                text: modelData.label + " · " + Contract.inputRange(modelData) + " · " + modelData.id
+                      + (repeated ? qsTr(" · nom en double") : "")
+                HoverHandler { id: inputHover }
+                ToolTip.visible: inputHover.hovered
+                ToolTip.text: [modelData.id, ...(modelData.sameNameAs || [])].join("\n")
+            }
         }
         Repeater {
             model: inspector.sections

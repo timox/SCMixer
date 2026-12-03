@@ -74,10 +74,9 @@ Item {
                     spacing: 6
                     Text {
                         Layout.fillWidth: true
-                        text: card.modelData.label + " · " + (card.modelData.width === 1
-                            ? qsTr("canal %1").arg(card.modelData.firstChannel)
-                            : qsTr("%1 %2/%3").arg(card.modelData.scope === "output" ? qsTr("sorties") : qsTr("canaux"))
-                                .arg(card.modelData.firstChannel).arg(card.modelData.firstChannel + card.modelData.width - 1))
+                        text: card.modelData.label + " · " + (card.modelData.scope === "output"
+                            ? qsTr("sorties %1/%2").arg(card.modelData.firstChannel).arg(card.modelData.firstChannel + card.modelData.width - 1)
+                            : Contract.inputSummary(card.modelData.inputs))
                         elide: Text.ElideRight
                         color: Theme.text
                         font.pixelSize: Theme.fontTitle

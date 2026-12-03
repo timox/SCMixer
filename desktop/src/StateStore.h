@@ -14,6 +14,7 @@ class ApiClient;
 class StateStore : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap engine READ engine NOTIFY engineChanged)
+    Q_PROPERTY(QVariantMap inputDevice READ inputDevice NOTIFY inputDeviceChanged)
     Q_PROPERTY(QVariantMap master READ master NOTIFY outputsChanged)
     Q_PROPERTY(QVariantMap cue READ cue NOTIFY outputsChanged)
     Q_PROPERTY(QVariantMap outputChannels READ outputChannels NOTIFY outputsChanged)
@@ -30,6 +31,7 @@ class StateStore : public QObject {
 public:
     explicit StateStore(QObject *parent = nullptr);
 
+    QVariantMap inputDevice() const { return m_inputDevice; }
     QVariantMap engine() const { return m_engine; }
     QVariantMap master() const { return m_master; }
     QVariantMap cue() const { return m_cue; }
@@ -53,6 +55,7 @@ public:
     void attach(ApiClient *api);
 
 signals:
+    void inputDeviceChanged();
     void engineChanged();
     void outputsChanged();
     void outputMetersChanged();
@@ -68,6 +71,7 @@ private:
     void updateInsertFailures();
 
     QHash<QString, MeterModel *> m_meterModels;
+    QVariantMap m_inputDevice;
     QVariantMap m_engine;
     QVariantMap m_master;
     QVariantMap m_cue;

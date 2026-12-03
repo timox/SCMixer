@@ -122,3 +122,18 @@ function active(stageDescriptor, value, unavailable = []) {
 function activationLabel(active) {
     return active ? qsTr("Actif") : qsTr("Inactif");
 }
+
+function inputRange(input) {
+    return input.width === 1 ? String(input.first) : input.first + "–" + (input.first + input.width - 1)
+}
+
+function inputSummary(inputs, names) {
+    if (!inputs || !inputs.length) return ""
+    if (names) return inputs.map(p => inputRange(p) + " " + p.displayName).join(" · ")
+    const contiguous = inputs.every((p, i) => !i || p.first === inputs[i-1].first + inputs[i-1].width)
+    const last = inputs[inputs.length - 1]
+    const range = contiguous && inputs.length > 1 ? inputs[0].first + "–" + (last.first + last.width - 1)
+                                                 : inputs.map(inputRange).join(", ")
+    const pairs = inputs.filter(p => p.width === 2).length
+    return (pairs > 1 ? qsTr("%1 paires · ").arg(pairs) : "") + qsTr("Entrées %1").arg(range)
+}

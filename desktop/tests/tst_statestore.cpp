@@ -53,6 +53,17 @@ private slots:
         QCOMPARE(changed.size(), 1);
     }
 
+    void pairLevelsUseStableInputId()
+    {
+        StateStore store;
+        store.applyState(fixture("state.json"));
+        const QJsonArray pairs{QJsonObject{{"inputId", "src-2.in1"}, {"peakDb", -9}, {"rmsDb", -15}}};
+        store.applyEvent("sourceMeter", QJsonObject{{"sourceId", "src-2"}, {"peakDb", -6}, {"rmsDb", -12}, {"inputs", pairs}});
+        const auto levels = store.meterModel("src-2")->levels();
+        QCOMPARE(levels.value("src-2.in1").toMap().value("rmsDb").toDouble(), -15.0);
+        QCOMPARE(levels.value("source").toMap().value("rmsDb").toDouble(), -12.0);
+    }
+
     void stateWithoutSourceRemovesRow()
     {
         StateStore store;
@@ -81,6 +92,7 @@ private slots:
         QSignalSpy changed(model, &QAbstractItemModel::dataChanged);
         QJsonObject source = state.value("sources").toArray().at(0).toObject();
         source.insert("name", "Renommée");
+        source.insert("displayName", "Renommée");
         auto sources = state.value("sources").toArray();
         sources.replace(0, source);
         state.insert("sources", sources);

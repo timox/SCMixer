@@ -142,7 +142,8 @@ Item {
                         resource: tab.processingResources?.source(model.sourceId) || null
                         sourceId: model.sourceId
                         name: model.name
-                        firstChannel: model.firstChannel
+                        inputs: model.inputs
+                        warnings: model.warnings
                         channelCount: model.width
                         processing: model.processing
                         expandedSections: tab.expandedSections[sourceId] || ({})
@@ -174,6 +175,7 @@ Item {
     SourceDialog {
         id: sourceDialog
         resource: tab.sourceCommands
-        anchors.centerIn: parent
+        sources: tab.sources
+        device: tab.store?.inputDevice || ({})
     }
 }

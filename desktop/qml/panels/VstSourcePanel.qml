@@ -33,7 +33,7 @@ ColumnLayout {
         const data = i >= 0 ? sources.get(i) : null
         sourceId = data?.id || ""
         selector.currentIndex = i
-        const next = data ? {id: data.id, name: data.name, width: data.width, inserts: data.inserts || []} : null
+        const next = data ? {id: data.id, name: data.displayName || data.name, width: data.width, inserts: data.inserts || []} : null
         if (JSON.stringify(next) !== JSON.stringify(source)) source = next
     }
     function chooseEffect(path) { inserts.chooseEffect(path) }

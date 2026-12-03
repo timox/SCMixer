@@ -151,6 +151,11 @@ inline Operation postSources()
     return {QStringLiteral("POST"), QStringLiteral("/api/sources")};
 }
 
+inline Operation postSourcesPreview()
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/sources/preview")};
+}
+
 inline Operation getSourcesById(const QString &id)
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
