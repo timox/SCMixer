@@ -63,6 +63,15 @@ Item {
             required property string targetId
             readonly property string base: scope === "source" ? "/api/sources/" + targetId + "/processing/" : "/api/outputs/" + targetId + "/"
             signal failed(string stage, string message)
+            property var graph: []
+            function refresh() {
+                const group = scope === "source" ? "sources" : "outputs";
+                graph = graphsFixture[group][targetId] || [];
+                fakeApi.calls.push({method:"GET", path:"/api/" + group + "/" + targetId + "/processing-graph"});
+            }
+            function reset() { fakeApi.post(base + "reset", {}) }
+            function setVizEnabled(enabled) { fakeApi.put("/api/sources/" + targetId + "/viz", {enabled}) }
+            function copyMasterToCue() { fakeApi.post("/api/outputs/cue/copy-master", {}) }
             function setFields(stage, fields) { fakeApi.patchStage(base + stage, fields) }
             function resetStage(stage) { fakeApi.post(base + stage + "/reset", {}) }
             function resetLowPassState() { fakeApi.post(base + "lp/reset-state", {}) }

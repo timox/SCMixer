@@ -21,6 +21,8 @@ public:
     Q_INVOKABLE void setField(const QString &stage, const QString &key, const QVariant &value);
     Q_INVOKABLE void setEnabled(const QString &stage, bool enabled);
     Q_INVOKABLE void resetLowPassState();
+    Q_INVOKABLE void reset();
+    Q_INVOKABLE void setVizEnabled(bool enabled);
     Q_INVOKABLE void resetStage(const QString &stage);
     Q_INVOKABLE void setFirstChannel(int channel);
     Q_INVOKABLE void copyMasterToCue();
@@ -35,8 +37,9 @@ private:
     const bool m_source;
     QVariantList m_graph;
     quint64 m_read = 0;
-    bool m_channelPending = false;
-    std::optional<int> m_nextChannel;
+    void putLatest(ApiRoutes::Operation route, QString field, QVariant value, QString stage);
+    bool m_putPending = false;
+    std::optional<QVariant> m_nextValue;
 };
 
 class ProcessingResources : public QObject {

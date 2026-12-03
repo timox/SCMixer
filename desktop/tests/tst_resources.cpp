@@ -227,6 +227,36 @@ private slots:
         QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-1"));
     }
 
+    void workspaceCommandsUseTheSelectedTarget()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        ProcessingTarget source(&api, "src-3", true, this);
+        ProcessingTarget master(&api, "master", false, this);
+        source.reset();
+        QCOMPARE(transport.requests.last().method, "POST");
+        QCOMPARE(transport.requests.last().url.path(), "/api/sources/src-3/processing/reset");
+        master.reset();
+        QCOMPARE(transport.requests.last().url.path(), "/api/outputs/master/reset");
+        const int start = transport.requests.size();
+        master.setVizEnabled(true);
+        source.setVizEnabled(true);
+        source.setVizEnabled(true);
+        source.setVizEnabled(false);
+        QCOMPARE(transport.requests.size(), start + 1);
+        QCOMPARE(transport.requests.last().url.path(), "/api/sources/src-3/viz");
+        QCOMPARE(transport.requests.last().method, "PUT");
+        QCOMPARE(transport.requests.last().body, R"({"enabled":true})");
+        QSignalSpy failure(&source, &ProcessingTarget::failed);
+        transport.reply(start, 409, R"({"error":{"code":"REFUSED","message":"Refus"}})");
+        QCOMPARE(failure.first().first(), "viz");
+        QCOMPARE(transport.requests.size(), start + 2);
+        QCOMPARE(transport.requests.last().body, R"({"enabled":false})");
+    }
+
     void processingTargetsShareIdentityAndUseConfirmedGraphs()
     {
         FakeTransport transport;

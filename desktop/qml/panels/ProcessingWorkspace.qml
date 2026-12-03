@@ -29,7 +29,7 @@ Item {
     // Mesures de la source, fournies à part : les réglages (source) ne changent pas à chaque mesure.
     property var sourceMeter: ({ peakDb: -120, rmsDb: -120 })
     property string page: ""
-    property var chain: []
+    readonly property var chain: dspTarget?.graph || []
     function showInserts(instanceId) {
         inserts.open(instanceId);
     }
@@ -40,9 +40,6 @@ Item {
     readonly property var output: !isSource && store ? (target === "master" ? store.master : store.cue) : ({})
     readonly property var processing: isSource ? (source ? source.processing : ({})) : output
     readonly property var variants: (isSource ? (source || ({})) : output).variants || ({})
-    readonly property string base: isSource ? "/api/sources/" + target + "/processing/" : "/api/outputs/" + target + "/"
-    readonly property string graphPath: isSource ? "/api/sources/" + target + "/processing-graph" : "/api/outputs/" + target + "/processing-graph"
-    readonly property string vizPath: "/api/sources/" + target + "/viz"
     readonly property bool vizEnabled: isSource && !!source && source.vizEnabled === true
     readonly property var context: isSource && source ? { width: source.width, targetLabel: source.name } : ({})
     readonly property real sampleRate: store && store.runtime && store.runtime.sampleRateActual
@@ -73,7 +70,7 @@ Item {
         var scopeKey = isSource ? "source" : "output";
         return parameters[scopeKey] && parameters[scopeKey][name] ? parameters[scopeKey][name] : ({ fields: [] });
     }
-    function refresh() { if (client && target !== "") client.get(graphPath); }
+    function refresh() { dspTarget?.refresh(); }
     function pagePreviewOverrides() {
         return pageLoader.item ? (pageLoader.item["chainPreviewOverrides"] || ({})) : ({});
     }
@@ -87,23 +84,17 @@ Item {
 
     // Les réglages changent souvent pendant un glissement : la chaîne est relue au plus toutes les 150 ms.
     Timer { id: debounce; interval: 150; onTriggered: ws.refresh() }
-    onGraphPathChanged: { chain = []; refresh(); }
-    onVizPathChanged: if (waveformError) waveformError.text = ""
+    onDspTargetChanged: {
+        if (waveformError) waveformError.text = "";
+        refresh();
+    }
+    onChainChanged: ensurePage()
     onProcessingChanged: debounce.restart()
     onVariantsChanged: debounce.restart()
-    Component.onCompleted: refresh()
     Connections {
-        target: ws.client
-        ignoreUnknownSignals: true
-        function onResponseReceived(method, path, body) {
-            if (method === "GET" && path === ws.graphPath) {
-                ws.chain = body;
-                ws.ensurePage();
-            }
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (method === "PUT" && path === ws.vizPath)
-                waveformError.text = message;
+        target: ws.dspTarget
+        function onFailed(stage, message) {
+            if (stage === "viz") waveformError.text = message;
         }
     }
 
@@ -130,13 +121,13 @@ Item {
                 visible: ws.target !== ""
                 text: ws.isSource ? "Réinitialiser la source" : (ws.target === "master" ? "Réinitialiser Master" : "Réinitialiser Cue")
                 confirmText: ws.isSource ? "Confirmer : toute la chaîne, volume compris" : "Confirmer : tous les étages, volume compris"
-                onConfirmed: ws.client.post(ws.base + "reset")
+                onConfirmed: ws.dspTarget?.reset()
             }
             ActionButton {
                 objectName: "button-copy-master"
                 visible: !ws.isSource && ws.target === "cue"
                 label: "Copier Master → Cue"
-                onClicked: ws.client.post("/api/outputs/cue/copy-master")
+                onClicked: ws.dspTarget?.copyMasterToCue()
             }
         }
 
@@ -179,7 +170,7 @@ Item {
                 checked: ws.vizEnabled
                 onToggled: function (enabled) {
                     waveformError.text = "";
-                    ws.client.put(ws.vizPath, { enabled: enabled });
+                    ws.dspTarget?.setVizEnabled(enabled);
                 }
             }
 

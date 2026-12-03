@@ -7,7 +7,7 @@ ProcessingTarget::ProcessingTarget(ApiClient *client, QString id, bool source, Q
     connect(client, &ApiClient::connectedChanged, this, [this] {
         if (!m_client->isConnected()) {
             ++m_read;
-            m_nextChannel.reset();
+            m_nextValue.reset();
             m_graph.clear();
             emit graphChanged();
         }
@@ -85,22 +85,41 @@ void ProcessingTarget::resetLowPassState()
     });
 }
 
+void ProcessingTarget::reset()
+{
+    const auto route = m_source ? ApiRoutes::postSourcesByIdProcessingReset(m_id)
+                                : ApiRoutes::postOutputsByOutputReset(m_id);
+    m_client->request(route, this, [this](const ApiClient::Result &result) {
+        if (!result.code.isEmpty()) emit failed({}, result.message);
+    });
+}
+
+void ProcessingTarget::setVizEnabled(bool enabled)
+{
+    if (m_source)
+        putLatest(ApiRoutes::putSourcesByIdViz(m_id), "enabled", enabled, "viz");
+}
+
 void ProcessingTarget::setFirstChannel(int channel)
 {
-    if (m_source || !m_client->isConnected())
-        return;
-    if (m_channelPending) {
-        m_nextChannel = channel;
+    if (!m_source)
+        putLatest(ApiRoutes::putOutputsByOutputChannels(m_id), "firstChannel", channel, "channels");
+}
+
+void ProcessingTarget::putLatest(ApiRoutes::Operation route, QString field, QVariant value, QString stage)
+{
+    if (!m_client->isConnected()) return;
+    if (m_putPending) {
+        m_nextValue = value;
         return;
     }
-    m_channelPending = true;
-    m_client->request(ApiRoutes::putOutputsByOutputChannels(m_id), this, [this](const ApiClient::Result &result) {
-        if (!result.code.isEmpty())
-            emit failed("channels", result.message);
-        m_channelPending = false;
-        if (const auto next = std::exchange(m_nextChannel, {}))
-            setFirstChannel(*next);
-    }, {{"firstChannel", channel}});
+    m_putPending = true;
+    m_client->request(route, this, [this, route, field, stage](const ApiClient::Result &result) {
+        if (!result.code.isEmpty()) emit failed(stage, result.message);
+        m_putPending = false;
+        if (const auto next = std::exchange(m_nextValue, {}))
+            putLatest(route, field, *next, stage);
+    }, {{field, value}});
 }
 
 void ProcessingTarget::copyMasterToCue()
