@@ -25,6 +25,7 @@
 
 #include "ApiClient.h"
 #include "Benches.h"
+#include "Presets.h"
 #include "GlobalActions.h"
 #include "WorkspaceSettings.h"
 #include "CurveMath.h"
@@ -184,6 +185,8 @@ int main(int argc, char *argv[])
     WebSocketChannel channel(&app);
     ApiClient api(baseUrl, &transport, &channel, &app);
     StateStore store(&app);
+    Presets presets(&api, &app);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Presets", &presets);
     Benches benches(&api, &store, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Benches", &benches);
     GlobalActions actions(&store, &app);

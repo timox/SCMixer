@@ -12,6 +12,7 @@ import SCMixer.Theme
 
 FenetrePanneaux {
     id: win
+    property var presetsResource: null
     property var benches: null
     required property var client
     required property var store
@@ -279,7 +280,7 @@ FenetrePanneaux {
                 famille: Theme.session
                 titre: "Presets"
                 ouvert: false
-                PresetsTab { anchors.fill: parent; client: win.client; enabled: win.client.connected }
+                PresetsTab { anchors.fill: parent; resource: win.presetsResource; enabled: win.client.connected }
             }
             Panneau {
                 id: routingPane

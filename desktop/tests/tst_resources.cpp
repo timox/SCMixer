@@ -1,4 +1,5 @@
 #include "Benches.h"
+#include "Presets.h"
 #include "FakeApiTransport.h"
 #include <QFile>
 #include <QJsonDocument>
@@ -7,6 +8,35 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void presetsIgnoreStaleListsAndReportFailedSaves()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        QSignalSpy saved(&presets, &Presets::saved);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        const int oldRead = transport.requests.size() - 1;
+        const auto ticket = presets.save("Soirée");
+        QCOMPARE(transport.requests.last().method, QString("POST"));
+        transport.reply(oldRead + 1, 201, R"({"id":"p1"})");
+        QCOMPARE(saved.size(), 1);
+        QCOMPARE(saved.first().first().toULongLong(), ticket);
+        transport.reply(oldRead + 2, 200, R"([{"id":"p1"}])");
+        transport.reply(oldRead, 200, "[]");
+        QCOMPARE(presets.list().size(), 1);
+        presets.save("Essai");
+        transport.reply(oldRead + 3, 409, R"({"error":{"code":"BUSY","message":"Refus"}})");
+        QCOMPARE(saved.size(), 1);
+        QCOMPARE(presets.error(), QString("Refus"));
+        presets.remove("p1");
+        QCOMPARE(transport.requests.last().method, QString("DELETE"));
+        transport.reply(oldRead + 4, 204, {});
+        transport.reply(oldRead + 5, 200, "[]");
+        QVERIFY(presets.list().isEmpty());
+    }
+
     void benchUsesConfirmedValuesAndKeepsPendingEdits()
     {
         FakeTransport transport;

@@ -28,7 +28,17 @@ Item {
         property string error: ""
         function startEq() { ++starts }
     }
-    PresetsTab { id: presets; width: 700; height: 400; client: fakeApi }
+    QtObject {
+        id: presetModel
+        property var list: []
+        property string error: ""
+        property string loaded: ""
+        signal saved(double request, string name)
+        function save(name) { return 7 }
+        function load(id) { loaded = id }
+        function refresh() {}
+    }
+    PresetsTab { id: presets; width: 700; height: 400; resource: presetModel }
     EngineTab { id: engineTab; benches: benchesModel; y: 400; width: 1400; height: 500; client: fakeApi; store: testStore }
     EngineBar { id: bar; x: 700; width: 700; client: fakeApi; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
     LogTab { id: logTab; x: 700; y: 40; width: 700; height: 360; client: fakeApi }
@@ -117,15 +127,29 @@ Item {
             }
         }
 
+        function test_saveKeepsDraftAcrossRefusalAndOtherResponses() {
+            const field = child(presets, "field-preset-name");
+            field.text = "Soirée";
+            child(presets, "button-save").toggled(true);
+            presetModel.error = "Connexion interrompue";
+            compare(field.text, "Soirée");
+            presetModel.saved(6, "Soirée");
+            compare(field.text, "Soirée");
+            field.text = "Nouveau nom";
+            presetModel.saved(7, "Soirée");
+            compare(field.text, "Nouveau nom");
+        }
+
         function test_applyNeedsConfirmation() {
-            fakeApi.responseReceived("GET", "/api/presets", [{ id: "preset-1", name: "Soirée", createdAt: "2026-11-06T00:00:00.000Z" }]);
+            presetModel.loaded = "";
+            presetModel.list = [{ id: "preset-1", name: "Soirée", createdAt: "2026-11-06T00:00:00.000Z" }];
             tryVerify(function () { return child(presets.list, "preset-preset-1") !== null; });
             var apply = child(child(presets.list, "preset-preset-1"), "apply");
             apply.toggled(true);
-            compare(posts("/api/presets/preset-1/apply"), 0, "aucun appel sans confirmation");
+            compare(presetModel.loaded, "", "aucun appel sans confirmation");
             verify(apply.armed);
             apply.toggled(true);
-            compare(posts("/api/presets/preset-1/apply"), 1);
+            compare(presetModel.loaded, "preset-1");
         }
 
         function test_restoringDisablesLifecycle() {
