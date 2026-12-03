@@ -4,36 +4,26 @@ import QtQuick.Controls
 import "../controls"
 import SCMixer.Theme
 
-// Arbre des nœuds de scsynth (GET /api/engine/node-tree), relu à la demande.
 Rectangle {
     id: tree
-    property var client: null
-    property var nodes: []
-    readonly property string path: "/api/engine/node-tree"
-
-    function refresh() { if (client) client.get(path); }
-    function depthOf(node, byId) {
-        var depth = 0;
-        for (var p = byId[node.parentId]; p; p = byId[p.parentId])
-            depth += 1;
-        return depth;
+    required property var resource
+    readonly property var nodes: {
+        const nodes = resource?.snapshot?.nodes || [];
+        const byId = new Map(nodes.map(node => [node.nodeId, node]));
+        return nodes.map(node => {
+            const parents = new Set([node.nodeId]);
+            let parent = byId.get(node.parentId);
+            while (parent && !parents.has(parent.nodeId)) {
+                parents.add(parent.nodeId);
+                parent = byId.get(parent.parentId);
+            }
+            return {node, depth: parents.size - 1};
+        });
     }
 
     color: Theme.panel
     radius: Theme.radiusXl
     border.color: Theme.line
-
-    Connections {
-        target: tree.client
-        ignoreUnknownSignals: true
-        function onResponseReceived(method, path, body) {
-            if (path !== tree.path)
-                return;
-            var byId = {};
-            body.nodes.forEach(function (n) { byId[n.nodeId] = n; });
-            tree.nodes = body.nodes.map(function (n) { return { node: n, depth: tree.depthOf(n, byId) }; });
-        }
-    }
 
     Column {
         id: header
@@ -42,7 +32,7 @@ Rectangle {
         Row {
             spacing: 8
             Text { text: "ARBRE DES NŒUDS"; color: Theme.dim; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
-            Toggle { label: "Actualiser"; onToggled: tree.refresh() }
+            Toggle { label: "Actualiser"; onToggled: tree.resource?.refresh() }
             Text { text: tree.nodes.length + " nœud(s)"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
         }
     }

@@ -9,6 +9,7 @@ import SCMixer.Theme
 // d'exécution, arbre des nœuds et bancs de mesure.
 Item {
     id: tab
+    property var nodeTree: null
     property var benches: null
     property var client: null
     property var store: null
@@ -164,7 +165,7 @@ Item {
                 Layout.preferredHeight: 240
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                client: tab.client
+                resource: tab.nodeTree
                 enabled: tab.status === "running"
             }
         }

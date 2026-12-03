@@ -1,6 +1,7 @@
 #include "Benches.h"
 #include "Presets.h"
 #include "EngineLog.h"
+#include "NodeTree.h"
 #include "FakeApiTransport.h"
 #include <QFile>
 #include <QJsonDocument>
@@ -9,6 +10,32 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void nodeTreeUsesCurrentResponseAndClearsOnDisconnect()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        NodeTree tree(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        tree.refresh();
+        const int first = transport.requests.size() - 1;
+        QCOMPARE(transport.requests[first].url.path(), QString("/api/engine/node-tree"));
+        tree.refresh();
+        transport.reply(first + 1, 200, R"({"rootId":0,"nodes":[{"nodeId":8,"parentId":0}]})");
+        transport.reply(first, 200, R"({"rootId":0,"nodes":[]})");
+        QCOMPARE(tree.snapshot().value("nodes").toList().size(), 1);
+        tree.refresh();
+        transport.reply(first + 2, 200, R"({"rootId":0})");
+        QVERIFY(!tree.error().isEmpty());
+        QVERIFY(tree.snapshot().isEmpty());
+        tree.refresh();
+        emit channel.disconnected();
+        transport.reply(first + 3, 200, R"({"rootId":0,"nodes":[]})");
+        QVERIFY(tree.snapshot().isEmpty());
+        QVERIFY(tree.error().isEmpty());
+    }
+
     void journalRecoversMissingHistoryAndMergesLiveEvents()
     {
         FakeTransport transport;
