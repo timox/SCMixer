@@ -1,3 +1,32 @@
+/** Sélecteurs du chemin DSP relevés par /s_get ; un contrôle mappé ou absent reste indéterminé. */
+export function processingActive(stage, definition, controls = {}, insert, returnBypass) {
+  const flag = (value, active) => value === 0 || value === 1 ? value === active : undefined;
+  switch (stage) {
+    case 'input':
+    case 'base': return true; // Prise d'entrée et traitement de sortie composites sans bypass global.
+    case 'eq':
+      if (/^mx_eqdirect_\d+$/.test(definition)) return false;
+      if (/^mx_eq_\d+$/.test(definition)) return true;
+      return undefined;
+    case 'hp':
+    case 'lp': return flag(controls.enabled, 1);
+    case 'pitch': return Number.isFinite(controls.blend) ? controls.blend > -1 : undefined;
+    case 'dyn': {
+      const bands = [controls.lowBypass, controls.midBypass, controls.highBypass];
+      if (bands.includes(0)) return true;
+      return bands.every(value => value === 1) ? false : undefined;
+    }
+    case 'mix': return flag(controls.mute, 0);
+    case 'compressor': return flag(controls.compressorBypass, 0);
+    case 'limiter': return flag(controls.limiterEnabled, 1);
+    case 'vst':
+    case 'vstReturn':
+      if (returnBypass === 1 || insert?.directConfirmed || ['failed', 'ejected'].includes(insert?.status)) return false;
+      return insert?.status === 'active' ? flag(returnBypass, 0) : undefined;
+    default: return undefined;
+  }
+}
+
 function busAddress(expression, controls, hardwareOutputs) {
   if (typeof expression === 'number') return expression;
   if (typeof expression === 'string') return controls?.[expression];

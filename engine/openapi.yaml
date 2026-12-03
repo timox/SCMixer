@@ -1697,6 +1697,9 @@ components:
         kind: { type: string }
         alignKey: { type: string }
         alignLabel: { type: string }
+        processingActive:
+          type: boolean
+          description: "Au relevé, le chemin du traitement est engagé, même sur un signal silencieux. Faux pour un chemin direct, un mix coupé ou un insert dont l’arrêt est confirmé. Absent pour l’infrastructure et les états indéterminés."
         instrumented:
           type: object
           properties:

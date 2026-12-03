@@ -1,20 +1,33 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { SYNTHDEF_CATALOG } from '../contract/synthdef-catalog.js';
 
-// Un seul /s_get par Synth, limité aux contrôles qui adressent un bus audio.
+// La grammaire des variantes ne peut modifier ni les ports ni le sélecteur dry/wet de l'enveloppe.
+function variantEnvelopes(session) {
+  const names = new Map();
+  for (const target of [...(session?.sources ?? []), ...Object.values(session?.outputs ?? {})]) {
+    for (const variant of Object.values(target.variants ?? {})) {
+      const base = SYNTHDEF_CATALOG[variant.scope]?.[variant.stage]?.models.find(m => m.id === variant.model);
+      if (base) names.set(variant.def.replace('{width}', target.width), base.def.replace('{width}', target.width));
+    }
+  }
+  return names;
+}
+
+// Un seul /s_get par Synth pour ses adresses de bus et ses sélecteurs de traitement.
 // Les descriptions volumineuses passent par un fichier temporaire privé du moteur.
-export async function readTopologyPorts(tree, query) {
+export async function readTopologyPorts(tree, query, session) {
   const synths = tree.nodes.filter(n => n.kind === 'synth' && /^[A-Za-z0-9_]+$/.test(n.synthDef));
-  const instances = synths.map(n => '[' + n.nodeId + ',' + JSON.stringify(n.synthDef) + ']').join(',');
+  const envelopes = variantEnvelopes(session);
+  const instances = synths.map(n => JSON.stringify([n.nodeId, n.synthDef, envelopes.get(n.synthDef) ?? n.synthDef])).join(',');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scmixer-topology-'));
   const filename = path.join(dir,'ports.json');
   try {
     const code = String.raw`var defs = Dictionary.new, ports = List.new, values = List.new, ids = List.new;
 var pending = 0, cond = Condition(false), responders = List.new, messages = List.new;
-var describe = { |name|
-  var d = SynthDescLib.global.at(name.asSymbol), rows = List.new;
-  var expression;
+var describe = { |name, d|
+  var rows = List.new, expression;
   expression = { |b|
     case { b.isNumber } { b }
          { b.isKindOf(Symbol) } { b.asString }
@@ -51,7 +64,8 @@ var identify = { |node, scope, target, stage, instance = ""|
 protect {
   [${instances}].do { |instance|
     var id = instance[0], name = instance[1], names, collectNames;
-    if(defs[name].isNil) { describe.(name) };
+    var desc = SynthDescLib.global.at(name.asSymbol) ?? { SynthDescLib.global.at(instance[2].asSymbol) };
+    if(defs[name].isNil) { describe.(name, desc) };
     names = Set.new;
     collectNames = { |x|
       if(x.isString) { if(x.notEmpty) { names.add(x) } } {
@@ -59,6 +73,11 @@ protect {
       }
     };
     defs[name].do { |row| collectNames.(row[1]) };
+    if(desc.notNil) {
+      #[enabled, bypass, blend, mute, lowBypass, midBypass, highBypass, compressorBypass, limiterEnabled].do { |field|
+        if(desc.controlDict.includesKey(field)) { names.add(field.asString) }
+      }
+    };
     names = names.asArray;
     if(names.notEmpty) {
       pending = pending + 1;

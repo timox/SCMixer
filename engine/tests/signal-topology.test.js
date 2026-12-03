@@ -1,6 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectTopology} from '../src/contract/signal-topology.js';
+import {processingActive, projectTopology} from '../src/contract/signal-topology.js';
+
+test('traitement engagé : chemin direct, enveloppes de variantes et valeur non confirmée', () => {
+  for (const [stage, def, controls, active] of [
+    ['eq', 'mx_eqdirect_2', {}, false], ['eq', 'mx_eq_8', {}, true],
+    ['hp', 'mx_variant_a', {enabled:0}, false], ['lp', 'mx_variant_b', {enabled:1}, true],
+    ['lp', 'inconnu', {enabled:'c12'}, undefined],
+    ['pitch', 'mx_pitch_1', {blend:-1}, false], ['pitch', 'mx_pitch_8', {blend:0}, true],
+    ['mix', 'mx_mix_2', {mute:1}, false], ['mix', 'mx_mix_2', {mute:0,volume:0}, true],
+    ['dyn', 'mx_dyn_2', {lowBypass:1,midBypass:1,highBypass:1}, false],
+    ['dyn', 'mx_dyn_2', {lowBypass:1,midBypass:0}, true], ['dyn', 'mx_dyn_2', {}, undefined],
+    ['compressor', 'mx_output_variant_a', {compressorBypass:1}, false],
+    ['limiter', 'mx_output_variant_b', {limiterEnabled:1}, true],
+    ['writer', 'mx_output_writer', {}, undefined], ['input', 'mx_in_2', {}, true],
+  ]) assert.equal(processingActive(stage, def, controls), active, stage);
+  for (const stage of ['vst', 'vstReturn']) {
+    const active = (status, bypass) => processingActive(stage, null, {}, {status}, bypass);
+    assert.equal(active('active', 0), true);
+    assert.equal(active('active', 1), false);
+    assert.equal(active('failed', 0), false);
+    assert.equal(active('active', undefined), undefined);
+    assert.equal(active('unresponsive', 0), undefined);
+  }
+});
 
 test('ordre physique, remplacement, somme et recouvrement mono/stéréo sans indices graphiques', () => {
   const tree = {rootId:0, nodes:['a','b','c','d','e'].map((synthDef, order) => ({
@@ -32,7 +55,7 @@ test('route de topologie : relevé cohérent, lecture sans mutation, arbre chang
     const filename = /File\.use\("(.*?)", "w"/.exec(code)?.[1];
     if (filename) {
       writeFileSync(filename,JSON.stringify([[['test_routes',[['reads','bus',2,'In'],['writes',0,2,'Out']]]],
-        [[104,[['bus',16]]]], [[104,'source','id','vstReturn','instance']]]));
+        [[104,[['bus',16],['bypass',1]]]], [[104,'source','id','vstReturn','instance']]]));
       return 'ok';
     }
   }}});
@@ -43,6 +66,7 @@ test('route de topologie : relevé cohérent, lecture sans mutation, arbre chang
   assert.equal(first.body.status,'running');
   assert.equal(first.body.nodes[0].reads[0].first,16);
   assert.equal(first.body.nodes[0].hints.kind,'selector');
+  assert.equal(first.body.nodes[0].hints.processingActive,false);
   assert.deepEqual(first.body.nodes[0].hints.settingsLink,
     {scope:'insert', target:'id', stage:'vstReturn', instanceId:'instance'});
   assert.equal(first.body.buses[0].hardwareOutput,true);

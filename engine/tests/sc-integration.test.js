@@ -223,7 +223,9 @@ import { readTopologyPorts } from '../src/runtime/topology-ports.js';
 test('topologie : les ports et largeurs proviennent de la définition compilée', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-topology-test-'));
   try {
-    const tree = {nodes:[{kind:'synth', nodeId:123, synthDef:'test_routes'}, {kind:'synth',nodeId:124,synthDef:'test_input'}]};
+    const tree = {nodes:[{kind:'synth', nodeId:123, synthDef:'test_routes'}, {kind:'synth',nodeId:124,synthDef:'test_input'},
+      {kind:'synth',nodeId:125,synthDef:'mx_variant_test_2'}, {kind:'synth',nodeId:126,synthDef:'unknown'}]};
+    const session = {sources:[{width:2, variants:{hp:{scope:'source',stage:'hp',model:'HPF',def:'mx_variant_test_{width}'}}}]};
     const snapshot = await readTopologyPorts(tree, async code => {
       const file = path.join(dir,'read.scd');
       fs.writeFileSync(file, String.raw`var endpoint = NetAddr("127.0.0.1", NetAddr.langPort);
@@ -231,20 +233,29 @@ test('topologie : les ports et largeurs proviennent de la définition compilée'
         try {
         SynthDef(\test_routes,{ |bus=10| ReplaceOut.ar(6, In.ar(bus, 2)) }).asSynthDesc;
         SynthDef(\test_input,{ |bus=10| Out.ar(6,SoundIn.ar(bus-1)) }).asSynthDesc;
+        SynthDef(\mx_hpHPF_2,{ |bus=10, enabled=0| ReplaceOut.ar(bus, In.ar(bus, 2) * enabled) }).asSynthDesc;
         ~mxServer = (addr:endpoint, sendMsg:{ |self ...args| endpoint.sendMsg(*args) });
-        OSCFunc({ |msg| endpoint.sendMsg('/n_set', msg[1], msg[2], 17) }, '/s_get', endpoint);
+        OSCFunc({ |msg| endpoint.sendMsg(*(['/n_set',msg[1]] ++ msg.drop(2).collect { |name|
+          [name, if(name.asSymbol == \enabled){1}{17}]
+        }.flatten)) }, '/s_get', endpoint);
         ~mxSources = Dictionary.new; ~mxOutputs = Dictionary.new; ~mxVstSlots = Dictionary.new;
         fork { try { ("MX-TOPOLOGY " ++ { ${code} }.value).postln } { |err| err.reportError }; 0.exit };
         } { |err| err.reportError; 1.exit };`);
       const result = await runSclang(file);
       assert.match(result.output, /^MX-TOPOLOGY ok$/m, result.output.slice(-3500));
       return 'ok';
-    });
+    }, session);
     const input = snapshot.definitions.get('test_input').find(port => port.direction === 'reads');
     const model = projectTopology({rootId:0, nodes:[{kind:'synth',nodeId:124,parentId:0,order:0,
       synthDef:'test_input',controls:snapshot.controls.get(124)}]}, snapshot.definitions,new Map(),8);
     assert.equal(model.nodes[0].reads[0]?.first, 24, JSON.stringify(input));
     assert.deepEqual(snapshot.controls.get(123), {bus:17});
+    assert.deepEqual(snapshot.controls.get(125), {bus:17,enabled:1});
+    assert.deepEqual(snapshot.definitions.get('mx_variant_test_2'), [
+      {direction:'reads',address:'bus',width:2,type:'In'},
+      {direction:'writes',address:'bus',width:2,type:'ReplaceOut'},
+    ]);
+    assert.equal(snapshot.definitions.has('unknown'), false);
     assert.deepEqual(snapshot.definitions.get('test_routes'), [
       {direction:'reads',address:'bus',width:2,type:'In'},
       {direction:'writes',address:6,width:2,type:'ReplaceOut'},

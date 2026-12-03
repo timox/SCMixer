@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { projectTopology } from '../contract/signal-topology.js';
+import { processingActive, projectTopology } from '../contract/signal-topology.js';
 import { readTopologyPorts } from './topology-ports.js';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -945,12 +945,15 @@ export class EngineProcess extends EventEmitter {
       if (!ctx || this.#status !== 'running') return empty('unavailable');
       const query = code => ctx.queue.run(code, {result:true});
       const before = await this.nodeTree();
-      const {definitions, controls, identities} = await readTopologyPorts(before, query);
+      const {definitions, controls, identities} = await readTopologyPorts(before, query, this.#session);
       if (ctx !== this.#ctx || this.#status !== 'running') return empty('unavailable');
       const after = await this.nodeTree();
       if (ctx !== this.#ctx || this.#status !== 'running') return empty('unavailable');
       if (JSON.stringify(before) !== JSON.stringify(after)) return empty('stale');
       const hints = new Map();
+      const observed = new Map(after.nodes.map(node => [node.nodeId, node.synthDef]));
+      const returns = new Map(identities.filter(([, , , stage]) => stage === 'vstReturn')
+        .map(([node, , , , instance]) => [instance, controls.get(node)?.bypass]));
       for (const [node, scope, target, stage, instance] of identities) {
         const name = this.#session.sources.find(s => s.id === target)?.name ?? target;
         const id = [scope,target,stage,instance].map(encodeURIComponent).join('/');
@@ -958,6 +961,9 @@ export class EngineProcess extends EventEmitter {
         const kind = stage ? SIGNAL_STAGE_KINDS.get(stage) ?? 'synth' : 'group';
         const hint = {label, kind};
         if (stage) {
+          const insert = instance && ctx.vst?.list(target).find(i => i.instanceId === instance);
+          const active = processingActive(stage, observed.get(node), controls.get(node), insert, returns.get(instance));
+          if (active !== undefined) hint.processingActive = active;
           Object.assign(hint, {alignKey:stage, alignLabel:label});
           const sheets = stage === 'input' ? ['input','smoothing','inputCompressor']
             : stage === 'dyn' ? ['bandCompressor'] : stage === 'base' ? ['eq','infraHpf','sideHpf','clipper','mix']
