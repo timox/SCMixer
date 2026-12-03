@@ -25,6 +25,9 @@ Flickable {
         railGap:Math.round(Theme.graphRailGap*zoom), badge:Theme.graphBadgeSizeSmall,
         nodeWidth:Math.round(Theme.graphNodeWidth*zoom), nodeHeight:Math.max(caption.height+Theme.graphFramePadding,Math.round(Theme.graphNodeHeight*zoom)),
         detailWidth:Math.round(Theme.graphDetailWidth*zoom), titleWidth:Theme.graphGroupTitleWidth,
+        viewportWidth:view.width,
+        groupIdWidth:g=>caption.advanceWidth(qsTr("Groupe #%1").arg(g.nodeId)),
+        nodePortsWidth:n=>caption.advanceWidth(view.shortPorts(n)),
         groupTextWidth:g=>caption.advanceWidth(nav.byId.get(g.id).label),
         busTextWidth:b=>caption.advanceWidth(Navigation.range(b)),
         rangeTextWidth:b=>caption.advanceWidth(Navigation.range(b).split(" · ")[0]),
@@ -72,6 +75,10 @@ Flickable {
         return hit
     }
     function ports(items) { return (items || []).map(Navigation.range).join(", ") || "—" }
+    function shortPorts(node) {
+        function ranges(ports) { return (ports || []).map(p=>Navigation.range(p).split(" · ")[0]).join(", ") || "—" }
+        return qsTr("Lit %1 · écrit %2").arg(ranges(node.reads)).arg(ranges(node.writes))
+    }
     function revealSelection() {
         const id=selectedId
         const rect=diagram.tiles.find(t=>t.id===id) || diagram.labels.find(l=>l.bus.id===id)
@@ -140,7 +147,7 @@ Flickable {
                 id: frame
                 required property var modelData
                 objectName: "route-frame-" + modelData.id
-                z: 2; visible: !modelData.root
+                z: 2; visible: !modelData.root && (!modelData.organization || view.selectedId===modelData.id)
                 x:modelData.x; y:modelData.y; width:modelData.w; height:modelData.h
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
@@ -166,6 +173,20 @@ Flickable {
             onPositionChanged: event=> { view.hoverBus=view.busAt(event.x,event.y) }
             onExited: view.hoverBus=""
             onClicked: event=> { const id=view.busAt(event.x,event.y); if (id) view.picked(id) }
+        }
+        Repeater {
+            model:view.diagram.frames.filter(f=>f.summaryCard)
+            delegate: Rectangle {
+                required property var modelData
+                z:5; x:modelData.x+border.width; y:modelData.y+border.width
+                width:modelData.w-border.width*2; height:modelData.h-border.width*2; radius:Theme.radiusLg
+                border.width:Theme.graphFrameStroke; border.color:Theme.controlBorder
+                color:Theme.surfacePanel
+                Rectangle {
+                    anchors.fill:parent; radius:parent.radius
+                    color:Navigation.zone(view.nav.byId.get(modelData.id),view.trail,Theme)
+                }
+            }
         }
         Repeater {
             model: view.diagram.tiles
@@ -195,10 +216,12 @@ Flickable {
                 readonly property string portsText: qsTr("Lit %1 · écrit %2").arg(view.ports(modelData.node.reads)).arg(view.ports(modelData.node.writes))
                 z:6; x:modelData.x; y:modelData.y; width:modelData.w; height:modelData.h
                 kind:entry.kind; iconOnly:modelData.compact; badgeSize:iconOnly ? Theme.graphBadgeSizeSmall : Theme.graphBadgeSize
+                prominent:!!modelData.readerCard
                 leftPadding: iconOnly ? 0 : Theme.radiusSm
                 rightPadding:leftPadding
                 ink: Theme.textPrimary; text:entry.label
-                detail:detailed ? "#" + modelData.node.nodeId + " " + modelData.node.synthDef + "\n" + portsText : ""
+                detail:modelData.readerCard ? view.shortPorts(modelData.node)
+                    : detailed ? "#" + modelData.node.nodeId + " " + modelData.node.synthDef + "\n" + portsText : ""
                 tooltip:entry.label+"\n#"+modelData.node.nodeId+" "+modelData.node.synthDef+"\n"+portsText
                 onClicked:view.picked(modelData.id)
                 onActiveFocusChanged: if (activeFocus) view.focusedControl=this
@@ -209,7 +232,7 @@ Flickable {
             delegate: Item {
                 id: title
                 required property var modelData
-                visible: !modelData.root
+                visible: !modelData.root && !modelData.organization
                 z:6; x:modelData.x+Theme.graphFramePadding/2; y:modelData.y
                 width:modelData.w-Theme.graphFramePadding; height:view.metrics.badge+view.metrics.padding
                 AbstractButton {
@@ -226,14 +249,26 @@ Flickable {
                 GraphMapControl {
                     objectName:"route-group-"+title.modelData.id
                     x:expander.width; height:title.height; width:title.modelData.titleWidth-x-Theme.graphFramePadding/2
-                    kind:"group"; text:view.nav.byId.get(title.modelData.id).label
+                    kind:title.modelData.summaryCard ? title.modelData.role : "group"
+                    prominent:title.modelData.summaryCard
+                    badgeSize:title.modelData.summaryCard ? Theme.graphBadgeSize : Theme.graphBadgeSizeSmall
+                    ink:title.modelData.summaryCard ? Theme.textPrimary : Theme.textSecondary
+                    text:(title.modelData.summaryCard && title.modelData.group.hints?.label) || view.nav.byId.get(title.modelData.id).label
+                    tooltip:view.nav.byId.get(title.modelData.id).label
                     onClicked:view.picked(title.modelData.id)
                     onActiveFocusChanged: if (activeFocus) view.focusedControl=this
                 }
                 Text {
+                    visible:title.modelData.summaryCard; x:Theme.graphFramePadding/2; y:title.height
+                    height:title.height; verticalAlignment:Text.AlignVCenter
+                    color:Theme.textSecondary; font.family:Theme.fontFamily; font.pixelSize:Theme.fontCaption
+                    text:qsTr("Groupe #%1").arg(title.modelData.group.nodeId)
+                }
+                Text {
                     visible:title.modelData.folded || !title.modelData.count && !title.modelData.group.children.length
                     x:title.modelData.folded ? title.modelData.countX-title.x : Theme.graphFramePadding
-                    y:title.modelData.folded ? 0 : title.height
+                    y:title.modelData.summaryCard ? title.height*2 - (title.height-Theme.graphBadgeSizeSmall)/2
+                      : title.modelData.folded ? 0 : title.height
                     height:title.height; verticalAlignment:Text.AlignVCenter
                     font.pixelSize:Theme.fontCaption; color:Theme.textSecondary
                     text:title.modelData.count ? qsTr("%1 nœuds, replié").arg(title.modelData.count) : qsTr("vide")
@@ -248,7 +283,8 @@ Flickable {
                 objectName:"route-bus-"+modelData.bus.id
                 z:6; x:modelData.x; y:modelData.y; width:modelData.width; height:view.metrics.badge+view.metrics.padding
                 kind:"bus"; ink:Theme.nodeBus; centerContents:!!modelData.vertical
-                text:modelData.vertical ? Navigation.range(modelData.bus).split(" · ")[0] : Navigation.range(modelData.bus)
+                text:modelData.hardware ? qsTr("Sortie %1").arg(Navigation.range(modelData.bus).split(" · ")[0])
+                     : modelData.vertical ? Navigation.range(modelData.bus).split(" · ")[0] : Navigation.range(modelData.bus)
                 detail:modelData.bus.hints?.created ? qsTr("Bus créé") : ""
                 tooltip:qsTr("Bus %1").arg(Navigation.range(modelData.bus))
                 onHoveredChanged:{ if (hovered) view.hoverBus=modelData.bus.id; else if (view.hoverBus===modelData.bus.id) view.hoverBus="" }

@@ -6,6 +6,7 @@ import vm from 'node:vm';
 const read = path => readFileSync(new URL(path,import.meta.url),'utf8');
 const project = vm.runInNewContext(read('../qml/panels/GraphLayout.js').replace('.pragma library','')+';project');
 const metrics = {padding:12,rowGap:14,railGap:60,badge:12,nodeWidth:66,nodeHeight:34,detailWidth:164,titleWidth:180,
+  viewportWidth:920,groupIdWidth:()=>75,nodePortsWidth:()=>125,
   groupTextWidth:g=>String(g.nodeId).length*6+60,busTextWidth:()=>75,rangeTextWidth:()=>40,countTextWidth:()=>85};
 const fixture = JSON.parse(read('./fixtures/signal-topology.json'));
 function layout(topology,level=1,folded={}) {
@@ -83,9 +84,15 @@ test('realistic fixture preserves source groups and ordered badges at overview',
     assert.ok(scene.frames.find(f=>f.id===id).folded);
     assert.deepEqual(Array.from(scene.tiles.filter(t=>t.parent===id),t=>t.id),
       fixture.groups.find(g=>g.id===id).children);
-    assert.ok(scene.labels.some(l=>l.y===scene.frames.find(f=>f.id===id).y));
+    const card=scene.frames.find(f=>f.id===id);
+    assert.ok(card.summaryCard);
+    assert.ok(scene.labels.some(l=>l.y>card.y && l.y<card.y+card.h && l.x>card.x && l.x<card.x+card.w));
   }
   assertRails(scene);
+  assert.ok(scene.frames.find(f=>f.id==='sources').organization);
+  const outputs=scene.tiles.filter(t=>t.readerCard);
+  assert.equal(outputs.length,2);
+  assert.ok(outputs[0].y+outputs[0].h<outputs[1].y && outputs.every(t=>!t.compact && t.w>=metrics.detailWidth));
   for(const level of [1,2]) assertRails(layout(fixture,level,{firefoxwasapi:true,renoise910:true}));
 });
 test('new private bus in the next revision, two branches, no hints and a feedback edge',()=>{

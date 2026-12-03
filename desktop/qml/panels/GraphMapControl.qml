@@ -9,6 +9,7 @@ AbstractButton {
     property int badgeSize: Theme.graphBadgeSizeSmall
     property bool iconOnly: false
     property bool centerContents: false
+    property bool prominent: false
     property string detail: ""
     property color ink: Theme.textSecondary
     property string tooltip: text
@@ -35,6 +36,7 @@ AbstractButton {
                 Text {
                     id: caption
                     width: parent.width; text: control.text; color: control.ink
+                    font.weight:control.prominent ? Font.DemiBold : Font.Normal
                     font.family:Theme.fontFamily; font.pixelSize:Theme.fontCaption; elide: Text.ElideRight
                 }
                 Repeater {

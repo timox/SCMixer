@@ -41,13 +41,17 @@ function project(snapshot, level, folded, metrics) {
     function layoutGroup(group, x, y, depth, isRoot) {
         const all = members(group)
         const leaf = group.children.length > 0 && group.children.every(id => nodes.has(id))
-        const isFolded = folded[group.id] ?? (compact && leaf)
+        const receiver = terminal.has(group.id)
+        const isFolded = folded[group.id] ?? (compact && leaf && !receiver)
+        const summaryCard = compact && isFolded
+        const organization = compact && !isFolded && group.children.length > 0 && group.children.every(id=>groups.has(id))
         const local = (locals.get(group.id) || []).slice().sort((a,b) =>
             (b.readers.length + b.writers.length) - (a.readers.length + a.writers.length))
         const headerBuses = local.filter(b => b === local[0] || !b.readers.length || !b.writers.length)
         const title = Math.min(titleWidth, metrics.groupTextWidth(group) + badge * 2 + padding * 2)
         const frame = {id:group.id, group:group, x:x, y:y, depth:depth, root:isRoot,
-            folded:isFolded, count:all.length, headerBuses:headerBuses, titleWidth:title}
+            folded:isFolded, count:all.length, headerBuses:headerBuses, titleWidth:title,
+            summaryCard:summaryCard, organization:organization, role:all[0]?.hints?.kind || "group"}
         frameById.set(frame.id,frame)
         frames.push(frame)
         const portsBelow = terminal.has(group.id) && !isFolded
@@ -57,20 +61,33 @@ function project(snapshot, level, folded, metrics) {
         const start = x + padding
         const titleEnd = x + headerWidth
         if (isFolded) {
+            const firstBadge = summaryCard ? start + badge : titleEnd
             all.forEach((node,i) => {
                 const tile = {id:node.id, node:node, compact:true, parent:group.id,
-                    x:titleEnd+i*(badge+padding/2), y:y+(header-badge)/2, w:badge, h:badge}
+                    x:firstBadge+i*(badge+padding/2), y:summaryCard ? y+header*2 : y+(header-badge)/2, w:badge, h:badge}
                 positions.set(node.id,tile)
                 tiles.push(tile)
                 right = tile.x + tile.w + padding
             })
             frame.countX = right
             right += metrics.countTextWidth(all.length) + padding
-            cursor = y + header
+            cursor = y + header*(summaryCard ? 3 : 1)
+            if (summaryCard) {
+                frame.metaWidth=metrics.groupIdWidth(group)+padding
+                right=Math.max(right,start+frame.metaWidth+headerBuses.reduce((sum,b)=>sum+metrics.busTextWidth(b)+badge+padding,0),
+                    x+titleWidth+padding)
+                frame.titleWidth=right-x
+            }
         } else {
+            if (organization) cursor=y+(isRoot ? header : 0)
             let run = []
             function placeRow() {
                 if (!run.length) return
+                if (compact && receiver) {
+                    // Nest reader elbows by bus address; execution order stays in the navigation tree.
+                    const incoming = id => Math.max(-1,...shared.filter(b=>b.readers.includes(id)).map(b=>b.first))
+                    run.sort((a,b)=>incoming(b.id)-incoming(a.id))
+                }
                 const row = new Set(run.map(n => n.id))
                 const secondary = local.filter(b => b !== local[0] && b.writers.some(id => row.has(id))
                         && b.readers.some(id => row.has(id)))
@@ -80,12 +97,14 @@ function project(snapshot, level, folded, metrics) {
                         && !local[0]?.writers.includes(node.id))
                     const lane = index + 1
                     const vertical = terminal.has(group.id)
-                    const tile = {id:node.id, node:node, compact:false, parent:group.id,
+                    const tile = {id:node.id, node:node, compact:false, parent:group.id, readerCard:compact && vertical,
                         x:start+(vertical ? 0 : column)*(w+padding),
-                        y:cursor+lane*(h+rowGap+header)-(lane ? header : 0)+(vertical ? column*(h+rowGap+header) : 0), w:w, h:h}
+                        y:cursor+lane*(h+rowGap+header)-(lane ? header : 0)+(vertical ? column*(h+rowGap+header) : 0),
+                        w:compact && vertical ? Math.max(detailWidth,metrics.nodePortsWidth(node)+badge+padding*2) : w,
+                        h:compact && vertical ? h+padding : h}
                     positions.set(node.id,tile)
                     tiles.push(tile)
-                    right = Math.max(right,tile.x+w+padding)
+                    right = Math.max(right,tile.x+tile.w+padding)
                     column++
                 }
                 secondary.forEach((b,index) => {
@@ -102,9 +121,9 @@ function project(snapshot, level, folded, metrics) {
                 if (nodes.has(id)) { run.push(nodes.get(id)); continue }
                 if (!groups.has(id)) continue
                 placeRow()
-                const child = layoutGroup(groups.get(id),start,cursor,depth+1,false)
+                const child = layoutGroup(groups.get(id),organization ? x : start,cursor,depth+1,false)
                 right = Math.max(right, child.x+child.w+padding)
-                cursor = child.y+child.h+rowGap
+                cursor = child.y+child.h+(compact ? rowGap+padding : rowGap)
             }
             placeRow()
             if (!group.children.length) cursor += header
@@ -119,11 +138,23 @@ function project(snapshot, level, folded, metrics) {
         const root = layoutGroup(g, padding,bottom+padding,0,true)
         bottom = root.y+root.h
     }
+    const cards=frames.filter(f=>f.summaryCard && !terminal.has(f.id))
+    const cardWidth=Math.max(0,...cards.map(f=>f.w))
+    for (const frame of cards) {
+        frame.w=cardWidth
+        let child=frame
+        for (let ancestor=frameById.get(frame.group.parent); ancestor; ancestor=frameById.get(ancestor.group.parent)) {
+            ancestor.w=Math.max(ancestor.w,child.x+child.w+padding-ancestor.x)
+            child=ancestor
+        }
+    }
     const ordinary = tiles.filter(t => !terminal.has(t.parent))
     const groupRight = frames.filter(f => !f.root && !terminal.has(f.id)).map(f => f.x+f.w)
-    const sharedStart = Math.max(padding,...groupRight,...ordinary.map(t=>t.x+t.w)) + railGap/2
+    const producersRight = Math.max(padding,...groupRight,...ordinary.map(t=>t.x+t.w))
+    const overviewGap = Math.max(railGap,(metrics.viewportWidth-producersRight-detailWidth)/4)
+    const sharedStart = producersRight + (compact ? overviewGap : railGap/2)
     const labelSpacing = Math.max(railGap,...shared.map(b=>metrics.rangeTextWidth(b)+badge+padding))
-    const readerStart = sharedStart + Math.max(0,shared.length-1)*labelSpacing + railGap/2
+    const readerStart = sharedStart + Math.max(0,shared.length-1)*labelSpacing + (compact ? overviewGap : railGap/2)
     if (shared.length) {
         let terminalBottom=0
         const relocatedAncestors=new Set()
@@ -165,6 +196,7 @@ function project(snapshot, level, folded, metrics) {
         strokes.push({bus:bus.id,writer:writer,role:role,branch:!!branch,points:distinct,path:path})
     }
     function pin(bus,x,y) {
+        x=Math.round(x); y=Math.round(y)
         if (!pins.some(pin=>pin.bus === bus.id && pin.x === x && pin.y === y))
             pins.push({bus:bus.id,x:x,y:y})
     }
@@ -190,15 +222,19 @@ function project(snapshot, level, folded, metrics) {
                 const slot = frame.headerBuses.indexOf(b)
                 const previous=frame.headerBuses.slice(0,slot).reduce((s,p)=>s+metrics.busTextWidth(p)+badge+padding,0)
                 const endpoint=terminal.has(parent) && !frame.folded && positions.get(b.writers[0] || b.readers[0])
-                labels.push({bus:b,x:endpoint ? endpoint.x : frame.x+frame.titleWidth+previous,
-                    y:endpoint ? endpoint.y+endpoint.h : frame.y,width:metrics.busTextWidth(b)+badge+padding})
+                if (endpoint?.readerCard && b.hardwareOutput) {
+                    labels.push({bus:b,x:endpoint.x+endpoint.w+padding,y:center(endpoint)-header/2,
+                        width:metrics.busTextWidth(b)+badge+padding,hardware:true})
+                } else if (!endpoint?.readerCard) labels.push({bus:b,x:endpoint ? endpoint.x : frame.x+(frame.summaryCard ? padding+frame.metaWidth : frame.titleWidth)+previous,
+                    y:endpoint ? endpoint.y+endpoint.h : frame.y+(frame.summaryCard ? header : 0),width:metrics.busTextWidth(b)+badge+padding})
             }
             if (!edges.some(e=>e.bus===b.id)) {
                 for (const id of new Set([...b.readers,...b.writers])) {
                     const t=positions.get(id)
                     if (!t || t.compact) continue
                     const writer=b.writers.includes(id), px=writer ? t.x+t.w : t.x
-                    segment(b,[[px,center(t)],[px+(writer ? padding/2 : -padding/2),center(t)]],writer ? id : "", "port",false)
+                    const length=t.readerCard && b.hardwareOutput ? padding : padding/2
+                    segment(b,[[px,center(t)],[px+(writer ? length : -length),center(t)]],writer ? id : "", "port",false)
                 }
             }
         }
@@ -215,7 +251,7 @@ function project(snapshot, level, folded, metrics) {
         const top=padding+header
         const sends = senders.map(t=>{
             const frame=frameById.get(t.parent)
-            const x=t.compact ? frame.x+frame.w : t.x+t.w, y=center(t)
+            const x=t.compact ? frame.x+frame.w : t.x+t.w, y=frame.summaryCard ? frame.y+frame.h/2 : center(t)
             const blocked = tiles.some(other=>other.id!==t.id && other.x>x && other.x<railX
                 && other.y<=y && other.y+other.h>=y)
             const sendY=blocked ? t.y+t.h+rowGap/2 : y
