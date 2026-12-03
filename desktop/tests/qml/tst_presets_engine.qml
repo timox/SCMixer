@@ -41,7 +41,14 @@ Item {
     PresetsTab { id: presets; width: 700; height: 400; resource: presetModel }
     EngineTab { id: engineTab; benches: benchesModel; y: 400; width: 1400; height: 500; client: fakeApi; store: testStore }
     EngineBar { id: bar; x: 700; width: 700; client: fakeApi; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
-    LogTab { id: logTab; x: 700; y: 40; width: 700; height: 360; client: fakeApi }
+    ListModel {
+        id: logModel
+        property string error: ""
+        property bool loading: false
+        property int retries: 0
+        function refresh() { ++retries }
+    }
+    LogTab { id: logTab; x: 700; y: 40; width: 700; height: 360; resource: logModel }
 
     function child(item, name) {
         if (!item)
@@ -226,42 +233,14 @@ Item {
             compare(posts("/api/processing/reset"), 1);
         }
 
-        function test_logLoadsThenAppendsEventsOnce() {
-            logTab.lines.clear();
-            logTab.lastSeq = 0;
-            logTab.connected = false;
+        function test_logOffersRetryOnError() {
             logTab.connected = true;
-            compare(gets("/api/engine/log?after=0"), 1);
-            fakeApi.responseReceived("GET", "/api/engine/log?after=0", { lastSeq: 2, lines: [
-                { seq: 1, time: "2026-11-06T10:00:00.000Z", stream: "service", text: "moteur running" },
-                { seq: 2, time: "2026-11-06T10:00:01.000Z", stream: "stdout", text: "MX-SIZING {}" }] });
-            compare(logTab.lines.count, 2);
-            fakeApi.eventReceived("engineLog", { seq: 2, time: "2026-11-06T10:00:01.000Z", stream: "stdout", text: "MX-SIZING {}" });
-            fakeApi.eventReceived("engineLog", { seq: 3, time: "2026-11-06T10:00:02.000Z", stream: "stderr", text: "ERROR: x" });
-            compare(logTab.lines.count, 3, "ligne déjà affichée ignorée");
-            compare(logTab.lines.get(2).message, "ERROR: x");
-            logTab.connected = false;
-            logTab.connected = true;
-            compare(gets("/api/engine/log?after=3"), 1, "reconnexion : reprise après la dernière ligne");
-            fakeApi.requestFailed("GET", "/api/engine/log?after=3", "NETWORK", "Délai dépassé");
-            compare(logTab.lines.count, 3);
-            compare(logTab.loadError, "Délai dépassé");
+            logModel.error = "Délai dépassé";
             const retry = findChild(logTab, "journal-retry");
             verify(retry.visible);
+            const before = logModel.retries;
             mouseClick(retry);
-            compare(gets("/api/engine/log?after=3"), 2);
-            fakeApi.eventReceived("engineLog", {seq: 5, time: "", stream: "service", text: "direct"});
-            fakeApi.responseReceived("GET", "/api/engine/log?after=3", {lastSeq: 4, lines: [
-                {seq: 4, time: "", stream: "service", text: "historique"}]});
-            compare(logTab.lines.get(3).message, "historique");
-            compare(logTab.lines.get(4).message, "direct");
-            logTab.reload();
-            fakeApi.responseReceived("GET", "/api/engine/log?after=5", {lastSeq: 1, lines: []});
-            compare(gets("/api/engine/log?after=0"), 2);
-            fakeApi.responseReceived("GET", "/api/engine/log?after=0", {lastSeq: 1, lines: [
-                {seq: 1, time: "", stream: "service", text: "nouveau processus"}]});
-            compare(logTab.lines.count, 1);
-            compare(logTab.lines.get(0).message, "nouveau processus");
+            compare(logModel.retries, before + 1);
         }
     }
 }

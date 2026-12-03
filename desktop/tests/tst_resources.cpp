@@ -1,5 +1,6 @@
 #include "Benches.h"
 #include "Presets.h"
+#include "EngineLog.h"
 #include "FakeApiTransport.h"
 #include <QFile>
 #include <QJsonDocument>
@@ -8,6 +9,50 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void journalRecoversMissingHistoryAndMergesLiveEvents()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        EngineLog log(&api);
+        const auto connectApi = [&] {
+            emit channel.connected();
+            emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        };
+        const auto live = [&](int seq) {
+            emit channel.textReceived(QString(R"({"type":"engineLog","data":{"seq":%1,"text":"direct"}})").arg(seq));
+        };
+        const auto reply = [&](int status, QByteArray body) {
+            transport.reply(transport.requests.size() - 1, status, body);
+        };
+        connectApi();
+        QCOMPARE(transport.requests.last().url.query(), QString("after=0"));
+        live(2);
+        reply(200, R"({"lastSeq":2,"lines":[{"seq":1},{"seq":2}]})");
+        live(3);
+        QCOMPARE(log.rowCount(), 3);
+        emit channel.disconnected();
+        connectApi();
+        QCOMPARE(transport.requests.last().url.query(), QString("after=3"));
+        live(5);
+        reply(503, R"({"error":{"code":"BUSY","message":"Indisponible"}})");
+        QCOMPARE(log.error(), QString("Indisponible"));
+        live(6);
+        log.refresh();
+        QCOMPARE(transport.requests.last().url.query(), QString("after=3"));
+        reply(200, R"({"lastSeq":4,"lines":[{"seq":4,"text":"historique"}]})");
+        QCOMPARE(log.rowCount(), 6);
+        const int message = log.roleNames().key("message");
+        QCOMPARE(log.data(log.index(3), message).toString(), QString("historique"));
+        QCOMPARE(log.data(log.index(4), message).toString(), QString("direct"));
+        log.refresh();
+        reply(200, R"({"lastSeq":1,"lines":[]})");
+        QCOMPARE(transport.requests.last().url.query(), QString("after=0"));
+        reply(200, R"({"lastSeq":1,"lines":[{"seq":1,"text":"redémarrage"}]})");
+        QCOMPARE(log.rowCount(), 1);
+        QCOMPARE(log.data(log.index(0), message).toString(), QString("redémarrage"));
+    }
+
     void presetsIgnoreStaleListsAndReportFailedSaves()
     {
         FakeTransport transport;

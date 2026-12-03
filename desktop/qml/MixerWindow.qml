@@ -12,6 +12,7 @@ import SCMixer.Theme
 
 FenetrePanneaux {
     id: win
+    property var engineLog: null
     property var presetsResource: null
     property var benches: null
     required property var client
@@ -429,7 +430,7 @@ FenetrePanneaux {
                 famille: Theme.diagnostic
                 titre: "Journal"
                 ouvert: false
-                LogTab { anchors.fill: parent; client: win.client; connected: win.client.connected }
+                LogTab { anchors.fill: parent; resource: win.engineLog; connected: win.client.connected }
             }
         }
     }
