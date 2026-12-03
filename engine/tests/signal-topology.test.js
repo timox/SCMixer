@@ -43,6 +43,8 @@ test('route de topologie : relevé cohérent, lecture sans mutation, arbre chang
   assert.equal(first.body.status,'running');
   assert.equal(first.body.nodes[0].reads[0].first,16);
   assert.equal(first.body.nodes[0].hints.kind,'selector');
+  assert.deepEqual(first.body.nodes[0].hints.settingsLink,
+    {scope:'insert', target:'id', stage:'vstReturn', instanceId:'instance'});
   assert.equal(first.body.buses[0].hardwareOutput,true);
   const second = await h.call('GET','/api/signal-topology');
   assert.equal(second.body.revision,first.body.revision);
