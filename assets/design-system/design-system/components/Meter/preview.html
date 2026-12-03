@@ -1,0 +1,16 @@
+<!-- @dsCard group="Mesure" height=200 subtitle="Meter.qml · RMS en dégradé, crête en trait, plancher -60 dB" -->
+<div class="wrap">
+  <div class="m"><div class="rms" style="height:30%"></div><div class="pk" style="bottom:38%"></div></div>
+  <div class="m"><div class="rms" style="height:72%"></div><div class="pk" style="bottom:80%"></div></div>
+  <div class="m"><div class="rms hot" style="height:96%"></div><div class="pk hot" style="bottom:99%"></div></div>
+  <div class="legend"><span>-18 dBFS RMS</span><span>-6 dBFS</span><span>&gt; -3 dB : haut rouge, crête &gt; -1 dB rouge</span></div>
+</div>
+<style>
+body{margin:0;background:var(--outputStrip);font-family:var(--font-sans)}
+.wrap{display:flex;gap:14px;padding:16px 24px;align-items:flex-end}
+.m{position:relative;width:8px;height:160px;background:var(--meterBg);border-radius:var(--radius-xs);overflow:hidden}
+.rms{position:absolute;bottom:0;width:100%;border-radius:var(--radius-xs);background:linear-gradient(to top,var(--meterLow) 0%,var(--ok) 65%,var(--warn) 100%)}
+.rms.hot{background:linear-gradient(to top,var(--meterLow) 0%,var(--ok) 65%,var(--mute) 100%)}
+.pk{position:absolute;left:0;width:100%;height:2px;background:var(--text)}.pk.hot{background:var(--mute)}
+.legend{display:flex;flex-direction:column;gap:6px;margin-left:20px;color:var(--dim);font-size:12px}
+</style>

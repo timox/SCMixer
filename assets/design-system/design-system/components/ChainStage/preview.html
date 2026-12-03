@@ -1,0 +1,21 @@
+<!-- @dsCard group="Traitements" height=120 subtitle="ChainStrip.qml · bloc d'étage, voyant, statut, sélection, écart de modèle" -->
+<div class="chain">
+  <div class="blk sel"><span class="led on"></span><b>Entrée</b><small>Actif</small></div><span class="ar">→</span>
+  <div class="blk"><span class="led"></span><b>Compresseur d'entrée</b><small>Inactif</small></div><span class="ar">→</span>
+  <div class="blk"><span class="led on"></span><b>Égaliseur</b><small>Actif</small></div><span class="ar">→</span>
+  <div class="blk"><span class="led on"></span><b>Passe-haut</b><small class="w">RHPF · Actif</small><span class="mm"></span></div><span class="ar">→</span>
+  <div class="blk focus"><span class="led"></span><b>Passe-bas</b><small>Inactif</small></div>
+</div>
+<style>
+body{margin:0;background:var(--bg);font-family:var(--font-sans)}
+.chain{display:flex;align-items:center;padding:20px 16px}
+.ar{width:22px;text-align:center;color:var(--dim);font-size:14px}
+.blk{position:relative;min-width:104px;height:54px;box-sizing:border-box;padding:5px 14px 0 22px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);display:flex;flex-direction:column;gap:6px}
+.blk b{font-weight:400;color:var(--text);font-size:13px;white-space:nowrap}
+.blk small{color:var(--dim);font-size:12px}.blk small.w{color:var(--warn)}
+.blk.sel{background:var(--panel2);border:2px solid var(--accent)}.blk.sel b{font-weight:700}
+.blk.focus{border:2px solid var(--text)}
+.led{position:absolute;left:8px;top:9px;width:9px;height:9px;border-radius:50%;border:1.5px solid var(--dim);box-sizing:border-box}
+.led.on{background:var(--ok);border-color:var(--ok)}
+.mm{position:absolute;right:5px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+</style>

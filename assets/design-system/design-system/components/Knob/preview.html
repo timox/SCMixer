@@ -1,0 +1,33 @@
+<!-- @dsCard group="Réglages" height=150 subtitle="Knob.qml · arc 270°, valeur éditable, légende" -->
+<div class="row">
+  <div class="knob" data-p="0.5" data-v="0.00 dB" data-l="Grave"></div>
+  <div class="knob" data-p="0.72" data-v="1.51 kHz" data-l="Fréquence grave"></div>
+  <div class="knob" data-p="0.18" data-v="-20.0 dB" data-l="Seuil" data-hl="1"></div>
+  <div class="knob" data-p="0.35" data-v="0.70" data-l="Largeur médium" data-off="1"></div>
+  <div class="knob dense" data-p="0.6" data-v="10.0 ms" data-l="Attaque (dense)"></div>
+</div>
+<style>
+body{margin:0;background:var(--panel);font-family:var(--font-sans)}
+.row{display:flex;gap:4px;padding:16px;align-items:flex-start}
+.knob{width:var(--cellWidth);display:flex;flex-direction:column;align-items:center}
+.knob.dense{width:var(--cellWidthDense)}
+.knob svg{display:block}
+.knob .v{color:var(--text);font-size:13px;margin-top:2px}
+.knob .l{color:var(--dim);font-size:12px;margin-top:2px;text-align:center;line-height:1.35}
+.knob[data-off] .v{opacity:.5}
+</style>
+<script>
+document.querySelectorAll('.knob').forEach(function(k){
+  var dense=k.classList.contains('dense'), d=dense?44:52, c=d/2, r=c-5, p=+k.dataset.p;
+  var a0=Math.PI*.75, a1=Math.PI*2.25, a=a0+(a1-a0)*p;
+  function pt(t,rr){return [c+Math.cos(t)*rr, c+Math.sin(t)*rr]}
+  function arc(s,e){var A=pt(s,r),B=pt(e,r),large=(e-s)>Math.PI?1:0;return 'M'+A[0]+' '+A[1]+' A'+r+' '+r+' 0 '+large+' 1 '+B[0]+' '+B[1]}
+  var i0=pt(a,r*.4), i1=pt(a,r*.85);
+  var on=k.dataset.off?'var(--dim)':'var(--accent)';
+  k.innerHTML='<svg width="'+d+'" height="'+d+'"><path d="'+arc(a0,a1)+'" stroke="var(--line)" stroke-width="4" fill="none" stroke-linecap="round"/>'+
+   '<path d="'+arc(a0,a)+'" stroke="'+on+'" stroke-width="4" fill="none" stroke-linecap="round"/>'+
+   '<line x1="'+i0[0]+'" y1="'+i0[1]+'" x2="'+i1[0]+'" y2="'+i1[1]+'" stroke="var(--text)" stroke-width="2"/>'+
+   (k.dataset.hl?'<circle cx="'+c+'" cy="'+c+'" r="'+(c-1)+'" stroke="var(--dspHighlight)" stroke-width="2" fill="none"/>':'')+
+   '</svg><div class="v">'+k.dataset.v+'</div><div class="l">'+k.dataset.l+'</div>';
+});
+</script>

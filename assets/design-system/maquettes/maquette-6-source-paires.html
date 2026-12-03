@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr" data-theme="ardoise"><head><meta charset="utf-8"><title>Maquette 6 · Source par paires d'entrées</title>
+<!-- Référence visuelle pour sources-paires-agent.md. Tokens Ardoise intégrés ; données d'exemple. -->
+<style>:root,[data-theme="ardoise"]{--bg:#171e25;--panel:#212b35;--panel2:#303e4b;--line:#43525f;--text:#d3dee6;--dim:#a4b2be;--title:#c3d0db;--accent:#99c3cb;--onAccent:#101215;--sourceStrip:#26333e;--outputStrip:#293741;--meterBg:#0f1114;--meterLow:#2f7a4c;--ok:#6cc08b;--warn:#e0b354;--dynamics:var(--warn);--mute:#d9645a;--dangerBg:#3a1f1f;--cautionBg:#33301f;--dspHighlight:#ffc46b;--dspHighlightBg:#392e20;--bandLow:#d9845a;--bandMid:#6cc08b;--bandHigh:#5aa9e6;--preview:#ffffff;--familyMixage:#92b0bc;--familyTraitements:#afa4c2;--familyMesures:#94b2a5;--familySession:#bca78e;--familyDiagnostic:#a3adba;--codeComment:#8996a8;--codeString:#a3d8a4;--codeNumber:#efc889;--codeIdent:#79c4f8;--brandNavy:#0e1a2e;--brandNavy2:#162544;--brandBlue:#2563eb;--nodeSource:#c5edcd;--nodeSourceBg:#293e31;--nodeSourceLine:#7baa86;--nodeOutput:#f4d0e3;--nodeOutputBg:#44303e;--nodeOutputLine:#b68ba3;--nodeSynth:#c6e4ff;--nodeSynthBg:#28394c;--nodeSynthLine:#7999b5;--nodeVst:#e6d6ff;--nodeVstBg:#3d324c;--nodeVstLine:#a393b8;--nodeMerge:#ffd8ce;--nodeMergeBg:#493531;--nodeMergeLine:#b68d80;--nodeGroup:#bce9e5;--nodeGroupBg:#263f3e;--nodeGroupLine:#82aaa6;--nodeBus:#f6dda6;--nodeBusBg:#403726;--nodeBusLine:#bca16c;--space-1:2px;--space-2:4px;--space-3:6px;--space-4:8px;--space-5:10px;--space-6:12px;--space-7:16px;--chainArrow:22px;--radius-xs:2px;--radius-sm:3px;--radius-md:4px;--radius-lg:5px;--radius-xl:6px;--cellWidth:108px;--dialSize:52px;--cellWidthDense:96px;--dialSizeDense:44px;--chainBlockHeight:54px;--controlHeight:24px;--meterWidth:8px;--font-sans:"Segoe UI", system-ui, sans-serif;--font-mono:Consolas, "Cascadia Mono", ui-monospace, monospace;--font-brand:"Public Sans", Arial, sans-serif;}</style></head><body>
+<div class="app">
+  <div class="behind">
+    <div class="strip"><b>vlc</b><small>1–2 · Principal</small></div>
+    <div class="strip"><b>mixxx</b><small>17–24 · 4 paires</small></div>
+    <div class="strip hl"><b>renoise910</b><small>9–10 Master · 11–12 Batterie · 13–14 Basse</small></div>
+  </div>
+  <div class="scrim"></div>
+  <div class="dlg">
+    <div class="dh"><b>Modifier la source</b><span class="id">src-10</span></div>
+    <label class="lbl">Nom de la source</label>
+    <div class="input big">renoise910</div>
+
+    <div class="sh"><span>Paires d'entrée</span><small>dans l'ordre de traitement</small></div>
+    <div class="pairs" id="pairs"></div>
+    <button class="addp">+ Ajouter une paire<small>propose d'abord une paire libre : 3–4</small></button>
+
+    <div class="sh"><span>Carte des entrées</span><small>TimoxVasio · 32 entrées</small></div>
+    <div class="map" id="map"></div>
+    <div class="legend"><span><i class="sw mine"></i>cette source</span><span><i class="sw free"></i>libre</span><span><i class="sw taken"></i>autre source</span><span><i class="sw conflict"></i>partagée (possible, à éviter)</span></div>
+
+    <div class="summary"><b>3 paires · 6 canaux</b> traités comme une seule source (une tranche, une chaîne de traitements). Enregistrer recâble la source avec un fondu enchaîné.</div>
+    <div class="err"><i></i><span>Les entrées 13–14 seront <b>partagées avec firefoxwasapi</b>. C'est possible, mais plus difficile à suivre : la paire libre la plus proche est 15–16.</span><button class="btn sm">Utiliser 15–16</button></div>
+
+    <div class="foot"><button class="danger">Supprimer la source…</button><span class="sp"></span><button class="btn">Annuler</button><button class="primary">Enregistrer</button></div>
+  </div>
+</div>
+<style>
+:root{--controlBorder:#7a8c9b;--muteText:#e8766b;--zoneSel:rgba(153,195,203,.13)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text)}
+.app{position:relative;width:1280px;height:760px;overflow:hidden}
+.behind{display:flex;gap:10px;padding:20px}
+.strip{width:180px;height:500px;background:var(--sourceStrip);border-radius:var(--radius-xl);padding:10px;display:flex;flex-direction:column;gap:4px}
+.strip b{font-size:14px}.strip small{font-size:11px;color:var(--dim)}
+.scrim{position:absolute;inset:0;background:rgba(10,13,16,.62)}
+.dlg{position:absolute;left:50%;top:24px;transform:translateX(-50%);width:600px;background:var(--panel);border:1px solid var(--controlBorder);border-radius:var(--radius-lg);padding:18px 20px 16px;display:flex;flex-direction:column;gap:8px}
+.dh{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}.dh b{font-size:17px;font-weight:600;color:var(--title)}.dh .id{font:12px var(--font-mono);color:var(--dim)}
+.lbl{font-size:12px;color:var(--dim)}
+.dup{margin:-2px 0 2px 232px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--warn)}.dup i{width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.input.ph{color:var(--dim)}.input.ph small{font-size:11px}
+.input{height:32px;line-height:30px;padding:0 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font-size:13px}
+.sh{display:flex;align-items:baseline;gap:10px;margin-top:10px}.sh span{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}.sh small{font-size:11px;color:var(--dim)}
+.pairs{display:flex;flex-direction:column;gap:6px}
+.pair{display:grid;grid-template-columns:18px 26px 156px 1fr 28px;align-items:center;gap:8px}
+.grip{color:var(--dim);font-size:13px;letter-spacing:-2px;cursor:grab}
+.num{font:11px var(--font-mono);color:var(--dim);text-align:right}
+.sel{white-space:nowrap;height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font:13px var(--font-mono)}
+.sel .chev{font-family:var(--font-sans);color:var(--dim)}
+.pair.bad .sel{border-color:var(--warn);color:var(--warn)}
+.rm{width:28px;height:28px;background:transparent;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);color:var(--dim);font-size:14px}
+.addp{align-self:flex-start;height:30px;padding:0 12px;background:transparent;color:var(--accent);border:1px dashed var(--controlBorder);border-radius:var(--radius-sm);font:600 12px var(--font-sans);display:flex;gap:10px;align-items:center}
+.addp small{font-weight:400;color:var(--dim)}
+.map{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.cell{height:40px;border-radius:var(--radius-sm);border:1px solid var(--line);padding:3px 6px;display:flex;flex-direction:column;justify-content:center}
+.cell .ch{font:11px var(--font-mono)}.cell .who{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell.free{background:transparent;border-style:dashed;border-color:var(--controlBorder)}.cell.free .ch{color:var(--dim)}
+.cell.mine{background:var(--zoneSel);border-color:var(--accent)}.cell.mine .who{color:var(--accent)}
+.cell.taken{background:var(--bg);color:var(--dim)}.cell.taken .who{color:var(--dim)}
+.cell.conflict{background:var(--cautionBg);border-color:var(--warn)}.cell.conflict .who{color:var(--warn)}
+.legend{display:flex;gap:14px;font-size:11px;color:var(--dim)}.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:14px;height:10px;border-radius:2px;border:1px solid var(--line);display:inline-block}
+.sw.mine{background:var(--zoneSel);border-color:var(--accent)}.sw.free{border-style:dashed;border-color:var(--controlBorder)}.sw.taken{background:var(--bg)}.sw.conflict{background:var(--cautionBg);border-color:var(--warn)}
+.summary{margin-top:6px;font-size:12px;color:var(--dim);padding:8px 10px;background:var(--bg);border-radius:var(--radius-sm)}.summary b{color:var(--text)}
+.err{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--text);padding:8px 10px;background:var(--cautionBg);border-radius:var(--radius-sm)}.err i{flex:none;width:8px;height:8px;margin-top:4px;border-radius:50%;background:var(--warn)}.err b{color:var(--text)}.err span{flex:1}.btn.sm{height:26px;flex:none}
+.foot{display:flex;gap:8px;margin-top:8px;align-items:center}.sp{flex:1}
+.btn{height:30px;padding:0 12px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm)}
+.danger{height:30px;padding:0 12px;background:transparent;color:var(--muteText);font:12px var(--font-sans);border:1px solid var(--mute);border-radius:var(--radius-sm)}
+.primary{height:30px;padding:0 14px;background:var(--accent);color:var(--onAccent);font:600 12px var(--font-sans);border:0;border-radius:var(--radius-sm)}
+.primary[disabled]{opacity:.5}
+</style>
+<script>
+var P=[['9–10','Master'],['11–12','Batterie',false,'Aussi utilisé par mixxx · 19–20'],['13–14','',true]];
+document.getElementById('pairs').innerHTML=P.map(function(p,i){return '<div class="pair'+(p[2]?' bad':'')+'"><span class="grip">⋮⋮</span><span class="num">'+(i*2+1)+'–'+(i*2+2)+'</span><div class="sel"><span>Entrées '+p[0]+'</span><span class="chev">▾</span></div>'+(p[1]?'<div class="input">'+p[1]+'</div>':'<div class="input ph">Entrées '+p[0]+'<small> · nom par défaut</small></div>')+'<button class="rm" title="Retirer la paire">×</button></div>'+(p[3]?'<div class="dup"><i></i>'+p[3]+'</div>':'');}).join('');
+var M=[['1–2','vlc','taken'],['3–4','','free'],['5–6','','free'],['7–8','','free'],['9–10','Master','mine'],['11–12','Batterie','mine'],['13–14','Entrées 13–14 · partagée','conflict'],['15–16','','free'],
+       ['17–18','mixxx','taken'],['19–20','mixxx · Batterie','taken'],['21–22','mixxx','taken'],['23–24','mixxx','taken'],['25–26','','free'],['27–28','','free'],['29–30','','free'],['31–32','','free']];
+document.getElementById('map').innerHTML=M.map(function(c){return '<div class="cell '+c[2]+'"><span class="ch">'+c[0]+'</span><span class="who">'+(c[1]||'libre')+'</span></div>';}).join('');
+</script>
+</body></html>
