@@ -9,6 +9,17 @@ StateStore::StateStore(QObject *parent)
 {
 }
 
+MeterModel *StateStore::meterModel(const QString &key)
+{
+    if (auto *existing = m_meterModels.value(key))
+        return existing;
+    if (key != "master" && key != "cue" && m_sources.indexOf(key) < 0)
+        return nullptr;
+    auto *model = new MeterModel(this);
+    m_meterModels.insert(key, model);
+    return model;
+}
+
 void StateStore::applyState(const QJsonObject &state)
 {
     m_engine = state.value(QStringLiteral("engine")).toObject().toVariantMap();
@@ -19,6 +30,14 @@ void StateStore::applyState(const QJsonObject &state)
     m_outputChannels = state.value(QStringLiteral("outputChannels")).toObject().toVariantMap();
     emit outputsChanged();
     m_sources.setSources(state.value(QStringLiteral("sources")).toArray());
+    for (auto it = m_meterModels.begin(); it != m_meterModels.end();) {
+        if (it.key() != "master" && it.key() != "cue" && m_sources.indexOf(it.key()) < 0) {
+            it.value()->deleteLater();
+            it = m_meterModels.erase(it);
+        } else {
+            ++it;
+        }
+    }
     updateInsertFailures();
     m_recording = state.value(QStringLiteral("recording")).toObject().toVariantMap();
     emit recordingChanged();
@@ -54,8 +73,12 @@ void StateStore::applyEvent(const QString &type, const QJsonObject &data)
         m_runtime = data.toVariantMap();
         emit runtimeChanged();
     } else if (type == QStringLiteral("sourceMeter")) {
-        m_sources.setMeter(data.value(QStringLiteral("sourceId")).toString(), data.value(QStringLiteral("peakDb")).toDouble(),
-                           data.value(QStringLiteral("rmsDb")).toDouble());
+        const auto id = data.value("sourceId").toString();
+        const double peak = data.value("peakDb").toDouble();
+        const double rms = data.value("rmsDb").toDouble();
+        if (auto *model = meterModel(id))
+            model->update("source", peak, rms);
+        m_sources.setMeter(id, peak, rms);
     } else if (type == QStringLiteral("outputClip")) {
         emit outputClipped(data.value(QStringLiteral("output")).toString());
     } else if (type == QStringLiteral("outputMeter")) {
@@ -65,6 +88,8 @@ void StateStore::applyEvent(const QString &type, const QJsonObject &data)
         meters.insert(channel, QVariantMap{{QStringLiteral("peakDb"), data.value(QStringLiteral("peakDb")).toDouble()},
                                            {QStringLiteral("rmsDb"), data.value(QStringLiteral("rmsDb")).toDouble()}});
         m_outputMeters.insert(output, meters);
+        if (auto *model = meterModel(output))
+            model->update(channel, data.value("peakDb").toDouble(), data.value("rmsDb").toDouble());
         emit outputMetersChanged();
     }
 }

@@ -26,8 +26,6 @@ Item {
     property string scope: "source"
     property string target: ""
     property var source: null
-    // Mesures de la source, fournies à part : les réglages (source) ne changent pas à chaque mesure.
-    property var sourceMeter: ({ peakDb: -120, rmsDb: -120 })
     property string page: ""
     readonly property var chain: dspTarget?.graph || []
     function showInserts(instanceId) {
@@ -45,11 +43,8 @@ Item {
     readonly property real sampleRate: store && store.runtime && store.runtime.sampleRateActual
                                        ? store.runtime.sampleRateActual
                                        : (store && store.engine.audioClock ? store.engine.audioClock.sampleRate : 0)
-    readonly property var outputMeters: store && !isSource && store.outputMeters[target] ? store.outputMeters[target] : ({})
-    readonly property var meters: isSource
-        ? [{ label: "", peakDb: sourceMeter.peakDb, rmsDb: sourceMeter.rmsDb }]
-        : [{ label: "L", peakDb: outputMeters.left ? outputMeters.left.peakDb : -120, rmsDb: outputMeters.left ? outputMeters.left.rmsDb : -120 },
-           { label: "R", peakDb: outputMeters.right ? outputMeters.right.peakDb : -120, rmsDb: outputMeters.right ? outputMeters.right.rmsDb : -120 }]
+    readonly property var meterModel: store?.meterModel(isSource ? (source?.id ?? "") : target) ?? null
+    readonly property var meterChannels: isSource ? ["source"] : ["left", "right"]
     readonly property var unavailableModels: {
         var models = store && store.engine.models ? store.engine.models : {};
         var out = [];
@@ -290,26 +285,26 @@ Item {
             Rectangle {
                 objectName: "gutter"
                 Layout.fillHeight: true
-                Layout.preferredWidth: 20 + ws.meters.length * 22
+                Layout.preferredWidth: 20 + ws.meterChannels.length * 22
                 color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
                 Row {
                     anchors.fill: parent
                     anchors.margins: 8
                     spacing: 6
                     Repeater {
-                        model: ws.meters
+                        model: ws.meterChannels
                         delegate: Column {
                             required property var modelData
                             height: parent.height
                             spacing: 2
                             Meter {
-                                objectName: "meter-" + (modelData.label === "L" ? "left" : modelData.label === "R" ? "right" : "source")
+                                objectName: "meter-" + modelData
                                 height: parent.height - 16
                                 implicitWidth: 16
-                                peakDb: modelData.peakDb
-                                rmsDb: modelData.rmsDb
+                                meterModel: ws.meterModel
+                                channel: modelData
                             }
-                            Text { text: modelData.label; color: Theme.dim; font.pixelSize: Theme.fontSmall; anchors.horizontalCenter: parent.horizontalCenter }
+                            Text { text: modelData === "left" ? "L" : modelData === "right" ? "R" : ""; color: Theme.dim; font.pixelSize: Theme.fontSmall; anchors.horizontalCenter: parent.horizontalCenter }
                         }
                     }
                 }

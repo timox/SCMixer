@@ -16,7 +16,7 @@ Rectangle {
     signal processingRequested()
 
     readonly property var value: store ? (output === "master" ? store.master : store.cue) : ({})
-    readonly property var meters: store && store.outputMeters[output] ? store.outputMeters[output] : ({})
+    readonly property var meterModel: store?.meterModel(output) ?? null
     readonly property var volume: Contract.field(store ? store.parameters : ({}), "output", "mix", "volume") || ({})
 
     objectName: "output-strip-" + output
@@ -67,15 +67,15 @@ Rectangle {
                 objectName: "meter-left"
                 Layout.fillHeight: true
                 implicitWidth: 10
-                peakDb: strip.meters.left ? strip.meters.left.peakDb : -120
-                rmsDb: strip.meters.left ? strip.meters.left.rmsDb : -120
+                meterModel: strip.meterModel
+                channel: "left"
             }
             Meter {
                 objectName: "meter-right"
                 Layout.fillHeight: true
                 implicitWidth: 10
-                peakDb: strip.meters.right ? strip.meters.right.peakDb : -120
-                rmsDb: strip.meters.right ? strip.meters.right.rmsDb : -120
+                meterModel: strip.meterModel
+                channel: "right"
             }
         }
         ActionButton {

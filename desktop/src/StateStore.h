@@ -5,6 +5,7 @@
 #include <QVariantMap>
 
 #include "SourceListModel.h"
+#include "MeterModel.h"
 
 class ApiClient;
 
@@ -43,6 +44,7 @@ public:
     QVariantMap masterSpectrum() const { return m_masterSpectrum; }
     QVariantList insertFailures() const { return m_insertFailures; }
 
+    Q_INVOKABLE MeterModel *meterModel(const QString &key);
     void applyState(const QJsonObject &state);
     void applyEvent(const QString &type, const QJsonObject &data);
     void applyParameters(const QJsonObject &catalog);
@@ -65,6 +67,7 @@ signals:
 private:
     void updateInsertFailures();
 
+    QHash<QString, MeterModel *> m_meterModels;
     QVariantMap m_engine;
     QVariantMap m_master;
     QVariantMap m_cue;

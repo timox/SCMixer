@@ -322,7 +322,7 @@ Item {
             mouseDrag(scrollBar, thumb, scrollBar.height / 2, scrollBar.width - thumb - 2, 0);
             tryVerify(function () { return strip("src-64") !== null; });
             testBridge.applyEvent("sourceMeter", { sourceId: "src-64", peakDb: -6, rmsDb: -12 });
-            compare(strip("src-64").peakDb, -6);
+            compare(child(strip("src-64"), "meter-source").peakDb, -6);
         }
     }
 }

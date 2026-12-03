@@ -18,8 +18,7 @@ Rectangle {
     property int channelCount: 0
     property var processing: ({})
     property var expandedSections: ({})
-    property real peakDb: -120
-    property real rmsDb: -120
+    property var meterModel: null
     signal processingRequested()
     signal editRequested()
     signal sectionToggled(string sectionId, bool expanded)
@@ -83,8 +82,7 @@ Rectangle {
                 objectName: "meter-source"
                 Layout.fillHeight: true
                 implicitWidth: 10
-                peakDb: strip.peakDb
-                rmsDb: strip.rmsDb
+                meterModel: strip.meterModel
             }
             ColumnLayout {
                 Layout.alignment: Qt.AlignTop

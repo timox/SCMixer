@@ -146,8 +146,7 @@ Item {
                         channelCount: model.width
                         processing: model.processing
                         expandedSections: tab.expandedSections[sourceId] || ({})
-                        peakDb: model.peakDb
-                        rmsDb: model.rmsDb
+                        meterModel: tab.store?.meterModel(sourceId) ?? null
                         onProcessingRequested: tab.processingRequested(sourceId)
                         onEditRequested: sourceDialog.openFor(tab.sourceAt(sourceId))
                         onSectionToggled: function (sectionId, expanded) { tab.setSection(sourceId, sectionId, expanded); }

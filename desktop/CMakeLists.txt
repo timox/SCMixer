@@ -30,6 +30,7 @@ add_library(desktop_core STATIC
     src/ApiClient.h src/ApiClient.cpp
     src/SourceListModel.h src/SourceListModel.cpp
     src/StateStore.h src/StateStore.cpp
+    src/MeterModel.h src/MeterModel.cpp
     src/CurveMath.h src/CurveMath.cpp
     src/TimoxVasioClient.h src/TimoxVasioClient.cpp
 )

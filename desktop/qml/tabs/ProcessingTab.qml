@@ -32,7 +32,6 @@ Item {
     property bool showSignalGraph: false
     property var graphPaneSizes: null
     property var source: null
-    property var sourceMeter: ({ peakDb: -120, rmsDb: -120 })
     property alias workspace: workspace
 
     readonly property var sources: store ? store.sources : null
@@ -57,7 +56,6 @@ Item {
         var next = sources.get(sources.indexOf(sourceId));
         if (!source || settings(next) !== settings(source))
             source = next;
-        sourceMeter = { peakDb: next.peakDb, rmsDb: next.rmsDb };
     }
 
     onSourcesChanged: refresh()
@@ -210,7 +208,6 @@ Item {
                 scope: tab.scope
                 target: tab.scope === "source" ? tab.sourceId : tab.output
                 source: tab.source
-                sourceMeter: tab.sourceMeter
             }
         }
         Loader {
