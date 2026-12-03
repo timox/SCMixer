@@ -1,7 +1,6 @@
 #include "StateStore.h"
 
 #include <QJsonArray>
-#include <QRegularExpression>
 
 #include "ApiClient.h"
 
@@ -70,12 +69,6 @@ void StateStore::applyEvent(const QString &type, const QJsonObject &data)
     }
 }
 
-void StateStore::applySourceResponse(const QJsonObject &source)
-{
-    m_sources.updateSource(source);
-    updateInsertFailures();
-}
-
 void StateStore::updateInsertFailures()
 {
     QVariantList failures;
@@ -99,15 +92,10 @@ void StateStore::updateInsertFailures()
     }
 }
 
-void StateStore::applyOutputResponse(const QString &output, const QJsonObject &value)
+QString StateStore::parametersOperation() const
 {
-    if (output == QStringLiteral("master"))
-        m_master = value.toVariantMap();
-    else if (output == QStringLiteral("cue"))
-        m_cue = value.toVariantMap();
-    else
-        return;
-    emit outputsChanged();
+    const auto route = ApiRoutes::getParameters();
+    return route.method + " " + route.path;
 }
 
 void StateStore::applyParameters(const QJsonObject &catalog)
@@ -119,53 +107,6 @@ void StateStore::applyParameters(const QJsonObject &catalog)
 void StateStore::attach(ApiClient *api)
 {
     connect(api, &ApiClient::eventReceived, this, &StateStore::applyEvent);
-    connect(api, &ApiClient::responseReceived, this, [this, api](const QString &method, const QString &path, const QVariant &body) {
-        // Après l’instantané initial, les mutations, le moteur, l’analyseur et l’enregistrement
-        // arrivent dans l’ordre sur /api/ws. Une réponse HTTP antérieure peut arriver après eux.
-        if (!api->isConnected() || path == QStringLiteral("/api/parameters"))
-            applyResponse(method, path, body);
-    });
-}
-
-// Réponses qui portent un état confirmé, selon la forme décrite par openapi.yaml pour chaque route.
-void StateStore::applyResponse(const QString &method, const QString &path, const QVariant &body)
-{
-    static const QRegularExpression sourcePath(QStringLiteral("^/api/sources/src-\\d+(/.*)?$"));
-    static const QRegularExpression outputPath(QStringLiteral("^/api/outputs/(master|cue)/([A-Za-z]+)$"));
-    static const QRegularExpression outputResetPath(QStringLiteral("^/api/outputs/(master|cue)/([A-Za-z]+/)?reset$"));
-    static const QRegularExpression recordingPath(QStringLiteral("^/api/recording(/(start|pause|resume|stop))?$"));
-    static const QRegularExpression analyzerPath(QStringLiteral("^/api/analyzer(/(start|stop))?$"));
-    static const QRegularExpression enginePath(QStringLiteral("^/api/engine(/(start|stop|restart))?$"));
-    const QJsonObject object = QJsonObject::fromVariantMap(body.toMap());
-
-    if (path == QStringLiteral("/api/state") || path == QStringLiteral("/api/processing/reset")
-        || (method == QStringLiteral("POST") && path.endsWith(QStringLiteral("/apply")))) {
-        applyState(object);
-    } else if (path == QStringLiteral("/api/parameters")) {
-        applyParameters(object);
-    } else if (recordingPath.match(path).hasMatch()) {
-        m_recording = body.toMap();
-        emit recordingChanged();
-    } else if (analyzerPath.match(path).hasMatch()) {
-        m_analyzer = body.toMap();
-        emit analyzerChanged();
-        if (m_analyzer.value(QStringLiteral("state")).toString() != QStringLiteral("running")) {
-            m_masterSpectrum.clear();
-            emit masterSpectrumChanged();
-        }
-    } else if (enginePath.match(path).hasMatch()) {
-        m_engine = body.toMap();
-        emit engineChanged();
-    } else if (sourcePath.match(path).hasMatch() && method != QStringLiteral("DELETE") && method != QStringLiteral("GET")) {
-        applySourceResponse(object);
-    } else if (path == QStringLiteral("/api/outputs/cue/copy-master")) {
-        applyOutputResponse(QStringLiteral("cue"), object);
-    } else if (const auto c = QRegularExpression(QStringLiteral("^/api/outputs/(master|cue)/channels$")).match(path); c.hasMatch() && method == QStringLiteral("PUT")) {
-        m_outputChannels.insert(c.captured(1), object.value(QStringLiteral("firstChannel")).toInt());
-        emit outputsChanged();
-    } else if (const auto m = outputPath.match(path); m.hasMatch() && (method == QStringLiteral("PUT") || method == QStringLiteral("PATCH"))) {
-        applyOutputResponse(m.captured(1), object);
-    } else if (const auto r = outputResetPath.match(path); r.hasMatch() && method == QStringLiteral("POST")) {
-        applyOutputResponse(r.captured(1), object);
-    }
+    connect(api, &ApiClient::initialStateReceived, this, &StateStore::applyState);
+    connect(api, &ApiClient::parametersReceived, this, &StateStore::applyParameters);
 }

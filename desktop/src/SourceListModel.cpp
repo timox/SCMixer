@@ -91,15 +91,6 @@ void SourceListModel::setSources(const QJsonArray &sources)
         emit countChanged();
 }
 
-void SourceListModel::updateSource(const QJsonObject &source)
-{
-    const int i = indexOf(idOf(source));
-    if (i < 0 || m_rows.at(i).source == source)
-        return;
-    m_rows[i].source = source;
-    emit dataChanged(index(i), index(i), {NameRole, FirstChannelRole, WidthRole, ProcessingRole});
-}
-
 void SourceListModel::setMeter(const QString &id, double peakDb, double rmsDb)
 {
     const int i = indexOf(id);

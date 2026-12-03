@@ -6,6 +6,7 @@ ApiTab {
     id: api
     width: 1300
     height: 700
+    parametersOperation: testStore.parametersOperation
     parameters: testStore.parameters
     resource: QtObject {
         property var document: ({})
@@ -33,6 +34,7 @@ ApiTab {
             var button = findChild(api, "toggle-dsp-dictionary");
             mouseClick(button);
             tryVerify(function () { return api.dictionaryRows.length > 0; });
+            compare(findChild(api, "api-summary").text, "GET /api/parameters");
             var recording = api.dictionaryRows.find(function (row) { return row.path.endsWith("/ mx_record"); });
             verify(recording);
             compare(JSON.parse(recording.details).implementation.functions[0].name, "DiskOut.ar");

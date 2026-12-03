@@ -8,13 +8,16 @@ Application native Qt 6.12 (QML et C++) qui pilote, à la souris, tous les régl
 flowchart LR
     subgraph Desktop[Interface Qt]
         QML["Onglets QML<br/>Console, Traitements, Presets, Routage, Moteur"]
+        RES["Ressources C++ par domaine"]
         API["ApiClient<br/>(Api)"]
         STORE["StateStore<br/>(Engine)"]
         CURVES["CurveMath"]
         VASIO["TimoxVasioClient<br/>(Vasio)"]
     end
-    QML -- "requêtes" --> API
-    API -- "réponses, événements" --> STORE
+    QML -- "intentions" --> RES
+    RES -- "opérations OpenAPI" --> API
+    API -- "réponse au demandeur" --> RES
+    API -- "instantané initial, catalogue, événements" --> STORE
     STORE -- "état confirmé" --> QML
     QML --> CURVES
     API -- "HTTP + WebSocket" --> ENGINE["Service moteur<br/>127.0.0.1:3100"]
@@ -29,7 +32,7 @@ flowchart LR
 - **Lissage de l’onde.** Cet étage optionnel de chaque source applique un filtre de Savitzky–Golay sur cinq échantillons avant le compresseur d’entrée. L’intensité règle la proportion du signal lissé. Actif, l’étage ajoute deux échantillons de délai.
 - **Plages venant de l'API.** Plages, pas, défauts, unités, échelles, libellés, groupes (principal, avancé), conversions vers la grandeur jouée (Hz, dB) et conditions d'usage (largeur de source, modèle) viennent de `GET /api/parameters`. La chaîne de chaque source et de chaque sortie (ordre, état, modèle, liens vers l'aide SuperCollider des UGens utilisés) vient de `GET …/processing-graph`. Aucune plage n'est écrite dans le QML ou le C++ ; `tests/tst_noranges.cpp` le vérifie.
 - **Dictionnaire DSP.** Le bouton « Fiche DSP » ouvre une fiche latérale avec les définitions des arguments, les liens vers l’aide locale de SuperCollider et l’extrait de code coloré. Le survol d’un argument ou d’un potentiomètre met en évidence son correspondant. L’onglet « Notes » conserve du texte libre localement, par traitement et par modèle. Dans API, « Dictionnaire DSP » affiche les données JSON du même catalogue, y compris les SynthDefs techniques du moteur.
-- **Regroupement des réglages.** Pour un même chemin, une seule requête `PUT` est en vol ; la plus récente remplace celle en attente.
+- **Regroupement des réglages.** Pendant un PATCH d’étage, les modifications suivantes sont regroupées par champ. La dernière valeur de chaque champ est envoyée après la réponse.
 - **Connexion.** Sans connexion, un bandeau « API indisponible » s'affiche, les contrôles sont désactivés et une reconnexion est tentée toutes les 2 s. À chaque connexion, l'état complet et le catalogue des paramètres sont relus.
 
 ## Construction

@@ -354,7 +354,7 @@ FenetrePanneaux {
                 famille: Theme.diagnostic
                 titre: "API"
                 ouvert: false
-                ApiTab { anchors.fill: parent; resource: win.apiDescription; connected: win.client.connected; parameters: win.store.parameters }
+                ApiTab { anchors.fill: parent; resource: win.apiDescription; parametersOperation: win.store.parametersOperation; connected: win.client.connected; parameters: win.store.parameters }
             }
         }
         Zone {

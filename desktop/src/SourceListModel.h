@@ -27,7 +27,6 @@ public:
     Q_INVOKABLE QVariantMap get(int row) const;
 
     void setSources(const QJsonArray &sources);
-    void updateSource(const QJsonObject &source);
     void setMeter(const QString &id, double peakDb, double rmsDb);
 
 signals:

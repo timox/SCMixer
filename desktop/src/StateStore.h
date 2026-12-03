@@ -19,6 +19,7 @@ class StateStore : public QObject {
     Q_PROPERTY(SourceListModel *sources READ sources CONSTANT)
     Q_PROPERTY(QVariantMap outputMeters READ outputMeters NOTIFY outputMetersChanged)
     Q_PROPERTY(QVariantMap runtime READ runtime NOTIFY runtimeChanged)
+    Q_PROPERTY(QString parametersOperation READ parametersOperation CONSTANT)
     Q_PROPERTY(QVariantMap parameters READ parameters NOTIFY parametersChanged)
     Q_PROPERTY(QVariantMap recording READ recording NOTIFY recordingChanged)
     Q_PROPERTY(QVariantMap analyzer READ analyzer NOTIFY analyzerChanged)
@@ -35,6 +36,7 @@ public:
     SourceListModel *sources() { return &m_sources; }
     QVariantMap outputMeters() const { return m_outputMeters; }
     QVariantMap runtime() const { return m_runtime; }
+    QString parametersOperation() const;
     QVariantMap parameters() const { return m_parameters; }
     QVariantMap recording() const { return m_recording; }
     QVariantMap analyzer() const { return m_analyzer; }
@@ -43,8 +45,6 @@ public:
 
     void applyState(const QJsonObject &state);
     void applyEvent(const QString &type, const QJsonObject &data);
-    void applySourceResponse(const QJsonObject &source);
-    void applyOutputResponse(const QString &output, const QJsonObject &value);
     void applyParameters(const QJsonObject &catalog);
 
     // Branche le magasin sur les réponses et les événements du client.
@@ -63,7 +63,6 @@ signals:
     void insertFailuresChanged();
 
 private:
-    void applyResponse(const QString &method, const QString &path, const QVariant &body);
     void updateInsertFailures();
 
     QVariantMap m_engine;

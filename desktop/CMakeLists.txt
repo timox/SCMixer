@@ -151,6 +151,8 @@ target_link_libraries(scmixer PRIVATE scmixer_themeplugin scmixer_styleplugin de
 set_target_properties(scmixer PROPERTIES WIN32_EXECUTABLE ON)
 
 enable_testing()
+find_program(NODE_EXECUTABLE NAMES node REQUIRED)
+add_test(NAME api_contract COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-api-boundary.mjs")
 set(DESKTOP_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 set(DESKTOP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}")
 

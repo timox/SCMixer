@@ -72,7 +72,7 @@ private slots:
         QCOMPARE(model->indexOf("src-3"), 1);
     }
 
-    void sourceResponseUpdatesOneRow()
+    void confirmedStateUpdatesOneRow()
     {
         StateStore store;
         QJsonObject state = fixture("state.json");
@@ -81,7 +81,10 @@ private slots:
         QSignalSpy changed(model, &QAbstractItemModel::dataChanged);
         QJsonObject source = state.value("sources").toArray().at(0).toObject();
         source.insert("name", "Renommée");
-        store.applySourceResponse(source);
+        auto sources = state.value("sources").toArray();
+        sources.replace(0, source);
+        state.insert("sources", sources);
+        store.applyEvent("stateChanged", state);
         QCOMPARE(changed.size(), 1);
         QCOMPARE(model->data(model->index(0), SourceListModel::NameRole).toString(), QString("Renommée"));
     }
