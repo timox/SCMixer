@@ -150,7 +150,7 @@ La vue Traitements lit `GET /api/signal-topology` à l’ouverture, après la re
 - **Placement.** `GraphLayout.js` reçoit le relevé et les métriques du thème. `SignalRoutingMap.qml` projette sa géométrie. Les coordonnées appartiennent à cette projection. Un déplacement durable d’un traitement nécessitera un contrat de réordonnancement distinct.
 - **Navigation.** `GraphNavigation.js` indexe les identités partagées entre tiroir, carte, fil d’Ariane et inspecteur. Les trois onglets d’outils SC indiquent la provenance prévue des données. La validation de leurs contrats moteur reste ouverte.
 - **Style.** Les formes de pastilles, glyphes, familles de couleurs, dimensions et intensités des zones se règlent dans `desktop/design/tokens.json`. Régénérer le thème avec `node desktop/tools/gen-theme.mjs`. Le tiroir démarre fermé comme dans la maquette. Les opacités proposées restent à apprécier sur le poste de mixage.
-- **VST3.** La fixture de la maquette comprend une dérivation et un sélecteur. En session, leur représentation dépend du relevé d’exécution. L’onglet **Effets VST3** regroupe le catalogue et les inserts par source. Le graphe peut y ouvrir directement une instance via le lien publié par l’API. Le catalogue présente les dossiers standard et supplémentaires, la liste noire réversible et les incidents de découverte. Un chemin de module peut être exclu avant sa première analyse. La sélection d’un effet prépare son insertion sur une source stéréo. L’insertion attend la commande explicite de l’utilisateur. Le moteur confirme les paramètres de l’instance active et sa capacité à ouvrir un éditeur natif. La capture montre les composants Qt avec un catalogue et une instance simulés. [Voir l’onglet Effets VST3](captures/effets-vst3.png)
+- **VST3.** La fixture de la maquette comprend une dérivation et un sélecteur. En session, leur représentation dépend du relevé d’exécution. L’onglet **Effets VST3** regroupe le catalogue et les inserts par source. Le graphe peut y ouvrir directement une instance via le lien publié par l’API. Le catalogue présente les dossiers standard et supplémentaires, la liste noire réversible et les incidents de découverte. Un chemin de module peut être exclu avant sa première analyse. La sélection d’un effet prépare son insertion sur une source stéréo. L’insertion attend la commande explicite de l’utilisateur. Le moteur confirme les paramètres de l’instance active et sa capacité à ouvrir un éditeur natif. La capture montre les composants Qt avec un catalogue et une instance simulés. [Capture de la première version de l’onglet Effets VST3](captures/effets-vst3.png)
 
 Les captures proviennent des composants Qt de production alimentés par [le relevé de test](../tests/fixtures/signal-topology.json). Elles permettent de reproduire la disposition sans matériel audio ni plugin installé. Les deux planches montrent les sept familles aux tailles 28, 20 et 16 px. [Couleur](graphe-audio/pastilles-couleur.png) · [Gris](graphe-audio/pastilles-gris.png)
 
@@ -171,3 +171,26 @@ Sous Windows, lancer depuis `desktop` la suite avec `ctest --preset mingw`. Les 
 La comparaison à 1280 px a conduit à dissocier les deux lectures. Au niveau Groupes, les cadres d’organisation cèdent la place aux cartes des sources et aux deux lecteurs, avec un renvoi vers chaque sortie matérielle. Sur le bus 264–265, la capture montre quatre écrivains, un lecteur et aucun passage sans connexion. Au niveau Nœuds, les cadres SC emboîtés restent visibles. Le gris du trait indique une liaison ; la légende de mesure et les couleurs d’activité apparaissent quand « Circuits actifs » est activé.
 
 Les essais automatisés incluent des topologies de 1, 4 et 20 sources, jusqu’à cinq niveaux imbriqués et trois rails partagés, une dérivation supplémentaire entre deux révisions et un retour de signal. Le zoom à la molette a été exercé avec un événement Qt. Le pincement sur écran tactile et le contraste des zones sur le poste de mixage restent à valider sur matériel.
+
+## Effets VST3 · Refonte du catalogue et des inserts
+
+La planche compare la fenêtre Qt complète à **1423 × 881** (format de la maquette), **1280 × 800** et **355 × 881**. La source sélectionnée, le module choisi dans le catalogue et les deux instances sont les mêmes pour chaque paire. Les images « avant » proviennent des sources de la révision `92757e3`. [Planche avant / après](effets-vst3/planche.html) · [Maquette PNG](https://github.com/timox/SCMixer/blob/7ab0bbc91848873c193a39d41d70058eafb450e4/assets/maquette%20vst/maquette-5-effets-vst3.png) · [Instructions de référence](https://github.com/timox/SCMixer/blob/7ab0bbc91848873c193a39d41d70058eafb450e4/assets/maquette%20vst/panneau-vst3-agent.md)
+
+| Fenêtre | Avant | Après | Élément à examiner |
+| --- | --- | --- | --- |
+| 1423 × 881 | [Capture](effets-vst3/avant-1423.png) | [Capture](effets-vst3/apres-1423.png) | Repérer le même effet dans la liste et dans la zone d’insertion à droite. |
+| 1280 × 800 | [Capture](effets-vst3/avant-1280.png) | [Capture](effets-vst3/apres-1280.png) | Lire l’ordre des instances, l’état de panne et la confirmation du chemin direct. |
+| 355 × 881 | [Capture](effets-vst3/avant-355.png) | [Capture](effets-vst3/apres-355.png) | Vérifier les intitulés, l’accès aux actions de ligne et l’empilement des panneaux. |
+
+Les douze noms et chemins de la fixture proviennent d’un relevé de `GET /api/plugins/catalog` sur le poste. Le test rejoue la sélection d’AGridder et simule deux instances sur la source stéréo VLC. Antresol est actif. BitterSweet est en panne et le retour direct est confirmé. La date d’analyse et les identifiants d’instance sont des données de test. L’ordre de la chaîne vient de la fixture de graphe du moteur. Ces captures permettent de comparer l’affichage sans charger un plugin. [Scénario Qt](effets-vst3/tst_captures.qml) · [Extrait du catalogue](effets-vst3/Effets.js)
+
+À 1423 et 1280 px, la zone d’insertion à droite reprend la sélection du catalogue. Les lignes ordinaires laissent la place aux noms et aux chemins. La carte en panne montre sa raison et le retour direct dans le même encadré. À 355 px, les panneaux s’empilent, le menu de ligne reste accessible et les deux liens DSP occupent chacun une ligne. Le catalogue et les inserts défilent indépendamment. La vue initiale étroite exige donc de faire défiler les inserts pour atteindre les cartes. Seule la capture étroite **avant** force la largeur minimale de l’ancienne fenêtre afin de montrer son débordement.
+
+Pour régénérer les captures après compilation sous Windows, depuis `desktop`, avec le runtime Qt dans le `PATH` :
+
+```powershell
+$env:QT_QPA_PLATFORM = 'offscreen'
+$env:QT_QPA_FONTDIR = 'C:/Windows/Fonts'
+$env:QT_QUICK_CONTROLS_STYLE = 'Basic'
+./build/mingw/tst_qml.exe -input docs/effets-vst3/tst_captures.qml
+```
