@@ -1,3 +1,4 @@
+import SCMixer.Actions
 import QtQuick
 import QtTest
 import "../../qml/panels"
@@ -6,6 +7,7 @@ Item {
     width: 900
     height: 100
 
+    Connections { target: GlobalActions; function onPostRequested(path, body) { fakeApi.post(path, body) } }
     QtObject {
         id: fakeApi
         property var calls: []

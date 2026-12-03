@@ -24,6 +24,7 @@
 #endif
 
 #include "ApiClient.h"
+#include "GlobalActions.h"
 #include "WorkspaceSettings.h"
 #include "CurveMath.h"
 #include "EventChannel.h"
@@ -182,6 +183,12 @@ int main(int argc, char *argv[])
     WebSocketChannel channel(&app);
     ApiClient api(baseUrl, &transport, &channel, &app);
     StateStore store(&app);
+    GlobalActions actions(&store, &app);
+    QObject::connect(&actions, &GlobalActions::postRequested, &api, [&api](const QString &path, const QVariantMap &body) {
+        if (api.isConnected())
+            api.post(path, body);
+    });
+    qmlRegisterSingletonInstance("SCMixer.Actions", 1, 0, "GlobalActions", &actions);
     CurveMath curveMath(&app);
     TimoxVasioClient vasio(&transport, &app);
     WaveformStream waveformStream(baseUrl, &app);

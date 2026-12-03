@@ -1,3 +1,4 @@
+import SCMixer.Actions
 import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
@@ -36,16 +37,10 @@ Rectangle {
         errorText = "";
         client.post("/api/recording/" + action, body);
     }
-    function duration(seconds) {
-        var s = Math.floor(seconds || 0);
-        var m = Math.floor(s / 60) % 60;
-        var h = Math.floor(s / 3600);
-        return h + ":" + (m < 10 ? "0" : "") + m + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
-    }
     function statusText() {
         var parts = ["Enregistrement Master : " + (stateLabels[recState] || recState)];
         if (recording.file) {
-            parts.push(duration(recording.recordedSeconds));
+            parts.push(status.duration(recording.recordedSeconds));
             parts.push((recording.bytes / 1000000).toFixed(1) + " Mo");
             parts.push(String(recording.file).split(/[\\/]/).pop());
         }
@@ -79,19 +74,19 @@ Rectangle {
         Flow {
             width: parent.width
             spacing: 6
-            ActionButton {
-                objectName: "rec-stop"
-                label: "Arrêter l’enregistrement"
-                visible: bar.recState !== "stopped"
-                enabled: bar.connected && visible
-                onClicked: bar.command("stop")
+            RecordStatus {
+                id: status
+                recording: bar.recording
+                connected: bar.connected
+                buttonName: "rec-stop"
+                onStopping: bar.errorText = ""
             }
             ActionButton {
                 objectName: "rec-pause"
                 label: "Pause"
                 visible: bar.recState === "recording"
                 enabled: bar.connected && visible
-                onClicked: bar.command("pause")
+                onClicked: { bar.errorText = ""; GlobalActions.pauseRecording() }
             }
             ActionButton {
                 objectName: "rec-resume"

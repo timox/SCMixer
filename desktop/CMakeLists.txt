@@ -13,6 +13,7 @@ add_library(desktop_core STATIC
     src/WorkspaceSettings.h src/WorkspaceSettings.cpp
     src/HttpTransport.h src/HttpTransport.cpp
     src/EventChannel.h src/EventChannel.cpp
+    src/GlobalActions.h
     src/ApiClient.h src/ApiClient.cpp
     src/SourceListModel.h src/SourceListModel.cpp
     src/StateStore.h src/StateStore.cpp
@@ -129,6 +130,7 @@ qt_add_qml_module(scmixer
         qml/tabs/ApiTab.qml
         qml/controls/InsertFailureBanner.qml
         qml/panels/EngineBar.qml
+        qml/panels/RecordStatus.qml
         qml/panels/RecordBar.qml
         qml/panels/AnalyzerPanel.qml
 )

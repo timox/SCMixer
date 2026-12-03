@@ -1,3 +1,4 @@
+import SCMixer.Actions
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -8,6 +9,7 @@ TestCase {
     name: "ParcoursErgonomie"
     property var fenetre
     Component { id: fichier; Settings { category: "Navigation" } }
+    Connections { target: GlobalActions; function onPostRequested(path, body) { api.post(path, body) } }
     QtObject {
         id: api
         property bool connected: true
@@ -59,6 +61,46 @@ TestCase {
         testBridge.applyState(etat)
         fenetre.choisir(3)
         wait(80)
+    }
+    function test_raccourcisDansChaqueFamilleEtSatellite() {
+        demarrerPriseSimulee()
+        const attendu = []
+        function essayer() {
+            keyClick(Qt.Key_Escape, Qt.ControlModifier)
+            attendu.push("/api/processing/panic")
+            tryCompare(api, "mutations", attendu)
+            keyClick(Qt.Key_R, Qt.ControlModifier | Qt.ShiftModifier)
+            attendu.push("/api/recording/stop")
+            tryCompare(api, "mutations", attendu)
+        }
+        for (let i = 0; i < fenetre.familles.length; ++i) {
+            fenetre.choisir(i)
+            essayer()
+        }
+        fenetre.choisir(0)
+        const panneau = findChild(fenetre, "console")
+        panneau.flottant = true
+        const satellite = panneau.fenetreFlottante
+        try {
+            tryCompare(satellite, "visible", true)
+            satellite.requestActivate()
+            tryCompare(satellite, "active", true)
+            essayer()
+        } finally { panneau.flottant = false }
+    }
+    function test_barreCommuneEtroite() {
+        demarrerPriseSimulee()
+        const barre = findChild(fenetre, "engine-bar")
+        barre.width = 355
+        const bouton = findChild(barre, "bar-recording-stop")
+        tryVerify(() => bouton.visible && bouton.enabled && bouton.width > 0)
+        waitForRendering(bouton)
+        compare(barre.width, 355)
+        const p = bouton.mapToItem(barre, 0, 0)
+        verify(p.x >= 0 && p.x + bouton.width <= 355)
+        verify(p.y >= 0 && p.y + bouton.height <= barre.height)
+        mouseClick(bouton)
+        compare(api.mutations, ["/api/recording/stop"])
     }
     function test_flecheAfficheTraitements() {
         const mixage = chercher(fenetre.menuBar, item => item.text === "Mixage" && item.checkable)

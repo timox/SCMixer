@@ -10,6 +10,7 @@
 #include "CurveMath.h"
 #include "WorkspaceSettings.h"
 #include "StateStore.h"
+#include "GlobalActions.h"
 #include "WaveformView.h"
 
 namespace {
@@ -63,6 +64,11 @@ public slots:
 
     void applicationAvailable() {
         registerWaveformTypes();
+        qmlRegisterSingletonType<GlobalActions>("SCMixer.Actions", 1, 0, "GlobalActions",
+            [](QQmlEngine *engine, QJSEngine *) -> QObject * {
+                auto *store = engine->rootContext()->contextProperty("testStore").value<StateStore *>();
+                return new GlobalActions(store, engine);
+            });
         qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
     }
 

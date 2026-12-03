@@ -1,5 +1,6 @@
 import SCMixer.Style as Styled
 import QtQuick
+import SCMixer.Actions
 import QtCore
 import SCMixer.Settings
 import QtQuick.Controls
@@ -196,6 +197,21 @@ FenetrePanneaux {
     }
 
     menuBar: OngletsEspaces { mixer: win }
+
+    Shortcut {
+        sequence: "Ctrl+Esc"
+        context: Qt.ApplicationShortcut
+        autoRepeat: false
+        enabled: win.client.connected && win.store.engine.status === "running"
+        onActivated: GlobalActions.panic()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+R"
+        context: Qt.ApplicationShortcut
+        autoRepeat: false
+        enabled: win.client.connected && ["recording","paused"].includes(win.store.recording.state)
+        onActivated: GlobalActions.stopRecording()
+    }
 
     header: EngineBar {
         objectName: "engine-bar"

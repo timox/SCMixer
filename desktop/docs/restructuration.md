@@ -49,3 +49,11 @@ La palette locale Ardoise sert de source aux cinq familles de jetons de `design/
 Les huit suites CTest passent, dont le contrôle des littéraux hors thème et le contraste du texte, du placeholder et de la sélection dans un TextField instancié. Le test d’export du spectre utilise maintenant le répertoire temporaire de la suite au lieu d’exiger une compilation Release préalable. Régénérer le singleton donne le même fichier.
 
 Les 22 images du parcours lot 0 respectent le seuil de 0,1 %. À seuil nul, 19 sont identiques. Presets et API diffèrent de 716 pixels chacune (0,0578 %) et le journal de 1 095 pixels (0,0884 %) sur le parcours contrôlé. La saisie dans un dialogue ouvert et le survol d’une infobulle ne sont pas inclus dans ces 22 images.
+
+## Lot 5 · Actions globales
+
+`GlobalActions` partage Panic, pause et arrêt de prise entre les commandes de la barre commune et celles de Session. Il lit le magasin d’état confirmé et émet la commande vers le client API. Le bureau vérifie la connexion avant l’envoi. La durée et le format du WAV s’affichent avec Arrêter pendant la prise ou sa pause. En largeur réduite, la barre commune répartit ses commandes sur plusieurs rangées.
+
+Les deux raccourcis ont la portée application et ignorent l’auto-répétition. Le test Qt Quick les exerce au clavier dans les cinq familles puis dans une fenêtre détachée active. Un deuxième test fixe la barre à 355 px, vérifie les quatre bords du bouton Arrêter et clique dessus. Les tests de transport couvrent aussi la pause, la reprise et la visibilité jusqu’à la confirmation du moteur.
+
+Les huit suites CTest passent et les 22 captures hors prise respectent le seuil de 0,1 % par rapport au lot 0. Les essais de commandes utilisent une prise simulée.
