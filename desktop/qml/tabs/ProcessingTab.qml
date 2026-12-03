@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
+import "../controls/Contract.js" as Contract
 import "../panels"
 import SCMixer.Theme
 
@@ -149,7 +150,7 @@ Item {
                     objectName: "pick-master"
                     Layout.fillWidth: true
                     title: "Master"
-                    detail: "sorties " + ((tab.store && tab.store.outputChannels.master) || 1) + "/" + (((tab.store && tab.store.outputChannels.master) || 1) + 1)
+                    detail: Contract.outputChannelsLabel(tab.store?.outputChannels, "master")
                     current: !tab.showOverview && tab.scope === "output" && tab.output === "master"
                     onPicked: tab.showOutput("master")
                 }
@@ -157,7 +158,7 @@ Item {
                     objectName: "pick-cue"
                     Layout.fillWidth: true
                     title: "Cue"
-                    detail: "sorties " + ((tab.store && tab.store.outputChannels.cue) || 3) + "/" + (((tab.store && tab.store.outputChannels.cue) || 3) + 1)
+                    detail: Contract.outputChannelsLabel(tab.store?.outputChannels, "cue")
                     current: !tab.showOverview && tab.scope === "output" && tab.output === "cue"
                     onPicked: tab.showOutput("cue")
                 }

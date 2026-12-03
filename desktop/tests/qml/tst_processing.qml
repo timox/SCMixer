@@ -1022,6 +1022,37 @@ Item {
             verify(page());
         }
 
+        function test_catalogPage_data() {
+            return [{ tag: "compacte", type: "compact" }, { tag: "type inconnu", type: "futurePage" }];
+        }
+
+        function test_catalogPage(data) {
+            const id = "nouvelEtage";
+            const catalog = clone(parametersFixture);
+            catalog.source[id] = Object.assign({}, catalog.source.input, {label: "Étage de test", ui: {page: data.type}});
+            const state = clone(stateFixture);
+            state.sources[0].processing[id] = {gain: 0.8};
+            testBridge.applyParameters(catalog);
+            testBridge.applyState(state);
+            const resource = tab.workspace.dspTarget;
+            const original = resource.graph;
+            try {
+                resource.graph = original.concat([{stage: id, label: "Étage de test", enabled: true}]);
+                tab.workspace.pick(id);
+                const controls = child(page(), "stage-controls");
+                compare(controls.title, "Étage de test");
+                const knob = controls.control("gain");
+                verify(knob !== null);
+                knob.edited(0.5);
+                compare(fakeApi.calls[fakeApi.calls.length - 1].path, resource.base + id);
+                compare(fakeApi.calls[fakeApi.calls.length - 1].body.gain, 0.5);
+                compare(controls.value.gain, 0.8);
+            } finally {
+                resource.graph = original;
+                testBridge.reset();
+            }
+        }
+
         function test_chainBypassUsesConfirmedStage() {
             const filter = child(tab, "block-hp");
             const input = child(tab, "block-input");

@@ -21,14 +21,16 @@ Item {
     property real sampleRate: 0
     property var docsOf: function (stage) { return []; }
 
-    readonly property var hp: processing.hp || ({})
-    readonly property var lp: processing.lp || ({})
+    readonly property string highStage: ChainResponse.stageFor(parameters.source, "filter", "highpass")
+    readonly property string lowStage: ChainResponse.stageFor(parameters.source, "filter", "lowpass")
+    readonly property var hp: processing[highStage] || ({})
+    readonly property var lp: processing[lowStage] || ({})
     readonly property bool dragging: hpControls.dragging || lpControls.dragging
-    readonly property var chainPreviewOverrides: dragging ? ({ hp: hpControls.dragging ? hpControls.preview : hp,
-                                                               lp: lpControls.dragging ? lpControls.preview : lp }) : ({})
+    readonly property var chainPreviewOverrides: dragging ? ({ [highStage]: hpControls.dragging ? hpControls.preview : hp,
+                                                               [lowStage]: lpControls.dragging ? lpControls.preview : lp }) : ({})
     readonly property var confirmed: response(hp, lp)
-    readonly property var preview: dragging ? response(chainPreviewOverrides.hp, chainPreviewOverrides.lp) : null
-    readonly property var lpModel: Contract.synthDef(Contract.stage(parameters, "source", "lp"), lp.model)
+    readonly property var preview: dragging ? response(chainPreviewOverrides[highStage], chainPreviewOverrides[lowStage]) : null
+    readonly property var lpModel: Contract.synthDef(Contract.stage(parameters, "source", lowStage), lp.model)
     function response(highPass, lowPass) {
         return ChainResponse.sourceFilters(parameters, highPass, lowPass, curves, sampleRate, 160, variants);
     }
@@ -113,15 +115,15 @@ Item {
                 Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 client: page.client
-                title: page.parameters.source ? page.parameters.source.hp.label : ""
+                title: descriptors.label || ""
                 titleColor: Theme.bandLow
                 dspTarget: page.dspTarget
-                stage: "hp"
+                stage: page.highStage
                 value: page.hp
-                descriptors: page.parameters.source ? page.parameters.source.hp : ({ fields: [] })
-                appliedVariant: page.variants.hp || null
+                descriptors: page.parameters.source?.[page.highStage] || ({fields: []})
+                appliedVariant: page.variants[page.highStage] || null
                 context: page.context
-                docs: page.docsOf("hp")
+                docs: page.docsOf(page.highStage)
             }
             StageControls {
                 dspLibrary: page.dspLibrary
@@ -132,15 +134,15 @@ Item {
                 Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 client: page.client
-                title: page.parameters.source ? page.parameters.source.lp.label : ""
+                title: descriptors.label || ""
                 titleColor: Theme.bandHigh
                 dspTarget: page.dspTarget
-                stage: "lp"
+                stage: page.lowStage
                 value: page.lp
-                descriptors: page.parameters.source ? page.parameters.source.lp : ({ fields: [] })
-                appliedVariant: page.variants.lp || null
+                descriptors: page.parameters.source?.[page.lowStage] || ({fields: []})
+                appliedVariant: page.variants[page.lowStage] || null
                 context: page.context
-                docs: page.docsOf("lp")
+                docs: page.docsOf(page.lowStage)
                 ActionButton {
                     label: "Réinitialiser l'état du filtre"
                     visible: !!page.lpModel && (page.lpModel.actions || []).indexOf("reset") >= 0

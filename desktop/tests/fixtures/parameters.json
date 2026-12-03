@@ -166,7 +166,17 @@
       ],
       "ui": {
         "page": "compact",
-        "indicator": "stereo"
+        "indicator": "stereo",
+        "mixControls": true,
+        "strip": {
+          "key": "mix",
+          "title": "Balance et Cue",
+          "order": 2,
+          "fields": [
+            "balance",
+            "cue"
+          ]
+        }
       },
       "implementation": {
         "name": "Distribution stéréo et Cue",
@@ -477,7 +487,15 @@
         }
       ],
       "ui": {
-        "page": "compact"
+        "page": "compact",
+        "strip": {
+          "key": "input",
+          "title": "Gain et transposition",
+          "order": 0,
+          "fields": [
+            "gain"
+          ]
+        }
       },
       "implementation": {
         "name": "Acquisition source",
@@ -1607,7 +1625,17 @@
       ],
       "ui": {
         "page": "eq",
-        "graph": "eqResponse"
+        "graph": "eqResponse",
+        "strip": {
+          "key": "eq",
+          "title": "Égaliseur",
+          "order": 1,
+          "fields": [
+            "low",
+            "mid",
+            "high"
+          ]
+        }
       },
       "implementation": {
         "name": "~mxEqChain",
@@ -3369,7 +3397,8 @@
       "ui": {
         "page": "filters",
         "group": "filters",
-        "graph": "filterResponse"
+        "graph": "filterResponse",
+        "filter": "highpass"
       }
     },
     "lp": {
@@ -4382,7 +4411,8 @@
       "ui": {
         "page": "filters",
         "group": "filters",
-        "graph": "filterResponse"
+        "graph": "filterResponse",
+        "filter": "lowpass"
       }
     },
     "pitch": {
@@ -4495,7 +4525,15 @@
       ],
       "ui": {
         "page": "compact",
-        "indicator": "pitch"
+        "indicator": "pitch",
+        "strip": {
+          "key": "input",
+          "title": "Gain et transposition",
+          "order": 0,
+          "fields": [
+            "semitones"
+          ]
+        }
       },
       "implementation": {
         "name": "Transposition",
@@ -6029,7 +6067,8 @@
         }
       ],
       "ui": {
-        "page": "compact"
+        "page": "compact",
+        "mixControls": true
       },
       "implementation": {
         "name": "Volume de sortie",
@@ -7734,6 +7773,7 @@
       "ui": {
         "page": "highpass",
         "graph": "highPassResponse",
+        "signal": "side",
         "context": "sur le signal latéral (S)"
       },
       "implementation": {

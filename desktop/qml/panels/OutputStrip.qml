@@ -17,7 +17,8 @@ Rectangle {
 
     readonly property var value: store ? (output === "master" ? store.master : store.cue) : ({})
     readonly property var meterModel: store?.meterModel(output) ?? null
-    readonly property var volume: Contract.field(store ? store.parameters : ({}), "output", "mix", "volume") || ({})
+    readonly property string mixStage: Contract.mixStage(store?.parameters.output)
+    readonly property var volume: Contract.field(store ? store.parameters : ({}), "output", mixStage, "volume") || ({})
 
     objectName: "output-strip-" + output
     implicitWidth: 150
@@ -39,7 +40,7 @@ Rectangle {
             objectName: "output-channel-pair-" + strip.output
             Layout.fillWidth: true
             model: ["1/2", "3/4", "5/6", "7/8"]
-            currentIndex: Math.max(0, (((strip.store && strip.store.outputChannels[strip.output]) || (strip.output === "master" ? 1 : 3)) - 1) / 2)
+            currentIndex: strip.store?.outputChannels[strip.output] ? (strip.store.outputChannels[strip.output] - 1) / 2 : -1
             onActivated: function(index) {
                 strip.resource?.setFirstChannel(index * 2 + 1);
             }
@@ -58,9 +59,9 @@ Rectangle {
                 to: strip.volume.max !== undefined ? strip.volume.max : 1
                 defaultValue: strip.volume["default"] !== undefined ? strip.volume["default"] : 0
                 unit: strip.volume.unit || ""
-                confirmedValue: strip.value.mix ? strip.value.mix.volume : 0
+                confirmedValue: strip.value[strip.mixStage] ? strip.value[strip.mixStage].volume : 0
                 onMoved: function (v) {
-                    strip.resource?.setField("mix", "volume", v);
+                    strip.resource?.setField(strip.mixStage, "volume", v);
                 }
             }
             Meter {

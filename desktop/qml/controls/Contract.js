@@ -2,6 +2,30 @@
 // Lecture des réponses de l'API telles quelles (aucune traduction de champ).
 
 // Descripteur d'un champ dans le catalogue GET /api/parameters : stage peut être "bandCompressor/low".
+function outputChannelsLabel(channels, name) {
+    const first = channels?.[name];
+    return first ? qsTr("sorties %1/%2").arg(first).arg(first + 1) : "";
+}
+
+function mixStage(stages) {
+    return Object.keys(stages || {}).find(key => stages[key].ui?.mixControls) || "";
+}
+
+function stripSections(stages) {
+    const groups = [];
+    for (const [stage, descriptor] of Object.entries(stages || {})) {
+        const section = descriptor.ui?.strip;
+        if (!section) continue;
+        let group = groups.find(item => item.key === section.key);
+        if (!group) {
+            group = {key: section.key, title: section.title, order: section.order, fields: []};
+            groups.push(group);
+        }
+        group.fields.push(...section.fields.map(key => [stage, key]));
+    }
+    return groups.sort((a, b) => a.order - b.order);
+}
+
 function field(parameters, scope, stage, key) {
     if (!parameters || !parameters[scope])
         return null;

@@ -9,6 +9,7 @@ import SCMixer.Theme
 // au-dessus de ses réglages. Une bande contournée est grisée.
 Item {
     id: page
+    required property string stage
     property var dspLibrary: null
     property var dspTarget: null
     property var client: null
@@ -19,9 +20,9 @@ Item {
     property var docs: []
     property bool crossoverExpanded: true
 
-    readonly property var stages: parameters.source ? parameters.source.bandCompressor : ({})
-    readonly property var value: processing.bandCompressor || ({})
-    readonly property var chainPreviewOverrides: crossover.dragging ? ({ bandCompressor: { crossover: crossover.preview } }) : ({})
+    readonly property var stages: parameters.source ? parameters.source[stage] : ({})
+    readonly property var value: processing[stage] || ({})
+    readonly property var chainPreviewOverrides: crossover.dragging ? ({ [stage]: { crossover: crossover.preview } }) : ({})
     readonly property var bands: [
         { band: "low", color: Theme.bandLow },
         { band: "mid", color: Theme.bandMid },
@@ -92,7 +93,7 @@ Item {
                 Layout.alignment: Qt.AlignTop
                 client: page.client
                 dspTarget: page.dspTarget
-                stage: "bandCompressor/crossover"
+                stage: page.stage + "/crossover"
                 value: page.value.crossover || ({})
                 descriptors: page.stages.crossover || ({ fields: [] })
                 docs: page.docs
@@ -129,7 +130,7 @@ Item {
                         client: page.client
                         curves: page.curves
                         dspTarget: page.dspTarget
-                        stage: "bandCompressor/" + bandPanel.modelData.band
+                        stage: page.stage + "/" + bandPanel.modelData.band
                         value: page.value[bandPanel.modelData.band] || ({})
                         descriptors: page.stages[bandPanel.modelData.band] || ({ fields: [] })
                     }

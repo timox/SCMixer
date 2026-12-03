@@ -11,6 +11,7 @@ import SCMixer.Theme
 // graphe, puis les réglages communs. Les colonnes envoient les modifications de leur bande sur le même chemin.
 Item {
     id: page
+    required property string stage
     property var dspLibrary: null
     property var dspTarget: null
     property var client: null
@@ -39,7 +40,7 @@ Item {
         }
         return extra.dragging ? extra : (common.dragging ? common : null);
     }
-    readonly property var chainPreviewOverrides: dragging ? ({ eq: dragging.preview }) : ({})
+    readonly property var chainPreviewOverrides: dragging ? ({ [stage]: dragging.preview }) : ({})
     function response(v) { return curves && sampleRate > 0 ? curves.eqResponse(v, sampleRate, 160) : []; }
     function field(key) { return descriptors.fields?.find(entry => entry.key === key); }
     function bandLabel(v, band) {
@@ -60,7 +61,7 @@ Item {
             selectedBand = band;
         }
         next[band + "Enabled"] = enabled;
-        dspTarget?.setFields("eq", next);
+        dspTarget?.setFields(stage, next);
     }
     readonly property real span: Math.max(12, Math.ceil((Number(value.rangeDb) + 3) / 6) * 6)
 
@@ -77,7 +78,7 @@ Item {
             value: page.value
             context: page.context
             dspTarget: page.dspTarget
-            stage: "eq"
+            stage: page.stage
             docs: page.docs
             visible: available
         }
@@ -163,7 +164,7 @@ Item {
             visible: page.editedBand !== ""
             client: page.client
             dspTarget: page.dspTarget
-            stage: "eq"
+            stage: page.stage
             value: page.value
             descriptors: page.descriptors
             dspView: eqDsp
@@ -180,7 +181,7 @@ Item {
                     const change = { [band + "Notch"]: index === 1 };
                     if (page.bandPassField) change[band + "BandPass"] = index === 2;
                     currentIndex = Qt.binding(() => page.shapeIndex(page.editedBand));
-                    page.dspTarget?.setFields("eq", change);
+                    page.dspTarget?.setFields(page.stage, change);
                 }
             }
             ActionButton {
@@ -216,7 +217,7 @@ Item {
                     title: page.field(modelData.band)?.label || modelData.band
                     titleColor: modelData.color
                     dspTarget: page.dspTarget
-                    stage: "eq"
+                    stage: page.stage
                     value: page.value
                     descriptors: page.descriptors
                     dspView: eqDsp
@@ -234,7 +235,7 @@ Item {
                 client: page.client
                 title: qsTr("Réglages communs")
                 dspTarget: page.dspTarget
-                stage: "eq"
+                stage: page.stage
                 value: page.value
                 descriptors: page.descriptors
                 dspView: eqDsp

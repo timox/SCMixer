@@ -457,13 +457,15 @@ const dynamicsUi = { page: 'dynamics', graph: 'compressorCurve' };
 const filterUi = { page: 'filters', group: 'filters', graph: 'filterResponse' };
 const presentations = {
   source: {
-    mix: { indicator: 'stereo' }, pitch: { indicator: 'pitch' },
-    eq: eqUi, hp: filterUi, lp: filterUi, inputCompressor: dynamicsUi,
+    mix: { indicator: 'stereo', mixControls: true, strip: { key: 'mix', title: 'Balance et Cue', order: 2, fields: ['balance', 'cue'] } },
+    input: { strip: { key: 'input', title: 'Gain et transposition', order: 0, fields: ['gain'] } },
+    pitch: { indicator: 'pitch', strip: { key: 'input', title: 'Gain et transposition', order: 0, fields: ['semitones'] } },
+    eq: { ...eqUi, strip: { key: 'eq', title: 'Égaliseur', order: 1, fields: ['low', 'mid', 'high'] } }, hp: { ...filterUi, filter: 'highpass' }, lp: { ...filterUi, filter: 'lowpass' }, inputCompressor: dynamicsUi,
     bandCompressor: { page: 'multiband', graph: 'crossoverResponse' },
   },
   output: {
-    eq: eqUi, compressor: dynamicsUi, infraHpf: { page: 'highpass', graph: 'highPassResponse' },
-    sideHpf: { page: 'highpass', graph: 'highPassResponse', context: 'sur le signal latéral (S)' },
+    mix: { mixControls: true }, eq: eqUi, compressor: dynamicsUi, infraHpf: { page: 'highpass', graph: 'highPassResponse' },
+    sideHpf: { page: 'highpass', graph: 'highPassResponse', signal: 'side', context: 'sur le signal latéral (S)' },
     clipper: { page: 'limiter', graph: 'clipperCurve' }, limiter: { page: 'limiter', graph: 'limiterCurve' },
   },
 };

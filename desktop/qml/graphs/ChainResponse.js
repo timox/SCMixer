@@ -1,6 +1,10 @@
 .pragma library
 .import "../controls/Contract.js" as Contract
 
+function stageFor(stages, field, value) {
+    return Object.keys(stages || {}).find(key => stages[key].ui?.[field] === value) || "";
+}
+
 function filterStage(parameters, slot, settings, variant) {
     var value = settings || ({});
     var model = Contract.synthDef(Contract.stage(parameters, "source", slot), value.model);
@@ -8,8 +12,10 @@ function filterStage(parameters, slot, settings, variant) {
 }
 
 function sourceFilters(parameters, hp, lp, curves, sampleRate, points, variants) {
-    var highPass = filterStage(parameters, "hp", hp, variants.hp);
-    var lowPass = filterStage(parameters, "lp", lp, variants.lp);
+    var highKey = stageFor(parameters.source, "filter", "highpass");
+    var highPass = filterStage(parameters, highKey, hp, variants[highKey]);
+    var lowKey = stageFor(parameters.source, "filter", "lowpass");
+    var lowPass = filterStage(parameters, lowKey, lp, variants[lowKey]);
     var rows = curves && sampleRate > 0 ? curves.filterResponse(highPass, lowPass, sampleRate, points) : [];
     var unknown = [];
     var approximate = [];
@@ -21,8 +27,8 @@ function sourceFilters(parameters, hp, lp, curves, sampleRate, points, variants)
         else if (stage.response && stage.response.approximate === true)
             approximate.push(stage.model);
     }
-    classify(highPass, "hpDb", variants.hp);
-    classify(lowPass, "lpDb", variants.lp);
+    classify(highPass, "hpDb", variants[highKey]);
+    classify(lowPass, "lpDb", variants[lowKey]);
     return { rows: rows, hp: highPass, lp: lowPass, unknown: unknown, approximate: approximate };
 }
 
@@ -51,10 +57,13 @@ function frequencyResponse(processing, parameters, isSource, curves, sampleRate,
     for (var changedStage in overrides)
         value[changedStage] = overrides[changedStage];
 
-    var filters = isSource ? sourceFilters(parameters, value.hp, value.lp, curves, sampleRate, points, variants) : null;
+    const stages = isSource ? parameters.source : parameters.output;
+    const eqStage = stageFor(stages, "graph", "eqResponse");
+    const crossover = value[stageFor(stages, "graph", "crossoverResponse")]?.crossover;
+    var filters = isSource ? sourceFilters(parameters, value[stageFor(stages, "filter", "highpass")], value[stageFor(stages, "filter", "lowpass")], curves, sampleRate, points, variants) : null;
     if (filters && filters.unknown.length > 0)
         return { mid: [], side: [], notice: filterNotice(filters) };
-    var eq = curves.eqResponse(value.eq || ({}), sampleRate, points);
+    var eq = curves.eqResponse(value[eqStage] || ({}), sampleRate, points);
     var mid = [];
     for (var i = 0; i < eq.length; ++i)
         mid.push({ hz: eq[i].hz, db: 0 });
@@ -62,16 +71,19 @@ function frequencyResponse(processing, parameters, isSource, curves, sampleRate,
     if (isSource) {
         addDb(mid, filters.rows, "db");
         addDb(mid, eq, "db");
-        if (value.bandCompressor && value.bandCompressor.crossover)
-            addDb(mid, curves.crossoverResponse(value.bandCompressor.crossover, sampleRate, points), "sum");
+        if (crossover)
+            addDb(mid, curves.crossoverResponse(crossover, sampleRate, points), "sum");
         return { mid: mid, side: [], notice: filterNotice(filters) };
     }
 
     addDb(mid, eq, "db");
-    if (value.infraHpf)
-        addDb(mid, curves.highPassResponse(value.infraHpf, sampleRate, points), "db");
+    const highPassStages = Object.keys(stages || {}).filter(key => stages[key].ui?.graph === "highPassResponse" && value[key]);
+    for (const key of highPassStages)
+        if (stages[key].ui.signal !== "side")
+            addDb(mid, curves.highPassResponse(value[key], sampleRate, points), "db");
     var side = mid.map(function (point) { return { hz: point.hz, db: point.db }; });
-    if (value.sideHpf)
-        addDb(side, curves.highPassResponse(value.sideHpf, sampleRate, points), "db");
+    for (const key of highPassStages)
+        if (stages[key].ui.signal === "side")
+            addDb(side, curves.highPassResponse(value[key], sampleRate, points), "db");
     return { mid: mid, side: side, notice: "" };
 }

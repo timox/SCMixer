@@ -118,6 +118,7 @@ qt_add_qml_module(scmixer
         qml/panels/pages/HighPassPage.qml
         qml/panels/pages/LimiterPage.qml
         qml/panels/pages/CompactPage.qml
+        qml/panels/StagePageRegistry.qml
         qml/panels/ProcessingWorkspace.qml
         qml/panels/ProcessingOverview.qml
         qml/panels/GraphActivity.qml

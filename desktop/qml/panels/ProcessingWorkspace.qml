@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import SCMixer.Viz
 import "../controls"
+import "../controls/Contract.js" as Contract
 import "../graphs"
 import "pages"
 import SCMixer.Theme
@@ -54,7 +55,15 @@ Item {
         return out;
     }
 
-    function pageOf(stage) { return isSource && (stage === "hp" || stage === "lp") ? "filters" : stage; }
+    function pageOf(stage) { return stageDescriptor(stage).ui?.group || stage; }
+    readonly property string selectedStage: chain.find(entry => pageOf(entry.stage) === page)?.stage || page
+    readonly property var presentation: stageDescriptor(selectedStage).ui || ({})
+    readonly property string channelLabel: Contract.outputChannelsLabel(store?.outputChannels, target)
+    StagePageRegistry {
+        id: registry
+        pages: ({ compact: compactPage, filters: filtersPage, eq: eqPage, dynamics: compressorPage,
+                  multiband: multibandPage, highpass: highPassPage, limiter: limiterPage })
+    }
     function docsOf(stage) {
         for (var i = 0; i < chain.length; ++i)
             if (chain[i].stage === stage)
@@ -105,8 +114,7 @@ Item {
                 text: ws.isSource
                       ? (ws.source ? ws.source.name + " — " + ws.source.id + " · " + (ws.source.width === 1 ? "canal " + ws.source.firstChannel
                          : "canaux " + ws.source.firstChannel + "–" + (ws.source.firstChannel + ws.source.width - 1)) : "")
-                      : (ws.target === "master" ? "Master — sorties " + ((ws.store && ws.store.outputChannels.master) || 1) + "/" + (((ws.store && ws.store.outputChannels.master) || 1) + 1)
-                         : "Cue — sorties " + ((ws.store && ws.store.outputChannels.cue) || 3) + "/" + (((ws.store && ws.store.outputChannels.cue) || 3) + 1))
+                      : (ws.target === "master" ? "Master" : "Cue") + (ws.channelLabel ? " — " + ws.channelLabel : "")
                 color: Theme.text
                 font.pixelSize: Theme.fontTitle
                 font.bold: true
@@ -268,18 +276,7 @@ Item {
                 objectName: "page-loader"
                 width: pageView.width - (pageView.interactive ? 12 : 0)
                 height: pageView.contentHeight
-                sourceComponent: {
-                    switch (ws.page) {
-                    case "filters": return filtersPage;
-                    case "eq": return eqPage;
-                    case "inputCompressor": case "compressor": return compressorPage;
-                    case "bandCompressor": return multibandPage;
-                    case "infraHpf": case "sideHpf": return highPassPage;
-                    case "clipper": case "limiter": return limiterPage;
-                    case "input": case "smoothing": case "pitch": case "mix": return compactPage;
-                    default: return null;
-                    }
-                }
+                sourceComponent: registry.resolve(ws.presentation.page)
             }
             }
             Rectangle {
@@ -327,8 +324,9 @@ Item {
         EqPage {
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
-            client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor("eq")
-            value: ws.processing.eq || ({}); sampleRate: ws.sampleRate; docs: ws.docsOf("eq"); context: ws.context
+            stage: ws.selectedStage
+            client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor(ws.selectedStage)
+            value: ws.processing[ws.selectedStage] || ({}); sampleRate: ws.sampleRate; docs: ws.docsOf(ws.selectedStage); context: ws.context
         }
     }
     Component {
@@ -350,7 +348,8 @@ Item {
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             client: ws.client; curves: ws.curves; parameters: ws.parameters
-            processing: ws.processing; sampleRate: ws.sampleRate; docs: ws.docsOf("bandCompressor")
+            stage: ws.selectedStage
+            processing: ws.processing; sampleRate: ws.sampleRate; docs: ws.docsOf(ws.selectedStage)
         }
     }
     Component {
@@ -362,7 +361,7 @@ Item {
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor(ws.page)
             value: ws.processing[ws.page] || ({}); sampleRate: ws.sampleRate; docs: ws.docsOf(ws.page)
             stageName: ws.page
-            note: ws.page === "sideHpf" ? "sur le signal latéral (S)" : ""
+            note: ws.presentation.context || ""
         }
     }
     Component {
@@ -373,7 +372,7 @@ Item {
             stage: ws.page
             store: ws.store; output: ws.target
             client: ws.client; curves: ws.curves; descriptors: ws.stageDescriptor(ws.page)
-            value: ws.processing[ws.page] || ({}); docs: ws.docsOf(ws.page); kind: ws.page
+            value: ws.processing[ws.page] || ({}); docs: ws.docsOf(ws.page); graph: ws.presentation.graph || ""
             appliedVariant: ws.variants[ws.page] || null
         }
     }
@@ -385,7 +384,7 @@ Item {
             stage: ws.page
             client: ws.client; descriptors: ws.stageDescriptor(ws.page)
             value: ws.processing[ws.page] || ({}); context: ws.context; docs: ws.docsOf(ws.page)
-            indicator: ws.isSource && ws.page === "mix" ? "stereo" : (ws.page === "pitch" ? "pitch" : "none")
+            indicator: ws.presentation.indicator || "none"
         }
     }
 }

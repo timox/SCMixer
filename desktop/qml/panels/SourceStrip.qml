@@ -23,6 +23,8 @@ Rectangle {
     signal editRequested()
     signal sectionToggled(string sectionId, bool expanded)
 
+    readonly property string mixStage: Contract.mixStage(parameters.source)
+
     function d(stage, key) { return Contract.field(parameters, "source", stage, key) || ({}); }
     function send(stage, key, v) {
         resource?.setField(stage, key, v);
@@ -67,7 +69,7 @@ Rectangle {
             Fader {
                 id: volume
                 objectName: "fader-volume"
-                readonly property var desc: strip.d("mix", "volume")
+                readonly property var desc: strip.d(strip.mixStage, "volume")
                 Layout.fillHeight: true
                 display: desc.display || null
                 enabled: desc.key === "volume"
@@ -75,8 +77,8 @@ Rectangle {
                 to: desc.max !== undefined ? desc.max : 1
                 defaultValue: desc["default"] !== undefined ? desc["default"] : 0
                 unit: desc.unit || ""
-                confirmedValue: strip.processing.mix ? strip.processing.mix.volume : 0
-                onMoved: function (v) { strip.send("mix", "volume", v) }
+                confirmedValue: strip.processing[strip.mixStage] ? strip.processing[strip.mixStage].volume : 0
+                onMoved: function (v) { strip.send(strip.mixStage, "volume", v) }
             }
             Meter {
                 objectName: "meter-source"
@@ -89,10 +91,10 @@ Rectangle {
                 spacing: 6
                 Toggle {
                     objectName: "toggle-mute"
-                    label: strip.d("mix", "mute").label || "mute"
+                    label: strip.d(strip.mixStage, "mute").label || "mute"
                     onColor: Theme.mute
-                    checked: strip.processing.mix ? strip.processing.mix.mute === true : false
-                    onToggled: function (v) { strip.send("mix", "mute", v) }
+                    checked: strip.processing[strip.mixStage] ? strip.processing[strip.mixStage].mute === true : false
+                    onToggled: function (v) { strip.send(strip.mixStage, "mute", v) }
                 }
                 Toggle {
                     objectName: "button-processing"
@@ -103,11 +105,7 @@ Rectangle {
         }
 
         Repeater {
-            model: [
-                { key: "input", title: qsTr("Gain et transposition"), fields: [["input", "gain"], ["pitch", "semitones"]] },
-                { key: "eq", title: qsTr("Égaliseur"), fields: [["eq", "low"], ["eq", "mid"], ["eq", "high"]] },
-                { key: "mix", title: qsTr("Balance et Cue"), fields: [["mix", "balance"], ["mix", "cue"]] }
-            ]
+            model: Contract.stripSections(strip.parameters.source)
             delegate: ColumnLayout {
                 id: section
                 required property var modelData

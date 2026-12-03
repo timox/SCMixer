@@ -20,7 +20,7 @@ Item {
     property var value: ({})
     property var docs: []
     property var appliedVariant: null
-    property string kind: "limiter"
+    property string graph: ""
 
     function field(key) {
         var list = descriptors && descriptors.fields ? descriptors.fields : [];
@@ -29,7 +29,7 @@ Item {
                 return list[i];
         return ({});
     }
-    readonly property bool limiter: kind === "limiter"
+    readonly property bool limiter: graph === "limiterCurve"
     readonly property real low: limiter ? Number(field("ceilingDb").min) : Math.min(Number(field("lo").min), Number(field("hi").min))
     readonly property real high: limiter ? Number(field("ceilingDb").max) + 12 : Math.max(Number(field("lo").max), Number(field("hi").max))
     function curve(v) {
@@ -51,7 +51,7 @@ Item {
             Layout.fillHeight: true
             color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
             TransferGraph {
-                objectName: "graph-" + page.kind
+                objectName: "graph-" + page.stage
                 emptyText: page.appliedVariant ? qsTr("Courbe de transfert indisponible pour %1").arg(page.appliedVariant.name) : ""
                 anchors.centerIn: parent
                 width: Math.min(parent.width, parent.height) - 16
