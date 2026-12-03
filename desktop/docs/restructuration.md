@@ -141,3 +141,33 @@ Point de relecture pour G4 et G5 : la comparaison prescrite depuis 0bfcde7 inclu
 La route GET de réponse des sources et des sorties lit les réglages de la session et la fréquence disponible. Elle sert les points des étages, des bandes du compresseur, de la paire de filtres et de la réponse cumulée. La ressource Qt distribue le résultat à la vue qui l’a demandé. Une réponse arrivée après un changement de cible, un repli ou une déconnexion est écartée. Pendant un glissement, Qt calcule le tracé provisoire avec le même module de présentation que le serveur. Le calcul audio reste dans SuperCollider.
 
 La comparaison numérique couvre 15 cas mesurés sur le calcul Qt du lot 3. L’écart pour chaque valeur testée est inférieur à 0,000001. Le test HTTP vérifie aussi la sélection des champs, les unités et les plages du catalogue pour sept familles. Les dix suites CTest réussissent. Les 23 captures de la vraie application contre l’API de test respectent le seuil de 0,1 %. Parmi elles, 21 PNG sont identiques aux références. La vue API diffère sur 47 pixels (0,0038 %) et le compresseur multibande sur 115 pixels (0,0093 %).
+
+## Graphe audio · relever, lire et sélectionner
+
+La vue Traitements lit `GET /api/signal-topology` à l’ouverture, après la reprise du moteur et sur « Actualiser ». La ressource Qt conserve le dernier relevé cohérent et sa date si le serveur s’arrête, se déconnecte ou signale que l’arbre a changé pendant sa lecture. Le diagnostic peut toujours demander son propre arbre SC. La sélection, le repli et le niveau de détail sont locaux à la vue.
+
+- **Topologie.** `engine/src/contract/signal-topology.js` décrit les groupes, leurs enfants dans l’ordre d’exécution, les plages de bus et leurs accès. Les indices facultatifs publiés par le moteur donnent les libellés, les familles de pastilles et les liens vers les réglages. L’absence d’un indice conserve la connectivité.
+- **Placement.** `GraphLayout.js` reçoit le relevé et les métriques du thème. `SignalRoutingMap.qml` projette sa géométrie. Les coordonnées appartiennent à cette projection. Un déplacement durable d’un traitement nécessitera un contrat de réordonnancement distinct.
+- **Navigation.** `GraphNavigation.js` indexe les identités partagées entre tiroir, carte, fil d’Ariane et inspecteur. Les trois onglets d’outils SC indiquent la provenance prévue des données. La validation de leurs contrats moteur reste ouverte.
+- **Style.** Les formes de pastilles, glyphes, familles de couleurs, dimensions et intensités des zones se règlent dans `desktop/design/tokens.json`. Régénérer le thème avec `node desktop/tools/gen-theme.mjs`. Le tiroir démarre fermé comme dans la maquette. Les opacités proposées restent à apprécier sur le poste de mixage.
+- **VST3.** La fixture de la maquette comprend une dérivation et un sélecteur. En session, leur représentation dépend du relevé d’exécution. Le panneau de préférences pour plusieurs dossiers VST3, leur découverte et le diagnostic d’insertion restent un chantier distinct. L’API actuelle exige un chemin de module dans le répertoire autorisé et publie la disponibilité du support VST3.
+
+Les captures proviennent des composants Qt de production alimentés par [le relevé de test](../tests/fixtures/signal-topology.json). Elles permettent de reproduire la disposition sans matériel audio ni plugin installé. Les deux planches montrent les sept familles aux tailles 28, 20 et 16 px. [Couleur](graphe-audio/pastilles-couleur.png) · [Gris](graphe-audio/pastilles-gris.png)
+
+### Comparaison avec les maquettes fournies
+
+L’archive de référence `MAQUETTE GRAPHEAUDIO.zip` contient les versions HTML et PNG de **4 bis** (Groupes), **4 ter** (Nœuds) et de la planche des pastilles. La fixture exerce le même parcours que les dessins. Les numéros de nœuds, le nombre de traitements et les plages écrites restent ceux du relevé utilisé pour chaque capture.
+
+| Lecture | Capture Qt | Point à vérifier |
+|---|---|---|
+| Groupes, bus 264–265 sélectionné | [1280 × 800](graphe-audio/groupes-1280.png) · [1920 × 1080](graphe-audio/groupes-1920.png) | Suivre les envois des sources jusqu’au lecteur et retrouver les écrivains dans l’inspecteur. |
+| Nœuds, égaliseur sélectionné | [1280 × 800](graphe-audio/noeuds-1280.png) | Relier la zone du groupe au fil d’Ariane et aux plages lues et écrites. |
+| Bus privé de l’insert | [1280 × 800](graphe-audio/bus-insert-1280.png) | Repérer son écrivain et le sélecteur qui le relit. |
+| Détail des nœuds | [1920 × 1080](graphe-audio/detail-1920.png) | Lire les identifiants, les SynthDefs et les ports. |
+| Colonne de 355 px | [355 × 800](graphe-audio/bus-355.png) | Parcourir les bus puis lire les sources du bus sélectionné. |
+
+Sous Windows, lancer depuis `desktop` la suite avec `ctest --preset mingw`. Les fichiers de capture peuvent être régénérés avec `build/mingw/tst_qml.exe -input docs/graphe-audio/tst_captures.qml` depuis une session disposant du runtime Qt 6.12.
+
+La comparaison à 1280 px a conduit à dissocier les deux lectures. Au niveau Groupes, les cadres d’organisation cèdent la place aux cartes des sources et aux deux lecteurs, avec un renvoi vers chaque sortie matérielle. Sur le bus 264–265, la capture montre quatre écrivains, un lecteur et aucun passage sans connexion. Au niveau Nœuds, les cadres SC emboîtés restent visibles. Le gris du trait indique une liaison ; la légende de mesure et les couleurs d’activité apparaissent quand « Circuits actifs » est activé.
+
+Les essais automatisés incluent des topologies de 1, 4 et 20 sources, jusqu’à cinq niveaux imbriqués et trois rails partagés, une dérivation supplémentaire entre deux révisions et un retour de signal. Le zoom à la molette a été exercé avec un événement Qt. Le pincement sur écran tactile et le contraste des zones sur le poste de mixage restent à valider sur matériel.
