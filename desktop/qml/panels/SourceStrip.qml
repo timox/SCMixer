@@ -1,5 +1,6 @@
 import QtQuick
 import SCMixer.Style as Styled
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
 import SCMixer.Theme
@@ -86,12 +87,20 @@ Rectangle {
                 confirmedValue: strip.processing[strip.mixStage] ? strip.processing[strip.mixStage].volume : 0
                 onMoved: function (v) { strip.send(strip.mixStage, "volume", v) }
             }
-            Repeater {
+            ListView {
+                visible: strip.inputs.length > 0
+                Layout.preferredWidth: Math.min(strip.inputs.length * (Theme.graphSectionGap + spacing), Theme.cellWidthDense / 2)
+                Layout.fillHeight: true
+                clip: true
+                orientation: ListView.Horizontal
                 model: strip.inputs
-                Meter {
+                spacing: Theme.radiusHair
+                ScrollBar.horizontal: Styled.ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: Meter {
                     required property var modelData
-                    Layout.fillHeight: true
-                    implicitWidth: 8
+                    height: ListView.view.height
+                    width: Theme.graphSectionGap
+                    objectName: "meter-" + modelData.id
                     channel: modelData.id
                     meterModel: strip.meterModel
                     HoverHandler { id: pairHover }

@@ -314,7 +314,9 @@ Item {
                 var s = clone(template);
                 s.id = "src-" + (i + 1);
                 s.name = "Source " + (i + 1);
+                s.displayName = s.name;
                 s.firstChannel = i + 1;
+                s.inputs = [{id:s.id + ".in1", first:s.firstChannel, width:1, displayName:s.name}];
                 state.sources.push(s);
             }
             testBridge.applyState(state);
@@ -324,8 +326,10 @@ Item {
             var thumb = Math.max(3, scrollBar.width * scrollBar.visualSize / 2);
             mouseDrag(scrollBar, thumb, scrollBar.height / 2, scrollBar.width - thumb - 2, 0);
             tryVerify(function () { return strip("src-64") !== null; });
-            testBridge.applyEvent("sourceMeter", { sourceId: "src-64", peakDb: -6, rmsDb: -12 });
-            compare(child(strip("src-64"), "meter-source").peakDb, -6);
+            testBridge.applyEvent("sourceMeter", { sourceId: "src-64", peakDb: -6, rmsDb: -12,
+                inputs:[{inputId:"src-64.in1", peakDb:-9, rmsDb:-15}] });
+            tryVerify(() => !!findChild(strip("src-64"), "meter-src-64.in1"));
+            compare(child(strip("src-64"), "meter-src-64.in1").peakDb, -9);
         }
     }
 }
