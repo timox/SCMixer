@@ -970,10 +970,36 @@ Item {
             controls = child(page(), "stage-controls");
             verify(controls.control("useSplay") !== null);
             compare(controls.control("spread"), null);
+            const editor = controls.control("useSplay").editor;
+            const mix = page();
+            waitForRendering(mix);
+            const originalWidth = root.width;
+            root.width -= mix.width - 355;
+            try {
+                const indicator = child(mix, "indicator-stereo");
+                tryVerify(() => indicator.mapToItem(mix,0,0).y >= controls.mapToItem(mix,0,controls.height).y);
+                verify(indicator.mapToItem(mix,indicator.width,0).x <= mix.width);
+                compare(editor.Accessible.role, Accessible.CheckBox);
+                compare(editor.Accessible.name, controls.control("useSplay").descriptor.label);
+                editor.forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Space);
+                compare(patches().length, 1);
+                compare(patches()[0].body, {useSplay:true});
+                verify(!editor.checked);
+                compare(child(mix,"stereo-mode-label").text, "Sommation stéréo");
+                mix.dspTarget.failed("mix", "Changement refusé");
+                compare(controls.errorText, "Changement refusé");
+                verify(!editor.Accessible.checked);
+                mouseClick(editor);
+                compare(patches().length, 2);
+                compare(patches()[1].body, {useSplay:true});
+            } finally { root.width = originalWidth; }
             const state = clone(stateFixture);
             state.sources[2].processing.mix.useSplay = true;
             testBridge.applyState(state);
             tryVerify(() => controls.control("spread") !== null);
+            verify(editor.Accessible.checked);
+            compare(child(mix,"stereo-mode-label").text, "Spatialisation Splay");
             compare(controls.control("panLevel"), null);
         }
 

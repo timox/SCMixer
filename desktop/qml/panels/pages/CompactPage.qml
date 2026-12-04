@@ -7,7 +7,7 @@ import "../../controls/Contract.js" as Contract
 
 // Étage sans courbe de fréquence : réglages à gauche, indicateur graphique à droite.
 // indicator "none" : réglages seuls (les vumètres sont dans la gouttière de l'espace de travail) ;
-// "stereo" : position stéréo (balance, écartement pour 3 canaux et plus, niveau) ;
+// "stereo" : position stéréo (balance, écartement en mode Splay, niveau) ;
 // "pitch" : position sur la plage de transposition, rapport de hauteur, mélange direct / décalé.
 // Les positions sont calculées sur les bornes publiées par le catalogue.
 Item {
@@ -40,10 +40,11 @@ Item {
 
     implicitHeight: compactLayout.implicitHeight
 
-    RowLayout {
+    GridLayout {
         id: compactLayout
         anchors.fill: parent
-        spacing: 12
+        columns: width >= stereo.implicitWidth + Theme.cellWidthDense + columnSpacing ? 2 : 1
+        columnSpacing: 12
         StageControls {
             dspLibrary: page.dspLibrary
             id: controls
@@ -61,12 +62,15 @@ Item {
         }
         Rectangle {
             visible: page.indicator !== "none"
-            Layout.preferredWidth: 420
+            Layout.fillWidth: compactLayout.columns === 1
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: Math.min(page.width, 420)
             Layout.preferredHeight: 200
             Layout.alignment: Qt.AlignTop
             color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
 
             StereoPosition {
+                id: stereo
                 objectName: "indicator-stereo"
                 visible: page.indicator === "stereo"
                 anchors.fill: parent
@@ -77,6 +81,17 @@ Item {
                 spreadCenter: page.context.width >= 2 && page.shown.useSplay ? Math.max(0, page.norm("center", page.shown.center)) : 0.5
                 level: page.shown.mute ? 0 : Math.max(0, page.norm("volume", page.shown.volume))
                 active: !page.value.mute
+            }
+
+            Text {
+                objectName: "stereo-mode-label"
+                visible: stereo.visible && page.context.width >= 2
+                anchors.left: stereo.left
+                anchors.right: stereo.right
+                anchors.bottom: stereo.bottom
+                text: page.value.useSplay ? qsTr("Spatialisation Splay") : qsTr("Sommation stéréo")
+                color: Theme.textPrimary
+                font.pixelSize: Theme.fontNormal
             }
 
             Column {

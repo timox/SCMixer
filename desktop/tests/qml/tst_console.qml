@@ -183,7 +183,11 @@ Item {
             tryVerify(function () { return strip("src-2") !== null; });
             var spy = Qt.createQmlObject("import QtTest; SignalSpy { signalName: \"processingRequested\" }", root);
             spy.target = tab;
-            child(strip("src-2"), "button-processing").toggled(true);
+            const button = child(strip("src-2"), "button-processing");
+            compare(button.Accessible.role, Accessible.Button);
+            verify(button.Accessible.name.includes(strip("src-2").name));
+            button.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Space);
             compare(spy.count, 1);
             compare(spy.signalArguments[0][0], "src-2");
             compare(fakeApi.calls.length, 0);

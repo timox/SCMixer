@@ -127,10 +127,11 @@ Rectangle {
                     checked: strip.processing[strip.mixStage] ? strip.processing[strip.mixStage].mute === true : false
                     onToggled: function (v) { strip.send(strip.mixStage, "mute", v) }
                 }
-                Toggle {
+                ActionButton {
                     objectName: "button-processing"
                     label: "Traitements"
-                    onToggled: strip.processingRequested()
+                    Accessible.name: qsTr("Ouvrir les traitements de %1").arg(strip.name)
+                    onClicked: strip.processingRequested()
                 }
             }
         }
