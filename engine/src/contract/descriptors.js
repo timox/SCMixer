@@ -5,6 +5,7 @@ import {
 import { SYNTHDEF_CATALOG, LAG_FUNCTION, argument, outputSynthDefEntry, synthDefFunctions } from './synthdef-catalog.js';
 import { fixedStageImplementations, INTERNAL_SYNTH_DEFS } from './processing-functions.js';
 import { SOURCE_SNIPPETS, OUTPUT_SNIPPETS, VST_SNIPPETS, modelSnippet } from './dsp-source.js';
+import { sourceControls, outputControls } from './controls.js';
 import { catalogCalls } from './dsp-calls.js';
 
 /**
@@ -498,6 +499,35 @@ for (const [scope, entries] of Object.entries(fixedStages)) {
       CATALOG[scope][name].implementation = documented;
     }
   }
+}
+
+/** Relie uniquement les contrôles réellement compilés aux champs du contrat. */
+export function graphStages(name, controls, nodes, variant) {
+  const pattern = name.replace(/_([1-9]\d*)$/, '_{width}');
+  const stages = [];
+  const { bandCompressor, ...source } = CATALOG.source;
+  function collect(scope, entries, prefix = '') {
+    for (const [group, entry] of Object.entries(entries)) {
+      const models = entry.synthDefs ?? [entry.implementation];
+      const copy = variant && variant.scope === scope && variant.stage === group
+        && [name, pattern].includes(variant.def);
+      const model = copy ? models.find(item => item?.id === variant.model)
+        : models.find(item => item && [name, pattern].includes(item.def ?? item.synthDef));
+      if (!model) continue;
+      const stage = prefix + group;
+      const fields = Object.fromEntries(entry.fields.map(({ key }) => [key, key]));
+      const names = scope === 'source' ? sourceControls(group, fields) : outputControls(group, fields);
+      for (const control of controls) {
+        if (Object.hasOwn(names, control.name)) control.setting = {scope, stage, field: names[control.name]};
+      }
+      stages.push({scope, stage, sourceRanges: copy ? [] : model.sourceRanges ?? [], nodeRange: null});
+    }
+  }
+  collect('source', source);
+  collect('source', bandCompressor, 'bandCompressor.');
+  collect('output', CATALOG.output);
+  if (stages.length === 1 && nodes.length) stages[0].nodeRange = {from: nodes[0].index, to: nodes.at(-1).index};
+  return stages;
 }
 
 /** Copie du catalogue : la route et les tests ne peuvent pas le modifier. */

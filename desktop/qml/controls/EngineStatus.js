@@ -14,7 +14,7 @@ function label(status) {
 }
 
 function streamColor(stream) {
-    if (stream === "stderr" || stream === "error") return "mute"
+    if (stream === "stderr" || stream === "error") return "stateDangerText"
     return stream === "service" ? "accent" : "text"
 }
 

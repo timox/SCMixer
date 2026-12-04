@@ -5,7 +5,7 @@ const outputFile = 'sc/graph.scd';
 const vstFile = 'sc/vst-host.scd';
 const marker = /^\s*\/\/ dsp:(begin|end) ([A-Za-z][A-Za-z0-9_]*(?:\{width\})?)\s*$/;
 
-export function readDspRegions(contents, file) {
+export function readDspRegions(contents, file, locations) {
   const regions = new Map();
   let open = null;
   const newline = contents.includes('\r\n') ? '\r\n' : '\n';
@@ -22,21 +22,23 @@ export function readDspRegions(contents, file) {
     if (action === 'begin') {
       if (open) throw new Error(`${location} : extrait DSP ${open.id} encore ouvert.`);
       if (regions.has(id)) throw new Error(`${location} : extrait DSP dupliqué (${id}).`);
-      open = { id, lines: [], location };
+      open = { id, lines: [], location, from: index + 2 };
       continue;
     }
     if (open?.id !== id) throw new Error(`${location} : fin d’extrait DSP inattendue (${id}).`);
     const code = open.lines.join(newline).trim();
     if (!code) throw new Error(`${open.location} : extrait DSP vide (${id}).`);
     regions.set(id, code);
+    locations?.set(id, { file, from: open.from, to: index });
     open = null;
   }
   if (open) throw new Error(`${open.location} : extrait DSP sans fin (${open.id}).`);
   return regions;
 }
 
+const locations = new Map();
 const files = new Map([sourceFile, outputFile, vstFile].map((file) => [
-  file, readDspRegions(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'), file),
+  file, readDspRegions(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'), file, locations),
 ]));
 
 function sc(source, ...ids) {
@@ -45,7 +47,7 @@ function sc(source, ...ids) {
     if (!code) throw new Error(`Extrait DSP introuvable dans ${source} : ${id}.`);
     return code;
   });
-  return { source, code: blocks.join('\n\n') };
+  return { source, code: blocks.join('\n\n'), sourceRanges: ids.map(id => locations.get(id)) };
 }
 
 export const SOURCE_SNIPPETS = {

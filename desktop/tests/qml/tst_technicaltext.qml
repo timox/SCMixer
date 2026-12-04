@@ -37,7 +37,9 @@ Item {
         function test_log() {
             const msg = findChild(journal, "mono-message")
             verify(msg.text.startsWith("    "))
-            compare(msg.wrapMode, Text.WordWrap)
+            compare(msg.wrapMode, Text.Wrap)
+            tryVerify(() => msg.lineCount > 1)
+            journal.text = "a".repeat(200)
             tryVerify(() => msg.lineCount > 1)
         }
     }

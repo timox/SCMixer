@@ -39,7 +39,7 @@ RowLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         textFormat: Text.PlainText
-        wrapMode: Text.WordWrap
+        wrapMode: Text.Wrap
         clip: true
         font.family: Theme.fontMono
         font.pixelSize: Theme.fontSmall

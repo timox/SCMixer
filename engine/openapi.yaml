@@ -391,28 +391,72 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [synthDef, nodes]
+                required: [synthDef, nodes, controls, stages]
                 properties:
                   synthDef: { type: string }
+                  controls:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, index, rate, default, setting]
+                      properties:
+                        name: { type: string }
+                        index: { type: integer, minimum: 0 }
+                        rate: { type: string }
+                        default:
+                          oneOf:
+                            - { type: [number, string] }
+                            - { type: array, items: { type: [number, string] } }
+                        setting:
+                          type: [object, 'null']
+                          required: [scope, stage, field]
+                          properties:
+                            scope: { type: string, enum: [source, output] }
+                            stage: { type: string }
+                            field: { type: string }
+                  stages:
+                    type: array
+                    items:
+                      type: object
+                      required: [scope, stage, sourceRanges, nodeRange]
+                      properties:
+                        scope: { type: string, enum: [source, output] }
+                        stage: { type: string }
+                        sourceRanges: { $ref: '#/components/schemas/DspSourceRanges' }
+                        nodeRange:
+                          description: Indices compilés inclusifs, null pour les définitions composites sans provenance par étage.
+                          type: [object, 'null']
+                          required: [from, to]
+                          properties:
+                            from: { type: integer, minimum: 0 }
+                            to: { type: integer, minimum: 0 }
                   nodes:
                     type: array
                     items:
                       type: object
-                      required: [id, name, rate, inputs]
+                      required: [id, index, name, className, operator, rate, calculationRate, inputs, outputs]
                       properties:
                         id: { type: integer, minimum: 0 }
-                        name: { type: string }
+                        index: { type: integer, minimum: 0 }
+                        name: { type: string, description: Libellé incluant l’opérateur pour les clients existants. }
+                        className: { type: string }
+                        operator: { type: [string, 'null'] }
                         rate: { type: string, enum: [scalar, control, audio, demand] }
+                        calculationRate: { type: string, enum: [ir, kr, ar, dr] }
+                        outputs: { type: integer, minimum: 0 }
                         inputs:
                           type: array
                           items:
+                            type: object
+                            required: [argument]
+                            properties:
+                              argument: { type: [string, 'null'], description: Nom fourni par la classe SuperCollider si disponible. }
+                              node: { type: integer, minimum: 0 }
+                              output: { type: integer, minimum: 0 }
+                              value: { type: [number, string], description: 'Constante, chaîne pour une valeur non finie.' }
                             oneOf:
-                              - type: object
-                                required: [node, output]
-                                properties: { node: { type: integer, minimum: 0 }, output: { type: integer, minimum: 0 } }
-                              - type: object
-                                required: [value]
-                                properties: { value: { type: [number, string], description: 'Constante, chaîne pour une valeur non finie.' } }
+                              - required: [node, output]
+                              - required: [value]
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
@@ -1401,6 +1445,16 @@ components:
         graph: { type: string, description: Famille de courbe affichée. }
         context: { type: string }
         indicator: { type: string }
+    DspSourceRanges:
+      description: Régions documentées de la fiche, constructeur et fonctions communes inclus. Lignes inclusives en base un.
+      type: array
+      items:
+        type: object
+        required: [file, from, to]
+        properties:
+          file: { type: string }
+          from: { type: integer, minimum: 1 }
+          to: { type: integer, minimum: 1 }
     ParameterStage:
       type: object
       required: [label, fields]
@@ -1421,6 +1475,7 @@ components:
             synthDef: { type: string, description: "Nom du SynthDef ; {width} désigne la largeur de la source." }
             summary: { type: string }
             source: { type: string, description: "Chemin de provenance à titre informatif." }
+            sourceRanges: { $ref: '#/components/schemas/DspSourceRanges' }
             code: { type: string, description: "Extrait en lecture seule provenant du moteur embarqué." }
             fixed: { type: string }
             controls: { type: object, additionalProperties: { type: string }, description: "Correspondance avec les clés de fields." }
@@ -1441,6 +1496,7 @@ components:
               def: { type: string, description: "Nom du SynthDef généré ; {width} est remplacé par la largeur de la source." }
               ugen: { type: string, description: "Classe SuperCollider dont la documentation décrit le traitement." }
               source: { type: string, description: "Fichier SuperCollider d’origine de l’extrait." }
+              sourceRanges: { $ref: '#/components/schemas/DspSourceRanges' }
               code: { type: string, description: "Extrait de la définition et de l’appel sélectionnés." }
               implementation: { type: array, items: { type: string }, description: "UGens réellement assemblés par le SynthDef interne, si le modèle reproduit un traitement composite." }
               availability: { type: string, description: "Motif d'indisponibilité lorsque le modèle dépend d'un UGen optionnel." }

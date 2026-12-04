@@ -202,9 +202,9 @@ fork {
 test('fiche DSP : graphe compilé, entrée constante et second port du bus stéréo', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-sheet-test-'));
   try {
-    const graph = await readSynthDefGraph('mx_sheet_test', async (query) => {
+    const graph = await readSynthDefGraph('mx_in_2', async (query) => {
       const file = path.join(dir, 'sheet.scd');
-      fs.writeFileSync(file, `SynthDef(\\mx_sheet_test, { Out.ar(6, In.ar(10, 2).reverse) }).asSynthDesc;
+      fs.writeFileSync(file, `SynthDef(\\mx_in_2, { |inputGain=2| Out.ar(6, In.ar(10, 2).reverse * inputGain) }).asSynthDesc;
         ("MX-GRAPH " ++ (${query})).postln; 0.exit;`);
       const result = await runSclang(file);
       assert.match(result.output, /^MX-GRAPH ok$/m, result.output.slice(-3500));
@@ -213,8 +213,21 @@ test('fiche DSP : graphe compilé, entrée constante et second port du bus stér
     const input = graph.nodes.find(n => n.name === 'In');
     const output = graph.nodes.find(n => n.name === 'Out');
     assert.equal(input.rate, 'audio');
-    assert.deepEqual(input.inputs, [{ value: 10 }]);
-    assert.deepEqual(output.inputs, [{ value: 6 }, { node: input.id, output: 1 }, { node: input.id, output: 0 }]);
+    assert.equal(input.outputs, 2);
+    assert.equal(input.calculationRate, 'ar');
+    assert.deepEqual(input.inputs, [{ argument: 'bus', value: 10 }]);
+    assert.deepEqual(output.inputs.map(port => port.argument), ['bus', 'channelsArray', 'channelsArray']);
+    assert.equal(output.outputs, 0);
+    const products = output.inputs.slice(1).map(port => graph.nodes[port.node]);
+    assert.deepEqual(products.map(node => node.operator), ['*', '*']);
+    assert.deepEqual(products.map(node => node.inputs.find(port => port.node === input.id).output), [1, 0]);
+    assert.deepEqual(graph.controls, [{name: 'inputGain', index: 0, rate: 'control', default: 2,
+      setting: {scope: 'source', stage: 'input', field: 'gain'}}]);
+    const smoothing = graph.stages.find(stage => stage.stage === 'smoothing');
+    const region = smoothing.sourceRanges[0];
+    const lines = fs.readFileSync(path.resolve(here, '..', region.file), 'utf8').split(/\r?\n/);
+    assert.match(lines[region.from - 1], /~mxSmoothWave/);
+    assert.equal(smoothing.nodeRange, null);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 import { projectTopology } from '../src/contract/signal-topology.js';

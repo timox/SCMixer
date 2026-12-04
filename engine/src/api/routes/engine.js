@@ -58,7 +58,14 @@ export function registerEngineRoutes(api, engine) {
     res.json({ engineStatus: status, targets });
   }));
   api.get('/synthdefs/:name/graph', route(async (req, res) => {
-    res.json(await readSynthDefGraph(req.params.name, (code) => engine.diagnostic(code)));
+    const name = req.params.name;
+    let variant;
+    if (/^mx_(?:output_)?variant_/.test(name)) {
+      const session = engine.session();
+      variant = [...session.sources, ...Object.values(session.outputs)].flatMap(target =>
+        Object.values(target.variants ?? {}).filter(copy => copy.def.replace('{width}', target.width) === name))[0];
+    }
+    res.json(await readSynthDefGraph(name, code => engine.diagnostic(code), variant));
   }));
   api.get('/signal-topology', route(async (req, res) => res.json(await engine.signalTopology())));
   api.get('/signal-graph', route(async (req, res) => res.json(await engine.signalGraph())));

@@ -212,7 +212,7 @@ Item {
             compare(EngineStatus.label("waitingTimox"), "attente TimoxVasio")
             compare(EngineStatus.timeLabel("invalide"), "")
             compare(EngineStatus.timeLabel("2026-12-04T12:34:56.789"), "12:34:56.789")
-            compare(EngineStatus.streamColor("stderr"), "mute")
+            compare(EngineStatus.streamColor("stderr"), "stateDangerText")
         }
 
         function test_startErrorShownAsReturned() {

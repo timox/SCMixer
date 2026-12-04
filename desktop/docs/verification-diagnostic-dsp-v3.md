@@ -17,16 +17,22 @@ La livraison Ardoise du 4 décembre 2026 est conservée sur la branche locale `d
 | 8 · Dictionnaire | Sections du catalogue, fiche intégrable, identité d’étage et notes locales | Un modèle incomplet doit rester identifiable comme tel. |
 | 8 bis · Aide | La route d’aide existante accepte `?format=json`. Elle découpe le fichier schelp local en résumé, description, méthodes, arguments, avertissements et exemples. Le format HTML reste accessible. Test moteur dans `api-parameters.test.js`. | Les classes dépourvues de fichier d’aide renvoient 404. |
 | 8 ter · Variantes | Le client utilise les opérations de variantes existantes du moteur | Toute modification du son reste soumise au validateur du moteur. |
-| 8 quater · Graphe compilé | **NO-GO pour la nouvelle maquette.** La route existante retourne des nœuds, leur taux et leurs connexions. | Les noms de ports, le lien contrôle/réglage et les plages de lignes par étage manquent. La vue actuelle du graphe compilé est conservée. |
+| 8 quater · Graphe compilé | **NO-GO pour la nouvelle maquette.** La route retourne les indices compilés, les opérateurs, les taux, les entrées nommées lorsque la classe les décrit, le nombre de sorties et les contrôles avec leur défaut et le champ SCMixer associé. Le catalogue et le graphe exposent les lignes des régions documentées. | Pour une SynthDef composite, scsynth ne conserve pas l’appartenance des UGens aux étages SCMixer. La plage vaut `null`. Les régions source peuvent inclure un constructeur commun. La vue actuelle est conservée. |
 | 5 bis · Incidents | Les incidents proviennent de la sonde, avec texte brut, cause, dossier et identifiant. Le test du catalogue couvre les anciens rapports. L’exclusion groupée utilise une opération atomique. | La réanalyse ciblée demande une opération supplémentaire. |
+
+## Corrections des préalables
+
+- **P2 et P7.** À 355 px, le journal coupe au mot et laisse un identifiant sans espace se poursuivre sur la ligne suivante. Le test Qt Quick conserve les espaces initiaux et vérifie aussi un mot de 200 caractères. Les erreurs utilisent le rôle de texte d’alerte `stateDangerText`.
+- **P11.** Un test sclang hors serveur compile une entrée stéréo, inverse ses canaux, applique un gain et relit sa définition. Il vérifie les noms des ports, leur ordre inversé, les opérateurs de multiplication, les nombres de sorties et le contrôle de gain. Un test du catalogue vérifie les plages d’un filtre indépendant et le lien de réglage d’une copie appliquée. Les indices d’UGen commencent à zéro et les lignes de fichier à un.
+- **V1 à V9.** La seule occurrence de `"Consolas"` dans le QML est la définition de `fontMono` dans le thème généré. Les vues examinées ne contiennent aucune couleur hexadécimale, route API ou requête XHR. Aucun `WrapAnywhere`, aucune analyse de `noteScope`, aucun découpage du message brut VST3 pour en déduire une cause. La fiche est intégrable et chaque fichier de `qml/dsp/` respecte la limite de 250 lignes. L’onglet API et le dictionnaire ont des vues distinctes. Le graphe consomme la route compilée.
 
 ## Périmètre du contrôle audio
 
-La comparaison historique demandée par G4, `git diff --stat 0bfcde7...b15f0e0 -- engine/sc`, montre six fichiers modifiés avant cette passe. G5 inclut également les travaux antérieurs sur les entrées par paires et l’hôte VST3. Ces deux critères ne permettent pas de certifier la branche historique entière comme une refonte exclusivement graphique. Pour la passe v3, comparer à `b15f0e0`. La comparaison sur `engine/sc` est vide.
+La comparaison historique demandée par G4, `git diff --stat 0bfcde7...b15f0e0 -- engine/sc`, montre six fichiers modifiés avant cette passe. G5 inclut également les travaux antérieurs sur les entrées par paires et l’hôte VST3. Ces deux critères ne permettent pas de certifier la branche historique entière comme une refonte exclusivement graphique. Pour la passe v3, comparer à `b15f0e0`. Dans `engine/sc`, la passe de corrections modifie le lecteur de graphe `synthdef-graph.scd`. Les définitions de traitement audio sont identiques à celles d’avant cette passe.
 
 ## Résultats et captures
 
-Les tests du moteur et de l’installeur ont donné 403 réussites, deux tests ignorés et zéro échec. La vérification ciblée du contrat, de l’aide et des incidents a ensuite donné 36 réussites. Les douze suites CTest ont réussi avec Qt 6.12 sous Windows. Les scénarios Qt utilisent des fixtures ; les images décrivent la branche de travail.
+Après les corrections, la suite moteur et installeur compte 404 réussites et deux tests VST3 ignorés, faute de module de test configuré. Le lancement direct de Qt Quick avec `QT_QPA_FONTDIR=C:\Windows\Fonts` compte 232 réussites. Les douze suites CTest ont réussi avec Qt 6.12 sous Windows. Les scénarios Qt utilisent des fixtures ; les images décrivent la branche de travail.
 
 | Étape | Verdict de la partie 10 | Capture |
 |---|---|---|
@@ -38,6 +44,6 @@ Les tests du moteur et de l’installeur ont donné 403 réussites, deux tests i
 | 8 quater | NO-GO pour la refonte | [État actuel](diagnostic-dsp/fiche-graphe-actuel.png) |
 | 5 bis | GO pour le catalogue et les exclusions | [Incidents VST3](effets-vst3/incidents-5bis.png) |
 
-Les flux stdout des deux processus SC arrivent ensemble. Le filtre « Sortie SC » conserve cette information. La réanalyse ciblée d’un seul fichier VST3 reste à spécifier. Le [rapport de restructuration](verification-restructuration.md) examine séparément l’écart entre l’ancienne référence graphique et l’alpha.
+Les flux stdout des deux processus SC arrivent ensemble. Le filtre « Sortie SC » conserve cette information. Le scan actuel parcourt toutes les racines. Proposition P10 pour une réanalyse ciblée : `POST /api/plugins/incidents/{id}/rescan` reprendrait le fichier de l’incident connu, vérifierait les racines et les exclusions courantes, puis actualiserait cet incident et l’entrée correspondante du catalogue. Ce point de terminaison reste une proposition. Le [rapport de restructuration](verification-restructuration.md) examine séparément l’écart entre l’ancienne référence graphique et l’alpha.
 
 La carte Moteur présente les données confirmées par le service. Les latences séparées d’entrée et de sortie et la liste des canaux attendus ne sont pas publiées sous forme de champs structurés. Les captures ne les extrapolent pas à partir du texte du journal.

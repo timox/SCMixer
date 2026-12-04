@@ -13,7 +13,7 @@ import {
   SOURCE_SYNTH_GROUPS, OUTPUT_GROUPS, controlName, sourceControls, outputControls,
 } from '../src/contract/controls.js';
 import { INVENTORY, DOCUMENTED_ARGS, EXCLUSIONS, FIXED_CONSTANTS } from './helpers/exposure-inventory.js';
-import { buildParameterCatalog } from '../src/contract/descriptors.js';
+import { buildParameterCatalog, graphStages } from '../src/contract/descriptors.js';
 import { SYNTHDEF_CATALOG } from '../src/contract/synthdef-catalog.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -348,4 +348,19 @@ test('openapi.yaml : chaque champ des schémas est documenté avec plage et déf
       }
     }
   }
+});
+
+test('graphe compilé : plage native et lien de réglage d’une copie appliquée', () => {
+  const nodes = [{index: 0}, {index: 1}];
+  const controls = [{name: 'freq', setting: null}, {name: 'bus', setting: null}];
+  const [native] = graphStages('mx_hpHPF_2', controls, nodes);
+  assert.deepEqual(native.nodeRange, {from: 0, to: 1});
+  assert.equal(native.sourceRanges.length, 2);
+  assert.equal(controls[1].setting, null);
+  const copy = {scope: 'source', stage: 'hp', model: 'HPF', def: 'mx_variant_test_{width}'};
+  const copied = [{name: 'freq'}];
+  const [stage] = graphStages('mx_variant_test_2', copied, nodes, copy);
+  assert.deepEqual(copied[0].setting, {scope: 'source', stage: 'hp', field: 'freq'});
+  assert.deepEqual(stage.sourceRanges, []);
+  assert.deepEqual(stage.nodeRange, native.nodeRange);
 });
