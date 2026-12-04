@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { describeSources, inputChannels } from '../session/source-inputs.js';
 import { processingActive, projectTopology } from '../contract/signal-topology.js';
+import { beginStageSpectrum } from './stage-spectrum.js';
 import { readTopologyPorts } from './topology-ports.js';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -972,56 +973,84 @@ export class EngineProcess extends EventEmitter {
     });
   }
 
-  signalTopology() {
-    return this.#serializeMutation(async () => {
-      const empty = status => ({status, revision:null, capturedAt:null, groups:[], nodes:[], buses:[], edges:[], orphans:[]});
-      const ctx = this.#ctx;
-      if (!ctx || this.#status !== 'running') return empty('unavailable');
-      const query = code => ctx.queue.run(code, {result:true});
-      const before = await this.nodeTree();
-      const {definitions, controls, identities} = await readTopologyPorts(before, query, this.#session);
-      if (ctx !== this.#ctx || this.#status !== 'running') return empty('unavailable');
-      const after = await this.nodeTree();
-      if (ctx !== this.#ctx || this.#status !== 'running') return empty('unavailable');
-      if (JSON.stringify(before) !== JSON.stringify(after)) return empty('stale');
-      const sources = describeSources(this.#session.sources, this.cachedInputDevice());
-      const hints = new Map();
-      const observed = new Map(after.nodes.map(node => [node.nodeId, node.synthDef]));
-      const returns = new Map(identities.filter(([, , , stage]) => stage === 'vstReturn')
-        .map(([node, , , , instance]) => [instance, controls.get(node)?.bypass]));
-      for (const [node, scope, target, stage, instance] of identities) {
-        const source = sources.find(s => s.id === target);
-        const name = source?.displayName ?? target;
-        const id = [scope,target,stage,instance].map(encodeURIComponent).join('/');
-        const label = stage ? SIGNAL_STAGE_LABELS[stage] ?? stage : name;
-        const kind = stage ? SIGNAL_STAGE_KINDS.get(stage) ?? 'synth' : 'group';
-        const hint = {label, kind};
-        if (source && (!stage || stage === 'input')) {
-          hint.inputs = source.inputs.map(input => ({...input, label: name + ' · ' + input.displayName}));
-          if (stage) hint.label += ' · ' + source.inputs.map(input => input.displayName).join(' · ');
-        }
-        if (stage) {
-          const insert = instance && ctx.vst?.list(target).find(i => i.instanceId === instance);
-          const active = processingActive(stage, observed.get(node), controls.get(node), insert, returns.get(instance));
-          if (active !== undefined) hint.processingActive = active;
-          Object.assign(hint, {alignKey:stage, alignLabel:label});
-          const sheets = stage === 'input' ? ['input','smoothing','inputCompressor']
-            : stage === 'dyn' ? ['bandCompressor'] : stage === 'base' ? ['eq','infraHpf','sideHpf','clipper','mix']
-            : ['writer','vst','vstReturn'].includes(stage) ? [] : [stage];
-          hint.sheets = sheets.map(key => ({scope, target, stage:key}));
-          if (hint.sheets.length) hint.settingsLink = hint.sheets[0];
-          if (instance && (stage === 'vst' || stage === 'vstReturn'))
-            hint.settingsLink = {scope:'insert', target, stage, instanceId:instance};
-          if (scope === 'source' && stage === 'input') hint.instrumented = {event:'sourceMeter', target};
-          if (scope === 'output' && stage === 'writer') hint.instrumented = {event:'outputMeter', target};
-        }
-        hints.set(node, {id, hints:hint});
+  #spectrumMeasurement = null;
+  async signalTopology() {
+    // Temporary measurement taps must not enter the topology returned to other windows.
+    if (this.#spectrumMeasurement) await this.#spectrumMeasurement.catch(() => {});
+    return this.#serializeMutation(() => this.#readSignalTopology());
+  }
+
+  async stageSpectrum({revision, id, nodeId, input, output}) {
+    if (this.#spectrumMeasurement) throw busy('Une acquisition spectrale est en cours.');
+    const ctx = this.#ctx;
+    const job = this.#serializeMutation(async () => {
+      const snapshot = await this.#readSignalTopology();
+      const node = snapshot.nodes.find(n => n.id === id && n.nodeId === nodeId);
+      if (!node || snapshot.status !== 'running' || snapshot.revision !== revision || this.#ctx !== ctx)
+        throw busy('Le graphe a changé. Actualiser le relevé.');
+      const contains = (ports, bus) => ports.some(p => bus >= p.first && bus < p.first + p.width);
+      if (!contains(node.reads, input) || !contains(node.writes, output))
+        throw new ApiError('VALIDATION', 400, 'Choisir un canal lu et un canal écrit par cet étage.');
+      return beginStageSpectrum(code => this.diagnostic(code), nodeId, input, output);
+    }).then(capture => capture.finish());
+    this.#spectrumMeasurement = job;
+    try {
+      const frame = await job;
+      if (ctx !== this.#ctx || this.#status !== 'running') throw this.#notRunning('arrêt pendant la mesure spectrale');
+      return frame;
+    } finally {
+      this.#spectrumMeasurement = null;
+    }
+  }
+
+  async #readSignalTopology() {
+    const empty = status => ({status, revision:null, capturedAt:null, groups:[], nodes:[], buses:[], edges:[], orphans:[]});
+    const ctx = this.#ctx;
+    if (!ctx || this.#status !== 'running') return empty('unavailable');
+    const query = code => ctx.queue.run(code, {result:true});
+    const before = await this.nodeTree();
+    const {definitions, controls, identities} = await readTopologyPorts(before, query, this.#session);
+    if (ctx !== this.#ctx || this.#status !== 'running') return empty('unavailable');
+    const after = await this.nodeTree();
+    if (ctx !== this.#ctx || this.#status !== 'running') return empty('unavailable');
+    if (JSON.stringify(before) !== JSON.stringify(after)) return empty('stale');
+    const sources = describeSources(this.#session.sources, this.cachedInputDevice());
+    const hints = new Map();
+    const observed = new Map(after.nodes.map(node => [node.nodeId, node.synthDef]));
+    const returns = new Map(identities.filter(([, , , stage]) => stage === 'vstReturn')
+      .map(([node, , , , instance]) => [instance, controls.get(node)?.bypass]));
+    for (const [node, scope, target, stage, instance] of identities) {
+      const source = sources.find(s => s.id === target);
+      const name = source?.displayName ?? target;
+      const id = [scope,target,stage,instance].map(encodeURIComponent).join('/');
+      const label = stage ? SIGNAL_STAGE_LABELS[stage] ?? stage : name;
+      const kind = stage ? SIGNAL_STAGE_KINDS.get(stage) ?? 'synth' : 'group';
+      const hint = {label, kind};
+      if (source && (!stage || stage === 'input')) {
+        hint.inputs = source.inputs.map(input => ({...input, label: name + ' · ' + input.displayName}));
+        if (stage) hint.label += ' · ' + source.inputs.map(input => input.displayName).join(' · ');
       }
-      for (const node of after.nodes) node.controls = controls.get(node.nodeId);
-      const model = projectTopology(after, definitions, hints, computeServerOptions(this.#sizing).numOutputBusChannels);
-      const revision = createHash('sha256').update(JSON.stringify(model)).digest('hex');
-      return {status:'running', revision, capturedAt:new Date().toISOString(), ...model};
-    });
+      if (stage) {
+        const insert = instance && ctx.vst?.list(target).find(i => i.instanceId === instance);
+        const active = processingActive(stage, observed.get(node), controls.get(node), insert, returns.get(instance));
+        if (active !== undefined) hint.processingActive = active;
+        Object.assign(hint, {alignKey:stage, alignLabel:label});
+        const sheets = stage === 'input' ? ['input','smoothing','inputCompressor']
+          : stage === 'dyn' ? ['bandCompressor'] : stage === 'base' ? ['eq','infraHpf','sideHpf','clipper','mix']
+          : ['writer','vst','vstReturn'].includes(stage) ? [] : [stage];
+        hint.sheets = sheets.map(key => ({scope, target, stage:key}));
+        if (hint.sheets.length) hint.settingsLink = hint.sheets[0];
+        if (instance && (stage === 'vst' || stage === 'vstReturn'))
+          hint.settingsLink = {scope:'insert', target, stage, instanceId:instance};
+        if (scope === 'source' && stage === 'input') hint.instrumented = {event:'sourceMeter', target};
+        if (scope === 'output' && stage === 'writer') hint.instrumented = {event:'outputMeter', target};
+      }
+      hints.set(node, {id, hints:hint});
+    }
+    for (const node of after.nodes) node.controls = controls.get(node.nodeId);
+    const model = projectTopology(after, definitions, hints, computeServerOptions(this.#sizing).numOutputBusChannels);
+    const revision = createHash('sha256').update(JSON.stringify(model)).digest('hex');
+    return {status:'running', revision, capturedAt:new Date().toISOString(), ...model};
   }
 
   signalGraph() {

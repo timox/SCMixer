@@ -250,6 +250,7 @@ ColumnLayout {
                 trail: graph.trail
                 selectedId: graph.selectedId
                 snapshot: graph.snapshot
+                spectrumResource: graph.status === "running" ? graph.topology : null
                 store: graph.store
                 dspLibrary: graph.dspLibrary
                 onPicked: id => graph.pick(id)

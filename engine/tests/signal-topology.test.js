@@ -2,6 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {processingActive, projectTopology} from '../src/contract/signal-topology.js';
 
+import {spectralRise} from '../src/runtime/stage-spectrum.js';
+
+test('sonde : silence, gain uniforme et apparition d’une fréquence sous le plancher d’entrée', () => {
+  assert.equal(spectralRise([-120,-120],[-120,-120],100),null);
+  assert.equal(spectralRise([-120,-42,-37,-20,-120],[-120,-36,-31,-14,-120],100),null);
+  assert.deepEqual(spectralRise([-120,-120,-120],[-120,-46,-120],100),
+    {hz:200,beforeDb:-120,afterDb:-46,deltaDb:null});
+});
+
 test('traitement engagé : chemin direct, enveloppes de variantes et valeur non confirmée', () => {
   for (const [stage, def, controls, active] of [
     ['eq', 'mx_eqdirect_2', {}, false], ['eq', 'mx_eq_8', {}, true],
@@ -47,10 +56,20 @@ import {startHarness} from './helpers/api-harness.js';
 
 test('route de topologie : relevé cohérent, lecture sans mutation, arbre changeant écarté', async t => {
   let stale = false, reads = 0;
+  let attached;
+  const attachedFile = new Promise(resolve => { attached = resolve; });
   const h = await startHarness({lang:{reply(code) {
     if (code.includes("'/g_queryTree'")) {
       reads++;
       return JSON.stringify([0,0,1,stale && reads % 2 === 0 ? 105 : 104,-1,'test_routes']);
+    }
+    if (code.includes('stage-spectrum.scd')) {
+      const [,file,done] = /8192, "(.*?)", "(.*?)"\)/.exec(code);
+      const dry = Array(4095).fill(-80), wet = dry.slice();
+      dry[199] = -36; wet[199] = -24;
+      writeFileSync(file, JSON.stringify([40960, dry, wet]));
+      attached(done);
+      return 'started';
     }
     const filename = /File\.use\("(.*?)", "w"/.exec(code)?.[1];
     if (filename) {
@@ -72,6 +91,22 @@ test('route de topologie : relevé cohérent, lecture sans mutation, arbre chang
   assert.equal(first.body.buses[0].hardwareOutput,true);
   const second = await h.call('GET','/api/signal-topology');
   assert.equal(second.body.revision,first.body.revision);
+  const target = {revision:first.body.revision, id:first.body.nodes[0].id, nodeId:104, input:17, output:1};
+  const measure = selection => h.call('POST','/api/signal-topology/spectrum', selection);
+  const pending = measure(target);
+  const done = await attachedFile;
+  try {
+    assert.equal((await measure(target)).status, 409);
+    await assert.rejects(h.engine.mutate(() => { throw new Error('mutation disponible'); }), /mutation disponible/);
+  } finally {
+    writeFileSync(done, 'ok');
+  }
+  const spectrum = await pending;
+  assert.equal(spectrum.status, 200);
+  assert.deepEqual(spectrum.body.rise, {hz:1000, beforeDb:-36, afterDb:-24, deltaDb:12});
+  assert.equal((await measure({...target, nodeId:999})).status,409);
+  assert.equal((await measure({...target, input:88})).status,400);
+  assert.equal((await measure({...target, output:'1'})).status,400);
   stale = true;
   const changed = await h.call('GET','/api/signal-topology');
   assert.equal(changed.body.status,'stale');

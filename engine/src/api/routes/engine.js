@@ -67,6 +67,12 @@ export function registerEngineRoutes(api, engine) {
     }
     res.json(await readSynthDefGraph(name, code => engine.diagnostic(code), variant));
   }));
+  api.post('/signal-topology/spectrum', route(async (req, res) => {
+    const address = z.number().int().nonnegative().max(2147483647);
+    const selection = z.strictObject({revision: z.string().regex(/^[0-9a-f]{64}$/),
+      id: z.string().min(1), nodeId: address, input: address, output: address});
+    res.json(await engine.stageSpectrum(parse(selection, req.body, 'Sonde spectrale')));
+  }));
   api.get('/signal-topology', route(async (req, res) => res.json(await engine.signalTopology())));
   api.get('/signal-graph', route(async (req, res) => res.json(await engine.signalGraph())));
   api.get('/engine', route((req, res) => res.json(engine.state())));

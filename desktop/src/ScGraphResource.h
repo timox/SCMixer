@@ -14,6 +14,7 @@ public:
     QString status() const { return m_status; }
     QString error() const { return m_error; }
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void measureSpectrum(const QVariantMap &selection, QObject *owner, QJSValue done);
 
 signals:
     void changed();

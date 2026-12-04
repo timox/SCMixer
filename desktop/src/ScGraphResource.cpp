@@ -1,3 +1,4 @@
+#include <QQmlEngine>
 #include "ScGraphResource.h"
 
 ScGraphResource::ScGraphResource(Kind kind, ApiClient *client, QObject *parent) : QObject(parent), m_kind(kind), m_client(client)
@@ -72,4 +73,15 @@ void ScGraphResource::refresh()
             refresh();
         }
     });
+}
+
+void ScGraphResource::measureSpectrum(const QVariantMap &selection, QObject *owner, QJSValue done)
+{
+    if (!owner || !done.isCallable())
+        return;
+    m_client->request(ApiRoutes::postSignalTopologySpectrum(), owner,
+        [owner, done = std::move(done)](const ApiClient::Result &result) {
+            if (auto *engine = qmlEngine(owner))
+                done.call({engine->toScriptValue(result.body), result.message});
+        }, selection);
 }

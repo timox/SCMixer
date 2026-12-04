@@ -462,6 +462,51 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
 
+  /api/signal-topology/spectrum:
+    post:
+      tags: [Moteur]
+      summary: Mesure synchrone avant/après sur deux canaux du nœud sélectionné
+      description: Fenêtre de Hann de 8192 échantillons. Le point après mesure le contenu du bus après exécution du nœud, somme comprise. La capture libère ses sondes avant la réponse.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, id, nodeId, input, output]
+              properties:
+                revision: {type: string, pattern: '^[0-9a-f]{64}$'}
+                id: {type: string, minLength: 1}
+                nodeId: {type: integer, minimum: 0}
+                input: {type: integer, minimum: 0}
+                output: {type: integer, minimum: 0}
+      responses:
+        '200':
+          description: Amplitudes sinusoïdales en dBFS par fréquence positive (première case à binHz, hors Nyquist). Plancher de mesure −120 dBFS.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [capturedAt, binHz, before, after, rise]
+                properties:
+                  capturedAt: {type: string, format: date-time}
+                  binHz: {type: number, exclusiveMinimum: 0}
+                  rise:
+                    description: Pic local présentant le plus grand excès de puissance après compensation du gain global, entre 20 Hz et 20 kHz.
+                    type: [object, 'null']
+                    required: [hz, beforeDb, afterDb, deltaDb]
+                    properties:
+                      hz: {type: number}
+                      beforeDb: {type: number}
+                      afterDb: {type: number}
+                      deltaDb: {type: [number, 'null'], description: Indéterminé lorsque l’entrée est sous le plancher.}
+                  before: {type: array, items: {type: number}}
+                  after: {type: array, items: {type: number}}
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
   /api/signal-topology:
     get:
       tags: [Moteur]

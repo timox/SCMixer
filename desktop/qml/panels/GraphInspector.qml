@@ -33,6 +33,7 @@ ScrollView {
     }
     readonly property var parentGroup: modelIndex.byId.get(record.parent)?.item
     property var sheetLink: null
+    property var spectrumResource: null
 
     function links(ids, numbered) {
         const rows = (ids || []).map(id => {
@@ -139,6 +140,13 @@ ScrollView {
                     wrapMode: Text.Wrap
                 }
             }
+        }
+        StageSpectrumProbe {
+            Layout.fillWidth: true
+            visible: inspector.isNode && inspector.record.reads?.length > 0 && inspector.record.writes?.length > 0
+            node: inspector.record
+            revision: inspector.snapshot.revision || ""
+            resource: inspector.spectrumResource
         }
         Caption { visible: !!inspector.entry && !inspector.isBus; text: qsTr("Position dans SuperCollider") }
         Label {

@@ -6,6 +6,7 @@
 #include "VstInserts.h"
 #include "DspLibrary.h"
 #include <QJSEngine>
+#include <QQmlEngine>
 #include <QUuid>
 #include "ProcessingResources.h"
 #include <QPointer>
@@ -68,6 +69,25 @@ private slots:
             QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("target").toString(), target);
             transport.reply(index, 200, "{}");
         }
+    }
+
+    void spectrumIsAddressedToItsInspector()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        ScGraphResource graph(ScGraphResource::Kind::SignalTopology, &api);
+        QQmlEngine js;
+        QObject inspector;
+        QQmlEngine::setContextForObject(&inspector, js.rootContext());
+        const auto done = js.evaluate("(frame, message) => { result = frame; error = message; }");
+        const QVariantMap selection{{"id", "eq"}, {"nodeId", 42}, {"input", 9}, {"output", 11}, {"revision", "rev"}};
+        graph.measureSpectrum(selection, &inspector, done);
+        QCOMPARE(transport.requests.last().method, "POST");
+        QCOMPARE(transport.requests.last().url.path(), "/api/signal-topology/spectrum");
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), selection);
+        transport.reply(transport.requests.size() - 1, 200, R"({"binHz":5.86,"before":[-35],"after":[-26]})");
+        QCOMPARE(js.globalObject().property("result").property("after").property(0).toNumber(), -26.0);
     }
 
     void helpReturnsHtmlToItsSheet()

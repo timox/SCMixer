@@ -46,6 +46,7 @@ ThemeCanvas {
         }
         graph.series.forEach(function (line) {
             if (!line.values || line.values.length !== graph.bandsHz.length) return;
+            ctx.setLineDash(line.dashed ? [4, 3] : []);
             ctx.beginPath(); ctx.strokeStyle = line.color; ctx.lineWidth = 2;
             line.values.forEach(function (db, i) {
                 var x = graph.xOf(graph.bandsHz[i]), y = graph.yOf(db);
