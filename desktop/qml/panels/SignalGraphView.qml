@@ -23,7 +23,7 @@ ColumnLayout {
     readonly property var trail: Nav.path(modelIndex, selectedId)
     readonly property bool compact: width < Theme.graphCompactWidth
     property int detailLevel: 1
-    property bool circuitsActive: false
+    property bool circuitsActive: true
     property bool drawerOpen: false
     property bool inspectorOpen: true
     property bool compactBusList: false
@@ -231,7 +231,7 @@ ColumnLayout {
                         const items = []
                         if (map.paths.accent) items.push({label:qsTr("Bus sélectionné"), color:Theme.accent, stroke:Theme.graphStrokeActive})
                         if (!graph.circuitsActive) return items
-                        if (map.paths.sound) items.push({label:qsTr("Signal détecté"), color:Theme.stateOk, stroke:Theme.graphStrokeActive})
+                        if (Object.values(meter.levels).includes(true)) items.push({label:qsTr("Signal détecté"), color:Theme.stateOk, stroke:Theme.graphStrokeActive})
                         if (map.paths.silent) items.push({label:qsTr("Silence mesuré"), color:Theme.controlBorder, stroke:Theme.graphStroke})
                         if (map.paths.unknown) items.push({label:qsTr("Non mesuré"), color:Theme.controlBorder, stroke:Theme.graphStroke, dashed:true})
                         return items

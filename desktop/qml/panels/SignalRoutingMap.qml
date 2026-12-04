@@ -176,11 +176,12 @@ Flickable {
                 }
             }
         }
-        GraphRails { z: 3; anchors.fill: parent; paths: view.paths }
+        GraphRails { objectName: "route-signal-rails"; z: view.circuitsActive ? 4 : 3; anchors.fill: parent; paths: view.paths }
         Shape {
-            z: 4; anchors.fill: parent; preferredRendererType: Shape.CurveRenderer
+            objectName: "route-selection-outline"
+            z: view.circuitsActive ? 3 : 4; anchors.fill: parent; preferredRendererType: Shape.CurveRenderer
             ShapePath {
-                strokeColor: Theme.accent; strokeWidth: Theme.graphStrokeActive; fillColor: "transparent"
+                strokeColor: Theme.accent; strokeWidth: view.circuitsActive ? Theme.graphStrokeActive + Theme.graphStroke : Theme.graphStrokeActive; fillColor: "transparent"
                 PathSvg { path: view.paths.accent }
             }
         }
@@ -231,17 +232,21 @@ Flickable {
                 readonly property var entry: view.nav.byId.get(modelData.id)
                 readonly property bool detailed: view.detailLevel===2 && !modelData.compact
                 readonly property var processingActive: modelData.node.hints?.processingActive
+                readonly property var signalPresent: view.circuitsActive ? view.activity[modelData.id] : undefined
+                readonly property string signalLabel: !view.circuitsActive ? "" : signalPresent === true ? qsTr("Signal détecté")
+                    : signalPresent === false ? qsTr("Silence mesuré") : qsTr("Non mesuré")
                 readonly property string portsText: qsTr("Bus lus : %1\nBus écrits : %2").arg(view.ports(modelData.node.reads)).arg(view.ports(modelData.node.writes))
                 z:6; x:modelData.x; y:modelData.y; width:modelData.w; height:modelData.h
                 kind:entry.kind; iconOnly:modelData.compact; badgeSize:iconOnly ? Theme.graphBadgeSizeSmall : Theme.graphBadgeSize
-                prominent:!!modelData.readerCard
+                prominent:!!modelData.readerCard || signalPresent === true
                 leftPadding: iconOnly ? 0 : Theme.radiusSm
                 rightPadding:leftPadding
-                ink: Theme.textPrimary; text:entry.label
+                ink: signalPresent === true ? Theme.stateOk : Theme.textPrimary; text:entry.label
                 detail:modelData.readerCard ? view.shortPorts(modelData.node)
                     : detailed ? view.detailLines(modelData.node).join("\n") : ""
                 opacity: processingActive === false ? Theme.graphInactiveOpacity : 1
                 tooltip:entry.label + (processingActive === true ? qsTr(" · Actif") : processingActive === false ? qsTr(" · Inactif") : "")
+                    + (signalLabel ? "\n" + signalLabel : "")
                     +"\n#"+modelData.node.nodeId+" "+modelData.node.synthDef+"\n"+portsText
                 Rectangle {
                     objectName: "route-active-" + tileButton.modelData.id
@@ -250,6 +255,15 @@ Flickable {
                     anchors.margins:tileButton.iconOnly ? 0 : Theme.radiusSm
                     width:tileButton.iconOnly ? Theme.graphControlGap : Theme.graphPinSize
                     height:width; radius:width/2; color:Theme.stateOk
+                }
+                Rectangle {
+                    objectName: "route-signal-" + tileButton.modelData.id
+                    visible: tileButton.signalPresent === true
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: tileButton.width - tileButton.leftPadding - tileButton.rightPadding
+                    height: Theme.graphStrokeActive
+                    color: Theme.stateOk
                 }
                 onClicked:view.picked(modelData.id)
                 onActiveFocusChanged: if (activeFocus) view.focusedControl=this

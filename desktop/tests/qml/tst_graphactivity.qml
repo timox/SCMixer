@@ -34,9 +34,15 @@ Item {
             const [a,b]=map.diagram.strokes
             compare(map.paths.unknown,a.path+b.path)
             api.eventReceived("sourceMeter", {sourceId:"src",peakDb:-12})
+            map.selectedId="b1"
             compare(map.paths.sound,a.path)
+            verify(findChild(map,"route-signal-rails").z > findChild(map,"route-selection-outline").z)
+            verify(findChild(map,"route-signal-a").visible)
+            verify(!findChild(map,"route-signal-c").visible)
+            map.selectedId=""
             api.eventReceived("sourceMeter", {sourceId:"src",peakDb:-120})
             compare(map.paths.silent,a.path)
+            verify(!findChild(map,"route-signal-a").visible)
             tryVerify(()=> !map.paths.silent,2000)
             api.eventReceived("outputMeter", {output:"out",channel:"left",peakDb:-120})
             compare(map.paths.unknown,a.path+b.path)
