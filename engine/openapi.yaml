@@ -95,6 +95,11 @@ paths:
         Un refus de démarrage annoncé par sclang (ligne MX-ENGINE-FAIL : garde de bus, échec du graphe)
         renvoie 502 SC_COMMAND_FAILED avec la cause dans le message.
       responses:
+        '202':
+          description: Démarrage accepté, en attente des callbacks audio. La configuration des sources reste éditable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineState' }
         '200': { $ref: '#/components/responses/EngineState' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
@@ -110,6 +115,11 @@ paths:
       tags: [Moteur]
       summary: Arrête puis démarre le moteur
       responses:
+        '202':
+          description: Démarrage accepté, en attente des callbacks audio. La configuration des sources reste éditable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineState' }
         '200': { $ref: '#/components/responses/EngineState' }
         '409': { $ref: '#/components/responses/Error' }
   /api/engine/log:
@@ -414,6 +424,7 @@ paths:
       tags: [Sources]
       summary: Crée une source avec le traitement par défaut
       description: >
+        La configuration des sources est enregistrable moteur arrêté ou en attente de TimoxVasio. Les noms et les canaux sont publiés indépendamment de la confirmation du pilote.
         Les options de scsynth (bus audio, tampons d'interconnexion, nœuds, mémoire) sont calculées au
         démarrage du moteur pour un dimensionnement donné (nombre maximal de sources, largeur maximale)
         et ne peuvent plus croître ensuite. Une création au-delà de ce dimensionnement est refusée par
@@ -465,6 +476,7 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
     patch:
       tags: [Sources]
+      description: La configuration des sources est enregistrable moteur arrêté ou en attente de TimoxVasio. Les noms et les canaux sont publiés indépendamment de la confirmation du pilote.
       summary: Modifie le nom ou les canaux ; un changement de canaux recrée la source dans le moteur ; au-delà du dimensionnement de scsynth, 409 ENGINE_RESTART_REQUIRED
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SourcePatch' } } } }
       responses:
@@ -474,6 +486,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
     delete:
       tags: [Sources]
+      description: La configuration des sources est enregistrable moteur arrêté ou en attente de TimoxVasio. Les noms et les canaux sont publiés indépendamment de la confirmation du pilote.
       summary: Supprime la source
       responses:
         '204': { description: Supprimée }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startHarness } from './helpers/api-harness.js';
+import { startHarness, fakeTimoxVasio } from './helpers/api-harness.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
 
 const D = defaultSourceProcessing();
@@ -19,7 +19,7 @@ test('POST /api/sources : 201, src-1 et traitement par défaut', async (t) => {
   assert.equal((await h.call('GET', '/api/sources/src-1')).body.name, 'A');
 });
 
-test('création : champ inconnu 400, partage signalé, moteur arrêté 409', async (t) => {
+test('création : champ inconnu 400, partage signalé, création possible moteur arrêté', async (t) => {
   const h = await startHarness(); t.after(() => h.close());
   const bad = await h.call('POST', '/api/sources', { ...NEW, extra: 1 });
   assert.equal(bad.status, 400);
@@ -30,8 +30,8 @@ test('création : champ inconnu 400, partage signalé, moteur arrêté 409', asy
   assert.equal(overlap.body.warnings[0].code, 'INPUT_SHARED');
   const g = await startHarness({ running: false }); t.after(() => g.close());
   const stopped = await g.call('POST', '/api/sources', NEW);
-  assert.equal(stopped.status, 409);
-  assert.equal(stopped.body.error.code, 'ENGINE_NOT_RUNNING');
+  assert.equal(stopped.status, 201);
+  assert.equal(g.store.load().sources[0].id, stopped.body.id);
 });
 
 test('JSON malformé : 400 VALIDATION', async (t) => {
@@ -261,4 +261,35 @@ test('prévisualiser publie les mêmes noms et avertissements que le stockage, s
   assert.deepEqual(reversed.body.inputs.map(i => i.id),[b.id,a.id]);
   assert.equal(reversed.body.firstChannel,3);
   assert.equal((await h.call('GET','/api/state')).body.inputDevice.pairAlignment,'any');
+});
+
+test('callbacks absents : créer, renommer et retirer, puis restaurer la dernière version', {timeout: 5000}, async t => {
+  const reports = [];
+  let activate;
+  const timoxVasio = {...fakeTimoxVasio(), publishInputs: session => {
+    reports.push(session);
+    return new Promise(resolve => { activate = resolve; });
+  }};
+  const h = await startHarness({running:false, engineOptions:{timoxVasio}});
+  t.after(() => h.close());
+  const create = () => h.call('POST','/api/sources',{inputs:[{first:5,width:2}]});
+  const first = await create();
+  assert.equal(first.status, 201);
+  const started = await h.call('POST','/api/engine/start');
+  assert.equal(started.status, 202);
+  assert.equal(started.body.status,'waitingTimox');
+  const second = await create();
+  assert.equal(second.status,201);
+  const input = second.body.inputs[0];
+  const renamed = await h.call('PATCH','/api/sources/'+second.body.id,
+    {inputs:[{id:input.id, first:input.first, width:input.width, name:'Batterie'}]});
+  assert.equal(renamed.body.inputs[0].displayName,'Batterie');
+  assert.equal((await h.call('DELETE','/api/sources/'+first.body.id)).status,204);
+  assert.deepEqual(reports.at(-1),h.store.load());
+  activate();
+  while (h.engine.state().status !== 'running') await new Promise(resolve => setImmediate(resolve));
+  const live = await create();
+  assert.equal(live.status,201);
+  assert.equal(h.engine.state().status,'running');
+  assert.deepEqual(reports.at(-1),h.store.load());
 });

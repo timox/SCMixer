@@ -21,7 +21,7 @@ const normCommand = (c) => String(c ?? '').replaceAll('"', '').trim().toLowerCas
 export function reportedInputs(session, device) {
   return describeSources(session.sources, device).flatMap(source => source.inputs.map(input => ({
     id: input.id,
-    name: (source.inputs.length === 1 ? source.displayName : source.displayName + ' · ' + input.displayName).slice(0, 128),
+    name: (source.inputs.length === 1 && !input.name ? source.displayName : source.displayName + ' · ' + input.displayName).slice(0, 128),
     inputChannels: Array.from({length: input.width}, (_, i) => input.first + i),
     gain: 1, mute: false,
   })));
@@ -112,6 +112,7 @@ export class TimoxVasioClient extends EventEmitter {
       })),
       routes: [],
     };
+    this.#rejectRoutingWaiters(new Error('Déclaration remplacée par une configuration plus récente.'));
     this.#routingPayload = payload;
     await this.#waitForInputs(payload);
   }
@@ -240,6 +241,7 @@ export class TimoxVasioClient extends EventEmitter {
         await sleep(this.#t.poll);
         continue;
       }
+      if (this.#routingPayload !== payload) break;
       if (this.#routingPayload !== payload) break;
       if (body.unreachable) {
         if (lastProblem !== body.unreachable) this.emit('routingError', `Activation TimoxVasio toujours attendue : API injoignable (${body.unreachable}).`);

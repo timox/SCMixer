@@ -523,8 +523,18 @@ export class EngineProcess extends EventEmitter {
 
     if (this.#timoxVasio.publishInputs && sourceInputCount(this.#session) > 0) {
       this.#setStatus('waitingTimox');
-      await this.#publishTimoxInputs(this.#session);
-      await this.#alive(ctx);
+      // A new configuration supersedes the pending driver report, even without audio callbacks.
+      for (;;) {
+        const session = this.#session;
+        const changed = new Promise(resolve => { ctx.inputsChanged = resolve; });
+        try {
+          await Promise.race([this.#publishTimoxInputs(session), changed]);
+          await this.#alive(ctx);
+        } finally {
+          ctx.inputsChanged = null;
+        }
+        if (session === this.#session) break;
+      }
       this.#setStatus('starting');
     }
     await this.#waitReady(ctx);
@@ -751,6 +761,20 @@ export class EngineProcess extends EventEmitter {
     return this.#serializeMutation(() => this.#applyMutation(fn));
   }
 
+  configureSources(fn) {
+    return this.#serializeMutation(() => {
+      if (!['stopped', 'failed', 'waitingTimox'].includes(this.#status)) return this.#applyMutation(fn);
+      // The audio graph is restored from the latest saved session once the driver is ready.
+      const { session } = fn(structuredClone(this.#session), { meterIdFor: () => 0 });
+      assertSessionFitsSizing(session, this.#sizing);
+      this.#store.save(session);
+      this.#commitSession(session);
+      this.#rebuildMeterIds();
+      this.#ctx?.inputsChanged?.();
+      return structuredClone(session);
+    });
+  }
+
   #serializeMutation(fn) {
     const job = this.#mutations.then(fn);
     this.#mutations = job.catch(() => {});
@@ -872,7 +896,7 @@ export class EngineProcess extends EventEmitter {
     const routing = s => s.sources.map(({ id, name, inputs }) => ({ id, name, inputs }));
     const portsChanged = !isDeepStrictEqual(routing(session), routing(this.#session))
       || (sourceInputCount(session) > 0 && ['master', 'cue'].some((id) => session.outputChannels[id] !== this.#session.outputChannels[id]));
-    let inputsPublished = false;
+
     let dispatched = false;
     let acknowledged = false;
     try {
@@ -884,22 +908,17 @@ export class EngineProcess extends EventEmitter {
           }
         }
       }
-      if (portsChanged && this.#timoxVasio.publishInputs) {
-        inputsPublished = true;
-        this.#setStatus('waitingTimox');
-        await this.#publishTimoxInputs(session);
-        if (this.#ctx !== ctx) throw this.#notRunning('attente TimoxVasio interrompue');
+      if (processingCode) {
+        dispatched = true;
+        await ctx.queue.run(processingCode);
+        acknowledged = true;
       }
-      dispatched = true;
-      await ctx.queue.run(processingCode);
-      acknowledged = true;
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
       this.#store.save(session);
     } catch (error) {
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
       try {
         if (dispatched && !(acknowledged || error.acknowledged)) throw error;
-        if (inputsPublished) await this.#publishTimoxInputs(this.#session);
         if (dispatched && this.#ctx === ctx) {
           const restore = [restoreSessionCode(this.#session, session, this.#meterIds, ctx.viz),
             variantSessionCode(this.#session, session)].filter(Boolean).join('; ');
@@ -913,7 +932,6 @@ export class EngineProcess extends EventEmitter {
         }
       }
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant le rétablissement');
-      if (this.#status === 'waitingTimox') this.#setStatus('running');
       throw error;
     }
     if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
@@ -923,7 +941,12 @@ export class EngineProcess extends EventEmitter {
     this.#meterIds = meterIds;
     this.#nextMeterId = next;
     this.#commitSession(session);
-    if (inputsPublished && this.#ctx === ctx) this.#setStatus('running');
+    if (portsChanged) {
+      this.#publishTimoxInputs(session).catch(error => {
+        if (this.#ctx === ctx && this.#session === session)
+          this.#journalAppend('timoxVasio', 'Activation des entrées en attente : ' + error.message);
+      });
+    }
     return structuredClone(session);
   }
 

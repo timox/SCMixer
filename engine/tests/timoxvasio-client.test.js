@@ -113,11 +113,13 @@ test('publication des entrées : attend les canaux alloués et des callbacks act
     ]);
     assert.deepEqual(w.wsCommands[0].payload.outputs.map((output) => output.outputChannels), [[5, 6], [1, 2]]);
     assert.deepEqual(w.wsCommands[0].payload.routes, []);
+    sources[1].inputs = [{id:'src-2.in1',first:13,width:2,name:'Retour'}];
     sources[0].inputs[0].name = 'Basse';
     states.push(...[4,5,6].map(callbacks => ({ channels: [9,10,13,14], callbacks })));
     await mixer.publishInputs(session, 42);
     assert.equal(w.wsCommands[1].payload.sources[0].id, 'src-1.in1');
     assert.equal(w.wsCommands[1].payload.sources[0].name, 'Renoise · Basse');
+    assert.equal(w.wsCommands[1].payload.sources[2].name, 'Enregistreur · Retour');
     assert.equal(w.wsCommands[1].payload.revision, w.wsCommands[0].payload.revision + 1);
   } finally {
     mixer.clearRouting();

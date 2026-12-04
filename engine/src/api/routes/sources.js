@@ -12,8 +12,7 @@ import {
 import { describeSources, inputChannels } from '../../session/source-inputs.js';
 import { sourceGraph } from '../../contract/chains.js';
 
-/** Instruction sclang sans effet : une mutation de métadonnées ne touche pas le graphe audio. */
-const NO_OP = 'nil';
+
 
 const find = (session, id) => {
   const source = session.sources.find((s) => s.id === id);
@@ -56,7 +55,7 @@ export function registerSourceRoutes(api, engine) {
   api.post('/sources', route(async (req, res) => {
     const device = await engine.inputDevice();
     let created;
-    const session = await engine.mutate((current, { meterIdFor }) => {
+    const session = await engine.configureSources((current, { meterIdFor }) => {
       const result = addSource(current, req.body, device.inputChannelCount);
       created = result.source;
       return { session: result.session, code: addSourceCode(created, meterIdFor(created.id)) };
@@ -84,14 +83,14 @@ export function registerSourceRoutes(api, engine) {
   api.patch('/sources/:id', route(async (req, res) => {
     const { id } = req.params;
     const device = await engine.inputDevice();
-    const session = await engine.mutate((current, { meterIdFor }) => {
+    const session = await engine.configureSources((current, { meterIdFor }) => {
       const before = find(current, id);
       const next = patchSource(current, id, req.body, device.inputChannelCount);
       const after = find(next, id);
       const moved = inputChannels(before).join(',') !== inputChannels(after).join(',');
       // ~mxReplaceSource construit d'abord les SynthDefs de la nouvelle largeur (jusqu'à environ 9 s pour 256, l'ancienne chaîne reste audible),
       // puis fait descendre l'ancienne chaîne et monter la nouvelle dans un seul bundle.
-      const code = moved ? replaceSourceCode(after, meterIdFor(id)) : NO_OP;
+      const code = moved ? replaceSourceCode(after, meterIdFor(id)) : null;
       return { session: next, code };
     });
     res.json(sourceOf(session, id));
@@ -99,7 +98,7 @@ export function registerSourceRoutes(api, engine) {
 
   api.delete('/sources/:id', route(async (req, res) => {
     const { id } = req.params;
-    await engine.mutate((current) => ({ session: removeSource(current, id), code: removeSourceCode(id) }));
+    await engine.configureSources((current) => ({ session: removeSource(current, id), code: removeSourceCode(id) }));
     res.status(204).end();
   }));
 

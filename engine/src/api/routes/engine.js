@@ -23,6 +23,20 @@ export function statePayload(engine, session = engine.session()) {
   };
 }
 
+async function startResponse(engine, action, res) {
+  let onState;
+  const waiting = new Promise(resolve => {
+    onState = state => { if (state.status === 'waitingTimox') resolve(state); };
+    engine.on('state', onState);
+  });
+  try {
+    const state = await Promise.race([action(), waiting]);
+    res.status(state.status === 'waitingTimox' ? 202 : 200).json(state);
+  } finally {
+    engine.off('state', onState);
+  }
+}
+
 export function registerEngineRoutes(api, engine) {
   api.get('/state', route(async (req, res) => {
     await engine.inputDevice();
@@ -49,9 +63,9 @@ export function registerEngineRoutes(api, engine) {
   api.get('/signal-topology', route(async (req, res) => res.json(await engine.signalTopology())));
   api.get('/signal-graph', route(async (req, res) => res.json(await engine.signalGraph())));
   api.get('/engine', route((req, res) => res.json(engine.state())));
-  api.post('/engine/start', route(async (req, res) => res.json(await engine.start())));
+  api.post('/engine/start', route((req, res) => startResponse(engine, () => engine.start(), res)));
   api.post('/engine/stop', route(async (req, res) => res.json(await engine.stop())));
-  api.post('/engine/restart', route(async (req, res) => res.json(await engine.restart())));
+  api.post('/engine/restart', route((req, res) => startResponse(engine, () => engine.restart(), res)));
   api.get('/engine/log', route((req, res) => {
     const { after = '0' } = req.query;
     if (typeof after !== 'string' || !/^(0|[1-9][0-9]*)$/.test(after)) {
