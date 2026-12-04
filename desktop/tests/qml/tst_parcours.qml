@@ -63,7 +63,7 @@ TestCase {
             sampleFormat: "int24", channels: 2, bytes: 12000000, file: "prise.wav",
             stopReason: null, error: null}
         testBridge.applyState(etat)
-        fenetre.choisir(3)
+        fenetre.choisir(fenetre.onglets.indexOf("Session"))
         wait(80)
     }
     function test_raccourcisDansChaqueFamilleEtSatellite() {

@@ -1,4 +1,5 @@
 #include "EngineLog.h"
+#include <QDateTime>
 #include <utility>
 
 EngineLog::EngineLog(ApiClient *client, QObject *parent)
@@ -61,6 +62,20 @@ void EngineLog::append(const QVariantList &lines)
             m_lastSeq = seq;
         }
     }
+    insertLines(std::move(added));
+}
+
+void EngineLog::reportError(const QString &message)
+{
+    if (message.isEmpty()) return;
+    m_lastActionError = message;
+    insertLines({QVariantMap{{"seq", 0}, {"time", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+                             {"stream", "error"}, {"text", message}}});
+    emit lastActionErrorChanged();
+}
+
+void EngineLog::insertLines(QVariantList added)
+{
     if (added.isEmpty())
         return;
     if (added.size() > Capacity)
@@ -94,7 +109,8 @@ void EngineLog::refresh()
             m_error = result.message;
         } else if (snapshot.value("lastSeq").toLongLong() < m_lastSeq) {
             beginResetModel();
-            m_lines.clear();
+            // The server cursor restarts with Node; desktop notifications belong to this UI session.
+            m_lines.removeIf([](const QVariant &line) { return line.toMap().value("seq").toLongLong() > 0; });
             m_lastSeq = 0;
             endResetModel();
             refresh();

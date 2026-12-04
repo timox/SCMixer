@@ -1,3 +1,4 @@
+import "../dsp"
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
@@ -6,6 +7,7 @@ import QtQuick.Shapes
 import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
+import "../controls/EngineStatus.js" as EngineStatus
 
 ColumnLayout {
     id: panel
@@ -13,7 +15,8 @@ ColumnLayout {
     required property var resource
     required property var client
     required property var source
-    required property bool running
+    required property string engineStatus
+    readonly property bool running: engineStatus === "running"
     property var dspLibrary: null
     property var dspEnvelope: null
     property var returnEnvelope: null
@@ -36,7 +39,7 @@ ColumnLayout {
     readonly property string mimeType: "application/x-scmixer-vst3-path"
     readonly property string insertionProblem: {
         if (!connected) return qsTr("Connexion au moteur interrompue.")
-        if (!running) return qsTr("Démarrer le moteur pour insérer un effet.")
+        if (!running) return EngineStatus.insertionUnavailable(engineStatus)
         if (!sourceId) return qsTr("Ajoutez une source pour y insérer un effet.")
         if (source.width !== 2) return qsTr("L’insertion VST3 requiert une source stéréo.")
         if (resource?.loading || resource?.document?.available === undefined) return qsTr("Vérification de l’hôte VST3…")
@@ -104,7 +107,7 @@ ColumnLayout {
     }
     component StageChip: Label {
         padding: Theme.graphControlGap
-        elide: Text.ElideRight
+        wrapMode: Text.Wrap
         textFormat: Text.PlainText
         color: Theme.textPrimary
         font.pixelSize: Theme.fontSmall
@@ -113,14 +116,21 @@ ColumnLayout {
         Styled.ToolTip.visible: truncated && chipHover.hovered
         Styled.ToolTip.text: text
     }
+    component SheetLink: ToolButton {
+        contentItem: Label { text: parent.text; color: Theme.accent; font.pixelSize: Theme.fontSmall }
+        background: Rectangle { color: "transparent"; border.color: parent.visualFocus ? Theme.focusRing : "transparent" }
+    }
     Label {
         Layout.fillWidth: true
+        readonly property bool waiting: panel.engineStatus === "waitingTimox" && !panel.errorText && !panel.resource?.error
+        padding: waiting ? Theme.space5 : 0
         text: panel.errorText || panel.resource?.error || panel.insertionProblem
         textFormat: Text.PlainText
         color: panel.errorText || panel.resource?.error ? Theme.stateDangerText : Theme.stateWarn
         font.pixelSize: Theme.fontSmall
         visible: !!text
         wrapMode: Text.Wrap
+        background: Rectangle { color: parent.waiting ? Theme.cautionBg : "transparent"; radius: Theme.radiusMd }
     }
     Pane {
         Layout.fillWidth: true
@@ -133,9 +143,10 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Theme.graphControlGap
                 StageChip {
+                    objectName: "vst-previous-stage"
                     visible: !!panel.previousLabel
                     Layout.maximumWidth: panel.width * 0.38
-                    text: "… " + panel.previousLabel
+                    text: panel.previousLabel
                 }
                 Rectangle { visible: !!panel.previousLabel; implicitWidth: Theme.graphSectionGap; implicitHeight: Theme.graphFrameStroke; color: Theme.textSecondary }
                 StageChip {
@@ -160,20 +171,20 @@ ColumnLayout {
                 Layout.preferredHeight: childrenRect.height
                 spacing: Theme.graphControlGap
                 visible: insertSheet.available || returnSheet.available
-                ActionButton {
+                SheetLink {
                     visible: returnSheet.available
-                    label: qsTr("Fiche DSP du retour vers %1").arg(panel.nextLabel)
-                    onClicked: returnSheet.openSheet()
+                    text: qsTr("Retour vers %1 · fiche DSP").arg(panel.nextLabel)
+                    onClicked: returnSheet.openDspSheet(false)
                 }
-                ActionButton {
+                SheetLink {
                     visible: insertSheet.available
-                    label: qsTr("Fiche DSP de l’insert")
-                    onClicked: insertSheet.openSheet()
+                    text: qsTr("Insert · fiche DSP")
+                    onClicked: insertSheet.openDspSheet(false)
                 }
             }
         }
     }
-    DspImplementation {
+    DspSheetButton {
         id: returnSheet
         visible: false
         dspLibrary: panel.dspLibrary
@@ -182,7 +193,7 @@ ColumnLayout {
         dspTarget: ({scope: "insert", targetId: panel.sourceId})
         stage: "inserts/return"
     }
-    DspImplementation {
+    DspSheetButton {
         id: insertSheet
         visible: false
         dspLibrary: panel.dspLibrary
@@ -291,17 +302,43 @@ ColumnLayout {
                     label: panel.nextLabel ? qsTr("Insérer avant %1").arg(panel.nextLabel) : qsTr("Insérer")
                     checked: true
                     enabled: !panel.choiceProblem
+                    opacity: 1
+                    contentItem: Label {
+                        text: parent.text
+                        color: parent.enabled ? Theme.onAccent : Theme.textSecondary
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        font.pixelSize: Theme.fontSmall
+                    }
+                    background: Shape {
+                        id: insertBorder
+                        ShapePath {
+                            strokeWidth: Theme.radiusHair
+                            strokeColor: insertBorder.parent.activeFocus ? Theme.focusRing : Theme.controlBorder
+                            strokeStyle: panel.choiceProblem ? ShapePath.DashLine : ShapePath.SolidLine
+                            fillColor: panel.choiceProblem ? "transparent" : Theme.accent
+                            PathRectangle { x: Theme.radiusHair; y: x; width: Math.max(0, insertBorder.width - 2*x); height: Math.max(0, insertBorder.height - 2*y); radius: Theme.radiusSm }
+                        }
+                    }
                     onClicked: panel.insertEffect(panel.selectedPath)
                 }
-                Item { Layout.fillWidth: true; visible: !panel.selectedPath }
+                Label {
+                    Layout.fillWidth: true
+                    visible: !!panel.choiceProblem
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.Wrap
+                    objectName: "vst-add-reason"
+                    text: panel.choiceProblem
+                }
             }
             Label {
                 Layout.fillWidth: true
                 color: Theme.textSecondary
                 font.pixelSize: Theme.fontSmall
                 wrapMode: Text.Wrap
-                visible: !panel.selectedPath || (!!panel.choiceProblem && !panel.insertionProblem)
-                text: panel.selectedPath ? panel.choiceProblem : qsTr("Choisissez un effet dans le catalogue, ou glissez-le ici.")
+                visible: !panel.selectedPath
+                text: qsTr("Aucun effet choisi. Choisissez-en un dans l’onglet Effets, glissez-le ici ou parcourez un fichier.")
             }
             ActionButton {
                 label: qsTr("Parcourir…")

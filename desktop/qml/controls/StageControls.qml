@@ -1,3 +1,4 @@
+import "../dsp"
 import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
@@ -167,7 +168,7 @@ Rectangle {
                 onClicked: { panel.errorText = ""; panel.dspTarget.resetStage(panel.stage); }
             }
             Row { id: actionRow; spacing: 6 }
-            DspImplementation {
+            DspSheetButton {
                 dspLibrary: panel.dspLibrary
                 id: stageDsp
                 visible: panel.dspView === stageDsp && stageDsp.available

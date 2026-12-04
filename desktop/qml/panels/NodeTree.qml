@@ -52,7 +52,7 @@ Rectangle {
                   + (modelData.node.synthDef ? " " + modelData.node.synthDef : "")
             color: modelData.node.kind === "group" ? Theme.dim : Theme.text
             font.pixelSize: Theme.fontSmall
-            font.family: "Consolas"
+            font.family: Theme.fontMono
         }
     }
 }

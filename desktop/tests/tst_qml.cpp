@@ -11,7 +11,8 @@
 #include "FakeApiTransport.h"
 #include "DspLibrary.h"
 #include "WorkspaceSettings.h"
-#include "DspNoteKeys.h"
+#include "NotesStore.h"
+#include "JournalFilter.h"
 #include "StateStore.h"
 #include "GlobalActions.h"
 #include "WaveformView.h"
@@ -35,9 +36,9 @@ public:
         emit channel.connected();
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
     }
-    Q_INVOKABLE QObject *variants(const QString &scope, const QString &stage, const QString &target, QObject *owner)
+    Q_INVOKABLE QObject *variants(const QString &scope, const QString &stage, QObject *owner)
     {
-        return library.variants(scope, stage, target, owner);
+        return library.variants(scope, stage, owner);
     }
     Q_INVOKABLE QVariantMap lastCall() const
     {
@@ -95,8 +96,9 @@ public slots:
                 auto *store = engine->rootContext()->contextProperty("testStore").value<StateStore *>();
                 return new GlobalActions(store, engine);
             });
-        qmlRegisterSingletonType<DspNoteKeys>("SCMixer.Settings", 1, 0, "DspNoteKeys",
-            [](QQmlEngine *, QJSEngine *) -> QObject * { return new DspNoteKeys; });
+        qmlRegisterSingletonType<NotesStore>("SCMixer.Settings", 1, 0, "NotesStore",
+            [](QQmlEngine *, QJSEngine *) -> QObject * { return new NotesStore; });
+        qmlRegisterType<JournalFilter>("SCMixer.Models", 1, 0, "JournalFilter");
         qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
     }
 

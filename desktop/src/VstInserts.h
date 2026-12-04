@@ -11,6 +11,9 @@ public:
         submit(ApiRoutes::putPluginsSettings(), {{"directories", directories}, {"blacklist", blacklist}});
     }
     Q_INVOKABLE void scan() { submit(ApiRoutes::postPluginsScan()); }
+    Q_INVOKABLE void exclude(const QStringList &files) {
+        submit(ApiRoutes::postPluginsBlacklist(), {{"files", files}});
+    }
 };
 
 class VstInserts : public ApiDocument {

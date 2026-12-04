@@ -1,8 +1,8 @@
 #include "DspVariantsResource.h"
 #include <algorithm>
 
-DspVariantsResource::DspVariantsResource(ApiClient *api, QString scope, QString stage, QString target, QObject *parent)
-    : QObject(parent), m_api(api), m_scope(scope), m_stage(stage), m_target(target)
+DspVariantsResource::DspVariantsResource(ApiClient *api, QString scope, QString stage, QObject *parent)
+    : QObject(parent), m_api(api), m_scope(scope), m_stage(stage)
 {
     connect(api, &ApiClient::connectedChanged, this, &DspVariantsResource::connectedChanged);
 }
@@ -14,9 +14,9 @@ void DspVariantsResource::refresh()
     send("list", route);
 }
 
-void DspVariantsResource::copyCurrent()
+void DspVariantsResource::copyCurrent(const QString &target)
 {
-    send("copy", ApiRoutes::postProcessingVariants(), {{"scope", m_scope}, {"stage", m_stage}, {"target", m_target}});
+    send("copy", ApiRoutes::postProcessingVariants(), {{"scope", m_scope}, {"stage", m_stage}, {"target", target}});
 }
 
 void DspVariantsResource::duplicate(const QString &id)
@@ -34,9 +34,9 @@ void DspVariantsResource::save(const QString &id, const QVariantMap &changes)
     send("save", ApiRoutes::patchProcessingVariantsById(id), changes, id);
 }
 
-void DspVariantsResource::apply(const QString &id)
+void DspVariantsResource::apply(const QString &id, const QString &target)
 {
-    send("apply", ApiRoutes::postProcessingVariantsByIdApply(id), {{"target", m_target}});
+    send("apply", ApiRoutes::postProcessingVariantsByIdApply(id), {{"target", target}});
 }
 
 void DspVariantsResource::remove(const QString &id)

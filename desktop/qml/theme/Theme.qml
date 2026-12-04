@@ -30,6 +30,7 @@ QtObject {
     readonly property string dynamics: warn
     readonly property var mixage: ({"label":"Mixage","color":"#92b0bc"})
     readonly property var traitements: ({"label":"Traitements","color":"#afa4c2"})
+    readonly property var dictionnaire: ({"label":"Dictionnaire DSP","color":"#afa4c2"})
     readonly property var mesures: ({"label":"Mesures","color":"#94b2a5"})
     readonly property var session: ({"label":"Session","color":"#bca78e"})
     readonly property var effetsVst: ({"label":"Effets VST3","color":"#bea8c8"})

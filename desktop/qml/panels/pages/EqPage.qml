@@ -1,3 +1,4 @@
+import "../../dsp"
 import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
@@ -79,7 +80,7 @@ Item {
         id: eqLayout
         anchors.fill: parent
         spacing: 10
-        DspImplementation {
+        DspSheetButton {
             dspLibrary: page.dspLibrary
             id: eqDsp
             descriptors: page.descriptors

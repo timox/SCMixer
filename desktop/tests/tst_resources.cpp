@@ -30,13 +30,13 @@ private slots:
         emit channel.connected();
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
         QObject owner;
-        auto *a = qobject_cast<DspVariantsResource *>(library.variants("source", "hp", "src-1", &owner));
-        auto *b = qobject_cast<DspVariantsResource *>(library.variants("source", "hp", "src-2", &owner));
+        auto *a = qobject_cast<DspVariantsResource *>(library.variants("source", "hp", &owner));
+        auto *b = qobject_cast<DspVariantsResource *>(library.variants("source", "hp", &owner));
         QVERIFY(a && b);
         const int request = transport.requests.size();
-        a->copyCurrent();
-        a->copyCurrent();
-        b->copyCurrent();
+        a->copyCurrent("src-1");
+        a->copyCurrent("src-1");
+        b->copyCurrent("src-2");
         QCOMPARE(transport.requests.size(), request + 2);
         transport.reply(request + 1, 201, R"({"scope":"source","stage":"hp","id":"copy-b"})");
         QVERIFY(a->pending());
@@ -47,6 +47,27 @@ private slots:
         QCOMPARE(failure.size(), 1);
         QVERIFY(!a->pending());
         QVERIFY(a->entries().isEmpty());
+    }
+
+    void appliesVariantToTheExplicitTarget()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        DspLibrary library(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QObject owner;
+        auto *resource = qobject_cast<DspVariantsResource *>(library.variants("source", "hp", &owner));
+        for (const QString &target : {QStringLiteral("src-33"), QStringLiteral("src-42")}) {
+            const int index = transport.requests.size();
+            resource->apply("variant-test", target);
+            QCOMPARE(transport.requests.size(), index + 1);
+            QCOMPARE(transport.requests.last().method, "POST");
+            QCOMPARE(transport.requests.last().url.path(), "/api/processing-variants/variant-test/apply");
+            QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("target").toString(), target);
+            transport.reply(index, 200, "{}");
+        }
     }
 
     void helpReturnsHtmlToItsSheet()
@@ -69,6 +90,24 @@ private slots:
         dsp.readHelp("SOS", &sheet, done);
         transport.reply(transport.requests.size() - 1, 404, R"({"error":{"code":"MISSING"}})");
         QVERIFY(!js.globalObject().property("result").toBool());
+    }
+
+    void helpBlocksUseTheDocumentContract()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        DspLibrary dsp(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QObject owner;
+        auto *help = qobject_cast<ApiDocument *>(dsp.help("SOS", &owner));
+        QVERIFY(help);
+        help->refresh();
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/supercollider/help/SOS"));
+        QCOMPARE(transport.requests.last().url.query(), QString("format=json"));
+        transport.reply(transport.requests.size() - 1, 200, R"json({"title":"SOS","examples":["SOS.ar(in)"]})json");
+        QCOMPARE(help->document().value("title").toString(), QString("SOS"));
     }
 
     void compiledGraphsAreReadOnDemandForEachSheet()
@@ -140,6 +179,12 @@ private slots:
         transport.reply(transport.requests.size() - 1, 409, R"({"error":{"code":"BUSY","message":"Occupé"}})");
         QCOMPARE(catalog->document()["directories"].toStringList(), QStringList{"D:/VST3"});
         QCOMPARE(catalog->error(), QString("Occupé"));
+        catalog->exclude({"D:/A.vst3", "D:/B.vst3"});
+        QCOMPARE(transport.requests.last().method, QString("POST"));
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/plugins/blacklist"));
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["files"].toArray().size(), 2);
+        transport.reply(transport.requests.size() - 1, 200, R"({"blacklist":["D:/A.vst3","D:/B.vst3"]})");
+        QCOMPARE(catalog->document()["blacklist"].toStringList().size(), 2);
         catalog->scan();
         QCOMPARE(transport.requests.last().url.path(), QString("/api/plugins/scan"));
         QCOMPARE(transport.requests.last().method, QString("POST"));
@@ -490,6 +535,28 @@ private slots:
         rec.resume();
         QCOMPARE(transport.requests.last().url.path(), QString("/api/recording/resume"));
         QVERIFY(rec.error().isEmpty());
+    }
+
+    void actionFailureAppearsInJournalWithoutAdvancingServerCursor()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        EngineLog log(&api);
+        log.reportError("Délai dépassé");
+        QCOMPARE(log.lastActionError(), QString("Délai dépassé"));
+        QCOMPARE(log.rowCount(), 1);
+        QCOMPARE(log.data(log.index(0), log.roleNames().key("message")).toString(), log.lastActionError());
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QCOMPARE(transport.requests.last().url.query(), QString("after=0"));
+        const auto reply = [&](QByteArray body) { transport.reply(transport.requests.size() - 1, 200, body); };
+        reply(R"({"lastSeq":2,"lines":[{"seq":2}]})");
+        log.refresh();
+        reply(R"({"lastSeq":0,"lines":[]})");
+        reply(R"({"lastSeq":0,"lines":[]})");
+        QCOMPARE(log.rowCount(), 1);
+        QCOMPARE(log.data(log.index(0), log.roleNames().key("message")).toString(), log.lastActionError());
     }
 
     void journalRecoversMissingHistoryAndMergesLiveEvents()

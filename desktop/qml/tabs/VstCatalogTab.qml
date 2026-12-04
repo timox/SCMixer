@@ -35,12 +35,12 @@ Control {
     }
     readonly property var selected: inventory.find(effect => effect.path === selectedPath)
     readonly property var sectionNames: [qsTr("Effets"), qsTr("Dossiers"), qsTr("Liste noire"), qsTr("Incidents")]
-    readonly property var counts: [inventory.length, roots.length, excluded.length, (doc.issues || []).length]
+    readonly property var counts: [inventory.filter(e => !e.status || e.status === "ready").length, roots.length, excluded.length, (doc.issues || []).length]
     readonly property var settingsRows: section === 1
         ? roots.map((path, i) => ({path: path, standard: i < (doc.defaultDirectories || []).length}))
-        : section === 2 ? excluded.map(path => ({path: path})) : section === 3 ? doc.issues || [] : []
+        : section === 2 ? excluded.map(path => ({path: path})) : []
     readonly property bool narrow: availableWidth < Theme.graphCompactWidth
-    property var pendingExclusion: null
+    property var pendingExclusion: []
     padding: Theme.space5
 
     function effectCount(count) { return count === 1 ? qsTr("1 effet") : qsTr("%1 effets").arg(count) }
@@ -53,9 +53,9 @@ Control {
         if (section === 1) catalog.save(directories.concat([value]), excluded)
         else catalog.save(directories, excluded.concat([value]))
     }
-    function confirmExclusion(effect) {
-        if (!editable || !effect) return
-        pendingExclusion = effect
+    function confirmExclusion(files) {
+        if (!editable || !files.length) return
+        pendingExclusion = files
         confirmation.open()
     }
     onConnectedChanged: Qt.callLater(refresh)
@@ -70,7 +70,10 @@ Control {
     Shortcut {
         sequences: [StandardKey.Find]
         enabled: panel.visible && panel.Window.window?.active === true
-        onActivated: { panel.section = 0; filter.forceActiveFocus(); filter.selectAll() }
+        onActivated: {
+            if (panel.section === 3) incidents.focusSearch()
+            else { panel.section = 0; filter.forceActiveFocus(); filter.selectAll() }
+        }
     }
 
     readonly property Component headerTools: Component {
@@ -147,10 +150,13 @@ Control {
             Toggle {
                 objectName: "vst-group"
                 Layout.alignment: panel.narrow ? Qt.AlignLeft : Qt.AlignRight
-                visible: panel.section === 0
-                checked: panel.grouped
-                label: qsTr("Regrouper par dossier")
-                onToggled: value => panel.grouped = value
+                visible: panel.section === 0 || panel.section === 3
+                checked: panel.section === 3 ? incidents.byCause : panel.grouped
+                label: panel.section === 3 ? qsTr("Regrouper par cause") : qsTr("Regrouper par dossier")
+                onToggled: value => {
+                    if (panel.section === 3) incidents.byCause = value
+                    else panel.grouped = value
+                }
             }
         }
         Styled.TextField {
@@ -218,16 +224,25 @@ Control {
             onScan: panel.catalog.scan()
             onChoose: path => panel.effectChosen(path)
             onInsert: path => panel.insertRequested(path)
-            onExclude: effect => panel.confirmExclusion(effect)
+            onExclude: effect => panel.confirmExclusion([effect.path])
             onToggleGroup: key => panel.collapsed = panel.collapsed.includes(key)
                 ? panel.collapsed.filter(it => it !== key) : panel.collapsed.concat([key])
+        }
+        VstIncidentList {
+            id: incidents
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: panel.section === 3
+            issues: panel.doc.issues || []
+            editable: panel.editable
+            onExclude: files => panel.confirmExclusion(files)
         }
         ListView {
             id: settings
             objectName: "vst-catalog-rows"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: panel.section !== 0
+            visible: panel.section === 1 || panel.section === 2
             clip: true
             model: panel.settingsRows
             ScrollBar.vertical: ScrollBar {}
@@ -262,23 +277,22 @@ Control {
                             Layout.fillWidth: true
                             visible: !!text
                             font.pixelSize: Theme.fontSmall
-                            color: panel.section === 3 ? Theme.stateDangerText : Theme.textSecondary
+                            color: Theme.textSecondary
                             wrapMode: Text.Wrap
                             text: panel.section === 1 ? (row.modelData.standard ? qsTr("Dossier standard") : qsTr("Dossier supplémentaire"))
                                 + " · " + panel.effectCount(panel.directoryCounts[CatalogRows.normalized(row.modelData.path)] || 0)
-                                : panel.section === 3 ? qsTr("Analyse · %1").arg(row.modelData.message || "") : ""
+                                : ""
                         }
                     }
                     ActionButton {
                         objectName: "vst-row-action"
-                        visible: !row.modelData.standard && (panel.section !== 3 || /\.vst3$/i.test(row.modelData.path))
-                        enabled: panel.editable && !(panel.section === 3 && panel.excluded.includes(row.modelData.path))
-                        label: panel.section === 1 ? qsTr("Retirer") : panel.section === 2 ? qsTr("Réintégrer") : qsTr("Exclure…")
+                        visible: !row.modelData.standard
+                        enabled: panel.editable
+                        label: panel.section === 1 ? qsTr("Retirer") : qsTr("Réintégrer")
                         onClicked: {
                             const path = row.modelData.path
                             if (panel.section === 1) panel.catalog.save(panel.directories.filter(p => p !== path), panel.excluded)
                             else if (panel.section === 2) panel.catalog.save(panel.directories, panel.excluded.filter(p => p !== path))
-                            else panel.confirmExclusion(row.modelData)
                         }
                     }
                 }
@@ -307,20 +321,22 @@ Control {
         objectName: "vst-exclusion-dialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(Theme.sidePanelWidth, parent ? parent.width - Theme.space5 * 2 : Theme.sidePanelWidth)
+        width: Math.min(Theme.sidePanelWidth, parent?.width > Theme.space5 * 2 ? parent.width - Theme.space5 * 2 : Theme.sidePanelWidth)
+        implicitHeight: visible ? topPadding + bottomPadding + confirmationText.implicitHeight + implicitHeaderHeight + implicitFooterHeight + 2 * spacing : 0
         modal: true
-        title: qsTr("Exclure l’effet ?")
+        title: qsTr("Exclure de l’analyse ?")
         standardButtons: Dialog.Cancel | Dialog.Ok
         onOpened: standardButton(Dialog.Ok).text = qsTr("Exclure")
         onAccepted: {
-            const path = panel.pendingExclusion?.path
-            if (panel.editable && path && !panel.excluded.includes(path))
-                panel.catalog.save(panel.directories, panel.excluded.concat([path]))
+            if (panel.editable && panel.pendingExclusion.length)
+                panel.catalog.exclude(panel.pendingExclusion)
         }
-        Label {
-            width: parent.width
+        contentItem: Label {
+            id: confirmationText
             wrapMode: Text.Wrap
-            text: qsTr("« %1 » passera dans la liste noire et ne sera plus proposé.").arg(panel.pendingExclusion?.name || panel.pendingExclusion?.path || "")
+            text: (panel.pendingExclusion.length === 1 ? qsTr("« %1 » passera dans la liste noire.").arg(panel.pendingExclusion[0])
+                : qsTr("%1 fichiers passeront dans la liste noire.").arg(panel.pendingExclusion.length))
+                + " " + qsTr("Les fichiers exclus ne seront plus analysés. Vous pourrez les réintégrer depuis l’onglet Liste noire.")
         }
     }
 }

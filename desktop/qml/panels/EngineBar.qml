@@ -2,6 +2,7 @@ import SCMixer.Actions
 import QtQuick
 import QtQuick.Layouts
 import "../controls"
+import "../controls/EngineStatus.js" as EngineStatus
 import SCMixer.Theme
 
 Rectangle {
@@ -11,7 +12,7 @@ Rectangle {
     property var store: null
     property bool connected: false
     property string baseUrl: ""
-    property string errorText: ""
+    property var notifications: null
     property string workspaceError: ""
 
     readonly property var engine: store ? store.engine : ({})
@@ -19,22 +20,21 @@ Rectangle {
     readonly property bool canStart: status === "stopped" || status === "failed"
     readonly property bool running: status === "running"
     readonly property string recordingState: store?.recording?.state || "stopped"
-    readonly property var statusLabels: ({ stopped: "arrêté", starting: "démarrage", waitingTimox: "attente TimoxVasio", restoring: "restauration", running: "en marche",
-                                           stopping: "arrêt en cours", failed: "en échec" })
 
     function lifecycle(action) {
-        errorText = "";
-        commands[action](bar, (ok, message) => { if (!ok) errorText = message });
+        commands[action](bar, (ok, message) => { if (!ok) notifications?.reportError(message) });
     }
     Connections {
         target: bar.commands
-        function onPanicFailed(message) { bar.errorText = message }
+        function onPanicFailed(message) { bar.notifications?.reportError(message) }
     }
     Connections {
         target: bar.recordingResource
         ignoreUnknownSignals: true
-        function onStopFailed(message) { bar.errorText = message }
+        function onStopFailed(message) { bar.notifications?.reportError(message) }
     }
+
+    onWorkspaceErrorChanged: if (workspaceError) notifications?.reportError(workspaceError)
 
     signal inspectInsert(string sourceId, string instanceId)
     readonly property bool compact: width < Theme.graphCompactWidth || width < 720 && (recordingState === "recording" || recordingState === "paused")
@@ -72,24 +72,17 @@ Rectangle {
                 elide: Text.ElideRight
                 color: Theme.text
                 font.pixelSize: Theme.fontNormal
-                text: bar.width < Theme.graphCompactWidth ? (bar.connected ? qsTr("Moteur %1").arg(bar.statusLabels[bar.status] || bar.status) : qsTr("API hors ligne"))
+                text: bar.width < Theme.graphCompactWidth
+                      ? (bar.connected ? qsTr("Moteur %1").arg(EngineStatus.label(bar.status)) : qsTr("API hors ligne"))
                       : !bar.connected
-                      ? "Qt : interface prête  |  Node/API : indisponible (" + bar.baseUrl + ")  |  SuperCollider : état inconnu"
-                      : "Qt : interface prête  |  Node/API : connecté  |  SuperCollider : "
-                        + (bar.statusLabels[bar.status] || "état inconnu")
-                        + (bar.engine.scsynthPid ? " (scsynth PID " + bar.engine.scsynthPid + ")" : "")
+                      ? qsTr("Qt : interface prête  |  Node/API : indisponible (%1)  |  SuperCollider : état inconnu").arg(bar.baseUrl)
+                      : qsTr("Qt : interface prête  |  Node/API : connecté  |  SuperCollider : %1").arg(EngineStatus.label(bar.status))
+                        + (bar.engine.scsynthPid ? qsTr(" (scsynth PID %1)").arg(bar.engine.scsynthPid) : "")
             }
-            ActionButton { objectName: "bar-start"; label: "Démarrer"; enabled: bar.connected && bar.canStart; onClicked: bar.lifecycle("start") }
-            ActionButton { objectName: "bar-stop"; label: "Arrêter"; enabled: bar.connected && (bar.running || bar.status === "waitingTimox"); onClicked: bar.lifecycle("stop") }
-            ActionButton { objectName: "bar-restart"; label: "Redémarrer"; enabled: bar.connected && bar.running; onClicked: bar.lifecycle("restart") }
-            Text {
-                visible: text.length > 0
-                Layout.maximumWidth: Math.max(100, bar.width / 5)
-                elide: Text.ElideRight
-                text: bar.errorText || bar.workspaceError || (bar.status === "failed" ? bar.engine.error || "" : "")
-                color: Theme.mute
-                font.pixelSize: Theme.fontSmall
-            }
+            ActionButton { objectName: "bar-start"; label: qsTr("Démarrer"); enabled: bar.connected && bar.canStart; onClicked: bar.lifecycle("start") }
+            ActionButton { objectName: "bar-stop"; label: qsTr("Arrêter"); enabled: bar.connected && (bar.running || bar.status === "waitingTimox"); onClicked: bar.lifecycle("stop") }
+            ActionButton { objectName: "bar-restart"; label: qsTr("Redémarrer"); enabled: bar.connected && bar.running; onClicked: bar.lifecycle("restart") }
+
         }
         RowLayout {
             spacing: Theme.engineBarGap
@@ -97,23 +90,19 @@ Rectangle {
                 recording: bar.store?.recording || ({})
                 connected: bar.connected
                 buttonName: "bar-recording-stop"
-                onStopping: bar.errorText = ""
             }
             ActionButton {
                 objectName: "bar-panic"
-                label: bar.engine.panic ? "Rétablir le son" : "Panic"
+                label: bar.engine.panic ? qsTr("Rétablir le son") : qsTr("Panic")
                 enabled: bar.connected && bar.running
-                onClicked: {
-                    bar.errorText = ""
-                    GlobalActions.panic()
-                }
+                onClicked: GlobalActions.panic()
             }
         }
 
         ConfirmButton {
             objectName: "bar-reset-all"
-            text: "Tout réinitialiser"
-            confirmText: "Confirmer : tous les traitements et volumes"
+            text: qsTr("Tout réinitialiser")
+            confirmText: qsTr("Confirmer : tous les traitements et volumes")
             enabled: bar.connected && bar.running
             onConfirmed: bar.lifecycle("resetProcessing")
         }

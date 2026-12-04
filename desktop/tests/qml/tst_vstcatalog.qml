@@ -21,8 +21,10 @@ Item {
         property bool loading: false
         property string error: ""
         property var saved: null
+        property int exclusions: 0
         function refresh() {}
         function save(dirs, blocked) { saved = blocked }
+        function exclude(files) { ++exclusions; saved = files }
     }
     Component {
         id: catalogue
@@ -42,8 +44,41 @@ Item {
         when: windowShown
         function init() {
             library.saved = null
+            library.exclusions = 0
             library.document = { directories:["D:/Audio/Nested"], defaultDirectories:["D:/Audio"],
                 blacklist:[], effects:view.fixtures, issues:[] }
+        }
+        function test_incidentsGroupedExclusionAndDetail() {
+            const issues = Array.from({length:8}, (_, i) => ({id:"id"+i, file:"D:/Audio/Dossier/"+i+".vst3",
+                name:"Effet "+i, folder:"Dossier",stage:"analysis",raw:"texte sans code",
+                cause:{key:i<7?"timeout":"other",label:i<7?"Délai":"Autre", code:null, detail:""}}))
+            library.document = Object.assign({},library.document,{issues})
+            const panel = createTemporaryObject(catalogue,view)
+            panel.section = 3
+            const list = findChild(panel,"vst-incidents")
+            tryCompare(list, "count", 12)
+            compare(list.model[0].cause.key,"timeout")
+            compare(list.model[0].count,7)
+            list.currentIndex = 0
+            list.forceActiveFocus()
+            keyClick(Qt.Key_Delete)
+            const confirmation = findChild(panel,"vst-exclusion-dialog")
+            tryCompare(confirmation,"opened",true)
+            compare(library.exclusions,0)
+            confirmation.accept()
+            compare(library.exclusions,1)
+            compare(library.saved,issues.slice(0,7).map(i=>i.file))
+            compare(list.count,12)
+            list.currentIndex = 2
+            list.forceActiveFocus()
+            keyClick(Qt.Key_Return)
+            tryVerify(() => list.currentItem.detailed)
+            verify(!findChild(panel,"vst-incident-retry"))
+            findChild(panel,"vst-incident-search").text = "Effet 6"
+            tryCompare(list,"count",3)
+            mouseClick(findChild(panel,"vst-group"))
+            tryCompare(list,"count",2)
+            compare(list.model[0].kind,"folder")
         }
         function test_groupsAndSearch() {
             const panel = createTemporaryObject(catalogue, view)

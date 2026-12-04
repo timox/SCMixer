@@ -107,9 +107,9 @@ Item {
     }
     QtObject {
         id: compiled
-        function variants(scope, stage, target, owner) { return testBridge.variants(scope, stage, target, owner) }
+        function variants(scope, stage, owner) { return testBridge.variants(scope, stage, owner) }
         function helpUrl(name) { return fakeApi.baseUrl + "/api/supercollider/help/" + name }
-        function readHelp(name, owner, done) { done(true, "<p>" + name + "</p>") }
+        function help(name, owner) { return {document: {title:name}, loading:false, error:"", refresh:() => {}} }
         property var document: ({})
         property string error: ""
         property bool loading: false
@@ -482,9 +482,8 @@ Item {
             tryCompare(codeTab, "checked", true);
             var code = child(popupContent, "dsp-source-code");
             tryCompare(code, "visible", true);
-            verify(code.readOnly);
-            verify(code.text.includes("~mxSmoothWave"));
-            verify(code.text.includes("<span"));
+            verify(code.code.includes("~mxSmoothWave"));
+            verify(code.colored("~mxSmoothWave").includes("<span"));
             mouseClick(child(popupContent, "dsp-notes-tab"));
             var editor = child(popupContent, "dsp-note-editor");
             verify(editor.visible);
@@ -574,7 +573,7 @@ Item {
             var copy = { id: "variant-test", scope: "source", stage: "hp", name: "Copie", note: "", formula: "in", native: false, model: "BHiPass4" };
             testBridge.reply(200, copy);
             compare(picker.count, 2);
-            compare(picker.currentValue, copy.id);
+            verify(picker.itemAt(1).checked);
             child(content, "dsp-variant-note").text = "Note qui accompagne la copie";
             var formula = child(content, "dsp-variant-formula");
             compare(formula.text, original.formula);
@@ -582,7 +581,7 @@ Item {
             disclosure.popup.close();
             tryCompare(disclosure.popup, "visible", false);
             tryVerify(() => !child(content, "dsp-variants-tab"));
-            disclosure.openSheet();
+            disclosure.openDspSheet(false);
             tryCompare(disclosure.popup, "visible", true);
             const reopenedTab = child(content, "dsp-variants-tab");
             waitForPolish(reopenedTab);
@@ -591,12 +590,12 @@ Item {
             tryVerify(() => !!child(content, "dsp-variant-picker"));
             testBridge.reply(200, [original, copy]);
             picker = child(content, "dsp-variant-picker");
-            picker.activated(1);
+            picker.itemAt(1).clicked();
             formula = child(content, "dsp-variant-formula");
             compare(formula.text, "in * 0.5");
-            picker.activated(0);
+            picker.itemAt(0).clicked();
             compare(formula.text, original.formula);
-            picker.activated(1);
+            picker.itemAt(1).clicked();
             compare(formula.text, "in * 0.5");
             compare(child(content, "dsp-variant-note").text, "Note qui accompagne la copie");
             verify(!child(content, "dsp-variant-apply").enabled);

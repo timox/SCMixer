@@ -1330,9 +1330,10 @@ components:
           description: Sections du dictionnaire dans leur ordre d’affichage. Chaque chemin désigne un groupe de descripteurs du catalogue.
           items:
             type: object
-            required: [label, path]
+            required: [label, scope, path]
             properties:
               label: { type: string }
+              scope: { type: string, description: Portée du stageRef de la fiche DSP. }
               path: { type: array, minItems: 1, items: { type: string } }
         internalSynthDefs:
           type: object

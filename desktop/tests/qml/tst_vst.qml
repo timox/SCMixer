@@ -41,7 +41,7 @@ Item {
     }
     property var library: catalog
     Component { id: libraryView; VstCatalogTab { width: 420; height: 560; client: api; catalog: root.library } }
-    Component { id: sourceView; SourceInserts { width: 700; client: api; resource: vst; running: true; source: null } }
+    Component { id: sourceView; SourceInserts { width: 700; client: api; resource: vst; engineStatus: "running"; source: null } }
     TestCase {
         name: "EffetsVst3"
         when: windowShown

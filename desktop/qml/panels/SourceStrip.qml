@@ -1,3 +1,4 @@
+import "../dsp"
 import QtQuick
 import SCMixer.Style as Styled
 import QtQuick.Controls.Basic
@@ -194,7 +195,7 @@ Rectangle {
                                         }
                                     }
                                 }
-                                DspImplementation {
+                                DspSheetButton {
                                     dspLibrary: strip.dspLibrary
                                     id: fiche
                                     Layout.alignment: Qt.AlignTop

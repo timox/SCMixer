@@ -7,6 +7,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "espace"
 import "tabs"
+import "controls"
 import "panels"
 import SCMixer.Theme
 
@@ -41,8 +42,10 @@ FenetrePanneaux {
     minimumHeight: Math.max(520, zones.SplitView.minimumHeight + 2 * zones.anchors.margins
                             + header.height + (menuBar.visible ? menuBar.height : 0))
     panneaux: [consolePane, processingPane, presetsPane, routingPane, enginePane, logPane,
-               apiPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane, vstCatalogPane, vstSourcePane]
-    readonly property var familles: [Theme.mixage, Theme.traitements, Theme.mesures, Theme.session, Theme.diagnostic, Theme.effetsVst]
+               apiPane, dictionaryPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane, vstCatalogPane, vstSourcePane]
+    readonly property var familles: [Theme.mixage, Theme.traitements, Theme.dictionnaire, Theme.mesures, Theme.session, Theme.diagnostic, Theme.effetsVst]
+    readonly property bool espaceDiagnostic: familles[onglet]?.label === Theme.diagnostic.label
+    property bool diagnosticApi: false
     property var personnalisations: []
     readonly property var onglets: familles.map(f => f.label).concat(personnalisations.map(e => e.nom))
     property int onglet: 0
@@ -98,7 +101,7 @@ FenetrePanneaux {
             if (!p.flottant) p.ouvert = !replies.includes(p.objectName)
         })
         function taille(valeur, defaut) { return Number.isFinite(valeur) && (valeur === -1 || valeur >= 0) ? valeur : defaut }
-        gauche.SplitView.preferredWidth = taille(saved?.largeurs?.[0], initiale.largeurs[0])
+        gauche.SplitView.preferredWidth = taille(saved?.largeurs?.[0], espaceDiagnostic ? Theme.sidePanelWidth : initiale.largeurs[0])
         droite.SplitView.preferredWidth = taille(saved?.largeurs?.[1], espaceVst ? Theme.sidePanelWidth : initiale.largeurs[1])
         panneaux.forEach(p => p.SplitView.preferredHeight =
             taille(saved?.hauteurs?.[p.objectName], initiale.hauteurs[p.objectName]))
@@ -191,6 +194,7 @@ FenetrePanneaux {
     function ouvrir(panneau) {
         if (!panneau.flottant && !membres.includes(panneau))
             choisir(familles.findIndex(f => f.label === panneau.famille.label))
+        if (espaceDiagnostic && !panneau.flottant) diagnosticApi = panneau === apiPane
         panneau.ouvert = true
         if (panneau.flottant) {
             panneau.fenetreFlottante.raise()
@@ -230,6 +234,7 @@ FenetrePanneaux {
     }
 
     header: EngineBar {
+        notifications: win.engineLog
         recordingResource: win.recordingResource
         objectName: "engine-bar"
         commands: win.engineCommands
@@ -240,17 +245,38 @@ FenetrePanneaux {
         onInspectInsert: (sourceId, instanceId) => win.afficherInsert(sourceId, instanceId)
     }
 
+    RowLayout {
+        id: diagnosticNavigation
+        visible: win.espaceDiagnostic
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.leftMargin: Theme.graphFramePadding
+        ActionButton {
+            objectName: "diagnostic-engine-view"
+            label: qsTr("Moteur et journal")
+            checked: !win.diagnosticApi
+            onClicked: win.diagnosticApi = false
+        }
+        ActionButton {
+            objectName: "diagnostic-api-view"
+            label: qsTr("API")
+            checked: win.diagnosticApi
+            onClicked: win.diagnosticApi = true
+        }
+    }
+
     Zone {
         id: zones
         orientation: win.vstEmpile ? Qt.Vertical : Qt.Horizontal
         anchors.fill: parent
         anchors.margins: 6
+        anchors.topMargin: 6 + (diagnosticNavigation.visible ? diagnosticNavigation.implicitHeight : 0)
         Zone {
             id: gauche
             orientation: Qt.Vertical
             visible: win.transfert || Array.from(contentChildren).some(p => p.ancre)
             SplitView.fillHeight: win.vstEmpile
-            SplitView.fillWidth: true
+            SplitView.fillWidth: !win.espaceDiagnostic || win.diagnosticApi
             SplitView.minimumWidth: Math.max(250, minimum(true))
             Panneau {
                 id: consolePane
@@ -372,17 +398,53 @@ FenetrePanneaux {
                 Item { id: responseHostItem; anchors.fill: parent }
             }
             Panneau {
+                id: dictionaryPane
+                objectName: "dictionary"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.dictionnaire
+                titre: famille.label
+                DspDictionaryTab {
+                    id: dictionary
+                    store: win.store
+                    anchors.fill: parent
+                    parameters: win.store.parameters
+                    dspLibrary: win.dspLibrary
+                }
+                Connections {
+                    target: win.dspLibrary
+                    ignoreUnknownSignals: true
+                    function onSheetRequested(payload) {
+                        win.choisir(win.onglets.indexOf(Theme.dictionnaire.label))
+                        dictionaryPane.ouvert = true
+                        dictionary.openStage(payload)
+                    }
+                }
+            }
+            Panneau {
+                id: enginePane
+                objectName: "engine"
+                dansOnglet: win.membres.includes(this) && (!win.espaceDiagnostic || !win.diagnosticApi)
+                famille: Theme.diagnostic
+                titre: "Moteur"
+                ouvert: false
+                EngineTab {
+                    onJournalRequested: message => { win.ouvrir(logPane); diagnosticJournal.showMessage(message) }
+                    onGraphRequested: { win.ouvrir(processingPane); traitements.showSignalGraph = true }
+                    notifications: win.engineLog; commands: win.engineCommands; nodeTree: win.nodeTree; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
+            }
+            Panneau {
                 id: apiPane
                 objectName: "api"
-                dansOnglet: win.membres.includes(this)
+                dansOnglet: win.membres.includes(this) && (!win.espaceDiagnostic || win.diagnosticApi)
                 famille: Theme.diagnostic
                 titre: "API"
                 ouvert: false
-                ApiTab { anchors.fill: parent; resource: win.apiDescription; parametersOperation: win.store.parametersOperation; connected: win.client.connected; parameters: win.store.parameters }
+                ApiTab { anchors.fill: parent; resource: win.apiDescription; connected: win.client.connected }
             }
         }
         Zone {
             id: droite
+            SplitView.fillWidth: win.espaceDiagnostic && !win.diagnosticApi
             SplitView.preferredHeight: win.vstEmpile ? zones.height / 2 : -1
             orientation: Qt.Vertical
             visible: win.transfert || Array.from(contentChildren).some(p => p.ancre)
@@ -478,22 +540,13 @@ FenetrePanneaux {
                 }
             }
             Panneau {
-                id: enginePane
-                objectName: "engine"
-                dansOnglet: win.membres.includes(this)
-                famille: Theme.diagnostic
-                titre: "Moteur"
-                ouvert: false
-                EngineTab { commands: win.engineCommands; nodeTree: win.nodeTree; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
-            }
-            Panneau {
                 id: logPane
                 objectName: "log"
-                dansOnglet: win.membres.includes(this)
+                dansOnglet: win.membres.includes(this) && (!win.espaceDiagnostic || !win.diagnosticApi)
                 famille: Theme.diagnostic
                 titre: "Journal"
                 ouvert: false
-                LogTab { anchors.fill: parent; resource: win.engineLog; connected: win.client.connected }
+                LogTab { id: diagnosticJournal; anchors.fill: parent; resource: win.engineLog; connected: win.client.connected }
             }
         }
     }

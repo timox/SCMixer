@@ -3,143 +3,171 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
+import "ApiOperations.js" as Operations
 import SCMixer.Theme
 
 Item {
     id: tab
+    objectName: "api-workspace"
     property var resource: null
     property bool connected: false
-    property string parametersOperation: ""
-    property var parameters: ({})
-    property bool dictionaryShown: false
-    readonly property var operations: readOperations(resource?.document || ({}))
+    readonly property var document: resource?.document || {}
+    readonly property var operations: Operations.operations(document)
+    readonly property var groups: Operations.groups(operations, search.text)
     property var selectedOperation: null
-    readonly property var dictionaryRows: dictionaryShown ? [
-        [qsTr("Source"), parameters.source || ({})],
-        [qsTr("Multibande"), (parameters.source || ({})).bandCompressor || ({})],
-        [qsTr("Master et Cue"), parameters.output || ({})],
-        [qsTr("Bancs de mesure"), parameters.bench || ({})],
-        [qsTr("Moteur"), parameters.internalSynthDefs || ({})]
-    ].reduce(function (rows, group) {
-        return rows.concat(Object.keys(group[1]).filter(function (key) { return group[1][key].fields; }).map(function (key) {
-            var stage = group[1][key];
-            return { method: "DSP", path: group[0] + " / " + key, summary: stage.label, details: JSON.stringify(stage, null, 2) };
-        }));
-    }, []) : []
-    readonly property var visibleOperations: {
-        var query = search.text.toLowerCase().trim();
-        return (dictionaryShown ? dictionaryRows : operations).filter(function (item) {
-            return !query || (item.method + " " + item.path + " " + item.summary).toLowerCase().indexOf(query) >= 0;
-        });
-    }
-
+    property var selectedSchema: null
+    readonly property var blocks: Operations.details(document, selectedOperation)
     function load() {
-        if (connected && resource) {
-            resource.dismissError();
-            resource.refresh();
-        }
+        if (connected && resource) { resource.dismissError(); resource.refresh() }
     }
-    function readOperations(document) {
-        var rows = [];
-        var paths = document.paths || {};
-        var methods = ["get", "put", "post", "patch", "delete"];
-        for (var path in paths) {
-            for (var i = 0; i < methods.length; ++i) {
-                var method = methods[i];
-                var operation = paths[path][method];
-                if (!operation)
-                    continue;
-                rows.push({ method: method.toUpperCase(), path: path, summary: operation.summary || "", details: JSON.stringify({
-                    tags: operation.tags || [], description: operation.description || "",
-                    parameters: paths[path].parameters || [], operation: operation
-                }, null, 2) });
-            }
-        }
-        rows.sort(function (a, b) { return a.path.localeCompare(b.path) || a.method.localeCompare(b.method); });
-        return rows;
+    function methodColor(method) {
+        if (method === "DELETE") return Theme.stateDanger
+        if (method === "POST") return Theme.stateOk
+        if (method === "PUT" || method === "PATCH") return Theme.stateWarn
+        return Theme.accent
     }
-    onOperationsChanged: if (!dictionaryShown) selectedOperation = operations[0] || null
-    onDictionaryRowsChanged: if (dictionaryShown) selectedOperation = dictionaryRows[0] || null
-    onDictionaryShownChanged: if (!dictionaryShown) selectedOperation = operations[0] || null
-
+    onGroupsChanged: {
+        const rows = groups.reduce((items, group) => items.concat(group[1]), [])
+        selectedOperation = rows.find(row => row.path === selectedOperation?.path && row.method === selectedOperation.method) || rows[0] || null
+    }
+    onSelectedOperationChanged: { selectedSchema = null; raw.expanded = false }
     onVisibleChanged: if (visible) load()
     onConnectedChanged: if (visible && connected) load()
-    Component.onCompleted: if (visible && connected) load()
+    Component.onCompleted: if (visible) load()
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
-        spacing: 8
-        RowLayout {
-            Layout.fillWidth: true
-            ColumnLayout {
-                Layout.fillWidth: true
-                Text { text: tab.dictionaryShown ? qsTr("Dictionnaire DSP") : "API SCMixer"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
-                Text { objectName: "api-summary"; text: tab.dictionaryShown ? tab.parametersOperation : "OpenAPI " + (tab.operations.length ? "3.1 · " + tab.operations.length + " opérations" : "3.1"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
-            }
-            Styled.TextField {
-                id: search
-                objectName: "api-search"
-                Layout.preferredWidth: 320
-                placeholderText: tab.dictionaryShown ? qsTr("Filtrer les étages DSP") : "Filtrer méthode, route ou résumé"
-                Accessible.name: placeholderText
-            }
-            SectionButton {
-                objectName: "toggle-dsp-dictionary"
-                title: qsTr("Dictionnaire DSP")
-                expanded: tab.dictionaryShown
-                onClicked: { search.clear(); tab.dictionaryShown = !tab.dictionaryShown }
-            }
-            ActionButton { visible: !tab.dictionaryShown; label: "Actualiser"; onClicked: tab.load() }
-        }
+        anchors.margins: Theme.space5
+        spacing: Theme.graphSectionGap
         ErrorBanner { Layout.fillWidth: true; text: tab.resource?.error || ""; onDismissed: tab.resource.dismissError() }
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 10
-            ListView {
-                id: operationList
-                objectName: "api-operations"
-                Layout.preferredWidth: 560
-                Layout.fillHeight: true
-                clip: true
-                spacing: 4
-                model: tab.visibleOperations
-                ScrollBar.vertical: Styled.ScrollBar {}
-                delegate: Button {
-                    required property var modelData
-                    width: ListView.view.width - 8
-                    height: 58
-                    text: modelData.method + "   " + modelData.path + "\n" + modelData.summary
-                    onClicked: tab.selectedOperation = modelData
-                }
-            }
-            Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Theme.line }
+            spacing: Theme.space5
             ColumnLayout {
-                Layout.fillWidth: true
+                Layout.preferredWidth: Math.min(tab.width * 0.48, Theme.cellWidth * 5)
+                Layout.minimumWidth: 0
                 Layout.fillHeight: true
-                Text {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: tab.selectedOperation ? tab.selectedOperation.method + "  " + tab.selectedOperation.path
-                                               : tab.dictionaryShown ? qsTr("Dictionnaire indisponible") : "Sélectionne une opération"
-                    color: Theme.text
-                    font.pixelSize: Theme.fontNormal
-                    font.bold: true
-                    wrapMode: Text.WrapAnywhere
+                    Label { text: qsTr("API SCMixer"); font.bold: true; color: Theme.textTitle; Layout.fillWidth: true }
+                    ActionButton { label: qsTr("Actualiser"); enabled: tab.connected; onClicked: tab.load() }
                 }
-                ScrollView {
+                Label {
+                    objectName: "api-summary"
+                    text: qsTr("OpenAPI %1 · %2 opérations").arg(tab.document.openapi || "").arg(tab.operations.length)
+                    color: Theme.textSecondary
+                }
+                Styled.TextField {
+                    id: search
+                    objectName: "api-search"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Filtrer méthode, route, tag ou résumé")
+                    Accessible.name: placeholderText
+                }
+                ListView {
+                    id: tags
+                    objectName: "api-operations"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    TextArea {
-                        text: tab.selectedOperation ? tab.selectedOperation.details : ""
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.NoWrap
-                        font.family: "Consolas"
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.text
-                        background: Rectangle { color: Theme.panel; radius: Theme.radiusMd; border.color: Theme.line }
+                    clip: true
+                    model: tab.groups
+                    ScrollBar.vertical: Styled.ScrollBar {}
+                    delegate: Column {
+                        id: group
+                        required property var modelData
+                        width: tags.width - Theme.space5
+                        SectionButton {
+                            id: title
+                            width: group.width
+                            title: qsTr("%1 · %2").arg(group.modelData[0]).arg(group.modelData[1].length)
+                            expanded: true
+                            onClicked: expanded = !expanded
+                        }
+                        Repeater {
+                            model: title.expanded ? group.modelData[1] : []
+                            delegate: ItemDelegate {
+                                id: row
+                                required property var modelData
+                                width: group.width
+                                height: Theme.listGroupHeight
+                                highlighted: tab.selectedOperation?.method === modelData.method && tab.selectedOperation?.path === modelData.path
+                                background: Rectangle {
+                                    color: row.highlighted ? Theme.panel2 : "transparent"
+                                    border.color: row.highlighted || row.visualFocus ? Theme.accent : "transparent"
+                                    radius: Theme.radiusSm
+                                }
+                                Accessible.name: modelData.method + " " + modelData.path + " " + modelData.summary
+                                onClicked: tab.selectedOperation = modelData
+                                contentItem: RowLayout {
+                                    Rectangle {
+                                        color: "transparent"; border.color: badge.color; radius: Theme.radiusSm
+                                        implicitWidth: badge.implicitWidth + Theme.space5
+                                        implicitHeight: badge.implicitHeight + Theme.graphControlGap
+                                        Label { id: badge; anchors.centerIn: parent; text: row.modelData.method; color: tab.methodColor(text); font.family: Theme.fontMono; font.pixelSize: Theme.fontSmall }
+                                    }
+                                    Label { Layout.maximumWidth: row.width * 0.60; text: row.modelData.path; elide: Text.ElideRight; font.family: Theme.fontMono; font.pixelSize: Theme.fontSmall }
+                                    Label { Layout.fillWidth: true; text: row.modelData.summary; elide: Text.ElideRight; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+                                }
+                            }
+                        }
                     }
+                }
+            }
+            ScrollView {
+                id: detail
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentWidth: availableWidth
+                clip: true
+                ColumnLayout {
+                    width: detail.availableWidth
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: Theme.fontMono; text: tab.selectedOperation ? tab.selectedOperation.method + " " + tab.selectedOperation.path : qsTr("Aucune opération") }
+                        ActionButton { label: qsTr("Copier la route"); enabled: !!tab.selectedOperation; onClicked: { clipboard.selectAll(); clipboard.copy() } }
+                        TextEdit { id: clipboard; visible: false; readOnly: true; text: tab.selectedOperation?.path || "" }
+                    }
+                    Label { Layout.fillWidth: true; text: tab.selectedOperation?.summary || ""; wrapMode: Text.Wrap; font.bold: true }
+                    Label { Layout.fillWidth: true; text: tab.selectedOperation?.tags.join(" · ") || ""; color: Theme.textSecondary }
+                    Label { Layout.fillWidth: true; text: tab.selectedOperation?.operation.description || ""; visible: !!text; wrapMode: Text.WordWrap; textFormat: Text.PlainText }
+                    Repeater {
+                        model: tab.blocks
+                        delegate: ColumnLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Label { text: modelData.label; font.bold: true }
+                            Repeater {
+                                model: modelData.rows
+                                delegate: RowLayout {
+                                    id: fact
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Label { text: fact.modelData.name; font.family: Theme.fontMono; Layout.maximumWidth: detail.width * 0.4; wrapMode: Text.Wrap }
+                                    Label { Layout.fillWidth: true; text: fact.modelData.description; wrapMode: Text.WordWrap; textFormat: Text.PlainText }
+                                    ActionButton { visible: !!fact.modelData.schema; label: qsTr("Schéma"); onClicked: tab.selectedSchema = fact.modelData.schema }
+                                }
+                            }
+                        }
+                    }
+                    Label { visible: !!tab.selectedSchema; text: qsTr("Schéma %1").arg(Operations.schemaName(tab.selectedSchema)); font.bold: true }
+                    Repeater {
+                        model: tab.selectedSchema ? Object.entries(Operations.resolve(tab.document, tab.selectedSchema).properties || {}) : []
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Label { text: modelData[0]; font.family: Theme.fontMono; Layout.maximumWidth: detail.width * 0.4; wrapMode: Text.Wrap }
+                            Label { text: Operations.schemaName(modelData[1]); color: Theme.accent }
+                            Label { Layout.fillWidth: true; text: modelData[1].description || ""; wrapMode: Text.WordWrap; textFormat: Text.PlainText }
+                        }
+                    }
+                    CodeView {
+                        visible: !!tab.selectedSchema && !Operations.resolve(tab.document, tab.selectedSchema).properties
+                        Layout.fillWidth: true
+                        code: visible ? JSON.stringify(Operations.resolve(tab.document, tab.selectedSchema), null, 2) : ""
+                    }
+                    SectionButton { id: raw; visible: !!tab.selectedOperation; title: qsTr("JSON brut de l’opération"); onClicked: expanded = !expanded }
+                    CodeView { Layout.fillWidth: true; visible: raw.expanded; code: visible && tab.selectedOperation ? JSON.stringify(tab.selectedOperation.operation, null, 2) : "" }
                 }
             }
         }

@@ -38,3 +38,37 @@ function rows(effects, query, grouped, collapsed) {
     }
     return result
 }
+
+function incidentRows(issues, query, byCause, closed, expanded) {
+    const term = query.trim().toLowerCase()
+    const matches = issues.map(i => i.cause ? i : {id:i.path, file:i.path, name:i.path, folder:"", raw:i.message,
+        stage:"analysis", cause:{key:"other", label:qsTr("Autre échec"), detail:""}})
+        .filter(i => !term || [i.name, i.folder, i.file].some(v => (v || "").toLowerCase().includes(term)))
+    function group(items, field) {
+        const buckets = new Map()
+        for (const i of items) {
+            const key = field(i)
+            if (!buckets.has(key)) buckets.set(key, [])
+            buckets.get(key).push(i)
+        }
+        return Array.from(buckets.entries())
+    }
+    const rows = []
+    function folders(items, parentKey) {
+        for (const [name, files] of group(items, i => i.folder || "").sort((a,b) => a[0].localeCompare(b[0]))) {
+            const key = JSON.stringify([parentKey, name])
+            rows.push({kind:"folder",key,name,count:files.length})
+            if (closed.includes(key)) continue
+            files.sort((a,b) => a.name.localeCompare(b.name))
+            const limit = expanded.includes(key) ? files.length : 6
+            for (const i of files.slice(0, limit)) rows.push({kind:"issue", issue:i, key:i.id})
+            if (files.length > limit) rows.push({kind:"more", key, count:files.length-limit})
+        }
+    }
+    if (!byCause) folders(matches, null)
+    else for (const [key, items] of group(matches, i => i.cause.key).sort((a,b) => b[1].length-a[1].length || a[0].localeCompare(b[0]))) {
+        rows.push({kind:"cause",key,cause:items[0].cause,count:items.length, files:items.map(i=>i.file).filter(f=>/\.vst3$/i.test(f))})
+        if (!closed.includes(key)) folders(items, key)
+    }
+    return rows
+}

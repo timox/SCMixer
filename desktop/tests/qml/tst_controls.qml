@@ -21,7 +21,7 @@ Item {
     QtObject {
         id: fakeApi
         function helpUrl(name) { return fakeApi.baseUrl + "/api/supercollider/help/" + name }
-        function readHelp(name, owner, done) { done(true, "<p>" + name + "</p>") }
+        function help(name, owner) { return {document: {title:name}, loading:false, error:"", refresh:() => {}} }
         property string baseUrl: "http://127.0.0.1:3100"
         property var calls: []
         signal requestFailed(string method, string path, string code, string message)

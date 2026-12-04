@@ -64,15 +64,49 @@ TestCase {
                   && source.width >= 320 && catalog.width >= 320)
     }
 
+    QtObject { id: library; signal sheetRequested(var payload) }
+
+    function test_contextualSheetOpensDictionaryWithConfirmedTarget() {
+        testBridge.reset()
+        const w = createTemporaryObject(mixer, null, {dspLibrary: library})
+        library.sheetRequested({
+            stageRef: {scope:"source",target:"src-1",stage:"smoothing",model:"",def:""},
+            descriptors: testStore.parameters.source.smoothing,
+            dspTarget: {scope:"source",targetId:"src-1"}, context: {width:2}, value:{}
+        })
+        tryCompare(w, "onglet", w.onglets.indexOf("Dictionnaire DSP"))
+        const workspace = findChild(w, "dictionary-workspace")
+        compare(workspace.selectedKey, "source.smoothing")
+        tryVerify(() => !!findChild(workspace, "dictionary-sheet"))
+        const sheet = findChild(workspace, "dictionary-sheet").sheet
+        compare(sheet.stageRef.target, "src-1")
+        compare(sheet.stageRef.scope, "source")
+        compare(sheet.stageRef.stage, "smoothing")
+    }
+
+    function test_diagnosticSubviews() {
+        testBridge.reset()
+        const w = createTemporaryObject(mixer, null)
+        w.choisir(w.onglets.indexOf("Diagnostic"))
+        const journal = findChild(w, "log")
+        const moteur = findChild(w, "engine")
+        const api = findChild(w, "api")
+        tryVerify(() => journal.visible && moteur.visible && !api.visible)
+        findChild(w, "diagnostic-api-view").clicked()
+        tryVerify(() => api.visible && !journal.visible && !moteur.visible)
+        verify(w.configurer("Tech", ["api", "log"], false))
+        tryVerify(() => api.visible && journal.visible)
+    }
+
     function test_navigationParFamille() {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)
-        compare(w.onglets.slice(0, 6), ["Mixage", "Traitements", "Mesures", "Session", "Diagnostic", "Effets VST3"])
+        compare(w.onglets.slice(0, 7), ["Mixage", "Traitements", "Dictionnaire DSP", "Mesures", "Session", "Diagnostic", "Effets VST3"])
         const sorties = findChild(w, "outputs")
         const wave = findChild(w, "wave")
         verify(sorties.visible && !wave.visible)
         sorties.flottant = true
-        w.choisir(2)
+        w.choisir(w.onglets.indexOf("Mesures"))
         tryVerify(() => wave.visible && sorties.fenetreFlottante.visible)
         const spectrumPane = findChild(w, "spectrum")
         tryVerify(() => wave.width > spectrumPane.width && findChild(w, "response").width > spectrumPane.width)
@@ -82,7 +116,7 @@ TestCase {
         tryVerify(() => sorties.visible && wave.visible)
         verify(!findChild(w, "console").visible)
         wave.ouvert = false
-        w.choisir(2)
+        w.choisir(w.onglets.indexOf("Mesures"))
         verify(wave.ouvert)
         w.choisir(w.onglets.indexOf("Studio"))
         verify(!wave.ouvert)
@@ -110,7 +144,7 @@ TestCase {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)
         w.afficherTraitements(stateFixture.sources[0].id, false)
-        w.choisir(2)
+        w.choisir(w.onglets.indexOf("Mesures"))
         findChild(w, "response").ouvert = false
         const wave = findChild(w, "wave")
         const bord = findChild(wave, "panel-bottom-resize")

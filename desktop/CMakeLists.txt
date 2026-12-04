@@ -16,8 +16,8 @@ add_library(desktop_core STATIC
     src/ScGraphResource.cpp src/ScGraphResource.h
     src/Analyzer.h src/Analyzer.cpp
     src/Recording.h src/Recording.cpp
-    src/EngineLog.h src/EngineLog.cpp
-    src/DspNoteKeys.h
+    src/EngineLog.h src/EngineLog.cpp src/JournalFilter.h
+    src/NotesStore.h
     src/ProcessingResources.h src/ProcessingResources.cpp
     src/VstInserts.h src/VstInserts.cpp
     src/DspLibrary.h src/DspVariantsResource.cpp src/DspVariantsResource.h
@@ -88,6 +88,8 @@ qt_add_qml_module(scmixer
         qml/espace/Jonction.qml
         qml/espace/Panneau.qml
         qml/espace/CommandePanneau.qml
+        qml/controls/CodeView.qml
+        qml/controls/MonoLine.qml
         qml/controls/MixerPalette.qml
         qml/controls/RangeControl.qml
         qml/controls/Knob.qml
@@ -99,10 +101,24 @@ qt_add_qml_module(scmixer
         qml/controls/ModelSelector.qml
         qml/controls/ErrorBanner.qml
         qml/controls/ParameterControl.qml
+        qml/controls/EngineStatus.js
         qml/controls/Contract.js
         qml/controls/StageControls.qml
-        qml/controls/DspImplementation.qml
-        qml/controls/DspVariants.qml
+        qml/dsp/DspCodeTab.qml
+        qml/dsp/DspFormulaEditor.qml
+        qml/dsp/DspGraphTab.qml
+        qml/dsp/DspHelpTab.qml
+        qml/dsp/DspHelpArticle.qml
+        qml/dsp/DspNotesTab.qml
+        qml/dsp/DspParamsTab.qml
+        qml/dsp/DspSheetButton.qml
+        qml/dsp/DspSheetContext.qml
+        qml/dsp/DspSheetModel.js
+        qml/dsp/DspSheetView.qml
+        qml/dsp/DspSheetWindow.qml
+        qml/dsp/DspVariantTargets.qml
+        qml/dsp/DspVariantActions.qml
+        qml/dsp/DspVariantsTab.qml
         qml/controls/ActionButton.qml
         qml/controls/SectionButton.qml
         qml/controls/ChainStage.qml
@@ -141,6 +157,7 @@ qt_add_qml_module(scmixer
         qml/panels/SignalGraphView.qml
         qml/tabs/VstCatalogTab.qml
         qml/tabs/VstCatalogRows.js
+        qml/tabs/VstIncidentList.qml
         qml/tabs/VstEffectTable.qml
         qml/panels/VstInsertCard.qml
         qml/panels/VstSourcePanel.qml
@@ -161,6 +178,9 @@ qt_add_qml_module(scmixer
         qml/tabs/RoutingTab.qml
         qml/tabs/LogTab.qml
         qml/tabs/ApiTab.qml
+        qml/tabs/ApiOperations.js
+        qml/tabs/DspDictionaryTab.qml
+        qml/tabs/DspDictionary.js
         qml/controls/InsertFailureBanner.qml
         qml/panels/EngineBar.qml
         qml/panels/RecordStatus.qml

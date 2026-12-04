@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../qml/tabs"
+import "../../qml/controls/EngineStatus.js" as EngineStatus
 import "../../qml/panels"
 
 Item {
@@ -49,11 +50,16 @@ Item {
         function restart(owner, callback) { send("restart", callback) }
         function resetProcessing(owner, callback) { fakeApi.post("/api/processing/reset", {}); done = callback }
     }
-    EngineTab { id: engineTab; benches: benchesModel; y: 400; width: 1400; height: 500; commands: engineCommands; store: testStore }
+    EngineTab { id: engineTab; notifications: logModel; benches: benchesModel; y: 400; width: 1400; height: 500; commands: engineCommands; store: testStore }
     QtObject { id: recordingErrors; signal stopFailed(string message) }
-    EngineBar { id: bar; recordingResource: recordingErrors; x: 700; width: 700; commands: engineCommands; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
+    EngineBar { id: bar; notifications: logModel; recordingResource: recordingErrors; x: 700; width: 700; commands: engineCommands; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
     ListModel {
         id: logModel
+        property string lastActionError: ""
+        function reportError(message) {
+            lastActionError = message
+            append({seq: 0, time: "2026-12-04T12:34:56.789", stream: "error", message: message})
+        }
         property string error: ""
         property bool loading: false
         property int retries: 0
@@ -178,7 +184,7 @@ Item {
             testBridge.applyState(engineState("stopped", null));
             verify(engineTab.startButton.enabled);
             verify(!engineTab.stopButton.enabled);
-            engineTab.startButton.toggled(true);
+            engineTab.startButton.clicked();
             compare(posts("/api/engine/start"), 1);
         }
 
@@ -198,15 +204,22 @@ Item {
             verify(!engineTab.restartButton.enabled);
             verify(!child(bar, "bar-restart").enabled);
             child(bar, "bar-stop").clicked();
-            engineTab.stopButton.toggled(true);
+            engineTab.stopButton.clicked();
             compare(posts("/api/engine/stop"), 2);
+        }
+
+        function test_engineStatusFormatting() {
+            compare(EngineStatus.label("waitingTimox"), "attente TimoxVasio")
+            compare(EngineStatus.timeLabel("invalide"), "")
+            compare(EngineStatus.timeLabel("2026-12-04T12:34:56.789"), "12:34:56.789")
+            compare(EngineStatus.streamColor("stderr"), "mute")
         }
 
         function test_startErrorShownAsReturned() {
             testBridge.applyState(engineState("stopped", null));
-            engineTab.startButton.toggled(true);
+            engineTab.startButton.clicked();
             engineCommands.done(false, "TimoxVasio n'est pas prêt : transport arrêté.");
-            compare(engineTab.errorText, "TimoxVasio n'est pas prêt : transport arrêté.");
+            compare(engineTab.lastError, "TimoxVasio n'est pas prêt : transport arrêté.");
         }
 
         function test_eqBenchSendsStartIntent() {
@@ -232,7 +245,7 @@ Item {
             compare(posts("/api/engine/stop"), 1);
             verify(child(bar, "engine-status").text.indexOf("en marche") >= 0, child(bar, "engine-status").text);
             engineCommands.done(false, "Le moteur change d'état.");
-            compare(bar.errorText, "Le moteur change d'état.");
+            compare(engineTab.lastError, "Le moteur change d'état.");
         }
 
         function test_globalResetNeedsConfirmation() {
@@ -247,7 +260,30 @@ Item {
 
         function test_failedGlobalStopRemainsVisible() {
             recordingErrors.stopFailed("Échec de l’arrêt");
-            compare(bar.errorText, "Échec de l’arrêt");
+            compare(engineTab.lastError, "Échec de l’arrêt");
+            const logView = findChild(logTab, "log-view");
+            const row = logModel.count - 1;
+            logView.positionViewAtIndex(row, ListView.Contain);
+            tryVerify(() => !!logView.itemAtIndex(row));
+            compare(logView.itemAtIndex(row).text, engineTab.lastError);
+            compare(logView.itemAtIndex(row).stamp, "12:34:56.789");
+        }
+
+        function test_journal_filters_and_reveals_error() {
+            logModel.clear()
+            logModel.append({seq:1,time:"2026-12-04T12:34:56.789",stream:"stdout",message:"  server ready"})
+            logModel.reportError("Échec du démarrage")
+            logTab.stream = "stdout"
+            const view = findChild(logTab, "log-view")
+            tryCompare(view, "count", 1)
+            compare(view.model.lines().includes("  server ready"), true)
+            findChild(logTab, "journal-search").text = "inconnu"
+            tryCompare(view, "count", 0)
+            logTab.showMessage("Échec du démarrage")
+            tryCompare(view, "count", 2)
+            compare(view.currentIndex, 1)
+            compare(view.follow, false)
+            compare(view.model.lines().includes("Échec du démarrage"), true)
         }
 
         function test_logOffersRetryOnError() {

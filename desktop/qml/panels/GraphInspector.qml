@@ -1,3 +1,4 @@
+import "../dsp"
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
@@ -135,7 +136,7 @@ ScrollView {
                         .arg(inspector.record.synthDef).arg(Theme.graphBadgeKinds[Theme.graphBadgeKind(inspector.entry.kind)].label)
                         + (inspector.record.hints?.processingActive === true ? qsTr(" · Actif")
                            : inspector.record.hints?.processingActive === false ? qsTr(" · Inactif") : "") : ""
-                    wrapMode: Text.WrapAnywhere
+                    wrapMode: Text.Wrap
                 }
             }
         }
@@ -234,11 +235,11 @@ ScrollView {
                 onClicked: {
                     if (sheet.popup?.visible) sheet.popup.close()
                     inspector.sheetLink = modelData
-                    sheet.openSheet()
+                    sheet.openDspSheet(false)
                 }
             }
         }
-        DspImplementation {
+        DspSheetButton {
             id: sheet
             visible: false
             readonly property var target: inspector.sheetLink

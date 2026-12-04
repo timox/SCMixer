@@ -174,7 +174,7 @@ ColumnLayout {
                         width: parent.width - 8
                         text: graph.current ? graph.current.name + "  #" + graph.current.id + "\n" + graph.current.rate : ""
                         horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WrapAnywhere
+                        wrapMode: Text.Wrap
                         color: Theme.text
                     }
                 }

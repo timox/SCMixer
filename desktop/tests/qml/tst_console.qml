@@ -231,7 +231,8 @@ Item {
             for (const [stage, key] of [["input", "gain"], ["pitch", "semitones"]]) {
                 const knob = child(source, "knob-" + stage + "-" + key)
                 const sheet = child(knob.parent.parent, "toggle-dsp-implementation")
-                compare(sheet.noteScope, "/api/sources/processing/" + stage)
+                compare(sheet.stageRef.stage, stage)
+                compare(sheet.stageRef.scope, "source")
                 compare(sheet.targetId, "src-1")
                 verify(sheet.Accessible.name.includes(sheet.descriptors.label))
                 tryVerify(() => Math.abs(sheet.mapToItem(knob, 0, 0).y) < 2)

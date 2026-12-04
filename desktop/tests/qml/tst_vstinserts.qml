@@ -29,7 +29,7 @@ Item {
         id: form
         SourceInserts {
             width: root.width
-            running: true
+            engineStatus: "running"
             client: testClient
             resource: api
             source: ({id: "src-3", name: "Deck C", width: 2, inserts: []})
@@ -54,6 +54,20 @@ Item {
 
     TestCase {
         name: "CartesInserts"
+        function test_chainAndDisabledReasonAt420() {
+            const panel = createTemporaryObject(form,root,{width:420})
+            panel.graph = [{stage:"comp",label:"Compresseur multibande"},{stage:"destination",label:"Mix"}]
+            const previous = findChild(panel,"vst-previous-stage")
+            tryCompare(previous,"text","Compresseur multibande")
+            verify(!previous.truncated)
+            for (const [status,text] of [["stopped","Démarrer"],["waitingTimox","attend TimoxVasio"],["running","Choisissez"]]) {
+                panel.engineStatus = status
+                const reason = findChild(panel,"vst-add-reason")
+                verify(reason.text.includes(text))
+                verify(reason.visible)
+                verify(!findChild(panel,"vst-insert-add").enabled)
+            }
+        }
         when: windowShown
         function init() {
             testClient.connected = true
@@ -148,9 +162,10 @@ Item {
             panel.source = {id:"src-6",width:8,inserts:[]}
             verify(!panel.insertEffect(root.path))
             panel.source = {id:"src-6",width:2,inserts:[]}
-            panel.running = false
+            panel.engineStatus = "waitingTimox"
+            verify(panel.insertionProblem.includes("attend TimoxVasio"))
             verify(!panel.insertEffect(root.path))
-            panel.running = true
+            panel.engineStatus = "running"
             testClient.connected = false
             verify(!panel.insertEffect(root.path))
             compare(api.calls.length, 0)

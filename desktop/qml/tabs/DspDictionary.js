@@ -1,0 +1,24 @@
+.pragma library
+
+function rows(parameters, query) {
+    const search = query.trim().toLocaleLowerCase()
+    const result = []
+    for (const section of parameters.sections || []) {
+        const stages = section.path.reduce((value, key) => value?.[key], parameters)
+        for (const key of Object.keys(stages || {})) {
+            const descriptor = stages[key]
+            if (!descriptor.fields) continue
+            const implementations = [descriptor.implementation, ...(descriptor.synthDefs || [])].filter(Boolean)
+            const keywords = [key, section.label, descriptor.label]
+            for (const f of descriptor.fields) keywords.push(f.key, f.label)
+            for (const i of implementations) {
+                keywords.push(i.name, i.synthDef)
+                for (const f of i.functions || []) keywords.push(f.name)
+            }
+            if (search && !keywords.some(term => String(term || "").toLocaleLowerCase().includes(search))) continue
+            result.push({section: section.label, scope: section.scope, stage: section.path.slice(1).concat(key).join('/'),
+                         key: section.path.concat(key).join("."), descriptor: descriptor})
+        }
+    }
+    return result
+}

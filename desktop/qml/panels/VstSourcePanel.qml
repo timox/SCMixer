@@ -123,7 +123,7 @@ ColumnLayout {
             graph: panel.processing?.graph || []
             dspEnvelope: panel.store?.parameters?.internalSynthDefs?.mx_vst3_2 || null
             returnEnvelope: panel.store?.parameters?.internalSynthDefs?.mx_vst3_return_2 || null
-            running: panel.running
+            engineStatus: panel.store?.engine?.status || ""
         }
     }
     Label {

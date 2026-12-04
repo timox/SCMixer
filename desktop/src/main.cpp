@@ -38,7 +38,8 @@
 #include "Recording.h"
 #include "Analyzer.h"
 #include "WorkspaceSettings.h"
-#include "DspNoteKeys.h"
+#include "NotesStore.h"
+#include "JournalFilter.h"
 #include "CurveMath.h"
 #include "EventChannel.h"
 #include "HttpTransport.h"
@@ -118,7 +119,8 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
         };
         QList<Step> steps;
         const QStringList tabNames{QStringLiteral("console"), QStringLiteral("traitements"), QStringLiteral("presets"),
-                                   QStringLiteral("routage"), QStringLiteral("moteur"), QStringLiteral("journal"), QStringLiteral("api")};
+                                   QStringLiteral("routage"), QStringLiteral("moteur"), QStringLiteral("journal"), QStringLiteral("api"),
+                                   QStringLiteral("dictionnaire-dsp")};
         for (int i = 0; i < tabNames.size(); ++i)
             steps.append({tabNames[i], [=]() { showPanel(i); }});
         if (workspace) {
@@ -268,9 +270,10 @@ int main(int argc, char *argv[])
 
     registerWaveformTypes();
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Api", &api);
-    qmlRegisterSingletonType<DspNoteKeys>("SCMixer.Settings", 1, 0, "DspNoteKeys",
-            [](QQmlEngine *, QJSEngine *) -> QObject * { return new DspNoteKeys; });
-    qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
+    qmlRegisterSingletonType<NotesStore>("SCMixer.Settings", 1, 0, "NotesStore",
+            [](QQmlEngine *, QJSEngine *) -> QObject * { return new NotesStore; });
+    qmlRegisterType<JournalFilter>("SCMixer.Models", 1, 0, "JournalFilter");
+        qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Engine", &store);
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "CurveMath", &curveMath);
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Vasio", &vasio);

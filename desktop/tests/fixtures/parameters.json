@@ -10244,12 +10244,14 @@
   "sections": [
     {
       "label": "Source",
+      "scope": "source",
       "path": [
         "source"
       ]
     },
     {
       "label": "Multibande",
+      "scope": "source",
       "path": [
         "source",
         "bandCompressor"
@@ -10257,18 +10259,21 @@
     },
     {
       "label": "Master et Cue",
+      "scope": "output",
       "path": [
         "output"
       ]
     },
     {
       "label": "Bancs de mesure",
+      "scope": "bench",
       "path": [
         "bench"
       ]
     },
     {
       "label": "Moteur",
+      "scope": "synthdef",
       "path": [
         "internalSynthDefs"
       ]

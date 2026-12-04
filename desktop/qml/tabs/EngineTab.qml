@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
+import "../controls/EngineStatus.js" as EngineStatus
 import "../panels"
 import SCMixer.Theme
 
@@ -13,12 +14,13 @@ Item {
     property var benches: null
     property var commands: null
     property var store: null
-    property string errorText: ""
+    property var notifications: null
+    signal journalRequested(string message)
+    signal graphRequested()
+    readonly property string lastError: engine.error || notifications?.lastActionError || ""
 
     readonly property var engine: store ? store.engine : ({})
     readonly property string status: engine.status || ""
-    readonly property var statusLabels: ({ stopped: "arrêté", starting: "démarrage", waitingTimox: "attente TimoxVasio",
-                                           restoring: "restauration", running: "en marche", stopping: "arrêt en cours", failed: "en échec" })
     readonly property var runtime: store ? store.runtime : ({})
     readonly property bool canStart: status === "stopped" || status === "failed"
     readonly property bool canStop: status === "running" || status === "waitingTimox"
@@ -28,8 +30,7 @@ Item {
     property alias clockText: clock.text
 
     function lifecycle(action) {
-        errorText = "";
-        commands[action](tab, (ok, message) => { if (!ok) errorText = message });
+        commands[action](tab, (ok, message) => { if (!ok) notifications?.reportError(message) });
     }
     function runtimeLine(label, value, unit) {
         if (value === undefined || value === null)
@@ -65,7 +66,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: lifeColumn.implicitHeight + 20
-                    color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
+                    color: tab.status === "waitingTimox" ? Theme.cautionBg : Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
                     ColumnLayout {
                         id: lifeColumn
                         x: 10; y: 10
@@ -75,26 +76,42 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            text: "État : " + (tab.statusLabels[tab.status] || tab.status) + (tab.engine.scsynthPid ? " — scsynth PID " + tab.engine.scsynthPid : "")
+                            text: qsTr("État : %1").arg(EngineStatus.label(tab.status)) + (tab.engine.scsynthPid ? qsTr(" — scsynth PID %1").arg(tab.engine.scsynthPid) : "")
                             color: tab.status === "running" ? Theme.ok : (tab.status === "failed" ? Theme.mute : (tab.status === "waitingTimox" ? Theme.warn : Theme.text))
                             font.pixelSize: Theme.fontNormal
                         }
                         Text {
-                            visible: !!tab.engine.error
+                            visible: !!tab.lastError
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            text: "Dernière erreur : " + (tab.engine.error || "")
-                            color: Theme.mute
+                            textFormat: Text.PlainText
+                            text: qsTr("Dernière erreur : %1").arg(tab.lastError)
+                            color: Theme.stateDangerText
                             font.pixelSize: Theme.fontSmall
                         }
-                        ErrorBanner { Layout.fillWidth: true; text: tab.errorText; onDismissed: tab.errorText = "" }
+                        ActionButton {
+                            visible: !!tab.lastError
+                            label: qsTr("Voir dans le journal")
+                            onClicked: tab.journalRequested(tab.lastError)
+                        }
                         Flow {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             spacing: 5
-                            Toggle { id: startButton; objectName: "button-start"; label: "Démarrer"; enabled: tab.canStart; onToggled: tab.lifecycle("start") }
-                            Toggle { id: stopButton; objectName: "button-stop"; label: "Arrêter"; enabled: tab.canStop; onToggled: tab.lifecycle("stop") }
-                            Toggle { id: restartButton; objectName: "button-restart"; label: "Redémarrer"; enabled: tab.status === "running"; onToggled: tab.lifecycle("restart") }
+                            ActionButton { id: startButton; objectName: "button-start"; label: qsTr("Démarrer"); enabled: tab.canStart; onClicked: tab.lifecycle("start") }
+                            ActionButton { id: stopButton; objectName: "button-stop"; label: qsTr("Arrêter"); enabled: tab.canStop; onClicked: tab.lifecycle("stop") }
+                            ActionButton { id: restartButton; objectName: "button-restart"; label: qsTr("Redémarrer"); enabled: tab.status === "running"; onClicked: tab.lifecycle("restart") }
+                        }
+                        Label {
+                            text: qsTr("Audio")
+                            color: Theme.textTitle
+                            font.bold: true
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: !!tab.engine.timoxVasio?.physicalDriverId
+                            text: qsTr("Pilote physique · %1").arg(tab.engine.timoxVasio?.physicalDriverId || "")
+                            elide: Text.ElideRight
                         }
                         Text {
                             id: clock
@@ -102,9 +119,8 @@ Item {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             text: tab.engine.audioClock
-                                  ? "Horloge audio : " + tab.engine.audioClock.sampleRate + " Hz, bloc de " + tab.engine.audioClock.bufferFrames
-                                    + " trames (réglées dans TimoxVasio)"
-                                  : "Horloge audio : moteur arrêté (fréquence et bloc réglés dans TimoxVasio)"
+                                  ? qsTr("Horloge audio : %1 Hz, bloc de %2 trames (réglées dans TimoxVasio)").arg(tab.engine.audioClock.sampleRate).arg(tab.engine.audioClock.bufferFrames)
+                                  : qsTr("Horloge audio : moteur arrêté (fréquence et bloc réglés dans TimoxVasio)")
                             color: Theme.text
                             font.pixelSize: Theme.fontSmall
                         }
@@ -127,10 +143,10 @@ Item {
                             onClicked: expanded = !expanded
                         }
                         Repeater {
-                            model: [["CPU moyen", "cpuAvg", "%"], ["CPU crête", "cpuPeak", "%"], ["Synths", "synths", ""], ["UGens", "ugens", ""],
-                                    ["Groupes", "groups", ""], ["Fréquence demandée", "sampleRateRequested", "Hz"],
-                                    ["Fréquence effective", "sampleRateActual", "Hz"], ["Taille de bloc", "blockSize", "échantillons"],
-                                    ["Buffer matériel", "hardwareBufferFrames", "trames"], ["Latence", "latencyMs", "ms"], ["Dernier /fail", "lastFail", ""]]
+                            model: [[qsTr("CPU moyen"), "cpuAvg", "%"], [qsTr("CPU crête"), "cpuPeak", "%"], [qsTr("Synths"), "synths", ""], [qsTr("UGens"), "ugens", ""],
+                                    [qsTr("Groupes"), "groups", ""], [qsTr("Fréquence demandée"), "sampleRateRequested", "Hz"],
+                                    [qsTr("Fréquence effective"), "sampleRateActual", "Hz"], [qsTr("Taille de bloc"), "blockSize", "échantillons"],
+                                    [qsTr("Buffer matériel"), "hardwareBufferFrames", "trames"], [qsTr("Latence"), "latencyMs", "ms"], [qsTr("Dernier /fail"), "lastFail", ""]]
                             delegate: Text {
                                 required property var modelData
                                 visible: runtimeHeader.expanded && text !== ""
@@ -141,11 +157,22 @@ Item {
                                 font.pixelSize: Theme.fontSmall
                             }
                         }
-                        Text { visible: runtimeHeader.expanded && (!tab.runtime || tab.runtime.cpuAvg === undefined); text: "Aucune mesure (moteur arrêté)"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                        Text { visible: runtimeHeader.expanded && (!tab.runtime || tab.runtime.cpuAvg === undefined); text: qsTr("Disponibles quand le moteur tourne"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
                     }
                 }
 
+                RowLayout {
+                    ActionButton { label: qsTr("Arbre des nœuds"); onClicked: tree.visible = !tree.visible }
+                    ActionButton { label: qsTr("Graphe audio"); onClicked: tab.graphRequested() }
+                }
+                SectionButton {
+                    id: benchHeader
+                    visible: !!tab.benches
+                    title: qsTr("Bancs de mesure")
+                    onClicked: expanded = !expanded
+                }
                 BenchPanel {
+                    visible: benchHeader.visible && benchHeader.expanded
                     Layout.fillWidth: true
                     resource: tab.benches
                     parameters: tab.store ? tab.store.parameters : ({})
@@ -155,6 +182,8 @@ Item {
             }
 
             NodeTree {
+                id: tree
+                visible: false
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: 240
                 Layout.fillWidth: true
