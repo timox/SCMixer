@@ -35,7 +35,7 @@ Rectangle {
     }
 
     objectName: "strip-" + sourceId
-    implicitWidth: 176
+    implicitWidth: Math.max(176, liveControls.implicitWidth + 2 * contentLayout.anchors.margins)
     implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
     color: Theme.sourceStrip
     radius: Theme.radiusXl
@@ -70,6 +70,7 @@ Rectangle {
         }
 
         RowLayout {
+            id: liveControls
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: volume.implicitHeight

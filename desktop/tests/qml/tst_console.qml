@@ -77,6 +77,20 @@ Item {
         function init() { testBridge.reset(); tab.expandedSections = ({}); fakeApi.calls = []; tab.notice = ""; tab.dialog.close(); }
         function cleanup() { root.width = 1400; root.height = 900; }
 
+        function test_fourStereoPairsFitInsideStrip() {
+            const state = clone(stateFixture);
+            const first = state.sources[0];
+            first.width = 8;
+            first.inputs = [0,1,2,3].map(i => ({id:"pair-" + i, width:2, firstChannel:2*i+1, displayName:"Paire " + i}));
+            testBridge.applyState(state);
+            const source = strip(first.id);
+            waitForRendering(source);
+            for (const name of ["button-processing", "toggle-knobs-eq"]) {
+                const control = child(source,name);
+                verify(control.mapToItem(source,control.width,0).x <= source.width - 7, name);
+            }
+        }
+
         function test_shortConsoleKeepsLiveControlsAboveFoldedSections() {
             root.height = 400;
             tryVerify(function () { return strip("src-1") !== null; });
