@@ -11,7 +11,7 @@ import SCMixer.Theme
 
 // Traitements d'une source ou d'une sortie : bandeau de la chaîne (GET …/processing-graph, relu à chaque
 // changement de réglages), puis la page de l'étage choisi (graphe et réglages côte à côte), et les
-// vumètres en gouttière. Les pages HP et LP d'une source sont réunies (« filters »).
+// vumètres en gouttière. L’égaliseur de source regroupe les bandes et les deux coupures.
 Item {
     id: ws
     property var dspLibrary: null
@@ -57,7 +57,7 @@ Item {
     readonly property string channelLabel: Contract.outputChannelsLabel(store?.outputChannels, target)
     StagePageRegistry {
         id: registry
-        pages: ({ compact: compactPage, filters: filtersPage, eq: eqPage, dynamics: compressorPage,
+        pages: ({ compact: compactPage, eq: eqPage, dynamics: compressorPage,
                   multiband: multibandPage, highpass: highPassPage, limiter: limiterPage })
     }
     function docsOf(stage) {
@@ -305,6 +305,7 @@ Item {
     Component {
         id: eqPage
         EqPage {
+            filtersComponent: ws.isSource ? filtersPage : null
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             stage: ws.selectedStage

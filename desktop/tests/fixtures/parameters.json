@@ -3488,8 +3488,8 @@
         }
       ],
       "ui": {
-        "page": "filters",
-        "group": "filters",
+        "page": "eq",
+        "group": "eq",
         "graph": "filterResponse",
         "filter": "highpass"
       }
@@ -4562,8 +4562,8 @@
         }
       ],
       "ui": {
-        "page": "filters",
-        "group": "filters",
+        "page": "eq",
+        "group": "eq",
         "graph": "filterResponse",
         "filter": "lowpass"
       }

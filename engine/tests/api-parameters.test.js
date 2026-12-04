@@ -83,7 +83,8 @@ test('les pages de la chaîne sont publiées par le catalogue', () => {
   for (const descriptor of [...Object.values(source), ...Object.values(output)]) {
     assert.ok(['compact', 'eq', 'filters', 'dynamics', 'multiband', 'highpass', 'limiter'].includes(descriptor.ui.page));
   }
-  assert.equal(source.hp.ui.group, source.lp.ui.group);
+  assert.equal(source.hp.ui.group, source.eq.ui.page);
+  assert.equal(source.lp.ui.group, source.eq.ui.page);
   assert.equal(source.smoothing.ui.page, 'compact');
   assert.equal(output.sideHpf.ui.graph, 'highPassResponse');
   assert.equal(source.mix.ui.indicator, 'stereo');

@@ -21,6 +21,8 @@ Item {
         active: page.visible
     }
     required property string stage
+    property Component filtersComponent: null
+    readonly property var filters: filterControls.item
     property var dspLibrary: null
     property var dspTarget: null
     property var client: null
@@ -49,7 +51,12 @@ Item {
         }
         return extra.dragging ? extra : (common.dragging ? common : null);
     }
-    readonly property var chainPreviewOverrides: dragging ? ({ [stage]: dragging.preview }) : ({})
+    readonly property var chainPreviewOverrides: Object.assign({}, filters?.chainPreviewOverrides || {}, dragging ? ({ [stage]: dragging.preview }) : {})
+    function combined(eq, cuts) {
+        if (!filters) return eq;
+        if (!eq.length || eq.length !== cuts?.length || !Number.isFinite(cuts[0].db)) return [];
+        return eq.map((point, i) => ({hz: point.hz, db: point.db + cuts[i].db}));
+    }
     function response(v) { return curves && sampleRate > 0 ? curves.evaluate("eqResponse", [v, sampleRate, 160]) : []; }
     function field(key) { return descriptors.fields?.find(entry => entry.key === key); }
     function bandLabel(v, band) {
@@ -101,7 +108,7 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 8
                 topDb: page.span
-                bottomDb: page.activeBands.some(function (band) { return page.shapeIndex(band) !== 0; })
+                bottomDb: page.filters || page.activeBands.some(function (band) { return page.shapeIndex(band) !== 0; })
                           ? Math.min(-48, -page.span) : -page.span
                 gridDb: page.span > 12 ? 6 : 3
                 emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
@@ -111,13 +118,20 @@ Item {
                         { points: confirmed, key: "low", color: Theme.bandLow, width: 1 },
                         { points: confirmed, key: "mid", color: Theme.bandMid, width: 1 },
                         { points: confirmed, key: "high", color: Theme.bandHigh, width: 1 },
-                        { points: confirmed, key: "db", color: Theme.accent, width: 2.5 }
+                        { points: page.combined(confirmed, page.filters?.confirmed.rows), key: "db", color: Theme.accent, width: 2.5 }
                     ];
                     page.activeBands.forEach(function (band) {
                         list.push({ points: confirmed, key: band, color: Theme.warn, width: 1 });
                     });
-                    if (page.dragging)
-                        list.push({ points: page.response(page.dragging.preview), key: "db", color: Theme.preview, width: 1.5, dashed: true });
+                    if (page.filters) {
+                        const cuts = page.filters.confirmed.rows;
+                        for (const [key, color] of [["hpDb", Theme.bandLow], ["lpDb", Theme.bandHigh]]) {
+                            if (Number.isFinite(cuts[0]?.[key])) list.push({points:cuts, key, color, width:1, dashed:true});
+                        }
+                    }
+                    if (page.dragging || page.filters?.dragging)
+                        list.push({ points: page.combined(page.dragging ? page.response(page.dragging.preview) : confirmed,
+                                                        page.filters?.preview?.rows || page.filters?.confirmed.rows), key: "db", color: Theme.preview, width: 1.5, dashed: true });
                     return list;
                 }
                 markers: {
@@ -132,9 +146,23 @@ Item {
                         var label = page.bandName(band);
                         list.push({ hz: hz, label: label + " " + Theme.formatValue(hz, "Hz", 0), color: Theme.warn });
                     });
-                    return list;
+                    return list.concat(page.filters?.markers || []);
                 }
             }
+        }
+        Text {
+            visible: !!page.filters
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Trait épais · bandes et coupures combinées. Pointillés · passe-haut et passe-bas.")
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSmall
+        }
+        Loader {
+            id: filterControls
+            Layout.fillWidth: true
+            visible: !!sourceComponent
+            sourceComponent: page.filtersComponent
         }
         Flow {
             Layout.fillWidth: true
@@ -208,9 +236,10 @@ Item {
             wrapMode: Text.Wrap
             text: page.bandPassField?.description || ""
         }
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 10
+            columns: Math.max(1, Math.min(4, Math.floor(width / 230)))
+            columnSpacing: 10
             Repeater {
                 id: bandRepeater
                 model: page.columns
@@ -250,7 +279,7 @@ Item {
                 dspView: eqDsp
                 keys: ["rangeDb", "lowMidFreq", "midHighFreq", "controlLag"]
                 resettable: true
-                resetHint: qsTr("Réinitialiser tout l’égaliseur")
+                resetHint: qsTr("Réinitialiser les bandes et les réglages communs de l’égaliseur")
                 docs: page.docs
             }
         }

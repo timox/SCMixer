@@ -19,7 +19,7 @@ export function stageResponse(query, scope, processing, variants, engine) {
     return {stage:null, graph:'chainResponse', points:evaluate('chainResponse', [
       stages, processing, variants, scope === 'source', rate, points,
     ])};
-  if (Object.values(stages).some(d => d.ui?.group === stage && d.ui.graph === 'filterResponse'))
+  if (scope === 'source' && stage === 'filters')
     return {stage, graph:'filterResponse', points:filterPair(stages, processing, variants, rate, points)};
   const [parent, band, ...rest] = stage.split('/');
   const unknown = () => new ApiError('NOT_FOUND', 404, 'Étage inconnu : ' + stage);

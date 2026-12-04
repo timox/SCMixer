@@ -6,8 +6,7 @@ import "../../graphs/ChainResponse.js" as ChainResponse
 import "../../controls/Contract.js" as Contract
 import SCMixer.Theme
 
-// Passe-haut et passe-bas d'une source : réponse combinée (trait épais) et réponses de chaque filtre
-// (traits fins), fréquences de coupure en Hz ; réglages HP sous la moitié gauche, LP sous la droite.
+// Commandes de coupure et contributions au graphe commun de l’égaliseur de source.
 Item {
     id: page
     property var dspLibrary: null
@@ -31,7 +30,7 @@ Item {
     StageResponse {
         id: confirmedCurve
         target: page.dspTarget
-        stage: page.parameters.source?.[page.highStage]?.ui?.group || ""
+        stage: "filters"
         count: 160
         settings: [page.hp, page.lp, page.variants, page.parameters, page.sampleRate]
         active: page.visible
@@ -51,6 +50,20 @@ Item {
         }
     }
 
+    readonly property var markers: {
+        var list = [];
+        if (!page.curves)
+            return list;
+        if (hpControls.active && page.hp.enabled !== undefined)
+            page.appendCutoff(list, "HP", page.confirmed.hp, Theme.bandLow, false);
+        if (lpControls.active && page.lp.enabled !== undefined)
+            page.appendCutoff(list, "LP", page.confirmed.lp, Theme.bandHigh, false);
+        if (hpControls.dragging && page.preview)
+            page.appendCutoff(list, "HP", page.preview.hp, Theme.preview, true);
+        if (lpControls.dragging && page.preview)
+            page.appendCutoff(list, "LP", page.preview.lp, Theme.preview, true);
+        return list;
+    }
     implicitHeight: filtersLayout.implicitHeight
 
     ColumnLayout {
@@ -66,54 +79,10 @@ Item {
             color: Theme.dim
             font.pixelSize: Theme.fontSmall
         }
-        Rectangle {
+        GridLayout {
+            columns: width < 500 ? 1 : 2
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 220
-            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
-            FrequencyGraph {
-                id: graph
-                objectName: "graph-filters"
-                anchors.fill: parent
-                anchors.margins: 8
-                topDb: 12
-                bottomDb: -48
-                active: hpControls.active || lpControls.active
-                emptyText: page.sampleRate > 0 ? "" : qsTr("Fréquence d’échantillonnage inconnue (moteur arrêté)")
-                series: {
-                    var list = [];
-                    var rows = page.confirmed.rows;
-                    if (rows.length === 0)
-                        return list;
-                    if (typeof rows[0].hpDb === "number")
-                        list.push({ points: rows, key: "hpDb", color: Theme.bandLow, width: 1 });
-                    if (typeof rows[0].lpDb === "number")
-                        list.push({ points: rows, key: "lpDb", color: Theme.bandHigh, width: 1 });
-                    if (typeof rows[0].db === "number")
-                        list.push({ points: rows, key: "db", color: Theme.accent, width: 2.5 });
-                    if (page.preview && page.preview.rows.length > 0 && typeof page.preview.rows[0].db === "number")
-                        list.push({ points: page.preview.rows, key: "db", color: Theme.preview, width: 1.5, dashed: true });
-                    return list;
-                }
-                markers: {
-                    var list = [];
-                    if (!page.curves)
-                        return list;
-                    if (hpControls.active && page.hp.enabled !== undefined)
-                        page.appendCutoff(list, "HP", page.confirmed.hp, Theme.bandLow, false);
-                    if (lpControls.active && page.lp.enabled !== undefined)
-                        page.appendCutoff(list, "LP", page.confirmed.lp, Theme.bandHigh, false);
-                    if (hpControls.dragging && page.preview)
-                        page.appendCutoff(list, "HP", page.preview.hp, Theme.preview, true);
-                    if (lpControls.dragging && page.preview)
-                        page.appendCutoff(list, "LP", page.preview.lp, Theme.preview, true);
-                    return list;
-                }
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
+            columnSpacing: 10
             StageControls {
                 dspLibrary: page.dspLibrary
                 id: hpControls

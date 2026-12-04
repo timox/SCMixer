@@ -6,15 +6,14 @@ Ce document sépare le câblage observé aujourd’hui des règles de conception
 
 ### Sources
 
-Chaque source lit `width` canaux de `SoundIn`, à partir de `firstChannel`, puis suit cet ordre :
+Chaque source lit ses canaux d’entrée avec `SoundIn`. Sa chaîne native suit cet ordre.
 
 ```text
 SoundIn
-  → réglage d’entrée + compresseur d’entrée
+  → multiplication et décalage d’entrée → lissage optionnel
+  → compresseur d’entrée → gain d’entrée
   → vumètre de source
-  → EQ
-  → passe-haut
-  → passe-bas
+  → égaliseur de source [bandes → passe-haut → passe-bas]
   → transposition
   → crossover + compresseurs grave / médium / aigu
   → mixage spatial et volume
@@ -27,6 +26,10 @@ L’EQ, les filtres insérés, la transposition et le traitement multibande lise
 Le compresseur d’entrée est incorporé au Synth d’entrée. Le crossover et les trois compresseurs de bande sont incorporés au Synth dynamique. Ce sont des étages visibles dans le graphe logique, mais pas des Synths indépendants. Le groupe de chaque source fixe l’ordre d’exécution de ses Synths ; le groupe des sources s’exécute avant celui des sorties.
 
 ### Égaliseur des sources et des sorties
+
+Sur une source, les trois blocs de la chaîne ouvrent le même égaliseur. La courbe épaisse cumule en dB la réponse des bandes et celle des deux coupures à chaque fréquence. Le graphe audio conserve chaque nœud pour la sonde avant/après. Une variante de filtre dont la réponse est inconnue suspend le tracé cumulé. La fiche DSP et le contournement restent propres à chaque étage.
+
+SuperCollider classe les coupures, les plateaux et les cloches dans sa famille de filtres d’égalisation. Son tutoriel sur les bus et son guide d’exécution placent le lecteur après le producteur. SCMixer choisit la position du compresseur d’entrée en amont de l’EQ. Une coupure appliquée ici agit donc sur un signal déjà comprimé. [BEQSuite](https://doc.sccode.org/Classes/BEQSuite.html) · [Tutoriel sur les bus](https://doc.sccode.org/Tutorials/Getting-Started/11-Busses.html) · [Ordre des nœuds](https://doc.sccode.org/Guides/Order-of-execution.html)
 
 L’égaliseur des sources et des sorties applique ses bandes supplémentaires en série après les trois bandes d’origine. La cloche règle un gain en dB autour du centre. Le coupe-bande rejette le centre. Le passe-bande conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne. Deux passe-bandes en série ne conservent que leur zone de recouvrement.
 
@@ -48,6 +51,8 @@ bus stéréo sommé
   → vumètres
   → sortie matérielle
 ```
+
+Un réglage de source agit sur les deux départs de cette source. Un réglage de sortie agit sur la somme propre à Master ou à Cue. Ainsi, deux sources peuvent ensemble franchir le seuil du compresseur de Master alors que chacune reste sous le seuil de son compresseur d’entrée.
 
 Le Master va aux sorties matérielles 1–2 et Cue aux sorties 3–4 (indices SuperCollider 0–1 et 2–3). Le limiteur est le dernier traitement audio. Le compresseur et le limiteur restent actuellement dans la SynthDef composite de sortie ; leur retrait physique du graphe est à implémenter.
 

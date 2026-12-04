@@ -12,6 +12,10 @@ Proposition issue de l’audit de décembre 2026. Les cinq familles, les onglets
 | Une mutation du moteur | Identifier qui possède l’état confirmé, qui porte la saisie en cours et comment l’acquittement retrouve sa cible. Une commande d’affichage appartient à Qt. Les notes personnelles et la disposition ont un stockage local distinct des sessions audio. | Modifier deux champs du même étage avant la première réponse. Répéter avec un refus, puis une déconnexion. Vérifier les deux valeurs du moteur et celles qu’affichent les vues. Une mesure reçue sur le WebSocket ne vaut pas confirmation d’une mutation. |
 | Une courbe ou un flux de mesures | Placer titre, cible, unité et légende dans le panneau. Le silence, l’attente du premier échantillon et l’acquisition arrêtée doivent être distinguables. Toute modification d’acquisition passe par une action identifiée. | Dans un espace personnel, déplacer ou replier la vue. Vérifier l’abonnement visuel, le dernier abonné et l’état d’acquisition. Un étalonnage ou un effet audible nécessite un essai du moteur et du pilote. |
 
+### Regrouper les réglages de traitement
+
+Pour une cible donnée, réunir les réglages d’une même famille dans le même éditeur. Afficher la cible (source, Master ou Cue) et garder l’accès à la fiche de chaque étage. Pour l’égalisation de source, présenter les bandes et les deux coupures sur une réponse commune. Le graphe audio montre les nœuds dans leur ordre d’exécution pour permettre la mesure avant/après.
+
 ### Choisir le bon test
 
 Un test Qt Quick avec fixtures vérifie le parcours et la géométrie. Un test Qt/C++ avec transport simulé vérifie l’ordre des requêtes, les refus et les messages reçus. Un test Node vérifie la ressource et la persistance. Un essai sur Windows avec Narrateur, changement d’échelle ou second écran couvre les comportements dépendant du poste. Choisir les niveaux touchés par la modification et signaler précisément lesquels ont été exécutés.

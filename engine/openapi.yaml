@@ -649,7 +649,7 @@ paths:
       summary: Courbe théorique d’un étage selon les réglages confirmés de la session
       description: Sans étage demandé la réponse cumulée fournit hz et db et pour les sorties sideDb. Un gain inconnu est omis.
       parameters:
-        - { name: stage, in: query, required: false, description: Étage ou groupe du catalogue (ex. filters) ou bande de compresseur (ex. bandCompressor/low), schema: { type: string } }
+        - { name: stage, in: query, required: false, description: Étage ou paire de filtres de source (filters) ou bande de compresseur (ex. bandCompressor/low), schema: { type: string } }
         - { name: points, in: query, schema: { type: integer, minimum: 2, maximum: 2048, default: 160 } }
       responses:
         '200': { description: Courbe de présentation, content: { application/json: { schema: { $ref: '#/components/schemas/StageCurve' } } } }

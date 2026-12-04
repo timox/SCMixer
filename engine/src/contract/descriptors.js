@@ -455,7 +455,7 @@ function buildCatalog() {
 const CATALOG = buildCatalog();
 const eqUi = { page: 'eq', graph: 'eqResponse' };
 const dynamicsUi = { page: 'dynamics', graph: 'compressorCurve' };
-const filterUi = { page: 'filters', group: 'filters', graph: 'filterResponse' };
+const filterUi = { page: 'eq', group: 'eq', graph: 'filterResponse' };
 const presentations = {
   source: {
     mix: { indicator: 'stereo', mixControls: true, strip: { key: 'mix', title: 'Balance et Cue', order: 2, fields: ['balance', 'cue'] } },
