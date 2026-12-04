@@ -23,6 +23,18 @@ test('save puis load : deepEqual', withDir((dir) => {
   assert.deepEqual(store.load(), session);
 }));
 
+test('mixage par source : session ancienne en somme et choix Splay conservé au rechargement', withDir((dir) => {
+  const store = new SessionStore(dir);
+  const {session} = addSource(emptySession(), {firstChannel:1, width:8});
+  delete session.sources[0].processing.mix.useSplay;
+  fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify(session));
+  const loaded = store.load();
+  assert.equal(loaded.sources[0].processing.mix.useSplay, false);
+  loaded.sources[0].processing.mix.useSplay = true;
+  store.save(loaded);
+  assert.equal(store.load().sources[0].processing.mix.useSplay, true);
+}));
+
 test('JSON tronque : load leve et le fichier reste identique', withDir((dir) => {
   const file = path.join(dir, 'session.json');
   fs.writeFileSync(file, JSON.stringify(emptySession()).slice(0, 40));

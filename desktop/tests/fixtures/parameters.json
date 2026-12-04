@@ -55,6 +55,19 @@
           }
         },
         {
+          "key": "useSplay",
+          "type": "boolean",
+          "default": false,
+          "label": "Spatialiser avec Splay",
+          "description": "Désactivé : somme des voies gauches et droites des paires, entrées mono au centre. Activé : répartition des canaux dans l’ordre des entrées.",
+          "group": "main",
+          "appliesTo": {
+            "width": {
+              "min": 2
+            }
+          }
+        },
+        {
           "key": "panLevel",
           "type": "number",
           "default": 1,
@@ -99,8 +112,9 @@
           "max": 1,
           "appliesTo": {
             "width": {
-              "min": 3
-            }
+              "min": 2
+            },
+            "enabledBy": "useSplay"
           }
         },
         {
@@ -115,8 +129,9 @@
           "max": 2,
           "appliesTo": {
             "width": {
-              "min": 3
-            }
+              "min": 2
+            },
+            "enabledBy": "useSplay"
           }
         },
         {
@@ -131,8 +146,9 @@
           "max": 1,
           "appliesTo": {
             "width": {
-              "min": 3
-            }
+              "min": 2
+            },
+            "enabledBy": "useSplay"
           }
         },
         {
@@ -147,8 +163,9 @@
           "max": 1,
           "appliesTo": {
             "width": {
-              "min": 3
-            }
+              "min": 2
+            },
+            "enabledBy": "useSplay"
           }
         },
         {
@@ -211,6 +228,31 @@
             "width": "mono"
           },
           {
+            "name": "Mix.new",
+            "parameters": [
+              {
+                "name": "array",
+                "access": "signal",
+                "impact": "Par côté, additionne les entrées de la source. À la création du nœud, pairSideN vient du routage : −1 pour la gauche, +1 pour la droite, 0 pour un mono envoyé aux deux côtés. Aucun diviseur.",
+                "controls": []
+              }
+            ],
+            "width": "stereoOrMore"
+          },
+          {
+            "name": "Choix du mixage",
+            "parameters": [
+              {
+                "name": "useSplay",
+                "access": "direct",
+                "impact": "Désactivé : somme stéréo des paires. Activé : spatialisation Splay. La transition suit le lissage de la source.",
+                "controls": [
+                  "useSplay"
+                ]
+              }
+            ]
+          },
+          {
             "name": "Splay.ar",
             "parameters": [
               {
@@ -252,7 +294,7 @@
                 ]
               }
             ],
-            "width": "multichannel"
+            "width": "stereoOrMore"
           },
           {
             "name": "Balance2.ar",
@@ -260,13 +302,13 @@
               {
                 "name": "left",
                 "access": "signal",
-                "impact": "Canal gauche de la source stéréo ou de Splay.",
+                "impact": "Canal gauche du mixage choisi (somme ou Splay).",
                 "controls": []
               },
               {
                 "name": "right",
                 "access": "signal",
-                "impact": "Canal droit de la source stéréo ou de Splay.",
+                "impact": "Canal droit du mixage choisi (somme ou Splay).",
                 "controls": []
               },
               {
@@ -376,12 +418,12 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "SynthDef(name.(\\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05|\r\n      var input = In.ar(bus, w);\r\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\r\n      var volume = lg.(\\volume, 1);\r\n      var cue = lg.(\\cue, 0);\r\n      var mute = lg.(\\mute, 0);\r\n      var position = lg.(\\balance, 0.5) * 2 - 1;\r\n      var panLevel = lg.(\\panLevel, 1);\r\n      var balanceLevel = lg.(\\balanceLevel, 1);\r\n      var spread = lg.(\\spread, 1);\r\n      var splayLevel = lg.(\\splayLevel, 1);\r\n      var center = lg.(\\center, 0);\r\n      var levelComp = lg.(\\levelComp, 0.5);\r\n      var level = volume * (1 - mute) * VarLag.kr(fadeGate, fadeSeconds, warp: \\linear, start: 0);\r\n      var stereo = case\r\n        { w == 1 } { Pan2.ar(input * level, position, panLevel) }\r\n        { w == 2 } { Balance2.ar(input[0] * level, input[1] * level, position, balanceLevel) }\r\n        { true } {\r\n          var splayed = Splay.ar(input, spread, splayLevel, center, levelComp) * level;\r\n          Balance2.ar(splayed[0], splayed[1], position, balanceLevel)\r\n        };\r\n      Out.ar(out, stereo);\r\n      Out.ar(cueOut, stereo * cue);\r\n    })",
+        "code": "SynthDef(name.(\\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05|\r\n      var input = In.ar(bus, w);\r\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\r\n      var volume = lg.(\\volume, 1);\r\n      var cue = lg.(\\cue, 0);\r\n      var mute = lg.(\\mute, 0);\r\n      var position = lg.(\\balance, 0.5) * 2 - 1;\r\n      var panLevel = lg.(\\panLevel, 1);\r\n      var balanceLevel = lg.(\\balanceLevel, 1);\r\n      var useSplay = lg.(\\useSplay, 0);\r\n      var spread = lg.(\\spread, 1);\r\n      var splayLevel = lg.(\\splayLevel, 1);\r\n      var center = lg.(\\center, 0);\r\n      var levelComp = lg.(\\levelComp, 0.5);\r\n      var level = volume * (1 - mute) * VarLag.kr(fadeGate, fadeSeconds, warp: \\linear, start: 0);\r\n      var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {\r\n        // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.\r\n        var sides = Array.fill(w, { |i| (\"pairSide\" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });\r\n        var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];\r\n        var spatial = Splay.ar(input, spread, splayLevel, center, levelComp);\r\n        var pair = sum + ((spatial - sum) * useSplay);\r\n        Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)\r\n      };\r\n      Out.ar(out, stereo);\r\n      Out.ar(cueOut, stereo * cue);\r\n    })",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
             "from": 293,
-            "to": 316
+            "to": 318
           }
         ],
         "calls": [
@@ -396,6 +438,14 @@
             "width": "mono"
           },
           {
+            "name": "Mix.new",
+            "arguments": [
+              "array"
+            ],
+            "doc": "Mix",
+            "width": "stereoOrMore"
+          },
+          {
             "name": "Splay.ar",
             "arguments": [
               "inArray",
@@ -405,7 +455,7 @@
               "levelComp"
             ],
             "doc": "Splay",
-            "width": "multichannel"
+            "width": "stereoOrMore"
           },
           {
             "name": "Balance2.ar",

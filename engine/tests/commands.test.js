@@ -75,6 +75,9 @@ test('addSourceCode imbrique le traitement complet sans le nom', () => {
   assert.match(code, /crossover: \(crossoverLowMidFreq: 250, crossoverMidHighFreq: 4000, /);
   assert.doesNotMatch(code, /ratio|makeupDb|ceilingDb/);
   assert.ok(!code.includes('Secret'));
+  const mixed = { ...source('src-1', 'A'), width:4, inputs:[{first:8,width:1},{first:3,width:2},{first:5,width:1}] };
+  assert.match(addSourceCode(mixed, 4), /, \[0, -1, 1, 0\]\)$/);
+  assert.match(replaceSourceCode(mixed, 4), /, \[0, -1, 1, 0\]\)$/);
   assert.throws(() => addSourceCode(source('src-1', 'x'), 1.5));
 });
 
@@ -96,6 +99,9 @@ test('replaceSourceCode : un seul appel ~mxReplaceSource avec le traitement comp
   const code = replaceSourceCode(source('src-1', 'Secret'), 4);
   assert.match(code, /^~mxReplaceSource\.\("src-1", 4, \[1, 2\], 2, \(mix: \(/);
   assert.ok(!code.includes('Secret'));
+  const mixed = { ...source('src-1', 'A'), width:4, inputs:[{first:8,width:1},{first:3,width:2},{first:5,width:1}] };
+  assert.match(addSourceCode(mixed, 4), /, \[0, -1, 1, 0\]\)$/);
+  assert.match(replaceSourceCode(mixed, 4), /, \[0, -1, 1, 0\]\)$/);
   assert.throws(() => replaceSourceCode(source('src-1', 'x'), -1));
 });
 

@@ -49,6 +49,7 @@ test('formes EQ : validation du PUT et du PATCH fusionné, compatibilité des se
 test('presets : création, liste, application qui restaure exactement l\'instantané', async (t) => {
   const h = await startHarness(); t.after(() => h.close());
   const { a, b } = await sessionWithAB(h);
+  await h.call('PATCH', `/api/sources/${b.id}/processing/mix`, {useSplay:true});
   const named = await h.call('PATCH', `/api/sources/${b.id}/processing/eq`, { band1Name: 'Résonance caisse' });
   assert.equal(named.body.processing.eq.band1Name, 'Résonance caisse');
   assert.doesNotMatch(h.langs[0].commands().at(-1), /band1Name|Résonance caisse/);
@@ -66,6 +67,7 @@ test('presets : création, liste, application qui restaure exactement l\'instant
   await h.call('PUT', `/api/sources/${b.id}/processing/eq`, EQ(0.2));
   await h.call('PUT', '/api/outputs/cue/limiter', { enabled: false, ceilingDb: -1, durMs: 10, controlLag: 0 });
 
+  await h.call('PATCH', `/api/sources/${b.id}/processing/mix`, {useSplay:false});
   const before = h.langs[0].commands().length;
   const applied = await h.call('POST', '/api/presets/preset-1/apply');
   assert.equal(applied.status, 200);

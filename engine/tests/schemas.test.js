@@ -9,7 +9,7 @@ import { ApiError, codes } from '../src/contract/errors.js';
 test('defaultSourceProcessing reproduit les défauts du contrat', () => {
   const p = defaultSourceProcessing();
   assert.deepEqual(p.mix, {
-    volume: 1, cue: 0, mute: false, balance: 0.5, panLevel: 1, balanceLevel: 1, spread: 1, splayLevel: 1, center: 0, levelComp: 0.5, controlLag: 0,
+    volume: 1, cue: 0, mute: false, balance: 0.5, useSplay: false, panLevel: 1, balanceLevel: 1, spread: 1, splayLevel: 1, center: 0, levelComp: 0.5, controlLag: 0,
   });
   // Son actuel : compresseur 4:1 (slopeAbove = 1 / 4), makeup 0 dB (mul = 1), pente basse 1, aucun lissage.
   assert.deepEqual(p.inputCompressor, {

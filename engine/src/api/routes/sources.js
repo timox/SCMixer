@@ -9,7 +9,7 @@ import {
 import {
   addSourceCode, replaceSourceCode, removeSourceCode, setSourceStageCode, setSourceBandCode, resetMoogCode, sourceProcessingCode,
 } from '../../sc/commands.js';
-import { describeSources, inputChannels } from '../../session/source-inputs.js';
+import { describeSources, sameInputRouting } from '../../session/source-inputs.js';
 import { sourceGraph } from '../../contract/chains.js';
 
 
@@ -87,7 +87,7 @@ export function registerSourceRoutes(api, engine) {
       const before = find(current, id);
       const next = patchSource(current, id, req.body, device.inputChannelCount);
       const after = find(next, id);
-      const moved = inputChannels(before).join(',') !== inputChannels(after).join(',');
+      const moved = !sameInputRouting(before, after);
       // ~mxReplaceSource construit d'abord les SynthDefs de la nouvelle largeur (jusqu'à environ 9 s pour 256, l'ancienne chaîne reste audible),
       // puis fait descendre l'ancienne chaîne et monter la nouvelle dans un seul bundle.
       const code = moved ? replaceSourceCode(after, meterIdFor(id)) : null;

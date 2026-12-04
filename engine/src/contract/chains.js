@@ -35,8 +35,7 @@ function sourceDocs(stage, settings, width) {
     case 'bandCompressor': return [doc('LPF'), doc('HPF'), doc('Compander'), LAG];
     case 'mix':
       if (width === 1) return [doc('Pan2'), LAG];
-      if (width === 2) return [doc('Balance2'), LAG];
-      return [doc('Splay'), doc('Balance2'), LAG];
+      return [doc(settings.useSplay ? 'Splay' : 'Mix'), doc('Balance2'), LAG];
     default: throw new Error(`Étage de source sans documentation : ${stage}.`);
   }
 }

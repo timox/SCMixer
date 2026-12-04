@@ -140,6 +140,7 @@ for (const width of [1, 2, 3]) {
     const name = `mx_${kind}_${width}`;
     test(`SynthDef ${name} : contrôles et défauts du contrat`, async () => {
       const expected = sourceExpected(kind);
+      if (kind === 'mix' && width > 1) expected.push(...Array.from({length:width}, (_, i) => ['pairSide' + i, i % 2 ? 1 : -1]));
       if (kind === 'in') expected.push(...Array.from({length: width}, (_, i) => ['inputChannel' + i, i]));
       checkControls((await defs()).get(name), expected, WIRING[kind], name);
     });
@@ -187,8 +188,8 @@ test('écrivain de sortie : uniquement les contrôles de câblage et de mesure',
 test('aucun paramètre caché : tout contrôle déclaré est branché, hors cas documentés', async () => {
   const allowed = new Map([
     // Pan2 (largeur 1) ou Balance2/Splay (autres largeurs) : seuls les contrôles de la branche de largeur utilisée.
-    ['mx_mix_1', ['balanceLevel', 'spread', 'splayLevel', 'center', 'levelComp']],
-    ['mx_mix_2', ['panLevel', 'spread', 'splayLevel', 'center', 'levelComp']],
+    ['mx_mix_1', ['useSplay', 'balanceLevel', 'spread', 'splayLevel', 'center', 'levelComp']],
+    ['mx_mix_2', ['panLevel']],
     ['mx_mix_3', ['panLevel']],
   ]);
   for (const [name, def] of await defs()) {
@@ -209,7 +210,7 @@ test('aucune constante figée en position d\'argument d\'un UGen audité', async
     const offenders = def.consts.filter((c) => !domainConstants(c, name));
     assert.deepEqual(offenders, [], `${name} : constantes en position d'argument`);
     const pan = def.consts.filter((c) => c.ugen === 'Pan2');
-    if (pan.length > 0) assert.ok(/^mx_mix_(3|[4-9]\d*)$/.test(name), `${name} : Pan2.level constant hors Splay`);
+    if (pan.length > 0) assert.ok(/^mx_mix_([2-9]|[1-9]\d+)$/.test(name), `${name} : Pan2.level constant hors Splay`);
   }
 });
 

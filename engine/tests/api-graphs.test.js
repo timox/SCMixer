@@ -150,7 +150,9 @@ test('source : documentation selon le modèle de filtre et la largeur', async (t
   assert.equal(g.lp.requestedModel, 'MoogFF');
   assert.equal(g.lp.loadedModel, null);
   assert.deepEqual(names(g.lp), ['MoogFF', 'Lag']);
-  assert.deepEqual(names(g.mix), ['Splay', 'Balance2', 'Lag']);
+  assert.deepEqual(names(g.mix), ['Mix', 'Balance2', 'Lag']);
+  await h.call('PATCH', `/api/sources/${id}/processing/mix`, {useSplay:true});
+  assert.deepEqual(names((await graph()).mix), ['Splay', 'Balance2', 'Lag']);
   for (const stage of Object.values(g)) {
     for (const entry of stage.docs) assert.equal(entry.url, `${SC_DOC_BASE}${entry.name}.html`);
   }

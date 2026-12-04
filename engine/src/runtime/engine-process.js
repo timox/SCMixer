@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { describeSources, inputChannels } from '../session/source-inputs.js';
+import { describeSources, inputChannels, sameInputRouting } from '../session/source-inputs.js';
 import { processingActive, projectTopology } from '../contract/signal-topology.js';
 import { beginStageSpectrum } from './stage-spectrum.js';
 import { readTopologyPorts } from './topology-ports.js';
@@ -904,7 +904,7 @@ export class EngineProcess extends EventEmitter {
       if (ctx.vst) {
         for (const before of this.#session.sources) {
           const after = session.sources.find(source => source.id === before.id);
-          if (replaceAllSources || !after || !isDeepStrictEqual(inputChannels(before), inputChannels(after))) {
+          if (replaceAllSources || !after || !sameInputRouting(before, after)) {
             for (const insert of ctx.vst.list(before.id)) await ctx.vst.remove(before.id, insert.instanceId);
           }
         }

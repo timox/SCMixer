@@ -161,6 +161,9 @@ test('PATCH : nom seul sans recréation, largeur recrée la source ; DELETE 204'
   // Un seul appel : construction de la largeur, puis fondu enchaîné ancienne/nouvelle chaîne dans un seul bundle.
   assert.match(code, /~mxReplaceSource\.\("src-1", 0, \[1, 2, 3, 4\], 4,/);
   assert.doesNotMatch(code, /mxRemoveSource|mxAddSource/);
+  const regrouped = await h.call('PATCH', '/api/sources/src-1', {inputs:[{first:1,width:1},{first:2,width:2},{first:4,width:1}]});
+  assert.equal(regrouped.status, 200);
+  assert.match(h.langs[0].commands().at(-1), /~mxReplaceSource.*\[0, -1, 1, 0\]\)/);
   assert.equal((await h.call('PATCH', '/api/sources/src-1', {})).status, 400);
   const del = await h.call('DELETE', '/api/sources/src-1');
   assert.equal(del.status, 204);

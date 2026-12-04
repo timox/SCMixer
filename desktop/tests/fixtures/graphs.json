@@ -382,6 +382,10 @@
         "loadedModel": null,
         "docs": [
           {
+            "name": "Mix",
+            "url": "https://doc.sccode.org/Classes/Mix.html"
+          },
+          {
             "name": "Balance2",
             "url": "https://doc.sccode.org/Classes/Balance2.html"
           },
@@ -578,8 +582,8 @@
         "loadedModel": null,
         "docs": [
           {
-            "name": "Splay",
-            "url": "https://doc.sccode.org/Classes/Splay.html"
+            "name": "Mix",
+            "url": "https://doc.sccode.org/Classes/Mix.html"
           },
           {
             "name": "Balance2",

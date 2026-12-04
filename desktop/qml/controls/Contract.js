@@ -76,6 +76,7 @@ function applies(descriptor, value, context) {
         if (w !== undefined && ((a.width.min !== undefined && w < a.width.min) || (a.width.max !== undefined && w > a.width.max)))
             return false;
     }
+    if (a.enabledBy && !value?.[a.enabledBy]) return false;
     if (a.model && value && a.model.indexOf(value.model) < 0)
         return false;
     return true;

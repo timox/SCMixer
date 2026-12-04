@@ -89,7 +89,7 @@ const DEFAULT_SMOOTHING = { enabled: false, amount: 0.5, controlLag: 0 };
 export const SourceProcessing = z.strictObject({
   mix: z.strictObject({
     volume: unit(), cue: unit(), mute: z.boolean(), balance: unit(),
-    panLevel: level(), balanceLevel: level(), spread: unit(), splayLevel: level(),
+    useSplay: z.boolean().default(false), panLevel: level(), balanceLevel: level(), spread: unit(), splayLevel: level(),
     center: range(-1, 1), levelComp: unit(), controlLag: controlLag(),
   }),
   input: z.strictObject({ gain: unit(), mul: mul(), add: add(), controlLag: controlLag() }),
@@ -303,7 +303,7 @@ export function defaultSourceProcessing() {
   return {
     mix: {
       volume: 1, cue: 0, mute: false, balance: 0.5,
-      panLevel: 1, balanceLevel: 1, spread: 1, splayLevel: 1, center: 0, levelComp: 0.5, controlLag: 0,
+      useSplay: false, panLevel: 1, balanceLevel: 1, spread: 1, splayLevel: 1, center: 0, levelComp: 0.5, controlLag: 0,
     },
     input: { gain: 1, mul: 1, add: 0, controlLag: 0 },
     inputCompressor: defaultCompBand(),

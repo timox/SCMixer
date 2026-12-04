@@ -299,18 +299,20 @@
       var position = lg.(\balance, 0.5) * 2 - 1;
       var panLevel = lg.(\panLevel, 1);
       var balanceLevel = lg.(\balanceLevel, 1);
+      var useSplay = lg.(\useSplay, 0);
       var spread = lg.(\spread, 1);
       var splayLevel = lg.(\splayLevel, 1);
       var center = lg.(\center, 0);
       var levelComp = lg.(\levelComp, 0.5);
       var level = volume * (1 - mute) * VarLag.kr(fadeGate, fadeSeconds, warp: \linear, start: 0);
-      var stereo = case
-        { w == 1 } { Pan2.ar(input * level, position, panLevel) }
-        { w == 2 } { Balance2.ar(input[0] * level, input[1] * level, position, balanceLevel) }
-        { true } {
-          var splayed = Splay.ar(input, spread, splayLevel, center, levelComp) * level;
-          Balance2.ar(splayed[0], splayed[1], position, balanceLevel)
-        };
+      var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {
+        // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.
+        var sides = Array.fill(w, { |i| ("pairSide" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });
+        var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];
+        var spatial = Splay.ar(input, spread, splayLevel, center, levelComp);
+        var pair = sum + ((spatial - sum) * useSplay);
+        Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)
+      };
       Out.ar(out, stereo);
       Out.ar(cueOut, stereo * cue);
     })

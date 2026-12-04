@@ -96,6 +96,7 @@ const SOURCE_META = {
     balance: ['Balance', undefined, '0 = gauche, 0,5 = centre, 1 = droite. En mono, le signal se déplace. En stéréo, la balance atténue le canal opposé sans déplacer son contenu.'],
     panLevel: ['Niveau de panoramique'],
     balanceLevel: ['Niveau de balance'],
+    useSplay: ['Spatialiser avec Splay', undefined, 'Désactivé : somme des voies gauches et droites des paires, entrées mono au centre. Activé : répartition des canaux dans l’ordre des entrées.'],
     spread: ['Écartement'],
     splayLevel: ['Niveau de répartition'],
     center: ['Centre de répartition'],
@@ -207,10 +208,11 @@ const EQ_BENCH_META = {
 const SOURCE_APPLIES = {
   'mix.panLevel': { width: { min: 1, max: 1 } },
   'mix.balanceLevel': { width: { min: 2 } },
-  'mix.spread': { width: { min: 3 } },
-  'mix.splayLevel': { width: { min: 3 } },
-  'mix.center': { width: { min: 3 } },
-  'mix.levelComp': { width: { min: 3 } },
+  'mix.useSplay': { width: { min: 2 } },
+  'mix.spread': { width: { min: 2 }, enabledBy: 'useSplay' },
+  'mix.splayLevel': { width: { min: 2 }, enabledBy: 'useSplay' },
+  'mix.center': { width: { min: 2 }, enabledBy: 'useSplay' },
+  'mix.levelComp': { width: { min: 2 }, enabledBy: 'useSplay' },
 };
 
 /** Libellés des étages (et des bandes du compresseur multibande). */

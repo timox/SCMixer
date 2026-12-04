@@ -200,6 +200,40 @@ server.waitForBoot({
       server.sync;
       check.(refused, "continuité inventée à travers un étage inconnu");
     }.value;
+    // Même paire non symétrique aux deux bouts d’une source huit canaux, sans entrée ni sortie matérielle.
+    {
+      var group, input, main, cue, meters, tone, second, mixer, first, last, spatial;
+      ~mxEnsureWidth.(8);
+      SynthDef(\mx_test_stereo_pair, { |bus, offset| Out.ar(bus + offset, DC.ar([0.1, 0.2])) }).add;
+      SynthDef(\mx_test_read_mix, { |main, cue, bus|
+        Out.kr(bus, A2K.kr(In.ar(main, 2) ++ In.ar(cue, 2)))
+      }).add;
+      server.sync;
+      group = Group.tail(~mxBenchGroup);
+      input = Bus.audio(server, 8); main = Bus.audio(server, 2); cue = Bus.audio(server, 2);
+      meters = Bus.control(server, 4);
+      tone = Synth.tail(group, \mx_test_stereo_pair, [\bus, input.index]);
+      mixer = Synth.tail(group, \mx_mix_8, [\bus, input.index, \out, main.index, \cueOut, cue.index, \cue, 0.5]);
+      Synth.tail(group, \mx_test_read_mix, [\main, main.index, \cue, cue.index, \bus, meters.index]);
+      server.sync; 0.25.wait;
+      first = meters.getnSynchronous(4);
+      check.(first[0] > 0.05 and: { (first[1] / first[0] - 2).abs < 0.001 }
+        and: { (first[2..3] - (first[0..1] * 0.5)).abs.maxItem < 0.001 }, "somme G/D et Cue : " ++ first);
+      tone.set(\offset, 6); server.sync; 0.15.wait;
+      last = meters.getnSynchronous(4);
+      check.((first - last).abs.maxItem < 0.001, "dernière paire déplacée : " ++ last);
+      second = Synth.before(mixer, \mx_test_stereo_pair, [\bus, input.index]);
+      server.sync; 0.15.wait;
+      check.(((first * 2) - meters.getnSynchronous(4)).abs.maxItem < 0.001, "deux paires actives doivent s’additionner");
+      second.free; server.sync;
+      mixer.set(\useSplay, 1); server.sync; 0.15.wait;
+      spatial = meters.getnSynchronous(4);
+      check.(spatial[1] > (4 * spatial[0]), "Splay ne répartit pas les canaux : " ++ spatial);
+      mixer.set(\useSplay, 0); server.sync; 0.15.wait;
+      check.((first - meters.getnSynchronous(4)).abs.maxItem < 0.001, "retour à la somme");
+      group.free; server.sync;
+      [input, main, cue, meters].do(_.free);
+    }.value;
     expectChain.("src-1", 1, neutral);
     expectChain.("src-2", 2, neutral);
     expectChain.("src-3", 5, neutral);

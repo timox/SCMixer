@@ -56,13 +56,15 @@ function sourceMixFunctions() {
   const position = derived('pos', ['balance'], 'Convertit 0 à 1 en −1 à +1 pour déplacer le mono ou atténuer un canal du signal stéréo.');
   return [
     { ...fn('Pan2.ar', audio, position, direct('level', 'panLevel', 'Ajuste le niveau de la panoramisation mono.')), width: 'mono' },
+    { ...fn('Mix.new', signal('array', 'Par côté, additionne les entrées de la source. À la création du nœud, pairSideN vient du routage : −1 pour la gauche, +1 pour la droite, 0 pour un mono envoyé aux deux côtés. Aucun diviseur.')), width: 'stereoOrMore' },
+    fn('Choix du mixage', direct('useSplay', 'useSplay', 'Désactivé : somme stéréo des paires. Activé : spatialisation Splay. La transition suit le lissage de la source.')),
     { ...fn('Splay.ar', signal('inArray', 'Canaux de la source à répartir sur deux sorties.'),
       direct('spread', 'spread', 'Resserre ou élargit la distribution des canaux.'),
       direct('level', 'splayLevel', 'Ajuste le niveau de répartition.'),
       direct('center', 'center', 'Déplace le centre de la répartition.'),
-      direct('levelComp', 'levelComp', 'Modifie la compensation de niveau liée au nombre de canaux.')), width: 'multichannel' },
-    { ...fn('Balance2.ar', signal('left', 'Canal gauche de la source stéréo ou de Splay.'),
-      signal('right', 'Canal droit de la source stéréo ou de Splay.'),
+      direct('levelComp', 'levelComp', 'Modifie la compensation de niveau liée au nombre de canaux.')), width: 'stereoOrMore' },
+    { ...fn('Balance2.ar', signal('left', 'Canal gauche du mixage choisi (somme ou Splay).'),
+      signal('right', 'Canal droit du mixage choisi (somme ou Splay).'),
       position, direct('level', 'balanceLevel', 'Ajuste le niveau après la balance stéréo.')), width: 'stereoOrMore' },
     fn('Niveau et envoi Cue', direct('volume', 'volume', 'Change le niveau de la tranche.'),
       direct('mute', 'mute', 'Coupe le signal avant la distribution.'), direct('cue', 'cue', 'Dose le signal stéréo envoyé à Cue.')),

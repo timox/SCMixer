@@ -1664,6 +1664,7 @@ components:
           type: object
           description: "width {min, max} et/ou model [valeurs] : le champ n'est applicable que si toutes les conditions présentes sont remplies."
           properties:
+            enabledBy: { type: string, description: Champ booléen de cet étage qui active ce réglage. }
             width:
               type: object
               properties:
@@ -2191,9 +2192,9 @@ components:
         - properties: { native: { const: false } }
     SourceMix:
       type: object
-      description: "Étage mix de source : fader, envoi Cue, répartition stéréo (Pan2 pour la largeur 1, Balance2 pour 2, Splay puis Balance2 pour 3 et plus). Contrôles de la SynthDef mx_mix_<largeur> : champ seul."
+      description: "Étage mix de source : fader, envoi Cue, répartition stéréo (Pan2 en mono ; dès deux canaux, somme stéréo ou Splay puis Balance2). Contrôles de la SynthDef mx_mix_<largeur> : champ seul."
       additionalProperties: false
-      required: [volume, cue, mute, balance, panLevel, balanceLevel, spread, splayLevel, center, levelComp, controlLag]
+      required: [volume, cue, mute, balance, useSplay, panLevel, balanceLevel, spread, splayLevel, center, levelComp, controlLag]
       properties:
         volume: { type: number, minimum: 0, maximum: 1, default: 1, description: "Niveau du fader (amplitude 0..1), appliqué avant la répartition stéréo." }
         cue: { type: number, minimum: 0, maximum: 1, default: 0, description: "Niveau d'envoi vers le bus Cue (0..1)." }
@@ -2201,10 +2202,11 @@ components:
         balance: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "0 = gauche, 0.5 = centre, 1 = droite. Pan2 déplace le signal mono. Balance2 atténue le canal opposé de la paire stéréo issue de la source ou de Splay." }
         panLevel: { type: number, minimum: 0, maximum: 2, default: 1, description: "Pan2.level (largeur 1 uniquement ; Pan2.schelp : « A control rate level input »)." }
         balanceLevel: { type: number, minimum: 0, maximum: 2, default: 1, description: "Balance2.level (largeurs 2 et plus ; Balance2.schelp : « a control rate level input »)." }
-        spread: { type: number, minimum: 0, maximum: 1, default: 1, description: "Splay.spread (largeurs 3 et plus) : 0 = tous les canaux au centre, 1 = distribution maximale." }
-        splayLevel: { type: number, minimum: 0, maximum: 2, default: 1, description: "Splay.level (largeurs 3 et plus) : multiplicateur d'amplitude de tous les canaux." }
-        center: { type: number, minimum: -1, maximum: 1, default: 0, description: "Splay.center (largeurs 3 et plus) : décalage du centre de la distribution, -1..1." }
-        levelComp: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "Splay.levelComp en valeur numérique (largeurs 3 et plus) : 0 = aucune compensation, 0.5 = puissance égale (défaut, équivalent de true en débit audio), 1 = amplitude égale." }
+        spread: { type: number, minimum: 0, maximum: 1, default: 1, description: "Splay.spread (en mode Splay dès deux canaux) : 0 = tous les canaux au centre, 1 = distribution maximale." }
+        useSplay: { type: boolean, default: false, description: "À partir de deux canaux, active la répartition Splay. Désactivé, additionne les paires par côté et place les entrées mono sur les deux côtés." }
+        splayLevel: { type: number, minimum: 0, maximum: 2, default: 1, description: "Splay.level (en mode Splay dès deux canaux) : multiplicateur d'amplitude de tous les canaux." }
+        center: { type: number, minimum: -1, maximum: 1, default: 0, description: "Splay.center (en mode Splay dès deux canaux) : décalage du centre de la distribution, -1..1." }
+        levelComp: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "Splay.levelComp en valeur numérique (en mode Splay dès deux canaux) : 0 = aucune compensation, 0.5 = puissance égale (défaut, équivalent de true en débit audio), 1 = amplitude égale." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     SourceInput:
       type: object

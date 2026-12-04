@@ -851,6 +851,7 @@ Item {
             source.width = 8;
             source.processing.mix.balance = 0;
             source.processing.mix.center = 0.5;
+            source.processing.mix.useSplay = true;
             source.processing.mix.spread = 1;
             testBridge.applyState(state);
             tab.workspace.page = "mix";
@@ -967,7 +968,12 @@ Item {
             tab.show("src-3");
             tab.workspace.page = "mix";
             controls = child(page(), "stage-controls");
-            verify(controls.control("spread") !== null, "largeur 5 : spread");
+            verify(controls.control("useSplay") !== null);
+            compare(controls.control("spread"), null);
+            const state = clone(stateFixture);
+            state.sources[2].processing.mix.useSplay = true;
+            testBridge.applyState(state);
+            tryVerify(() => controls.control("spread") !== null);
             compare(controls.control("panLevel"), null);
         }
 

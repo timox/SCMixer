@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { ApiError, codes } from '../contract/errors.js';
 import { MAX_CHANNELS } from '../contract/schemas.js';
 
@@ -28,9 +29,15 @@ export function migrateSourceInputs(source) {
   return assignInputs(source, contiguousInputs(source.firstChannel, source.width));
 }
 
-export function inputChannels(source) {
+export function inputGroups(source) {
   return (source.inputs ?? contiguousInputs(source.firstChannel, source.width))
-    .flatMap(({first, width}) => Array.from({length: width}, (_, i) => first + i));
+    .map(({first, width}) => Array.from({length: width}, (_, i) => first + i));
+}
+
+export function inputChannels(source) { return inputGroups(source).flat(); }
+
+export function sameInputRouting(a, b) {
+  return isDeepStrictEqual(inputGroups(a), inputGroups(b));
 }
 
 export function checkSourceInputs(sources, capacity = MAX_CHANNELS) {

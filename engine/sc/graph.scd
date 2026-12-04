@@ -582,7 +582,7 @@
 
 // Création d'une source. `old` (source à remplacer, ou nil) : le fondu de sortie de l'ancienne chaîne et la création de la
 // nouvelle partent dans le MÊME bundle (mêmes blocs de contrôle), la nouvelle chaîne étant placée juste après l'ancienne.
-~mxCreateSource = { |id, meterId, inputChannels, width, proc, old|
+~mxCreateSource = { |id, meterId, inputChannels, width, proc, old, sides|
   var server = ~mxServer;
   var source, group, bus, nodes, kinds, args, bands, channels;
   var ramp = ~mxRemoveRamp.(server);
@@ -597,6 +597,10 @@
     or: { channels.any { |n| n.isInteger.not or: { n < 1 or: { n > ~mxInputChannels } } } }
     or: { channels.asSet.size != width }) {
     Error("Entrées invalides, répétées ou au-delà des " ++ ~mxInputChannels ++ " entrées : " ++ channels).throw;
+  };
+  sides = sides ?? { Array.fill(width, { |i| if(i.even and: { i == (width-1) }) { 0 } { if(i.even) { -1 } { 1 } } }) };
+  if(sides.size != width or: { sides.any { |side| [-1, 0, 1].includes(side).not } }) {
+    Error("Affectation gauche/droite invalide").throw;
   };
   // Réservation avant toute attente (server.sync) : aucune autre commande ne peut prendre cet id.
   ~mxSources[id] = (id: id, pending: true);
@@ -641,6 +645,7 @@
       nodes[\dyn] = Synth.tail(group, ~mxDefName.(\dyn, width), [\bus, bus.index] ++ args[\dyn]);
       nodes[\mix] = Synth.tail(group, ~mxDefName.(\mix, width), [\bus, bus.index,
         \out, ~mxMasterBus.index, \cueOut, ~mxCueBus.index] ++ args[\mix]
+        ++ if(width > 1) { sides.collect { |side,i| [("pairSide" ++ i).asSymbol, side] }.flat } { [] }
         ++ [\fadeSeconds, ramp]);
     });
 
@@ -669,18 +674,18 @@
   ~mxNodeIds.(id)
 };
 
-~mxAddSource = { |id, meterId, inputChannels, width, proc|
-  ~mxCreateSource.(id, meterId, inputChannels, width, proc, nil)
+~mxAddSource = { |id, meterId, inputChannels, width, proc, sides|
+  ~mxCreateSource.(id, meterId, inputChannels, width, proc, nil, sides)
 };
 
 // Déplacement ou remplacement d'une source existante (PATCH de largeur ou de canaux) : les SynthDefs de la largeur sont
 // construits d'abord (~mxEnsureWidth, avec attente), puis un seul bundle fait descendre l'ancienne chaîne et monter la nouvelle.
-~mxReplaceSource = { |id, meterId, inputChannels, width, proc|
+~mxReplaceSource = { |id, meterId, inputChannels, width, proc, sides|
   var old = ~mxSource.(id);
   ~mxEnsureWidth.(width);
   // L'attente ci-dessus a pu laisser passer une autre commande : l'ancienne chaîne doit être toujours la source de l'id.
   if(~mxSources[id] !== old) { Error("Source modifiée pendant la construction : " ++ id).throw };
-  ~mxCreateSource.(id, meterId, inputChannels, width, proc, old)
+  ~mxCreateSource.(id, meterId, inputChannels, width, proc, old, sides)
 };
 
 // Libération différée du groupe et du bus d'une source dont le fondu de sortie est lancé.
