@@ -26,6 +26,10 @@ export function registerVstRoutes(api, engine) {
   api.put('/plugins/settings', local, route((req, res) => {
     res.json(engine.vstCatalog.configure(parse(settings, req.body, 'Préférences VST3')));
   }));
+  api.post('/plugins/blacklist', local, route((req, res) => {
+    const {files} = parse(z.strictObject({files:z.array(z.string()).min(1)}), req.body, 'Exclusion VST3');
+    res.json(engine.vstCatalog.configure({blacklist:[...engine.vstCatalog.blacklist, ...files]}));
+  }));
   api.post('/plugins/scan', local, route((req, res) => {
     engine.vstCatalog.scan().catch(error => console.error('Inventaire VST3 :', error.message));
     res.status(202).json(engine.vstCatalog.snapshot());

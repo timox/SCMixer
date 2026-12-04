@@ -10240,5 +10240,38 @@
         ]
       }
     }
-  }
+  },
+  "sections": [
+    {
+      "label": "Source",
+      "path": [
+        "source"
+      ]
+    },
+    {
+      "label": "Multibande",
+      "path": [
+        "source",
+        "bandCompressor"
+      ]
+    },
+    {
+      "label": "Master et Cue",
+      "path": [
+        "output"
+      ]
+    },
+    {
+      "label": "Bancs de mesure",
+      "path": [
+        "bench"
+      ]
+    },
+    {
+      "label": "Moteur",
+      "path": [
+        "internalSynthDefs"
+      ]
+    }
+  ]
 }

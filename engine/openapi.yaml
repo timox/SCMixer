@@ -82,8 +82,29 @@ paths:
           name: name
           required: true
           schema: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_]*$' }
+        - { in: query, name: format, schema: { type: string, enum: [html, json], default: html } }
       responses:
-        '200': { description: Aide du SuperCollider installé, content: { text/html: { schema: { type: string } } } }
+        '200':
+          description: Aide locale, HTML par défaut ou blocs pour la fiche DSP.
+          content:
+            text/html: { schema: { type: string } }
+            application/json:
+              schema:
+                type: object
+                required: [title, summary, description, methods, arguments, warnings, examples]
+                properties:
+                  title: { type: string }
+                  summary: { type: string }
+                  description: { type: string }
+                  methods: { type: array, items: { type: string } }
+                  arguments:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, text]
+                      properties: { name: { type: string }, text: { type: string } }
+                  warnings: { type: array, items: { type: string } }
+                  examples: { type: array, items: { type: string } }
         '404': { description: Classe sans aide locale }
   /api/engine/start:
     post:
@@ -211,10 +232,29 @@ paths:
           description: État du catalogue ou de l’instance
           content: { application/json: { schema: { $ref: '#/components/schemas/VstCatalog' } } }
         default: { $ref: '#/components/responses/Error' }
+  /api/plugins/blacklist:
+    post:
+      tags: [Moteur]
+      summary: Ajouter plusieurs fichiers VST3 à la liste noire en une opération
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [files]
+              properties:
+                files: {type: array, minItems: 1, items: {type: string}}
+      responses:
+        '200':
+          description: Catalogue après enregistrement des exclusions
+          content: { application/json: { schema: { $ref: '#/components/schemas/VstCatalog' } } }
+        default: { $ref: '#/components/responses/Error' }
   /api/plugins/scan:
     post:
       tags: [Moteur]
-      summary: Lancer la découverte locale des effets VST3
+      summary: Analyser tous les dossiers configurés pour les effets VST3
       responses:
         '202':
           description: État du catalogue ou de l’instance
@@ -1151,10 +1191,25 @@ components:
           type: array
           items:
             type: object
-            required: [path, message]
+            required: [path, message, id, file, name, folder, stage, cause, raw, at]
             properties:
               path: {type: string}
               message: {type: string}
+              id: {type: string, description: Identifiant stable pour ce chemin local}
+              file: {type: string, description: Chemin complet du module ou de la ressource en erreur}
+              name: {type: string}
+              folder: {type: string, description: Dossier relatif à la racine analysée}
+              stage: {type: string, enum: [analysis, load]}
+              raw: {type: string, description: Diagnostic brut conservé par le moteur}
+              at: {type: [string, 'null'], format: date-time, description: Date de détection ou du relevé pour les anciens inventaires}
+              cause:
+                type: object
+                required: [key, label, code, detail]
+                properties:
+                  key: {type: string, description: Clé de regroupement stable}
+                  label: {type: string}
+                  code: {type: [string, 'null']}
+                  detail: {type: string}
     VstControls:
       type: object
       required: [generation, hasEditor, parameters]
@@ -1268,8 +1323,17 @@ components:
               rmsDb: { type: [number, 'null'], description: "RMS en dBFS (plancher -120), null sans mesure." }
     ParameterCatalog:
       type: object
-      required: [source, output, bench, internalSynthDefs]
+      required: [source, output, bench, internalSynthDefs, sections]
       properties:
+        sections:
+          type: array
+          description: Sections du dictionnaire dans leur ordre d’affichage. Chaque chemin désigne un groupe de descripteurs du catalogue.
+          items:
+            type: object
+            required: [label, path]
+            properties:
+              label: { type: string }
+              path: { type: array, minItems: 1, items: { type: string } }
         internalSynthDefs:
           type: object
           description: "Dictionnaire des SynthDefs de routage, télémétrie, enregistrement et mesure, indexés par leur nom."
@@ -1532,7 +1596,7 @@ components:
         time: { type: string, format: date-time }
         stream:
           type: string
-          enum: [stdout, stderr, error, service]
+          enum: [stdout, stderr, error, service, timoxVasio]
           description: "stdout, stderr : sortie de sclang (qui relaie celle de scsynth) ; error : erreur du processus sclang ; service : changement d'état du moteur."
         text: { type: string }
     EngineLog:

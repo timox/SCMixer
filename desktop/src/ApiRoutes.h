@@ -81,6 +81,11 @@ inline Operation putPluginsSettings()
     return {QStringLiteral("PUT"), QStringLiteral("/api/plugins/settings")};
 }
 
+inline Operation postPluginsBlacklist()
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/plugins/blacklist")};
+}
+
 inline Operation postPluginsScan()
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/plugins/scan")};

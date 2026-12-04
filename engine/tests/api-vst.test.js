@@ -43,6 +43,12 @@ test('catalogue hors session audio : scan, préférence confirmée et exclusion 
   const updated = await h.call('PUT', '/api/plugins/settings', settings);
   assert.equal(updated.status, 200);
   assert.deepEqual(updated.body.effects, []);
+  const extra = ['A.vst3', 'B.vst3'].map(name => path.join(dir,name));
+  const excluded = await h.call('POST','/api/plugins/blacklist',{files:extra});
+  assert.equal(excluded.status,200);
+  assert.deepEqual(excluded.body.blacklist,[file,...extra]);
+  assert.equal((await h.call('POST','/api/plugins/blacklist',{files:[path.join(dir,'C.vst3'),'wrong']})).status,400);
+  assert.deepEqual((await h.call('GET','/api/plugins/catalog')).body.blacklist,[file,...extra]);
   await assert.rejects(h.engine.vstCatalog.resolve(file), {code:'VALIDATION'});
 });
 

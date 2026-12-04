@@ -1,3 +1,4 @@
+import { helpBlocks } from '../schelp-blocks.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,7 @@ const inlineHelp = (text) => html(text)
   .replace(/link::Classes\/([A-Za-z]\w*)(?:#[^:]*)?::/gi, (_, name) => `<a href="${name}">${name}</a>`);
 
 function helpPage(name, source) {
-  const sections = source.split(/(^code::[\s\S]*?^::\s*$)/m).map((chunk) => {
+  const sections = source.split(/(^code::[^\S\n]*\n[\s\S]*?^::\s*$)/m).map((chunk) => {
     if (chunk.startsWith('code::')) return `<pre>${html(chunk.replace(/^code::\s*/i, '').replace(/\s*::\s*$/, ''))}</pre>`;
     return chunk.split(/\r?\n/).map((line) => {
       const heading = /^(argument|method|summary|section|subsection|description|classmethods|instancemethods|examples)::\s*(.*)/i.exec(line.trim());
@@ -41,6 +42,7 @@ export function registerParameterRoutes(api, engine, scDir = DEFAULT_SC_DIR) {
     for (const root of new Set([scDir, bundledHelpRoot, DEFAULT_SC_DIR, resolveVstExtension()].filter(Boolean))) {
       try {
         const source = await fs.readFile(path.join(root, 'HelpSource', 'Classes', `${name}.schelp`), 'utf8');
+        if (req.query.format === 'json') return res.json(helpBlocks(name, source));
         return res.type('html').send(helpPage(name, source));
       } catch (error) {
         if (error.code !== 'ENOENT') throw error;

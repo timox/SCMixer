@@ -39,6 +39,39 @@ test('Windows : emplacements utilisateur, machine et application', () => {
   assert.equal(path.basename(path.dirname(roots[2])), 'desktop');
 });
 
+test('incidents : message réel, silence, délai et cause inconnue restent distincts après redémarrage', async t => {
+  const command = 'Échec de la sonde VST3 : Command failed: host.exe probe file.vst3 _ output.ini\n';
+  const errors = {
+    Dll:new Error(command + 'Probe failed: Initialisation DLL échouée. [1114]'),
+    Silence:new Error(command),
+    Temps:new Error(command, {cause:Object.assign(new Error(), {killed:true,signal:'SIGKILL'})}),
+    Autre:new Error('Erreur non classée'),
+  };
+  const {root,options,catalog} = await setup(t, file => { throw errors[path.basename(file, '.vst3')]; });
+  const folder = path.join(root,'Éditeur');
+  await fs.mkdir(folder);
+  for (const name of Object.keys(errors)) await fs.writeFile(path.join(name === 'Dll' ? folder : root, name+'.vst3'), '');
+  const result = await catalog.scan();
+  const byName = Object.fromEntries(result.issues.map(issue => [issue.name,issue]));
+  assert.equal(byName.Dll.folder,'Éditeur');
+  assert.equal(byName.Silence.folder,'');
+  assert.equal(byName.Dll.cause.key,'dll-init-failed');
+  assert.equal(byName.Dll.cause.code,'Windows 1114');
+  assert.equal(byName.Dll.cause.detail,'Initialisation DLL échouée. [1114]');
+  assert.equal(byName.Dll.raw,errors.Dll.message);
+  assert.equal(byName.Silence.cause.key,'probe-no-output');
+  assert.equal(byName.Temps.cause.key,'timeout');
+  assert.equal(byName.Autre.cause.key,'other');
+  assert.deepEqual(new VstCatalog(options).snapshot().issues,result.issues);
+  const cache = JSON.parse(await fs.readFile(catalog.cacheFile,'utf8'));
+  cache.issues = result.issues.map(({path,message}) => ({path,message}));
+  await fs.writeFile(catalog.cacheFile,JSON.stringify(cache));
+  const legacy = new VstCatalog(options).snapshot().issues.find(issue => issue.name === 'Dll');
+  assert.equal(legacy.id,byName.Dll.id);
+  assert.equal(legacy.cause.key,'dll-init-failed');
+  assert.equal(legacy.at,cache.scannedAt);
+});
+
 test('scan récursif : JSON5, dédoublonnage par CID et exclusion des VST2 / instruments / bundles ambigus', async t => {
   const {temp,root,catalog} = await setup(t);
   const main = await makeBundle(path.join(root,'éditeur'), 'Echo', [effect(), {...effect(), Category:'Component Controller Class'}]);

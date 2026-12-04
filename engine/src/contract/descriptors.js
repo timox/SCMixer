@@ -477,6 +477,13 @@ for (const [scope, overrides] of Object.entries(presentations)) {
 CATALOG.internalSynthDefs = Object.fromEntries(Object.entries(INTERNAL_SYNTH_DEFS).map(([name, functions]) => [
   name, { label: name, fields: [], implementation: withCalls({ name, synthDef: name, functions, ...VST_SNIPPETS[name] }) },
 ]));
+CATALOG.sections = [
+  { label: 'Source', path: ['source'] },
+  { label: 'Multibande', path: ['source', 'bandCompressor'] },
+  { label: 'Master et Cue', path: ['output'] },
+  { label: 'Bancs de mesure', path: ['bench'] },
+  { label: 'Moteur', path: ['internalSynthDefs'] },
+];
 CATALOG.output.eq.extraBands = EQ_EXTRA_BANDS;
 const fixedStages = fixedStageImplementations(EQ_EXTRA_BANDS, CROSSOVER_CASCADES);
 for (const [scope, entries] of Object.entries(fixedStages)) {

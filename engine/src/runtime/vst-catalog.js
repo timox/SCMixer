@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { ApiError } from '../contract/errors.js';
 import { writeJsonAtomic } from '../session/atomic-file.js';
 import { probeVst3 } from './vst-probe.js';
+import { vstIncident } from './vst-incident.js';
 
 const invalid = message => new ApiError('VALIDATION', 400, message);
 const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
@@ -97,7 +98,10 @@ function classify(classes, modulePath) {
 const cachedCatalog = z.object({
   roots:z.array(z.string()), blacklist:z.array(z.string()), scannedAt:z.iso.datetime().nullable(),
   effects:z.array(z.object({cid:z.string().regex(/^[A-F0-9]{32}$/), name:z.string().min(1), vendor:z.string(), path:z.string()})),
-  issues:z.array(z.object({path:z.string(), message:z.string()})),
+  issues:z.array(z.object({
+    path:z.string(), message:z.string(), raw:z.string().optional(), at:z.iso.datetime().nullable().optional(),
+    cause:z.object({key:z.string(), label:z.string(), code:z.string().nullable(), detail:z.string()}).optional(),
+  })),
 });
 
 export class VstCatalog {
@@ -123,7 +127,7 @@ export class VstCatalog {
     } catch (error) {
       if (!absent(error)) {
         this.policyError = 'Préférences VST3 illisibles. Enregistrer les dossiers et la liste noire pour réactiver le chargement.';
-        this.issues = [{path:this.file, message:this.policyError}];
+        this.issues = [this.issue(this.file, new Error(this.policyError))];
         return;
       }
     }
@@ -132,14 +136,21 @@ export class VstCatalog {
       if (JSON.stringify(cached.roots) !== JSON.stringify(this.configuredRoots)
           || JSON.stringify(cached.blacklist) !== JSON.stringify(this.blacklist)) return;
       this.effects = cached.effects.filter(effect => !this.blocked(effect.path));
-      this.issues = cached.issues;
+      this.issues = cached.issues.map(issue => ({
+        ...vstIncident(issue.path, new Error(issue.message), cached.roots, issue.at ?? cached.scannedAt, issue.cause),
+        raw:issue.raw ?? issue.message,
+      }));
       this.scannedAt = cached.scannedAt;
     } catch (error) {
-      if (!absent(error)) this.issues = [{path:this.cacheFile, message:'Inventaire VST3 illisible. Relancer le scan.'}];
+      if (!absent(error)) this.issues = [this.issue(this.cacheFile, new Error('Inventaire VST3 illisible. Relancer le scan.'))];
     }
   }
 
   get configuredRoots() { return [...this.defaultDirectories, ...this.directories]; }
+
+  issue(file, error, roots = this.configuredRoots) {
+    return vstIncident(file, error, roots, new Date().toISOString());
+  }
 
   get policySignal() {
     if (this.policyError) throw invalid(this.policyError);
@@ -152,7 +163,7 @@ export class VstCatalog {
       writeJsonAtomic(this.cacheFile, {roots:this.configuredRoots, blacklist:this.blacklist,
         scannedAt:this.scannedAt, effects:this.effects, issues:this.issues});
     } catch (error) {
-      this.issues.push({path:this.cacheFile, message:'Inventaire non enregistré : ' + error.message});
+      this.issues.push(this.issue(this.cacheFile, new Error('Inventaire non enregistré : ' + error.message)));
     }
   }
 
@@ -188,7 +199,7 @@ export class VstCatalog {
     for (const candidate of this.configuredRoots) {
       try { roots.add(localPath(await files.realpath(candidate))); }
       catch (error) {
-        if (!absent(error) || this.directories.includes(candidate)) issues.push({path:candidate, message:error.message});
+        if (!absent(error) || this.directories.includes(candidate)) issues.push(this.issue(candidate, error));
       }
     }
     return [...roots];
@@ -238,7 +249,7 @@ export class VstCatalog {
           }
         }
       } catch (error) {
-        if (!signal.aborted) issues.push({path:candidate, message:error.message});
+        if (!signal.aborted) issues.push(this.issue(candidate, error, roots));
       }
     };
     for (const root of roots) await visit(root);

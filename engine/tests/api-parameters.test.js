@@ -15,12 +15,16 @@ test('aide locale SuperCollider : lit la classe du moteur configuré et affiche 
   t.after(() => fs.rm(scDir, { recursive: true, force: true }));
   const classes = path.join(scDir, 'HelpSource', 'Classes');
   await fs.mkdir(classes, { recursive: true });
-  await fs.writeFile(path.join(classes, 'SOS.schelp'), 'class:: SOS\nargument:: a0\nCoefficient local\ncode::\n1 < 2\n::\n');
+  await fs.writeFile(path.join(classes, 'SOS.schelp'), 'class:: SOS\nsummary:: Filtre\nmethod:: ar, kr\nargument:: a0\nCoefficient local\ncode::valeur:: du filtre.\nWARNING: borne\ncode::\n1 < 2\n::\n');
   const h = await startHarness({ running: false, engineOptions: { scDir } });
   t.after(() => h.close());
   const response = await fetch(h.base + '/api/supercollider/help/SOS');
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /text\/html/);
+  const structured = await fetch(h.base + '/api/supercollider/help/SOS?format=json');
+  assert.deepEqual(await structured.json(), { title: 'SOS', summary: 'Filtre', description: '',
+    methods: ['ar', 'kr'], arguments: [{name: 'a0', text: 'Coefficient local valeur du filtre.'}],
+    warnings: ['borne'], examples: ['1 < 2'] });
   const html = await response.text();
   assert.match(html, /<h2>a0<\/h2>/);
   assert.match(html, /Coefficient local/);
@@ -47,6 +51,7 @@ function valueAt(obj, dotted) {
 function flatten(catalog) {
   const out = new Map();
   for (const [scope, stages] of Object.entries(catalog)) {
+    if (scope === 'sections') continue;
     for (const [stage, value] of Object.entries(stages)) {
       if (value.fields) {
         for (const field of value.fields) out.set(`${scope}:${stage}.${field.key}`, field);
@@ -60,6 +65,18 @@ function flatten(catalog) {
   }
   return out;
 }
+
+test('les sections publiées pointent sur des étages réels et couvrent les familles du catalogue', () => {
+  const catalog = buildParameterCatalog();
+  const paths = catalog.sections.map(({label, path}) => {
+    assert.ok(label);
+    const group = path.reduce((value, key) => value[key], catalog);
+    assert.ok(Object.values(group).some(stage => Array.isArray(stage.fields)));
+    return path.join('.');
+  });
+  assert.equal(new Set(paths).size, paths.length);
+  assert.deepEqual(new Set(paths), new Set(['source', 'output', 'internalSynthDefs', 'bench', 'source.bandCompressor']));
+});
 
 test('les pages de la chaîne sont publiées par le catalogue', () => {
   const {source, output} = buildParameterCatalog();
