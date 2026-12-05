@@ -1,0 +1,13 @@
+<!-- @dsCard group="Structure" height=120 subtitle="OngletsEspaces.qml + EngineBar.qml · onglets par activité et bandeau moteur" -->
+<div class="tabs"><span class="tab on">Mixage</span><span class="tab">Traitements</span><span class="tab hov">Mesures</span><span class="tab">Session</span><span class="tab">Diagnostic</span><span class="sp"></span><span class="tab">+</span><span class="tab">Panneaux ▾</span></div>
+<div class="bar"><span>Qt : interface prête &nbsp;|&nbsp; Node/API : connecté &nbsp;|&nbsp; SuperCollider : en marche (scsynth PID 7003)</span><span class="sp"></span><button disabled>Démarrer</button><button>Arrêter</button><button>Redémarrer</button><button>Panic</button><button class="b">Tout réinitialiser</button></div>
+<style>
+body{margin:0;background:var(--bg);font-family:var(--font-sans)}
+.tabs{display:flex;gap:2px;padding:4px}
+.tab{padding:6px 14px;font-size:14px;color:var(--dim);border-radius:var(--radius-md)}
+.tab.on{background:var(--accent);color:var(--bg)}.tab.hov{background:var(--panel)}
+.sp{flex:1}
+.bar{display:flex;align-items:center;gap:8px;padding:6px 12px;color:var(--text);font-size:12px;white-space:nowrap}
+button{white-space:nowrap;height:24px;padding:0 9px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--line);border-radius:var(--radius-sm)}
+button:disabled{opacity:.5}.b{background:var(--panel2);font-weight:700}
+</style>

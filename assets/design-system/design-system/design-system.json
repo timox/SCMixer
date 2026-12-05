@@ -1,0 +1,333 @@
+{
+  "v": 3,
+  "assetGroups": {
+    "Captures": {
+      "files": {
+        "01-console.png": {
+          "blob": "8c0124855db69cacbe5f111cd37d5de7",
+          "name": "01-console.png",
+          "size": 89617,
+          "type": "image/png"
+        },
+        "02-traitements.png": {
+          "blob": "b19a787f662d00b66cb6d42e0b760713",
+          "name": "02-traitements.png",
+          "size": 87688,
+          "type": "image/png"
+        },
+        "03-presets.png": {
+          "blob": "fb5c0e2f934176670896d8e84caa6ebc",
+          "name": "03-presets.png",
+          "size": 53892,
+          "type": "image/png"
+        },
+        "04-routage.png": {
+          "blob": "4b19b5d032aaa6022fdc94ca25ecd6d4",
+          "name": "04-routage.png",
+          "size": 129595,
+          "type": "image/png"
+        },
+        "05-moteur.png": {
+          "blob": "e2719fc00e8364dc2e782ee76343d382",
+          "name": "05-moteur.png",
+          "size": 117009,
+          "type": "image/png"
+        },
+        "06-source-input.png": {
+          "blob": "b98c6dccda7062ee974a203e6a5fff3a",
+          "name": "06-source-input.png",
+          "size": 87129,
+          "type": "image/png"
+        },
+        "07-source-inputCompressor.png": {
+          "blob": "0c040a7b3a229dec5140b111d738ea87",
+          "name": "07-source-inputCompressor.png",
+          "size": 149344,
+          "type": "image/png"
+        },
+        "08-source-eq.png": {
+          "blob": "d29f4471659daee47ccb5e8ee81e1367",
+          "name": "08-source-eq.png",
+          "size": 165950,
+          "type": "image/png"
+        },
+        "09-source-filters.png": {
+          "blob": "15a87f82aac3c3c131c79347e85955e4",
+          "name": "09-source-filters.png",
+          "size": 161309,
+          "type": "image/png"
+        },
+        "10-source-pitch.png": {
+          "blob": "2e08732f2b67ec38708e81cf87c3b690",
+          "name": "10-source-pitch.png",
+          "size": 101518,
+          "type": "image/png"
+        },
+        "11-source-bandCompressor.png": {
+          "blob": "5b96cb5fb0c8c1245e1c9deeda6460f5",
+          "name": "11-source-bandCompressor.png",
+          "size": 264096,
+          "type": "image/png"
+        },
+        "12-source-mix.png": {
+          "blob": "9a947b6d9540714bc4d6c6e733f16641",
+          "name": "12-source-mix.png",
+          "size": 109181,
+          "type": "image/png"
+        },
+        "13-master.png": {
+          "blob": "421b7a467fd70575d9c0504da6d89c09",
+          "name": "13-master.png",
+          "size": 81469,
+          "type": "image/png"
+        },
+        "14-master-infraHpf.png": {
+          "blob": "60a8574f37918cec46c976b1fa05b1c5",
+          "name": "14-master-infraHpf.png",
+          "size": 101476,
+          "type": "image/png"
+        },
+        "15-master-sideHpf.png": {
+          "blob": "80c557e16c4798356f4aef68af0b8bad",
+          "name": "15-master-sideHpf.png",
+          "size": 116256,
+          "type": "image/png"
+        },
+        "16-master-eq.png": {
+          "blob": "a4719751b8b895a3f4caacd9d0e7f703",
+          "name": "16-master-eq.png",
+          "size": 167283,
+          "type": "image/png"
+        },
+        "17-master-mix.png": {
+          "blob": "b297c20bbf311bd1b641c79b0f560e22",
+          "name": "17-master-mix.png",
+          "size": 85662,
+          "type": "image/png"
+        },
+        "18-master-clipper.png": {
+          "blob": "d01febc9ff7ec471260fec334e3f47f2",
+          "name": "18-master-clipper.png",
+          "size": 131157,
+          "type": "image/png"
+        },
+        "19-master-limiter.png": {
+          "blob": "d60c2137a63fe6c7a8897354859da9ae",
+          "name": "19-master-limiter.png",
+          "size": 105010,
+          "type": "image/png"
+        },
+        "20-master-compressor.png": {
+          "blob": "3a128c39bc46693654f5b3fedffbbf4e",
+          "name": "20-master-compressor.png",
+          "size": 142846,
+          "type": "image/png"
+        },
+        "audit-egaliseur.png": {
+          "blob": "a63a75800cf97e6f3faa9f433cecd05d",
+          "name": "audit-egaliseur.png",
+          "size": 77167,
+          "type": "image/png"
+        },
+        "audit-mixage.png": {
+          "blob": "234ad8e4ab92af5b8cfad70758031b6e",
+          "name": "audit-mixage.png",
+          "size": 40931,
+          "type": "image/png"
+        },
+        "audit-multibande.png": {
+          "blob": "0778b51be8c8d17e9860eef2ad8a936b",
+          "name": "audit-multibande.png",
+          "size": 96490,
+          "type": "image/png"
+        },
+        "audit-traitements.png": {
+          "blob": "e42b2b99e87b30da9c6ac6ebaea14146",
+          "name": "audit-traitements.png",
+          "size": 53224,
+          "type": "image/png"
+        }
+      },
+      "name": "Captures",
+      "order": [
+        "01-console.png",
+        "02-traitements.png",
+        "03-presets.png",
+        "04-routage.png",
+        "05-moteur.png",
+        "06-source-input.png",
+        "07-source-inputCompressor.png",
+        "08-source-eq.png",
+        "09-source-filters.png",
+        "10-source-pitch.png",
+        "11-source-bandCompressor.png",
+        "12-source-mix.png",
+        "13-master.png",
+        "14-master-infraHpf.png",
+        "15-master-sideHpf.png",
+        "16-master-eq.png",
+        "17-master-mix.png",
+        "18-master-clipper.png",
+        "19-master-limiter.png",
+        "20-master-compressor.png",
+        "audit-mixage.png",
+        "audit-traitements.png",
+        "audit-egaliseur.png",
+        "audit-multibande.png"
+      ],
+      "tile": "l"
+    },
+    "Logos": {
+      "files": {
+        "scmix-icon-256.png": {
+          "blob": "9aa7ea8029504e7e600e784d36c6fa80",
+          "name": "scmix-icon-256.png",
+          "size": 3883,
+          "type": "image/png"
+        },
+        "scmix-icon-transparent.svg": {
+          "blob": "71626295cc0ecdf82e4645d85e3235db",
+          "name": "scmix-icon-transparent.svg",
+          "size": 8382,
+          "type": "image/svg+xml"
+        },
+        "scmix-icon.svg": {
+          "blob": "8cab68ad240bfd6031c2b018efa1a219",
+          "name": "scmix-icon.svg",
+          "size": 8444,
+          "type": "image/svg+xml"
+        },
+        "scmix-lockup-dark.svg": {
+          "blob": "5cca9120254abc12b922e487353c21ef",
+          "name": "scmix-lockup-dark.svg",
+          "size": 8785,
+          "type": "image/svg+xml"
+        },
+        "scmix-lockup-light.svg": {
+          "blob": "289fe6a485353350ceb29024cceb428c",
+          "name": "scmix-lockup-light.svg",
+          "size": 8729,
+          "type": "image/svg+xml"
+        }
+      },
+      "name": "Logos",
+      "order": [
+        "scmix-icon.svg",
+        "scmix-icon-transparent.svg",
+        "scmix-lockup-dark.svg",
+        "scmix-lockup-light.svg",
+        "scmix-icon-256.png"
+      ],
+      "tile": "m"
+    },
+    "Graphe": {
+      "name": "Graphe",
+      "tile": "l",
+      "order": [
+        "capture-utilisateur-graphe.png",
+        "nav-01-arbre.png",
+        "nav-03-bus.png",
+        "nav-07-insert-actif.png",
+        "nav-12-panne.png",
+        "nav-17-prise.png",
+        "M02-toutes-chaines.png",
+        "M08-insert.png",
+        "M11-activite.png",
+        "Q22-somme.png",
+        "Q26-fenetre-etroite.png"
+      ],
+      "files": {
+        "capture-utilisateur-graphe.png": {
+          "name": "capture-utilisateur-graphe.png",
+          "blob": "3f71ccf33c365e40450271d38e7dc476",
+          "size": 194258,
+          "type": "image/png"
+        },
+        "nav-01-arbre.png": {
+          "name": "nav-01-arbre.png",
+          "blob": "9b953a8389bc1be345e66f2c3a99eb25",
+          "size": 38622,
+          "type": "image/png"
+        },
+        "nav-03-bus.png": {
+          "name": "nav-03-bus.png",
+          "blob": "17ff5e2482d22f8e072668dff274a3d4",
+          "size": 41418,
+          "type": "image/png"
+        },
+        "nav-07-insert-actif.png": {
+          "name": "nav-07-insert-actif.png",
+          "blob": "ed77144737f9a4939f5709be6637033c",
+          "size": 72139,
+          "type": "image/png"
+        },
+        "nav-12-panne.png": {
+          "name": "nav-12-panne.png",
+          "blob": "bcbb68a9579eb4f9b80bdd861288ac7b",
+          "size": 74962,
+          "type": "image/png"
+        },
+        "nav-17-prise.png": {
+          "name": "nav-17-prise.png",
+          "blob": "e171617d23d5fa040264088f1684c137",
+          "size": 9895,
+          "type": "image/png"
+        },
+        "M02-toutes-chaines.png": {
+          "name": "M02-toutes-chaines.png",
+          "blob": "96622a5edb2205da2ef9f803d35c9e99",
+          "size": 131674,
+          "type": "image/png"
+        },
+        "M08-insert.png": {
+          "name": "M08-insert.png",
+          "blob": "efaad018220f4e703927461add924c37",
+          "size": 141038,
+          "type": "image/png"
+        },
+        "M11-activite.png": {
+          "name": "M11-activite.png",
+          "blob": "d73be4d43b853249d2661f40dae44374",
+          "size": 138623,
+          "type": "image/png"
+        },
+        "Q22-somme.png": {
+          "name": "Q22-somme.png",
+          "blob": "a3f160fe1e177eed4aecb9c134b2c1b0",
+          "size": 170470,
+          "type": "image/png"
+        },
+        "Q26-fenetre-etroite.png": {
+          "name": "Q26-fenetre-etroite.png",
+          "blob": "40f5b054107ed135b8d6df3ee57d701c",
+          "size": 130172,
+          "type": "image/png"
+        }
+      }
+    }
+  },
+  "blobs": {},
+  "createdOnFiles": {
+    "at": "2026-12-03T12:18:54Z",
+    "v": 1
+  },
+  "docs": {
+    "sections": []
+  },
+  "groups": [
+    "Logos",
+    "Captures",
+    "Graphe"
+  ],
+  "lastChange": {
+    "by": "Johnny",
+    "at": "2026-12-05T00:02:22Z",
+    "via": "échange du 5 décembre 2026",
+    "note": "Section Couloirs (définitions figées), couleurs bandLowMid / bandHighMid / bandAir, maquette 10 : destinations multiples"
+  },
+  "layout": "files",
+  "libraries": [],
+  "namespace": "SCMixer",
+  "sections": {},
+  "title": "SCMixer"
+}

@@ -1,0 +1,36 @@
+# SCMixer · système de design (5 décembre 2026)
+
+Référence : dépôt timox/SCMixer, `main@b8114b4`. Thème Ardoise. Cette archive remplace intégralement `assets/design-system/`.
+
+- `design-system/` : copie exacte du design system publié (tokens.json, sections .md, composants et maquettes avec preview.html, assets : logos, captures, graphe audio).
+- `consignes-agents/` : 19 fichiers : 17 consignes pour les agents, la référence d'utilisation `systeme-de-design-scmixer.md`, et `scmixer-instructions-consolidees.md`, qui réunit le tout dans l'ordre d'exécution (18 parties).
+- `maquettes/` : maquettes autonomes 1 à 10, toutes (HTML avec tokens intégrés + PNG) et planche GraphBadge v2.
+- `rendus/` : rendus PNG de chaque composant et maquette du design system.
+- `references/` : images de référence déjà présentes dans le dépôt (inchangées).
+
+Point d'entrée humain : `consignes-agents/systeme-de-design-scmixer.md`. Point d'entrée agent : `consignes-agents/scmixer-instructions-consolidees.md`.
+
+## Nouveautés de cette livraison
+
+| Sujet | Maquettes | Consignes |
+|---|---|---|
+| Vérification de l'adhérence et corrections préalables (P1 à P12, GO / NO-GO) | — | `verification-diagnostic-dsp-agent.md` |
+| Effets VST3 : onglet Incidents regroupé par cause, panneau des inserts | 5 bis | `incidents-vst3-agent.md` |
+| Diagnostic : Moteur et journal, API | 7, 7 bis | `diagnostic-dictionnaire-dsp-agent.md` |
+| Dictionnaire DSP dans le menu principal, fiche DSP intégrée (Réglages et fonctions · Code · Variantes · Notes · Aide · Graphe) ; graphe SC dessiné selon la convention hsc3-dot / scalacollider-dot | 8, 8 bis, 8 ter, 8 quater | `diagnostic-dictionnaire-dsp-agent.md` |
+| Espace Mesures : vérification de l'adhérence (M1 à M7) puis refonte (cible propre, onde, réponse à échelle ajustée, spectre et sorties) | 9 | `verification-mesures-agent.md`, `mesures-agent.md` |
+| Réponse en fréquence mesurée par SuperCollider (fin du recalcul dans l'interface) | — | `reponse-sc-agent.md` |
+| Carte des entrées canal par canal (maquette 6 révisée) | 6 | `carte-entrees-agent.md` |
+| Vue Couloirs pour le mastering multipiste ; définitions figées dans la section Couloirs du design system (`design-system/couloirs.md`) | 10 | `couloirs-agent.md` |
+| Sources par paires : décisions confirmées (identifiant `src-10.in3`, « Entrées 13–14 », nom de l'application reliée dans TimoxVasio) | 6 | `sources-paires-agent.md` |
+| Référence d'utilisation : CodeView, MonoLine, fiche DSP, groupe d'incidents, texte technique, bouton indisponible, graphe d'une SynthDef | — | `systeme-de-design-scmixer.md` |
+
+## Décisions du 4 décembre
+
+- Sources par paires : identifiant interne `src-10.in3`, nom par défaut « Entrées 13–14 », nom de l'application reliée dans TimoxVasio.
+- Fiche DSP : « Variantes » (traitements personnalisés), « traitement d'origine » pour le modèle natif ; le mot « version » n'est pas employé.
+- Notes des fiches : locales au poste.
+- Incidents VST3 : aucune indication interprétative, seul le message réel de la sonde est montré.
+- Réanalyse ciblée d'un fichier VST3 : inconnue ; les routes du catalogue sont à inscrire au contrat (préalable P10).
+- Mesures (5 décembre) : échelle « Ajustée » par défaut ; réponse en fréquence mesurée par SuperCollider dès maintenant ; onde disponible pour les sources seulement.
+- Couloirs (5 décembre) : filtres LR4 par défaut ; redécoupage d'une bande (deux niveaux au maximum) ; un couloir vers plusieurs destinations ; couloirs de bus ; 6 bandes au maximum.

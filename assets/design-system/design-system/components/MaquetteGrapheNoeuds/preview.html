@@ -1,0 +1,168 @@
+<!-- @dsCard group="Propositions" page height=800 width=1280 subtitle="Maquette 4 ter · Graphe audio au niveau Nœuds : groupes et bus en ensembles, sélection par zones translucides" -->
+<div class="app">
+  <div class="bar">
+    <div class="seg"><span>Réglages</span><span class="on">Graphe audio</span></div>
+    <div class="seg small"><span>Groupes</span><span class="on">Nœuds</span><span>Détail</span></div>
+    <span class="tog"><i></i>Circuits actifs</span>
+    <span class="stamp">Relevé 21:52:40 · 7 groupes · 9 bus</span>
+    <button class="btn">Actualiser</button>
+  </div>
+  <div class="crumb"><span class="lvl l0">Serveur SC</span><span class="sep">›</span><span class="lvl l1">Groupe #1</span><span class="sep">›</span><span class="lvl l2">Groupe #1006</span><span class="sep">›</span><span class="lvl l3">Groupe #1049 · mixxx</span><span class="sep">›</span><span class="lvl l4">Nœud #1052 · Égaliseur</span><span class="hint">Chaque niveau de la sélection correspond à une zone de la carte, plus soutenue à mesure qu'on descend.</span></div>
+  <div class="body">
+    <aside class="drawer"><span class="dicon">⋮≡</span><span class="vlabel">Arbre SC</span></aside>
+    <main class="map"><svg id="g" viewBox="0 0 930 610" preserveAspectRatio="xMinYMin meet"></svg>
+      <div class="legend" id="legend"></div>
+    </main>
+    <aside class="insp">
+      <div class="ih"><svg width="30" height="30" id="ib"></svg><div><b>Égaliseur</b><small>nœud #1052 · mx_eq_8 · traitement</small></div></div>
+      <div class="sect">Position dans SuperCollider</div>
+      <div class="path">Groupe #1006 › Groupe #1049 · mixxx<br>rang 2 sur 7 dans son groupe</div>
+      <div class="sect">Bus</div>
+      <div class="kv"><span>lit</span><b>274–281 · 8 can.</b></div>
+      <div class="kv"><span>écrit</span><b>274–281 · 8 can.</b></div>
+      <div class="sect">Détail du traitement · outils SC</div>
+      <div class="tabs2"><span class="on">Graphe UGen</span><span>Contrôles</span><span>Valeurs</span></div>
+      <div class="todo">
+        <b>Pas encore disponible</b>
+        <p>Rempli par le moteur à partir des outils natifs de SuperCollider :</p>
+        <ul><li><code>SynthDescLib</code> · contrôles et valeurs par défaut</li><li><code>SynthDef.dumpUGens</code> · graphe des UGens</li><li><code>/n_query</code>, <code>Node.trace</code> · valeurs courantes du nœud</li></ul>
+      </div>
+      <div class="sect">Aller à</div>
+      <div class="links"><a>Réglages de l'égaliseur</a><a>Fiche DSP</a><a>Dans l'arbre SC</a></div>
+    </aside>
+  </div>
+  <p class="note">Une topologie parmi d'autres (relevé de l'archive, insert VST3 sur vlc qui crée le bus 286–287). Groupes = cadres emboîtés ; bus = rails et couloirs nommés ; sélection = zones translucides emboîtées, une par niveau SC. Aucune règle propre à SCMixer.</p>
+</div>
+<style>
+:root{--controlBorder:#7a8c9b;
+ --zone1:rgba(153,195,203,.05);--zone2:rgba(153,195,203,.08);--zone3:rgba(153,195,203,.13);--zone4:rgba(153,195,203,.24);
+ --busZone:rgba(246,221,166,.10)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text)}
+.app{width:1280px;height:800px;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:12px;padding:10px 10px 6px}
+.seg{display:inline-flex;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);overflow:hidden}
+.seg span{padding:5px 12px;font-size:13px;color:var(--dim)}.seg span.on{background:var(--panel2);color:var(--text);font-weight:600}
+.seg.small span{font-size:12px;padding:4px 10px}
+.tog{display:inline-flex;align-items:center;gap:8px;font-size:12px}
+.tog i{width:28px;height:14px;border-radius:7px;background:var(--line);position:relative}.tog i:after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.stamp{margin-left:auto;font-size:12px;color:var(--dim)}
+.btn{height:26px;padding:0 10px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm)}
+.crumb{display:flex;align-items:center;gap:6px;padding:0 10px 8px 54px;font-size:12px}
+.lvl{padding:3px 8px;border-radius:var(--radius-sm);border:1px solid rgba(153,195,203,.35)}
+.l0{background:transparent}.l1{background:var(--zone1)}.l2{background:var(--zone2)}.l3{background:var(--zone3)}.l4{background:var(--zone4);border-color:var(--accent);font-weight:600}
+.sep{color:var(--dim)}.hint{margin-left:12px;color:var(--dim);font-size:11px}
+.body{flex:1;display:flex;gap:8px;padding:0 10px 6px;min-height:0}
+.drawer{width:34px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:10px;color:var(--dim)}
+.dicon{color:var(--accent)}.vlabel{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px}
+.map{flex:1;display:flex;flex-direction:column;background:var(--meterBg);border:1px solid var(--line);border-radius:var(--radius-lg);padding:6px;min-width:0}
+.map svg{width:100%;flex:1;min-height:0}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--dim);padding:4px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.insp{width:280px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:12px;display:flex;flex-direction:column;gap:7px;overflow:hidden}
+.ih{display:flex;gap:10px;align-items:center}.ih b{display:block;font-size:15px}.ih small{font-size:11px;color:var(--dim)}
+.sect{margin-top:6px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.path{font-size:12px;line-height:1.5;padding:6px 8px;background:var(--zone3);border:1px solid rgba(153,195,203,.35);border-radius:var(--radius-sm)}
+.kv{display:flex;justify-content:space-between;font-size:12px}.kv span{color:var(--dim)}.kv b{font:12px var(--font-mono)}
+.tabs2{display:flex;gap:2px;font-size:12px}.tabs2 span{padding:4px 8px;border-radius:var(--radius-sm);color:var(--dim)}.tabs2 .on{background:var(--panel2);color:var(--text)}
+.todo{border:1px dashed var(--controlBorder);border-radius:var(--radius-sm);padding:8px 10px;font-size:12px;color:var(--dim)}
+.todo b{color:var(--text);font-size:12px}.todo p{margin:4px 0}.todo ul{margin:0;padding-left:16px;line-height:1.55}.todo code{font:11px var(--font-mono);color:var(--text)}
+.links{display:flex;flex-direction:column;gap:3px}.links a{font-size:13px;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.note{margin:0;padding:0 12px 6px;font-size:11px;color:var(--dim)}
+</style>
+<script>
+// Jeu de pastilles du graphe : la FORME porte le type, la couleur l'accompagne.
+// kind -> [forme, glyphe (viewBox 24), famille de tokens]
+var GI={
+ input:   ['circle',  'M3 12h11M10 7l5 5-5 5M19 5v14', 'Source'],
+ output:  ['circle',  'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q6 6 0 12', 'Output'],
+ synth:   ['square',  'M3 15c3 0 3-6 6-6s3 8 6 8 3-5 6-5', 'Synth'],
+ selector:['diamond', 'M4 8h5l6 4M4 16h5M15 12h5M9 16l2-1', 'Merge'],
+ vst:     ['hexagon', 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', 'Vst'],
+ bus:     ['capsule', 'M4 9h16M4 15h16', 'Bus'],
+ group:   ['frame',   'M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3', 'Group']
+};
+function giShape(shape,cx,cy,s,fill,stroke){
+  var r=s/2;
+  if(shape==='circle') return '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2"/>';
+  if(shape==='square') return '<rect x="'+(cx-r)+'" y="'+(cy-r)+'" width="'+s+'" height="'+s+'" rx="'+(s*.22)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2"/>';
+  if(shape==='diamond'){var q=r*1.08;return '<path d="M'+cx+' '+(cy-q)+'L'+(cx+q)+' '+cy+'L'+cx+' '+(cy+q)+'L'+(cx-q)+' '+cy+'Z" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2" stroke-linejoin="round"/>';}
+  if(shape==='hexagon'){var p=[];for(var i=0;i<6;i++){var a=Math.PI/3*i;p.push((cx+r*Math.cos(a)).toFixed(2)+' '+(cy+r*Math.sin(a)).toFixed(2));}return '<path d="M'+p.join('L')+'Z" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2" stroke-linejoin="round"/>';}
+  if(shape==='capsule') return '<rect x="'+(cx-r*1.35)+'" y="'+(cy-r*.72)+'" width="'+(r*2.7)+'" height="'+(r*1.44)+'" rx="'+(r*.72)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2"/>';
+  if(shape==='frame') return '<rect x="'+(cx-r)+'" y="'+(cy-r)+'" width="'+s+'" height="'+s+'" rx="'+(s*.12)+'" fill="none" stroke="'+stroke+'" stroke-width="1.4" stroke-dasharray="3 2"/>';
+}
+function giBadge(kind,cx,cy,s){
+  var d=GI[kind]||GI.synth, f=d[2];
+  var fill='var(--node'+f+'Bg)', stroke='var(--node'+f+'Line)', ink='var(--node'+f+')';
+  var gs=s*0.62/24, gx=cx-12*gs, gy=cy-12*gs;
+  return giShape(d[0],cx,cy,s,fill,stroke)+'<path transform="translate('+gx.toFixed(2)+','+gy.toFixed(2)+') scale('+gs.toFixed(3)+')" d="'+d[1]+'" stroke="'+ink+'" stroke-width="'+(2.2/gs*0.62>3?2.2:2.2)+'" fill="none" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+}
+
+var g='', NW=66, NH=34;
+function frame(x,y,w,h,label,kind,zone){ // cadre de groupe : contour seul, étiquette dedans, zone translucide si sélectionné
+  var t='';
+  if(zone) t+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="8" fill="var(--'+zone+')"/>';
+  t+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="8" fill="none" stroke="'+(zone==='zone3'?'var(--accent)':'var(--line)')+'" stroke-width="'+(zone==='zone3'?1.5:1)+'"/>';
+  t+=giBadge('group',x+14,y+13,12)+'<text x="'+(x+25)+'" y="'+(y+17)+'" font-size="11" fill="'+(zone?'var(--text)':'var(--dim)')+'">'+label+'</text>';
+  frame.lastEnd=x+25+label.length*6.1;
+  return t;}
+function busPill(x,y,label,isNew){var w=label.length*6+30; return giBadge('bus',x+10,y,14)+'<text x="'+(x+22)+'" y="'+(y+4)+'" font-size="11" fill="var(--nodeBus)">'+label+'</text>'+(isNew?'<text x="'+(x+22)+'" y="'+(y+17)+'" font-size="10" fill="var(--dim)">bus créé pour l\'insert</text>':'');}
+function node(x,y,kind,label,opts){opts=opts||{};var s='';
+  if(opts.sel) s+='<rect x="'+(x-6)+'" y="'+(y-NH/2-6)+'" width="'+(NW+12)+'" height="'+(NH+12)+'" rx="8" fill="var(--zone4)" stroke="var(--accent)" stroke-width="1.5"/>';
+  s+='<rect x="'+x+'" y="'+(y-NH/2)+'" width="'+NW+'" height="'+NH+'" rx="5" fill="var(--panel)" stroke="'+(opts.off?'var(--line)':'var(--controlBorder)')+'"/>';
+  s+=giBadge(kind,x+13,y,16)+'<text x="'+(x+25)+'" y="'+(y+4)+'" font-size="11.5" fill="'+(opts.off?'var(--dim)':'var(--text)')+'">'+label+'</text>';return s;}
+function rail(x1,x2,y,w,col){return '<line x1="'+x1+'" x2="'+x2+'" y1="'+y+'" y2="'+y+'" stroke="'+(col||'var(--controlBorder)')+'" stroke-width="'+(w||2)+'"/>';}
+function dot(x,y,c){return '<circle cx="'+x+'" cy="'+y+'" r="4.5" fill="'+(c||'var(--text)')+'" stroke="var(--meterBg)" stroke-width="2"/>';}
+// ---- couches : 0 zones, 1 cadres, 2 rails, 4 nœuds, 5 pastilles
+var Z='',F='',R='',N='',P='';
+// Groupe #1 (serveur > #1) et #1006 (sources), #1008 (sorties)
+Z+='<rect x="6" y="14" width="918" height="590" rx="10" fill="var(--zone1)"/>';
+F+='<rect x="6" y="14" width="918" height="590" rx="10" fill="none" stroke="var(--line)" stroke-dasharray="4 4"/>'+giBadge('group',20,27,12)+'<text x="31" y="31" font-size="11" fill="var(--dim)">Groupe #1</text>';
+F+=frame(18,40,650,474,'Groupe #1006',null,'zone2');
+// sommes : rails verticaux
+var RM=720, RC=780, rowsY={vlc:116,mixxx:264,ff:378,ren:438};
+// --- vlc (#1028) avec insert VST3 : bus privé 272–273 + bus créé 286–287 + sélecteur
+F+=frame(30,64,626,128,'Groupe #1028 · vlc',null,null);
+var y=rowsY.vlc, xs=[96,176,256,406,486];
+P+=busPill(frame.lastEnd+8,77,'272–273');
+R+=rail(80,486+NW,y);
+N+=node(xs[0],y,'input','Entrée')+node(xs[1],y,'synth','Égal.')+node(xs[2],y,'synth','Transp.');
+// couloir du bus créé (insert)
+Z+='<rect x="330" y="'+(y+26)+'" width="150" height="34" rx="6" fill="var(--busZone)"/>';
+R+='<path d="M'+(xs[2]+NW)+' '+y+' H320 V'+(y+43)+' H340" fill="none" stroke="var(--nodeVstLine)" stroke-width="2"/>';
+N+=node(340,y+43,'vst','VST3');
+R+='<path d="M'+(340+NW)+' '+(y+43)+' H'+(xs[3]+NW/2)+' V'+(y+NH/2)+'" fill="none" stroke="var(--nodeBusLine)" stroke-width="2" stroke-dasharray="5 3"/>';
+P+=busPill(336,y+70,'286–287',true);
+N+=node(xs[3],y,'selector','Sélect.')+node(xs[4],y,'synth','Mix');
+// --- mixxx (#1049) : groupe sélectionné (zone 3) + nœud sélectionné (zone 4)
+var y2=rowsY.mixxx;
+F+=frame(30,212,626,92,'Groupe #1049 · mixxx',null,'zone3');
+P+=busPill(frame.lastEnd+8,225,'274–281 · 8 can.');
+Z+='<rect x="80" y="'+(y2-4)+'" width="'+(566-80+NW)+'" height="8" rx="4" fill="var(--busZone)"/>';
+R+=rail(80,566+NW,y2);
+var mx=[96,176,256,336,416,496,566], ml=['Entrée','Égal.','P-haut','P-bas','Transp.','Multib.','Mix'], mk=['input','synth','synth','synth','synth','synth','synth'];
+mx.forEach(function(x,i){N+=node(x,y2,mk[i],ml[i],{sel:i===1});});
+// --- firefox et renoise : repliés
+[['ff','Groupe #1057 · firefoxwasapi','282–283',7],['ren','Groupe #1065 · renoise910','284–285',5]].forEach(function(r){var yy=rowsY[r[0]];
+ F+='<rect x="30" y="'+(yy-17)+'" width="626" height="34" rx="8" fill="none" stroke="var(--line)"/>'+giBadge('group',44,yy,12)+'<text x="55" y="'+(yy+4)+'" font-size="11" fill="var(--dim)">▸ '+r[1]+'</text>';
+ var bx=55+(r[1].length+2)*6.1+10; P+=busPill(bx,yy,r[2]);
+ var px=bx+r[2].length*6+36;
+ for(var j=0;j<r[3];j++) N+='<rect x="'+(px+j*14)+'" y="'+(yy-4)+'" width="10" height="8" rx="2" fill="var(--ok)"/>';
+ N+='<text x="'+(px+6+r[3]*14)+'" y="'+(yy+4)+'" font-size="10" fill="var(--dim)">'+r[3]+' nœuds, replié</text>';
+ R+=rail(px+r[3]*14+90,656,yy);});
+// envois vers les sommes (orthogonaux)
+[[rowsY.vlc,486+NW],[rowsY.mixxx,566+NW],[rowsY.ff,656],[rowsY.ren,656]].forEach(function(e){R+=rail(e[1],RC,e[0]);P+=dot(RM,e[0])+dot(RC,e[0]);});
+// rails verticaux + L emboîtés vers les lecteurs (#1008)
+var yC=540, yM=584;
+R+='<line x1="'+RM+'" x2="'+RM+'" y1="64" y2="'+yM+'" stroke="var(--controlBorder)" stroke-width="2"/><line x1="'+RC+'" x2="'+RC+'" y1="64" y2="'+yC+'" stroke="var(--controlBorder)" stroke-width="2"/>';
+P+=giBadge('bus',RM,52,14)+'<text x="'+RM+'" y="40" font-size="11" text-anchor="middle" fill="var(--nodeBus)">264–265</text>'+giBadge('bus',RC,52,14)+'<text x="'+RC+'" y="40" font-size="11" text-anchor="middle" fill="var(--nodeBus)">266–267</text>';
+F+=frame(690,508,226,94,'Groupe #1008',null,null);
+R+=rail(RC,800,yC)+rail(RM,800,yM);
+N+=node(800,yC,'output','Cue')+node(800,yM,'output','Master');
+R+=rail(866,900,yC)+rail(866,900,yM);
+g=Z+F+R+N+P;
+document.getElementById('g').innerHTML=g;
+document.getElementById('ib').innerHTML=giBadge('synth',15,15,26);
+var LG=[['input','entrée'],['synth','traitement'],['selector','sélecteur'],['vst','plugin VST3'],['output','sortie son'],['bus','bus'],['group','groupe']];
+document.getElementById('legend').innerHTML=LG.map(function(l){return '<span><svg width="20" height="18">'+giBadge(l[0],10,9,14)+'</svg>'+l[1]+'</span>'}).join('')+'<span><svg width="22" height="12"><rect width="22" height="12" rx="3" fill="rgba(153,195,203,.24)" stroke="var(--accent)"/></svg>sélection (zone plus soutenue à chaque niveau SC)</span><span><svg width="22" height="12"><rect width="22" height="12" rx="3" fill="rgba(246,221,166,.10)"/></svg>couloir de bus</span>';
+</script>

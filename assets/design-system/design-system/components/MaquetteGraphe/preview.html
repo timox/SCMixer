@@ -1,0 +1,150 @@
+<!-- @dsCard group="Propositions" page height=800 width=1280 subtitle="Maquette 4 · Traitements › Graphe audio : rails de bus et zoom sémantique" -->
+<div class="app">
+  <header class="top">
+    <nav class="tabs"><span class="tab">Mixage</span><span class="tab on">Traitements</span><span class="tab">Mesures</span><span class="tab">Session</span><span class="tab">Diagnostic</span></nav>
+    <div class="right"><span class="chip"><i class="dot ok"></i>Qt</span><span class="chip"><i class="dot ok"></i>API</span><span class="chip"><i class="dot ok"></i>scsynth</span><button class="panic">PANIC</button></div>
+  </header>
+  <div class="bar">
+    <div class="seg"><span>Réglages</span><span class="on">Graphe audio</span></div>
+    <div class="seg small"><span>Sources</span><span class="on">Chaînes</span><span>Détail</span></div>
+    <span class="tog on"><i></i>Circuits actifs</span>
+    <span class="stamp">Relevé 19:51:03 · 4 sources · 2 sorties</span>
+    <button class="btn">Actualiser</button>
+  </div>
+  <div class="body">
+    <aside class="drawer" title="Arbre SuperCollider (ordre d'exécution)"><span class="dicon">⋮≡</span><span class="vlabel">Arbre SC</span></aside>
+    <main class="map">
+      <svg id="g" viewBox="0 0 940 600" preserveAspectRatio="xMinYMin meet"></svg>
+      <div class="legend">
+        <span><i class="lg sound"></i>son détecté</span>
+        <span><i class="lg floor"></i>silence mesuré</span>
+        <span><i class="lg unk"></i>non mesuré</span>
+        <span><i class="lg sel"></i>sélection</span>
+        <span><i class="tap"></i>envoi vers une somme</span>
+        <span class="dimt">Rail horizontal : bus lu et réécrit par des nœuds successifs d'un groupe. Rail vertical : bus à plusieurs écrivains. Pointillé violet : bus privé relu plus loin (dérivation).</span>
+      </div>
+    </main>
+    <aside class="insp">
+      <div class="ih"><span class="badge bus">≡</span><div><b>Somme Master</b><small>bus 264–265 · stéréo</small></div></div>
+      <div class="sect">Écrit par · ordre d'exécution</div>
+      <ol class="list">
+        <li><b>vlc</b> · Mix<small>groupe #1028 · mx_mix_2</small><span class="lvl s">son</span></li>
+        <li><b>mixxx</b> · Mix<small>groupe #1049 · mx_mix_8</small><span class="lvl f">silence</span></li>
+        <li><b>firefoxwasapi</b> · Mix<small>groupe #1057 · mx_mix_2</small><span class="lvl u">?</span></li>
+        <li><b>renoise910</b> · Mix<small>groupe #1065 · mx_mix_2</small><span class="lvl u">?</span></li>
+      </ol>
+      <div class="sect">Lu par</div>
+      <ol class="list"><li><b>Master</b> · Traitements de sortie<small>groupe #1008 · mx_output_base</small></li></ol>
+      <div class="sect">Aller à</div>
+      <div class="links"><a>Réglages du Master</a><a>Fiche DSP · Mix</a><a>Dans l'arbre SC</a></div>
+      <p class="hint">Sélectionner ne modifie jamais le câblage. Flèches : nœud voisin sur le rail ; Entrée : ouvrir les réglages.</p>
+    </aside>
+  </div>
+  <p class="note">Une topologie parmi d'autres : relevé de l'archive (4 sources, groupe #1008, insert VST3 simulé sur vlc). Rails, sommes et dérivations se déduisent des bus lus et écrits ; colonnes alignées par la clé publiée par le moteur ; rien n'est figé côté Qt. Le texte ne rétrécit jamais : le zoom change le niveau de détail.</p>
+</div>
+<style>
+:root{--controlBorder:#7a8c9b;--muteText:#e8766b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text)}
+.app{width:1280px;height:800px;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:16px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:2px}.tab{padding:6px 14px;font-size:14px;color:var(--dim);border-radius:var(--radius-md)}.tab.on{background:var(--accent);color:var(--bg)}
+.right{margin-left:auto;display:flex;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;font-size:12px;color:var(--dim);background:var(--panel);border-radius:12px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}.dot.ok{background:var(--ok)}
+.panic{margin-left:8px;height:28px;padding:0 14px;background:transparent;color:var(--muteText);font:700 12px var(--font-sans);letter-spacing:.08em;border:2px solid var(--mute);border-radius:var(--radius-sm)}
+.bar{display:flex;align-items:center;gap:12px;padding:8px 10px}
+.seg{display:inline-flex;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);overflow:hidden}
+.seg span{padding:5px 12px;font-size:13px;color:var(--dim)}.seg span.on{background:var(--panel2);color:var(--text);font-weight:600}
+.seg.small span{font-size:12px;padding:4px 10px}
+.tog{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--text)}
+.tog i{width:28px;height:14px;border-radius:7px;background:var(--line);position:relative}.tog i:after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.tog.on i{background:var(--ok)}.tog.on i:after{left:16px;background:var(--onAccent)}
+.stamp{margin-left:auto;font-size:12px;color:var(--dim)}
+.btn{height:26px;padding:0 10px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm)}
+.body{flex:1;display:flex;gap:8px;padding:0 10px 8px;min-height:0}
+.drawer{width:34px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:10px;color:var(--dim)}
+.dicon{font-size:14px;color:var(--accent)}.vlabel{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px}
+.map{flex:1;display:flex;flex-direction:column;background:var(--meterBg);border:1px solid var(--line);border-radius:var(--radius-lg);padding:8px;min-width:0}
+.map svg{width:100%;flex:1;min-height:0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:11px;color:var(--dim);padding:4px 4px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.lg{display:inline-block;width:22px;height:0;border-top:2px solid var(--dim)}
+.lg.sound{border-top:3px solid var(--ok)}.lg.floor{border-top:2px solid var(--controlBorder)}.lg.unk{border-top:2px dashed var(--controlBorder)}.lg.sel{border-top:3px solid var(--accent)}
+.tap{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--text)}
+.dimt{color:var(--dim)}
+.insp{width:290px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:12px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.ih{display:flex;gap:10px;align-items:center}.ih b{display:block;font-size:15px}.ih small{font-size:12px;color:var(--dim)}
+.badge{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
+.badge.bus{background:var(--nodeBusBg);border:1px solid var(--nodeBusLine);color:var(--nodeBus)}
+.sect{margin-top:6px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.list{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.list li{position:relative;padding-right:56px}.list li::marker{color:var(--dim)}
+.list small{display:block;font-size:11px;color:var(--dim)}
+.lvl{position:absolute;right:0;top:1px;font-size:11px;padding:1px 6px;border-radius:9px;border:1px solid var(--controlBorder);color:var(--dim)}
+.lvl.s{border-color:var(--ok);color:var(--ok)}
+.links{display:flex;flex-direction:column;gap:4px}.links a{font-size:13px;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.hint{margin:auto 0 0;font-size:11px;color:var(--dim);line-height:1.45}
+.note{margin:0;padding:0 12px 6px;font-size:11px;color:var(--dim)}
+</style>
+<script>
+var COLS=['Entrée','Égaliseur','Passe-haut','Passe-bas','Transposition','Multibande','Insert','Mix'];
+var SHORT=['Entrée','Égal.','P-haut','P-bas','Transp.','Multib.','VST3','Mix'];
+var X0=158, STEP=60, CW=52, CH=28;
+function cx(c){return X0+c*STEP;}
+var RM=662, RC=702; // rails verticaux Somme Master / Somme Cue
+var S=[
+ {n:'vlc',bus:'272–273',w:'stéréo',y:76,st:[0,1,4,5,7],vst:true,lvl:'sound'},
+ {n:'mixxx',bus:'274–281',w:'8 canaux',y:190,st:[0,1,2,3,4,5,7],lvl:'floor'},
+ {n:'firefoxwasapi',bus:'282–283',w:'stéréo',y:270,st:[0,1,2,3,4,5,7],lvl:'unk'},
+ {n:'renoise910',bus:'284–285',w:'stéréo',y:350,st:[0,1,4,5,7],lvl:'unk'}];
+var g='';
+// en-têtes de colonnes
+COLS.forEach(function(c,i){var hy=i%2?36:18;g+='<text x="'+(cx(i)+CW/2)+'" y="'+hy+'" font-size="11" fill="var(--dim)" text-anchor="middle">'+c+'</text>';
+ g+='<line x1="'+(cx(i)+CW/2)+'" x2="'+(cx(i)+CW/2)+'" y1="'+(hy+6)+'" y2="370" stroke="var(--panel)" stroke-width="1"/>';});
+g+='<text x="'+RM+'" y="18" font-size="11" fill="var(--accent)" text-anchor="middle" font-weight="700">Master</text><text x="'+RC+'" y="36" font-size="11" fill="var(--dim)" text-anchor="middle">Cue</text>';
+function stroke(l,sel){if(sel)return 'stroke="var(--accent)" stroke-width="3"';return l==='sound'?'stroke="var(--ok)" stroke-width="3"':l==='floor'?'stroke="var(--controlBorder)" stroke-width="2"':'stroke="var(--controlBorder)" stroke-width="2" stroke-dasharray="5 4"';}
+function chip(x,y,label,kind,sel){var bg={synth:'var(--panel2)',vst:'var(--nodeVstBg)',merge:'var(--nodeMergeBg)',out:'var(--nodeOutputBg)'}[kind||'synth'],bd={synth:'var(--controlBorder)',vst:'var(--nodeVstLine)',merge:'var(--nodeMergeLine)',out:'var(--nodeOutputLine)'}[kind||'synth'],fg={synth:'var(--text)',vst:'var(--nodeVst)',merge:'var(--nodeMerge)',out:'var(--nodeOutput)'}[kind||'synth'];
+ return '<rect x="'+x+'" y="'+(y-CH/2)+'" width="'+CW+'" height="'+CH+'" rx="5" fill="'+bg+'" stroke="'+(sel?'var(--accent)':bd)+'" stroke-width="'+(sel?2:1)+'"/><text x="'+(x+CW/2)+'" y="'+(y+4)+'" font-size="12" fill="'+fg+'" text-anchor="middle">'+label+'</text>';}
+// rails verticaux des sommes (dessinés avant les envois)
+var yTop=S[0].y, cueRow=450, masterRow=530;
+g+='<line x1="'+RM+'" x2="'+RM+'" y1="'+(yTop-8)+'" y2="'+masterRow+'" stroke="var(--accent)" stroke-width="3"/>';
+g+='<line x1="'+RC+'" x2="'+RC+'" y1="'+(yTop-8)+'" y2="'+cueRow+'" stroke="var(--controlBorder)" stroke-width="2"/>';
+S.forEach(function(s){
+ // étiquette de source
+ g+='<circle cx="16" cy="'+s.y+'" r="11" fill="var(--nodeSourceBg)" stroke="var(--nodeSourceLine)"/><path transform="translate(7,'+(s.y-9)+') scale(.75)" d="M2 12h4l2-7 4 14 3-10 2 3h5" stroke="var(--nodeSource)" stroke-width="2" fill="none"/>';
+ g+='<text x="34" y="'+(s.y-2)+'" font-size="13" font-weight="600" fill="var(--text)">'+(s.n.length>12?s.n.slice(0,11)+'…':s.n)+'</text><text x="34" y="'+(s.y+13)+'" font-size="11" fill="var(--dim)">'+s.bus+' · '+s.w+'</text>';
+ // rail privé
+ var end=cx(7)+CW;
+ if(s.vst){
+   g+='<path d="M'+(cx(0)-6)+' '+s.y+' L'+cx(7)+' '+s.y+'" fill="none" '+stroke(s.lvl)+'/>';
+   // détour VST : départ après Multibande, plugin en dessous, retour au sélecteur (colonne Insert)
+   var xa=cx(5)+CW+2, xp=cx(6), yb=s.y+44;
+   g+='<path d="M'+xa+' '+s.y+' C'+(xa+6)+' '+s.y+' '+(xa+2)+' '+yb+' '+(xp-30)+' '+yb+'" fill="none" stroke="var(--nodeVstLine)" stroke-width="2"/>';
+   g+='<rect x="'+(xp-30)+'" y="'+(yb-13)+'" width="'+(CW+14)+'" height="26" rx="5" fill="var(--nodeVstBg)" stroke="var(--nodeVstLine)"/><text x="'+(xp-30+(CW+14)/2)+'" y="'+(yb+4)+'" font-size="12" fill="var(--nodeVst)" text-anchor="middle">Plugin</text>';
+   g+='<path d="M'+(xp+CW-16)+' '+yb+' C'+(xp+CW)+' '+yb+' '+(xp+CW/2)+' '+(s.y+20)+' '+(xp+CW/2)+' '+(s.y+CH/2)+'" fill="none" stroke="var(--nodeVstLine)" stroke-width="2" stroke-dasharray="4 3"/>';
+   g+='<text x="'+(xp+CW+4)+'" y="'+(yb+16)+'" font-size="10" fill="var(--dim)">retour privé</text>';
+ } else g+='<path d="M'+(cx(0)-6)+' '+s.y+' L'+cx(7)+' '+s.y+'" fill="none" '+stroke(s.lvl)+'/>';
+ s.st.forEach(function(c){g+=chip(cx(c),s.y,SHORT[c]);});
+ if(s.vst) g+=chip(cx(6),s.y,'D / E','merge');
+ // envois vers les sommes (orthogonaux)
+ g+='<path d="M'+end+' '+s.y+' L'+RC+' '+s.y+'" fill="none" '+stroke(s.lvl,true)+'/>';
+ g+='<path d="M'+(RM+4)+' '+s.y+' L'+RC+' '+s.y+'" fill="none" '+stroke(s.lvl)+'/>';
+ g+='<circle cx="'+RM+'" cy="'+s.y+'" r="5" fill="var(--accent)"/><circle cx="'+RC+'" cy="'+s.y+'" r="4.5" fill="var(--text)"/>';
+});
+// étiquettes des rails
+// rangées de sortie
+function outRow(y,rx,label,bus,items,sel,right){
+ g+='<path d="M'+rx+' '+y+' L'+(rx+18)+' '+y+'" '+(sel?'stroke="var(--accent)" stroke-width="3"':'stroke="var(--controlBorder)" stroke-width="2"')+'/>';
+ var x=rx+18; var w=74;
+ items.forEach(function(it,i){var k=it[1]||'synth';
+   g+='<rect x="'+x+'" y="'+(y-15)+'" width="'+w+'" height="30" rx="5" fill="'+(k==='out'?'var(--nodeOutputBg)':'var(--panel2)')+'" stroke="'+(k==='out'?'var(--nodeOutputLine)':'var(--controlBorder)')+'"/><text x="'+(x+w/2)+'" y="'+(y+4)+'" font-size="12" fill="'+(k==='out'?'var(--nodeOutput)':'var(--text)')+'" text-anchor="middle">'+it[0]+'</text>';
+   x+=w; if(i<items.length-1){g+='<line x1="'+x+'" x2="'+(x+12)+'" y1="'+y+'" y2="'+y+'" stroke="var(--controlBorder)" stroke-width="2"/>'; x+=12;}});
+ var lx=right?rx+18:rx-8, an=right?'start':'end', ly=right?y-34:y-22;
+ g+='<text x="'+lx+'" y="'+ly+'" font-size="12" font-weight="600" fill="'+(sel?'var(--accent)':'var(--text)')+'" text-anchor="'+an+'">'+label+'</text><text x="'+lx+'" y="'+(ly+14)+'" font-size="11" fill="var(--dim)" text-anchor="'+an+'">'+bus+'</text>';
+}
+outRow(cueRow,RC,'Somme Cue','bus 266–267',[['Sortie',''],['ASIO 3/4','out']],false,true);
+outRow(masterRow,RM,'Somme Master','bus 264–265',[['Sortie',''],['Limiteur',''],['ASIO 1/2','out']],true);
+g+='<text x="'+RC+'" y="'+(cueRow+34)+'" font-size="11" fill="var(--dim)">groupe #1008 · Master / Cue</text>';
+document.getElementById('g').innerHTML=g;
+</script>

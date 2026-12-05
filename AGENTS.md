@@ -1,5 +1,7 @@
 # Fiches DSP SCMixer
 
+Pour chaque évolution de l’interface, suivre les [consignes consolidées du design system SCMixer](assets/design-system/consignes-agents/scmixer-instructions-consolidees.md). Consulter la maquette de la vue concernée, vérifier les préalables applicables et consigner leur verdict avant la refonte. Lors d’une nouvelle livraison, mettre à jour la référence du dépôt et réexaminer les vérifications concernées.
+
 Pour une évolution de l’interface Qt, consulter les [règles proposées et les tests associés](docs/audits/interface-onglets/regles-pour-les-agents.md) ainsi que la [synthèse de l’audit des cinq familles](docs/audits/interface-onglets/README.md).
 
 Chaque ajout ou modification de SynthDef doit tenir à jour le dictionnaire publié par `GET /api/parameters`. Documenter les fonctions appelées et leurs arguments, la provenance des valeurs, le mode de modification, l’effet sur le signal ou le graphe ainsi que les limites. Distinguer les contraintes de SuperCollider des choix de SCMixer. Soumettre à l’utilisateur les nouveaux choix qui fixent une valeur ou brident un réglage audio.

@@ -1,0 +1,85 @@
+# Couloirs
+
+Définitions figées de la vue **Traitements › Couloirs** (maquette 10, `MaquetteCouloirs`). Cette section fait foi pour le vocabulaire, les limites et les règles d'affichage ; `couloirs-agent.md` s'y réfère. Décisions de l'utilisateur des 4 et 5 décembre 2026 ; les points marqués *figé ici* sont des choix du design system, à rouvrir seulement par l'utilisateur.
+
+## 1 · Vocabulaire
+
+| Terme | Définition | Ce que ce n'est pas |
+|---|---|---|
+| **Couloir** | Une chaîne ordonnée d'étapes avec **une entrée** et **au moins une destination**. Se lit de gauche à droite dans l'ordre d'exécution SuperCollider. | Pas une piste d'enregistrement ; pas un groupe scsynth (le moteur peut en utiliser plusieurs pour un couloir). |
+| **Couloir de source** | Couloir dont l'entrée est une source SCMixer (avec ses paires d'entrées). Une source a **un et un seul** couloir. | |
+| **Couloir de bus** | Couloir dont l'entrée est la **somme des envois** d'autres couloirs. Il a sa propre chaîne et ses destinations. | Pas un bus scsynth affiché tel quel : le moteur l'implémente comme il veut. |
+| **Étape** | Un élément de la chaîne, avec un **identifiant stable** attribué par le moteur (`step-…`), jamais réutilisé. Types : *traitement*, *VST3*, *répartiteur*, *somme*, *sélecteur A/B*. | Le « gain » ou l'« égaliseur » ne sont pas des types : ce sont des traitements (modèles du catalogue, variantes comprises). |
+| **Carte** | La représentation d'une étape dans un couloir (§ 4). | |
+| **Répartiteur de bandes** | Étape qui divise le signal en **2 à 6 bandes** par 1 à 5 fréquences de coupure. | Pas le compresseur multibande actuel, qui reste un traitement à bandes fixes. |
+| **Bande** | Une des sorties d'un répartiteur, avec sa plage de fréquences. Elle porte sa propre chaîne, affichée dans un **sous-couloir**. | |
+| **Sous-couloir** | La chaîne d'une bande, affichée en retrait sous son couloir parent. N'a pas de destination propre : il se termine toujours dans la somme de son répartiteur. | |
+| **Niveau** | Profondeur d'un couloir : 0 = couloir, 1 = sous-couloir, 2 = sous-couloir d'une bande redécoupée. | |
+| **Somme** | Étape qui réunit les bandes d'un répartiteur et rend un seul signal au couloir parent. | |
+| **Sélecteur A/B** | Étape qui fait entendre soit **A** (le signal qui lui arrive), soit **B** (le signal pris à un point antérieur du même couloir), avec un fondu. | Pas un routage entre couloirs. |
+| **Destination** | Où va la sortie d'un couloir : **Master**, **Cue**, ou un **couloir de bus**. Chaque destination a un niveau (dB, défaut 0) et un bouton muet. | Master et Cue ne sont pas des couloirs dans cette version : leur chaîne reste éditée dans Traitements (*figé ici*). |
+| **Contournée** | État d'une étape dont le signal passe sans traitement. L'étape reste en place et garde ses réglages. | Pas retirée. |
+| **Mutation** | Toute action qui change le traitement SuperCollider : déposer, déplacer, retirer, contourner, changer de destination, ajouter ou retirer une coupure. | Sélectionner, replier ou faire défiler n'en sont pas. |
+
+## 2 · Limites et valeurs par défaut
+
+| Règle | Valeur | Origine |
+|---|---|---|
+| Bandes par répartiteur | 2 à 6 ; défaut 3 | décision du 4 décembre |
+| Filtres du répartiteur | **LR4** (Linkwitz-Riley 4ᵉ ordre, 24 dB/octave) par défaut ; autres pentes seulement si le catalogue du moteur les publie | décision du 5 décembre |
+| Coupures par défaut | 2 bandes : 1 kHz ; 3 bandes : 120 Hz et 2,5 kHz ; au-delà : réparties en logarithme entre 80 Hz et 8 kHz | *figé ici* |
+| Redécoupage d'une bande | permis | décision du 5 décembre |
+| Profondeur maximale | **niveau 2** (une bande redécoupée une fois). Au niveau 2, « Répartiteur de bandes » est désactivé dans la bibliothèque, avec l'infobulle « Deux niveaux de découpage au maximum » | *figé ici* (lisibilité, coût CPU) |
+| Somme | **obligatoire** : chaque répartiteur est refermé par sa somme, dans le même couloir et au même niveau, avant toute étape suivante. Le moteur crée la somme avec le répartiteur ; on ne peut pas la retirer seule | *figé ici* |
+| Destinations | au moins une ; plusieurs permises (Master **et** Cue, un ou plusieurs couloirs de bus) | décision du 5 décembre |
+| Envoi | après la dernière étape du couloir | *figé ici* |
+| Couloirs de bus | permis ; **aucun cycle** : un couloir ne peut pas envoyer, directement ou non, vers un bus qui l'alimente. La destination interdite est grisée avec l'infobulle « Créerait une boucle » | décision du 5 décembre ; règle de cycle *figée ici* |
+| Couloir sans destination | refusé : retirer la dernière destination est désactivé | *figé ici* |
+| Sélecteur A/B | point B choisi parmi l'entrée du couloir et les sorties des étapes antérieures du même niveau ; fondu 20 ms par défaut | *figé ici* |
+
+## 3 · Disposition
+
+- **Ordre des couloirs** : couloirs de source dans l'ordre des sources, puis couloirs de bus, séparés par un intertitre « Bus ». Les sous-couloirs suivent immédiatement leur couloir parent.
+- **En-tête de couloir** (176 px) : nom ; sous-titre (source et entrées, ou « Bus · *n* couloirs ») ; vumètre stéréo ; Muet / Solo. Couloir de bus : liseré gauche `nodeBusLine`.
+- **En-tête de sous-couloir** : retrait de 12 px par niveau ; liseré de bande (§ 5) ; nom de bande et plage (« Médium · 120 Hz – 2,5 kHz ») ; vumètre ; Solo de bande. Niveau 2 : chemin court en sous-titre (« Médium › 2 / 2 »).
+- **Colonne Sortie** (96 px) : une gélule par destination, empilées. Master et Cue en `nodeOutput*` ; un couloir de bus en `nodeBus*` avec son nom. Plus de deux destinations : les deux premières puis « +*n* ».
+- **Couloir de bus** : sous son en-tête, une rangée de pastilles des couloirs qui l'alimentent (cliquables, sélectionnent le couloir d'origine).
+
+## 4 · Carte d'étape
+
+Largeur 126 px, hauteur du couloir moins 12 px. De haut en bas : filet supérieur 2 px de la couleur du type ; pastille de forme du graphe audio (traitement : carré arrondi `nodeSynth*` ; VST3 : hexagone `nodeVst*` ; sélecteur : losange `nodeMerge*` ; répartiteur et somme : gélule `nodeBus*`) + nom ; ligne d'état `fontMono` 11 (réglage clé ou mesure : « 2:1 · −2,4 dB », « 3 bandes · LR4 ») + voyant actif / contourné.
+
+| État | Rendu |
+|---|---|
+| Confirmée, active | contour `line`, voyant `ok` |
+| Contournée | contour pointillé, ligne d'état « contournée » en `warn`, voyant vide |
+| Sélectionnée | fond `panel2`, anneau `accent` 2 px |
+| Demandée (mutation en cours) | contour pointillé `accent`, ligne d'état « Insertion demandée… » ou « Déplacement demandé… » |
+| Refusée | contour `stateDanger`, message du moteur en ligne d'état, la carte revient à sa place à la confirmation suivante |
+| Écart (modèle ou VST3 absent) | contour `warn`, ligne d'état écrite en toutes lettres (« modèle chargé : RHPF ») |
+
+## 5 · Couleurs de bande
+
+Six rôles, attribués **selon le nombre de bandes** du répartiteur, toujours du grave vers l'aigu :
+
+| Bandes | Couleurs |
+|---|---|
+| 2 | `bandLow`, `bandHigh` |
+| 3 | `bandLow`, `bandMid`, `bandHigh` |
+| 4 | `bandLow`, `bandLowMid`, `bandHighMid`, `bandHigh` |
+| 5 | `bandLow`, `bandLowMid`, `bandMid`, `bandHighMid`, `bandHigh` |
+| 6 | `bandLow`, `bandLowMid`, `bandMid`, `bandHighMid`, `bandHigh`, `bandAir` |
+
+Une bande redécoupée (niveau 2) : ses sous-bandes **gardent la couleur de la bande parente** et sont distinguées par leur numéro (« 1 / 2 », « 2 / 2 ») et leur plage, jamais par une nouvelle couleur. Deux couleurs voisines ayant des luminances proches, la bande est **toujours** aussi nommée et chiffrée.
+
+## 6 · Rails
+
+Le trait qui relie les cartes suit la règle du graphe audio : son détecté, trait plein 3 px `ok` ; silence mesuré, trait fin `line` ; non mesuré, pointillé. Dans un répartiteur, chaque rail de bande prend la couleur de sa bande jusqu'à la somme. Un envoi vers un couloir de bus est un trait `nodeBusLine` qui finit sur la gélule de destination.
+
+## 7 · Mutations
+
+Règle du graphe audio, appliquée telle quelle : **aperçu** (barre d'insertion `accent`, vignette, conséquences listées si elles existent : « crée une somme », « 4 bandes → 5 ») → envoi → carte **demandée** → la vue est **recalculée depuis la topologie confirmée par le moteur** → l'action inverse annule. Aucune carte n'est affichée comme installée avant la confirmation. Les actions interdites par les limites du § 2 sont désactivées **avant** le dépôt, avec leur raison en infobulle.
+
+## 8 · Ce que la vue lit chez le moteur
+
+Couloirs, étapes (avec identifiants et types), bandes et plages, destinations et niveaux, états d'étape, mesures (vumètres par couloir et par bande, réduction de gain des étapes dynamiques), indice `instrumented` pour l'état des rails. La vue ne déduit aucune de ces informations ; un manque s'affiche comme tel.

@@ -1,0 +1,48 @@
+<!-- @dsCard height=300 -->
+<div class="cover">
+  <svg viewBox="0 0 960 300" width="960" height="300">
+    <!-- blocks: accent 200×300 (bleed top/bottom), panel2 176×176 radius-xl, bandLow 80×80 radius-lg, sourceStrip 176×108 radius-xl
+         arrangement: une tranche verticale accent qui traverse, satellites empilés à droite comme les panneaux d'un espace
+         pattern: arcs de knob 270° (motif littéral du potentiomètre, Knob.qml) — les arcs sont le geste de réglage de SCMixer
+         scales: pas space-4 (8px) et multiples, rayons radius-lg 5px / radius-xl 6px, trait 4px = épaisseur d'arc du knob -->
+    <rect class="b-accent" x="520" y="-6" width="200" height="312"/>
+    <rect class="b-panel2 r6" x="736" y="16" width="176" height="176"/>
+    <rect class="b-strip r6" x="736" y="208" width="176" height="108"/>
+    <rect class="b-low r5" x="616" y="200" width="80" height="80"/>
+    <g class="arc-bg">
+      <path d="M577.6 136.4 A40 40 0 1 1 634.2 136.4"/>
+      <path d="M770.4 140.6 A56 56 0 1 1 849.6 140.6"/>
+    </g>
+    <g class="arc-on">
+      <path d="M577.6 136.4 A40 40 0 1 1 640 104"/>
+      <path d="M770.4 140.6 A56 56 0 0 1 788.4 51.3"/>
+      <line x1="640" y1="104" x2="620" y2="104"/>
+      <line x1="788.4" y1="51.3" x2="800" y2="68"/>
+    </g>
+    <g class="arc-small">
+      <path d="M641 266 A20 20 0 1 1 669 266"/>
+      <path d="M800 290 A20 20 0 1 1 828 290"/>
+      <path d="M856 290 A20 20 0 1 1 884 290"/>
+    </g>
+  </svg>
+  <div class="name">
+    <h1>SCMixer</h1>
+    <p>Console de mixage pour SuperCollider — direction Ardoise</p>
+  </div>
+</div>
+<style>
+body{margin:0;background:var(--bg)}
+.cover{position:relative;width:960px;height:300px;background:var(--bg);overflow:hidden;font-family:var(--font-sans)}
+svg{position:absolute;inset:0}
+.b-accent{fill:var(--accent)}.b-panel2{fill:var(--panel2)}.b-strip{fill:var(--sourceStrip)}.b-low{fill:var(--bandLow)}.b-high{fill:var(--bandHigh)}
+.r5{rx:var(--radius-lg)}.r6{rx:var(--radius-xl)}
+.arc-bg path{fill:none;stroke:var(--panel2);stroke-width:8;stroke-linecap:round}
+.b-panel2 ~ .arc-bg path:last-child{stroke:var(--line)}
+.arc-on path,.arc-on line{fill:none;stroke:var(--bg);stroke-width:8;stroke-linecap:round}
+.arc-on path:nth-child(2),.arc-on line:nth-child(4){stroke:var(--accent)}
+.arc-small path{fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round}
+.arc-small path:first-child{stroke:var(--bg)}
+.name{position:absolute;left:40px;bottom:36px;width:440px}
+h1{margin:0;font-size:100px;line-height:.92;font-weight:600;color:var(--text);letter-spacing:-.02em}
+p{margin:12px 0 0;font-size:14px;color:var(--dim)}
+</style>

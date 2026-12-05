@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr" data-theme="ardoise"><head><meta charset="utf-8"><title>Maquette 4 bis · Graphe audio, niveau Groupes</title>
+<!-- Référence visuelle pour vue-graphe-audio-agent.md. Tokens Ardoise intégrés ; maquette statique, données du relevé du 3 décembre 2026. -->
+<style>:root,[data-theme="ardoise"]{--bg:#171e25;--panel:#212b35;--panel2:#303e4b;--line:#43525f;--text:#d3dee6;--dim:#a4b2be;--title:#c3d0db;--accent:#99c3cb;--onAccent:#101215;--sourceStrip:#26333e;--outputStrip:#293741;--meterBg:#0f1114;--meterLow:#2f7a4c;--ok:#6cc08b;--warn:#e0b354;--dynamics:var(--warn);--mute:#d9645a;--dangerBg:#3a1f1f;--cautionBg:#33301f;--dspHighlight:#ffc46b;--dspHighlightBg:#392e20;--bandLow:#d9845a;--bandMid:#6cc08b;--bandHigh:#5aa9e6;--preview:#ffffff;--familyMixage:#92b0bc;--familyTraitements:#afa4c2;--familyMesures:#94b2a5;--familySession:#bca78e;--familyDiagnostic:#a3adba;--codeComment:#8996a8;--codeString:#a3d8a4;--codeNumber:#efc889;--codeIdent:#79c4f8;--brandNavy:#0e1a2e;--brandNavy2:#162544;--brandBlue:#2563eb;--nodeSource:#c5edcd;--nodeSourceBg:#293e31;--nodeSourceLine:#7baa86;--nodeOutput:#f4d0e3;--nodeOutputBg:#44303e;--nodeOutputLine:#b68ba3;--nodeSynth:#c6e4ff;--nodeSynthBg:#28394c;--nodeSynthLine:#7999b5;--nodeVst:#e6d6ff;--nodeVstBg:#3d324c;--nodeVstLine:#a393b8;--nodeMerge:#ffd8ce;--nodeMergeBg:#493531;--nodeMergeLine:#b68d80;--nodeGroup:#bce9e5;--nodeGroupBg:#263f3e;--nodeGroupLine:#82aaa6;--nodeBus:#f6dda6;--nodeBusBg:#403726;--nodeBusLine:#bca16c;--space-1:2px;--space-2:4px;--space-3:6px;--space-4:8px;--space-5:10px;--space-6:12px;--space-7:16px;--chainArrow:22px;--radius-xs:2px;--radius-sm:3px;--radius-md:4px;--radius-lg:5px;--radius-xl:6px;--cellWidth:108px;--dialSize:52px;--cellWidthDense:96px;--dialSizeDense:44px;--chainBlockHeight:54px;--controlHeight:24px;--meterWidth:8px;--font-sans:"Segoe UI", system-ui, sans-serif;--font-mono:Consolas, "Cascadia Mono", ui-monospace, monospace;--font-brand:"Public Sans", Arial, sans-serif;}</style></head><body>
+<div class="app">
+  <div class="bar">
+    <div class="seg"><span>Réglages</span><span class="on">Graphe audio</span></div>
+    <div class="seg small"><span class="on">Groupes</span><span>Nœuds</span><span>Détail</span></div>
+    <span class="tog"><i></i>Circuits actifs</span>
+    <span class="stamp">Relevé 21:41:07 · 6 groupes · 2 sommes</span>
+    <button class="btn">Actualiser</button>
+  </div>
+  <div class="body">
+    <aside class="drawer"><span class="dicon">⋮≡</span><span class="vlabel">Arbre SC</span></aside>
+    <main class="map"><svg id="g" viewBox="0 0 900 520" preserveAspectRatio="xMinYMin meet"></svg>
+      <div class="legend"><span><i class="tap"></i>connexion</span><span><i class="hop"></i>passage sans connexion : aucun</span><span><i class="lg sel"></i>bus sélectionné</span><span class="dimt">Rail vertical = bus à plusieurs écrivains. Plus un rail est à droite, plus son lecteur est haut : les retours ne se croisent jamais.</span></div>
+    </main>
+    <aside class="insp">
+      <div class="ih"><span class="badge">≡</span><div><b>Bus 264–265</b><small>stéréo · 4 écrivains · 1 lecteur</small></div></div>
+      <div class="sect">Écrit par · ordre d'exécution</div>
+      <ol class="list"><li><b>vlc</b><small>groupe #1028</small></li><li><b>mixxx</b><small>groupe #1049</small></li><li><b>firefoxwasapi</b><small>groupe #1057</small></li><li><b>renoise910</b><small>groupe #1065</small></li></ol>
+      <div class="sect">Lu par</div>
+      <ol class="list"><li><b>Master</b><small>groupe #1008 · écrit 268–269</small></li></ol>
+      <div class="sect">Aller à</div>
+      <div class="links"><a>Réglages de Master</a><a>Dans l'arbre SC</a></div>
+    </aside>
+  </div>
+  <p class="note">Mêmes données que la capture du 3 décembre (21 h 42). Rien n'est propre à SCMixer : cartes = groupes de premier niveau, rails = bus à plusieurs écrivains, ordre des rails et des lecteurs calculé pour éviter tout croisement.</p>
+</div>
+<style>
+:root{--controlBorder:#7a8c9b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text)}
+.app{width:1280px;height:640px;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:12px;padding:10px}
+.seg{display:inline-flex;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);overflow:hidden}
+.seg span{padding:5px 12px;font-size:13px;color:var(--dim)}.seg span.on{background:var(--panel2);color:var(--text);font-weight:600}
+.seg.small span{font-size:12px;padding:4px 10px}
+.tog{display:inline-flex;align-items:center;gap:8px;font-size:12px}
+.tog i{width:28px;height:14px;border-radius:7px;background:var(--line);position:relative}.tog i:after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.stamp{margin-left:auto;font-size:12px;color:var(--dim)}
+.btn{height:26px;padding:0 10px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm)}
+.body{flex:1;display:flex;gap:8px;padding:0 10px 6px;min-height:0}
+.drawer{width:34px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:10px;color:var(--dim)}
+.dicon{color:var(--accent)}.vlabel{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px}
+.map{flex:1;display:flex;flex-direction:column;background:var(--meterBg);border:1px solid var(--line);border-radius:var(--radius-lg);padding:8px;min-width:0}
+.map svg{width:100%;flex:1;min-height:0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:11px;color:var(--dim);padding:4px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.tap{width:8px;height:8px;border-radius:50%;background:var(--text);display:inline-block}
+.hop{width:14px;height:0;border-top:2px solid var(--controlBorder);display:inline-block}
+.lg{display:inline-block;width:22px;border-top:3px solid var(--accent)}
+.insp{width:270px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:12px;display:flex;flex-direction:column;gap:8px}
+.ih{display:flex;gap:10px;align-items:center}.ih b{display:block;font-size:15px}.ih small{font-size:12px;color:var(--dim)}
+.badge{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;background:var(--nodeBusBg);border:1px solid var(--nodeBusLine);color:var(--nodeBus)}
+.sect{margin-top:6px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.list{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:13px}.list small{display:block;font-size:11px;color:var(--dim)}
+.links{display:flex;flex-direction:column;gap:4px}.links a{font-size:13px;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.dimt{color:var(--dim)}
+.note{margin:0;padding:0 12px 6px;font-size:11px;color:var(--dim)}
+</style>
+<script>
+// modèle générique (relevé) : groupes de premier niveau, bus écrits hors du groupe, lecteurs
+var G=[{id:'#1028',n:'vlc',bus:'272–273 · 2 can.',nodes:5,w:['264','266']},
+       {id:'#1049',n:'mixxx',bus:'274–281 · 8 can.',nodes:7,w:['264','266']},
+       {id:'#1057',n:'firefoxwasapi',bus:'282–283 · 2 can.',nodes:7,w:['264','266']},
+       {id:'#1065',n:'renoise910',bus:'284–285 · 2 can.',nodes:5,w:['264','266']}];
+var SUMS=[{bus:'264',label:'264–265',reader:'Master',rdet:'écrit 268–269'},{bus:'266',label:'266–267',reader:'Cue',rdet:'écrit 270–271'}];
+var SEL='264';
+var CX=16,CW=230,CH=58,ROW=82,Y0=56, RX0=420, RGAP=70, OUTX=600, OW=200;
+var g='';
+function col(b){return b===SEL?'var(--accent)':'var(--controlBorder)';}
+function sw(b){return b===SEL?3:2;}
+// rails : x croissant ; lecteur du rail i à une hauteur décroissante (L emboîtés)
+var lastWriterY=Y0+(G.length-1)*ROW, k=SUMS.length;
+SUMS.forEach(function(s,i){s.x=RX0+i*RGAP; s.ry=lastWriterY+70+(k-1-i)*62;});
+// étiquettes de bus au-dessus des rails
+SUMS.forEach(function(s){g+='<rect x="'+(s.x-30)+'" y="6" width="60" height="22" rx="11" fill="var(--nodeBusBg)" stroke="'+(s.bus===SEL?'var(--accent)':'var(--nodeBusLine)')+'"/><text x="'+s.x+'" y="21" font-size="11" text-anchor="middle" fill="var(--nodeBus)">'+s.label+'</text>';});
+// rails verticaux
+SUMS.forEach(function(s){g+='<line x1="'+s.x+'" x2="'+s.x+'" y1="30" y2="'+s.ry+'" stroke="'+col(s.bus)+'" stroke-width="'+sw(s.bus)+'"/>';});
+// cartes de groupe et envois orthogonaux
+G.forEach(function(gr,i){var y=Y0+i*ROW, cy=y+CH/2;
+  var far=Math.max.apply(null,SUMS.filter(function(s){return gr.w.indexOf(s.bus)>=0}).map(function(s){return s.x}));
+  g+='<line x1="'+(CX+CW)+'" x2="'+far+'" y1="'+cy+'" y2="'+cy+'" stroke="var(--controlBorder)" stroke-width="2"/>';
+  SUMS.forEach(function(s){if(gr.w.indexOf(s.bus)>=0){ if(s.bus===SEL) g+='<line x1="'+(CX+CW)+'" x2="'+s.x+'" y1="'+cy+'" y2="'+cy+'" stroke="var(--accent)" stroke-width="3"/>'; g+='<circle cx="'+s.x+'" cy="'+cy+'" r="5" fill="'+(s.bus===SEL?'var(--accent)':'var(--text)')+'"/>';}});
+  g+='<rect x="'+CX+'" y="'+y+'" width="'+CW+'" height="'+CH+'" rx="6" fill="var(--panel)" stroke="var(--line)"/>';
+  g+='<circle cx="'+(CX+22)+'" cy="'+(y+21)+'" r="11" fill="var(--nodeSourceBg)" stroke="var(--nodeSourceLine)"/><path transform="translate('+(CX+13)+','+(y+12)+') scale(.75)" d="M2 12h4l2-7 4 14 3-10 2 3h5" stroke="var(--nodeSource)" stroke-width="2" fill="none"/>';
+  g+='<text x="'+(CX+42)+'" y="'+(y+20)+'" font-size="13" font-weight="600" fill="var(--text)">'+gr.n+'</text><text x="'+(CX+42)+'" y="'+(y+35)+'" font-size="11" fill="var(--dim)">groupe '+gr.id+' · bus '+gr.bus+'</text>';
+  for(var j=0;j<gr.nodes;j++) g+='<rect x="'+(CX+42+j*14)+'" y="'+(y+42)+'" width="10" height="8" rx="2" fill="var(--ok)"/>';
+  g+='<text x="'+(CX+46+gr.nodes*14)+'" y="'+(y+50)+'" font-size="10" fill="var(--dim)">'+gr.nodes+' nœuds</text>';
+});
+// lecteurs : L emboîtés, dans leur groupe
+var gy0=SUMS[k-1].ry-36, gy1=SUMS[0].ry+36;
+g+='<rect x="'+(OUTX-14)+'" y="'+(gy0-22)+'" width="'+(OW+28)+'" height="'+(gy1-gy0+30)+'" rx="6" fill="none" stroke="var(--line)"/><text x="'+(OUTX-4)+'" y="'+(gy0-8)+'" font-size="11" fill="var(--dim)">groupe #1008</text>';
+SUMS.forEach(function(s){
+  g+='<line x1="'+s.x+'" x2="'+OUTX+'" y1="'+s.ry+'" y2="'+s.ry+'" stroke="'+col(s.bus)+'" stroke-width="'+sw(s.bus)+'"/>';
+  g+='<rect x="'+OUTX+'" y="'+(s.ry-24)+'" width="'+OW+'" height="48" rx="6" fill="var(--panel)" stroke="'+(s.bus===SEL?'var(--accent)':'var(--line)')+'"/>';
+  g+='<circle cx="'+(OUTX+22)+'" cy="'+s.ry+'" r="11" fill="var(--nodeOutputBg)" stroke="var(--nodeOutputLine)"/><path transform="translate('+(OUTX+13)+','+(s.ry-9)+') scale(.75)" d="M2 9h5l6-5v16l-6-5H2zm14-1q6 4 0 8" stroke="var(--nodeOutput)" stroke-width="2" fill="none"/>';
+  g+='<text x="'+(OUTX+42)+'" y="'+(s.ry-3)+'" font-size="13" font-weight="600" fill="var(--text)">'+s.reader+'</text><text x="'+(OUTX+42)+'" y="'+(s.ry+12)+'" font-size="11" fill="var(--dim)">lit '+s.label+' · '+s.rdet+'</text>';
+  g+='<line x1="'+(OUTX+OW)+'" x2="'+(OUTX+OW+30)+'" y1="'+s.ry+'" y2="'+s.ry+'" stroke="var(--controlBorder)" stroke-width="2"/><rect x="'+(OUTX+OW+30)+'" y="'+(s.ry-12)+'" width="44" height="24" rx="5" fill="var(--nodeOutputBg)" stroke="var(--nodeOutputLine)"/><text x="'+(OUTX+OW+52)+'" y="'+(s.ry+4)+'" font-size="11" text-anchor="middle" fill="var(--nodeOutput)">sortie</text>';
+});
+document.getElementById('g').innerHTML=g;
+</script>
+</body></html>

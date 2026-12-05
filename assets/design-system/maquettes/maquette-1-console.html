@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr" data-theme="ardoise"><head><meta charset="utf-8"><title>Maquette 1 · Console</title>
+<!-- Référence visuelle pour refonte-graphique-agent.md. Tokens Ardoise intégrés ; données d'exemple. -->
+<style>:root,[data-theme="ardoise"]{--bg:#171e25;--panel:#212b35;--panel2:#303e4b;--line:#43525f;--text:#d3dee6;--dim:#a4b2be;--title:#c3d0db;--accent:#99c3cb;--onAccent:#101215;--sourceStrip:#26333e;--outputStrip:#293741;--meterBg:#0f1114;--meterLow:#2f7a4c;--ok:#6cc08b;--warn:#e0b354;--dynamics:var(--warn);--mute:#d9645a;--dangerBg:#3a1f1f;--cautionBg:#33301f;--dspHighlight:#ffc46b;--dspHighlightBg:#392e20;--bandLow:#d9845a;--bandMid:#6cc08b;--bandHigh:#5aa9e6;--preview:#ffffff;--familyMixage:#92b0bc;--familyTraitements:#afa4c2;--familyMesures:#94b2a5;--familySession:#bca78e;--familyDiagnostic:#a3adba;--codeComment:#8996a8;--codeString:#a3d8a4;--codeNumber:#efc889;--codeIdent:#79c4f8;--brandNavy:#0e1a2e;--brandNavy2:#162544;--brandBlue:#2563eb;--nodeSource:#c5edcd;--nodeSourceBg:#293e31;--nodeSourceLine:#7baa86;--nodeOutput:#f4d0e3;--nodeOutputBg:#44303e;--nodeOutputLine:#b68ba3;--nodeSynth:#c6e4ff;--nodeSynthBg:#28394c;--nodeSynthLine:#7999b5;--nodeVst:#e6d6ff;--nodeVstBg:#3d324c;--nodeVstLine:#a393b8;--nodeMerge:#ffd8ce;--nodeMergeBg:#493531;--nodeMergeLine:#b68d80;--nodeGroup:#bce9e5;--nodeGroupBg:#263f3e;--nodeGroupLine:#82aaa6;--nodeBus:#f6dda6;--nodeBusBg:#403726;--nodeBusLine:#bca16c;--space-1:2px;--space-2:4px;--space-3:6px;--space-4:8px;--space-5:10px;--space-6:12px;--space-7:16px;--chainArrow:22px;--radius-xs:2px;--radius-sm:3px;--radius-md:4px;--radius-lg:5px;--radius-xl:6px;--cellWidth:108px;--dialSize:52px;--cellWidthDense:96px;--dialSizeDense:44px;--chainBlockHeight:54px;--controlHeight:24px;--meterWidth:8px;--font-sans:"Segoe UI", system-ui, sans-serif;--font-mono:Consolas, "Cascadia Mono", ui-monospace, monospace;--font-brand:"Public Sans", Arial, sans-serif;}</style></head><body>
+<div class="app">
+  <header class="top">
+    <nav class="tabs"><span class="tab on">Mixage</span><span class="tab">Traitements</span><span class="tab">Mesures</span><span class="tab">Session</span><span class="tab">Diagnostic</span></nav>
+    <div class="status">
+      <span class="chip"><i class="dot ok"></i>Qt</span>
+      <span class="chip"><i class="dot ok"></i>API</span>
+      <span class="chip"><i class="dot ok"></i>scsynth · 48 kHz · 3,1 % CPU</span>
+    </div>
+    <div class="recbar"><i class="dot recdot"></i><b>REC</b><span class="mono">00:12:43</span><span class="dimt">WAV 24 bits</span><button class="btn">■ Arrêter</button></div>
+    <button class="panic" title="Panic (Ctrl+Échap)">PANIC</button>
+  </header>
+
+  <main class="console">
+    <section class="strips" id="strips"></section>
+    <aside class="outs" id="outs"></aside>
+  </main>
+  <p class="note">Maquette statique, données fictives. Valeurs de fader en dB, échelle commune fader/vumètre, carte de chaîne par tranche, prise et Panic toujours visibles. Toutes les données affichées existent déjà dans l'état et les mesures du moteur.</p>
+</div>
+<style>
+:root{--controlBorder:#7a8c9b;--muteText:#e8766b;--recActive:#d9645a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text)}
+.app{width:1280px;height:800px;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:16px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:2px}.tab{padding:6px 14px;font-size:14px;color:var(--dim);border-radius:var(--radius-md)}.tab.on{background:var(--accent);color:var(--bg)}
+.status{display:flex;gap:6px;margin-left:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;font-size:12px;color:var(--dim);background:var(--panel);border-radius:12px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}.dot.ok{background:var(--ok)}.dot.recdot{background:var(--recActive);box-shadow:0 0 0 3px var(--dangerBg)}
+.recbar{margin-left:auto;display:flex;align-items:center;gap:10px;height:30px;padding:0 6px 0 12px;background:var(--dangerBg);border-radius:var(--radius-xl);font-size:12px}
+.recbar b{color:var(--muteText);letter-spacing:.06em}.mono{font-family:var(--font-mono);font-size:13px}.dimt{color:var(--dim)}
+.btn{height:24px;padding:0 10px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm)}
+.panic{height:30px;padding:0 14px;background:transparent;color:var(--muteText);font:700 12px var(--font-sans);letter-spacing:.08em;border:2px solid var(--mute);border-radius:var(--radius-sm)}
+.console{flex:1;display:flex;gap:10px;padding:10px;min-height:0}
+.strips{flex:1;display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:10px}
+.outs{display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:10px}
+.strip{width:150px;display:flex;flex-direction:column;gap:8px;background:var(--sourceStrip);border-radius:var(--radius-xl);padding:10px}
+.strip.out{width:190px;background:var(--outputStrip)}
+.strip h3{margin:0;font-size:14px;font-weight:700}.strip .id{font-size:12px;color:var(--dim)}
+.map{display:flex;gap:3px;padding:6px;background:var(--bg);border-radius:var(--radius-sm)}
+.strip.out .map{margin-top:2px}.map i{flex:1;height:14px;border-radius:2px;border:1.5px solid var(--dim)}.map i.on{background:var(--ok);border-color:var(--ok)}.map i.warn{background:var(--warn);border-color:var(--warn)}
+.maplbl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:-4px}
+.fm{flex:1;display:flex;gap:6px;min-height:0;position:relative;margin-top:8px}
+.scale{width:22px;position:relative;font-size:10px;color:var(--dim)}
+.scale span{position:absolute;right:0;transform:translateY(-50%)}
+.scale span.z{color:var(--text);font-weight:700}
+.fader{width:30px;position:relative}
+.fader .tr{position:absolute;left:13px;top:0;bottom:0;width:4px;background:var(--line);border-radius:2px}
+.fader .z{position:absolute;left:4px;right:4px;height:1px;background:var(--controlBorder)}
+.fader .cap{position:absolute;left:1px;width:28px;height:16px;margin-top:-8px;background:var(--panel2);border:1px solid var(--accent);border-radius:var(--radius-sm)}
+.fader .cap:after{content:"";position:absolute;left:5px;right:5px;top:6px;height:2px;background:var(--text)}
+.meters{display:flex;gap:3px}
+.m{width:8px;position:relative;background:var(--meterBg);border-radius:2px;overflow:hidden}
+.m .r{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(to top,var(--meterLow),var(--ok) 70%,var(--warn) 88%,var(--mute) 100%);background-size:100% var(--h);background-position:bottom}
+.m .p{position:absolute;left:0;right:0;height:2px;background:var(--text)}
+.read{display:flex;justify-content:space-between;align-items:baseline}
+.read .db{font-family:var(--font-mono);font-size:15px;color:var(--text)}
+.read .pk{font-family:var(--font-mono);font-size:12px;color:var(--dim)}
+.read .pk.hot{color:var(--muteText)}
+.tg2{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.t{height:24px;display:flex;align-items:center;justify-content:center;font:700 12px var(--font-sans);background:var(--panel2);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);color:var(--text)}
+.t.mu{background:var(--mute);border-color:var(--mute);color:var(--onAccent)}.t.so{background:var(--warn);border-color:var(--warn);color:var(--onAccent)}.t.cu{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+.pan{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
+.pan .bar{flex:1;height:4px;background:var(--line);border-radius:2px;position:relative}
+.pan .bar i{position:absolute;top:-4px;width:2px;height:12px;background:var(--accent)}
+.ghost{width:150px;border:1px dashed var(--controlBorder);border-radius:var(--radius-xl);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--dim);font-size:13px}
+.ghost b{font-size:28px;font-weight:300;color:var(--accent)}
+.lufs{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;font-size:11px;color:var(--dim)}
+.lufs b{display:block;font:13px var(--font-mono);color:var(--text)}
+.gr{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim)}
+.gr .g{flex:1;height:6px;background:var(--meterBg);border-radius:2px;position:relative;overflow:hidden}.gr .g i{position:absolute;right:0;top:0;bottom:0;background:var(--warn)}
+.note{margin:0;padding:0 12px 8px;font-size:11px;color:var(--dim)}
+</style>
+<script>
+var DB=[0,-6,-12,-24,-48];
+function y(db){ // position commune fader/vumètre : 0 dB en haut (volume borné à 1 par le schéma) à -60 dB en bas, segment compressé sous -24
+  var pts=[[0,0],[-6,.18],[-12,.36],[-24,.6],[-60,1]];
+  for(var i=0;i<pts.length-1;i++){var a=pts[i],b=pts[i+1];if(db<=a[0]&&db>=b[0])return a[1]+(b[1]-a[1])*(a[0]-db)/(a[0]-b[0]);}
+  return 1;}
+function scale(){return '<div class="scale">'+DB.map(function(d){return '<span class="'+(d===0?'z':'')+'" style="top:'+(Math.max(1.5,y(d)*100))+'%">'+d+'</span>'}).join('')+'<span style="top:100%">−∞</span></div>';}
+function meter(rms,pk){return '<div class="m"><div class="r" style="top:'+(y(rms)*100)+'%;--h:'+(100/(1-y(rms)))+'%"></div><div class="p" style="top:'+(y(pk)*100)+'%"></div></div>';}
+function fm(vol,ms){return '<div class="fm">'+scale()+'<div class="fader"><div class="tr"></div><div class="z" style="top:'+(y(0)*100)+'%"></div><div class="cap" style="top:'+(y(vol)*100)+'%"></div></div><div class="meters">'+ms.map(function(m){return meter(m[0],m[1])}).join('')+'</div></div>';}
+function map(states){return '<div class="map">'+states.split('').map(function(s){return '<i class="'+(s==='1'?'on':s==='w'?'warn':'')+'"></i>'}).join('')+'</div><div class="maplbl"><span>Entrée</span><span>Mix</span></div>';}
+var S=[
+ {n:'Voix',id:'src-1 · canal 1',v:-3.2,ms:[[-18,-8.4]],map:'100110101',t:['','',''],pan:50,pl:'Centre',cue:33},
+ {n:'Synthé',id:'src-2 · canaux 2–3',v:-1.5,ms:[[-14,-5.1],[-15,-6.0]],map:'101w10011',t:['','',''],pan:35,pl:'G 30 %',cue:100},
+ {n:'Batterie',id:'src-3 · canaux 4–8',v:-8.0,ms:[[-60,-60]],map:'110110001',t:['mu','',''],pan:50,pl:'Centre',cue:0}];
+var h='';
+S.forEach(function(s){
+ h+='<div class="strip"><div><h3>'+s.n+'</h3><div class="id">'+s.id+'</div></div>'+map(s.map)+fm(s.v,s.ms)+
+  '<div class="read"><span class="db">'+(s.v>0?'+':'')+s.v.toFixed(1).replace('.',',')+' dB</span><span class="pk">pic '+(s.ms[0][1]<=-60?'—':s.ms[0][1].toFixed(1).replace('.',','))+'</span></div>'+
+  '<div class="pan">G<div class="bar"><i style="left:'+s.pan+'%"></i></div>D <span style="width:44px;text-align:right">'+s.pl+'</span></div>'+
+  '<div class="pan">Cue<div class="bar"><i style="left:'+s.cue+'%"></i></div><span style="width:44px;text-align:right">'+s.cue+' %</span></div>'+
+  '<div class="tg2"><span class="t '+(s.t[0]==='mu'?'mu':'')+'">Coupure</span><span class="t">Traitements</span></div></div>';});
+h+='<div class="ghost"><b>+</b>Ajouter une source</div>';
+document.getElementById('strips').innerHTML=h;
+var O=[{n:'Master',id:'sorties 1/2',v:0,ms:[[-12,-1.8],[-12.5,-2.3]],l:['-1,8','-2,3','-12,0','-12,5'],map:'1111011',master:true},
+       {n:'Cue',id:'sorties 3/4',v:-6,ms:[[-16,-7],[-16,-7.4]],l:['-7,0','-7,4','-16,0','-16,0'],map:'0010010'}];
+var o='';
+O.forEach(function(s){
+ o+='<div class="strip out"><div><h3>'+s.n+'</h3><div class="id">'+s.id+'</div></div>'+fm(s.v,s.ms)+
+  '<div class="read"><span class="db">'+(s.v===0?'0,0':s.v.toFixed(1).replace('.',','))+' dB</span></div>'+
+  '<div class="lufs"><span>Crête G<b>'+s.l[0]+'</b></span><span>Crête D<b>'+s.l[1]+'</b></span><span>RMS G<b>'+s.l[2]+'</b></span><span>RMS D<b>'+s.l[3]+'</b></span></div>'+
+  '<div class="map">'+s.map.split('').map(function(c){return '<i class="'+(c==='1'?'on':'')+'"></i>'}).join('')+'</div>'+
+  (s.master?'':'<button class="btn">Copier Master → Cue</button>')+
+  '<button class="btn">Traitements…</button></div>';});
+document.getElementById('outs').innerHTML=o;
+</script>
+</body></html>
