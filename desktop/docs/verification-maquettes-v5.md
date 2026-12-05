@@ -4,7 +4,9 @@
 
 La référence courante est l’archive `SCMixer-design-system-2026-12-05-couloirs.zip`. Les 199 fichiers ont été vérifiés contre l’archive après installation dans la copie de travail. Cette livraison ajoute la [maquette 10](../../assets/design-system/maquettes/maquette-10-couloirs.html), précise la [carte des entrées](../../assets/design-system/consignes-agents/carte-entrees-agent.md) de la maquette 6 et fournit les maquettes autonomes 1 à 4. Le tableau plus bas décrit la passe effectuée sur la livraison immédiatement précédente.
 
-La maquette 10 définit des couloirs horizontaux de source et de bus, avec jusqu’à six bandes LR4 par répartiteur et deux niveaux de découpage. Master et Cue sont des destinations. Le graphe audio actuel montre la topologie, tandis que la nouvelle vue permettra des mutations confirmées et annulables.
+Le correctif livré sous le même nom le 5 décembre à 01 h 26 modifie sept fichiers de référence sur 199. Son empreinte SHA-256 est `B2963277CB497E2757F6C4A11ED77C1DC52ACD2F3212A1B9DBC4D0E5AE5EF157`. Les maquettes HTML et PNG et la consigne de la carte des entrées ont la même empreinte qu’avant le correctif.
+
+La [définition des couloirs](../../assets/design-system/design-system/couloirs.md) fixe désormais trois types dans l’ordre suivant : sources, bus, puis sorties Master et Cue. Ces dernières reçoivent les envois et aboutissent aux canaux physiques. Les étapes et réglages audio existants doivent être préservés à la migration. Les répartiteurs conservent jusqu’à six bandes LR4 et deux niveaux de découpage.
 
 ## Revue des seize maquettes antérieures
 
@@ -23,7 +25,7 @@ La liste `SOURCE_STAGES` de `schemas.js` énumère des clés d’API. Elle comme
 | 1 · Modèle | Le modèle et les tests de migration peuvent démarrer. Les schémas de session, les commandes SC et les routes source dépendent de clés fixes. Tester la restitution de la session et des deux envois avant livraison. |
 | 2 · Mutations | Dépend du modèle, des révisions et des identités d’étape. Les routes de couloir et l’événement de confirmation manquent. |
 | 3 · Répartition | Le constructeur existant `mxLR4Bands` comprend des cascades et une compensation de phase. Le coût d’une seule cascade ne donne pas celui d’un répartiteur complet. La somme générique à ±0,1 dB reste à valider. |
-| 4 · VST3 | L’insert actuel exige une source stéréo et s’insère avant le mixage. Son insertion à une position arbitraire ou dans une bande demande encore un routage dédié. |
+| 4 · VST3 | L’insert actuel est stéréo et temporaire. Le lot doit négocier la largeur de tout couloir ou bande, signaler une disposition incompatible avec `VST3_LAYOUT` et conserver dans la session l’identité du plugin, son état, sa position et son contournement. Un plugin manquant au rechargement garde sa place avec l’état `missing`. Ces exigences sont confirmées. |
 | 5 · Bus | Les destinations multiples et l’ordre des dépendances des bus doivent être portés par le modèle, avec refus des cycles. |
 | 6 · Mesures | Les index et bus indépendants des bandes et destinations manquent pour attribuer les valeurs mesurées à chaque couloir. |
 | 7 · Interface | La maquette et les rôles sont livrés. L’atelier existant adresse une clé d’étage par cible, ce qui ne distingue pas deux occurrences. La vue dépend d’identifiants stables, de la topologie confirmée et des limites publiées. |

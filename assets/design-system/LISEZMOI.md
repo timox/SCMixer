@@ -33,4 +33,4 @@ Point d'entrée humain : `consignes-agents/systeme-de-design-scmixer.md`. Point 
 - Incidents VST3 : aucune indication interprétative, seul le message réel de la sonde est montré.
 - Réanalyse ciblée d'un fichier VST3 : inconnue ; les routes du catalogue sont à inscrire au contrat (préalable P10).
 - Mesures (5 décembre) : échelle « Ajustée » par défaut ; réponse en fréquence mesurée par SuperCollider dès maintenant ; onde disponible pour les sources seulement.
-- Couloirs (5 décembre) : filtres LR4 par défaut ; redécoupage d'une bande (deux niveaux au maximum) ; un couloir vers plusieurs destinations ; couloirs de bus ; 6 bandes au maximum.
+- Couloirs (5 décembre) : filtres LR4 par défaut ; redécoupage d'une bande (deux niveaux au maximum) ; un couloir vers plusieurs destinations ; couloirs de bus ; 6 bandes au maximum ; VST3 sur toute largeur de canaux ; inserts VST3 enregistrés dans la session ; Master et Cue en couloirs de sortie.

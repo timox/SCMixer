@@ -31,6 +31,9 @@ Maquette 10 de la section Propositions : vue **Couloirs**, à côté de *Réglag
 - **Une bande peut être redécoupée** : un répartiteur déposé dans un sous-couloir ouvre des sous-couloirs de second niveau, en retrait supplémentaire.
 - **Un couloir peut aller vers plusieurs sorties à la fois** (Master et Cue) : la colonne Sortie empile une gélule par destination (exemple : Platines → Master 1–2 et Cue 3–4).
 - **Couloirs de bus** : un couloir peut recevoir d'autres couloirs au lieu d'une source (groupe de sources), avec sa propre chaîne.
+- **VST3 multicanal** (5 décembre) : sur tout couloir ou bande, quelle que soit la largeur.
+- **Inserts VST3 enregistrés dans la session** (5 décembre).
+- **Master et Cue deviennent des couloirs de sortie** (5 décembre), placés après les couloirs de bus ; dans la maquette, ils sont sous la partie visible et apparaissent comme destinations dans la colonne Sortie.
 
 Définitions qui font foi : section **Couloirs** (`couloirs.md`). Consigne d'agent : `couloirs-agent.md`.
 

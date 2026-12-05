@@ -1,6 +1,6 @@
 # Couloirs
 
-Définitions figées de la vue **Traitements › Couloirs** (maquette 10, `MaquetteCouloirs`). Cette section fait foi pour le vocabulaire, les limites et les règles d'affichage ; `couloirs-agent.md` s'y réfère. Décisions de l'utilisateur des 4 et 5 décembre 2026 ; les points marqués *figé ici* sont des choix du design system, à rouvrir seulement par l'utilisateur.
+Définitions figées de la vue **Traitements › Couloirs** (maquette 10, `MaquetteCouloirs`). Cette section fait foi pour le vocabulaire, les limites et les règles d'affichage ; `couloirs-agent.md` s'y réfère. Décisions de l'utilisateur des 4 et 5 décembre 2026 (dont, le 5 : VST3 multicanal, inserts enregistrés dans la session, Master et Cue en couloirs) ; les points marqués *figé ici* sont des choix du design system, à rouvrir seulement par l'utilisateur.
 
 ## 1 · Vocabulaire
 
@@ -8,6 +8,7 @@ Définitions figées de la vue **Traitements › Couloirs** (maquette 10, `Maque
 |---|---|---|
 | **Couloir** | Une chaîne ordonnée d'étapes avec **une entrée** et **au moins une destination**. Se lit de gauche à droite dans l'ordre d'exécution SuperCollider. | Pas une piste d'enregistrement ; pas un groupe scsynth (le moteur peut en utiliser plusieurs pour un couloir). |
 | **Couloir de source** | Couloir dont l'entrée est une source SCMixer (avec ses paires d'entrées). Une source a **un et un seul** couloir. | |
+| **Couloir de sortie** | Couloir de **Master** ou de **Cue** : son entrée est la somme des envois qu'il reçoit, sa chaîne reprend les étages de sortie actuels, et il se termine sur les sorties physiques (« 1–2 », « 3–4 »). | |
 | **Couloir de bus** | Couloir dont l'entrée est la **somme des envois** d'autres couloirs. Il a sa propre chaîne et ses destinations. | Pas un bus scsynth affiché tel quel : le moteur l'implémente comme il veut. |
 | **Étape** | Un élément de la chaîne, avec un **identifiant stable** attribué par le moteur (`step-…`), jamais réutilisé. Types : *traitement*, *VST3*, *répartiteur*, *somme*, *sélecteur A/B*. | Le « gain » ou l'« égaliseur » ne sont pas des types : ce sont des traitements (modèles du catalogue, variantes comprises). |
 | **Carte** | La représentation d'une étape dans un couloir (§ 4). | |
@@ -17,7 +18,7 @@ Définitions figées de la vue **Traitements › Couloirs** (maquette 10, `Maque
 | **Niveau** | Profondeur d'un couloir : 0 = couloir, 1 = sous-couloir, 2 = sous-couloir d'une bande redécoupée. | |
 | **Somme** | Étape qui réunit les bandes d'un répartiteur et rend un seul signal au couloir parent. | |
 | **Sélecteur A/B** | Étape qui fait entendre soit **A** (le signal qui lui arrive), soit **B** (le signal pris à un point antérieur du même couloir), avec un fondu. | Pas un routage entre couloirs. |
-| **Destination** | Où va la sortie d'un couloir : **Master**, **Cue**, ou un **couloir de bus**. Chaque destination a un niveau (dB, défaut 0) et un bouton muet. | Master et Cue ne sont pas des couloirs dans cette version : leur chaîne reste éditée dans Traitements (*figé ici*). |
+| **Destination** | Où va la sortie d'un couloir de source ou de bus : le couloir **Master**, le couloir **Cue**, ou un **couloir de bus**. Chaque destination a un niveau (dB, défaut 0) et un bouton muet. Un couloir de sortie a pour destination des canaux de sortie physiques. | |
 | **Contournée** | État d'une étape dont le signal passe sans traitement. L'étape reste en place et garde ses réglages. | Pas retirée. |
 | **Mutation** | Toute action qui change le traitement SuperCollider : déposer, déplacer, retirer, contourner, changer de destination, ajouter ou retirer une coupure. | Sélectionner, replier ou faire défiler n'en sont pas. |
 
@@ -35,14 +36,18 @@ Définitions figées de la vue **Traitements › Couloirs** (maquette 10, `Maque
 | Envoi | après la dernière étape du couloir | *figé ici* |
 | Couloirs de bus | permis ; **aucun cycle** : un couloir ne peut pas envoyer, directement ou non, vers un bus qui l'alimente. La destination interdite est grisée avec l'infobulle « Créerait une boucle » | décision du 5 décembre ; règle de cycle *figée ici* |
 | Couloir sans destination | refusé : retirer la dernière destination est désactivé | *figé ici* |
+| VST3 | sur tout couloir ou bande, **quelle que soit la largeur** (8 canaux pour mixxx) ; un plugin qui n'accepte pas cette largeur est refusé avec la raison | décision du 5 décembre |
+| Enregistrement | les étapes VST3 sont **enregistrées dans la session** (plugin, état, réglages) ; au rechargement, un plugin absent apparaît en état « écart » (`missing`) à sa place, sans casser le couloir | décision du 5 décembre |
+| Couloirs de sortie | Master et Cue sont des couloirs ; ils ne peuvent envoyer que vers des canaux physiques (pas vers un bus ni vers l'autre sortie) | décision du 5 décembre ; restriction *figée ici* |
 | Sélecteur A/B | point B choisi parmi l'entrée du couloir et les sorties des étapes antérieures du même niveau ; fondu 20 ms par défaut | *figé ici* |
 
 ## 3 · Disposition
 
-- **Ordre des couloirs** : couloirs de source dans l'ordre des sources, puis couloirs de bus, séparés par un intertitre « Bus ». Les sous-couloirs suivent immédiatement leur couloir parent.
+- **Ordre des couloirs** : couloirs de source dans l'ordre des sources, puis couloirs de bus (intertitre « Bus »), puis couloirs de sortie Master et Cue (intertitre « Sorties »). Les sous-couloirs suivent immédiatement leur couloir parent.
 - **En-tête de couloir** (176 px) : nom ; sous-titre (source et entrées, ou « Bus · *n* couloirs ») ; vumètre stéréo ; Muet / Solo. Couloir de bus : liseré gauche `nodeBusLine`.
 - **En-tête de sous-couloir** : retrait de 12 px par niveau ; liseré de bande (§ 5) ; nom de bande et plage (« Médium · 120 Hz – 2,5 kHz ») ; vumètre ; Solo de bande. Niveau 2 : chemin court en sous-titre (« Médium › 2 / 2 »).
-- **Colonne Sortie** (96 px) : une gélule par destination, empilées. Master et Cue en `nodeOutput*` ; un couloir de bus en `nodeBus*` avec son nom. Plus de deux destinations : les deux premières puis « +*n* ».
+- **Colonne Sortie** (96 px) : une gélule par destination, empilées. Couloirs Master et Cue en `nodeOutput*` ; un couloir de bus en `nodeBus*` avec son nom ; pour un couloir de sortie, ses canaux physiques (« 1–2 »). Un clic sur une gélule fait défiler jusqu'au couloir de destination. Plus de deux destinations : les deux premières puis « +*n* ».
+- **Couloir de sortie** : liseré gauche `nodeOutputLine` ; sous son en-tête, comme pour un bus, la rangée des couloirs qui l'alimentent.
 - **Couloir de bus** : sous son en-tête, une rangée de pastilles des couloirs qui l'alimentent (cliquables, sélectionnent le couloir d'origine).
 
 ## 4 · Carte d'étape

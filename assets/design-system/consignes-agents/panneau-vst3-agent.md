@@ -107,3 +107,7 @@ Références visuelles fournies avec cette consigne : `maquette-5-effets-vst3.pn
 ## Sortie
 
 Captures avant / après à la taille de la capture du 4 décembre, tests au vert, note dans `desktop/docs/restructuration.md` (section Effets VST3).
+
+## Évolution décidée le 5 décembre 2026
+
+Avec la vue Couloirs (`couloirs-agent.md`, lot 4), les inserts VST3 seront **enregistrés dans la session** et utilisables **sur toute largeur de canaux**. Jusqu'à ce lot, les règles ci-dessus (temporaires, stéréo) restent en vigueur ; quand il est livré, le bandeau « Inserts temporaires » disparaît et les états de rechargement (`missing`) s'appliquent.
