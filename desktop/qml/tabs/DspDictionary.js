@@ -1,5 +1,16 @@
 .pragma library
 
+function sharedExcerpt(rows, selected, info) {
+    const ranges = info?.sourceRanges || []
+    const last = ranges[ranges.length - 1]
+    return !!last && rows.some(row => row.key !== selected?.key &&
+        [row.descriptor.implementation, ...(row.descriptor.synthDefs || [])].some(model => {
+            const entries = model?.sourceRanges || []
+            const region = entries[entries.length - 1]
+            return region && region.file === last.file && region.from === last.from && region.to === last.to
+        }))
+}
+
 function rows(parameters, query) {
     const search = query.trim().toLocaleLowerCase()
     const result = []

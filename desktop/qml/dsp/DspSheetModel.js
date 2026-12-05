@@ -42,3 +42,14 @@ function initialVariant(entries, applied, model) {
     return entries.find(entry => applied && entry.id === applied.id)
             || entries.find(entry => entry.native && entry.model === model) || entries[0]
 }
+
+// Le catalogue concatène les régions communes puis celle de l'étage avec une ligne vide.
+function sourceExcerpt(info) {
+    const code = info?.code || ""
+    const ranges = info?.sourceRanges || []
+    const lines = code.split(/\r?\n/)
+    const expected = ranges.reduce((n, range) => n + range.to - range.from + 1, ranges.length - 1)
+    if (!ranges.length || expected !== lines.length) return {code: code, firstLine: 1, range: null}
+    const range = ranges[ranges.length - 1]
+    return {code: lines.slice(-(range.to - range.from + 1)).join("\n"), firstLine: range.from, range: range}
+}

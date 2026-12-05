@@ -12,7 +12,7 @@ La [définition des couloirs](../../assets/design-system/design-system/couloirs.
 
 **Maquette 6 révisée.** Lors de l’audit de `f19387d`, `SourcePairMap.qml` affichait 128 cases et seize lignes pour 256 entrées. La correction est documentée avec le cas Traktor, les tests de géométrie et les interactions dans le [bilan de la carte canal par canal](sources-paires/carte-entrees.md).
 
-**Diagnostic P11.** La dernière consigne demande de réutiliser la route `GET /api/synthdefs/{name}/graph`, déjà déclarée dans `engine/openapi.yaml` et servie par `engine/src/api/routes/engine.js`. Le périmètre des étages composites de la maquette 8 quater reste inconnu.
+**Diagnostic P11.** La dernière consigne demande de réutiliser la route `GET /api/synthdefs/{name}/graph`, déjà déclarée dans `engine/openapi.yaml` et servie par `engine/src/api/routes/engine.js`. Le test de mx_in_2 confirme que le lissage a une plage de nœuds inconnue. La maquette 8 quater exige que le moteur conserve la provenance des UGens lors de la construction des étages composites. Voir [l’association aux étages](../../engine/src/contract/descriptors.js) et le [test d’intégration sclang](../../engine/tests/sc-integration.test.js).
 
 ### Couloirs · contrôle du lot 0
 
@@ -47,10 +47,10 @@ La [livraison du 5 décembre](../../assets/design-system/LISEZMOI.md) contient s
 | 5 bis · Incidents | Résumé, regroupement par cause et dossier, exclusions et détail | La réanalyse ciblée dépend de la route moteur prévue en P10. |
 | 6 · Entrées d’une source | Dialogue, ordre des pistes, entrées physiques et conflits | Les captures à 1280 et 355 px montrent ces parcours avec des données différentes de l’exemple. |
 | 7 · Diagnostic moteur | Moteur et journal côte à côte | « Sortie SC » réunit deux flux. Les latences séparées manquent dans les données structurées du moteur. |
-| 7 bis · Diagnostic API | Groupes par tag, détail d’opération et schéma | Largeur des colonnes et densité différentes de la référence. |
-| 8 · Dictionnaire | Navigation et fiche intégrée | Qt affiche deux colonnes. La troisième colonne prévue pour le code d’étage et les notes manque. |
-| 8 bis · Aide DSP | Arguments, avertissements et exemples | La capture de fiche isolée ne valide pas la colonne de contexte de la référence. |
-| 8 ter · Variantes | Copie, édition, cible et comparaison à l’origine | La comparaison est sous l’éditeur au lieu d’occuper la colonne de droite. |
+| 7 bis · Diagnostic API | Groupes par tag, détail d’opération et schéma | Navigation de 560 px, opérations de 32 px et détail encadré. La barre globale de l’application décale le contenu verticalement. |
+| 8 · Dictionnaire | Navigation et fiche intégrée | Le volet de contexte montre le code et les notes. Une région commune à plusieurs étages est signalée sans surlignage trompeur. |
+| 8 bis · Aide DSP | Arguments, avertissements et exemples | La capture intégrée à 1280 × 800 conserve le contexte pendant la consultation de HPF. |
+| 8 ter · Variantes | Copie, édition, cible et comparaison à l’origine | La comparaison occupe 290 px à droite en grand format et passe sous l’éditeur à 620 et 355 px. |
 | 8 quater · Graphe compilé | Inspection d’un nœud et de ses voisins | La vue du graphe complet avec ports et périmètre d’étage reste à réaliser. Le moteur ne connaît pas toujours ce périmètre. |
 | 9 · Mesures | Acquisition, gel, cadence et modes M/S et G/D | Spectre initialement replié, sorties dans Mixage, colonne de 355 px au lieu de 420. La référence exige aussi la réponse impulsionnelle mesurée sur la cible. |
 

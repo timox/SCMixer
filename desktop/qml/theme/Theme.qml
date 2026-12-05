@@ -112,6 +112,15 @@ QtObject {
     readonly property int radiusMd: 4
     readonly property int radiusLg: 5
     readonly property int radiusXl: 6
+    readonly property int diagnosticEngineColumn: 400
+    readonly property int diagnosticApiColumn: 560
+    readonly property int diagnosticOperationHeight: 32
+    readonly property int diagnosticLogTimeWidth: 96
+    readonly property int diagnosticLogSourceWidth: 64
+    readonly property int dictionaryStageWidth: 300
+    readonly property int dictionaryContextWidth: 330
+    readonly property int variantListWidth: 200
+    readonly property int variantCompareWidth: 290
     readonly property int inputMapColumnGap: 6
     readonly property int inputMapRowHeight: 22
     readonly property int inputMapRowGap: 5

@@ -6,6 +6,8 @@ import SCMixer.Theme
 ColumnLayout {
     id: view
     property string code: ""
+    property string heading: ""
+    property int firstLine: 1
     property var highlight: null
     readonly property var lines: code.split(/\r?\n/)
     spacing: Theme.graphControlGap
@@ -28,14 +30,23 @@ ColumnLayout {
         return result + escaped(line.slice(start))
     }
 
-    ActionButton {
-        label: qsTr("Copier")
-        Layout.alignment: Qt.AlignRight
-        enabled: view.code.length > 0
-        onClicked: {
-            copyBuffer.selectAll()
-            copyBuffer.copy()
-            copyBuffer.deselect()
+    RowLayout {
+        Layout.fillWidth: true
+        Label {
+            Layout.fillWidth: true
+            text: view.heading
+            font.bold: true
+            color: Theme.textSecondary
+            elide: Text.ElideRight
+        }
+        ActionButton {
+            label: qsTr("Copier")
+            enabled: view.code.length > 0
+            onClicked: {
+                copyBuffer.selectAll()
+                copyBuffer.copy()
+                copyBuffer.deselect()
+            }
         }
     }
     TextEdit {
@@ -64,8 +75,9 @@ ColumnLayout {
                     id: row
                     required property int index
                     required property string modelData
-                    readonly property bool marked: !!view.highlight && index + 1 >= view.highlight.from && index + 1 <= view.highlight.to
-                    objectName: "code-line-" + (index + 1)
+                    readonly property int lineNumber: view.firstLine + index
+                    readonly property bool marked: !!view.highlight && lineNumber >= view.highlight.from && lineNumber <= view.highlight.to
+                    objectName: "code-line-" + lineNumber
                     implicitWidth: line.implicitWidth + Theme.graphSectionGap
                     width: implicitWidth
                     height: line.implicitHeight
@@ -88,7 +100,7 @@ ColumnLayout {
                         Text {
                             width: numberWidth.advanceWidth + Theme.graphControlGap
                             horizontalAlignment: Text.AlignRight
-                            text: row.index + 1
+                            text: row.lineNumber
                             font: numberWidth.font
                             color: Theme.textSecondary
                         }
@@ -110,6 +122,6 @@ ColumnLayout {
         id: numberWidth
         font.family: Theme.fontMono
         font.pixelSize: Theme.fontSmall
-        text: String(view.lines.length)
+        text: String(view.firstLine + view.lines.length - 1)
     }
 }

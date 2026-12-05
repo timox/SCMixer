@@ -1,38 +1,14 @@
-import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import SCMixer.Theme
 import "../controls"
-ColumnLayout {
-    required property var editor
-    readonly property bool applied: !!editor.target && !!editor.selected && editor.appliedVariant?.id === editor.selectedId
-    readonly property bool older: applied && (editor.appliedVariant.formula !== editor.selected.formula
-        || Object.keys(editor.selected.settings || {}).some(key => editor.appliedVariant.settings?.[key] !== editor.selected.settings[key]))
 
-    Text {
-        objectName: "dsp-variant-error"
-        Layout.fillWidth: true
-        visible: text !== ""
-        text: editor.error
-        textFormat: Text.PlainText
-        color: Theme.stateDangerText
-        wrapMode: Text.Wrap
-    }
-    Text {
-        Layout.fillWidth: true
-        visible: text !== ""
-        text: !editor.connected ? qsTr("API indisponible.") : editor.resource.pending ? qsTr("En attente du moteur…") : editor.status
-        color: editor.status === qsTr("Formule vérifiée par le moteur.") ? Theme.ok : Theme.dim
-        wrapMode: Text.Wrap
-    }
-    Text {
-        Layout.fillWidth: true
-        visible: editor.modified
-        text: qsTr("Enregistrez le brouillon avant d’appliquer la variante.")
-        color: Theme.dim
-        wrapMode: Text.Wrap
-    }
+ColumnLayout {
+    id: list
+    required property var editor
+    spacing: Theme.graphControlGap
+
     ActionButton {
         visible: editor.variants.length === 0 && editor.idle
         text: qsTr("Recharger les variantes")
@@ -42,90 +18,83 @@ ColumnLayout {
         id: picker
         objectName: "dsp-variant-picker"
         model: editor.variants
-        delegate: ActionButton {
+        delegate: Button {
+            id: row
             required property var modelData
-            Layout.fillWidth: true
-            checked: editor.selectedId === modelData.id
-            label: modelData.name + (modelData.native ? qsTr(" · origine") : "")
-            onClicked: editor.select(modelData.id)
-            Accessible.description: modelData.native ? qsTr("Traitement d’origine protégé")
+            readonly property string detail: modelData.native ? qsTr("Traitement d’origine · protégé")
                 : editor.appliedVariant?.id === modelData.id ? qsTr("Appliquée à %1").arg(editor.targetLabel)
-                : qsTr("Variante personnelle")
+                : editor.target ? qsTr("Non appliquée à %1").arg(editor.targetLabel) : qsTr("Variante personnelle")
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            implicitWidth: 0
+            padding: Theme.graphSectionGap
+            checked: editor.selectedId === modelData.id
+            enabled: !editor.resource?.pending
+            Accessible.name: modelData.name
+            Accessible.description: detail
+            onClicked: editor.select(modelData.id)
+            background: Rectangle {
+                radius: Theme.radiusMd
+                color: row.checked ? Theme.selectionZone3 : Theme.surfaceBase
+                border.color: row.visualFocus || row.checked ? Theme.accent : Theme.line
+            }
+            contentItem: RowLayout {
+                spacing: Theme.graphControlGap
+                Label {
+                    text: row.modelData.native ? "🔒" : "⧉"
+                    color: Theme.accent
+                    Accessible.ignored: true
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 0
+                    Label {
+                        Layout.fillWidth: true
+                        text: row.modelData.name
+                        textFormat: Text.PlainText
+                        font.bold: true
+                        elide: Text.ElideRight
+                        color: Theme.textPrimary
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: row.detail
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.textSecondary
+                    }
+                }
+            }
         }
     }
-    Text {
+    ActionButton {
+        objectName: "dsp-variant-copy-native"
         Layout.fillWidth: true
-        visible: !!editor.selected
-        text: editor.selected ? (editor.selected.native ? qsTr("Traitement d’origine · protégé") : qsTr("Variante personnelle"))
-                            + (editor.selected.def ? " · " + editor.selected.def : "") : ""
-        textFormat: Text.PlainText
-        color: Theme.dim
-        wrapMode: Text.Wrap
+        label: editor.editable ? qsTr("Nouvelle variante de celle-ci") : qsTr("Créer une variante pour modifier")
+        enabled: editor.idle && !!editor.selected
+        onClicked: editor.resource.duplicate(editor.selectedId)
     }
-    Rectangle {
-        visible: older
+    ActionButton {
+        id: fromTarget
+        objectName: "dsp-variant-copy-current"
         Layout.fillWidth: true
-        implicitHeight: stale.implicitHeight + Theme.graphSectionGap * 2
-        radius: Theme.radiusMd
-        color: Theme.cautionBg
-        Text {
-            id: stale
-            anchors.fill: parent
-            anchors.margins: Theme.graphSectionGap
-            text: qsTr("%1 applique encore l’état précédent de cette variante.").arg(editor.targetLabel)
-            wrapMode: Text.Wrap
-            color: Theme.warn
+        implicitWidth: 0
+        visible: editor.editable
+        label: editor.target ? qsTr("Nouvelle variante depuis %1").arg(editor.targetLabel)
+                             : qsTr("Nouvelle variante depuis la cible")
+        clip: true
+        contentItem: Label {
+            text: fromTarget.text
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            color: Theme.textPrimary
+            font.pixelSize: Theme.fontSmall
         }
-    }
-    Label {
-        visible: !!editor.store
-        text: qsTr("Cible d’application")
-        color: Theme.textSecondary
-    }
-    Styled.ComboBox {
-        id: targetPicker
-        objectName: "dsp-variant-target"
-        Layout.fillWidth: true
-        visible: !!editor.store
-        enabled: editor.idle && count > 1
-        model: editor.targets.choices
-        textRole: "label"
-        valueRole: "id"
-        currentIndex: model.findIndex(row => row.id === editor.target)
-        Accessible.name: qsTr("Cible d’application de la variante")
-        onActivated: index => editor.targets.selectedId = valueAt(index)
-    }
-    Label {
-        Layout.fillWidth: true
-        visible: !editor.target
-        text: editor.targets.choices.length > 1 ? qsTr("Choisissez une cible pour y appliquer la variante.")
-              : qsTr("Aucune cible compatible disponible.")
-        color: Theme.textSecondary
-        wrapMode: Text.Wrap
-    }
-    ColumnLayout {
-        Layout.fillWidth: true
-        spacing: 6
-        ActionButton {
-            objectName: "dsp-variant-copy-current"
-            visible: editor.editable
-            label: qsTr("Copier le traitement actif")
-            enabled: editor.idle && !!editor.target
-            onClicked: editor.resource.copyCurrent(editor.target)
-        }
-        ActionButton {
-            objectName: "dsp-variant-copy-native"
-            label: editor.editable ? qsTr("Dupliquer la variante") : qsTr("Créer une variante pour modifier")
-            enabled: editor.idle && !!editor.selected
-            onClicked: editor.resource.duplicate(editor.selectedId)
-        }
-        ActionButton {
-            objectName: "dsp-variant-apply"
-            visible: editor.editable
-            label: older ? qsTr("Réappliquer à %1").arg(editor.targetLabel)
-                 : editor.target ? qsTr("Appliquer à %1").arg(editor.targetLabel) : qsTr("Appliquer")
-            enabled: editor.idle && !!editor.target && !!editor.selected && !editor.modified
-            onClicked: editor.resource.apply(editor.selectedId, editor.target)
-        }
+        Accessible.description: editor.targetLabel
+        enabled: editor.idle && !!editor.target
+        onClicked: editor.resource.copyCurrent(editor.target)
     }
 }

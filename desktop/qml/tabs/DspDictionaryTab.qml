@@ -15,10 +15,22 @@ Item {
     property var store: null
     property string selectedKey: ""
     property var requested: null
+    property var toggledSections: []
+    readonly property bool wideContext: width >= Theme.dictionaryStageWidth + Theme.sidePanelWidth + Theme.dictionaryContextWidth
     readonly property var rows: Dictionary.rows(parameters || {}, filter.text)
     readonly property var currentRow: rows.find(row => row.key === selectedKey) || rows[0] || null
     readonly property var descriptor: requested?.descriptors || currentRow?.descriptor || {}
     readonly property var models: descriptor.synthDefs || []
+    function sectionOpen(name) {
+        const scope = parameters.sections?.find(section => section.label === name)?.scope
+        const initiallyOpen = scope !== "bench" && scope !== "synthdef"
+        return filter.text.length > 0 || initiallyOpen !== toggledSections.includes(name)
+    }
+    function toggleSection(name) {
+        toggledSections = toggledSections.includes(name) ? toggledSections.filter(section => section !== name)
+                                                          : toggledSections.concat([name])
+    }
+    onSelectedKeyChanged: if (currentRow && !sectionOpen(currentRow.section)) toggleSection(currentRow.section)
 
     function openStage(payload) {
         filter.clear()
@@ -34,7 +46,7 @@ Item {
         anchors.margins: Theme.space5
         spacing: Theme.space5
         ColumnLayout {
-            Layout.preferredWidth: Math.min(page.width * 0.4, Theme.listGroupHeight * 10)
+            Layout.preferredWidth: Math.min(page.width * 0.4, Theme.dictionaryStageWidth)
             Layout.minimumWidth: 0
             Layout.fillHeight: true
             Label {
@@ -66,18 +78,19 @@ Item {
                 clip: true
                 model: page.rows
                 section.property: "section"
-                section.delegate: Label {
+                section.delegate: SectionButton {
                     required property string section
                     height: Theme.listGroupHeight
-                    verticalAlignment: Text.AlignVCenter
-                    text: section
-                    color: Theme.textSecondary
-                    font.bold: true
+                    width: stages.width
+                    title: section
+                    expanded: page.sectionOpen(section)
+                    onClicked: if (!filter.text.length) page.toggleSection(section)
                 }
                 delegate: ItemDelegate {
                     required property var modelData
                     width: stages.width
-                    height: Theme.listGroupHeight
+                    visible: page.sectionOpen(modelData.section)
+                    height: visible ? Theme.listGroupHeight : 0
                     highlighted: modelData.key === page.currentRow?.key && (!page.requested || page.selectedKey === modelData.key)
                     background: Rectangle {
                         color: parent.highlighted ? Theme.panel2 : "transparent"
@@ -95,12 +108,22 @@ Item {
         }
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             Layout.fillHeight: true
+            Label {
+                Layout.fillWidth: true
+                objectName: "dictionary-stage-breadcrumb"
+                text: [page.currentRow?.section, body.item?.sheet.targetLabel,
+                       body.item?.sheet.graphName || body.item?.sheet.implementation?.synthDef || body.item?.sheet.implementation?.def]
+                    .filter(Boolean).join(" · ")
+                color: Theme.textSecondary
+                elide: Text.ElideRight
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Label {
                     Layout.fillWidth: true
-                    text: page.descriptor.label || qsTr("Aucun étage")
+                    text: [page.descriptor.label, body.item?.sheet.stage].filter(Boolean).join(" · ") || qsTr("Aucun étage")
                     color: Theme.textTitle
                     font.bold: true
                     elide: Text.ElideRight
@@ -109,7 +132,7 @@ Item {
                     id: modelChoice
                     visible: !page.requested && count > 1
                     model: page.models
-                    textRole: "name"
+                    textRole: "id"
                     valueRole: "id"
                 }
                 ActionButton {
@@ -124,6 +147,8 @@ Item {
                         detachedContext.stage = current.stage
                         detachedContext.docs = current.docs
                         detachedContext.appliedVariant = current.appliedVariant
+                        detachedContext.notesLocation = current.notesLocation
+                        detachedContext.graphName = current.graphName
                         detached.show()
                         detached.requestActivate()
                     }
@@ -136,6 +161,7 @@ Item {
                 active: page.visible && !!(page.requested || page.currentRow)
                 sourceComponent: DspSheetView {
                     id: embedded
+                    embedded: true
                     store: page.store
                     objectName: "dictionary-sheet"
                     dspLibrary: page.dspLibrary
@@ -149,6 +175,19 @@ Item {
                     openOnGraph: page.requested?.openOnGraph || false
                     Binding { target: embedded; property: "sheet"; when: !!page.requested?.sheet; value: page.requested?.sheet }
                 }
+            }
+        }
+        Loader {
+            objectName: "dictionary-context"
+            active: page.wideContext && !!body.item && [0, 1, 3, 4].includes(body.item.activeSection)
+            visible: active
+            Layout.preferredWidth: Theme.dictionaryContextWidth
+            Layout.fillHeight: true
+            sourceComponent: DspStageSidebar {
+                sheet: body.item.sheet
+                sharedRegion: Dictionary.sharedExcerpt(Dictionary.rows(page.parameters || {}, ""), page.currentRow, sheet.implementation)
+                onShowCode: body.item.showCode()
+                onCreateVariant: body.item.createVariant()
             }
         }
     }

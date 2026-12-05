@@ -8,6 +8,7 @@ ColumnLayout {
     id: tab
     required property var sheet
     readonly property string noteKey: NotesStore.key(sheet.stageRef)
+    readonly property url location: sheet.notesLocation
     readonly property bool hasNote: editor.text.length > 0
     property bool saved: true
     function reload() {
@@ -18,6 +19,7 @@ ColumnLayout {
         saved = true
     }
     onNoteKeyChanged: if (editor && !editor.loading) reload()
+    onLocationChanged: if (editor && !editor.loading) reload()
     Connections {
         target: NotesStore
         function onChanged(location, key) {

@@ -126,7 +126,8 @@ Item {
                 logTab.width = 335;
                 const caption = findChild(logTab, "journal-count");
                 const action = findChild(logTab, "button-follow");
-                tryVerify(() => caption.x + caption.width <= action.x && caption.contentWidth <= caption.width);
+                tryVerify(() => caption.mapToItem(logTab, 0, caption.height).y <= action.mapToItem(logTab, 0, 0).y
+                          && caption.contentWidth <= caption.width && action.mapToItem(logTab, action.width, 0).x <= logTab.width);
             } finally {
                 logTab.width = previousWidth;
             }
@@ -190,11 +191,12 @@ Item {
 
         function test_clockReadOnly() {
             testBridge.applyState(engineState("stopped", null));
-            verify(engineTab.clockText.indexOf("moteur arrêté") >= 0, engineTab.clockText);
+            compare(child(engineTab, "diagnostic-audio-1").text, "—");
             compare(child(engineTab, "control-sampleRate"), null);
             compare(child(engineTab, "control-bufferFrames"), null);
             testBridge.applyState(engineState("running", { sampleRate: 48000, bufferFrames: 512 }));
-            verify(engineTab.clockText.indexOf("48000 Hz") >= 0 && engineTab.clockText.indexOf("512") >= 0, engineTab.clockText);
+            compare(child(engineTab, "diagnostic-audio-1").text, "48000 Hz");
+            compare(child(engineTab, "diagnostic-audio-3").text, "512 trames");
         }
 
         function test_waitingTimoxAllowsStop() {

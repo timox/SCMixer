@@ -20,6 +20,15 @@ ColumnLayout {
     property alias dspTarget: own.dspTarget
     property alias stage: own.stage
     property alias notesLocation: own.notesLocation
+    readonly property int activeSection: sections.currentIndex
+    property bool embedded: false
+    function showCode() { sections.currentIndex = 1 }
+    function createVariant() {
+        saveDraft()
+        variantEditor.active = false
+        loadVariants(true)
+        sections.currentIndex = 2
+    }
     spacing: Theme.space5
     readonly property string stageIdentity: JSON.stringify(sheet?.stageRef || {})
     function saveDraft() { if (variantEditor?.item) variantEditor.item.keepDraft() }
@@ -29,11 +38,12 @@ ColumnLayout {
         sections.currentIndex = sheet?.copyRequested && sheet.hasVariants ? 2 : sheet?.openOnGraph && sheet.graphName ? 5 : 0
         if (sections.currentIndex === 2) loadVariants()
     }
-    function loadVariants() {
+    function loadVariants(copyRequested = false) {
         if (!sheet?.hasVariants || variantEditor.active) return
         const current = sheet
         variantEditor.setSource("DspVariantsTab.qml", {
-            drafts: current.variantDrafts, copyOnOpen: current.copyRequested, library: current.dspLibrary,
+            drafts: current.variantDrafts, copyOnOpen: copyRequested || current.copyRequested, library: current.dspLibrary,
+            descriptors: Qt.binding(() => current.descriptors),
             scope: current.stageRef.scope, originLabel: current.targetLabel, store: Qt.binding(() => page.store),
             originTarget: current.stageRef.target, stage: current.stageRef.stage.split("/").join("."),
             modelId: current.stageRef.model, originSnapshot: Qt.binding(() => current.appliedVariant)
@@ -45,6 +55,7 @@ ColumnLayout {
     Component.onCompleted: selectStage()
     Component.onDestruction: saveDraft()
     Text {
+        visible: !page.embedded
         Layout.fillWidth: true
         text: {
             var info = page.sheet.implementation || {};

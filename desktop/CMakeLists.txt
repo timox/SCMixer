@@ -108,6 +108,7 @@ qt_add_qml_module(scmixer
         qml/dsp/DspFormulaEditor.qml
         qml/dsp/DspGraphTab.qml
         qml/dsp/DspHelpTab.qml
+        qml/dsp/DspStageSidebar.qml
         qml/dsp/DspHelpArticle.qml
         qml/dsp/DspNotesTab.qml
         qml/dsp/DspParamsTab.qml
@@ -118,6 +119,8 @@ qt_add_qml_module(scmixer
         qml/dsp/DspSheetWindow.qml
         qml/dsp/DspVariantTargets.qml
         qml/dsp/DspVariantActions.qml
+        qml/dsp/DspVariantComparison.qml
+        qml/dsp/DspVariantEditor.qml
         qml/dsp/DspVariantsTab.qml
         qml/controls/ActionButton.qml
         qml/controls/SectionButton.qml

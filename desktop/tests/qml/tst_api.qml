@@ -33,8 +33,13 @@ Item {
             search.text = "lecture"
             tryCompare(api, "selectedOperation", api.operations[0])
             compare(api.selectedOperation.path, "/a")
-            compare(api.blocks[1].rows[0].description, "Retourné")
-            compare(api.blocks[1].rows[1].description, "string")
+            compare(api.blocks[1].rows.length, 0)
+            compare(api.blocks[1].empty, "Aucun corps.")
+            compare(api.blocks[2].rows.length, 1)
+            compare(api.blocks[2].rows[0].name, "200")
+            compare(api.blocks[2].rows[0].description, "Retourné")
+            compare(api.blocks[2].rows[0].mime, "application/json")
+            compare(api.blocks[2].rows[0].schema.type, "string")
             search.clear()
         }
         function test_dictionaryUsesPublishedGroupsAndFiltersFunctions() {

@@ -112,7 +112,7 @@ FenetrePanneaux {
             if (!p.flottant) p.ouvert = !replies.includes(p.objectName)
         })
         function taille(valeur, defaut) { return Number.isFinite(valeur) && (valeur === -1 || valeur >= 0) ? valeur : defaut }
-        gauche.SplitView.preferredWidth = taille(saved?.largeurs?.[0], espaceDiagnostic ? Theme.sidePanelWidth : initiale.largeurs[0])
+        gauche.SplitView.preferredWidth = taille(saved?.largeurs?.[0], espaceDiagnostic ? Theme.diagnosticEngineColumn : initiale.largeurs[0])
         droite.SplitView.preferredWidth = taille(saved?.largeurs?.[1], espaceVst ? Theme.sidePanelWidth : initiale.largeurs[1])
         panneaux.forEach(p => p.SplitView.preferredHeight =
             taille(saved?.hauteurs?.[p.objectName], initiale.hauteurs[p.objectName]))
@@ -276,7 +276,7 @@ FenetrePanneaux {
         }
         ActionButton {
             objectName: "diagnostic-api-view"
-            label: qsTr("API")
+            label: apiTab.document.openapi ? qsTr("API · %1").arg(apiTab.operations.length) : qsTr("API")
             checked: win.diagnosticApi
             onClicked: win.diagnosticApi = true
         }
@@ -499,7 +499,7 @@ FenetrePanneaux {
                 famille: Theme.diagnostic
                 titre: "API"
                 ouvert: false
-                ApiTab { anchors.fill: parent; resource: win.apiDescription; connected: win.client.connected }
+                ApiTab { id: apiTab; anchors.fill: parent; resource: win.apiDescription; connected: win.client.connected }
             }
         }
         Zone {

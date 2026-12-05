@@ -44,24 +44,26 @@ function schemaName(schema) {
 function details(document, entry) {
     if (!entry) return []
     const blocks = []
-    function add(label, rows) { if (rows.length) blocks.push({label:label, rows:rows}) }
-    function field(name, value) { return {name:name, description:value || "", schema:null} }
-    function media(object) {
-        return Object.entries(object.content || {}).map(([type, media]) => ({
-            name:type, description:schemaName(media.schema), schema:media.schema || null
-        }))
+    function add(label, rows, empty) { blocks.push({label:label, rows:rows, empty:empty}) }
+    function field(name, value, mime, schema) { return {name:name, description:value || "", mime:mime || "", schema:schema || null} }
+    function media(object, name) {
+        return Object.entries(object.content || {}).map(([type, media]) =>
+            field(name, object.description, type, media.schema))
     }
     add(qsTr("Paramètres"), entry.parameters.map(p => {
         const item = resolve(document, p)
         return field(item.name || p.$ref, [item.in, schemaName(item.schema), item.description].filter(Boolean).join(" · "))
-    }))
+    }), qsTr("Aucun paramètre."))
     const body = resolve(document, entry.operation.requestBody)
-    add(qsTr("Corps de la requête"), [...(body.description ? [field("",body.description)] : []), ...media(body)])
+    const bodyRows = media(body, "")
+    if (!bodyRows.length && body.description) bodyRows.push(field("", body.description))
+    add(qsTr("Corps de la requête"), bodyRows, qsTr("Aucun corps."))
     const responses = []
     for (const [code, ref] of Object.entries(entry.operation.responses || {})) {
         const response = resolve(document, ref)
-        responses.push(field(code, response.description), ...media(response))
+        const formats = media(response, code)
+        responses.push(...(formats.length ? formats : [field(code, response.description)]))
     }
-    add(qsTr("Réponses"), responses)
+    add(qsTr("Réponses"), responses, qsTr("Aucune réponse documentée."))
     return blocks
 }

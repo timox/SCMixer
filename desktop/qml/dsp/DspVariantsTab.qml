@@ -13,6 +13,7 @@ ScrollView {
     required property string stage
     required property string originTarget
     required property string originLabel
+    property var descriptors: null
     property var store: null
     property var originSnapshot: null
     readonly property alias targets: targetModel
@@ -39,11 +40,16 @@ ScrollView {
     property bool restoringFormula: false
     readonly property bool idle: connected && !resource.pending
     readonly property bool editable: !!selected && !selected.native
-    readonly property bool modified: editable && (nameField.text.trim() !== selected.name
-                                                  || formulaField.text !== selected.formula
-                                                  || noteField.text !== (selected.note || ""))
+    readonly property bool modified: editable && (form.nameText.trim() !== selected.name
+                                                  || form.formulaText !== selected.formula
+                                                  || form.noteText !== (selected.note || ""))
     property string error: ""
     property string status: ""
+    property string verifiedId: ""
+    property string verifiedFormula: ""
+    property var validationRequest: null
+    property string applyingTo: ""
+    readonly property bool formulaConfirmed: editable && verifiedId === selectedId && verifiedFormula === form.formulaText
 
     clip: true
     contentWidth: availableWidth
@@ -51,18 +57,32 @@ ScrollView {
 
     function keepDraft() {
         if (modified)
-            drafts.set(selectedId, { name: nameField.text, formula: formulaField.text, note: noteField.text });
+            drafts.set(selectedId, { name: form.nameText, formula: form.formulaText, note: form.noteText });
     }
 
-    function select(id) {
+    function validateDraft() {
+        validationRequest = {id: selectedId, formula: form.formulaText};
+        resource.validate(selectedId, validationRequest.formula);
+    }
+
+    function applySelection() {
+        applyingTo = targetLabel;
+        resource.apply(selectedId, target);
+    }
+
+    function select(id, reset = false) {
+        if (id === selectedId && modified && !reset) return;
         if (selectedId !== id) keepDraft();
         selectedId = id;
+        verifiedId = "";
+        validationRequest = null;
+        if (reset) drafts.delete(id);
         var entry = drafts.get(id) || selected;
         drafts.delete(id);
-        nameField.text = entry ? entry.name : "";
-        formulaField.text = entry ? entry.formula || "" : "";
-        noteField.text = entry ? entry.note || "" : "";
-        removeButton.armed = false;
+        form.nameText = entry ? entry.name : "";
+        form.formulaText = entry ? entry.formula || "" : "";
+        form.noteText = entry ? entry.note || "" : "";
+        form.removeArmed = false;
         error = "";
         status = "";
     }
@@ -77,7 +97,7 @@ ScrollView {
             if (view.connected && !view.selected) view.resource.refresh();
         }
         function onPendingChanged() {
-            if (view.resource.pending) { view.error = ""; view.status = ""; }
+            if (view.resource.pending) { view.error = ""; view.status = ""; view.verifiedId = ""; }
         }
         function onCompleted(action, entry) {
             switch (action) {
@@ -96,10 +116,10 @@ ScrollView {
             case "save":
                 if (view.restoringFormula) {
                     view.restoringFormula = false;
-                    formulaField.text = entry.formula;
+                    form.formulaText = entry.formula;
                     view.status = qsTr("Formule d’origine rétablie.");
                 } else {
-                    view.select(entry.id);
+                    view.select(entry.id, true);
                     view.status = qsTr("Variante enregistrée.");
                 }
                 break;
@@ -108,15 +128,20 @@ ScrollView {
                 view.status = qsTr("Variante supprimée.");
                 break;
             case "validate":
-                if (entry.valid === true) view.status = qsTr("Formule vérifiée par le moteur.");
-                else view.error = qsTr("La validation n’a pas été confirmée.");
+                if (entry.valid === true && view.validationRequest) {
+                    view.verifiedFormula = view.validationRequest.formula;
+                    view.verifiedId = view.validationRequest.id;
+                }
+                else if (entry.valid !== true) view.error = qsTr("La validation n’a pas été confirmée.");
+                view.validationRequest = null;
                 break;
             case "apply":
-                view.status = qsTr("Variante appliquée.");
+                view.status = qsTr("Application confirmée par le moteur pour %1.").arg(view.applyingTo);
                 break;
             }
         }
         function onFailed(message) {
+            view.validationRequest = null;
             view.restoringFormula = false;
             view.error = message;
         }
@@ -125,124 +150,36 @@ ScrollView {
     GridLayout {
         id: layout
         width: view.availableWidth
-        columns: width < Theme.listRowHeight * 14 ? 1 : 2
-        columnSpacing: Theme.graphFramePadding
+        readonly property real gap: Theme.graphFramePadding
+        readonly property real editMinimum: Theme.cellWidth * 2
+        columns: width >= Theme.variantListWidth + Theme.variantCompareWidth + editMinimum + 2 * gap ? 3
+               : width >= Theme.variantListWidth + editMinimum + gap ? 2 : 1
+        columnSpacing: gap
+        rowSpacing: gap
         DspVariantActions {
             editor: view
             Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: layout.columns === 2 ? Theme.listRowHeight * 5 : layout.width
+            Layout.preferredWidth: layout.columns > 1 ? Theme.variantListWidth : layout.width
             Layout.fillWidth: layout.columns === 1
+            Layout.minimumWidth: 0
         }
-        ColumnLayout {
+        DspVariantEditor {
+            id: form
+            editor: view
             Layout.alignment: Qt.AlignTop
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            spacing: Theme.graphSectionGap
-            Label {
-                visible: view.editable
-                text: qsTr("Nom")
-            }
-            Styled.TextField {
-                id: nameField
-                objectName: "dsp-variant-name"
-                maximumLength: 60
-                visible: view.editable
-                Layout.fillWidth: true
-                readOnly: !view.editable || !view.idle
-                Accessible.name: qsTr("Nom de la variante")
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: !!view.selected
-                text: view.scope === "source" && (view.stage === "hp" || view.stage === "lp")
-                      ? qsTr("Dans la formule, dry est le signal qui entre dans ce filtre. Il inclut les traitements placés en amont.")
-                      : qsTr("Formule · expression de signal SuperCollider. Utilisez les paramètres et appels DSP de la fiche.")
-                wrapMode: Text.Wrap
-            }
-            CodeView {
-                Layout.fillWidth: true
-                visible: !!view.selected && !view.editable
-                code: formulaField.text
-            }
-            DspFormulaEditor {
-                id: formulaField
-                visible: !!view.selected && view.editable
-                Layout.fillWidth: true
-                Layout.minimumHeight: 100
-                readOnly: !view.editable || !view.idle
-            }
-            Label {
-                visible: view.editable
-                text: qsTr("Note associée à la variante")
-            }
-            TextArea {
-                id: noteField
-                objectName: "dsp-variant-note"
-                visible: view.editable
-                Layout.fillWidth: true
-                Layout.minimumHeight: 56
-                readOnly: !view.editable || !view.idle
-                color: Theme.text
-                textFormat: TextEdit.PlainText
-                wrapMode: TextEdit.Wrap
-                Accessible.name: qsTr("Note associée à la variante")
-                background: Rectangle { color: Theme.bg; radius: Theme.radiusMd; border.color: Theme.line }
-            }
-            Flow {
-                visible: view.editable
-                Layout.fillWidth: true
-                spacing: 6
-                ActionButton {
-                    objectName: "dsp-variant-validate"
-                    text: qsTr("Vérifier la formule")
-                    enabled: view.editable && view.idle && formulaField.length <= 4096 && formulaField.text.trim() !== ""
-                    onClicked: view.resource.validate(view.selectedId, formulaField.text)
-                }
-                ActionButton {
-                    objectName: "dsp-variant-save"
-                    text: qsTr("Enregistrer les modifications")
-                    enabled: view.modified && view.idle && nameField.text.trim() !== "" && noteField.length <= 4000 && formulaField.length <= 4096 && formulaField.text.trim() !== ""
-                    onClicked: {
-                        var changes = { name: nameField.text.trim(), note: noteField.text };
-                        if (formulaField.text !== view.selected.formula)
-                            changes.formula = formulaField.text;
-                        view.resource.save(view.selectedId, changes);
-                    }
-                }
-                ActionButton {
-                    objectName: "dsp-variant-reset-formula"
-                    text: qsTr("Rétablir la formule d’origine")
-                    enabled: view.editable && view.idle && !!view.original
-                             && formulaField.text !== view.original.formula
-                    onClicked: {
-                        if (view.selected.formula === view.original.formula)
-                            formulaField.text = view.original.formula;
-                        else {
-                            view.restoringFormula = true;
-                            view.resource.save(view.selectedId, { formula: view.original.formula });
-                        }
-                    }
-                }
-                ConfirmButton {
-                    id: removeButton
-                    objectName: "dsp-variant-delete"
-                    text: qsTr("Supprimer la variante")
-                    confirmText: qsTr("Supprimer ? Les cibles et presets gardent leur copie")
-                    enabled: view.editable && view.idle
-                    onConfirmed: view.resource.remove(view.selectedId)
-                }
-            }
-            Label {
-                visible: view.editable && !!view.original
-                text: qsTr("Comparer au traitement d’origine")
-                font.bold: true
-                color: Theme.textTitle
-            }
-            CodeView {
-                Layout.fillWidth: true
-                visible: view.editable && !!view.original
-                code: view.original?.formula || ""
-            }
+        }
+        DspVariantComparison {
+            original: view.original
+            compact: layout.columns < 3
+            visible: !!view.selected
+            Layout.alignment: Qt.AlignTop
+            Layout.columnSpan: layout.columns === 2 ? 2 : 1
+            Layout.preferredWidth: compact ? layout.width : Theme.variantCompareWidth
+            Layout.preferredHeight: compact ? implicitHeight : Math.max(implicitHeight, view.availableHeight)
+            Layout.fillWidth: compact
+            Layout.minimumWidth: 0
         }
     }
 }

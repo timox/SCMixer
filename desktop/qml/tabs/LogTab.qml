@@ -31,50 +31,65 @@ Item {
         anchors.fill: parent
         anchors.margins: Theme.space5
         spacing: Theme.graphSectionGap
-        RowLayout {
-            Layout.fillWidth: true
-            Text {
-                objectName: "journal-count"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                elide: Text.ElideRight
-                text: qsTr("sclang et scsynth · %1").arg(view.count === 1 ? qsTr("1 ligne") : qsTr("%1 lignes").arg(view.count))
-                color: Theme.dim
-                font.pixelSize: Theme.fontSmall
-            }
-            Toggle {
-                objectName: "button-follow"
-                checked: view.follow
-                label: qsTr("Suivre la fin")
-                onToggled: value => { view.follow = value; if (value) view.positionViewAtEnd() }
-            }
-            ActionButton {
-                label: qsTr("Copier")
-                enabled: filtered.count > 0
-                onClicked: { clipboard.text = filtered.lines(); clipboard.selectAll(); clipboard.copy(); clipboard.text = "" }
-            }
-            TextEdit { id: clipboard; visible: false; readOnly: true }
+        Text {
+            objectName: "journal-count"
+            Layout.fillWidth: true; elide: Text.ElideRight
+            text: qsTr("sclang et scsynth · %1").arg(view.count === 1 ? qsTr("1 ligne") : qsTr("%1 lignes").arg(view.count))
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSmall
         }
-        Flow {
+        GridLayout {
+            id: tools
             Layout.fillWidth: true
-            spacing: Theme.graphControlGap
-            Repeater {
-                model: [[qsTr("Tout"), ""], [qsTr("Sortie SC"), "stdout"], [qsTr("Service"), "service"],
-                        [qsTr("TimoxVasio"), "timoxVasio"], [qsTr("Erreurs · %1").arg(errors.count), "errors"]]
-                delegate: Toggle {
-                    required property var modelData
-                    label: modelData[0]
-                    checked: tab.stream === modelData[1]
-                    onToggled: tab.stream = modelData[1]
+            columns: width >= Theme.graphCompactWidth ? 3 : 1
+            rowSpacing: Theme.graphControlGap
+            columnSpacing: Theme.graphSectionGap
+            Flow {
+                id: filterRow
+                Layout.fillWidth: tools.columns === 1
+                Layout.preferredWidth: tools.columns === 1 ? 0 : naturalWidth
+                readonly property real naturalWidth: {
+                    let total = 0
+                    for (const button of children) {
+                        if (button.implicitWidth) total += button.implicitWidth + spacing
+                    }
+                    return total
+                }
+                spacing: Theme.graphFrameStroke
+                Repeater {
+                    model: [[qsTr("Tout"), ""], [qsTr("Sortie SC"), "stdout"], [qsTr("Service"), "service"],
+                            [qsTr("TimoxVasio"), "timoxVasio"], [qsTr("Erreurs · %1").arg(errors.count), "errors"]]
+                    delegate: Toggle {
+                        required property var modelData
+                        label: modelData[0]
+                        checked: tab.stream === modelData[1]
+                        onColor: modelData[1] === "errors" && errors.count ? Theme.stateDangerText : Theme.accent
+                        border.color: activeFocus ? Theme.accent : modelData[1] === "errors" && errors.count ? Theme.stateDangerText : Theme.line
+                        onToggled: tab.stream = modelData[1]
+                    }
                 }
             }
-        }
-        Styled.TextField {
-            id: search
-            objectName: "journal-search"
-            Layout.fillWidth: true
-            placeholderText: qsTr("Rechercher dans les messages")
-            Accessible.name: placeholderText
+            Styled.TextField {
+                id: search
+                objectName: "journal-search"
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                placeholderText: qsTr("Rechercher dans le journal")
+                Accessible.name: placeholderText
+            }
+            RowLayout {
+                Toggle {
+                    objectName: "button-follow"
+                    checked: view.follow
+                    label: qsTr("Suivre la fin")
+                    onToggled: value => { view.follow = value; if (value) view.positionViewAtEnd() }
+                }
+                ActionButton {
+                    label: qsTr("Copier")
+                    enabled: filtered.count > 0
+                    onClicked: { clipboard.text = filtered.lines(); clipboard.selectAll(); clipboard.copy(); clipboard.text = "" }
+                }
+                TextEdit { id: clipboard; visible: false; readOnly: true }
+            }
         }
         RowLayout {
             visible: !tab.connected || tab.loadError !== "" || view.count === 0
@@ -98,7 +113,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.panel
+            color: Theme.surfaceBase
             radius: Theme.radiusXl
             border.color: Theme.line
             ListView {
@@ -120,8 +135,11 @@ Item {
                     required property string message
                     width: ListView.view.width - 12
                     stamp: EngineStatus.timeLabel(time)
+                    fullStamp: time
                     source: stream
-                    color: index === view.currentIndex && !view.follow ? Theme.accent : Theme[EngineStatus.streamColor(stream)]
+                    marked: index === view.currentIndex && !view.follow
+                    errorLine: stream === "error" || stream === "stderr"
+                    color: Theme[EngineStatus.streamColor(stream)]
                     text: message
                 }
             }

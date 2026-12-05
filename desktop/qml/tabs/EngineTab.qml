@@ -27,7 +27,6 @@ Item {
     property alias startButton: startButton
     property alias stopButton: stopButton
     property alias restartButton: restartButton
-    property alias clockText: clock.text
 
     function lifecycle(action) {
         commands[action](tab, (ok, message) => { if (!ok) notifications?.reportError(message) });
@@ -65,64 +64,80 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: lifeColumn.implicitHeight + 20
-                    color: tab.status === "waitingTimox" ? Theme.cautionBg : Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
+                    implicitHeight: statusBox.implicitHeight + 2 * Theme.graphSectionGap
+                    color: tab.status === "waitingTimox" ? Theme.cautionBg : Theme.surfaceBase
+                    radius: Theme.radiusSm
                     ColumnLayout {
-                        id: lifeColumn
-                        x: 10; y: 10
-                        width: parent.width - 20
-                        spacing: 6
-
-                        Text {
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: qsTr("État : %1").arg(EngineStatus.label(tab.status)) + (tab.engine.scsynthPid ? qsTr(" — scsynth PID %1").arg(tab.engine.scsynthPid) : "")
-                            color: tab.status === "running" ? Theme.ok : (tab.status === "failed" ? Theme.mute : (tab.status === "waitingTimox" ? Theme.warn : Theme.text))
-                            font.pixelSize: Theme.fontNormal
-                        }
-                        Text {
-                            visible: !!tab.lastError
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            textFormat: Text.PlainText
-                            text: qsTr("Dernière erreur : %1").arg(tab.lastError)
-                            color: Theme.stateDangerText
-                            font.pixelSize: Theme.fontSmall
-                        }
-                        ActionButton {
-                            visible: !!tab.lastError
-                            label: qsTr("Voir dans le journal")
-                            onClicked: tab.journalRequested(tab.lastError)
-                        }
-                        Flow {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            spacing: 5
-                            ActionButton { id: startButton; objectName: "button-start"; label: qsTr("Démarrer"); enabled: tab.canStart; onClicked: tab.lifecycle("start") }
-                            ActionButton { id: stopButton; objectName: "button-stop"; label: qsTr("Arrêter"); enabled: tab.canStop; onClicked: tab.lifecycle("stop") }
-                            ActionButton { id: restartButton; objectName: "button-restart"; label: qsTr("Redémarrer"); enabled: tab.status === "running"; onClicked: tab.lifecycle("restart") }
+                        id: statusBox
+                        anchors.centerIn: parent
+                        width: parent.width - 2 * Theme.graphFramePadding
+                        spacing: Theme.graphControlGap
+                        RowLayout {
+                            Rectangle {
+                                implicitWidth: Theme.graphPinSize; implicitHeight: width; radius: width / 2
+                                color: tab.status === "running" ? Theme.stateOk : tab.status === "failed" ? Theme.stateDanger : tab.status === "waitingTimox" ? Theme.stateWarn : Theme.textSecondary
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                objectName: "diagnostic-status"
+                                text: tab.status === "waitingTimox" ? qsTr("En attente de TimoxVasio") : EngineStatus.label(tab.status).replace(/^./, c => c.toUpperCase())
+                                font.bold: true; color: Theme.textPrimary; wrapMode: Text.Wrap
+                            }
                         }
                         Label {
-                            text: qsTr("Audio")
-                            color: Theme.textTitle
-                            font.bold: true
+                            visible: !!tab.engine.scsynthPid
+                            text: qsTr("scsynth PID %1").arg(tab.engine.scsynthPid)
+                            color: Theme.textSecondary
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: !!tab.engine.timoxVasio?.physicalDriverId
-                            text: qsTr("Pilote physique · %1").arg(tab.engine.timoxVasio?.physicalDriverId || "")
-                            elide: Text.ElideRight
-                        }
-                        Text {
-                            id: clock
-                            objectName: "text-clock"
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            text: tab.engine.audioClock
-                                  ? qsTr("Horloge audio : %1 Hz, bloc de %2 trames (réglées dans TimoxVasio)").arg(tab.engine.audioClock.sampleRate).arg(tab.engine.audioClock.bufferFrames)
-                                  : qsTr("Horloge audio : moteur arrêté (fréquence et bloc réglés dans TimoxVasio)")
-                            color: Theme.text
-                            font.pixelSize: Theme.fontSmall
+                    }
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    visible: !!tab.lastError
+                    spacing: Theme.graphControlGap
+                    Label { text: qsTr("Dernière erreur"); color: Theme.stateDangerText; font.bold: true }
+                    Label {
+                        text: tab.lastError; color: Theme.textPrimary; textFormat: Text.PlainText
+                        width: Math.min(implicitWidth, parent.width); wrapMode: Text.Wrap
+                    }
+                    ActionButton { label: qsTr("Voir dans le journal"); onClicked: tab.journalRequested(tab.lastError) }
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Theme.graphControlGap
+                    ActionButton { id: startButton; objectName: "button-start"; label: qsTr("Démarrer"); enabled: tab.canStart; onClicked: tab.lifecycle("start") }
+                    ActionButton { id: stopButton; objectName: "button-stop"; label: qsTr("Arrêter"); enabled: tab.canStop; onClicked: tab.lifecycle("stop") }
+                    ActionButton { id: restartButton; objectName: "button-restart"; label: qsTr("Redémarrer"); enabled: tab.status === "running"; onClicked: tab.lifecycle("restart") }
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: audioFacts.implicitHeight + 2 * Theme.graphSectionGap
+                    color: Theme.surfaceBase
+                    radius: Theme.radiusSm
+                    ColumnLayout {
+                        id: audioFacts
+                        anchors.centerIn: parent
+                        width: parent.width - 2 * Theme.graphFramePadding
+                        Label { text: qsTr("Audio"); font.capitalization: Font.AllUppercase; font.bold: true; color: Theme.textSecondary }
+                        Repeater {
+                            model: [
+                                [qsTr("Pilote"), tab.engine.timoxVasio?.physicalDriverId],
+                                [qsTr("Fréquence"), tab.engine.audioClock?.sampleRate, "Hz"],
+                                [qsTr("Bloc de calcul"), tab.runtime?.blockSize, qsTr("échantillons")],
+                                [qsTr("Tampon matériel"), tab.engine.audioClock?.bufferFrames, qsTr("trames")]
+                            ]
+                            delegate: RowLayout {
+                                required property int index
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Label { Layout.preferredWidth: audioFacts.width * 0.35; text: modelData[0]; color: Theme.textSecondary; wrapMode: Text.Wrap }
+                                Label {
+                                    objectName: "diagnostic-audio-" + index
+                                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                                    text: modelData[1] === undefined || modelData[1] === null || modelData[1] === "" ? "—"
+                                        : String(modelData[1]) + (modelData[2] ? " " + modelData[2] : "")
+                                }
+                            }
                         }
                     }
                 }
@@ -130,7 +145,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: runtimeColumn.implicitHeight + 20
-                    color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
+                    color: Theme.surfaceBase; radius: Theme.radiusSm
                     Column {
                         id: runtimeColumn
                         x: 10; y: 10
@@ -157,10 +172,15 @@ Item {
                                 font.pixelSize: Theme.fontSmall
                             }
                         }
-                        Text { visible: runtimeHeader.expanded && (!tab.runtime || tab.runtime.cpuAvg === undefined); text: qsTr("Disponibles quand le moteur tourne"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                        Text {
+                            visible: runtimeHeader.expanded && (!tab.runtime || tab.runtime.cpuAvg === undefined)
+                            text: tab.status === "running" ? qsTr("En attente des mesures du moteur") : qsTr("Disponibles quand le moteur tourne")
+                            color: Theme.dim; font.pixelSize: Theme.fontSmall
+                        }
                     }
                 }
 
+                Item { Layout.fillHeight: true }
                 RowLayout {
                     ActionButton { label: qsTr("Arbre des nœuds"); onClicked: tree.visible = !tree.visible }
                     ActionButton { label: qsTr("Graphe audio"); onClicked: tab.graphRequested() }
@@ -178,7 +198,6 @@ Item {
                     parameters: tab.store ? tab.store.parameters : ({})
                     enabled: tab.status === "running"
                 }
-                Item { Layout.fillHeight: true }
             }
 
             NodeTree {

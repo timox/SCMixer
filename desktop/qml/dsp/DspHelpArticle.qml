@@ -38,46 +38,68 @@ ScrollView {
             label: qsTr("Réessayer")
             onClicked: article.resource.refresh()
         }
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
+            columns: width < Theme.cellWidth * 3 ? 1 : 2
+            columnSpacing: Theme.graphSectionGap
             Paragraph {
-                text: qsTr("Aide locale SuperCollider · %1.schelp · en anglais").arg(article.className)
-                color: Theme.textSecondary
+                Layout.fillWidth: false
+                text: article.document.title || ""
+                font.pixelSize: Theme.fontPanelTitle
+                font.bold: true
+                color: Theme.textTitle
             }
-            ActionButton {
-                label: qsTr("Ouvrir dans l’aide SC ↗")
-                onClicked: Qt.openUrlExternally(article.sheet.dspLibrary.helpUrl(article.className))
-            }
+            Paragraph { text: article.document.summary || ""; color: Theme.textSecondary }
         }
-        Paragraph { text: article.document.title || ""; font.pixelSize: Theme.fontPanelTitle; font.bold: true; color: Theme.textTitle }
-        Paragraph { text: article.document.summary || "" }
         Paragraph { text: article.document.description || "" }
-        Paragraph { text: (article.document.methods || []).join(" · "); font.family: Theme.fontMono; color: Theme.accent }
-        Paragraph { text: article.document.arguments?.length ? qsTr("Arguments") : ""; font.bold: true }
-        Repeater {
-            model: article.document.arguments || []
-            delegate: RowLayout {
-                id: argument
-                required property var modelData
-                readonly property var labels: SheetModel.controlLabels(article.sheet.functions,
-                    article.sheet.descriptors.fields || [], article.className, modelData.name)
-                Layout.fillWidth: true
+        Pane {
+            visible: !!(article.document.arguments?.length || article.document.methods?.length)
+            Layout.fillWidth: true
+            padding: Theme.graphSectionGap
+            background: Rectangle { radius: Theme.radiusMd; color: Theme.surfacePanel; border.color: Theme.line }
+            contentItem: ColumnLayout {
                 spacing: Theme.graphSectionGap
                 Paragraph {
-                    Layout.fillWidth: false
-                    Layout.preferredWidth: Theme.fontNormal * 6
-                    Layout.alignment: Qt.AlignTop
-                    text: argument.modelData.name
+                    text: [(article.document.methods || []).map(method => article.className + "." + method).join(", "),
+                           article.document.arguments?.length ? qsTr("Arguments") : ""].filter(Boolean).join(" · ")
                     font.family: Theme.fontMono
                     font.weight: Font.DemiBold
+                    color: Theme.textSecondary
                 }
-                Paragraph { text: argument.modelData.text || "" }
-                Paragraph {
-                    Layout.fillWidth: false
-                    Layout.maximumWidth: article.availableWidth / 3
-                    Layout.alignment: Qt.AlignTop
-                    text: argument.labels.join(" · ")
-                    color: Theme.accent
+                Repeater {
+                    model: article.document.arguments || []
+                    delegate: ColumnLayout {
+                        id: argument
+                        required property var modelData
+                        readonly property var labels: SheetModel.controlLabels(article.sheet.functions,
+                            article.sheet.descriptors.fields || [], article.className, modelData.name)
+                        readonly property bool signalInput: article.sheet.functions.some(group =>
+                            group.name.startsWith(article.className + ".") && group.parameters.some(
+                                param => param.name === modelData.name && param.access === "signal"))
+                        Layout.fillWidth: true
+                        Rectangle { Layout.fillWidth: true; implicitHeight: Theme.radiusHair; color: Theme.line }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.graphSectionGap
+                            Paragraph {
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: Math.min(Theme.cellWidthDense, article.availableWidth / 6)
+                                Layout.alignment: Qt.AlignTop
+                                text: argument.modelData.name
+                                font.family: Theme.fontMono
+                                font.weight: Font.DemiBold
+                            }
+                            Paragraph { Layout.minimumWidth: 0; text: argument.modelData.text || "" }
+                            Paragraph {
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: article.availableWidth / 4
+                                Layout.alignment: Qt.AlignTop
+                                text: argument.labels.length ? "→ " + argument.labels.join(" · ")
+                                      : argument.signalInput ? qsTr("Signal du graphe") : ""
+                                color: argument.labels.length ? Theme.accent : Theme.textSecondary
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -100,13 +122,19 @@ ScrollView {
                 }
             }
         }
-        Paragraph { text: article.document.examples?.length ? qsTr("Exemples") : ""; font.bold: true }
         Repeater {
             model: article.document.examples || []
-            delegate: CodeView {
+            delegate: Pane {
+                id: example
+                required property int index
                 required property string modelData
                 Layout.fillWidth: true
-                code: modelData
+                padding: Theme.graphSectionGap
+                background: Rectangle { radius: Theme.radiusMd; color: Theme.surfacePanel; border.color: Theme.line }
+                contentItem: CodeView {
+                    heading: article.document.examples.length > 1 ? qsTr("Exemple %1").arg(example.index + 1) : qsTr("Exemple")
+                    code: example.modelData
+                }
             }
         }
     }

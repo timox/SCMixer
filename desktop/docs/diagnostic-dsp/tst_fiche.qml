@@ -72,7 +72,6 @@ Item {
                     mouseClick(findChild(screen, "dsp-help-tab"))
                     mouseClick(findChild(screen, "doc-SOS"))
                     tryVerify(() => !!findChild(screen, "schelp-article")?.document?.examples?.length)
-                    capture("fiche-aide.png")
                     mouseClick(findChild(screen, "dsp-graph-tab"))
                     tryVerify(() => findChild(screen, "ugen-picker")?.count > 0)
                     capture("fiche-graphe-actuel.png")
@@ -90,7 +89,6 @@ Item {
                     capture("fiche-traitement-origine.png")
                     picker.itemAt(4).clicked()
                     tryVerify(() => picker.itemAt(4).checked)
-                    capture("fiche-variantes.png")
 
                 }
             }

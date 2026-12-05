@@ -7,6 +7,7 @@ ColumnLayout {
     id: help
     required property var sheet
     property string selectedClass: ""
+    readonly property url selectedUrl: sheet?.dspLibrary?.helpUrl?.(selectedClass) || ""
     function loadClass(name) {
         if (!name || !sheet.dspLibrary) return
         selectedClass = name
@@ -32,11 +33,25 @@ ColumnLayout {
             delegate: ActionButton {
                 required property var modelData
                 objectName: "doc-" + modelData.name
-                readonly property string url: help.sheet.dspLibrary ? String(help.sheet.dspLibrary.helpUrl(modelData.name)) : ""
+                readonly property string url: String(help.sheet?.dspLibrary?.helpUrl?.(modelData.name) || "")
                 label: modelData.name
                 checked: help.selectedClass === modelData.name
                 onClicked: help.loadClass(modelData.name)
             }
+        }
+        Label {
+            visible: !!help.selectedClass
+            text: qsTr("Aide locale SuperCollider · %1.schelp · en anglais").arg(help.selectedClass)
+            width: Math.min(implicitWidth, parent.width)
+            wrapMode: Text.Wrap
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSmall
+        }
+        ActionButton {
+            visible: !!help.selectedClass
+            enabled: String(help.selectedUrl).length > 0
+            label: qsTr("Ouvrir dans l’aide SC ↗")
+            onClicked: Qt.openUrlExternally(help.selectedUrl)
         }
     }
     Loader {
