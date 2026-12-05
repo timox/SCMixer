@@ -77,7 +77,7 @@ export function registerSourceRoutes(api, engine) {
 
   api.get('/sources/:id/processing-graph', route(async (req, res) => {
     const { session, definitions } = await engine.processingSnapshot({ sourceId: req.params.id });
-    res.json(sourceGraph(find(session, req.params.id), definitions));
+    res.json(sourceGraph(find(session, req.params.id), definitions, session));
   }));
 
   api.patch('/sources/:id', route(async (req, res) => {

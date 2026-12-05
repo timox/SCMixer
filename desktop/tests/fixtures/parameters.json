@@ -422,8 +422,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 334,
-            "to": 359
+            "from": 351,
+            "to": 376
           }
         ],
         "calls": [
@@ -591,7 +591,7 @@
               {
                 "name": "gain",
                 "access": "direct",
-                "impact": "Multiplie le signal après le lissage et le compresseur d’entrée.",
+                "impact": "Multiplie le signal au nœud de gain, après le lissage et la compression dans l’ordre initial.",
                 "controls": [
                   "gain"
                 ]
@@ -619,12 +619,17 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxFinalizeTrace.(SynthDef(name.(\\in), { |bus, meterId=0|\r\n      // graph:begin inputRead\r\n      var sig = ~mxTraceStage.(\\input, \\inputRead, {\r\n        var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\r\n        SoundIn.ar(channels, ~mxLg.(\\input, \\mul, 1), ~mxLg.(\\input, \\add, 0))\r\n      });\r\n      // graph:end inputRead\r\n      // graph:begin smoothInput\r\n      sig = ~mxTraceStage.(\\smoothing, \\smoothInput, { ~mxSmoothWave.(sig) });\r\n      // graph:end smoothInput\r\n      // graph:begin compressInput\r\n      sig = ~mxTraceStage.(\\inputCompressor, \\compressInput, { ~mxBandCompress.(sig, linked.(sig, w), \\inputCompressor)[0] });\r\n      // graph:end compressInput\r\n      // graph:begin inputGain\r\n      sig = ~mxTraceStage.(\\input, \\inputGain, { sig * ~mxLg.(\\input, \\gain, 1) });\r\n      // graph:end inputGain\r\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\r\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\r\n      };\r\n      ReplaceOut.ar(bus, sig);\r\n    })),",
+        "code": "~mxFinalizeTrace.(SynthDef(name.(\\in), { |bus|\r\n      // graph:begin inputRead\r\n      var sig = ~mxTraceStage.(\\input, \\inputRead, {\r\n        var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\r\n        SoundIn.ar(channels, ~mxLg.(nil, \\mul, 1), ~mxLg.(nil, \\add, 0))\r\n      });\r\n      // graph:end inputRead\r\n      ReplaceOut.ar(bus, sig);\r\n    })),\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\r\n      var sig = In.ar(bus, w);\r\n      // graph:begin inputGain\r\n      sig = ~mxTraceStage.(\\input, \\inputGain, { sig * ~mxLg.(nil, \\gain, 1) });\r\n      // graph:end inputGain\r\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\r\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\r\n      };\r\n      ReplaceOut.ar(bus, sig);\r\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 192,
-            "to": 212
+            "from": 191,
+            "to": 199
+          },
+          {
+            "file": "sc/source-defs.scd",
+            "from": 220,
+            "to": 229
           }
         ],
         "calls": [
@@ -764,8 +769,42 @@
       },
       "implementation": {
         "name": "~mxBandCompress",
-        "synthDef": "mx_in_{width}",
+        "synthDef": "mx_inputCompressor_{width}",
         "functions": [
+          {
+            "name": "In.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus privé de la source.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "signal",
+                "impact": "Largeur de la source à la construction.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Même bus privé.",
+                "controls": []
+              },
+              {
+                "name": "channelsArray",
+                "access": "signal",
+                "impact": "Signal traité, un canal par entrée.",
+                "controls": []
+              }
+            ]
+          },
           {
             "name": "Compander.ar",
             "parameters": [
@@ -873,20 +912,41 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\\max) } { sig } };\n\n~mxBandCompress = { |input, control, group|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\r\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\r\n    lg.(\\mul, 1), lg.(\\add, 0));\r\n  var bypass = ~mxCtl.(group, \\bypass, 1);\r\n  [Select.ar(bypass, [compressed, input]), bypass]\r\n};",
+        "code": "~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\\max) } { sig } };\n\n~mxBandCompress = { |input, control, group|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\r\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\r\n    lg.(\\mul, 1), lg.(\\add, 0));\r\n  var bypass = ~mxCtl.(group, \\bypass, 1);\r\n  [Select.ar(bypass, [compressed, input]), bypass]\r\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputCompressor), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      // graph:begin compressInput\r\n      sig = ~mxTraceStage.(\\inputCompressor, \\compressInput, { ~mxBandCompress.(sig, linked.(sig, w), nil)[0] });\r\n      // graph:end compressInput\r\n      ReplaceOut.ar(bus, sig);\r\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 49,
-            "to": 49
+            "from": 48,
+            "to": 48
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 142,
-            "to": 149
+            "from": 141,
+            "to": 148
+          },
+          {
+            "file": "sc/source-defs.scd",
+            "from": 211,
+            "to": 217
           }
         ],
         "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "arguments": [
+              "bus",
+              "channelsArray"
+            ],
+            "doc": "ReplaceOut"
+          },
           {
             "name": "Compander.ar",
             "arguments": [
@@ -964,15 +1024,20 @@
       ],
       "implementation": {
         "name": "~mxSmoothWave",
-        "synthDef": "mx_in_{width}",
+        "synthDef": "mx_smoothing_{width}",
         "summary": "Savitzky–Golay quadratique. Fenêtre de 5 échantillons, degré 2, retard de 2 échantillons quand le lissage est actif.",
         "source": "sc/source-defs.scd",
-        "code": "~mxSmoothWave = { |sig|\r\n  var d2 = Delay2.ar(sig);\r\n  var smooth = SOS.ar(sig, -3/35, 12/35, 17/35, 0, 0) + SOS.ar(d2, 0, 12/35, -3/35, 0, 0);\r\n  var amount = ~mxLg.(\\smoothing, \\amount, 0.5);\r\n  var enabled = ~mxLg.(\\smoothing, \\enabled, 0);\r\n  var processed = d2 + ((smooth - d2) * amount);\r\n  sig + ((processed - sig) * enabled)\r\n};",
+        "code": "~mxSmoothWave = { |sig|\r\n  var d2 = Delay2.ar(sig);\r\n  var smooth = SOS.ar(sig, -3/35, 12/35, 17/35, 0, 0) + SOS.ar(d2, 0, 12/35, -3/35, 0, 0);\r\n  var amount = ~mxLg.(nil, \\amount, 0.5);\r\n  var enabled = ~mxLg.(nil, \\enabled, 0);\r\n  var processed = d2 + ((smooth - d2) * amount);\r\n  sig + ((processed - sig) * enabled)\r\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\smoothing), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      // graph:begin smoothInput\r\n      sig = ~mxTraceStage.(\\smoothing, \\smoothInput, { ~mxSmoothWave.(sig) });\r\n      // graph:end smoothInput\r\n      ReplaceOut.ar(bus, sig);\r\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 130,
-            "to": 137
+            "from": 129,
+            "to": 136
+          },
+          {
+            "file": "sc/source-defs.scd",
+            "from": 202,
+            "to": 208
           }
         ],
         "fixed": "Onde lissée y[n] = (−3·x[n] + 12·x[n−1] + 17·x[n−2] + 12·x[n−3] − 3·x[n−4]) / 35.\nLes deux appels à SOS utilisent des coefficients donnés par SCMixer et une rétroaction b1 = b2 = 0.",
@@ -982,6 +1047,40 @@
           "controlLag": "Temps transmis à Lag par ~mxLg pour interpoler amount et enabled, en secondes."
         },
         "functions": [
+          {
+            "name": "In.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus privé de la source.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "signal",
+                "impact": "Largeur de la source à la construction.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Même bus privé.",
+                "controls": []
+              },
+              {
+                "name": "channelsArray",
+                "access": "signal",
+                "impact": "Signal traité, un canal par entrée.",
+                "controls": []
+              }
+            ]
+          },
           {
             "name": "Ajustement de Savitzky–Golay",
             "parameters": [
@@ -1173,6 +1272,22 @@
           }
         ],
         "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "arguments": [
+              "bus",
+              "channelsArray"
+            ],
+            "doc": "ReplaceOut"
+          },
           {
             "name": "Delay2.ar",
             "arguments": [
@@ -2550,13 +2665,13 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 53,
-            "to": 68
+            "from": 52,
+            "to": 67
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 74,
-            "to": 125
+            "from": 73,
+            "to": 124
           }
         ],
         "calls": [
@@ -2707,13 +2822,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 155,
-              "to": 165
+              "from": 154,
+              "to": 164
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 232,
-              "to": 236
+              "from": 249,
+              "to": 253
             }
           ],
           "functions": [
@@ -2874,13 +2989,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 155,
-              "to": 165
+              "from": 154,
+              "to": 164
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 239,
-              "to": 243
+              "from": 256,
+              "to": 260
             }
           ],
           "functions": [
@@ -3040,13 +3155,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 155,
-              "to": 165
+              "from": 154,
+              "to": 164
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 246,
-              "to": 250
+              "from": 263,
+              "to": 267
             }
           ],
           "functions": [
@@ -3202,13 +3317,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 155,
-              "to": 165
+              "from": 154,
+              "to": 164
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 225,
-              "to": 229
+              "from": 242,
+              "to": 246
             }
           ],
           "functions": [
@@ -3589,13 +3704,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 155,
-              "to": 165
+              "from": 154,
+              "to": 164
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 260,
-              "to": 264
+              "from": 277,
+              "to": 281
             }
           ],
           "functions": [
@@ -3754,13 +3869,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 155,
-              "to": 165
+              "from": 154,
+              "to": 164
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 267,
-              "to": 271
+              "from": 284,
+              "to": 288
             }
           ],
           "functions": [
@@ -3919,13 +4034,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 155,
-              "to": 165
+              "from": 154,
+              "to": 164
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 274,
-              "to": 278
+              "from": 291,
+              "to": 295
             }
           ],
           "functions": [
@@ -4088,13 +4203,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 155,
-              "to": 165
+              "from": 154,
+              "to": 164
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 282,
-              "to": 286
+              "from": 299,
+              "to": 303
             }
           ],
           "functions": [
@@ -4257,13 +4372,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 155,
-              "to": 165
+              "from": 154,
+              "to": 164
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 253,
-              "to": 257
+              "from": 270,
+              "to": 274
             }
           ],
           "functions": [
@@ -4863,8 +4978,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 290,
-            "to": 301
+            "from": 307,
+            "to": 318
           }
         ],
         "calls": [
@@ -5128,18 +5243,18 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 53,
-              "to": 68
+              "from": 52,
+              "to": 67
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 142,
-              "to": 149
+              "from": 141,
+              "to": 148
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 307,
-              "to": 328
+              "from": 324,
+              "to": 345
             }
           ],
           "calls": [
@@ -5402,18 +5517,18 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 53,
-              "to": 68
+              "from": 52,
+              "to": 67
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 142,
-              "to": 149
+              "from": 141,
+              "to": 148
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 307,
-              "to": 328
+              "from": 324,
+              "to": 345
             }
           ],
           "calls": [
@@ -5676,18 +5791,18 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 53,
-              "to": 68
+              "from": 52,
+              "to": 67
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 142,
-              "to": 149
+              "from": 141,
+              "to": 148
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 307,
-              "to": 328
+              "from": 324,
+              "to": 345
             }
           ],
           "calls": [
@@ -6247,13 +6362,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 53,
-              "to": 68
+              "from": 52,
+              "to": 67
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 307,
-              "to": 328
+              "from": 324,
+              "to": 345
             }
           ],
           "calls": [
@@ -7729,13 +7844,13 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 53,
-            "to": 68
+            "from": 52,
+            "to": 67
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 74,
-            "to": 125
+            "from": 73,
+            "to": 124
           }
         ],
         "calls": [
@@ -9506,6 +9621,159 @@
     }
   },
   "internalSynthDefs": {
+    "mx_inputGain_{width}": {
+      "label": "mx_inputGain_{width}",
+      "fields": [],
+      "implementation": {
+        "name": "mx_inputGain_{width}",
+        "synthDef": "mx_inputGain_{width}",
+        "functions": [
+          {
+            "name": "In.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus privé de la source.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "signal",
+                "impact": "Largeur de la source à la construction.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Même bus privé.",
+                "controls": []
+              },
+              {
+                "name": "channelsArray",
+                "access": "signal",
+                "impact": "Signal traité, un canal par entrée.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Gain d’entrée",
+            "parameters": [
+              {
+                "name": "gain",
+                "access": "direct",
+                "impact": "Multiplie le signal après le lissage et la compression.",
+                "controls": [
+                  "gain"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "SendPeakRMS.kr",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal après gain.",
+                "controls": []
+              },
+              {
+                "name": "replyRate",
+                "access": "fixed",
+                "impact": "Cadence du vumètre.",
+                "controls": [],
+                "constraint": {
+                  "project": "10 Hz."
+                }
+              },
+              {
+                "name": "peakLag",
+                "access": "fixed",
+                "impact": "Décroissance des crêtes.",
+                "controls": [],
+                "constraint": {
+                  "project": "0,25 s."
+                }
+              }
+            ]
+          },
+          {
+            "name": "Lag.kr",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Valeur de contrôle à interpoler, fournie par le câblage de la SynthDef.",
+                "controls": []
+              },
+              {
+                "name": "lagTime",
+                "access": "direct",
+                "impact": "Temps d’interpolation en secondes. Zéro applique immédiatement le réglage.",
+                "controls": [
+                  "controlLag"
+                ]
+              }
+            ]
+          }
+        ],
+        "source": "sc/source-defs.scd",
+        "code": "~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\r\n      var sig = In.ar(bus, w);\r\n      // graph:begin inputGain\r\n      sig = ~mxTraceStage.(\\input, \\inputGain, { sig * ~mxLg.(nil, \\gain, 1) });\r\n      // graph:end inputGain\r\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\r\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\r\n      };\r\n      ReplaceOut.ar(bus, sig);\r\n    })),",
+        "sourceRanges": [
+          {
+            "file": "sc/source-defs.scd",
+            "from": 220,
+            "to": 229
+          }
+        ],
+        "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "arguments": [
+              "bus",
+              "channelsArray"
+            ],
+            "doc": "ReplaceOut"
+          },
+          {
+            "name": "SendPeakRMS.kr",
+            "arguments": [
+              "sig",
+              "replyRate",
+              "peakLag",
+              "cmdName",
+              "replyID"
+            ],
+            "doc": "SendPeakRMS"
+          },
+          {
+            "name": "Lag.kr",
+            "arguments": [
+              "in",
+              "lagTime",
+              "mul",
+              "add"
+            ],
+            "doc": "Lag"
+          }
+        ]
+      }
+    },
     "mx_vst3_2": {
       "label": "mx_vst3_2",
       "fields": [],

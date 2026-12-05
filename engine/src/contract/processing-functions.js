@@ -89,6 +89,11 @@ function crossoverFunctions(cascades) {
   });
 }
 
+export const SOURCE_BUS_FUNCTIONS = [
+  fn('In.ar', signal('bus', 'Bus privé de la source.'), signal('numChannels', 'Largeur de la source à la construction.')),
+  fn('ReplaceOut.ar', signal('bus', 'Même bus privé.'), signal('channelsArray', 'Signal traité, un canal par entrée.')),
+];
+
 export function fixedStageImplementations(extraBands, cascades) {
   const stage = (synthDef, name, functions) => ({ name, synthDef, functions: [...functions, LAG_FUNCTION] });
   const entry = 'mx_in_{width}';
@@ -97,8 +102,8 @@ export function fixedStageImplementations(extraBands, cascades) {
   return {
     source: {
       input: stage(entry, 'Acquisition source', [fn('SoundIn.ar', signal('bus', 'Un indice matériel par canal (inputChannel0, inputChannel1…), en base zéro, dans l’ordre des entrées choisi dans la source. Un recâblage remplace la chaîne avec fondu.'), gain(), offset()),
-        fn('Gain d’entrée', direct('gain', 'gain', 'Multiplie le signal après le lissage et le compresseur d’entrée.'))]),
-      inputCompressor: stage(entry, '~mxBandCompress', linkedCompression),
+        fn('Gain d’entrée', direct('gain', 'gain', 'Multiplie le signal au nœud de gain, après le lissage et la compression dans l’ordre initial.'))]),
+      inputCompressor: stage('mx_inputCompressor_{width}', '~mxBandCompress', [...SOURCE_BUS_FUNCTIONS, ...linkedCompression]),
       eq: stage('mx_eq_{width}', '~mxEqChain', eq),
       pitch: stage('mx_pitch_{width}', 'Transposition', [fn('PitchShift.ar', audio,
         direct('windowSize', 'windowSize', 'Change la durée des grains. Modifier cette fenêtre recrée le nœud.', {
@@ -134,6 +139,9 @@ export function fixedStageImplementations(extraBands, cascades) {
 }
 
 export const INTERNAL_SYNTH_DEFS = {
+  'mx_inputGain_{width}': [...SOURCE_BUS_FUNCTIONS, fn('Gain d’entrée', direct('gain', 'gain', 'Multiplie le signal après le lissage et la compression.')),
+    fn('SendPeakRMS.kr', signal('in', 'Signal après gain.'), fixed('replyRate', 'Cadence du vumètre.', '10 Hz.'),
+      fixed('peakLag', 'Décroissance des crêtes.', '0,25 s.')), LAG_FUNCTION],
   mx_vst3_2: [
     fn('In.ar', signal('bus', 'Bus privé de la source avant son fader.'), fixed('numChannels', 'Lit la paire gauche et droite.', 'Première version stéréo.')),
     fn('VSTPlugin.ar', signal('input', 'Signal stéréo du bus de la source.'),

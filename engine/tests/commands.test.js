@@ -51,10 +51,10 @@ test('setSourceBandCode ajoute band et préfixe les contrôles par le groupe (un
 
 test('étages à une seule SynthDef : champ seul ; étages de la SynthDef d\'entrée et de sortie : préfixés', () => {
   const p = defaultSourceProcessing();
-  assert.match(setSourceStageCode('src-1', 'inputCompressor', p.inputCompressor), /\\inputCompressor, \(inputCompressorThresholdDb: -20, inputCompressorSlopeBelow: 1, /);
-  assert.match(setSourceStageCode('src-1', 'input', p.input), /\\input, \(inputGain: 1, inputMul: 1, inputAdd: 0, inputControlLag: 0\)/);
+  assert.match(setSourceStageCode('src-1', 'inputCompressor', p.inputCompressor), /\\inputCompressor, \(thresholdDb: -20, slopeBelow: 1, /);
+  assert.match(setSourceStageCode('src-1', 'input', p.input), /\\input, \(gain: 1, mul: 1, add: 0, controlLag: 0\)/);
   assert.match(setSourceStageCode('src-1', 'pitch', p.pitch), /\\pitch, \(semitones: 0, blend: -1, level: 1, windowSize: 0\.2, /);
-  assert.match(setSourceStageCode('src-1', 'smoothing', p.smoothing), /\\smoothing, \(smoothingEnabled: 0, smoothingAmount: 0\.5, smoothingControlLag: 0\)/);
+  assert.match(setSourceStageCode('src-1', 'smoothing', p.smoothing), /\\smoothing, \(enabled: 0, amount: 0\.5, controlLag: 0\)/);
   assert.match(setSourceStageCode('src-1', 'eq', p.eq), /\bband1Freq: 1000\b/);
   assert.match(setOutputStageCode('master', 'eq', defaultOutput().eq), /\beqBand1Freq: 1000\b/);
   assert.match(setOutputStageCode('cue', 'limiter', defaultOutput().limiter), /\\limiter, \(limiterEnabled: 0, limiterCeilingDb: -1, limiterDurMs: 10, limiterControlLag: 0, inserted: 0\)/);

@@ -52,7 +52,7 @@ export function registerEngineRoutes(api, engine) {
     for (const source of describeSources(session.sources, engine.cachedInputDevice())) {
       targets.push({
         scope: 'source', id: source.id, label: source.displayName, displayName: source.displayName, inputs: source.inputs,
-        firstChannel: source.firstChannel, width: source.width, stages: sourceGraph(source, definitions),
+        firstChannel: source.firstChannel, width: source.width, stages: sourceGraph(source, definitions, session),
       });
     }
     res.json({ engineStatus: status, targets });

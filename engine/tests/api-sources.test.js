@@ -237,7 +237,7 @@ test('étage mis à jour : le code sclang porte les noms de contrôles du contra
   const h = await startHarness(); t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
   await h.call('PUT', '/api/sources/src-1/processing/inputCompressor', { ...D.inputCompressor, slopeBelow: 1.5, mul: 2, bypass: false });
-  assert.match(h.langs[0].commands().at(-1), /\\inputCompressor, \(inputCompressorThresholdDb: -20, inputCompressorSlopeBelow: 1\.5, inputCompressorSlopeAbove: 0\.25, /);
+  assert.match(h.langs[0].commands().at(-1), /\\inputCompressor, \(thresholdDb: -20, slopeBelow: 1\.5, slopeAbove: 0\.25, /);
   await h.call('PUT', '/api/sources/src-1/processing/eq', { ...D.eq, lowFreq: 120, midRq: 0.9 });
   assert.match(h.langs[0].commands().at(-1), /\\eq, \(low: 0\.5, mid: 0\.5, high: 0\.5, rangeDb: 12, .*\blowFreq: 120, lowRs: 0\.5, /);
   await h.call('PUT', '/api/sources/src-1/processing/pitch', { ...D.pitch, semitones: 5, blend: 1, windowSize: 0.1 });

@@ -3,6 +3,22 @@ import { SOURCE_STAGES, OUTPUT_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../
 import { sourceControls, outputControls } from '../contract/controls.js';
 import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
 import { inputChannels, inputGroups, sameInputRouting } from '../session/source-inputs.js';
+import { SOURCE_GRAPH_ORDER, sourceStageOrder } from '../contract/chains.js';
+
+export function laneOrderCode(session, previous) {
+  const commands = [];
+  for (const lane of session.lanes ?? []) {
+    if (lane.kind !== 'source') continue;
+    const stages = sourceStageOrder(session, lane.sourceId);
+    if (isDeepStrictEqual(stages, SOURCE_GRAPH_ORDER) &&
+        isDeepStrictEqual(sourceStageOrder(previous, lane.sourceId), SOURCE_GRAPH_ORDER)) continue;
+    if (stages.length !== SOURCE_GRAPH_ORDER.length || new Set(stages).size !== stages.length)
+      throw new Error('Ordre des traitements de source incompatible.');
+    const order = stages.map(stage => oneOf(SOURCE_GRAPH_ORDER, stage));
+    commands.push(`~mxOrderSource.(${sourceId(lane.sourceId)}, [${order.join(', ')}])`);
+  }
+  return commands.join('; ');
+}
 
 const OUTPUTS = ['master', 'cue'];
 const SOURCE_ID = /^src-\d+$/;

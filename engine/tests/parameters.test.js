@@ -63,7 +63,7 @@ const num = (v) => (typeof v === 'boolean' ? Number(v) : v);
 
 /** Contrôles de câblage et internes (pas des paramètres : bus, identifiants, retrait de source). */
 const WIRING = {
-  in: ['bus', 'meterId'],
+  in: ['bus'], inputGain: ['bus', 'meterId'], smoothing: ['bus'], inputCompressor: ['bus'],
   eq: ['bus'], eqdirect: ['bus'], pitch: ['bus'], dyn: ['bus'],
   mix: ['bus', 'out', 'cueOut', 'fadeGate', 'fadeSeconds'],
   output: ['in', 'out', 'meterId'],
@@ -72,14 +72,16 @@ const WIRING = {
 
 const sourceDefaults = defaultSourceProcessing();
 const outputDefaults = defaultOutput();
-const fixedSourceKinds = ['in', 'eq', 'eqdirect', 'pitch', 'dyn', 'mix'];
+const fixedSourceKinds = ['in', 'inputGain', 'smoothing', 'inputCompressor', 'eq', 'eqdirect', 'pitch', 'dyn', 'mix'];
 
 function sourceExpected(kind) {
   const names = (group, object) => Object.entries(sourceControls(group, object))
     .filter(([key]) => key !== 'model').map(([key, value]) => [key, num(value)]);
   const p = sourceDefaults;
   let list;
-  if (kind === 'in') list = SOURCE_SYNTH_GROUPS.in.flatMap((group) => names(group, p[group]));
+  if (kind === 'in') list = names('input', p.input).filter(([field]) => field !== 'gain');
+  else if (kind === 'inputGain') list = names('input', p.input).filter(([field]) => ['gain','controlLag'].includes(field));
+  else if (kind === 'smoothing' || kind === 'inputCompressor') list = names(kind, p[kind]);
   else if (kind === 'eq') list = names('eq', p.eq);
   else if (kind === 'eqdirect') list = [];
   else if (kind === 'pitch') list = names('pitch', p.pitch);
@@ -118,7 +120,7 @@ test('règle de nommage : contrôle = champ ; préfixe de groupe si la SynthDef 
   assert.equal(controlName(false, 'eq', 'lowFreq'), 'lowFreq');
   assert.equal(controlName(true, 'inputCompressor', 'thresholdDb'), 'inputCompressorThresholdDb');
   assert.equal(controlName(true, 'crossover', 'lowMidFreq'), 'crossoverLowMidFreq');
-  assert.deepEqual(SOURCE_SYNTH_GROUPS.in, ['input', 'smoothing', 'inputCompressor']);
+  assert.deepEqual(SOURCE_SYNTH_GROUPS.in, ['input']);
   assert.deepEqual(SOURCE_SYNTH_GROUPS.dyn, ['low', 'mid', 'high', 'crossover']);
   assert.equal(outputControls('limiter', { durMs: 10 }).limiterDurMs, 10);
   assert.equal(sourceControls('low', { thresholdDb: -20 }).lowThresholdDb, -20);

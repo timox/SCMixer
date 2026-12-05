@@ -4,6 +4,37 @@ import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
 
+test('déplacer les deux traitements, restaurer au démarrage et annuler par identifiant', async t => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.call('POST', '/api/sources', {firstChannel:1, width:2});
+  const lane = (await h.call('GET', '/api/lanes')).body.find(l => l.kind === 'source');
+  const byStage = Object.fromEntries(lane.steps.map(step => [step.stage, step.id]));
+  const path = '/api/lanes/' + lane.id + '/steps/';
+  const move = (stage, after) => h.call('PATCH', path + byStage[stage], {after});
+  const first = await move('smoothing', byStage.eq);
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.body.inverse, {after:byStage.input});
+  const second = await move('inputCompressor', byStage.smoothing);
+  assert.equal(second.status, 200);
+  assert.deepEqual(second.body.lane.steps.slice(0,4).map(s => s.stage), ['input','eq','smoothing','inputCompressor']);
+  const graph = await h.call('GET', '/api/sources/' + lane.sourceId + '/processing-graph');
+  assert.deepEqual(graph.body.map(s => s.stage), second.body.lane.steps.map(s => s.stage));
+  const preset = (await h.call('POST', '/api/presets', {name:'Ordre modifié'})).body;
+  await h.engine.restart();
+  assert.match(h.langs.at(-1).commands().join('\n'), /~mxOrderSource/);
+  h.lang.reject = () => { h.lang.reject = null; return 'Refus audio'; };
+  assert.ok((await move('smoothing', byStage.input)).status >= 400);
+  assert.deepEqual((await h.call('GET','/api/lanes/' + lane.id)).body, second.body.lane);
+  h.lang.reject = null;
+  assert.equal(h.engine.state().status, 'running');
+  assert.equal((await move('inputCompressor', second.body.inverse.after)).status, 200);
+  const undone = await move('smoothing', first.body.inverse.after);
+  assert.deepEqual(undone.body.lane.steps, lane.steps);
+  assert.equal((await h.call('POST', '/api/presets/' + preset.id + '/apply')).status, 200);
+  assert.deepEqual((await h.call('GET', '/api/lanes/' + lane.id)).body.steps, second.body.lane.steps);
+});
+
 test('destination physique par couloir, annulation et refus sans publication', async t => {
   const h = await startHarness();
   t.after(() => h.close());

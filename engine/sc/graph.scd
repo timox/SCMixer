@@ -35,7 +35,7 @@
  * RÈGLE DE NOMMAGE DES CONTRÔLES (une seule, sans table de correspondance).
  *   Le nom d'un contrôle de SynthDef est le nom du champ du contrat. Quand une SynthDef porte
  *   plusieurs groupes du contrat, le nom est préfixé : <groupe><Champ> (premier caractère du champ
- *   en majuscule). Groupes multiples : \mx_in_<w> (input, smoothing, inputCompressor), \mx_dyn_<w> (low, mid,
+ *   en majuscule). Groupes multiples : \mx_dyn_<w> (low, mid,
  *   high, crossover : lowThresholdDb, crossoverLowMidFreq...) ; la SynthDef de sortie de base porte
  *   les contrôles des étages fixes, et les inserts ont leurs contrôles dédiés (compressorThresholdDb,
  *   limiterCeilingDb...). Les autres SynthDefs de source portent un seul groupe : champ seul.
@@ -532,7 +532,7 @@
     case { vst.notNil } {
       rows.add([entry[0], vst[0], entry[2].asString, -1, nil, vst[1], -1])
     } { stage.notNil } {
-      if([\input, \eq, \hp, \lp, \pitch, \dyn, \mix, \base, \compressor, \limiter, \writer].includes(stage).not) {
+      if([\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix, \base, \compressor, \limiter, \writer].includes(stage).not) {
         Error("Ports audio non décrits pour l’étage " ++ stage).throw
       };
       rows.add([entry[0], stage.asString, entry[2].asString, -1, nil])
@@ -554,9 +554,44 @@
   source
 };
 
+// Seuls le lissage et la compression bougent ; les autres nœuds gardent leurs ressources et leur ordre.
+~mxOrderSource = { |id, stages|
+  var source = ~mxSource.(id), nodes = source[\nodes], moves = List.new, expected = List.new;
+  var anchor, actual, usedGain = false, order = List.new;
+  stages.do { |stage|
+    var key = if(stage == \bandCompressor) { \dyn } { stage };
+    var node = nodes[key];
+    var movable = [\smoothing, \inputCompressor].includes(key);
+    if(usedGain.not and: { key != \input and: { movable.not } }) {
+      order.add(\inputGain);
+      expected.add(nodes[\inputGain].nodeID);
+      anchor = nodes[\inputGain];
+      usedGain = true;
+    };
+    order.add(key);
+    if(node.notNil) {
+      if(movable) { moves.add(['/n_after', node.nodeID, anchor.nodeID]) };
+      expected.add(node.nodeID);
+      anchor = node;
+    };
+  };
+  actual = ~mxQueryStageGroup.(source[\group], moves.asArray);
+  [\smoothing, \inputCompressor].do { |stage|
+    var row = actual.detect { |entry| entry[0] == nodes[stage].nodeID };
+    if(row.isNil or: { row[2].asSymbol != ~mxDefName.(stage, source[\width]) }) {
+      Error("Traitement non confirmé dans scsynth : " ++ stage).throw;
+    };
+  };
+  if(actual.collect(_.first).select { |node| expected.includes(node) } != expected.asArray) {
+    Error("Déplacement de source non confirmé dans scsynth").throw;
+  };
+  source[\order] = order.asArray;
+  true
+};
+
 ~mxNodeIds = { |id|
-  var nodes = ~mxSource.(id)[\nodes];
-  [\input, \eq, \hp, \lp, \pitch, \dyn, \mix].collect { |key| nodes[key] }.select { |node| node.notNil }.collect { |node| node.nodeID }
+  var source = ~mxSource.(id);
+  source[\order].collect { |key| source[\nodes][key] }.select(_.notNil).collect(_.nodeID)
 };
 
 // Valeurs d'un étage de `proc` ; un étage absent est une erreur.
@@ -589,7 +624,7 @@
 };
 
 // Étage de `proc` -> clé du nœud de la chaîne qui le porte.
-~mxStageNode = (mix: \mix, input: \input, smoothing: \input, inputCompressor: \input, eq: \eq, hp: \hp, lp: \lp,
+~mxStageNode = (mix: \mix, input: \input, smoothing: \smoothing, inputCompressor: \inputCompressor, eq: \eq, hp: \hp, lp: \lp,
   pitch: \pitch, bandCompressor: \dyn);
 ~mxBandGroups = [\low, \mid, \high, \crossover];
 
@@ -622,15 +657,16 @@
   ~mxSources[id] = (id: id, pending: true);
   try {
     // Valide toutes les valeurs avant de créer le moindre nœud.
-    kinds = (input: \in, eq: ~mxEqKind.(~mxStageValues.(proc, \eq)), hp: ~mxHpKind.(~mxStageValues.(proc, \hp)),
+    kinds = (input: \in, smoothing: \smoothing, inputCompressor: \inputCompressor, inputGain: \inputGain, eq: ~mxEqKind.(~mxStageValues.(proc, \eq)), hp: ~mxHpKind.(~mxStageValues.(proc, \hp)),
       lp: ~mxLpKind.(~mxStageValues.(proc, \lp)), pitch: \pitch, dyn: \dyn, mix: \mix);
     bands = ~mxStageValues.(proc, \bandCompressor);
     ~mxEnsureWidth.(width);
     if(old.notNil and: { old[\viz].notNil }) { ~mxVizEnsure.(server, width) };
     args = (
-      input: ~mxForDef.(~mxDefName.(\in, width),
-        ~mxControls.(~mxStageValues.(proc, \input)) ++ ~mxControls.(proc[\smoothing] ? ())
-          ++ ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
+      input: ~mxForDef.(~mxDefName.(\in, width), ~mxControls.(proc[\input].reject { |v, k| k == \gain }), true),
+      inputGain: ~mxForDef.(~mxDefName.(\inputGain, width), ~mxControls.(proc[\input].select { |v, k| [\gain, \controlLag].includes(k) }), true),
+      smoothing: ~mxForDef.(~mxDefName.(\smoothing, width), ~mxControls.(proc[\smoothing] ? ()), true),
+      inputCompressor: ~mxForDef.(~mxDefName.(\inputCompressor, width), ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
       eq: if(kinds[\eq] == \eq) { ~mxForDef.(~mxDefName.(\eq, width), ~mxControls.(proc[\eq]), true) } { [] },
       hp: if(proc[\hp][\inserted] == 1) { ~mxForDef.(~mxDefName.(kinds[\hp], width), ~mxControls.(proc[\hp]), false) } { [] },
       lp: if(proc[\lp][\inserted] == 1) { ~mxForDef.(~mxDefName.(kinds[\lp], width), ~mxControls.(proc[\lp]), false) } { [] },
@@ -648,12 +684,15 @@
       if(old.notNil) {
         // Fondu enchaîné : l'ancienne chaîne descend (fadeGate 0) dans le bundle où la nouvelle monte (VarLag start 0).
         old[\nodes][\mix].set(\fadeSeconds, ramp, \fadeGate, 0);
-        old[\nodes][\input].set(\meterId, -1);
+        old[\nodes][\inputGain].set(\meterId, -1);
       };
       // Guides/Order-of-execution : la nouvelle chaîne reste dans le groupe des sources (avant les sorties), juste après l'ancienne.
       group = if(old.notNil) { Group.after(old[\group]) } { Group.tail(~mxSourcesGroup) };
-      nodes[\input] = Synth.tail(group, ~mxDefName.(kinds[\input], width), [\bus, bus.index,
-        \meterId, meterId] ++ channels.collect { |n, i| [("inputChannel" ++ i).asSymbol, n-1] }.flat ++ args[\input]);
+      nodes[\input] = Synth.tail(group, ~mxDefName.(kinds[\input], width), [\bus, bus.index] ++ channels.collect { |n, i| [("inputChannel" ++ i).asSymbol, n-1] }.flat ++ args[\input]);
+      [\smoothing, \inputCompressor, \inputGain].do { |stage|
+        nodes[stage] = Synth.tail(group, ~mxDefName.(stage, width), [\bus, bus.index] ++ args[stage]
+          ++ if(stage == \inputGain) { [\meterId, meterId] } { [] });
+      };
       nodes[\eq] = Synth.tail(group, ~mxDefName.(kinds[\eq], width), [\bus, bus.index] ++ args[\eq]);
       if(proc[\hp][\inserted] == 1) { nodes[\hp] = Synth.tail(group, ~mxDefName.(kinds[\hp], width), [\bus, bus.index] ++ args[\hp]) };
       if(proc[\lp][\inserted] == 1) { nodes[\lp] = Synth.tail(group, ~mxDefName.(kinds[\lp], width), [\bus, bus.index] ++ args[\lp]) };
@@ -667,6 +706,7 @@
 
     source = (id: id, meterId: meterId, inputChannels: channels, width: width,
       group: group, bus: bus, nodes: nodes, kinds: kinds,
+      order: [\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix],
       pitchWindow: proc[\pitch][\windowSize]);
     ~mxSources[id] = source;
     ~mxSync.(server);
@@ -681,7 +721,7 @@
     if(old.notNil) {
       if(group.notNil) {
         old[\nodes][\mix].set(\fadeGate, 1);
-        old[\nodes][\input].set(\meterId, old[\meterId]);
+        old[\nodes][\inputGain].set(\meterId, old[\meterId]);
       };
       ~mxSources[id] = old;
     } { ~mxSources.removeAt(id) };
@@ -719,7 +759,7 @@
   ~mxVizClear.(source);
   source[\nodes][\mix].set(\fadeSeconds, ~mxRemoveRamp.(~mxServer), \fadeGate, 0);
   // Un seul vumètre par identifiant.
-  source[\nodes][\input].set(\meterId, -1);
+  source[\nodes][\inputGain].set(\meterId, -1);
   ~mxSources.removeAt(id);
   ~mxScheduleFree.(source);
   true
@@ -840,6 +880,11 @@
     Error("Bande inconnue : " ++ values[\band]).throw;
   };
   switch(stage,
+    \input, {
+      var read = ~mxForDef.(~mxNodeDef.(source, \input), ~mxControls.(values.reject { |v, k| k == \gain }), true);
+      var gain = ~mxControls.(values.select { |v, k| [\gain, \controlLag].includes(k) });
+      ~mxServer.makeBundle(nil, { nodes[\input].set(*read); nodes[\inputGain].set(*gain) });
+    },
     \eq, { ~mxSetModelStage.(source, \eq, ~mxEqKind.(values), values, true) },
     \hp, { ~mxSetOptionalFilter.(source, \hp, ~mxHpKind.(values), values) },
     \lp, { ~mxSetOptionalFilter.(source, \lp, ~mxLpKind.(values), values) },

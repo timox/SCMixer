@@ -5,7 +5,7 @@
   var answer, cond = Condition(false), resp;
   var observed = Dictionary.new, commands = List.new, defs = Set.new;
   var width = if(output) { 2 } { owner[\width] };
-  var stages = if(output) { [\base] } { [\input, \eq, \hp, \lp, \pitch, \mix] };
+  var stages = if(output) { [\base] } { owner[\order].reject { |stage| [\inputCompressor, \dyn].includes(stage) } };
   var live = owner[\nodes], bus = 4;
   var parseNode, cursor = 2;
   resp = OSCFunc({ |msg|
@@ -56,7 +56,6 @@
       vals.putAll(changes);
       if(stage == \input) {
         width.do { |i| vals[("inputChannel" ++ i).asSymbol] = 0 };
-        vals[\inputCompressorBypass] = 1
       };
       if(stage == \base) { vals[\in] = 2; vals[\out] = 0; vals[\clipperEnabled] = 0 };
       if(stage == \mix) { vals[\out] = 0; vals[\cueOut] = bus + width; vals[\fadeSeconds] = 0 };

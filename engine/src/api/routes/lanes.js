@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { LaneDestination, LANE_LIMITS } from '../../contract/lanes.js';
 import { parse, setOutputChannels } from '../../session/session-model.js';
 import { outputChannelsCode } from '../../sc/commands.js';
+import { synchronizeLanes } from '../../session/session-lanes.js';
 import { route } from '../async-route.js';
 
 function findLane(session, id) {
@@ -15,6 +16,27 @@ export function registerLaneRoutes(api, engine) {
   api.get('/lanes', (req, res) => res.json(engine.session().lanes));
   api.get('/lanes/limits', (req, res) => res.json(LANE_LIMITS));
   api.get('/lanes/:id', (req, res) => res.json(findLane(engine.session(), req.params.id)));
+  api.patch('/lanes/:id/steps/:stepId', route(async (req, res) => {
+    const { after } = parse(z.strictObject({after:z.string().min(1)}), req.body, 'Déplacement');
+    let inverse;
+    const session = await engine.mutate(current => {
+      const lane = findLane(current, req.params.id);
+      const step = lane.steps.find(s => s.id === req.params.stepId);
+      const anchor = lane.steps.find(s => s.id === after);
+      if (!step || !anchor) throw new ApiError('NOT_FOUND', 404, 'Étape inconnue dans ce couloir.');
+      if (lane.kind !== 'source' || step.type !== 'processing' ||
+          !['smoothing','inputCompressor'].includes(step.stage) || anchor === step ||
+          anchor.type !== 'processing' || anchor.stage === 'mix')
+        throw new ApiError('VALIDATION', 400, 'Déplacement incompatible avec le chemin du signal.');
+      inverse = {after:lane.steps[lane.steps.indexOf(step) - 1].id};
+      const next = structuredClone(current);
+      const steps = findLane(next, lane.id).steps;
+      steps.splice(steps.findIndex(s => s.id === step.id), 1);
+      steps.splice(steps.findIndex(s => s.id === after) + 1, 0, step);
+      return {session:synchronizeLanes(next, current)};
+    });
+    res.json({lane:findLane(session, req.params.id), inverse});
+  }));
   api.put('/lanes/:id/destinations', route(async (req, res) => {
     const destinations = parse(z.array(LaneDestination), req.body, 'Destinations');
     let inverse;

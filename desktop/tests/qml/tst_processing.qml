@@ -217,13 +217,16 @@ Item {
             const selected = snapshot.nodes.find(n => n.id === "mixxx/1")
             const source = stateFixture.sources.find(s => s.width === 2)
             selected.synthDef = "mx_in_2"
-            selected.hints.sheets = ["input","smoothing","inputCompressor"].map(stage => ({scope:"source",target:source.id,stage}))
+            selected.hints.sheets = [{scope:"source",target:source.id,stage:"input"}]
             topology.snapshot = snapshot
             const reads = topology.reads
             mouseClick(child(tab, "pick-signal-graph"))
             const graph = child(tab, "signal-graph-view"), inspector = child(tab,"graph-inspector-pane")
             tryCompare(topology,"reads",reads + 1)
+            waitForPolish(graph)
+            waitForRendering(graph)
             mouseClick(child(tab,"graph-drawer-toggle"))
+            tryCompare(graph,"drawerOpen",true)
             const tree = child(tab,"graph-tree-pane")
             compare(tree.rows.filter(r=>r.entry.item.parent === "mixxx").map(r=>r.entry.item.id).join(","),snapshot.groups.find(g=>g.id === "mixxx").children.join(","))
             const beforeFold = tree.rows.filter(row => row.entry.item.parent === "mixxx")

@@ -3,7 +3,7 @@ import {
   SourceProcessing, Output, EqBench, CROSSOVER_CASCADES, EQ_EXTRA_BANDS, defaultSourceProcessing, defaultOutput, defaultEqBench,
 } from './schemas.js';
 import { SYNTHDEF_CATALOG, LAG_FUNCTION, argument, outputSynthDefEntry, synthDefFunctions } from './synthdef-catalog.js';
-import { fixedStageImplementations, INTERNAL_SYNTH_DEFS } from './processing-functions.js';
+import { fixedStageImplementations, INTERNAL_SYNTH_DEFS, SOURCE_BUS_FUNCTIONS } from './processing-functions.js';
 import { SOURCE_SNIPPETS, OUTPUT_SNIPPETS, VST_SNIPPETS, modelSnippet } from './dsp-source.js';
 import { sourceControls, outputControls } from './controls.js';
 import { catalogCalls } from './dsp-calls.js';
@@ -301,7 +301,7 @@ const withCalls = (entry) => ({
 
 const SMOOTHING_IMPLEMENTATION = {
   name: '~mxSmoothWave',
-  synthDef: 'mx_in_{width}',
+  synthDef: 'mx_smoothing_{width}',
   summary: 'Savitzky–Golay quadratique. Fenêtre de 5 échantillons, degré 2, retard de 2 échantillons quand le lissage est actif.',
   ...SOURCE_SNIPPETS.smoothing,
   fixed: 'Onde lissée y[n] = (−3·x[n] + 12·x[n−1] + 17·x[n−2] + 12·x[n−3] − 3·x[n−4]) / 35.\nLes deux appels à SOS utilisent des coefficients donnés par SCMixer et une rétroaction b1 = b2 = 0.',
@@ -311,6 +311,7 @@ const SMOOTHING_IMPLEMENTATION = {
     controlLag: 'Temps transmis à Lag par ~mxLg pour interpoler amount et enabled, en secondes.',
   },
   functions: [
+    ...SOURCE_BUS_FUNCTIONS,
     { name: 'Ajustement de Savitzky–Golay', parameters: [
       argument('Fenêtre', 'fixed', 'Change la durée locale observée et le retard de centrage.', [], { project: 'Fenêtre choisie de 5 échantillons.' }),
       argument('Degré', 'fixed', 'Change les coefficients du filtre et la courbure que l’ajustement peut suivre.', [], { project: 'Ajustement quadratique choisi, degré 2.' }),
@@ -478,7 +479,7 @@ for (const [scope, overrides] of Object.entries(presentations)) {
   }
 }
 CATALOG.internalSynthDefs = Object.fromEntries(Object.entries(INTERNAL_SYNTH_DEFS).map(([name, functions]) => [
-  name, { label: name, fields: [], implementation: withCalls({ name, synthDef: name, functions, ...VST_SNIPPETS[name] }) },
+  name, { label: name, fields: [], implementation: withCalls({ name, synthDef: name, functions, ...(name === 'mx_inputGain_{width}' ? SOURCE_SNIPPETS.inputGain : VST_SNIPPETS[name]) }) },
 ]));
 CATALOG.sections = [
   { label: 'Source', scope: 'source', path: ['source'] },
@@ -511,6 +512,8 @@ export function graphStages(name, controls, nodes, variant) {
   function collect(scope, entries, prefix = '') {
     for (const [group, entry] of Object.entries(entries)) {
       const models = entry.synthDefs ?? [entry.implementation];
+      if (group === 'input' && scope === 'source' && pattern === 'mx_inputGain_{width}')
+        models.push(CATALOG.internalSynthDefs[pattern].implementation);
       const copy = variant && variant.scope === scope && variant.stage === group
         && [name, pattern].includes(variant.def);
       const model = copy ? models.find(item => item?.id === variant.model)

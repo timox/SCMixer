@@ -15,7 +15,7 @@ import { ATTACK_MS_MAX, LIMITER_DUR_MAX_MS, MAX_CHANNELS, PITCH_WINDOW_MAX_SECON
  *  - interconnexions (numWireBufs) : maximum de sorties audio vivantes d'un SynthDef. Mesuré :
  *    mx_dyn_w = 5 w + 3 (w = 2 : 13, 3 : 18, 8 : 43, 64 : 323, 256 : 1283) ; hp/lp 4 w + 1,
  *    pitch/eq/hp4/lp4/lpmoog 2 w + 1, in/mix environ w + 26 ; SynthDefs de sortie : 5 ou 6.
- *  - nœuds : 1 groupe + 7 Synths par source = 8 ; moteur : root, groupe par défaut, 3 groupes,
+ *  - nœuds : 1 groupe + 10 Synths par source = 11 ; moteur : root, groupe par défaut, 3 groupes,
  *    2 bases, 2 compresseurs, 2 limiteurs, 2 écrivains et 1 sonde = 14.
  *  - mémoire temps réel : tampons de lignes à retard des UGens (PitchShift, DelayN, Limiter) et
  *    structures des Synths, mesurés par saturation de memSize sur un scsynth de test.
@@ -31,7 +31,7 @@ const FIRST_PRIVATE_BUS = NUM_INPUTS + NUM_OUTPUTS;
 const ENGINE_PRIVATE_BUSES = 8;
 // Hors sources : root/default/groups (5), base + compresseur + limiteur + writer pour Master/Cue (8), sonde (1).
 const ENGINE_NODES = 14;
-const NODES_PER_SOURCE = 8;
+const NODES_PER_SOURCE = 11;
 
 /** Plancher : défauts de ServerOptions (maxNodes 1024, numWireBufs 64). */
 const MIN_MAX_NODES = 1024;

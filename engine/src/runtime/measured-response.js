@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { ApiError } from '../contract/errors.js';
 import { sourceControls, outputControls } from '../contract/controls.js';
-import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
+import { sourceStageOrder, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
 import { STAGE_LABELS } from '../contract/descriptors.js';
 import { defaultSourceProcessing, defaultOutput } from '../contract/schemas.js';
 import { synthDefEntry } from '../contract/synthdef-catalog.js';
@@ -33,11 +33,12 @@ export function responseSettings(session, target, output, overrides) {
   for (const stage of Object.keys(overrides)) {
     const value = output ? snapshot.outputs[target][stage] : snapshot.sources.find(s => s.id === target).processing[stage];
     if (['bandCompressor','compressor','limiter','inputCompressor','clipper'].includes(stage)) continue;
-    const slot = output ? 'base' : stage === 'smoothing' ? 'input' : stage;
+    const slot = output ? 'base' : stage;
     const changes = preview[slot] ??= {};
     const fields = output ? outputControls(stage,value) : sourceControls(stage,value);
     for (const [name,val] of Object.entries(fields))
       if (typeof val === 'number' || typeof val === 'boolean') changes[name] = val;
+    if (!output && stage === 'input') preview.inputGain = { gain:value.gain, controlLag:value.controlLag };
     if (!output && ['hp','lp'].includes(stage)) {
       changes.present = Number(value.inserted);
       const variant = original.variants?.[stage];
@@ -48,7 +49,7 @@ export function responseSettings(session, target, output, overrides) {
   const settings = output ? snapshot.outputs[target] : snapshot.sources.find(s => s.id === target).processing;
   const defaults = output ? defaultOutput() : defaultSourceProcessing();
   const excluded = [];
-  const stages = (output ? OUTPUT_GRAPH_ORDER : SOURCE_GRAPH_ORDER).map(stage => {
+  const stages = (output ? OUTPUT_GRAPH_ORDER : sourceStageOrder(snapshot, target)).map(stage => {
     const value = settings[stage];
     const off = value.inserted === false || value.enabled === false || value.bypass === true;
     const active = !off && (stage === 'bandCompressor' ? ['low','mid','high'].some(b => !value[b].bypass)

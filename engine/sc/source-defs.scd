@@ -2,7 +2,7 @@
  * SynthDefs de source par largeur de canaux.
  *
  * Chargé par graph.scd. ~mxEnsureWidth.(w) construit et ajoute sur ~mxServer
- * les treize SynthDefs d'une largeur w, puis attend leur chargement
+ * les SynthDefs d'une largeur w, puis attend leur chargement
  * (server.sync) : l'appel doit donc venir d'une Routine. Une largeur déjà
  * construite n'est pas reconstruite (retour false ; true après construction).
  *
@@ -13,8 +13,7 @@
  *
  * Noms des contrôles (règle unique, voir l'en-tête de graph.scd) : le nom du
  * contrôle est le nom du champ du contrat ; une SynthDef qui porte plusieurs
- * groupes du contrat préfixe le champ par le groupe (<groupe><Champ>) : \in
- * (input, inputCompressor) et \dyn (low, mid, high, crossover). Les
+ * groupes du contrat préfixe le champ par le groupe (<groupe><Champ>) : \dyn (low, mid, high, crossover). Les
  * conversions se font dans les SynthDefs :
  *   EQ 0..1 -> (v * 2 - 1) * rangeDb dB ; fréquence 0..1 -> linexp minHz..maxHz
  *   (RHPF au moins floorHz) ; q -> rq = 1 / q ; thresholdDb -> thresh = dbamp ;
@@ -130,8 +129,8 @@
 ~mxSmoothWave = { |sig|
   var d2 = Delay2.ar(sig);
   var smooth = SOS.ar(sig, -3/35, 12/35, 17/35, 0, 0) + SOS.ar(d2, 0, 12/35, -3/35, 0, 0);
-  var amount = ~mxLg.(\smoothing, \amount, 0.5);
-  var enabled = ~mxLg.(\smoothing, \enabled, 0);
+  var amount = ~mxLg.(nil, \amount, 0.5);
+  var enabled = ~mxLg.(nil, \enabled, 0);
   var processed = d2 + ((smooth - d2) * amount);
   sig + ((processed - sig) * enabled)
 };
@@ -189,28 +188,46 @@
   var pass = ~mxPassDef;
   [
     // dsp:begin mx_in_{width}
-    ~mxFinalizeTrace.(SynthDef(name.(\in), { |bus, meterId=0|
+    ~mxFinalizeTrace.(SynthDef(name.(\in), { |bus|
       // graph:begin inputRead
       var sig = ~mxTraceStage.(\input, \inputRead, {
         var channels = Array.fill(w, { |i| ("inputChannel" ++ i).asSymbol.ir(i) });
-        SoundIn.ar(channels, ~mxLg.(\input, \mul, 1), ~mxLg.(\input, \add, 0))
+        SoundIn.ar(channels, ~mxLg.(nil, \mul, 1), ~mxLg.(nil, \add, 0))
       });
       // graph:end inputRead
+      ReplaceOut.ar(bus, sig);
+    })),
+    // dsp:end mx_in_{width}
+    // dsp:begin mx_smoothing_{width}
+    ~mxFinalizeTrace.(SynthDef(name.(\smoothing), { |bus|
+      var sig = In.ar(bus, w);
       // graph:begin smoothInput
       sig = ~mxTraceStage.(\smoothing, \smoothInput, { ~mxSmoothWave.(sig) });
       // graph:end smoothInput
+      ReplaceOut.ar(bus, sig);
+    })),
+    // dsp:end mx_smoothing_{width}
+    // dsp:begin mx_inputCompressor_{width}
+    ~mxFinalizeTrace.(SynthDef(name.(\inputCompressor), { |bus|
+      var sig = In.ar(bus, w);
       // graph:begin compressInput
-      sig = ~mxTraceStage.(\inputCompressor, \compressInput, { ~mxBandCompress.(sig, linked.(sig, w), \inputCompressor)[0] });
+      sig = ~mxTraceStage.(\inputCompressor, \compressInput, { ~mxBandCompress.(sig, linked.(sig, w), nil)[0] });
       // graph:end compressInput
+      ReplaceOut.ar(bus, sig);
+    })),
+    // dsp:end mx_inputCompressor_{width}
+    // dsp:begin mx_inputGain_{width}
+    ~mxFinalizeTrace.(SynthDef(name.(\inputGain), { |bus, meterId=0|
+      var sig = In.ar(bus, w);
       // graph:begin inputGain
-      sig = ~mxTraceStage.(\input, \inputGain, { sig * ~mxLg.(\input, \gain, 1) });
+      sig = ~mxTraceStage.(\input, \inputGain, { sig * ~mxLg.(nil, \gain, 1) });
       // graph:end inputGain
       if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
         SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)
       };
       ReplaceOut.ar(bus, sig);
     })),
-    // dsp:end mx_in_{width}
+    // dsp:end mx_inputGain_{width}
 
     SynthDef(name.(\eq), { |bus|
       ReplaceOut.ar(bus, ~mxEqChain.(In.ar(bus, w), nil, 80));

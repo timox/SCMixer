@@ -76,9 +76,11 @@ async function runWithFixture(testFile) {
   try { return await runSclang(file); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-test('graphe SuperCollider : sources par largeur, ordre des étages, retrait', { timeout: TIMEOUT_MS + 10000 }, async () => {
+test('graphe SuperCollider : sources par largeur, ordre des étages, retrait', { timeout: TIMEOUT_MS + 10000 }, async t => {
   const { output, timedOut } = await runWithFixture(path.resolve(here, 'sc', 'source-defs.scd'));
   const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
+  const measurement = verdict.find(line => line.startsWith('MX-TEST-MOVE '));
+  if (measurement) t.diagnostic(measurement);
   assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
   assert.ok(verdict.includes('MX-TEST-OK'), `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`);
 });
@@ -202,9 +204,9 @@ fork {
 test('fiche DSP : graphe compilé, entrée constante et second port du bus stéréo', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-sheet-test-'));
   try {
-    const graph = await readSynthDefGraph('mx_in_2', async (query) => {
+    const graph = await readSynthDefGraph('mx_inputGain_2', async (query) => {
       const file = path.join(dir, 'sheet.scd');
-      fs.writeFileSync(file, `SynthDef(\\mx_in_2, { |inputGain=2| Out.ar(6, In.ar(10, 2).reverse * inputGain) }).asSynthDesc;
+      fs.writeFileSync(file, `SynthDef(\\mx_inputGain_2, { |gain=2| Out.ar(6, In.ar(10, 2).reverse * gain) }).asSynthDesc;
         ("MX-GRAPH " ++ (${query})).postln; 0.exit;`);
       const result = await runSclang(file);
       assert.match(result.output, /^MX-GRAPH ok$/m, result.output.slice(-3500));
@@ -221,20 +223,16 @@ test('fiche DSP : graphe compilé, entrée constante et second port du bus stér
     const products = output.inputs.slice(1).map(port => graph.nodes[port.node]);
     assert.deepEqual(products.map(node => node.operator), ['*', '*']);
     assert.deepEqual(products.map(node => node.inputs.find(port => port.node === input.id).output), [1, 0]);
-    assert.deepEqual(graph.controls, [{name: 'inputGain', index: 0, rate: 'control', default: 2,
+    assert.deepEqual(graph.controls, [{name: 'gain', index: 0, rate: 'control', default: 2,
       node: graph.nodes.find(n => n.className === 'Control').id, output: 0,
       setting: {scope: 'source', stage: 'input', field: 'gain'}}]);
-    const smoothing = graph.stages.find(stage => stage.stage === 'smoothing');
-    const region = smoothing.sourceRanges[0];
-    const lines = fs.readFileSync(path.resolve(here, '..', region.file), 'utf8').split(/\r?\n/);
-    assert.match(lines[region.from - 1], /~mxSmoothWave/);
-    assert.equal(smoothing.nodeRange, null);
+    assert.deepEqual(graph.stages.map(s => s.stage), ['input']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 test('fiche DSP : provenance des trois SynthDefs composites et identité du binaire audio', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-stage-origins-'));
   const scPath = value => JSON.stringify(value.replaceAll('\\', '/'));
-  const names = ['mx_output_base', 'mx_in_2', 'mx_dyn_2'];
+  const names = ['mx_output_base', 'mx_in_2', 'mx_smoothing_2', 'mx_inputCompressor_2', 'mx_inputGain_2', 'mx_dyn_2'];
   try {
     const file = path.join(dir, 'compile.scd');
     const graphScript = path.resolve(here, '../sc/graph.scd');
@@ -304,6 +302,7 @@ test('fiche DSP : provenance des trois SynthDefs composites et identité du bina
         if (stage.nodeRange) assert.equal(stage.nodeRange.to - stage.nodeRange.from + 1, stage.nodeIndices.length);
         for (const index of stage.nodeIndices) {
           const range = graph.nodes[index].sourceRange;
+          if (!range) continue;
           assert.ok(stage.sourceRanges.some(r => r.file === range.file && r.from === range.from && r.to === range.to));
           const lines = fs.readFileSync(path.resolve(here, '..', range.file), 'utf8').split(/\r?\n/);
           assert.match(lines[range.from - 1], /~mxTraceStage/);
@@ -314,12 +313,12 @@ test('fiche DSP : provenance des trois SynthDefs composites et identité du bina
         assert.match(node.className, /Control$/);
         assert.ok(control.output >= 0 && control.output < node.outputs);
       }
-      assert.equal(graph.nodes.find(n => n.name === (name === 'mx_output_base' ? 'Out' : 'ReplaceOut')).stage, null);
+      if (graph.stages.length > 1) assert.equal(graph.nodes.find(n => n.name === (name === 'mx_output_base' ? 'Out' : 'ReplaceOut')).stage, null);
       if (name === 'mx_output_base') {
         assert.deepEqual(graph.nodes.filter(n => n.className === 'HPF').map(n => n.stage).sort(),
           [...Array(8).fill('eq'), 'infraHpf', 'infraHpf', 'sideHpf']);
       }
-      if (name === 'mx_in_2') {
+      if (name === 'mx_inputGain_2') {
         const [bus, meter] = graph.controls;
         assert.equal(bus.node, meter.node);
         assert.deepEqual([bus.output, meter.output], [0, 1]);

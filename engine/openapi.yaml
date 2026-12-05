@@ -18,8 +18,7 @@ info:
 
     Noms de contrôles de SynthDef. Le nom du contrôle est le nom du champ. Une SynthDef qui porte
     plusieurs objets du contrat préfixe le champ par le nom de l'objet,
-    premier caractère du champ en majuscule : mx_in_<largeur> (input, smoothing, inputCompressor : inputGain,
-    inputCompressorThresholdDb), mx_dyn_<largeur> (low, mid, high, crossover : lowThresholdDb,
+    premier caractère du champ en majuscule : mx_dyn_<largeur> (low, mid, high, crossover : lowThresholdDb,
     crossoverLowMidFreq). Les sorties utilisent une SynthDef de base et des inserts distincts ; leurs contrôles
     sont préfixés par l'étage (mixVolume, eqLowFreq, limiterDurMs). Les autres SynthDefs de source (eq, hp, lp, pitch,
     mix) portent un seul objet : champ seul. Le champ model n'est pas un contrôle : il choisit la
@@ -585,6 +584,33 @@ paths:
                   minDestinations: { type: integer, const: 1 }
                   sumRequired: { type: boolean, const: true }
                   cyclesAllowed: { type: boolean, const: false }
+  /api/lanes/{id}/steps/{stepId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: stepId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Couloirs]
+      summary: Déplacer le lissage ou le compresseur après une étape du même couloir de source
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [after], additionalProperties: false, properties: { after: { type: string, minLength: 1 } } }
+      responses:
+        '200':
+          description: Couloir confirmé par scsynth et déplacement inverse
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lane, inverse]
+                properties:
+                  lane: { $ref: '#/components/schemas/Lane' }
+                  inverse: { type: object, required: [after], properties: { after: { type: string } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/destinations:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -789,8 +815,8 @@ paths:
       tags: [Sources]
       summary: Étages ordonnés de la source avec libellé, état, modèle et documentation des UGens utilisés
       description: >
-        Les étages sont listés dans l'ordre de traversée du signal : input, smoothing, inputCompressor, eq, hp, lp,
-        pitch, bandCompressor, mix. Le gain d'entrée (input.gain) agit après le compresseur d'entrée.
+        Les étages suivent l’ordre du couloir. L’ordre initial est input, smoothing, inputCompressor, eq, hp, lp,
+        pitch, bandCompressor, mix. Dans cet ordre initial, le gain d'entrée (input.gain) agit après le compresseur d'entrée.
         enabled vaut false pour un compresseur contourné, un filtre désactivé, une transposition sans signal
         décalé (blend = -1), un multibande dont les trois bandes sont contournées et une source coupée.
       responses:
@@ -2511,7 +2537,7 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     SourceInput:
       type: object
-      description: "Étage input : SoundIn et gain. Porté par la SynthDef mx_in_<largeur> avec inputCompressor : contrôles préfixés (inputGain, inputMul, inputAdd, inputControlLag)."
+      description: "Étage input : SoundIn et gain. mx_in_<largeur> lit les entrées, mx_inputGain_<largeur> applique le gain après lissage et compression. controlLag règle les deux nœuds."
       additionalProperties: false
       required: [gain, mul, add, controlLag]
       properties:

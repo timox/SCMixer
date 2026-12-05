@@ -65,6 +65,12 @@ function configuredActive(settings) {
   return settings.inserted !== false && (!activation || settings[activation.field] === activation.active);
 }
 
+export function sourceStageOrder(session, sourceId) {
+  const lane = session?.lanes?.find(l => l.sourceId === sourceId);
+  return lane?.steps.filter(s => s.type === 'processing' && SOURCE_GRAPH_ORDER.includes(s.stage)).map(s => s.stage)
+    ?? SOURCE_GRAPH_ORDER;
+}
+
 function sourceEnabled(stage, settings) {
   switch (stage) {
     // blend = -1 : chemin direct seul (XFade2), la transposition n'agit pas.
@@ -83,8 +89,8 @@ function confirmedModel(scope, id, stage, definitions, width, variant) {
 }
 
 /** Chaîne d'une source, avec identité du modèle confirmée par scsynth. */
-export function sourceGraph(source, definitions) {
-  return SOURCE_GRAPH_ORDER.map((stage) => {
+export function sourceGraph(source, definitions, session) {
+  return sourceStageOrder(session, source.id).map((stage) => {
     const settings = source.processing[stage];
     const variant = source.variants?.[stage];
     const requestedModel = variant?.id ?? (stage === 'hp' || stage === 'lp' ? settings.model : null);

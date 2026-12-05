@@ -66,7 +66,7 @@ test('source : étages ordonnés, libellés du catalogue, ordre identique à ope
   assert.deepEqual(Object.keys(smoothing.implementation.controls).sort(), smoothing.fields.map((field) => field.key).sort());
   const sourceDefs = fs.readFileSync(new URL('../sc/source-defs.scd', import.meta.url), 'utf8');
   assert.ok(smoothing.implementation.code.startsWith('~mxSmoothWave = {'));
-  assert.ok(sourceDefs.includes(smoothing.implementation.code));
+  for (const block of smoothing.implementation.code.split('\n\n')) assert.ok(sourceDefs.includes(block));
   assert.ok(smoothing.implementation.code.includes('SOS.ar'));
   assert.equal(smoothing.implementation.functions.filter(({ name }) => name.startsWith('SOS.ar')).length, 2);
   assert.deepEqual(smoothing.implementation.calls.find(({ name }) => name === 'SOS.ar'), {

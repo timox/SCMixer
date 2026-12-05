@@ -3,11 +3,14 @@ export function processingActive(stage, definition, controls = {}, insert, retur
   const flag = (value, active) => value === 0 || value === 1 ? value === active : undefined;
   switch (stage) {
     case 'input':
+    case 'inputGain':
     case 'base': return true; // Prise d'entrée et traitement de sortie composites sans bypass global.
     case 'eq':
       if (/^mx_eqdirect_\d+$/.test(definition)) return false;
       if (/^mx_eq_\d+$/.test(definition)) return true;
       return undefined;
+    case 'inputCompressor': return flag(controls.bypass, 0);
+    case 'smoothing':
     case 'hp':
     case 'lp': return flag(controls.enabled, 1);
     case 'pitch': return Number.isFinite(controls.blend) ? controls.blend > -1 : undefined;

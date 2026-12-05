@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STAGE_LABELS } from '../contract/descriptors.js';
 import { ApiError } from '../contract/errors.js';
-import { applySessionCode, processingModelsCode, restoreSessionCode, setSourceVizCode } from '../sc/commands.js';
+import { applySessionCode, laneOrderCode, processingModelsCode, restoreSessionCode, setSourceVizCode } from '../sc/commands.js';
 import { VIZ_MAX_INDEX } from '../contract/viz.js';
 import { VstCatalog } from './vst-catalog.js';
 import { VstInserts } from './vst-inserts.js';
@@ -131,7 +131,7 @@ export function decodeServerTree(args) {
 const SIGNAL_STAGE_KINDS = new Map(Object.entries({ input: 'input', writer: 'output', vst: 'vst', vstReturn: 'selector' }));
 
 const SIGNAL_STAGE_LABELS = {
-  ...STAGE_LABELS.source, ...STAGE_LABELS.output, input: 'Entrée, lissage et compression',
+  ...STAGE_LABELS.source, ...STAGE_LABELS.output, input: 'Entrée matérielle', inputGain: 'Gain et mesure d’entrée',
   dyn: STAGE_LABELS.source.bandCompressor, mix: 'Mix vers Master et Cue',
   base: 'Traitements de sortie', writer: 'Sortie matérielle', vst: 'Plugin VST3', vstReturn: 'Direct / effet',
 };
@@ -301,8 +301,10 @@ export class EngineProcess extends EventEmitter {
     for (const target of updated) this.#invalidateResponse(target);
     const removed = new Map(previous.lanes.map(lane => [lane.id, lane.revision]));
     for (const lane of session.lanes) {
-      if (removed.get(lane.id) !== lane.revision)
+      if (removed.get(lane.id) !== lane.revision) {
+        if (lane.sourceId && !updated.includes(lane.sourceId)) this.#invalidateResponse(lane.sourceId);
         this.emit('lanes.changed', {laneId: lane.id, revision: lane.revision});
+      }
       removed.delete(lane.id);
     }
     for (const [laneId, revision] of removed)
@@ -570,7 +572,7 @@ export class EngineProcess extends EventEmitter {
     this.#models = { Compander: true, CompanderD: Boolean(companderD), FaustRMS: Boolean(faustRMS) };
 
     this.#setStatus('restoring');
-    await ctx.queue.run([applySessionCode(this.#session, this.#meterIds), variantSessionCode(this.#session)].filter(Boolean).join('; '));
+    await ctx.queue.run([applySessionCode(this.#session, this.#meterIds), variantSessionCode(this.#session), laneOrderCode(this.#session)].filter(Boolean).join('; '));
     await this.#alive(ctx);
     this.#setStatus('running');
   }
@@ -920,7 +922,7 @@ export class EngineProcess extends EventEmitter {
       return meterIds.get(sourceId);
     };
     const { session, code, replaceAllSources } = fn(structuredClone(this.#session), { meterIdFor });
-    const processingCode = [code, variantSessionCode(session, this.#session)].filter(Boolean).join('; ');
+    const processingCode = [code, variantSessionCode(session, this.#session), laneOrderCode(session, this.#session)].filter(Boolean).join('; ');
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#sizing);
     const routing = s => s.sources.map(({ id, name, inputs }) => ({ id, name, inputs }));
@@ -951,7 +953,7 @@ export class EngineProcess extends EventEmitter {
         if (dispatched && !(acknowledged || error.acknowledged)) throw error;
         if (dispatched && this.#ctx === ctx) {
           const restore = [restoreSessionCode(this.#session, session, this.#meterIds, ctx.viz),
-            variantSessionCode(this.#session, session)].filter(Boolean).join('; ');
+            variantSessionCode(this.#session, session), laneOrderCode(this.#session, session)].filter(Boolean).join('; ');
           if (restore) await ctx.queue.run(`${restore}; ~mxSync.(~mxServer)`);
         }
       } catch (restoreError) {
@@ -1116,14 +1118,14 @@ export class EngineProcess extends EventEmitter {
         const active = processingActive(stage, observed.get(node), controls.get(node), insert, returns.get(instance));
         if (active !== undefined) hint.processingActive = active;
         Object.assign(hint, {alignKey:stage, alignLabel:label});
-        const sheets = stage === 'input' ? ['input','smoothing','inputCompressor']
+        const sheets = stage === 'inputGain' ? ['input']
           : stage === 'dyn' ? ['bandCompressor'] : stage === 'base' ? ['eq','infraHpf','sideHpf','clipper','mix']
           : ['writer','vst','vstReturn'].includes(stage) ? [] : [stage];
         hint.sheets = sheets.map(key => ({scope, target, stage:key}));
         if (hint.sheets.length) hint.settingsLink = hint.sheets[0];
         if (instance && (stage === 'vst' || stage === 'vstReturn'))
           hint.settingsLink = {scope:'insert', target, stage, instanceId:instance};
-        if (scope === 'source' && stage === 'input') hint.instrumented = {event:'sourceMeter', target};
+        if (scope === 'source' && stage === 'inputGain') hint.instrumented = {event:'sourceMeter', target};
         if (scope === 'output' && stage === 'writer') hint.instrumented = {event:'outputMeter', target};
       }
       hints.set(node, {id, hints:hint});
