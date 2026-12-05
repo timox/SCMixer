@@ -112,6 +112,12 @@ QtObject {
     readonly property int radiusMd: 4
     readonly property int radiusLg: 5
     readonly property int radiusXl: 6
+    readonly property int inputMapColumnGap: 6
+    readonly property int inputMapRowHeight: 22
+    readonly property int inputMapRowGap: 5
+    readonly property int inputMapNumberWidth: 34
+    readonly property int inputMapDotSize: 3
+    readonly property int inputMapChipHeight: 24
     readonly property int responseHeight: 260
     readonly property int responseInset: 6
     readonly property int responseLegendWidth: 18

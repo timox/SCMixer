@@ -81,7 +81,7 @@ Popup {
         for (let i = 0; i < (sources?.count || 0); ++i) {
             const s = sources.get(i)
             if (s.id === sourceId) continue
-            for (const p of s.inputs || []) list.push(Object.assign({sourceName: s.displayName || s.name}, p))
+            for (const p of s.inputs || []) list.push(Object.assign({}, p, {sourceId: s.id, sourceName: s.displayName || s.name}))
         }
         if (JSON.stringify(list) !== JSON.stringify(otherInputs)) {
             otherInputs = list

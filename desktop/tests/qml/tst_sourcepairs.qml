@@ -2,17 +2,19 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtTest
 import "../../qml/panels"
+import "fixtures/TraktorInputs.js" as Traktor
 import SCMixer.Theme
 
 TestCase {
     id: suite
     name: "DialoguePaires"
     when: windowShown
-    property var samples: [
+    readonly property var defaultSamples: [
         { id:"src-1", displayName:"VLC", inputs:[{id:"src-1.in1",first:1,width:2,displayName:"VLC"}] },
         { id:"src-7", displayName:"firefoxwasapi", inputs:[{id:"src-7.in1", first:13,width:2,displayName:"firefoxwasapi"}] },
         { id:"src-8", displayName:"mixxx", inputs:[{id:"src-8.in2",first:19,width:2,displayName:"Batterie"}] }
     ]
+    property var samples: defaultSamples
     property var example: { return {id:"src-10",name:"renoise910",displayName:"renoise910",inputs:[
         {id:"src-10.in1", first:9,width:2,name:"Master"}, {id:"src-10.in2", first:11,width:2,name:"Batterie"},
         {id:"src-10.in3", first:13,width:2}
@@ -53,7 +55,7 @@ TestCase {
             }
         }
     }
-    function init() { commands.saved = null; commands.reply = null; commands.deferPreview = false; commands.previews = [] }
+    function init() { samples = defaultSamples; commands.saved = null; commands.reply = null; commands.deferPreview = false; commands.previews = [] }
     function openEditor(s, width = 1280, count = 32) {
         const win = createTemporaryObject(window,null,{width:width})
         verify(win)
@@ -141,6 +143,76 @@ TestCase {
         compare(d.inputs.length,0)
         verify(d.invalid.length > 0)
         verify(!d.proposed)
+    }
+    function test_traktorMap() {
+        samples = Traktor.sources()
+        const d = openEditor(samples[4], 1280, 256).dialog
+        const grid = findChild(d.contentItem, "input-channel-grid")
+        verify(grid)
+        waitForRendering(grid)
+        const part = name => findChild(d.contentItem, name)
+        function click(name) {
+            const item = part(name)
+            verify(item && item.enabled && item.visible, name)
+            waitForRendering(item)
+            mouseClick(item)
+        }
+        function position(item) { return item.mapToItem(grid, 0, 0) }
+        for (const first of [1,33,65,97,129,161,193,225]) verify(part("channel-row-" + first))
+        verify(!part("channel-row-257"))
+        const lastRow = part("channel-row-225")
+        compare(grid.Accessible.role, Accessible.Table)
+        compare(lastRow.Accessible.role, Accessible.Row)
+        compare(part("channel-cell-11").Accessible.role, Accessible.Cell)
+        verify(part("channel-cell-11").Accessible.name.includes("11–12"))
+        verify(lastRow.mapToItem(d.contentItem, 0, lastRow.height).y <= d.contentItem.height)
+        for (const first of [20,22]) {
+            const bar = part("channel-bar-" + first)
+            const left = part("channel-cell-" + first), right = part("channel-cell-" + (first+1))
+            verify(bar && left && right)
+            verify(bar.width > 0 && left.width > 0 && right.width > 0)
+            fuzzyCompare(position(bar).x, position(left).x, 2)
+            fuzzyCompare(position(bar).x + bar.width, position(right).x + right.width, 2)
+        }
+        click("free-range-11")
+        compare(d.inputs[2].first, 11)
+        compare(d.inputs[2].width, 2)
+        click("channel-cell-24")
+        compare(d.inputs[3].first, 24)
+        compare(d.inputs[3].width, 2)
+        click("free-range-19")
+        compare(d.inputs[4].first, 19)
+        compare(d.inputs[4].width, 1)
+        click("channel-cell-4")
+        compare(d.inputs[5].first, 3)
+        compare(d.owners(d.inputs[5])[0].sourceName, "mixxx")
+        verify(!d.invalid)
+        grid.forceActiveFocus()
+        const start = grid.currentChannel
+        keyClick(Qt.Key_Down)
+        compare(grid.currentChannel, start + 32)
+        keyClick(Qt.Key_Right)
+        compare(grid.currentChannel, start + 33)
+        keyClick(Qt.Key_Return)
+        compare(d.inputs[6].first, start + 33)
+        compare(commands.saved, null)
+    }
+    function test_traktorMapNarrow() {
+        samples = Traktor.sources()
+        const d = openEditor(samples[4], 355, 256).dialog
+        const grid = findChild(d.contentItem, "input-channel-grid")
+        waitForRendering(grid)
+        const first = findChild(grid, "channel-cell-1")
+        const last = findChild(grid, "channel-cell-256")
+        verify(first.mapToItem(d.contentItem, 0, 0).x >= 0)
+        verify(last.mapToItem(d.contentItem, last.width, 0).x <= d.contentItem.width)
+        grid.forceActiveFocus()
+        keyClick(Qt.Key_Down)
+        compare(grid.currentChannel, 33)
+        keyClick(Qt.Key_Return)
+        compare(d.inputs[2].first, 33)
+        compare(d.inputs[2].width, 2)
+        compare(commands.saved, null)
     }
 }
 

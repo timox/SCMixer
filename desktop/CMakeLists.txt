@@ -170,6 +170,7 @@ qt_add_qml_module(scmixer
         qml/panels/OutputStrip.qml
         qml/panels/SourceStrip.qml
         qml/panels/SourcePairMap.qml
+        qml/panels/SourceInputMap.js
         qml/panels/SourcePairRow.qml
         qml/panels/SourceDialog.qml
         qml/tabs/ConsoleTab.qml

@@ -8,7 +8,7 @@ La maquette 10 définit des couloirs horizontaux de source et de bus, avec jusqu
 
 ## Revue des seize maquettes antérieures
 
-**Maquette 6 révisée.** `SourcePairMap.qml` utilise huit colonnes de cellules formées sur les paires impaires. Pour 256 entrées, elle dessine 128 cases et seize rangées. La nouvelle maquette exige 32 canaux par rangée, des barres à leur position physique exacte, les plages libres cliquables et la navigation clavier par canal. Les paires 20–21 et 22–23 constituent un cas de régression à couvrir. Les tests existants de la carte portent sur 8, 16 et 32 entrées. Le dialogue et ses pistes restent en place. La nouvelle carte demeure à réaliser.
+**Maquette 6 révisée.** Lors de l’audit de `f19387d`, `SourcePairMap.qml` affichait 128 cases et seize lignes pour 256 entrées. La correction est documentée avec le cas Traktor, les tests de géométrie et les interactions dans le [bilan de la carte canal par canal](sources-paires/carte-entrees.md).
 
 **Diagnostic P11.** La dernière consigne demande de réutiliser la route `GET /api/synthdefs/{name}/graph`, déjà déclarée dans `engine/openapi.yaml` et servie par `engine/src/api/routes/engine.js`. Le périmètre des étages composites de la maquette 8 quater reste inconnu.
 
