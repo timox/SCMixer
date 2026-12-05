@@ -3,9 +3,21 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import SCMixer.Theme
 import "../controls"
+import "DspSheetModel.js" as SheetModel
 ScrollView {
     id: codeArea
     required property var sheet
+    property var selectedRange: null
+    function showRange(range) {
+        selectedRange = range
+        Qt.callLater(() => {
+            const row = sourceCode.sourceNumbers.indexOf(range.from)
+            if (row < 0) return
+            const listing = sourceCode.mapToItem(codeArea.contentItem.contentItem, 0, 0).y
+            codeArea.contentItem.contentY = Math.max(0, Math.min(codeArea.contentItem.contentHeight - codeArea.availableHeight,
+                listing + sourceCode.lineOffset(row)))
+        })
+    }
     clip: true
     contentWidth: availableWidth
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -50,8 +62,11 @@ ScrollView {
         }
         CodeView {
             objectName: "dsp-source-code"
+            id: sourceCode
             Layout.fillWidth: true
             code: codeArea.sheet.implementation?.code || ""
+            sourceNumbers: SheetModel.sourceNumbers(codeArea.sheet.implementation)
+            highlight: codeArea.selectedRange
         }
     }
 }

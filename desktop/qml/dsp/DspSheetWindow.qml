@@ -7,6 +7,7 @@ ApplicationWindow {
     id: details
     required property var sheet
     property var store: null
+    property var startEngineAction: null
     objectName: "dsp-dialog"
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint | Qt.WindowMaximizeButtonHint
     minimumWidth: 430
@@ -29,6 +30,6 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.margins: Theme.graphFramePadding
         active: details.visible
-        sourceComponent: DspSheetView { sheet: details.sheet; store: details.store }
+        sourceComponent: DspSheetView { sheet: details.sheet; store: details.store; startEngineAction: details.startEngineAction }
     }
 }

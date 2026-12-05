@@ -1,5 +1,7 @@
 #include "StateStore.h"
 
+#include <utility>
+
 #include <QJsonArray>
 
 #include "ApiClient.h"
@@ -20,6 +22,16 @@ MeterModel *StateStore::meterModel(const QString &key)
     return model;
 }
 
+void StateStore::clearMeters()
+{
+    for (auto *model : std::as_const(m_meterModels))
+        model->clear();
+    if (!m_outputMeters.isEmpty()) {
+        m_outputMeters.clear();
+        emit outputMetersChanged();
+    }
+}
+
 void StateStore::applyState(const QJsonObject &state)
 {
     const auto device = state.value("inputDevice").toObject().toVariantMap();
@@ -28,6 +40,8 @@ void StateStore::applyState(const QJsonObject &state)
         emit inputDeviceChanged();
     }
     m_engine = state.value(QStringLiteral("engine")).toObject().toVariantMap();
+    if (m_engine.value(QStringLiteral("status")).toString() != QStringLiteral("running"))
+        clearMeters();
     emit engineChanged();
     const QJsonObject outputs = state.value(QStringLiteral("outputs")).toObject();
     m_master = outputs.value(QStringLiteral("master")).toObject().toVariantMap();
@@ -60,6 +74,8 @@ void StateStore::applyEvent(const QString &type, const QJsonObject &data)
         applyState(data);
     } else if (type == QStringLiteral("engineStateChanged")) {
         m_engine = data.toVariantMap();
+        if (m_engine.value(QStringLiteral("status")).toString() != QStringLiteral("running"))
+            clearMeters();
         emit engineChanged();
     } else if (type == QStringLiteral("recordingChanged")) {
         m_recording = data.toVariantMap();
@@ -142,6 +158,10 @@ void StateStore::applyParameters(const QJsonObject &catalog)
 
 void StateStore::attach(ApiClient *api)
 {
+    connect(api, &ApiClient::connectedChanged, this, [this, api] {
+        if (!api->isConnected())
+            clearMeters();
+    });
     connect(api, &ApiClient::eventReceived, this, &StateStore::applyEvent);
     connect(api, &ApiClient::initialStateReceived, this, &StateStore::applyState);
     connect(api, &ApiClient::parametersReceived, this, &StateStore::applyParameters);

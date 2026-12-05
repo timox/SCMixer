@@ -35,7 +35,16 @@ Item {
         return values;
     }
 
-    function response(v) { return curves && sampleRate > 0 ? curves.evaluate("highPassResponse", [v, sampleRate, 160]) : []; }
+    StageResponse {
+        id: previewCurve
+        target: page.dspTarget
+        stage: page.stage
+        count: 160
+        settings: page.sampleRate
+        active: page.visible && controls.dragging
+        previewOverrides: page.chainPreviewOverrides
+    }
+
 
     implicitHeight: hpLayout.implicitHeight
 
@@ -47,23 +56,28 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
-            FrequencyGraph {
-                objectName: "graph-highpass"
+            ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 8
-                topDb: 6
-                bottomDb: -48
-                active: controls.active
-                emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
-                series: {
-                    var list = [{ points: confirmedCurve.rows, key: "db", color: Theme.accent, width: 2.5 }];
-                    if (controls.dragging)
-                        list.push({ points: page.response(controls.preview), key: "db", color: Theme.preview, width: 1.5, dashed: true });
-                    return list;
+                Text { text: qsTr("Contribution théorique du passe-haut"); color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+                FrequencyGraph {
+                    objectName: "graph-highpass"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    topDb: 6
+                    bottomDb: -48
+                    active: controls.active
+                    emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
+                    series: {
+                        var list = [{ points: confirmedCurve.rows, key: "db", color: Theme.accent, width: 2.5 }];
+                        if (controls.dragging)
+                            list.push({ points: previewCurve.rows, key: "db", color: Theme.preview, width: 1.5, dashed: true });
+                        return list;
+                    }
+                    markers: [{ hz: (controls.dragging ? controls.preview : page.value).hz,
+                                label: Theme.formatValue((controls.dragging ? controls.preview : page.value).hz, "Hz", 0) + (page.note ? " — " + page.note : ""),
+                                color: Theme.text }]
                 }
-                markers: [{ hz: (controls.dragging ? controls.preview : page.value).hz,
-                            label: Theme.formatValue((controls.dragging ? controls.preview : page.value).hz, "Hz", 0) + (page.note ? " — " + page.note : ""),
-                            color: Theme.text }]
             }
         }
         StageControls {

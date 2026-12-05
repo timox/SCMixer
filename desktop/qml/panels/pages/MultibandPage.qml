@@ -36,7 +36,16 @@ Item {
         { band: "mid", color: Theme.bandMid },
         { band: "high", color: Theme.bandHigh }
     ]
-    function response(v) { return curves && sampleRate > 0 && v ? curves.evaluate("crossoverResponse", [v, sampleRate, 160]) : []; }
+    StageResponse {
+        id: previewCurve
+        target: page.dspTarget
+        stage: page.stage
+        count: 160
+        settings: page.sampleRate
+        active: page.visible && crossover.dragging
+        previewOverrides: page.chainPreviewOverrides
+    }
+
     function bandActive(band) { return value[band] ? !value[band].bypass : false; }
 
     implicitHeight: multibandLayout.implicitHeight
@@ -61,35 +70,40 @@ Item {
                 Layout.preferredHeight: 260
                 Layout.alignment: Qt.AlignTop
                 color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
-                FrequencyGraph {
-                    objectName: "graph-crossover"
+                ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 8
-                    topDb: 6
-                    bottomDb: -48
-                    emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
-                    series: {
-                        var confirmed = confirmedCurve.rows;
-                        var list = [
-                            { points: confirmed, key: "low", color: Theme.bandLow, width: page.bandActive("low") ? 2 : 1 },
-                            { points: confirmed, key: "mid", color: Theme.bandMid, width: page.bandActive("mid") ? 2 : 1 },
-                            { points: confirmed, key: "high", color: Theme.bandHigh, width: page.bandActive("high") ? 2 : 1 },
-                            { points: confirmed, key: "sum", color: Theme.dim, width: 1 }
-                        ];
-                        if (crossover.dragging) {
-                            var p = page.response(crossover.preview);
-                            list.push({ points: p, key: "low", color: Theme.preview, width: 1, dashed: true });
-                            list.push({ points: p, key: "mid", color: Theme.preview, width: 1, dashed: true });
-                            list.push({ points: p, key: "high", color: Theme.preview, width: 1, dashed: true });
+                    Text { text: qsTr("Contributions théoriques des bandes et somme"); color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+                    FrequencyGraph {
+                        objectName: "graph-crossover"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        topDb: 6
+                        bottomDb: -48
+                        emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
+                        series: {
+                            var confirmed = confirmedCurve.rows;
+                            var list = [
+                                { points: confirmed, key: "low", color: Theme.bandLow, width: page.bandActive("low") ? 2 : 1 },
+                                { points: confirmed, key: "mid", color: Theme.bandMid, width: page.bandActive("mid") ? 2 : 1 },
+                                { points: confirmed, key: "high", color: Theme.bandHigh, width: page.bandActive("high") ? 2 : 1 },
+                                { points: confirmed, key: "sum", color: Theme.dim, width: 1 }
+                            ];
+                            if (crossover.dragging) {
+                                var p = previewCurve.rows;
+                                list.push({ points: p, key: "low", color: Theme.preview, width: 1, dashed: true });
+                                list.push({ points: p, key: "mid", color: Theme.preview, width: 1, dashed: true });
+                                list.push({ points: p, key: "high", color: Theme.preview, width: 1, dashed: true });
+                            }
+                            return list;
                         }
-                        return list;
-                    }
-                    markers: {
-                        var c = crossover.dragging ? crossover.preview : page.value.crossover;
-                        if (!c)
-                            return [];
-                        return [{ hz: c.lowMidFreq, label: Theme.formatValue(c.lowMidFreq, "Hz", 0), color: Theme.text },
-                                { hz: c.midHighFreq, label: Theme.formatValue(c.midHighFreq, "Hz", 0), color: Theme.text }];
+                        markers: {
+                            var c = crossover.dragging ? crossover.preview : page.value.crossover;
+                            if (!c)
+                                return [];
+                            return [{ hz: c.lowMidFreq, label: Theme.formatValue(c.lowMidFreq, "Hz", 0), color: Theme.text },
+                                    { hz: c.midHighFreq, label: Theme.formatValue(c.midHighFreq, "Hz", 0), color: Theme.text }];
+                        }
                     }
                 }
             }

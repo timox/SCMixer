@@ -21,9 +21,9 @@ QtObject {
         const entries = []
         for (let i = 0; i < (sources?.count || 0); ++i) {
             const s = sources.get(i)
-            entries.push({scope: "source", id: s.id, label: s.displayName || s.name})
+            entries.push({scope: "source", id: s.id, width: s.width, label: s.displayName || s.name})
         }
-        entries.push({scope: "output", id: "master", label: "Master"}, {scope: "output", id: "cue", label: "Cue"})
+        entries.push({scope: "output", id: "master", width: 2, label: "Master"}, {scope: "output", id: "cue", width: 2, label: "Cue"})
         if (JSON.stringify(entries) !== JSON.stringify(choices)) choices = entries
         refreshSource()
     }

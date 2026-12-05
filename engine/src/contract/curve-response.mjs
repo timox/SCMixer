@@ -1,4 +1,6 @@
-// Réponses de présentation. Ce module pur est partagé par Node et l’aperçu Qt.
+import { evaluateTransfer } from './transfer-response.mjs';
+
+// Contributions fréquentielles théoriques publiées par le moteur.
 const floorDb = -120;
 const tau = 2 * Math.PI;
 const db = magnitude => magnitude > 0 ? Math.max(floorDb, 20 * Math.log10(magnitude)) : floorDb;
@@ -162,25 +164,6 @@ function highPassResponse(stage, rate, points) {
     return spectrum(rate, points, (_,phase) => ({db: stage.enabled ? db(magnitude(at(filter,phase))*(stage.mul ?? 1)) : 0}));
 }
 
-function transfer(stage, low, high, points, kind) {
-    if (points < 2 || !(high > low)) return [];
-    return Array.from({length:points}, (_,i) => {
-        const x = low+(high-low)*i/(points-1);
-        if (kind === 'clipperCurve') {
-            const a = stage.lo ?? -1, b = stage.hi ?? 1;
-            return {in:x, out:stage.enabled ? Math.max(Math.min(a,b), Math.min(Math.max(a,b),x)) : x};
-        }
-        let y = x;
-        if (kind === 'limiterCurve') {
-            if (stage.enabled) y = Math.min(x,stage.ceilingDb ?? 0);
-        } else if (!stage.bypass) {
-            const t = stage.thresholdDb ?? 0;
-            y = t+(x-t)*(x <= t ? stage.slopeBelow ?? 1 : stage.slopeAbove ?? 1)+db(stage.mul ?? 1);
-        }
-        return {inDb:x,outDb:y};
-    });
-}
-
 export function filterPair(stages, processing, variants, rate, count) {
     const pair = {};
     for (const [key, descriptor] of Object.entries(stages)) {
@@ -237,7 +220,7 @@ export function evaluate(kind, args) {
     case 'eqResponse': return eqResponse(...args);
     case 'crossoverResponse': return crossoverResponse(...args);
     case 'highPassResponse': return highPassResponse(...args);
-    case 'compressorCurve': case 'clipperCurve': case 'limiterCurve': return transfer(...args,kind);
+    case 'compressorCurve': case 'clipperCurve': case 'limiterCurve': return evaluateTransfer(kind, args);
     case 'cutoffHz': return cutoffHz(...args);
     case 'eqBandDb': return eqBandDb(...args);
     case 'stageDb': return filterSample(args[0],args[1],args[3])(args[2],phaseAt(args[2],args[3]));

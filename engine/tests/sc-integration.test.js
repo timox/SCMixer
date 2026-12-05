@@ -222,6 +222,7 @@ test('fiche DSP : graphe compilé, entrée constante et second port du bus stér
     assert.deepEqual(products.map(node => node.operator), ['*', '*']);
     assert.deepEqual(products.map(node => node.inputs.find(port => port.node === input.id).output), [1, 0]);
     assert.deepEqual(graph.controls, [{name: 'inputGain', index: 0, rate: 'control', default: 2,
+      node: graph.nodes.find(n => n.className === 'Control').id, output: 0,
       setting: {scope: 'source', stage: 'input', field: 'gain'}}]);
     const smoothing = graph.stages.find(stage => stage.stage === 'smoothing');
     const region = smoothing.sourceRanges[0];
@@ -230,6 +231,103 @@ test('fiche DSP : graphe compilé, entrée constante et second port du bus stér
     assert.equal(smoothing.nodeRange, null);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+test('fiche DSP : provenance des trois SynthDefs composites et identité du binaire audio', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-stage-origins-'));
+  const scPath = value => JSON.stringify(value.replaceAll('\\', '/'));
+  const names = ['mx_output_base', 'mx_in_2', 'mx_dyn_2'];
+  try {
+    const file = path.join(dir, 'compile.scd');
+    const graphScript = path.resolve(here, '../sc/graph.scd');
+    const exporter = path.resolve(here, '../sc/synthdef-graph.scd');
+    fs.writeFileSync(file, `try {
+      var build, traced, plain, audioPath;
+      // Canonical identities include every input port, constant, operator and rate in the compiled path.
+      audioPath = { |def, identities|
+        var codes = Array.newClear(def.children.size), outputs = List.new;
+        var intern = { |row|
+          var key = row.asCompileString;
+          identities[key] ?? { var next = identities.size; identities[key] = next; next }
+        };
+        var arithmetic = { |op, rate, x, y| intern.([op, rate, [x.asCompileString, y.asCompileString].sort]) };
+        def.children.do { |u|
+          var inputs = (u.inputs ? #[]).collect { |v|
+            if(v.isNumber) { v } { [codes[v.synthIndex], v.outputIndex] }
+          };
+          var op = u.tryPerform(\\operator);
+          // Without a second reader for the clip meter, sclang can fuse multiply and add.
+          codes[u.synthIndex] = if(u.class == MulAdd) {
+            var product = arithmetic.('*', u.rate, inputs[0], inputs[1]);
+            arithmetic.('+', u.rate, [product, 0], inputs[2])
+          } {
+            if(['*','+'].includes(op)) { arithmetic.(op, u.rate, inputs[0], inputs[1]) } {
+              intern.([u.class.name, u.rate, u.specialIndex, u.numOutputs, inputs])
+            }
+          };
+          if(u.isKindOf(AbstractOut)) { outputs.add(codes[u.synthIndex]) }
+        };
+        outputs.asArray
+      };
+      ${scPath(graphScript)}.load;
+      build = { [~mxOutputDef.(\\mx_output_base)] ++ ~mxBuildSourceDefs.(2) };
+      traced = build.value;
+      traced.do { |def|
+        if(def.children.any { |u| u.class == SendPeakRMS }) {
+          var nrt = SynthDef(def.name, def.func, metadata: (mxOfflineResponse: true));
+          var identities = Dictionary.new;
+          if(nrt.children.any { |u| u.class == SendPeakRMS }) { Error("OSC meter in NRT copy").throw };
+          if(audioPath.(def, identities) != audioPath.(nrt, identities)) {
+            Error("NRT audio path changed: " ++ def.name).throw
+          }
+        };
+        def.asSynthDesc;
+        ${scPath(exporter)}.load.value(def.name, ${scPath(dir)} +/+ (def.name ++ ".jsonl"))
+      };
+      ~mxTraceStage = { |stage, region, buildStage| buildStage.value };
+      ~mxFinalizeTrace = { |def| def };
+      plain = build.value;
+      traced.do { |def, i|
+        if(def.asBytes != plain[i].asBytes) { Error("audio graph changed: " ++ def.name).throw }
+      };
+      "MX-ORIGINS-OK".postln;
+    } { |err| err.reportError }; 0.exit;`);
+    const result = await runSclang(file);
+    assert.match(result.output, /^MX-ORIGINS-OK$/m, result.output.slice(-4000));
+    for (const name of names) {
+      const graph = await readSynthDefGraph(name, async code => {
+        const filename = JSON.parse(/, (".*")\)$/.exec(code)[1]);
+        fs.copyFileSync(path.join(dir, name + '.jsonl'), filename);
+        return 'ok';
+      });
+      for (const stage of graph.stages) {
+        assert.ok(stage.nodeIndices.length > 0, name + ' ' + stage.stage);
+        assert.deepEqual(stage.nodeIndices, graph.nodes.filter(n => n.stage === stage.stage).map(n => n.index));
+        if (stage.nodeRange) assert.equal(stage.nodeRange.to - stage.nodeRange.from + 1, stage.nodeIndices.length);
+        for (const index of stage.nodeIndices) {
+          const range = graph.nodes[index].sourceRange;
+          assert.ok(stage.sourceRanges.some(r => r.file === range.file && r.from === range.from && r.to === range.to));
+          const lines = fs.readFileSync(path.resolve(here, '..', range.file), 'utf8').split(/\r?\n/);
+          assert.match(lines[range.from - 1], /~mxTraceStage/);
+        }
+      }
+      for (const control of graph.controls) {
+        const node = graph.nodes[control.node];
+        assert.match(node.className, /Control$/);
+        assert.ok(control.output >= 0 && control.output < node.outputs);
+      }
+      assert.equal(graph.nodes.find(n => n.name === (name === 'mx_output_base' ? 'Out' : 'ReplaceOut')).stage, null);
+      if (name === 'mx_output_base') {
+        assert.deepEqual(graph.nodes.filter(n => n.className === 'HPF').map(n => n.stage).sort(),
+          [...Array(8).fill('eq'), 'infraHpf', 'infraHpf', 'sideHpf']);
+      }
+      if (name === 'mx_in_2') {
+        const [bus, meter] = graph.controls;
+        assert.equal(bus.node, meter.node);
+        assert.deepEqual([bus.output, meter.output], [0, 1]);
+      }
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 import { projectTopology } from '../src/contract/signal-topology.js';
 import { readTopologyPorts } from '../src/runtime/topology-ports.js';
 

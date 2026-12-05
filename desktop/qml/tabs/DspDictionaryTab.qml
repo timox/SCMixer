@@ -13,6 +13,7 @@ Item {
     property var parameters: ({})
     property var dspLibrary: null
     property var store: null
+    property var startEngineAction: null
     property string selectedKey: ""
     property var requested: null
     property var toggledSections: []
@@ -47,6 +48,7 @@ Item {
         spacing: Theme.space5
         ColumnLayout {
             Layout.preferredWidth: Math.min(page.width * 0.4, Theme.dictionaryStageWidth)
+            Layout.maximumWidth: Theme.dictionaryStageWidth
             Layout.minimumWidth: 0
             Layout.fillHeight: true
             Label {
@@ -163,6 +165,7 @@ Item {
                     id: embedded
                     embedded: true
                     store: page.store
+                    startEngineAction: page.startEngineAction
                     objectName: "dictionary-sheet"
                     dspLibrary: page.dspLibrary
                     descriptors: page.descriptor
@@ -192,5 +195,5 @@ Item {
         }
     }
     DspSheetContext { id: detachedContext; dspLibrary: page.dspLibrary }
-    DspSheetWindow { id: detached; sheet: detachedContext; store: page.store }
+    DspSheetWindow { id: detached; sheet: detachedContext; store: page.store; startEngineAction: page.startEngineAction }
 }

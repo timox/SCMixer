@@ -8,6 +8,7 @@ import SCMixer.Theme
 Item {
     id: panel
     required property string titre
+    property string sousTitre: ""
     property string titreMenu: titre
     property Component outilsEntete: null
     property var famille: null
@@ -90,6 +91,16 @@ Item {
                         text: panel.famille?.label || ""
                         color: panel.famille?.color || Theme.dim
                         font.pixelSize: Theme.fontSmall
+                    }
+                    Label {
+                        x: parent.contentWidth + Theme.graphControlGap
+                        anchors.baseline: parent.baseline
+                        width: Math.max(0, parent.width - x)
+                        visible: !!panel.sousTitre && width > 0
+                        text: panel.sousTitre
+                        elide: Text.ElideRight
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.textSecondary
                     }
                     text: panel.titre
                     font.pixelSize: Theme.fontPanelTitle

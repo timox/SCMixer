@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../graphs/ChainResponse.js" as ChainResponse
 import "../../controls/Contract.js" as Contract
 import SCMixer.Theme
 
@@ -20,8 +19,12 @@ Item {
     property real sampleRate: 0
     property var docsOf: function (stage) { return []; }
 
-    readonly property string highStage: ChainResponse.stageFor(parameters.source, "filter", "highpass")
-    readonly property string lowStage: ChainResponse.stageFor(parameters.source, "filter", "lowpass")
+    function filterKey(kind) {
+        const stages = parameters.source || {};
+        return Object.keys(stages).find(key => stages[key].ui?.filter === kind) || "";
+    }
+    readonly property string highStage: filterKey("highpass")
+    readonly property string lowStage: filterKey("lowpass")
     readonly property var hp: processing[highStage] || ({})
     readonly property var lp: processing[lowStage] || ({})
     readonly property bool dragging: hpControls.dragging || lpControls.dragging
@@ -35,33 +38,43 @@ Item {
         settings: [page.hp, page.lp, page.variants, page.parameters, page.sampleRate]
         active: page.visible
     }
-    readonly property var confirmed: ChainResponse.sourceFilters(parameters, hp, lp, null, sampleRate, 160, variants, confirmedCurve.rows)
-    readonly property var preview: dragging ? response(chainPreviewOverrides[highStage], chainPreviewOverrides[lowStage]) : null
-    readonly property var lpModel: Contract.synthDef(Contract.stage(parameters, "source", lowStage), lp.model)
-    function response(highPass, lowPass) {
-        return ChainResponse.sourceFilters(parameters, highPass, lowPass, curves, sampleRate, 160, variants);
+    StageResponse {
+        id: previewCurve
+        target: page.dspTarget
+        stage: "filters"
+        count: 160
+        settings: page.sampleRate
+        active: page.visible && page.dragging
+        previewOverrides: page.chainPreviewOverrides
     }
-    function appendCutoff(markers, name, stage, color, previewMarker) {
-        var cutoff = page.curves.evaluate("cutoffHz", [stage]);
-        if (Number.isFinite(cutoff)) {
-            var value = Theme.formatValue(cutoff, "Hz", 0);
-            markers.push({ hz: cutoff, label: previewMarker ? qsTr("aperçu %1 %2").arg(name).arg(value)
-                                                           : qsTr("%1 %2").arg(name).arg(value), color: color });
+    readonly property var rows: confirmedCurve.rows
+    readonly property string notice: {
+        if (!rows.length) return confirmedCurve.error;
+        const unknown = [], estimates = [];
+        for (const [key, settings, gain] of [[highStage, hp, "hpDb"], [lowStage, lp, "lpDb"]]) {
+            if (!settings.enabled || settings.inserted === false) continue;
+            const model = Contract.synthDef(Contract.stage(parameters, "source", key), settings.model);
+            if (!Number.isFinite(rows[0][gain])) unknown.push(variants[key]?.name || settings.model);
+            else if (model?.response?.approximate) estimates.push(settings.model);
         }
+        if (unknown.length) return qsTr("Réponse indisponible pour %1").arg(unknown.join(", "));
+        if (estimates.length) return qsTr("Réponse estimée pour %1").arg(estimates.join(", "));
+        return "";
     }
-
+    readonly property var lpModel: Contract.synthDef(Contract.stage(parameters, "source", lowStage), lp.model)
     readonly property var markers: {
-        var list = [];
-        if (!page.curves)
-            return list;
-        if (hpControls.active && page.hp.enabled !== undefined)
-            page.appendCutoff(list, "HP", page.confirmed.hp, Theme.bandLow, false);
-        if (lpControls.active && page.lp.enabled !== undefined)
-            page.appendCutoff(list, "LP", page.confirmed.lp, Theme.bandHigh, false);
-        if (hpControls.dragging && page.preview)
-            page.appendCutoff(list, "HP", page.preview.hp, Theme.preview, true);
-        if (lpControls.dragging && page.preview)
-            page.appendCutoff(list, "LP", page.preview.lp, Theme.preview, true);
+        const list = [];
+        for (const [marks, draft] of [[confirmedCurve.markers, false], [previewCurve.markers, true]]) {
+            for (const mark of marks) {
+                const hp = mark.key === highStage;
+                const controls = hp ? hpControls : lpControls;
+                if (!controls.active || (draft && !controls.dragging)) continue;
+                const name = hp ? "HP" : "LP";
+                const hz = Theme.formatValue(mark.hz, "Hz", 0);
+                list.push({hz: mark.hz, label: draft ? qsTr("aperçu %1 %2").arg(name).arg(hz) : name + " " + hz,
+                           color: draft ? Theme.preview : hp ? Theme.bandLow : Theme.bandHigh});
+            }
+        }
         return list;
     }
     implicitHeight: filtersLayout.implicitHeight
@@ -74,7 +87,7 @@ Item {
             objectName: "filters-response-notice"
             Layout.fillWidth: true
             visible: text !== ""
-            text: ChainResponse.filterNotice(page.confirmed)
+            text: page.notice
             wrapMode: Text.Wrap
             color: Theme.dim
             font.pixelSize: Theme.fontSmall

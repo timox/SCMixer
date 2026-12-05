@@ -422,8 +422,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 293,
-            "to": 318
+            "from": 334,
+            "to": 359
           }
         ],
         "calls": [
@@ -619,12 +619,12 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "SynthDef(name.(\\in), { |bus, meterId=0|\r\n      var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\r\n      var sig = SoundIn.ar(channels, ~mxLg.(\\input, \\mul, 1), ~mxLg.(\\input, \\add, 0));\r\n      sig = ~mxSmoothWave.(sig);\r\n      sig = ~mxBandCompress.(sig, linked.(sig, w), \\inputCompressor)[0];\r\n      sig = sig * ~mxLg.(\\input, \\gain, 1);\r\n      SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId);\r\n      ReplaceOut.ar(bus, sig);\r\n    }),",
+        "code": "~mxFinalizeTrace.(SynthDef(name.(\\in), { |bus, meterId=0|\r\n      // graph:begin inputRead\r\n      var sig = ~mxTraceStage.(\\input, \\inputRead, {\r\n        var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\r\n        SoundIn.ar(channels, ~mxLg.(\\input, \\mul, 1), ~mxLg.(\\input, \\add, 0))\r\n      });\r\n      // graph:end inputRead\r\n      // graph:begin smoothInput\r\n      sig = ~mxTraceStage.(\\smoothing, \\smoothInput, { ~mxSmoothWave.(sig) });\r\n      // graph:end smoothInput\r\n      // graph:begin compressInput\r\n      sig = ~mxTraceStage.(\\inputCompressor, \\compressInput, { ~mxBandCompress.(sig, linked.(sig, w), \\inputCompressor)[0] });\r\n      // graph:end compressInput\r\n      // graph:begin inputGain\r\n      sig = ~mxTraceStage.(\\input, \\inputGain, { sig * ~mxLg.(\\input, \\gain, 1) });\r\n      // graph:end inputGain\r\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\r\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\r\n      };\r\n      ReplaceOut.ar(bus, sig);\r\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 173,
-            "to": 181
+            "from": 192,
+            "to": 212
           }
         ],
         "calls": [
@@ -882,8 +882,8 @@
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 141,
-            "to": 148
+            "from": 142,
+            "to": 149
           }
         ],
         "calls": [
@@ -971,8 +971,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 129,
-            "to": 136
+            "from": 130,
+            "to": 137
           }
         ],
         "fixed": "Onde lissée y[n] = (−3·x[n] + 12·x[n−1] + 17·x[n−2] + 12·x[n−3] − 3·x[n−4]) / 35.\nLes deux appels à SOS utilisent des coefficients donnés par SCMixer et une rétroaction b1 = b2 = 0.",
@@ -1959,7 +1959,7 @@
               {
                 "name": "lowMute",
                 "access": "direct",
-                "impact": "Retire cette bande du signal réparti.",
+                "impact": "Coupe cette bande avant la somme, même si son solo est actif.",
                 "controls": [
                   "lowMute"
                 ]
@@ -1967,7 +1967,7 @@
               {
                 "name": "lowSolo",
                 "access": "direct",
-                "impact": "Isole cette bande avec les éventuelles autres bandes en solo.",
+                "impact": "Additionne cette bande aux autres solos actifs. Sans solo ni coupure, le signal suit les filtres en série.",
                 "controls": [
                   "lowSolo"
                 ]
@@ -1975,7 +1975,7 @@
               {
                 "name": "midMute",
                 "access": "direct",
-                "impact": "Retire cette bande du signal réparti.",
+                "impact": "Coupe cette bande avant la somme, même si son solo est actif.",
                 "controls": [
                   "midMute"
                 ]
@@ -1983,7 +1983,7 @@
               {
                 "name": "midSolo",
                 "access": "direct",
-                "impact": "Isole cette bande avec les éventuelles autres bandes en solo.",
+                "impact": "Additionne cette bande aux autres solos actifs. Sans solo ni coupure, le signal suit les filtres en série.",
                 "controls": [
                   "midSolo"
                 ]
@@ -1991,7 +1991,7 @@
               {
                 "name": "highMute",
                 "access": "direct",
-                "impact": "Retire cette bande du signal réparti.",
+                "impact": "Coupe cette bande avant la somme, même si son solo est actif.",
                 "controls": [
                   "highMute"
                 ]
@@ -1999,7 +1999,7 @@
               {
                 "name": "highSolo",
                 "access": "direct",
-                "impact": "Isole cette bande avec les éventuelles autres bandes en solo.",
+                "impact": "Additionne cette bande aux autres solos actifs. Sans solo ni coupure, le signal suit les filtres en série.",
                 "controls": [
                   "highSolo"
                 ]
@@ -2546,7 +2546,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxEqChain = { |sig, group, lowFreq|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var range = lg.(\\rangeDb, 12);\r\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\r\n  var midHighFreq = lg.(\\midHighFreq, 4000);\r\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\r\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\r\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\r\n  var lowMute = lg.(\\lowMute, 0);\r\n  var midMute = lg.(\\midMute, 0);\r\n  var highMute = lg.(\\highMute, 0);\r\n  var lowSolo = lg.(\\lowSolo, 0);\r\n  var midSolo = lg.(\\midSolo, 0);\r\n  var highSolo = lg.(\\highSolo, 0);\r\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\r\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\r\n  var serial = BHiShelf.ar(\r\n    BPeakEQ.ar(\r\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\r\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);\r\n  var lowBand = BLowShelf.ar(bands[0],\r\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\r\n  var midBand = BPeakEQ.ar(bands[1],\r\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\r\n  var highBand = BHiShelf.ar(bands[2],\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\r\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\r\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\r\n  var split = lowBand * lowGate.lag(0.01) + midBand * midGate.lag(0.01) + highBand * highGate.lag(0.01);\r\n  sig = serial + ((split - serial) * isolated);\r\n  ~mxEqExtraBands.do { |band|\r\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\r\n    var freq = knob.(\"Freq\", 1000).min(SampleRate.ir * 0.45);\r\n    var bw = knob.(\"Bandwidth\", 0.5);\r\n    var w0 = (2 * pi) * freq * SampleDur.ir;\r\n    var octaves = 0.34657359028 * bw * w0 / w0.sin;\r\n    var rq = octaves.exp - octaves.neg.exp;\r\n    var bell = BPeakEQ.ar(sig, freq, rq, knob.(\"Gain\", 0));\r\n    var stop = BBandStop.ar(sig, freq, bw);\r\n    // BPF emploie tan(w0*rq/2). Reprendre alpha de BBandStop aligne leurs fréquences à −3 dB.\r\n    var passRq = 2 * (w0.sin * rq * 0.5).atan / w0;\r\n    var pass = BPF.ar(sig, freq, passRq);\r\n    var filtered = bell + ((stop - bell) * knob.(\"Notch\", 0));\r\n    filtered = filtered + ((pass - filtered) * knob.(\"BandPass\", 0));\r\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\r\n  };\r\n  sig\r\n};",
+        "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxEqChain = { |sig, group, lowFreq|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var range = lg.(\\rangeDb, 12);\r\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\r\n  var midHighFreq = lg.(\\midHighFreq, 4000);\r\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\r\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\r\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\r\n  var lowMute = lg.(\\lowMute, 0);\r\n  var midMute = lg.(\\midMute, 0);\r\n  var highMute = lg.(\\highMute, 0);\r\n  var lowSolo = lg.(\\lowSolo, 0);\r\n  var midSolo = lg.(\\midSolo, 0);\r\n  var highSolo = lg.(\\highSolo, 0);\r\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\r\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\r\n  var serial = BHiShelf.ar(\r\n    BPeakEQ.ar(\r\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\r\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);\r\n  var lowBand = BLowShelf.ar(bands[0],\r\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\r\n  var midBand = BPeakEQ.ar(bands[1],\r\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\r\n  var highBand = BHiShelf.ar(bands[2],\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\r\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\r\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\r\n  // Les opérateurs binaires de sclang ont la même priorité : pondérer chaque bande avant la somme.\r\n  var split = (lowBand * lowGate.lag(0.01)) + (midBand * midGate.lag(0.01)) + (highBand * highGate.lag(0.01));\r\n  sig = serial + ((split - serial) * isolated);\r\n  ~mxEqExtraBands.do { |band|\r\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\r\n    var freq = knob.(\"Freq\", 1000).min(SampleRate.ir * 0.45);\r\n    var bw = knob.(\"Bandwidth\", 0.5);\r\n    var w0 = (2 * pi) * freq * SampleDur.ir;\r\n    var octaves = 0.34657359028 * bw * w0 / w0.sin;\r\n    var rq = octaves.exp - octaves.neg.exp;\r\n    var bell = BPeakEQ.ar(sig, freq, rq, knob.(\"Gain\", 0));\r\n    var stop = BBandStop.ar(sig, freq, bw);\r\n    // BPF emploie tan(w0*rq/2). Reprendre alpha de BBandStop aligne leurs fréquences à −3 dB.\r\n    var passRq = 2 * (w0.sin * rq * 0.5).atan / w0;\r\n    var pass = BPF.ar(sig, freq, passRq);\r\n    var filtered = bell + ((stop - bell) * knob.(\"Notch\", 0));\r\n    filtered = filtered + ((pass - filtered) * knob.(\"BandPass\", 0));\r\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\r\n  };\r\n  sig\r\n};",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
@@ -2556,7 +2556,7 @@
           {
             "file": "sc/source-defs.scd",
             "from": 74,
-            "to": 124
+            "to": 125
           }
         ],
         "calls": [
@@ -2707,13 +2707,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 154,
-              "to": 164
+              "from": 155,
+              "to": 165
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 201,
-              "to": 205
+              "from": 232,
+              "to": 236
             }
           ],
           "functions": [
@@ -2874,13 +2874,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 154,
-              "to": 164
+              "from": 155,
+              "to": 165
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 208,
-              "to": 212
+              "from": 239,
+              "to": 243
             }
           ],
           "functions": [
@@ -3040,13 +3040,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 154,
-              "to": 164
+              "from": 155,
+              "to": 165
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 215,
-              "to": 219
+              "from": 246,
+              "to": 250
             }
           ],
           "functions": [
@@ -3202,13 +3202,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 154,
-              "to": 164
+              "from": 155,
+              "to": 165
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 194,
-              "to": 198
+              "from": 225,
+              "to": 229
             }
           ],
           "functions": [
@@ -3589,13 +3589,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 154,
-              "to": 164
+              "from": 155,
+              "to": 165
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 229,
-              "to": 233
+              "from": 260,
+              "to": 264
             }
           ],
           "functions": [
@@ -3754,13 +3754,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 154,
-              "to": 164
+              "from": 155,
+              "to": 165
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 236,
-              "to": 240
+              "from": 267,
+              "to": 271
             }
           ],
           "functions": [
@@ -3919,13 +3919,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 154,
-              "to": 164
+              "from": 155,
+              "to": 165
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 243,
-              "to": 247
+              "from": 274,
+              "to": 278
             }
           ],
           "functions": [
@@ -4088,13 +4088,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 154,
-              "to": 164
+              "from": 155,
+              "to": 165
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 251,
-              "to": 255
+              "from": 282,
+              "to": 286
             }
           ],
           "functions": [
@@ -4257,13 +4257,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 154,
-              "to": 164
+              "from": 155,
+              "to": 165
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 222,
-              "to": 226
+              "from": 253,
+              "to": 257
             }
           ],
           "functions": [
@@ -4859,12 +4859,12 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "SynthDef(name.(\\pitch), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\r\n      // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.\r\n      var window = \\windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);\r\n      var shifted = PitchShift.ar(sig, window, lg.(\\semitones, 0).midiratio, lg.(\\pitchDispersion, 0),\r\n        lg.(\\timeDispersion, 0.01), lg.(\\mul, 1), lg.(\\add, 0));\r\n      // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.\r\n      ReplaceOut.ar(bus, XFade2.ar(sig, shifted, lg.(\\blend, -1), lg.(\\level, 1)));\r\n    }),",
+        "code": "SynthDef(name.(\\pitch), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\r\n      // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.\r\n      var window = \\windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);\r\n      var shifted = if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] == true) { sig } {\r\n        PitchShift.ar(sig, window, lg.(\\semitones, 0).midiratio, lg.(\\pitchDispersion, 0),\r\n          lg.(\\timeDispersion, 0.01), lg.(\\mul, 1), lg.(\\add, 0))\r\n      };\r\n      // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.\r\n      ReplaceOut.ar(bus, XFade2.ar(sig, shifted, lg.(\\blend, -1), lg.(\\level, 1)));\r\n    }),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 259,
-            "to": 268
+            "from": 290,
+            "to": 301
           }
         ],
         "calls": [
@@ -5124,7 +5124,7 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxBandCompress = { |input, control, group|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\r\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\r\n    lg.(\\mul, 1), lg.(\\add, 0));\r\n  var bypass = ~mxCtl.(group, \\bypass, 1);\r\n  [Select.ar(bypass, [compressed, input]), bypass]\r\n};\n\nSynthDef(name.(\\dyn), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\r\n      var lowMid = cl.(\\lowMidFreq, 250);\r\n      var midHigh = cl.(\\midHighFreq, 4000);\r\n      var bands = ~mxLR4Bands.(sig, lowMid, midHigh, cl);\r\n      var results = [\\low, \\mid, \\high].collect { |group, index|\r\n        ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\r\n      };\r\n      var processed = results.collect { |r| r[0] };\r\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\r\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\r\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\r\n    }),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxBandCompress = { |input, control, group|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\r\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\r\n    lg.(\\mul, 1), lg.(\\add, 0));\r\n  var bypass = ~mxCtl.(group, \\bypass, 1);\r\n  [Select.ar(bypass, [compressed, input]), bypass]\r\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\r\n      // graph:begin crossoverBands\r\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\r\n        var lowMid = cl.(\\lowMidFreq, 250);\r\n        var midHigh = cl.(\\midHighFreq, 4000);\r\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\r\n      });\r\n      // graph:end crossoverBands\r\n      var results = [\\low, \\mid, \\high].collect { |group, index|\r\n        // graph:begin compressBand\r\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\r\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\r\n        })\r\n        // graph:end compressBand\r\n      };\r\n      var processed = results.collect { |r| r[0] };\r\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\r\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\r\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\r\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
@@ -5133,13 +5133,13 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 141,
-              "to": 148
+              "from": 142,
+              "to": 149
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 274,
-              "to": 287
+              "from": 307,
+              "to": 328
             }
           ],
           "calls": [
@@ -5398,7 +5398,7 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxBandCompress = { |input, control, group|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\r\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\r\n    lg.(\\mul, 1), lg.(\\add, 0));\r\n  var bypass = ~mxCtl.(group, \\bypass, 1);\r\n  [Select.ar(bypass, [compressed, input]), bypass]\r\n};\n\nSynthDef(name.(\\dyn), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\r\n      var lowMid = cl.(\\lowMidFreq, 250);\r\n      var midHigh = cl.(\\midHighFreq, 4000);\r\n      var bands = ~mxLR4Bands.(sig, lowMid, midHigh, cl);\r\n      var results = [\\low, \\mid, \\high].collect { |group, index|\r\n        ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\r\n      };\r\n      var processed = results.collect { |r| r[0] };\r\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\r\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\r\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\r\n    }),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxBandCompress = { |input, control, group|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\r\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\r\n    lg.(\\mul, 1), lg.(\\add, 0));\r\n  var bypass = ~mxCtl.(group, \\bypass, 1);\r\n  [Select.ar(bypass, [compressed, input]), bypass]\r\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\r\n      // graph:begin crossoverBands\r\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\r\n        var lowMid = cl.(\\lowMidFreq, 250);\r\n        var midHigh = cl.(\\midHighFreq, 4000);\r\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\r\n      });\r\n      // graph:end crossoverBands\r\n      var results = [\\low, \\mid, \\high].collect { |group, index|\r\n        // graph:begin compressBand\r\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\r\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\r\n        })\r\n        // graph:end compressBand\r\n      };\r\n      var processed = results.collect { |r| r[0] };\r\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\r\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\r\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\r\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
@@ -5407,13 +5407,13 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 141,
-              "to": 148
+              "from": 142,
+              "to": 149
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 274,
-              "to": 287
+              "from": 307,
+              "to": 328
             }
           ],
           "calls": [
@@ -5672,7 +5672,7 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxBandCompress = { |input, control, group|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\r\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\r\n    lg.(\\mul, 1), lg.(\\add, 0));\r\n  var bypass = ~mxCtl.(group, \\bypass, 1);\r\n  [Select.ar(bypass, [compressed, input]), bypass]\r\n};\n\nSynthDef(name.(\\dyn), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\r\n      var lowMid = cl.(\\lowMidFreq, 250);\r\n      var midHigh = cl.(\\midHighFreq, 4000);\r\n      var bands = ~mxLR4Bands.(sig, lowMid, midHigh, cl);\r\n      var results = [\\low, \\mid, \\high].collect { |group, index|\r\n        ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\r\n      };\r\n      var processed = results.collect { |r| r[0] };\r\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\r\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\r\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\r\n    }),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxBandCompress = { |input, control, group|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\r\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\r\n    lg.(\\mul, 1), lg.(\\add, 0));\r\n  var bypass = ~mxCtl.(group, \\bypass, 1);\r\n  [Select.ar(bypass, [compressed, input]), bypass]\r\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\r\n      // graph:begin crossoverBands\r\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\r\n        var lowMid = cl.(\\lowMidFreq, 250);\r\n        var midHigh = cl.(\\midHighFreq, 4000);\r\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\r\n      });\r\n      // graph:end crossoverBands\r\n      var results = [\\low, \\mid, \\high].collect { |group, index|\r\n        // graph:begin compressBand\r\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\r\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\r\n        })\r\n        // graph:end compressBand\r\n      };\r\n      var processed = results.collect { |r| r[0] };\r\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\r\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\r\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\r\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
@@ -5681,13 +5681,13 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 141,
-              "to": 148
+              "from": 142,
+              "to": 149
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 274,
-              "to": 287
+              "from": 307,
+              "to": 328
             }
           ],
           "calls": [
@@ -6243,7 +6243,7 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\nSynthDef(name.(\\dyn), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\r\n      var lowMid = cl.(\\lowMidFreq, 250);\r\n      var midHigh = cl.(\\midHighFreq, 4000);\r\n      var bands = ~mxLR4Bands.(sig, lowMid, midHigh, cl);\r\n      var results = [\\low, \\mid, \\high].collect { |group, index|\r\n        ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\r\n      };\r\n      var processed = results.collect { |r| r[0] };\r\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\r\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\r\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\r\n    }),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\r\n      var sig = In.ar(bus, w);\r\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\r\n      // graph:begin crossoverBands\r\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\r\n        var lowMid = cl.(\\lowMidFreq, 250);\r\n        var midHigh = cl.(\\midHighFreq, 4000);\r\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\r\n      });\r\n      // graph:end crossoverBands\r\n      var results = [\\low, \\mid, \\high].collect { |group, index|\r\n        // graph:begin compressBand\r\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\r\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\r\n        })\r\n        // graph:end compressBand\r\n      };\r\n      var processed = results.collect { |r| r[0] };\r\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\r\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\r\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\r\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
@@ -6252,8 +6252,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 274,
-              "to": 287
+              "from": 307,
+              "to": 328
             }
           ],
           "calls": [
@@ -6381,12 +6381,12 @@
           }
         ],
         "source": "sc/graph.scd",
-        "code": "~mxOutputDef = { |name|\r\n  SynthDef(name, {\r\n    var in = \\in.kr(0), out = \\out.kr(0);\r\n    var sig = In.ar(in, 2);\r\n    var lg = { |group, field, default| ~mxLg.(group, field, default) };\r\n    var mid, side, correction;\r\n\r\n    sig = sig + ((HPF.ar(sig, lg.(\\infraHpf, \\hz, 25), lg.(\\infraHpf, \\mul, 1), lg.(\\infraHpf, \\add, 0)) - sig)\r\n      * lg.(\\infraHpf, \\enabled, 0));\r\n    mid = (sig[0] + sig[1]) * 0.5;\r\n    side = (sig[0] - sig[1]) * 0.5;\r\n    side = side + ((HPF.ar(side, lg.(\\sideHpf, \\hz, 100), lg.(\\sideHpf, \\mul, 1), lg.(\\sideHpf, \\add, 0)) - side)\r\n      * lg.(\\sideHpf, \\enabled, 0));\r\n    sig = [mid + side, mid - side];\r\n\r\n    sig = ~mxEqChain.(sig, \\eq, 200);\r\n\r\n    // Le volume précède le compresseur final.\r\n    sig = sig * lg.(\\mix, \\volume, 1);\r\n\r\n    correction = (Clip.ar(sig, lg.(\\clipper, \\lo, -1), lg.(\\clipper, \\hi, 1)) - sig) * lg.(\\clipper, \\enabled, 0);\r\n    SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \\meterId.ir(0));\r\n    sig = sig + correction;\r\n\r\n    Out.ar(out, sig);\r\n  })\r\n};",
+        "code": "~mxOutputDef = { |name|\r\n  ~mxFinalizeTrace.(SynthDef(name, {\r\n    var in = \\in.kr(0), out = \\out.kr(0);\r\n    var sig = In.ar(in, 2);\r\n    var lg = { |group, field, default| ~mxLg.(group, field, default) };\r\n    var mid, side, correction;\r\n\r\n    // graph:begin outputInfra\r\n    sig = ~mxTraceStage.(\\infraHpf, \\outputInfra, {\r\n      sig + ((HPF.ar(sig, lg.(\\infraHpf, \\hz, 25), lg.(\\infraHpf, \\mul, 1), lg.(\\infraHpf, \\add, 0)) - sig)\r\n        * lg.(\\infraHpf, \\enabled, 0))\r\n    });\r\n    // graph:end outputInfra\r\n    // graph:begin outputSide\r\n    sig = ~mxTraceStage.(\\sideHpf, \\outputSide, {\r\n      mid = (sig[0] + sig[1]) * 0.5;\r\n      side = (sig[0] - sig[1]) * 0.5;\r\n      side = side + ((HPF.ar(side, lg.(\\sideHpf, \\hz, 100), lg.(\\sideHpf, \\mul, 1), lg.(\\sideHpf, \\add, 0)) - side)\r\n        * lg.(\\sideHpf, \\enabled, 0));\r\n      [mid + side, mid - side]\r\n    });\r\n    // graph:end outputSide\r\n    // graph:begin outputEq\r\n    sig = ~mxTraceStage.(\\eq, \\outputEq, { ~mxEqChain.(sig, \\eq, 200) });\r\n    // graph:end outputEq\r\n\r\n    // Le volume précède le compresseur final.\r\n    // graph:begin outputVolume\r\n    sig = ~mxTraceStage.(\\mix, \\outputVolume, { sig * lg.(\\mix, \\volume, 1) });\r\n    // graph:end outputVolume\r\n    // graph:begin outputClip\r\n    sig = ~mxTraceStage.(\\clipper, \\outputClip, {\r\n      correction = (Clip.ar(sig, lg.(\\clipper, \\lo, -1), lg.(\\clipper, \\hi, 1)) - sig) * lg.(\\clipper, \\enabled, 0);\r\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\r\n        SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \\meterId.ir(0))\r\n      };\r\n      sig + correction\r\n    });\r\n    // graph:end outputClip\r\n\r\n    Out.ar(out, sig);\r\n  }))\r\n};",
         "sourceRanges": [
           {
             "file": "sc/graph.scd",
             "from": 158,
-            "to": 184
+            "to": 200
           }
         ],
         "calls": [
@@ -7138,7 +7138,7 @@
               {
                 "name": "lowMute",
                 "access": "direct",
-                "impact": "Retire cette bande du signal réparti.",
+                "impact": "Coupe cette bande avant la somme, même si son solo est actif.",
                 "controls": [
                   "lowMute"
                 ]
@@ -7146,7 +7146,7 @@
               {
                 "name": "lowSolo",
                 "access": "direct",
-                "impact": "Isole cette bande avec les éventuelles autres bandes en solo.",
+                "impact": "Additionne cette bande aux autres solos actifs. Sans solo ni coupure, le signal suit les filtres en série.",
                 "controls": [
                   "lowSolo"
                 ]
@@ -7154,7 +7154,7 @@
               {
                 "name": "midMute",
                 "access": "direct",
-                "impact": "Retire cette bande du signal réparti.",
+                "impact": "Coupe cette bande avant la somme, même si son solo est actif.",
                 "controls": [
                   "midMute"
                 ]
@@ -7162,7 +7162,7 @@
               {
                 "name": "midSolo",
                 "access": "direct",
-                "impact": "Isole cette bande avec les éventuelles autres bandes en solo.",
+                "impact": "Additionne cette bande aux autres solos actifs. Sans solo ni coupure, le signal suit les filtres en série.",
                 "controls": [
                   "midSolo"
                 ]
@@ -7170,7 +7170,7 @@
               {
                 "name": "highMute",
                 "access": "direct",
-                "impact": "Retire cette bande du signal réparti.",
+                "impact": "Coupe cette bande avant la somme, même si son solo est actif.",
                 "controls": [
                   "highMute"
                 ]
@@ -7178,7 +7178,7 @@
               {
                 "name": "highSolo",
                 "access": "direct",
-                "impact": "Isole cette bande avec les éventuelles autres bandes en solo.",
+                "impact": "Additionne cette bande aux autres solos actifs. Sans solo ni coupure, le signal suit les filtres en série.",
                 "controls": [
                   "highSolo"
                 ]
@@ -7725,7 +7725,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxEqChain = { |sig, group, lowFreq|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var range = lg.(\\rangeDb, 12);\r\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\r\n  var midHighFreq = lg.(\\midHighFreq, 4000);\r\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\r\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\r\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\r\n  var lowMute = lg.(\\lowMute, 0);\r\n  var midMute = lg.(\\midMute, 0);\r\n  var highMute = lg.(\\highMute, 0);\r\n  var lowSolo = lg.(\\lowSolo, 0);\r\n  var midSolo = lg.(\\midSolo, 0);\r\n  var highSolo = lg.(\\highSolo, 0);\r\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\r\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\r\n  var serial = BHiShelf.ar(\r\n    BPeakEQ.ar(\r\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\r\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);\r\n  var lowBand = BLowShelf.ar(bands[0],\r\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\r\n  var midBand = BPeakEQ.ar(bands[1],\r\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\r\n  var highBand = BHiShelf.ar(bands[2],\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\r\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\r\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\r\n  var split = lowBand * lowGate.lag(0.01) + midBand * midGate.lag(0.01) + highBand * highGate.lag(0.01);\r\n  sig = serial + ((split - serial) * isolated);\r\n  ~mxEqExtraBands.do { |band|\r\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\r\n    var freq = knob.(\"Freq\", 1000).min(SampleRate.ir * 0.45);\r\n    var bw = knob.(\"Bandwidth\", 0.5);\r\n    var w0 = (2 * pi) * freq * SampleDur.ir;\r\n    var octaves = 0.34657359028 * bw * w0 / w0.sin;\r\n    var rq = octaves.exp - octaves.neg.exp;\r\n    var bell = BPeakEQ.ar(sig, freq, rq, knob.(\"Gain\", 0));\r\n    var stop = BBandStop.ar(sig, freq, bw);\r\n    // BPF emploie tan(w0*rq/2). Reprendre alpha de BBandStop aligne leurs fréquences à −3 dB.\r\n    var passRq = 2 * (w0.sin * rq * 0.5).atan / w0;\r\n    var pass = BPF.ar(sig, freq, passRq);\r\n    var filtered = bell + ((stop - bell) * knob.(\"Notch\", 0));\r\n    filtered = filtered + ((pass - filtered) * knob.(\"BandPass\", 0));\r\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\r\n  };\r\n  sig\r\n};",
+        "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\r\n  var pair = { |filter, input, freq, id|\r\n    2.do { |i|\r\n      var key = id ++ (i + 1);\r\n      input = if(controls.isNil) { filter.ar(input, freq) } {\r\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\r\n      };\r\n    };\r\n    input\r\n  };\r\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\r\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\r\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\r\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\r\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\r\n};\n\n~mxEqChain = { |sig, group, lowFreq|\r\n  var lg = { |field, default| ~mxLg.(group, field, default) };\r\n  var range = lg.(\\rangeDb, 12);\r\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\r\n  var midHighFreq = lg.(\\midHighFreq, 4000);\r\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\r\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\r\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\r\n  var lowMute = lg.(\\lowMute, 0);\r\n  var midMute = lg.(\\midMute, 0);\r\n  var highMute = lg.(\\highMute, 0);\r\n  var lowSolo = lg.(\\lowSolo, 0);\r\n  var midSolo = lg.(\\midSolo, 0);\r\n  var highSolo = lg.(\\highSolo, 0);\r\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\r\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\r\n  var serial = BHiShelf.ar(\r\n    BPeakEQ.ar(\r\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\r\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);\r\n  var lowBand = BLowShelf.ar(bands[0],\r\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\r\n  var midBand = BPeakEQ.ar(bands[1],\r\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\r\n  var highBand = BHiShelf.ar(bands[2],\r\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\r\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\r\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\r\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\r\n  // Les opérateurs binaires de sclang ont la même priorité : pondérer chaque bande avant la somme.\r\n  var split = (lowBand * lowGate.lag(0.01)) + (midBand * midGate.lag(0.01)) + (highBand * highGate.lag(0.01));\r\n  sig = serial + ((split - serial) * isolated);\r\n  ~mxEqExtraBands.do { |band|\r\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\r\n    var freq = knob.(\"Freq\", 1000).min(SampleRate.ir * 0.45);\r\n    var bw = knob.(\"Bandwidth\", 0.5);\r\n    var w0 = (2 * pi) * freq * SampleDur.ir;\r\n    var octaves = 0.34657359028 * bw * w0 / w0.sin;\r\n    var rq = octaves.exp - octaves.neg.exp;\r\n    var bell = BPeakEQ.ar(sig, freq, rq, knob.(\"Gain\", 0));\r\n    var stop = BBandStop.ar(sig, freq, bw);\r\n    // BPF emploie tan(w0*rq/2). Reprendre alpha de BBandStop aligne leurs fréquences à −3 dB.\r\n    var passRq = 2 * (w0.sin * rq * 0.5).atan / w0;\r\n    var pass = BPF.ar(sig, freq, passRq);\r\n    var filtered = bell + ((stop - bell) * knob.(\"Notch\", 0));\r\n    filtered = filtered + ((pass - filtered) * knob.(\"BandPass\", 0));\r\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\r\n  };\r\n  sig\r\n};",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
@@ -7735,7 +7735,7 @@
           {
             "file": "sc/source-defs.scd",
             "from": 74,
-            "to": 124
+            "to": 125
           }
         ],
         "calls": [
@@ -7975,12 +7975,12 @@
           }
         ],
         "source": "sc/graph.scd",
-        "code": "~mxOutputDef = { |name|\r\n  SynthDef(name, {\r\n    var in = \\in.kr(0), out = \\out.kr(0);\r\n    var sig = In.ar(in, 2);\r\n    var lg = { |group, field, default| ~mxLg.(group, field, default) };\r\n    var mid, side, correction;\r\n\r\n    sig = sig + ((HPF.ar(sig, lg.(\\infraHpf, \\hz, 25), lg.(\\infraHpf, \\mul, 1), lg.(\\infraHpf, \\add, 0)) - sig)\r\n      * lg.(\\infraHpf, \\enabled, 0));\r\n    mid = (sig[0] + sig[1]) * 0.5;\r\n    side = (sig[0] - sig[1]) * 0.5;\r\n    side = side + ((HPF.ar(side, lg.(\\sideHpf, \\hz, 100), lg.(\\sideHpf, \\mul, 1), lg.(\\sideHpf, \\add, 0)) - side)\r\n      * lg.(\\sideHpf, \\enabled, 0));\r\n    sig = [mid + side, mid - side];\r\n\r\n    sig = ~mxEqChain.(sig, \\eq, 200);\r\n\r\n    // Le volume précède le compresseur final.\r\n    sig = sig * lg.(\\mix, \\volume, 1);\r\n\r\n    correction = (Clip.ar(sig, lg.(\\clipper, \\lo, -1), lg.(\\clipper, \\hi, 1)) - sig) * lg.(\\clipper, \\enabled, 0);\r\n    SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \\meterId.ir(0));\r\n    sig = sig + correction;\r\n\r\n    Out.ar(out, sig);\r\n  })\r\n};",
+        "code": "~mxOutputDef = { |name|\r\n  ~mxFinalizeTrace.(SynthDef(name, {\r\n    var in = \\in.kr(0), out = \\out.kr(0);\r\n    var sig = In.ar(in, 2);\r\n    var lg = { |group, field, default| ~mxLg.(group, field, default) };\r\n    var mid, side, correction;\r\n\r\n    // graph:begin outputInfra\r\n    sig = ~mxTraceStage.(\\infraHpf, \\outputInfra, {\r\n      sig + ((HPF.ar(sig, lg.(\\infraHpf, \\hz, 25), lg.(\\infraHpf, \\mul, 1), lg.(\\infraHpf, \\add, 0)) - sig)\r\n        * lg.(\\infraHpf, \\enabled, 0))\r\n    });\r\n    // graph:end outputInfra\r\n    // graph:begin outputSide\r\n    sig = ~mxTraceStage.(\\sideHpf, \\outputSide, {\r\n      mid = (sig[0] + sig[1]) * 0.5;\r\n      side = (sig[0] - sig[1]) * 0.5;\r\n      side = side + ((HPF.ar(side, lg.(\\sideHpf, \\hz, 100), lg.(\\sideHpf, \\mul, 1), lg.(\\sideHpf, \\add, 0)) - side)\r\n        * lg.(\\sideHpf, \\enabled, 0));\r\n      [mid + side, mid - side]\r\n    });\r\n    // graph:end outputSide\r\n    // graph:begin outputEq\r\n    sig = ~mxTraceStage.(\\eq, \\outputEq, { ~mxEqChain.(sig, \\eq, 200) });\r\n    // graph:end outputEq\r\n\r\n    // Le volume précède le compresseur final.\r\n    // graph:begin outputVolume\r\n    sig = ~mxTraceStage.(\\mix, \\outputVolume, { sig * lg.(\\mix, \\volume, 1) });\r\n    // graph:end outputVolume\r\n    // graph:begin outputClip\r\n    sig = ~mxTraceStage.(\\clipper, \\outputClip, {\r\n      correction = (Clip.ar(sig, lg.(\\clipper, \\lo, -1), lg.(\\clipper, \\hi, 1)) - sig) * lg.(\\clipper, \\enabled, 0);\r\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\r\n        SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \\meterId.ir(0))\r\n      };\r\n      sig + correction\r\n    });\r\n    // graph:end outputClip\r\n\r\n    Out.ar(out, sig);\r\n  }))\r\n};",
         "sourceRanges": [
           {
             "file": "sc/graph.scd",
             "from": 158,
-            "to": 184
+            "to": 200
           }
         ],
         "calls": [
@@ -8143,12 +8143,12 @@
           }
         ],
         "source": "sc/graph.scd",
-        "code": "~mxOutputDef = { |name|\r\n  SynthDef(name, {\r\n    var in = \\in.kr(0), out = \\out.kr(0);\r\n    var sig = In.ar(in, 2);\r\n    var lg = { |group, field, default| ~mxLg.(group, field, default) };\r\n    var mid, side, correction;\r\n\r\n    sig = sig + ((HPF.ar(sig, lg.(\\infraHpf, \\hz, 25), lg.(\\infraHpf, \\mul, 1), lg.(\\infraHpf, \\add, 0)) - sig)\r\n      * lg.(\\infraHpf, \\enabled, 0));\r\n    mid = (sig[0] + sig[1]) * 0.5;\r\n    side = (sig[0] - sig[1]) * 0.5;\r\n    side = side + ((HPF.ar(side, lg.(\\sideHpf, \\hz, 100), lg.(\\sideHpf, \\mul, 1), lg.(\\sideHpf, \\add, 0)) - side)\r\n      * lg.(\\sideHpf, \\enabled, 0));\r\n    sig = [mid + side, mid - side];\r\n\r\n    sig = ~mxEqChain.(sig, \\eq, 200);\r\n\r\n    // Le volume précède le compresseur final.\r\n    sig = sig * lg.(\\mix, \\volume, 1);\r\n\r\n    correction = (Clip.ar(sig, lg.(\\clipper, \\lo, -1), lg.(\\clipper, \\hi, 1)) - sig) * lg.(\\clipper, \\enabled, 0);\r\n    SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \\meterId.ir(0));\r\n    sig = sig + correction;\r\n\r\n    Out.ar(out, sig);\r\n  })\r\n};",
+        "code": "~mxOutputDef = { |name|\r\n  ~mxFinalizeTrace.(SynthDef(name, {\r\n    var in = \\in.kr(0), out = \\out.kr(0);\r\n    var sig = In.ar(in, 2);\r\n    var lg = { |group, field, default| ~mxLg.(group, field, default) };\r\n    var mid, side, correction;\r\n\r\n    // graph:begin outputInfra\r\n    sig = ~mxTraceStage.(\\infraHpf, \\outputInfra, {\r\n      sig + ((HPF.ar(sig, lg.(\\infraHpf, \\hz, 25), lg.(\\infraHpf, \\mul, 1), lg.(\\infraHpf, \\add, 0)) - sig)\r\n        * lg.(\\infraHpf, \\enabled, 0))\r\n    });\r\n    // graph:end outputInfra\r\n    // graph:begin outputSide\r\n    sig = ~mxTraceStage.(\\sideHpf, \\outputSide, {\r\n      mid = (sig[0] + sig[1]) * 0.5;\r\n      side = (sig[0] - sig[1]) * 0.5;\r\n      side = side + ((HPF.ar(side, lg.(\\sideHpf, \\hz, 100), lg.(\\sideHpf, \\mul, 1), lg.(\\sideHpf, \\add, 0)) - side)\r\n        * lg.(\\sideHpf, \\enabled, 0));\r\n      [mid + side, mid - side]\r\n    });\r\n    // graph:end outputSide\r\n    // graph:begin outputEq\r\n    sig = ~mxTraceStage.(\\eq, \\outputEq, { ~mxEqChain.(sig, \\eq, 200) });\r\n    // graph:end outputEq\r\n\r\n    // Le volume précède le compresseur final.\r\n    // graph:begin outputVolume\r\n    sig = ~mxTraceStage.(\\mix, \\outputVolume, { sig * lg.(\\mix, \\volume, 1) });\r\n    // graph:end outputVolume\r\n    // graph:begin outputClip\r\n    sig = ~mxTraceStage.(\\clipper, \\outputClip, {\r\n      correction = (Clip.ar(sig, lg.(\\clipper, \\lo, -1), lg.(\\clipper, \\hi, 1)) - sig) * lg.(\\clipper, \\enabled, 0);\r\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\r\n        SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \\meterId.ir(0))\r\n      };\r\n      sig + correction\r\n    });\r\n    // graph:end outputClip\r\n\r\n    Out.ar(out, sig);\r\n  }))\r\n};",
         "sourceRanges": [
           {
             "file": "sc/graph.scd",
             "from": 158,
-            "to": 184
+            "to": 200
           }
         ],
         "calls": [
@@ -8333,12 +8333,12 @@
           }
         ],
         "source": "sc/graph.scd",
-        "code": "~mxOutputDef = { |name|\r\n  SynthDef(name, {\r\n    var in = \\in.kr(0), out = \\out.kr(0);\r\n    var sig = In.ar(in, 2);\r\n    var lg = { |group, field, default| ~mxLg.(group, field, default) };\r\n    var mid, side, correction;\r\n\r\n    sig = sig + ((HPF.ar(sig, lg.(\\infraHpf, \\hz, 25), lg.(\\infraHpf, \\mul, 1), lg.(\\infraHpf, \\add, 0)) - sig)\r\n      * lg.(\\infraHpf, \\enabled, 0));\r\n    mid = (sig[0] + sig[1]) * 0.5;\r\n    side = (sig[0] - sig[1]) * 0.5;\r\n    side = side + ((HPF.ar(side, lg.(\\sideHpf, \\hz, 100), lg.(\\sideHpf, \\mul, 1), lg.(\\sideHpf, \\add, 0)) - side)\r\n      * lg.(\\sideHpf, \\enabled, 0));\r\n    sig = [mid + side, mid - side];\r\n\r\n    sig = ~mxEqChain.(sig, \\eq, 200);\r\n\r\n    // Le volume précède le compresseur final.\r\n    sig = sig * lg.(\\mix, \\volume, 1);\r\n\r\n    correction = (Clip.ar(sig, lg.(\\clipper, \\lo, -1), lg.(\\clipper, \\hi, 1)) - sig) * lg.(\\clipper, \\enabled, 0);\r\n    SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \\meterId.ir(0));\r\n    sig = sig + correction;\r\n\r\n    Out.ar(out, sig);\r\n  })\r\n};",
+        "code": "~mxOutputDef = { |name|\r\n  ~mxFinalizeTrace.(SynthDef(name, {\r\n    var in = \\in.kr(0), out = \\out.kr(0);\r\n    var sig = In.ar(in, 2);\r\n    var lg = { |group, field, default| ~mxLg.(group, field, default) };\r\n    var mid, side, correction;\r\n\r\n    // graph:begin outputInfra\r\n    sig = ~mxTraceStage.(\\infraHpf, \\outputInfra, {\r\n      sig + ((HPF.ar(sig, lg.(\\infraHpf, \\hz, 25), lg.(\\infraHpf, \\mul, 1), lg.(\\infraHpf, \\add, 0)) - sig)\r\n        * lg.(\\infraHpf, \\enabled, 0))\r\n    });\r\n    // graph:end outputInfra\r\n    // graph:begin outputSide\r\n    sig = ~mxTraceStage.(\\sideHpf, \\outputSide, {\r\n      mid = (sig[0] + sig[1]) * 0.5;\r\n      side = (sig[0] - sig[1]) * 0.5;\r\n      side = side + ((HPF.ar(side, lg.(\\sideHpf, \\hz, 100), lg.(\\sideHpf, \\mul, 1), lg.(\\sideHpf, \\add, 0)) - side)\r\n        * lg.(\\sideHpf, \\enabled, 0));\r\n      [mid + side, mid - side]\r\n    });\r\n    // graph:end outputSide\r\n    // graph:begin outputEq\r\n    sig = ~mxTraceStage.(\\eq, \\outputEq, { ~mxEqChain.(sig, \\eq, 200) });\r\n    // graph:end outputEq\r\n\r\n    // Le volume précède le compresseur final.\r\n    // graph:begin outputVolume\r\n    sig = ~mxTraceStage.(\\mix, \\outputVolume, { sig * lg.(\\mix, \\volume, 1) });\r\n    // graph:end outputVolume\r\n    // graph:begin outputClip\r\n    sig = ~mxTraceStage.(\\clipper, \\outputClip, {\r\n      correction = (Clip.ar(sig, lg.(\\clipper, \\lo, -1), lg.(\\clipper, \\hi, 1)) - sig) * lg.(\\clipper, \\enabled, 0);\r\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\r\n        SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \\meterId.ir(0))\r\n      };\r\n      sig + correction\r\n    });\r\n    // graph:end outputClip\r\n\r\n    Out.ar(out, sig);\r\n  }))\r\n};",
         "sourceRanges": [
           {
             "file": "sc/graph.scd",
             "from": 158,
-            "to": 184
+            "to": 200
           }
         ],
         "calls": [
@@ -8421,13 +8421,13 @@
           "sourceRanges": [
             {
               "file": "sc/graph.scd",
-              "from": 189,
-              "to": 198
+              "from": 205,
+              "to": 214
             },
             {
               "file": "sc/graph.scd",
-              "from": 223,
-              "to": 227
+              "from": 239,
+              "to": 243
             }
           ],
           "functions": [
@@ -8622,13 +8622,13 @@
           "sourceRanges": [
             {
               "file": "sc/graph.scd",
-              "from": 189,
-              "to": 198
+              "from": 205,
+              "to": 214
             },
             {
               "file": "sc/graph.scd",
-              "from": 233,
-              "to": 238
+              "from": 249,
+              "to": 254
             }
           ],
           "functions": [
@@ -8889,13 +8889,13 @@
           "sourceRanges": [
             {
               "file": "sc/graph.scd",
-              "from": 189,
-              "to": 198
+              "from": 205,
+              "to": 214
             },
             {
               "file": "sc/graph.scd",
-              "from": 244,
-              "to": 248
+              "from": 260,
+              "to": 264
             }
           ],
           "functions": [
@@ -9288,8 +9288,8 @@
           "sourceRanges": [
             {
               "file": "sc/graph.scd",
-              "from": 202,
-              "to": 214
+              "from": 218,
+              "to": 230
             }
           ],
           "functions": [

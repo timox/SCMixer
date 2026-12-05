@@ -22,6 +22,38 @@
 class TestResources : public QObject {
     Q_OBJECT
 private slots:
+    void measuredChainAndPreviewUseSelectedTarget()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        ProcessingTarget source(&api, "src-3", true, this);
+        ProcessingTarget cue(&api, "cue", false, this);
+        QQmlEngine js;
+        QObject owner;
+        QQmlEngine::setContextForObject(&owner, js.rootContext());
+        const auto done = js.evaluate("(data, message) => { result = data; error = message }");
+        source.readResponse(128, {}, &owner, done);
+        QCOMPARE(transport.requests.last().method, "GET");
+        QCOMPARE(transport.requests.last().url.path(), "/api/sources/src-3/response");
+        QCOMPARE(transport.requests.last().url.query(), "points=128");
+        transport.reply(transport.requests.size() - 1, 200, R"({"revision":3,"neutral":true,"points":[]})");
+        QCOMPARE(js.globalObject().property("result").property("revision").toInt(), 3);
+        const QVariantMap overrides{{"eq", QVariantMap{{"gain", 3.0}}}};
+        cue.readResponse(160, overrides, &owner, done);
+        QCOMPARE(transport.requests.last().method, "POST");
+        QCOMPARE(transport.requests.last().url.path(), "/api/outputs/cue/response/preview");
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("overrides").toObject().toVariantMap(), overrides);
+        QSignalSpy sourceChanged(&source, &ProcessingTarget::responseChanged);
+        QSignalSpy cueChanged(&cue, &ProcessingTarget::responseChanged);
+        emit channel.textReceived(R"({"type":"response.changed","data":{"target":"cue","revision":4}})");
+        QCOMPARE(sourceChanged.count(), 0);
+        QCOMPARE(cueChanged.count(), 1);
+        QCOMPARE(cueChanged.first().first().toLongLong(), 4);
+    }
+
     void twoVariantEditorsReceiveOnlyTheirOwnCopy()
     {
         FakeTransport transport;

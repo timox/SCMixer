@@ -52,17 +52,35 @@ Item {
         return extra.dragging ? extra : (common.dragging ? common : null);
     }
     readonly property var chainPreviewOverrides: Object.assign({}, filters?.chainPreviewOverrides || {}, dragging ? ({ [stage]: dragging.preview }) : {})
-    function combined(eq, cuts) {
-        if (!filters) return eq;
-        if (!eq.length || eq.length !== cuts?.length || !Number.isFinite(cuts[0].db)) return [];
-        return eq.map((point, i) => ({hz: point.hz, db: point.db + cuts[i].db}));
+    StageResponse {
+        id: measured
+        target: page.dspTarget
+        stage: ""
+        count: 160
+        settings: [page.value, page.sampleRate, page.filters?.hp, page.filters?.lp]
+        active: page.visible && page.sampleRate > 0
+        wholeChain: true
     }
-    function response(v) { return curves && sampleRate > 0 ? curves.evaluate("eqResponse", [v, sampleRate, 160]) : []; }
+    StageResponse {
+        id: measuredPreview
+        target: page.dspTarget
+        stage: ""
+        count: 160
+        settings: page.sampleRate
+        active: page.visible && page.sampleRate > 0 && Object.keys(page.chainPreviewOverrides).length > 0
+        wholeChain: true
+        previewOverrides: page.chainPreviewOverrides
+    }
+    StageResponse {
+        id: bandPreview
+        target: page.dspTarget
+        stage: page.stage
+        count: 160
+        settings: page.sampleRate
+        active: page.visible && !!page.dragging
+        previewOverrides: page.chainPreviewOverrides
+    }
     function field(key) { return descriptors.fields?.find(entry => entry.key === key); }
-    function bandLabel(v, band) {
-        return (field(band)?.label || band) + " " + Theme.formatValue(v[band + "Freq"], "Hz", 0) + ", "
-               + (curves.evaluate("eqBandDb", [v, band]) >= 0 ? "+" : "") + curves.evaluate("eqBandDb", [v, band]).toFixed(1) + " dB";
-    }
     function bandName(band) { return value[band + "Name"] || qsTr("Bande %1").arg(extraBands.indexOf(band) + 4); }
     function shapeIndex(band) {
         if (value[band + "BandPass"]) return 2;
@@ -118,43 +136,44 @@ Item {
                         { points: confirmed, key: "low", color: Theme.bandLow, width: 1 },
                         { points: confirmed, key: "mid", color: Theme.bandMid, width: 1 },
                         { points: confirmed, key: "high", color: Theme.bandHigh, width: 1 },
-                        { points: page.combined(confirmed, page.filters?.confirmed.rows), key: "db", color: Theme.accent, width: 2.5 }
+                        { points: measured.rows, key: "mid", color: Theme.accent, width: 2.5 }
                     ];
                     page.activeBands.forEach(function (band) {
                         list.push({ points: confirmed, key: band, color: Theme.warn, width: 1 });
                     });
                     if (page.filters) {
-                        const cuts = page.filters.confirmed.rows;
+                        const cuts = page.filters.rows;
                         for (const [key, color] of [["hpDb", Theme.bandLow], ["lpDb", Theme.bandHigh]]) {
                             if (Number.isFinite(cuts[0]?.[key])) list.push({points:cuts, key, color, width:1, dashed:true});
                         }
                     }
-                    if (page.dragging || page.filters?.dragging)
-                        list.push({ points: page.combined(page.dragging ? page.response(page.dragging.preview) : confirmed,
-                                                        page.filters?.preview?.rows || page.filters?.confirmed.rows), key: "db", color: Theme.preview, width: 1.5, dashed: true });
+                    if (Number.isFinite(measured.rows[0]?.side))
+                        list.push({points: measured.rows, key: "side", color: Theme.bandHigh, width: 2.5});
+                    for (const key of ["mid", "side"]) {
+                        if (Number.isFinite(measuredPreview.rows[0]?.[key]))
+                            list.push({points: measuredPreview.rows, key, color: Theme.preview, width: 1.5, dashed: true});
+                    }
                     return list;
                 }
                 markers: {
-                    if (!page.curves || page.value.lowFreq === undefined)
-                        return [];
-                    var v = page.dragging ? page.dragging.preview : page.value;
-                    var list = page.columns.map(function (c) {
-                        return { hz: v[c.band + "Freq"], label: page.bandLabel(v, c.band), color: c.color };
-                    });
-                    page.activeBands.forEach(function (band) {
-                        var hz = Math.min(v[band + "Freq"], page.sampleRate * 0.45);
-                        var label = page.bandName(band);
-                        list.push({ hz: hz, label: label + " " + Theme.formatValue(hz, "Hz", 0), color: Theme.warn });
+                    const marks = page.dragging && bandPreview.markers.length ? bandPreview.markers : confirmedCurve.markers;
+                    const list = marks.map(mark => {
+                        const column = page.columns.find(c => c.band === mark.key);
+                        const name = column ? (page.field(mark.key)?.label || mark.key) : page.bandName(mark.key);
+                        const gain = Number.isFinite(mark.db) ? ", " + (mark.db >= 0 ? "+" : "") + mark.db.toFixed(1) + " dB" : "";
+                        return {hz: mark.hz, label: name + " " + Theme.formatValue(mark.hz, "Hz", 0) + gain,
+                                color: column?.color || Theme.warn};
                     });
                     return list.concat(page.filters?.markers || []);
                 }
             }
         }
         Text {
-            visible: !!page.filters
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Trait épais · bandes et coupures combinées. Pointillés · passe-haut et passe-bas.")
+            text: measured.error || measuredPreview.error || (page.filters
+                  ? qsTr("Trait épais · chaîne mesurée. Traits fins · contributions théoriques des bandes et des coupures.")
+                  : qsTr("Traits épais · centre et côtés mesurés. Traits fins · contributions théoriques des bandes."))
             color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
         }

@@ -64,7 +64,6 @@ Item {
             const panel = createTemporaryObject(analyzerFactory, root)
             const disclosure = findChild(panel, "ana-toggle")
             const acquire = findChild(panel, "ana-acquisition")
-            disclosure.clicked()
             compare(panel.expanded, true)
             compare(panel.resource.calls.length, 0)
             acquire.clicked()

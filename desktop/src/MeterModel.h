@@ -12,6 +12,7 @@ public:
     QVariantMap levels() const { return m_levels; }
     bool peakHold() const { return m_peakHold; }
     void setPeakHold(bool enabled);
+    void clear();
     void update(const QString &channel, double peak, double rms);
 
 signals:

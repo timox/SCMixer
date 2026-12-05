@@ -1,7 +1,6 @@
 import QtQuick
 import QtTest
 import "../../qml/tabs"
-import "../../qml/graphs/ChainResponse.js" as ChainResponse
 
 Item {
     id: root
@@ -64,25 +63,29 @@ Item {
                 fakeApi.calls.push({method:"GET", path:"/api/" + group + "/" + targetId + "/processing-graph"});
             }
             // Le transport de test fournit les points confirmés, indépendamment de l’aperçu Qt.
+            function readResponse(count, overrides, owner, done) {
+                done({revision: 1, method: "impulse", points: [{hz: 20, mid: -18}, {hz: 20000, mid: 0}],
+                      marks: [], stages: [], excluded: [], neutral: false}, "")
+            }
             function readCurve(stage, count, owner, done) {
-                if (!stage) {
-                    const ws = tab.workspace
-                    done(testCurves.evaluate("chainResponse", [ws.parameters[scope], ws.processing,
-                            ws.variants, ws.isSource, ws.sampleRate, count]), "")
-                    return
-                }
+                const ws = tab.workspace
                 if (stage === "eq") {
-                    const ws = tab.workspace
-                    done(testCurves.evaluate("eqResponse", [ws.processing.eq, ws.sampleRate, count]), "")
+                    done([{hz: 20, low: 2, mid: 0, high: 0, db: 2}], "",
+                         [{key: "low", hz: ws.processing.eq.lowFreq, db: 2}])
                     return
                 }
                 if (stage === "filters") {
-                    const ws = tab.workspace
-                    done(ChainResponse.sourceFilters(ws.parameters, ws.processing.hp, ws.processing.lp,
-                            testCurves, ws.sampleRate, count, ws.variants).rows, "")
+                    const hp = ws.processing.hp
+                    const available = !hp?.enabled || !hp.inserted ||
+                        (!ws.variants.hp && ws.parameters.source.hp.synthDefs.some(model => model.id === hp.model))
+                    done([{hz: 20, hpDb: available ? -20 : null, lpDb: 0}], "",
+                         [{key: "hp", hz: 120}, {key: "lp", hz: 6400}])
                     return
                 }
                 done([{hz: 20, db: 0, inDb: -60, outDb: -60}, {hz: 20000, db: 0, inDb: 0, outDb: 0}], "")
+            }
+            function readCurvePreview(stage, count, overrides, owner, done) {
+                readCurve(stage, count, owner, done)
             }
             function reset() { fakeApi.post(base + "reset", {}) }
             function setVizEnabled(enabled) { fakeApi.put("/api/sources/" + targetId + "/viz", {enabled}) }
@@ -444,12 +447,9 @@ Item {
             Object.assign(state.sources[0].processing.hp, {enabled:true, inserted:true, freq:0.5});
             state.sources[0].processing.eq.low = 0.75;
             testBridge.applyState(state);
-            const bands = testCurves.evaluate("eqResponse", [ws.processing.eq, ws.sampleRate, 160]);
-            const cuts = ChainResponse.sourceFilters(ws.parameters, ws.processing.hp, ws.processing.lp,
-                            testCurves, ws.sampleRate, 160, ws.variants).rows;
-            verify(cuts[0].db < -1);
-            tryVerify(() => Math.abs(graph.series.find(line => line.key === "db").points[0]?.db
-                                     - (bands[0].db + cuts[0].db)) < 0.001);
+            tryVerify(() => graph.series.some(line => line.width > 2 && line.key === "mid"
+                                                 && line.points[0]?.mid === -18));
+            verify(graph.series.some(line => line.key === "low" && line.points[0]?.low === 2));
             compare(puts().length + patches().length, 0);
         }
 
@@ -695,7 +695,7 @@ Item {
             testBridge.applyState(state);
             tryVerify(() => filters.series.length > 0 && !filters.series.some(function (line) { return line.key === "hpDb" || (line.key === "db" && line.points.length); }));
             tryVerify(() => child(page(), "filters-response-notice").text.includes("Filtre personnel"));
-            compare(child(tab.workspace, "panel-chain-response").confirmed.mid.length, 0);
+            tryVerify(() => child(tab.workspace, "panel-chain-response").points.length === 2);
             verify(child(child(page(), "panel-hp"), "active-dsp-variant").text.includes("Filtre personnel"));
         }
 
@@ -716,7 +716,7 @@ Item {
             var panel = child(tab.workspace, "panel-chain-response");
             var toggle = child(panel, "button-chain-response");
             verify(toggle !== null);
-            verify(toggle.text.indexOf("Courbe des filtres") >= 0);
+            verify(toggle.text.includes("Réponse en fréquence"));
             verify(child(panel, "graph-chain-response").visible);
             mouseClick(toggle);
             verify(!child(panel, "graph-chain-response").visible);
@@ -880,10 +880,10 @@ Item {
             tab.workspace.pick("hp");
             var lp = child(page(), "panel-lp");
             var graph = child(page(), "graph-eq");
-            tryVerify(() => graph.series.length > 0);
+            tryVerify(() => graph.series.some(line => line.key === "lpDb"));
             var before = graph.series.length;
             lp.control("freq").previewChanged("freq", true, 0.3);
-            compare(graph.series.length, before + 1, "courbe d\x27aperçu ajoutée");
+            tryVerify(() => graph.series.length === before + 1, 1500, "courbe d’aperçu reçue");
             verify(graph.series[graph.series.length - 1].dashed);
             compare(patches().length, 0, "l\x27aperçu n\x27envoie rien");
             lp.control("freq").edited(0.3);
@@ -919,8 +919,7 @@ Item {
             tryVerify(() => !filters.series.some(line => line.key === "hpDb"));
             tryVerify(() => filters.series.some(line => line.key === "lpDb"));
             verify(child(page(), "filters-response-notice").text.indexOf("Unknown4") >= 0);
-            compare(chain.series.length, 0);
-            tryVerify(() => chain.emptyText.indexOf("Unknown4") >= 0);
+            verify(chain.series.length > 0, "La mesure du moteur reste visible pour un modèle inconnu du client.");
 
             source.processing.hp.inserted = false;
             testBridge.applyState(state);

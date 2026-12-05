@@ -156,31 +156,47 @@
 // === SORTIES : base fixe, puis inserts Compresseur et Limiteur ===
 // dsp:begin mxOutputDef
 ~mxOutputDef = { |name|
-  SynthDef(name, {
+  ~mxFinalizeTrace.(SynthDef(name, {
     var in = \in.kr(0), out = \out.kr(0);
     var sig = In.ar(in, 2);
     var lg = { |group, field, default| ~mxLg.(group, field, default) };
     var mid, side, correction;
 
-    sig = sig + ((HPF.ar(sig, lg.(\infraHpf, \hz, 25), lg.(\infraHpf, \mul, 1), lg.(\infraHpf, \add, 0)) - sig)
-      * lg.(\infraHpf, \enabled, 0));
-    mid = (sig[0] + sig[1]) * 0.5;
-    side = (sig[0] - sig[1]) * 0.5;
-    side = side + ((HPF.ar(side, lg.(\sideHpf, \hz, 100), lg.(\sideHpf, \mul, 1), lg.(\sideHpf, \add, 0)) - side)
-      * lg.(\sideHpf, \enabled, 0));
-    sig = [mid + side, mid - side];
-
-    sig = ~mxEqChain.(sig, \eq, 200);
+    // graph:begin outputInfra
+    sig = ~mxTraceStage.(\infraHpf, \outputInfra, {
+      sig + ((HPF.ar(sig, lg.(\infraHpf, \hz, 25), lg.(\infraHpf, \mul, 1), lg.(\infraHpf, \add, 0)) - sig)
+        * lg.(\infraHpf, \enabled, 0))
+    });
+    // graph:end outputInfra
+    // graph:begin outputSide
+    sig = ~mxTraceStage.(\sideHpf, \outputSide, {
+      mid = (sig[0] + sig[1]) * 0.5;
+      side = (sig[0] - sig[1]) * 0.5;
+      side = side + ((HPF.ar(side, lg.(\sideHpf, \hz, 100), lg.(\sideHpf, \mul, 1), lg.(\sideHpf, \add, 0)) - side)
+        * lg.(\sideHpf, \enabled, 0));
+      [mid + side, mid - side]
+    });
+    // graph:end outputSide
+    // graph:begin outputEq
+    sig = ~mxTraceStage.(\eq, \outputEq, { ~mxEqChain.(sig, \eq, 200) });
+    // graph:end outputEq
 
     // Le volume précède le compresseur final.
-    sig = sig * lg.(\mix, \volume, 1);
-
-    correction = (Clip.ar(sig, lg.(\clipper, \lo, -1), lg.(\clipper, \hi, 1)) - sig) * lg.(\clipper, \enabled, 0);
-    SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \meterId.ir(0));
-    sig = sig + correction;
+    // graph:begin outputVolume
+    sig = ~mxTraceStage.(\mix, \outputVolume, { sig * lg.(\mix, \volume, 1) });
+    // graph:end outputVolume
+    // graph:begin outputClip
+    sig = ~mxTraceStage.(\clipper, \outputClip, {
+      correction = (Clip.ar(sig, lg.(\clipper, \lo, -1), lg.(\clipper, \hi, 1)) - sig) * lg.(\clipper, \enabled, 0);
+      if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
+        SendPeakRMS.kr(correction, 10, 0, '/mx/output-clip', \meterId.ir(0))
+      };
+      sig + correction
+    });
+    // graph:end outputClip
 
     Out.ar(out, sig);
-  })
+  }))
 };
 // dsp:end mxOutputDef
 
@@ -749,13 +765,26 @@
 // Les Synths en service conservent leur définition après /d_free. Une révision personnelle
 // est envoyée seulement quand le nœud doit changer et ne réserve aucun emplacement permanent.
 ~mxApplyVariant = { |state, stage, baseName, desiredName, controls, factory|
-  var old = state[\nodes][stage], args;
+  var old = state[\nodes][stage], args, def, desc, users;
   if(old.isNil) { Error("Aucun noeud insere pour " ++ stage).throw };
   if(old.defName.asSymbol != desiredName) {
     args = [\bus, state[\bus].index] ++ ~mxForDef.(baseName, ~mxControls.(controls), false);
     protect {
-      if(factory.notNil) { factory.value.send(~mxServer); ~mxSync.(~mxServer) };
+      if(factory.notNil) { def = factory.value; def.send(~mxServer); ~mxSync.(~mxServer) };
       state[\nodes][stage] = ~mxInstallStage.(old, nil, desiredName, args);
+      if(def.notNil) {
+        // Une révision a un nom immuable. Plusieurs sources peuvent en partager la définition.
+        desc = SynthDescLib.global.at(desiredName) ?? { def.asSynthDesc };
+        users = desc.metadata[\mxVariantUsers] ? 0;
+        desc.metadata[\mxVariantUsers] = users + 1;
+        state[\nodes][stage].onFree {
+          var remaining = desc.metadata[\mxVariantUsers] - 1;
+          desc.metadata[\mxVariantUsers] = remaining;
+          if((remaining == 0) and: { SynthDescLib.global.at(desiredName) === desc }) {
+            SynthDescLib.global.removeAt(desiredName)
+          }
+        };
+      };
     } {
       if(factory.notNil) { ~mxServer.sendMsg('/d_free', desiredName) };
     };

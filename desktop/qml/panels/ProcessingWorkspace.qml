@@ -140,11 +140,8 @@ Item {
             objectName: "panel-chain-response"
             visible: ws.inlineMeasures
             Layout.fillWidth: true
-            processing: ws.processing
-            variants: ws.variants
-            parameters: ws.parameters
-            curves: ws.curves
-            sampleRate: ws.sampleRate
+            running: ws.store?.engine.status === "running"
+            targetLabel: ws.isSource ? (ws.source?.displayName || ws.source?.name || "") : ws.target
             isSource: ws.isSource
             previewOverrides: ws.pagePreviewOverrides()
         }

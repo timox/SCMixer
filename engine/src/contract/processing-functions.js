@@ -30,8 +30,8 @@ function eqFunctions(extraBands) {
       derived('freq', ['lowMidFreq', 'midHighFreq'], 'Règle les deux frontières du signal réparti entre les bandes.'),
       fixed('Nombre de cellules', 'Deux filtres identiques par cascade déterminent la pente de séparation.', 'Deux cellules choisies pour cette répartition.'),
       fixed('Transition solo / coupure', 'Le Lag de 10 ms adoucit le changement de combinaison des bandes.', 'Durée choisie dans SCMixer.'),
-      ...bands.flatMap(([band]) => [direct(`${band}Mute`, `${band}Mute`, 'Retire cette bande du signal réparti.'),
-        direct(`${band}Solo`, `${band}Solo`, 'Isole cette bande avec les éventuelles autres bandes en solo.')])),
+      ...bands.flatMap(([band]) => [direct(`${band}Mute`, `${band}Mute`, 'Coupe cette bande avant la somme, même si son solo est actif.'),
+        direct(`${band}Solo`, `${band}Solo`, 'Additionne cette bande aux autres solos actifs. Sans solo ni coupure, le signal suit les filtres en série.')])),
     ...extraBands.flatMap((band, index) => {
       const freq = derived('freq', [`${band}Freq`], 'Déplace le centre de la bande. La valeur est limitée à 45 % de la fréquence d’échantillonnage.', {
         project: 'Marge choisie par rapport à Nyquist (50 %).',

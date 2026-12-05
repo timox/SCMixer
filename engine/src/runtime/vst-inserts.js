@@ -37,7 +37,7 @@ export class VstInserts {
     if (record.status === status && record.reason === reason) return;
     Object.assign(record, { status, reason });
     this.log(`VST3 ${record.name} · ${record.sourceId} · ${record.instanceId} : ${status}${reason ? ' — ' + reason : ''}`);
-    this.changed();
+    this.changed(record.sourceId);
   }
 
   get(sourceId, instanceId) {
@@ -144,7 +144,7 @@ export class VstInserts {
       if (this.closed || this.records.get(instanceId) !== record) return;
       record.directConfirmed = true;
       this.log(`VST3 ${record.name} · ${sourceId} · ${instanceId} : chemin direct confirmé par scsynth.`);
-      this.changed();
+      this.changed(record.sourceId);
     }).finally(() => this.recoveries.delete(record));
     this.recoveries.set(record, done);
     return done;
@@ -182,7 +182,7 @@ export class VstInserts {
     await this.supervisor.close(`${instanceId}/${record.generation}`);
     this.records.delete(instanceId);
     this.log(`Insert VST3 retiré : ${record.name} · ${sourceId} · ${instanceId}`);
-    this.changed();
+    this.changed(record.sourceId);
   }
 
   async dispose() {

@@ -31,7 +31,7 @@ public:
         setFlags(OwnsGeometry | OwnsMaterial);
     }
 
-    void draw(const QVector<float> &values, const QColor &color, qreal width, qreal height, qreal thickness)
+    void draw(const QVector<float> &values, const QColor &color, qreal width, qreal height, qreal thickness, bool dashed = false)
     {
         const float halfWidth = float(thickness / 2);
         auto *vertices = geometry();
@@ -42,7 +42,7 @@ public:
         for (qsizetype i = 0; i < size; i += 2) {
             const float x = float((i + 1) * width / size);
             const float left = std::max(0.0f, x - halfWidth);
-            const float right = std::min(float(width), x + halfWidth);
+            const float right = dashed && int(x / 4) % 2 ? left : std::min(float(width), x + halfWidth);
             const float top = std::max(0.0f, y(values.at(i + 1), height) - halfWidth);
             const float bottom = std::min(float(height), y(values.at(i), height) + halfWidth);
             auto *quad = points + 3 * i;
@@ -349,7 +349,7 @@ QSGNode *WaveformView::updatePaintNode(QSGNode *root, UpdatePaintNodeData *)
     }
     auto *pre = static_cast<WaveLines *>(root->firstChild());
     auto *post = static_cast<WaveLines *>(pre->nextSibling());
-    pre->draw(m_extrema[0], m_preColor, width(), height(), m_preStroke);
+    pre->draw(m_extrema[0], m_preColor, width(), height(), m_preStroke, true);
     post->draw(m_extrema[1], m_postColor, width(), height(), m_postStroke);
     if (auto *software = static_cast<SoftwareWaveform *>(post->nextSibling()))
         software->updateFrame(width(), height());

@@ -6,6 +6,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { parse as parseYaml } from 'yaml';
 import { ApiError } from '../contract/errors.js';
 import { registerEngineRoutes, statePayload } from './routes/engine.js';
+import { registerResponseRoutes } from './routes/measured-response.js';
 import { registerSourceRoutes } from './routes/sources.js';
 import { registerOutputRoutes } from './routes/outputs.js';
 import { registerParameterRoutes } from './routes/parameters.js';
@@ -30,6 +31,7 @@ export function createServer({ engine, presets, variants, scDir }) {
   const api = express.Router();
   api.use(express.json());
   registerEngineRoutes(api, engine);
+  registerResponseRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerVstRoutes(api, engine);
   registerOutputRoutes(api, engine);
@@ -94,6 +96,7 @@ export function createServer({ engine, presets, variants, scDir }) {
       for (const client of wss.clients) if (client.readyState === 1) client.send(text);
     };
     const handlers = {
+      'response.changed': data => send('response.changed', data),
       session: ({ session }) => send('stateChanged', statePayload(engine, session)),
       vstState: () => send('stateChanged', statePayload(engine)),
       vizState: () => send('stateChanged', statePayload(engine)),

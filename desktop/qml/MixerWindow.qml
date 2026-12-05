@@ -49,12 +49,14 @@ FenetrePanneaux {
     title: "SCMixer"
     readonly property bool espaceVst: familles[onglet]?.label === Theme.effetsVst.label
     readonly property bool vstEmpile: espaceVst && width < Theme.sidePanelWidth * 2
-    minimumWidth: Math.max(espaceVst ? 320 : 760, zones.SplitView.minimumWidth + 2 * zones.anchors.margins)
-    minimumHeight: Math.max(520, zones.SplitView.minimumHeight + 2 * zones.anchors.margins
+    readonly property bool mesuresEtroites: espaceMesures && width < Theme.sidePanelWidth * 2
+    minimumWidth: Math.max((espaceVst || espaceMesures) ? 320 : 760, zones.SplitView.minimumWidth + 2 * zones.anchors.margins)
+    minimumHeight: mesuresEtroites ? 520 : Math.max(520, zones.SplitView.minimumHeight + 2 * zones.anchors.margins
                             + header.height + (menuBar.visible ? menuBar.height : 0))
     panneaux: [consolePane, processingPane, presetsPane, routingPane, enginePane, logPane,
-               apiPane, dictionaryPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane, vstCatalogPane, vstSourcePane]
+               apiPane, dictionaryPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane, vstCatalogPane, vstSourcePane, measuredOutputsPane]
     readonly property var familles: [Theme.mixage, Theme.traitements, Theme.dictionnaire, Theme.mesures, Theme.session, Theme.diagnostic, Theme.effetsVst]
+    readonly property bool espaceMesures: familles[onglet]?.label === Theme.mesures.label
     readonly property bool espaceDiagnostic: familles[onglet]?.label === Theme.diagnostic.label
     property bool diagnosticApi: false
     property var personnalisations: []
@@ -113,7 +115,7 @@ FenetrePanneaux {
         })
         function taille(valeur, defaut) { return Number.isFinite(valeur) && (valeur === -1 || valeur >= 0) ? valeur : defaut }
         gauche.SplitView.preferredWidth = taille(saved?.largeurs?.[0], espaceDiagnostic ? Theme.diagnosticEngineColumn : initiale.largeurs[0])
-        droite.SplitView.preferredWidth = taille(saved?.largeurs?.[1], espaceVst ? Theme.sidePanelWidth : initiale.largeurs[1])
+        droite.SplitView.preferredWidth = taille(saved?.largeurs?.[1], (espaceVst || espaceMesures) ? Theme.sidePanelWidth : initiale.largeurs[1])
         panneaux.forEach(p => p.SplitView.preferredHeight =
             taille(saved?.hauteurs?.[p.objectName], initiale.hauteurs[p.objectName]))
     }
@@ -231,6 +233,7 @@ FenetrePanneaux {
         ouvrir(wavePane)
         ouvrir(responsePane)
         ouvrir(spectrumPane)
+        ouvrir(measuredOutputsPane)
     }
 
     menuBar: OngletsEspaces { mixer: win }
@@ -251,6 +254,7 @@ FenetrePanneaux {
     }
 
     header: EngineBar {
+        id: commonBar
         notifications: win.engineLog
         recordingResource: win.recordingResource
         objectName: "engine-bar"
@@ -260,6 +264,47 @@ FenetrePanneaux {
         baseUrl: win.client.baseUrl
         workspaceError: win.erreurEspaces
         onInspectInsert: (sourceId, instanceId) => win.afficherInsert(sourceId, instanceId)
+    }
+
+    GridLayout {
+        id: measuresHeader
+        columns: win.mesuresEtroites ? 2 : 5
+        visible: win.espaceMesures
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Theme.graphFramePadding
+        Label { text: qsTr("Cible") }
+        Styled.ComboBox {
+            objectName: "measures-target"
+            Accessible.name: qsTr("Cible des mesures")
+            model: measures.choices
+            textRole: "label"
+            currentIndex: measures.choices.indexOf(measures.target)
+            enabled: !measures.followProcessing
+            onActivated: index => {
+                measures.selectedScope = measures.choices[index].scope
+                measures.selectedId = measures.choices[index].id
+            }
+        }
+        Label {
+            text: [measures.target?.id, measures.target?.width ? (measures.target.width === 1 ? qsTr("1 canal") : qsTr("%1 canaux").arg(measures.target.width)) : ""].filter(Boolean).join(" · ")
+            color: Theme.textSecondary
+        }
+        Toggle {
+            objectName: "measures-follow"
+            label: qsTr("Suivre la sélection de Traitements")
+            checked: measures.followProcessing
+            onToggled: value => measures.followProcessing = value
+        }
+        Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignRight
+            elide: Text.ElideRight
+            Layout.columnSpan: win.mesuresEtroites ? 2 : 1
+            visible: !win.mesuresEtroites || !!measuredResponse.stageSummary
+            text: measuredResponse.stageSummary ? qsTr("Chaîne : %1").arg(measuredResponse.stageSummary) : ""
+            color: Theme.textSecondary
+        }
     }
 
     RowLayout {
@@ -282,17 +327,30 @@ FenetrePanneaux {
         }
     }
 
+    Flickable {
+        id: measureViewport
+        objectName: "measures-scroll"
+        anchors.fill: parent
+        anchors.topMargin: (measuresHeader.visible ? measuresHeader.implicitHeight : 0)
+                           + (diagnosticNavigation.visible ? diagnosticNavigation.implicitHeight : 0)
+        contentWidth: width
+        contentHeight: win.mesuresEtroites ? Math.max(height, Theme.measuresWaveHeight + 2 * Theme.responseHeight + 180) : height
+        interactive: win.mesuresEtroites
+        flickableDirection: Flickable.VerticalFlick
+        clip: true
+        ScrollBar.vertical: ScrollBar { policy: win.mesuresEtroites ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+    }
     Zone {
         id: zones
-        orientation: win.vstEmpile ? Qt.Vertical : Qt.Horizontal
+        parent: measureViewport.contentItem
+        orientation: (win.vstEmpile || win.mesuresEtroites) ? Qt.Vertical : Qt.Horizontal
         anchors.fill: parent
-        anchors.margins: 6
-        anchors.topMargin: 6 + (diagnosticNavigation.visible ? diagnosticNavigation.implicitHeight : 0)
+        anchors.margins: Theme.responseInset
         Zone {
             id: gauche
             orientation: Qt.Vertical
             visible: win.transfert || Array.from(contentChildren).some(p => p.ancre)
-            SplitView.fillHeight: win.vstEmpile
+            SplitView.fillHeight: win.vstEmpile || win.mesuresEtroites
             SplitView.fillWidth: !win.espaceDiagnostic || win.diagnosticApi
             SplitView.minimumWidth: Math.max(250, minimum(true))
             Panneau {
@@ -385,43 +443,27 @@ FenetrePanneaux {
                 dansOnglet: win.membres.includes(this)
                 titreMenu: "Onde avant / après"
                 famille: Theme.mesures
-                hauteurCompacte: measuredWave.vizEnabled ? -1 : waveContents.implicitHeight
-                titre: "Onde avant / après · " + (measures.target?.label || "")
-                ouvert: false
-                SplitView.preferredHeight: 230
+                titre: qsTr("Onde avant / après")
+                sousTitre: win.measuresSource ? measuredWave.subtitle : measures.target?.label || ""
+                ouvert: true
+                SplitView.preferredHeight: Theme.measuresWaveHeight
+                SplitView.minimumHeight: win.espaceMesures ? Theme.measuresWaveHeight : 88
+                SplitView.maximumHeight: win.espaceMesures ? Theme.measuresWaveHeight : Infinity
                 ColumnLayout {
                     id: waveContents
                     anchors.fill: parent
-                    enabled: win.client.connected
-                    Flow {
-                        Layout.fillWidth: true
-                        Styled.ComboBox {
-                            objectName: "measures-target"
-                            Accessible.name: qsTr("Cible des mesures")
-                            model: measures.choices
-                            textRole: "label"
-                            currentIndex: measures.choices.indexOf(measures.target)
-                            enabled: !measures.followProcessing
-                            onActivated: index => {
-                                measures.selectedScope = measures.choices[index].scope
-                                measures.selectedId = measures.choices[index].id
-                            }
-                        }
-                        Toggle {
-                            objectName: "measures-follow"
-                            label: qsTr("Suivre la sélection de Traitements")
-                            checked: measures.followProcessing
-                            onToggled: value => measures.followProcessing = value
-                        }
-                    }
                     Label {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         visible: !win.measuresSource
-                        text: qsTr("Onde disponible pour les sources.")
+                        text: qsTr("L’onde n’est disponible que pour les sources.")
                     }
                     WaveformPanel {
                         id: measuredWave
                         Layout.fillWidth: true
-                        Layout.fillHeight: vizEnabled
+                        Layout.fillHeight: true
                         visible: win.measuresSource
                         source: measures.source
                         dspTarget: win.measuresResource
@@ -438,8 +480,10 @@ FenetrePanneaux {
                 titreMenu: "Réponse en fréquence"
                 famille: Theme.mesures
                 hauteurCompacte: measuredResponse.expanded ? -1 : measuredResponse.implicitHeight
-                titre: "Réponse en fréquence · " + (measures.target?.label || "")
-                ouvert: false
+                titre: qsTr("Réponse en fréquence")
+                sousTitre: [measures.target?.label, measuredResponse.scaleDescription].filter(Boolean).join(" · ")
+                ouvert: true
+                SplitView.fillHeight: true
                 SplitView.preferredHeight: 270
                 ResponsePanel {
                     id: measuredResponse
@@ -447,12 +491,10 @@ FenetrePanneaux {
                     anchors.fill: parent
                     target: win.measuresResource
                     isSource: win.measuresSource
-                    readonly property var record: isSource ? measures.source : (measures.target?.id === "master" ? win.store.master : win.store.cue)
-                    processing: (isSource ? record?.processing : record) || ({})
-                    variants: record?.variants || ({})
-                    parameters: win.store.parameters
-                    curves: win.curves
-                    sampleRate: win.store.runtime?.sampleRateActual || win.store.engine.audioClock?.sampleRate || 0
+                    disclosure: !win.espaceMesures
+                    trackContext: win.espaceMesures
+                    running: win.client.connected && win.store.engine.status === "running"
+                    targetLabel: measures.target?.label || ""
                     previewOverrides: measures.target?.scope === traitements.scope && measures.target?.id === measures.processingId
                                       ? traitements.workspace.pagePreviewOverrides() : ({})
                 }
@@ -465,6 +507,10 @@ FenetrePanneaux {
                 titre: famille.label
                 DspDictionaryTab {
                     id: dictionary
+                    startEngineAction: QtObject {
+                        readonly property bool enabled: commonBar.connected && commonBar.canStart && !!commonBar.commands
+                        function trigger() { if (enabled) commonBar.lifecycle("start") }
+                    }
                     store: win.store
                     anchors.fill: parent
                     parameters: win.store.parameters
@@ -505,7 +551,7 @@ FenetrePanneaux {
         Zone {
             id: droite
             SplitView.fillWidth: win.espaceDiagnostic && !win.diagnosticApi
-            SplitView.preferredHeight: win.vstEmpile ? zones.height / 2 : -1
+            SplitView.preferredHeight: win.mesuresEtroites ? Theme.responseHeight + 154 : win.vstEmpile ? zones.height / 2 : -1
             orientation: Qt.Vertical
             visible: win.transfert || Array.from(contentChildren).some(p => p.ancre)
             SplitView.preferredWidth: 355
@@ -554,15 +600,27 @@ FenetrePanneaux {
                 famille: Theme.mesures
                 hauteurCompacte: spectrum.expanded ? -1 : spectrum.implicitHeight
                 titre: "Spectre Master"
-                ouvert: false
+                ouvert: true
+                SplitView.fillHeight: true
                 AnalyzerPanel {
                     id: spectrum
+                    disclosure: !win.espaceMesures
+                    expanded: true
                     objectName: "analyzer-panel"
                     anchors.fill: parent
                     resource: win.analyzerResource
                     store: win.store
                     connected: win.client.connected
                 }
+            }
+            Panneau {
+                id: measuredOutputsPane
+                objectName: "measured-outputs"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.mesures
+                titre: qsTr("Sorties")
+                SplitView.preferredHeight: 154
+                MeasuredOutputs { anchors.fill: parent; store: win.store; running: win.client.connected && win.store.engine.status === "running" }
             }
             Panneau {
                 id: vstSourcePane

@@ -1,5 +1,13 @@
 #include "MeterModel.h"
 
+void MeterModel::clear()
+{
+    if (!m_levels.isEmpty()) {
+        m_levels.clear();
+        emit levelsChanged();
+    }
+}
+
 void MeterModel::update(const QString &channel, double peak, double rms)
 {
     const auto previous = m_levels.value(channel).toMap();

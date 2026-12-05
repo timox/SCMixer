@@ -102,7 +102,8 @@
   var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);
   var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);
   var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);
-  var split = lowBand * lowGate.lag(0.01) + midBand * midGate.lag(0.01) + highBand * highGate.lag(0.01);
+  // Les opérateurs binaires de sclang ont la même priorité : pondérer chaque bande avant la somme.
+  var split = (lowBand * lowGate.lag(0.01)) + (midBand * midGate.lag(0.01)) + (highBand * highGate.lag(0.01));
   sig = serial + ((split - serial) * isolated);
   ~mxEqExtraBands.do { |band|
     var knob = { |field, default| lg.((band ++ field).asSymbol, default) };
@@ -164,21 +165,51 @@
 };
 // dsp:end mxPassDef
 
+// Index by UGen identity before optimization. Only surviving objects retain an attribution.
+~mxTraceStage = { |stage, region, build|
+  var def = UGen.buildSynthDef, first = def.children.size;
+  var origins = def.metadata[\mxStageOrigins];
+  var result;
+  if(origins.isNil) { origins = IdentityDictionary.new; def.metadata[\mxStageOrigins] = origins };
+  result = build.value;
+  (def.children.size - first).do { |offset| origins[def.children[first + offset]] = [stage, region] };
+  result
+};
+
+// After the compiler has optimized and sorted the graph, discard all references to UGen objects.
+~mxFinalizeTrace = { |def|
+  var origins = def.metadata.removeAt(\mxStageOrigins);
+  def.metadata[\mxStageMap] = def.children.collect { |ugen| origins[ugen] };
+  def
+};
+
 ~mxBuildSourceDefs = { |w|
   var name = { |kind| ~mxDefName.(kind, w) };
   var linked = ~mxLinkedControl;
   var pass = ~mxPassDef;
   [
     // dsp:begin mx_in_{width}
-    SynthDef(name.(\in), { |bus, meterId=0|
-      var channels = Array.fill(w, { |i| ("inputChannel" ++ i).asSymbol.ir(i) });
-      var sig = SoundIn.ar(channels, ~mxLg.(\input, \mul, 1), ~mxLg.(\input, \add, 0));
-      sig = ~mxSmoothWave.(sig);
-      sig = ~mxBandCompress.(sig, linked.(sig, w), \inputCompressor)[0];
-      sig = sig * ~mxLg.(\input, \gain, 1);
-      SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId);
+    ~mxFinalizeTrace.(SynthDef(name.(\in), { |bus, meterId=0|
+      // graph:begin inputRead
+      var sig = ~mxTraceStage.(\input, \inputRead, {
+        var channels = Array.fill(w, { |i| ("inputChannel" ++ i).asSymbol.ir(i) });
+        SoundIn.ar(channels, ~mxLg.(\input, \mul, 1), ~mxLg.(\input, \add, 0))
+      });
+      // graph:end inputRead
+      // graph:begin smoothInput
+      sig = ~mxTraceStage.(\smoothing, \smoothInput, { ~mxSmoothWave.(sig) });
+      // graph:end smoothInput
+      // graph:begin compressInput
+      sig = ~mxTraceStage.(\inputCompressor, \compressInput, { ~mxBandCompress.(sig, linked.(sig, w), \inputCompressor)[0] });
+      // graph:end compressInput
+      // graph:begin inputGain
+      sig = ~mxTraceStage.(\input, \inputGain, { sig * ~mxLg.(\input, \gain, 1) });
+      // graph:end inputGain
+      if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
+        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)
+      };
       ReplaceOut.ar(bus, sig);
-    }),
+    })),
     // dsp:end mx_in_{width}
 
     SynthDef(name.(\eq), { |bus|
@@ -261,8 +292,10 @@
       var lg = { |field, default| ~mxLg.(nil, field, default) };
       // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.
       var window = \windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);
-      var shifted = PitchShift.ar(sig, window, lg.(\semitones, 0).midiratio, lg.(\pitchDispersion, 0),
-        lg.(\timeDispersion, 0.01), lg.(\mul, 1), lg.(\add, 0));
+      var shifted = if(UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) { sig } {
+        PitchShift.ar(sig, window, lg.(\semitones, 0).midiratio, lg.(\pitchDispersion, 0),
+          lg.(\timeDispersion, 0.01), lg.(\mul, 1), lg.(\add, 0))
+      };
       // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.
       ReplaceOut.ar(bus, XFade2.ar(sig, shifted, lg.(\blend, -1), lg.(\level, 1)));
     }),
@@ -271,20 +304,28 @@
     // Compresseur trois bandes ; chaque bande est liée sur l'ensemble des canaux. Répartition LR4 :
     // chaque cascade est formée de deux filtres identiques (mul et add propres à chaque UGen).
     // dsp:begin mx_dyn_{width}
-    SynthDef(name.(\dyn), { |bus|
+    ~mxFinalizeTrace.(SynthDef(name.(\dyn), { |bus|
       var sig = In.ar(bus, w);
       var cl = { |field, default| ~mxLg.(\crossover, field, default) };
-      var lowMid = cl.(\lowMidFreq, 250);
-      var midHigh = cl.(\midHighFreq, 4000);
-      var bands = ~mxLR4Bands.(sig, lowMid, midHigh, cl);
+      // graph:begin crossoverBands
+      var bands = ~mxTraceStage.('bandCompressor.crossover', \crossoverBands, {
+        var lowMid = cl.(\lowMidFreq, 250);
+        var midHigh = cl.(\midHighFreq, 4000);
+        ~mxLR4Bands.(sig, lowMid, midHigh, cl)
+      });
+      // graph:end crossoverBands
       var results = [\low, \mid, \high].collect { |group, index|
-        ~mxBandCompress.(bands[index], linked.(bands[index], w), group)
+        // graph:begin compressBand
+        ~mxTraceStage.(("bandCompressor." ++ group).asSymbol, \compressBand, {
+          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)
+        })
+        // graph:end compressBand
       };
       var processed = results.collect { |r| r[0] };
       var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });
       // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.
       ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));
-    }),
+    })),
     // dsp:end mx_dyn_{width}
 
     // Entrée et retrait : le VarLag part de 0 (start fixe : état initial d'un fondu d'entrée) vers fadeGate 1 ; fadeGate 0 au

@@ -9,6 +9,7 @@ ColumnLayout {
     DspSheetContext { id: own }
     property var sheet: own
     property var store: null
+    property var startEngineAction: null
     property alias dspLibrary: own.dspLibrary
     property alias descriptors: own.descriptors
     property alias value: own.value
@@ -34,6 +35,7 @@ ColumnLayout {
     function saveDraft() { if (variantEditor?.item) variantEditor.item.keepDraft() }
     function selectStage() {
         saveDraft()
+        if (codeTab) codeTab.selectedRange = null
         variantEditor.active = false
         sections.currentIndex = sheet?.copyRequested && sheet.hasVariants ? 2 : sheet?.openOnGraph && sheet.graphName ? 5 : 0
         if (sections.currentIndex === 2) loadVariants()
@@ -141,16 +143,22 @@ ColumnLayout {
         Layout.fillHeight: true
         currentIndex: sections.currentIndex
         DspParamsTab { sheet: page.sheet }
-        DspCodeTab { sheet: page.sheet }
+        DspCodeTab { id: codeTab; sheet: page.sheet }
         Loader {
             id: variantEditor
             active: false
         }
         DspNotesTab { id: notes; sheet: page.sheet }
-        DspHelpTab { sheet: page.sheet }
+        DspHelpTab { id: helpTab; sheet: page.sheet }
         Loader {
             active: sections.currentIndex === 5
-            sourceComponent: DspGraphTab { sheet: page.sheet }
+            sourceComponent: DspGraphTab {
+                sheet: page.sheet
+                startAction: page.startEngineAction
+                engineStatus: page.store?.engine?.status || ""
+                onCodeRequested: location => { page.showCode(); codeTab.showRange(location) }
+                onHelpRequested: name => { sections.currentIndex = 4; helpTab.loadClass(name) }
+            }
         }
     }
 }

@@ -36,7 +36,7 @@ add_library(desktop_core STATIC
 )
 qt_add_resources(desktop_core "curve_response" PREFIX "/scmixer"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/contract"
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/contract/curve-response.mjs")
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/contract/transfer-response.mjs")
 target_include_directories(desktop_core PUBLIC src)
 target_link_libraries(desktop_core PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets Qt6::Qml)
 
@@ -130,9 +130,11 @@ qt_add_qml_module(scmixer
         qml/graphs/FrequencyAxis.qml
         qml/graphs/StageResponse.qml
         qml/measures/ResponsePanel.qml
+        qml/controls/CompiledGraphLayout.js
+        qml/controls/CompiledGraphMap.qml
+        qml/measures/MeasuredOutputs.qml
         qml/measures/WaveformPanel.qml
         qml/measures/MeasuresContext.qml
-        qml/graphs/ChainResponse.js
         qml/graphs/ResponseScale.js
         qml/graphs/TransferGraph.qml
         qml/graphs/StereoPosition.qml

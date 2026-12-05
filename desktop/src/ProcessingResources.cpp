@@ -7,6 +7,10 @@ ProcessingTarget::ProcessingTarget(ApiClient *client, QString id, bool source, Q
     : QObject(parent), m_client(client), m_id(std::move(id)), m_source(source)
 {
     connect(client, &ApiClient::connectedChanged, this, &ProcessingTarget::connectedChanged);
+    connect(client, &ApiClient::eventReceived, this, [this](const QString &type, const QJsonObject &data) {
+        if (type == "response.changed" && data.value("target").toString() == m_id)
+            emit responseChanged(data.value("revision").toInteger());
+    });
     connect(client, &ApiClient::connectedChanged, this, [this] {
         if (!m_client->isConnected()) {
             ++m_read;
@@ -40,19 +44,53 @@ void ProcessingTarget::refresh()
 
 void ProcessingTarget::readCurve(const QString &stage, int points, QObject *owner, QJSValue done)
 {
+    readCurvePreview(stage,points,{},owner,std::move(done));
+}
+
+void ProcessingTarget::readCurvePreview(const QString &stage, int points, const QVariantMap &overrides, QObject *owner, QJSValue done)
+{
     if (!owner || !done.isCallable())
         return;
-    auto route = m_source ? ApiRoutes::getSourcesByIdProcessingGraphResponse(m_id)
-                          : ApiRoutes::getOutputsByOutputProcessingGraphResponse(m_id);
-    QUrlQuery query;
-    if (!stage.isEmpty())
-        query.addQueryItem("stage", stage);
-    query.addQueryItem("points", QString::number(points));
-    route.path += "?" + query.toString(QUrl::FullyEncoded);
+    const bool preview = !overrides.isEmpty();
+    auto route = m_source
+        ? (preview ? ApiRoutes::postSourcesByIdProcessingGraphResponsePreview(m_id) : ApiRoutes::getSourcesByIdProcessingGraphResponse(m_id))
+        : (preview ? ApiRoutes::postOutputsByOutputProcessingGraphResponsePreview(m_id) : ApiRoutes::getOutputsByOutputProcessingGraphResponse(m_id));
+    QVariantMap body;
+    if (preview) {
+        body = {{"stage",stage},{"points",points},{"overrides",overrides}};
+    } else {
+        QUrlQuery query;
+        if (!stage.isEmpty())
+            query.addQueryItem("stage",stage);
+        query.addQueryItem("points",QString::number(points));
+        route.path += "?" + query.toString(QUrl::FullyEncoded);
+    }
     m_client->request(route, owner, [owner, done = std::move(done)](const ApiClient::Result &result) {
-        if (auto *engine = qjsEngine(owner))
-            done.call({engine->toScriptValue(result.body.toMap().value("points").toList()), result.message});
-    });
+        if (auto *engine = qmlEngine(owner)) {
+            const auto response = result.body.toMap();
+            done.call({engine->toScriptValue(response.value("points").toList()),result.message,
+                       engine->toScriptValue(response.value("markers").toList())});
+        }
+    },body);
+}
+
+void ProcessingTarget::readResponse(int points, const QVariantMap &overrides, QObject *owner, QJSValue done)
+{
+    if (!owner || !done.isCallable())
+        return;
+    const bool preview = !overrides.isEmpty();
+    auto route = m_source
+        ? (preview ? ApiRoutes::postSourcesByIdResponsePreview(m_id) : ApiRoutes::getSourcesByIdResponse(m_id))
+        : (preview ? ApiRoutes::postOutputsByOutputResponsePreview(m_id) : ApiRoutes::getOutputsByOutputResponse(m_id));
+    QVariantMap body;
+    if (preview)
+        body = {{"points", points}, {"overrides", overrides}};
+    else
+        route.path += "?points=" + QString::number(points);
+    m_client->request(route, owner, [owner, done = std::move(done)](const ApiClient::Result &result) {
+        if (auto *engine = qmlEngine(owner))
+            done.call({engine->toScriptValue(result.body.toMap()), result.message});
+    }, body);
 }
 
 void ProcessingTarget::setFields(const QString &stage, const QVariantMap &fields)

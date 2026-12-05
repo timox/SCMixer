@@ -2,8 +2,8 @@
 
 CurveMath::CurveMath(QObject *parent) : QObject(parent)
 {
-    const auto module = m_engine.importModule(":/scmixer/curve-response.mjs");
-    m_evaluate = module.property("evaluate");
+    const auto module = m_engine.importModule(":/scmixer/transfer-response.mjs");
+    m_evaluate = module.property("evaluateTransfer");
     if (!m_evaluate.isCallable())
         qWarning() << "Module de courbes indisponible" << module.toString();
 }

@@ -19,8 +19,16 @@ export function stageResponse(query, scope, processing, variants, engine) {
     return {stage:null, graph:'chainResponse', points:evaluate('chainResponse', [
       stages, processing, variants, scope === 'source', rate, points,
     ])};
-  if (scope === 'source' && stage === 'filters')
-    return {stage, graph:'filterResponse', points:filterPair(stages, processing, variants, rate, points)};
+  if (scope === 'source' && stage === 'filters') {
+    const markers = Object.entries(stages).flatMap(([key,descriptor]) => {
+      const v = processing[key];
+      if (!descriptor.ui?.filter || !v?.inserted || !v.enabled || variants?.[key]) return [];
+      const response = descriptor.synthDefs.find(m => m.id === v.model)?.response;
+      const hz = evaluate('cutoffHz',[{...v,response}]);
+      return Number.isFinite(hz) ? [{key,hz}] : [];
+    });
+    return {stage, graph:'filterResponse', markers, points:filterPair(stages, processing, variants, rate, points)};
+  }
   const [parent, band, ...rest] = stage.split('/');
   const unknown = () => new ApiError('NOT_FOUND', 404, 'Étage inconnu : ' + stage);
   if (!Object.hasOwn(stages, parent) || rest.length) throw unknown();
@@ -54,6 +62,13 @@ export function stageResponse(query, scope, processing, variants, engine) {
       break;
     }
     default: args = [value, rate, points];
+  }
+  if (kind === 'eqResponse' && rate > 0) {
+    result.markers = ['low','mid','high',...(descriptor.extraBands ?? []).filter(k => value[k+'Enabled'])].map(key => ({
+      key, hz:['low','mid','high'].includes(key) ? value[key+'Freq'] : Math.min(value[key+'Freq'],rate * 0.45),
+      ...(['low','mid','high'].includes(key) ? {db:evaluate('eqBandDb',[value,key])}
+        : value[key+'BandPass'] || value[key+'Notch'] ? {} : {db:value[key+'Gain']}),
+    }));
   }
   result.points = evaluate(kind, args);
   return result;

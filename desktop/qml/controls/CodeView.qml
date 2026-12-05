@@ -8,9 +8,14 @@ ColumnLayout {
     property string code: ""
     property string heading: ""
     property int firstLine: 1
+    property var sourceNumbers: []
     property var highlight: null
     readonly property var lines: code.split(/\r?\n/)
     spacing: Theme.graphControlGap
+    function lineOffset(index) {
+        const row = lineRepeater.itemAt(index)
+        return row ? scroll.y + row.y : 0
+    }
 
     function escaped(value) {
         return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -70,13 +75,14 @@ ColumnLayout {
         Column {
             id: listing
             Repeater {
+                id: lineRepeater
                 model: view.lines
                 delegate: Rectangle {
                     id: row
                     required property int index
                     required property string modelData
-                    readonly property int lineNumber: view.firstLine + index
-                    readonly property bool marked: !!view.highlight && lineNumber >= view.highlight.from && lineNumber <= view.highlight.to
+                    readonly property int lineNumber: view.sourceNumbers.length ? view.sourceNumbers[index] : view.firstLine + index
+                    readonly property bool marked: lineNumber > 0 && !!view.highlight && lineNumber >= view.highlight.from && lineNumber <= view.highlight.to
                     objectName: "code-line-" + lineNumber
                     implicitWidth: line.implicitWidth + Theme.graphSectionGap
                     width: implicitWidth
@@ -100,7 +106,7 @@ ColumnLayout {
                         Text {
                             width: numberWidth.advanceWidth + Theme.graphControlGap
                             horizontalAlignment: Text.AlignRight
-                            text: row.lineNumber
+                            text: row.lineNumber > 0 ? row.lineNumber : ""
                             font: numberWidth.font
                             color: Theme.textSecondary
                         }
@@ -122,6 +128,6 @@ ColumnLayout {
         id: numberWidth
         font.family: Theme.fontMono
         font.pixelSize: Theme.fontSmall
-        text: String(view.firstLine + view.lines.length - 1)
+        text: String(view.sourceNumbers.length ? Math.max(...view.sourceNumbers) : view.firstLine + view.lines.length - 1)
     }
 }

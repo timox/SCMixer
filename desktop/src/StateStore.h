@@ -69,6 +69,7 @@ signals:
 
 private:
     void updateInsertFailures();
+    void clearMeters();
 
     QHash<QString, MeterModel *> m_meterModels;
     QVariantMap m_inputDevice;

@@ -127,6 +127,8 @@ QtObject {
     readonly property int inputMapNumberWidth: 34
     readonly property int inputMapDotSize: 3
     readonly property int inputMapChipHeight: 24
+    readonly property int measuresWaveHeight: 250
+    readonly property int measuresNeutralHeight: 140
     readonly property int responseHeight: 260
     readonly property int responseInset: 6
     readonly property int responseLegendWidth: 18

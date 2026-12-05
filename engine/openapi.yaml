@@ -398,11 +398,13 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [name, index, rate, default, setting]
+                      required: [name, index, rate, default, setting, node, output]
                       properties:
                         name: { type: string }
                         index: { type: integer, minimum: 0 }
                         rate: { type: string }
+                        node: { type: [integer, 'null'], minimum: 0, description: Index du UGen de contrôle compilé. }
+                        output: { type: [integer, 'null'], minimum: 0, description: Premier port du contrôle nommé dans ce UGen. }
                         default:
                           oneOf:
                             - { type: [number, string] }
@@ -418,13 +420,17 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [scope, stage, sourceRanges, nodeRange]
+                      required: [scope, stage, sourceRanges, nodeRange, nodeIndices]
                       properties:
                         scope: { type: string, enum: [source, output] }
                         stage: { type: string }
                         sourceRanges: { $ref: '#/components/schemas/DspSourceRanges' }
+                        nodeIndices:
+                          type: array
+                          items: { type: integer, minimum: 0 }
+                          description: Indices des UGens compilés attribués à cet étage. Les UGens partagés ou dont le compilateur a remplacé l’identité peuvent rester sans attribution.
                         nodeRange:
-                          description: Indices compilés inclusifs, null pour les définitions composites sans provenance par étage.
+                          description: Bornes inclusives si les indices attribués sont contigus, sinon null.
                           type: [object, 'null']
                           required: [from, to]
                           properties:
@@ -434,12 +440,21 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, index, name, className, operator, rate, calculationRate, inputs, outputs]
+                      required: [id, index, name, className, operator, rate, calculationRate, inputs, outputs, stage, sourceRange]
                       properties:
                         id: { type: integer, minimum: 0 }
                         index: { type: integer, minimum: 0 }
                         name: { type: string, description: Libellé incluant l’opérateur pour les clients existants. }
                         className: { type: string }
+                        stage: { type: [string, 'null'], description: Étage de construction connu. }
+                        sourceRange:
+                          description: Bloc de construction qui a créé ce UGen. Lignes inclusives en base un.
+                          type: [object, 'null']
+                          required: [file, from, to]
+                          properties:
+                            file: { type: string }
+                            from: { type: integer, minimum: 1 }
+                            to: { type: integer, minimum: 1 }
                         operator: { type: [string, 'null'] }
                         rate: { type: string, enum: [scalar, control, audio, demand] }
                         calculationRate: { type: string, enum: [ir, kr, ar, dr] }
@@ -643,6 +658,46 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
+  /api/sources/{id}/response:
+    parameters: [ { $ref: '#/components/parameters/SourceId' } ]
+    get:
+      tags: [Mesures]
+      summary: Réponse impulsionnelle de la chaîne
+      parameters: [{ name: points, in: query, schema: { type: integer, minimum: 32, maximum: 512, default: 160 } }]
+      responses:
+        '200': { description: Mesure SuperCollider, content: { application/json: { schema: { $ref: '#/components/schemas/ChainResponse' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/sources/{id}/response/preview:
+    parameters: [ { $ref: '#/components/parameters/SourceId' } ]
+    post:
+      tags: [Mesures]
+      summary: Mesure avec des réglages temporaires
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ResponsePreview' } } }
+      responses:
+        '200': { description: Mesure SuperCollider, content: { application/json: { schema: { $ref: '#/components/schemas/ChainResponse' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/sources/{id}/processing-graph/response/preview:
+    parameters: [ { $ref: '#/components/parameters/SourceId' } ]
+    post:
+      tags: [Mesures]
+      summary: Contributions théoriques isolées d’un étage avec des réglages temporaires
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/StageCurvePreview' } } }
+      responses:
+        '200': { description: Courbes isolées, content: { application/json: { schema: { $ref: '#/components/schemas/StageCurve' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /api/sources/{id}/processing-graph/response:
     parameters: [ { $ref: '#/components/parameters/SourceId' } ]
     get:
@@ -884,6 +939,46 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /api/outputs/{output}/response:
+    parameters: [ { $ref: '#/components/parameters/Output' } ]
+    get:
+      tags: [Mesures]
+      summary: Réponse impulsionnelle de la chaîne
+      parameters: [{ name: points, in: query, schema: { type: integer, minimum: 32, maximum: 512, default: 160 } }]
+      responses:
+        '200': { description: Mesure SuperCollider, content: { application/json: { schema: { $ref: '#/components/schemas/ChainResponse' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/outputs/{output}/response/preview:
+    parameters: [ { $ref: '#/components/parameters/Output' } ]
+    post:
+      tags: [Mesures]
+      summary: Mesure avec des réglages temporaires
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ResponsePreview' } } }
+      responses:
+        '200': { description: Mesure SuperCollider, content: { application/json: { schema: { $ref: '#/components/schemas/ChainResponse' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/outputs/{output}/processing-graph/response/preview:
+    parameters: [ { $ref: '#/components/parameters/Output' } ]
+    post:
+      tags: [Mesures]
+      summary: Contributions théoriques isolées d’un étage avec des réglages temporaires
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/StageCurvePreview' } } }
+      responses:
+        '200': { description: Courbes isolées, content: { application/json: { schema: { $ref: '#/components/schemas/StageCurve' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /api/outputs/{output}/processing-graph/response:
     parameters: [ { $ref: '#/components/parameters/Output' } ]
     get:
@@ -1171,6 +1266,12 @@ x-websocket:
     stateChanged:
       description: Après chaque modification de session validée ; même charge utile que GET /api/state.
       data: { $ref: '#/components/schemas/State' }
+    response.changed:
+      description: La cible a changé de révision. Relire sa réponse impulsionnelle.
+      data:
+        type: object
+        required: [target, revision]
+        properties: { target: { type: string }, revision: { type: integer } }
     engineStateChanged:
       description: À chaque changement d'état du moteur.
       data: { $ref: '#/components/schemas/EngineState' }
@@ -1460,6 +1561,57 @@ components:
             eq:
               description: "Banc EQ : champs method, low, mid, high (corps de requête { method, parameters: { low, mid, high } })."
               allOf: [ { $ref: '#/components/schemas/ParameterStage' } ]
+    ResponsePreview:
+      type: object
+      additionalProperties: false
+      required: [overrides]
+      properties:
+        overrides: { type: object, additionalProperties: { type: object } }
+        points: { type: integer, minimum: 32, maximum: 512, default: 160 }
+    ChainResponse:
+      type: object
+      required: [target, revision, sampleRate, method, points, marks, stages, excluded, neutral]
+      properties:
+        target: { type: string }
+        revision: { type: integer }
+        sampleRate: { type: number }
+        method: { const: impulse }
+        neutral: { type: boolean }
+        points:
+          type: array
+          items:
+            type: object
+            required: [hz, mid]
+            properties:
+              hz: { type: number }
+              mid: { type: [number, 'null'] }
+              side: { type: [number, 'null'] }
+        stages:
+          type: array
+          items:
+            type: object
+            required: [stage, label, summary, neutral]
+            properties: { stage: { type: string }, label: { type: string }, summary: { type: string }, neutral: { type: boolean } }
+        marks:
+          type: array
+          items:
+            type: object
+            required: [kind, hz, db]
+            properties: { kind: { enum: [peak, dip, cutoff] }, channel: { enum: [mid, side] }, hz: { type: number }, db: { type: number }, stage: { type: string } }
+        excluded:
+          type: array
+          items:
+            type: object
+            required: [stage, reason]
+            properties: { stage: { type: string }, reason: { type: string } }
+    StageCurvePreview:
+      type: object
+      additionalProperties: false
+      required: [stage, overrides]
+      properties:
+        stage: { type: string }
+        points: { type: integer, minimum: 2, maximum: 2048, default: 160 }
+        overrides: { type: object, additionalProperties: { type: object } }
     StageCurve:
       type: object
       required: [stage, graph, points]

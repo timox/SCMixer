@@ -36,10 +36,32 @@ export function readDspRegions(contents, file, locations) {
   return regions;
 }
 
+const graphRanges = new Map();
+
+function registerGraphRanges(contents, file) {
+  let open;
+  for (const [index, line] of contents.split(/\r?\n/).entries()) {
+    const marker = /^\s*\/\/ graph:(begin|end) (\w+)\s*$/.exec(line);
+    if (!marker) continue;
+    const [, action, id] = marker;
+    if (action === 'begin' && !open && !graphRanges.has(id)) {
+      open = { id, from: index + 2 };
+    } else if (action === 'end' && open?.id === id && index >= open.from) {
+      graphRanges.set(id, { file, from: open.from, to: index });
+      open = undefined;
+    } else throw new Error(`${file}:${index + 1} : délimitation de provenance DSP invalide (${id}).`);
+  }
+  if (open) throw new Error(`${file} : région de provenance DSP sans fin (${open.id}).`);
+}
+
+export const graphSourceRange = id => graphRanges.get(id) ?? null;
+
 const locations = new Map();
-const files = new Map([sourceFile, outputFile, vstFile].map((file) => [
-  file, readDspRegions(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'), file, locations),
-]));
+const files = new Map([sourceFile, outputFile, vstFile].map(file => {
+  const contents = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+  registerGraphRanges(contents, file);
+  return [file, readDspRegions(contents, file, locations)];
+}));
 
 function sc(source, ...ids) {
   const blocks = ids.map((id) => {

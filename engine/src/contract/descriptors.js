@@ -522,13 +522,24 @@ export function graphStages(name, controls, nodes, variant) {
       for (const control of controls) {
         if (Object.hasOwn(names, control.name)) control.setting = {scope, stage, field: names[control.name]};
       }
-      stages.push({scope, stage, sourceRanges: copy ? [] : model.sourceRanges ?? [], nodeRange: null});
+      stages.push({scope, stage, sourceRanges: copy ? [] : model.sourceRanges ?? [], nodeIndices: [], nodeRange: null});
     }
   }
   collect('source', source);
   collect('source', bandCompressor, 'bandCompressor.');
   collect('output', CATALOG.output);
-  if (stages.length === 1 && nodes.length) stages[0].nodeRange = {from: nodes[0].index, to: nodes.at(-1).index};
+  for (const stage of stages) {
+    const members = stages.length === 1 ? nodes : nodes.filter(node => node.stage === stage.stage);
+    stage.nodeIndices = members.map(node => node.index);
+    if (!members.length) continue;
+    const constructionRanges = [...new Set(members.map(node => node.sourceRange).filter(Boolean))];
+    if (constructionRanges.length) stage.sourceRanges = constructionRanges;
+    const {index: from} = members[0], {index: to} = members.at(-1);
+    if (to - from + 1 === members.length) stage.nodeRange = {from, to};
+    if (stages.length === 1) {
+      for (const node of members) node.stage = stage.stage;
+    }
+  }
   return stages;
 }
 

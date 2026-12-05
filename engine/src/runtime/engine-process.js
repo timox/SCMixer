@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { describeSources, inputChannels, sameInputRouting } from '../session/source-inputs.js';
 import { processingActive, projectTopology } from '../contract/signal-topology.js';
+import { renderImpulse } from './impulse-render.js';
+import { responseSettings, measuredResponse, previewCode } from './measured-response.js';
 import { beginStageSpectrum } from './stage-spectrum.js';
 import { readTopologyPorts } from './topology-ports.js';
 import { spawn } from 'node:child_process';
@@ -165,6 +167,10 @@ export class EngineProcess extends EventEmitter {
   #status = 'stopped'; #error = null; #scsynthPid = null;
   #models = { Compander: true, CompanderD: false, FaustRMS: false };
   #session; #generation = 0;
+  #renderImpulse;
+  #responseSequence = 0;
+  #responseCache = new Map();
+  #responseRevisions = new Map();
   #meterIds = new Map(); #nextMeterId = 0;
   #ctx = null; #abortBoot = null; #cleanup = Promise.resolve(); #transition = false;
   #mutations = Promise.resolve(); #runtime = null;
@@ -178,7 +184,7 @@ export class EngineProcess extends EventEmitter {
     verifyPorts = verifyOscPorts, watchIntervalMs = 1000, langPort = DEFAULT_LANG_PORT, askTimeoutMs = 30_000, resolveAttempts = 20,
     apiUrl = process.env.SCMIXER_TIMOXVASIO_URL || DEFAULT_TIMOXVASIO_URL,
     timoxVasioEngineExe = process.env.SCMIXER_TIMOXVASIO_ENGINE_EXE || DEFAULT_TIMOXVASIO_ENGINE_EXE,
-    scDir = DEFAULT_SC_DIR, timoxVasio,
+    scDir = DEFAULT_SC_DIR, timoxVasio, impulseRenderer = renderImpulse,
     vstDirectory, vstProbe,
     vstSupervisorFactory = async options => {
       const { VstHostSupervisor } = await import('./vst-host-supervisor.js');
@@ -207,6 +213,7 @@ export class EngineProcess extends EventEmitter {
     this.#timoxVasio = timoxVasio ?? new TimoxVasioClient({ apiUrl, registry: this.#registry, engineExe: timoxVasioEngineExe });
     this.#timoxVasio.on?.('routingError', (message) => this.#journalAppend('timoxVasio', message));
     this.#scDir = scDir;
+    this.#renderImpulse = impulseRenderer;
     this.#logFile = dataDir ? path.join(dataDir, 'logs', 'sclang.log') : null;
     this.#session = store.load();
     /** Enregistrement WAV de la sortie Master ; commandes par la file sclang, sans modifier la session. */
@@ -267,6 +274,10 @@ export class EngineProcess extends EventEmitter {
 
   #setStatus(status, error = null) {
     this.#status = status;
+    if (status !== 'running') {
+      for (const job of this.#responseCache.values()) job.controller.abort();
+      this.#responseCache.clear();
+    }
     this.#error = error;
     if (status === 'stopped' || status === 'failed') this.#timoxVasio.clearRouting?.();
     this.#journalAppend('service', error ? `moteur ${status} : ${error}` : `moteur ${status}`);
@@ -279,8 +290,15 @@ export class EngineProcess extends EventEmitter {
   }
 
   #commitSession(session) {
+    const previous = this.#session;
     this.#session = session;
     this.#generation += 1;
+    const updated = [...new Set([...previous.sources, ...session.sources].map(source => source.id)),
+      ...Object.keys(session.outputs)].filter(id => {
+      if (Object.hasOwn(session.outputs,id)) return !isDeepStrictEqual(previous.outputs[id],session.outputs[id]);
+      return !isDeepStrictEqual(previous.sources.find(s => s.id === id), session.sources.find(s => s.id === id));
+    });
+    for (const target of updated) this.#invalidateResponse(target);
     this.emit('session', { session: structuredClone(session), generation: this.#generation });
   }
 
@@ -805,7 +823,10 @@ export class EngineProcess extends EventEmitter {
         supervisor: await this.#vstSupervisorFactory(),
         scsynthPid: this.#scsynthPid, hostExecutable: path.join(ctx.vstExtension, 'plugins', 'host.exe'),
         catalog: this.vstCatalog, run: (code) => ctx.queue.run(code, { result: true }),
-        log: message => this.#journalAppend('service', message), changed: () => this.emit('vstState'),
+        log: message => this.#journalAppend('service', message), changed: target => {
+          this.#invalidateResponse(target);
+          this.emit('vstState');
+        },
       });
       if (this.#ctx !== ctx) {
         await ctx.vst.dispose();
@@ -971,6 +992,58 @@ export class EngineProcess extends EventEmitter {
       }
       return { session, status: this.#status, definitions };
     });
+  }
+
+  #invalidateResponse(target) {
+    const revision = ++this.#responseSequence;
+    if (Object.hasOwn(this.#session.outputs,target) || this.#session.sources.some(s => s.id === target))
+      this.#responseRevisions.set(target,revision);
+    else this.#responseRevisions.delete(target);
+    for (const key of [target,target + '/preview']) {
+      this.#responseCache.get(key)?.controller.abort();
+      this.#responseCache.delete(key);
+    }
+    this.emit('response.changed',{target,revision});
+  }
+
+  async measureResponse(target, output, points, overrides = null) {
+    const settings = responseSettings(this.#session,target,output,overrides ?? {});
+    const ctx = this.#ctx;
+    if (!ctx || this.#status !== 'running') throw this.#notRunning('mesure impulsionnelle');
+    const revision = this.#responseRevisions.get(target) ?? 0;
+    const sampleRate = Math.round(this.#audioClock?.sampleRate || this.runtime()?.sampleRateActual || 0);
+    if (!(sampleRate > 0)) throw busy('Fréquence de session indisponible.');
+    if (!output && this.vstInserts(target).some(insert => !insert.directConfirmed))
+      throw busy('La réponse avec un insert VST3 actif ne peut pas être reproduite hors ligne.');
+    const key = target + (overrides ? '/preview' : '');
+    const fingerprint = JSON.stringify([revision,sampleRate,settings.preview]);
+    let job = this.#responseCache.get(key);
+    if (job?.fingerprint !== fingerprint) {
+      job?.controller.abort();
+      const controller = new AbortController();
+      const prepare = (file, duration) => this.#serializeMutation(() => {
+        if (ctx !== this.#ctx || revision !== (this.#responseRevisions.get(target) ?? 0)) throw busy('La cible a changé.');
+        const script = JSON.stringify(fwd(path.join(SC_DIR,'response-score.scd')));
+        return this.diagnostic(script + '.load.value(' + [JSON.stringify(target),output,
+          previewCode(settings.preview),JSON.stringify(fwd(file)),duration].join(', ') + ')');
+      });
+      const executable = process.platform === 'win32' ? path.join(this.#scDir,'scsynth.exe') : 'scsynth';
+      job = {fingerprint,controller,render:this.#renderImpulse({output,width:settings.width,sampleRate,
+        blockSize:computeServerOptions(this.#sizing).blockSize,prepare,executable,signal:controller.signal})};
+      this.#responseCache.set(key,job);
+    }
+    let wave;
+    try { wave = await job.render; }
+    catch (error) {
+      if (this.#responseCache.get(key) === job) this.#responseCache.delete(key);
+      if (job.controller.signal.aborted) throw busy('Mesure remplacée ou moteur arrêté.');
+      if (error instanceof ApiError) throw error;
+      throw new ApiError('SC_COMMAND_FAILED',502,error.message);
+    }
+    if (job.controller.signal.aborted || this.#ctx !== ctx) throw busy('Mesure remplacée ou moteur arrêté.');
+    if (job.result?.points.length !== points)
+      job.result = measuredResponse(wave,{target,revision,sampleRate,output,points,...settings});
+    return job.result;
   }
 
   #spectrumMeasurement = null;

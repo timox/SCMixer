@@ -186,6 +186,21 @@ inline Operation putSourcesByIdViz(const QString &id)
     return {QStringLiteral("PUT"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/viz")};
 }
 
+inline Operation getSourcesByIdResponse(const QString &id)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/response")};
+}
+
+inline Operation postSourcesByIdResponsePreview(const QString &id)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/response/preview")};
+}
+
+inline Operation postSourcesByIdProcessingGraphResponsePreview(const QString &id)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing-graph/response/preview")};
+}
+
 inline Operation getSourcesByIdProcessingGraphResponse(const QString &id)
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing-graph/response")};
@@ -264,6 +279,21 @@ inline Operation putOutputsByOutputByStage(const QString &output, const QString 
 inline Operation patchOutputsByOutputByStage(const QString &output, const QString &stage)
 {
     return {QStringLiteral("PATCH"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/") + QString::fromLatin1(QUrl::toPercentEncoding(stage))};
+}
+
+inline Operation getOutputsByOutputResponse(const QString &output)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/response")};
+}
+
+inline Operation postOutputsByOutputResponsePreview(const QString &output)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/response/preview")};
+}
+
+inline Operation postOutputsByOutputProcessingGraphResponsePreview(const QString &output)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/processing-graph/response/preview")};
 }
 
 inline Operation getOutputsByOutputProcessingGraphResponse(const QString &output)

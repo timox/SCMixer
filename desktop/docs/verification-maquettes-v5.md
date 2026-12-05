@@ -12,7 +12,7 @@ La [définition des couloirs](../../assets/design-system/design-system/couloirs.
 
 **Maquette 6 révisée.** Lors de l’audit de `f19387d`, `SourcePairMap.qml` affichait 128 cases et seize lignes pour 256 entrées. La correction est documentée avec le cas Traktor, les tests de géométrie et les interactions dans le [bilan de la carte canal par canal](sources-paires/carte-entrees.md).
 
-**Diagnostic P11.** La dernière consigne demande de réutiliser la route `GET /api/synthdefs/{name}/graph`, déjà déclarée dans `engine/openapi.yaml` et servie par `engine/src/api/routes/engine.js`. Le test de mx_in_2 confirme que le lissage a une plage de nœuds inconnue. La maquette 8 quater exige que le moteur conserve la provenance des UGens lors de la construction des étages composites. Voir [l’association aux étages](../../engine/src/contract/descriptors.js) et le [test d’intégration sclang](../../engine/tests/sc-integration.test.js).
+**Diagnostic P11.** Le graphe publié par `GET /api/synthdefs/{name}/graph` associe désormais les UGens attestés à leur étage de construction, y compris dans les définitions composites. Dans la [capture du passe-haut latéral](diagnostic-dsp/fiche-graphe-compile.png), 18 UGens appartiennent à l’étage, sur les 355 de la définition complète. Le routage commun et les UGens sans provenance attestée restent sans attribution. La navigation Code rejoint la région de construction publiée par le moteur.
 
 ### Couloirs · contrôle du lot 0
 
@@ -51,14 +51,52 @@ La [livraison du 5 décembre](../../assets/design-system/LISEZMOI.md) contient s
 | 8 · Dictionnaire | Navigation et fiche intégrée | Le volet de contexte montre le code et les notes. Une région commune à plusieurs étages est signalée sans surlignage trompeur. |
 | 8 bis · Aide DSP | Arguments, avertissements et exemples | La capture intégrée à 1280 × 800 conserve le contexte pendant la consultation de HPF. |
 | 8 ter · Variantes | Copie, édition, cible et comparaison à l’origine | La comparaison occupe 290 px à droite en grand format et passe sous l’éditeur à 620 et 355 px. |
-| 8 quater · Graphe compilé | Inspection d’un nœud et de ses voisins | La vue du graphe complet avec ports et périmètre d’étage reste à réaliser. Le moteur ne connaît pas toujours ce périmètre. |
-| 9 · Mesures | Acquisition, gel, cadence et modes M/S et G/D | Spectre initialement replié, sorties dans Mixage, colonne de 355 px au lieu de 420. La référence exige aussi la réponse impulsionnelle mesurée sur la cible. |
+| 8 quater · Graphe compilé | Vue d’étage, SynthDef entière, ports, contrôles et navigation vers Code et Aide | La sélection suit les indices attestés, y compris lorsque ceux-ci sont discontinus. |
+| 9 · Mesures | Acquisition, gel, cadence et modes M/S et G/D | La réponse de la cible et de ses aperçus vient du rendu impulsionnel SuperCollider. La durée d’un rendu neuf dépasse encore le budget interactif de 250 ms. |
 
 Les [captures du graphe](graphe-audio/), les [captures Diagnostic et DSP](diagnostic-dsp/), le [dialogue des sources](sources-paires/README.md) et les [captures des effets](effets-vst3/) documentent les états déjà réalisés. Les verdicts des audits antérieurs portaient sur leurs préalables respectifs.
 
-## Essai M3
+## Mesure de la réponse par SuperCollider
 
-### Préalables Qt de Mesures
+Les routes `GET …/response` et `POST …/response/preview` sont disponibles pour les sources et pour Master et Cue. Le moteur lit les valeurs et les noms de SynthDefs sur les nœuds du groupe sélectionné. Il rend la chaîne avec scsynth en mode hors temps réel, dans un répertoire temporaire privé. Un aperçu remplace des réglages dans la copie. Le score de mesure n’est jamais envoyé au serveur audio de la session.
+
+À la fréquence de la session, l’excitation à −20 dBFS donne 16 384 échantillons par réponse. La mesure d’une source excite simultanément les entrées et combine l’énergie des deux sorties du mixeur. Master et Cue utilisent deux impulsions stéréo, l’une en phase et l’autre en opposition, pour séparer leurs réponses Mid et Side. La FFT est normalisée par l’amplitude d’excitation, lissée au 1/24 d’octave et échantillonnée entre 20 Hz et la plus petite valeur entre 20 kHz et Nyquist. Un silence mesuré conserve un gain nul en amplitude, représenté par une absence de valeur finie en dB.
+
+Le moteur indique les étages exclus de la mesure de réponse linéaire. Un insert VST3 actif dont le traitement ne peut pas être reproduit en NRT rend la mesure de la source indisponible. Les chemins de télémétrie et de transposition exclus de la copie de mesure sont conservés dans le graphe en direct. La session émet `response.changed` pour la cible modifiée. Les demandes identiques partagent le rendu et un nouvel aperçu annule le précédent.
+
+Le graphe de chaîne et son aperçu utilisent les mesures de SuperCollider. Les contributions théoriques d’une bande isolée restent disponibles depuis l’API dédiée. Les trois courbes de transfert statiques de dynamique conservent leur calcul partagé. Le module client `ChainResponse.js` a été retiré.
+
+Sur huit lectures consécutives du même score à 48 kHz, le rendu et la FFT ont pris une médiane de 189 ms pour le BHiPass de source (171 à 254 ms) et de 388 ms pour Master (187 à 438 ms). La mesure chronométrée exclut la consultation des nœuds du serveur, la construction du score et le transport HTTP. Sur le dernier banc de cinq rendus, les médianes de préparation plus rendu et FFT sont de 217,1 ms pour la source et 248,9 ms pour Master. Certains passages dépassent 250 ms avant même le transport HTTP. La suite intégrale passe avec 411 tests moteur réussis et deux tests VST3 conditionnels ignorés. Les 12 suites Qt passent. Le chemin en temps réel nécessiterait déjà 341 ms pour acquérir les 16 384 échantillons à 48 kHz. La première lecture lance scsynth avec les extensions de sa distribution. Le moteur réutilise le rendu par cible et révision et relance avec les chemins d’extensions usuels si une UGen manque.
+
+La comparaison de la mesure BHiPass avec la référence Qt sur 13 fréquences donne un écart maximal de 0,202 dB. Les écarts maximaux sont de 0,200 dB pour le passe-haut de sortie, 0,004 dB pour la cloche, 0,101 dB pour le passe-bande et 0,057 dB pour les plateaux. Près de 622 Hz, le creux de réjection lissé atteint −26,83 dB, contre −28,20 dB pour la référence ponctuelle. L’isolation de bande atteint −149,29 dB à 20 kHz, sous le plancher historique de −120 dB. La variante atténuée mesurée s’écarte de son origine de −6,02 dB. Le test vérifie la séparation des réponses Mid/Side et relit les contrôles du serveur après un aperçu. Le rendu isolé de 256 canaux aboutit avec un chargement des définitions par fichier. Le démarrage de la session de test complète de cette largeur a atteint son délai de 120 s.
+
+### Vérification des solos de l’égaliseur
+
+Avant correction, la synthèse pouvait produire du silence en solo grave alors que scsynth continuait de fonctionner. L’expression de sommation de la chaîne isolée multipliait le résultat partiel par la porte de la bande suivante. Chaque multiplication entre une bande et sa porte est maintenant parenthésée avant la somme. La fiche du réglage décrit aussi la priorité de la coupure lorsqu’une même bande est en solo.
+
+Mesures sur le serveur de test à 48 kHz, en dB, par rapport à l’impulsion d’entrée.
+
+| Sélection | 40 Hz | 1,1 kHz | 16 kHz |
+|---|---:|---:|---:|
+| Solo grave | −0,01 | −51,59 | −151,20 |
+| Solo médium | −62,81 | −0,07 | −65,34 |
+| Solo aigu | −147,87 | −45,61 | 0,00 |
+
+La coupure aiguë seule laisse passer 20 Hz à 0,00 dB et atténue 20 kHz à −91,29 dB. En relâchant les solos, le test retrouve tous les points de la réponse initiale. [Test d’intégration de la réponse](../../engine/tests/impulse-render.test.js)
+
+## Vue Mesures 9
+
+À 1280 × 800, la fenêtre Qt conserve 250 px pour l’onde et 420 px pour la colonne Spectre Master et Sorties. La cible reste indépendante de Traitements tant que le suivi est désactivé. À 355 px, les quatre panneaux s’empilent et un défilement vertical donne accès aux sorties. Le scénario vérifie la largeur des panneaux et l’absence de défilement horizontal. La barre commune Qt contient les commandes de démarrage et décale les panneaux vers le bas par rapport à la maquette. [Maquette 9](../../assets/design-system/maquettes/maquette-9-mesures.png)
+
+Les deux captures proviennent de la fenêtre Qt exécutée avec le rendu logiciel. Le test applique les états arrêté puis en marche au magasin de l’application. La courbe du passe-haut utilise 256 points mesurés dans scsynth hors temps réel à 48 kHz, avec un repère de −3 dB à 80,38 Hz. L’onde passe par un WebSocket local. Ses échantillons, les niveaux du spectre et les mètres sont des signaux de test déterministes. [Arrêt](captures/mesures-9-arret.png) · [En marche](captures/mesures-9-direct.png) · [Scénario Qt](../tests/qml/tst_espace.qml) · [Réponse de scsynth](../tests/fixtures/measured-bhipass80.json)
+
+Le scénario exerce également le gel de l’onde, la reprise, la crête maintenue du spectre, l’échelle ajustée, les limites fixes et la disparition de l’aperçu à la fin du geste. Une réponse de test dédiée déclenche les cas de chaîne neutre et de point hors cadre. Le test de ressources vérifie les routes GET et POST et l’invalidation sur événement de la cible. [Ressources Qt](../tests/tst_resources.cpp)
+
+## Historique des essais M3 antérieurs à l’intégration
+
+La reconstruction complète de l’application avec Qt 6.12 et MinGW réussit. CTest passe les 12 suites en 46,70 s, dont la suite Qt Quick en 46,69 s.
+
+### État des préalables Qt avant la vue 9
 
 Après reconstruction, les douze suites CTest passent et l’outil de capture produit 24 vues sur fixtures. La [capture de l’espace Mesures](captures/mesures-prealables.png) montre la cible source mono, le suivi désactivé et l’échelle ajustée à +6/−12 dB. Elle montre également que le spectre démarre encore replié et que la colonne des sorties reste à construire pour la maquette 9.
 

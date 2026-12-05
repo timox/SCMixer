@@ -1,4 +1,9 @@
+#include <QDataStream>
+#include <QDir>
 #include <QFile>
+#include <QQuickWindow>
+#include <QWebSocketServer>
+#include <cmath>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlContext>
@@ -50,6 +55,37 @@ public:
     {
         transport.reply(transport.requests.size() - 1, status, QJsonDocument::fromVariant(body.toVariant()).toJson());
     }
+    Q_INVOKABLE WaveformStream *openTestWave()
+    {
+        if (!waveServer.isListening() && !waveServer.listen(QHostAddress::LocalHost))
+            return nullptr;
+        return new WaveformStream(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(waveServer.serverPort())), this);
+    }
+    Q_INVOKABLE bool sendTestWave(int index)
+    {
+        if (!waveServer.hasPendingConnections())
+            return false;
+        auto *socket = waveServer.nextPendingConnection();
+        for (int tap = 0; tap < 2; ++tap) {
+            QByteArray bytes;
+            QDataStream out(&bytes, QIODevice::WriteOnly);
+            out.setByteOrder(QDataStream::LittleEndian);
+            out.setFloatingPointPrecision(QDataStream::SinglePrecision);
+            constexpr quint16 bins = 384;
+            out << quint16(index) << quint8(tap) << quint8(0) << bins;
+            for (int bin = 0; bin < bins; ++bin) {
+                const float amplitude = float((tap ? .65 : 1.) * (.45 * std::sin(bin * .08) + .25 * std::sin(bin * .21 + tap * .35)));
+                out << amplitude - .05f << amplitude + .05f;
+            }
+            socket->sendBinaryMessage(bytes);
+        }
+        return true;
+    }
+    Q_INVOKABLE bool captureMeasures(QQuickWindow *window, const QString &name)
+    {
+        const auto dir = qEnvironmentVariable("SCMIXER_MEASURES_CAPTURES");
+        return dir.isEmpty() || (window && window->grabWindow().save(QDir(dir).filePath(name + ".png")));
+    }
     Q_INVOKABLE void applyState(const QVariantMap &state) { m_store->applyState(QJsonObject::fromVariantMap(state)); }
     Q_INVOKABLE void applyParameters(const QVariantMap &parameters) { m_store->applyParameters(QJsonObject::fromVariantMap(parameters)); }
     Q_INVOKABLE void applyEvent(const QString &type, const QVariantMap &data) { m_store->applyEvent(type, QJsonObject::fromVariantMap(data)); }
@@ -60,6 +96,7 @@ public:
     }
 
 private:
+    QWebSocketServer waveServer{QStringLiteral("Mesures Qt Test"), QWebSocketServer::NonSecureMode};
     StateStore *m_store;
     FakeChannel channel;
     FakeTransport transport;
@@ -80,6 +117,7 @@ public slots:
         QQmlContext *context = engine->rootContext();
         context->setContextProperty(QStringLiteral("parametersFixture"), fixture("parameters").toVariantMap());
         context->setContextProperty(QStringLiteral("stateFixture"), fixture("state").toVariantMap());
+        context->setContextProperty(QStringLiteral("measuredBHiPassFixture"), fixture("measured-bhipass80").toVariantMap());
         context->setContextProperty(QStringLiteral("graphsFixture"), fixture("graphs").toVariantMap());
         context->setContextProperty(QStringLiteral("topologyFixture"), fixture("signal-topology").toVariantMap());
         context->setContextProperty(QStringLiteral("testStore"), store);

@@ -140,7 +140,7 @@ TestCase {
         compare(api.mutations.length, 0)
     }
 
-    function test_bordInferieurOndeSansVoisin() {
+    function test_hauteurOndeDansMesures() {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)
         w.afficherTraitements(stateFixture.sources[0].id, false)
@@ -154,7 +154,8 @@ TestCase {
         tryVerify(() => bouton.mapToItem(wave, 0, bouton.height).y <= wave.height - 4)
         const point = bord.mapToItem(w.contentItem, bord.width / 2, bord.height / 2)
         mouseDrag(w.contentItem, point.x, point.y, 0, 100)
-        tryVerify(() => wave.height >= debut + 80)
+        compare(debut, 250)
+        compare(wave.height, debut)
         compare(api.mutations.length, 0)
     }
 
@@ -178,7 +179,10 @@ TestCase {
             const dy = before > p.SplitView.minimumHeight + 70 ? -60 : 60
             const point = edge.mapToItem(w.contentItem, edge.width / 2, edge.height / 2)
             mouseDrag(w.contentItem, point.x, point.y, 0, dy)
-            tryVerify(() => (p.height - before) * Math.sign(dy) > 30, 3000, "Bord inférieur · " + p.objectName)
+            if (p.objectName === "wave" && w.espaceMesures)
+                compare(p.height, 250)
+            else
+                tryVerify(() => (p.height - before) * Math.sign(dy) > 30, 3000, "Bord inférieur · " + p.objectName)
             findChild(p, "detachButton").clicked()
             tryVerify(() => p.fenetreFlottante.visible, 3000, "Détachement · " + p.objectName)
             p.fenetreFlottante.close()
@@ -238,6 +242,126 @@ TestCase {
         follow.toggled(false)
         tryCompare(selector, "currentText", "Master")
         compare(api.mutations.length, 0)
+    }
+
+    QtObject {
+        id: measureTarget
+        readonly property bool connected: true
+        property int revision: 1
+        property bool neutral: false
+        property bool measured: true
+        property var graph: []
+        signal failed(string stage, string message)
+        signal responseChanged(int revision)
+        function refresh() {}
+        function readCurve(stage, count, owner, done) { done([], "") }
+        function readResponse(count, overrides, owner, done) {
+            if (measured) { done(measuredBHiPassFixture, ""); return }
+            const draft = Object.keys(overrides).length > 0
+            const points = [{hz:20,mid:-23},{hz:40,mid:-11},{hz:80,mid:-3},{hz:160,mid:-0.4},
+                            {hz:500,mid:0},{hz:1500,mid:1},{hz:3000,mid:draft ? 14 : 4},{hz:6000,mid:0.4},{hz:20000,mid:0}]
+            done({revision, neutral, points: neutral ? points.map(p => ({hz:p.hz,mid:0})) : points,
+                stages:[{stage:"hp",label:"Passe-haut",summary:"80 Hz",neutral},{stage:"eq",label:"Égaliseur",summary:"3 bandes",neutral},{stage:"limiter",label:"Limiteur",summary:"",neutral:true}],
+                marks:neutral ? [] : [{hz:80,db:-3,kind:"cutoff"},{hz:3000,db:4,kind:"peak"}],
+                excluded:[{stage:"limiter",reason:"nonLinear"}]}, "")
+        }
+        function source(id) { return this }
+        function output(id) { return this }
+    }
+    QtObject {
+        id: measureAnalyzer
+        property var state: ({state:"stopped",bandsHz:[],rateHz:15})
+        property var spectrum: ({})
+        property bool pending: false
+        property string error: ""
+        signal started()
+    }
+    function test_mesuresOndeSpectreEtReponse() {
+        testBridge.reset()
+        const state = JSON.parse(JSON.stringify(stateFixture))
+        state.sources[0].name = "vlc"
+        state.sources[0].displayName = "vlc"
+        state.engine.status = "stopped"
+        state.engine.scsynthPid = null
+        testBridge.applyState(state)
+        measureTarget.measured = true
+        measureTarget.revision = measuredBHiPassFixture.revision
+        measureTarget.neutral = false
+        measureAnalyzer.state = {state:"stopped",bandsHz:[],rateHz:15}
+        const w = createTemporaryObject(mixer, null, {width:1280,height:800,fichierEspaces:testDspNotesLocation + ".mesures.ini",processingResources:measureTarget,
+                    analyzerResource:measureAnalyzer,waveformStream:testBridge.openTestWave()})
+        w.captureMeasures()
+        const wave = findChild(w, "wave"), response = findChild(w, "measures-response")
+        const graph = findChild(response, "graph-chain-response"), spectrum = findChild(w, "spectrum")
+        tryCompare(wave, "height", 250)
+        compare(Math.round(spectrum.width), 420)
+        compare(response.points.length, 0)
+        compare(findChild(wave, "button-waveform").visible, false)
+        wait(80)
+        verify(testBridge.captureMeasures(w, "mesures-9-arret"))
+        state.engine.status = "running"
+        state.engine.scsynthPid = stateFixture.engine.scsynthPid
+        testBridge.applyState(state)
+        tryVerify(() => graph.series.length > 0)
+        compare(response.points.length, 256)
+        compare(graph.markers.length, 1)
+        mouseMove(graph, graph.xOf(80), graph.height / 2)
+        tryVerify(() => graph.nearest && Math.abs(graph.nearest.hz - 80) < 3)
+        mouseMove(graph, 0, 0)
+        verify(response.stageSummary.includes("80 Hz"))
+        verify(findChild(wave, "button-waveform").visible)
+        state.sources[0].vizEnabled = true
+        state.sources[0].vizIndex = 0
+        testBridge.applyState(state)
+        tryVerify(() => findChild(wave, "waveform-loader").item !== null, 3000, "Le flux de la source est chargé")
+        const freeze = findChild(wave, "wave-freeze")
+        let sent = false
+        tryVerify(() => { sent = sent || testBridge.sendTestWave(0); return sent }, 3000, "Le serveur de test reçoit la souscription")
+        tryCompare(freeze, "enabled", true)
+        freeze.clicked()
+        tryVerify(() => freeze.label.includes("Reprendre"))
+        freeze.clicked()
+        const bands = Array.from({length:31}, (_, i) => 20 * Math.pow(2, i / 3))
+        measureAnalyzer.state = {state:"running",bandsHz:bands,rateHz:15}
+        const values = bands.map((hz,i) => -18 - 14*Math.abs(Math.sin(i * 0.3)) - i)
+        measureAnalyzer.spectrum = {mid:values,side:values.map(v=>v-9)}
+        const analyzer = findChild(spectrum, "analyzer-panel")
+        tryVerify(() => analyzer.held.mid?.length === 31)
+        measureAnalyzer.spectrum = {mid:values.map(v=>v-4),side:values.map(v=>v-10)}
+        compare(analyzer.held.mid[0], values[0])
+        for (const output of ["master","cue"]) {
+            for (const channel of ["left","right"])
+                testBridge.applyEvent("outputMeter", {output,channel,peakDb:output === "master" ? -3.1 : -9.8,rmsDb:-18})
+        }
+        wait(100)
+        verify(testBridge.captureMeasures(w, "mesures-9-direct"))
+        measureTarget.measured = false
+        measureTarget.neutral = true
+        measureTarget.responseChanged(++measureTarget.revision)
+        tryVerify(() => response.neutral)
+        tryCompare(graph, "height", 140)
+        verify(graph.emptyText.includes("Chaîne neutre"))
+        measureTarget.neutral = false
+        measureTarget.responseChanged(++measureTarget.revision)
+        response.previewOverrides = {eq:{gain:4}}
+        tryVerify(() => response.hasPreview && graph.series.some(s => s.dashed))
+        findChild(response, "response-scale").index = 1
+        tryVerify(() => graph.clipped.some(p => p.db === 14))
+        response.previewOverrides = ({})
+        tryVerify(() => !response.hasPreview)
+        w.width = 355
+        tryCompare(w, "width", 355)
+        const scroll = findChild(w, "measures-scroll")
+        tryVerify(() => scroll.visible && scroll.contentHeight > scroll.height && scroll.contentWidth === scroll.width)
+        const origin = item => item.mapToItem(scroll.contentItem, 0, 0)
+        tryVerify(() => origin(spectrum).y >= origin(wave).y + wave.height
+                  && spectrum.width <= 355 && wave.width <= 355 && spectrum.width >= 320)
+        tryCompare(findChild(wave, "wave-freeze"), "enabled", true)
+        wait(80)
+        verify(testBridge.captureMeasures(w, "mesures-9-355"))
+        scroll.contentY = scroll.contentHeight - scroll.height
+        wait(80)
+        verify(testBridge.captureMeasures(w, "mesures-9-355-spectre"))
     }
 
     function test_changerLaDispositionConserveLeTraitement() {

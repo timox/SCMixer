@@ -53,3 +53,12 @@ function sourceExcerpt(info) {
     const range = ranges[ranges.length - 1]
     return {code: lines.slice(-(range.to - range.from + 1)).join("\n"), firstLine: range.from, range: range}
 }
+
+function sourceNumbers(info) {
+    const numbers = []
+    for (const range of info?.sourceRanges || []) {
+        if (numbers.length) numbers.push(0)
+        for (let n = range.from; n <= range.to; ++n) numbers.push(n)
+    }
+    return numbers.length === (info?.code || "").split(/\r?\n/).length ? numbers : []
+}
