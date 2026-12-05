@@ -4,6 +4,31 @@ import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
 
+test('destination physique par couloir, annulation et refus sans publication', async t => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const limits = await h.call('GET', '/api/lanes/limits');
+  assert.equal(limits.status, 200);
+  assert.deepEqual(limits.body, { minBands:2, maxBands:6, maxDepth:2, minDestinations:1,
+    sumRequired:true, cyclesAllowed:false });
+  const lane = (await h.call('GET', '/api/lanes')).body.find(l => l.outputId === 'master');
+  const path = '/api/lanes/' + lane.id + '/destinations';
+  const changes = [];
+  h.engine.on('lanes.changed', data => changes.push(data));
+  const requested = [{kind:'physical', firstChannel:lane.destinations[0].firstChannel === 5 ? 7 : 5, width:2}];
+  const applied = await h.call('PUT', path, requested);
+  assert.equal(applied.status, 200);
+  assert.deepEqual(applied.body.lane.destinations, requested);
+  assert.deepEqual(applied.body.inverse, lane.destinations);
+  const undone = await h.call('PUT', path, applied.body.inverse);
+  assert.deepEqual(undone.body.lane.destinations, lane.destinations);
+  assert.equal((await h.call('PUT', path, [])).body.error.code, 'NO_DESTINATION');
+  h.lang.reject = () => 'Refus audio';
+  assert.ok((await h.call('PUT', path, requested)).status >= 400);
+  assert.deepEqual((await h.call('GET', '/api/lanes/' + lane.id)).body, undone.body.lane);
+  assert.equal(changes.length, 2);
+});
+
 test('les couloirs restent lisibles moteur arrêté et un identifiant inconnu renvoie 404', async t => {
   const h = await startHarness();
   t.after(() => h.close());

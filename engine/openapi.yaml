@@ -566,6 +566,55 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Lane' } }
+  /api/lanes/limits:
+    get:
+      tags: [Couloirs]
+      summary: Limites des couloirs et des répartiteurs
+      responses:
+        '200':
+          description: Limites structurelles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [minBands, maxBands, maxDepth, minDestinations, sumRequired, cyclesAllowed]
+                properties:
+                  minBands: { type: integer, const: 2 }
+                  maxBands: { type: integer, const: 6 }
+                  maxDepth: { type: integer, const: 2 }
+                  minDestinations: { type: integer, const: 1 }
+                  sumRequired: { type: boolean, const: true }
+                  cyclesAllowed: { type: boolean, const: false }
+  /api/lanes/{id}/destinations:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Couloirs]
+      summary: Affecter la paire physique de Master ou Cue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 1
+              items: { $ref: '#/components/schemas/LaneDestination' }
+      responses:
+        '200':
+          description: Couloir après acquittement et destinations précédentes à renvoyer pour annuler
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lane, inverse]
+                properties:
+                  lane: { $ref: '#/components/schemas/Lane' }
+                  inverse: { type: array, items: { $ref: '#/components/schemas/LaneDestination' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }

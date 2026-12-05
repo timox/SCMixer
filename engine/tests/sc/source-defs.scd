@@ -188,6 +188,12 @@ server.waitForBoot({
       check.(lane[5].last[3] == lane[1] and: { lane[5].last[4] == [~mxMasterBus.index, ~mxCueBus.index] }, "ports réels du mix");
       check.(output[5][0][3] == ~mxCueBus.index and: { output[5][0][4] == [output[1]] }, "ports du traitement Cue");
       check.(output[5][1][3] == output[1], "bus en entrée de l’écrivain Cue");
+      ~mxSetOutputChannels.(\cue, 5);
+      check.(~mxSignalLane.("cue", true).interpret[4] == 5, "réaffectation Cue confirmée");
+      ~mxOutputs[\cue][\writer].set(\out, 6);
+      server.sync;
+      check.(~mxSignalLane.("cue", true).interpret[4] == 7, "paire physique relue dans scsynth");
+      ~mxSetOutputChannels.(\cue, output[4]);
       ~mxSources["src-2"][\nodes][\mix].set(\cueOut, ~mxMasterBus.index);
       server.sync;
       check.(~mxSignalLane.("src-2", false).interpret[5].last[4] == [~mxMasterBus.index, ~mxMasterBus.index], "bus Cue lu au serveur");

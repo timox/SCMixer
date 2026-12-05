@@ -466,13 +466,13 @@
 };
 
 // Une réponse /n_set par synthé. Seuls les contrôles de câblage sont demandés.
-~mxSignalPorts = { |rows|
+~mxSignalPorts = { |rows, writerChannel|
   var server = ~mxServer, condition = Condition(false), responders = List.new, pending = rows.size;
   var messages = rows.collect { |row|
     var stage = row[1].asSymbol, names = switch(stage,
       \mix, { [\bus, \out, \cueOut] },
       \base, { [\in, \out] },
-      \writer, { [\in] },
+      \writer, { [\in, \out] },
       \vst, { [\inBus, \outBus] },
       \vstReturn, { [\wetBus, \bus] },
       { [\bus] });
@@ -484,7 +484,7 @@
         row[4] = switch(stage,
           \mix, { [values[1], values[2]] },
           \base, { [values[1]] },
-          \writer, { [] },
+          \writer, { writerChannel.value(values[1] + 1); [] },
           \vst, { [values[1]] },
           \vstReturn, { row[6] = values[1]; [values[1]] },
           { [values[0]] });
@@ -514,7 +514,6 @@
     other = ~mxOutputs[if(id.asSymbol == \master) { \cue } { \master }];
     otherOutputNodes = other[\nodes].values.asArray.add(other[\writer]).collect(_.nodeID);
     sum = if(id.asSymbol == \master) { ~mxMasterBus.index } { ~mxCueBus.index };
-    channel = state[\firstChannel] ?? { if(id.asSymbol == \master) { 1 } { 3 } };
   } {
     state = ~mxSource.(id);
     group = state[\group];
@@ -541,7 +540,8 @@
       if(otherOutputNodes.includes(entry[0]).not) { Error("Nœud audio non identifié : " ++ entry[0]).throw };
     };
   };
-  ~mxSignalPorts.(rows);
+  ~mxSignalPorts.(rows, { |firstChannel| channel = firstChannel });
+  if(output and: { channel.isNil }) { Error("Écrivain de sortie absent dans scsynth").throw };
   [group.nodeID, bus.index, bus.numChannels, sum, channel, rows.asArray].asCompileString
 };
 
@@ -906,11 +906,13 @@
 };
 
 ~mxSetOutputChannels = { |output, firstChannel|
-  var state = ~mxOutputs[output];
+  var state = ~mxOutputs[output], confirmed;
   if(state.isNil) { Error("Sortie inconnue : " ++ output).throw };
   if([1, 3, 5, 7].includes(firstChannel).not) { Error("Paire de sortie invalide : " ++ firstChannel).throw };
-  state[\firstChannel] = firstChannel;
   state[\writer].set(\out, firstChannel - 1);
+  ~mxSignalPorts.([[state[\writer].nodeID, "writer", nil, -1, nil]], { |actual| confirmed = actual });
+  if(confirmed != firstChannel) { Error("Paire de sortie non confirmée dans scsynth").throw };
+  state[\firstChannel] = firstChannel;
   firstChannel
 };
 
