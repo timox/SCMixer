@@ -112,6 +112,12 @@ QtObject {
     readonly property int radiusMd: 4
     readonly property int radiusLg: 5
     readonly property int radiusXl: 6
+    readonly property int responseHeight: 260
+    readonly property int responseInset: 6
+    readonly property int responseLegendWidth: 18
+    readonly property real responseChainStroke: 2.5
+    readonly property real wavePreStroke: 1.2
+    readonly property real wavePostStroke: 1.8
     readonly property int listRowHeight: 40
     readonly property int listGroupHeight: 30
     readonly property int sidePanelWidth: 420

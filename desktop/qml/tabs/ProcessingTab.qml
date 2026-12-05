@@ -22,8 +22,7 @@ Item {
     property var store: null
     property var curves: null
     property var waveformStream: null
-    property alias waveformHost: workspace.waveformHost
-    property alias responseHost: workspace.responseHost
+    property alias inlineMeasures: workspace.inlineMeasures
     property string scope: "source"
     property string sourceId: ""
     property string output: "master"

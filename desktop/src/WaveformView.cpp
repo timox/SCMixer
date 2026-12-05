@@ -21,7 +21,7 @@ static_assert(sizeof(float) == sizeof(quint32) && std::numeric_limits<float>::is
 
 class WaveLines : public QSGGeometryNode {
 public:
-    explicit WaveLines(float thickness) : m_halfWidth(thickness / 2)
+    WaveLines()
     {
         auto *geometry = new QSGGeometry(QSGGeometry::defaultAttributes_Point2D(), 0);
         geometry->setDrawingMode(QSGGeometry::DrawTriangles);
@@ -31,8 +31,9 @@ public:
         setFlags(OwnsGeometry | OwnsMaterial);
     }
 
-    void draw(const QVector<float> &values, const QColor &color, qreal width, qreal height)
+    void draw(const QVector<float> &values, const QColor &color, qreal width, qreal height, qreal thickness)
     {
+        const float halfWidth = float(thickness / 2);
         auto *vertices = geometry();
         if (vertices->vertexCount() != 3 * values.size())
             vertices->allocate(int(3 * values.size()));
@@ -40,10 +41,10 @@ public:
         const auto size = values.size();
         for (qsizetype i = 0; i < size; i += 2) {
             const float x = float((i + 1) * width / size);
-            const float left = std::max(0.0f, x - m_halfWidth);
-            const float right = std::min(float(width), x + m_halfWidth);
-            const float top = std::max(0.0f, y(values.at(i + 1), height) - m_halfWidth);
-            const float bottom = std::min(float(height), y(values.at(i), height) + m_halfWidth);
+            const float left = std::max(0.0f, x - halfWidth);
+            const float right = std::min(float(width), x + halfWidth);
+            const float top = std::max(0.0f, y(values.at(i + 1), height) - halfWidth);
+            const float bottom = std::min(float(height), y(values.at(i), height) + halfWidth);
             auto *quad = points + 3 * i;
             quad[0].set(left, bottom);
             quad[1].set(left, top);
@@ -64,7 +65,6 @@ public:
     QColor color() const { return static_cast<const QSGFlatColorMaterial *>(material())->color(); }
 
 private:
-    const float m_halfWidth;
     static float y(float sample, qreal height)
     {
         return float((1.0f - std::clamp(sample, -1.0f, 1.0f)) * height * 0.5);
@@ -204,6 +204,7 @@ void WaveformStream::reconnect()
 WaveformView::WaveformView(QQuickItem *parent) : QQuickItem(parent)
 {
     setFlag(ItemHasContents);
+    connect(this, &WaveformView::strokeChanged, this, &WaveformView::update);
     connect(this, &QQuickItem::visibleChanged, this, &WaveformView::syncSubscription);
     connect(this, &QQuickItem::windowChanged, this, &WaveformView::syncSubscription);
 }
@@ -339,8 +340,8 @@ QSGNode *WaveformView::updatePaintNode(QSGNode *root, UpdatePaintNodeData *)
 {
     if (!root) {
         root = new QSGNode;
-        auto *pre = new WaveLines(3.0f);
-        auto *post = new WaveLines(2.0f);
+        auto *pre = new WaveLines;
+        auto *post = new WaveLines;
         root->appendChildNode(pre);
         root->appendChildNode(post);
         if (window() && window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software)
@@ -348,8 +349,8 @@ QSGNode *WaveformView::updatePaintNode(QSGNode *root, UpdatePaintNodeData *)
     }
     auto *pre = static_cast<WaveLines *>(root->firstChild());
     auto *post = static_cast<WaveLines *>(pre->nextSibling());
-    pre->draw(m_extrema[0], m_preColor, width(), height());
-    post->draw(m_extrema[1], m_postColor, width(), height());
+    pre->draw(m_extrema[0], m_preColor, width(), height(), m_preStroke);
+    post->draw(m_extrema[1], m_postColor, width(), height(), m_postStroke);
     if (auto *software = static_cast<SoftwareWaveform *>(post->nextSibling()))
         software->updateFrame(width(), height());
     return root;

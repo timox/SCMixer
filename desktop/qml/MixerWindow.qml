@@ -9,6 +9,7 @@ import "espace"
 import "tabs"
 import "controls"
 import "panels"
+import "measures"
 import SCMixer.Theme
 
 FenetrePanneaux {
@@ -32,6 +33,16 @@ FenetrePanneaux {
     required property var curves
     required property var vasio
     required property var waveformStream
+
+    MeasuresContext {
+        id: measures
+        sources: win.store.sources
+        processingScope: traitements.scope
+        processingId: traitements.scope === "source" ? traitements.sourceId : traitements.output
+    }
+    readonly property bool measuresSource: measures.target?.scope === "source"
+    readonly property var measuresResource: measures.target ? (measuresSource ? processingResources?.source(measures.target.id)
+                                                                             : processingResources?.output(measures.target.id)) : null
 
     width: 1440
     height: 860
@@ -216,6 +227,12 @@ FenetrePanneaux {
         membres.forEach(p => p.ouvert = p === target)
     }
 
+    function captureMeasures() {
+        ouvrir(wavePane)
+        ouvrir(responsePane)
+        ouvrir(spectrumPane)
+    }
+
     menuBar: OngletsEspaces { mixer: win }
 
     Shortcut {
@@ -320,8 +337,7 @@ FenetrePanneaux {
                     enabled: win.client.connected
                     curves: win.curves
                     waveformStream: win.waveformStream
-                    waveformHost: waveHost
-                    responseHost: responseHostItem
+                    inlineMeasures: false
                 }
             }
             Panneau {
@@ -369,19 +385,49 @@ FenetrePanneaux {
                 dansOnglet: win.membres.includes(this)
                 titreMenu: "Onde avant / après"
                 famille: Theme.mesures
-                hauteurCompacte: traitements.workspace.hauteurOndeRepliee < 0 ? -1 : Math.max(waveHint.visible ? waveHint.implicitHeight : 0, traitements.workspace.hauteurOndeRepliee)
-                titre: "Onde avant / après" + (traitements.source && traitements.scope === "source" ? " · " + (traitements.source.displayName || traitements.source.name) : "")
+                hauteurCompacte: measuredWave.vizEnabled ? -1 : waveContents.implicitHeight
+                titre: "Onde avant / après · " + (measures.target?.label || "")
                 ouvert: false
                 SplitView.preferredHeight: 230
-                Item {
-                    id: waveHost
+                ColumnLayout {
+                    id: waveContents
                     anchors.fill: parent
                     enabled: win.client.connected
+                    Flow {
+                        Layout.fillWidth: true
+                        Styled.ComboBox {
+                            objectName: "measures-target"
+                            Accessible.name: qsTr("Cible des mesures")
+                            model: measures.choices
+                            textRole: "label"
+                            currentIndex: measures.choices.indexOf(measures.target)
+                            enabled: !measures.followProcessing
+                            onActivated: index => {
+                                measures.selectedScope = measures.choices[index].scope
+                                measures.selectedId = measures.choices[index].id
+                            }
+                        }
+                        Toggle {
+                            objectName: "measures-follow"
+                            label: qsTr("Suivre la sélection de Traitements")
+                            checked: measures.followProcessing
+                            onToggled: value => measures.followProcessing = value
+                        }
+                    }
                     Label {
-                        anchors.centerIn: parent
-                        id: waveHint
-                        visible: !traitements.source || traitements.scope !== "source"
-                        text: "Sélectionnez une source dans Traitements."
+                        visible: !win.measuresSource
+                        text: qsTr("Onde disponible pour les sources.")
+                    }
+                    WaveformPanel {
+                        id: measuredWave
+                        Layout.fillWidth: true
+                        Layout.fillHeight: vizEnabled
+                        visible: win.measuresSource
+                        source: measures.source
+                        dspTarget: win.measuresResource
+                        waveformStream: win.waveformStream
+                        canAcquire: win.client.connected && win.store.engine.status === "running"
+                        stretch: true
                     }
                 }
             }
@@ -391,11 +437,25 @@ FenetrePanneaux {
                 dansOnglet: win.membres.includes(this)
                 titreMenu: "Réponse en fréquence"
                 famille: Theme.mesures
-                hauteurCompacte: traitements.workspace.hauteurReponseRepliee
-                titre: "Réponse en fréquence · " + (traitements.scope === "output" ? traitements.output : traitements.source?.name || "Sources")
+                hauteurCompacte: measuredResponse.expanded ? -1 : measuredResponse.implicitHeight
+                titre: "Réponse en fréquence · " + (measures.target?.label || "")
                 ouvert: false
                 SplitView.preferredHeight: 270
-                Item { id: responseHostItem; anchors.fill: parent }
+                ResponsePanel {
+                    id: measuredResponse
+                    objectName: "measures-response"
+                    anchors.fill: parent
+                    target: win.measuresResource
+                    isSource: win.measuresSource
+                    readonly property var record: isSource ? measures.source : (measures.target?.id === "master" ? win.store.master : win.store.cue)
+                    processing: (isSource ? record?.processing : record) || ({})
+                    variants: record?.variants || ({})
+                    parameters: win.store.parameters
+                    curves: win.curves
+                    sampleRate: win.store.runtime?.sampleRateActual || win.store.engine.audioClock?.sampleRate || 0
+                    previewOverrides: measures.target?.scope === traitements.scope && measures.target?.id === measures.processingId
+                                      ? traitements.workspace.pagePreviewOverrides() : ({})
+                }
             }
             Panneau {
                 id: dictionaryPane

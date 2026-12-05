@@ -37,7 +37,7 @@ try {
     const files=(await fs.readdir(dir)).filter(f=>f.endsWith('.png'));
     const catalog = (await h.call('GET', '/api/parameters')).body;
     const source = (await h.call('GET', '/api/state')).body.sources[0];
-    const expected = new Set(['console', 'traitements', 'presets', 'routage', 'moteur', 'journal', 'api', 'master']);
+    const expected = new Set(['console', 'traitements', 'presets', 'routage', 'moteur', 'journal', 'api', 'dictionnaire-dsp', 'master', 'mesures']);
     for (const [prefix, scope, path] of [
         ['source', 'source', '/api/sources/' + source.id + '/processing-graph'],
         ['master', 'output', '/api/outputs/master/processing-graph'],

@@ -1,4 +1,5 @@
 import QtQuick
+import "ResponseScale.js" as ResponseScale
 import SCMixer.Theme
 
 // Réponse en fréquence : abscisse logarithmique 20 Hz – 20 kHz, ordonnée en dB de topDb à bottomDb.
@@ -48,7 +49,7 @@ ThemeCanvas {
         ctx.fillStyle = Theme.dim;
         ctx.textAlign = "left";
         axis.labels.forEach(label => ctx.fillText(label.text, label.start, height - 5));
-        for (var db = Math.floor(topDb / gridDb) * gridDb; db >= bottomDb; db -= gridDb) {
+        for (const db of ResponseScale.ticks(topDb, bottomDb, gridDb)) {
             var y = yOf(db);
             ctx.strokeStyle = db === 0 ? Theme.dim : Theme.line;
             ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(padLeft + plotW, y); ctx.stroke();

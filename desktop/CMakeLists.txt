@@ -126,8 +126,11 @@ qt_add_qml_module(scmixer
         qml/graphs/FrequencyGraph.qml
         qml/graphs/FrequencyAxis.qml
         qml/graphs/StageResponse.qml
-        qml/graphs/ChainResponseGraph.qml
+        qml/measures/ResponsePanel.qml
+        qml/measures/WaveformPanel.qml
+        qml/measures/MeasuresContext.qml
         qml/graphs/ChainResponse.js
+        qml/graphs/ResponseScale.js
         qml/graphs/TransferGraph.qml
         qml/graphs/StereoPosition.qml
         qml/graphs/SpectrumGraph.qml

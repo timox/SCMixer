@@ -152,6 +152,7 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
             }});
             appendPages(masterGraph);
         }
+        steps.append({"mesures", [window] { QMetaObject::invokeMethod(window, "captureMeasures"); }});
         auto *advance = new QTimer(window);
         advance->setSingleShot(true);
         QObject::connect(advance, &QTimer::timeout, window, [window, advance, dir, steps, index = 0]() mutable {

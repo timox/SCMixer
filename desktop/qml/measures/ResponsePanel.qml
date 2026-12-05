@@ -1,7 +1,10 @@
 import QtQuick
+import SCMixer.Style as Styled
+import "../graphs"
+import "../graphs/ResponseScale.js" as ResponseScale
 import QtQuick.Layouts
 import "../controls"
-import "ChainResponse.js" as ChainResponse
+import "../graphs/ChainResponse.js" as ChainResponse
 import SCMixer.Theme
 
 Item {
@@ -31,12 +34,12 @@ Item {
     readonly property var preview: expanded && hasPreview
         ? ChainResponse.frequencyResponse(processing, parameters, isSource, curves, sampleRate, 160, previewOverrides, variants) : emptyCurve
 
-    implicitHeight: expanded ? 260 : disclosure.implicitHeight
+    implicitHeight: expanded ? Theme.responseHeight : disclosure.implicitHeight
 
     ColumnLayout {
         width: parent.width
         height: view.expanded ? parent.height : implicitHeight
-        spacing: 4
+        spacing: Theme.graphControlGap
         RowLayout {
             Layout.fillWidth: true
             SectionButton {
@@ -55,15 +58,22 @@ Item {
             }
             RowLayout {
                 visible: view.expanded && view.confirmed.mid.length > 0
-                Rectangle { Layout.preferredWidth: 18; Layout.preferredHeight: 1; color: Theme.dim }
+                Rectangle { Layout.preferredWidth: Theme.responseLegendWidth; Layout.preferredHeight: Theme.graphFocusStroke; color: Theme.dim }
                 Text { text: qsTr("0 dB"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
-                Rectangle { Layout.preferredWidth: 18; Layout.preferredHeight: 2; color: Theme.accent }
+                Rectangle { Layout.preferredWidth: Theme.responseLegendWidth; Layout.preferredHeight: Theme.graphStroke; color: Theme.accent }
                 Text { text: view.isSource ? qsTr("Chaîne") : qsTr("Centre (M)"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
-                Rectangle { visible: !view.isSource; Layout.preferredWidth: 18; Layout.preferredHeight: 2; color: Theme.bandHigh }
+                Rectangle { visible: !view.isSource; Layout.preferredWidth: Theme.responseLegendWidth; Layout.preferredHeight: Theme.graphStroke; color: Theme.bandHigh }
                 Text { visible: !view.isSource; text: qsTr("Côtés (S)"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
-                Rectangle { visible: view.preview.mid.length > 0; Layout.preferredWidth: 18; Layout.preferredHeight: 2; color: Theme.preview }
+                Rectangle { visible: view.preview.mid.length > 0; Layout.preferredWidth: Theme.responseLegendWidth; Layout.preferredHeight: Theme.graphStroke; color: Theme.preview }
                 Text { visible: view.preview.mid.length > 0; text: qsTr("Aperçu"); color: Theme.dim; font.pixelSize: Theme.fontSmall }
             }
+        }
+        Styled.ComboBox {
+            id: scaleChoice
+            visible: view.expanded
+            Layout.alignment: Qt.AlignRight
+            Accessible.name: qsTr("Échelle de la réponse en fréquence")
+            model: [qsTr("Ajustée"), qsTr("±12 dB"), qsTr("±24 dB"), qsTr("+6 / −60 dB")]
         }
         Rectangle {
             visible: view.expanded
@@ -73,24 +83,25 @@ Item {
             FrequencyGraph {
                 objectName: "graph-chain-response"
                 anchors.fill: parent
-                anchors.margins: 6
-                topDb: 6
-                bottomDb: -60
+                anchors.margins: Theme.responseInset
+                readonly property var limits: ResponseScale.bounds(series, ["auto", "12", "24", "wide"][scaleChoice.currentIndex])
+                topDb: limits.top
+                bottomDb: limits.bottom
                 emptyText: view.sampleRate <= 0 ? qsTr("Démarrer le moteur pour calculer la réponse")
                     : (view.confirmed.mid.length === 0 ? view.confirmed.notice : "")
                 series: {
                     if (view.confirmed.mid.length === 0)
                         return [];
                     var lines = [
-                        { points: view.confirmed.mid.map(function (point) { return { hz: point.hz, db: 0 }; }), key: "db", color: Theme.dim, width: 1, dashed: true },
-                        { points: view.confirmed.mid, key: "db", color: Theme.accent, width: 2.5 }
+                        { points: view.confirmed.mid.map(function (point) { return { hz: point.hz, db: 0 }; }), key: "db", color: Theme.controlBorder, width: Theme.graphFocusStroke },
+                        { points: view.confirmed.mid, key: "db", color: Theme.accent, width: Theme.responseChainStroke }
                     ];
                     if (!view.isSource)
-                        lines.push({ points: view.confirmed.side, key: "db", color: Theme.bandHigh, width: 2 });
+                        lines.push({ points: view.confirmed.side, key: "db", color: Theme.bandHigh, width: Theme.graphStroke });
                     if (view.hasPreview && view.preview.mid.length > 0) {
-                        lines.push({ points: view.preview.mid, key: "db", color: Theme.preview, width: 1.5, dashed: true });
+                        lines.push({ points: view.preview.mid, key: "db", color: Theme.preview, width: Theme.graphFocusStroke, dashed: true });
                         if (!view.isSource)
-                            lines.push({ points: view.preview.side, key: "db", color: Theme.preview, width: 1, dashed: true });
+                            lines.push({ points: view.preview.side, key: "db", color: Theme.preview, width: Theme.graphFrameStroke, dashed: true });
                     }
                     return lines;
                 }

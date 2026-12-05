@@ -190,9 +190,8 @@ TestCase {
     function test_repliEtLimitesDesSorties() {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)
-        const processing = findChild(w, "processing")
-        const graph = findChild(processing.workspace, "panel-chain-response")
         const response = w.panneaux.find(p => p.titre.startsWith("Réponse"))
+        const graph = findChild(response, "measures-response")
         const outputs = w.panneaux.find(p => p.titre.startsWith("Sorties"))
         verify(w.configurer("Sorties et filtres", ["console", "outputs", "response"], false))
         w.ouvrir(response)
@@ -220,6 +219,27 @@ TestCase {
         verify(outputs.fenetreFlottante.minimumWidth >= outputs.SplitView.minimumWidth)
     }
 
+    function test_ciblesMesuresIndependantes() {
+        testBridge.reset()
+        const w = createTemporaryObject(mixer, null)
+        const processing = findChild(w, "processing")
+        const selector = findChild(w, "measures-target")
+        const response = findChild(w, "measures-response")
+        const follow = findChild(w, "measures-follow")
+        const master = selector.model.findIndex(entry => entry.id === "master")
+        verify(master >= 0)
+        verify(!follow.checked)
+        selector.activated(master)
+        processing.showOutput("cue")
+        tryCompare(selector, "currentText", "Master")
+        verify(!response.isSource)
+        follow.toggled(true)
+        tryCompare(selector, "currentText", "Cue")
+        follow.toggled(false)
+        tryCompare(selector, "currentText", "Master")
+        compare(api.mutations.length, 0)
+    }
+
     function test_changerLaDispositionConserveLeTraitement() {
         testBridge.reset()
         const window = createTemporaryObject(mixer, null)
@@ -244,7 +264,7 @@ TestCase {
         compare(processing.workspace.target, source)
         compare(findChild(window, "processing"), processing)
         const wave = window.panneaux.find(p => p.titre.startsWith("Onde avant / après"))
-        const loader = findChild(processing.workspace, "waveform-loader")
+        const loader = findChild(wave, "waveform-loader")
         const state = JSON.parse(JSON.stringify(stateFixture))
         state.sources[0].vizEnabled = true
         state.sources[0].vizIndex = 0
