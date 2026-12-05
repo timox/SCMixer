@@ -53,6 +53,8 @@ class ProcessingResources : public QObject {
     Q_OBJECT
 public:
     ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent = nullptr);
+    Q_INVOKABLE void readLanes(QObject *owner, QJSValue done);
+    Q_INVOKABLE void moveStep(const QString &lane, const QString &step, const QString &after, qint64 revision, QObject *owner, QJSValue done);
     Q_INVOKABLE QObject *source(const QString &id);
     Q_INVOKABLE QObject *output(const QString &id);
 

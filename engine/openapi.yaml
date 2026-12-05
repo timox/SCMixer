@@ -595,7 +595,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [after], additionalProperties: false, properties: { after: { type: string, minLength: 1 } } }
+            schema: { type: object, required: [after], additionalProperties: false, properties: { after: { type: string, minLength: 1 }, revision: { type: integer, minimum: 1 } } }
       responses:
         '200':
           description: Couloir confirmé par scsynth et déplacement inverse
@@ -1467,6 +1467,11 @@ components:
         name: { type: string, minLength: 1 }
         revision: { type: integer, minimum: 1 }
         steps: { type: array, items: { $ref: '#/components/schemas/LaneStep' } }
+        moveTargets:
+          description: Ancres after autorisées pour chaque étape, par identifiant
+          type: object
+          readOnly: true
+          additionalProperties: { type: array, items: { type: string } }
         destinations: { type: array, minItems: 1, items: { $ref: '#/components/schemas/LaneDestination' } }
       oneOf:
         - properties: { kind: { const: source }, sourceId: { type: string, minLength: 1 } }

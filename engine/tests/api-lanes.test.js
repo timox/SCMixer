@@ -12,7 +12,12 @@ test('déplacer les deux traitements, restaurer au démarrage et annuler par ide
   const byStage = Object.fromEntries(lane.steps.map(step => [step.stage, step.id]));
   const path = '/api/lanes/' + lane.id + '/steps/';
   const move = (stage, after) => h.call('PATCH', path + byStage[stage], {after});
+  assert.ok(lane.moveTargets[byStage.smoothing].includes(byStage.eq));
+  assert.deepEqual(lane.moveTargets[byStage.eq], []);
+  assert.ok(!lane.moveTargets[byStage.smoothing].includes(byStage.mix));
   const first = await move('smoothing', byStage.eq);
+  const stale = await h.call('PATCH', path + byStage.smoothing, {after:byStage.input, revision:lane.revision});
+  assert.equal(stale.body.error.code, 'LANE_CHANGED');
   assert.equal(first.status, 200);
   assert.deepEqual(first.body.inverse, {after:byStage.input});
   const second = await move('inputCompressor', byStage.smoothing);

@@ -28,6 +28,7 @@ Item {
     property string output: "master"
     property string notice: ""
     property bool showOverview: true
+    property bool showLanes: false
     property bool showSignalGraph: false
     property var source: null
     property alias workspace: workspace
@@ -35,8 +36,8 @@ Item {
     readonly property var sources: store ? store.sources : null
 
     function settings(s) { return JSON.stringify([s.id, s.name, s.displayName, s.inputs, s.width, s.processing, s.variants, s.vizEnabled, s.vizIndex]); }
-    function show(id) { notice = ""; showSignalGraph = false; showOverview = false; scope = "source"; sourceId = id; refresh(); }
-    function showOutput(name) { notice = ""; showSignalGraph = false; showOverview = false; scope = "output"; output = name; }
+    function show(id) { notice = ""; showLanes = false; showSignalGraph = false; showOverview = false; scope = "source"; sourceId = id; refresh(); }
+    function showOutput(name) { notice = ""; showLanes = false; showSignalGraph = false; showOverview = false; scope = "output"; output = name; }
     function refresh() {
         if (!sources || sources.count === 0) {
             if (sourceId !== "")
@@ -92,7 +93,7 @@ Item {
         spacing: 10
 
         Rectangle {
-            visible: !tab.showSignalGraph
+            visible: !tab.showSignalGraph && !tab.showLanes
             Layout.preferredWidth: 200
             Layout.fillHeight: true
             color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
@@ -106,6 +107,13 @@ Item {
                     text: qsTr("Vue d’ensemble")
                     highlighted: tab.showOverview
                     onClicked: tab.showOverview = true
+                }
+                Button {
+                    id: laneButton
+                    objectName: "pick-lanes"
+                    Layout.fillWidth: true
+                    text: qsTr("Couloirs")
+                    onClicked: tab.showLanes = true
                 }
                 Button {
                     id: graphButton
@@ -162,7 +170,7 @@ Item {
         }
 
         ColumnLayout {
-            visible: !tab.showSignalGraph
+            visible: !tab.showSignalGraph && !tab.showLanes
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 6
@@ -204,6 +212,24 @@ Item {
                 scope: tab.scope
                 target: tab.scope === "source" ? tab.sourceId : tab.output
                 source: tab.source
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            active: tab.showLanes && tab.visible
+            visible: active
+            sourceComponent: LaneView {
+                resources: tab.processingResources
+                client: tab.client
+                running: tab.store?.engine.status === "running"
+                parameters: tab.store?.parameters || ({})
+                onBackRequested: { tab.showLanes = false; laneButton.forceActiveFocus() }
+                onStageSelected: (lane, step) => {
+                    if (lane.kind === "source") tab.show(lane.sourceId)
+                    else if (lane.kind === "output") tab.showOutput(lane.outputId)
+                    workspace.pick(step.stage)
+                }
             }
         }
         Loader {

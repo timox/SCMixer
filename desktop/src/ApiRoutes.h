@@ -151,6 +151,31 @@ inline Operation getEngineNodeTree()
     return {QStringLiteral("GET"), QStringLiteral("/api/engine/node-tree")};
 }
 
+inline Operation getLanes()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/lanes")};
+}
+
+inline Operation getLanesLimits()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/lanes/limits")};
+}
+
+inline Operation patchLanesByIdStepsByStepId(const QString &id, const QString &stepId)
+{
+    return {QStringLiteral("PATCH"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId))};
+}
+
+inline Operation putLanesByIdDestinations(const QString &id)
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/destinations")};
+}
+
+inline Operation getLanesById(const QString &id)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
+}
+
 inline Operation getSources()
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/sources")};

@@ -190,6 +190,26 @@ void ProcessingTarget::copyMasterToCue()
     });
 }
 
+static ApiClient::Callback laneReply(QObject *owner, QJSValue done)
+{
+    return [owner, done = std::move(done)](const ApiClient::Result &result) {
+        if (auto *engine = qmlEngine(owner))
+            done.call({engine->toScriptValue(result.body), result.message});
+    };
+}
+
+void ProcessingResources::readLanes(QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::getLanes(), owner, laneReply(owner, std::move(done)));
+}
+
+void ProcessingResources::moveStep(const QString &lane, const QString &step, const QString &after,
+                                   qint64 revision, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::patchLanesByIdStepsByStepId(lane, step), owner, laneReply(owner, std::move(done)),
+                      {{"after", after}, {"revision", revision}});
+}
+
 ProcessingResources::ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent)
     : QObject(parent), m_client(client), m_sources(sources)
 {

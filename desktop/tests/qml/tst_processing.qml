@@ -98,6 +98,14 @@ Item {
     }
     QtObject {
         id: targets
+        property var laneData: []
+        property var moveRequest: null
+        property int moveCount: 0
+        function readLanes(owner, done) { done(root.clone(laneData), "") }
+        function moveStep(lane, step, after, revision, owner, done) {
+            ++moveCount
+            moveRequest = {lane, step, after, revision, done}
+        }
         property var cache: new Map()
         function get(scope, id) {
             if (!cache.has(id)) cache.set(id, targetFactory.createObject(root, {scope:scope, targetId:id}))
@@ -167,6 +175,61 @@ Item {
         }
 
         function cleanup() { tab.workspace.page = "input"; }
+
+        function test_laneDragKeyboardRefusalAndUndo() {
+            const steps = ["input","smoothing","inputCompressor","eq","mix"].map((stage, i) =>
+                ({id:"s" + i, stage, type:"processing", model:stage}))
+            const initial = {id:"l1", sourceId:stateFixture.sources[0].id, kind:"source", name:"Source A",
+                revision:10, steps, moveTargets:{s1:["s0","s2","s3"],s2:["s0","s1","s3"]}}
+            targets.laneData = [initial]
+            targets.moveRequest = null
+            mouseClick(child(tab, "pick-lanes"))
+            const view = findChild(tab, "lane-view")
+            tryVerify(() => view && view.editable && view.lanes.length === 1)
+            const a = findChild(view, "lane-step-s1"), b = findChild(view, "lane-step-s3")
+            waitForPolish(view)
+            waitForRendering(view)
+            const terminal = findChild(view, "lane-step-s4")
+            const previousCount = targets.moveCount
+            const invalid = a.mapFromItem(terminal, terminal.width / 2, terminal.height / 2).x - a.width / 2
+            mouseDrag(a, a.width / 2, a.height / 2, invalid, 0)
+            compare(targets.moveCount, previousCount)
+            const dx = a.mapFromItem(b, b.width / 2, b.height / 2).x - a.width / 2
+            mouseDrag(a, a.width / 2, a.height / 2, dx, 0)
+            tryVerify(() => targets.moveRequest !== null)
+            compare(targets.moveCount, previousCount + 1)
+            compare(targets.moveRequest.after, "s3")
+            compare(targets.moveRequest.step, "s1")
+            compare(targets.moveRequest.revision, 10)
+            compare(view.lanes[0].steps[1].id, "s1")
+            verify(!view.editable)
+            targets.moveRequest.done(null, "Refus audio")
+            compare(view.message, "Refus audio")
+            compare(view.lanes[0].revision, 10)
+            targets.moveRequest = null
+            findChild(view, "lane-step-s1").forceActiveFocus()
+            keyClick(Qt.Key_Right, Qt.AltModifier)
+            compare(targets.moveRequest.after, "s2")
+            const changed = Object.assign({}, initial, {revision:11, steps:[steps[0],steps[2],steps[1],steps[3],steps[4]]})
+            targets.laneData = [changed]
+            targets.moveRequest.done({lane:changed, inverse:{after:"s0"}}, "")
+            compare(view.lanes[0].steps[1].id, "s2")
+            mouseClick(findChild(view, "lane-undo"))
+            compare(targets.moveRequest.after, "s0")
+            compare(targets.moveRequest.revision, 11)
+            const restored = Object.assign({}, initial, {revision:12})
+            targets.laneData = [restored]
+            targets.moveRequest.done({lane:restored, inverse:{after:"s2"}}, "")
+            compare(view.lanes[0].steps[1].id, "s1")
+            verify(!findChild(view, "lane-undo").enabled)
+            findChild(view, "lane-step-s1").forceActiveFocus()
+            keyClick(Qt.Key_Right, Qt.AltModifier)
+            fakeApi.connected = false
+            targets.moveRequest.done({lane:initial, inverse:{after:"s2"}}, "")
+            compare(view.lanes.length, 0)
+            fakeApi.connected = true
+            tab.showLanes = false
+        }
 
         function test_graphBusFromInspectorAndProcessingIndicators() {
             const snapshot = clone(topologyFixture)
