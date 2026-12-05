@@ -22,6 +22,18 @@ const withAB = () => {
   return s;
 };
 
+test('charger un preset conserve son routage même si le niveau Cue diffère de la session', () => {
+  const session = withAB();
+  const preset = structuredClone(session);
+  preset.sources[0].processing.mix.cue = 0.5;
+  const lane = preset.lanes.find(entry => entry.sourceId === preset.sources[0].id);
+  lane.destinations = [{ kind: 'lane', laneId: 'lane-master', levelDb: -3, mute: true }];
+  const restored = replaceSessionContent(session, preset);
+  const restoredLane = restored.lanes.find(entry => entry.id === lane.id);
+  assert.deepEqual(restoredLane.destinations, lane.destinations);
+  assert.equal(restoredLane.revision, lane.revision + 1);
+});
+
 test('emptySession est une Session valide', () => {
   const s = emptySession();
   assert.doesNotThrow(() => Session.parse(s));

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { synchronizeLanes } from './session-lanes.js';
 import { Session } from '../contract/schemas.js';
 import { emptySession, migrateLegacyOutputFields, validateChannels } from './session-model.js';
 import { writeJsonAtomic } from './atomic-file.js';
@@ -40,7 +41,7 @@ export class SessionStore {
     } catch (e) {
       throw unreadable(e.message);
     }
-    return r.data;
+    return synchronizeLanes(r.data);
   }
 
   save(session) {

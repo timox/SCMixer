@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { SessionStore } from '../src/session/session-store.js';
 import { emptySession, addSource } from '../src/session/session-model.js';
+import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../src/contract/chains.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sess-'));
 const withDir = (fn) => () => {
@@ -14,6 +15,30 @@ const withDir = (fn) => () => {
 
 test('absent : session vide', withDir((dir) => {
   assert.deepEqual(new SessionStore(dir).load(), emptySession());
+}));
+
+test('migration des couloirs depuis une session v3 avec deux envois et sorties réaffectées', withDir((dir) => {
+  const store = new SessionStore(dir);
+  const { session } = addSource(emptySession(), { name: 'Deck', firstChannel: 3, width: 2 });
+  delete session.lanes;
+  session.sources[0].processing.mix.cue = 0.5;
+  session.outputChannels = { master: 7, cue: 1 };
+  store.save(session);
+  const migrated = store.load();
+  const [source, master, cue] = migrated.lanes;
+  assert.deepEqual(source.steps.map(step => step.stage), SOURCE_GRAPH_ORDER);
+  for (const step of source.steps) assert.deepEqual(step.settings, session.sources[0].processing[step.stage]);
+  for (const output of [master, cue]) {
+    assert.deepEqual(output.steps.map(step => step.stage), OUTPUT_GRAPH_ORDER);
+    for (const step of output.steps) assert.deepEqual(step.settings, session.outputs[output.outputId][step.stage]);
+    assert.deepEqual(output.destinations, [{ kind: 'physical', firstChannel: session.outputChannels[output.outputId], width: 2 }]);
+  }
+  assert.deepEqual(source.destinations, [
+    { kind: 'lane', laneId: master.id, levelDb: 0, mute: false },
+    { kind: 'lane', laneId: cue.id, levelDb: 20 * Math.log10(0.5), mute: false },
+  ]);
+  store.save(migrated);
+  assert.deepEqual(store.load(), migrated);
 }));
 
 test('save puis load : deepEqual', withDir((dir) => {

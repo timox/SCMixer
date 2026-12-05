@@ -1,3 +1,4 @@
+import { registerLaneRoutes } from './routes/lanes.js';
 import { registerVstRoutes } from './routes/vst.js';
 import express from 'express';
 import fs from 'node:fs';
@@ -31,6 +32,7 @@ export function createServer({ engine, presets, variants, scDir }) {
   const api = express.Router();
   api.use(express.json());
   registerEngineRoutes(api, engine);
+  registerLaneRoutes(api, engine);
   registerResponseRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerVstRoutes(api, engine);
@@ -96,6 +98,7 @@ export function createServer({ engine, presets, variants, scDir }) {
       for (const client of wss.clients) if (client.readyState === 1) client.send(text);
     };
     const handlers = {
+      'lanes.changed': data => send('lanes.changed', data),
       'response.changed': data => send('response.changed', data),
       session: ({ session }) => send('stateChanged', statePayload(engine, session)),
       vstState: () => send('stateChanged', statePayload(engine)),

@@ -6,6 +6,8 @@ import {
 import { ApiError, codes } from '../contract/errors.js';
 import { assignInputs, contiguousInputs, migrateSourceInputs, checkSourceInputs } from './source-inputs.js';
 
+import { synchronizeLanes } from './session-lanes.js';
+
 const fail = (code, message) => new ApiError(code, codes[code], message);
 
 /** Validation stricte d'un corps ou d'un contenu : 400 VALIDATION avec le détail des écarts. */
@@ -49,13 +51,13 @@ export function migrateLegacyOutputFields(value) {
 }
 
 export function emptySession() {
-  return {
+  return synchronizeLanes({
     version: 3,
     nextSourceSeq: 1,
     sources: [],
     outputs: { master: defaultOutput(), cue: defaultOutput() },
     outputChannels: { master: 1, cue: 3 },
-  };
+  });
 }
 
 export { checkSourceInputs as validateChannels };
@@ -69,7 +71,7 @@ function indexOfSource(session, id) {
 function withSource(session, i, source) {
   const next = clone(session);
   next.sources[i] = source;
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 export function addSource(session, input, capacity) {
@@ -81,7 +83,7 @@ export function addSource(session, input, capacity) {
   const next = clone(session);
   next.sources.push(source);
   next.nextSourceSeq = session.nextSourceSeq + 1;
-  return { session: next, source: clone(source) };
+  return { session: synchronizeLanes(next, session), source: clone(source) };
 }
 
 export function patchSource(session, id, patch, capacity) {
@@ -109,7 +111,7 @@ export function removeSource(session, id) {
   const i = indexOfSource(session, id);
   const next = clone(session);
   next.sources.splice(i, 1);
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 function stageValue(current, value, partial) {
@@ -174,7 +176,7 @@ export function setOutputStage(session, output, stage, value, partial = false) {
   const next = clone(session);
   next.outputs[output][stage] = data;
   clearIncompatibleVariant(next.outputs[output], stage, data);
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 export function selectProcessingVariant(session, id, variant) {
@@ -186,7 +188,7 @@ export function selectProcessingVariant(session, id, variant) {
   const target = scope === 'source' ? next.sources[indexOfSource(next, id)] : next.outputs[id];
   if (native) clearVariant(target, stage);
   else target.variants = { ...target.variants, [stage]: clone(variant) };
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 export function setOutputChannels(session, output, firstChannel) {
@@ -194,7 +196,7 @@ export function setOutputChannels(session, output, firstChannel) {
   if (![1, 3, 5, 7].includes(firstChannel)) throw fail('VALIDATION', 'La paire doit être 1/2, 3/4, 5/6 ou 7/8.');
   const next = clone(session);
   next.outputChannels[output] = firstChannel;
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 function checkOutput(output) {
@@ -208,7 +210,7 @@ export function resetOutputStage(session, output, stage) {
   const next = clone(session);
   next.outputs[output][stage] = defaultOutput()[stage];
   clearVariant(next.outputs[output], stage);
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 /** Remise aux valeurs par défaut de tous les étages d'une sortie, volume compris. */
@@ -216,7 +218,7 @@ export function resetOutput(session, output) {
   checkOutput(output);
   const next = clone(session);
   next.outputs[output] = defaultOutput();
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 /** Remise aux valeurs par défaut de tous les traitements : chaque source (mix compris), Master et Cue. Sources et canaux inchangés. */
@@ -227,13 +229,13 @@ export function resetAllProcessing(session) {
     delete source.variants;
   }
   next.outputs = { master: defaultOutput(), cue: defaultOutput() };
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 export function copyMasterToCue(session) {
   const next = clone(session);
   next.outputs.cue = clone(session.outputs.master);
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 export function replaceSessionContent(session, content) {
@@ -248,13 +250,16 @@ export function replaceSessionContent(session, content) {
     source.nextInputSeq = Math.max(source.nextInputSeq, previous?.nextInputSeq ?? 1);
   }
   checkSourceInputs(sources);
-  return {
+  const incoming = {
     version: 3,
     nextSourceSeq: Math.max(session.nextSourceSeq, seq),
     sources: clone(sources),
     outputs: clone(outputs),
     outputChannels: parse(shape.outputChannels, content?.outputChannels, 'Canaux de sortie'),
+    ...(content?.lanes !== undefined && {lanes:parse(shape.lanes,content.lanes,'Couloirs')}),
   };
+  // Le preset fournit son routage complet. Seules les révisions viennent de la session en cours.
+  return synchronizeLanes(incoming, { sources, lanes: session.lanes });
 }
 
 /**

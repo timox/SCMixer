@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Lanes } from './lanes.js';
 import { outputSynthDefModelIds, synthDefModelIds, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
 import { VARIANT_ID, variantDefName } from './variant-identity.js';
 
@@ -242,6 +243,7 @@ export function variantSettingsSchema(scope, stage) {
 export const OutputChannels = z.strictObject({ master: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]), cue: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]) });
 
 export const Session = z.strictObject({
+  lanes: Lanes.optional(),
   version: z.literal(3),
   nextSourceSeq: z.number().int().min(1),
   sources: z.array(Source),

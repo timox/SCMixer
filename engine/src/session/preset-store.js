@@ -5,6 +5,8 @@ import { ApiError, codes } from '../contract/errors.js';
 import { migrateLegacyOutputFields, validateChannels } from './session-model.js';
 import { writeJsonAtomic } from './atomic-file.js';
 import { z } from 'zod';
+import { Lanes } from '../contract/lanes.js';
+import { synchronizeLanes } from './session-lanes.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
 const ID = /^preset-[1-9]\d*$/;
@@ -16,6 +18,7 @@ const PresetFile = z.strictObject({
   name: z.string().min(1).max(60),
   createdAt: z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'date ISO attendue'),
   content: z.strictObject({
+    lanes: Lanes.optional(),
     sources: z.array(Source),
     outputs: z.strictObject({ master: OutputSnapshot, cue: OutputSnapshot }),
     outputChannels: OutputChannels.default({ master: 1, cue: 3 }),
@@ -54,7 +57,7 @@ export class PresetStore {
     } catch (e) {
       throw invalid(e.message);
     }
-    return r.data;
+    return {...r.data,content:synchronizeLanes(r.data.content)};
   }
 
   list() {
@@ -96,7 +99,7 @@ export class PresetStore {
     const fmt = (r) => r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; ');
     const parsed = PresetCreate.safeParse({ name });
     if (!parsed.success) throw fail('VALIDATION', `Preset invalide (${fmt(parsed)})`);
-    const content = PresetFile.shape.content.safeParse({ sources: session?.sources, outputs: session?.outputs, outputChannels: session?.outputChannels });
+    const content = PresetFile.shape.content.safeParse({ lanes:session?.lanes, sources: session?.sources, outputs: session?.outputs, outputChannels: session?.outputChannels });
     if (!content.success) throw fail('VALIDATION', `Contenu de preset invalide (${fmt(content)})`);
     if (new Set(content.data.sources.map((s) => s.id)).size !== content.data.sources.length) {
       throw fail('VALIDATION', 'Contenu de preset invalide (identifiants de source en double)');
@@ -108,7 +111,7 @@ export class PresetStore {
       id: `preset-${seq}`,
       name: parsed.data.name,
       createdAt: new Date().toISOString(),
-      content: structuredClone(content.data),
+      content: synchronizeLanes(content.data),
     };
     if (fs.existsSync(this.fileOf(preset.id))) {
       throw new Error(`Preset déjà existant, écriture refusée : ${this.fileOf(preset.id)}`);

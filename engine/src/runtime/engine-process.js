@@ -299,6 +299,14 @@ export class EngineProcess extends EventEmitter {
       return !isDeepStrictEqual(previous.sources.find(s => s.id === id), session.sources.find(s => s.id === id));
     });
     for (const target of updated) this.#invalidateResponse(target);
+    const removed = new Map(previous.lanes.map(lane => [lane.id, lane.revision]));
+    for (const lane of session.lanes) {
+      if (removed.get(lane.id) !== lane.revision)
+        this.emit('lanes.changed', {laneId: lane.id, revision: lane.revision});
+      removed.delete(lane.id);
+    }
+    for (const [laneId, revision] of removed)
+      this.emit('lanes.changed', {laneId, revision: revision + 1});
     this.emit('session', { session: structuredClone(session), generation: this.#generation });
   }
 
