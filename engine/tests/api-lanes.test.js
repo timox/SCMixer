@@ -5,172 +5,221 @@ import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
 import { Lanes } from '../src/contract/lanes.js';
 
-test('bibliothèque de variantes, solo et sélection A/B sur la révision confirmée', async t => {
+test('bibliothèque de variantes, solo et sélection A/B sur la révision confirmée', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST','/api/sources',{firstChannel:1,width:2});
-  const models = (await h.call('GET','/api/processing-variants?scope=source&stage=hp')).body;
-  const copy = await h.call('POST','/api/processing-variants',{variantId:models[0].id,name:'Passe-haut de couloir'});
-  assert.equal(copy.status,201);
-  let lane = (await h.call('GET','/api/lanes')).body.find(l => l.kind === 'source');
+  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  const models = (await h.call('GET', '/api/processing-variants?scope=source&stage=hp')).body;
+  const copy = await h.call('POST', '/api/processing-variants', {
+    variantId: models[0].id,
+    name: 'Passe-haut de couloir',
+  });
+  assert.equal(copy.status, 201);
+  let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
   const path = '/api/lanes/' + lane.id;
-  const after = lane.steps.find(s => s.stage === 'eq').id;
-  const insert = data => h.call('POST',path+'/steps',{after,revision:lane.revision,...data});
-  assert.ok(lane.library.some(e => e.variantId === copy.body.id));
-  const placed = await insert({type:'processing',stage:'hp',variantId:copy.body.id});
-  assert.equal(placed.status,200,JSON.stringify(placed.body));
+  const after = lane.steps.find((s) => s.stage === 'eq').id;
+  const insert = (data) => h.call('POST', path + '/steps', { after, revision: lane.revision, ...data });
+  assert.ok(lane.library.some((e) => e.variantId === copy.body.id));
+  const placed = await insert({ type: 'processing', stage: 'hp', variantId: copy.body.id });
+  assert.equal(placed.status, 200, JSON.stringify(placed.body));
   lane = placed.body.lane;
-  const hp = lane.steps.find(s => s.custom);
-  assert.equal(hp.variant.formula,copy.body.formula);
-  const select = await insert({type:'selector',pointB:'entry',after:hp.id});
-  assert.equal(select.status,200,JSON.stringify(select.body));
-  const selector = select.body.lane.steps.find(s => s.type === 'selector');
-  const switched = await h.call('PATCH',path+'/steps/'+selector.id,{revision:select.body.lane.revision,settings:{selectedB:true}});
-  assert.equal(switched.status,200,JSON.stringify(switched.body));
-  assert.match(h.langs.at(-1).commands().at(-1),/~mxLaneChoice/);
-  const solo = await h.call('PATCH',path+'/monitor',{revision:switched.body.lane.revision,solo:true});
-  assert.equal(solo.body.lane.solo,true);
-  assert.equal((await h.call('POST',path+'/undo',solo.body.inverse)).body.lane.solo,false);
+  const hp = lane.steps.find((s) => s.custom);
+  assert.equal(hp.variant.formula, copy.body.formula);
+  const select = await insert({ type: 'selector', pointB: 'entry', after: hp.id });
+  assert.equal(select.status, 200, JSON.stringify(select.body));
+  const selector = select.body.lane.steps.find((s) => s.type === 'selector');
+  const switched = await h.call('PATCH', path + '/steps/' + selector.id, {
+    revision: select.body.lane.revision,
+    settings: { selectedB: true },
+  });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneChoice/);
+  const solo = await h.call('PATCH', path + '/monitor', { revision: switched.body.lane.revision, solo: true });
+  assert.equal(solo.body.lane.solo, true);
+  assert.equal((await h.call('POST', path + '/undo', solo.body.inverse)).body.lane.solo, false);
   await h.engine.restart();
-  assert.match(h.langs.at(-1).commands().join('\n'),/~mxLaneInstall/);
-  const restored = (await h.call('GET',path)).body;
-  assert.equal(restored.steps.find(s => s.id === selector.id).selectedB,true);
-  assert.deepEqual(restored.steps.find(s => s.id === hp.id).variant,hp.variant);
+  assert.match(h.langs.at(-1).commands().join('\n'), /~mxLaneInstall/);
+  const restored = (await h.call('GET', path)).body;
+  assert.equal(restored.steps.find((s) => s.id === selector.id).selectedB, true);
+  assert.deepEqual(restored.steps.find((s) => s.id === hp.id).variant, hp.variant);
 });
 
-test('répartiteurs, bandes et copies de traitements sont réversibles par révision', async t => {
+test('répartiteurs, bandes et copies de traitements sont réversibles par révision', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST','/api/sources',{firstChannel:1,width:2});
-  let lane = (await h.call('GET','/api/lanes')).body.find(l => l.kind === 'source');
+  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
   const path = '/api/lanes/' + lane.id;
-  const insert = body => h.call('POST',path+'/steps',{revision:lane.revision,...body});
-  const after = lane.steps.find(s => s.stage === 'eq').id;
-  const first = await insert({type:'splitter',after,bands:6});
-  assert.equal(first.status,200,JSON.stringify(first.body));
+  const insert = (body) => h.call('POST', path + '/steps', { revision: lane.revision, ...body });
+  const after = lane.steps.find((s) => s.stage === 'eq').id;
+  const first = await insert({ type: 'splitter', after, bands: 6 });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
   lane = first.body.lane;
-  const splitter = lane.steps.find(s => s.type === 'splitter');
-  const sum = lane.steps.find(s => s.splitterId === splitter.id);
-  const cuts = path+'/steps/'+splitter.id+'/cuts';
-  assert.equal((await h.call('POST',cuts,{revision:lane.revision,hz:900})).body.error.code,'MAX_BANDS');
-  assert.equal((await h.call('DELETE',path+'/steps/'+sum.id+'?revision='+lane.revision)).body.error.code,'SUM_REQUIRED');
+  const splitter = lane.steps.find((s) => s.type === 'splitter');
+  const sum = lane.steps.find((s) => s.splitterId === splitter.id);
+  const cuts = path + '/steps/' + splitter.id + '/cuts';
+  assert.equal((await h.call('POST', cuts, { revision: lane.revision, hz: 900 })).body.error.code, 'MAX_BANDS');
+  assert.equal(
+    (await h.call('DELETE', path + '/steps/' + sum.id + '?revision=' + lane.revision)).body.error.code,
+    'SUM_REQUIRED',
+  );
   const band = splitter.bands.at(-1);
-  const nested = await insert({type:'splitter',bandId:band.id,bands:2,cuts:[9000]});
-  assert.equal(nested.status,200,JSON.stringify(nested.body));
+  const nested = await insert({ type: 'splitter', bandId: band.id, bands: 2, cuts: [9000] });
+  assert.equal(nested.status, 200, JSON.stringify(nested.body));
   lane = nested.body.lane;
-  const inner = lane.steps.find(s => s.id === splitter.id).bands.at(-1).steps[0];
-  assert.equal((await insert({type:'splitter',bandId:inner.bands[0].id})).body.error.code,'MAX_DEPTH');
-  const added = await insert({type:'processing',stage:'eq',bandId:inner.bands[0].id});
-  assert.equal(added.status,200,JSON.stringify(added.body));
+  const inner = lane.steps.find((s) => s.id === splitter.id).bands.at(-1).steps[0];
+  assert.equal((await insert({ type: 'splitter', bandId: inner.bands[0].id })).body.error.code, 'MAX_DEPTH');
+  const added = await insert({ type: 'processing', stage: 'eq', bandId: inner.bands[0].id });
+  assert.equal(added.status, 200, JSON.stringify(added.body));
   lane = added.body.lane;
-  const custom = lane.steps.find(s => s.id === splitter.id).bands.at(-1).steps[0].bands[0].steps[0];
-  assert.equal(custom.custom,true);
-  const modified = await h.call('PATCH',path+'/steps/'+custom.id,{revision:lane.revision,settings:{low:0.66}});
-  assert.equal(modified.status,200,JSON.stringify(modified.body));
-  assert.equal((await h.call('POST',path+'/undo',added.body.inverse)).status,409);
-  const restored = await h.call('POST',path+'/undo',modified.body.inverse);
-  assert.deepEqual(restored.body.lane.steps,lane.steps);
-  const removed = await h.call('DELETE',path+'/steps/'+splitter.id+'?revision='+restored.body.lane.revision);
-  assert.equal(removed.status,200);
-  assert.ok(!removed.body.lane.steps.some(s => s.id === sum.id));
-  const undone = await h.call('POST',path+'/undo',removed.body.inverse);
-  assert.deepEqual(undone.body.lane.steps,lane.steps);
+  const custom = lane.steps.find((s) => s.id === splitter.id).bands.at(-1).steps[0].bands[0].steps[0];
+  assert.equal(custom.custom, true);
+  const modified = await h.call('PATCH', path + '/steps/' + custom.id, {
+    revision: lane.revision,
+    settings: { low: 0.66 },
+  });
+  assert.equal(modified.status, 200, JSON.stringify(modified.body));
+  assert.equal((await h.call('POST', path + '/undo', added.body.inverse)).status, 409);
+  const restored = await h.call('POST', path + '/undo', modified.body.inverse);
+  assert.deepEqual(restored.body.lane.steps, lane.steps);
+  const removed = await h.call('DELETE', path + '/steps/' + splitter.id + '?revision=' + restored.body.lane.revision);
+  assert.equal(removed.status, 200);
+  assert.ok(!removed.body.lane.steps.some((s) => s.id === sum.id));
+  const undone = await h.call('POST', path + '/undo', removed.body.inverse);
+  assert.deepEqual(undone.body.lane.steps, lane.steps);
 });
 
-test('envois de source indépendants vers Master et Cue avec refus, reprise et annulation', async t => {
+test('envois de source indépendants vers Master et Cue avec refus, reprise et annulation', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST','/api/sources',{firstChannel:1,width:2});
-  const lanes = (await h.call('GET','/api/lanes')).body;
-  const lane = lanes.find(l => l.kind === 'source');
+  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  const lanes = (await h.call('GET', '/api/lanes')).body;
+  const lane = lanes.find((l) => l.kind === 'source');
   const path = '/api/lanes/' + lane.id + '/destinations';
-  const sends = lanes.filter(l => l.kind === 'output').map(l => ({kind:'lane',laneId:l.id,levelDb:-6,mute:l.outputId === 'cue'}));
-  const apply = d => h.call('PUT',path,d);
+  const sends = lanes
+    .filter((l) => l.kind === 'output')
+    .map((l) => ({ kind: 'lane', laneId: l.id, levelDb: -6, mute: l.outputId === 'cue' }));
+  const apply = (d) => h.call('PUT', path, d);
   const changed = await apply(sends);
-  assert.equal(changed.status,200);
-  assert.deepEqual(changed.body.lane.destinations,sends);
-  assert.equal((await apply([sends[0],sends[0]])).status,400);
+  assert.equal(changed.status, 200);
+  assert.deepEqual(changed.body.lane.destinations, sends);
+  assert.equal((await apply([sends[0], sends[0]])).status, 400);
   await h.engine.restart();
-  assert.match(h.langs.at(-1).commands().join('\n'),/~mxSetLaneSends/);
+  assert.match(h.langs.at(-1).commands().join('\n'), /~mxSetLaneSends/);
   const undo = await apply(changed.body.inverse);
-  assert.deepEqual(undo.body.lane.destinations,lane.destinations);
+  assert.deepEqual(undo.body.lane.destinations, lane.destinations);
 });
 
-test('réglages et contournements du couloir avec annulation exacte, y compris les bandes', async t => {
+test('réglages et contournements du couloir avec annulation exacte, y compris les bandes', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST','/api/sources',{firstChannel:1,width:2});
-  const lanes = (await h.call('GET','/api/lanes')).body;
-  for (const [kind,stage,patch] of [
-    ['source','smoothing',{settings:{amount:0.73}}],
-    ['source','inputCompressor',{bypass:false}],
-    ['source','bandCompressor',{bypass:false}],
-    ['output','eq',{settings:{low:0.65}}],
+  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  const lanes = (await h.call('GET', '/api/lanes')).body;
+  for (const [kind, stage, patch] of [
+    ['source', 'smoothing', { settings: { amount: 0.73 } }],
+    ['source', 'inputCompressor', { bypass: false }],
+    ['source', 'bandCompressor', { bypass: false }],
+    ['output', 'eq', { settings: { low: 0.65 } }],
   ]) {
-    const lane = lanes.find(l => l.kind === kind);
-    const step = lane.steps.find(s => s.stage === stage);
+    const lane = lanes.find((l) => l.kind === kind);
+    const step = lane.steps.find((s) => s.stage === stage);
     const path = '/api/lanes/' + lane.id + '/steps/' + step.id;
-    const changed = await h.call('PATCH',path,patch);
-    assert.equal(changed.status,200,JSON.stringify(changed.body));
-    const actual = changed.body.lane.steps.find(s => s.id === step.id);
-    if ('bypass' in patch) assert.equal(actual.bypass,patch.bypass);
-    else for (const [key,value] of Object.entries(patch.settings)) assert.equal(actual.settings[key],value);
-    const restored = await h.call('PATCH',path,changed.body.inverse);
-    assert.equal(restored.status,200);
-    assert.deepEqual(restored.body.lane.steps.find(s => s.id === step.id),step);
+    const changed = await h.call('PATCH', path, patch);
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    const actual = changed.body.lane.steps.find((s) => s.id === step.id);
+    if ('bypass' in patch) assert.equal(actual.bypass, patch.bypass);
+    else for (const [key, value] of Object.entries(patch.settings)) assert.equal(actual.settings[key], value);
+    const restored = await h.call('PATCH', path, changed.body.inverse);
+    assert.equal(restored.status, 200);
+    assert.deepEqual(
+      restored.body.lane.steps.find((s) => s.id === step.id),
+      step,
+    );
   }
 });
 
 test('les bus refusent les cycles et chaque répartiteur exige sa somme au même niveau', () => {
-  const send = laneId => ({kind:'lane',laneId,levelDb:0,mute:false});
-  const bus = (id,target) => ({id,kind:'bus',width:1,name:id,revision:1,steps:[],destinations:[{...send(target),channelMap:[{from:1,to:1}]}]});
-  const output = {id:'out',kind:'output',outputId:'master',name:'Master',revision:1,steps:[],
-    destinations:[{kind:'physical',firstChannel:1,width:2}]};
-  const a = bus('a','b'), b = bus('b','out');
-  const split = {id:'split',type:'splitter',bypass:false,bands:[
-    {id:'low',fromHz:0,toHz:500,steps:[]},{id:'high',fromHz:500,toHz:20000,steps:[]}]};
-  const sum = {id:'sum',type:'sum',splitterId:'split',bypass:false};
-  const valid = () => Lanes.safeParse([a,b,output]).success;
-  a.steps = [split,sum];
+  const send = (laneId) => ({ kind: 'lane', laneId, levelDb: 0, mute: false });
+  const bus = (id, target) => ({
+    id,
+    kind: 'bus',
+    width: 1,
+    name: id,
+    revision: 1,
+    steps: [],
+    destinations: [{ ...send(target), channelMap: [{ from: 1, to: 1 }] }],
+  });
+  const output = {
+    id: 'out',
+    kind: 'output',
+    outputId: 'master',
+    name: 'Master',
+    revision: 1,
+    steps: [],
+    destinations: [{ kind: 'physical', firstChannel: 1, width: 2 }],
+  };
+  const a = bus('a', 'b'),
+    b = bus('b', 'out');
+  const split = {
+    id: 'split',
+    type: 'splitter',
+    bypass: false,
+    bands: [
+      { id: 'low', fromHz: 0, toHz: 500, steps: [] },
+      { id: 'high', fromHz: 500, toHz: 20000, steps: [] },
+    ],
+  };
+  const sum = { id: 'sum', type: 'sum', splitterId: 'split', bypass: false };
+  const valid = () => Lanes.safeParse([a, b, output]).success;
+  a.steps = [split, sum];
   assert.ok(valid());
-  for (const steps of [[split],[sum],[sum,split],[split,{...sum,splitterId:'unknown'}]]) {
+  for (const steps of [[split], [sum], [sum, split], [split, { ...sum, splitterId: 'unknown' }]]) {
     a.steps = steps;
-    assert.equal(valid(),false);
+    assert.equal(valid(), false);
   }
   a.steps = [];
-  for (const target of ['a','b']) {
+  for (const target of ['a', 'b']) {
     b.destinations = [send(target)];
-    assert.equal(valid(),false);
+    assert.equal(valid(), false);
   }
 });
 
-test('déplacer les deux traitements, restaurer au démarrage et annuler par identifiant', async t => {
+test('déplacer les deux traitements, restaurer au démarrage et annuler par identifiant', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', {firstChannel:1, width:2});
-  const lane = (await h.call('GET', '/api/lanes')).body.find(l => l.kind === 'source');
-  const byStage = Object.fromEntries(lane.steps.map(step => [step.stage, step.id]));
+  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const byStage = Object.fromEntries(lane.steps.map((step) => [step.stage, step.id]));
   const path = '/api/lanes/' + lane.id + '/steps/';
-  const move = (stage, after) => h.call('PATCH', path + byStage[stage], {after});
+  const move = (stage, after) => h.call('PATCH', path + byStage[stage], { after });
   assert.ok(lane.moveTargets[byStage.smoothing].includes(byStage.eq));
   assert.deepEqual(lane.moveTargets[byStage.eq], []);
   assert.ok(!lane.moveTargets[byStage.smoothing].includes(byStage.mix));
   const first = await move('smoothing', byStage.eq);
-  const stale = await h.call('PATCH', path + byStage.smoothing, {after:byStage.input, revision:lane.revision});
+  const stale = await h.call('PATCH', path + byStage.smoothing, { after: byStage.input, revision: lane.revision });
   assert.equal(stale.body.error.code, 'LANE_CHANGED');
   assert.equal(first.status, 200);
-  assert.deepEqual(first.body.inverse, {after:byStage.input});
+  assert.deepEqual(first.body.inverse, { after: byStage.input });
   const second = await move('inputCompressor', byStage.smoothing);
   assert.equal(second.status, 200);
-  assert.deepEqual(second.body.lane.steps.slice(0,4).map(s => s.stage), ['input','eq','smoothing','inputCompressor']);
+  assert.deepEqual(
+    second.body.lane.steps.slice(0, 4).map((s) => s.stage),
+    ['input', 'eq', 'smoothing', 'inputCompressor'],
+  );
   const graph = await h.call('GET', '/api/sources/' + lane.sourceId + '/processing-graph');
-  assert.deepEqual(graph.body.map(s => s.stage), second.body.lane.steps.map(s => s.stage));
-  const preset = (await h.call('POST', '/api/presets', {name:'Ordre modifié'})).body;
+  assert.deepEqual(
+    graph.body.map((s) => s.stage),
+    second.body.lane.steps.map((s) => s.stage),
+  );
+  const preset = (await h.call('POST', '/api/presets', { name: 'Ordre modifié' })).body;
   await h.engine.restart();
   assert.match(h.langs.at(-1).commands().join('\n'), /~mxOrderSource/);
-  h.lang.reject = () => { h.lang.reject = null; return 'Refus audio'; };
+  h.lang.reject = () => {
+    h.lang.reject = null;
+    return 'Refus audio';
+  };
   assert.ok((await move('smoothing', byStage.input)).status >= 400);
-  assert.deepEqual((await h.call('GET','/api/lanes/' + lane.id)).body, second.body.lane);
+  assert.deepEqual((await h.call('GET', '/api/lanes/' + lane.id)).body, second.body.lane);
   h.lang.reject = null;
   assert.equal(h.engine.state().status, 'running');
   assert.equal((await move('inputCompressor', second.body.inverse.after)).status, 200);
@@ -180,18 +229,24 @@ test('déplacer les deux traitements, restaurer au démarrage et annuler par ide
   assert.deepEqual((await h.call('GET', '/api/lanes/' + lane.id)).body.steps, second.body.lane.steps);
 });
 
-test('destination physique par couloir, annulation et refus sans publication', async t => {
+test('destination physique par couloir, annulation et refus sans publication', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
   const limits = await h.call('GET', '/api/lanes/limits');
   assert.equal(limits.status, 200);
-  assert.deepEqual(limits.body, { minBands:2, maxBands:6, maxDepth:2, minDestinations:1,
-    sumRequired:true, cyclesAllowed:false });
-  const lane = (await h.call('GET', '/api/lanes')).body.find(l => l.outputId === 'master');
+  assert.deepEqual(limits.body, {
+    minBands: 2,
+    maxBands: 6,
+    maxDepth: 2,
+    minDestinations: 1,
+    sumRequired: true,
+    cyclesAllowed: false,
+  });
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
   const path = '/api/lanes/' + lane.id + '/destinations';
   const changes = [];
-  h.engine.on('lanes.changed', data => changes.push(data));
-  const requested = [{kind:'physical', firstChannel:lane.destinations[0].firstChannel === 5 ? 7 : 5, width:2}];
+  h.engine.on('lanes.changed', (data) => changes.push(data));
+  const requested = [{ kind: 'physical', firstChannel: lane.destinations[0].firstChannel === 5 ? 7 : 5, width: 2 }];
   const applied = await h.call('PUT', path, requested);
   assert.equal(applied.status, 200);
   assert.deepEqual(applied.body.lane.destinations, requested);
@@ -205,15 +260,21 @@ test('destination physique par couloir, annulation et refus sans publication', a
   assert.equal(changes.length, 2);
 });
 
-test('les couloirs restent lisibles moteur arrêté et un identifiant inconnu renvoie 404', async t => {
+test('les couloirs restent lisibles moteur arrêté et un identifiant inconnu renvoie 404', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  assert.equal((await h.call('POST', '/api/sources', {name:'A', firstChannel:1, width:2})).status, 201);
+  assert.equal((await h.call('POST', '/api/sources', { name: 'A', firstChannel: 1, width: 2 })).status, 201);
   await h.engine.stop();
-  const {status, body} = await h.call('GET', '/api/lanes');
+  const { status, body } = await h.call('GET', '/api/lanes');
   assert.equal(status, 200);
-  assert.deepEqual(body.map(lane => lane.outputId).filter(Boolean).sort(), ['cue', 'master']);
-  assert.ok(body.some(lane => lane.kind === 'source'));
+  assert.deepEqual(
+    body
+      .map((lane) => lane.outputId)
+      .filter(Boolean)
+      .sort(),
+    ['cue', 'master'],
+  );
+  assert.ok(body.some((lane) => lane.kind === 'source'));
   for (const lane of body) {
     const detail = await h.call('GET', '/api/lanes/' + encodeURIComponent(lane.id));
     assert.deepEqual(detail.body, lane);
@@ -223,81 +284,84 @@ test('les couloirs restent lisibles moteur arrêté et un identifiant inconnu re
   assert.equal(unknown.body.error.code, 'NOT_FOUND');
 });
 
-test('la commande historique publie la révision confirmée sur le WebSocket, sans doublon ni événement sur refus', async t => {
+test('la commande historique publie la révision confirmée sur le WebSocket, sans doublon ni événement sur refus', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
   const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
-  const first = once(ws, 'message', {signal: AbortSignal.timeout(3000)});
+  const first = once(ws, 'message', { signal: AbortSignal.timeout(3000) });
   await first;
   const changes = [];
-  h.engine.on('lanes.changed', data => changes.push(data));
-  const lane = (await h.call('GET','/api/lanes')).body.find(lane => lane.outputId === 'master');
+  h.engine.on('lanes.changed', (data) => changes.push(data));
+  const lane = (await h.call('GET', '/api/lanes')).body.find((lane) => lane.outputId === 'master');
   const route = '/api/outputs/master/eq';
-  const low = lane.steps.find(step => step.stage === 'eq').settings.low === 0.125 ? 0.25 : 0.125;
-  const events = on(ws, 'message', {signal: AbortSignal.timeout(3000)});
+  const low = lane.steps.find((step) => step.stage === 'eq').settings.low === 0.125 ? 0.25 : 0.125;
+  const events = on(ws, 'message', { signal: AbortSignal.timeout(3000) });
   const publication = async () => {
     for await (const [raw] of events) {
       const message = JSON.parse(raw);
       if (message.type === 'lanes.changed') return message.data;
     }
   };
-  assert.equal((await h.call('PATCH',route,{low})).status,200);
-  assert.deepEqual(await publication(), {laneId: lane.id, revision: lane.revision + 1});
+  assert.equal((await h.call('PATCH', route, { low })).status, 200);
+  assert.deepEqual(await publication(), { laneId: lane.id, revision: lane.revision + 1 });
   const updated = (await h.call('GET', '/api/lanes/' + lane.id)).body;
-  assert.equal(updated.steps.find(step => step.stage === 'eq').settings.low,low);
-  assert.deepEqual(changes,[{laneId:lane.id,revision:lane.revision+1}]);
-  assert.equal((await h.call('PATCH',route,{low})).status,200);
-  assert.ok((await h.call('PATCH',route,{low: 900})).status >= 400);
+  assert.equal(updated.steps.find((step) => step.stage === 'eq').settings.low, low);
+  assert.deepEqual(changes, [{ laneId: lane.id, revision: lane.revision + 1 }]);
+  assert.equal((await h.call('PATCH', route, { low })).status, 200);
+  assert.ok((await h.call('PATCH', route, { low: 900 })).status >= 400);
   h.lang.reject = () => 'Refus audio';
-  assert.ok((await h.call('PATCH',route,{low:0.75})).status >= 400);
+  assert.ok((await h.call('PATCH', route, { low: 0.75 })).status >= 400);
   h.lang.reject = null;
-  assert.deepEqual((await h.call('GET','/api/lanes/' + lane.id)).body,updated);
-  assert.equal(changes.length,1);
+  assert.deepEqual((await h.call('GET', '/api/lanes/' + lane.id)).body, updated);
+  assert.equal(changes.length, 1);
 });
 
-test('retirer une source publie la dernière révision plus un et retire son couloir', async t => {
+test('retirer une source publie la dernière révision plus un et retire son couloir', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  assert.equal((await h.call('POST', '/api/sources', {name:'A', firstChannel:1, width:2})).status, 201);
-  const source = (await h.call('GET','/api/lanes')).body.find(lane => lane.kind === 'source');
+  assert.equal((await h.call('POST', '/api/sources', { name: 'A', firstChannel: 1, width: 2 })).status, 201);
+  const source = (await h.call('GET', '/api/lanes')).body.find((lane) => lane.kind === 'source');
   const events = [];
-  h.engine.on('lanes.changed', data => events.push(data));
-  assert.equal((await h.call('DELETE','/api/sources/' + source.sourceId)).status,204);
-  assert.deepEqual(events,[{laneId:source.id,revision:source.revision+1}]);
-  assert.equal((await h.call('GET','/api/lanes/' + source.id)).status,404);
+  h.engine.on('lanes.changed', (data) => events.push(data));
+  assert.equal((await h.call('DELETE', '/api/sources/' + source.sourceId)).status, 204);
+  assert.deepEqual(events, [{ laneId: source.id, revision: source.revision + 1 }]);
+  assert.equal((await h.call('GET', '/api/lanes/' + source.id)).status, 404);
 });
 
-test('bus multicanaux, matrice explicite et cycle refusé avant mutation',async t => {
+test('bus multicanaux, matrice explicite et cycle refusé avant mutation', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  const send = (laneId,from,to) => ({kind:'lane',laneId,levelDb:-3,mute:false,channelMap:[{from,to}]});
-  const create = (width,destinations) => h.call('POST','/api/lanes',{name:'Aux',width,destinations});
-  const first = await create(4,[send('lane-master',4,2)]);
-  assert.equal(first.status,201,JSON.stringify(first.body));
+  const send = (laneId, from, to) => ({ kind: 'lane', laneId, levelDb: -3, mute: false, channelMap: [{ from, to }] });
+  const create = (width, destinations) => h.call('POST', '/api/lanes', { name: 'Aux', width, destinations });
+  const first = await create(4, [send('lane-master', 4, 2)]);
+  assert.equal(first.status, 201, JSON.stringify(first.body));
   const a = first.body;
-  const second = await create(3,[send(a.id,3,4)]);
-  assert.equal(second.status,201,JSON.stringify(second.body));
+  const second = await create(3, [send(a.id, 3, 4)]);
+  assert.equal(second.status, 201, JSON.stringify(second.body));
   const b = second.body;
-  const put = (id,rows) => h.call('PUT','/api/lanes/'+id+'/destinations',rows);
-  assert.equal((await put(a.id,[send(b.id,1,1)])).body.error.code,'CYCLE');
-  assert.equal((await create(1,[send('lane-master',2,1)])).status,400);
-  const route = id => '/api/lanes/'+id+'?revision=1';
-  assert.equal((await h.call('DELETE',route(a.id))).body.error.code,'BUS_IN_USE');
-  assert.equal((await h.call('POST','/api/sources',{firstChannel:1,width:3})).status,201);
-  const source = (await h.call('GET','/api/lanes')).body.find(l => l.kind === 'source');
-  assert.equal((await put(source.id,[send(b.id,3,2)])).status,200);
-  assert.equal((await h.call('PATCH','/api/sources/'+source.sourceId,{width:2})).status,400);
-  const outputs = [{kind:'physical',firstChannel:1,width:2,mute:true},{kind:'physical',firstChannel:5,width:2,levelDb:-6}];
-  assert.equal((await put('lane-master',outputs)).status,200);
+  const put = (id, rows) => h.call('PUT', '/api/lanes/' + id + '/destinations', rows);
+  assert.equal((await put(a.id, [send(b.id, 1, 1)])).body.error.code, 'CYCLE');
+  assert.equal((await create(1, [send('lane-master', 2, 1)])).status, 400);
+  const route = (id) => '/api/lanes/' + id + '?revision=1';
+  assert.equal((await h.call('DELETE', route(a.id))).body.error.code, 'BUS_IN_USE');
+  assert.equal((await h.call('POST', '/api/sources', { firstChannel: 1, width: 3 })).status, 201);
+  const source = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  assert.equal((await put(source.id, [send(b.id, 3, 2)])).status, 200);
+  assert.equal((await h.call('PATCH', '/api/sources/' + source.sourceId, { width: 2 })).status, 400);
+  const outputs = [
+    { kind: 'physical', firstChannel: 1, width: 2, mute: true },
+    { kind: 'physical', firstChannel: 5, width: 2, levelDb: -6 },
+  ];
+  assert.equal((await put('lane-master', outputs)).status, 200);
   await h.engine.restart();
-  assert.match(h.langs.at(-1).commands().join('\n'),/~mxApplyMatrix/);
-  assert.deepEqual((await h.call('GET','/api/lanes/lane-master')).body.destinations,outputs);
-  assert.equal((await put(source.id,source.destinations)).status,200);
-  const removed = await h.call('DELETE',route(b.id));
-  assert.equal(removed.status,200);
-  const recalled = await h.call('POST','/api/lanes/'+b.id+'/undo',removed.body.inverse);
-  assert.equal(recalled.status,200,JSON.stringify(recalled.body));
-  assert.deepEqual(recalled.body.lane.destinations,removed.body.lane.destinations);
-  assert.equal((await h.call('DELETE','/api/lanes/'+b.id+'?revision='+recalled.body.lane.revision)).status,200);
-  assert.equal((await h.call('DELETE',route(a.id))).status,200);
+  assert.match(h.langs.at(-1).commands().join('\n'), /~mxApplyMatrix/);
+  assert.deepEqual((await h.call('GET', '/api/lanes/lane-master')).body.destinations, outputs);
+  assert.equal((await put(source.id, source.destinations)).status, 200);
+  const removed = await h.call('DELETE', route(b.id));
+  assert.equal(removed.status, 200);
+  const recalled = await h.call('POST', '/api/lanes/' + b.id + '/undo', removed.body.inverse);
+  assert.equal(recalled.status, 200, JSON.stringify(recalled.body));
+  assert.deepEqual(recalled.body.lane.destinations, removed.body.lane.destinations);
+  assert.equal((await h.call('DELETE', '/api/lanes/' + b.id + '?revision=' + recalled.body.lane.revision)).status, 200);
+  assert.equal((await h.call('DELETE', route(a.id))).status, 200);
 });

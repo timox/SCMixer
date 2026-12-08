@@ -19,7 +19,8 @@
 #include <QJsonDocument>
 #include <QtTest>
 
-class TestResources : public QObject {
+class TestResources : public QObject
+{
     Q_OBJECT
 private slots:
     void measuredChainAndPreviewUseSelectedTarget()
@@ -45,7 +46,12 @@ private slots:
         cue.readResponse(160, overrides, &owner, done);
         QCOMPARE(transport.requests.last().method, "POST");
         QCOMPARE(transport.requests.last().url.path(), "/api/outputs/cue/response/preview");
-        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("overrides").toObject().toVariantMap(), overrides);
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body)
+                     .object()
+                     .value("overrides")
+                     .toObject()
+                     .toVariantMap(),
+                 overrides);
         QSignalSpy sourceChanged(&source, &ProcessingTarget::responseChanged);
         QSignalSpy cueChanged(&cue, &ProcessingTarget::responseChanged);
         emit channel.textReceived(R"({"type":"response.changed","data":{"target":"cue","revision":4}})");
@@ -98,7 +104,8 @@ private slots:
             QCOMPARE(transport.requests.size(), index + 1);
             QCOMPARE(transport.requests.last().method, "POST");
             QCOMPARE(transport.requests.last().url.path(), "/api/processing-variants/variant-test/apply");
-            QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("target").toString(), target);
+            QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("target").toString(),
+                     target);
             transport.reply(index, 200, "{}");
         }
     }
@@ -202,11 +209,13 @@ private slots:
         const auto body = QJsonDocument::fromJson(add.body).object();
         QCOMPARE(body["pluginPath"].toString(), QString("C:/Test.vst3"));
         QCOMPARE(body["beforeStage"].toString(), QString("mix"));
-        inserts.addBefore("src-1","C:/Test.vst3","stable-step",this,done);
-        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["beforeStep"].toString(),QString("stable-step"));
-        inserts.replace("src-1",id,"C:/New.vst3",this,done);
-        QCOMPARE(transport.requests.last().url,add.url);
-        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["pluginPath"].toString(),QString("C:/New.vst3"));
+        inserts.addBefore("src-1", "C:/Test.vst3", "stable-step", this, done);
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["beforeStep"].toString(),
+                 QString("stable-step"));
+        inserts.replace("src-1", id, "C:/New.vst3", this, done);
+        QCOMPARE(transport.requests.last().url, add.url);
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["pluginPath"].toString(),
+                 QString("C:/New.vst3"));
         inserts.eject("src-1", id, 7, this, done);
         const auto eject = transport.requests.last();
         QCOMPARE(eject.method, QString("POST"));
@@ -245,7 +254,8 @@ private slots:
         catalog->rescan({"D:/C.vst3"});
         QCOMPARE(transport.requests.last().method, QString("POST"));
         QCOMPARE(transport.requests.last().url.path(), QString("/api/plugins/catalog/rescan"));
-        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["files"].toArray().at(0).toString(), QString("D:/C.vst3"));
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["files"].toArray().at(0).toString(),
+                 QString("D:/C.vst3"));
         transport.reply(transport.requests.size() - 1, 202, R"({"scanning":true})");
         catalog->scan();
         QCOMPARE(transport.requests.last().url.path(), QString("/api/plugins/scan"));
@@ -296,7 +306,9 @@ private slots:
             QCOMPARE(request.method, QString("POST"));
             paths.append(request.url.path());
         }
-        QCOMPARE(paths, (QStringList{"/api/engine/start", "/api/engine/stop", "/api/engine/restart", "/api/processing/reset"}));
+        QCOMPARE(
+            paths,
+            (QStringList{"/api/engine/start", "/api/engine/stop", "/api/engine/restart", "/api/processing/reset"}));
         transport.reply(1, 409, R"({"error":{"code":"BUSY","message":"Occupé"}})");
         QCOMPARE(js.globalObject().property("reply").toString(), QString("Occupé"));
         emit channel.connected();
@@ -308,7 +320,6 @@ private slots:
         QCOMPARE(QJsonDocument::fromJson(panic.body).object().value("enabled").toBool(), true);
         transport.reply(transport.requests.size() - 1, 409, R"({"error":{"code":"BUSY","message":"Occupé"}})");
         QCOMPARE(failure.size(), 1);
-
     }
 
     void apiDescriptionKeepsTheLastPublishedContract()
@@ -368,8 +379,8 @@ private slots:
         QJSEngine js;
         const auto first = js.evaluate("(ok, msg) => { first = ok }");
         const auto second = js.evaluate("(ok, msg) => { second = msg }");
-        sources.save({}, {{"name","A"}}, this, first);
-        sources.save({}, {{"name","B"}}, this, second);
+        sources.save({}, {{"name", "A"}}, this, first);
+        sources.save({}, {{"name", "B"}}, this, second);
         QCOMPARE(transport.requests.first().method, QString("POST"));
         QCOMPARE(transport.requests.first().url.path(), QString("/api/sources"));
         transport.reply(1, 409, R"({"error":{"code":"CHANNEL_OVERLAP","message":"Chevauchement"}})");
@@ -377,7 +388,7 @@ private slots:
         QCOMPARE(js.globalObject().property("second").toString(), QString("Chevauchement"));
         transport.reply(0, 201, R"({"id":"src-1"})");
         QVERIFY(js.globalObject().property("first").toBool());
-        sources.save("src-1", {{"name","C"}}, this, first);
+        sources.save("src-1", {{"name", "C"}}, this, first);
         QCOMPARE(transport.requests.last().method, QString("PATCH"));
         QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-1"));
         sources.remove("src-1", this, first);
@@ -435,19 +446,22 @@ private slots:
             QCOMPARE(QJsonDocument::fromJson(request.body).object(), body);
             transport.reply(transport.requests.size() - 1, 200, R"({"lane":{"revision":9}})");
         };
-        resources.insertLaneStep("l", {{"type","processing"},{"stage","hp"},{"bandId","b"}}, 8, &owner, done);
-        verifyRequest("POST", "/api/lanes/l/steps", {{"type","processing"},{"stage","hp"},{"bandId","b"},{"revision",8}});
-        resources.editLaneCut("l","s",false,480,8,&owner,done);
-        verifyRequest("DELETE","/api/lanes/l/steps/s/cuts",{{"hz",480},{"revision",8}});
-        resources.monitorLane("l",{{"bandId","b"},{"solo",true}},8,&owner,done);
-        verifyRequest("PATCH","/api/lanes/l/monitor",{{"bandId","b"},{"solo",true},{"revision",8}});
-        resources.undoLane("l","token",9,&owner,done);
-        verifyRequest("POST","/api/lanes/l/undo",{{"token","token"},{"revision",9}});
-        const QVariantList map{QVariantMap{{"from",3},{"to",1}}};
-        const QVariantList destinations{QVariantMap{{"kind","lane"},{"laneId","master"},{"channelMap",map},{"levelDb",-6},{"mute",false}}};
-        resources.createBus("Retour",3,destinations,&owner,done);
-        verifyRequest("POST","/api/lanes",{{"name","Retour"},{"width",3},{"destinations",QJsonArray::fromVariantList(destinations)}});
-        resources.removeBus("l",9,&owner,done);
+        resources.insertLaneStep("l", {{"type", "processing"}, {"stage", "hp"}, {"bandId", "b"}}, 8, &owner, done);
+        verifyRequest("POST", "/api/lanes/l/steps",
+                      {{"type", "processing"}, {"stage", "hp"}, {"bandId", "b"}, {"revision", 8}});
+        resources.editLaneCut("l", "s", false, 480, 8, &owner, done);
+        verifyRequest("DELETE", "/api/lanes/l/steps/s/cuts", {{"hz", 480}, {"revision", 8}});
+        resources.monitorLane("l", {{"bandId", "b"}, {"solo", true}}, 8, &owner, done);
+        verifyRequest("PATCH", "/api/lanes/l/monitor", {{"bandId", "b"}, {"solo", true}, {"revision", 8}});
+        resources.undoLane("l", "token", 9, &owner, done);
+        verifyRequest("POST", "/api/lanes/l/undo", {{"token", "token"}, {"revision", 9}});
+        const QVariantList map{QVariantMap{{"from", 3}, {"to", 1}}};
+        const QVariantList destinations{
+            QVariantMap{{"kind", "lane"}, {"laneId", "master"}, {"channelMap", map}, {"levelDb", -6}, {"mute", false}}};
+        resources.createBus("Retour", 3, destinations, &owner, done);
+        verifyRequest("POST", "/api/lanes",
+                      {{"name", "Retour"}, {"width", 3}, {"destinations", QJsonArray::fromVariantList(destinations)}});
+        resources.removeBus("l", 9, &owner, done);
         QCOMPARE(transport.requests.last().method, "DELETE");
         QCOMPARE(transport.requests.last().url.query(), "revision=9");
     }
@@ -481,7 +495,8 @@ private slots:
         source->setField("bandCompressor/low", "thresholdDb", -12);
         QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-2/processing/bandCompressor/low"));
         source->resetStage("bandCompressor/low");
-        QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-2/processing/bandCompressor/low/reset"));
+        QCOMPARE(transport.requests.last().url.path(),
+                 QString("/api/sources/src-2/processing/bandCompressor/low/reset"));
         source->resetLowPassState();
         QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-2/processing/lp/reset-state"));
         const int inFlight = transport.requests.size() - 1;
@@ -550,12 +565,16 @@ private slots:
         routes.refresh();
         const int last = transport.requests.size() - 1;
         QCOMPARE(transport.requests[last].url.path(), QString("/api/signal-topology"));
-        transport.reply(last, 200, R"({"status":"running","revision":"a","capturedAt":"2026-12-03T19:00:00Z","groups":[{"id":"root"}],"nodes":[],"buses":[],"edges":[],"orphans":[]})");
+        transport.reply(
+            last, 200,
+            R"({"status":"running","revision":"a","capturedAt":"2026-12-03T19:00:00Z","groups":[{"id":"root"}],"nodes":[],"buses":[],"edges":[],"orphans":[]})");
         transport.reply(last - 1, 503, R"({"error":{"code":"BUSY","message":"Indisponible"}})");
         QCOMPARE(tree.error(), QString("Indisponible"));
         QCOMPARE(routes.snapshot().value("groups").toList().size(), 1);
         routes.refresh();
-        transport.reply(last + 1, 200, R"({"status":"stale","revision":null,"capturedAt":null,"groups":[],"nodes":[],"buses":[],"edges":[],"orphans":[]})");
+        transport.reply(
+            last + 1, 200,
+            R"({"status":"stale","revision":null,"capturedAt":null,"groups":[],"nodes":[],"buses":[],"edges":[],"orphans":[]})");
         QCOMPARE(routes.status(), QString("stale"));
         QCOMPARE(routes.snapshot().value("revision").toString(), QString("a"));
         routes.refresh();
@@ -617,7 +636,8 @@ private slots:
         rec.start("float");
         int request = transport.requests.size() - 1;
         QCOMPARE(transport.requests[request].url.path(), QString("/api/recording/start"));
-        QCOMPARE(QJsonDocument::fromJson(transport.requests[request].body).object()["sampleFormat"].toString(), QString("float"));
+        QCOMPARE(QJsonDocument::fromJson(transport.requests[request].body).object()["sampleFormat"].toString(),
+                 QString("float"));
         transport.reply(request, 200, R"({"state":"recording"})");
         QCOMPARE(rec.state().value("state").toString(), QString("stopped"));
         emit channel.textReceived(R"({"type":"recordingChanged","data":{"state":"recording"}})");
@@ -649,7 +669,9 @@ private slots:
         emit channel.connected();
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
         QCOMPARE(transport.requests.last().url.query(), QString("after=0"));
-        const auto reply = [&](QByteArray body) { transport.reply(transport.requests.size() - 1, 200, body); };
+        const auto reply = [&](QByteArray body) {
+            transport.reply(transport.requests.size() - 1, 200, body);
+        };
         reply(R"({"lastSeq":2,"lines":[{"seq":2}]})");
         log.refresh();
         reply(R"({"lastSeq":0,"lines":[]})");
@@ -754,7 +776,8 @@ private slots:
         QCOMPARE(defaults["method"].toString(), QString("threeBand"));
         QCOMPARE(defaults["parameters"].toObject()["low"].toDouble(), 0.5);
         QVERIFY(!benches.eqState().value("running").toBool());
-        const QByteArray initial = R"({"running":true,"method":"threeBand","parameters":{"low":0.5,"mid":0.5,"high":0.5}})";
+        const QByteArray initial
+            = R"({"running":true,"method":"threeBand","parameters":{"low":0.5,"mid":0.5,"high":0.5}})";
         transport.reply(transport.requests.size() - 1, 200, initial);
         benches.setEq("low", 0.2);
         int current = transport.requests.size() - 1;

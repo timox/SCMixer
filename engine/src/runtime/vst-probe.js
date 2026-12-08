@@ -25,7 +25,7 @@ export function parseProbeDescriptor(text) {
     const count = /^n=(\d+)$/.exec(lines[1]);
     if (!count || Number(count[1]) < 1 || Number(count[1]) > lines.length - 2)
       throw new Error('Liste de classes VST3 incomplète.');
-    const indexes = lines.slice(2, 2 + Number(count[1])).map(line => {
+    const indexes = lines.slice(2, 2 + Number(count[1])).map((line) => {
       const m = /,([\da-f]+)$/i.exec(line);
       if (!m || parseInt(m[1], 16) > 0x7fffffff) throw new Error('Index de classe VST3 invalide.');
       return parseInt(m[1], 16);
@@ -42,13 +42,18 @@ export function parseProbeDescriptor(text) {
   }
   if (!/^VST 3\b/i.test(fields.get('sdkversion')) || !/^[\da-f]{32}$/i.test(fields.get('id')) || !fields.get('name'))
     throw new Error('Classe VST3 non identifiable.');
-  return { plugin: {
-    CID: sdkCid(fields.get('id')),
-    Name: fields.get('name'),
-    Vendor: fields.get('vendor') || '',
-    Category: 'Audio Module Class',
-    'Sub Categories': (fields.get('category') || '').split('|').map(s => s.trim()).filter(Boolean)
-  } };
+  return {
+    plugin: {
+      CID: sdkCid(fields.get('id')),
+      Name: fields.get('name'),
+      Vendor: fields.get('vendor') || '',
+      Category: 'Audio Module Class',
+      'Sub Categories': (fields.get('category') || '')
+        .split('|')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    },
+  };
 }
 
 async function descriptorPrefix(filename) {
@@ -76,7 +81,11 @@ export async function probeVst3(pluginPath, { signal } = {}) {
   async function inspect(index) {
     const filename = path.join(dir, index + '.ini');
     await run(helper, ['probe', path.resolve(pluginPath), index, filename], {
-      signal: stop, timeout: classTimeoutMs, killSignal: 'SIGKILL', windowsHide: true, maxBuffer: 256 * 1024
+      signal: stop,
+      timeout: classTimeoutMs,
+      killSignal: 'SIGKILL',
+      windowsHide: true,
+      maxBuffer: 256 * 1024,
     });
     return parseProbeDescriptor(await descriptorPrefix(filename));
   }
@@ -92,7 +101,9 @@ export async function probeVst3(pluginPath, { signal } = {}) {
     return result;
   } catch (error) {
     signal?.throwIfAborted();
-    throw Object.assign(new Error('Échec de la sonde VST3 : ' + error.message, { cause: error }), { code: 'PROBE_FAILED' });
+    throw Object.assign(new Error('Échec de la sonde VST3 : ' + error.message, { cause: error }), {
+      code: 'PROBE_FAILED',
+    });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

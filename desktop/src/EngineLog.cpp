@@ -3,7 +3,8 @@
 #include <utility>
 
 EngineLog::EngineLog(ApiClient *client, QObject *parent)
-    : QAbstractListModel(parent), m_client(client)
+    : QAbstractListModel(parent)
+    , m_client(client)
 {
     connect(client, &ApiClient::connectedChanged, this, [this] {
         if (m_client->isConnected()) {
@@ -35,7 +36,7 @@ int EngineLog::rowCount(const QModelIndex &parent) const
 
 QHash<int, QByteArray> EngineLog::roleNames() const
 {
-    return {{Seq,"seq"}, {Time,"time"}, {Stream,"stream"}, {Message,"message"}};
+    return {{Seq, "seq"}, {Time, "time"}, {Stream, "stream"}, {Message, "message"}};
 }
 
 QVariant EngineLog::data(const QModelIndex &index, int role) const
@@ -44,11 +45,16 @@ QVariant EngineLog::data(const QModelIndex &index, int role) const
         return {};
     const auto line = m_lines.at(index.row()).toMap();
     switch (role) {
-    case Seq: return line.value("seq");
-    case Time: return line.value("time");
-    case Stream: return line.value("stream");
-    case Message: return line.value("text");
-    default: return {};
+    case Seq:
+        return line.value("seq");
+    case Time:
+        return line.value("time");
+    case Stream:
+        return line.value("stream");
+    case Message:
+        return line.value("text");
+    default:
+        return {};
     }
 }
 
@@ -67,10 +73,13 @@ void EngineLog::append(const QVariantList &lines)
 
 void EngineLog::reportError(const QString &message)
 {
-    if (message.isEmpty()) return;
+    if (message.isEmpty())
+        return;
     m_lastActionError = message;
-    insertLines({QVariantMap{{"seq", 0}, {"time", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-                             {"stream", "error"}, {"text", message}}});
+    insertLines({QVariantMap{{"seq", 0},
+                             {"time", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+                             {"stream", "error"},
+                             {"text", message}}});
     emit lastActionErrorChanged();
 }
 
@@ -118,7 +127,8 @@ void EngineLog::refresh()
         } else {
             append(snapshot.value("lines").toList());
         }
-        if (result.code.isEmpty()) append(std::exchange(m_pending, {}));
+        if (result.code.isEmpty())
+            append(std::exchange(m_pending, {}));
         emit statusChanged();
     });
 }

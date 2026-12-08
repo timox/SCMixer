@@ -32,9 +32,11 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
         const auto cancelled = std::exchange(m_requests, {});
         const auto queued = std::exchange(m_stageChanges, {});
         setConnected(false);
-        const Result lost{{}, QStringLiteral("CONNECTION_LOST"),
+        const Result lost{{},
+                          QStringLiteral("CONNECTION_LOST"),
                           QStringLiteral("Connexion interrompue. Vérifier l’état après reconnexion.")};
-        for (const auto &request : cancelled) request.callback(lost);
+        for (const auto &request : cancelled)
+            request.callback(lost);
         for (const auto &batch : queued)
             for (const auto &listener : batch.listeners)
                 listener(lost);
@@ -74,22 +76,28 @@ void ApiClient::setConnected(bool value)
     emit connectedChanged();
 }
 
-QString ApiClient::newInsertId() const { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+QString ApiClient::newInsertId() const
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
 void ApiClient::readParameters()
 {
     request(ApiRoutes::getParameters(), this, [this, revision = ++m_parameterRead](const Result &result) {
-        if (revision == m_parameterRead && result.code.isEmpty() && result.body.metaType().id() == QMetaType::QVariantMap)
+        if (revision == m_parameterRead && result.code.isEmpty()
+            && result.body.metaType().id() == QMetaType::QVariantMap)
             emit parametersReceived(QJsonObject::fromVariantMap(result.body.toMap()));
     });
 }
 
-void ApiClient::patchStage(const ApiRoutes::Operation &route, const QVariantMap &changes, QObject *owner, Callback callback)
+void ApiClient::patchStage(const ApiRoutes::Operation &route, const QVariantMap &changes, QObject *owner,
+                           Callback callback)
 {
     Q_ASSERT(route.method == "PATCH" && owner && callback);
-    queueStage(route.path, changes, [guard = QPointer<QObject>(owner), callback = std::move(callback)](const Result &result) {
-        if (guard)
-            callback(result);
-    });
+    queueStage(route.path, changes,
+               [guard = QPointer<QObject>(owner), callback = std::move(callback)](const Result &result) {
+                   if (guard)
+                       callback(result);
+               });
 }
 
 void ApiClient::queueStage(const QString &path, const QVariantMap &changes, Callback listener)
@@ -120,27 +128,34 @@ void ApiClient::sendStage(const QString &path, StageBatch batch)
     });
 }
 
-void ApiClient::request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body, Format format)
+void ApiClient::request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body,
+                        Format format)
 {
     Q_ASSERT(owner && callback);
-    send(route.method, route.path, route.method == "GET" || (route.method == "DELETE" && body.isEmpty()) ? nullptr : &body,
-         [guard = QPointer<QObject>(owner), callback = std::move(callback)](const Result &result) {
-             if (guard)
-                 callback(result);
-         }, format);
+    send(
+        route.method, route.path,
+        route.method == "GET" || (route.method == "DELETE" && body.isEmpty()) ? nullptr : &body,
+        [guard = QPointer<QObject>(owner), callback = std::move(callback)](const Result &result) {
+            if (guard)
+                callback(result);
+        },
+        format);
 }
-
 
 void ApiClient::command(const ApiRoutes::Operation &route, QObject *owner, QJSValue done, const QVariantMap &fields)
 {
     if (!owner || !done.isCallable())
         return;
-    request(route, owner, [done = std::move(done)](const ApiClient::Result &result) {
-        done.call({result.code.isEmpty(), result.message});
-    }, fields);
+    request(
+        route, owner,
+        [done = std::move(done)](const ApiClient::Result &result) {
+            done.call({result.code.isEmpty(), result.message});
+        },
+        fields);
 }
 
-void ApiClient::send(const QString &method, const QString &path, const QVariantMap *body, Callback callback, Format format)
+void ApiClient::send(const QString &method, const QString &path, const QVariantMap *body, Callback callback,
+                     Format format)
 {
     if (m_started && !m_connected && method != QStringLiteral("GET")) {
         HttpReply reply;
@@ -154,7 +169,8 @@ void ApiClient::send(const QString &method, const QString &path, const QVariantM
     url.setPath(query < 0 ? path : path.left(query), QUrl::TolerantMode);
     if (query >= 0)
         url.setQuery(path.mid(query + 1));
-    const QByteArray payload = body ? QJsonDocument(QJsonObject::fromVariantMap(*body)).toJson(QJsonDocument::Compact) : QByteArray();
+    const QByteArray payload
+        = body ? QJsonDocument(QJsonObject::fromVariantMap(*body)).toJson(QJsonDocument::Compact) : QByteArray();
     const quint64 id = ++m_nextRequestId;
     m_requests.insert(id, {std::move(callback), format});
     m_transport->send(method, url, payload, [this, id](const HttpReply &reply) {
@@ -174,7 +190,8 @@ void ApiClient::finish(const Pending &pending, const HttpReply &reply)
         result.body = QString::fromUtf8(reply.body);
     } else {
         QJsonParseError parseError{};
-        const QJsonDocument doc = reply.body.isEmpty() ? QJsonDocument() : QJsonDocument::fromJson(reply.body, &parseError);
+        const QJsonDocument doc
+            = reply.body.isEmpty() ? QJsonDocument() : QJsonDocument::fromJson(reply.body, &parseError);
         if (reply.status >= 400) {
             const QJsonObject error = doc.object().value(QStringLiteral("error")).toObject();
             result.code = error.value(QStringLiteral("code")).toString(QStringLiteral("HTTP_%1").arg(reply.status));
@@ -193,7 +210,8 @@ void ApiClient::getExternal(const QUrl &url)
 {
     m_transport->send(QStringLiteral("GET"), url, QByteArray(), [this, url](const HttpReply &reply) {
         if (reply.status == 0 || reply.status >= 400) {
-            emit externalReceived(url, QVariant(), reply.status == 0 ? reply.networkError : QStringLiteral("HTTP %1").arg(reply.status));
+            emit externalReceived(url, QVariant(),
+                                  reply.status == 0 ? reply.networkError : QStringLiteral("HTTP %1").arg(reply.status));
             return;
         }
         emit externalReceived(url, QJsonDocument::fromJson(reply.body).toVariant(), QString());

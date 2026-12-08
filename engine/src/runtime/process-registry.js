@@ -6,7 +6,13 @@ import { writeJsonAtomic } from '../session/atomic-file.js';
 
 const execFileAsync = promisify(execFile);
 // Utilise Windows PowerShell fourni par Windows ; pwsh.exe exige une installation séparée.
-const powershellExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const powershellExe = path.join(
+  process.env.SystemRoot || 'C:\\Windows',
+  'System32',
+  'WindowsPowerShell',
+  'v1.0',
+  'powershell.exe',
+);
 
 /**
  * Script PowerShell d'énumération des processus d'un exécutable donné.
@@ -22,13 +28,23 @@ export function buildListScript(executableName) {
 /** Énumère les processus de l'exécutable demandé (scsynth.exe par défaut) : [{ pid, name, command }]. */
 export async function listProcessesWindows(executableName = 'scsynth.exe') {
   const script = buildListScript(executableName);
-  const { stdout } = await execFileAsync(powershellExe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-    windowsHide: true, timeout: 20_000, maxBuffer: 1024 * 1024,
-  });
+  const { stdout } = await execFileAsync(
+    powershellExe,
+    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
+    {
+      windowsHide: true,
+      timeout: 20_000,
+      maxBuffer: 1024 * 1024,
+    },
+  );
   const text = stdout.trim();
   if (!text) return [];
   const parsed = JSON.parse(text);
-  return (Array.isArray(parsed) ? parsed : [parsed]).map((p) => ({ pid: p.ProcessId, name: p.Name, command: p.CommandLine ?? '' }));
+  return (Array.isArray(parsed) ? parsed : [parsed]).map((p) => ({
+    pid: p.ProcessId,
+    name: p.Name,
+    command: p.CommandLine ?? '',
+  }));
 }
 
 /**
@@ -61,7 +77,10 @@ export class ProcessRegistry {
   }
 
   remove(pid) {
-    writeJsonAtomic(this.file, this.entries().filter((e) => e.pid !== pid));
+    writeJsonAtomic(
+      this.file,
+      this.entries().filter((e) => e.pid !== pid),
+    );
   }
 
   clear() {
@@ -71,8 +90,9 @@ export class ProcessRegistry {
   async foreignScsynth() {
     const known = this.entries();
     const running = await this.listProcesses();
-    return running.filter((p) => /^scsynth(\.exe)?$/i.test(p.name)
-      && !known.some((e) => e.pid === p.pid && e.command === p.command));
+    return running.filter(
+      (p) => /^scsynth(\.exe)?$/i.test(p.name) && !known.some((e) => e.pid === p.pid && e.command === p.command),
+    );
   }
 }
 
@@ -101,18 +121,38 @@ export function buildResolveScript({ launcherPid, sclangPid, serverPort, serverE
 export async function resolveScsynthWindows(params) {
   const { launcherPid, sclangPid, serverPort } = params;
   const script = buildResolveScript(params);
-  const { stdout } = await execFileAsync(powershellExe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-    windowsHide: true, timeout: 20_000, maxBuffer: 16 * 1024,
-  });
+  const { stdout } = await execFileAsync(
+    powershellExe,
+    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
+    {
+      windowsHide: true,
+      timeout: 20_000,
+      maxBuffer: 16 * 1024,
+    },
+  );
   const rec = JSON.parse(stdout.trim());
   const { launcher, server } = rec ?? {};
-  if (!Number.isSafeInteger(launcher?.ProcessId) || launcher.ProcessId !== launcherPid
-    || launcher.ParentProcessId !== sclangPid || !Number.isSafeInteger(server?.ProcessId)
-    || server.ParentProcessId !== launcherPid || typeof server.CommandLine !== 'string') {
+  if (
+    !Number.isSafeInteger(launcher?.ProcessId) ||
+    launcher.ProcessId !== launcherPid ||
+    launcher.ParentProcessId !== sclangPid ||
+    !Number.isSafeInteger(server?.ProcessId) ||
+    server.ParentProcessId !== launcherPid ||
+    typeof server.CommandLine !== 'string'
+  ) {
     throw new Error(`Identité de scsynth invalide sous le lanceur PID ${launcherPid}`);
   }
   return {
-    launcher: { processId: launcher.ProcessId, parentProcessId: launcher.ParentProcessId, commandLine: launcher.CommandLine },
-    server: { processId: server.ProcessId, parentProcessId: server.ParentProcessId, commandLine: server.CommandLine, serverPort },
+    launcher: {
+      processId: launcher.ProcessId,
+      parentProcessId: launcher.ParentProcessId,
+      commandLine: launcher.CommandLine,
+    },
+    server: {
+      processId: server.ProcessId,
+      parentProcessId: server.ParentProcessId,
+      commandLine: server.CommandLine,
+      serverPort,
+    },
   };
 }

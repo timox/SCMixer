@@ -2,7 +2,8 @@
 
 #include "ApiClient.h"
 
-class Presets : public QObject {
+class Presets : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(QVariantList list READ list NOTIFY listChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)

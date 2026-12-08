@@ -9,12 +9,23 @@
 // Sources telles que publiées par l'API (une ligne par source, dans l'ordre de l'API).
 // Les mises à jour conservent les lignes existantes : seules les lignes ajoutées, retirées ou modifiées
 // émettent un signal, et un vumètre n'émet qu'un dataChanged limité à peakDb et rmsDb.
-class SourceListModel : public QAbstractListModel {
+class SourceListModel : public QAbstractListModel
+{
     Q_OBJECT
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 
 public:
-    enum Role { SourceIdRole = Qt::UserRole + 1, NameRole, FirstChannelRole, WidthRole, ProcessingRole, PeakDbRole, RmsDbRole, InputsRole, WarningsRole };
+    enum Role {
+        SourceIdRole = Qt::UserRole + 1,
+        NameRole,
+        FirstChannelRole,
+        WidthRole,
+        ProcessingRole,
+        PeakDbRole,
+        RmsDbRole,
+        InputsRole,
+        WarningsRole
+    };
     static constexpr double FloorDb = -120.0;
 
     using QAbstractListModel::QAbstractListModel;
@@ -34,7 +45,8 @@ signals:
     void configurationChanged();
 
 private:
-    struct Row {
+    struct Row
+    {
         QJsonObject source;
         double peakDb = FloorDb;
         double rmsDb = FloorDb;

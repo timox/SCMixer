@@ -2,7 +2,10 @@
 #include <algorithm>
 
 DspVariantsResource::DspVariantsResource(ApiClient *api, QString scope, QString stage, QObject *parent)
-    : QObject(parent), m_api(api), m_scope(scope), m_stage(stage)
+    : QObject(parent)
+    , m_api(api)
+    , m_scope(scope)
+    , m_stage(stage)
 {
     connect(api, &ApiClient::connectedChanged, this, &DspVariantsResource::connectedChanged);
 }
@@ -46,35 +49,47 @@ void DspVariantsResource::remove(const QString &id)
 
 void DspVariantsResource::send(QString action, ApiRoutes::Operation route, QVariantMap fields, QString id)
 {
-    if (m_pending || !connected()) return;
+    if (m_pending || !connected())
+        return;
     m_pending = true;
     emit pendingChanged();
-    m_api->request(route, this, [this, action, id](const ApiClient::Result &result) {
-        const auto entry = result.body.toMap();
-        QString error = result.message.isEmpty() ? result.code : result.message;
-        if (result.code.isEmpty()) {
-            if (action == "list") {
-                if (result.body.metaType().id() == QMetaType::QVariantList)
-                    m_entries = result.body.toList();
-                else error = tr("Liste de variantes invalide.");
-            } else if (action == "copy") {
-                if (entry.value("scope") == m_scope && entry.value("stage") == m_stage && !entry.value("id").toString().isEmpty())
-                    m_entries.append(entry);
-                else error = tr("La copie du traitement n’a pas été confirmée.");
-            } else if (action == "save" || action == "remove") {
-                auto it = std::find_if(m_entries.begin(), m_entries.end(), [&id](const QVariant &item) {
-                    return item.toMap().value("id") == id;
-                });
-                if (it == m_entries.end() || (action == "save" && entry.value("id") != id))
-                    error = tr("Variante inconnue.");
-                else if (action == "remove") m_entries.erase(it);
-                else *it = entry;
+    m_api->request(
+        route, this,
+        [this, action, id](const ApiClient::Result &result) {
+            const auto entry = result.body.toMap();
+            QString error = result.message.isEmpty() ? result.code : result.message;
+            if (result.code.isEmpty()) {
+                if (action == "list") {
+                    if (result.body.metaType().id() == QMetaType::QVariantList)
+                        m_entries = result.body.toList();
+                    else
+                        error = tr("Liste de variantes invalide.");
+                } else if (action == "copy") {
+                    if (entry.value("scope") == m_scope && entry.value("stage") == m_stage
+                        && !entry.value("id").toString().isEmpty())
+                        m_entries.append(entry);
+                    else
+                        error = tr("La copie du traitement n’a pas été confirmée.");
+                } else if (action == "save" || action == "remove") {
+                    auto it = std::find_if(m_entries.begin(), m_entries.end(),
+                                           [&id](const QVariant &item) { return item.toMap().value("id") == id; });
+                    if (it == m_entries.end() || (action == "save" && entry.value("id") != id))
+                        error = tr("Variante inconnue.");
+                    else if (action == "remove")
+                        m_entries.erase(it);
+                    else
+                        *it = entry;
+                }
             }
-        }
-        m_pending = false;
-        emit pendingChanged();
-        if (!error.isEmpty()) { emit failed(error); return; }
-        if (action != "validate" && action != "apply") emit entriesChanged();
-        emit completed(action, entry);
-    }, fields);
+            m_pending = false;
+            emit pendingChanged();
+            if (!error.isEmpty()) {
+                emit failed(error);
+                return;
+            }
+            if (action != "validate" && action != "apply")
+                emit entriesChanged();
+            emit completed(action, entry);
+        },
+        fields);
 }

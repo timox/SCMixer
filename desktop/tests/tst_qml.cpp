@@ -35,13 +35,15 @@ QJsonObject fixture(const char *name)
         qFatal("fixture absente : %s", name);
     return QJsonDocument::fromJson(file.readAll()).object();
 }
-}
+} // namespace
 
 // Accès réservé aux tests : applique au magasin un état ou un événement comme le ferait l'API.
-class TestBridge : public QObject {
+class TestBridge : public QObject
+{
     Q_OBJECT
 public:
-    explicit TestBridge(StateStore *store) : m_store(store)
+    explicit TestBridge(StateStore *store)
+        : m_store(store)
     {
         m_clock.start();
         emit channel.connected();
@@ -55,7 +57,8 @@ public:
     Q_INVOKABLE QVariantMap lastCall() const
     {
         const auto &last = transport.requests.last();
-        return {{"method", last.method}, {"path", last.url.toString(QUrl::RemoveScheme | QUrl::RemoveAuthority)},
+        return {{"method", last.method},
+                {"path", last.url.toString(QUrl::RemoveScheme | QUrl::RemoveAuthority)},
                 {"body", QJsonDocument::fromJson(last.body).toVariant()}};
     }
     Q_INVOKABLE void reply(int status, QJSValue body)
@@ -81,7 +84,8 @@ public:
             constexpr quint16 bins = 384;
             out << quint16(index) << quint8(tap) << quint8(0) << bins;
             for (int bin = 0; bin < bins; ++bin) {
-                const float amplitude = float((tap ? .65 : 1.) * (.45 * std::sin(bin * .08) + .25 * std::sin(bin * .21 + tap * .35)));
+                const float amplitude
+                    = float((tap ? .65 : 1.) * (.45 * std::sin(bin * .08) + .25 * std::sin(bin * .21 + tap * .35)));
                 out << amplitude - .05f << amplitude + .05f;
             }
             socket->sendBinaryMessage(bytes);
@@ -94,8 +98,14 @@ public:
         return dir.isEmpty() || (window && window->grabWindow().save(QDir(dir).filePath(name + ".png")));
     }
     Q_INVOKABLE void applyState(const QVariantMap &state) { m_store->applyState(QJsonObject::fromVariantMap(state)); }
-    Q_INVOKABLE void applyParameters(const QVariantMap &parameters) { m_store->applyParameters(QJsonObject::fromVariantMap(parameters)); }
-    Q_INVOKABLE void applyEvent(const QString &type, const QVariantMap &data) { m_store->applyEvent(type, QJsonObject::fromVariantMap(data)); }
+    Q_INVOKABLE void applyParameters(const QVariantMap &parameters)
+    {
+        m_store->applyParameters(QJsonObject::fromVariantMap(parameters));
+    }
+    Q_INVOKABLE void applyEvent(const QString &type, const QVariantMap &data)
+    {
+        m_store->applyEvent(type, QJsonObject::fromVariantMap(data));
+    }
     Q_INVOKABLE void reset()
     {
         m_store->applyState(fixture("state"));
@@ -113,7 +123,8 @@ private:
 };
 
 // Données de test produites par l'API (engine/tools/export-fixtures.mjs) et magasin d'état réel.
-class Setup : public QObject {
+class Setup : public QObject
+{
     Q_OBJECT
 public slots:
     void qmlEngineAvailable(QQmlEngine *engine)
@@ -128,7 +139,9 @@ public slots:
             m_benchTransport = std::make_unique<NetworkTransport>(engine);
             auto *api = new ApiClient(bench, m_benchTransport.get(), new WebSocketChannel(engine), engine);
             context->setContextProperty("benchMaster", new ProcessingTarget(api, "master", false, engine));
-            context->setContextProperty("benchSource", new ProcessingTarget(api, qEnvironmentVariable("SCMIXER_RESPONSE_BENCH_SOURCE"), true, engine));
+            context->setContextProperty(
+                "benchSource",
+                new ProcessingTarget(api, qEnvironmentVariable("SCMIXER_RESPONSE_BENCH_SOURCE"), true, engine));
             api->start();
         }
         // Bancs de capture (docs/controles) : SCMIXER_TEST_FONTS=<dossier des .ttf> donne la police de
@@ -145,25 +158,29 @@ public slots:
         }
         context->setContextProperty(QStringLiteral("parametersFixture"), fixture("parameters").toVariantMap());
         context->setContextProperty(QStringLiteral("stateFixture"), fixture("state").toVariantMap());
-        context->setContextProperty(QStringLiteral("measuredBHiPassFixture"), fixture("measured-bhipass80").toVariantMap());
+        context->setContextProperty(QStringLiteral("measuredBHiPassFixture"),
+                                    fixture("measured-bhipass80").toVariantMap());
         context->setContextProperty(QStringLiteral("graphsFixture"), fixture("graphs").toVariantMap());
         context->setContextProperty(QStringLiteral("topologyFixture"), fixture("signal-topology").toVariantMap());
         context->setContextProperty(QStringLiteral("testStore"), store);
         context->setContextProperty(QStringLiteral("testBridge"), bridge);
         context->setContextProperty(QStringLiteral("testCurves"), new CurveMath(engine));
-        context->setContextProperty(QStringLiteral("testSpectrumCapture"), m_notes.filePath(QStringLiteral("spectrumgraph-visual-check.png")));
-        context->setContextProperty(QStringLiteral("testDspNotesLocation"), QUrl::fromLocalFile(m_notes.filePath(QStringLiteral("dsp-notes.ini"))));
+        context->setContextProperty(QStringLiteral("testSpectrumCapture"),
+                                    m_notes.filePath(QStringLiteral("spectrumgraph-visual-check.png")));
+        context->setContextProperty(QStringLiteral("testDspNotesLocation"),
+                                    QUrl::fromLocalFile(m_notes.filePath(QStringLiteral("dsp-notes.ini"))));
     }
 
-    void applicationAvailable() {
+    void applicationAvailable()
+    {
         registerWaveformTypes();
-        qmlRegisterSingletonType<GlobalActions>("SCMixer.Actions", 1, 0, "GlobalActions",
-            [](QQmlEngine *engine, QJSEngine *) -> QObject * {
+        qmlRegisterSingletonType<GlobalActions>(
+            "SCMixer.Actions", 1, 0, "GlobalActions", [](QQmlEngine *engine, QJSEngine *) -> QObject * {
                 auto *store = engine->rootContext()->contextProperty("testStore").value<StateStore *>();
                 return new GlobalActions(store, engine);
             });
         qmlRegisterSingletonType<NotesStore>("SCMixer.Settings", 1, 0, "NotesStore",
-            [](QQmlEngine *, QJSEngine *) -> QObject * { return new NotesStore; });
+                                             [](QQmlEngine *, QJSEngine *) -> QObject * { return new NotesStore; });
         qmlRegisterType<JournalFilter>("SCMixer.Models", 1, 0, "JournalFilter");
         qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
     }

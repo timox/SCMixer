@@ -8,7 +8,7 @@ function variantEnvelopes(session) {
   const names = new Map();
   for (const target of [...(session?.sources ?? []), ...Object.values(session?.outputs ?? {})]) {
     for (const variant of Object.values(target.variants ?? {})) {
-      const base = SYNTHDEF_CATALOG[variant.scope]?.[variant.stage]?.models.find(m => m.id === variant.model);
+      const base = SYNTHDEF_CATALOG[variant.scope]?.[variant.stage]?.models.find((m) => m.id === variant.model);
       if (base) names.set(variant.def.replace('{width}', target.width), base.def.replace('{width}', target.width));
     }
   }
@@ -18,11 +18,13 @@ function variantEnvelopes(session) {
 // Un seul /s_get par Synth pour ses adresses de bus et ses sélecteurs de traitement.
 // Les descriptions volumineuses passent par un fichier temporaire privé du moteur.
 export async function readTopologyPorts(tree, query, session) {
-  const synths = tree.nodes.filter(n => n.kind === 'synth' && /^[A-Za-z0-9_]+$/.test(n.synthDef));
+  const synths = tree.nodes.filter((n) => n.kind === 'synth' && /^[A-Za-z0-9_]+$/.test(n.synthDef));
   const envelopes = variantEnvelopes(session);
-  const instances = synths.map(n => JSON.stringify([n.nodeId, n.synthDef, envelopes.get(n.synthDef) ?? n.synthDef])).join(',');
+  const instances = synths
+    .map((n) => JSON.stringify([n.nodeId, n.synthDef, envelopes.get(n.synthDef) ?? n.synthDef]))
+    .join(',');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scmixer-topology-'));
-  const filename = path.join(dir,'ports.json');
+  const filename = path.join(dir, 'ports.json');
   try {
     const code = String.raw`var defs = Dictionary.new, ports = List.new, values = List.new, ids = List.new;
 var pending = 0, cond = Condition(false), responders = List.new, messages = List.new;
@@ -113,18 +115,24 @@ protect {
     identify.(slot[\fx], "source", slot[\sourceId], "vst", key);
     identify.(slot[\selector], "source", slot[\sourceId], "vstReturn", key)
   };
-  File.use(${JSON.stringify(filename.replaceAll('\\','/'))}, "w", { |file|
+  File.use(${JSON.stringify(filename.replaceAll('\\', '/'))}, "w", { |file|
     file.write([ports.asArray, values.asArray, ids.asArray].asCompileString)
   })
 } { responders.do(_.free) };
 "ok"`;
-    if (await query(code) !== 'ok') throw new Error('Description des ports non confirmée');
-    const [ports, values, identities] = JSON.parse(await fs.readFile(filename,'utf8'));
+    if ((await query(code)) !== 'ok') throw new Error('Description des ports non confirmée');
+    const [ports, values, identities] = JSON.parse(await fs.readFile(filename, 'utf8'));
     return {
-      definitions:new Map(ports.map(([name, list]) => [name, list.map(([direction,address,width,type]) =>
-        ({direction,address,width,type}))])),
-      controls:new Map(values.map(([id, pairs]) => [id, Object.fromEntries(pairs)])),
+      definitions: new Map(
+        ports.map(([name, list]) => [
+          name,
+          list.map(([direction, address, width, type]) => ({ direction, address, width, type })),
+        ]),
+      ),
+      controls: new Map(values.map(([id, pairs]) => [id, Object.fromEntries(pairs)])),
       identities,
     };
-  } finally { await fs.rm(dir, {recursive:true, force:true}); }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 }

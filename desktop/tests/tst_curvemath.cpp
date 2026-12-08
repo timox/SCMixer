@@ -6,14 +6,25 @@
 
 #include "CurveMath.h"
 
-class TestEvaluator : public CurveMath {
+class TestEvaluator : public CurveMath
+{
 public:
-    QVariantList compressorCurve(const QVariantMap &comp, double minDb, double maxDb, int points) { return evaluate("compressorCurve", {comp, minDb, maxDb, points}).toList(); }
-    QVariantList limiterCurve(const QVariantMap &stage, double minDb, double maxDb, int points) { return evaluate("limiterCurve", {stage, minDb, maxDb, points}).toList(); }
-    QVariantList clipperCurve(const QVariantMap &stage, double minIn, double maxIn, int points) { return evaluate("clipperCurve", {stage, minIn, maxIn, points}).toList(); }
+    QVariantList compressorCurve(const QVariantMap &comp, double minDb, double maxDb, int points)
+    {
+        return evaluate("compressorCurve", {comp, minDb, maxDb, points}).toList();
+    }
+    QVariantList limiterCurve(const QVariantMap &stage, double minDb, double maxDb, int points)
+    {
+        return evaluate("limiterCurve", {stage, minDb, maxDb, points}).toList();
+    }
+    QVariantList clipperCurve(const QVariantMap &stage, double minIn, double maxIn, int points)
+    {
+        return evaluate("clipperCurve", {stage, minIn, maxIn, points}).toList();
+    }
 };
 
-class TestCurveMath : public QObject {
+class TestCurveMath : public QObject
+{
     Q_OBJECT
 
 private slots:
@@ -46,7 +57,8 @@ private slots:
     void compressorStaticCurve()
     {
         TestEvaluator math;
-        const QVariantMap comp{{"thresholdDb", -20}, {"slopeBelow", 1}, {"slopeAbove", 0.25}, {"mul", 1}, {"bypass", false}};
+        const QVariantMap comp{
+            {"thresholdDb", -20}, {"slopeBelow", 1}, {"slopeAbove", 0.25}, {"mul", 1}, {"bypass", false}};
         const QVariantList curve = math.compressorCurve(comp, -80, 0, 81);
         QCOMPARE(curve.size(), 81);
         QCOMPARE(curve.first().toMap().value("inDb").toDouble(), -80.0);
@@ -57,7 +69,8 @@ private slots:
         QVariantMap makeup = comp;
         makeup["mul"] = 2;
         QVERIFY(std::abs(math.compressorCurve(makeup, -80, 0, 81).last().toMap().value("outDb").toDouble()
-                         - (-15.0 + 20 * std::log10(2.0))) < 1e-9);
+                         - (-15.0 + 20 * std::log10(2.0)))
+                < 1e-9);
         // Contourné : Select.ar renvoie l'entrée, sans le mul du compresseur.
         makeup["bypass"] = true;
         for (const QVariant &p : math.compressorCurve(makeup, -60, 6, 34))

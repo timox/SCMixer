@@ -20,10 +20,9 @@ QVariant lookup(const QVariantList &entries, const QString &name)
             return entry;
     return {};
 }
-}
+} // namespace
 
-QString WorkspaceSettings::merge(const QUrl &location, const QVariantList &previous,
-                                 const QVariantList &updated) const
+QString WorkspaceSettings::merge(const QUrl &location, const QVariantList &previous, const QVariantList &updated) const
 {
     const QString file = location.toLocalFile();
     if (file.isEmpty() || !QDir().mkpath(QFileInfo(file).absolutePath()))
@@ -40,7 +39,9 @@ QString WorkspaceSettings::merge(const QUrl &location, const QVariantList &previ
     if (!document.isArray())
         return tr("Le fichier des espaces est illisible. La version sur disque a été conservée.");
     QVariantList current = document.array().toVariantList();
-    const auto normalize = [](const QVariantList &entries) { return QJsonArray::fromVariantList(entries).toVariantList(); };
+    const auto normalize = [](const QVariantList &entries) {
+        return QJsonArray::fromVariantList(entries).toVariantList();
+    };
     const QVariantList before = normalize(previous);
     const QVariantList after = normalize(updated);
     QStringList names;
@@ -63,7 +64,9 @@ QString WorkspaceSettings::merge(const QUrl &location, const QVariantList &previ
         else
             current.append(newEntry);
     }
-    settings.setValue(storageKey, QString::fromUtf8(QJsonDocument(QJsonArray::fromVariantList(current)).toJson(QJsonDocument::Compact)));
+    settings.setValue(
+        storageKey,
+        QString::fromUtf8(QJsonDocument(QJsonArray::fromVariantList(current)).toJson(QJsonDocument::Compact)));
     settings.sync();
     return settings.status() == QSettings::NoError ? QString() : tr("Impossible d’enregistrer les espaces.");
 }
