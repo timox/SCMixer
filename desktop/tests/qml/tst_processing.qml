@@ -115,6 +115,7 @@ Item {
         function createBus(name,width,values,owner,done) { change={name,width,values,done} }
         function removeBus(lane,revision,owner,done) { change={lane,revision,done} }
         function monitorLane(lane,fields,revision,owner,done) { change={lane,fields,revision,done} }
+        function editLaneStep(lane,step,fields,revision,owner,done) { change={lane,step,fields,revision,done} }
         function readLanes(owner, done) { done(root.clone(laneData), "") }
         function moveStep(lane, step, after, revision, owner, done) {
             ++moveCount
@@ -232,6 +233,7 @@ Item {
             mouseClick(child(view,"open-lane-long"))
             tryCompare(view,"focusedLane","long")
             compare(view.detailRows.length,1)
+            view.inspectorOpen = true // replié par défaut (audit V-08)
             waitForPolish(view); waitForRendering(view)
             const next = child(view,"lane-next-step")
             verify(next.visible && next.enabled)
@@ -375,6 +377,43 @@ Item {
                 compare(view.readings["low/-1"].peakDb,-36)
                 targets.laneData=[Object.assign({},changed,{revision:6})]; view.refresh()
                 verify(!view.undo)
+            } finally { tab.showLanes=false }
+        }
+
+        // Maquette 02-couloirs : en-tête, deux réglages clés, pied Active / Contourner / Fiche ; aucun SynthDef affiché (G-05).
+        function test_laneCardsStateSettingsAndSheet() {
+            const lane={id:"card-lane",kind:"source",sourceId:stateFixture.sources[0].id,name:"Source A",width:2,revision:2,
+                steps:[{id:"c1",type:"processing",stage:"eq",model:"mx_eq_2",bypass:false,canBypass:true,settings:{low:0.75,mid:0.5,high:0.5,rangeDb:12}},
+                       {id:"c2",type:"processing",stage:"smoothing",model:"mx_smooth_2",bypass:true,canBypass:true,settings:{amount:0.5,controlLag:0.1}}]}
+            targets.laneData=[lane]; targets.change=null
+            mouseClick(child(tab,"pick-lanes"))
+            try {
+                const view=child(tab,"lane-view")
+                tryVerify(()=>view.editable && view.rows.length===1)
+                waitForPolish(view); waitForRendering(view)
+                mouseClick(child(view,"open-lane-card-lane"))
+                tryVerify(()=>!!child(view,"lane-step-c2"))
+                verify(!view.inspectorOpen)
+                const eq=child(view,"lane-step-c1"), smooth=child(view,"lane-step-c2")
+                compare(eq.rows.map(r=>r[0]),["Grave","Médium"])
+                verify(eq.rows[0][1].endsWith("dB"))
+                compare(eq.synthDef,"mx_eq_2")
+                function texts(item) {
+                    let all = item.visible && typeof item.text === "string" ? [item.text] : []
+                    for (let i=0;i<item.children.length;++i) all = all.concat(texts(item.children[i]))
+                    return all
+                }
+                verify(!texts(view).some(t=>t.includes("mx_")))
+                verify(smooth.contentItem.opacity < 1)
+                verify(child(view,"lane-state-c2").text.includes("Contournée"))
+                waitForPolish(view); waitForRendering(view)
+                mouseClick(child(view,"lane-card-bypass-c2"))
+                compare(targets.change.step,"c2"); compare(targets.change.fields,{bypass:false}); compare(targets.change.revision,2)
+                targets.change.done(null,"Refus")
+                mouseClick(child(view,"lane-step-c1"))
+                verify(view.inspectorOpen)
+                mouseClick(child(view,"lane-card-sheet-c1"))
+                tryCompare(tab.workspace,"pickedStage","eq")
             } finally { tab.showLanes=false }
         }
 

@@ -89,7 +89,9 @@ Column {
                 Layout.fillWidth: parent.columns === 1
                 Layout.fillHeight: true
                 Layout.preferredHeight: headerContents.implicitHeight + 10
-                color: laneRow.row.depth ? Theme.bgSurface : Theme.bgSurface
+                color: Theme.bgSurface
+                radius: Theme.radiusCard
+                border.color: Theme.borderStrong
                 Rectangle {
                     objectName: "lane-stripe-" + laneRow.row.owner.id
                     x: laneRow.row.depth * Theme.laneIndent
@@ -127,8 +129,9 @@ Column {
                         objectName: "lane-subtitle-" + laneRow.row.owner.id
                         width: parent.width
                         elide: Text.ElideRight
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontCaption
+                        color: Theme.textMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fontMonoSmall
                         text: laneRow.row.depth ? laneRow.row.caption :
                             laneRow.lane.kind === "bus" ? qsTr("Bus · %1 %2").arg(laneRow.feeders.length).arg(laneRow.feeders.length === 1 ? qsTr("couloir") : qsTr("couloirs")) :
                             laneRow.source?.inputs?.length ? qsTr("Entrées %1").arg(laneRow.source.inputs.map(p=>p.width===1 ? p.first : p.first+"–"+(p.first+p.width-1)).join(", ")) : qsTr("%1 canaux").arg(laneRow.lane.width ?? "—")
@@ -218,28 +221,21 @@ Column {
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: Theme.laneCardHeight + 14
                 readonly property bool compact: parent.columns === 1
-                readonly property real cardWidth: laneRow.controller.width >= 1400 ? 162 : Theme.laneCardWidth
-                readonly property real pitch: cardWidth + 6
+                readonly property real cardWidth: Theme.laneCardWidth
+                readonly property real pitch: cardWidth + Theme.laneCardGap
                 readonly property var insertion: laneRow.controller.insertion?.owner === laneRow.row.owner.id ? laneRow.controller.insertion : null
                 readonly property int insertionColumn: {
                     const index = laneRow.row.steps.findIndex(s => s.id === insertion?.after)
                     if (index < 0) return compact ? 0 : laneRow.row.firstColumn
                     return (compact ? index : laneRow.row.columns[index]) + 1
                 }
-                contentWidth: Math.max(width, Math.max(compact ? laneRow.row.steps.length : laneRow.row.totalColumns, insertion ? insertionColumn + 1 : 0) * pitch - 6)
+                contentWidth: Math.max(width, Math.max(compact ? laneRow.row.steps.length : laneRow.row.totalColumns, insertion ? insertionColumn + 1 : 0) * pitch - Theme.laneCardGap)
                 readonly property real sharedX: laneRow.controller.scrollByLane[laneRow.lane.id] || 0
                 onSharedXChanged: if (!moving && !compact) contentX = Math.min(sharedX, contentWidth - width)
                 onContentXChanged: if (!compact && (moving || horizontalBar.pressed || gesture))
                     laneRow.controller.scrollByLane = Object.assign({}, laneRow.controller.scrollByLane, {[laneRow.lane.id]:contentX})
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
-                Rectangle {
-                    parent: strip
-                    anchors.fill: parent
-                    z: -1
-                    color: Theme.bgCanvas
-                    radius: Theme.radiusCard
-                }
                 ScrollBar.horizontal: ScrollBar { id: horizontalBar; policy: strip.contentWidth > strip.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
                 property string anchorId: ""
                 property var gesture: null
@@ -259,7 +255,7 @@ Column {
                     const x = pointerX + contentX;
                     for (let i = 0; i < items.count; ++i) {
                         const card = items.itemAt(i);
-                        if (card && x >= card.x && x < card.x + card.width + 6) {
+                        if (card && x >= card.x && x < card.x + card.width + Theme.laneCardGap) {
                             if (gesture.anchors.includes(card.modelData.id))
                                 anchorId = card.modelData.id;
                             break;
@@ -282,13 +278,43 @@ Column {
                     ShapePath {
                         readonly property var reading: laneRow.measurement
                         strokeWidth: reading && reading.peakDb > -120 ? 3 : 1
-                        strokeColor: laneRow.row.role ? Theme[laneRow.row.role] : strokeWidth === 3 ? Theme.ok : Theme.borderStrong
+                        strokeColor: laneRow.row.role ? Theme[laneRow.row.role] : strokeWidth === 3 ? Theme.sigAudio : Theme.borderStrong
                         strokeStyle: reading ? ShapePath.SolidLine : ShapePath.DashLine
-                        startX: !strip.compact && laneRow.row.depth ? laneRow.row.firstColumn * strip.pitch - 3 : 0
+                        startX: !strip.compact && laneRow.row.depth ? laneRow.row.firstColumn * strip.pitch - Theme.laneCardGap / 2 : 0
                         startY: Theme.laneCardHeight / 2
                         PathLine {
-                            x: !strip.compact && laneRow.row.depth ? laneRow.row.joinColumn * strip.pitch - 3 : strip.contentWidth
+                            x: !strip.compact && laneRow.row.depth ? laneRow.row.joinColumn * strip.pitch - Theme.laneCardGap / 2 : strip.contentWidth
                             y: Theme.laneCardHeight / 2
+                        }
+                    }
+                }
+                // Étape contournée : le fil qui l'entoure passe en tirets `bypass` (maquette 02-couloirs).
+                Repeater {
+                    model: laneRow.row.steps.map((s, i) => s.bypass === true ? (strip.compact ? i : laneRow.row.columns[i]) : -1).filter(c => c >= 0)
+                    delegate: Repeater {
+                        id: bypassWire
+                        required property int modelData
+                        model: [bypassWire.modelData * strip.pitch - Theme.laneCardGap, (bypassWire.modelData + 1) * strip.pitch - Theme.laneCardGap]
+                        delegate: Rectangle {
+                            required property real modelData
+                            x: modelData
+                            y: Theme.laneCardHeight / 2 - height / 2
+                            width: Theme.laneCardGap
+                            height: Theme.space1
+                            color: Theme.bgCanvas
+                            Shape {
+                                anchors.fill: parent
+                                preferredRendererType: Shape.CurveRenderer
+                                ShapePath {
+                                    strokeColor: Theme.bypass
+                                    strokeWidth: 2
+                                    strokeStyle: ShapePath.DashLine
+                                    dashPattern: [2, 2]
+                                    startX: 0
+                                    startY: Theme.space1 / 2
+                                    PathLine { x: Theme.laneCardGap; y: Theme.space1 / 2 }
+                                }
+                            }
                         }
                     }
                 }
@@ -296,7 +322,7 @@ Column {
                     model: strip.compact ? [] : laneRow.row.branches
                     delegate: Rectangle {
                         required property var modelData
-                        x: modelData.first * strip.pitch - 3
+                        x: modelData.first * strip.pitch - Theme.laneCardGap / 2
                         y: Theme.laneCardHeight / 2 - 2
                         width: (modelData.end - modelData.first) * strip.pitch
                         height: 4
@@ -317,7 +343,7 @@ Column {
                     model: !strip.compact && laneRow.row.depth ? [laneRow.row.firstColumn, laneRow.row.joinColumn] : []
                     delegate: Rectangle {
                         required property int modelData
-                        x: modelData * strip.pitch - 3
+                        x: modelData * strip.pitch - Theme.laneCardGap / 2
                         width: 2
                         height: laneRow.row.lastBand ? Theme.laneCardHeight / 2 : strip.height
                         color: Theme[laneRow.row.role]
@@ -362,6 +388,7 @@ Column {
                             width: strip.cardWidth
                             height: Theme.laneCardHeight
                             opacity: x + width > strip.contentX && x < strip.contentX + strip.width ? 1 : 0
+                            padding: 0
                             text: laneRow.controller.title(lane, modelData)
                             readonly property bool chosen: laneRow.controller.selectedStep === modelData.id
                             readonly property bool requested: laneRow.controller.pending === modelData.id
@@ -369,17 +396,36 @@ Column {
                             readonly property bool mismatch: ["missing", "mismatch", "failed", "unavailable"].includes(modelData.status) || (!!modelData.requestedModel && modelData.loadedModel !== modelData.requestedModel)
                             readonly property bool bypassed: modelData.bypass === true
                             readonly property string kind: Presentation.badges[modelData.type] || "synth"
-                            readonly property var badgeStyle: Theme.graphBadgeKinds[Theme.graphBadgeKind(kind)]
-                            readonly property color ink: Theme[badgeStyle.family] || Theme.textSecondary
+                            readonly property bool plugin: modelData.type === "vst3"
                             readonly property var reduction: laneRow.controller.reductions[modelData.id]
-                            readonly property bool dynamicStep: ["compressor", "bandCompressor", "inputCompressor", "limiter", "clipper"].includes(modelData.stage) || modelData.type === "vst3"
-                            readonly property string gainText: reduction ? Object.entries(reduction).sort((a, b) => Number(a[0]) - Number(b[0])).map(e => e[1].toFixed(1)).join(" / ") + " dB GR" : dynamicStep ? qsTr("GR non mesurée") : ""
-                            readonly property string stateText: refused ? laneRow.controller.message : requested ? laneRow.controller.message : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle chargé : %1").arg(modelData.loadedModel || "—")) : bypassed ? qsTr("Contournée") : modelData.type === "selector" ? (modelData.selectedB ? qsTr("Point B") : qsTr("Point A")) : gainText || modelData.status || modelData.model || (modelData.bands ? qsTr("%1 bandes · LR4").arg(modelData.bands.length) : "")
+                            readonly property bool dynamicStep: ["compressor", "bandCompressor", "inputCompressor", "limiter", "clipper"].includes(modelData.stage) || plugin
+                            readonly property string gainText: reduction ? Object.entries(reduction).sort((a, b) => Number(a[0]) - Number(b[0])).map(e => Theme.formatValue(e[1], "", 0.1)).join(" / ") + " dB" : qsTr("non mesurée")
+                            // Message prioritaire du moteur (demande, refus, écart) ; sinon les deux réglages clés.
+                            readonly property string alert: refused || requested ? laneRow.controller.message : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
+                            readonly property var rows: {
+                                const result = laneRow.controller.keySettings(lane, modelData)
+                                if (modelData.type === "splitter")
+                                    result.push([qsTr("Bandes"), String(modelData.bands?.length ?? "—")], [qsTr("Coupures"), (modelData.bands || []).slice(0, -1).map(b => Theme.formatValue(b.toHz, "Hz", 1)).join(" · ") || "—"])
+                                if (modelData.type === "selector")
+                                    result.push([qsTr("Écoute"), modelData.selectedB ? qsTr("Point B") : qsTr("Point A")])
+                                if (dynamicStep)
+                                    result.splice(1, 1, [qsTr("Réduction"), gainText])
+                                return result.slice(0, 2)
+                            }
+                            readonly property string stateText: alert || (bypassed ? qsTr("Contournée") : qsTr("Active"))
+                            readonly property bool sheetAvailable: laneRow.controller.settingsAvailable(laneRow.row, modelData)
+                            function openSheet() {
+                                choose();
+                                if (sheetAvailable)
+                                    laneRow.controller.stageSelected(lane, modelData);
+                                else
+                                    laneRow.controller.inspectorOpen = true;
+                            }
                             Accessible.name: text + " · " + stateText
                             background: Shape {
                                 preferredRendererType: Shape.CurveRenderer
                                 ShapePath {
-                                    strokeStyle: card.requested || card.bypassed ? ShapePath.DashLine : ShapePath.SolidLine
+                                    strokeStyle: card.requested ? ShapePath.DashLine : ShapePath.SolidLine
                                     strokeWidth: card.visualFocus || card.chosen ? 2 : 1
                                     strokeColor: card.refused ? Theme.mute : card.mismatch ? Theme.warn : card.requested || card.chosen || card.visualFocus ? Theme.focusRing : Theme.borderStrong
                                     fillColor: card.chosen ? Theme.bgRaised : Theme.bgSurface
@@ -392,49 +438,109 @@ Column {
                                     }
                                 }
                             }
-                            contentItem: Column {
-                                spacing: 4
-                                Rectangle {
-                                    width: parent.width
-                                    height: 2
-                                    color: card.ink
-                                }
-                                Row {
-                                    width: parent.width
-                                    spacing: 3
+                            contentItem: ColumnLayout {
+                                spacing: 0
+                                // Étape contournée : contenu atténué, fond opaque pour masquer le fil.
+                                opacity: card.bypassed ? Theme.bypassedOpacity : 1
+                                RowLayout {
+                                    Layout.margins: Theme.space2
+                                    Layout.leftMargin: Theme.space3
+                                    Layout.rightMargin: Theme.space3
+                                    spacing: Theme.space2
                                     GraphBadge {
                                         kind: card.kind
                                         size: Theme.graphBadgeSize
                                     }
                                     Label {
-                                        width: parent.width - Theme.graphBadgeSize - 3
+                                        Layout.fillWidth: true
                                         text: card.text
-                                        maximumLineCount: 2
-                                        wrapMode: Text.Wrap
                                         elide: Text.ElideRight
-                                        color: Theme.textPrimary
-                                        font.pixelSize: Theme.fontSmall
+                                        color: Theme.textStrong
+                                        font.weight: Font.DemiBold
+                                        font.pixelSize: Theme.fontCaption
+                                    }
+                                    Badge {
+                                        visible: card.kind === "synth" || card.plugin
+                                        text: card.plugin ? qsTr("VST3") : qsTr("SC")
+                                        tone: card.plugin ? "plugin" : "stage"
                                     }
                                 }
-                                Row {
-                                    width: parent.width
-                                    spacing: 3
-                                    Rectangle {
-                                        width: 7
-                                        height: width
-                                        radius: width / 2
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        visible: !card.refused && !card.requested
-                                        color: card.bypassed || card.mismatch ? "transparent" : Theme.ok
-                                        border.color: card.bypassed ? Theme.bypass : card.mismatch ? Theme.warn : Theme.ok
-                                    }
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
+                                Column {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.margins: Theme.space2
+                                    Layout.leftMargin: Theme.space3
+                                    Layout.rightMargin: Theme.space3
+                                    spacing: Theme.space1
                                     Label {
-                                        width: parent.width - 10
-                                        text: card.stateText
+                                        visible: !!card.alert
+                                        width: parent.width
+                                        text: card.alert
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
                                         elide: Text.ElideRight
-                                        color: card.refused ? Theme.stateDangerText : card.mismatch ? Theme.warn : card.bypassed ? Theme.bypass : Theme.textSecondary
+                                        color: card.refused ? Theme.stateDangerText : card.mismatch ? Theme.warn : Theme.focusRing
                                         font.family: Theme.fontMono
                                         font.pixelSize: Theme.fontMonoNormal
+                                    }
+                                    Repeater {
+                                        model: card.alert ? [] : card.rows.length ? card.rows : [[qsTr("Réglages"), "—"]]
+                                        delegate: RowLayout {
+                                            required property var modelData
+                                            width: parent?.width ?? 0
+                                            spacing: Theme.space1
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: modelData[0]
+                                                elide: Text.ElideRight
+                                                color: Theme.textSecondary
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: Theme.fontMonoNormal
+                                            }
+                                            Label {
+                                                text: modelData[1]
+                                                color: Theme.textPrimary
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: Theme.fontMonoNormal
+                                            }
+                                        }
+                                    }
+                                }
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
+                                RowLayout {
+                                    id: footer
+                                    Layout.margins: Theme.space2
+                                    spacing: Theme.space1
+                                    Badge {
+                                        objectName: "lane-state-" + card.modelData.id
+                                        text: "● " + (card.bypassed ? qsTr("Contournée") : qsTr("Active"))
+                                        tone: card.bypassed ? "bypass" : "ok"
+                                    }
+                                    ActionButton {
+                                        objectName: "lane-card-bypass-" + card.modelData.id
+                                        Layout.fillWidth: true
+                                        variant: "subtle"
+                                        font.pixelSize: Theme.fontCaption
+                                        leftPadding: Theme.space1
+                                        rightPadding: Theme.space1
+                                        visible: card.modelData.canBypass === true
+                                        enabled: laneRow.controller.editable
+                                        text: card.bypassed ? qsTr("Activer") : qsTr("Contourner")
+                                        Accessible.name: (card.bypassed ? qsTr("Activer %1") : qsTr("Contourner %1")).arg(card.text)
+                                        onClicked: laneRow.controller.edit(laneRow.row, card.modelData, {bypass: !card.bypassed}, false)
+                                    }
+                                    ActionButton {
+                                        objectName: "lane-card-sheet-" + card.modelData.id
+                                        Layout.fillWidth: true
+                                        variant: "subtle"
+                                        font.pixelSize: Theme.fontCaption
+                                        leftPadding: Theme.space1
+                                        rightPadding: Theme.space1
+                                        enabled: !card.plugin
+                                        text: qsTr("Fiche")
+                                        Accessible.name: qsTr("Fiche DSP de %1").arg(card.text)
+                                        onClicked: card.openSheet()
                                     }
                                 }
                             }
@@ -442,11 +548,22 @@ Column {
                             highlighted: laneRow.controller.pending === modelData.id || strip.gesture?.step === modelData.id
                             Accessible.description: anchorsAfter.length ? qsTr("Déplacer par glissement ou avec Alt et les flèches gauche et droite.") : ""
                             ToolTip.visible: hovered
-                            ToolTip.text: Accessible.name + (Accessible.description ? "\n" + Accessible.description : "")
+                            // Le nom interne (SynthDef) n'apparaît que dans l'infobulle et la fiche DSP (audit G-05).
+                            readonly property string synthDef: modelData.loadedModel || modelData.model || ""
+                            ToolTip.text: Accessible.name + (synthDef ? "\n" + qsTr("SynthDef %1 · fiche DSP").arg(synthDef) : "") + (Accessible.description ? "\n" + Accessible.description : "")
                             function choose() {
                                 laneRow.controller.select(laneRow.row, modelData);
                             }
-                            onClicked: choose()
+                            // Audit V-08 : l'inspecteur, replié par défaut, s'ouvre au clic sur une carte.
+                            function pick() {
+                                choose();
+                                laneRow.controller.inspectorOpen = true;
+                            }
+                            onClicked: pick()
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                onTapped: card.openSheet()
+                            }
                             onDoubleClicked: if (laneRow.controller.settingsAvailable(laneRow.row, modelData))
                                 laneRow.controller.stageSelected(lane, modelData)
                             DropArea {
@@ -492,6 +609,7 @@ Column {
                             }
                             MouseArea {
                                 anchors.fill: parent
+                                anchors.bottomMargin: card.height - footer.y + Theme.space2
                                 enabled: laneRow.controller.editable && card.anchorsAfter.length > 0
                                 preventStealing: true
                                 property real startX
@@ -522,7 +640,7 @@ Column {
                                         if (after)
                                             laneRow.controller.move(card.lane, card.modelData, after, false);
                                     } else if (containsMouse)
-                                        card.choose();
+                                        card.pick();
                                 }
                                 onDoubleClicked: if (laneRow.controller.settingsAvailable(laneRow.row, card.modelData))
                                     laneRow.controller.stageSelected(card.lane, card.modelData)
@@ -600,10 +718,13 @@ Column {
                                 border.color: parent.busTarget ? Theme.catBusLine : Theme.catOutLine
                             }
                             readonly property var reading: laneRow.controller.readings[laneRow.lane.destinationMeters?.[index]?.target + "/-1"]
+                            // Audit V-12 : pastille en lecture seule ; une destination muette est barrée, pas colorée en rouge.
+                            Accessible.name: Presentation.destinationName(modelData, laneRow.controller.lanes) + (modelData.mute ? qsTr(" · Muet") : "")
                             contentItem: Text {
-                                text: Presentation.destinationName(modelData, laneRow.controller.lanes) + (modelData.mute ? qsTr(" · Muet") : "")
+                                text: Presentation.destinationName(pill.modelData, laneRow.controller.lanes)
                                 elide: Text.ElideRight
-                                color: Theme.textPrimary
+                                color: pill.modelData.mute ? Theme.textMuted : Theme.textPrimary
+                                font.strikeout: pill.modelData.mute === true
                                 font.pixelSize: Theme.fontSmall
                             }
                             ToolTip.visible: hovered
