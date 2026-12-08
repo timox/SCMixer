@@ -7,6 +7,8 @@
   var width = if(output) { 2 } { owner[\width] };
   var stages = if(output) { [\base] } { owner[\order].reject { |stage| [\inputCompressor, \dyn].includes(stage) } };
   var live = owner[\nodes], bus = 4;
+  var program = owner[\laneProgram], extra = Dictionary.new, busMap = Dictionary.new;
+  var orderedIds = List.new, inserts = List.new;
   var parseNode, cursor = 2;
   resp = OSCFunc({ |msg|
     if(msg[2] == group.nodeID) { answer = msg; cond.test = true; cond.signal }
@@ -27,15 +29,36 @@
         values[answer[cursor].asSymbol] = answer[cursor+1];
         cursor = cursor + 2
       };
-      observed[id] = [name.asSymbol, values]
+      observed[id] = [name.asSymbol, values];
+      orderedIds.add(id)
     } { size.do { parseNode.value } }
   };
   parseNode.value;
+  if(program.notNil) {
+    busMap[owner[\bus].index] = if(output) { 0 } { bus };
+    if(output) { busMap[if(target == "master") { ~mxMasterBus.index } { ~mxCueBus.index }] = 2 };
+    program[\buses].do { |b,i| busMap[b.index] = bus + width + 2 + (i*width) };
+    orderedIds.do { |id|
+      var info = program[\info][id], stage;
+      if(info.notNil) {
+        var key = ("lane" ++ id).asSymbol;
+        if(info[\kind] != \laneMeter) { extra[key] = id; inserts.add(key) }
+      } {
+        stage = stages.detect { |s| live[s].notNil and: { live[s].nodeID == id } };
+        if(stage.notNil and: { inserts.notEmpty }) {
+          var i = stages.indexOf(stage);
+          stages = stages.keep(i) ++ inserts.asArray ++ stages.drop(i);
+          inserts.clear
+        }
+      };
+    };
+    stages = stages ++ inserts.asArray
+  };
   stages.do { |stage|
-    var node = live[stage], row, name, vals, changes = preview[stage] ? ();
+    var node = live[stage], row, name, vals, changes = preview[stage] ? (), laneId = extra[stage], kind;
     var include = true;
-    if(node.notNil) {
-      row = observed[node.nodeID];
+    if(node.notNil or: { laneId.notNil }) {
+      row = observed[laneId ?? { node.nodeID }];
       if(row.isNil) { Error("Nœud de traitement non confirmé : " ++ stage).throw };
       name = row[0]; vals = row[1];
     } { vals = () };
@@ -45,7 +68,8 @@
       var desc = SynthDescLib.global.at(name), args, pairs, def;
       if(desc.isNil or: { desc.def.isNil }) { Error("Définition compilée absente : " ++ name).throw };
       def = desc.def;
-      if((stage == \pitch) or: { def.children.any { |u| u.class == SendPeakRMS } }) {
+      kind = if(laneId.isNil) { stage } { program[\info][laneId][\kind] };
+      if([\pitch,\dyn,\inputCompressor].includes(kind) or: { def.children.any { |u| u.class == SendPeakRMS } }) {
         // scsynth -N sous Windows ne dispose pas du destinataire OSC de SendPeakRMS.
         // La fonction du Synth chargé reconstruit sa branche sèche si la transposition est exclue.
         def = SynthDef(name, def.func, metadata: (mxOfflineResponse: true));
@@ -59,8 +83,16 @@
       };
       if(stage == \base) { vals[\in] = 2; vals[\out] = 0; vals[\clipperEnabled] = 0 };
       if(stage == \mix) { vals[\out] = 0; vals[\cueOut] = bus + width; vals[\fadeSeconds] = 0 };
-      if(stage == \pitch) { vals[\blend] = -1 };
-      vals[\bus] = bus;
+      if(kind == \pitch) { vals[\blend] = -1 };
+      if(laneId.notNil) {
+        if(kind == \inputCompressor) { vals[\bypass] = 1 };
+        if(kind == \dyn) { [\lowBypass,\midBypass,\highBypass].do { |k| vals[k] = 1 } };
+        [\bus,\low,\high,\left,\right].do { |key|
+          if(vals[key].notNil and: { (key == \bus) or: { [\laneSum,\laneSplit,\laneTap,\laneSelect].includes(kind) } }) {
+            vals[key] = busMap[vals[key].asInteger] ?? { Error("Bus de bande non confirmé").throw }
+          }
+        }
+      } { vals[\bus] = bus };
       args = def.allControlNames.select { |c| vals[c.name].notNil };
       pairs = args.collect { |c|
         var value = vals[c.name];

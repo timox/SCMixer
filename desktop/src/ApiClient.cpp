@@ -123,7 +123,7 @@ void ApiClient::sendStage(const QString &path, StageBatch batch)
 void ApiClient::request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body, Format format)
 {
     Q_ASSERT(owner && callback);
-    send(route.method, route.path, route.method == "GET" || route.method == "DELETE" ? nullptr : &body,
+    send(route.method, route.path, route.method == "GET" || (route.method == "DELETE" && body.isEmpty()) ? nullptr : &body,
          [guard = QPointer<QObject>(owner), callback = std::move(callback)](const Result &result) {
              if (guard)
                  callback(result);

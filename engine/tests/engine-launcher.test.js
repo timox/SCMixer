@@ -1,3 +1,4 @@
+import { serviceIdentity } from '../src/runtime/service-identity.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,7 +33,7 @@ function fakeSystem({ processes = [], apiUp = true } = {}) {
     fetch: async (url, options = {}) => {
       sys.requests.push({ url, method: options.method ?? 'GET' });
       if (!apiUp) throw new Error('ECONNREFUSED');
-      return { ok: true, json: async () => ({ status: 'stopped' }) };
+      return { ok: true, headers: new Map([['X-SCMixer-Service', serviceIdentity], ['X-SCMixer-Pid', String(sys.processes.find(p => p.name === 'node.exe')?.pid)]]), json: async () => ({ status: 'stopped' }) };
     },
     kill: (pid) => {
       sys.killed.push(pid);
@@ -130,4 +131,13 @@ test('status, puis argument inconnu → code 2', async () => {
   assert.equal(await run(['restart'], sys.deps), 2);
   assert.equal(await run([], sys.deps), 2);
   assert.equal(sys.spawned.length, 0);
+});
+
+test('une ancienne API ne peut pas être réutilisée par une autre installation', async () => {
+  const sys = fakeSystem({ processes: [{ pid: 77, name: 'node.exe', command: SERVICE_CMD }] });
+  sys.registry.add({ role: 'service', pid: 77, command: SERVICE_CMD });
+  sys.deps.fetch = async () => ({ ok: true, headers: new Map(), json: async () => ({ status: 'running' }) });
+  assert.equal(await run(['start'], sys.deps), 1);
+  assert.deepEqual(sys.killed, []);
+  assert.deepEqual(sys.spawned, []);
 });

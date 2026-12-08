@@ -24,6 +24,7 @@ Item {
         property var ack: null
         function refresh() {}
         function add(id, path, owner, done) { calls.push([id, path]); ack = done }
+        function addBefore(id,path,step,owner,done) { calls.push([id,path,step]); ack = done }
     }
     Component {
         id: form
@@ -105,6 +106,11 @@ Item {
             compare(row.fault, data.fault)
             compare(findChild(row, "vst-status-abcdefghijk").text, data.label)
             compare(findChild(row, "vst-eject-abcdefghijk").enabled, data.eject)
+            const replacement = findChild(row,"vst-replace-abcdefghijk")
+            compare(replacement.visible,data.tag === "missing")
+            verify(!replacement.enabled)
+            row.canReplace = true
+            if (data.tag === "missing") verify(replacement.enabled)
             row.pending = true
             verify(!findChild(row, "vst-eject-abcdefghijk").enabled)
             verify(!findChild(row, "vst-remove-abcdefghijk").enabled)
@@ -127,6 +133,18 @@ Item {
             api.ack(false, "Ancienne source")
             compare(panel.errorText, "")
             verify(add.enabled)
+        }
+        function test_selectedInsertionPosition() {
+            const panel = createTemporaryObject(form,root)
+            panel.graph = [{stage:"avant",label:"Égaliseur",beforeStep:"etape-A"},{stage:"destination",label:"Mix",beforeStep:"etape-B"}]
+            const pick = findChild(panel,"vst-insertion-position")
+            tryCompare(pick,"visible",true)
+            compare(pick.currentIndex,1)
+            pick.activated(0)
+            compare(panel.nextLabel,"Égaliseur")
+            panel.chooseEffect(root.path)
+            verify(panel.insertEffect(root.path))
+            compare(api.calls,[["src-3",root.path,"etape-A"]])
         }
         function test_drop_selects_without_inserting() {
             const panel = createTemporaryObject(form, root)
@@ -160,7 +178,7 @@ Item {
             verify(!panel.insertEffect(root.path))
             api.document = {available:true}
             panel.source = {id:"src-6",width:8,inserts:[]}
-            verify(!panel.insertEffect(root.path))
+            compare(panel.insertionProblem,"")
             panel.source = {id:"src-6",width:2,inserts:[]}
             panel.engineStatus = "waitingTimox"
             verify(panel.insertionProblem.includes("attend TimoxVasio"))

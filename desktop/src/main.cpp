@@ -142,6 +142,16 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
                         showPanel(1);
                         workspace->setProperty("page", page);
                     }});
+                    if (target->isSource() && ui.value("page").toString() == QStringLiteral("eq")) {
+                        steps.append({prefix + "-" + page + "-fiche", [workspace] {
+                            auto *loader = workspace->findChild<QObject *>(QStringLiteral("page-loader"));
+                            auto *item = loader ? loader->property("item").value<QObject *>() : nullptr;
+                            auto *button = item ? item->findChild<QObject *>(QStringLiteral("toggle-dsp-implementation")) : nullptr;
+                            if (!button || !QMetaObject::invokeMethod(button, "openDspSheet", Q_ARG(QVariant, false)))
+                                QCoreApplication::exit(1);
+                        }});
+                    }
+
                 }
             };
             if (sourceGraph)
@@ -153,6 +163,7 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
             appendPages(masterGraph);
         }
         steps.append({"mesures", [window] { QMetaObject::invokeMethod(window, "captureMeasures"); }});
+        steps.append({"vue-master", [window] { QMetaObject::invokeMethod(window, "captureMasterOverview"); }});
         auto *advance = new QTimer(window);
         advance->setSingleShot(true);
         QObject::connect(advance, &QTimer::timeout, window, [window, advance, dir, steps, index = 0]() mutable {
@@ -207,7 +218,7 @@ int main(int argc, char *argv[])
     const QDir installRoot(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("..")));
     const QString engineDir = installRoot.filePath(QStringLiteral("engine"));
     const QString scDir = installRoot.filePath(QStringLiteral("supercollider"));
-    if (QFileInfo::exists(QDir(engineDir).filePath(QStringLiteral("tools/engine-launcher.mjs"))) &&
+    if (envUrl.isEmpty() && QFileInfo::exists(QDir(engineDir).filePath(QStringLiteral("tools/engine-launcher.mjs"))) &&
         QFileInfo::exists(QDir(scDir).filePath(QStringLiteral("sclang.exe")))) {
         QProcess process;
         process.setProgram(QStringLiteral("node"));
@@ -219,10 +230,17 @@ int main(int argc, char *argv[])
             args->flags |= CREATE_NO_WINDOW;
         });
 #endif
-        if (process.startDetached())
-            startupLog(QStringLiteral("Node : lanceur du service démarré"));
-        else
-            startupLog(QStringLiteral("Node : impossible de démarrer le service — ") + process.errorString());
+        process.setProcessChannelMode(QProcess::MergedChannels);
+        process.start();
+        if (!process.waitForFinished(45000) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+            const QString detail = QString::fromUtf8(process.readAll()).trimmed();
+            const QString message = detail.isEmpty() ? process.errorString() : detail;
+            startupLog(message);
+#ifdef Q_OS_WIN
+            MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(message.utf16()), L"SCMixer", MB_ICONERROR | MB_OK);
+#endif
+            return 1;
+        }
     } else {
         startupLog(QStringLiteral("Installation : fichiers du moteur Node ou de SuperCollider introuvables"));
     }

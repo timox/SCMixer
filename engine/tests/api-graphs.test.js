@@ -80,7 +80,8 @@ test('source : étages ordonnés, libellés du catalogue, ordre identique à ope
   assert.match(moog.code, /MoogFF\.ar\(dry, cutoff/);
   assert.doesNotMatch(moog.code, /RLPF\.ar/);
   const delayed = catalog.output.compressor.synthDefs.find(({ id }) => id === 'CompanderD');
-  assert.deepEqual(delayed.functions.map(({ name }) => name), ['DelayN.ar', 'Compander.ar', 'Gain et décalage après compression', 'Lag.kr', 'Commandes du graphe']);
+  assert.deepEqual(delayed.functions.map(({ name }) => name), ['DelayN.ar', 'Compander.ar', 'Gain et décalage après compression',
+    'DC.ar', 'Impulse.kr', 'A2K.kr', 'SendReply.kr', 'Lag.kr', 'Commandes du graphe']);
   assert.equal(delayed.functions[0].parameters.find(({ name }) => name === 'maxdelaytime').access, 'fixed');
   assert.ok(catalog.internalSynthDefs.mx_record.implementation.functions.some(({ name }) => name === 'DiskOut.ar'));
   assert.ok(catalog.internalSynthDefs['mx_viz_{width}'].implementation.functions.some(({ name }) => name === 'Phasor.ar / BufWr.ar'));
@@ -143,7 +144,7 @@ test('source : documentation selon le modèle de filtre et la largeur', async (t
   let g = await graph();
   assert.deepEqual(names(g.lp), [d.lp.model, 'Lag']);
   assert.deepEqual(names(g.mix), ['Pan2', 'Lag']);
-  assert.deepEqual(names(g.eq), ['BLowShelf', 'BPeakEQ', 'BHiShelf', 'BBandStop', 'BPF', 'Lag']);
+  assert.deepEqual(names(g.eq), ['Select', 'BLowShelf', 'BPeakEQ', 'BHiShelf', 'BBandStop', 'BPF', 'Lag']);
   assert.equal((await h.call('PUT', `/api/sources/${id}/processing/lp`, { ...d.lp, model: 'MoogFF' })).status, 200);
   assert.equal((await h.call('PATCH', `/api/sources/${id}`, { width: 4 })).status, 200);
   g = await graph();

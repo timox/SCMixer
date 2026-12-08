@@ -91,9 +91,10 @@ describe = { |def|
   };
 };
 
-[1, 2, 3].do { |w| ~mxBuildSourceDefs.(w).do { |def| describe.(def) } };
+[1, 2, 3].do { |w| (~mxBuildSourceDefs.(w) ++ ~mxLaneDefs.(w)).do { |def| describe.(def) } };
 ~mxBuildOutputDefs.(true).do { |def| describe.(def) };
 describe.(~mxOutputWriterDef);
+describe.(~mxMatrixSendDef);
 // Cas négatif : un * 0.8 et un décalage 0.1 cachés après un filtre.
 describe.(SynthDef(\mx_hidden_bad, { Out.ar(0, BLowShelf.ar(In.ar(0), \f.kr(1000), 0.5, 0) * 0.8) }));
 describe.(SynthDef(\mx_hidden_bad_sum, { Out.ar(0, [RLPF.ar(In.ar(0), \f.kr(1000), 0.5), HPF.ar(In.ar(1), \g.kr(100))].sum * 0.8) }));

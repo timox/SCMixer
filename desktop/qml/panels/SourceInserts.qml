@@ -31,7 +31,10 @@ ColumnLayout {
     readonly property var inserts: source?.inserts || []
     readonly property var catalog: resource?.catalog?.document || {}
     readonly property var selectedEffect: (catalog.effects || []).find(e => e.path === selectedPath)
-    readonly property string beforeStage: resource?.beforeStage || ""
+    property string chosenBefore: ""
+    readonly property var positions: graph.filter(stage => stage.beforeStep)
+    readonly property var selectedPosition: positions.find(stage => stage.beforeStep === chosenBefore)
+    readonly property string beforeStage: selectedPosition?.stage || resource?.beforeStage || ""
     readonly property int stageIndex: graph.findIndex(s => s.stage === beforeStage)
     readonly property string nextLabel: graph[stageIndex]?.label || beforeStage
     readonly property string previousLabel: stageIndex > 0 ? graph[stageIndex - 1].label : ""
@@ -41,7 +44,6 @@ ColumnLayout {
         if (!connected) return qsTr("Connexion au moteur interrompue.")
         if (!running) return EngineStatus.insertionUnavailable(engineStatus)
         if (!sourceId) return qsTr("Ajoutez une source pour y insérer un effet.")
-        if (source.width !== 2) return qsTr("L’insertion VST3 requiert une source stéréo.")
         if (resource?.loading || resource?.document?.available === undefined) return qsTr("Vérification de l’hôte VST3…")
         if (resource.document.available !== true) return qsTr("Hôte VST3 indisponible.")
         if (pending.add) return qsTr("Insertion en cours…")
@@ -71,7 +73,8 @@ ColumnLayout {
     function insertEffect(path) {
         if (path !== selectedPath) chooseEffect(path)
         if (problemFor(path, browsed)) return false
-        resource.add(sourceId, path, panel, begin("add"))
+        if (selectedPosition) resource.addBefore(sourceId,path,selectedPosition.beforeStep,panel,begin("add"))
+        else resource.add(sourceId,path,panel,begin("add"))
         return true
     }
     function open(instanceId) { focusInstance = instanceId || "" }
@@ -91,7 +94,7 @@ ColumnLayout {
         }
     }
     function invalidateRequests() { ++revision; pending = ({}); errorText = "" }
-    onSourceIdChanged: { invalidateRequests(); focusInstance = "" }
+    onSourceIdChanged: { invalidateRequests(); focusInstance = ""; chosenBefore = "" }
     onRunningChanged: {
         if (!running) invalidateRequests()
         else Qt.callLater(refreshAvailability)
@@ -139,6 +142,16 @@ ColumnLayout {
         background: Rectangle { radius: Theme.radiusXl; color: Theme.surfaceBase }
         contentItem: ColumnLayout {
             Caption { text: qsTr("Position dans la chaîne") }
+            Styled.ComboBox {
+                Layout.fillWidth: true
+                visible: panel.positions.length > 1
+                objectName: "vst-insertion-position"
+                Accessible.name: qsTr("Insérer avant le traitement")
+                model: panel.positions
+                textRole: "label"
+                currentIndex: panel.positions.findIndex(stage => stage.stage === panel.beforeStage)
+                onActivated: index => panel.chosenBefore = panel.positions[index].beforeStep
+            }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.graphControlGap
@@ -161,7 +174,7 @@ ColumnLayout {
             Label {
                 Layout.fillWidth: true
                 visible: !!panel.nextLabel
-                text: qsTr("Placés avant %1, dans l’ordre ci-dessous.").arg(panel.nextLabel)
+                text: qsTr("Le prochain insert sera placé avant %1.").arg(panel.nextLabel)
                 color: Theme.textSecondary
                 font.pixelSize: Theme.fontSmall
                 wrapMode: Text.Wrap
@@ -221,6 +234,8 @@ ColumnLayout {
                 onShowControls: panel.open(controlsOpen ? "" : instanceId)
                 onEject: panel.resource.eject(panel.sourceId, instanceId, instance.generation, panel, panel.begin(instanceId))
                 onRemove: panel.resource.remove(panel.sourceId, instanceId, panel, panel.begin(instanceId))
+                canReplace: !panel.choiceProblem
+                onReplace: panel.resource.replace(panel.sourceId,instanceId,panel.selectedPath,panel,panel.begin(instanceId))
             }
         }
     }

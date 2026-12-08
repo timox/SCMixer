@@ -55,6 +55,8 @@ Les données de test (`tests/fixtures/state.json`, `parameters.json`) sont des r
 2. Lancer directement `desktop\build\mingw\scmixer.exe`.
 3. Démarrer le moteur audio depuis l'onglet Moteur.
 
+La console ouvre chaque étage depuis sa pastille. Les volumes se saisissent en dB et la graduation des niveaux est commune aux faders et aux vumètres. Dans Traitements, le volet de la fiche DSP partage son contexte avec les réglages. ↗ le détache et Échap revient au bouton de la fiche.
+
 Option de vérification : `scmixer.exe --capture <dossier>` attend l'état de l'API, enregistre une capture PNG de chaque onglet puis de chaque page d'étage (première source, Master), puis quitte.
 
 ## Onglets

@@ -202,6 +202,11 @@ private slots:
         const auto body = QJsonDocument::fromJson(add.body).object();
         QCOMPARE(body["pluginPath"].toString(), QString("C:/Test.vst3"));
         QCOMPARE(body["beforeStage"].toString(), QString("mix"));
+        inserts.addBefore("src-1","C:/Test.vst3","stable-step",this,done);
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["beforeStep"].toString(),QString("stable-step"));
+        inserts.replace("src-1",id,"C:/New.vst3",this,done);
+        QCOMPARE(transport.requests.last().url,add.url);
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["pluginPath"].toString(),QString("C:/New.vst3"));
         inserts.eject("src-1", id, 7, this, done);
         const auto eject = transport.requests.last();
         QCOMPARE(eject.method, QString("POST"));
@@ -237,6 +242,11 @@ private slots:
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["files"].toArray().size(), 2);
         transport.reply(transport.requests.size() - 1, 200, R"({"blacklist":["D:/A.vst3","D:/B.vst3"]})");
         QCOMPARE(catalog->document()["blacklist"].toStringList().size(), 2);
+        catalog->rescan({"D:/C.vst3"});
+        QCOMPARE(transport.requests.last().method, QString("POST"));
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/plugins/catalog/rescan"));
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["files"].toArray().at(0).toString(), QString("D:/C.vst3"));
+        transport.reply(transport.requests.size() - 1, 202, R"({"scanning":true})");
         catalog->scan();
         QCOMPARE(transport.requests.last().url.path(), QString("/api/plugins/scan"));
         QCOMPARE(transport.requests.last().method, QString("POST"));
@@ -403,6 +413,43 @@ private slots:
         QCOMPARE(failure.first().first(), "viz");
         QCOMPARE(transport.requests.size(), start + 2);
         QCOMPARE(transport.requests.last().body, R"({"enabled":false})");
+    }
+
+    void laneMutationsSendIdentityRevisionAndExplicitChannels()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        SourceListModel sources;
+        ProcessingResources resources(&api, &sources);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QQmlEngine engine;
+        QObject owner;
+        QQmlEngine::setContextForObject(&owner, engine.rootContext());
+        const auto done = engine.evaluate("(data, message) => { result = data; error = message }");
+        auto verifyRequest = [&](const QString &method, const QString &path, const QJsonObject &body) {
+            const auto &request = transport.requests.last();
+            QCOMPARE(request.method, method);
+            QCOMPARE(request.url.path(), path);
+            QCOMPARE(QJsonDocument::fromJson(request.body).object(), body);
+            transport.reply(transport.requests.size() - 1, 200, R"({"lane":{"revision":9}})");
+        };
+        resources.insertLaneStep("l", {{"type","processing"},{"stage","hp"},{"bandId","b"}}, 8, &owner, done);
+        verifyRequest("POST", "/api/lanes/l/steps", {{"type","processing"},{"stage","hp"},{"bandId","b"},{"revision",8}});
+        resources.editLaneCut("l","s",false,480,8,&owner,done);
+        verifyRequest("DELETE","/api/lanes/l/steps/s/cuts",{{"hz",480},{"revision",8}});
+        resources.monitorLane("l",{{"bandId","b"},{"solo",true}},8,&owner,done);
+        verifyRequest("PATCH","/api/lanes/l/monitor",{{"bandId","b"},{"solo",true},{"revision",8}});
+        resources.undoLane("l","token",9,&owner,done);
+        verifyRequest("POST","/api/lanes/l/undo",{{"token","token"},{"revision",9}});
+        const QVariantList map{QVariantMap{{"from",3},{"to",1}}};
+        const QVariantList destinations{QVariantMap{{"kind","lane"},{"laneId","master"},{"channelMap",map},{"levelDb",-6},{"mute",false}}};
+        resources.createBus("Retour",3,destinations,&owner,done);
+        verifyRequest("POST","/api/lanes",{{"name","Retour"},{"width",3},{"destinations",QJsonArray::fromVariantList(destinations)}});
+        resources.removeBus("l",9,&owner,done);
+        QCOMPARE(transport.requests.last().method, "DELETE");
+        QCOMPARE(transport.requests.last().url.query(), "revision=9");
     }
 
     void processingTargetsShareIdentityAndUseConfirmedGraphs()

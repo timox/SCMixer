@@ -89,3 +89,18 @@ test('la version installée est reconnue avant confirmation, même ouverte et sa
     assert.deepEqual(scenario({ current: true, running: true, missingArchive: true }),
         [['scmixer.update.current'], ['close']]);
 });
+
+test('installation complète sans sélection de composants', () => {
+    const pages = [];
+    const context = {
+        installer: { isInstaller: () => true, setDefaultPageVisible: (...args) => pages.push(args) },
+        QInstaller: { ComponentSelection: 4 }
+    };
+    runInNewContext(source, context);
+    new context.Controller();
+    assert.deepEqual(pages, [[4, false]]);
+    for (const id of ['desktop','engine','supercollider']) {
+        const xml = readFileSync(join(__dirname, '../packages/fr.scmixer.' + id + '/meta/package.xml'), 'utf8');
+        assert.match(xml, /<ForcedInstallation>true<\/ForcedInstallation>/);
+    }
+});

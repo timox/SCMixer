@@ -71,6 +71,7 @@ export async function startHarness({ running = true, lang = {}, engineOptions = 
   const listener = new FakeListener();
   const langs = [];
   const engine = new EngineProcess({
+    impulseRenderer:async () => { throw Error('Rendu SuperCollider absent de ce banc simulé.'); },
     verifyPorts: async () => {},
     store,
     dataDir,

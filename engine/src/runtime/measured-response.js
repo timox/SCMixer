@@ -7,6 +7,7 @@ import { defaultSourceProcessing, defaultOutput } from '../contract/schemas.js';
 import { synthDefEntry } from '../contract/synthdef-catalog.js';
 import { setSourceStage, setSourceBand, setOutputStage } from '../session/session-model.js';
 import { toScEvent } from '../sc/commands.js';
+import { laneBandBusCount } from '../sc/lane-splitters.js';
 import { measuredMarks, responsePoints } from './impulse-spectrum.js';
 
 export function previewSession(session,target,output,overrides) {
@@ -30,8 +31,13 @@ export function responseSettings(session, target, output, overrides) {
   if (!original) throw new ApiError('NOT_FOUND',404,'Cible inconnue : ' + target);
   const snapshot = previewSession(session,target,output,overrides);
   const preview = {};
-  for (const stage of Object.keys(overrides)) {
-    const value = output ? snapshot.outputs[target][stage] : snapshot.sources.find(s => s.id === target).processing[stage];
+  const settings = output ? snapshot.outputs[target] : snapshot.sources.find(s => s.id === target).processing;
+  const changed = new Set(Object.keys(overrides));
+  if (!output && original.processing.eq.bypass !== settings.eq.bypass) {
+    changed.add('hp'); changed.add('lp');
+  }
+  for (const stage of changed) {
+    const value = settings[stage];
     if (['bandCompressor','compressor','limiter','inputCompressor','clipper'].includes(stage)) continue;
     const slot = output ? 'base' : stage;
     const changes = preview[slot] ??= {};
@@ -40,33 +46,48 @@ export function responseSettings(session, target, output, overrides) {
       if (typeof val === 'number' || typeof val === 'boolean') changes[name] = val;
     if (!output && stage === 'input') preview.inputGain = { gain:value.gain, controlLag:value.controlLag };
     if (!output && ['hp','lp'].includes(stage)) {
+      changes.enabled = value.enabled && !settings.eq.bypass;
       changes.present = Number(value.inserted);
       const variant = original.variants?.[stage];
       if (!variant || variant.model !== value.model) changes.definition = synthDefEntry(stage,value.model).def.replace('{width}',original.width);
     }
     if (!output && stage === 'eq') changes.definition = 'mx_eq_' + original.width;
   }
-  const settings = output ? snapshot.outputs[target] : snapshot.sources.find(s => s.id === target).processing;
   const defaults = output ? defaultOutput() : defaultSourceProcessing();
   const excluded = [];
-  const stages = (output ? OUTPUT_GRAPH_ORDER : sourceStageOrder(snapshot, target)).map(stage => {
-    const value = settings[stage];
-    const off = value.inserted === false || value.enabled === false || value.bypass === true;
+  function describe(stage,value,id,scope,baseline,variant,bypassed = false) {
+    const off = bypassed || value.inserted === false || value.enabled === false || value.bypass === true;
     const active = !off && (stage === 'bandCompressor' ? ['low','mid','high'].some(b => !value[b].bypass)
       : stage === 'pitch' ? value.blend > -1 : ['compressor','limiter','clipper','inputCompressor'].includes(stage));
-    if (active) excluded.push({stage,reason:stage === 'pitch' ? 'timeVarying' : 'nonLinear'});
-    const neutral = off || (!original.variants?.[stage] && isDeepStrictEqual(value,defaults[stage]));
+    if (active) excluded.push({stage:id,reason:stage === 'pitch' ? 'timeVarying' : 'nonLinear'});
+    const neutral = off || (!variant && isDeepStrictEqual(value,baseline));
     let summary = '';
     if (!neutral && value.hz !== undefined) summary = value.hz + ' Hz';
     else if (!neutral && ['hp','lp'].includes(stage)) {
       const mapped = value.minHz * (value.maxHz / value.minHz) ** value.freq;
       const floor = synthDefEntry(stage,value.model)?.response?.minHzControl;
       const hz = floor ? Math.max(mapped,value[floor]) : mapped;
-      summary = (original.variants?.[stage]?.name || value.model) + ' · ' + Math.round(hz) + ' Hz';
+      summary = (variant?.name || value.model) + ' · ' + Math.round(hz) + ' Hz';
     }
-    return {stage,label:STAGE_LABELS[output ? 'output' : 'source'][stage],summary,neutral};
-  });
-  return {preview,stages,excluded,width:output ? 2 : original.width};
+    return {stage:id,label:STAGE_LABELS[scope][stage],summary,neutral};
+  }
+  const native = stage => describe(stage,settings[stage],stage,output ? 'output' : 'source',defaults[stage],original.variants?.[stage],
+    !output && ['hp','lp'].includes(stage) && settings.eq.bypass);
+  const lane = snapshot.lanes?.find(l => (output ? l.outputId : l.sourceId) === target);
+  const sourceDefaults = output ? defaultSourceProcessing() : defaults;
+  function describeSteps(steps,band = false,bypassed = false) {
+    return steps.flatMap(s => {
+      if (s.type === 'splitter') return s.bands.flatMap(b =>
+        describeSteps(b.splitter ? [b.splitter,...b.steps] : b.steps,true,bypassed || s.bypass));
+      if (s.type !== 'processing') return [];
+      return band || s.custom
+        ? [describe(s.stage,s.settings,s.id,'source',sourceDefaults[s.stage],s.variantId,bypassed || s.bypass)]
+        : [native(s.stage)];
+    });
+  }
+  const stages = lane ? describeSteps(lane.steps) : (output ? OUTPUT_GRAPH_ORDER : sourceStageOrder(snapshot,target)).map(native);
+  const width = output ? 2 : original.width;
+  return {preview,stages,excluded,width,requiredAudioBuses:6 + width * (1 + laneBandBusCount(lane?.steps ?? []))};
 }
 
 export function previewCode(preview) {

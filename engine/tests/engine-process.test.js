@@ -71,6 +71,7 @@ function setup(opts = {}) {
   const listProcesses = opts.listProcesses ?? (async () => []);
   const registry = new ProcessRegistry({ dataDir, listProcesses });
   const engine = new EngineProcess({
+    impulseRenderer:async () => { throw Error('Rendu SuperCollider absent de ce banc simulé.'); },
     verifyPorts: async () => {},
     store,
     dataDir,

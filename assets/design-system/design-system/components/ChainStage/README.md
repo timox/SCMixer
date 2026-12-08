@@ -13,3 +13,6 @@ Reproduction statique écrite à la main depuis `desktop/qml/controls/ChainStrip
 ## Limites relevées
 - Le bandeau défile horizontalement ; à 1280 px le 9ᵉ étage est coupé (« Compress… ») sans indication de suite.
 - Aucun contournement (bypass) depuis le bloc : il faut ouvrir l'étage.
+
+
+La carte Qt affiche les modèles demandé et chargé dès qu’ils divergent. La commande de contournement s’appuie sur le champ publié pour l’étage et attend la valeur confirmée. La vignette utilise les points de la route de réponse. Les flèches du clavier suivent l’ordre de la chaîne, y compris lorsque la grille occupe plusieurs rangées.

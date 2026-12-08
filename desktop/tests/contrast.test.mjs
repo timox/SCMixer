@@ -16,6 +16,7 @@ function luminance(name) {
 for (const [front, back, minimum] of [
     ['text', 'panel', 4.5], ['dim', 'panel2', 4.5], ['title', 'panel', 4.5],
     ['stateDangerText', 'dangerBg', 4.5], ['warn', 'cautionBg', 4.5],
+    ['stateDangerText', 'panel', 4.5], ['controlBorder', 'panel', 3], ['controlBorder', 'panel2', 3],
     ['onAccent', 'accent', 4.5], ['actionBorder', 'panel2', 3]
 ]) {
     test(front + ' / ' + back, () => {

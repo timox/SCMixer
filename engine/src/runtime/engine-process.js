@@ -2,10 +2,14 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { describeSources, inputChannels, sameInputRouting } from '../session/source-inputs.js';
 import { processingActive, projectTopology } from '../contract/signal-topology.js';
-import { renderImpulse } from './impulse-render.js';
+import { createImpulseRenderer } from './impulse-render.js';
 import { responseSettings, measuredResponse, previewCode } from './measured-response.js';
 import { beginStageSpectrum } from './stage-spectrum.js';
 import { readTopologyPorts } from './topology-ports.js';
+import { topologyMove } from './topology-move.js';
+import { chains } from '../session/lane-steps.js';
+import { laneSplitterCode } from '../sc/lane-splitters.js';
+import { synchronizeLanes } from '../session/session-lanes.js';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import dgram from 'node:dgram';
@@ -15,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STAGE_LABELS } from '../contract/descriptors.js';
 import { ApiError } from '../contract/errors.js';
-import { applySessionCode, laneOrderCode, processingModelsCode, restoreSessionCode, setSourceVizCode } from '../sc/commands.js';
+import { applySessionCode, laneOrderCode, laneSendCode, processingModelsCode, restoreSessionCode, setSourceVizCode } from '../sc/commands.js';
 import { VIZ_MAX_INDEX } from '../contract/viz.js';
 import { VstCatalog } from './vst-catalog.js';
 import { VstInserts } from './vst-inserts.js';
@@ -47,6 +51,12 @@ export const SCSYNTH_STALL_STATUSES = 3;
 
 const fwd = (p) => p.replaceAll('\\', '/');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function vstChains(session) {
+  return session.lanes.flatMap(lane => chains(lane).map(({band,steps}) => ({
+    lane,steps,sourceId:band?.id ?? lane.sourceId ?? lane.outputId ?? lane.id,
+    writer:!band && lane.kind === 'source' ? 'mix' : 'writer',
+  })));
+}
 const busy = (message) => new ApiError('ENGINE_BUSY', 409, message);
 async function verifyOscPorts(ports) {
   for (const port of ports) {
@@ -61,7 +71,7 @@ async function verifyOscPorts(ports) {
   }
 }
 
-const sourceInputCount = session => Math.max(0, ...session.sources.flatMap(inputChannels));
+const expectedInputChannels = session => [...new Set(session.sources.flatMap(inputChannels))].sort((a,b) => a-b);
 
 export const DEFAULT_SC_DIR = 'C:\\Program Files\\SuperCollider-3.14.1';
 
@@ -134,6 +144,7 @@ const SIGNAL_STAGE_LABELS = {
   ...STAGE_LABELS.source, ...STAGE_LABELS.output, input: 'Entrée matérielle', inputGain: 'Gain et mesure d’entrée',
   dyn: STAGE_LABELS.source.bandCompressor, mix: 'Mix vers Master et Cue',
   base: 'Traitements de sortie', writer: 'Sortie matérielle', vst: 'Plugin VST3', vstReturn: 'Direct / effet',
+  laneSplit: 'Répartiteur LR4', lanePhase: 'Alignement de phase LR4', laneSum: 'Somme des bandes',
 };
 
 /** Requête /g_queryTree ; `flag` 1 ajoute les valeurs des contrôles de chaque Synth (Server-Command-Reference). */
@@ -184,7 +195,7 @@ export class EngineProcess extends EventEmitter {
     verifyPorts = verifyOscPorts, watchIntervalMs = 1000, langPort = DEFAULT_LANG_PORT, askTimeoutMs = 30_000, resolveAttempts = 20,
     apiUrl = process.env.SCMIXER_TIMOXVASIO_URL || DEFAULT_TIMOXVASIO_URL,
     timoxVasioEngineExe = process.env.SCMIXER_TIMOXVASIO_ENGINE_EXE || DEFAULT_TIMOXVASIO_ENGINE_EXE,
-    scDir = DEFAULT_SC_DIR, timoxVasio, impulseRenderer = renderImpulse,
+    scDir = DEFAULT_SC_DIR, timoxVasio, impulseRenderer = createImpulseRenderer(),
     vstDirectory, vstProbe,
     vstSupervisorFactory = async options => {
       const { VstHostSupervisor } = await import('./vst-host-supervisor.js');
@@ -227,6 +238,9 @@ export class EngineProcess extends EventEmitter {
       panic: this.#ctx?.panic === true,
       error: this.#error,
       scsynthPid: this.#scsynthPid,
+      expectedInputChannels: expectedInputChannels(this.#session),
+      inputLatencyMs: null,
+      outputLatencyMs: null,
       timoxVasio: this.#tvInfo ? { ...this.#tvInfo } : {
         apiUrl: this.#timoxVasio.apiUrl, apiVersion: null, hostPid: null, launchedByEngine: false, physicalDriverId: null, state: null,
       },
@@ -248,12 +262,12 @@ export class EngineProcess extends EventEmitter {
 
   async #publishTimoxInputs(session) {
     if (!this.#timoxVasio.publishInputs) return;
-    const inputCount = sourceInputCount(session);
-    if (inputCount === 0) {
+    const inputs = expectedInputChannels(session);
+    if (inputs.length === 0) {
       await this.#timoxVasio.publishInputs(session, this.#scsynthPid);
       return;
     }
-    const channels = [...new Set(session.sources.flatMap(inputChannels))].sort((a,b) => a-b).join(', ');
+    const channels = inputs.join(', ');
     this.#journalAppend('timoxVasio', `attente de l'activation par TimoxVasio des entrées ${channels} de scsynth PID ${this.#scsynthPid}`);
     await this.#timoxVasio.publishInputs(session, this.#scsynthPid);
     this.#tvInfo = { ...this.#tvInfo, state: 'running' };
@@ -277,6 +291,7 @@ export class EngineProcess extends EventEmitter {
     if (status !== 'running') {
       for (const job of this.#responseCache.values()) job.controller.abort();
       this.#responseCache.clear();
+      this.#renderImpulse.dispose?.().catch(() => {});
     }
     this.#error = error;
     if (status === 'stopped' || status === 'failed') this.#timoxVasio.clearRouting?.();
@@ -302,7 +317,8 @@ export class EngineProcess extends EventEmitter {
     const removed = new Map(previous.lanes.map(lane => [lane.id, lane.revision]));
     for (const lane of session.lanes) {
       if (removed.get(lane.id) !== lane.revision) {
-        if (lane.sourceId && !updated.includes(lane.sourceId)) this.#invalidateResponse(lane.sourceId);
+        const target = lane.sourceId ?? lane.outputId;
+        if (target && !updated.includes(target)) this.#invalidateResponse(target);
         this.emit('lanes.changed', {laneId: lane.id, revision: lane.revision});
       }
       removed.delete(lane.id);
@@ -483,6 +499,13 @@ export class EngineProcess extends EventEmitter {
             + '(client TimoxVasio arrêté, par exemple après un redémarrage de TimoxVasio). Redémarrer le moteur.'));
         }
       } else {
+        if (event.type === 'laneGainReduction') {
+          const {owner,stage,band,reductionDb} = event.data;
+          const lane = owner && this.#session.lanes.find(l => l.sourceId === owner || l.outputId === owner);
+          const target = owner ? lane?.steps.find(s => !s.custom && s.stage === stage)?.id : stage;
+          if (!target) return;
+          event.data = {target,band,reductionDb};
+        }
         if (event.type === 'masterSpectrum' && this.analyzer.state().state !== 'running') return;
         this.emit('meter', event);
       }
@@ -550,7 +573,7 @@ export class EngineProcess extends EventEmitter {
     this.#scsynthPid = found.server.processId;
     this.#startWatcher(ctx);
 
-    if (this.#timoxVasio.publishInputs && sourceInputCount(this.#session) > 0) {
+    if (this.#timoxVasio.publishInputs && this.#session.sources.length > 0) {
       this.#setStatus('waitingTimox');
       // A new configuration supersedes the pending driver report, even without audio callbacks.
       for (;;) {
@@ -572,7 +595,13 @@ export class EngineProcess extends EventEmitter {
     this.#models = { Compander: true, CompanderD: Boolean(companderD), FaustRMS: Boolean(faustRMS) };
 
     this.#setStatus('restoring');
-    await ctx.queue.run([applySessionCode(this.#session, this.#meterIds), variantSessionCode(this.#session), laneOrderCode(this.#session)].filter(Boolean).join('; '));
+    const warmResponse = this.#warmResponseRenderer().catch(error =>
+      this.#journalAppend('service','Préchauffage de la mesure : '+error.message));
+    await ctx.queue.run([applySessionCode(this.#session, this.#meterIds), variantSessionCode(this.#session),
+      laneOrderCode(this.#session),laneSendCode(this.#session),laneSplitterCode(this.#session)].filter(Boolean).join('; '));
+    await this.#alive(ctx);
+    await this.#restoreVst(ctx,this.#session);
+    await warmResponse;
     await this.#alive(ctx);
     this.#setStatus('running');
   }
@@ -725,6 +754,7 @@ export class EngineProcess extends EventEmitter {
     try {
       // Libérer les processus VST avant de demander à scsynth de finaliser le fichier audio.
       if (this.#ctx?.vst) {
+        await this.#saveVstPrograms().catch(error => this.#journalAppend('service','Dernier état VST3 conservé : ' + error.message));
         const rack = this.#ctx.vst;
         this.#ctx.vst = null;
         await rack.dispose().catch(error => this.#journalAppend('service', `Fermeture de l’hôte VST3 : ${error.message}`));
@@ -819,39 +849,157 @@ export class EngineProcess extends EventEmitter {
   }
 
   vstAvailable() { return this.#status === 'running' && Boolean(this.#ctx?.vstExtension); }
-  vstInserts(sourceId) { return this.#ctx?.vst?.list(sourceId) ?? []; }
+  vstInserts(sourceId) {
+    const records = this.#ctx?.vst?.list(sourceId) ?? [];
+    const steps = vstChains(this.#session).find(l => l.sourceId === sourceId)?.steps ?? [];
+    if (this.#status === 'running' && !this.#ctx?.vstExtension) {
+      return steps.filter(s => s.type === 'vst3').map(s => ({instanceId:s.id,sourceId,pluginPath:s.plugin.path,
+        classId:s.plugin.classId,name:s.plugin.name,beforeStage:'mix',bypass:s.bypass,generation:null,
+        status:'failed',reason:'Extension VST3 indisponible.',directConfirmed:true}));
+    }
+    const positions = new Map(steps.map((step,i) => [step.id,i]));
+    for (const record of records) {
+      const i = positions.get(record.instanceId);
+      if (i === undefined) continue;
+      record.bypass = steps[i].bypass;
+      record.beforeStep = steps[i+1]?.id;
+      record.beforeStage = steps.slice(i+1).find(s => s.type === 'processing')?.stage ?? record.beforeStage;
+    }
+    return records.sort((a,b) => (positions.get(a.instanceId) ?? Infinity) - (positions.get(b.instanceId) ?? Infinity));
+  }
 
-  openVst(sourceId, instanceId, pluginPath) {
+  #vstAnchor(lane,index,rack) {
+    const live = new Set(rack.list(lane.sourceId).filter(r => ['active','unresponsive'].includes(r.status)).map(r => r.instanceId));
+    const anchor = lane.steps.slice(index).find(s => (s.type === 'processing' && s.settings.inserted !== false && (!s.custom || !s.bypass))
+      || (s.type === 'splitter' && !s.bypass) || (s.type === 'vst3' && live.has(s.id)));
+    if (anchor?.custom) return anchor.id;
+    return anchor?.stage ?? anchor?.id ?? lane.writer ?? 'mix';
+  }
+
+  openVst(sourceId, instanceId, pluginPath, beforeStep) {
     return this.#serializeMutation(async () => {
       this.#assertMutable();
       const source = this.#session.sources.find(({ id }) => id === sourceId);
       if (!source) throw new ApiError('NOT_FOUND', 404, 'Source inconnue.');
-      if (source.width !== 2) throw new ApiError('VALIDATION', 400, 'Une source stéréo est requise pour cet insert.');
       if (!this.vstAvailable()) throw new ApiError('MODEL_UNAVAILABLE', 409, 'Extension VST3 indisponible sur ce moteur.');
       const ctx = this.#ctx;
-      ctx.vst ??= new VstInserts({
-        supervisor: await this.#vstSupervisorFactory(),
-        scsynthPid: this.#scsynthPid, hostExecutable: path.join(ctx.vstExtension, 'plugins', 'host.exe'),
-        catalog: this.vstCatalog, run: (code) => ctx.queue.run(code, { result: true }),
-        log: message => this.#journalAppend('service', message), changed: target => {
-          this.#invalidateResponse(target);
-          this.emit('vstState');
-        },
-      });
-      if (this.#ctx !== ctx) {
-        await ctx.vst.dispose();
-        throw this.#notRunning('ouverture VST3 interrompue');
+      const rack = await this.#ensureVst(ctx);
+      const lane = this.#session.lanes.find(l => l.sourceId === sourceId);
+      const saved = lane.steps.find(s => s.id === instanceId && s.type === 'vst3');
+      const position = saved ? lane.steps.indexOf(saved) : lane.steps.findIndex(s => beforeStep ? s.id === beforeStep : s.stage === 'mix');
+      if (position < 0) throw new ApiError('NOT_FOUND',404,'Étape de destination VST3 inconnue.');
+      if (!saved && lane.steps[position].stage === 'input') throw new ApiError('VALIDATION',400,'Le signal de la source est disponible après son entrée.');
+      const missing = saved && rack.list(sourceId).find(r => r.instanceId === instanceId && r.status === 'missing');
+      if (missing)
+        await rack.remove(sourceId,instanceId);
+      let opened;
+      try {
+        opened = await rack.open(sourceId,instanceId,pluginPath,missing ? saved : undefined,
+          this.#vstAnchor(lane,position+(saved ? 1 : 0),rack),Boolean(missing));
+        if (opened.created) {
+          const record = opened.record;
+          const program = await rack.saveProgram(sourceId,instanceId,record.generation);
+          const next = this.session(), steps = next.lanes.find(l => l.id === lane.id).steps;
+          const index = steps.findIndex(s => s.id === instanceId);
+          const step = {id:instanceId,type:'vst3',bypass:record.bypass,plugin:{classId:record.classId,path:record.pluginPath,name:record.name,...program}};
+          steps.splice(position,index < 0 ? 0 : 1,step);
+          this.#persistVst(next,ctx);
+        }
+        return {...opened,record:this.vstInserts(sourceId).find(r => r.instanceId === instanceId)};
+      } catch (error) {
+        if (opened?.created || (missing && rack.list(sourceId).some(r => r.instanceId === instanceId)))
+          await rack.remove(sourceId,instanceId);
+        if (missing) rack.unavailable(sourceId,saved,new ApiError('NOT_FOUND',404,missing.reason));
+        throw error;
       }
-      return ctx.vst.open(sourceId, instanceId, pluginPath);
     });
   }
 
+  async #ensureVst(ctx) {
+    ctx.vst ??= new VstInserts({
+      supervisor: await this.#vstSupervisorFactory(),
+      scsynthPid: this.#scsynthPid, hostExecutable: path.join(ctx.vstExtension, 'plugins', 'host.exe'),
+      catalog: this.vstCatalog, run: (code) => ctx.queue.run(code, { result: true }),
+      log: message => this.#journalAppend('service', message), changed: target => {
+        this.#invalidateResponse(target);
+        this.emit('vstState');
+      },
+    });
+    if (this.#ctx !== ctx) {
+      await ctx.vst.dispose();
+      throw this.#notRunning('ouverture VST3 interrompue');
+    }
+    return ctx.vst;
+  }
+
+  #persistVst(next,ctx) {
+    if (this.#ctx !== ctx) throw this.#notRunning('sauvegarde VST3 interrompue');
+    const updated = synchronizeLanes(next,this.#session);
+    this.#store.save(updated);
+    this.#commitSession(updated);
+  }
+
+  async #restoreVst(ctx,session,strictId) {
+    for (const lane of vstChains(session)) {
+      for (const step of lane.steps.filter(s => s.type === 'vst3').reverse()) {
+        if (!ctx.vstExtension) {
+          if (step.id === strictId) throw new ApiError('MODEL_UNAVAILABLE',409,'Extension VST3 indisponible.');
+          continue;
+        }
+        const rack = await this.#ensureVst(ctx);
+        if (rack.list(lane.sourceId).some(r => r.instanceId === step.id)) continue;
+        try {
+          const {record} = await rack.open(lane.sourceId,step.id,step.plugin.path,step,this.#vstAnchor(lane,lane.steps.indexOf(step)+1,rack));
+          if (step.id === strictId) Object.assign(step.plugin,await rack.saveProgram(lane.sourceId,step.id,record.generation));
+        } catch (error) {
+          if (step.id === strictId) {
+            if (rack.list(lane.sourceId).some(r => r.instanceId === step.id)) await rack.remove(lane.sourceId,step.id);
+            throw error;
+          }
+          rack.unavailable(lane.sourceId,step,error);
+        }
+      }
+    }
+  }
+
+  async #saveVstPrograms(onlyId) {
+    const ctx = this.#ctx, rack = ctx?.vst;
+    if (!rack) return;
+    const updates = new Map();
+    for (const lane of vstChains(this.#session)) {
+      for (const instance of rack.list(lane.sourceId).filter(r => r.status === 'active' && (!onlyId || r.instanceId === onlyId))) {
+        const step = lane.steps.find(s => s.type === 'vst3' && s.id === instance.instanceId);
+        if (!step) continue;
+        const program = await rack.saveProgram(lane.sourceId,instance.instanceId,instance.generation);
+        if (step.plugin.state !== program.state || !isDeepStrictEqual(step.plugin.parameters,program.parameters)) updates.set(step.id,program);
+      }
+    }
+    if (updates.size) {
+      const next = this.session();
+      for (const lane of vstChains(next)) for (const step of lane.steps)
+        if (step.type === 'vst3' && updates.has(step.id)) Object.assign(step.plugin,updates.get(step.id));
+      this.#persistVst(next,ctx);
+    }
+  }
+
+  presetSession() {
+    return this.#serializeMutation(async () => { await this.#saveVstPrograms(); return this.session(); });
+  }
+
   vstControls(source, instance, generation, index, value) {
-    return this.#vstRack().controls(source, instance, generation, index, value);
+    if (index === undefined) return this.#vstRack().controls(source,instance,generation);
+    return this.#serializeMutation(async () => {
+      const result = await this.#vstRack().controls(source,instance,generation,index,value);
+      await this.#saveVstPrograms(instance);
+      return result;
+    });
   }
 
   vstEditor(source, instance, generation, visible) {
-    return this.#vstRack().editor(source, instance, generation, visible);
+    return this.#serializeMutation(async () => {
+      await this.#vstRack().editor(source,instance,generation,visible);
+      if (!visible) await this.#saveVstPrograms(instance);
+    });
   }
 
   #vstRack() {
@@ -866,7 +1014,18 @@ export class EngineProcess extends EventEmitter {
   }
 
   removeVst(sourceId, instanceId) {
-    return this.#serializeMutation(() => this.#vstRack().remove(sourceId, instanceId));
+    return this.#serializeMutation(async () => {
+      const next = this.session(), lane = next.lanes.find(l => l.sourceId === sourceId);
+      const index = lane?.steps.findIndex(s => s.type === 'vst3' && s.id === instanceId) ?? -1;
+      const ctx = this.#ctx;
+      this.#assertMutable();
+      if (ctx.vst || index < 0) await this.#vstRack().remove(sourceId,instanceId);
+      if (index >= 0) {
+        lane.steps.splice(index,1);
+        try { this.#persistVst(next,ctx); }
+        catch (error) { if (ctx === this.#ctx) await this.#restoreVst(ctx,this.#session); throw error; }
+      }
+    });
   }
 
   setPanic(enabled) {
@@ -921,21 +1080,40 @@ export class EngineProcess extends EventEmitter {
       if (!meterIds.has(sourceId)) meterIds.set(sourceId, next++);
       return meterIds.get(sourceId);
     };
-    const { session, code, replaceAllSources } = fn(structuredClone(this.#session), { meterIdFor });
-    const processingCode = [code, variantSessionCode(session, this.#session), laneOrderCode(session, this.#session)].filter(Boolean).join('; ');
+    const { session:requested, code, replaceAllSources, rollbackCode,strictVst } = fn(structuredClone(this.#session), { meterIdFor });
+    const session = synchronizeLanes(requested,this.#session);
+    const processingCode = [code, variantSessionCode(session, this.#session), laneOrderCode(session, this.#session),
+      laneSendCode(session,this.#session),laneSplitterCode(session,this.#session,replaceAllSources)].filter(Boolean).join('; ');
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#sizing);
     const routing = s => s.sources.map(({ id, name, inputs }) => ({ id, name, inputs }));
     const portsChanged = !isDeepStrictEqual(routing(session), routing(this.#session))
-      || (sourceInputCount(session) > 0 && ['master', 'cue'].some((id) => session.outputChannels[id] !== this.#session.outputChannels[id]));
+      || (session.sources.length > 0 && ['master', 'cue'].some((id) => session.outputChannels[id] !== this.#session.outputChannels[id]));
 
     let dispatched = false;
     let acknowledged = false;
+    const removedVstSources = new Set(replaceAllSources ? session.sources.map(s => s.id) : []);
     try {
       if (ctx.vst) {
+        const nextChains = new Map(vstChains(session).map(chain => [chain.sourceId,chain]));
+        for (const chain of vstChains(this.#session)) {
+          const next = nextChains.get(chain.sourceId);
+          const rebuilt = replaceAllSources || !next || laneSplitterCode({lanes:[next.lane],sources:session.sources},
+            {lanes:[chain.lane],sources:this.#session.sources}).includes('~mxLaneInstall.');
+          for (const record of ctx.vst.list(chain.sourceId)) {
+            const index = next?.steps.findIndex(s => s.id === record.instanceId) ?? -1;
+            const oldIndex = chain.steps.findIndex(s => s.id === record.instanceId);
+            if (rebuilt || index < 0 || (strictVst === record.instanceId &&
+                chain.steps[oldIndex+1]?.id !== next.steps[index+1]?.id)) {
+              await ctx.vst.remove(chain.sourceId,record.instanceId);
+              removedVstSources.add(chain.sourceId);
+            }
+          }
+        }
         for (const before of this.#session.sources) {
           const after = session.sources.find(source => source.id === before.id);
           if (replaceAllSources || !after || !sameInputRouting(before, after)) {
+            removedVstSources.add(before.id);
             for (const insert of ctx.vst.list(before.id)) await ctx.vst.remove(before.id, insert.instanceId);
           }
         }
@@ -946,16 +1124,28 @@ export class EngineProcess extends EventEmitter {
         acknowledged = true;
       }
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
+      await this.#restoreVst(ctx,session,strictVst);
       this.#store.save(session);
     } catch (error) {
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
       try {
         if (dispatched && !(acknowledged || error.acknowledged)) throw error;
+        if (ctx.vst) {
+          if (strictVst) {
+            const chain = vstChains(session).find(c => c.steps.some(s => s.id === strictVst));
+            if (chain && ctx.vst.list(chain.sourceId).some(r => r.instanceId === strictVst))
+              await ctx.vst.remove(chain.sourceId,strictVst);
+          }
+          for (const id of removedVstSources)
+            for (const insert of ctx.vst.list(id)) await ctx.vst.remove(id,insert.instanceId);
+        }
         if (dispatched && this.#ctx === ctx) {
-          const restore = [restoreSessionCode(this.#session, session, this.#meterIds, ctx.viz),
-            variantSessionCode(this.#session, session), laneOrderCode(this.#session, session)].filter(Boolean).join('; ');
+          const restore = [rollbackCode,restoreSessionCode(this.#session, session, this.#meterIds, ctx.viz),
+            variantSessionCode(this.#session, session), laneOrderCode(this.#session, session),
+            laneSendCode(this.#session,session),laneSplitterCode(this.#session,session,replaceAllSources)].filter(Boolean).join('; ');
           if (restore) await ctx.queue.run(`${restore}; ~mxSync.(~mxServer)`);
         }
+        await this.#restoreVst(ctx,this.#session);
       } catch (restoreError) {
         if (this.#ctx === ctx) {
           const message = `Rétablissement audio non confirmé : ${restoreError.message}`;
@@ -1016,6 +1206,17 @@ export class EngineProcess extends EventEmitter {
     this.emit('response.changed',{target,revision});
   }
 
+  async #warmResponseRenderer() {
+    if (!this.#renderImpulse.warm) return;
+    const sizes = [...Object.keys(this.#session.outputs).map(id => responseSettings(this.#session,id,true)),
+      ...this.#session.sources.map(s => responseSettings(this.#session,s.id,false))];
+    await this.#renderImpulse.warm({
+      width:Math.max(2,...sizes.map(s => s.width)), requiredAudioBuses:Math.max(0,...sizes.map(s => s.requiredAudioBuses)),
+      sampleRate:this.#audioClock.sampleRate, blockSize:this.#serverOptions().blockSize,
+      executable:process.platform === 'win32' ? path.join(this.#scDir,'scsynth.exe') : 'scsynth',
+    });
+  }
+
   async measureResponse(target, output, points, overrides = null) {
     const settings = responseSettings(this.#session,target,output,overrides ?? {});
     const ctx = this.#ctx;
@@ -1038,7 +1239,7 @@ export class EngineProcess extends EventEmitter {
           previewCode(settings.preview),JSON.stringify(fwd(file)),duration].join(', ') + ')');
       });
       const executable = process.platform === 'win32' ? path.join(this.#scDir,'scsynth.exe') : 'scsynth';
-      job = {fingerprint,controller,render:this.#renderImpulse({output,width:settings.width,sampleRate,
+      job = {fingerprint,controller,render:this.#renderImpulse({output,width:settings.width,requiredAudioBuses:settings.requiredAudioBuses,sampleRate,
         blockSize:computeServerOptions(this.#sizing).blockSize,prepare,executable,signal:controller.signal})};
       this.#responseCache.set(key,job);
     }
@@ -1061,6 +1262,19 @@ export class EngineProcess extends EventEmitter {
     // Temporary measurement taps must not enter the topology returned to other windows.
     if (this.#spectrumMeasurement) await this.#spectrumMeasurement.catch(() => {});
     return this.#serializeMutation(() => this.#readSignalTopology());
+  }
+
+  async moveTopology(operation, request) {
+    if (this.#spectrumMeasurement) await this.#spectrumMeasurement.catch(() => {});
+    return this.#serializeMutation(async () => {
+      const snapshot = await this.#readSignalTopology();
+      const plan = topologyMove(this.#session,snapshot,request);
+      if (operation === 'targets') return plan;
+      const {session,...preview} = plan;
+      if (operation === 'preview') return preview;
+      await this.#applyMutation(() => ({session}));
+      return {topology:await this.#readSignalTopology(),inverse:plan.inverse};
+    });
   }
 
   async stageSpectrum({revision, id, nodeId, input, output}) {
@@ -1132,8 +1346,9 @@ export class EngineProcess extends EventEmitter {
     }
     for (const node of after.nodes) node.controls = controls.get(node.nodeId);
     const model = projectTopology(after, definitions, hints, computeServerOptions(this.#sizing).numOutputBusChannels);
-    const revision = createHash('sha256').update(JSON.stringify(model)).digest('hex');
-    return {status:'running', revision, capturedAt:new Date().toISOString(), ...model};
+    const revisions = this.#session.lanes.map(lane => [lane.id,lane.revision]);
+    const revision = createHash('sha256').update(JSON.stringify([model,revisions])).digest('hex');
+    return {status:'running', moveSupported:true, revision, capturedAt:new Date().toISOString(), ...model};
   }
 
   signalGraph() {

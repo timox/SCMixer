@@ -31,21 +31,29 @@ try {
     }
     const dir=resolve(process.argv[2]);
     const env={...process.env,SCMIXER_ENGINE_URL:h.base,QT_QPA_FONTDIR:'C:/Windows/Fonts',QT_QUICK_CONTROLS_STYLE:'Basic',QT_SCALE_FACTOR:'1',QT_QPA_PLATFORM:'offscreen',QT_QUICK_BACKEND:'software'};
-    const app=spawn(resolve('desktop/build/mingw/scmixer.exe'),['--capture',dir],{env,stdio:'inherit'});
+    const appPath = resolve(process.env.SCMIXER_CAPTURE_APP || 'desktop/build/mingw/scmixer.exe');
+    const geometry = process.argv[3];
+    if (geometry && !/^\d+x\d+$/.test(geometry)) throw new Error('Dimensions attendues : largeurxhauteur');
+    const args = geometry ? ['-qwindowgeometry', geometry, '--capture', dir] : ['--capture', dir];
+    const app = spawn(appPath, args, {env, stdio:'inherit'});
     const code=await new Promise((ok,fail)=>{app.once('exit',ok);app.once('error',fail)});
     if(code!==0)throw new Error('Sortie Qt '+code);
     const files=(await fs.readdir(dir)).filter(f=>f.endsWith('.png'));
     const catalog = (await h.call('GET', '/api/parameters')).body;
     const source = (await h.call('GET', '/api/state')).body.sources[0];
-    const expected = new Set(['console', 'traitements', 'presets', 'routage', 'moteur', 'journal', 'api', 'dictionnaire-dsp', 'master', 'mesures']);
+    const expected = new Set(['console', 'traitements', 'presets', 'routage', 'moteur', 'journal', 'api', 'dictionnaire-dsp', 'master', 'mesures', 'vue-master']);
     for (const [prefix, scope, path] of [
         ['source', 'source', '/api/sources/' + source.id + '/processing-graph'],
         ['master', 'output', '/api/outputs/master/processing-graph'],
     ]) {
         const {status, body} = await h.call('GET', path);
         if (status !== 200 || !body.length) throw new Error('Chaîne absente : ' + path);
-        for (const {stage} of body)
-            expected.add(prefix + '-' + (catalog[scope][stage]?.ui?.group || stage));
+        for (const {stage} of body) {
+            const ui = catalog[scope][stage]?.ui;
+            const name = prefix + '-' + (ui?.group || stage);
+            expected.add(name);
+            if (scope === 'source' && ui?.page === 'eq') expected.add(name + '-fiche');
+        }
     }
     const names = new Set(files.map(file => file.replace(/^\d+-/, '').replace(/\.png$/, '')));
     if (files.length !== expected.size || [...expected].some(name => !names.has(name)))

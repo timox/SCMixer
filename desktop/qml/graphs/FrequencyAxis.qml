@@ -15,6 +15,7 @@ FontMetrics {
         ticks: axis.ticks
         position: hz => Math.log(hz / 20) / Math.log(1000)
     }
+    function frequencyAt(x) { return 20 * Math.pow(1000,Math.max(0,Math.min(1,(x-left)/(right-left)))) }
     function position(hz) { return scale.coordinate(hz, left, right) }
     readonly property var labels: {
         const placed = []

@@ -1,5 +1,17 @@
 # Vérification avant la refonte Ardoise
 
+## Arbitrage et nouvelle vérification du 5 décembre
+
+L’utilisateur a retenu le moteur actuel et les maquettes du design system pour la comparaison. Les écarts historiques G4/G5 et les captures de restructuration restent des constats du 4 décembre. Le travail de refonte peut désormais être évalué contre les maquettes livrées.
+
+| Contrôle du graphe | Preuve sur la copie actuelle |
+|---|---|
+| 7.6 | Le test Node des chaînes de longueurs différentes vérifie l’alignement des indices communs, l’absence de titre pour une clé sans libellé et la priorité de l’ordre exécuté si les clés se contredisent. |
+| 7.9 | Le test Qt `GraphActivity::test_fontsAtMinimumZoom` mesure la hauteur effective du texte affiché aux trois niveaux. |
+| 7.10 | Le test Qt `GraphActivity::test_orphanIsListedButDrawsNoConnection` retrouve la raison du port non résolu dans l’inspecteur et compare les segments aux connexions attestées. |
+
+## État historique examiné le 4 décembre
+
 **Verdict du 4 décembre 2026. Les étapes A à G restent NO-GO selon la partie 3 du design system.** La comparaison demandée englobe les travaux audio et VST antérieurs à cette passe. Reste à valider le périmètre historique et à choisir une référence visuelle tenant compte des évolutions déjà acceptées.
 
 Branche locale `restructuration/diagnostic-dsp-v3`, socle de l’alpha `b15f0e0`, contrat v3 `487ab98` et modifications Qt de travail. Windows 11, Qt 6.12.0, MinGW/GCC 15.1.0, style Basic et polices Windows. Les contrôles statiques incluent les nouveaux fichiers de travail. Les résultats des suites intégrales de fin de passe sont consignés dans le [rapport de la partie 10](verification-diagnostic-dsp-v3.md).

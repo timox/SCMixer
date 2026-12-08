@@ -53,6 +53,7 @@ const eqBandShape = {
 const eqExtraShape = Object.fromEntries(EQ_EXTRA_BANDS.flatMap((band) =>
   Object.entries(eqBandShape).map(([field, schema]) => [band + field, schema])));
 const eqShape = () => ({
+  bypass: z.boolean().default(false),
   low: unit(), mid: unit(), high: unit(), rangeDb: range(0, 24),
   lowMute: z.boolean().default(false), midMute: z.boolean().default(false), highMute: z.boolean().default(false),
   lowSolo: z.boolean().default(false), midSolo: z.boolean().default(false), highSolo: z.boolean().default(false),
@@ -243,7 +244,7 @@ export function variantSettingsSchema(scope, stage) {
 export const OutputChannels = z.strictObject({ master: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]), cue: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]) });
 
 export const Session = z.strictObject({
-  lanes: Lanes.optional(),
+  lanes: z.lazy(() => Lanes).optional(),
   version: z.literal(3),
   nextSourceSeq: z.number().int().min(1),
   sources: z.array(Source),
@@ -278,7 +279,7 @@ function defaultCompBand() {
 
 function defaultEq(lowFreq) {
   return {
-    low: 0.5, mid: 0.5, high: 0.5, rangeDb: 12,
+    bypass: false, low: 0.5, mid: 0.5, high: 0.5, rangeDb: 12,
     lowMute: false, midMute: false, highMute: false,
     lowSolo: false, midSolo: false, highSolo: false,
     lowMidFreq: 250, midHighFreq: 4000,

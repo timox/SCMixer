@@ -243,3 +243,6 @@ Créer un composant commun dès qu'un motif sert **deux fois**, pas avant. Un co
 | Police | Embarquer une police dans le dépôt plutôt que Segoe UI / Consolas système ? |
 | Commandes moteur | Déplacer Démarrer / Arrêter / Redémarrer vers Diagnostic ? |
 | Graphe audio | Arbre SuperCollider ouvert ou fermé par défaut ? Déplacement des blocs : mouvements permis, conséquences, bascule audio, enregistrement dans la session (côté moteur) ? |
+## Dimensions utilisées dans Qt
+
+Le thème de `desktop/design/tokens.json` porte les largeurs de tranche (`sourceStripWidth`, 150 px, et `outputStripWidth`, 190 px), la largeur minimale d’une carte (`chainStageWidthMin`, 88 px) et sa hauteur compacte (`chainStageHeight`, 66 px). Les vignettes mesurent 40 × 16 px. Le graphe d’égaliseur a une hauteur préférée de 340 px et ses poignées un diamètre de 18 px. Les tranches, les potentiomètres et les cartes d’étage suivent la même propriété `Theme.density`.

@@ -7,7 +7,7 @@ export function processingActive(stage, definition, controls = {}, insert, retur
     case 'base': return true; // Prise d'entrée et traitement de sortie composites sans bypass global.
     case 'eq':
       if (/^mx_eqdirect_\d+$/.test(definition)) return false;
-      if (/^mx_eq_\d+$/.test(definition)) return true;
+      if (/^mx_eq_\d+$/.test(definition)) return flag(controls.bypass, 0);
       return undefined;
     case 'inputCompressor': return flag(controls.bypass, 0);
     case 'smoothing':

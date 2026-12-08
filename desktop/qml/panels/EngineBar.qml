@@ -1,5 +1,6 @@
 import SCMixer.Actions
 import QtQuick
+import SCMixer.Style as Styled
 import QtQuick.Layouts
 import "../controls"
 import "../controls/EngineStatus.js" as EngineStatus
@@ -12,6 +13,7 @@ Rectangle {
     property var store: null
     property bool connected: false
     property string baseUrl: ""
+    property string contextLabel: ""
     property var notifications: null
     property string workspaceError: ""
 
@@ -65,23 +67,41 @@ Rectangle {
             Layout.fillWidth: true
             spacing: Theme.engineBarGap
 
+            Text { text: qsTr("SCMixer"); color: Theme.textTitle; font.bold: true; font.family: Theme.fontFamily }
             Text {
-                objectName: "engine-status"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
+                visible: !!bar.contextLabel && !bar.compact
+                Layout.maximumWidth: bar.width/4
                 elide: Text.ElideRight
-                color: Theme.text
-                font.pixelSize: Theme.fontNormal
-                text: bar.width < Theme.graphCompactWidth
-                      ? (bar.connected ? qsTr("Moteur %1").arg(EngineStatus.label(bar.status)) : qsTr("API hors ligne"))
-                      : !bar.connected
-                      ? qsTr("Qt : interface prête  |  Node/API : indisponible (%1)  |  SuperCollider : état inconnu").arg(bar.baseUrl)
-                      : qsTr("Qt : interface prête  |  Node/API : connecté  |  SuperCollider : %1").arg(EngineStatus.label(bar.status))
-                        + (bar.engine.scsynthPid ? qsTr(" (scsynth PID %1)").arg(bar.engine.scsynthPid) : "")
+                text: bar.contextLabel; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal
             }
-            ActionButton { objectName: "bar-start"; label: qsTr("Démarrer"); enabled: bar.connected && bar.canStart; onClicked: bar.lifecycle("start") }
-            ActionButton { objectName: "bar-stop"; label: qsTr("Arrêter"); enabled: bar.connected && (bar.running || bar.status === "waitingTimox"); onClicked: bar.lifecycle("stop") }
-            ActionButton { objectName: "bar-restart"; label: qsTr("Redémarrer"); enabled: bar.connected && bar.running; onClicked: bar.lifecycle("restart") }
+            RowLayout {
+                id: chips
+                objectName: "engine-status"
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                clip: true; spacing: 4
+                readonly property string text: qsTr("Qt : interface prête · API : %1 · SuperCollider : %2")
+                    .arg(bar.connected ? qsTr("connectée") : qsTr("hors ligne"))
+                    .arg(EngineStatus.label(bar.status))
+                readonly property real sampleRate: bar.store?.runtime?.sampleRateActual || bar.engine.audioClock?.sampleRate || 0
+                Repeater {
+                    model: [
+                        {label:"Qt", color:Theme.stateOk},
+                        {label:"API", color:bar.connected ? Theme.stateOk : Theme.stateDanger},
+                        {label:"scsynth" + (chips.sampleRate > 0 ? " · " + (chips.sampleRate/1000).toLocaleString(Qt.locale(),"g",3) + " kHz" : ""),
+                         color:bar.running ? Theme.stateOk : bar.status === "failed" ? Theme.stateDanger : Theme.stateWarn}]
+                    delegate: Rectangle {
+                        required property var modelData
+                        implicitHeight: 24; implicitWidth: chipText.implicitWidth + 26
+                        color: Theme.surfacePanel; radius: height/2
+                        Rectangle { x: 7; anchors.verticalCenter: parent.verticalCenter; width: 8; height: width; radius: width/2; color: modelData.color }
+                        Text { id: chipText; x: 19; anchors.verticalCenter: parent.verticalCenter; text: modelData.label; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+                        HoverHandler { id: chipHover }
+                        Styled.ToolTip.visible: chipHover.hovered
+                        Styled.ToolTip.text: chips.text
+                    }
+                }
+                Item { Layout.fillWidth: true }
+            }
 
         }
         RowLayout {
@@ -93,7 +113,12 @@ Rectangle {
             }
             ActionButton {
                 objectName: "bar-panic"
-                label: bar.engine.panic ? qsTr("Rétablir le son") : qsTr("Panic")
+                label: bar.engine.panic ? qsTr("Rétablir le son") : qsTr("PANIC")
+                implicitHeight: 30; implicitWidth: Math.max(70, implicitContentWidth + 16)
+                contentItem: Text { text: parent.text; color: Theme.stateDangerText; font.pixelSize: Theme.fontSmall; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle { radius: Theme.radiusSm; color: "transparent"; border.width: 2; border.color: parent.visualFocus ? Theme.focusRing : Theme.mute }
+                Styled.ToolTip.visible: hovered || visualFocus
+                Styled.ToolTip.text: qsTr("Panic · Ctrl+Échap")
                 enabled: bar.connected && bar.running
                 onClicked: GlobalActions.panic()
             }

@@ -22,7 +22,7 @@ export function stageResponse(query, scope, processing, variants, engine) {
   if (scope === 'source' && stage === 'filters') {
     const markers = Object.entries(stages).flatMap(([key,descriptor]) => {
       const v = processing[key];
-      if (!descriptor.ui?.filter || !v?.inserted || !v.enabled || variants?.[key]) return [];
+      if (processing.eq?.bypass || !descriptor.ui?.filter || !v?.inserted || !v.enabled || variants?.[key]) return [];
       const response = descriptor.synthDefs.find(m => m.id === v.model)?.response;
       const hz = evaluate('cutoffHz',[{...v,response}]);
       return Number.isFinite(hz) ? [{key,hz}] : [];
@@ -49,7 +49,7 @@ export function stageResponse(query, scope, processing, variants, engine) {
   switch (kind) {
     case 'filterResponse': {
       const model = descriptor.synthDefs.find(model => model.id === value.model);
-      const filter = {...value, response:model?.response};
+      const filter = {...value, enabled:value.enabled && !processing.eq?.bypass, response:model?.response};
       args = descriptor.ui.filter === 'highpass' ? [filter, {}, rate, points] : [{}, filter, rate, points];
       break;
     }

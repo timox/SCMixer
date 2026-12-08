@@ -69,6 +69,39 @@ Item {
     TestCase {
         name: "DspEmbedded"
         when: windowShown
+        QtObject {
+            id: oldHelp
+            property string error: ""
+            property bool loading: false
+            property var document: ({})
+            signal changed()
+            function help(name, owner) { return oldHelp }
+            function refresh() { Qt.callLater(() => { error = "illegal number"; changed() }) }
+            function readHelp(name, owner, done) {
+                done(true, "<!doctype html><h1>" + name + "</h1><p>Pitch shift effect.</p>")
+            }
+        }
+        function test_helpFromHtmlEngine() {
+            const component = Qt.createComponent("../../qml/dsp/DspHelpArticle.qml")
+            const article = createTemporaryObject(component, sheet.parent, {width: 320, height: 300,
+                className: "PitchShift", sheet: {dspLibrary: oldHelp}})
+            verify(article)
+            tryVerify(() => article.htmlArticle.includes("PitchShift"))
+            verify(article.htmlArticle.includes("Pitch shift effect."))
+        }
+        function test_argumentFitsNarrowSheet() {
+            const component = Qt.createComponent("../../qml/dsp/DspSheetView.qml")
+            const narrow = createTemporaryObject(component, sheet.parent, {width: 280, height: 400,
+                descriptors: parametersFixture.source.pitch, stage: "pitch", notesLocation: testDspNotesLocation})
+            verify(narrow)
+            const row = findChild(narrow, "dsp-argument-pitchDispersion")
+            verify(row)
+            const grid = row.children[0]
+            tryCompare(grid, "columns", 1)
+            compare(grid.children[0].lineCount, 1)
+            narrow.width = 800
+            tryCompare(grid, "columns", 4)
+        }
         function test_contextualNavigation() {
             shortcut.openDspSheet(false)
             verify(!shortcut.popup)

@@ -12,3 +12,6 @@ Reproduction statique écrite à la main depuis `desktop/qml/controls/Fader.qml`
 ## Limites relevées
 - La valeur est le **gain linéaire brut** (« 1.00 », « 0.60 ») : pas de dB, pas de graduation, pas de repère 0 dB. Le vumètre voisin, lui, est en dB : les deux échelles ne se lisent pas ensemble.
 - Aucune saisie au clavier sur la valeur, contrairement au Knob.
+
+
+Dans Qt, la saisie en dB utilise le descripteur du volume. Entrée valide la valeur et Échap annule la saisie. Fader et vumètres utilisent les mêmes positions pour 0, −6, −12, −24 et −60 dB. Le minimum de course commande le silence.

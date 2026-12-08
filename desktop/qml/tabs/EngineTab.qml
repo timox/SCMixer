@@ -31,6 +31,16 @@ Item {
     function lifecycle(action) {
         commands[action](tab, (ok, message) => { if (!ok) notifications?.reportError(message) });
     }
+    function inputChannelsText(channels) {
+        if (channels == null) return qsTr("Indisponible")
+        const ranges = []
+        for (let i = 0; i < channels.length; ++i) {
+            const first = channels[i]
+            while (i + 1 < channels.length && channels[i + 1] === channels[i] + 1) ++i
+            ranges.push(channels[i] === first ? String(first) : first + "–" + channels[i])
+        }
+        return ranges.join(", ") || qsTr("Aucune")
+    }
     function runtimeLine(label, value, unit) {
         if (value === undefined || value === null)
             return "";
@@ -124,7 +134,10 @@ Item {
                                 [qsTr("Pilote"), tab.engine.timoxVasio?.physicalDriverId],
                                 [qsTr("Fréquence"), tab.engine.audioClock?.sampleRate, "Hz"],
                                 [qsTr("Bloc de calcul"), tab.runtime?.blockSize, qsTr("échantillons")],
-                                [qsTr("Tampon matériel"), tab.engine.audioClock?.bufferFrames, qsTr("trames")]
+                                [qsTr("Tampon matériel"), tab.engine.audioClock?.bufferFrames, qsTr("trames")],
+                                [qsTr("Latence d’entrée"), tab.engine.inputLatencyMs, "ms", qsTr("Indisponible")],
+                                [qsTr("Latence de sortie"), tab.engine.outputLatencyMs, "ms", qsTr("Indisponible")],
+                                [qsTr("Entrées attendues"), tab.inputChannelsText(tab.engine.expectedInputChannels)]
                             ]
                             delegate: RowLayout {
                                 required property int index
@@ -134,7 +147,7 @@ Item {
                                 Label {
                                     objectName: "diagnostic-audio-" + index
                                     Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                                    text: modelData[1] === undefined || modelData[1] === null || modelData[1] === "" ? "—"
+                                    text: modelData[1] === undefined || modelData[1] === null || modelData[1] === "" ? (modelData[3] || "—")
                                         : String(modelData[1]) + (modelData[2] ? " " + modelData[2] : "")
                                 }
                             }
@@ -161,7 +174,7 @@ Item {
                             model: [[qsTr("CPU moyen"), "cpuAvg", "%"], [qsTr("CPU crête"), "cpuPeak", "%"], [qsTr("Synths"), "synths", ""], [qsTr("UGens"), "ugens", ""],
                                     [qsTr("Groupes"), "groups", ""], [qsTr("Fréquence demandée"), "sampleRateRequested", "Hz"],
                                     [qsTr("Fréquence effective"), "sampleRateActual", "Hz"], [qsTr("Taille de bloc"), "blockSize", "échantillons"],
-                                    [qsTr("Buffer matériel"), "hardwareBufferFrames", "trames"], [qsTr("Latence"), "latencyMs", "ms"], [qsTr("Dernier /fail"), "lastFail", ""]]
+                                    [qsTr("Buffer matériel"), "hardwareBufferFrames", "trames"], [qsTr("Délai de planification sclang"), "latencyMs", "ms"], [qsTr("Dernier /fail"), "lastFail", ""]]
                             delegate: Text {
                                 required property var modelData
                                 visible: runtimeHeader.expanded && text !== ""

@@ -12,7 +12,10 @@
   et un setup déjà présent pour cette version n'est jamais écrasé.
 #>
 param(
-    [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+    [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$Version,
+    [switch]$Alpha,
+    [string]$BuildDir,
+    [string]$DistDir = (Join-Path $PSScriptRoot 'dist'),
     [string]$ScDir = 'C:\Program Files\SuperCollider-3.14.1',
     [string]$QtDir = 'C:\Qt\6.12.0\mingw_64',
     [string]$QtTools = 'C:\Qt\Tools',
@@ -23,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $root = Split-Path $here -Parent
 $stage = Join-Path ([IO.Path]::GetTempPath()) ("SCMixer-installer-$Version-" + [guid]::NewGuid().ToString('N'))
-$dist = Join-Path $here 'dist'
+$dist = [IO.Path]::GetFullPath($DistDir)
 $packages = Join-Path $stage 'packages'
 
 function Step($text) { Write-Host "== $text" }
@@ -46,7 +49,8 @@ $null = Get-Command node, npm
 
 $env:PATH = "$QtDir\bin;$QtTools\mingw1310_64\bin;$QtTools\CMake_64\bin;$QtTools\Ninja;$env:PATH"
 
-$setup = Join-Path $dist "SCMixer-$Version-Setup.exe"
+$edition = if ($Alpha) { '-alpha' } else { '' }
+$setup = Join-Path $dist "SCMixer-$Version$edition-Setup.exe"
 if (Test-Path $setup) { throw "Installateur déjà présent : $setup" }
 $probe = [IO.File]::ReadAllText((Join-Path $here 'installed-version.ps1')).Replace('@VERSION@', $Version)
 $encodedProbe = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))
@@ -55,6 +59,12 @@ try {
     New-Item -ItemType Directory -Force $stage, $packages, $dist | Out-Null
     Copy-Item (Join-Path $here 'packages\*') $packages -Recurse
     Copy-Item (Join-Path $here 'config') (Join-Path $stage 'config') -Recurse
+    if ($Alpha) {
+        $configFile = Join-Path $stage 'config/config.xml'
+        $config = [xml][IO.File]::ReadAllText($configFile)
+        $config.Installer.Title = "SCMixer Alpha $Version"
+        $config.Save($configFile)
+    }
     $controller = Join-Path $stage 'config/controlscript.qs'
     [IO.File]::WriteAllText($controller, [IO.File]::ReadAllText($controller).Replace('@VERSION_PROBE@', $encodedProbe))
     $xmlFiles = @(Join-Path $stage 'config\config.xml') + @(Get-ChildItem $packages -Recurse -Filter package.xml | ForEach-Object FullName)
@@ -69,11 +79,13 @@ try {
     $scData = Join-Path $packages 'fr.scmixer.supercollider\data\supercollider'
     Step 'Interface : compilation Release et windeployqt'
     $desktop = Join-Path $root 'desktop'
-    Run 'cmake' @('--preset', 'release') $desktop
-    Run 'cmake' @('--build', '--preset', 'release', '--target', 'scmixer') $desktop
+    if (!$BuildDir) { $BuildDir = Join-Path $desktop 'build/release' }
+    $BuildDir = [IO.Path]::GetFullPath($BuildDir)
+    Run 'cmake' @('--preset', 'release', '-B', $BuildDir) $desktop
+    Run 'cmake' @('--build', $BuildDir, '--config', 'Release', '--target', 'scmixer') $desktop
     $appDir = Join-Path $desktopData 'desktop'
     New-Item -ItemType Directory -Force $appDir | Out-Null
-    Copy-Item (Join-Path $desktop 'build\release\scmixer.exe') $appDir
+    Copy-Item (Join-Path $BuildDir 'scmixer.exe') $appDir
     Run 'windeployqt' @('--release', '--qmldir', (Join-Path $desktop 'qml'), '--no-translations', '--compiler-runtime',
                         (Join-Path $appDir 'scmixer.exe'))
     $d3dDll = Join-Path $appDir 'D3Dcompiler_47.dll'
@@ -95,6 +107,7 @@ try {
     foreach ($item in 'src', 'sc', 'tools', 'package.json', 'package-lock.json', 'engine.cmd', 'openapi.yaml', 'README.md') {
         Copy-Item (Join-Path $engine $item) $engineData -Recurse
     }
+    [IO.File]::WriteAllText((Join-Path $engineData 'release.txt'), $Version)
     if ($VstExtension) {
         foreach ($file in 'classes/VSTPlugin.sc', 'plugins/VSTPlugin.scx', 'plugins/host.exe', 'LICENSE.txt') {
             Need (Join-Path $VstExtension $file) 'Extension VSTPlugin'
@@ -118,5 +131,10 @@ try {
     Run $binarycreator.FullName @('--offline-only', '-c', (Join-Path $stage 'config/config.xml'), '-p', $packages, $setup)
     Write-Host "Installateur autonome : $setup"
 } finally {
-    if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    if (Test-Path $stage) {
+        $resolvedStage = (Resolve-Path -LiteralPath $stage).Path
+        if ([IO.Path]::GetDirectoryName($resolvedStage) -ne [IO.Path]::GetTempPath().TrimEnd('\','/') -or
+            [IO.Path]::GetFileName($resolvedStage) -notmatch '^SCMixer-installer-[\d.]+-[a-f0-9]{32}$') { throw "Staging inattendu : $resolvedStage" }
+        Remove-Item -LiteralPath $resolvedStage -Recurse -Force
+    }
 }

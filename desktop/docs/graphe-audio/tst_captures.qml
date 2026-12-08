@@ -36,7 +36,9 @@ Rectangle {
         when: windowShown
         function test_vues_data() {
             return [
+                {tag:"chaines-1600", w:1600, h:920, level:1, allChains:true, selection:"audio/264/2"},
                 {tag:"noeuds-1280", w:1280, h:800, level:1},
+                {tag:"noeuds-1500", w:1500, h:920, level:1},
                 {tag:"groupes-1920", w:1920, h:1080, level:0, selection:"audio/264/2"},
                 {tag:"groupes-1280", w:1280, h:800, level:0, selection:"audio/264/2"},
                 {tag:"detail-1920", w:1920, h:1080, level:2},
@@ -48,7 +50,12 @@ Rectangle {
             screen.width = row.w
             screen.height = row.h
             view.detailLevel = row.level
-            view.folded = {firefoxwasapi:true, renoise910:true}
+            view.drawerOpen = !row.allChains
+            view.folded = row.allChains ? {} : {firefoxwasapi:true, renoise910:true}
+            const map = findChild(view,"graph-map-pane")
+            map.zoom = row.allChains ? Theme.graphZoomMin : 1
+            map.contentX = 0
+            map.contentY = 0
             const selected = row.selection || "mixxx/1"
             view.pick(selected)
             compare(view.selectedId,selected)

@@ -27,12 +27,19 @@ test('GET /api/state', async (t) => {
   assert.deepEqual(Object.keys(body).sort(), ['analyzer', 'engine', 'inputDevice', 'outputChannels', 'outputs', 'recording', 'sources']);
   assert.equal(body.engine.status, 'stopped');
   assert.equal(body.engine.audioClock, null);
+  assert.deepEqual(body.engine.expectedInputChannels,[]);
+  assert.equal(body.engine.inputLatencyMs,null);
+  assert.equal(body.engine.outputLatencyMs,null);
   assert.deepEqual(body.inputDevice, {inputChannelCount: null, pairAlignment: 'any'});
 });
 
 test('synthèse des traitements : distingue les filtres de Master et de Cue après mutation', async (t) => {
   const h = await startHarness(); t.after(() => h.close());
   await h.call('POST', '/api/sources', { name: 'Entrée', firstChannel: 9, width: 2 });
+  const engine = (await h.call('GET','/api/engine')).body;
+  assert.deepEqual(engine.expectedInputChannels,[9,10]);
+  assert.equal(engine.inputLatencyMs,null);
+  assert.equal(engine.outputLatencyMs,null);
   const config = { ...defaultOutput().sideHpf, enabled: true, hz: 423 };
   assert.equal((await h.call('PUT', '/api/outputs/master/sideHpf', config)).status, 200);
   const overview = async () => {
@@ -82,6 +89,7 @@ test('le descripteur d’activation correspond à chaque étage et bande command
         const summary = target.stages.find((entry) => entry.stage === (family.parentStage ?? stage));
         assert.equal(summary.enabled, on, path);
       }
+      await h.call('PUT', family.base + '/' + stage, family.settings[stage]);
     }
   }
 });

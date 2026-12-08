@@ -45,13 +45,16 @@ ColumnLayout {
             elide: Text.ElideRight
         }
         ActionButton {
-            label: qsTr("Copier")
+            objectName: "copy-code"
+            label: feedback.running ? qsTr("Copié") : qsTr("Copier")
             enabled: view.code.length > 0
             onClicked: {
                 copyBuffer.selectAll()
                 copyBuffer.copy()
                 copyBuffer.deselect()
+                feedback.restart()
             }
+            Timer { id: feedback; interval: 1800 }
         }
     }
     TextEdit {
@@ -70,7 +73,10 @@ ColumnLayout {
         contentWidth: listing.implicitWidth
         contentHeight: listing.implicitHeight
         clip: true
-        ScrollBar.horizontal: ScrollBar { id: horizontal }
+        ScrollBar.horizontal: ScrollBar {
+            id: horizontal
+            policy: scroll.contentWidth > scroll.availableWidth ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+        }
         ScrollBar.vertical.policy: ScrollBar.AlwaysOff
         Column {
             id: listing
@@ -127,7 +133,7 @@ ColumnLayout {
     TextMetrics {
         id: numberWidth
         font.family: Theme.fontMono
-        font.pixelSize: Theme.fontSmall
+        font.pixelSize: Theme.fontNormal
         text: String(view.sourceNumbers.length ? Math.max(...view.sourceNumbers) : view.firstLine + view.lines.length - 1)
     }
 }

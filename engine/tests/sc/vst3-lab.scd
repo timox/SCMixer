@@ -11,6 +11,9 @@ var waitFor = { |predicate, why, timeout=15|
     check.(satisfied, why);
 };
 var finish = { |status| status.postln; s.quit; SystemClock.sched(1.5, { 0.exit; nil }) };
+(thisProcess.nowExecutingPath.dirname.dirname.dirname +/+ "sc/graph.scd").load;
+~mxSyncTimeout = 15;
+(thisProcess.nowExecutingPath.dirname.dirname.dirname +/+ "sc/vst-host.scd").load;
 s.options.device = "MME : Mappeur de sons Microsoft - Output";
 s.options.numInputBusChannels = 0;
 s.options.numOutputBusChannels = 2;
@@ -63,9 +66,12 @@ s.waitForBoot({
             waitFor.({ last.notNil and: { (last[2] - last[0]).abs > 0.001 } }, "effet avant sauvegarde absent");
         };
         if(index.notNil) { gainRatio = last[2] / last[0] };
-        ctrl[0].getProgramData({ |data| snapshot = data });
-        waitFor.({ snapshot.notNil }, "état absent");
-        check.(snapshot.size > 0, "état vide");
+        snapshot = dir +/+ "state.vstpreset";
+        ~mxVstProgram.(ctrl[0],snapshot,true);
+        check.(File.fileSize(snapshot) > 0, "état vide");
+        ~mxVstCheckLayout.(ctrl[0].info,2);
+        try { ~mxVstCheckLayout.(ctrl[0].info,8) } { |err| restored = err.errorString.contains("VST3_LAYOUT") };
+        check.(restored == true,"largeur huit canaux non refusée");
         index !? {
             ctrl[0].set(index, original);
             waitFor.({
@@ -73,9 +79,7 @@ s.waitForBoot({
                 (changed-original).abs < 0.001
             }, "paramètre non rétabli avant le rappel");
         };
-        ctrl[0].setProgramData(snapshot, { |controller, ok| restored = ok });
-        waitFor.({ restored.notNil }, "délai restauration");
-        check.(restored, "restauration refusée");
+        ~mxVstProgram.(ctrl[0],snapshot,false);
         index !? {
             0.6.wait;
             ctrl[0].get(index, { |v| recalled = v });
@@ -84,28 +88,96 @@ s.waitForBoot({
             ("MX-VST-RECALL original=" ++ original ++ " saved=" ++ value ++ " read=" ++ recalled ++ " audioGainBefore=" ++ gainRatio ++ " after=" ++ (last[2] / last[0])).postln;
             if(recallOK.not) { ctrl[0].set(index, value) };
         };
-        ("MX-VST-STATE bytes=" ++ snapshot.size).postln;
+        ("MX-VST-STATE bytes=" ++ File.fileSize(snapshot) ++ " VST3_LAYOUT 8 refuse").postln;
+        if("SCMIXER_VST_RECALL_ONLY".getenv == "1") {
+            var group = Group.tail(s.defaultGroup), sourceBus = Bus.audio(s,8), dest = Bus.audio(s,2);
+            var native, mix, fixture, rejected = false, pluginId = "lab-insert", sourceId = "lab-source";
+            ~mxServer = s; ~mxSynthDefTimeout = 15; ~mxSources = Dictionary.new;
+            SynthDef(\vstLabMix,{ |bus,out,cueOut| Out.ar(out,In.ar(bus,2)); Out.ar(cueOut,Silent.ar(2)) }).add;
+            s.sync;
+            native = Synth.head(group,\vstLabDry,[\bus,sourceBus.index]);
+            mix = Synth.tail(group,\vstLabMix,[\bus,sourceBus.index,\out,dest.index,\cueOut,dest.index]);
+            fixture = (group:group,bus:sourceBus,width:2,nodes:(input:native,mix:mix));
+            ~mxSources[sourceId] = fixture;
+            ~mxVstOpen.(sourceId,pluginId,path,snapshot,false,"mix");
+            ~mxVstOrder.(sourceId,[\input,pluginId,\mix]);
+            ~mxVstBypass.(sourceId,pluginId,true);
+            ~mxVstRemove.(sourceId,pluginId); ~mxVstForget.(sourceId,pluginId);
+            fixture[\width] = 8;
+            try { ~mxVstOpen.(sourceId,pluginId,path) } { |err| rejected = err.errorString.contains("VST3_LAYOUT") };
+            check.(rejected and: { ~mxVstSlots[pluginId][\direct] == true },"refus huit canaux ou routage direct absent");
+            ~mxVstForget.(sourceId,pluginId);
+            ~mxSources.removeAt(sourceId);
+            ~mxLaneBuses = Dictionary.new;
+            fixture = (group:group,bus:sourceBus,width:2,writer:Group.tail(group));
+            ~mxLaneBuses["bus-test"] = fixture;
+            ~mxVstOpen.("bus-test",pluginId,path,snapshot,false,"writer");
+            ~mxVstBypass.("bus-test",pluginId,true);
+            ~mxVstRemove.("bus-test",pluginId); ~mxVstForget.("bus-test",pluginId);
+            fixture[\width] = 8; rejected = false;
+            try { ~mxVstOpen.("bus-test",pluginId,path,nil,false,"writer") } { |err| rejected = err.errorString.contains("VST3_LAYOUT") };
+            check.(rejected and: { ~mxVstSlots[pluginId][\direct] == true },"refus huit canaux du bus non confirmé");
+            ~mxVstForget.("bus-test",pluginId);
+            "MX-VST-BUS stereo ouvert, bypass, retrait, huit canaux refuses et direct confirme".postln;
+            group.free; s.sync; sourceBus.free; dest.free;
+            "MX-VST-ROUTE programme ouvert, ordre et bypass confirmes, huit canaux refuses en chemin direct".postln;
+        };
+        if("SCMIXER_VST_EIGHT".getenv.notNil) {
+            var id = "bus-eight", target = "bus-observe", sourceId = "source-eight", insert = "insert-eight";
+            var input = Bus.audio(s,8), channels = (1..8) / 16, values, receiver8, sourceGroup, edges;
+            var measure = { |gain, label|
+                values = nil;
+                waitFor.({ values.notNil and: { (values - (channels * gain)).abs.maxItem < 0.000001 } },
+                    "signal huit canaux " ++ label);
+                ("MX-VST-EIGHT " ++ label ++ " " ++ values).postln;
+            };
+            ~mxMatrixSendDef.add;
+            SynthDef(\vstLabEightDry, { |bus| Out.ar(bus, DC.ar(channels)) }).add;
+            SynthDef(\vstLabEightTap, { |bus|
+                SendReply.kr(Impulse.kr(20), '/vstLabEight', A2K.kr(In.ar(bus,8)));
+            }).add;
+            s.sync;
+            sourceGroup = Group.tail(s.defaultGroup);
+            ~mxBenchGroup = Group.after(sourceGroup); ~mxOutputGroup = Group.after(~mxBenchGroup);
+            ~mxSources[sourceId] = (bus:input,width:8);
+            Synth.head(sourceGroup,\vstLabEightDry,[\bus,input.index]);
+            ~mxMatrixNodes = []; ~mxMatrixScratch = [];
+            edges = (0..7).collect { |i| [\source,sourceId,i,\bus,id,i,1] }
+                ++ (0..7).collect { |i| [\bus,id,i,\bus,target,i,1] };
+            ~mxApplyMatrix.([[id,8],[target,8]],edges,[]);
+            receiver8 = OSCFunc({ |msg| values = msg[3..] },'/vstLabEight',s.addr);
+            Synth.tail(~mxLaneBuses[target][\writer],\vstLabEightTap,[\bus,~mxLaneBuses[target][\bus].index]);
+            measure.(1,"direct");
+            ~mxVstOpen.(id,insert,"SCMIXER_VST_EIGHT".getenv,nil,false,"writer");
+            measure.(0.5,"actif");
+            ~mxVstBypass.(id,insert,true); measure.(1,"bypass");
+            ~mxVstBypass.(id,insert,false); measure.(0.5,"reactive");
+            ~mxVstRemove.(id,insert); ~mxVstForget.(id,insert); measure.(1,"retrait");
+            receiver8.free;
+        };
         waitFor.({ last.notNil and: { last[0..5].minItem > 0.001 } }, "signal absent sur un canal");
         check.(last[6..7].maxItem < 0.00001, "le retour privé a modifié le direct");
         tap.set(\useWet, 1);
         0.35.wait;
         index !? { waitFor.({ last[6..7].minItem > 0.001 }, "effet inaudible sur un canal") };
         ("MX-VST-LEVELS dry/wet/healthy/difference " ++ last).postln;
-        ready.("suspend");
-        tap.set(\useWet, 0);
-        before = count;
-        1.wait;
-        ("MX-VST-HANG meterFrames=" ++ (count-before) ++ " dryDifference=" ++ last[6..7]).postln;
-        ready.("eject", if("SCMIXER_VST_MANUAL".getenv == "1") { 300 } { 15 });
-        waitFor.({ crashed }, "aucune notification de crash du contrôleur");
-        before = count;
-        waitFor.({ count > (before + 5) and: { last[4..5].minItem > 0.001 } and: { last[6..7].maxItem < 0.00001 } }, "le signal direct ou la seconde instance ne revient pas");
-        receiver.free;
-        ctrl[1].close;
-        s.defaultGroup.freeAll;
-        s.sync;
-        returns.do(_.free); dry.free;
-        "MX-VST-RECOVERY direct et seconde instance actifs".postln;
+        if("SCMIXER_VST_RECALL_ONLY".getenv != "1") {
+            ready.("suspend");
+            tap.set(\useWet, 0);
+            before = count;
+            1.wait;
+            ("MX-VST-HANG meterFrames=" ++ (count-before) ++ " dryDifference=" ++ last[6..7]).postln;
+            ready.("eject", if("SCMIXER_VST_MANUAL".getenv == "1") { 300 } { 15 });
+            waitFor.({ crashed }, "aucune notification de crash du contrôleur");
+            before = count;
+            waitFor.({ count > (before + 5) and: { last[4..5].minItem > 0.001 } and: { last[6..7].maxItem < 0.00001 } }, "le signal direct ou la seconde instance ne revient pas");
+            receiver.free;
+            ctrl[1].close;
+            s.defaultGroup.freeAll;
+            s.sync;
+            returns.do(_.free); dry.free;
+            "MX-VST-RECOVERY direct et seconde instance actifs".postln;
+        };
         check.(recallOK, "rappel opaque non confirmé par le paramètre et l’audio");
         finish.("MX-VST-OK reprise");
     } { |error| finish.("MX-VST-FAIL " ++ error.errorString) }

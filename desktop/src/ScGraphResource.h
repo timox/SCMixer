@@ -14,6 +14,7 @@ public:
     QString status() const { return m_status; }
     QString error() const { return m_error; }
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void moveBlock(const QString &step, const QVariantMap &fields, QObject *owner, QJSValue done);
     Q_INVOKABLE void measureSpectrum(const QVariantMap &selection, QObject *owner, QJSValue done);
 
 signals:
@@ -29,4 +30,5 @@ private:
     QString m_status = QStringLiteral("unavailable");
     QString m_error;
     quint64 m_revision = 0;
+    quint64 m_connectionRevision = 0;
 };

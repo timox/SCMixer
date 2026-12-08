@@ -4,6 +4,8 @@
 
 function Controller()
 {
+    if (installer.isInstaller())
+        installer.setDefaultPageVisible(QInstaller.ComponentSelection, false);
 }
 
 function missingPrerequisites()
@@ -101,6 +103,13 @@ Controller.prototype.TargetDirectoryPageCallback = function ()
     if (!this.targetMessage) {
         this.targetMessage = page.MessageLabel.text;
         var field = page.TargetDirectoryLineEdit;
+        var standard = installer.value("ApplicationsDirX64") + "/SCMixer";
+        if (installer.fileExists(standard + "/Desinstaller-SCMixer.exe")) {
+            field.text = installer.toNativeSeparators(standard);
+            field.readOnly = true;
+            if (page.TargetDirectoryButton)
+                page.TargetDirectoryButton.enabled = false;
+        }
         var label = page.MessageLabel;
         var message = this.targetMessage;
         var selectedInstallation = function () {
@@ -110,7 +119,7 @@ Controller.prototype.TargetDirectoryPageCallback = function ()
         this.selectedInstallation = selectedInstallation;
         this.refreshUpdateLink = function () {
             label.setText(selectedInstallation()
-                ? 'SCMixer est déjà installé dans ce dossier. <a href="update">Mettre à jour SCMixer</a> ou choisir un autre dossier.'
+                ? 'SCMixer est déjà installé dans ce dossier. <a href="update">Mettre à jour SCMixer</a>.'
                 : message);
         };
         field.textChanged.connect(this.refreshUpdateLink);

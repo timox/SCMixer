@@ -1,5 +1,7 @@
 # Vérification du design system v4 · 5 décembre 2026
 
+Le tableau ci-dessous décrit la révision initiale. La [recette v5](verification-maquettes-v5.md#vue-mesures-9) reprend les sept préalables après intégration, avec la cible indépendante, les mesures du moteur et les captures de la maquette 9.
+
 Code Qt examiné à `1b8225e`, Windows, Qt 6.12, préréglage MinGW. Les 182 fichiers de référence copiés depuis la livraison v4 correspondent à l’archive par SHA-256. [Grille de vérification](../../assets/design-system/consignes-agents/verification-mesures-agent.md)
 
 | Préalable | Verdict | Constat sur cette branche |

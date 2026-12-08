@@ -15,26 +15,26 @@ test('dimensionnement par défaut (256 sources, largeur 256, 48 kHz) : valeurs �
     numInputBusChannels: 256,
     numOutputBusChannels: 8,
     numAudioBusChannels: 1024, // besoin 528 (260 + 12 + 256), puissance de deux suivante
-    numWireBufs: 2048, // besoin mesuré 1283 (mx_dyn_256), marge 25 % = 1604, puissance de deux suivante
+    numWireBufs: 2048, // besoin mesuré 1284 (mx_dyn_256), marge 25 % = 1605, puissance de deux suivante
     maxNodes: 8192, // besoin 11 x 256 + 14 = 2830, marge 50 % = 4245, puissance de deux suivante
     memSize: 163840, // Ko : 106 576 060 octets de besoin (dont une sonde transitoire de largeur 256 ; Synths mis à l'échelle des UGens de 8b-2) x 1,5, arrondi au multiple de 8192 Ko
     blockSize: 64,
   });
 });
 
-test('les besoins sont ceux de l\'audit : bus 528, interconnexions 1283, nœuds 2830', () => {
+test('les besoins sont ceux de l\'audit : bus 528, interconnexions 1284, nœuds 2830', () => {
   const needs = serverNeeds({ maxSourceWidth: 256, maxSources: 256 });
   assert.equal(needs.audioBuses, 528);
-  assert.equal(needs.wireBufs, 1283);
+  assert.equal(needs.wireBufs, 1284);
   assert.equal(needs.nodes, 2830);
   assert.equal(needs.firstPrivateBus, 264);
 });
 
-test('wireBufsNeeded : borne mesurée par sclang (5 w + 3, au moins 9 pour les SynthDefs de sortie)', () => {
-  assert.equal(wireBufsNeeded(256), 1283);
-  assert.equal(wireBufsNeeded(64), 323);
-  assert.equal(wireBufsNeeded(8), 43);
-  assert.equal(wireBufsNeeded(1), 9);
+test('wireBufsNeeded : borne mesurée par sclang (5 w + 4, au moins 14 pour les SynthDefs de sortie)', () => {
+  assert.equal(wireBufsNeeded(256), 1284);
+  assert.equal(wireBufsNeeded(64), 324);
+  assert.equal(wireBufsNeeded(8), 44);
+  assert.equal(wireBufsNeeded(1), 14);
 });
 
 test('dimensionnement minimal : les plafonds de SuperCollider servent de plancher pour les nœuds et les tampons', () => {
@@ -99,7 +99,7 @@ test('numWireBufs majore le maximum mesuré de chaque SynthDef (sclang sans serv
   fs.rmSync(dir, { recursive: true, force: true });
   assert.match(result, /MX-TEST-OK/, result.slice(-2000));
   const rows = [...result.matchAll(/^MX-WIRE (\d+) (\S+) (\d+)/gm)].map((m) => ({ width: Number(m[1]), name: m[2], max: Number(m[3]) }));
-  assert.ok(rows.some((r) => r.width === 256 && r.name === 'mx_dyn_256' && r.max === 1283), 'mx_dyn_256 doit mesurer 1283');
+  assert.ok(rows.some((r) => r.width === 256 && r.name === 'mx_dyn_256' && r.max === 1284), 'mx_dyn_256 doit mesurer 1284');
   for (const row of rows) {
     const bound = wireBufsNeeded(row.width);
     assert.ok(row.max <= bound, `${row.name} : mesure ${row.max} > borne ${bound}`);

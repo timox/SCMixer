@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 const sourceFile = 'sc/source-defs.scd';
 const outputFile = 'sc/graph.scd';
 const vstFile = 'sc/vst-host.scd';
+const matrixFile = 'sc/lane-matrix.scd';
+const laneFile = 'sc/lane-splitters.scd';
 const marker = /^\s*\/\/ dsp:(begin|end) ([A-Za-z][A-Za-z0-9_]*(?:\{width\})?)\s*$/;
 
 export function readDspRegions(contents, file, locations) {
@@ -57,7 +59,7 @@ function registerGraphRanges(contents, file) {
 export const graphSourceRange = id => graphRanges.get(id) ?? null;
 
 const locations = new Map();
-const files = new Map([sourceFile, outputFile, vstFile].map(file => {
+const files = new Map([sourceFile, outputFile, vstFile, laneFile, matrixFile].map(file => {
   const contents = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
   registerGraphRanges(contents, file);
   return [file, readDspRegions(contents, file, locations)];
@@ -65,7 +67,7 @@ const files = new Map([sourceFile, outputFile, vstFile].map(file => {
 
 function sc(source, ...ids) {
   const blocks = ids.map((id) => {
-    const code = files.get(source)?.get(id);
+    const code = files.get(locations.get(id)?.file ?? source)?.get(id);
     if (!code) throw new Error(`Extrait DSP introuvable dans ${source} : ${id}.`);
     return code;
   });
@@ -75,16 +77,17 @@ function sc(source, ...ids) {
 export const SOURCE_SNIPPETS = {
   input: sc(sourceFile, 'mx_in_{width}', 'mx_inputGain_{width}'),
   inputGain: sc(sourceFile, 'mx_inputGain_{width}'),
-  inputCompressor: sc(sourceFile, 'mxLinkedControl', 'mxBandCompress', 'mx_inputCompressor_{width}'),
+  inputCompressor: sc(sourceFile, 'mxLinkedControl', 'mxCompanderGain', 'mxBandCompress', 'mx_inputCompressor_{width}'),
   smoothing: sc(sourceFile, 'mxSmoothWave', 'mx_smoothing_{width}'),
   eq: sc(sourceFile, 'mxLR4Bands', 'mxEqChain'),
   pitch: sc(sourceFile, 'mx_pitch_{width}'),
   mix: sc(sourceFile, 'mx_mix_{width}'),
-  bandCompressor: sc(sourceFile, 'mxLR4Bands', 'mxBandCompress', 'mx_dyn_{width}'),
+  bandCompressor: sc(sourceFile, 'mxLR4Bands', 'mxCompanderGain', 'mxBandCompress', 'mx_dyn_{width}'),
   crossover: sc(sourceFile, 'mxLR4Bands', 'mx_dyn_{width}'),
 };
 
 export const VST_SNIPPETS = Object.fromEntries([...files.get(vstFile).keys()].map(name => [name, sc(vstFile, name)]));
+export const LANE_SNIPPETS = {...Object.fromEntries([laneFile,matrixFile].flatMap(file => [...files.get(file).keys()].map(name => [name,sc(file,name)]))),mx_output_writer:sc(outputFile,'mx_output_writer')};
 
 const outputBase = sc(outputFile, 'mxOutputDef');
 export const OUTPUT_SNIPPETS = {
@@ -92,7 +95,7 @@ export const OUTPUT_SNIPPETS = {
   eq: SOURCE_SNIPPETS.eq,
   infraHpf: outputBase,
   sideHpf: outputBase,
-  clipper: outputBase,
+  clipper: sc(outputFile,'mxMeasuredGain','mxOutputDef'),
 };
 
 export function modelSnippet(catalog, model) {

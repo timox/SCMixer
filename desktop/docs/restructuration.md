@@ -194,3 +194,25 @@ $env:QT_QPA_FONTDIR = 'C:/Windows/Fonts'
 $env:QT_QUICK_CONTROLS_STYLE = 'Basic'
 ./build/mingw/tst_qml.exe -input docs/effets-vst3/tst_captures.qml
 ```
+
+
+## Console, chaîne et graphe · 5 décembre
+
+Dans Mixage, la carte de chaque tranche ouvre l’étage de la cible. Le volume se saisit en dB. La poignée et le RMS utilisent la même échelle que la crête. Les niveaux de source proviennent des entrées nommées publiées par le moteur, qui agrège le niveau d’une paire stéréo. Les sorties affichent séparément les crêtes et les RMS gauche et droit.
+
+Dans Traitements, chaque carte présente le modèle chargé, les écarts de chargement, le contournement lorsqu’il est disponible et la courbe fournie par le moteur. Les deux champs envoyés à la fin du déplacement d’une poignée EQ concernent la fréquence et le gain de sa bande. La fiche DSP ouverte depuis un réglage reste à côté de l’éditeur. Échap la ferme et rend le focus à son bouton. Le bouton ↗ ouvre la même fiche dans une fenêtre détachée.
+
+Le graphe répartit les nœuds de groupes frères selon les clés d’alignement facultatives. Si des clés imposent des ordres incompatibles, les lignes concernées suivent l’ordre des nœuds relu sur le serveur. Les libellés de colonnes viennent du relevé.
+
+| Vue | Maquette | Capture Qt 1280 × 800 | Autre format Qt |
+|---|---|---|---|
+| Console | [Maquette 1](../../assets/design-system/maquettes/maquette-1-console.png) | [Sources et sorties](captures/01-console.png) | [1440 × 900](captures/console-1440.png) |
+| Chaîne et fiche | [Maquette 2](../../assets/design-system/maquettes/maquette-2-chaine.png) | [Égaliseur et fiche DSP](captures/13-source-eq-fiche.png) | [1440 × 900](captures/chaine-1440.png) |
+| Graphe en nœuds | [Maquette 4 ter](../../assets/design-system/maquettes/maquette-4ter-graphe-niveau-noeuds.png) | [Nœuds](graphe-audio/noeuds-1280.png) | [1500 × 920](graphe-audio/noeuds-1500.png), [355 × 800](graphe-audio/bus-355.png) |
+
+Les deux séries de 25 PNG ont été produites avec le binaire Qt et l’API du banc de capture. La console conserve le sélecteur des canaux physiques et le bouton de fiche du mixage. Contrairement aux données illustrées par la maquette 1, ce banc ne produit ni crête audio en direct ni prise en cours. Dans la capture de chaîne, l’API du banc signale « Partition non confirmée » pour la mesure globale. Les poignées et contributions théoriques restent disponibles. La capture de la fiche s’ouvre sur « Réglages et fonctions » ; l’onglet Code reste accessible.
+
+Les essais utilisent des fixtures de graphe et de vumètres. Le placement, les conversions en dB et les commandes de modification sont vérifiés dans `tst_console.qml`, `tst_processing.qml`, `tst_graphactivity.qml` et `graph-layout.test.mjs`.
+
+
+Pour les parties 9 et 10, les trois cas Node de `engine/tests/source-inputs.test.js`, les onze résultats de `tst_sourcepairs.qml` et les sept résultats de `tst_sourceinputmap.qml` passent. La [carte des entrées](sources-paires/carte-entrees.md) décrit le cas des 256 canaux et les contrôles sur le brouillon.

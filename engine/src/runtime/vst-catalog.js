@@ -169,7 +169,8 @@ export class VstCatalog {
 
   snapshot() {
     return {directories:this.directories, defaultDirectories:this.defaultDirectories, blacklist:this.blacklist,
-      effects:this.effects, issues:this.issues, scannedAt:this.scannedAt, scanning:Boolean(this.pending)};
+      effects:this.effects, issues:this.issues.map(issue => ({...issue, canRescan:bundleName(issue.file)})),
+      scannedAt:this.scannedAt, scanning:Boolean(this.pending)};
   }
 
   configure(update) {
@@ -217,22 +218,38 @@ export class VstCatalog {
     return classify(classes, location);
   }
 
-  scan() {
-    if (this.pending) return this.pending;
+  scan(files) {
+    if (this.pending) {
+      if (files || this.targeted) throw new ApiError('ENGINE_BUSY', 409, 'Une analyse VST3 est déjà en cours.');
+      return this.pending;
+    }
     const signal = this.policySignal;
-    this.pending = this.collect(signal).finally(() => {
+    let targets;
+    if (files) {
+      const known = new Map(this.issues.filter(issue => bundleName(issue.file)).map(issue => [key(issue.file), issue.file]));
+      targets = [...new Set(files.map(file => known.get(key(localPath(file)))))];
+      if (!targets.length || targets.includes(undefined)) throw invalid('Choisir un fichier VST3 parmi les incidents actuels.');
+    }
+    this.targeted = Boolean(targets);
+    this.pending = this.collect(signal, targets).finally(() => {
       if (!signal.aborted) this.pending = null;
     }).then(() => this.snapshot());
     return this.pending;
   }
 
-  async collect(signal) {
-    const issues = [], found = new Map(), visited = new Set();
-    const roots = await this.roots(issues);
+  async collect(signal, targets) {
+    const issues = targets ? this.issues.filter(issue => !targets.includes(issue.file)) : [];
+    const found = new Map(targets ? this.effects.map(effect => [effect.cid, effect]) : []);
+    const visited = new Set();
+    const roots = await this.roots(targets ? [] : issues);
     const visit = async candidate => {
       if (signal.aborted) return;
       try {
         const location = localPath(await files.realpath(candidate));
+        if (targets && (!bundleName(location) || !roots.some(root => inside(root, location))
+            || path.dirname(location).split(path.sep).some(bundleName) || this.blocked(location))) {
+          throw invalid('Module extérieur aux dossiers autorisés ou exclu de l’analyse.');
+        }
         if (visited.has(key(location)) || !roots.some(root => key(root) === key(location) || inside(root, location))) return;
         visited.add(key(location));
         if (bundleName(location)) {
@@ -252,15 +269,19 @@ export class VstCatalog {
         if (!signal.aborted) issues.push(this.issue(candidate, error, roots));
       }
     };
-    for (const root of roots) await visit(root);
+    for (const file of targets || roots) await visit(file);
     if (signal.aborted) return;
     this.effects = [...found.values()].sort((a,b) => a.name.localeCompare(b.name) || a.cid.localeCompare(b.cid));
-    this.scannedAt = new Date().toISOString();
+    if (!targets) this.scannedAt = new Date().toISOString();
     this.issues = issues;
     this.saveCache();
   }
 
   async resolve(pluginPath) {
+    return (await this.describe(pluginPath)).path;
+  }
+
+  async describe(pluginPath) {
     const signal = this.policySignal;
     const candidate = localPath(pluginPath);
     if (!bundleName(candidate) || path.dirname(candidate).split(path.sep).some(bundleName)) throw invalid('Choisir un module .vst3 complet.');
@@ -275,7 +296,8 @@ export class VstCatalog {
       throw invalid('Module extérieur aux dossiers VST3 autorisés.');
     }
     try {
-      if (await this.inspect(location, signal)) return location;
+      const effect = await this.inspect(location, signal);
+      if (effect) return effect;
       throw invalid('Ce module ne déclare aucun effet VST3 sans catégorie instrument.');
     } catch (error) {
       if (error instanceof ApiError) throw error;

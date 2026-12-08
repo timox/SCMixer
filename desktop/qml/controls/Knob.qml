@@ -8,14 +8,13 @@ import "Contract.js" as Contract
 // La cellule réserve deux lignes de légende et s'allonge pour les libellés du catalogue.
 RangeControl {
     id: knob
-    property bool dense: false
     property string hint: ""
     property var descriptor: ({})
     property var stageValue: ({})
     property bool dspHighlighted: false
     readonly property bool hovered: hover.hovered
     readonly property string editUnit: Contract.played(descriptor, stageValue, confirmedValue)?.unit ?? unit
-    readonly property real dial: dense ? Theme.dialSizeDense : Theme.dialSize
+    readonly property real dial: Theme.density === "compact" ? Theme.dialSizeDense : Theme.dialSize
     formatter: function (v) {
         if (descriptor.display && descriptor.display.format === "balance")
             return Theme.formatBalance(v);
@@ -39,7 +38,7 @@ RangeControl {
         return true;
     }
 
-    implicitWidth: dense ? Theme.cellWidthDense : Theme.cellWidth
+    implicitWidth: Theme.density === "compact" ? Theme.cellWidthDense : Theme.cellWidth
     implicitHeight: dial + 8 + valueLabel.implicitHeight + caption.height
 
     ThemeCanvas {
@@ -86,7 +85,7 @@ RangeControl {
         inputMethodHints: Qt.ImhFormattedNumbersOnly
         Accessible.name: knob.editUnit ? qsTr("%1 (%2)").arg(knob.label).arg(knob.editUnit) : knob.label
         property bool invalid: false
-        color: invalid ? Theme.mute : (activeFocus || knob.dragging ? Theme.accent : Theme.text)
+        color: invalid ? Theme.stateDangerText : (activeFocus || knob.dragging ? Theme.accent : Theme.text)
         selectionColor: Theme.accent
         selectedTextColor: Theme.bg
         font.pixelSize: Theme.fontNormal

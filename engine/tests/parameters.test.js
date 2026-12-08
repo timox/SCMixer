@@ -67,7 +67,7 @@ const WIRING = {
   eq: ['bus'], eqdirect: ['bus'], pitch: ['bus'], dyn: ['bus'],
   mix: ['bus', 'out', 'cueOut', 'fadeGate', 'fadeSeconds'],
   output: ['in', 'out', 'meterId'],
-  writer: ['in', 'out', 'meterId'],
+  writer: ['in', 'out', 'meterId', 'level'],
 };
 
 const sourceDefaults = defaultSourceProcessing();
@@ -142,6 +142,7 @@ for (const width of [1, 2, 3]) {
     const name = `mx_${kind}_${width}`;
     test(`SynthDef ${name} : contrôles et défauts du contrat`, async () => {
       const expected = sourceExpected(kind);
+      if (kind === 'mix') expected.push(['masterSend',1],['cueOverride',-1]);
       if (kind === 'mix' && width > 1) expected.push(...Array.from({length:width}, (_, i) => ['pairSide' + i, i % 2 ? 1 : -1]));
       if (kind === 'in') expected.push(...Array.from({length: width}, (_, i) => ['inputChannel' + i, i]));
       checkControls((await defs()).get(name), expected, WIRING[kind], name);
@@ -180,6 +181,23 @@ for (const { slot, structural, models } of Object.values(SYNTHDEF_CATALOG.output
   }
 }
 
+test('couloirs : contrôles et défauts du répartiteur, de la somme, du sélecteur et des mesures', async () => {
+  const all = await defs();
+  function defaults(name) {
+    return Object.fromEntries([...all.get(name).controls].map(([key, control]) => [key,control.value]));
+  }
+  for (const width of [1,2,3]) {
+    const expected = {Split:{bus:0,low:0,high:0,hz:0},Phase:{bus:0,hz:0},
+      Sum:{bus:0,left:0,right:0,leftGain:1,rightGain:1},Tap:{bus:0,left:0},
+      Select:{bus:0,left:0,selectedB:0},Meter:{bus:0}};
+    for (const [kind,controls] of Object.entries(expected)) {
+      const name = `mx_lane${kind}_${width}`;
+      assert.deepEqual(defaults(name),controls,name);
+    }
+  }
+  assert.deepEqual(defaults('mx_lane_send'),{in:0,out:0,level:1,meterChannel:-1});
+});
+
 test('écrivain de sortie : uniquement les contrôles de câblage et de mesure', async () => {
   const all = await defs();
   assert.deepEqual([...all.get('mx_output_writer').controls.keys()].sort(), [...WIRING.writer].sort());
@@ -204,6 +222,7 @@ test('aucune constante figée en position d\'argument d\'un UGen audité', async
   const domainConstants = (c, name) => (c.ugen === 'SendPeakRMS') // propriétés de mesure fixes (décision du contrôleur : 10 Hz, 0.25 s, nom de commande)
     || (c.ugen === 'LinExp' && (c.index === 1 || c.index === 2)) // domaine 0..1 du contrat
     || (c.ugen === 'VarLag' && c.index >= 2) // curvature, warp, start : EXCLUSIONS (rampe linéaire fixe, fixée à la construction)
+    || (c.ugen === 'VarLag' && c.index === 1 && c.value === 0.02 && /^mx_laneSelect_\d+$/.test(name)) // fondu A/B de 20 ms du contrat Couloirs
     || (c.ugen === 'Lag' && c.index === 1 && c.value === 0.01 && /^mx_(eq_|output_base)/.test(name)) // anti-clic du sélecteur Mute/Solo
     || (c.ugen === 'DelayN' && c.index === 1) // maxdelaytime de CompanderD : borne du contrat (attackMs)
     || (c.ugen === 'Pan2' && c.index === 2) // level interne de Splay (largeur >= 3), vérifié ci-dessous

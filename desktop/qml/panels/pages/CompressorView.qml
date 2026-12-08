@@ -31,7 +31,6 @@ Item {
     property var appliedVariant: null
     property var unavailableOptions: []
     property bool vertical: false
-    property bool dense: false
     property alias controls: controls
 
     readonly property var threshold: {
@@ -101,7 +100,6 @@ Item {
             descriptors: view.descriptors
             docs: view.docs
             appliedVariant: view.appliedVariant
-            dense: view.dense
             unavailableOptions: view.unavailableOptions
         }
     }

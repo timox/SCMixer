@@ -1,21 +1,21 @@
-// Inserts VST3 stéréo dans le groupe de la source, juste avant le mix.
+// Inserts de la largeur de la source, juste avant le mix.
 (
 ~mxVstSlots = Dictionary.new;
-~mxVstDefsReady = false;
-~mxVstEnsureDefs = {
-  if(~mxVstDefsReady.not) {
-    // dsp:begin mx_vst3_2
-    SynthDef(\mx_vst3_2, { |inBus, outBus|
-      ReplaceOut.ar(outBus, VSTPlugin.ar(In.ar(inBus, 2), 2));
+~mxVstWidths = Set.new;
+~mxVstEnsureDefs = { |width|
+  if(~mxVstWidths.includes(width).not) {
+    // dsp:begin mx_vst3_{width}
+    SynthDef(("mx_vst3_" ++ width).asSymbol, { |inBus, outBus|
+      ReplaceOut.ar(outBus, VSTPlugin.ar(In.ar(inBus, width).asArray, width));
     }).add;
-    // dsp:end mx_vst3_2
-    // dsp:begin mx_vst3_return_2
-    SynthDef(\mx_vst3_return_2, { |bus, wetBus, bypass=1|
-      ReplaceOut.ar(bus, Select.ar(bypass, [In.ar(wetBus, 2), In.ar(bus, 2)]));
+    // dsp:end mx_vst3_{width}
+    // dsp:begin mx_vst3_return_{width}
+    SynthDef(("mx_vst3_return_" ++ width).asSymbol, { |bus, wetBus, bypass=1|
+      ReplaceOut.ar(bus, Select.ar(bypass, [In.ar(wetBus, width), In.ar(bus, width)]));
     }).add;
-    // dsp:end mx_vst3_return_2
+    // dsp:end mx_vst3_return_{width}
     ~mxSync.(~mxServer);
-    ~mxVstDefsReady = true;
+    ~mxVstWidths.add(width);
   };
 };
 ~mxVstNodeInfo = { |sourceId, nodeId|
@@ -35,27 +35,36 @@
   ~mxSignalPorts.(ports);
   if(ports[0][3] != bus) { Error("Bus d’entrée du mix non confirmé").throw };
 };
+~mxVstOwner = { |id|
+  var owner = ~mxSources[id] ?? { (~mxLaneBands ? ()) [id] } ?? { (~mxLaneBuses ? ()) [id] };
+  if(owner.isNil and: { (id == "master") or: { id == "cue" } }) { owner = ~mxOutputs[id.asSymbol] };
+  if(owner.isNil) { Error("Couloir ou bande VST3 indisponible : " ++ id).throw };
+  owner
+};
 ~mxVstRemove = { |sourceId, instanceId|
-  var source = ~mxSource.(sourceId), slot = ~mxVstSlots[instanceId], tree, ids, messages, known;
+  var source = ~mxVstOwner.(sourceId), slot = ~mxVstSlots[instanceId], tree, ids, messages, known;
+  var group = source[\group] ?? { ~mxOutputGroup };
   if(slot.isNil) {
     // Une ouverture peut échouer avant l'allocation du slot. Toute présence non attribuée empêche la confirmation.
-    known = source[\nodes].values.collect(_.nodeID);
-    tree = ~mxQueryStageGroup.(source[\group]);
+    if(~mxSources[sourceId].notNil) {
+    known = source[\nodes].values.collect(_.nodeID) ++ (source[\laneProgram] ? ()) [\nodes].asArray.collect(_.nodeID);
+    tree = ~mxQueryStageGroup.(group,nil,false);
     if(tree.any { |row| known.includes(row[0]).not and: { ~mxVstNodeInfo.(sourceId, row[0]).isNil } }) {
       Error("Nœud inconnu dans la chaîne : retrait VST3 non confirmé").throw
     };
     ~mxVstVerifyMix.(source, tree);
+    };
   } {
     if(slot[\source] !== source) { Error("Instance VST3 attribuée à une autre source").throw };
     while { slot[\removing] == true } { 0.02.wait };
     slot[\removing] = true;
     protect {
       ids = [slot[\fx].nodeID, slot[\selector].nodeID];
-      tree = ~mxQueryStageGroup.(source[\group]);
+      tree = ~mxQueryStageGroup.(group,nil,false);
       messages = tree.select { |row| ids.includes(row[0]) }.collect { |row| ['/n_free', row[0]] };
-      if(messages.notEmpty) { tree = ~mxQueryStageGroup.(source[\group], messages) };
+      if(messages.notEmpty) { tree = ~mxQueryStageGroup.(group, messages,false) };
       if(tree.any { |row| ids.includes(row[0]) }) { Error("Nœud VST3 restant dans la chaîne").throw };
-      ~mxVstVerifyMix.(source, tree);
+      if(~mxSources[sourceId].notNil) { ~mxVstVerifyMix.(source, tree) };
       if(slot[\direct] != true) {
         slot[\wet].free;
         slot[\controller] = nil;
@@ -88,6 +97,30 @@
   };
   slot[\controller]
 };
+~mxVstOrder = { |sourceId, blocks|
+  var source = ~mxSource.(sourceId), anchor, moves = List.new, checks = List.new, tree;
+  blocks.reverseDo { |block|
+    if(block.isKindOf(Symbol)) {
+      var node = source[\nodes][if(block == \bandCompressor) { \dyn } { block }];
+      if(node.notNil) { anchor = node.nodeID };
+    } {
+      var slot = ~mxVstSlots[block];
+      if(slot.notNil and: { slot[\source] === source } and: { slot[\direct] != true }) {
+        var fx = slot[\fx].nodeID, selector = slot[\selector].nodeID;
+        if(anchor.isNil) { Error("Destination VST3 absente").throw };
+        moves.add(['/n_before',fx,anchor]); moves.add(['/n_after',selector,fx]);
+        checks.add([fx,selector,anchor]); anchor = fx;
+      };
+    };
+  };
+  if(moves.notEmpty) {
+    tree = ~mxQueryStageGroup.(source[\group],moves.asArray).collect(_.first);
+    checks.do { |expected|
+      var position = tree.indexOf(expected[0]);
+      if(position.isNil or: { tree.copyRange(position,position+2) != expected }) { Error("Ordre VST3 non confirme").throw };
+    };
+  };
+};
 ~mxVstEditor = { |sourceId, instanceId, visible|
   var controller = ~mxVstController.(sourceId, instanceId);
   if(controller.haveEditor) {
@@ -116,28 +149,77 @@
     "ok"
   }
 };
-~mxVstOpen = { |sourceId, instanceId, pluginPath|
-  var source = ~mxSource.(sourceId), slot, group, mix, fx, selector, wet, controller, tree, ready;
-  var position, deadline, ports;
-  if(source[\width] != 2) { Error("L’insert VST3 attend une source stéréo").throw };
+~mxVstProgram = { |controller, filename, write|
+  var done, deadline = Main.elapsedTime + ~mxSyncTimeout;
+  var callback = { |ctrl, success| done = success };
+  var sidecar = filename ++ ".params", count = controller.numParameters;
+  if(write) { controller.writeProgram(filename, callback) } { controller.readProgram(filename, callback) };
+  while { done.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
+  if(done != true) { Error("Etat VST3 non confirme par l’hote").throw };
+  if(write or: { File.exists(sidecar) }) {
+    File.use(sidecar, if(write) { "w" } { "r" }, { |f|
+      var first = 0;
+      while { first < count } {
+        var length = (count - first).min(32), values;
+        var until = Main.elapsedTime + ~mxSyncTimeout;
+        controller.getn(first, length, { |read| values = read });
+        while { values.isNil and: { Main.elapsedTime < until } } { 0.01.wait };
+        if(values.size != length) { Error("Parametres VST3 non confirmes").throw };
+        values.do { |current, i|
+          if(write) { f.write(current.asCompileString ++ "\n") } {
+            var line = f.getLine, expected;
+            if(line.isNil) { Error("Programme VST3 : parametres manquants").throw };
+            expected = line.asFloat;
+            if((expected-current).abs > 0.000001) { controller.set(first+i,expected) };
+          };
+        };
+        first = first + length;
+      };
+      if(write.not and: { f.getLine.notNil }) { Error("Programme VST3 : nombre de parametres incompatible").throw };
+    });
+    controller.synth.server.sync;
+  };
+  "ok"
+};
+~mxVstCheckLayout = { |info, width|
+  if(info.inputs.isEmpty or: { info.outputs.isEmpty } or: { info.inputs[0].channels != width }
+    or: { info.outputs[0].channels != width } or: { info.synth }) {
+    Error("VST3_LAYOUT : largeur demandée " ++ width ++ ", entrées " ++ info.inputs.collect(_.channels)
+      ++ ", sorties " ++ info.outputs.collect(_.channels)).throw
+  };
+};
+~mxVstSave = { |sourceId, instanceId, filename|
+  ~mxVstProgram.(~mxVstController.(sourceId, instanceId), filename, true)
+};
+~mxVstOpen = { |sourceId, instanceId, pluginPath, programPath, bypass=false, before|
+  var source = ~mxVstOwner.(sourceId), slot, group, anchor, fx, selector, wet, controller, tree, ready;
+  var position, deadline, ports, width = source[\width] ? 2;
+  var fxDef = ("mx_vst3_" ++ width).asSymbol, returnDef = ("mx_vst3_return_" ++ width).asSymbol;
   if(~mxVstSlots[instanceId].notNil and: { ~mxVstSlots[instanceId][\direct] != true }) { Error("Instance VST3 déjà ouverte").throw };
-  ~mxVstEnsureDefs.();
-  group = source[\group]; mix = source[\nodes][\mix];
-  wet = Bus.audio(~mxServer, 2);
+  ~mxVstEnsureDefs.(width);
+  group = source[\group] ?? { ~mxOutputGroup };
+  anchor = (source[\anchors] ? ()) [before] ?? { ((source[\laneProgram] ? ()) [\anchors] ? ()) [before] };
+  anchor = anchor ?? { (source[\nodes] ? ()) [if(before == "bandCompressor") { \dyn } { (before ? "mix").asSymbol }] };
+  if(anchor.isNil and: { before == "writer" }) { anchor = source[\writer] };
+  if(anchor.isNil and: { ~mxVstSlots[before].notNil and: { ~mxVstSlots[before][\source] === source } }) {
+    anchor = ~mxVstSlots[before][\fx];
+  };
+  if(anchor.isNil) { Error("Etape VST3 de destination absente").throw };
+  wet = Bus.audio(~mxServer, width);
   if(wet.index.isNil) { Error("Bus de retour VST3 indisponible").throw };
-  fx = Synth.basicNew(\mx_vst3_2, ~mxServer);
-  selector = Synth.basicNew(\mx_vst3_return_2, ~mxServer);
+  fx = Synth.basicNew(fxDef, ~mxServer);
+  selector = Synth.basicNew(returnDef, ~mxServer);
   slot = (sourceId: sourceId, source: source, fx: fx, selector: selector, wet: wet);
   ~mxVstSlots[instanceId] = slot;
   try {
     tree = ~mxQueryStageGroup.(group, [
-      fx.newMsg(mix, [\inBus, source[\bus].index, \outBus, wet.index], \addBefore),
+      fx.newMsg(anchor, [\inBus, source[\bus].index, \outBus, wet.index], \addBefore),
       selector.newMsg(fx, [\bus, source[\bus].index, \wetBus, wet.index, \bypass, 1], \addAfter)
-    ]);
+    ],false);
     position = tree.detectIndex { |row| row[0] == fx.nodeID };
-    if(position.isNil or: { tree[position][2].asSymbol != \mx_vst3_2 }
-      or: { tree[position+1][0] != selector.nodeID } or: { tree[position+1][2].asSymbol != \mx_vst3_return_2 }
-      or: { tree[position+2][0] != mix.nodeID }) { Error("Ordre des nœuds VST3 non confirmé").throw };
+    if(position.isNil or: { tree[position][2].asSymbol != fxDef }
+      or: { tree[position+1][0] != selector.nodeID } or: { tree[position+1][2].asSymbol != returnDef }
+      or: { tree[position+2][0] != anchor.nodeID }) { Error("Ordre des nœuds VST3 non confirmé").throw };
     ports = [[fx.nodeID, \vst, nil, -1, nil, instanceId, -1], [selector.nodeID, \vstReturn, nil, -1, nil, instanceId, -1]];
     ~mxSignalPorts.(ports);
     if(ports[0][3] != source[\bus].index or: { ports[0][4] != [wet.index] }
@@ -158,11 +240,9 @@
     deadline = Main.elapsedTime + ~mxSyncTimeout;
     while { ready.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
     if(ready != true) { Error("Ouverture du VST3 non confirmée").throw };
-    if(controller.info.inputs.isEmpty or: { controller.info.outputs.isEmpty } or: { controller.info.inputs[0].channels != 2 }
-      or: { controller.info.outputs[0].channels != 2 } or: { controller.info.synth }) {
-      Error("Un effet VST3 avec entrée et sortie principales stéréo est requis").throw
-    };
-    selector.set(\bypass, 0); ~mxSync.(~mxServer);
+    ~mxVstCheckLayout.(controller.info,width);
+    if(programPath.notNil) { ~mxVstProgram.(controller, programPath, false) };
+    selector.set(\bypass, bypass.asInteger); ~mxSync.(~mxServer);
     if(ready != true or: { slot[\direct] == true }) { Error("L’instance VST3 s’est arrêtée pendant l’insertion").throw };
   } { |err|
     ~mxVstRemove.(sourceId, instanceId);
@@ -172,7 +252,7 @@
 };
 ~mxVstBypass = { |sourceId, instanceId, bypass|
   var slot = ~mxVstSlots[instanceId];
-  if(slot.isNil or: { slot[\source] !== ~mxSource.(sourceId) } or: { slot[\direct] == true }) { Error("Instance VST3 inactive").throw };
+  if(slot.isNil or: { slot[\source] !== ~mxVstOwner.(sourceId) } or: { slot[\direct] == true }) { Error("Instance VST3 inactive").throw };
   slot[\selector].set(\bypass, bypass.asInteger); ~mxSync.(~mxServer);
   true
 };

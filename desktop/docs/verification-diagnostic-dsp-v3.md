@@ -1,5 +1,7 @@
 # Vérification du système de design v3
 
+Ce rapport conserve les verdicts de la passe v3. La [vérification du 5 décembre](verification-maquettes-v5.md) décrit les livraisons ultérieures du graphe compilé P11 et de la réanalyse ciblée P10.
+
 La livraison Ardoise du 4 décembre 2026 est conservée sur la branche locale `design/systeme-v3`, commit `4711b07`. Ses 175 fichiers ont été comparés octet par octet au ZIP reçu. L’application examinée part de `b15f0e0`, la source de l’alpha installée 0.1.42. La branche de travail est `restructuration/diagnostic-dsp-v3`.
 
 ## Décisions de présentation
@@ -46,4 +48,4 @@ Après les corrections, la suite moteur et installeur compte 404 réussites et d
 
 Les flux stdout des deux processus SC arrivent ensemble. Le filtre « Sortie SC » conserve cette information. Le scan actuel parcourt toutes les racines. Proposition P10 pour une réanalyse ciblée : `POST /api/plugins/incidents/{id}/rescan` reprendrait le fichier de l’incident connu, vérifierait les racines et les exclusions courantes, puis actualiserait cet incident et l’entrée correspondante du catalogue. Ce point de terminaison reste une proposition. Le [rapport de restructuration](verification-restructuration.md) examine séparément l’écart entre l’ancienne référence graphique et l’alpha.
 
-La carte Moteur présente les données confirmées par le service. Les latences séparées d’entrée et de sortie et la liste des canaux attendus ne sont pas publiées sous forme de champs structurés. Les captures ne les extrapolent pas à partir du texte du journal.
+Lors de la passe v3, la carte Moteur recevait uniquement le pilote et l’horloge structurés. La passe du 5 décembre ajoute les canaux attendus et les deux champs de latence physique. La carte affiche « Indisponible » quand le pilote ne fournit pas une latence. [Capture du diagnostic courant](diagnostic-dsp/diagnostic-moteur-journal.png)

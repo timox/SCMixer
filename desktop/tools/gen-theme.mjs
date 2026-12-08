@@ -10,6 +10,7 @@ const lines = [
     '',
     'QtObject {',
     '    id: theme',
+    '    property string density: "compact"',
 ];
 const declared = new Set();
 for (const family of ['color', 'type', 'spacing', 'radius', 'size', 'glyph']) {

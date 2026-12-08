@@ -154,7 +154,7 @@ function eqResponse(eq, rate, points) {
             row[key] = db(magnitude(value));
             total = multiply(total,value);
         }
-        row.db = db(magnitude(total));
+        row.db = eq.bypass ? 0 : db(magnitude(total));
         return row;
     });
 }
@@ -171,7 +171,7 @@ export function filterPair(stages, processing, variants, rate, count) {
         if (!slot) continue;
         const value = processing[key];
         const model = descriptor.synthDefs?.find(entry => entry.id === value?.model);
-        pair[slot] = Object.assign({}, value, {response: variants?.[key] ? null : model?.response});
+        pair[slot] = Object.assign({}, value, {enabled: value?.enabled && !processing.eq?.bypass, response: variants?.[key] ? null : model?.response});
     }
     return filterResponse(pair.highpass ?? {}, pair.lowpass ?? {}, rate, count);
 }

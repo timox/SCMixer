@@ -1,3 +1,4 @@
+import { serviceIdentity } from '../src/runtime/service-identity.js';
 /**
  * Lanceur du service moteur : start | stop | status (engine.cmd).
  *
@@ -57,10 +58,12 @@ async function classify(ctx, deps) {
   });
 }
 
-async function engineStatus(ctx, deps, timeoutMs = 2000) {
+async function engineStatus(ctx, deps, timeoutMs = 2000, expectedPid) {
   try {
     const res = await deps.fetch(`${ctx.base}/api/engine`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return null;
+    if (expectedPid && (res.headers?.get('X-SCMixer-Service') !== serviceIdentity ||
+        res.headers?.get('X-SCMixer-Pid') !== String(expectedPid))) return null;
     return (await res.json()).status ?? null;
   } catch {
     return null;
@@ -77,6 +80,10 @@ export async function start(args, deps) {
   const entries = await classify(ctx, deps);
   const alive = entries.find((e) => e.state === 'running');
   if (alive) {
+    if (!await engineStatus(ctx, deps, 2000, alive.entry.pid)) {
+      deps.log("Le moteur inscrit ne correspond pas à cette installation ou ne répond pas. Fermez SCMixer et relancez son installateur.");
+      return 1;
+    }
     deps.log(`Le service est déjà démarré (PID ${alive.entry.pid}).`);
     return 0;
   }
@@ -114,7 +121,7 @@ export async function start(args, deps) {
   ctx.registry.add({ role: ROLE, pid, command: proc.command });
 
   for (let waited = 0; waited <= START_TIMEOUT_MS; waited += 250) {
-    if (await engineStatus(ctx, deps)) {
+    if (await engineStatus(ctx, deps, 2000, pid)) {
       deps.log(`Service démarré (PID ${pid}) : ${ctx.base}. Journal : ${ctx.logFile}.`);
       return 0;
     }

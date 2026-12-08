@@ -24,12 +24,7 @@ ColumnLayout {
 
     function sync() {
         let i = sources ? sources.indexOf(sourceId) : -1
-        if (i < 0 && sources?.count > 0) {
-            i = 0
-            for (let j = 0; j < sources.count; ++j) {
-                if (sources.get(j).width === 2) { i = j; break }
-            }
-        }
+        if (i < 0 && sources?.count > 0) i = 0
         const data = i >= 0 ? sources.get(i) : null
         sourceId = data?.id || ""
         selector.currentIndex = i
@@ -91,15 +86,11 @@ ColumnLayout {
                 required property var model
                 width: selector.popup.availableWidth
                 text: panel.sourceCaption(model)
-                Accessible.description: enabled ? "" : qsTr("L’insertion VST3 requiert une source stéréo.")
-                enabled: model.width === 2
                 highlighted: selector.highlightedIndex === index
-                Styled.ToolTip.visible: hovered && !enabled
-                Styled.ToolTip.text: qsTr("L’insertion VST3 requiert une source stéréo.")
             }
             onActivated: index => {
                 const data = panel.sources?.get(index)
-                if (data?.width === 2) panel.sourceId = data.id
+                if (data) panel.sourceId = data.id
                 panel.sync()
             }
         }
@@ -121,21 +112,9 @@ ColumnLayout {
             resource: panel.resource
             client: panel.client
             graph: panel.processing?.graph || []
-            dspEnvelope: panel.store?.parameters?.internalSynthDefs?.mx_vst3_2 || null
-            returnEnvelope: panel.store?.parameters?.internalSynthDefs?.mx_vst3_return_2 || null
+            dspEnvelope: panel.store?.parameters?.internalSynthDefs?.["mx_vst3_{width}"] || null
+            returnEnvelope: panel.store?.parameters?.internalSynthDefs?.["mx_vst3_return_{width}"] || null
             engineStatus: panel.store?.engine?.status || ""
         }
-    }
-    Label {
-        Layout.fillWidth: true
-        Layout.margins: Theme.space5
-        Layout.topMargin: 0
-        padding: Theme.graphSectionGap
-        color: Theme.textPrimary
-        font.pixelSize: Theme.fontSmall
-        wrapMode: Text.Wrap
-        textFormat: Text.StyledText
-        text: qsTr("<b>Inserts temporaires.</b> Ni la session ni les presets ne les mémorisent. Ils ne valent que pour cette session du moteur.")
-        background: Rectangle { radius: Theme.radiusMd; color: Theme.cautionBg }
     }
 }

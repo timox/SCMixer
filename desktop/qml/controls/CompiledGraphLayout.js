@@ -51,7 +51,8 @@ function layout(document, target, stageOnly, scale, metrics) {
         const outputs = raw.outputs ?? outputCounts.get(raw.id) ?? 0
         const namedControls = controls.get(raw.id) || []
         const portCount = Math.max(1, inputs.length, outputs)
-        const width = Math.max(metrics.minWidth, portCount * metrics.portWidth,
+        const labelWidth = (nodeLabel(raw).length + (rateOf(raw) || "").length + 4) * metrics.charWidth
+        const width = Math.max(metrics.minWidth, labelWidth, portCount * metrics.portWidth,
                               ...namedControls.map(c => (c.name.length + String(c.default).length + 4) * metrics.charWidth * outputs))
         const node = {id: raw.id, raw: raw, label: nodeLabel(raw), rate: rateOf(raw), inputs: inputs,
                       controls: namedControls, outputs: outputs, level: level, width: width * scale,

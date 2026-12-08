@@ -31,6 +31,8 @@ ThemeCanvas {
     onHeightChanged: requestPaint()
 
     FrequencyAxis { id: axis; onCanvasFontChanged: graph.requestPaint(); left: graph.padLeft; right: graph.padLeft + graph.plotW }
+    function frequencyAt(x) { return axis.frequencyAt(x) }
+    function dbAt(y) { return topDb - (topDb-bottomDb)*Math.max(0,Math.min(1,(y-8)/plotH)) }
     function xOf(hz) { return axis.position(hz); }
     function yOf(db) { return 8 + plotH * (topDb - Math.max(bottomDb, Math.min(topDb, db))) / (topDb - bottomDb); }
 
@@ -68,9 +70,13 @@ ThemeCanvas {
             ctx.lineWidth = serie.width || 2;
             ctx.setLineDash(serie.dashed ? [6, 4] : []);
             ctx.beginPath();
+            let connected = false;
             for (var i = 0; i < pts.length; ++i) {
-                var px = xOf(pts[i].hz), py = yOf(pts[i][serie.key || "db"]);
-                if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                const db = pts[i][serie.key || "db"];
+                if (!Number.isFinite(db)) { connected = false; continue; }
+                var px = xOf(pts[i].hz), py = yOf(db);
+                if (connected) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+                connected = true;
             }
             ctx.stroke();
         }

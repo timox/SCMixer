@@ -1,3 +1,4 @@
+import { ApiError } from '../contract/errors.js';
 import { isDeepStrictEqual } from 'node:util';
 import { SOURCE_STAGES, OUTPUT_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
 import { sourceControls, outputControls } from '../contract/controls.js';
@@ -16,8 +17,113 @@ export function laneOrderCode(session, previous) {
       throw new Error('Ordre des traitements de source incompatible.');
     const order = stages.map(stage => oneOf(SOURCE_GRAPH_ORDER, stage));
     commands.push(`~mxOrderSource.(${sourceId(lane.sourceId)}, [${order.join(', ')}])`);
+    if (lane.steps.some(s => s.type === 'vst3')) {
+      const blocks = lane.steps.flatMap(s => s.type === 'processing' ? [oneOf(SOURCE_GRAPH_ORDER,s.stage)]
+        : s.type === 'vst3' ? [JSON.stringify(s.id)] : []);
+      commands.push(`if(~mxVstOrder.notNil) { ~mxVstOrder.(${sourceId(lane.sourceId)}, [${blocks.join(', ')}]) }`);
+    }
   }
   return commands.join('; ');
+}
+
+function laneSends(session, lane) {
+  const gain = output => {
+    const target = session.lanes.find(l => l.outputId === output);
+    const send = lane.destinations.find(d => d.laneId === target?.id);
+    return send && !send.mute ? Math.fround(10 ** (send.levelDb / 20)) : 0;
+  };
+  const cue = gain('cue');
+  const legacy = session.sources.find(s => s.id === lane.sourceId).processing.mix.cue;
+  return [gain('master'),cue === Math.fround(legacy) ? -1 : cue];
+}
+
+// A matrix edge copies one channel and Out adds all edges meeting the same target.
+function matrixCode(session,previous) {
+  const lanes = session.lanes ?? [];
+  const active = rows => rows?.some(l => l.kind === 'bus' || (l.kind === 'output' &&
+    (l.destinations.length > 1 || l.destinations.some(d => d.mute || d.levelDb))));
+  if (!active(lanes) && !active(previous?.lanes)) return '';
+  const byId = new Map(lanes.map(l => [l.id,l]));
+  const ordered = [], seen = new Set(), visiting = new Set();
+  function visit(lane) {
+    if (visiting.has(lane.id)) throw new Error('Créerait une boucle.');
+    if (seen.has(lane.id)) return;
+    visiting.add(lane.id);
+    for (const dest of lane.destinations) {
+      const target = byId.get(dest.laneId);
+      if (target?.kind === 'bus') visit(target);
+    }
+    visiting.delete(lane.id);
+    seen.add(lane.id);
+    ordered.unshift(lane);
+  }
+  lanes.filter(l => l.kind === 'bus').forEach(visit);
+  const buses = ordered.map(l => '[' + JSON.stringify(l.id) + ',' + number(l.width) + ']');
+  const edges = [], writers = [];
+  for (const lane of lanes) {
+    const id = lane.sourceId ?? lane.outputId ?? lane.id;
+    for (const [i,d] of lane.destinations.entries()) {
+      const meter = JSON.stringify(lane.id + '/destination/' + i);
+      const gain = d.mute ? 0 : Math.fround(10 ** ((d.levelDb ?? 0)/20));
+      if (d.kind === 'physical') {
+        if (i === 0) writers.push('[' + oneOf(OUTPUTS,lane.outputId) + ',' + number(gain) + ']');
+        else for (const k of [0,1]) edges.push('[\\output,'+ JSON.stringify(id)+','+k+',\\physical,"",'+(d.firstChannel-1+k)+','+number(gain)+','+meter+','+k+']');
+      } else if (lane.kind === 'bus' || byId.get(d.laneId)?.kind === 'bus') {
+        const target = byId.get(d.laneId);
+        const fromWidth = lane.width ?? session.sources.find(s => s.id === lane.sourceId)?.width;
+        if (!d.channelMap?.length || d.channelMap.some(p => p.from > fromWidth || p.to > (target.width ?? 2)))
+          throw new ApiError('VALIDATION',400,'La largeur du couloir ne permet pas cette affectation de canaux.');
+        for (const {from,to} of d.channelMap) edges.push('[' + [oneOf(['source','bus'],lane.kind),JSON.stringify(id),number(from-1),
+          oneOf(['bus','output'],target.kind),JSON.stringify(target.outputId ?? target.id),number(to-1),number(gain),meter,number(to-1)].join(',') + ']');
+      }
+    }
+  }
+  return '~mxApplyMatrix.([' + buses.join(',') + '],[' + edges.join(',') + '],[' + writers.join(',') + '])';
+}
+
+function monitorSends(session) {
+  const lanes = session?.lanes;
+  if (!lanes?.some(l => l.solo || l.mute)) return session;
+  const solo = lanes.filter(l => l.solo).map(l => l.id);
+  const ancestors = new Set(solo), descendants = new Set(solo);
+  for (let i=0;i<lanes.length;i++) {
+    let changed = false;
+    for (const lane of lanes) for (const dest of lane.destinations) {
+      if (dest.kind !== 'lane') continue;
+      if (ancestors.has(dest.laneId) && !ancestors.has(lane.id)) { ancestors.add(lane.id); changed = true; }
+      if (descendants.has(lane.id) && !descendants.has(dest.laneId)) { descendants.add(dest.laneId); changed = true; }
+    }
+    if (!changed) break;
+  }
+  return {...session,lanes:lanes.map(lane => ({...lane,destinations:lane.destinations.map(d =>
+    lane.mute || (solo.length && !descendants.has(lane.id) && !ancestors.has(d.laneId)) ? {...d,mute:true} : d)}))};
+}
+
+export function laneSendCode(session, previous) {
+  session = monitorSends(session);
+  previous = monitorSends(previous);
+  const commands = [];
+  for (const lane of session.lanes ?? []) {
+    if (lane.kind !== 'source') continue;
+    const sends = laneSends(session,lane);
+    const old = previous?.lanes?.find(l => l.sourceId === lane.sourceId);
+    if (isDeepStrictEqual(sends,[1,-1]) && (!old || isDeepStrictEqual(laneSends(previous,old),sends))) continue;
+    commands.push('~mxSetLaneSends.(' + [sourceId(lane.sourceId),...sends.map(number)].join(', ') + ')');
+  }
+  const native = (session.lanes ?? []).flatMap(lane => {
+    if (lane.kind === 'bus') return [];
+    const key = i => JSON.stringify(lane.id + '/destination/' + i);
+    if (lane.kind === 'output') return ['[' + oneOf(OUTPUTS,lane.outputId) + ',['+key(0)+','+key(0)+']]'];
+    const targets = ['master','cue'].flatMap(output => {
+      const id = session.lanes.find(l => l.outputId === output)?.id;
+      const i = lane.destinations.findIndex(d => d.laneId === id);
+      return Array(2).fill(i < 0 ? 'nil' : key(i));
+    });
+    return ['['+sourceId(lane.sourceId)+',['+targets.join(',')+']]'];
+  });
+  if (native.length) commands.push('~mxLinkNativeMeters.(['+native.join(',')+'])');
+  commands.push(matrixCode(session,previous));
+  return commands.filter(Boolean).join('; ');
 }
 
 const OUTPUTS = ['master', 'cue'];

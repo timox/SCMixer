@@ -12,6 +12,8 @@ ColumnLayout {
     required property var issues
     required property bool editable
     signal exclude(var files)
+    signal rescan(var files)
+    readonly property var retryFiles: issues.filter(issue => issue.canRescan === true).map(issue => issue.file)
     property bool byCause: true
     property var closed: []
     property var expanded: []
@@ -49,6 +51,13 @@ ColumnLayout {
                 color: Theme.textPrimary
                 text: (view.issues.length === 1 ? qsTr("Un incident d’analyse.") : qsTr("%1 incidents d’analyse.").arg(view.issues.length))
                     + " " + qsTr("Les fichiers concernés sont indisponibles pour l’insertion. Le mixage n’est pas affecté.")
+            }
+            ActionButton {
+                objectName: "vst-incidents-retry"
+                visible: view.retryFiles.length > 0
+                enabled: view.editable
+                label: view.retryFiles.length === 1 ? qsTr("Réanalyser le fichier") : qsTr("Réanalyser les %1").arg(view.retryFiles.length)
+                onClicked: view.rescan(view.retryFiles)
             }
         }
     }
@@ -124,7 +133,7 @@ ColumnLayout {
                         color: Theme.textTitle
                         font.weight: item.issue ? Font.Normal : Font.DemiBold
                         text: item.issue?.name || item.modelData.cause?.label
-                            || (item.modelData.kind === "more" ? qsTr("Afficher les %1 autres").arg(item.modelData.count)
+                            || (item.modelData.kind === "more" ? (item.modelData.count === 1 ? qsTr("Afficher le dernier fichier") : qsTr("Afficher les %1 autres").arg(item.modelData.count))
                                 : item.modelData.name || qsTr("Racine"))
                     }
                     Caption {
@@ -179,8 +188,20 @@ ColumnLayout {
                     wrapMode: Text.Wrap
                 }
                 RowLayout {
+                    id: detailActions
+                    readonly property var retryIssue: item.issue
                     visible: item.detailed
                     ActionButton { label: qsTr("Copier le détail"); onClicked: view.copyDetail(item.issue) }
+                    Loader {
+                        active: detailActions.visible && detailActions.retryIssue?.canRescan === true
+                        visible: active
+                        sourceComponent: ActionButton {
+                            objectName: "vst-incident-retry"
+                            label: qsTr("Réessayer")
+                            enabled: view.editable
+                            onClicked: view.rescan([detailActions.retryIssue.file])
+                        }
+                    }
                     ActionButton { label: qsTr("Exclure…"); enabled: view.editable && item.files.length > 0; onClicked: view.exclude(item.files) }
                 }
             }

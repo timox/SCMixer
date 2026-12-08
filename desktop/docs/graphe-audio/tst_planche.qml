@@ -8,6 +8,7 @@ TestCase {
     id: test
     name: "PlancheDesPastilles"
     when: windowShown
+    readonly property var kinds: ["input", "synth", "selector", "vst", "output", "bus", "group"]
     width: 800
     height: 194
     visible: true
@@ -20,16 +21,16 @@ TestCase {
         GridLayout {
             anchors.fill: parent
             anchors.margins: Theme.graphFramePadding
-            columns: Object.keys(Theme.graphBadgeKinds).length + 1
+            columns: test.kinds.length + 1
             rowSpacing: Theme.graphSectionGap
 
             Item { Layout.minimumWidth: 42 }
             Repeater {
-                model: Object.values(Theme.graphBadgeKinds)
+                model: test.kinds
                 Text {
                     required property var modelData
                     Layout.alignment: Qt.AlignCenter
-                    text: modelData.label
+                    text: Theme.graphBadgeKinds[modelData].label
                     color: Theme.textTitle
                     font.pixelSize: Theme.fontNormal
                 }
@@ -39,7 +40,7 @@ TestCase {
                 model: {
                     const cells = []
                     for (const size of [28, 20, 16])
-                        for (const kind of ["", ...Object.keys(Theme.graphBadgeKinds)])
+                        for (const kind of ["", ...test.kinds])
                             cells.push({size, kind})
                     return cells
                 }
@@ -66,6 +67,7 @@ TestCase {
     }
 
     function test_capture() {
+        compare(test.kinds.slice().sort(), Object.keys(Theme.graphBadgeKinds).sort())
         const capture = grabImage(sheet)
         const destination = Qt.resolvedUrl("pastilles-couleur.png")
         capture.save(destination.toString().slice(Qt.platform.os === "windows" ? 8 : 7))

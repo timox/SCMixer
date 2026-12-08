@@ -1,6 +1,8 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtTest
 import "../../qml/tabs"
+import "../../qml/panels/LanePresentation.js" as LanePresentation
 
 Item {
     id: root
@@ -45,6 +47,8 @@ Item {
         property string status: "running"
         property string error: ""
         property int reads: 0
+        property var moves: []
+        function moveBlock(step,fields,owner,done) { moves = moves.concat([{step,fields,done}]) }
         function refresh() { ++reads }
     }
 
@@ -91,6 +95,7 @@ Item {
             function setVizEnabled(enabled) { fakeApi.put("/api/sources/" + targetId + "/viz", {enabled}) }
             function copyMasterToCue() { fakeApi.post("/api/outputs/cue/copy-master", {}) }
             function setEnabled(stage, on) { setFields(stage, {enabled:on}) }
+            function setField(stage, key, value) { setFields(stage, {[key]:value}) }
             function setFields(stage, fields) { fakeApi.patchStage(base + stage, fields) }
             function resetStage(stage) { fakeApi.post(base + stage + "/reset", {}) }
             function resetLowPassState() { fakeApi.post(base + "lp/reset-state", {}) }
@@ -101,6 +106,15 @@ Item {
         property var laneData: []
         property var moveRequest: null
         property int moveCount: 0
+        property var change: null
+        function readLaneLimits(owner,done) { done({minBands:2,maxBands:6,maxDepth:2,minDestinations:1},"") }
+        function insertLaneStep(lane,body,revision,owner,done) { change={lane,body,revision,done} }
+        function undoLane(lane,token,revision,owner,done) { change={lane,token,revision,done} }
+        function setDestinations(lane,values,revision,owner,done) { change={lane,values,revision,done} }
+        function editLaneCut(lane,step,add,hz,revision,owner,done) { change={lane,step,add,hz,revision,done} }
+        function createBus(name,width,values,owner,done) { change={name,width,values,done} }
+        function removeBus(lane,revision,owner,done) { change={lane,revision,done} }
+        function monitorLane(lane,fields,revision,owner,done) { change={lane,fields,revision,done} }
         function readLanes(owner, done) { done(root.clone(laneData), "") }
         function moveStep(lane, step, after, revision, owner, done) {
             ++moveCount
@@ -176,6 +190,72 @@ Item {
 
         function cleanup() { tab.workspace.page = "input"; }
 
+        function test_lanePanelsReopenAndKeepSelection() {
+            const step = {id:"read-eq",stage:"eq",type:"processing",model:"eq"}
+            targets.laneData = [{id:"read-lane",kind:"source",name:"Source A",revision:1,steps:[step]}]
+            mouseClick(child(tab, "pick-lanes"))
+            const view = child(tab, "lane-view")
+            tryVerify(() => view.rows.length === 1)
+            verify(child(view,"lanes-overview").visible)
+            mouseClick(child(view,"open-lane-read-lane"))
+            tryCompare(view,"focusedLane","read-lane")
+            compare(view.selectedStep,step.id)
+            view.libraryOpen = true
+            const library = child(view,"lane-toggle-library")
+            const destinations = child(view,"lane-toggle-destinations")
+            const list = child(view,"lane-scroll")
+            waitForPolish(view)
+            const width = list.width
+            mouseClick(library)
+            tryVerify(() => !view.libraryOpen && list.width > width)
+            destinations.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            tryCompare(view,"destinationsOpen",false)
+            mouseClick(library)
+            compare(view.libraryOpen,true)
+            mouseClick(destinations)
+            compare(view.destinationsOpen,true)
+            compare(view.selectedStep,step.id)
+            mouseClick(child(view,"lane-back"))
+            tryVerify(() => child(view,"lanes-overview").visible)
+            compare(view.selectedLane,"read-lane")
+            tab.workspace.page = "input"
+        }
+
+        function test_laneOverviewZoomAndScroll() {
+            const steps = Array.from({length:16}, (_,i) => ({id:"zoom-"+i,stage:"eq",type:"processing",model:"eq"}))
+            targets.laneData = [{id:"long", kind:"source", name:"Long",steps,revision:1},
+                                {id:"other",kind:"bus",name:"Autre",steps:[],revision:1}]
+            mouseClick(child(tab,"pick-lanes"))
+            const view = child(tab,"lane-view")
+            tryVerify(() => !!child(view,"open-lane-other"))
+            mouseClick(child(view,"open-lane-long"))
+            tryCompare(view,"focusedLane","long")
+            compare(view.detailRows.length,1)
+            waitForPolish(view); waitForRendering(view)
+            const next = child(view,"lane-next-step")
+            verify(next.visible && next.enabled)
+            for (let i=1;i<steps.length;i++) {
+                mouseClick(next)
+                compare(view.selectedStep,steps[i].id)
+            }
+            verify(view.scrollByLane.long > 0)
+            verify(!next.enabled)
+            const last = child(view,"lane-step-zoom-15")
+            last.forceActiveFocus()
+            keyClick(Qt.Key_Left)
+            compare(view.selectedStep,"zoom-14")
+            keyClick(Qt.Key_Right)
+            compare(view.selectedStep,"zoom-15")
+            mouseClick(child(view,"lane-back"))
+            tryVerify(() => child(view,"lanes-overview").visible)
+            waitForPolish(view); waitForRendering(view)
+            mouseClick(child(view,"open-lane-long"))
+            tryCompare(view,"focusedLane","long")
+            compare(view.selectedStep,"zoom-15")
+            tab.showLanes=false
+        }
+
         function test_laneDragKeyboardRefusalAndUndo() {
             const steps = ["input","smoothing","inputCompressor","eq","mix"].map((stage, i) =>
                 ({id:"s" + i, stage, type:"processing", model:stage}))
@@ -186,6 +266,9 @@ Item {
             mouseClick(child(tab, "pick-lanes"))
             const view = findChild(tab, "lane-view")
             tryVerify(() => view && view.editable && view.lanes.length === 1)
+            mouseClick(child(view,"open-lane-l1"))
+            view.inspectorOpen=false
+            tryVerify(() => !!findChild(view, "lane-step-s4"))
             const a = findChild(view, "lane-step-s1"), b = findChild(view, "lane-step-s3")
             waitForPolish(view)
             waitForRendering(view)
@@ -229,6 +312,122 @@ Item {
             compare(view.lanes.length, 0)
             fakeApi.connected = true
             tab.showLanes = false
+        }
+
+        function test_laneInsertionCutsAndConfirmedUndo() {
+            const offers=[{type:"splitter",label:"Répartiteur",after:[null]},
+                          {type:"processing",stage:"eq",label:"Égaliseur",after:[null]},
+                          {type:"processing",stage:"eq",variantId:"eq-copy",label:"Égaliseur personnel",after:[null]},
+                          {type:"selector",label:"Sélecteur A/B",after:["sum"],pointsAfter:{sum:["entry"]}}]
+            const lane={id:"bus",kind:"bus",width:2,name:"Bus A",revision:4,steps:[],library:offers,canSolo:true}
+            targets.laneData=[lane]; targets.change=null
+            mouseClick(child(tab,"pick-lanes"))
+            try {
+                const view=child(tab,"lane-view")
+                tryVerify(()=>view.editable && view.rows.length===1)
+                waitForPolish(view); waitForRendering(view)
+                mouseClick(child(view,"open-lane-bus"))
+                view.libraryOpen=true
+                view.inspectorOpen=false
+                tryVerify(()=>!!child(view,"lane-library-eq") && !!child(view,"lane-empty-bus"))
+                const tile=child(view,"lane-library-eq"), empty=child(view,"lane-empty-bus")
+                const p=tile.mapFromItem(empty,empty.width/2,empty.height/2)
+                mouseDrag(tile,tile.width/2,tile.height/2,p.x-tile.width/2,p.y-tile.height/2)
+                tryVerify(()=>!!targets.change)
+                compare(targets.change.body,{type:"processing",stage:"eq"})
+                verify(child(view,"lane-insertion-bus").visible)
+                compare(view.rows[0].steps.length,0)
+                verify(!("after" in targets.change.body))
+                targets.change.done(null,"Refus du moteur")
+                compare(view.rows[0].steps.length,0); compare(view.message,"Refus du moteur")
+                verify(child(view,"lane-insertion-bus").visible)
+                view.insert(view.rows[0],offers[0],null,[450])
+                compare(targets.change.body,{type:"splitter",bands:2,cuts:[450]})
+                const split={id:"split",type:"splitter",canEditCuts:true,bands:[
+                    {id:"low",fromHz:0,toHz:450,steps:[],library:offers},{id:"high",fromHz:450,toHz:24000,steps:[],library:offers}]}
+                const changed=Object.assign({},lane,{revision:5,steps:[split,{id:"sum",type:"sum",splitterId:"split"}]})
+                targets.laneData=[changed]
+                targets.change.done({lane:changed,inverse:{token:"history",revision:5}},"")
+                compare(view.rows.map(r=>r.role),["","bandLow","bandHigh"])
+                verify(!child(view,"lane-insertion-bus").visible)
+                compare(view.rows[0].columns,[0,2])
+                compare(view.rows[1].firstColumn,1)
+                compare(view.rows[1].joinColumn,2)
+                view.reverse(); compare(targets.change.token,"history"); compare(targets.change.revision,5)
+                targets.change.done(null,"Annulation refusée"); compare(view.rows.length,3)
+                view.cut(view.rows[0],split,true,700); compare(targets.change.hz,700); verify(targets.change.add)
+                targets.change.done(null,"Coupure refusée")
+                view.insert(view.rows[1],offers[1],null)
+                compare(targets.change.body,{type:"processing",stage:"eq",bandId:"low"})
+                targets.change.done(null,"Refus")
+                view.insert(view.rows[1],offers[2],null)
+                compare(targets.change.body,{type:"processing",stage:"eq",variantId:"eq-copy",bandId:"low"})
+                targets.change.done(null,"Refus")
+                targets.change=null
+                view.insert(view.rows[0],offers[3],"sum",null,"absent")
+                compare(targets.change,null)
+                view.insert(view.rows[0],offers[3],"sum",null,"entry")
+                compare(targets.change.body,{type:"selector",after:"sum",pointB:"entry"})
+                targets.change.done(null,"Refus")
+                view.monitor(view.rows[0],{solo:true},false); compare(targets.change.fields,{solo:true})
+                targets.change.done(null,"Refus")
+                fakeApi.eventReceived("laneMeter",{target:"low",channel:-1,peakDb:-36,rmsDb:-48})
+                compare(view.readings["low/-1"].peakDb,-36)
+                targets.laneData=[Object.assign({},changed,{revision:6})]; view.refresh()
+                verify(!view.undo)
+            } finally { tab.showLanes=false }
+        }
+
+        function test_laneCopyMasterToCue() {
+            targets.laneData=[{id:"cue-lane",kind:"output",outputId:"cue",name:"Cue",width:2,steps:[],revision:3}]
+            mouseClick(child(tab,"pick-lanes"))
+            try {
+                tryVerify(() => !!child(tab,"open-lane-cue-lane"))
+                const view=child(tab,"lane-view")
+                waitForPolish(view); waitForRendering(view)
+                mouseClick(child(view,"open-lane-cue-lane"))
+                tryCompare(child(tab,"lane-view"),"focusedLane","cue-lane")
+                tryVerify(() => !!child(tab,"lane-copy-master-cue-lane"))
+                const button=child(tab,"lane-copy-master-cue-lane")
+                verify(button.visible && button.enabled)
+                waitForPolish(view); waitForRendering(view)
+                mouseClick(child(view,"lane-copy-master-cue-lane"))
+                compare(fakeApi.calls[fakeApi.calls.length-1]?.path,"/api/outputs/cue/copy-master")
+            } finally { tab.showLanes=false }
+        }
+
+        function test_busDeletionCanRestoreTheAbsentIdentity() {
+            const bus={id:"stable-bus",kind:"bus",name:"Aux",width:4,revision:7,steps:[],canRemove:true}
+            targets.laneData=[bus]
+            mouseClick(child(tab,"pick-lanes"))
+            try {
+                const view=child(tab,"lane-view")
+                tryVerify(()=>view.rows.length===1)
+                view.mutate(view.rows[0],bus.id,"Retrait",done=>targets.removeBus(bus.id,bus.revision,view,done),"removedBus",false)
+                targets.laneData=[]
+                targets.change.done({lane:bus,inverse:{token:"restore-bus",revision:8}},"")
+                compare(view.rows.length,0); verify(view.undo)
+                view.reverse()
+                compare(targets.change.lane,"stable-bus"); compare(targets.change.token,"restore-bus"); compare(targets.change.revision,8)
+                targets.laneData=[Object.assign({},bus,{revision:9})]
+                targets.change.done({lane:targets.laneData[0]},"")
+                compare(view.rows[0].lane.id,bus.id); verify(!view.undo)
+            } finally { tab.showLanes=false }
+        }
+
+        function test_lanePresentationAndChannelMaps() {
+            for (let count=2;count<=6;++count) {
+                const bands=Array.from({length:count},(_,i)=>({id:"band"+i,fromHz:i*100,toHz:(i+1)*100,steps:[]}))
+                bands[1].steps=[{type:"splitter",bands:[{id:"b1",steps:[]},{id:"b2",steps:[]}]}]
+                const rows=LanePresentation.rows([{id:"lane",steps:[{type:"splitter",bands}]}])
+                compare(rows.filter(r=>r.depth===1).map(r=>r.role),LanePresentation.bandRoles[count])
+                compare(rows.filter(r=>r.depth===2).map(r=>r.role),[LanePresentation.bandRoles[count][1],LanePresentation.bandRoles[count][1]])
+            }
+            const map=LanePresentation.parsePairs("2→1, 1→2",2,4)
+            compare(map,[{from:2,to:1},{from:1,to:2}]); compare(LanePresentation.formatPairs(map),"2→1, 1→2")
+            for (const bad of ["","2→3","0→1","1→1, 1→1","3→1"]) compare(LanePresentation.parsePairs(bad,2,2),null)
+            compare(LanePresentation.destination({kind:"lane",laneId:"a",width:6,allowed:true,levelDb:-3,mute:true,channelMap:map}),
+                {kind:"lane",laneId:"a",levelDb:-3,mute:true,channelMap:map})
         }
 
         function test_graphBusFromInspectorAndProcessingIndicators() {
@@ -288,7 +487,6 @@ Item {
             tryCompare(topology,"reads",reads + 1)
             waitForPolish(graph)
             waitForRendering(graph)
-            mouseClick(child(tab,"graph-drawer-toggle"))
             tryCompare(graph,"drawerOpen",true)
             const tree = child(tab,"graph-tree-pane")
             compare(tree.rows.filter(r=>r.entry.item.parent === "mixxx").map(r=>r.entry.item.id).join(","),snapshot.groups.find(g=>g.id === "mixxx").children.join(","))
@@ -336,6 +534,74 @@ Item {
             compare(topology.reads,reads + 1)
             mouseClick(child(tab,"signal-graph-back"))
         }
+        function test_graphPanesResizeDetachAndKeepSharedSelection() {
+            topology.snapshot = topologyFixture
+            mouseClick(child(tab, "pick-signal-graph"))
+            const graph = child(tab, "signal-graph-view")
+            const split = child(graph, "graph-split")
+            const tree = child(graph, "graph-tree-panel"), inspector = child(graph, "graph-inspector-panel")
+            const treeView = child(tree, "graph-tree-pane"), inspectorView = child(inspector, "graph-inspector-pane")
+            graph.pick("mixxx/1")
+            waitForPolish(split)
+            for (const pane of [tree, inspector]) {
+                const before = pane.width, left = pane === tree
+                const edge = pane.mapToItem(split, left ? pane.width : 0, pane.height / 2)
+                mouseDrag(split, edge.x + (left ? 4 : -4), edge.y, left ? 40 : -40, 0)
+                tryVerify(() => pane.width > before + 20)
+            }
+            mouseClick(child(tree, "detachButton"))
+            tryVerify(() => tree.fenetreFlottante.visible && inspector.visible)
+            mouseClick(child(inspector, "detachButton"))
+            tryVerify(() => inspector.fenetreFlottante.visible && tree.fenetreFlottante.visible)
+            compare(treeView.Window.window, tree.fenetreFlottante)
+            compare(inspectorView.Window.window, inspector.fenetreFlottante)
+            tryVerify(() => inspectorView.width > inspector.fenetreFlottante.width * 0.9 && treeView.width > tree.fenetreFlottante.width * 0.9)
+            const treeWidth = treeView.width, inspectorWidth = inspectorView.width
+            tree.fenetreFlottante.width += 75
+            tryVerify(() => treeView.width >= treeWidth + 70)
+            compare(inspectorView.width, inspectorWidth)
+            treeView.picked("audio/264/2")
+            tryCompare(inspectorView, "selectedId", "audio/264/2")
+            mouseClick(child(graph, "signal-graph-back"))
+            tryVerify(() => !tab.showSignalGraph && tree.fenetreFlottante.visible && inspector.fenetreFlottante.visible)
+            mouseClick(child(tab, "pick-signal-graph"))
+            compare(child(tab, "signal-graph-view"), graph)
+            tree.fenetreFlottante.close()
+            tryVerify(() => tree.visible && !tree.fenetreFlottante.visible && inspector.fenetreFlottante.visible)
+            inspector.fenetreFlottante.close()
+            tryVerify(() => inspector.visible && inspectorView.Window.window === graph.Window.window)
+            compare(graph.selectedId, "audio/264/2")
+            mouseClick(child(inspector, "detachButton"))
+            mouseClick(child(graph, "signal-graph-back"))
+            inspector.fenetreFlottante.close()
+            tryVerify(() => !child(tab, "signal-graph-view"))
+            mouseClick(child(tab, "pick-signal-graph"))
+            const reopened = child(tab, "signal-graph-view")
+            tryCompare(reopened, "selectedId", "audio/264/2")
+            mouseClick(child(reopened, "signal-graph-back"))
+            compare(puts().length + patches().length, 0)
+        }
+        function test_processingRailAndSheetResize() {
+            const rail = child(tab, "processing-target-rail"), split = child(tab, "processing-target-split")
+            const original = rail.width
+            let edge = rail.mapToItem(split, rail.width + 4, rail.height / 2)
+            mouseDrag(split, edge.x, edge.y, 36, 0)
+            tryVerify(() => rail.width > original + 20)
+            tab.workspace.page = "eq"
+            const origin = child(page(),"toggle-dsp-implementation")
+            tab.workspace.openSheet({origin, sheet:origin.sheet})
+            const editor = child(tab, "processing-editor-split"), sheet = child(tab, "processing-sheet")
+            waitForRendering(sheet)
+            const before = sheet.width
+            edge = sheet.mapToItem(editor, -4, sheet.height / 2)
+            mouseDrag(editor, edge.x, edge.y, -40, 0)
+            tryVerify(() => sheet.width > before + 20)
+            compare(tab.workspace.page, "eq")
+            compare(puts().length + patches().length, 0)
+            tab.workspace.closeSheet()
+            rail.SplitView.preferredWidth = original
+        }
+
         function test_graphSidePanelsReserveSpaceAndMapPans() {
             topology.snapshot = topologyFixture
             mouseClick(child(tab, "pick-signal-graph"))
@@ -366,12 +632,81 @@ Item {
                 mouseDrag(map, map.width / 2, map.height / 2, -100, 0, Qt.MiddleButton)
                 tryVerify(() => map.contentX > 0)
                 compare(graph.selectedId, selection)
+                map.cancelFlick()
+                const offset = map.contentX
+                const geometry = () => JSON.stringify(map.diagram.tiles.map(t => [t.id,t.x,t.y,t.w,t.h]))
+                const tiles = geometry(), rails = JSON.stringify(map.paths)
+                verify(map.diagram.tiles.length > 0 && map.diagram.strokes.length > 0)
+                for (let i = 0; i < 5; ++i) {
+                    const snapshot = clone(topology.snapshot)
+                    snapshot.capturedAt = new Date(Date.UTC(2026,11,5,12,0,i)).toISOString()
+                    topology.snapshot = snapshot
+                    waitForPolish(graph)
+                    compare(graph.selectedId, selection)
+                    compare(map.contentX, offset)
+                    compare(geometry(), tiles)
+                    compare(JSON.stringify(map.paths), rails)
+                }
             } finally {
                 graph.drawerOpen = false
                 graph.inspectorOpen = true
                 root.width = oldWidth
                 tab.showSignalGraph = false
             }
+        }
+        function test_graphMoveRequiresPreviewAndConfirmation() {
+            topology.snapshot = Object.assign({},topologyFixture,{moveSupported:true})
+            topology.status = "running"; topology.moves = []
+            tab.showSignalGraph = true
+            const graph = child(tab,"signal-graph-view"), move = child(graph,"graph-move-panel")
+            tryVerify(() => graph.canMoveBlocks)
+            const block = "mixxx/1", anchor = "mixxx/2"
+            const target = {kind:"future-kind",anchor,label:"Après le filtre"}
+            const inverse = {block,target:{kind:"before",anchor,label:"Ordre initial"}}
+            const preview = {order:[anchor,block],consequences:[{code:"futur",severity:"warning",text:"Avertissement du moteur"}],inverse}
+            try {
+                graph.pick(block)
+                compare(topology.moves.length,0)
+                const request = () => topology.moves[topology.moves.length-1]
+                keyClick(Qt.Key_Right,Qt.ControlModifier | Qt.ShiftModifier)
+                tryVerify(() => request()?.step === "targets")
+                request().done({targets:[target]},"","")
+                compare(request().step,"preview"); compare(request().fields.target,target)
+                request().done(preview,"",""); compare(move.warnings,1)
+                keyClick(Qt.Key_Return); tryCompare(move,"phase","confirm")
+                compare(topology.moves.length,2)
+                keyClick(Qt.Key_Return)
+                compare(request().step,"apply"); compare(move.phase,"pending")
+                compare(graph.snapshot.revision,topologyFixture.revision)
+                topology.snapshot = Object.assign({},topology.snapshot,{revision:"suivante"})
+                request().done({topology:topology.snapshot,inverse},"","")
+                compare(move.phase,"done"); move.undo()
+                compare(request().fields.target,inverse.target); compare(request().fields.revision,"suivante")
+                request().done(preview,"",""); compare(move.phase,"confirm")
+                keyClick(Qt.Key_Escape); compare(move.phase,"")
+                move.begin(block,1); request().done({targets:[target]},"","")
+                request().done({consequences:[{severity:"blocking",text:"Bloqué"}]},"","")
+                move.confirm(); compare(move.phase,"")
+                move.begin(block,1); const late = request()
+                fakeApi.connected = false; late.done({targets:[target]},"",""); compare(move.phase,"")
+                fakeApi.connected = true
+                move.begin(block,1); const reads = topology.reads
+                request().done({},"Conflit","LANE_CHANGED"); compare(move.phase,"error"); compare(topology.reads,reads+1)
+                move.clear()
+                const source = child(graph,"route-port-"+block), destination = child(graph,"route-port-"+anchor)
+                graph.pick(block); waitForPolish(graph)
+                mouseMove(source,source.width-2,source.height/2)
+                const handle = child(source,"graph-move-handle-"+block)
+                tryCompare(handle,"visible",true)
+                mousePress(handle,handle.width/2,handle.height/2)
+                compare(request().step,"targets")
+                request().done({targets:[{kind:"after",anchor,label:"Après"}]},"","")
+                mouseMove(destination,destination.width-2,destination.height/2)
+                tryVerify(() => request().step === "preview")
+                request().done(preview,"","")
+                mouseRelease(destination,destination.width-2,destination.height/2)
+                tryCompare(move,"phase","confirm"); compare(request().step,"preview")
+            } finally { fakeApi.connected = true; tab.showSignalGraph = false; topology.snapshot = topologyFixture }
         }
         function test_signalGraphReadOnlyAndFailure() {
             topology.snapshot = topologyFixture
@@ -489,9 +824,41 @@ Item {
         function test_chainFromApiInSignalOrder() {
             var chain = graphsFixture.sources[tab.sourceId];
             compare(tab.workspace.chain.length, chain.length);
-            for (var i = 0; i < chain.length; ++i)
-                verify(child(tab.workspace, "block-" + chain[i].stage) !== null, chain[i].stage);
+            const cards = tab.workspace.chainCards;
+            const stages = []
+            for (const card of cards) {
+                verify(child(tab.workspace,"block-"+card.stage) !== null);
+                stages.push(card.stage, ...(card.members || []).map(member => member.stage))
+            }
+            compare(stages, chain.map(entry => entry.stage));
             compare(tab.workspace.page, "input", "première page = premier étage");
+        }
+
+        function test_eqHandleAdjustsFrequencyAndGainTogether() {
+            tab.workspace.page = "eq";
+            const handle = child(page(),"graph-handle-mid");
+            tryVerify(() => handle.visible && handle.width > 0);
+            const before = page().value;
+            waitForRendering(handle);
+            mouseDrag(handle,9,9,20,-10);
+            compare(patches().length,1);
+            const fields = patches()[0].body;
+            compare(Object.keys(fields).sort(), ["mid","midFreq"]);
+            verify(fields.mid > before.mid && fields.midFreq > before.midFreq);
+        }
+
+        function test_sheetBesideEditorUsesSameContextAndEscReturnsFocus() {
+            tab.workspace.page = "eq";
+            const shortcut = child(page(),"toggle-dsp-implementation");
+            tab.workspace.openSheet({origin:shortcut, sheet:shortcut.sheet});
+            const pane = child(tab,"processing-sheet");
+            tryVerify(() => pane.visible);
+            verify(child(pane,"dsp-notes-tab") !== null);
+            waitForRendering(pane);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !pane.visible);
+            tryVerify(() => shortcut.activeFocus);
+            compare(patches().length,0);
         }
 
         function test_eqHpAndLpShareEditor() {
@@ -499,10 +866,10 @@ Item {
             waitForPolish(tab.workspace);
             mouseClick(child(tab.workspace, "block-eq"));
             const editor = page();
-            mouseClick(child(tab.workspace, "block-lp"));
+            tab.workspace.pick("lp");
             compare(page(), editor);
             compare(tab.workspace.page, "eq");
-            mouseClick(child(tab.workspace, "block-hp"));
+            tab.workspace.pick("hp");
             compare(tab.workspace.page, "eq");
             verify(child(page(), "graph-eq") !== null, "graphe à côté des réglages");
             verify(child(page(), "panel-hp") !== null);
@@ -529,7 +896,8 @@ Item {
             tab.workspace.page = "mix";
             verify(child(page(), "indicator-stereo").visible);
             tab.workspace.page = "pitch";
-            verify(child(page(), "indicator-pitch").visible);
+            compare(child(page(), "indicator-pitch"), null);
+            verify(child(page(), "stage-controls").visible);
         }
 
         function test_smoothingShowsActualCodeAndControlMapping() {
@@ -853,6 +1221,20 @@ Item {
             testBridge.applyState(state);
             tryCompare(button, "checked", false);
             tryCompare(loader, "item", null);
+        }
+
+        function test_eqGlobalBypassSourceAndOutput() {
+            for (const output of [false,true]) {
+                if (output) tab.showOutput("master")
+                tab.workspace.pick("eq")
+                const control=child(page(),"eq-common").control("bypass")
+                verify(control && control.editor.checked)
+                control.editor.toggled(false)
+                const change=patches()[patches().length-1]
+                compare(change.path,output ? "/api/outputs/master/eq" : "/api/sources/"+stateFixture.sources[0].id+"/processing/eq")
+                compare(change.body,{bypass:true})
+                verify(control.editor.checked)
+            }
         }
 
         function test_eqAddsEditsAndRemovesExtraNotch() {
@@ -1220,17 +1602,22 @@ Item {
         }
 
         function test_chainBypassUsesConfirmedStage() {
-            const filter = child(tab, "block-hp");
+            const filter = child(tab, "block-eq");
+            compare(filter.stage.members.map(s=>s.stage),["hp","lp"]);
             const input = child(tab, "block-input");
             verify(filter.bypassable);
             verify(!input.bypassable);
             input.bypassToggled(true);
             compare(patches().length, 0);
             const before = filter.stage.enabled;
-            filter.bypassToggled(before);
+            mouseClick(child(filter, "bypass-eq"));
             compare(patches().length, 1);
-            compare(patches()[0].body.enabled, !before);
+            compare(patches()[0].body.bypass, before);
             compare(filter.stage.enabled, before);
+            const compressor = child(tab,"block-inputCompressor");
+            mouseClick(child(compressor,"bypass-inputCompressor"));
+            compare(patches().length,2);
+            compare(patches()[1].body,{bypass:compressor.stage.enabled});
         }
 
         function test_targetResetNeedsConfirmation() {

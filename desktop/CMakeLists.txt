@@ -95,6 +95,9 @@ qt_add_qml_module(scmixer
         qml/controls/Knob.qml
         qml/controls/Fader.qml
         qml/controls/ClipIndicator.qml
+        qml/controls/StripLevels.qml
+        qml/controls/StripChainMap.qml
+        qml/controls/LevelAxis.qml
         qml/controls/ScaleAxis.qml
         qml/controls/Meter.qml
         qml/controls/Toggle.qml
@@ -133,6 +136,7 @@ qt_add_qml_module(scmixer
         qml/controls/CompiledGraphLayout.js
         qml/controls/CompiledGraphMap.qml
         qml/measures/MeasuredOutputs.qml
+        qml/measures/MasterOverview.qml
         qml/measures/WaveformPanel.qml
         qml/measures/MeasuresContext.qml
         qml/graphs/ResponseScale.js
@@ -148,6 +152,11 @@ qt_add_qml_module(scmixer
         qml/panels/pages/CompactPage.qml
         qml/panels/StagePageRegistry.qml
         qml/panels/ProcessingWorkspace.qml
+        qml/panels/LanePresentation.js
+        qml/panels/LaneRow.qml
+        qml/panels/LaneStepInspector.qml
+        qml/panels/LaneLibrary.qml
+        qml/panels/LaneDestinations.qml
         qml/panels/LaneView.qml
         qml/panels/ProcessingOverview.qml
         qml/panels/StageSpectrumProbe.qml
@@ -161,6 +170,7 @@ qt_add_qml_module(scmixer
         qml/panels/GraphToolbar.qml
         qml/panels/GraphMapControl.qml
         qml/panels/GraphRails.qml
+        qml/panels/GraphMovePanel.qml
         qml/controls/DspGraph.qml
         qml/panels/SignalGraphTree.qml
         qml/panels/SignalRoutingMap.qml

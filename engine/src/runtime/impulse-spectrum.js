@@ -20,25 +20,34 @@ export function excitation(output, sampleRate) {
   return bytes;
 }
 
+// The window length is fixed. Both channels reuse the same FFT permutations and roots.
+const reversed = new Uint16Array(impulseFrames);
+const cosine = new Float64Array(impulseFrames/2), sine = new Float64Array(impulseFrames/2);
+for (let i=1;i<impulseFrames;i++) reversed[i] = (reversed[i>>1] >> 1) | ((i & 1)*(impulseFrames/2));
+for (let k=0;k<cosine.length;k++) {
+  const angle = -2*Math.PI*k/impulseFrames;
+  cosine[k] = Math.cos(angle); sine[k] = Math.sin(angle);
+}
 function transform(real) {
   const n = real.length, imag = new Float64Array(n);
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    while (j & bit) { j ^= bit; bit >>= 1; }
-    j ^= bit;
-    if (i < j) [real[i], real[j]] = [real[j], real[i]];
+  for (let i=1;i<n;i++) {
+    const j = reversed[i];
+    if (i<j) { const sample = real[i]; real[i] = real[j]; real[j] = sample; }
   }
-  for (let size = 2; size <= n; size *= 2) {
-    for (let k = 0; k < size / 2; k++) {
-      const angle = -2 * Math.PI * k / size, c = Math.cos(angle), s = Math.sin(angle);
-      for (let a = k; a < n; a += size) {
-        const b = a + size / 2, x = c * real[b] - s * imag[b], y = s * real[b] + c * imag[b];
-        real[b] = real[a] - x; imag[b] = imag[a] - y;
+  for (let size=2;size<=n;size*=2) {
+    const half = size/2, step = n/size;
+    for (let start=0;start<n;start+=size) {
+      for (let k=0;k<half;k++) {
+        const a = start+k, b = a+half, c = cosine[k*step], s = sine[k*step];
+        const x = c*real[b]-s*imag[b], y = s*real[b]+c*imag[b];
+        real[b] = real[a]-x; imag[b] = imag[a]-y;
         real[a] += x; imag[a] += y;
       }
     }
   }
-  return real.map((r, k) => Math.hypot(r, imag[k]) / amplitude);
+  const magnitude = new Float64Array(n/2+1);
+  for (let k=0;k<magnitude.length;k++) magnitude[k] = Math.sqrt(real[k]**2+imag[k]**2)/amplitude;
+  return magnitude;
 }
 
 function spectrum(bytes, rate, output) {
@@ -57,7 +66,9 @@ function spectrum(bytes, rate, output) {
   function channel(start, project) {
     const sample = i => project(data.readFloatLE(i * 8), data.readFloatLE(i * 8 + 4));
     const baseline = sample(start - 1);
-    return transform(Float64Array.from({length:impulseFrames}, (_, k) => sample(start + k) - baseline));
+    const real = new Float64Array(impulseFrames);
+    for (let k=0;k<real.length;k++) real[k] = sample(start+k)-baseline;
+    return transform(real);
   }
   if (output) return [channel(warmupFrames, (l,r) => (l+r)/2),
     channel(warmupFrames * 2 + impulseFrames, (l,r) => (l-r)/2)];

@@ -2,7 +2,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import SCMixer.Style as Styled
 import SCMixer.Theme
+import "../controls"
+import "LanePresentation.js" as Presentation
 
 ColumnLayout {
     id: view
@@ -11,9 +14,16 @@ ColumnLayout {
     required property var client
     required property bool running
     required property var parameters
-    signal backRequested()
+    signal backRequested
     signal stageSelected(var lane, var step)
+    property bool libraryOpen: false
+    property bool inspectorOpen: true
+    property string focusedLane: ""
+    readonly property var detailRows: rows.filter(r => r.lane.id === focusedLane)
+    readonly property bool inDetail: detailRows.length > 0
+    property bool destinationsOpen: true
     property var lanes: []
+    property var insertion: null
     property string pending: ""
     property string message: ""
     property var undo: null
@@ -25,207 +35,657 @@ ColumnLayout {
     readonly property bool editable: connected && running && !pending && !readError
 
     function refresh() {
-        const read = ++readId
-        if (!resources || !connected) return
+        const read = ++readId;
+        if (!resources || !connected)
+            return;
         resources.readLanes(view, (data, error) => {
-            if (read !== readId || !connected) return
-            readError = error || ""
-            if (error) return
-            if (JSON.stringify(lanes) !== JSON.stringify(data)) lanes = data
-            if (undo && !lanes.some(l => l.id === undo.lane && l.revision === undo.revision)) undo = null
-        })
+            if (read !== readId || !connected)
+                return;
+            readError = error || "";
+            if (error)
+                return;
+            if (JSON.stringify(lanes) !== JSON.stringify(data))
+                lanes = data;
+            if (undo) {
+                const lane = lanes.find(l => l.id === undo.lane);
+                if (undo.kind === "removedBus" ? !!lane : (!lane || lane.revision !== undo.revision || (undo.kind === "createdBus" && !lane.canRemove)))
+                    undo = null;
+            }
+        });
+    }
+    property var vstCatalog: null
+    property var sourceModel:null
+    property var dspLibrary: null
+    property string limitsError: ""
+    property var limits: ({})
+    property string selectedLane: ""
+    property string selectedOwner: ""
+    property string selectedStep: ""
+    property string refused: ""
+    property var scrollByLane: ({})
+    property var readings: ({})
+    property var reductions: ({})
+    onRunningChanged: if (!running) {
+        readings = ({});
+        reductions = ({});
+    }
+    readonly property var rows: Presentation.rows(lanes)
+    readonly property var currentRow: rows.find(row => row.owner.id === selectedOwner) || detailRows[0] || rows[0]
+    readonly property var currentStep: currentRow?.steps.find(s => s.id === selectedStep)
+    property var dropHint: null
+    function matchingOffer(row, offer) {
+        return row?.owner.library?.find(e => e.type === offer.type && e.stage === offer.stage && e.variantId === offer.variantId);
+    }
+    function locateOffer(entry, pointer, x, y) {
+        const pos = pointer.mapToItem(list.contentItem, x, y);
+        const index = list.indexAt(pos.x, pos.y);
+        const item = list.itemAtIndex(index);
+        dropHint = item ? item.offerAt(entry, pointer, x, y) : null;
+        return dropHint;
+    }
+    function revealLane(id) {
+        const root = rows.find(r => !r.depth && r.lane.id === id);
+        if (!root) return;
+        focusedLane = id;
+        if (selectedLane !== id || !currentStep)
+            select(root, root.steps[0]);
+        navigationFocus.restart();
+    }
+    function showOverview() {
+        focusedLane = "";
+        navigationFocus.restart();
+    }
+    Timer {
+        id: navigationFocus
+        interval: 0
+        onTriggered: {
+            if (view.inDetail) {
+                view.revealSelection();
+                back.forceActiveFocus();
+            } else {
+                overview.currentIndex = view.lanes.findIndex(lane => lane.id === view.selectedLane);
+                if (overview.currentIndex >= 0)
+                    overview.positionViewAtIndex(overview.currentIndex, ListView.Contain);
+                overview.currentItem?.forceActiveFocus();
+            }
+        }
+    }
+    function revealSelection(focusCard = false) {
+        const index = detailRows.findIndex(r => r.owner.id === selectedOwner);
+        if (index < 0) return;
+        list.positionViewAtIndex(index,ListView.Contain);
+        list.forceLayout();
+        list.itemAtIndex(index)?.revealStep(selectedStep,focusCard);
+    }
+    readonly property var stops: {
+        const items = [];
+        for (const row of detailRows)
+            row.steps.forEach((step,i) => items.push({row,step,column:row.columns[i]}));
+        return items.sort((a,b) => a.column - b.column);
+    }
+    readonly property int stopIndex: stops.findIndex(item => item.row.owner.id === selectedOwner && item.step.id === selectedStep)
+    function advance(offset, focusCard = false) {
+        const next = stops[stopIndex + offset];
+        if (!next) return;
+        select(next.row,next.step);
+        revealSelection(focusCard);
+    }
+    onLanesChanged: if (focusedLane && !lanes.some(l => l.id === focusedLane)) showOverview()
+    function settingsAvailable(row, step) {
+        return !!row?.lane && !!step && !step.custom && !row.depth && (row.lane.kind === "source" || row.lane.kind === "output")
+               && !!step.stage && row.lane.steps?.find(s => !s.custom && s.stage === step.stage)?.id === step.id;
+    }
+    function select(row, step) {
+        selectedLane = row.lane.id;
+        selectedOwner = row.owner.id;
+        selectedStep = step?.id || "";
+    }
+    function mutate(row, key, label, action, inverseKind, reversing, preview) {
+        if (!editable || (row && !lanes.some(l => l.id === row.lane.id && l.revision === row.lane.revision)))
+            return;
+        const connection = epoch;
+        insertion = preview || null;
+        pending = key;
+        refused = "";
+        message = label;
+        action((reply, error) => {
+            if (connection !== epoch)
+                return;
+            pending = "";
+            message = error || "";
+            refused = error ? key : "";
+            if (!error) {
+                insertion = null;
+                ++readId;
+                const created = key === "new-bus" && reply?.kind === "bus" ? reply : null;
+                const updated = reply?.lane || created;
+                const current = lanes.find(l => l.id === updated?.id);
+                if (inverseKind === "removedBus" && reply?.inverse?.token) {
+                    lanes = lanes.filter(l => l.id !== key);
+                    undo = reversing ? null : {
+                        lane: key,
+                        step: key,
+                        kind: inverseKind,
+                        revision: reply.inverse.revision,
+                        inverse: reply.inverse
+                    };
+                } else if (updated && (!current || current.revision <= updated.revision)) {
+                    if (current)
+                        lanes = lanes.map(l => l.id === updated.id ? updated : l);
+                    else if (created)
+                        lanes = lanes.concat([created]);
+                    undo = created ? {
+                        lane: created.id,
+                        revision: created.revision,
+                        step: created.id,
+                        kind: "createdBus",
+                        inverse: {
+                            remove: true
+                        }
+                    } : reversing || !reply.inverse ? null : {
+                        lane: updated.id,
+                        revision: updated.revision,
+                        step: key,
+                        kind: inverseKind,
+                        inverse: reply.inverse
+                    };
+                } else
+                    undo = null;
+            }
+            refresh();
+        });
     }
     function move(lane, step, after, reversing) {
-        if (!editable || !lane.moveTargets?.[step.id]?.includes(after)) return
-        const connection = epoch
-        pending = step.id
-        message = qsTr("Déplacement demandé…")
-        resources.moveStep(lane.id, step.id, after, lane.revision, view, (reply, error) => {
-            if (connection !== epoch) return
-            pending = ""
-            message = error || ""
-            if (!error) {
-                const current = lanes.find(l => l.id === lane.id)
-                if (current && current.revision <= reply.lane.revision) {
-                    ++readId
-                    lanes = lanes.map(l => l.id === lane.id ? reply.lane : l)
-                    undo = reversing ? null : {lane:lane.id, step:step.id, after:reply.inverse.after, revision:reply.lane.revision}
-                }
-            }
-            refresh()
-        })
+        const row = rows.find(r => r.lane.id === lane.id && r.steps.some(s => s.id === step.id));
+        if (!row?.owner.moveTargets?.[step.id]?.includes(after))
+            return;
+        mutate({
+            lane
+        }, step.id, qsTr("Déplacement demandé…"), done => resources.moveStep(lane.id, step.id, after, lane.revision, view, done), "step", reversing);
+    }
+    function setDestinations(lane, values, reversing) {
+        mutate({
+            lane
+        }, lane.id, qsTr("Destinations demandées…"), done => resources.setDestinations(lane.id, values, lane.revision, view, done), "destinations", reversing);
+    }
+    function insert(row, offer, after, cuts, pointB) {
+        const entry = matchingOffer(row, offer);
+        if (!entry || entry.reason || !entry.after?.includes(after))
+            return;
+        const body = {
+            type: entry.type
+        };
+        if (entry.type === "selector") {
+            if (!entry.pointsAfter?.[after ?? ""]?.includes(pointB))
+                return;
+            body.pointB = pointB;
+        }
+        if (entry.stage)
+            body.stage = entry.stage;
+        if (entry.variantId)
+            body.variantId = entry.variantId;
+        if (entry.type === "vst3") {
+            if (!(vstCatalog?.document?.effects || []).some(e => e.path === offer.pluginPath && (!e.status || e.status === "ready")))
+                return;
+            body.pluginPath = offer.pluginPath;
+        }
+        if (cuts?.length) {
+            body.cuts = cuts;
+            body.bands = cuts.length + 1;
+        }
+        if (after != null)
+            body.after = after;
+        if (row.depth)
+            body.bandId = row.owner.id;
+        mutate(row, row.owner.id, qsTr("Insertion demandée…"), done => resources.insertLaneStep(row.lane.id, body, row.lane.revision, view, done), "structural", false, {owner:row.owner.id, after, label:offer.label || offer.type});
+    }
+    function monitor(row, fields, reversing) {
+        const patch = Object.assign({}, fields);
+        if (row.depth)
+            patch.bandId = row.owner.id;
+        mutate(row, row.owner.id, qsTr("Écoute demandée…"), done => resources.monitorLane(row.lane.id, patch, row.lane.revision, view, done), "monitor", reversing);
+    }
+    function edit(row, step, fields, reversing) {
+        mutate(row, step.id, qsTr("Modification demandée…"), done => resources.editLaneStep(row.lane.id, step.id, fields, row.lane.revision, view, done), "step", reversing);
+    }
+    function cut(row, step, add, hz) {
+        if (!step.canEditCuts || !Number.isFinite(hz))
+            return;
+        mutate(row, step.id, qsTr("Modification des coupures demandée…"), done => resources.editLaneCut(row.lane.id, step.id, add, hz, row.lane.revision, view, done), "structural", false);
+    }
+    function reverse() {
+        const u = undo, row = rows.find(r => !r.depth && r.lane.id === u?.lane && r.lane.revision === u.revision);
+        if (u?.kind === "removedBus") {
+            mutate(null, u.step, qsTr("Rétablissement du bus demandé…"), done => resources.undoLane(u.lane, u.inverse.token, u.revision, view, done), "structural", true);
+            return;
+        }
+        if (!row)
+            return;
+        if (u.inverse.token)
+            mutate(row, u.step, qsTr("Annulation demandée…"), done => resources.undoLane(u.lane, u.inverse.token, u.revision, view, done), "structural", true);
+        else if (u.kind === "createdBus" && row.lane.canRemove)
+            mutate(row, u.lane, qsTr("Annulation demandée…"), done => resources.removeBus(u.lane, u.revision, view, done), "structural", true);
+        else if (u.kind === "monitor")
+            monitor(rows.find(r => r.owner.id === u.step) || row, u.inverse, true);
+        else if (u.kind === "destinations")
+            setDestinations(row.lane, u.inverse, true);
+        else if (u.inverse.after)
+            move(row.lane, {
+                id: u.step
+            }, u.inverse.after, true);
+        else if (u.kind === "step")
+            edit(row, {
+                id: u.step
+            }, u.inverse, true);
     }
     function title(lane, step) {
-        const catalog = parameters?.[lane.kind]?.[step.stage]
-        return catalog?.label || step.plugin?.name || step.model || step.type
+        const catalog = parameters?.[lane.kind]?.[step.stage];
+        return (step.custom ? parameters?.[step.scope || "source"]?.[step.stage]?.label : catalog?.label) || step.plugin?.name || (step.stage === "bandCompressor" ? qsTr("Compresseur multibande") : "") || step.model || ({
+                splitter: qsTr("Répartiteur"),
+                sum: qsTr("Somme"),
+                selector: qsTr("Sélecteur A/B")
+            })[step.type] || step.type;
     }
-    Component.onCompleted: { completed = true; refresh() }
+    function readLimits() {
+        const connection = epoch;
+        if (connected)
+            vstCatalog?.refresh();
+        if (connected)
+            resources?.readLaneLimits?.(view, (data, error) => {
+                if (connection !== epoch)
+                    return;
+                limitsError = error || "";
+                if (!error)
+                    limits = data || {};
+            });
+    }
+    Component.onCompleted: {
+        completed = true;
+        readLimits();
+        refresh();
+    }
     onConnectedChanged: {
-        ++epoch
-        ++readId
-        pending = ""
-        undo = null
-        lanes = []
-        message = ""
-        readError = ""
-        if (completed && connected) refresh()
+        ++epoch;
+        ++readId;
+        pending = "";
+        insertion = null;
+        undo = null;
+        lanes = [];
+        message = "";
+        readError = "";
+        limits = {};
+        limitsError = "";
+        readings = {};
+        reductions = {};
+        refused = "";
+        if (completed && connected) {
+            readLimits();
+            refresh();
+        }
     }
     Connections {
         target: view.client
         function onEventReceived(type, data) {
-            if (type === "lanes.changed") view.refresh()
+            if (type === "lanes.changed") {
+                view.readings = ({});
+                view.reductions = ({});
+                view.refresh();
+            }
+            if (type === "laneGainReduction" && view.connected && view.running && Number.isFinite(data?.reductionDb))
+                view.reductions = Object.assign({}, view.reductions, {
+                    [data.target]: Object.assign({}, view.reductions[data.target], {
+                        [data.band]: data.reductionDb
+                    })
+                });
+            if (!view.connected || !view.running || !Number.isFinite(data?.peakDb)) return;
+            if (type === "laneMeter")
+                view.recordLevels(data.target, data.channel, data);
+            if (type === "sourceMeter" || type === "outputMeter") {
+                const lane = view.lanes.find(l => l.instrumented?.event === type && l.instrumented.target === (data.sourceId || data.output));
+                if (!lane) return;
+                if (type === "sourceMeter") view.recordLevels(lane.id, -1, data);
+                else if (data.channel === "left" || data.channel === "right")
+                    view.recordLevels(lane.id, data.channel === "left" ? 0 : 1, data);
+            }
         }
     }
 
+    function recordLevels(target, channel, data) {
+        const key = target + "/-1";
+        if (channel === -1) {
+            readings = Object.assign({}, readings, {[key]:data});
+            return;
+        }
+        const channels = (readings[key]?.channels || []).slice();
+        channels[channel] = data;
+        readings = Object.assign({}, readings, {[key]:{
+            peakDb:channels.reduce((peak,c)=>Math.max(peak,c.peakDb),-Infinity),
+            rmsDb:channels.reduce((rms,c)=>Math.max(rms,c.rmsDb),-Infinity),
+            channels
+        }});
+    }
+
     RowLayout {
-        Button { text: qsTr("Retour"); onClicked: view.backRequested() }
-        Label { text: qsTr("Couloirs"); color: Theme.text; font.bold: true; Layout.fillWidth: true }
-        Button {
-            text: qsTr("Annuler le déplacement")
+        ActionButton {
+            id: back
+            objectName: "lane-back"
+            text: view.inDetail ? qsTr("Vue d’ensemble") : qsTr("Retour")
+            onClicked: view.inDetail ? view.showOverview() : view.backRequested()
+        }
+        Label {
+            text: view.inDetail ? view.detailRows[0].title : qsTr("Couloirs")
+            elide: Text.ElideRight
+            color: Theme.text
+            font.bold: true
+            Layout.fillWidth: true
+        }
+        ActionButton {
+            text: qsTr("Nouveau couloir…")
+            visible: !view.inDetail
+            objectName: "lane-new-bus"
+            enabled: view.editable && !!view.resources?.createBus && view.busTargets.length > 0
+            onClicked: newBus.open()
+        }
+        ActionButton {
+            text: qsTr("Annuler")
             objectName: "lane-undo"
             enabled: view.editable && !!view.undo
-            onClicked: {
-                const u = view.undo
-                const lane = view.lanes.find(l => l.id === u.lane && l.revision === u.revision)
-                if (lane) view.move(lane, lane.steps.find(s => s.id === u.step), u.after, true)
-            }
+            onClicked: view.reverse()
+        }
+    }
+    Flow {
+        visible: view.inDetail
+        Layout.fillWidth: true
+        spacing: 6
+        ActionButton {
+            objectName: "lane-toggle-library"
+            text: qsTr("Bibliothèque")
+            checkable: true
+            checked: view.libraryOpen
+            Accessible.name: checked ? qsTr("Replier la bibliothèque") : qsTr("Afficher la bibliothèque")
+            Accessible.checkable: true
+            Accessible.checked: checked
+            onClicked: view.libraryOpen = checked
+        }
+        ActionButton {
+            objectName: "lane-toggle-destinations"
+            text: qsTr("Destinations")
+            checkable: true
+            checked: view.destinationsOpen
+            Accessible.name: checked ? qsTr("Replier les destinations") : qsTr("Afficher les destinations")
+            Accessible.checkable: true
+            Accessible.checked: checked
+            onClicked: view.destinationsOpen = checked
+        }
+        ActionButton {
+            text: qsTr("Inspecteur")
+            checkable: true
+            checked: view.inspectorOpen
+            Accessible.checkable: true
+            Accessible.checked: checked
+            onClicked: view.inspectorOpen = checked
         }
     }
     Label {
         Layout.fillWidth: true
-        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || view.message
+        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || view.message || view.limitsError
         visible: text.length > 0
         color: Theme.warn
         wrapMode: Text.Wrap
     }
 
     Button {
-        visible: view.connected && !!view.readError
+        visible: view.connected && (!!view.readError || !!view.limitsError)
         text: qsTr("Relire les couloirs")
-        onClicked: view.refresh()
+        onClicked: {
+            view.readLimits();
+            view.refresh();
+        }
     }
 
+    readonly property var busTargets: lanes.filter(l => l.kind === "output" || l.kind === "bus").map(l => ({
+                kind: "lane",
+                laneId: l.id,
+                width: l.width,
+                levelDb: 0,
+                mute: false
+            }))
+    Dialog {
+        id: newBus
+        title: qsTr("Nouveau couloir de bus")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Cancel
+        ColumnLayout {
+            Styled.TextField {
+                id: busName
+                placeholderText: qsTr("Nom du bus")
+                Accessible.name: placeholderText
+            }
+            Styled.TextField {
+                id: busWidth
+                placeholderText: qsTr("Largeur du bus en canaux")
+                Accessible.name: placeholderText
+                validator: IntValidator {
+                    bottom: 1
+                }
+            }
+            Styled.ComboBox {
+                id: busDestination
+                model: view.busTargets.map(d => Presentation.destinationName(d, view.lanes))
+                Accessible.name: qsTr("Première destination")
+            }
+            Styled.TextField {
+                id: busMap
+                placeholderText: qsTr("Canaux du bus → destination (1→1, 2→2)")
+                Accessible.name: placeholderText
+            }
+            ActionButton {
+                readonly property var pairs: Presentation.parsePairs(busMap.text, Number(busWidth.text), view.busTargets[busDestination.currentIndex]?.width)
+                text: qsTr("Créer le bus")
+                enabled: view.editable && !!busName.text.trim() && busWidth.acceptableInput && !!pairs && busDestination.currentIndex >= 0
+                onClicked: {
+                    const destination = Presentation.destination(view.busTargets[busDestination.currentIndex]);
+                    destination.channelMap = pairs;
+                    view.mutate(null, "new-bus", qsTr("Création demandée…"), done => view.resources.createBus(busName.text.trim(), Number(busWidth.text), [destination], view, done), "structural", false);
+                    newBus.close();
+                }
+            }
+        }
+        onOpened: {
+            busName.clear();
+            busWidth.clear();
+            busMap.clear();
+            busName.forceActiveFocus();
+        }
+    }
     ListView {
-        id: list
+        id: overview
+        objectName: "lanes-overview"
+        visible: !view.inDetail
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        spacing: 12
+        spacing: 5
         model: view.lanes
         ScrollBar.vertical: ScrollBar {}
-        delegate: Column {
-            id: laneRow
+        delegate: Button {
+            id: entry
             required property var modelData
-            width: list.width
-            spacing: 4
-            Label { text: laneRow.modelData.name; color: Theme.text; font.bold: true }
-            Flickable {
-                id: strip
-                width: parent.width
-                height: cards.height + 16
-                contentWidth: cards.width
-                boundsBehavior: Flickable.StopAtBounds
+            required property int index
+            objectName: "open-lane-" + modelData.id
+            width: overview.width
+            readonly property int stepCount: view.rows.filter(r => r.lane.id === modelData.id).reduce((n,r) => n + r.steps.length, 0)
+            height: 50
+            padding: 10
+            Accessible.name: qsTr("Ouvrir le couloir %1").arg(modelData.name)
+            onClicked: view.revealLane(modelData.id)
+            background: Rectangle {
+                radius: Theme.radiusLg
+                color: entry.hovered || view.selectedLane === entry.modelData.id ? Theme.surfaceRaised : Theme.surfaceBase
+                border.color: entry.visualFocus ? Theme.focusRing : Theme.line
+            }
+            contentItem: RowLayout {
+                spacing: 12
+                Label {
+                    Layout.fillWidth: true
+                    text: entry.modelData.name
+                    color: Theme.textTitle
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+                Label {
+                    visible: overview.width >= 580
+                    text: ({source:qsTr("Source"),bus:qsTr("Bus"),output:qsTr("Sortie")})[entry.modelData.kind] || ""
+                    color: Theme.textSecondary
+                    Layout.preferredWidth: 65
+                }
+                Label {
+                    text: entry.stepCount + (entry.stepCount === 1 ? qsTr(" étape") : qsTr(" étapes"))
+                    color: Theme.textSecondary
+                }
+                Label {
+                    visible: overview.width >= 580
+                    Layout.preferredWidth: Math.min(300,overview.width / 4)
+                    text: (entry.modelData.destinations || []).map(d => Presentation.destinationName(d,view.lanes)).join(" · ")
+                    color: Theme.textPrimary
+                    elide: Text.ElideRight
+                }
+                Label { text: "›"; color: Theme.focusRing; font.pixelSize: Theme.fontTab }
+            }
+        }
+    }
+    GridLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        visible: view.inDetail
+        columns: view.width < 850 ? 1 : 1 + Number(view.libraryOpen) + Number(view.inspectorOpen)
+        Rectangle {
+            visible: view.libraryOpen
+            color: Theme.surfaceBase
+            radius: Theme.radiusLg
+            Layout.fillHeight: view.width >= 850
+            Layout.fillWidth: view.width < 850
+            Layout.preferredHeight: view.width >= 850 ? -1 : Math.min(196, view.height / 4)
+            Layout.preferredWidth: view.width >= 850 ? 192 : view.width
+            LaneLibrary {
+                anchors.fill: parent
+                anchors.margins: 8
+                controller: view
+            }
+        }
+        ListView {
+            id: list
+            objectName: "lane-scroll"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            spacing: 8
+            header: RowLayout {
+                width: list.width
+                visible: width >= 420
+                height: visible ? 24 : 0
+                spacing: 6
+                Label {
+                    Layout.preferredWidth: 176
+                    text: qsTr("Couloir")
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontSmall
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Chaîne · ordre d’exécution →")
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontSmall
+                }
+                Label {
+                    visible: view.destinationsOpen
+                    Layout.preferredWidth: 96
+                    text: qsTr("Sortie")
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontSmall
+                }
+            }
+            model: view.detailRows
+            ScrollBar.vertical: ScrollBar {}
+            delegate: LaneRow {
+                required property var modelData
+                required property int index
+                controller: view
+                row: modelData
+                width: list.width
+                sectionTitle: !row.depth && row.lane.kind !== view.detailRows[index - 1]?.lane.kind ? ({
+                        source: qsTr("Sources"),
+                        bus: qsTr("Bus"),
+                        output: qsTr("Sorties")
+                    })[row.lane.kind] || "" : ""
+            }
+        }
+        Rectangle {
+            visible: view.inspectorOpen
+            Layout.fillWidth: view.width < 850
+            Layout.fillHeight: view.width >= 850
+            Layout.preferredWidth: view.width >= 850 ? Math.min(360,view.width * 0.30) : -1
+            Layout.preferredHeight: view.width >= 850 ? -1 : Math.min(170,view.height / 3)
+            radius: Theme.radiusLg
+            color: Theme.surfaceRaised
+            ScrollView {
+                id: inspectorScroll
+                anchors.fill: parent
+                anchors.margins: 10
                 clip: true
-                ScrollBar.horizontal: ScrollBar {}
-                property string anchorId: ""
-                property var gesture: null
-                property real pointerX: 0
-                property real pointerY: 0
-
-                function point(card, x, y) {
-                    const p = card.mapToItem(strip, x, y)
-                    pointerX = p.x
-                    pointerY = p.y
-                    locate()
-                }
-                function locate() {
-                    anchorId = ""
-                    if (!gesture || pointerX < 0 || pointerX > width || pointerY < 0 || pointerY > cards.height) return
-                    const x = pointerX + contentX
-                    for (let i = 0; i < items.count; ++i) {
-                        const card = items.itemAt(i)
-                        if (card && x >= card.x && x < card.x + card.width + cards.spacing) {
-                            if (gesture.anchors.includes(card.modelData.id)) anchorId = card.modelData.id
-                            break
+                contentWidth: availableWidth
+                Column {
+                    width: inspectorScroll.availableWidth
+                    spacing: 8
+                    Label { text: qsTr("Inspecteur"); color: Theme.textTitle; font.bold: true }
+                    Label {
+                        objectName: "lane-inspector-title"
+                        width: parent.width
+                        text: view.currentStep ? view.title(view.currentRow.lane,view.currentStep) : qsTr("Aucune étape sélectionnée")
+                        color: Theme.textPrimary
+                        font.pixelSize: Theme.fontTab
+                        wrapMode: Text.Wrap
+                    }
+                    Label {
+                        width: parent.width
+                        visible: !!view.currentStep
+                        text: view.currentRow?.title + " · " + qsTr("Étape %1 sur %2")
+                            .arg(view.stopIndex + 1).arg(view.stops.length)
+                        color: Theme.textSecondary
+                        wrapMode: Text.Wrap
+                    }
+                    Label {
+                        width: parent.width
+                        text: [view.currentStep?.loadedModel || view.currentStep?.model, view.currentStep?.plugin?.path,
+                               view.currentStep?.bypass ? qsTr("Contournée") : "",view.currentStep?.reason].filter(Boolean).join("\n")
+                        visible: text.length > 0
+                        color: Theme.textPrimary
+                        wrapMode: Text.WrapAnywhere
+                    }
+                    ActionButton {
+                        text: qsTr("Réglages et fiche DSP")
+                        visible: view.settingsAvailable(view.currentRow,view.currentStep)
+                        onClicked: view.stageSelected(view.currentRow.lane,view.currentStep)
+                    }
+                    Row {
+                        spacing: 5
+                        ActionButton {
+                            text: qsTr("Précédente")
+                            enabled: view.stopIndex > 0
+                            onClicked: view.advance(-1)
+                        }
+                        ActionButton {
+                            objectName: "lane-next-step"
+                            text: qsTr("Suivante")
+                            enabled: view.stopIndex < view.stops.length - 1
+                            onClicked: view.advance(1)
                         }
                     }
-                }
-                Timer {
-                    interval: 35
-                    repeat: true
-                    running: !!strip.gesture && strip.pointerY >= 0 && strip.pointerY <= cards.height &&
-                             strip.pointerX >= 0 && strip.pointerX <= strip.width &&
-                             (strip.pointerX < 24 || strip.pointerX > strip.width - 24)
-                    onTriggered: {
-                        strip.contentX = Math.max(0, Math.min(strip.contentWidth - strip.width,
-                            strip.contentX + (strip.pointerX < 24 ? -12 : 12)))
-                        strip.locate()
-                    }
-                }
-                Row {
-                    id: cards
-                    spacing: 6
-                    Repeater {
-                        id: items
-                        model: laneRow.modelData.steps
-                        delegate: Button {
-                            id: card
-                            required property var modelData
-                            required property int index
-                            readonly property var lane: laneRow.modelData
-                            readonly property var anchorsAfter: lane.moveTargets?.[modelData.id] || []
-                            objectName: "lane-step-" + modelData.id
-                            text: view.title(lane, modelData)
-                            flat: !anchorsAfter.length
-                            highlighted: view.pending === modelData.id || strip.gesture?.step === modelData.id
-                            Accessible.description: anchorsAfter.length ? qsTr("Déplacer par glissement ou avec Alt et les flèches gauche et droite.") : ""
-                            ToolTip.visible: hovered && anchorsAfter.length > 0
-                            ToolTip.text: Accessible.description
-                            onClicked: if (modelData.stage) view.stageSelected(lane, modelData)
-                            Keys.onPressed: event => {
-                                if (!view.editable || !(event.modifiers & Qt.AltModifier)) return
-                                const target = event.key === Qt.Key_Left ? index - 2 : event.key === Qt.Key_Right ? index + 1 : -1
-                                const after = lane.steps[target]?.id
-                                if (after && anchorsAfter.includes(after)) {
-                                    event.accepted = true
-                                    view.move(lane, modelData, after, false)
-                                }
-                            }
-                            Rectangle {
-                                anchors.right: parent.right
-                                height: parent.height
-                                width: 3
-                                color: Theme.accent
-                                visible: strip.anchorId === card.modelData.id
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                enabled: view.editable && card.anchorsAfter.length > 0
-                                preventStealing: true
-                                property real startX
-                                property real startY
-                                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                onPressed: mouse => {
-                                    startX = mouse.x; startY = mouse.y
-                                    card.forceActiveFocus()
-                                }
-                                onPositionChanged: mouse => {
-                                    if (!pressed) return
-                                    if (!strip.gesture && Math.hypot(mouse.x - startX, mouse.y - startY) >= Qt.styleHints.startDragDistance)
-                                        strip.gesture = {step:card.modelData.id, anchors:card.anchorsAfter.filter(id => id !== card.lane.steps[card.index - 1]?.id)}
-                                    if (strip.gesture) strip.point(card, mouse.x, mouse.y)
-                                }
-                                onReleased: mouse => {
-                                    if (strip.gesture) {
-                                        strip.point(card, mouse.x, mouse.y)
-                                        const after = strip.anchorId
-                                        strip.gesture = null; strip.anchorId = ""
-                                        if (after) view.move(card.lane, card.modelData, after, false)
-                                    } else if (containsMouse && card.modelData.stage) view.stageSelected(card.lane, card.modelData)
-                                }
-                                onCanceled: { strip.gesture = null; strip.anchorId = "" }
-                            }
-                        }
+                    Loader {
+                        width: parent.width
+                        active: view.inDetail && !!view.currentStep
+                        sourceComponent: LaneStepInspector { controller: view }
                     }
                 }
             }

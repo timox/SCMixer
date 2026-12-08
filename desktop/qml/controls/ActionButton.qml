@@ -25,6 +25,6 @@ Button {
         radius: Theme.radiusSm
         color: button.checked ? Theme.accent : button.down ? Theme.panel2 : "transparent"
         border.width: button.visualFocus ? 2 : 1
-        border.color: button.visualFocus || (button.hovered && button.enabled) ? Theme.accent : Theme.line
+        border.color: button.visualFocus || (button.hovered && button.enabled) ? Theme.accent : Theme.controlBorder
     }
 }

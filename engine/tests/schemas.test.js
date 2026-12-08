@@ -32,6 +32,14 @@ test('defaultOutput reproduit les défauts', () => {
   assert.equal(o.compressor.slopeAbove, 0.25); assert.equal(o.compressor.bypass, true);
   assert.deepEqual(Output.parse(o), o);
 });
+test('les anciennes égalisations restent actives avec tous leurs réglages', () => {
+  for (const [schema,settings] of [[SourceProcessing,defaultSourceProcessing()],[Output,defaultOutput()]]) {
+    delete settings.eq.bypass;
+    settings.eq.lowSolo = true;
+    const parsed = schema.parse(settings);
+    assert.deepEqual(parsed.eq,{...settings.eq,bypass:false});
+  }
+});
 test('les schémas sont stricts', () => {
   assert.throws(() => SourceProcessing.shape.eq.parse({ low: 0.5, mid: 0.5, high: 0.5, extra: 1 }));
   assert.throws(() => CompBand.parse({ ...defaultSourceProcessing().inputCompressor, slopeAbove: 11 }));
@@ -68,7 +76,7 @@ test('session, création, patch, preset', () => {
 });
 test('ApiError et codes', () => {
   assert.deepEqual(codes, {
-    VALIDATION: 400, NOT_FOUND: 404, LANE_CHANGED: 409, NO_DESTINATION: 409, CHANNEL_OVERLAP: 409, CHANNEL_LIMIT: 400, ENGINE_NOT_RUNNING: 409,
+    VALIDATION: 400, NOT_FOUND: 404, LANE_CHANGED: 409, NO_DESTINATION: 409, CYCLE: 409, BUS_IN_USE: 409, MAX_BANDS:409, MAX_DEPTH:409, SUM_REQUIRED:409, VST3_LAYOUT:409, CHANNEL_OVERLAP: 409, CHANNEL_LIMIT: 400, ENGINE_NOT_RUNNING: 409,
     NATIVE_VARIANT: 409, VARIANT_NAME_EXISTS: 409,
     ENGINE_BUSY: 409, ENGINE_RESTART_REQUIRED: 409, MODEL_UNAVAILABLE: 409, TIMOXVASIO_NOT_READY: 409, BENCH_RUNNING: 409, BENCH_NOT_RUNNING: 409,
     RECORDING_STATE: 409, RECORDING_FILE_EXISTS: 409, RECORDING_OPEN_FAILED: 502, ANALYZER_STATE: 409, SC_COMMAND_FAILED: 502,

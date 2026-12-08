@@ -461,6 +461,23 @@ server.waitForBoot({
     0.3.wait;
     steadyA = getBus.(peakBus);
     check.(steadyA > 0.1, "régime établi largeur 2 trop faible : " ++ steadyA);
+    ~mxSetLaneSends.("xf", 0.5, 0.25);
+    probe.set(\reset, 1); 0.1.wait;
+    check.((getBus.(peakBus) - (steadyA * 0.5)).abs < 0.001, "Envoi Master à demi-niveau");
+    probe.set(\bus, ~mxCueBus.index, \reset, 1); 0.1.wait;
+    check.((getBus.(peakBus) - (steadyA * 0.25)).abs < 0.001, "Envoi Cue indépendant");
+    ~mxSetLaneSends.("xf", 1, -1);
+    probe.set(\bus, ~mxMasterBus.index, \reset, 1); 0.1.wait;
+    ~mxLaneInstall.("source","xf",(busCount:1,blocks:[(anchors:["mix"],ops:[
+      (kind:"laneTap",bus:0,left:1),
+      (kind:"inputGain",bus:0,args:(gain:0.25,meterId:(-1))),
+      (kind:"laneSelect",id:"ab",bus:0,left:1,args:(selectedB:0))])]));
+    0.05.wait; probe.set(\reset,1); 0.1.wait;
+    check.((getBus.(peakBus) - (steadyA * 0.25)).abs < 0.001,"Le sélecteur restitue A traité");
+    ~mxLaneChoice.("source","xf","ab",1);
+    0.05.wait; probe.set(\reset,1); 0.1.wait;
+    check.((getBus.(peakBus) - steadyA).abs < 0.001,"Le sélecteur restitue B pris en amont");
+    ~mxLaneInstall.("source","xf",(busCount:0,blocks:[]));
     node = ~mxSources["xf"][\nodes];
     // Échantillonneur : réinitialise la sonde puis lit le maximum à chaque tour, pendant tout le déplacement.
     samples = List.new;

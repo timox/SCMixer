@@ -46,9 +46,20 @@ export class VstInserts {
     return record;
   }
 
-  async open(sourceId, instanceId, pluginPath) {
+  unavailable(sourceId, step, error) {
+    if (this.records.has(step.id)) return;
+    const record = {sourceId,instanceId:step.id,pluginPath:step.plugin.path,name:step.plugin.name,classId:step.plugin.classId,
+      generation:nextGeneration++,beforeStage:'mix',directConfirmed:true,bypass:step.bypass};
+    this.records.set(step.id,record);
+    this.publish(record,error.code === 'NOT_FOUND' ? 'missing' : 'failed',error.message);
+  }
+
+  async open(sourceId, instanceId, pluginPath, saved, anchor, replaceMissing = false) {
     const revision = this.catalog.policySignal;
-    const resolved = await this.catalog.resolve(pluginPath);
+    const effect = await this.catalog.describe(pluginPath);
+    const sameClass = saved?.plugin.classId === effect.cid;
+    if (saved && !sameClass && !replaceMissing) throw new ApiError('NOT_FOUND',404,'La classe VST3 enregistrée est absente de ce module.');
+    const resolved = effect.path;
     if (this.closed) throw new ApiError('ENGINE_NOT_RUNNING', 409, 'Session moteur terminée.');
     const previous = this.records.get(instanceId);
     if (previous) {
@@ -58,13 +69,13 @@ export class VstInserts {
       return { created: false, record: { ...previous } };
     }
     const generation = nextGeneration++;
-    const record = { sourceId, instanceId, pluginPath: resolved, name: path.basename(resolved, path.extname(resolved)),
+    const record = { sourceId, instanceId, pluginPath: resolved, name: effect.name, classId:effect.cid, bypass:saved?.bypass ?? false,
       beforeStage: 'mix', generation, status: null, reason: null, directConfirmed: false };
     this.records.set(instanceId, record);
     this.opening.add(record);
     this.publish(record, 'opening');
     try {
-      await this.attach(record, revision);
+      await this.attach(record, revision, sameClass ? saved.plugin : undefined, anchor);
       if (this.closed || !['opening', 'unresponsive'].includes(record.status)) throw new Error('Ouverture interrompue.');
       if (record.status === 'opening') this.publish(record, 'active');
       return { created: true, record: { ...record } };
@@ -73,13 +84,14 @@ export class VstInserts {
         this.publish(record, 'failed', error.message);
         this.recoverInBackground(record);
       }
+      if (error.message.includes('VST3_LAYOUT')) throw new ApiError('VST3_LAYOUT',409,error.message);
       throw new ApiError('SC_COMMAND_FAILED', 502, `Ouverture VST3 : ${error.message}`);
     } finally {
       this.opening.delete(record);
     }
   }
 
-  async attach(record, revision) {
+  async attach(record, revision, program, anchor) {
     const { sourceId, instanceId, generation, pluginPath } = record;
     const args = [sourceId, instanceId, pluginPath.replaceAll('\\', '/')].map(value => JSON.stringify(value)).join(',');
     await this.supervisor.open({
@@ -88,9 +100,35 @@ export class VstInserts {
         if (this.closed || !['opening', 'unresponsive'].includes(record.status)) throw new Error('Ouverture interrompue.');
         if (revision.aborted) await this.catalog.resolve(pluginPath);
         this.openCommands.add(record);
-        const reply = await this.run(`~mxVstOpen.(${args})`);
+        const run = file => this.run(`~mxVstOpen.(${args},${file ? JSON.stringify(file) : 'nil'},${record.bypass},${anchor ? JSON.stringify(anchor) : 'nil'})`);
+        const reply = program?.state === undefined ? await run() : await this.programFile(async file => {
+          await fs.writeFile(file,Buffer.from(program.state,'base64'));
+          if (program.parameters) await fs.writeFile(file+'.params',program.parameters.map(value => value+'\n').join(''));
+          return run(file);
+        });
         if (reply !== 'active') throw new Error('Insertion non confirmée par scsynth.');
       },
+    });
+  }
+
+  async programFile(action) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(),'mx-vst-state-'));
+    try { return await action(path.join(dir,'state.vstpreset').replaceAll('\\','/')); }
+    finally { await fs.rm(dir,{recursive:true,force:true}); }
+  }
+
+  async saveProgram(source, id, generation) {
+    this.active(source,id,generation);
+    return this.programFile(async file => {
+      const args = [source,id,file].map(v => JSON.stringify(v)).join(',');
+      if (await this.run(`~mxVstSave.(${args})`) !== 'ok') throw new ApiError('SC_COMMAND_FAILED',502,'Enregistrement de l’état VST3 non confirmé.');
+      this.active(source,id,generation);
+      const state = (await fs.readFile(file)).toString('base64');
+      const values = (await fs.readFile(file+'.params','utf8')).trim();
+      const parameters = values ? values.split(/\r?\n/).map(Number) : [];
+      if (parameters.some(value => !Number.isFinite(value) || value < 0 || value > 1))
+        throw new ApiError('SC_COMMAND_FAILED',502,'Paramètres normalisés VST3 invalides.');
+      return {state,parameters};
     });
   }
 

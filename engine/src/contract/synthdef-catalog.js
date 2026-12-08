@@ -48,7 +48,7 @@ export const SYNTHDEF_CATALOG = Object.freeze({
   output: Object.freeze({
     compressor: Object.freeze({
       slot: 'compressor',
-      snippet: Object.freeze({ file: 'sc/graph.scd', shared: Object.freeze(['mxOutputCompressorDef']) }),
+      snippet: Object.freeze({ file: 'sc/graph.scd', shared: Object.freeze(['mxCompanderGain','mxMeasuredGain','mxOutputCompressorDef']) }),
       structural: ['bus'],
       availability: 'Compander est fourni avec SuperCollider ; les SynthDef sont vérifiés au démarrage.',
       position: 'Après écrêteur, avant limiteur',
@@ -62,7 +62,7 @@ export const SYNTHDEF_CATALOG = Object.freeze({
     }),
     limiter: Object.freeze({
       slot: 'limiter',
-      snippet: Object.freeze({ file: 'sc/graph.scd', shared: Object.freeze([]) }),
+      snippet: Object.freeze({ file: 'sc/graph.scd', shared: Object.freeze(['mxMeasuredGain']) }),
       structural: ['bus'],
       availability: 'UGen standard SuperCollider ; SynthDef vérifié au démarrage.',
       position: 'Après compresseur',
@@ -197,6 +197,20 @@ function dynamicsFunctions(model) {
   ] }, compander, gain];
 }
 
+export const GAIN_METER_FUNCTIONS = [
+  {name:'DC.ar',parameters:[argument('in','fixed','Signal unité qui traverse le second Compander, avec le même détecteur et les mêmes temps que le traitement. Son amplitude donne le gain avant mul et add.')]},
+  {name:'Impulse.kr',parameters:[argument('freq','fixed','10 Hz, cadence des mesures SCMixer. Le contournement suspend les messages.')]},
+  {name:'A2K.kr',parameters:[signal('in','Gain instantané du Compander, minimum des canaux pour une paire stéréo.')]},
+  {name:'SendReply.kr',parameters:[signal('trig','Impulsion de mesure quand le compresseur est actif.'),argument('cmdName','fixed','/mx/gain-reduction'),signal('values','Gain linéaire avant compensation. Le moteur publie son atténuation en dB.'),argument('replyID','fixed','−1 pour un compresseur simple. Pour trois bandes, indice 0, 1 ou 2.')]},
+];
+export const MEASURED_GAIN_FUNCTIONS = [
+  {name:'DC.ar',parameters:[argument('in','fixed','1 sert uniquement de dénominateur de substitution pour un échantillon de référence nul.')]},
+  {name:'Select.ar',parameters:[signal('which','Présence d’un échantillon non nul.'),signal('array','Valeur de substitution et amplitude de référence.')]},
+  {name:'Impulse.kr',parameters:[argument('freq','fixed','10 Hz pour la fenêtre de mesure.')]},
+  {name:'Peak.kr',parameters:[signal('in','Perte maximale d’amplitude relative des canaux.'),signal('trig','Réinitialise la crête à chaque relevé.')]},
+  {name:'SendReply.kr',parameters:[signal('trig','Fin de fenêtre si le traitement est actif.'),argument('cmdName','fixed','/mx/gain-reduction'),signal('values','Gain minimal observé pendant la fenêtre. Un échantillon de référence nul ne contribue pas.'),argument('replyID','fixed','−1, mesure de l’étape entière.')]},
+];
+
 export function synthDefFunctions(slot, model) {
   const functions = slot === 'hp' || slot === 'lp' ? [filterFunction(model)] : dynamicsFunctions(model);
   const stageControls = [argument('inserted', 'api', 'Insère ou retire le nœud du graphe sans effacer ses valeurs. Activer le traitement depuis l’interface insère aussi le nœud si nécessaire.', ['inserted'])];
@@ -204,5 +218,10 @@ export function synthDefFunctions(slot, model) {
   stageControls.push(slot === 'compressor'
     ? direct('bypass', 'Choisit entre le signal direct et le signal compressé.')
     : direct('enabled', 'Active le chemin traité ou laisse passer le signal direct.'));
-  return [...functions, LAG_FUNCTION, { name: 'Commandes du graphe', parameters: stageControls }];
+  const meters = slot === 'limiter' ? [...MEASURED_GAIN_FUNCTIONS,
+    {name:'SampleRate.ir',parameters:[]},{name:'SampleDur.ir',parameters:[]},
+    {name:'DelayN.ar',parameters:[audio,derived('maxdelaytime','Deux fenêtres du limiteur arrondies en échantillons, à la fréquence du serveur.',['durMs']),
+      derived('delaytime','Aligne la référence avec les échantillons limités.',['durMs'])]}]
+    : slot === 'compressor' ? (model.id === 'FaustRMS' ? MEASURED_GAIN_FUNCTIONS : GAIN_METER_FUNCTIONS) : [];
+  return [...functions, ...meters, LAG_FUNCTION, { name: 'Commandes du graphe', parameters: stageControls }];
 }

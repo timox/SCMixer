@@ -19,6 +19,7 @@ ScGraphResource::ScGraphResource(Kind kind, ApiClient *client, QObject *parent) 
 
 void ScGraphResource::invalidate(const QString &status)
 {
+    ++m_connectionRevision;
     ++m_revision;
     m_loading = m_pending = false;
     m_status = status;
@@ -84,4 +85,31 @@ void ScGraphResource::measureSpectrum(const QVariantMap &selection, QObject *own
             if (auto *engine = qmlEngine(owner))
                 done.call({engine->toScriptValue(result.body), result.message});
         }, selection);
+}
+
+void ScGraphResource::moveBlock(const QString &step, const QVariantMap &fields, QObject *owner, QJSValue done)
+{
+    if (!owner || !done.isCallable() || m_kind != Kind::SignalTopology)
+        return;
+    const bool apply = step == "apply";
+    if (!apply && step != "preview" && step != "targets")
+        return;
+    const auto route = apply ? ApiRoutes::postSignalTopologyMovesApply() : step == "preview"
+        ? ApiRoutes::postSignalTopologyMovesPreview() : ApiRoutes::postSignalTopologyMovesTargets();
+    m_client->request(route, owner, [this, owner, apply, epoch = m_connectionRevision, done = std::move(done)](const ApiClient::Result &result) {
+        if (epoch != m_connectionRevision)
+            return;
+        const auto body = result.body.toMap();
+        if (apply && result.code.isEmpty() && m_client->isConnected() && m_status == "running") {
+            const auto next = body.value("topology").toMap();
+            if (!next.value("revision").toString().isEmpty() && next.value("status") == "running") {
+                ++m_revision;
+                m_pending = m_loading = false;
+                m_snapshot = next;
+                emit changed();
+            }
+        }
+        if (auto *engine = qmlEngine(owner))
+            done.call({engine->toScriptValue(body), result.message, result.code});
+    }, fields);
 }

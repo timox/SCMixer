@@ -18,6 +18,7 @@ Item {
     property bool disponible: true
     property bool dansOnglet: true
     property bool flottant: false
+    property bool echangeable: true
     readonly property bool ancre: dansOnglet && disponible && ouvert && !flottant
     readonly property var espace: panel.Window.window
     visible: ancre
@@ -110,7 +111,7 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         objectName: "dragTitle"
-                        enabled: !panel.flottant
+                        enabled: panel.echangeable && !panel.flottant
                         hoverEnabled: true
                         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                         property point origine

@@ -5,6 +5,7 @@ import "ValueFormat.js" as Format
 
 QtObject {
     id: theme
+    property string density: "compact"
     readonly property string actionBorder: "#8294a4"
     readonly property string stateDangerText: "#f2a59c"
     readonly property string bg: "#171e25"
@@ -50,7 +51,7 @@ QtObject {
     readonly property string textPrimary: text
     readonly property string textSecondary: dim
     readonly property string textTitle: title
-    readonly property string controlBorder: line
+    readonly property string controlBorder: "#7a8c9b"
     readonly property string focusRing: accent
     readonly property string selection: accent
     readonly property string stateOk: ok
@@ -89,13 +90,17 @@ QtObject {
     readonly property string selectionZone3: "#2199c3cb"
     readonly property string selectionZone4: "#3d99c3cb"
     readonly property string busLane: "#1af6dda6"
+    readonly property string bandLowMid: "#d6b35c"
+    readonly property string bandHighMid: "#4fb5ae"
+    readonly property string bandAir: "#9b8fe0"
     readonly property real vstPathFont: 11.5
+    readonly property int fontStageTitle: 22
     readonly property int fontPanelTitle: 17
     readonly property int fontTab: 14
     readonly property int fontSmall: 12
     readonly property int fontNormal: 13
     readonly property int fontTitle: 15
-    readonly property string fontFamily: "sans-serif"
+    readonly property string fontFamily: "Segoe UI"
     readonly property int fontGraph: 10
     readonly property int fontCaption: 11
     readonly property string fontMono: "Consolas"
@@ -164,7 +169,21 @@ QtObject {
     readonly property var graphBadgeDash: ([2,1.6])
     readonly property real graphZoomMin: 0.72
     readonly property real graphZoomMax: 1.8
+    readonly property int graphDropBar: 3
+    readonly property int graphPreviewDelay: 250
+    readonly property int toastDuration: 10000
     readonly property real graphInactiveOpacity: 0.55
+    readonly property int sourceStripWidth: 150
+    readonly property int outputStripWidth: 190
+    readonly property int chainStageWidthMin: 88
+    readonly property int chainStageHeight: 66
+    readonly property int stageThumbnailWidth: 40
+    readonly property int stageThumbnailHeight: 16
+    readonly property int eqGraphHeight: 340
+    readonly property int eqHandleSize: 18
+    readonly property int laneCardWidth: 126
+    readonly property int laneCardHeight: 64
+    readonly property int laneIndent: 12
     readonly property var graphBadgeKinds: ({"input":{"label":"Entrée","family":"nodeSource","shape":"M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z","glyph":"M5 12 H13 M10 8 L14 12 L10 16 M17 7 V17"},"synth":{"label":"Traitement","family":"nodeSynth","shape":"M5 1 H19 Q23 1 23 5 V19 Q23 23 19 23 H5 Q1 23 1 19 V5 Q1 1 5 1 Z","glyph":"M5 14 C8 14 8 6 11 10 S14 19 19 9"},"selector":{"label":"Sélecteur","family":"nodeMerge","shape":"M12 1 L23 12 L12 23 L1 12 Z","glyph":"M6 9 H9 L14 13 H18 M6 15 H9 L12 12"},"vst":{"label":"Plugin VST3","family":"nodeVst","shape":"M6 2 H18 L23 12 L18 22 H6 L1 12 Z","glyph":"M9 6 V10 M15 6 V10 M8 10 H16 V12 Q16 16 12 16 Q8 16 8 12 Z M12 16 V19"},"output":{"label":"Sortie son","family":"nodeOutput","shape":"M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z","glyph":"M5 10 H8 L13 6 V18 L8 14 H5 Z M16 9 Q19 12 16 15"},"bus":{"label":"Bus","family":"nodeBus","shape":"M7 5 H17 A7 7 0 0 1 17 19 H7 A7 7 0 0 1 7 5 Z","glyph":"M6 10 H18 M6 14 H18"},"group":{"label":"Groupe","family":"nodeGroup","shape":"M4 1 H20 Q23 1 23 4 V20 Q23 23 20 23 H4 Q1 23 1 20 V4 Q1 1 4 1 Z","glyph":"M7 10 V7 H10 M14 7 H17 V10 M17 14 V17 H14 M10 17 H7 V14","dashed":true}})
 
     function graphBadgeKind(kind) {

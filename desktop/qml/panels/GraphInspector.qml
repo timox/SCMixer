@@ -220,6 +220,7 @@ ScrollView {
             model: inspector.orphans
             delegate: Caption {
                 required property var modelData
+                objectName: "orphan-" + modelData.node
                 text: (inspector.modelIndex.byId.get(modelData.node)?.label || modelData.node) + " · " + modelData.reason
                 color: Theme.stateWarn
             }

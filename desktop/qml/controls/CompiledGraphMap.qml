@@ -14,17 +14,20 @@ Flickable {
     required property int selectedId
     signal picked(int id)
     property real zoom: 1
+    property bool automaticZoom: true
     readonly property var plan: Graph.layout(document, stage, stageOnly, zoom, {
-        minWidth: Theme.cellWidthDense, portWidth: Theme.cellWidthDense / 2, charWidth: Theme.fontCaption * 0.65,
+        minWidth: Theme.cellWidthDense, portWidth: Theme.cellWidthDense / 2, charWidth: labelMetric.advanceWidth,
         cardHeight: Theme.listRowHeight, layerGap: Theme.graphRowGap * 2, gap: Theme.graphFramePadding,
         margin: Theme.listGroupHeight
     })
+    TextMetrics { id: labelMetric; font.family: Theme.fontMono; font.pixelSize: Theme.fontNormal; text: "M" }
     readonly property var visibleRates: [...new Set(plan.edges.map(e => e.rate))]
     function ink(rate) {
         return ({ar:Theme.controlBorder, kr:Theme.nodeSynth, ir:Theme.textSecondary, dr:Theme.stateWarn})[rate] || Theme.line
     }
     function dash(rate) { return ({kr:[4,3], ir:[1,3], dr:[8,4]})[rate] || [1,1] }
     function zoomAt(value, x, y) {
+        automaticZoom = false
         const rx = (contentX + x) / Math.max(1, contentWidth), ry = (contentY + y) / Math.max(1, contentHeight)
         zoom = Math.min(Theme.graphZoomMax, Math.max(Theme.graphZoomMin, value))
         contentX = Math.max(0, Math.min(contentWidth - width, rx * contentWidth - x))
@@ -40,13 +43,16 @@ Flickable {
             contentY = Math.max(0, Math.min(contentHeight - height, y - (height - node.height) / 2))
     }
     function fitStage() {
+        automaticZoom = true
         if (!width || !height || !plan.width || !plan.height) return
-        zoom = Math.max(Theme.graphZoomMin, Math.min(1, width * zoom / plan.width, height * zoom / plan.height))
+        zoom = Math.max(1, Math.min(Theme.graphZoomMax, width * zoom / plan.width, height * zoom / plan.height))
         contentX = 0
         contentY = 0
     }
     onDocumentChanged: Qt.callLater(fitStage)
     onStageOnlyChanged: Qt.callLater(fitStage)
+    onWidthChanged: if (automaticZoom) Qt.callLater(fitStage)
+    onHeightChanged: if (automaticZoom) Qt.callLater(fitStage)
     clip: true
     layer.enabled: true
     boundsBehavior: Flickable.StopAtBounds
@@ -91,6 +97,10 @@ Flickable {
             delegate: Shape {
                 id: edge
                 required property var modelData
+                objectName: "ugen-edge-" + modelData.from + "-" + modelData.to + "-" + modelData.slot
+                readonly property bool highlighted: modelData.from === view.selectedId || modelData.to === view.selectedId
+                opacity: view.selectedId < 0 || highlighted ? 1 : 0.5
+                z: highlighted ? 1 : 0
                 x: Math.min(modelData.x1, modelData.x2) - Theme.graphControlGap
                 y: modelData.y1
                 width: Math.abs(modelData.x1 - modelData.x2) + 2 * Theme.graphControlGap
@@ -98,7 +108,7 @@ Flickable {
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     fillColor: "transparent"; strokeColor: view.ink(edge.modelData.rate)
-                    strokeWidth: Theme.graphFocusStroke
+                    strokeWidth: edge.highlighted ? Theme.graphStroke : Theme.graphFocusStroke
                     strokeStyle: edge.modelData.rate === "ar" ? ShapePath.SolidLine : ShapePath.DashLine
                     dashPattern: view.dash(edge.modelData.rate)
                     startX: edge.modelData.x1 - edge.x; startY: 0
@@ -121,6 +131,7 @@ Flickable {
             model: view.plan.nodes
             delegate: ItemDelegate {
                 id: card
+                z: 2
                 required property var modelData
                 x: modelData.x; y: modelData.y; width: modelData.width; height: modelData.height
                 objectName: "ugen-node-" + modelData.id
@@ -177,7 +188,7 @@ Flickable {
                         anchors.centerIn: parent; width: parent.width - Theme.graphSectionGap
                         horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
                         text: card.control ? card.controlsText : card.modelData.label + "  " + card.modelData.rate
-                        font.family: Theme.fontMono; font.pixelSize: Theme.fontCaption
+                        font.family: Theme.fontMono; font.pixelSize: Theme.fontNormal * view.zoom
                         color: card.chosen || card.modelData.inStage ? Theme.textTitle : Theme.textSecondary
                     }
                     Repeater {

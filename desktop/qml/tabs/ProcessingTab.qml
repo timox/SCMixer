@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
+import "../espace"
 import "../controls/Contract.js" as Contract
 import "../panels"
 import SCMixer.Theme
@@ -14,6 +15,7 @@ import SCMixer.Theme
 Item {
     id: tab
     signal insertRequested(string sourceId, string instanceId)
+    property var vstCatalog: null
     property var dspLibrary: null
     property var overviewResource: null
     property var processingResources: null
@@ -72,30 +74,49 @@ Item {
         property string title: ""
         property string detail: ""
         property bool current: false
+        property var meterModel: null
+        property string channel: "source"
         signal picked()
+        activeFocusOnTab: true
+        Accessible.role: Accessible.PageTab
+        Accessible.name: title + (detail ? " · " + detail : "")
+        Accessible.selected: current
+        Accessible.onPressAction: picked()
+        Keys.onSpacePressed: picked()
+        Keys.onReturnPressed: picked()
         implicitWidth: 180
         implicitHeight: detail !== "" ? 42 : 32
         radius: Theme.radiusMd
         color: current ? Theme.panel2 : "transparent"
-        border.color: current ? Theme.accent : "transparent"
+        border.color: activeFocus ? Theme.focusRing : current ? Theme.accent : "transparent"
         Column {
-            x: 10
+            anchors.left: parent.left; anchors.leftMargin: 8
+            anchors.right: meter.left; anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
-                    Text { text: item.title; color: Theme.text; font.pixelSize: Theme.fontNormal; font.bold: item.current }
-            Text { visible: item.detail !== ""; text: item.detail; color: Theme.dim; font.pixelSize: Theme.fontSmall }
+            Text { width: parent.width; elide: Text.ElideRight; text: item.title; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; font.bold: item.current }
+            Text { width: parent.width; elide: Text.ElideRight; visible: !!item.detail; text: item.detail; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+        }
+        Meter {
+            id: meter
+            anchors.right: parent.right; anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 6; height: 26; meterModel: item.meterModel; channel: item.channel
         }
         MouseArea { anchors.fill: parent; onClicked: item.picked() }
     }
 
-    RowLayout {
+    Zone {
+        id: processingSplit
+        objectName: "processing-target-split"
         anchors.fill: parent
         anchors.margins: 10
-        spacing: 10
 
         Rectangle {
             visible: !tab.showSignalGraph && !tab.showLanes
-            Layout.preferredWidth: 200
-            Layout.fillHeight: true
+            objectName: "processing-target-rail"
+            SplitView.minimumWidth: Math.min(110, processingSplit.width / 3)
+            SplitView.preferredWidth: 180
+            SplitView.maximumWidth: Math.max(SplitView.minimumWidth, processingSplit.width / 2)
             color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
             ColumnLayout {
                 anchors.fill: parent
@@ -136,6 +157,7 @@ Item {
                         required property var model
                         objectName: "pick-" + model.sourceId
                         width: sourceList.width
+                        meterModel: tab.store?.meterModel(model.sourceId) ?? null
                         title: model.name
                         detail: model.sourceId + " · " + Contract.inputSummary(model.inputs)
                         current: !tab.showOverview && tab.scope === "source" && model.sourceId === tab.sourceId
@@ -153,6 +175,7 @@ Item {
                 RailItem {
                     objectName: "pick-master"
                     Layout.fillWidth: true
+                    meterModel: tab.store?.meterModel("master") ?? null; channel: "left"
                     title: "Master"
                     detail: Contract.outputChannelsLabel(tab.store?.outputChannels, "master")
                     current: !tab.showOverview && tab.scope === "output" && tab.output === "master"
@@ -161,6 +184,7 @@ Item {
                 RailItem {
                     objectName: "pick-cue"
                     Layout.fillWidth: true
+                    meterModel: tab.store?.meterModel("cue") ?? null; channel: "left"
                     title: "Cue"
                     detail: Contract.outputChannelsLabel(tab.store?.outputChannels, "cue")
                     current: !tab.showOverview && tab.scope === "output" && tab.output === "cue"
@@ -171,8 +195,7 @@ Item {
 
         ColumnLayout {
             visible: !tab.showSignalGraph && !tab.showLanes
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            SplitView.fillWidth: true
             spacing: 6
             ProcessingOverview {
                 Layout.fillWidth: true
@@ -215,11 +238,13 @@ Item {
             }
         }
         Loader {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            SplitView.fillWidth: true
             active: tab.showLanes && tab.visible
             visible: active
             sourceComponent: LaneView {
+                sourceModel:tab.sources
+                vstCatalog: tab.vstCatalog
+                dspLibrary: tab.dspLibrary
                 resources: tab.processingResources
                 client: tab.client
                 running: tab.store?.engine.status === "running"
@@ -233,11 +258,16 @@ Item {
             }
         }
         Loader {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            active: tab.showSignalGraph && tab.visible
-            visible: active
+            SplitView.fillWidth: true
+            id: graphLoader
+            property bool hasSatellite: false
+            property string lastSelection: ""
+            active: (tab.showSignalGraph && tab.visible) || hasSatellite
+            visible: tab.showSignalGraph
             sourceComponent: SignalGraphView {
+                selectionKey: graphLoader.lastSelection
+                onSelectionKeyChanged: graphLoader.lastSelection = selectionKey
+                onDetachedPanelsChanged: graphLoader.hasSatellite = detachedPanels
                 dspLibrary: tab.dspLibrary
                 topology: tab.signalTopology
                 onSettingsRequested: link => {

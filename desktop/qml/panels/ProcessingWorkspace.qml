@@ -4,8 +4,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../measures"
 import "../controls"
+import "../espace"
 import "../controls/Contract.js" as Contract
 import "../graphs"
+import "../dsp"
 import "pages"
 import SCMixer.Theme
 
@@ -47,8 +49,42 @@ Item {
         return out;
     }
 
+    property var sheetRequest: null
+    function openSheet(request) {
+        sheetRequest = request
+        Qt.callLater(() => sheetClose.forceActiveFocus())
+    }
+    function closeSheet() {
+        const origin = sheetRequest?.origin
+        sheetRequest = null
+        origin?.forceActiveFocus()
+    }
+    onTargetChanged: sheetRequest = null
+    onPageChanged: sheetRequest = null
+    Shortcut {
+        sequence: "Escape"
+        enabled: !!ws.sheetRequest && ws.visible
+        onActivated: ws.closeSheet()
+    }
     function pageOf(stage) { return stageDescriptor(stage).ui?.group || stage; }
-    readonly property string selectedStage: chain.find(entry => pageOf(entry.stage) === page)?.stage || page
+    readonly property var chainCards: {
+        const cards = [];
+        for (let i = 0; i < chain.length;) {
+            const group = pageOf(chain[i].stage);
+            const members = [];
+            while (i < chain.length && pageOf(chain[i].stage) === group)
+                members.push(chain[i++]);
+            const main = members.find(entry => entry.stage === group);
+            if (!main || members.length === 1) {
+                cards.push(...members);
+                continue;
+            }
+            const included = members.filter(entry => entry !== main);
+            cards.push(Object.assign({},main,{members:included}));
+        }
+        return cards;
+    }
+    readonly property string selectedStage: chain.some(entry => entry.stage === page) ? page : chain.find(entry => pageOf(entry.stage) === page)?.stage || page
     readonly property var presentation: stageDescriptor(selectedStage).ui || ({})
     readonly property string channelLabel: Contract.outputChannelsLabel(store?.outputChannels, target)
     StagePageRegistry {
@@ -70,7 +106,17 @@ Item {
     function pagePreviewOverrides() {
         return pageLoader.item ? (pageLoader.item["chainPreviewOverrides"] || ({})) : ({});
     }
-    function pick(stage) { page = pageOf(stage); }
+    property string pickedStage: ""
+    function pick(stage) {
+        page = pageOf(stage)
+        pickedStage = stage
+        Qt.callLater(revealStage)
+    }
+    function revealStage() {
+        const panel = pageLoader.item?.settingsForStage?.(pickedStage)
+        pageView.contentY = panel ? Math.max(0, Math.min(pageView.contentHeight-pageView.height,
+            panel.mapToItem(pageView.contentItem,0,0).y)) : 0
+    }
     function ensurePage() {
         for (var i = 0; i < chain.length; ++i)
             if (pageOf(chain[i].stage) === page)
@@ -119,11 +165,19 @@ Item {
         ChainStrip {
             objectName: "chain"
             Layout.fillWidth: true
-            chain: ws.chain
+            chain: ws.chainCards
+            processingTarget: ws.dspTarget
+            settings: ws.processing
+            hasCurve: stage => !!ws.stageDescriptor(stage).ui?.graph
             currentPage: ws.page
+            selectedStage: ws.pageOf(ws.pickedStage) === ws.page && ws.chainCards.some(card => card.stage === ws.pickedStage) ? ws.pickedStage : ws.selectedStage
             pageOf: ws.pageOf
-            canBypass: stage => ws.stageDescriptor(stage).fields?.some(field => field.key === "enabled") ?? false
-            onBypassToggled: (stage, on) => ws.dspTarget?.setEnabled(stage, !on)
+            canBypass: stage => !!ws.stageDescriptor(stage).state?.field
+            onBypassToggled: (stage, on) => {
+                const state = ws.stageDescriptor(stage).state
+                if (state.field === "enabled" && state.active === true) ws.dspTarget?.setEnabled(stage,!on)
+                else ws.dspTarget?.setField(stage,state.field,on ? !state.active : state.active)
+            }
             onPicked: function (stage) { ws.pick(stage) }
         }
 
@@ -146,16 +200,18 @@ Item {
             previewOverrides: ws.pagePreviewOverrides()
         }
 
-        RowLayout {
+        Zone {
+            id: editorSplit
+            objectName: "processing-editor-split"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 10
             // La page occupe toute la hauteur ; si son contenu dépasse (« Avancé » déplié, petit écran),
             // elle défile verticalement.
             Flickable {
                 id: pageView
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+                visible: !ws.sheetRequest || ws.width >= 650
+                SplitView.fillWidth: true
+                SplitView.minimumWidth: Math.min(220, editorSplit.width / 3)
                 clip: true
                 contentWidth: width
                 contentHeight: Math.max(height, pageLoader.item ? pageLoader.item.implicitHeight : 0)
@@ -172,9 +228,114 @@ Item {
             }
             }
             Rectangle {
+                objectName: "processing-sheet"
+                SplitView.minimumWidth: Math.min(180, editorSplit.width / 3)
+                SplitView.preferredWidth: 300
+                SplitView.fillWidth: !pageView.visible
+                visible: !!ws.sheetRequest?.sheet
+                color: Theme.surfacePanel; radius: Theme.radiusLg
+                ColumnLayout {
+                    anchors.fill: parent; anchors.margins: Theme.graphFramePadding
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { Layout.fillWidth: true; text: qsTr("Fiche DSP"); color: Theme.textTitle; font.bold: true; font.pixelSize: Theme.fontTab }
+                        ActionButton {
+                            label: "↗"; Accessible.name: qsTr("Détacher la fiche")
+                            onClicked: {
+                                const button = ws.sheetRequest.origin
+                                ws.closeSheet()
+                                button.openDetached()
+                            }
+                        }
+                        ActionButton {
+                            id: sheetClose
+                            label: "×"; Accessible.name: qsTr("Fermer la fiche")
+                            onClicked: ws.closeSheet()
+                        }
+                    }
+                    readonly property var sheet: ws.sheetRequest?.sheet
+                    readonly property var loadState: ws.chain.find(entry => entry.stage === sheet?.stage)
+                    Text {
+                        readonly property var model: parent.loadState
+                        readonly property bool confirmed: !!model?.loadedModel && model.loadedModel === model.requestedModel
+                        Layout.fillWidth: true; wrapMode: Text.Wrap
+                        visible: !!model?.requestedModel
+                        text: confirmed ? qsTr("Modèle %1 chargé ✓").arg(model.loadedModel)
+                              : qsTr("Demandé %1 · chargé %2").arg(model?.requestedModel || "—").arg(model?.loadedModel || "—")
+                        color: confirmed ? Theme.stateOk : Theme.stateWarn; font.pixelSize: Theme.fontSmall
+                    }
+                    readonly property var advanced: (sheet?.descriptors.fields || []).filter(f =>
+                        f.group === "advanced" && Contract.applies(f,sheet.value,sheet.context) &&
+                        !["boolean","enum","string"].includes(f.type))
+                    SectionButton {
+                        id: showAdvanced
+                        Layout.fillWidth: true
+                        visible: parent.advanced.length > 0
+                        title: qsTr("Réglages avancés · %1").arg(parent.advanced.length)
+                        onClicked: expanded = !expanded
+                    }
+                    Styled.TextField {
+                        id: filterAdvanced
+                        visible: showAdvanced.visible && showAdvanced.expanded
+                        Layout.fillWidth: true; placeholderText: qsTr("Filtrer les réglages")
+                        Accessible.name: placeholderText
+                    }
+                    ListView {
+                        id: advancedList
+                        visible: filterAdvanced.visible
+                        Layout.fillWidth: true; Layout.preferredHeight: Math.min(contentHeight,140)
+                        clip: true
+                        model: parent.advanced.filter(f => (f.label+" "+f.key).toLowerCase().includes(filterAdvanced.text.toLowerCase()))
+                        delegate: RowLayout {
+                            id: setting
+                            required property var modelData
+                            readonly property var sheet: ws.sheetRequest?.sheet
+                            readonly property var value: sheet?.value?.[modelData.key]
+                            readonly property var played: Contract.played(modelData,sheet?.value,value)
+                            width: advancedList.width
+                            Text {
+                                Layout.fillWidth: true; elide: Text.ElideRight
+                                text: setting.modelData.label; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall
+                            }
+                            Styled.TextField {
+                                id: exact
+                                Layout.preferredWidth: 76
+                                Accessible.name: setting.modelData.label
+                                font.family: Theme.fontMono
+                                property bool invalid: false
+                                color: invalid ? Theme.stateDangerText : Theme.textPrimary
+                                Binding on text {
+                                    when: !exact.activeFocus
+                                    value: String(setting.played?.value ?? setting.value ?? "")
+                                    restoreMode: Binding.RestoreNone
+                                }
+                                onTextEdited: invalid = false
+                                onAccepted: {
+                                    const descriptor = setting.modelData
+                                    const v = Contract.stored(descriptor,setting.sheet.value,Number(text.trim().replace(",",".")))
+                                    invalid = !text.trim() || !Number.isFinite(v) || v < descriptor.min || v > descriptor.max
+                                    if (!invalid) {
+                                        setting.sheet.dspTarget?.setField(setting.sheet.stage,descriptor.key,v)
+                                        focus = false
+                                    }
+                                }
+                                Keys.onEscapePressed: { invalid = false; focus = false }
+                            }
+                        }
+                    }
+                    Loader {
+                        active: !!ws.sheetRequest?.sheet
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        sourceComponent: DspSheetView { sheet: ws.sheetRequest?.sheet; store: ws.store }
+                    }
+                }
+            }
+            Rectangle {
                 objectName: "gutter"
-                Layout.fillHeight: true
-                Layout.preferredWidth: 20 + ws.meterChannels.length * 22
+                visible: !ws.sheetRequest
+                SplitView.preferredWidth: 20 + ws.meterChannels.length * 22
+                SplitView.minimumWidth: SplitView.preferredWidth
+                SplitView.maximumWidth: SplitView.preferredWidth
                 color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
                 Row {
                     anchors.fill: parent

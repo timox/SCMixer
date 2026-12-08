@@ -23,6 +23,38 @@ Item {
         name: "DictionnaireContexte"
         when: windowShown
 
+        function test_collapseAndReopenPanels() {
+            const page = createTemporaryObject(factory, parent)
+            page.selectedKey = "source.pitch"
+            const stages = findChild(page, "dictionary-toggle-stages")
+            const context = findChild(page, "dictionary-toggle-context")
+            const sheet = findChild(page, "dictionary-sheet")
+            const sidebar = findChild(page, "dictionary-context")
+            const stageList = findChild(page, "dictionary-stages")
+            tryVerify(() => sidebar.visible && stageList.visible)
+            const originalWidth = sheet.width
+            stages.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            tryVerify(() => !stageList.visible && stages.activeFocus)
+            mouseClick(context)
+            tryVerify(() => !sidebar.visible && sheet.width > originalWidth)
+            compare(sheet.sheet.stage, "pitch")
+            context.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            tryVerify(() => sidebar.visible && context.activeFocus)
+            mouseClick(stages)
+            tryVerify(() => stageList.visible)
+            page.width = 355
+            tryVerify(() => sheet.visible && !sidebar.visible && !stageList.visible)
+            mouseClick(stages)
+            tryVerify(() => stageList.visible && !sheet.visible)
+            mouseClick(context)
+            tryVerify(() => sidebar.visible && !stageList.visible)
+            mouseClick(context)
+            tryVerify(() => sheet.visible && !sidebar.visible)
+            compare(sheet.sheet.stage, "pitch")
+        }
+
         function test_copyPublishedModelFromContext() {
             library.copies = []
             const page = createTemporaryObject(factory, parent, {dspLibrary: library})

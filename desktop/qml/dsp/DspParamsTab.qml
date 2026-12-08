@@ -39,7 +39,7 @@ ScrollView {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         color: Theme.text
-        font.pixelSize: Theme.fontSmall
+        font.pixelSize: Theme.fontNormal
     }
     component ParameterRow: Rectangle {
         id: row
@@ -60,11 +60,11 @@ ScrollView {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: Theme.graphControlGap
-            columns: width < Theme.cellWidth * 3 ? 2 : 4
+            columns: width < Theme.cellWidth * 5 ? 1 : 4
             columnSpacing: Theme.graphSectionGap
             rowSpacing: Theme.graphControlGap
             TableCell {
-                Layout.preferredWidth: copy.width * 0.17
+                Layout.preferredWidth: copy.columns === 1 ? copy.width : copy.width * 0.19
                 text: row.argumentName
                 font.family: row.heading ? Theme.fontFamily : Theme.fontMono
                 font.bold: true
@@ -163,7 +163,7 @@ ScrollView {
                     font.bold: true
                     wrapMode: Text.Wrap
                 }
-                ParameterRow { visible: functionGroup.open; heading: true; argumentName: qsTr("Argument"); impact: qsTr("Rôle") }
+                ParameterRow { visible: functionGroup.open && definitions.availableWidth >= Theme.cellWidth * 5; heading: true; argumentName: qsTr("Argument"); impact: qsTr("Rôle") }
                 Repeater {
                     model: functionGroup.open ? functionGroup.modelData.parameters : []
                     delegate: ParameterRow {

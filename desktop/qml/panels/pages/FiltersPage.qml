@@ -8,6 +8,7 @@ import SCMixer.Theme
 // Commandes de coupure et contributions au graphe commun de l’égaliseur de source.
 Item {
     id: page
+    function settingsForStage(stage) { return stage === hpControls.stage ? hpControls : stage === lpControls.stage ? lpControls : null }
     property var dspLibrary: null
     property var dspTarget: null
     property var client: null
@@ -35,7 +36,7 @@ Item {
         target: page.dspTarget
         stage: "filters"
         count: 160
-        settings: [page.hp, page.lp, page.variants, page.parameters, page.sampleRate]
+        settings: [page.hp, page.lp, page.processing.eq?.bypass, page.variants, page.parameters, page.sampleRate]
         active: page.visible
     }
     StageResponse {

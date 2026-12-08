@@ -81,13 +81,37 @@ if(vstDir.notNil) { (dir +/+ "vst-host.scd").load };
 ~mxStopRelay = {
   ~mxRuntimeRoutine !? { ~mxRuntimeRoutine.stop };
   ~mxRuntimeRoutine = nil;
-  [\mxSourceMeterRelay, \mxOutputMeterRelay, \mxClipRelay, \mxSpectrumRelay, \mxFailCapture, \mxStatusSeen].do { |name| OSCdef.all[name] !? { |def| def.free } };
+  [\mxSourceMeterRelay, \mxOutputMeterRelay, \mxLaneMeterRelay, \mxGainReductionRelay, \mxClipRelay, \mxSpectrumRelay, \mxFailCapture, \mxStatusSeen].do { |name| OSCdef.all[name] !? { |def| def.free } };
 };
 ~mxStartRelay = {
   var relay = NetAddr("127.0.0.1", ~mxRelayPort);
   ~mxStopRelay.value;
   OSCdef(\mxSourceMeterRelay, { |msg| relay.sendMsg(*msg) }, '/mx/source-meter', s.addr);
   OSCdef(\mxOutputMeterRelay, { |msg| relay.sendMsg(*msg) }, '/mx/output-meter', s.addr);
+  OSCdef(\mxLaneMeterRelay, { |msg|
+    var native = (~mxNativeMeterTargets ? ()) [msg[1]], channel = msg[2];
+    var target = if(native.notNil) { native[channel] } { ~mxLaneMeterTargets[msg[1]] };
+    if(target.notNil) {
+      relay.sendMsg(*([msg[0],target,if(native.notNil) { channel % 2 } { channel }] ++ msg.drop(3)))
+    }
+  }, '/mx/lane-meter', s.addr);
+  OSCdef(\mxGainReductionRelay, { |msg|
+    var node = msg[1], owner = "", step = ~mxLaneGainTargets[node];
+    if(step.isNil) {
+      [~mxSources,~mxOutputs].do { |targets|
+        targets.keysValuesDo { |id,state|
+          if(step.isNil and: { state[\nodes].notNil }) {
+            [\inputCompressor,\dyn,\compressor,\limiter,\base].do { |key|
+              if(state[\nodes][key].tryPerform(\nodeID) == node) {
+                owner = id.asString; step = switch(key,\dyn,{"bandCompressor"},\base,{"clipper"},{key.asString})
+              }
+            }
+          }
+        }
+      }
+    };
+    if(step.notNil) { relay.sendMsg('/mx/gain-reduction',owner,step,msg[2],msg[3]) };
+  }, '/mx/gain-reduction', s.addr);
   OSCdef(\mxClipRelay, { |msg|
     if((msg[3] > 0) or: { msg[5] > 0 }) { relay.sendMsg(*msg) };
   }, '/mx/output-clip', s.addr);

@@ -13,8 +13,8 @@ import { ATTACK_MS_MAX, LIMITER_DUR_MAX_MS, MAX_CHANNELS, PITCH_WINDOW_MAX_SECON
  *    somme Master/Cue 4 + un bus de traitement stéréo par sortie 4 = 8, plus les largeurs des
  *    sources. La somme des sources est au plus numInputBusChannels (256) : 264 + 8 + 256 = 528.
  *  - interconnexions (numWireBufs) : maximum de sorties audio vivantes d'un SynthDef. Mesuré :
- *    mx_dyn_w = 5 w + 3 (w = 2 : 13, 3 : 18, 8 : 43, 64 : 323, 256 : 1283) ; hp/lp 4 w + 1,
- *    pitch/eq/hp4/lp4/lpmoog 2 w + 1, in/mix environ w + 26 ; SynthDefs de sortie : 5 ou 6.
+ *    mx_dyn_w = 5 w + 4 dès deux canaux (2 : 14, 3 : 19, 8 : 44, 64 : 324, 256 : 1284) ;
+ *    pitch/eq/hp4/lp4/lpmoog 2 w + 1, in/mix environ w + 26 ; SynthDefs de sortie : maximum de 14.
  *  - nœuds : 1 groupe + 10 Synths par source = 11 ; moteur : root, groupe par défaut, 3 groupes,
  *    2 bases, 2 compresseurs, 2 limiteurs, 2 écrivains et 1 sonde = 14.
  *  - mémoire temps réel : tampons de lignes à retard des UGens (PitchShift, DelayN, Limiter) et
@@ -36,7 +36,7 @@ const NODES_PER_SOURCE = 11;
 /** Plancher : défauts de ServerOptions (maxNodes 1024, numWireBufs 64). */
 const MIN_MAX_NODES = 1024;
 const MIN_WIRE_BUFS = 64;
-const OUTPUT_WIRE_BUFS = 9; // Maximum mesuré sur la SynthDef de base, avec les bandes paramétriques.
+const OUTPUT_WIRE_BUFS = 14; // Maximum mesuré sur mx_output_faustRMS avec mesure de gain.
 
 /** Marges explicites. Les échecs de mémoire ou de tampons sont silencieux côté scsynth. */
 export const WIRE_MARGIN = 1.25; // numWireBufs ne peut pas croître : 25 % pour un SynthDef plus complexe ajouté plus tard
@@ -74,7 +74,7 @@ function assertInt(name, value, min, max) {
 
 /** Interconnexions audio vivantes au plus pour un SynthDef de source de largeur `width` (mesure sclang). */
 export function wireBufsNeeded(width) {
-  return Math.max(5 * width + 3, OUTPUT_WIRE_BUFS);
+  return Math.max(5 * width + 4, OUTPUT_WIRE_BUFS);
 }
 
 function pitchBytesPerChannel(sampleRate) {
@@ -88,7 +88,8 @@ function outputBytes(sampleRate) {
   // dur du contrat jusqu'à LIMITER_DUR_MAX_MS : dimensionné pour le maximum (le tampon est fixé à la création du Synth).
   const limiter = LIMITER_BYTES_PER_48K * Math.ceil(sampleRate / 48000) * Math.ceil(LIMITER_DUR_MAX_MS / LIMITER_MEASURED_DUR_MS);
   // Deux sorties ; chacune peut porter un CompanderD, un Limiter et le Synth de base.
-  return 2 * (delay + limiter + 3 * OUTPUT_SYNTH_BYTES);
+  const limiterReference = 2 * pow2ceil(Math.ceil(2 * LIMITER_DUR_MAX_MS * sampleRate / 1000) + BLOCK_SIZE) * 4;
+  return 2 * (delay + limiter + limiterReference + 3 * OUTPUT_SYNTH_BYTES);
 }
 
 /** Besoins bruts (sans marge) pour un dimensionnement donné. */

@@ -13,7 +13,7 @@ test('sonde : silence, gain uniforme et apparition d’une fréquence sous le pl
 
 test('traitement engagé : chemin direct, enveloppes de variantes et valeur non confirmée', () => {
   for (const [stage, def, controls, active] of [
-    ['eq', 'mx_eqdirect_2', {}, false], ['eq', 'mx_eq_8', {}, true],
+    ['eq', 'mx_eqdirect_2', {}, false], ['eq', 'mx_eq_8', {bypass:0}, true], ['eq','mx_eq_8',{bypass:1},false], ['eq','mx_eq_8',{},undefined],
     ['hp', 'mx_variant_a', {enabled:0}, false], ['lp', 'mx_variant_b', {enabled:1}, true],
     ['lp', 'inconnu', {enabled:'c12'}, undefined],
     ['pitch', 'mx_pitch_1', {blend:-1}, false], ['pitch', 'mx_pitch_8', {blend:0}, true],
@@ -53,6 +53,44 @@ test('ordre physique, remplacement, somme et recouvrement mono/stéréo sans ind
 });
 import {writeFileSync} from 'node:fs';
 import {startHarness} from './helpers/api-harness.js';
+
+test('graphe : cibles, aperçu sans mutation, application, conflit et annulation', async t => {
+  const stages = ['input','smoothing','inputCompressor','eq'];
+  let sourceId;
+  const h = await startHarness({lang:{reply(code) {
+    if (code.includes("'/g_queryTree'")) {
+      const order = h.engine.session().lanes.find(l => l.sourceId === sourceId)?.steps ?? [];
+      const ids = order.map(s => stages.indexOf(s.stage)).filter(i => i >= 0);
+      return JSON.stringify([0,0,ids.length,...ids.flatMap(i => [100+i,-1,'test_move'])]);
+    }
+    const file = /File\.use\("(.*?)", "w"/.exec(code)?.[1];
+    if (file) {
+      writeFileSync(file,JSON.stringify([[['test_move',[]]],[],stages.map((s,i) => [100+i,'source',sourceId,s,''])]));
+      return 'ok';
+    }
+  }}});
+  t.after(() => h.close());
+  await h.call('POST','/api/sources',{firstChannel:1,width:2});
+  sourceId = h.engine.session().sources[0].id;
+  const topology = (await h.call('GET','/api/signal-topology')).body;
+  const base = {revision:topology.revision,block:topology.nodes[1].id};
+  const call = (op,body) => h.call('POST','/api/signal-topology/moves/'+op,body);
+  const targets = await call('targets',base);
+  assert.equal(targets.status,200);
+  const move = {...base,target:targets.body.targets.find(row => row.anchor === topology.nodes[3].id)};
+  const before = h.engine.session();
+  const preview = await call('preview',move);
+  assert.equal(preview.status,200);
+  assert.equal(preview.body.order.at(-1),base.block);
+  assert.deepEqual(h.engine.session(),before);
+  const applied = await call('apply',move);
+  assert.equal(applied.status,200);
+  assert.deepEqual(applied.body.topology.nodes.map(n => n.id),preview.body.order);
+  assert.equal((await call('apply',move)).status,409);
+  const undone = await call('apply',{...applied.body.inverse,revision:applied.body.topology.revision});
+  assert.equal(undone.status,200);
+  assert.deepEqual(undone.body.topology.nodes,topology.nodes);
+});
 
 test('route de topologie : relevé cohérent, lecture sans mutation, arbre changeant écarté', async t => {
   let stale = false, reads = 0;

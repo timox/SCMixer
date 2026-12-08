@@ -1,10 +1,24 @@
 import { isDeepStrictEqual } from 'node:util';
 import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
 
+export function moveTargets(lane, step) {
+  if (lane.kind !== 'source' || step.type !== 'processing' || !['smoothing','inputCompressor'].includes(step.stage)) return [];
+  return lane.steps.filter(s => s !== step && s.type === 'processing' && s.stage !== 'mix').map(s => s.id);
+}
+
+export function reorderLane(current, lane, step, after) {
+  const next = structuredClone(current);
+  const steps = next.lanes.find(row => row.id === lane.id).steps;
+  const [moved] = steps.splice(steps.findIndex(s => s.id === step.id), 1);
+  steps.splice(steps.findIndex(s => s.id === after) + 1, 0, moved);
+  return synchronizeLanes(next, current);
+}
+
 function processingStep(owner, laneId, stage, scope, previous) {
   const settings = scope === 'source' ? owner.processing[stage] : owner[stage];
   const variant = owner.variants?.[stage];
-  const bypass = settings.inserted === false || settings.enabled === false || settings.bypass === true
+  const bypass = (scope === 'source' && ['hp','lp'].includes(stage) && owner.processing.eq.bypass)
+    || settings.inserted === false || settings.enabled === false || settings.bypass === true
     || (stage === 'bandCompressor' && ['low','mid','high'].every(b => settings[b].bypass))
     || (stage === 'pitch' && settings.blend === -1 && settings.level === 1);
   return {id:previous?.id ?? `step-${laneId}-${stage}`, type:'processing', stage,
@@ -18,7 +32,7 @@ function processingSteps(owner, laneId, scope, saved) {
   // Respect the stored order and all steps outside the fixed chain. Only the first
   // occurrence of each legacy stage is addressed by the old API.
   const remaining = new Set(order);
-  return [...saved.steps.map(step => step.type === 'processing' && remaining.delete(step.stage)
+  return [...saved.steps.map(step => step.type === 'processing' && !step.custom && remaining.delete(step.stage)
     ? processingStep(owner,laneId,step.stage,scope,step) : structuredClone(step)),
     ...[...remaining].map(stage => processingStep(owner,laneId,stage,scope))];
 }
@@ -41,9 +55,12 @@ export function synchronizeLanes(session, previous = session) {
   const outputId = id => find(saved,'outputId',id)?.id ?? 'lane-' + id;
   const outputs = ['master','cue'].map(output => {
     const old = find(saved,'outputId',output), id = outputId(output);
+    const firstChannel = session.outputChannels[output];
+    const main = {...old?.destinations[0],kind:'physical',firstChannel,width:2};
     const lane = {id,kind:'output',outputId:output,name:old?.name ?? (output === 'master' ? 'Master' : 'Cue'),
+      ...(old?.solo && {solo:true}),...(old?.mute && {mute:true}),
       steps:processingSteps(session.outputs[output],id,'output',old),
-      destinations:[{kind:'physical',firstChannel:session.outputChannels[output],width:2}]};
+      destinations:[main,...(old?.destinations.slice(1) ?? []).filter(d => d.firstChannel !== firstChannel)]};
     return versionLane(lane, find(originals,'outputId',output),old);
   });
   const sources = session.sources.map(source => {
@@ -57,6 +74,7 @@ export function synchronizeLanes(session, previous = session) {
       destinations = [...destinations,cue];
     }
     const lane = {id,kind:'source',sourceId:source.id,name:source.name || source.id,
+      ...(old?.solo && {solo:true}),...(old?.mute && {mute:true}),
       steps:processingSteps(source,id,'source',old),destinations:structuredClone(destinations)};
     return versionLane(lane,find(originals,'sourceId',source.id),old);
   });

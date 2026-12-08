@@ -88,7 +88,7 @@ Item {
             }
         }
     }
-    function db(value) { return (value > 0 ? "+" : "") + Number(value.toFixed(1)) + " dB" }
+    function db(value) { return Number.isFinite(value) ? (value > 0 ? "+" : "") + Number(value.toFixed(1)) + " dB" : "—" }
     function hz(value) { return value >= 1000 ? Number((value / 1000).toFixed(2)) + " kHz" : Math.round(value) + " Hz" }
     ColumnLayout {
         anchors.fill: parent
@@ -139,7 +139,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: !view.neutral
             Layout.preferredHeight: view.neutral ? Theme.measuresNeutralHeight : Theme.responseHeight
-            readonly property var limits: ResponseScale.bounds(series, ["auto", "12", "24", "wide"][scale.index])
+            readonly property var limits: ResponseScale.bounds(series.filter(line => !line.dashed), ["auto", "12", "24", "wide"][scale.index])
             topDb: limits.top
             bottomDb: limits.bottom
             gridDb: topDb - bottomDb <= 48 ? 6 : 12
@@ -152,8 +152,7 @@ Item {
                 for (const [data, draft] of [[view.confirmed, false], [view.preview, true]]) {
                     if (!data.points?.length) continue
                     for (const key of (view.isSource ? ["mid"] : ["mid", "side"])) {
-                        const pts = data.points.filter(p => Number.isFinite(p[key]))
-                        if (pts.length) lines.push({points: pts, key, color: draft ? Theme.stateWarn : key === "mid" ? Theme.accent : Theme.bandHigh, dashed: draft, width: Theme.responseChainStroke})
+                        lines.push({points: data.points, key, color: draft ? Theme.stateWarn : key === "mid" ? Theme.accent : Theme.bandHigh, dashed: draft, width: Theme.responseChainStroke})
                     }
                 }
                 return lines
@@ -161,10 +160,11 @@ Item {
             readonly property var clipped: {
                 const flags = []
                 for (const line of series) {
-                    const values = line.points.map(p => p[line.key])
+                    const measured = line.points.filter(p => Number.isFinite(p[line.key]))
+                    const values = measured.map(p => p[line.key])
                     const high = Math.max(...values), low = Math.min(...values)
-                    if (high > topDb) flags.push({hz: line.points[values.indexOf(high)].hz, db: high, above: true})
-                    if (low < bottomDb) flags.push({hz: line.points[values.indexOf(low)].hz, db: low, above: false})
+                    if (high > topDb) flags.push({hz: measured[values.indexOf(high)].hz, db: high, above: true})
+                    if (low < bottomDb) flags.push({hz: measured[values.indexOf(low)].hz, db: low, above: false})
                 }
                 return flags
             }
@@ -200,7 +200,7 @@ Item {
                 color: Theme.text
                 font.family: Theme.fontMono
                 text: graph.nearest ? view.hz(graph.nearest.hz) + " · " + view.db(graph.nearest.mid)
-                      + (Number.isFinite(graph.nearest.side) ? " / " + view.db(graph.nearest.side) : "") : ""
+                      + (view.isSource ? "" : " / " + view.db(graph.nearest.side)) : ""
             }
         }
         Item { Layout.fillHeight: true; visible: view.neutral }

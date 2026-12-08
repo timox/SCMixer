@@ -25,6 +25,7 @@ Item {
         function refresh() {}
         function save(dirs, blocked) { saved = blocked }
         function exclude(files) { ++exclusions; saved = files }
+        function rescan(files) { saved = files }
     }
     Component {
         id: catalogue
@@ -74,6 +75,16 @@ Item {
             keyClick(Qt.Key_Return)
             tryVerify(() => list.currentItem.detailed)
             verify(!findChild(panel,"vst-incident-retry"))
+            const retryAll = findChild(panel,"vst-incidents-retry")
+            verify(!retryAll.visible)
+            const retryable = issues.map((issue,i) => Object.assign({},issue,{canRescan:i < 2}))
+            library.document = Object.assign({},library.document,{issues:retryable})
+            tryCompare(retryAll,"visible",true)
+            mouseClick(retryAll)
+            compare(library.saved,issues.slice(0,2).map(i=>i.file))
+            tryVerify(() => !!findChild(panel,"vst-incident-retry"))
+            mouseClick(findChild(panel,"vst-incident-retry"))
+            compare(library.saved,[issues[0].file])
             findChild(panel,"vst-incident-search").text = "Effet 6"
             tryCompare(list,"count",3)
             mouseClick(findChild(panel,"vst-group"))

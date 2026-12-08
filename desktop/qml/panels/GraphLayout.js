@@ -1,7 +1,7 @@
 .pragma library
 
 // Geometry is computed from execution order and port membership, never from presentation kinds.
-function project(snapshot, level, folded, metrics) {
+function project(snapshot, level, folded, metrics, cardGap = 0) {
     const {padding, rowGap, railGap, badge, nodeWidth, nodeHeight, detailWidth} = metrics
     const frames = [], tiles = [], strokes = [], labels = [], pins = []
     const groups = new Map((snapshot.groups || []).map(group => [group.id, group]))
@@ -38,6 +38,50 @@ function project(snapshot, level, folded, metrics) {
         const outgoing = shared.some(b => b.writers.some(id => ids.has(id)))
         if (incoming && !outgoing && group.children.every(id => nodes.has(id))) terminal.add(group.id)
     }
+    function nodeWidthFor(node) {
+        const measured = detailed ? metrics.nodeDetailWidth?.(node) : metrics.nodeTitleWidth?.(node)
+        return Math.max(w, (measured || 0) + badge + padding * 3)
+    }
+    // Sibling chains may omit stages. Shared column keys impose minimum offsets, while
+    // execution order remains authoritative when keys are repeated or contradictory.
+    const columns = new Map()
+    if (!compact) {
+        const peers = new Map()
+        for (const group of groups.values()) {
+            if (terminal.has(group.id) || !group.children.every(id => nodes.has(id))) continue
+            if (!peers.has(group.parent)) peers.set(group.parent, [])
+            peers.get(group.parent).push(group)
+        }
+        for (const siblings of peers.values()) {
+            const offsets = new Map(), constraints = []
+            for (const group of siblings) {
+                let previous = null, distance = 0
+                for (const id of group.children) {
+                    const node = nodes.get(id), key = node.hints?.alignKey
+                    if (key) {
+                        offsets.set(key, Math.max(offsets.get(key) || 0, previous ? 0 : distance))
+                        if (previous) constraints.push({from:previous, to:key, distance})
+                        previous = key
+                        distance = 0
+                    }
+                    distance += nodeWidthFor(node) + padding
+                }
+            }
+            let changed = false
+            for (let pass = 0; pass < offsets.size; pass++) {
+                changed = false
+                for (const edge of constraints) {
+                    const min = offsets.get(edge.from) + edge.distance
+                    if (min <= offsets.get(edge.to)) continue
+                    offsets.set(edge.to, min)
+                    changed = true
+                }
+                if (!changed) break
+            }
+            if (!changed) for (const group of siblings) columns.set(group.id, offsets)
+        }
+    }
+    let cardGaps = 0
     function layoutGroup(group, x, y, depth, isRoot) {
         const all = members(group)
         const leaf = group.children.length > 0 && group.children.every(id => nodes.has(id))
@@ -90,15 +134,21 @@ function project(snapshot, level, folded, metrics) {
                 const secondary = receiver ? [] : local.filter(b => b !== local[0] && b.writers.some(id => row.has(id))
                         && b.readers.some(id => row.has(id)))
                 let column = 0, nextX = start
+                const offsets = columns.get(group.id)
+                const hasLabels = run.some(n => offsets?.has(n.hints?.alignKey) && n.hints?.alignLabel)
+                if (hasLabels) cursor += header
                 for (const node of run) {
                     const index = secondary.findIndex(b => b.writers.includes(node.id)
                         && !local[0]?.writers.includes(node.id))
                     const lane = index + 1
                     const vertical = receiver
-                    const textWidth = detailed ? metrics.nodeDetailWidth?.(node) : metrics.nodeTitleWidth?.(node)
-                    const tileWidth = Math.max(w, (textWidth || 0) + badge + padding * 3,
+                    const aligned = offsets?.get(node.hints?.alignKey)
+                    if (aligned !== undefined) nextX = Math.max(nextX, start + aligned)
+                    const tileWidth = Math.max(nodeWidthFor(node),
                         compact && vertical ? Math.max(detailWidth, metrics.nodePortsWidth(node)+badge+padding*2) : 0)
                     const tile = {id:node.id, node:node, compact:false, parent:group.id, readerCard:compact && vertical,
+                        columnLabel:aligned !== undefined ? node.hints?.alignLabel || "" : "",
+                        columnLabelY:cursor-header,
                         x:vertical ? start : nextX,
                         y:cursor+lane*(h+rowGap+header)-(lane ? header : 0)+(vertical ? column*(h+rowGap+header) : 0),
                         w:tileWidth,
@@ -127,6 +177,10 @@ function project(snapshot, level, folded, metrics) {
                 const child = layoutGroup(groups.get(id),start,cursor,depth+1,false)
                 right = Math.max(right, child.x+child.w+padding)
                 cursor = child.y+child.h+(compact ? rowGap+padding : rowGap)
+                if (child.summaryCard && id !== group.children[group.children.length - 1]) {
+                    ++cardGaps
+                    cursor += cardGap
+                }
             }
             placeRow()
             if (!group.children.length) cursor += header
@@ -278,6 +332,10 @@ function project(snapshot, level, folded, metrics) {
         previousEnd=shelf
     }
     const width=Math.max(padding,...frames.map(f=>f.x+f.w),...labels.map(l=>l.x+l.width))+padding
-    return {frames:frames, tiles:tiles, strokes:strokes, labels:labels, pins:pins, width:width,
-        height:Math.max(bottom,previousEnd, ...labels.map(l=>l.y+header))+padding}
+    const height = Math.max(bottom,previousEnd, ...labels.map(l=>l.y+header))+padding
+    if (cardGaps && !cardGap && metrics.viewportHeight > height) {
+        const extra = Math.floor((metrics.viewportHeight - height) / cardGaps)
+        if (extra > 0) return project(snapshot, level, folded, metrics, extra)
+    }
+    return {frames, tiles, strokes, labels, pins, width, height}
 }

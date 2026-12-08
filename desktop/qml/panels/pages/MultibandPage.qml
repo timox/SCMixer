@@ -148,7 +148,6 @@ Item {
                         Layout.fillWidth: true
                         visible: bandPanel.expanded
                         vertical: true
-                        dense: true
                         client: page.client
                         curves: page.curves
                         dspTarget: page.dspTarget

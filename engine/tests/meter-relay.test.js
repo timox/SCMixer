@@ -15,14 +15,27 @@ test('crêtes et RMS mesurés par entrée identifiée dans l’ordre réel de la
 test('sourceMeter : maximum des crêtes et des RMS sur 5 canaux', () => {
   const ev = relay().handle({ address: '/mx/source-meter', args: [1001, 3, 0.1, 0.01, 0.5, 0.05, 0.2, 0.3, 0.25, 0.02, 0.4, 0.1] });
   assert.equal(ev.type, 'sourceMeter');
+  assert.equal(ev.data.channels.length,5);
+  assert.deepEqual(ev.data.channels[0],{peakDb:-20,rmsDb:-40});
+  assert.ok(ev.data.channels[1].peakDb > ev.data.channels[0].peakDb);
   assert.equal(ev.data.sourceId, 'src-1');
   assert.ok(Math.abs(ev.data.peakDb - 20 * Math.log10(0.5)) < 1e-9);
   assert.ok(Math.abs(ev.data.rmsDb - 20 * Math.log10(0.3)) < 1e-9);
 });
 
+test('mesures de bande et de destination identifiées, valeurs absentes ignorées', () => {
+  const reduction = relay().handle({address:'/mx/gain-reduction',args:['src-1','bandCompressor',2,0.5]});
+  assert.ok(Math.abs(reduction.data.reductionDb - 6.0206) < 0.0001);
+  assert.equal(reduction.data.band,2);
+  const read = args => relay().handle({address:'/mx/lane-meter',args});
+  assert.deepEqual(read(['band-L',-1,0,0,1,1]),{type:'laneMeter',data:{target:'band-L',channel:-1,peakDb:0,rmsDb:0,channels:[{peakDb:-120,rmsDb:-120},{peakDb:0,rmsDb:0}]}});
+  assert.deepEqual(read(['master/destination/0',1,0,0]).data,{target:'master/destination/0',channel:1,peakDb:-120,rmsDb:-120});
+  for (const bad of [[34,0,0,0],['band-L',-1,0],['band-L',-1,NaN,0]]) assert.equal(read(bad),null);
+});
+
 test('niveau 0, NaN ou -Infinity : plancher -120 dB', () => {
   const ev = relay().handle({ address: '/mx/source-meter', args: [1, 3, 0, 0] });
-  assert.deepEqual(ev.data, { sourceId: 'src-1', peakDb: -120, rmsDb: -120 });
+  assert.deepEqual(ev.data, { sourceId: 'src-1', peakDb: -120, rmsDb: -120, channels:[{peakDb:-120,rmsDb:-120}] });
   const nan = relay().handle({ address: '/mx/source-meter', args: [1, 3, NaN, Infinity * 0] });
   assert.equal(nan.data.peakDb, -120);
   assert.equal(nan.data.rmsDb, -120);

@@ -8,6 +8,10 @@ export function toDb(value) {
   return Math.max(FLOOR_DB, 20 * Math.log10(n));
 }
 
+function channelLevels(peaks, rms) {
+  return peaks.map((peak, i) => ({peakDb:toDb(peak), rmsDb:toDb(rms[i])}));
+}
+
 function maxOf(values) {
   let max = 0;
   for (const v of values) { const n = Number(v); if (Number.isFinite(n) && n > max) max = n; }
@@ -32,6 +36,21 @@ export class MeterRelay {
       if (!Array.isArray(args)) return null;
       if (address === '/mx/source-meter') return this.#source(args);
       if (address === '/mx/output-meter') return this.#output(args);
+      if (address === '/mx/gain-reduction') {
+        const [owner,stage,band,gain] = args;
+        if (typeof owner !== 'string' || typeof stage !== 'string' || !stage || !Number.isInteger(band) ||
+          band < -1 || band > 2 || !Number.isFinite(gain) || gain < 0) return null;
+        return {type:'laneGainReduction',data:{owner,stage,band,reductionDb:Math.max(0,-toDb(gain))}};
+      }
+      if (address === '/mx/lane-meter') {
+        const [target,channel,...samples] = args;
+        if (typeof target !== 'string' || !target || !Number.isInteger(channel) || channel < -1 ||
+          !samples.length || samples.length % 2 || !samples.every(n => Number.isFinite(n) && n >= 0)) return null;
+        const {peaks,rms} = this.#pairs(args);
+        const data = {target,channel,peakDb:toDb(maxOf(peaks)),rmsDb:toDb(maxOf(rms))};
+        if (channel === -1) data.channels = channelLevels(peaks,rms);
+        return {type:'laneMeter',data};
+      }
       if (address === '/mx/output-clip') {
         const [, id, left, , right] = args;
         if (args.length !== 6 || (id !== 0 && id !== 1) || !Number.isFinite(left) || !Number.isFinite(right)
@@ -58,7 +77,7 @@ export class MeterRelay {
     if (peaks.length === 0) return null;
     const sourceId = this.#resolveSourceId(args[1]);
     if (!sourceId) return null;
-    const data = { sourceId, peakDb: toDb(maxOf(peaks)), rmsDb: toDb(maxOf(rms)) };
+    const data = { sourceId, peakDb: toDb(maxOf(peaks)), rmsDb: toDb(maxOf(rms)), channels:channelLevels(peaks,rms) };
     const inputs = this.#resolveInputs?.(sourceId);
     if (inputs && inputs.reduce((n, input) => n + input.width, 0) === peaks.length) {
       let end = 0;

@@ -13,7 +13,7 @@ Pane {
     signal createVariant()
     readonly property var excerpt: SheetModel.sourceExcerpt(sheet.implementation)
     padding: Theme.graphFramePadding
-    background: Rectangle { color: Theme.surfacePanel; border.color: Theme.line; radius: Theme.radiusMd }
+    background: Rectangle { color: Theme.surfaceRaised; border.color: Theme.line; radius: Theme.radiusMd }
     contentItem: ColumnLayout {
         spacing: Theme.graphSectionGap
         RowLayout {
@@ -33,6 +33,8 @@ Pane {
             Layout.preferredHeight: Theme.sidePanelWidth
             contentWidth: availableWidth
             clip: true
+            padding: Theme.graphSectionGap
+            background: Rectangle { color: Theme.surfaceBase; radius: Theme.radiusSm }
             ColumnLayout {
                 width: codeScroll.availableWidth
                 CodeView {

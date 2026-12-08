@@ -24,8 +24,17 @@ Item {
                    {id:"b",nodeId:6,parent:"g",hints:{instrumented:{event:"outputMeter",target:"out"}}},
                    {id:"c",nodeId:7,parent:"g"}],
             buses:[{id:"b1",first:8,width:2,writers:["a","b"],readers:["b","c"]}],
+            orphans:[{node:"a",reason:"Port non résolu"}],
             edges:[{from:"a",to:"b",bus:"b1"},{from:"b",to:"c",bus:"b1"}]
         })
+    }
+    GraphInspector {
+        id: inspector
+        width: 280; height: parent.height
+        anchors.left: parent.right
+        snapshot: map.snapshot; modelIndex: map.nav
+        selectedId: "s"; trail: [modelIndex.byId.get(selectedId)]
+        store: null; dspLibrary: null
     }
     TestCase {
         name: "GraphActivity"
@@ -67,6 +76,36 @@ Item {
             verify(findChild(map,"route-tile-c").chosen)
             map.selectedId=""
             compare(findChild(map,"route-zone-g").color,"#00000000")
+        }
+        function test_orphanIsListedButDrawsNoConnection() {
+            compare(inspector.orphans.length, 1)
+            verify(findChild(inspector, "orphan-a").text.includes("Port non résolu"))
+            compare(map.diagram.strokes.length, map.snapshot.edges.length)
+            verify(map.diagram.strokes.every(s => s.bus === "b1"))
+        }
+        function test_fontsAtMinimumZoom() {
+            function countLabels(item) {
+                if (!item.visible) return 0
+                let count = 0
+                if (item instanceof Text && item.text) {
+                    const origin = item.mapToItem(map, 0, 0)
+                    const end = item.mapToItem(map, 0, item.font.pixelSize)
+                    verify(end.y - origin.y >= 11, item.text)
+                    count++
+                }
+                for (const child of item.children) count += countLabels(child)
+                return count
+            }
+            try {
+                map.zoom = Theme.graphZoomMin
+                for (const level of [0,1,2]) {
+                    map.detailLevel = level
+                    verify(countLabels(map.contentItem) > 0)
+                }
+            } finally {
+                map.zoom = 1
+                map.detailLevel = 1
+            }
         }
         function test_zoomIsLocalGeometry() {
             const before=JSON.stringify(map.snapshot)

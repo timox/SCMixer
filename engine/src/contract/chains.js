@@ -21,7 +21,7 @@ const doc = (name) => ({ name, url: `${SC_DOC_BASE}${name}.html` });
 const localDoc = (name) => ({ name, url: null });
 
 const LAG = doc('Lag');
-const EQ_DOCS = [doc('BLowShelf'), doc('BPeakEQ'), doc('BHiShelf'), doc('BBandStop'), doc('BPF'), LAG];
+const EQ_DOCS = [doc('Select'), doc('BLowShelf'), doc('BPeakEQ'), doc('BHiShelf'), doc('BBandStop'), doc('BPF'), LAG];
 
 function sourceDocs(stage, settings, width) {
   switch (stage) {
@@ -67,7 +67,7 @@ function configuredActive(settings) {
 
 export function sourceStageOrder(session, sourceId) {
   const lane = session?.lanes?.find(l => l.sourceId === sourceId);
-  return lane?.steps.filter(s => s.type === 'processing' && SOURCE_GRAPH_ORDER.includes(s.stage)).map(s => s.stage)
+  return lane?.steps.filter(s => s.type === 'processing' && !s.custom && SOURCE_GRAPH_ORDER.includes(s.stage)).map(s => s.stage)
     ?? SOURCE_GRAPH_ORDER;
 }
 
@@ -90,14 +90,16 @@ function confirmedModel(scope, id, stage, definitions, width, variant) {
 
 /** Chaîne d'une source, avec identité du modèle confirmée par scsynth. */
 export function sourceGraph(source, definitions, session) {
+  const steps = session?.lanes?.find(lane => lane.sourceId === source.id)?.steps;
   return sourceStageOrder(session, source.id).map((stage) => {
     const settings = source.processing[stage];
     const variant = source.variants?.[stage];
     const requestedModel = variant?.id ?? (stage === 'hp' || stage === 'lp' ? settings.model : null);
     return {
       stage,
+      ...(stage !== 'input' && settings.inserted !== false && steps && {beforeStep:steps.find(s => s.stage === stage)?.id}),
       label: STAGE_LABELS.source[stage],
-      enabled: sourceEnabled(stage, settings),
+      enabled: sourceEnabled(stage, settings) && !(['hp','lp'].includes(stage) && source.processing.eq.bypass),
       inserted: stage === 'hp' || stage === 'lp' ? settings.inserted : null,
       requestedModel,
       loadedModel: confirmedModel('source', source.id, stage, definitions, source.width, variant),

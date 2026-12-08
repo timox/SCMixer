@@ -158,3 +158,39 @@ test('new private bus in the next revision, two branches, no hints and a feedbac
   assert.equal(scene.tiles.find(t=>t.id===nextWriter).node.hints.kind,'future');
   assertRails(scene);
 });
+
+test('sibling rows align published keys across omitted and unlabelled stages', () => {
+  const groups = [{id:'root', children:['a','b']},
+    {id:'a', parent:'root', children:['first','extra','last']},
+    {id:'b', parent:'root', children:['one','two']}];
+  const nodes = [
+    {id:'first', parent:'a', hints:{alignKey:'A', alignLabel:'Début'}},
+    {id:'extra', parent:'a'},
+    {id:'last', parent:'a', hints:{alignKey:'B'}},
+    {id:'one', parent:'b', hints:{alignKey:'A', kind:'unknown'}},
+    {id:'two', parent:'b', hints:{alignKey:'B'}}];
+  for (const level of [1,2]) {
+    const scene = layout({groups,nodes}, level);
+    const tile = id => scene.tiles.find(t=>t.id===id);
+    assert.equal(tile('first').x, tile('one').x);
+    assert.equal(tile('last').x, tile('two').x);
+    assert.ok(tile('extra').x + tile('extra').w < tile('last').x);
+    assert.equal(tile('one').columnLabel, '');
+    assert.equal(tile('first').columnLabel, 'Début');
+  }
+  groups[2].children.reverse();
+  const scene = layout({groups,nodes});
+  assert.ok(scene.tiles.find(t=>t.id==='two').x < scene.tiles.find(t=>t.id==='one').x);
+});
+
+test('overview distributes surplus height between source cards while keeping the rails connected', () => {
+  const natural = layout(fixture, 0);
+  const height = natural.height + 300;
+  const expanded = project(fixture, 0, {}, {...metrics, viewportHeight:height});
+  const cards = diagram => diagram.frames.filter(frame => frame.summaryCard);
+  assert.equal(cards(natural).length, 4);
+  assert.ok(cards(expanded)[3].y >= cards(natural)[3].y + 290);
+  assert.ok(expanded.height <= height && expanded.height >= height - 3);
+  assertRails(expanded);
+  assert.equal(project(fixture, 0, {}, {...metrics, viewportHeight:200}).height, natural.height);
+});

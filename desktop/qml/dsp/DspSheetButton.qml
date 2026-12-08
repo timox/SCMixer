@@ -8,6 +8,7 @@ CommandePanneau {
     id: view
     DspSheetContext { id: model }
     property alias dspLibrary: model.dspLibrary
+    readonly property alias sheet: model
     property alias descriptors: model.descriptors
     property alias value: model.value
     property alias context: model.context
@@ -76,10 +77,13 @@ CommandePanneau {
     function openDspSheet(copy) {
         model.copyRequested = copy === true
         if (dspLibrary?.sheetRequested) {
-            dspLibrary.sheetRequested({sheet: model, stageRef, descriptors, value, context, dspTarget, docs,
+            dspLibrary.sheetRequested({origin: view, sheet: model, stageRef, descriptors, value, context, dspTarget, docs,
                                        appliedVariant, openOnGraph, copyRequested: model.copyRequested})
             return
         }
+        openDetached()
+    }
+    function openDetached() {
         if (!popup) popup = windowFactory.createObject(view)
         if (popup.visible) { popup.close(); return }
         popup.show()

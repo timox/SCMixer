@@ -4,7 +4,7 @@ import {
 } from './schemas.js';
 import { SYNTHDEF_CATALOG, LAG_FUNCTION, argument, outputSynthDefEntry, synthDefFunctions } from './synthdef-catalog.js';
 import { fixedStageImplementations, INTERNAL_SYNTH_DEFS, SOURCE_BUS_FUNCTIONS } from './processing-functions.js';
-import { SOURCE_SNIPPETS, OUTPUT_SNIPPETS, VST_SNIPPETS, modelSnippet } from './dsp-source.js';
+import { SOURCE_SNIPPETS, OUTPUT_SNIPPETS, VST_SNIPPETS, LANE_SNIPPETS, modelSnippet } from './dsp-source.js';
 import { sourceControls, outputControls } from './controls.js';
 import { catalogCalls } from './dsp-calls.js';
 
@@ -31,6 +31,7 @@ const COMP = {
 };
 
 const EQ = {
+  bypass: ['Contourner l’égaliseur', undefined, 'Transmet l’entrée de l’égaliseur avec les réglages de bandes mémorisés. Sur la source, suspend aussi ses filtres passe-haut et passe-bas insérés.'],
   low: ['Grave'],
   mid: ['Médium'],
   high: ['Aigu'],
@@ -463,7 +464,7 @@ const presentations = {
   source: {
     mix: { indicator: 'stereo', mixControls: true, strip: { key: 'mix', title: 'Balance et Cue', order: 2, fields: ['balance', 'cue'] } },
     input: { strip: { key: 'input', title: 'Gain et transposition', order: 0, fields: ['gain'] } },
-    pitch: { indicator: 'pitch', strip: { key: 'input', title: 'Gain et transposition', order: 0, fields: ['semitones'] } },
+    pitch: { strip: { key: 'input', title: 'Gain et transposition', order: 0, fields: ['semitones'] } },
     eq: { ...eqUi, strip: { key: 'eq', title: 'Égaliseur', order: 1, fields: ['low', 'mid', 'high'] } }, hp: { ...filterUi, filter: 'highpass' }, lp: { ...filterUi, filter: 'lowpass' }, inputCompressor: dynamicsUi,
     bandCompressor: { page: 'multiband', graph: 'crossoverResponse' },
   },
@@ -479,7 +480,7 @@ for (const [scope, overrides] of Object.entries(presentations)) {
   }
 }
 CATALOG.internalSynthDefs = Object.fromEntries(Object.entries(INTERNAL_SYNTH_DEFS).map(([name, functions]) => [
-  name, { label: name, fields: [], implementation: withCalls({ name, synthDef: name, functions, ...(name === 'mx_inputGain_{width}' ? SOURCE_SNIPPETS.inputGain : VST_SNIPPETS[name]) }) },
+  name, { label: name, fields: [], implementation: withCalls({ name, synthDef: name, functions, ...(name === 'mx_inputGain_{width}' ? SOURCE_SNIPPETS.inputGain : LANE_SNIPPETS[name] ?? VST_SNIPPETS[name]) }) },
 ]));
 CATALOG.sections = [
   { label: 'Source', scope: 'source', path: ['source'] },

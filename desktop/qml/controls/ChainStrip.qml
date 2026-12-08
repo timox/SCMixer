@@ -11,65 +11,45 @@ Item {
     id: strip
     property var chain: []
     property string currentPage: ""
+    property string selectedStage: ""
     property var pageOf: function (stage) { return stage; }
     property var canBypass: stage => false
     signal bypassToggled(string stage, bool on)
     signal picked(string stage)
 
-    implicitHeight: 64
-    implicitWidth: row.implicitWidth
+    property var processingTarget: null
+    property var settings: ({})
+    property var hasCurve: stage => false
+    property var summaryFor: null
 
-    Flickable {
-        id: viewport
-        anchors.fill: parent
-        contentWidth: row.implicitWidth
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        Row {
-            id: row
-            height: parent.height
-            spacing: 0
-            Repeater {
-                id: stages
-                model: strip.chain
-                delegate: Row {
-                    id: cell
-                    required property var modelData
-                    required property int index
-                    height: row.height
-                    Text {
-                        visible: cell.index > 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 22
-                        horizontalAlignment: Text.AlignHCenter
-                        text: "→"
-                        color: Theme.dim
-                        font.pixelSize: Theme.fontTab
+    implicitHeight: grid.height
+    Grid {
+        id: grid
+        width: parent.width
+        columns: Math.max(1, Math.min(stages.count, Math.floor((width + spacing) / (Theme.chainStageWidthMin + spacing))))
+        spacing: strip.summaryFor ? 6 : Theme.graphControlGap
+        Repeater {
+            id: stages
+            model: strip.chain
+            delegate: ChainStage {
+                required property var modelData
+                required property int index
+                width: (grid.width - grid.spacing * (grid.columns - 1)) / grid.columns
+                stage: modelData
+                summary: strip.summaryFor ? strip.summaryFor(modelData) : null
+                gain: summary !== null && stage.stage === "mix" ? strip.settings.mix?.volume ?? NaN : NaN
+                current: strip.selectedStage ? stage.stage === strip.selectedStage : strip.pageOf(stage.stage) === strip.currentPage
+                bypassable: strip.canBypass(stage.stage)
+                processingTarget: strip.processingTarget
+                curveSettings: strip.hasCurve(stage.stage) ? strip.settings[stage.stage] : null
+                onPicked: strip.picked(stage.stage)
+                onBypassToggled: on => { if (bypassable) strip.bypassToggled(stage.stage, on) }
+                onSelectOffset: function(offset) {
+                    const next = stages.itemAt(index + offset)
+                    if (next) {
+                        next.forceActiveFocus(Qt.TabFocusReason)
+                        strip.picked(next.stage.stage)
                     }
-                    ChainStage {
-                        id: block
-                        anchors.verticalCenter: parent.verticalCenter
-                        stage: cell.modelData
-                        current: strip.pageOf(stage.stage) === strip.currentPage
-                        bypassable: strip.canBypass(stage.stage)
-                        onPicked: strip.picked(stage.stage)
-                        onBypassToggled: on => { if (bypassable) strip.bypassToggled(stage.stage, on) }
-                        onSelectOffset: function (offset) {
-                            const next = stages.itemAt(cell.index + offset)
-                            if (next) {
-                                next.focusBlock()
-                                strip.picked(next.modelData.stage)
-                            }
-                        }
-                        onActiveFocusChanged: if (activeFocus) {
-                            const left = mapToItem(row, 0, 0).x
-                            if (left < viewport.contentX)
-                                viewport.contentX = left
-                            else if (left + width > viewport.contentX + viewport.width)
-                                viewport.contentX = Math.max(0, left + width - viewport.width)
-                        }
-                    }
-                    function focusBlock() { block.forceActiveFocus(Qt.TabFocusReason) }
                 }
             }
         }

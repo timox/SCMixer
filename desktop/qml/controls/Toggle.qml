@@ -25,7 +25,7 @@ Rectangle {
     implicitHeight: 22
     radius: Theme.radiusSm
     color: checked ? onColor : Theme.panel2
-    border.color: activeFocus ? Theme.accent : Theme.line
+    border.color: activeFocus ? Theme.accent : Theme.controlBorder
     border.width: activeFocus ? 2 : 1
     opacity: enabled ? 1 : 0.5
 

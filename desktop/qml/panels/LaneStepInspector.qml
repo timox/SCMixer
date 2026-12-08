@@ -1,0 +1,167 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import SCMixer.Style as Styled
+import SCMixer.Theme
+import "../controls"
+import "../dsp"
+
+Column {
+    id: inspector
+    required property var controller
+    readonly property var row: controller.currentRow
+    readonly property var lane: row?.lane
+    readonly property var step: controller.currentStep
+    spacing: 6
+    Flow {
+        width: parent.width
+        spacing: 4
+        visible: !!inspector.step
+        ActionButton {
+            visible: inspector.step?.type === "selector" && typeof inspector.step?.selectedB === "boolean"
+            enabled: inspector.controller.editable
+            HoverHandler {
+                onHoveredChanged: stepSheets.itemAt(0)?.highlightControl("selectedB", hovered)
+            }
+            checked: stepSheets.itemAt(0)?.highlightedKeys.includes("selectedB") || false
+            label: inspector.step?.selectedB ? qsTr("Écouter A") : qsTr("Écouter B")
+            onClicked: inspector.controller.edit(inspector.row, inspector.step, {
+                settings: {
+                    selectedB: !inspector.step.selectedB
+                }
+            }, false)
+        }
+        Repeater {
+            id: stepSheets
+            model: inspector.step?.type === "splitter" ? ["mx_laneSplit_{width}", "mx_lanePhase_{width}"] : inspector.step?.type === "sum" ? ["mx_laneSum_{width}"] : inspector.step?.type === "selector" ? ["mx_laneSelect_{width}", "mx_laneTap_{width}"] : []
+            delegate: DspSheetButton {
+                required property string modelData
+                visible: !!inspector.controller.parameters?.internalSynthDefs?.[modelData]
+                descriptors: inspector.controller.parameters?.internalSynthDefs?.[modelData] || ({})
+                dspLibrary: inspector.controller.dspLibrary
+                stage: modelData
+                onClicked: openDetached()
+                dspTarget: ({
+                        scope: "synthdef",
+                        targetId: ""
+                    })
+                context: ({
+                        width: inspector.lane.width,
+                        targetLabel: inspector.row.title
+                    })
+            }
+        }
+        ActionButton {
+            objectName: "lane-bypass-" + (inspector.step?.id || "")
+            visible: inspector.step?.canBypass === true
+            enabled: inspector.controller.editable
+            label: inspector.step?.bypass ? qsTr("Réactiver") : qsTr("Contourner")
+            onClicked: inspector.controller.edit(inspector.row, inspector.step, {
+                bypass: !inspector.step.bypass
+            }, false)
+        }
+        ConfirmButton {
+            visible: inspector.step?.canRemove === true
+            enabled: inspector.controller.editable
+            text: qsTr("Retirer l’étape")
+            onConfirmed: inspector.controller.mutate(inspector.row, inspector.step.id, qsTr("Retrait demandé…"), done => inspector.controller.resources.removeLaneStep(inspector.lane.id, inspector.step.id, inspector.lane.revision, inspector.controller, done), "structural", false)
+        }
+        ActionButton {
+            visible: inspector.step?.canEditCuts === true
+            enabled: inspector.controller.editable
+            label: qsTr("Coupures…")
+            onClicked: cuts.open()
+        }
+    }
+    Loader {
+        width: parent.width
+        active: inspector.step?.custom === true && inspector.step.type === "processing"
+        sourceComponent: StageControls {
+            readonly property var current: inspector.step
+            stage: current?.stage || ""
+            value: current?.settings || ({})
+            descriptors: inspector.controller.parameters?.[current?.scope || "source"]?.[stage] || ({})
+            title: descriptors.label || stage
+            context: ({
+                    width: inspector.lane.width,
+                    targetLabel: inspector.row.title
+                })
+            dspLibrary: inspector.controller.dspLibrary
+            appliedVariant:current?.variant || null
+            resettable: false
+            enabled: inspector.controller.editable
+            dspTarget: QtObject {
+                readonly property string scope: "lane"
+                readonly property string targetId: inspector.row.owner.id
+                signal failed(string stage, string message)
+                function setFields(stage, body) {
+                    inspector.controller.edit(inspector.row, inspector.step, {
+                        settings: body
+                    }, false);
+                }
+            }
+        }
+    }
+    Dialog {
+        id: cuts
+        title: qsTr("Coupures")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Close
+        ColumnLayout {
+            Repeater {
+                model: (inspector.step?.bands || []).slice(0, -1)
+                delegate: RowLayout {
+                    required property var modelData
+                    Label {
+                        text: modelData.toHz + " Hz"
+                        color: Theme.textPrimary
+                    }
+                    Button {
+                        text: qsTr("Retirer")
+                        enabled: inspector.controller.editable && inspector.step.bands.length > inspector.controller.limits.minBands
+                        onClicked: {
+                            inspector.controller.cut(inspector.row, inspector.step, false, modelData.toHz);
+                            cuts.close();
+                        }
+                    }
+                }
+            }
+            DspSheetButton {
+                id: cutSheet
+                stage: "mx_laneSplit_{width}"
+                visible: !!inspector.controller.parameters?.internalSynthDefs?.[stage]
+                descriptors: inspector.controller.parameters?.internalSynthDefs?.[stage] || ({})
+                dspLibrary: inspector.controller.dspLibrary
+                dspTarget: ({
+                        scope: "synthdef",
+                        targetId: ""
+                    })
+                context: ({
+                        width: inspector.lane.width,
+                        targetLabel: inspector.row.title
+                    })
+                onClicked: openDetached()
+            }
+            Styled.TextField {
+                id: frequency
+                color: cutSheet.highlightedKeys.includes("hz") ? Theme.focusRing : Theme.textPrimary
+                HoverHandler {
+                    onHoveredChanged: cutSheet.highlightControl("hz", hovered)
+                }
+                placeholderText: qsTr("Fréquence en Hz")
+                Accessible.name: placeholderText
+            }
+            Button {
+                text: qsTr("Ajouter la coupure")
+                readonly property real hz: Number(frequency.text.trim().replace(",", "."))
+                enabled: inspector.controller.editable && inspector.step?.bands?.length < inspector.controller.limits.maxBands && !!frequency.text.trim() && Number.isFinite(hz) && hz > inspector.step?.cutLimits?.min && hz < inspector.step?.cutLimits?.max && !inspector.step?.bands?.some(b => b.toHz === hz)
+                onClicked: {
+                    inspector.controller.cut(inspector.row, inspector.step, true, hz);
+                    cuts.close();
+                }
+            }
+        }
+    }
+}

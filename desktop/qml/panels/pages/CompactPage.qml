@@ -7,8 +7,7 @@ import "../../controls/Contract.js" as Contract
 
 // Étage sans courbe de fréquence : réglages à gauche, indicateur graphique à droite.
 // indicator "none" : réglages seuls (les vumètres sont dans la gouttière de l'espace de travail) ;
-// "stereo" : position stéréo (balance, écartement en mode Splay, niveau) ;
-// "pitch" : position sur la plage de transposition, rapport de hauteur, mélange direct / décalé.
+// "stereo" : position stéréo (balance, écartement en mode Splay, niveau).
 // Les positions sont calculées sur les bornes publiées par le catalogue.
 Item {
     id: page
@@ -61,7 +60,7 @@ Item {
             docs: page.docs
         }
         Rectangle {
-            visible: page.indicator !== "none"
+            visible: page.indicator === "stereo"
             Layout.fillWidth: compactLayout.columns === 1
             Layout.minimumWidth: 0
             Layout.preferredWidth: Math.min(page.width, 420)
@@ -92,42 +91,6 @@ Item {
                 text: page.value.useSplay ? qsTr("Spatialisation Splay") : qsTr("Sommation stéréo")
                 color: Theme.textPrimary
                 font.pixelSize: Theme.fontNormal
-            }
-
-            Column {
-                objectName: "indicator-pitch"
-                visible: page.indicator === "pitch"
-                anchors.fill: parent
-                anchors.margins: 16
-                spacing: 10
-                Text {
-                    text: "Rapport de hauteur ×" + Math.pow(2, Number(page.shown.semitones) / 12).toFixed(3)
-                    color: Theme.text
-                    font.pixelSize: Theme.fontTitle
-                }
-                Item {
-                    width: parent.width
-                    height: 28
-                    Rectangle { y: 10; width: parent.width; height: 8; radius: Theme.radiusSm; color: Theme.meterBg }
-                    Rectangle { x: parent.width / 2 - 1; width: 2; height: parent.height; color: Theme.line }
-                    Rectangle {
-                        x: Math.max(0, page.norm("semitones", page.shown.semitones)) * parent.width - 4
-                        width: 8; height: parent.height; radius: Theme.radiusXs
-                        color: controls.dragging ? Theme.preview : Theme.accent
-                    }
-                }
-                Text { text: "Mélange : direct ← → transposé"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
-                Rectangle {
-                    width: parent.width
-                    height: 10
-                    radius: Theme.radiusSm
-                    color: Theme.meterBg
-                    Rectangle {
-                        width: parent.width * Math.max(0, page.norm("blend", page.shown.blend))
-                        height: parent.height; radius: Theme.radiusSm
-                        color: Theme.bandMid
-                    }
-                }
             }
         }
     }

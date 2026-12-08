@@ -11,12 +11,26 @@ ScrollView {
     required property var sheet
     required property string className
     property var resource: null
+    property string htmlArticle: ""
+    property bool requestedHtml: false
+    function checkAlternative() {
+        if (!resource?.error || requestedHtml || !sheet.dspLibrary?.readHelp) return
+        requestedHtml = true
+        sheet.dspLibrary.readHelp(className, article, (ok, body) => {
+            if (ok && /^\s*<(?:!doctype\s+html|html)\b/i.test(body)) htmlArticle = body
+        })
+    }
+    Connections {
+        target: article.resource?.changed ? article.resource : null
+        function onChanged() { article.checkAlternative() }
+    }
     readonly property var document: resource?.document || ({})
     contentWidth: availableWidth
     clip: true
     Component.onCompleted: {
         resource = sheet.dspLibrary.help(className, article)
         resource?.refresh()
+        checkAlternative()
     }
     component Paragraph: Text {
         Layout.fillWidth: true
@@ -29,14 +43,25 @@ ScrollView {
         width: article.availableWidth
         spacing: Theme.graphSectionGap
         Paragraph {
-            text: article.resource?.loading ? qsTr("Chargement de %1…").arg(article.className)
+            text: article.htmlArticle ? "" : article.resource?.loading ? qsTr("Chargement de %1…").arg(article.className)
                   : article.resource?.error || ""
             color: article.resource?.error ? Theme.stateDangerText : Theme.textSecondary
         }
         ActionButton {
-            visible: !!article.resource?.error
+            visible: !!article.resource?.error && !article.htmlArticle
             label: qsTr("Réessayer")
-            onClicked: article.resource.refresh()
+            onClicked: { article.requestedHtml = false; article.resource.refresh() }
+        }
+        TextEdit {
+            Layout.fillWidth: true
+            visible: article.htmlArticle.length > 0
+            readOnly: true
+            selectByMouse: true
+            textFormat: TextEdit.RichText
+            wrapMode: TextEdit.Wrap
+            text: article.htmlArticle
+            font.pixelSize: Theme.fontNormal
+            color: Theme.text
         }
         GridLayout {
             Layout.fillWidth: true
@@ -78,12 +103,15 @@ ScrollView {
                                 param => param.name === modelData.name && param.access === "signal"))
                         Layout.fillWidth: true
                         Rectangle { Layout.fillWidth: true; implicitHeight: Theme.radiusHair; color: Theme.line }
-                        RowLayout {
+                        GridLayout {
+                            id: argumentLayout
                             Layout.fillWidth: true
-                            spacing: Theme.graphSectionGap
+                            columns: article.availableWidth < Theme.cellWidth * 5 ? 1 : 3
+                            columnSpacing: Theme.graphSectionGap
+                            rowSpacing: Theme.graphControlGap
                             Paragraph {
-                                Layout.fillWidth: false
-                                Layout.preferredWidth: Math.min(Theme.cellWidthDense, article.availableWidth / 6)
+                                Layout.fillWidth: argumentLayout.columns === 1
+                                Layout.preferredWidth: argumentLayout.columns === 1 ? implicitWidth : article.availableWidth / 5
                                 Layout.alignment: Qt.AlignTop
                                 text: argument.modelData.name
                                 font.family: Theme.fontMono
@@ -91,8 +119,8 @@ ScrollView {
                             }
                             Paragraph { Layout.minimumWidth: 0; text: argument.modelData.text || "" }
                             Paragraph {
-                                Layout.fillWidth: false
-                                Layout.preferredWidth: article.availableWidth / 4
+                                Layout.fillWidth: argumentLayout.columns === 1
+                                Layout.preferredWidth: argumentLayout.columns === 1 ? implicitWidth : article.availableWidth / 4
                                 Layout.alignment: Qt.AlignTop
                                 text: argument.labels.length ? "→ " + argument.labels.join(" · ")
                                       : argument.signalInput ? qsTr("Signal du graphe") : ""

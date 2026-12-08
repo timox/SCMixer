@@ -11,6 +11,9 @@ public:
         submit(ApiRoutes::putPluginsSettings(), {{"directories", directories}, {"blacklist", blacklist}});
     }
     Q_INVOKABLE void scan() { submit(ApiRoutes::postPluginsScan()); }
+    Q_INVOKABLE void rescan(const QStringList &files) {
+        submit(ApiRoutes::postPluginsCatalogRescan(), {{"files", files}});
+    }
     Q_INVOKABLE void exclude(const QStringList &files) {
         submit(ApiRoutes::postPluginsBlacklist(), {{"files", files}});
     }
@@ -26,8 +29,15 @@ public:
     explicit VstInserts(ApiClient *client, QObject *parent = nullptr)
         : ApiDocument(client, ApiRoutes::getPlugins(), parent), m_client(client), m_catalog(client, this) {}
     Q_INVOKABLE void add(const QString &source, const QString &plugin, QObject *owner, QJSValue done) {
-        const auto route = ApiRoutes::putSourcesByIdInsertsByInstanceId(source, m_client->newInsertId());
+        replace(source, m_client->newInsertId(), plugin, owner, done);
+    }
+    Q_INVOKABLE void replace(const QString &source, const QString &instance, const QString &plugin, QObject *owner, QJSValue done) {
+        const auto route = ApiRoutes::putSourcesByIdInsertsByInstanceId(source, instance);
         m_client->command(route, owner, done, {{"pluginPath", plugin}, {"beforeStage", beforeStage()}});
+    }
+    Q_INVOKABLE void addBefore(const QString &source, const QString &plugin, const QString &step, QObject *owner, QJSValue done) {
+        const auto route = ApiRoutes::putSourcesByIdInsertsByInstanceId(source, m_client->newInsertId());
+        m_client->command(route, owner, done, {{"pluginPath", plugin}, {"beforeStage", beforeStage()}, {"beforeStep", step}});
     }
     Q_INVOKABLE void eject(const QString &source, const QString &instance, qint64 generation, QObject *owner, QJSValue done) {
         m_client->command(ApiRoutes::postSourcesByIdInsertsByInstanceIdEject(source, instance), owner, done,

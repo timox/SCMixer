@@ -22,6 +22,14 @@ Item {
     TestCase {
         name: "TechnicalText"
         when: windowShown
+        TextEdit { id: clipboardReader; visible: false }
+        function test_copyCode() {
+            const copy = findChild(listing, "copy-code")
+            mouseClick(copy)
+            compare(copy.text, "Copié")
+            clipboardReader.paste()
+            compare(clipboardReader.text, listing.code)
+        }
         function test_code() {
             const scroll = findChild(listing, "code-scroll")
             tryVerify(() => scroll.contentWidth > listing.width)

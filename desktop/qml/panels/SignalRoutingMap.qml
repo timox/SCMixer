@@ -15,6 +15,67 @@ Flickable {
     property var folded: ({})
     property var activity: ({})
     property bool circuitsActive: false
+    property var movePanel: null
+    property bool draggingBlock: false
+    property point pointer: Qt.point(0,0)
+    function box(id) { return diagram.tiles.find(tile => tile.id === id) || diagram.frames.find(frame => frame.id === id) }
+    function aim() {
+        if (!draggingBlock || !movePanel || !["preview","choosing"].includes(movePanel.phase)) return
+        let closest = -1, distance = Infinity
+        for (const [i,target] of movePanel.targets.entries()) {
+            const rect = box(target.anchor)
+            if (!rect) continue
+            const dx = pointer.x - rect.x, dy = pointer.y - rect.y
+            if (dx < -metrics.padding || dx > rect.w + metrics.padding || dy < -metrics.padding || dy > rect.h + metrics.padding) continue
+            const d = target.kind === "before" ? Math.abs(dx) : target.kind === "after" ? Math.abs(dx - rect.w) : 0
+            if (d < distance) { distance = d; closest = i }
+        }
+        if (closest !== movePanel.index) movePanel.choose(closest,false)
+    }
+    Connections {
+        target: view.movePanel
+        function onTargetsChanged() { Qt.callLater(view.aim) }
+        function onAvailableChanged() { if (!view.movePanel.available) view.draggingBlock = false }
+    }
+    component MoveHandle: Item {
+        id: handle
+        required property string blockId
+        required property bool revealed
+        objectName: "graph-move-handle-" + blockId
+        visible: view.movePanel?.available === true && (revealed || mouse.containsMouse || mouse.pressed)
+        width: Theme.graphBadgeSizeSmall
+        height: parent.height
+        anchors.right: parent.right
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Déplacer %1").arg(view.nav.byId.get(blockId)?.label || blockId)
+        Accessible.onPressAction: view.movePanel.begin(blockId,1)
+        Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: Theme.surfaceRaised }
+        Text { anchors.centerIn: parent; text: "⠿"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
+        MouseArea {
+            id: mouse
+            anchors.fill: parent; hoverEnabled: true; preventStealing: true
+            enabled: !view.movePanel?.busy && !view.movePanel?.denials[handle.blockId]
+            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            onPressed: event => {
+                view.picked(handle.blockId)
+                view.movePanel.begin(handle.blockId,0)
+                view.pointer = mapToItem(sheet,event.x,event.y)
+                view.draggingBlock = true
+            }
+            onPositionChanged: event => {
+                if (!pressed) return
+                view.pointer = mapToItem(sheet,event.x,event.y); view.aim()
+            }
+            onReleased: {
+                view.draggingBlock = false
+                if (view.movePanel.phase !== "error") view.movePanel.confirm()
+            }
+            onCanceled: { view.draggingBlock = false; if (!view.movePanel.busy) view.movePanel.clear() }
+        }
+        Styled.ToolTip.visible: reasonHover.hovered && !!view.movePanel?.denials[blockId]
+        Styled.ToolTip.text: view.movePanel?.denials[blockId] || ""
+        HoverHandler { id: reasonHover }
+    }
     property real zoom: 1
     signal picked(string id)
     signal foldRequested(string id)
@@ -28,7 +89,7 @@ Flickable {
             detailLevel === 2 ? Math.ceil(2*mono.height+Theme.graphControlGap) : caption.height+Theme.graphFramePadding,
             Math.round(Theme.graphNodeHeight*zoom)),
         detailWidth:Math.round(Theme.graphDetailWidth*zoom), titleWidth:Theme.graphGroupTitleWidth,
-        viewportWidth:view.width,
+        viewportWidth:view.width, viewportHeight:view.height,
         groupIdWidth:g=>caption.advanceWidth(qsTr("Groupe #%1").arg(g.nodeId)),
         nodePortsWidth:n=>caption.advanceWidth(view.shortPorts(n)),
         nodeTitleWidth:n=>caption.advanceWidth(nav.byId.get(n.id).label),
@@ -207,6 +268,17 @@ Flickable {
             }
         }
         Repeater {
+            model: view.diagram.tiles.filter(t => t.columnLabel)
+            delegate: Text {
+                required property var modelData
+                z: 5; x: modelData.x; y: modelData.columnLabelY; width: modelData.w
+                text: modelData.columnLabel
+                font.pixelSize: Theme.fontCaption
+                color: Theme.textSecondary
+                elide: Text.ElideRight
+            }
+        }
+        Repeater {
             model: view.diagram.tiles
             delegate: Rectangle {
                 id: tile
@@ -266,6 +338,16 @@ Flickable {
                     color: Theme.stateOk
                 }
                 onClicked:view.picked(modelData.id)
+                MoveHandle { blockId: tileButton.modelData.id; revealed: tileHover.hovered || tileButton.visualFocus }
+                HoverHandler { id: tileHover }
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: if (view.movePanel?.available && !view.movePanel.busy) tileMenu.popup()
+                }
+                Menu {
+                    id: tileMenu
+                    MenuItem { text: qsTr("Déplacer…"); onTriggered: { view.picked(tileButton.modelData.id); view.movePanel.begin(tileButton.modelData.id,1) } }
+                }
                 onActiveFocusChanged: if (activeFocus) view.focusedControl=this
             }
         }
@@ -297,6 +379,8 @@ Flickable {
                     ink:title.modelData.summaryCard ? Theme.textPrimary : Theme.textSecondary
                     text:(title.modelData.summaryCard && title.modelData.group.hints?.label) || view.nav.byId.get(title.modelData.id).label
                     tooltip:view.nav.byId.get(title.modelData.id).label
+                    MoveHandle { blockId: title.modelData.id; revealed: titleHover.hovered || parent.visualFocus }
+                    HoverHandler { id: titleHover }
                     onClicked:view.picked(title.modelData.id)
                     onActiveFocusChanged: if (activeFocus) view.focusedControl=this
                 }
@@ -348,6 +432,88 @@ Flickable {
                 x:modelData.x-width/2; y:modelData.y-height/2
                 color:view.selectedId===modelData.bus || view.hoverBus===modelData.bus ? Theme.accent : Theme.textSecondary
                 border.width:Theme.graphStroke; border.color:Theme.surfaceDeep
+            }
+        }
+        Repeater {
+            model: view.movePanel?.targets || []
+            delegate: Rectangle {
+                required property var modelData
+                required property int index
+                readonly property var rect: view.box(modelData.anchor)
+                readonly property bool insertion: ["before","after"].includes(modelData.kind)
+                visible: !!rect && ["choosing","preview","confirm"].includes(view.movePanel.phase)
+                z: 7
+                x: (rect?.x || 0) + (modelData.kind === "after" ? rect?.w || 0 : 0)
+                y: rect?.y || 0
+                width: insertion ? Theme.graphDropBar : rect?.w || 0
+                height: rect?.h || 0
+                color: insertion ? Theme.accent : "transparent"
+                Shape {
+                    id: destinationFrame
+                    visible: !parent.insertion; anchors.fill: parent
+                    ShapePath {
+                        strokeColor: Theme.accent; strokeStyle: ShapePath.DashLine
+                        fillColor: "transparent"; strokeWidth: Theme.graphDropBar
+                        PathRectangle { width: destinationFrame.width; height: destinationFrame.height }
+                    }
+                }
+                opacity: index === view.movePanel.index ? 1 : Theme.graphInactiveOpacity
+            }
+        }
+        Shape {
+            z: 7; anchors.fill: parent
+            ShapePath {
+                strokeColor: Theme.signalPre; strokeStyle: ShapePath.DashLine
+                strokeWidth: Theme.graphDropBar; fillColor: "transparent"
+                PathSvg {
+                    path: (view.movePanel?.preview?.order || []).map(id => view.box(id)).filter(rect => rect)
+                        .map((rect,i) => (i ? "L" : "M") + (rect.x+rect.w/2) + " " + (rect.y+rect.h/2)).join(" ")
+                }
+            }
+        }
+        Rectangle {
+            id: originalBlock
+            readonly property var origin: view.box(view.movePanel?.block)
+            visible: !!origin && !!view.movePanel?.block
+            z: 7; x: origin?.x || 0; y: origin?.y || 0
+            width: origin?.w || 0; height: origin?.h || 0
+            color: "transparent"
+            Shape {
+                anchors.fill: parent
+                ShapePath {
+                    strokeColor: Theme.textSecondary; strokeStyle: ShapePath.DashLine
+                    fillColor: "transparent"; strokeWidth: Theme.graphFrameStroke
+                    PathRectangle { width: originalBlock.width; height: originalBlock.height }
+                }
+            }
+            Label { visible: view.movePanel?.busy === true; anchors.centerIn: parent; text: qsTr("Déplacement demandé…"); color: Theme.stateWarn; background: Rectangle { color: Theme.surfaceRaised } }
+        }
+        Rectangle {
+            visible: view.draggingBlock; z: 8
+            x: view.pointer.x + Theme.graphControlGap; y: view.pointer.y + Theme.graphControlGap
+            width: ghost.implicitWidth + Theme.graphFramePadding * 2; height: Theme.graphNodeHeight
+            radius: Theme.radiusMd; color: Theme.surfaceRaised; border.color: Theme.accent
+            Label { id: ghost; anchors.centerIn: parent; text: view.movePanel?.blockLabel || ""; color: Theme.textPrimary }
+        }
+        Pane {
+            readonly property var anchorBox: view.box(view.movePanel?.target?.anchor)
+            visible: !!anchorBox && view.draggingBlock && view.movePanel?.phase === "preview"
+            z: 8; x: Math.max(view.contentX, Math.min(anchorBox?.x || 0, view.contentX + view.width - width))
+            y: Math.max(view.contentY, Math.min((anchorBox?.y || 0) + (anchorBox?.h || 0), view.contentY + view.height - height))
+            width: Math.min(view.width, Theme.sidePanelWidth)
+            padding: Theme.graphFramePadding
+            background: Rectangle { color: Theme.surfaceRaised; border.color: Theme.controlBorder; radius: Theme.radiusLg }
+            contentItem: Column {
+                Label { width: parent.width; text: view.movePanel?.phrase || ""; wrapMode: Text.Wrap; color: Theme.textPrimary }
+                Repeater {
+                    model: view.movePanel?.consequences || []
+                    delegate: Label {
+                        required property var modelData
+                        width: parent.width; wrapMode: Text.Wrap
+                        text: (modelData.severity === "warning" ? "● " : "") + (modelData.text || modelData.code)
+                        color: modelData.severity === "warning" ? Theme.stateWarn : modelData.severity === "blocking" ? Theme.stateDangerText : Theme.textSecondary
+                    }
+                }
             }
         }
         Rectangle {

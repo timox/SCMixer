@@ -133,6 +133,21 @@ Item {
             }
         }
 
+        function test_audioLatenciesAndExpectedInputs() {
+            const state = engineState("running", {})
+            Object.assign(state.engine, {inputLatencyMs: 0, outputLatencyMs: null, expectedInputChannels: [1, 3, 4, 5, 8]})
+            testBridge.applyState(state)
+            compare(child(engineTab, "diagnostic-audio-4").text, "0 ms")
+            compare(child(engineTab, "diagnostic-audio-5").text, "Indisponible")
+            compare(child(engineTab, "diagnostic-audio-6").text, "1, 3–5, 8")
+            state.engine.expectedInputChannels = []
+            testBridge.applyState(state)
+            compare(child(engineTab, "diagnostic-audio-6").text, "Aucune")
+            delete state.engine.expectedInputChannels
+            testBridge.applyState(state)
+            compare(child(engineTab, "diagnostic-audio-6").text, "Indisponible")
+        }
+
         function test_moteurEnColonneEtroite() {
             const previousWidth = engineTab.width;
             const previousHeight = engineTab.height;
@@ -202,12 +217,9 @@ Item {
         function test_waitingTimoxAllowsStop() {
             testBridge.applyState(engineState("waitingTimox", null));
             verify(engineTab.stopButton.enabled);
-            verify(child(bar, "bar-stop").enabled);
             verify(!engineTab.restartButton.enabled);
-            verify(!child(bar, "bar-restart").enabled);
-            child(bar, "bar-stop").clicked();
             engineTab.stopButton.clicked();
-            compare(posts("/api/engine/stop"), 2);
+            compare(posts("/api/engine/stop"), 1);
         }
 
         function test_engineStatusFormatting() {
@@ -234,16 +246,16 @@ Item {
 
         function test_engineBarCommandsFollowStatus() {
             testBridge.applyState(engineState("stopped", null));
-            verify(child(bar, "bar-start").enabled);
-            verify(!child(bar, "bar-stop").enabled);
+            verify(engineTab.startButton.enabled);
+            verify(!engineTab.stopButton.enabled);
             verify(!child(bar, "bar-reset-all").enabled, "RAZ globale impossible moteur arrêté");
-            child(bar, "bar-start").clicked();
+            engineTab.startButton.clicked();
             compare(posts("/api/engine/start"), 1);
             testBridge.applyState(engineState("running", { sampleRate: 48000, bufferFrames: 512 }));
-            verify(!child(bar, "bar-start").enabled);
-            child(bar, "bar-restart").clicked();
+            verify(!engineTab.startButton.enabled);
+            engineTab.restartButton.clicked();
             compare(posts("/api/engine/restart"), 1);
-            child(bar, "bar-stop").clicked();
+            engineTab.stopButton.clicked();
             compare(posts("/api/engine/stop"), 1);
             verify(child(bar, "engine-status").text.indexOf("en marche") >= 0, child(bar, "engine-status").text);
             engineCommands.done(false, "Le moteur change d'état.");

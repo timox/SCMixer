@@ -1,6 +1,7 @@
 import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
+import SCMixer.Theme
 import "Contract.js" as Contract
 
 // Contrôle d'un paramètre, construit depuis son descripteur (GET /api/parameters) :
@@ -15,7 +16,6 @@ Item {
     property var stageValue: ({})
     property var activation: null
     property var unavailable: []
-    property bool dense: false
     property var dspView: null
     readonly property bool dspHighlighted: !!dspView && dspView.highlightedKeys.includes(key)
     signal edited(var value)
@@ -57,7 +57,6 @@ Item {
         id: knob
         Knob {
             enabled: control.enabled
-            dense: control.dense
             label: control.descriptor.label || control.key
             hint: control.descriptor.description || ""
             dspHighlighted: control.dspHighlighted
@@ -80,6 +79,10 @@ Item {
         id: toggle
         Toggle {
             enabled: control.enabled
+            border.color: activeFocus || control.dspHighlighted ? Theme.focusRing : Theme.controlBorder
+            HoverHandler {
+                onHoveredChanged: if (control.dspView) control.dspView.highlightControl(control.key, hovered)
+            }
             label: control.isActivation ? Contract.activationLabel(checked)
                  : control.descriptor.label || control.key
             hint: control.descriptor.description || ""

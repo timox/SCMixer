@@ -18,6 +18,15 @@ Item {
     property var requested: null
     property var toggledSections: []
     readonly property bool wideContext: width >= Theme.dictionaryStageWidth + Theme.sidePanelWidth + Theme.dictionaryContextWidth
+    readonly property bool wideStages: width >= Theme.dictionaryStageWidth + Theme.sidePanelWidth
+    property bool stagesExpanded: true
+    property bool contextExpanded: true
+    property string compactPanel: ""
+    readonly property bool stagesVisible: wideStages ? stagesExpanded && (wideContext || !contextVisible) : compactPanel === "stages"
+    readonly property bool contextAvailable: !!body.item && [0, 1, 3, 4].includes(body.item.activeSection)
+    readonly property bool contextVisible: contextAvailable && (wideContext ? contextExpanded : compactPanel === "context")
+    onWideContextChanged: compactPanel = ""
+    onWideStagesChanged: compactPanel = ""
     readonly property var rows: Dictionary.rows(parameters || {}, filter.text)
     readonly property var currentRow: rows.find(row => row.key === selectedKey) || rows[0] || null
     readonly property var descriptor: requested?.descriptors || currentRow?.descriptor || {}
@@ -40,157 +49,236 @@ Item {
         const match = matches[0] || rows.find(row => row.descriptor.implementation?.synthDef === ref.def)
         selectedKey = match?.key || ""
         requested = payload
+        compactPanel = ""
     }
 
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.space5
         spacing: Theme.space5
-        ColumnLayout {
-            Layout.preferredWidth: Math.min(page.width * 0.4, Theme.dictionaryStageWidth)
-            Layout.maximumWidth: Theme.dictionaryStageWidth
-            Layout.minimumWidth: 0
-            Layout.fillHeight: true
-            Label {
-                text: qsTr("Étages DSP · %1").arg(page.rows.length)
-                font.bold: true
-                color: Theme.textTitle
-            }
-            Styled.TextField {
-                id: filter
-                objectName: "dictionary-search"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Étage, réglage ou fonction SC")
-                Accessible.name: placeholderText
-                onTextEdited: page.requested = null
-            }
-            Label {
-                visible: !page.rows.length
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: Theme.textSecondary
-                text: page.parameters?.sections?.length ? qsTr("Aucun étage pour ce filtre.")
-                                                        : qsTr("Les sections du dictionnaire sont indisponibles.")
-            }
-            ListView {
-                id: stages
-                objectName: "dictionary-stages"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                model: page.rows
-                section.property: "section"
-                section.delegate: SectionButton {
-                    required property string section
-                    height: Theme.listGroupHeight
-                    width: stages.width
-                    title: section
-                    expanded: page.sectionOpen(section)
-                    onClicked: if (!filter.text.length) page.toggleSection(section)
+        RowLayout {
+            Layout.fillWidth: true
+            ActionButton {
+                id: stagesToggle
+                objectName: "dictionary-toggle-stages"
+                label: page.stagesVisible ? qsTr("Replier les étages") : qsTr("Afficher les étages")
+                Accessible.expanded: page.stagesVisible
+                onClicked: {
+                    if (page.wideStages) {
+                        const opening = !page.stagesVisible
+                        page.compactPanel = ""
+                        page.stagesExpanded = opening
+                    }
+                    else page.compactPanel = page.stagesVisible ? "" : "stages"
                 }
-                delegate: ItemDelegate {
-                    required property var modelData
-                    width: stages.width
-                    visible: page.sectionOpen(modelData.section)
-                    height: visible ? Theme.listGroupHeight : 0
-                    highlighted: modelData.key === page.currentRow?.key && (!page.requested || page.selectedKey === modelData.key)
-                    background: Rectangle {
-                        color: parent.highlighted ? Theme.panel2 : "transparent"
-                        border.color: parent.highlighted || parent.visualFocus ? Theme.accent : "transparent"
-                        radius: Theme.radiusSm
-                    }
-                    Accessible.name: modelData.descriptor.label
-                    contentItem: RowLayout {
-                        Label { Layout.fillWidth: true; text: modelData.descriptor.label; elide: Text.ElideRight }
-                        Label { Layout.maximumWidth: stages.width / 2; text: modelData.stage; font.family: Theme.fontMono; color: Theme.textSecondary; elide: Text.ElideRight }
-                    }
-                    onClicked: { page.requested = null; page.selectedKey = modelData.key }
+            }
+            Item { Layout.fillWidth: true }
+            ActionButton {
+                objectName: "dictionary-toggle-context"
+                visible: page.contextAvailable
+                label: page.contextVisible ? qsTr("Replier le contexte") : qsTr("Afficher le contexte")
+                Accessible.expanded: page.contextVisible
+                onClicked: {
+                    if (page.wideContext) page.contextExpanded = !page.contextExpanded
+                    else page.compactPanel = page.contextVisible ? "" : "context"
                 }
             }
         }
-        ColumnLayout {
+        RowLayout {
             Layout.fillWidth: true
-            Layout.minimumWidth: 0
             Layout.fillHeight: true
-            Label {
-                Layout.fillWidth: true
-                objectName: "dictionary-stage-breadcrumb"
-                text: [page.currentRow?.section, body.item?.sheet.targetLabel,
-                       body.item?.sheet.graphName || body.item?.sheet.implementation?.synthDef || body.item?.sheet.implementation?.def]
-                    .filter(Boolean).join(" · ")
-                color: Theme.textSecondary
-                elide: Text.ElideRight
+            spacing: Theme.space5
+            Pane {
+                visible: page.stagesVisible
+                padding: Theme.graphFramePadding
+                background: Rectangle { color: Theme.surfaceBase; border.color: Theme.line; radius: Theme.radiusMd }
+                Layout.fillWidth: !page.wideStages
+                Layout.preferredWidth: Math.min(page.width * 0.4, Theme.dictionaryStageWidth)
+                Layout.maximumWidth: page.wideStages ? Theme.dictionaryStageWidth : Infinity
+                Layout.minimumWidth: 0
+                Layout.fillHeight: true
+                contentItem: ColumnLayout {
+                    Label {
+                        text: qsTr("Étages DSP · %1").arg(page.rows.length)
+                        font.pixelSize: Theme.fontPanelTitle
+                        font.bold: true
+                        color: Theme.textTitle
+                    }
+                    Styled.TextField {
+                        id: filter
+                        objectName: "dictionary-search"
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Étage, réglage ou fonction SC")
+                        Accessible.name: placeholderText
+                        onTextEdited: page.requested = null
+                    }
+                    Label {
+                        visible: !page.rows.length
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: Theme.textSecondary
+                        text: page.parameters?.sections?.length ? qsTr("Aucun étage pour ce filtre.")
+                                                                : qsTr("Les sections du dictionnaire sont indisponibles.")
+                    }
+                    ListView {
+                        id: stages
+                        objectName: "dictionary-stages"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        model: page.rows
+                        section.property: "section"
+                        section.delegate: SectionButton {
+                            required property string section
+                            height: Theme.listGroupHeight
+                            width: stages.width
+                            title: section
+                            expanded: page.sectionOpen(section)
+                            onClicked: if (!filter.text.length) page.toggleSection(section)
+                        }
+                        delegate: ItemDelegate {
+                            required property var modelData
+                            width: stages.width
+                            visible: page.sectionOpen(modelData.section)
+                            height: visible ? Theme.listGroupHeight : 0
+                            highlighted: modelData.key === page.currentRow?.key && (!page.requested || page.selectedKey === modelData.key)
+                            background: Rectangle {
+                                color: parent.highlighted ? Theme.panel2 : "transparent"
+                                border.color: parent.highlighted || parent.visualFocus ? Theme.accent : "transparent"
+                                radius: Theme.radiusSm
+                            }
+                            Accessible.name: modelData.descriptor.label
+                            contentItem: RowLayout {
+                                Label { Layout.fillWidth: true; text: modelData.descriptor.label; elide: Text.ElideRight }
+                                Label { Layout.maximumWidth: stages.width / 2; text: modelData.stage; font.family: Theme.fontMono; color: Theme.textSecondary; elide: Text.ElideRight }
+                            }
+                            onClicked: {
+                                page.requested = null
+                                page.selectedKey = modelData.key
+                                if (!page.wideStages) {
+                                    page.compactPanel = ""
+                                    stagesToggle.forceActiveFocus()
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            RowLayout {
+            Pane {
+                visible: (page.wideStages || !page.stagesVisible) && (page.wideContext || !page.contextVisible)
+                padding: Theme.graphFramePadding
+                background: Rectangle { color: Theme.surfacePanel; border.color: Theme.line; radius: Theme.radiusMd }
                 Layout.fillWidth: true
-                Label {
-                    Layout.fillWidth: true
-                    text: [page.descriptor.label, body.item?.sheet.stage].filter(Boolean).join(" · ") || qsTr("Aucun étage")
-                    color: Theme.textTitle
-                    font.bold: true
-                    elide: Text.ElideRight
-                }
-                Styled.ComboBox {
-                    id: modelChoice
-                    visible: !page.requested && count > 1
-                    model: page.models
-                    textRole: "id"
-                    valueRole: "id"
-                }
-                ActionButton {
-                    label: qsTr("Détacher ↗")
-                    enabled: !!body.item
-                    onClicked: {
-                        const current = body.item.sheet
-                        detachedContext.descriptors = current.descriptors
-                        detachedContext.value = current.value
-                        detachedContext.context = current.context
-                        detachedContext.dspTarget = current.dspTarget
-                        detachedContext.stage = current.stage
-                        detachedContext.docs = current.docs
-                        detachedContext.appliedVariant = current.appliedVariant
-                        detachedContext.notesLocation = current.notesLocation
-                        detachedContext.graphName = current.graphName
-                        detached.show()
-                        detached.requestActivate()
+                Layout.minimumWidth: 0
+                Layout.fillHeight: true
+                contentItem: ColumnLayout {
+                    Label {
+                        Layout.fillWidth: true
+                        objectName: "dictionary-stage-breadcrumb"
+                        text: [page.currentRow?.section, body.item?.sheet.targetLabel,
+                               body.item?.sheet.graphName || body.item?.sheet.implementation?.synthDef || body.item?.sheet.implementation?.def]
+                            .filter(Boolean).join(" · ")
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
+                    }
+                    GridLayout {
+                        id: headingRow
+                        Layout.fillWidth: true
+                        columns: width < Theme.sidePanelWidth ? 2 : 3
+                        Item {
+                            id: stageHeading
+                            Layout.columnSpan: headingRow.columns === 2 ? 2 : 1
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            implicitHeight: Math.max(stageTitle.implicitHeight, stageKey.implicitHeight)
+                            Label {
+                                id: stageTitle
+                                objectName: "dictionary-stage-title"
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(implicitWidth, Math.max(0, parent.width - stageKey.width - Theme.space5))
+                                text: page.descriptor.label || qsTr("Aucun étage")
+                                color: Theme.textTitle
+                                font.pixelSize: Theme.fontStageTitle
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                id: stageKey
+                                anchors.left: stageTitle.right
+                                anchors.leftMargin: Theme.space5
+                                anchors.baseline: stageTitle.baseline
+                                width: Math.min(implicitWidth, parent.width / 3)
+                                text: body.item?.sheet.stage || ""
+                                color: Theme.textSecondary
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.fontTab
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Styled.ComboBox {
+                            id: modelChoice
+                            visible: !page.requested && count > 1
+                            model: page.models
+                            textRole: "id"
+                            valueRole: "id"
+                        }
+                        ActionButton {
+                            label: qsTr("Détacher ↗")
+                            enabled: !!body.item
+                            onClicked: {
+                                const current = body.item.sheet
+                                detachedContext.descriptors = current.descriptors
+                                detachedContext.value = current.value
+                                detachedContext.context = current.context
+                                detachedContext.dspTarget = current.dspTarget
+                                detachedContext.stage = current.stage
+                                detachedContext.docs = current.docs
+                                detachedContext.appliedVariant = current.appliedVariant
+                                detachedContext.notesLocation = current.notesLocation
+                                detachedContext.graphName = current.graphName
+                                detached.show()
+                                detached.requestActivate()
+                            }
+                        }
+                    }
+                    Loader {
+                        id: body
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        active: page.visible && !!(page.requested || page.currentRow)
+                        sourceComponent: DspSheetView {
+                            id: embedded
+                            embedded: true
+                            store: page.store
+                            startEngineAction: page.startEngineAction
+                            objectName: "dictionary-sheet"
+                            dspLibrary: page.dspLibrary
+                            descriptors: page.descriptor
+                            stage: page.requested?.stageRef?.stage || page.currentRow?.stage || ""
+                            value: page.requested?.value || ({model: modelChoice.currentValue})
+                            context: page.requested?.context || ({})
+                            docs: page.requested?.docs || []
+                            dspTarget: page.requested?.dspTarget || ({scope: page.currentRow?.scope || "", targetId: ""})
+                            appliedVariant: page.requested?.appliedVariant || null
+                            openOnGraph: page.requested?.openOnGraph || false
+                            Binding { target: embedded; property: "sheet"; when: !!page.requested?.sheet; value: page.requested?.sheet }
+                        }
                     }
                 }
             }
             Loader {
-                id: body
-                Layout.fillWidth: true
+                objectName: "dictionary-context"
+                active: page.contextVisible
+                visible: active
+                Layout.fillWidth: !page.wideContext
+                Layout.preferredWidth: Theme.dictionaryContextWidth
                 Layout.fillHeight: true
-                active: page.visible && !!(page.requested || page.currentRow)
-                sourceComponent: DspSheetView {
-                    id: embedded
-                    embedded: true
-                    store: page.store
-                    startEngineAction: page.startEngineAction
-                    objectName: "dictionary-sheet"
-                    dspLibrary: page.dspLibrary
-                    descriptors: page.descriptor
-                    stage: page.requested?.stageRef?.stage || page.currentRow?.stage || ""
-                    value: page.requested?.value || ({model: modelChoice.currentValue})
-                    context: page.requested?.context || ({})
-                    docs: page.requested?.docs || []
-                    dspTarget: page.requested?.dspTarget || ({scope: page.currentRow?.scope || "", targetId: ""})
-                    appliedVariant: page.requested?.appliedVariant || null
-                    openOnGraph: page.requested?.openOnGraph || false
-                    Binding { target: embedded; property: "sheet"; when: !!page.requested?.sheet; value: page.requested?.sheet }
+                sourceComponent: DspStageSidebar {
+                    sheet: body.item.sheet
+                    sharedRegion: Dictionary.sharedExcerpt(Dictionary.rows(page.parameters || {}, ""), page.currentRow, sheet.implementation)
+                    onShowCode: { page.compactPanel = ""; body.item.showCode() }
+                    onCreateVariant: { page.compactPanel = ""; body.item.createVariant() }
                 }
-            }
-        }
-        Loader {
-            objectName: "dictionary-context"
-            active: page.wideContext && !!body.item && [0, 1, 3, 4].includes(body.item.activeSection)
-            visible: active
-            Layout.preferredWidth: Theme.dictionaryContextWidth
-            Layout.fillHeight: true
-            sourceComponent: DspStageSidebar {
-                sheet: body.item.sheet
-                sharedRegion: Dictionary.sharedExcerpt(Dictionary.rows(page.parameters || {}, ""), page.currentRow, sheet.implementation)
-                onShowCode: body.item.showCode()
-                onCreateVariant: body.item.createVariant()
             }
         }
     }

@@ -32,7 +32,7 @@ export function createServer({ engine, presets, variants, scDir }) {
   const api = express.Router();
   api.use(express.json());
   registerEngineRoutes(api, engine);
-  registerLaneRoutes(api, engine);
+  registerLaneRoutes(api, engine, variants);
   registerResponseRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerVstRoutes(api, engine);

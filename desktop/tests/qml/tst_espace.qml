@@ -35,7 +35,7 @@ TestCase {
             const l = [luminance(a), luminance(b)].sort((x, y) => x - y)
             return (l[1] + 0.05) / (l[0] + 0.05)
         }
-        findChild(w, "button-add").toggled(true)
+        findChild(w, "button-add").clicked()
         for (const name of ["field-preset-name", "api-search", "field-name"]) {
             const field = findChild(w, name)
             verify(field)
@@ -254,12 +254,23 @@ TestCase {
         signal failed(string stage, string message)
         signal responseChanged(int revision)
         function refresh() {}
-        function readCurve(stage, count, owner, done) { done([], "") }
+        function readCurve(stage, count, owner, done) {
+            const descriptor = parametersFixture.output[stage]
+            const kind = descriptor?.ui?.graph
+            const value = testStore.master?.[stage]
+            if (!["compressorCurve","limiterCurve","clipperCurve"].includes(kind) || !value) { done([], ""); return }
+            const field = key => descriptor.fields.find(f => f.key === key)
+            let args = [value,48000,count]
+            if (kind === "compressorCurve") args = [value,field("thresholdDb").min,field("thresholdDb").max,count]
+            if (kind === "limiterCurve") args = [value,field("ceilingDb").min,field("ceilingDb").max + 12,count]
+            if (kind === "clipperCurve") args = [value,field("lo").min,field("hi").max,count]
+            done(testCurves.evaluate(kind,args),"")
+        }
         function readResponse(count, overrides, owner, done) {
             if (measured) { done(measuredBHiPassFixture, ""); return }
             const draft = Object.keys(overrides).length > 0
             const points = [{hz:20,mid:-23},{hz:40,mid:-11},{hz:80,mid:-3},{hz:160,mid:-0.4},
-                            {hz:500,mid:0},{hz:1500,mid:1},{hz:3000,mid:draft ? 14 : 4},{hz:6000,mid:0.4},{hz:20000,mid:0}]
+                            {hz:500,mid:null},{hz:1500,mid:1},{hz:3000,mid:draft ? 14 : 4},{hz:6000,mid:0.4},{hz:20000,mid:0}]
             done({revision, neutral, points: neutral ? points.map(p => ({hz:p.hz,mid:0})) : points,
                 stages:[{stage:"hp",label:"Passe-haut",summary:"80 Hz",neutral},{stage:"eq",label:"Égaliseur",summary:"3 bandes",neutral},{stage:"limiter",label:"Limiteur",summary:"",neutral:true}],
                 marks:neutral ? [] : [{hz:80,db:-3,kind:"cutoff"},{hz:3000,db:4,kind:"peak"}],
@@ -275,6 +286,56 @@ TestCase {
         property bool pending: false
         property string error: ""
         signal started()
+    }
+    QtObject {
+        id: masterRecorder
+        property var state: ({state:"recording",file:"master.wav",recordedSeconds:61,sampleFormat:"int24"})
+        property string error: ""
+    }
+    function test_vueMaster() {
+        testBridge.reset()
+        measureTarget.graph = graphsFixture.outputs.master
+        const bands = stateFixture.analyzer.bandsHz
+        measureAnalyzer.state = {state:"running",bandsHz:bands,rateHz:15}
+        measureAnalyzer.spectrum = {mid:bands.map((hz,i) => -20 - 10*Math.abs(Math.sin(i/3)) - i)}
+        for (const output of ["master","cue"])
+            for (const channel of ["left","right"])
+                testBridge.applyEvent("outputMeter", {output,channel,peakDb:output === "master" ? -1.8 : -8.3,rmsDb:-17})
+        const w = createTemporaryObject(mixer, null, {width:1280,height:800,processingResources:measureTarget,
+            analyzerResource:measureAnalyzer,recordingResource:masterRecorder})
+        try {
+            w.captureMeasures()
+            findChild(w,"show-master-overview").clicked()
+            const pane = findChild(w,"master-overview")
+            tryVerify(() => pane.visible && !findChild(w,"wave").visible)
+            tryVerify(() => findChild(pane,"master-limiter-transfer")?.series[0].points.length > 0)
+            verify(findChild(pane,"master-limiter-transfer").series[1].points.length > 0)
+            for (const stage of graphsFixture.outputs.master)
+                verify(!!findChild(pane,"block-" + stage.stage),stage.stage)
+            compare(findChild(pane,"block-mix").gain, stateFixture.outputs.master.mix.volume)
+            verify(findChild(pane,"block-limiter").Accessible.name.includes("Inactif"))
+            for (const width of [1280,1440,355]) {
+                w.width = width
+                tryCompare(w,"width",width)
+                waitForPolish(w.contentItem)
+                const stop = findChild(pane,"master-stop-recording")
+                tryVerify(() => {
+                    const p = stop.mapToItem(w.contentItem,0,0)
+                    return stop.visible && p.x >= 0 && p.x + stop.width <= w.width
+                           && p.y >= 0 && p.y + stop.height <= w.height
+                }, 3000, "Arrêt de la prise à " + width + " px")
+                waitForRendering(stop)
+                verify(testBridge.captureMeasures(w,"master-3-" + width))
+            }
+            w.width=1280
+            findChild(pane,"block-limiter").picked()
+            compare(w.onglets[w.onglet],"Traitements")
+            compare(findChild(w,"processing").workspace.page,"limiter")
+        } finally {
+            measureTarget.graph = []
+            measureAnalyzer.state = {state:"stopped",bandsHz:[],rateHz:15}
+            measureAnalyzer.spectrum = ({})
+        }
     }
     function test_mesuresOndeSpectreEtReponse() {
         testBridge.reset()
@@ -345,6 +406,9 @@ TestCase {
         measureTarget.responseChanged(++measureTarget.revision)
         response.previewOverrides = {eq:{gain:4}}
         tryVerify(() => response.hasPreview && graph.series.some(s => s.dashed))
+        compare(graph.topDb, 12)
+        verify(graph.series[0].points.some(p => p.hz === 500 && p.mid === null))
+        compare(response.db(null), "—")
         findChild(response, "response-scale").index = 1
         tryVerify(() => graph.clipped.some(p => p.db === 14))
         response.previewOverrides = ({})

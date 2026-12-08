@@ -47,6 +47,7 @@ FenetrePanneaux {
     width: 1440
     height: 860
     title: "SCMixer"
+    font.family: Theme.fontFamily
     readonly property bool espaceVst: familles[onglet]?.label === Theme.effetsVst.label
     readonly property bool vstEmpile: espaceVst && width < Theme.sidePanelWidth * 2
     readonly property bool mesuresEtroites: espaceMesures && width < Theme.sidePanelWidth * 2
@@ -54,18 +55,20 @@ FenetrePanneaux {
     minimumHeight: mesuresEtroites ? 520 : Math.max(520, zones.SplitView.minimumHeight + 2 * zones.anchors.margins
                             + header.height + (menuBar.visible ? menuBar.height : 0))
     panneaux: [consolePane, processingPane, presetsPane, routingPane, enginePane, logPane,
-               apiPane, dictionaryPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane, vstCatalogPane, vstSourcePane, measuredOutputsPane]
+               apiPane, dictionaryPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane, vstCatalogPane, vstSourcePane, measuredOutputsPane, masterPane]
     readonly property var familles: [Theme.mixage, Theme.traitements, Theme.dictionnaire, Theme.mesures, Theme.session, Theme.diagnostic, Theme.effetsVst]
     readonly property bool espaceMesures: familles[onglet]?.label === Theme.mesures.label
     readonly property bool espaceDiagnostic: familles[onglet]?.label === Theme.diagnostic.label
     property bool diagnosticApi: false
+    property bool masterOverview: false
     property var personnalisations: []
     readonly property var onglets: familles.map(f => f.label).concat(personnalisations.map(e => e.nom))
     property int onglet: 0
     readonly property bool personnel: onglet >= familles.length
     readonly property var membres: personnel
         ? panneaux.filter(p => personnalisations[onglet - familles.length]?.panneaux.includes(p.objectName))
-        : panneaux.filter(p => p.famille?.label === familles[onglet]?.label)
+        : panneaux.filter(p => p.famille?.label === familles[onglet]?.label
+                            && (!espaceMesures || (p === masterPane) === masterOverview))
     property url fichierEspaces: String(StandardPaths.writableLocation(StandardPaths.AppLocalDataLocation)) + "/espaces.ini"
     Settings { id: preferences; location: win.fichierEspaces; category: "Navigation" }
     WorkspaceSettings { id: stockage }
@@ -205,6 +208,8 @@ FenetrePanneaux {
         chargerEspaces()
     }
     function ouvrir(panneau) {
+        if ((!personnel || !membres.includes(panneau)) && !panneau.flottant && panneau.famille?.label === Theme.mesures.label)
+            masterOverview = panneau === masterPane
         if (!panneau.flottant && !membres.includes(panneau))
             choisir(familles.findIndex(f => f.label === panneau.famille.label))
         if (espaceDiagnostic && !panneau.flottant) diagnosticApi = panneau === apiPane
@@ -214,9 +219,10 @@ FenetrePanneaux {
             panneau.fenetreFlottante.requestActivate()
         }
     }
-    function afficherTraitements(cible, sortie) {
+    function afficherTraitements(cible, sortie, stage) {
         if (sortie) traitements.showOutput(cible)
         else traitements.show(cible)
+        if (stage) traitements.workspace.pick(stage)
         ouvrir(processingPane)
     }
     function afficherInsert(sourceId, instanceId) {
@@ -226,7 +232,7 @@ FenetrePanneaux {
     function capturePage(index) {
         const target = panneaux[index]
         ouvrir(target)
-        membres.forEach(p => p.ouvert = p === target)
+        membres.forEach(p => p.ouvert = p === target || (target === consolePane && p === outputsPane) || (target === enginePane && p === logPane))
     }
 
     function captureMeasures() {
@@ -235,6 +241,7 @@ FenetrePanneaux {
         ouvrir(spectrumPane)
         ouvrir(measuredOutputsPane)
     }
+    function captureMasterOverview() { ouvrir(masterPane) }
 
     menuBar: OngletsEspaces { mixer: win }
 
@@ -262,14 +269,40 @@ FenetrePanneaux {
         store: win.store
         connected: win.client.connected
         baseUrl: win.client.baseUrl
+        contextLabel: {
+            if (win.espaceMesures) return win.masterOverview ? "Master" : measures.target?.label || ""
+            const ws = traitements?.workspace
+            if (win.familles[win.onglet]?.label !== Theme.traitements.label || !ws || traitements.showOverview || traitements.showSignalGraph || traitements.showLanes) return ""
+            const target = ws.isSource ? [ws.source?.displayName || ws.source?.name,ws.target].filter(Boolean).join(" · ") : ws.target
+            const stage = ws.chain.find(entry => entry.stage === (ws.pickedStage || ws.selectedStage))
+            return [target,stage?.label].filter(Boolean).join(" › ")
+        }
         workspaceError: win.erreurEspaces
         onInspectInsert: (sourceId, instanceId) => win.afficherInsert(sourceId, instanceId)
     }
 
+    RowLayout {
+        id: measureNavigation
+        visible: win.espaceMesures
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.graphFramePadding
+        ActionButton {
+            text: qsTr("Mesures par cible")
+            checked: !win.masterOverview
+            onClicked: win.ouvrir(wavePane)
+        }
+        ActionButton {
+            objectName: "show-master-overview"
+            text: qsTr("Vue Master")
+            checked: win.masterOverview
+            onClicked: win.ouvrir(masterPane)
+        }
+    }
     GridLayout {
         id: measuresHeader
+        anchors.top: measureNavigation.bottom
         columns: win.mesuresEtroites ? 2 : 5
-        visible: win.espaceMesures
+        visible: win.espaceMesures && !win.masterOverview
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Theme.graphFramePadding
@@ -331,11 +364,12 @@ FenetrePanneaux {
         id: measureViewport
         objectName: "measures-scroll"
         anchors.fill: parent
-        anchors.topMargin: (measuresHeader.visible ? measuresHeader.implicitHeight : 0)
+        anchors.topMargin: (measureNavigation.visible ? measureNavigation.height : 0)
+                           + (measuresHeader.visible ? measuresHeader.implicitHeight + Theme.graphFramePadding : 0)
                            + (diagnosticNavigation.visible ? diagnosticNavigation.implicitHeight : 0)
         contentWidth: width
-        contentHeight: win.mesuresEtroites ? Math.max(height, Theme.measuresWaveHeight + 2 * Theme.responseHeight + 180) : height
-        interactive: win.mesuresEtroites
+        contentHeight: win.mesuresEtroites && !win.masterOverview ? Math.max(height, Theme.measuresWaveHeight + 2 * Theme.responseHeight + 180) : height
+        interactive: win.mesuresEtroites && !win.masterOverview
         flickableDirection: Flickable.VerticalFlick
         clip: true
         ScrollBar.vertical: ScrollBar { policy: win.mesuresEtroites ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
@@ -354,6 +388,29 @@ FenetrePanneaux {
             SplitView.fillWidth: !win.espaceDiagnostic || win.diagnosticApi
             SplitView.minimumWidth: Math.max(250, minimum(true))
             Panneau {
+                id: masterPane
+                objectName: "master-overview"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.mesures
+                titre: qsTr("Vue Master")
+                SplitView.fillHeight: true
+                Loader {
+                    anchors.fill: parent
+                    active: masterPane.ancre || masterPane.flottant && masterPane.ouvert
+                    sourceComponent: MasterOverview {
+                        store: win.store
+                        connected: win.client.connected
+                        target: win.processingResources?.output("master") || null
+                        analyzer: win.analyzerResource
+                        heldPeaks: spectrum.held.mid || []
+                        selectedStage: traitements?.workspace?.target === "master"
+                            ? traitements.workspace.pickedStage || traitements.workspace.selectedStage : ""
+                        recorder: win.recordingResource
+                        onStagePicked: stage => win.afficherTraitements("master", true, stage)
+                    }
+                }
+            }
+            Panneau {
                 id: consolePane
                 objectName: "console"
                 dansOnglet: win.membres.includes(this)
@@ -369,8 +426,8 @@ FenetrePanneaux {
                     store: win.store
                     enabled: win.client.connected
                     includeOutputs: false
-                    onProcessingRequested: id => win.afficherTraitements(id, false)
-                    onOutputProcessingRequested: name => win.afficherTraitements(name, true)
+                    onProcessingRequested: (id,stage) => win.afficherTraitements(id, false, stage)
+                    onOutputProcessingRequested: (name,stage) => win.afficherTraitements(name, true, stage)
                 }
             }
             Panneau {
@@ -384,6 +441,7 @@ FenetrePanneaux {
                 ProcessingTab {
                     onInsertRequested: (id, instanceId) => win.afficherInsert(id, instanceId)
                     dspLibrary: win.dspLibrary
+                    vstCatalog: win.vstInserts?.catalog || null
                     id: traitements
                     overviewResource: win.overviewResource
                     processingResources: win.processingResources
@@ -492,7 +550,7 @@ FenetrePanneaux {
                     target: win.measuresResource
                     isSource: win.measuresSource
                     disclosure: !win.espaceMesures
-                    trackContext: win.espaceMesures
+                    trackContext: win.espaceMesures && !win.masterOverview
                     running: win.client.connected && win.store.engine.status === "running"
                     targetLabel: measures.target?.label || ""
                     previewOverrides: measures.target?.scope === traitements.scope && measures.target?.id === measures.processingId
@@ -520,6 +578,12 @@ FenetrePanneaux {
                     target: win.dspLibrary
                     ignoreUnknownSignals: true
                     function onSheetRequested(payload) {
+                        for (let item = payload.origin; item; item = item.parent) {
+                            if (item === traitements.workspace) {
+                                traitements.workspace.openSheet(payload)
+                                return
+                            }
+                        }
                         win.choisir(win.onglets.indexOf(Theme.dictionnaire.label))
                         dictionaryPane.ouvert = true
                         dictionary.openStage(payload)
@@ -580,6 +644,7 @@ FenetrePanneaux {
                         Repeater {
                             model: ["master", "cue"]
                             OutputStrip {
+                                dspLibrary: win.dspLibrary
                                 required property string modelData
                                 Layout.fillHeight: true
                                 Layout.fillWidth: true
@@ -587,7 +652,7 @@ FenetrePanneaux {
                                 store: win.store
                                 enabled: win.client.connected
                                 output: modelData
-                                onProcessingRequested: win.afficherTraitements(modelData, true)
+                                onProcessingRequested: stage => win.afficherTraitements(modelData, true, stage)
                             }
                         }
                     }

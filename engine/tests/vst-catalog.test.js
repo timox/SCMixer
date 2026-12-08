@@ -93,6 +93,31 @@ test('scan récursif : JSON5, dédoublonnage par CID et exclusion des VST2 / ins
   await assert.rejects(catalog.resolve(path.join(main,'Contents','x86_64-win',path.basename(main))),{code:'VALIDATION'});
 });
 
+test('réanalyse concurrente : une nouvelle exclusion annule le résultat de la sonde en vol', async t => {
+  let release, notify;
+  const entered = new Promise(resolve => { notify = resolve; });
+  let retry = false;
+  const {root,catalog} = await setup(t,() => {
+    if (!retry) throw new Error('Échec initial.');
+    notify();
+    return new Promise(resolve => { release = resolve; });
+  });
+  const file = path.join(root,'Initial.vst3');
+  await fs.writeFile(file,'');
+  await catalog.scan();
+  retry = true;
+  const scanning = catalog.scan([file]);
+  await entered;
+  assert.throws(() => catalog.scan(),{code:'ENGINE_BUSY'});
+  assert.throws(() => catalog.scan([file]),{code:'ENGINE_BUSY'});
+  catalog.configure({blacklist:[file]});
+  release([effect()]);
+  const result = await scanning;
+  assert.deepEqual(result.effects,[]);
+  assert.deepEqual(result.issues,[]);
+  assert.deepEqual(result.blacklist,[file]);
+});
+
 test('liste noire persistante bloque les modules lors du scan et à l’ouverture', async t => {
   let calls = 0;
   const {temp,root,options,catalog} = await setup(t, async () => { calls++; return [effect()]; });

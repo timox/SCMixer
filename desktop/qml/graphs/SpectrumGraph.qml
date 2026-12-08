@@ -10,9 +10,14 @@ ThemeCanvas {
     property string markerLabel: ""
     property real bottomDb: -96
     property real topDb: 0
+    property var ticksDb: [0, -24, -48, -72, -96]
     property string emptyText: ""
     onSeriesChanged: requestPaint()
     onBandsHzChanged: requestPaint()
+    onTicksDbChanged: requestPaint()
+    onBottomDbChanged: requestPaint()
+    onTopDbChanged: requestPaint()
+    onEmptyTextChanged: requestPaint()
     onMarkerHzChanged: requestPaint()
     onMarkerLabelChanged: requestPaint()
     onWidthChanged: requestPaint()
@@ -33,7 +38,7 @@ ThemeCanvas {
         });
         ctx.textAlign = "left";
         axis.labels.forEach(label => ctx.fillText(label.text, label.start, height - 12));
-        [0, -24, -48, -72, -96].forEach(function (db) {
+        ticksDb.forEach(function (db) {
             var y = graph.yOf(db); ctx.beginPath(); ctx.moveTo(42, y); ctx.lineTo(right, y); ctx.stroke();
             ctx.textAlign = "right"; ctx.fillText(db, 36, y);
         });
@@ -65,7 +70,7 @@ ThemeCanvas {
                 return
             }
             ctx.setLineDash(line.dashed ? [4, 3] : []);
-            ctx.beginPath(); ctx.strokeStyle = line.color; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.strokeStyle = line.color; ctx.lineWidth = line.width ?? 2;
             line.values.forEach(function (db, i) {
                 var x = graph.xOf(graph.bandsHz[i]), y = graph.yOf(db);
                 if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);

@@ -1,5 +1,7 @@
 #include <QDataStream>
 #include <QDir>
+#include <QElapsedTimer>
+#include <memory>
 #include <QFile>
 #include <QQuickWindow>
 #include <QWebSocketServer>
@@ -13,6 +15,7 @@
 #include <QtQuickTest>
 
 #include "CurveMath.h"
+#include "ProcessingResources.h"
 #include "FakeApiTransport.h"
 #include "DspLibrary.h"
 #include "WorkspaceSettings.h"
@@ -38,9 +41,11 @@ class TestBridge : public QObject {
 public:
     explicit TestBridge(StateStore *store) : m_store(store)
     {
+        m_clock.start();
         emit channel.connected();
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
     }
+    Q_INVOKABLE double monotonicMs() const { return m_clock.nsecsElapsed() / 1000000.0; }
     Q_INVOKABLE QObject *variants(const QString &scope, const QString &stage, QObject *owner)
     {
         return library.variants(scope, stage, owner);
@@ -96,6 +101,7 @@ public:
     }
 
 private:
+    QElapsedTimer m_clock;
     QWebSocketServer waveServer{QStringLiteral("Mesures Qt Test"), QWebSocketServer::NonSecureMode};
     StateStore *m_store;
     FakeChannel channel;
@@ -115,6 +121,14 @@ public slots:
         bridge->setParent(engine);
         bridge->reset();
         QQmlContext *context = engine->rootContext();
+        const QUrl bench(qEnvironmentVariable("SCMIXER_RESPONSE_BENCH_URL"));
+        if (bench.scheme() == "http" && bench.host() == "127.0.0.1" && bench.port() > 0) {
+            m_benchTransport = std::make_unique<NetworkTransport>(engine);
+            auto *api = new ApiClient(bench, m_benchTransport.get(), new WebSocketChannel(engine), engine);
+            context->setContextProperty("benchMaster", new ProcessingTarget(api, "master", false, engine));
+            context->setContextProperty("benchSource", new ProcessingTarget(api, qEnvironmentVariable("SCMIXER_RESPONSE_BENCH_SOURCE"), true, engine));
+            api->start();
+        }
         context->setContextProperty(QStringLiteral("parametersFixture"), fixture("parameters").toVariantMap());
         context->setContextProperty(QStringLiteral("stateFixture"), fixture("state").toVariantMap());
         context->setContextProperty(QStringLiteral("measuredBHiPassFixture"), fixture("measured-bhipass80").toVariantMap());
@@ -142,6 +156,7 @@ public slots:
 
 private:
     QTemporaryDir m_notes;
+    std::unique_ptr<NetworkTransport> m_benchTransport;
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(qml, Setup)

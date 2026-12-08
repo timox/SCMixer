@@ -236,6 +236,7 @@ Control {
             issues: panel.doc.issues || []
             editable: panel.editable
             onExclude: files => panel.confirmExclusion(files)
+            onRescan: files => panel.catalog.rescan(files)
         }
         ListView {
             id: settings

@@ -22,7 +22,6 @@ Rectangle {
     property var unavailableOptions: []
     property var docs: []
     property var appliedVariant: null
-    property bool dense: false
     property bool collapsible: false
     property bool expanded: true
     property bool advancedOpen: false
@@ -152,6 +151,7 @@ Rectangle {
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
+                    dspView: panel.dspView
                     activation: panel.descriptors.state || null
                     unavailable: panel.unavailableOptions
                     onEdited: function (v) { panel.send(modelData.key, v) }
@@ -202,7 +202,6 @@ Rectangle {
                 delegate: ParameterControl {
                     required property var modelData
                     descriptor: modelData
-                    dense: panel.dense
                     dspView: panel.dspView
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]
@@ -230,7 +229,6 @@ Rectangle {
                 delegate: ParameterControl {
                     required property var modelData
                     descriptor: modelData
-                    dense: true
                     dspView: panel.dspView
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]

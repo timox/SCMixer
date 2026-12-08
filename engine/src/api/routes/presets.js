@@ -13,9 +13,9 @@ import { statePayload } from './engine.js';
 export function registerPresetRoutes(api, engine, presets) {
   api.get('/presets', route((req, res) => res.json(presets.list())));
 
-  api.post('/presets', route((req, res) => {
+  api.post('/presets', route(async (req, res) => {
     const { name } = parse(PresetCreate, req.body, 'Preset');
-    const { id, createdAt } = presets.create(name, engine.session());
+    const { id, createdAt } = presets.create(name, await engine.presetSession());
     res.status(201).json({ id, name, createdAt });
   }));
 

@@ -1,3 +1,4 @@
+import { serviceIdentity } from '../../runtime/service-identity.js';
 import { readSynthDefGraph } from '../../sc/synthdef-graph.js';
 import { route } from '../async-route.js';
 import { z } from 'zod';
@@ -74,8 +75,16 @@ export function registerEngineRoutes(api, engine) {
     res.json(await engine.stageSpectrum(parse(selection, req.body, 'Sonde spectrale')));
   }));
   api.get('/signal-topology', route(async (req, res) => res.json(await engine.signalTopology())));
+  const moveSelection = z.strictObject({revision:z.string().regex(/^[0-9a-f]{64}$/),block:z.string().min(1)});
+  const moveRequest = moveSelection.extend({target:z.strictObject({kind:z.string(),anchor:z.string().min(1),label:z.string()})});
+  for (const operation of ['targets','preview','apply']) {
+    api.post('/signal-topology/moves/' + operation, route(async (req,res) => {
+      const request = parse(operation === 'targets' ? moveSelection : moveRequest,req.body,'Déplacement du graphe');
+      res.json(await engine.moveTopology(operation,request));
+    }));
+  }
   api.get('/signal-graph', route(async (req, res) => res.json(await engine.signalGraph())));
-  api.get('/engine', route((req, res) => res.json(engine.state())));
+  api.get('/engine', route((req, res) => res.set('X-SCMixer-Service', serviceIdentity).set('X-SCMixer-Pid', String(process.pid)).json(engine.state())));
   api.post('/engine/start', route((req, res) => startResponse(engine, () => engine.start(), res)));
   api.post('/engine/stop', route(async (req, res) => res.json(await engine.stop())));
   api.post('/engine/restart', route((req, res) => startResponse(engine, () => engine.restart(), res)));

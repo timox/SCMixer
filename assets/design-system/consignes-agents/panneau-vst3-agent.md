@@ -22,7 +22,7 @@ Références visuelles fournies avec cette consigne : `maquette-5-effets-vst3.pn
 | Onglets « Effets / Dossiers / Liste noire / Incidents » dessinés comme des boutons isolés | sélecteur segmenté avec le nombre d'éléments de chaque vue ; le compteur des incidents en `stateWarn` quand il n'est pas nul |
 | Champ de recherche en bloc noir sans icône | champ du style « SCMixer » : icône loupe, contour `controlBorder`, pleine largeur, filtre immédiat sur nom, dossier et chemin |
 | Listes déroulantes du style Basic (flèches doubles) | `ComboBox` du style « SCMixer », chevron unique, sous-titre (largeur de la source, identifiant) |
-| Panneau de droite : « Inserts VST3 ☐ », « Retour vers Mix ☐ », « Avant Mix · effet de cette session moteur » : libellés techniques, icônes de fiche sans légende, aucune vue des inserts existants ni de leur état | sections nommées : position dans la chaîne, liste des inserts avec état, ajout, avertissement « temporaire » ; l'accès à la fiche DSP devient un lien nommé |
+| Panneau de droite : « Inserts VST3 ☐ », « Retour vers Mix ☐ », « Avant Mix · effet de cette session moteur » : libellés techniques, icônes de fiche sans légende, aucune vue des inserts existants ni de leur état | Sections nommées pour la position dans la chaîne, les inserts et leur état, et l’ajout. L’accès à la fiche DSP devient un lien nommé. |
 | Grand vide sous les contrôles de droite | la liste des inserts et la zone d'ajout occupent la hauteur ; l'avertissement se place en pied |
 
 ## 2 · Panneau « Catalogue des effets »
@@ -44,7 +44,7 @@ Références visuelles fournies avec cette consigne : `maquette-5-effets-vst3.pn
 
 - **En-têtes de groupe** (si regroupement actif) : fond `surfaceBase`, `▾` / `▸`, nom du dossier en `fontSmall` semi-gras `textTitle`, « · *n* » en `textSecondary` ; les effets à la racine sous « Racine du dossier VST3 ». Le regroupement se déduit des chemins publiés, jamais d'une liste d'éditeurs.
 - **Sélection** : ligne teintée `selectionZone3` avec un liseré de 3 px `accent` à gauche ; elle alimente « Ajouter un insert » à droite.
-- **« Insérer dans *source* »** désactivé, avec la raison en infobulle, si : moteur arrêté, hôte VST3 indisponible, source non stéréo, insertion en cours, état de l'effet différent de « prêt ».
+- **« Insérer dans *source* »** est désactivé avec la raison en infobulle si le moteur est arrêté, si l’hôte est indisponible, si une insertion est en cours ou si l’effet est indisponible.
 - **Exclure** (menu « ⋯ ») : confirmation qui dit la conséquence (« bx_boom passera dans la liste noire et ne sera plus proposé ») ; l'effet quitte la liste et apparaît dans *Liste noire*.
 - **Pied** : rappel de la sélection et des raccourcis.
 - Liste virtualisée (`ListView`) : 142 effets ou 2 000, même fluidité.
@@ -58,7 +58,7 @@ Références visuelles fournies avec cette consigne : `maquette-5-effets-vst3.pn
 
 ## 3 · Panneau « Inserts par source »
 
-1. **Source** : `ComboBox` « vlc · stéréo · src-1 ». Une source non stéréo reste listée mais désactivée, avec « L'insertion VST3 requiert une source stéréo ».
+1. **Source**. Le sélecteur affiche le nom, la largeur et l’identifiant de chaque source. À l’ouverture, l’hôte vérifie que le module accepte la largeur demandée.
 2. **Position dans la chaîne** (encadré `surfaceBase`, `radiusXl`) : « … *étage précédent* → **Inserts VST3 · n** → *étage suivant* », libellés et position lus dans le contrat (aujourd'hui `beforeStage: mix`) ; dessous, « Placés avant Mix, dans l'ordre ci-dessous » et le lien **Fiche DSP du retour vers Mix** (remplace l'icône sans légende).
 3. **Inserts existants**, une carte par instance, dans l'ordre :
    - pastille *vst* 18 px, numéro d'ordre, nom en `fontNormal` semi-gras, « instance *8 premiers caractères* » en `fontMono` 11 ;
@@ -80,7 +80,7 @@ Références visuelles fournies avec cette consigne : `maquette-5-effets-vst3.pn
    La table est une **donnée** (fichier ou objet unique), pas une suite de conditions.
 4. **Ajouter un insert** (cadre pointillé `controlBorder`) : l'effet sélectionné dans le catalogue (pastille, nom, chemin abrégé) et le bouton principal « Insérer avant Mix » (libellé construit depuis la position publiée). Sans sélection : « Choisissez un effet dans le catalogue, ou glissez-le ici ». Glisser une ligne du catalogue sur cette zone équivaut à la sélectionner. « Parcourir… » (sélecteur de fichier) reste disponible en lien secondaire pour un effet hors catalogue, si le moteur l'accepte.
 5. **Messages** : moteur arrêté (« Démarrer le moteur pour insérer un effet »), hôte indisponible, erreur d'une demande (raison du moteur) : sous l'en-tête, en `stateWarn` ou `stateDangerText`.
-6. **Avertissement** en pied, fond `cautionBg` : « **Inserts temporaires.** Ni la session ni les presets ne les mémorisent : ils ne valent que pour cette session du moteur. »
+6. La session et les presets conservent les inserts de source à leur position, leur contournement, le programme VST3 natif et ses paramètres normalisés. Un module absent apparaît comme « Introuvable ». Sa carte propose le retrait ou le remplacement par l’effet sélectionné.
 
 **État confirmé** : après « Insérer », la carte apparaît en « Ouverture… » seulement quand le moteur l'a créée ; « Éjecter » et « Retirer » attendent la réponse avant de changer l'affichage.
 
@@ -110,4 +110,4 @@ Captures avant / après à la taille de la capture du 4 décembre, tests au vert
 
 ## Évolution décidée le 5 décembre 2026
 
-Avec la vue Couloirs (`couloirs-agent.md`, lot 4), les inserts VST3 seront **enregistrés dans la session** et utilisables **sur toute largeur de canaux**. Jusqu'à ce lot, les règles ci-dessus (temporaires, stéréo) restent en vigueur ; quand il est livré, le bandeau « Inserts temporaires » disparaît et les états de rechargement (`missing`) s'appliquent.
+Le lot 4 de la vue Couloirs remplace la restriction stéréo du panneau historique. La source conserve sa largeur et l’hôte vérifie la disposition déclarée par le module avant de commuter le retour. Le code `VST3_LAYOUT` indique une disposition incompatible.

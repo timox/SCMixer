@@ -1,4 +1,4 @@
-import { argument, LAG_FUNCTION, synthDefFunctions, outputSynthDefEntry } from './synthdef-catalog.js';
+import { argument, LAG_FUNCTION, GAIN_METER_FUNCTIONS, MEASURED_GAIN_FUNCTIONS, synthDefFunctions, outputSynthDefEntry } from './synthdef-catalog.js';
 
 const direct = (name, key, impact, constraint) => argument(name, 'direct', impact, [key], constraint);
 const derived = (name, controls, impact, constraint) => argument(name, 'derived', impact, controls, constraint);
@@ -20,6 +20,8 @@ const lr4Phase = fn('BAllPass.ar', audio,
 function eqFunctions(extraBands) {
   const bands = [['low', 'BLowShelf.ar', 'rs', 'Rs'], ['mid', 'BPeakEQ.ar', 'rq', 'Rq'], ['high', 'BHiShelf.ar', 'rs', 'Rs']];
   return [
+    fn('Select.ar', direct('which','bypass','Le booléen de session est transmis au contrôle bypass de source ou eqBypass de sortie. Au changement il sélectionne 0 (égalisation) ou 1 (signal direct).'),
+      signal('array','Les deux chemins de chaque canal sont la sortie des bandes en série et le signal entrant. SCMixer garde les réglages et réserve le contournement aux bandes de cet égaliseur. Pour une source, le moteur ramène aussi enabled à zéro sur ses deux filtres intégrés et restaure leur activation individuelle à la reprise.')),
     ...bands.map(([band, name, shape, suffix]) => fn(name, audio,
       direct('freq', `${band}Freq`, 'Déplace la fréquence centrale ou de transition de la bande.'),
       direct(shape, `${band}${suffix}`, 'Change la pente du plateau ou la largeur de la cloche.'),
@@ -68,6 +70,11 @@ function sourceMixFunctions() {
       position, direct('level', 'balanceLevel', 'Ajuste le niveau après la balance stéréo.')), width: 'stereoOrMore' },
     fn('Niveau et envoi Cue', direct('volume', 'volume', 'Change le niveau de la tranche.'),
       direct('mute', 'mute', 'Coupe le signal avant la distribution.'), direct('cue', 'cue', 'Dose le signal stéréo envoyé à Cue.')),
+    fn('Select.kr', signal('which', 'cueOverride positif ou nul sélectionne le gain du couloir. La valeur interne −1 conserve la commande Cue de la tranche.'),
+      signal('array', 'Gain Cue lissé et gain linéaire de destination.')),
+    fn('Out.ar', signal('bus', 'Bus privé de la destination Master ou Cue.'),
+      signal('channelsArray', 'Signal stéréo après mixage multiplié par le gain de destination. masterSend vaut 1 par défaut. Le routage convertit les dB en amplitude et met le gain à zéro pour un envoi muet.')),
+    fn('SendPeakRMS.kr',signal('sig','Chaque canal stéréo après le gain et le muet de sa destination Master ou Cue.'),fixed('replyRate','Cadence des vu-mètres SCMixer.','10 Hz.'),fixed('peakLag','Décroissance des crêtes.','0,25 s.'),fixed('cmdName','Adresse OSC de ces niveaux.','/mx/lane-meter'),signal('replyID','Indice du canal mesuré dans la destination.')),
     fn('VarLag.kr', signal('in', 'Porte commandée par le moteur à la création et au retrait de la source.'),
       fixed('time', 'Le fondu de 50 ms atténue la rupture à l’ajout ou au retrait.', 'Durée du fondu choisie dans SCMixer.'),
       fixed('warp', 'La variation du gain suit une droite.', 'Rampe linéaire.'),
@@ -103,7 +110,7 @@ export function fixedStageImplementations(extraBands, cascades) {
     source: {
       input: stage(entry, 'Acquisition source', [fn('SoundIn.ar', signal('bus', 'Un indice matériel par canal (inputChannel0, inputChannel1…), en base zéro, dans l’ordre des entrées choisi dans la source. Un recâblage remplace la chaîne avec fondu.'), gain(), offset()),
         fn('Gain d’entrée', direct('gain', 'gain', 'Multiplie le signal au nœud de gain, après le lissage et la compression dans l’ordre initial.'))]),
-      inputCompressor: stage('mx_inputCompressor_{width}', '~mxBandCompress', [...SOURCE_BUS_FUNCTIONS, ...linkedCompression]),
+      inputCompressor: stage('mx_inputCompressor_{width}', '~mxBandCompress', [...SOURCE_BUS_FUNCTIONS, ...linkedCompression,...GAIN_METER_FUNCTIONS]),
       eq: stage('mx_eq_{width}', '~mxEqChain', eq),
       pitch: stage('mx_pitch_{width}', 'Transposition', [fn('PitchShift.ar', audio,
         direct('windowSize', 'windowSize', 'Change la durée des grains. Modifier cette fenêtre recrée le nœud.', {
@@ -116,7 +123,7 @@ export function fixedStageImplementations(extraBands, cascades) {
         direct('pan', 'blend', 'Dose le fondu entre direct (−1) et transposé (+1).'),
         direct('level', 'level', 'Ajuste le niveau après le mélange.'))]),
       mix: stage('mx_mix_{width}', 'Distribution stéréo et Cue', sourceMixFunctions()),
-      bandCompressor: stage('mx_dyn_{width}', '~mxBandCompress', linkedCompression),
+      bandCompressor: stage('mx_dyn_{width}', '~mxBandCompress', [...linkedCompression,...GAIN_METER_FUNCTIONS]),
       crossover: stage('mx_dyn_{width}', 'Répartiteur du compresseur multibande', [...crossoverFunctions(cascades),
         group('HPF.ar × 2 · entrée de la branche aiguë', ['HPF.ar'], audio,
           direct('freq', 'lowMidFreq', 'Le passe-haut du premier raccord alimente aussi la branche aiguë.'), unity, zero), lr4Phase]),
@@ -133,36 +140,65 @@ export function fixedStageImplementations(extraBands, cascades) {
           fixed('replyRate', '10 mesures par seconde.', 'Cadence des vumètres de sortie.'),
           fixed('peakLag', '0 seconde, crête de la fenêtre courante.', 'Le maintien visuel est géré par Qt.'),
           fixed('cmdName', '/mx/output-clip', 'Adresse de télémétrie interne.'),
-          argument('replyID', 'derived', 'Identifiant de sortie, 0 pour Master et 1 pour Cue.'))]),
+          argument('replyID', 'derived', 'Identifiant de sortie, 0 pour Master et 1 pour Cue.')),...MEASURED_GAIN_FUNCTIONS]),
     },
   };
 }
 
 export const INTERNAL_SYNTH_DEFS = {
+  'mx_laneTap_{width}': [
+    fn('In.ar',signal('bus','Signal au point B choisi en amont du sélecteur.'),fixed('numChannels','Largeur du couloir ou de la bande.','Fixée à la compilation.')),
+    fn('ReplaceOut.ar',signal('bus','Bus privé réservé au point B.'),signal('channelsArray','Copie de chaque canal à ce point du graphe.'))],
+  'mx_laneSelect_{width}': [
+    fn('In.ar',signal('bus','Lectures du signal courant A et de la copie du point B.'),fixed('numChannels','Largeur commune des deux signaux.','Fixée à la compilation.')),
+    fn('VarLag.kr',direct('in','selectedB','selectedB vaut 0 pour A et 1 pour B, depuis le sélecteur du couloir.'),
+      fixed('time','Durée de transition Ardoise.','20 ms selon le design system.'),fixed('warp','Interpolation des amplitudes.','Linéaire.')),
+    fn('ReplaceOut.ar',signal('bus','Bus du couloir ou de la bande.'),signal('channelsArray','Interpolation de A vers B à gain unitaire pour deux signaux identiques.'))],
+  'mx_laneMeter_{width}': [
+    fn('In.ar',signal('bus','Bus privé après traitement de la bande ou du couloir.'),fixed('numChannels','Largeur du couloir.','Fixée à la compilation.')),
+    fn('SendPeakRMS.kr',signal('sig','Signal multicanal mesuré sur le bus de bande ou de couloir.'),fixed('replyRate','Cadence des mètres du moteur.','10 messages par seconde.'),
+      fixed('peakLag','Décroissance de la crête.','0,25 seconde comme les mètres de source.'),fixed('cmdName','Adresse OSC du relais de couloir.','/mx/lane-meter'),
+      fixed('replyID','Le relais associe le nœud à la cible et regroupe les canaux.','−1 pour un relevé multicanal.'))],
+  'mx_laneSplit_{width}': [
+    fn('In.ar', signal('bus','Bus privé de la branche entrante.'), fixed('numChannels','Largeur du couloir à la construction.','SuperCollider fixe la largeur à la compilation.')),
+    ...['LPF.ar','HPF.ar'].map(name => fn(name,audio,direct('freq','hz','Deux filtres Butterworth en série forment chaque pente LR4. La coupure en Hz provient de la limite commune de deux bandes, strictement entre zéro et Nyquist.'),unity,zero)),
+    fn('ReplaceOut.ar',signal('bus','Bus privé low ou high alloué par le moteur.'),signal('channelsArray','Une sortie filtrée par canal.'))],
+  'mx_lanePhase_{width}': [
+    fn('In.ar',signal('bus','Bus privé de la bande.'),fixed('numChannels','Largeur de la bande.','Fixée à la compilation.')),
+    fn('BAllPass.ar',audio,direct('freq','hz','Coupure du raccord dans une autre branche. Aligne la phase avant la somme.'),fixed('rq','Réciproque du Q Butterworth.','√2, imposé par la reconstruction LR4.'),unity,zero),
+    fn('ReplaceOut.ar',signal('bus','Bus privé de la même bande.'),signal('channelsArray','Signal déphasé à gain unitaire.'))],
+  'mx_laneSum_{width}': [
+    fn('Gains de solo',signal('leftGain','1 pour une bande gauche audible ou une somme intermédiaire, 0 pour une bande exclue du solo.'),
+      signal('rightGain','0 ou 1 suivant le solo des bandes de ce répartiteur. Les deux gains valent 1 en écoute normale.')),
+    fn('In.ar',signal('bus','Deux lectures des bus privés left et right des bandes.'),fixed('numChannels','Largeur du couloir.','Fixée à la compilation.')),
+    fn('ReplaceOut.ar',signal('bus','Bus privé du parent.'),signal('channelsArray','Somme canal par canal, à gain unitaire. Le moteur ajoute chaque bande à la somme et la retire avec son répartiteur.'))],
   'mx_inputGain_{width}': [...SOURCE_BUS_FUNCTIONS, fn('Gain d’entrée', direct('gain', 'gain', 'Multiplie le signal après le lissage et la compression.')),
     fn('SendPeakRMS.kr', signal('in', 'Signal après gain.'), fixed('replyRate', 'Cadence du vumètre.', '10 Hz.'),
       fixed('peakLag', 'Décroissance des crêtes.', '0,25 s.')), LAG_FUNCTION],
-  mx_vst3_2: [
-    fn('In.ar', signal('bus', 'Bus privé de la source avant son fader.'), fixed('numChannels', 'Lit la paire gauche et droite.', 'Première version stéréo.')),
-    fn('VSTPlugin.ar', signal('input', 'Signal stéréo du bus de la source.'),
-      fixed('numOut', 'Le retour du plug-in occupe deux canaux.', 'Deux sorties.'),
+  'mx_vst3_{width}': [
+    fn('In.ar', signal('bus', 'Bus privé de la source avant son fader.'), derived('numChannels', [], 'Largeur de la source à la construction.')),
+    fn('VSTPlugin.ar', signal('input', 'Un signal par canal du bus de la source.'),
+      derived('numOut', [], 'Le retour utilise la largeur de la source. Les bus principaux de l’effet doivent accepter cette largeur.'),
       fixed('bypass', 'Le sélecteur externe peut rétablir le direct.', 'Valeur par défaut du UGen, 0.'),
       fixed('params', 'Aucun paramètre du fabricant relié à un contrôle du Synth.', 'Valeur par défaut.'),
       fixed('id', 'Le contrôleur désigne le seul UGen VST du Synth.', 'Valeur par défaut.'),
       fixed('info', 'La classe du module est identifiée à l’ouverture.', 'Valeur par défaut.'),
       fixed('blockSize', 'Le traitement suit la taille de bloc du serveur.', 'Valeur par défaut.')),
-    fn('ReplaceOut.ar', signal('bus', 'Bus de retour privé de cette instance.'), signal('channelsArray', 'Deux canaux traités par le plug-in.')),
+    fn('ReplaceOut.ar', signal('bus', 'Bus de retour privé de cette instance.'), signal('channelsArray', 'Canaux traités par le plug-in.')),
   ],
-  mx_vst3_return_2: [
-    fn('In.ar', signal('bus', 'Relit le chemin direct et le retour privé du plug-in.'), fixed('numChannels', 'Les deux chemins sont stéréo.', 'Deux canaux.')),
+  'mx_vst3_return_{width}': [
+    fn('In.ar', signal('bus', 'Relit le chemin direct et le retour privé du plug-in.'), derived('numChannels', [], 'Les deux chemins ont la largeur de la source.')),
     fn('Select.ar', signal('which', 'La commande de contournement du moteur choisit entre le signal traité et le direct.'),
       signal('array', 'Signal traité et signal direct de la même source.')),
-    fn('ReplaceOut.ar', signal('bus', 'Bus de la source, en amont du Mix.'), signal('channelsArray', 'Signal stéréo sélectionné.')),
+    fn('ReplaceOut.ar', signal('bus', 'Bus de la source, en amont du Mix.'), signal('channelsArray', 'Tous les canaux du chemin sélectionné.')),
   ],
   'mx_eqdirect_{width}': [group('In.ar / ReplaceOut.ar', ['In.ar', 'ReplaceOut.ar'], audio,
     signal('bus', 'Le signal est relu et réécrit sur le même bus sans calcul d’égalisation. Cette variante est choisie par le moteur quand l’EQ est neutre.'))],
-  mx_output_writer: [fn('Out.ar', audio, signal('bus', 'Paire matérielle configurée par le routage Master ou Cue.')),
-    fn('SendPeakRMS.kr', signal('in', 'Crêtes et niveau RMS mesurés séparément sur les deux canaux.'),
+  mx_lane_send: [fn('SendPeakRMS.kr',derived('sig',['levelDb','mute'],'Canal de la destination après sommation, gain et sourdine.'),fixed('replyRate','Cadence SCMixer.','10 Hz.'),fixed('peakLag','Décroissance des crêtes.','0,25 s.'),fixed('cmdName','Adresse OSC de ces niveaux.','/mx/lane-meter'),derived('replyID',['channelMap'],'Indice du canal mesuré dans la destination.')),fn('In.ar',derived('bus',['channelMap'],'Canal de départ choisi dans la matrice, sur le bus privé après les traitements.'),fixed('numChannels','Une liaison par couple de canaux.','1 canal.')),
+    fn('Out.ar',derived('bus',['channelMap'],'Canal de destination choisi dans le couloir.'),derived('channelsArray',['levelDb','mute'],'Signal multiplié par le gain linéaire de cet envoi (10 puissance dB/20), ou zéro en sourdine. Out additionne les liaisons qui rejoignent le même canal.'))],
+  mx_output_writer: [fn('In.ar',signal('bus','Bus privé après traitements de sortie.'),fixed('numChannels','Largeur de Master et Cue.','2 canaux.')),
+    fn('Out.ar', derived('channelsArray',['levelDb','mute'],'Signal après gain de la destination physique principale, nul en sourdine.'), derived('bus',['firstChannel','channelMap'],'Paire matérielle configurée par le routage Master ou Cue.')),
+    fn('SendPeakRMS.kr', derived('sig',['levelDb','mute'],'Crêtes et niveau RMS mesurés séparément sur les deux canaux de sortie et sur chaque canal après gain de la destination physique.'),
       fixed('replyRate', 'Une cadence plus élevée donne un vumètre plus réactif et augmente les messages.', '10 mesures par seconde.'),
       fixed('peakLag', 'Temps de décroissance de la crête.', '0,25 s.'))],
   'mx_viz_{width}': [group('In.ar / Mix', ['In.ar', 'Mix.new'], signal('bus', 'Avant effets : un bus matériel par canal dans l’ordre des entrées. Après effets : les canaux du bus privé. La sonde moyenne ces lectures et suit le recâblage de la source.')),

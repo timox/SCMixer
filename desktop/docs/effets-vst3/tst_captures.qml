@@ -76,7 +76,7 @@ TestCase {
             const name = "Module " + String.fromCharCode(65+i)
             const folder = i < 7 ? "Dossier A" : "Dossier B"
             const file = "C:/Audio/VST3/" + folder + "/" + name + ".vst3"
-            return {id:"exemple-"+i,name,folder,file,stage:"analysis",at:"2026-12-04T01:00:00Z",
+            return {id:"exemple-"+i,name,folder,file,stage:"analysis",canRescan:true,at:"2026-12-04T01:00:00Z",
                 raw:i<8 ? "Probe failed: Initialisation DLL échouée. [1114]" : "Command failed: host.exe probe",
                 cause:i<8 ? {key:"dll-init-failed",label:"Échec de l’initialisation de la bibliothèque",code:"Windows 1114",detail:"Initialisation DLL échouée. [1114]"}
                           : {key:"probe-no-output",label:"Sonde sans message",code:null,detail:""}}
@@ -109,6 +109,7 @@ TestCase {
         const state = JSON.parse(JSON.stringify(stateFixture))
         const source = state.sources.find(s => s.width === 2)
         source.name = "VLC"
+        source.displayName = "VLC"
         source.inserts = [
             {name: "Antresol", instanceId: "a19d380f-demo", generation: 1, beforeStage: "mix", status: "active"},
             {name: "BitterSweet", instanceId: "c72f810a-demo", generation: 2, beforeStage: "mix",

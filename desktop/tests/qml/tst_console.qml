@@ -21,7 +21,7 @@ Item {
 
     QtObject {
         id: processing
-        function source(id) { return {setField: (stage, key, value) => fakeApi.calls.push({id, stage, body:{[key]:value}})} }
+        function source(id) { return {graph: graphsFixture.sources[id] || [], setField: (stage, key, value) => fakeApi.calls.push({id, stage, body:{[key]:value}})} }
         function output(id) {
             return {
                 setField: (stage, key, value) => fakeApi.calls.push({id, stage, body:{[key]: value}}),
@@ -74,7 +74,7 @@ Item {
         name: "Console"
         when: windowShown
 
-        function init() { testBridge.reset(); tab.expandedSections = ({}); fakeApi.calls = []; tab.notice = ""; tab.dialog.close(); }
+        function init() { testBridge.reset(); tab.list.positionViewAtBeginning(); fakeApi.calls = []; tab.notice = ""; tab.dialog.close(); }
         function cleanup() { root.width = 1400; root.height = 900; }
 
         function test_fourStereoPairsFitInsideStrip() {
@@ -85,9 +85,9 @@ Item {
             testBridge.applyState(state);
             const source = strip(first.id);
             waitForRendering(source);
-            for (const name of ["button-processing", "toggle-knobs-eq"]) {
+            for (const name of ["button-processing", "strip-balance"]) {
                 const control = child(source,name);
-                verify(control.mapToItem(source,control.width,0).x <= source.width - 7, name);
+                verify(control.mapToItem(source,control.width,0).x <= source.width - 7, name + " right=" + control.mapToItem(source,control.width,0).x + " strip=" + source.width);
             }
         }
 
@@ -113,35 +113,17 @@ Item {
             spy.destroy();
         }
 
-        function test_nonCurrentSourceExpandsIndependentlyAndRemainsScrollable() {
-            root.height = 400;
-            tryVerify(function () { return strip("src-2") !== null; });
-            var first = strip("src-1");
-            var second = strip("src-2");
-            var eq = child(second, "toggle-knobs-eq");
-            var viewport = child(tab, "console-viewport");
-            waitForPolish(viewport);
-            var compactHeight = viewport.contentHeight;
-            verify(eq !== null);
-            eq.forceActiveFocus();
-            keyClick(Qt.Key_Space);
-            tryVerify(function () { return child(second, "knob-eq-high") !== null; });
-            compare(child(first, "knob-eq-high"), null);
-            compare(child(second, "knob-mix-cue"), null);
-            tryVerify(function () { return viewport.contentHeight > compactHeight; });
-            var firstFader = child(first, "fader-volume");
-            verify(firstFader.mapToItem(tab, 0, firstFader.height).y < tab.height);
-            mouseWheel(tab, 750, 200, 0, -1200);
-            var high = child(second, "knob-eq-high");
-            tryVerify(function () {
-                var bottom = high.mapToItem(tab, 0, high.height).y;
-                return bottom > 0 && bottom < tab.height;
-            });
+        function test_stageMapOpensExactSourceAndStage() {
+            tryVerify(() => !!child(strip("src-2"), "strip-stage-eq"));
+            const button = child(strip("src-2"), "strip-stage-eq");
+            verify(button !== null, JSON.stringify(strip("src-2")?.resource?.graph?.map(s => s.stage)));
+            const spy = Qt.createQmlObject('import QtTest; SignalSpy { signalName: "processingRequested" }', root);
+            spy.target = tab;
+            button.forceActiveFocus(); keyClick(Qt.Key_Space);
+            compare(spy.signalArguments[0][0], "src-2");
+            compare(spy.signalArguments[0][1], "eq");
             compare(fakeApi.calls.length, 0);
-            eq.forceActiveFocus();
-            keyClick(Qt.Key_Space);
-            compare(child(second, "knob-eq-high"), null);
-            tryCompare(viewport, "contentHeight", compactHeight);
+            spy.destroy();
         }
 
         function test_narrowConsoleScrollsToCue() {
@@ -193,7 +175,7 @@ Item {
             compare(fakeApi.calls.length, 0);
         }
 
-        function test_faderConvertsAmplitudeWithoutChangingItsReadout() {
+        function test_faderConvertsAmplitudeAndAlignsWithRms() {
             const source = child(strip("src-1"), "fader-volume");
             const master = child(child(tab, "output-strip-master"), "fader-output-volume");
             for (const fader of [source, master]) {
@@ -201,7 +183,19 @@ Item {
                 compare(fader.toDisplayValue(0), -Infinity);
                 compare(fader.toDisplayValue(1), 0);
                 fuzzyCompare(fader.toDisplayValue(0.5), -6.0206, 0.0001);
-                verify(!fader.valueText.includes("dB"));
+                verify(fader.valueText.includes("dB"));
+            }
+            const output = child(tab, "output-strip-master");
+            testBridge.applyEvent("outputMeter", {output:"master",channel:"left",peakDb:-6,rmsDb:-6});
+            master.confirmedValue = 0.5;
+            const thumb = child(master,"fader-thumb");
+            const bar = child(child(output,"meter-left"),"rms-bar");
+            tryVerify(() => Math.abs(thumb.mapToItem(output,0,thumb.height/2).y - bar.mapToItem(output,0,0).y) <= 1);
+            {
+                const field = child(master,"fader-readout");
+                field.forceActiveFocus(); field.text="2"; keyClick(Qt.Key_Return); verify(field.invalid);
+                field.text="-6"; keyClick(Qt.Key_Return);
+                fuzzyCompare(fakeApi.calls[0].body.volume,Math.pow(10,-6/20),0.00001);
             }
         }
 
@@ -243,52 +237,14 @@ Item {
             compare(child(child(tab, "output-strip-master"), "meter-right").rmsDb, -120);
         }
 
-        function test_eachStageHasItsOwnSheetBesideItsKnob() {
-            const source = strip("src-1")
-            child(source, "toggle-knobs-input").clicked()
-            for (const [stage, key] of [["input", "gain"], ["pitch", "semitones"]]) {
-                const knob = child(source, "knob-" + stage + "-" + key)
-                const sheet = child(knob.parent.parent, "toggle-dsp-implementation")
-                compare(sheet.stageRef.stage, stage)
-                compare(sheet.stageRef.scope, "source")
-                compare(sheet.targetId, "src-1")
-                verify(sheet.Accessible.name.includes(sheet.descriptors.label))
-                tryVerify(() => Math.abs(sheet.mapToItem(knob, 0, 0).y) < 2)
-                verify(sheet.mapToItem(knob, 0, 0).x >= knob.width)
-                sheet.forceActiveFocus()
-                tryCompare(sheet, "activeFocus", true)
-                keyClick(Qt.Key_Space)
-                tryVerify(() => sheet.popup && sheet.popup.visible)
-                sheet.popup.close()
-            }
-            compare(fakeApi.calls.length, 0)
-        }
-
-        function test_stripShowsEqGainInDb() {
-            tab.list.positionViewAtBeginning();
-            tryVerify(function () { return strip("src-1") !== null; });
-            var source = strip("src-1");
-            child(source, "toggle-knobs-eq").clicked();
-            var low = child(source, "knob-eq-low");
-            verify(low.valueText.indexOf("dB") > 0, low.valueText);
-            var fiche = child(source, "toggle-dsp-implementation");
-            fiche.notesLocation = testDspNotesLocation;
-            waitForPolish(source);
-            verify(fiche.visible);
-            tryVerify(function () {
-                var point = fiche.mapToItem(source, fiche.width, fiche.height / 2);
-                return point.x <= source.width && point.y <= source.height;
-            });
-            var position = fiche.mapToItem(tab, fiche.width / 2, fiche.height / 2);
-            verify(position.x > 0 && position.x < tab.width && position.y > 0 && position.y < tab.height,
-                   "button clipped: " + position);
-            mouseClick(fiche);
-            tryVerify(function () { return fiche.popup.visible; });
-            mouseMove(low, low.width / 2, low.height / 2);
-            tryCompare(fiche, "hoveredControl", "low");
-            fiche.popup.close();
-            tryCompare(fiche.popup, "visible", false);
-            compare(fakeApi.calls.length, 0);
+        function test_mixSheetAndOutputNumbers() {
+            verify(child(strip("src-1"),"toggle-dsp-implementation") !== null);
+            testBridge.applyEvent("outputMeter", {output:"cue",channel:"left",peakDb:-3,rmsDb:-9});
+            const cue = child(tab,"output-strip-cue");
+            verify(child(cue,"peakDb-left").text.includes("-3"));
+            verify(child(cue,"rmsDb-left").text.includes("-9"));
+            verify(child(cue,"rmsDb-right").text.includes("—"));
+            testBridge.applyEvent("outputMeter", {output:"cue",channel:"left",peakDb:-120,rmsDb:-120});
         }
 
         function test_dialogClosesWhenSourceDisappears() {

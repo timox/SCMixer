@@ -71,6 +71,18 @@ ColumnLayout {
             checked: !graph.stageOnly
             onClicked: graph.stageRequested = false
         }
+        ActionButton {
+            label: "−"
+            Accessible.name: qsTr("Réduire le graphe")
+            enabled: diagram.zoom > Theme.graphZoomMin
+            onClicked: diagram.zoomAt(diagram.zoom / 1.2, diagram.width / 2, diagram.height / 2)
+        }
+        ActionButton {
+            label: "+"
+            Accessible.name: qsTr("Agrandir le graphe")
+            enabled: diagram.zoom < Theme.graphZoomMax
+            onClicked: diagram.zoomAt(diagram.zoom * 1.2, diagram.width / 2, diagram.height / 2)
+        }
         Repeater {
             model: diagram.visibleRates
             delegate: Label {
@@ -144,7 +156,7 @@ ColumnLayout {
     Label {
         visible: diagram.visible && !!graph.selected
         Layout.fillWidth: true; maximumLineCount: 3; elide: Text.ElideRight; wrapMode: Text.Wrap
-        text: graph.describe(graph.selected); color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontCaption
+        text: graph.describe(graph.selected); color: Theme.text; font.family: Theme.fontMono; font.pixelSize: Theme.fontNormal
         ToolTip.visible: detailsHover.hovered; ToolTip.text: text; HoverHandler {id: detailsHover}
     }
     Item { visible: !diagram.visible; Layout.fillHeight: true }

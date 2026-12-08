@@ -203,6 +203,71 @@ void ProcessingResources::readLanes(QObject *owner, QJSValue done)
     m_client->request(ApiRoutes::getLanes(), owner, laneReply(owner, std::move(done)));
 }
 
+void ProcessingResources::readLaneLimits(QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::getLanesLimits(), owner, laneReply(owner, std::move(done)));
+}
+
+void ProcessingResources::editLaneStep(const QString &lane, const QString &step, QVariantMap edit, qint64 revision,
+                                       QObject *owner, QJSValue done)
+{
+    edit.insert("revision",revision);
+    m_client->request(ApiRoutes::patchLanesByIdStepsByStepId(lane,step), owner, laneReply(owner,std::move(done)), edit);
+}
+
+void ProcessingResources::insertLaneStep(const QString &lane, QVariantMap insertion, qint64 revision, QObject *owner, QJSValue done)
+{
+    insertion.insert("revision",revision);
+    m_client->request(ApiRoutes::postLanesByIdSteps(lane), owner, laneReply(owner,std::move(done)), insertion);
+}
+
+void ProcessingResources::removeLaneStep(const QString &lane, const QString &step, qint64 revision, QObject *owner, QJSValue done)
+{
+    auto route = ApiRoutes::deleteLanesByIdStepsByStepId(lane,step);
+    route.path += "?revision=" + QString::number(revision);
+    m_client->request(route,owner,laneReply(owner,std::move(done)));
+}
+
+void ProcessingResources::editLaneCut(const QString &lane, const QString &step, bool add, double hz, qint64 revision,
+                                     QObject *owner, QJSValue done)
+{
+    const auto route = add ? ApiRoutes::postLanesByIdStepsByStepIdCuts(lane,step)
+                           : ApiRoutes::deleteLanesByIdStepsByStepIdCuts(lane,step);
+    m_client->request(route,owner,laneReply(owner,std::move(done)),{{"hz",hz},{"revision",revision}});
+}
+
+void ProcessingResources::undoLane(const QString &lane, const QString &token, qint64 revision, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::postLanesByIdUndo(lane),owner,laneReply(owner,std::move(done)),
+                      {{"token",token},{"revision",revision}});
+}
+
+void ProcessingResources::monitorLane(const QString &lane, QVariantMap fields, qint64 revision, QObject *owner, QJSValue done)
+{
+    fields.insert("revision",revision);
+    m_client->request(ApiRoutes::patchLanesByIdMonitor(lane),owner,laneReply(owner,std::move(done)),fields);
+}
+
+void ProcessingResources::createBus(const QString &name, int width, const QVariantList &destinations, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::postLanes(),owner,laneReply(owner,std::move(done)),
+                      {{"name",name},{"width",width},{"destinations",destinations}});
+}
+
+void ProcessingResources::removeBus(const QString &lane, qint64 revision, QObject *owner, QJSValue done)
+{
+    auto route = ApiRoutes::deleteLanesById(lane);
+    route.path += "?revision=" + QString::number(revision);
+    m_client->request(route,owner,laneReply(owner,std::move(done)));
+}
+
+void ProcessingResources::setDestinations(const QString &lane, const QVariantList &destinations,
+                                         qint64 revision, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::putLanesByIdDestinations(lane), owner, laneReply(owner, std::move(done)),
+                      {{"destinations",destinations},{"revision",revision}});
+}
+
 void ProcessingResources::moveStep(const QString &lane, const QString &step, const QString &after,
                                    qint64 revision, QObject *owner, QJSValue done)
 {

@@ -71,6 +71,7 @@
 ~mxEqExtraBands = (1..3).collect { |i| ("band" ++ i).asSymbol };
 // dsp:begin mxEqChain
 ~mxEqChain = { |sig, group, lowFreq|
+  var dry = sig;
   var lg = { |field, default| ~mxLg.(group, field, default) };
   var range = lg.(\rangeDb, 12);
   var lowMidFreq = lg.(\lowMidFreq, 250);
@@ -120,7 +121,7 @@
     filtered = filtered + ((pass - filtered) * knob.("BandPass", 0));
     sig = sig + ((filtered - sig) * knob.("Enabled", 0));
   };
-  sig
+  Select.ar(~mxCtl.(group, \bypass, 0), [sig, dry])
 };
 // dsp:end mxEqChain
 
@@ -137,6 +138,15 @@
 // dsp:end mxSmoothWave
 
 // Compresseur (Compander) d'un groupe CompBand : retourne [signal après contournement, bypass].
+// dsp:begin mxCompanderGain
+~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|
+  if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
+    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.
+    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);
+    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\min)), index);
+  };
+};
+// dsp:end mxCompanderGain
 // dsp:begin mxBandCompress
 ~mxBandCompress = { |input, control, group|
   var lg = { |field, default| ~mxLg.(group, field, default) };
@@ -144,6 +154,8 @@
     lg.(\slopeAbove, 0.25), lg.(\attackMs, 10) / 1000, lg.(\releaseMs, 100) / 1000,
     lg.(\mul, 1), lg.(\add, 0));
   var bypass = ~mxCtl.(group, \bypass, 1);
+  ~mxCompanderGain.(control,lg.(\thresholdDb,-20).dbamp,lg.(\slopeBelow,1),lg.(\slopeAbove,0.25),
+    lg.(\attackMs,10)/1000,lg.(\releaseMs,100)/1000,bypass,[\low,\mid,\high].indexOf(group) ? -1);
   [Select.ar(bypass, [compressed, input]), bypass]
 };
 // dsp:end mxBandCompress
@@ -348,7 +360,7 @@
     // Entrée et retrait : le VarLag part de 0 (start fixe : état initial d'un fondu d'entrée) vers fadeGate 1 ; fadeGate 0 au
     // retrait ; rampe linéaire de fadeSeconds, avant /n_free (graph.scd).
     // dsp:begin mx_mix_{width}
-    SynthDef(name.(\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05|
+    SynthDef(name.(\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1)|
       var input = In.ar(bus, w);
       var lg = { |field, default| ~mxLg.(nil, field, default) };
       var volume = lg.(\volume, 1);
@@ -371,8 +383,13 @@
         var pair = sum + ((spatial - sum) * useSplay);
         Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)
       };
-      Out.ar(out, stereo);
-      Out.ar(cueOut, stereo * cue);
+      var masterSig = stereo * masterSend;
+      var cueSig = stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]);
+      if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
+        (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };
+      };
+      Out.ar(out, masterSig);
+      Out.ar(cueOut, cueSig);
     })
     // dsp:end mx_mix_{width}
   ]
