@@ -52,7 +52,7 @@ FenetrePanneaux {
     readonly property bool mesuresEtroites: espaceMesures && width < Theme.sidePanelWidth * 2
     minimumWidth: Math.max((espaceVst || espaceMesures) ? 320 : 760, zones.SplitView.minimumWidth + 2 * zones.anchors.margins)
     minimumHeight: mesuresEtroites ? 520 : Math.max(520, zones.SplitView.minimumHeight + 2 * zones.anchors.margins
-                            + header.height + (menuBar.visible ? menuBar.height : 0))
+                            + header.height + footer.height)
     panneaux: [consolePane, processingPane, presetsPane, routingPane, enginePane, logPane,
                apiPane, dictionaryPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane, vstCatalogPane, vstSourcePane, measuredOutputsPane, masterPane]
     readonly property var familles: [Theme.mixage, Theme.traitements, Theme.dictionnaire, Theme.mesures, Theme.session, Theme.diagnostic, Theme.effetsVst]
@@ -242,7 +242,8 @@ FenetrePanneaux {
     }
     function captureMasterOverview() { ouvrir(masterPane) }
 
-    menuBar: OngletsEspaces { mixer: win }
+    menuBar: null
+    readonly property string familleCourante: personnel ? "" : familles[onglet]?.label ?? ""
 
     Shortcut {
         sequence: "Ctrl+Esc"
@@ -267,17 +268,40 @@ FenetrePanneaux {
         commands: win.engineCommands
         store: win.store
         connected: win.client.connected
-        baseUrl: win.client.baseUrl
-        contextLabel: {
+        settingsMenu: navigation.panneauxMenu
+        primaryText: win.familleCourante === Theme.mixage.label ? qsTr("Ajouter une source")
+                   : win.familleCourante === Theme.traitements.label ? qsTr("Ajouter un traitement") : ""
+        primaryEnabled: win.client.connected && (win.familleCourante !== Theme.traitements.label || commonBar.running)
+        onPrimaryTriggered: {
+            if (win.familleCourante === Theme.mixage.label) {
+                win.ouvrir(consolePane)
+                consoleTab.dialog.openFor(null)
+            } else {
+                win.ouvrir(processingPane)
+                traitements.addProcessing()
+            }
+        }
+        workspaceError: win.erreurEspaces
+        onInspectInsert: (sourceId, instanceId) => win.afficherInsert(sourceId, instanceId)
+        OngletsEspaces { id: navigation; mixer: win; Layout.fillWidth: true; Layout.minimumWidth: 0 }
+    }
+    footer: StatusBar {
+        objectName: "status-bar"
+        store: win.store
+        connected: win.client.connected
+        counters: {
+            if (win.familleCourante === Theme.mixage.label)
+                return win.store.sources.count === 1 ? qsTr("1 source") : qsTr("%1 sources").arg(win.store.sources.count)
             if (win.espaceMesures) return win.masterOverview ? "Master" : measures.target?.label || ""
             const ws = traitements?.workspace
-            if (win.familles[win.onglet]?.label !== Theme.traitements.label || !ws || traitements.showOverview || traitements.showSignalGraph || traitements.showLanes) return ""
+            if (win.familleCourante !== Theme.traitements.label || !ws || traitements.showOverview || traitements.showSignalGraph || traitements.showLanes) return ""
             const target = ws.isSource ? [ws.source?.displayName || ws.source?.name,ws.target].filter(Boolean).join(" · ") : ws.target
             const stage = ws.chain.find(entry => entry.stage === (ws.pickedStage || ws.selectedStage))
             return [target,stage?.label].filter(Boolean).join(" › ")
         }
-        workspaceError: win.erreurEspaces
-        onInspectInsert: (sourceId, instanceId) => win.afficherInsert(sourceId, instanceId)
+        // Couleurs de la mini-chaîne des tranches (StripChainMap, ChainStage).
+        legend: win.familleCourante === Theme.mixage.label
+            ? [{label: qsTr("Actif"), color: Theme.ok}, {label: qsTr("Modèle non confirmé"), color: Theme.warn}] : []
     }
 
     RowLayout {
@@ -417,6 +441,7 @@ FenetrePanneaux {
                 titre: "Console"
                 SplitView.fillHeight: true
                 ConsoleTab {
+                    id: consoleTab
                     dspLibrary: win.dspLibrary
                     sourceCommands: win.sourceCommands
                     processingResources: win.processingResources

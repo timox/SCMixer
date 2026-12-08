@@ -39,6 +39,8 @@ Item {
 
     function settings(s) { return JSON.stringify([s.id, s.name, s.displayName, s.inputs, s.width, s.processing, s.variants, s.vizEnabled, s.vizIndex]); }
     function show(id) { notice = ""; showLanes = false; showSignalGraph = false; showOverview = false; scope = "source"; sourceId = id; refresh(); }
+    // Action principale « Ajouter un traitement » : couloirs et bibliothèque d'insertion.
+    function addProcessing() { showLanes = true; laneLoader.item?.openLibrary(); }
     function showOutput(name) { notice = ""; showLanes = false; showSignalGraph = false; showOverview = false; scope = "output"; output = name; }
     function refresh() {
         if (!sources || sources.count === 0) {
@@ -238,6 +240,7 @@ Item {
             }
         }
         Loader {
+            id: laneLoader
             SplitView.fillWidth: true
             active: tab.showLanes && tab.visible
             visible: active

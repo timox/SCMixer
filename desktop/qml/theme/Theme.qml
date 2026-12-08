@@ -134,6 +134,8 @@ QtObject {
     readonly property int controlHeight: 32
     readonly property int compactHeight: 26
     readonly property int subtleHeight: 22
+    readonly property int toolbarHeight: 52
+    readonly property int statusBarHeight: 32
     readonly property int segmentedHeight: 30
     readonly property int switchWidth: 40
     readonly property int checkBoxSize: 16

@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
+import "../controls/EngineStatus.js" as EngineStatus
 import SCMixer.Theme
 
 Rectangle {
@@ -20,15 +21,9 @@ Rectangle {
     readonly property bool engineRunning: engineStatus === "running"
     readonly property var stateLabels: ({ stopped: "arrêté", recording: "enregistrement", paused: "en pause" })
     readonly property var reasonLabels: ({ sizeLimit: "taille limite atteinte", engineStopped: "moteur arrêté" })
-    readonly property string timoxInfo: !connected ? "TimoxVasio · API indisponible"
-        : engineStatus === "waitingTimox" ? "TimoxVasio · activation des entrées en attente" + (engine.scsynthPid ? " · PID " + engine.scsynthPid : "")
-        : engineStatus === "running" ? "TimoxVasio · entrées actives" + (engine.scsynthPid ? " · PID " + engine.scsynthPid : "")
-        : engineStatus === "failed" ? "TimoxVasio · " + (engine.error || "moteur en échec")
-        : engineStatus === "stopped" ? "TimoxVasio · moteur arrêté"
-        : "TimoxVasio · préparation du moteur"
-    readonly property color timoxInfoColor: !connected || engineStatus === "failed" ? Theme.mute
-        : engineStatus === "waitingTimox" ? Theme.warn
-        : engineStatus === "running" ? Theme.ok : Theme.textSecondary
+    readonly property var timox: EngineStatus.timox(connected, engine)
+    readonly property string timoxInfo: timox.text
+    readonly property color timoxInfoColor: ({ok: Theme.ok, bypass: Theme.warn, mute: Theme.mute})[timox.tone] || Theme.textSecondary
 
     function statusText() {
         var parts = ["Enregistrement Master : " + (stateLabels[recState] || recState)];

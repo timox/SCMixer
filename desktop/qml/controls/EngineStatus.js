@@ -29,3 +29,15 @@ function insertionUnavailable(status) {
     if (status === "stopped" || status === "failed") return qsTr("Démarrer le moteur pour insérer un effet.")
     return qsTr("Insertion indisponible · moteur %1").arg(label(status))
 }
+
+// État TimoxVasio lu dans l'état moteur publié ; tone suit les tons de Badge (ok, bypass, mute, neutral).
+function timox(connected, engine) {
+    const status = engine.status || "stopped"
+    const pid = engine.scsynthPid ? " · PID " + engine.scsynthPid : ""
+    if (!connected) return {text: "TimoxVasio · API indisponible", tone: "mute"}
+    if (status === "waitingTimox") return {text: "TimoxVasio · activation des entrées en attente" + pid, tone: "bypass"}
+    if (status === "running") return {text: "TimoxVasio · entrées actives" + pid, tone: "ok"}
+    if (status === "failed") return {text: "TimoxVasio · " + (engine.error || "moteur en échec"), tone: "mute"}
+    if (status === "stopped") return {text: "TimoxVasio · moteur arrêté", tone: "neutral"}
+    return {text: "TimoxVasio · préparation du moteur", tone: "neutral"}
+}

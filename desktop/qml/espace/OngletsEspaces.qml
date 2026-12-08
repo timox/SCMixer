@@ -5,71 +5,103 @@ import QtQuick.Layouts
 import SCMixer.Theme
 import "../controls"
 
-ToolBar {
+// Navigation de la barre unique : sélecteur des espaces enregistrés, puis les familles en contrôle
+// segmenté (liste déroulante si la place manque). Le menu des panneaux est ouvert par le bouton Réglages.
+RowLayout {
     id: bar
     required property var mixer
-    implicitHeight: 48
-    background: Rectangle { color: Theme.bgPanel }
-    RowLayout {
-        anchors.fill: parent
-        anchors.margins: 3
-        Styled.ComboBox {
-            visible: bar.width < Theme.graphCompactWidth
-            Layout.fillWidth: true
-            Accessible.name: qsTr("Espace de travail")
-            model: bar.mixer.onglets
-            currentIndex: bar.mixer.onglet
-            onActivated: index => bar.mixer.choisir(index)
+    readonly property alias panneauxMenu: menu
+    readonly property var familles: mixer.familles.map(f => f.label)
+    readonly property int famille: mixer.personnel ? -1 : mixer.onglet
+    spacing: Theme.space2
+
+    ActionButton {
+        id: selecteur
+        objectName: "workspace-selector"
+        size: "standard"
+        Layout.minimumWidth: 0
+        Layout.maximumWidth: implicitWidth
+        Layout.fillWidth: true
+        text: qsTr("Espace : %1 ▾").arg(bar.mixer.personnel ? bar.mixer.onglets[bar.mixer.onglet] : qsTr("par défaut"))
+        Accessible.name: qsTr("Espace de travail enregistré")
+        Accessible.description: text
+        onClicked: espaces.popup(selecteur, 0, selecteur.height)
+        Styled.Menu {
+            id: espaces
+            objectName: "workspace-menu"
+            Instantiator {
+                model: bar.mixer.personnalisations
+                onObjectAdded: (i, item) => espaces.insertItem(i, item)
+                onObjectRemoved: (i, item) => espaces.removeItem(item)
+                MenuItem {
+                    required property var modelData
+                    required property int index
+                    text: modelData.nom
+                    checkable: true
+                    checked: bar.mixer.onglet === bar.mixer.familles.length + index
+                    onTriggered: bar.mixer.choisir(bar.mixer.familles.length + index)
+                }
+            }
+            MenuItem {
+                objectName: "workspace-create"
+                text: qsTr("Créer un espace…")
+                onTriggered: Qt.callLater(editor.preparer, false)
+            }
+            MenuItem {
+                visible: bar.mixer.personnel
+                height: visible ? implicitHeight : 0
+                text: qsTr("Configurer cet espace…")
+                onTriggered: Qt.callLater(editor.preparer, true)
+            }
+            MenuItem {
+                visible: !!bar.mixer.erreurEspaces
+                height: visible ? implicitHeight : 0
+                text: qsTr("Recharger les espaces enregistrés")
+                onTriggered: bar.mixer.chargerEspaces()
+            }
         }
+    }
+    Rectangle { implicitWidth: 1; implicitHeight: Theme.segmentedHeight - Theme.space2; color: Theme.borderHairline }
+    Item {
+        id: zone
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        implicitHeight: Theme.controlHeight
+        implicitWidth: tabs.implicitWidth
+        readonly property bool large: width >= tabs.implicitWidth
         SegmentedControl {
             id: tabs
-            visible: bar.width >= Theme.graphCompactWidth
-            Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            visible: zone.large
+            anchors.verticalCenter: parent.verticalCenter
             accessibleName: qsTr("Espaces de travail")
-            model: bar.mixer.onglets
-            currentIndex: bar.mixer.onglet
+            model: bar.familles
+            currentIndex: bar.famille
             onActivated: index => bar.mixer.choisir(index)
         }
-        Item { Layout.fillWidth: true; visible: tabs.visible }
-        CommandePanneau {
-            text: "+"
-            Accessible.name: "Créer un espace"
-            Styled.ToolTip.text: Accessible.name
-            Styled.ToolTip.visible: hovered || visualFocus
-            onClicked: editor.preparer(false)
+        Styled.ComboBox {
+            visible: !zone.large
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, zone.width)
+            Accessible.name: qsTr("Espace de travail")
+            model: bar.familles
+            currentIndex: bar.famille
+            displayText: currentIndex < 0 ? qsTr("Famille…") : currentText
+            onActivated: index => bar.mixer.choisir(index)
         }
-        CommandePanneau {
-            id: options
-            text: "Panneaux ▾"
-            onClicked: menu.open()
-            Styled.Menu {
-                id: menu
-                y: parent.height
-                Instantiator {
-                    model: bar.mixer.membres
-                    onObjectAdded: (i, item) => menu.insertItem(i, item)
-                    onObjectRemoved: (i, item) => menu.removeItem(item)
-                    MenuItem {
-                        required property Panneau modelData
-                        text: modelData.titreMenu
-                        checkable: true
-                        checked: modelData.ouvert
-                        onTriggered: modelData.ouvert = !modelData.ouvert
-                    }
-                }
-                MenuItem {
-                    visible: !!bar.mixer.erreurEspaces
-                    height: visible ? implicitHeight : 0
-                    text: "Recharger les espaces enregistrés"
-                    onTriggered: bar.mixer.chargerEspaces()
-                }
-                MenuItem {
-                    visible: bar.mixer.personnel
-                    height: visible ? implicitHeight : 0
-                    text: "Configurer cet espace…"
-                    onTriggered: editor.preparer(true)
-                }
+    }
+    Styled.Menu {
+        id: menu
+        objectName: "panel-menu"
+        Instantiator {
+            model: bar.mixer.membres
+            onObjectAdded: (i, item) => menu.insertItem(i, item)
+            onObjectRemoved: (i, item) => menu.removeItem(item)
+            MenuItem {
+                required property Panneau modelData
+                text: modelData.titreMenu
+                checkable: true
+                checked: modelData.ouvert
+                onTriggered: modelData.ouvert = !modelData.ouvert
             }
         }
     }

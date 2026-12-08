@@ -219,6 +219,7 @@ qt_add_qml_module(scmixer
         qml/tabs/DspDictionary.js
         qml/controls/InsertFailureBanner.qml
         qml/panels/EngineBar.qml
+        qml/panels/StatusBar.qml
         qml/panels/RecordStatus.qml
         qml/panels/RecordBar.qml
         qml/panels/AnalyzerPanel.qml

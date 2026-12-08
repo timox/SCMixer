@@ -91,6 +91,11 @@ ColumnLayout {
             select(root, root.steps[0]);
         navigationFocus.restart();
     }
+    function openLibrary() {
+        libraryOpen = true;
+        if (!inDetail && lanes.length)
+            revealLane(selectedLane || lanes[0].id);
+    }
     function showOverview() {
         focusedLane = "";
         navigationFocus.restart();
