@@ -76,29 +76,41 @@ jobs:
         run: node --test installer/tests/controlscript.test.cjs
 
   desktop:
-    name: Interface Qt (Windows, Qt 6.12 MinGW)
+    name: Interface Qt (Windows, Qt 6 MinGW via MSYS2)
+    # aqtinstall 3.3 ne sait pas encore lire le dépôt Qt 6.12 (dossiers séparés par compilateur) :
+    # les paquets Qt 6 de MSYS2 (UCRT64, GCC) servent à la CI ; la release reste construite avec C:\Qt.
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Installer Qt 6.12.0 MinGW
-        uses: jurplel/install-qt-action@v4
+      - uses: msys2/setup-msys2@v2
         with:
-          version: 6.12.0
-          host: windows
-          target: desktop
-          arch: win64_mingw
-          modules: qtwebsockets qtshadertools
-          dir: C:\
-          tools: tools_mingw1310 tools_ninja
-          cache: true
+          msystem: UCRT64
+          path-type: inherit
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-declarative
+            mingw-w64-ucrt-x86_64-qt6-websockets
+            mingw-w64-ucrt-x86_64-qt6-shadertools
+      - name: Version de Qt
+        run: qmake6 -query QT_VERSION || pacman -Q mingw-w64-ucrt-x86_64-qt6-base
       - name: Compiler
-        working-directory: desktop
         run: |
-          cmake --preset mingw
-          cmake --build --preset mingw
+          cmake -S desktop -B desktop/build/ci -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake --build desktop/build/ci
       - name: Tests
-        working-directory: desktop
-        run: ctest --preset mingw
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_CONTROLS_STYLE: Basic
+        run: |
+          export QT_QPA_FONTDIR="$(cygpath -m "$SYSTEMROOT")/Fonts"
+          ctest --test-dir desktop/build/ci --output-on-failure
