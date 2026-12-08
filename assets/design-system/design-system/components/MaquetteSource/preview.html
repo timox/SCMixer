@@ -1,26 +1,26 @@
-<!-- @dsCard group="Propositions" page height=760 width=1280 subtitle="Maquette 6 · Définir une source par paires d'entrées nommées" -->
+<!-- @dsCard group="Propositions" page height=760 width=1280 subtitle="Maquette 6 · Définir une source par paires d'entrées nommées · carte des entrées en canaux" -->
 <div class="app">
   <div class="behind">
-    <div class="strip"><b>vlc</b><small>1–2 · Principal</small></div>
-    <div class="strip"><b>mixxx</b><small>17–24 · 4 paires</small></div>
-    <div class="strip hl"><b>renoise910</b><small>9–10 Master · 11–12 Batterie · 13–14 Basse</small></div>
+    <div class="strip"><b>mixxx</b><small>1–8 · 4 paires</small></div>
+    <div class="strip"><b>renoise910</b><small>9–10</small></div>
+    <div class="strip hl"><b>traktor</b><small>20–21 d1 · 22–23 d2</small></div>
   </div>
   <div class="scrim"></div>
   <div class="dlg">
-    <div class="dh"><b>Modifier la source</b><span class="id">src-10</span></div>
+    <div class="dh"><b>Modifier la source</b><span class="id">src-11</span></div>
     <label class="lbl">Nom de la source</label>
-    <div class="input big">renoise910</div>
+    <div class="input big">traktor</div>
 
     <div class="sh"><span>Paires d'entrée</span><small>dans l'ordre de traitement</small></div>
     <div class="pairs" id="pairs"></div>
-    <button class="addp">+ Ajouter une paire<small>propose d'abord une paire libre : 3–4</small></button>
+    <div class="adds"><button class="addp">+ Ajouter une paire<small>première paire libre : 11–12</small></button><button class="addp">+ Mono</button></div>
 
-    <div class="sh"><span>Carte des entrées</span><small>TimoxVasio · 32 entrées</small></div>
-    <div class="map" id="map"></div>
-    <div class="legend"><span><i class="sw mine"></i>cette source</span><span><i class="sw free"></i>libre</span><span><i class="sw taken"></i>autre source</span><span><i class="sw conflict"></i>partagée (possible, à éviter)</span></div>
+    <div class="sh"><span>Carte des entrées</span><small>TimoxVasio · 256 entrées</small></div>
+    <div class="free" id="free"></div>
+    <div class="map" id="map" role="grid" aria-label="Carte des 256 entrées, 32 par ligne"></div>
+    <div class="legend"><span><i class="sw mine"></i>cette source</span><span><i class="sw taken"></i>autre source</span><span><i class="sw conflict"></i>partagée (possible, à éviter)</span><span><i class="sw free"></i>libre (vide)</span><span class="hint">Survol d'un vide : la paire qui serait ajoutée · clic : l'ajouter</span></div>
 
-    <div class="summary"><b>3 paires · 6 canaux</b> traités comme une seule source (une tranche, une chaîne de traitements). Enregistrer recâble la source avec un fondu enchaîné.</div>
-    <div class="err"><i></i><span>Les entrées 13–14 seront <b>partagées avec firefoxwasapi</b>. C'est possible, mais plus difficile à suivre : la paire libre la plus proche est 15–16.</span><button class="btn sm">Utiliser 15–16</button></div>
+    <div class="summary"><b>2 paires · 4 canaux</b> traités comme une seule source (une tranche, une chaîne de traitements). Enregistrer recâble la source avec un fondu enchaîné.</div>
 
     <div class="foot"><button class="danger">Supprimer la source…</button><span class="sp"></span><button class="btn">Annuler</button><button class="primary">Enregistrer</button></div>
   </div>
@@ -34,45 +34,73 @@ body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text
 .strip{width:180px;height:500px;background:var(--sourceStrip);border-radius:var(--radius-xl);padding:10px;display:flex;flex-direction:column;gap:4px}
 .strip b{font-size:14px}.strip small{font-size:11px;color:var(--dim)}
 .scrim{position:absolute;inset:0;background:rgba(10,13,16,.62)}
-.dlg{position:absolute;left:50%;top:24px;transform:translateX(-50%);width:600px;background:var(--panel);border:1px solid var(--controlBorder);border-radius:var(--radius-lg);padding:18px 20px 16px;display:flex;flex-direction:column;gap:8px}
-.dh{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}.dh b{font-size:17px;font-weight:600;color:var(--title)}.dh .id{font:12px var(--font-mono);color:var(--dim)}
+.dlg{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:600px;background:var(--panel);border:1px solid var(--controlBorder);border-radius:var(--radius-lg);padding:16px 20px 14px;display:flex;flex-direction:column;gap:7px}
+.dh{display:flex;align-items:baseline;gap:10px;margin-bottom:2px}.dh b{font-size:17px;font-weight:600;color:var(--title)}.dh .id{font:12px var(--font-mono);color:var(--dim)}
 .lbl{font-size:12px;color:var(--dim)}
-.dup{margin:-2px 0 2px 232px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--warn)}.dup i{width:7px;height:7px;border-radius:50%;background:var(--warn)}
-.input.ph{color:var(--dim)}.input.ph small{font-size:11px}
 .input{height:32px;line-height:30px;padding:0 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font-size:13px}
-.sh{display:flex;align-items:baseline;gap:10px;margin-top:10px}.sh span{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}.sh small{font-size:11px;color:var(--dim)}
+.sh{display:flex;align-items:baseline;gap:10px;margin-top:8px}.sh span{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}.sh small{font-size:11px;color:var(--dim)}
 .pairs{display:flex;flex-direction:column;gap:6px}
-.pair{display:grid;grid-template-columns:18px 26px 156px 1fr 28px;align-items:center;gap:8px}
-.grip{color:var(--dim);font-size:13px;letter-spacing:-2px;cursor:grab}
+.pair{display:grid;grid-template-columns:18px 26px 156px 1fr 28px 28px;align-items:center;gap:8px}
+.grip{color:var(--dim);font-size:13px;letter-spacing:-2px}
 .num{font:11px var(--font-mono);color:var(--dim);text-align:right}
 .sel{white-space:nowrap;height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font:13px var(--font-mono)}
 .sel .chev{font-family:var(--font-sans);color:var(--dim)}
-.pair.bad .sel{border-color:var(--warn);color:var(--warn)}
-.rm{width:28px;height:28px;background:transparent;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);color:var(--dim);font-size:14px}
-.addp{align-self:flex-start;height:30px;padding:0 12px;background:transparent;color:var(--accent);border:1px dashed var(--controlBorder);border-radius:var(--radius-sm);font:600 12px var(--font-sans);display:flex;gap:10px;align-items:center}
+.rm{width:28px;height:28px;background:transparent;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);color:var(--dim);font-size:13px}
+.adds{display:flex;gap:8px}
+.addp{height:30px;padding:0 12px;background:transparent;color:var(--accent);border:1px dashed var(--controlBorder);border-radius:var(--radius-sm);font:600 12px var(--font-sans);display:flex;gap:10px;align-items:center}
 .addp small{font-weight:400;color:var(--dim)}
-.map{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
-.cell{height:40px;border-radius:var(--radius-sm);border:1px solid var(--line);padding:3px 6px;display:flex;flex-direction:column;justify-content:center}
-.cell .ch{font:11px var(--font-mono)}.cell .who{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cell.free{background:transparent;border-style:dashed;border-color:var(--controlBorder)}.cell.free .ch{color:var(--dim)}
-.cell.mine{background:var(--zoneSel);border-color:var(--accent)}.cell.mine .who{color:var(--accent)}
-.cell.taken{background:var(--bg);color:var(--dim)}.cell.taken .who{color:var(--dim)}
-.cell.conflict{background:var(--cautionBg);border-color:var(--warn)}.cell.conflict .who{color:var(--warn)}
-.legend{display:flex;gap:14px;font-size:11px;color:var(--dim)}.legend span{display:inline-flex;align-items:center;gap:5px}
+/* free summary */
+.free{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
+.free b{color:var(--text);font-weight:600}
+.chip{height:24px;padding:0 9px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ok);border-radius:var(--radius-sm);background:transparent;color:var(--text);font:12px var(--font-mono)}
+.chip small{font:11px var(--font-sans);color:var(--dim)}
+/* channel map: 8 rows x 32 channels */
+.map{display:grid;grid-template-columns:34px 1fr;row-gap:5px;column-gap:6px;padding:8px 8px 6px;background:var(--meterBg);border-radius:var(--radius-sm)}
+.rl{font:10px var(--font-mono);color:var(--dim);text-align:right;line-height:22px}
+.ruler{display:grid;grid-template-columns:repeat(32,1fr);font:10px var(--font-mono);color:var(--dim)}
+.ruler span{text-align:left}
+.row{position:relative;height:22px;display:grid;grid-template-columns:repeat(32,1fr)}
+.slot{border-left:1px solid transparent;position:relative}
+.slot::after{content:"";position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px;border-radius:50%;background:var(--line)}
+.slot.odd{box-shadow:inset 1px 0 0 rgba(67,82,95,.55)}
+.pick{position:absolute;top:1px;bottom:1px;z-index:2;border:1px solid var(--ok);border-radius:3px;background:rgba(108,192,139,.22)}
+.bar{position:absolute;top:1px;bottom:1px;border-radius:3px;display:flex;align-items:center;padding:0 5px;gap:4px;font-size:10px;white-space:nowrap;overflow:hidden;z-index:1}
+.bar b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.bar i{position:absolute;top:3px;bottom:3px;width:1px;background:var(--bg)}
+.bar.taken{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.bar.taken .seg{border-left:1px solid var(--bg)}
+.bar.mine{background:var(--zoneSel);border:1px solid var(--accent);color:var(--accent)}
+.bar.conflict{background:var(--cautionBg);border:1px solid var(--warn);color:var(--warn)}
+.tip{position:absolute;z-index:3;left:0;top:26px;white-space:nowrap;padding:4px 8px;border-radius:var(--radius-sm);background:var(--panel2);border:1px solid var(--controlBorder);font-size:11px;color:var(--text)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--dim)}.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend .hint{margin-left:auto}
 .sw{width:14px;height:10px;border-radius:2px;border:1px solid var(--line);display:inline-block}
-.sw.mine{background:var(--zoneSel);border-color:var(--accent)}.sw.free{border-style:dashed;border-color:var(--controlBorder)}.sw.taken{background:var(--bg)}.sw.conflict{background:var(--cautionBg);border-color:var(--warn)}
-.summary{margin-top:6px;font-size:12px;color:var(--dim);padding:8px 10px;background:var(--bg);border-radius:var(--radius-sm)}.summary b{color:var(--text)}
-.err{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--text);padding:8px 10px;background:var(--cautionBg);border-radius:var(--radius-sm)}.err i{flex:none;width:8px;height:8px;margin-top:4px;border-radius:50%;background:var(--warn)}.err b{color:var(--text)}.err span{flex:1}.btn.sm{height:26px;flex:none}
-.foot{display:flex;gap:8px;margin-top:8px;align-items:center}.sp{flex:1}
+.sw.mine{background:var(--zoneSel);border-color:var(--accent)}.sw.taken{background:var(--panel2)}.sw.conflict{background:var(--cautionBg);border-color:var(--warn)}
+.sw.free{background:var(--meterBg);border-color:var(--meterBg);position:relative}.sw.free::after{content:"";position:absolute;left:5px;top:3px;width:3px;height:3px;border-radius:50%;background:var(--line)}
+.summary{margin-top:4px;font-size:12px;color:var(--dim);padding:8px 10px;background:var(--bg);border-radius:var(--radius-sm)}.summary b{color:var(--text)}
+.foot{display:flex;gap:8px;margin-top:6px;align-items:center}.sp{flex:1}
 .btn{height:30px;padding:0 12px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm)}
 .danger{height:30px;padding:0 12px;background:transparent;color:var(--muteText);font:12px var(--font-sans);border:1px solid var(--mute);border-radius:var(--radius-sm)}
 .primary{height:30px;padding:0 14px;background:var(--accent);color:var(--onAccent);font:600 12px var(--font-sans);border:0;border-radius:var(--radius-sm)}
-.primary[disabled]{opacity:.5}
 </style>
 <script>
-var P=[['9–10','Master'],['11–12','Batterie',false,'Aussi utilisé par mixxx · 19–20'],['13–14','',true]];
-document.getElementById('pairs').innerHTML=P.map(function(p,i){return '<div class="pair'+(p[2]?' bad':'')+'"><span class="grip">⋮⋮</span><span class="num">'+(i*2+1)+'–'+(i*2+2)+'</span><div class="sel"><span>Entrées '+p[0]+'</span><span class="chev">▾</span></div>'+(p[1]?'<div class="input">'+p[1]+'</div>':'<div class="input ph">Entrées '+p[0]+'<small> · nom par défaut</small></div>')+'<button class="rm" title="Retirer la paire">×</button></div>'+(p[3]?'<div class="dup"><i></i>'+p[3]+'</div>':'');}).join('');
-var M=[['1–2','vlc','taken'],['3–4','','free'],['5–6','','free'],['7–8','','free'],['9–10','Master','mine'],['11–12','Batterie','mine'],['13–14','Entrées 13–14 · partagée','conflict'],['15–16','','free'],
-       ['17–18','mixxx','taken'],['19–20','mixxx · Batterie','taken'],['21–22','mixxx','taken'],['23–24','mixxx','taken'],['25–26','','free'],['27–28','','free'],['29–30','','free'],['31–32','','free']];
-document.getElementById('map').innerHTML=M.map(function(c){return '<div class="cell '+c[2]+'"><span class="ch">'+c[0]+'</span><span class="who">'+(c[1]||'libre')+'</span></div>';}).join('');
+var P=[['20–21','d1'],['22–23','d2']];
+document.getElementById('pairs').innerHTML=P.map(function(p,i){return '<div class="pair"><span class="grip">⋮⋮</span><span class="num">'+(i*2+1)+'–'+(i*2+2)+'</span><div class="sel"><span>Entrées '+p[0]+'</span><span class="chev">▾</span></div><div class="input">'+p[1]+'</div><button class="rm" title="Revenir au nom par défaut">↺</button><button class="rm" title="Retirer la paire">×</button></div>';}).join('');
+// occupancy: [first, last, label, kind, segments(pair starts inside a merged block)]
+var OCC=[[1,8,'mixxx · 4 paires','taken',[3,5,7]],[9,10,'renoise910','taken'],[15,16,'vlc','taken'],[17,18,'firefoxwasapi','taken'],[20,21,'d1','mine'],[22,23,'d2','mine']];
+var N=256, PER=32, used={};
+OCC.forEach(function(o){for(var c=o[0];c<=o[1];c++)used[c]=1;});
+// free blocks (channels), shown as pairs aligned on the source's first free channel
+var blocks=[],c=1;while(c<=N){if(!used[c]){var s=c;while(c<=N&&!used[c])c++;blocks.push([s,c-1]);}else c++;}
+var pairs=0;blocks.forEach(function(b){pairs+=Math.floor((b[1]-b[0]+1)/2);});
+document.getElementById('free').innerHTML='<b>Libres</b>'+blocks.map(function(b){var n=b[1]-b[0]+1;return '<button class="chip" title="Ajouter la paire '+b[0]+'–'+(b[0]+1)+'">'+(n===1?b[0]:b[0]+'–'+b[1])+(n>2?'<small>'+n+' canaux</small>':n===1?'<small>mono</small>':'')+'</button>';}).join('')+'<span>· '+pairs+' paires stéréo possibles</span>';
+var html='<span></span><div class="ruler">'+Array.from({length:PER},function(_,i){return '<span>'+((i%4===0)?(i+1):'')+'</span>';}).join('')+'</div>';
+for(var r=0;r<N/PER;r++){
+  var base=r*PER;html+='<span class="rl">'+(base+1)+'</span><div class="row">';
+  for(var i=1;i<=PER;i++){var ch=base+i;var cls='slot'+(ch%2===1?' odd':'');html+='<span class="'+cls+'" title="Entrée '+ch+'"></span>';}
+  OCC.forEach(function(o){if(o[0]>base+PER||o[1]<=base)return;var a=Math.max(o[0],base+1)-base-1,b=Math.min(o[1],base+PER)-base;var segs=(o[4]||[]).map(function(p){return '<i style="left:calc('+(p-o[0])+' * 100% / '+(o[1]-o[0]+1)+')"></i>';}).join('');
+    html+='<span class="bar '+o[3]+'" style="left:calc('+a+' * 100% / 32);width:calc('+(b-a)+' * 100% / 32)" title="'+o[0]+'–'+o[1]+' · '+o[2]+'">'+segs+'<b>'+o[2]+'</b></span>';});
+  if(r===0)html+='<span class="pick" style="left:calc(10 * 100% / 32);width:calc(2 * 100% / 32)"></span><span class="tip" style="left:calc(10 * 100% / 32)">11–12 libre · clic : ajouter « Entrées 11–12 » à traktor</span>';
+  html+='</div>';}
+document.getElementById('map').innerHTML=html;
 </script>
