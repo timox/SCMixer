@@ -94,6 +94,9 @@ function played(descriptor, stageValue, v) {
     }
     if (d.kind === "bipolar")
         return { value: (v * 2 - 1) * Number(d.rangeField ? stageValue[d.rangeField] : d.range), unit: d.unit };
+    // db : amplitude en décibels, 20 log10(v), zéro à moins l'infini (audit G-04).
+    if (d.kind === "db")
+        return { value: v > 0 ? 20 * Math.log10(v) : -Infinity, unit: d.unit };
     return null;
 }
 
@@ -107,6 +110,8 @@ function stored(descriptor, stageValue, v) {
         var range = Number(d.rangeField ? stageValue[d.rangeField] : d.range);
         return range > 0 ? (v / range + 1) / 2 : NaN;
     }
+    if (d && d.kind === "db")
+        return v === -Infinity ? 0 : Math.pow(10, v / 20);
     return v;
 }
 

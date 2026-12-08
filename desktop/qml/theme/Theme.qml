@@ -211,6 +211,8 @@ QtObject {
     readonly property int stageThumbnailHeight: 16
     readonly property int eqGraphHeight: 340
     readonly property int eqHandleSize: 18
+    readonly property int stageSettingsWidth: 480
+    readonly property int stageBadgeSize: 40
     readonly property int laneCardWidth: 200
     readonly property int laneCardHeight: 132
     readonly property int laneCardGap: 24

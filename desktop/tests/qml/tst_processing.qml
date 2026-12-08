@@ -846,13 +846,14 @@ Item {
             mouseClick(child(tab, "overview-master-sideHpf"));
             compare(tab.output, "master");
             compare(tab.workspace.page, "sideHpf");
-            var toggle = child(page(), "param-enabled").editor;
+            // Lot 5 (V-18) : l'état de l'étape est l'interrupteur unique de l'en-tête de page.
+            var toggle = child(page(), "stage-activation");
             compare(toggle.checked, false);
-            compare(toggle.label, "Inactif");
+            compare(toggle.stateText, "Désactivée");
             state.outputs.master.sideHpf.enabled = true;
             testBridge.applyState(state);
             compare(toggle.checked, true);
-            compare(toggle.label, "Actif");
+            compare(toggle.stateText, "Active");
         }
 
         function test_firstSourceShownByDefault() {
@@ -1262,12 +1263,38 @@ Item {
             tryCompare(loader, "item", null);
         }
 
+        function test_stagePageHeaderFilterAndSheetTab() {
+            tab.showOutput("master")
+            tryVerify(() => tab.workspace.chain.length > 0)
+            tab.workspace.page = "limiter"
+            compare(child(page(), "stage-title").text, "Limiteur")
+            verify(child(page(), "stage-context").text.startsWith("Master · étape "))
+            const count = child(page(), "stage-count"), filter = child(page(), "stage-filter")
+            const all = count.text
+            filter.text = "plafond"
+            compare(count.text, "1 réglage")
+            verify(child(page(), "stage-controls").control("ceilingDb") !== null)
+            compare(child(page(), "stage-controls").control("durMs"), null)
+            filter.text = ""
+            compare(count.text, all)
+            const tabs = child(page(), "stage-tabs")
+            verify(child(page(), "stage-tab-sheet").visible)
+            tabs.activated(1)
+            const sheet = child(page(), "stage-sheet")
+            tryVerify(() => sheet.item !== null)
+            tryVerify(() => child(sheet.item, "dsp-parameters-tab").checked)
+            tabs.activated(0)
+            tryCompare(sheet, "item", null)
+            compare(puts().length + patches().length, 0)
+        }
+
         function test_eqGlobalBypassSourceAndOutput() {
             for (const output of [false,true]) {
                 if (output) tab.showOutput("master")
                 tab.workspace.pick("eq")
-                const control=child(page(),"eq-common").control("bypass")
-                verify(control && control.editor.checked)
+                compare(child(page(),"eq-common").control("bypass"), null, "état dans l'en-tête seulement (V-18)")
+                const control={editor: child(page(),"stage-activation")}
+                verify(control.editor && control.editor.checked)
                 control.editor.toggled(false)
                 const change=patches()[patches().length-1]
                 compare(change.path,output ? "/api/outputs/master/eq" : "/api/sources/"+stateFixture.sources[0].id+"/processing/eq")
@@ -1530,7 +1557,7 @@ Item {
             tab.showOutput("cue");
             tryVerify(function () { return tab.workspace.chain.length > 0; });
             tab.workspace.page = "limiter";
-            child(page(), "stage-controls").control("enabled").edited(true);
+            child(page(), "stage-activation").toggled(true);
             compare(patches().length, 1);
             compare(patches()[0].path, "/api/outputs/cue/limiter");
             var expected = { enabled: true, inserted: true };
@@ -1544,18 +1571,18 @@ Item {
             testBridge.applyState(state);
             tab.showOutput("cue");
             tab.workspace.page = "compressor";
-            var editor = child(page(), "param-bypass").editor;
+            var editor = child(page(), "stage-activation");
             tryVerify(function () { return editor.width > 0; });
             compare(child(page(), "param-inserted"), null);
-            compare(editor.label, "Inactif");
+            compare(editor.stateText, "Désactivée");
             mouseClick(editor);
             compare(patches().length, 1);
             compare(patches()[0].body.bypass, false);
             compare(patches()[0].body.inserted, true);
-            compare(editor.label, "Inactif", "état affiché avant confirmation");
+            compare(editor.stateText, "Désactivée", "état affiché avant confirmation");
             Object.assign(state.outputs.cue.compressor, patches()[0].body);
             testBridge.applyState(state);
-            compare(editor.label, "Actif");
+            compare(editor.stateText, "Active");
             mouseClick(editor);
             compare(patches().length, 2);
             compare(patches()[1].body.bypass, true);
@@ -1627,7 +1654,7 @@ Item {
                 resource.graph = original.concat([{stage: id, label: "Étage de test", enabled: true}]);
                 tab.workspace.pick(id);
                 const controls = child(page(), "stage-controls");
-                compare(controls.title, "Étage de test");
+                compare(child(page(), "stage-title").text, "Étage de test");
                 const knob = controls.control("gain");
                 verify(knob !== null);
                 knob.edited(0.5);
