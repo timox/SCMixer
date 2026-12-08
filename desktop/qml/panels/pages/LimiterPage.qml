@@ -29,6 +29,7 @@ Item {
     property var docs: []
     property var appliedVariant: null
     property string graph: ""
+    property string stageContext: ""
 
     function field(key) {
         var list = descriptors && descriptors.fields ? descriptors.fields : [];
@@ -48,15 +49,22 @@ Item {
     readonly property string xKey: limiter ? "inDb" : "in"
     readonly property string yKey: limiter ? "outDb" : "out"
 
-    implicitHeight: limiterLayout.implicitHeight
+    implicitHeight: body.implicitHeight
 
-    RowLayout {
-        id: limiterLayout
+    StagePage {
+        id: body
         anchors.fill: parent
-        spacing: 12
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+        title: page.descriptors.label || ""
+        context: page.stageContext
+        descriptors: page.descriptors
+        value: page.value
+        dspTarget: page.dspTarget
+        stage: page.stage
+        dsp: controls.dspView
+        store: page.store
+        sections: [controls]
+        graph: Rectangle {
+            anchors.fill: parent
             color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
             TransferGraph {
                 objectName: "graph-" + page.stage
@@ -84,24 +92,21 @@ Item {
                             : [{ value: page.value.lo, label: "bas " + Number(page.value.lo).toFixed(2) }, { value: page.value.hi, label: "haut " + Number(page.value.hi).toFixed(2) }]
             }
         }
-        ColumnLayout {
-            Layout.alignment: Qt.AlignTop
-            ClipIndicator { visible: !page.limiter; store: page.store; output: page.output }
-            StageControls {
-                dspLibrary: page.dspLibrary
-                id: controls
-                objectName: "stage-controls"
-                Layout.preferredWidth: 440
-                Layout.alignment: Qt.AlignTop
-                client: page.client
-                title: page.descriptors.label || ""
-                dspTarget: page.dspTarget
-                stage: page.stage
-                value: page.value
-                descriptors: page.descriptors
-                docs: page.docs
-                appliedVariant: page.appliedVariant
-            }
+        ClipIndicator { visible: !page.limiter; store: page.store; output: page.output }
+        StageControls {
+            dspLibrary: page.dspLibrary
+            id: controls
+            objectName: "stage-controls"
+            Layout.fillWidth: true
+            hideState: true
+            filter: body.filterText
+            client: page.client
+            dspTarget: page.dspTarget
+            stage: page.stage
+            value: page.value
+            descriptors: page.descriptors
+            docs: page.docs
+            appliedVariant: page.appliedVariant
         }
     }
 }

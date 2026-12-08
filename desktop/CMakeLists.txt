@@ -137,6 +137,7 @@ qt_add_qml_module(scmixer
         qml/controls/ActionButton.qml
         qml/controls/SectionButton.qml
         qml/controls/ToggleSwitch.qml
+        qml/controls/SettingRow.qml
         qml/controls/SegmentedControl.qml
         qml/controls/SectionLabel.qml
         qml/controls/Badge.qml
@@ -162,6 +163,7 @@ qt_add_qml_module(scmixer
         qml/panels/pages/FiltersPage.qml
         qml/panels/pages/EqPage.qml
         qml/panels/pages/MultibandPage.qml
+        qml/panels/pages/StagePage.qml
         qml/panels/pages/HighPassPage.qml
         qml/panels/pages/LimiterPage.qml
         qml/panels/pages/CompactPage.qml

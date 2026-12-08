@@ -19,6 +19,8 @@ Item {
     property var context: ({})
     property real sampleRate: 0
     property var docsOf: function (stage) { return []; }
+    property string filter: ""
+    readonly property var sections: [hpControls, lpControls]
 
     function filterKey(kind) {
         const stages = parameters.source || {};
@@ -110,6 +112,7 @@ Item {
                 titleColor: Theme.bandLow
                 dspTarget: page.dspTarget
                 stage: page.highStage
+                filter: page.filter
                 value: page.hp
                 descriptors: page.parameters.source?.[page.highStage] || ({fields: []})
                 appliedVariant: page.variants[page.highStage] || null
@@ -129,6 +132,7 @@ Item {
                 titleColor: Theme.bandHigh
                 dspTarget: page.dspTarget
                 stage: page.lowStage
+                filter: page.filter
                 value: page.lp
                 descriptors: page.parameters.source?.[page.lowStage] || ({fields: []})
                 appliedVariant: page.variants[page.lowStage] || null

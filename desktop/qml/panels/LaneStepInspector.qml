@@ -79,6 +79,7 @@ Column {
         active: inspector.step?.custom === true && inspector.step.type === "processing"
         sourceComponent: StageControls {
             readonly property var current: inspector.step
+            rows: false
             stage: current?.stage || ""
             value: current?.settings || ({})
             descriptors: inspector.controller.parameters?.[current?.scope || "source"]?.[stage] || ({})

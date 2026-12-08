@@ -4,7 +4,7 @@ import "../../controls"
 import "../../graphs"
 import SCMixer.Theme
 
-// Passe-haut d'une sortie (infra ou latéral) : réponse du HPF du 2e ordre à côté de ses réglages.
+// Passe-haut d'une sortie (infra ou latéral) : réponse du HPF du 2e ordre à côté de ses réglages (StagePage).
 Item {
     id: page
     StageResponse {
@@ -26,6 +26,8 @@ Item {
     property var docs: []
     property string note: ""
     property string stageName: ""
+    property string stageContext: ""
+    property var store: null
 
     readonly property var chainPreviewOverrides: {
         if (!controls.dragging || page.stageName === "")
@@ -46,20 +48,27 @@ Item {
     }
 
 
-    implicitHeight: hpLayout.implicitHeight
+    implicitHeight: body.implicitHeight
 
-    RowLayout {
-        id: hpLayout
+    StagePage {
+        id: body
         anchors.fill: parent
-        spacing: 12
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+        title: page.descriptors.label || ""
+        context: page.stageContext
+        descriptors: page.descriptors
+        value: page.value
+        dspTarget: page.dspTarget
+        stage: page.stage
+        dsp: controls.dspView
+        store: page.store
+        sections: [controls]
+        graph: Rectangle {
+            anchors.fill: parent
             color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 8
-                Text { text: qsTr("Contribution théorique du passe-haut"); color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+                anchors.margins: Theme.space3
+                Text { text: qsTr("Contribution théorique du passe-haut"); color: Theme.textStrong; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold }
                 FrequencyGraph {
                     objectName: "graph-highpass"
                     Layout.fillWidth: true
@@ -84,10 +93,10 @@ Item {
             dspLibrary: page.dspLibrary
             id: controls
             objectName: "stage-controls"
-            Layout.preferredWidth: 440
-            Layout.alignment: Qt.AlignTop
+            Layout.fillWidth: true
+            hideState: true
+            filter: body.filterText
             client: page.client
-            title: page.descriptors.label || ""
             dspTarget: page.dspTarget
             stage: page.stage
             value: page.value

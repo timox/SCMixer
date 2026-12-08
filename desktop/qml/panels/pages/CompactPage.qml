@@ -5,7 +5,7 @@ import "../../graphs"
 import SCMixer.Theme
 import "../../controls/Contract.js" as Contract
 
-// Étage sans courbe de fréquence : réglages à gauche, indicateur graphique à droite.
+// Étage sans courbe de fréquence (StagePage) : indicateur graphique à gauche s'il existe, réglages à droite.
 // indicator "none" : réglages seuls (les vumètres sont dans la gouttière de l'espace de travail) ;
 // "stereo" : position stéréo (balance, écartement en mode Splay, niveau).
 // Les positions sont calculées sur les bornes publiées par le catalogue.
@@ -20,6 +20,8 @@ Item {
     property var context: ({})
     property var docs: []
     property string indicator: "none"
+    property string stageContext: ""
+    property var store: null
 
     function field(key) {
         var list = descriptors && descriptors.fields ? descriptors.fields : [];
@@ -37,21 +39,29 @@ Item {
     }
     readonly property var shown: controls.dragging ? controls.preview : value
 
-    implicitHeight: compactLayout.implicitHeight
+    implicitHeight: body.implicitHeight
 
-    GridLayout {
-        id: compactLayout
+    StagePage {
+        id: body
         anchors.fill: parent
-        columns: width >= stereo.implicitWidth + Theme.cellWidthDense + columnSpacing ? 2 : 1
-        columnSpacing: 12
+        title: page.descriptors.label || ""
+        context: page.stageContext
+        descriptors: page.descriptors
+        value: page.value
+        dspTarget: page.dspTarget
+        stage: page.stage
+        dsp: controls.dspView
+        store: page.store
+        sections: [controls]
+        hasGraph: page.indicator === "stereo"
         StageControls {
             dspLibrary: page.dspLibrary
             id: controls
             objectName: "stage-controls"
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
             client: page.client
-            title: page.descriptors.label || ""
+            hideState: true
+            filter: body.filterText
             dspTarget: page.dspTarget
             stage: page.stage
             value: page.value
@@ -59,13 +69,9 @@ Item {
             context: page.context
             docs: page.docs
         }
-        Rectangle {
+        graph: Rectangle {
+            anchors.fill: parent
             visible: page.indicator === "stereo"
-            Layout.fillWidth: compactLayout.columns === 1
-            Layout.minimumWidth: 0
-            Layout.preferredWidth: Math.min(page.width, 420)
-            Layout.preferredHeight: 200
-            Layout.alignment: Qt.AlignTop
             color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
 
             StereoPosition {
