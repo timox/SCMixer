@@ -52,7 +52,9 @@ Item {
     }
     EngineTab { id: engineTab; notifications: logModel; benches: benchesModel; y: 400; width: 1400; height: 500; commands: engineCommands; store: testStore }
     QtObject { id: recordingErrors; signal stopFailed(string message) }
-    EngineBar { id: bar; notifications: logModel; recordingResource: recordingErrors; x: 700; width: 700; commands: engineCommands; store: testStore; connected: true; baseUrl: "http://127.0.0.1:3100" }
+    EngineBar { id: bar; notifications: logModel; recordingResource: recordingErrors; x: 700; width: 700; commands: engineCommands; store: testStore; connected: true }
+    // Lot 4 : l'état du moteur quitte la barre d'outils pour la barre d'état.
+    StatusBar { id: statusBar; y: 360; width: 1400; store: testStore; connected: true }
     ListModel {
         id: logModel
         property string lastActionError: ""
@@ -257,7 +259,7 @@ Item {
             compare(posts("/api/engine/restart"), 1);
             engineTab.stopButton.clicked();
             compare(posts("/api/engine/stop"), 1);
-            verify(child(bar, "engine-status").text.indexOf("en marche") >= 0, child(bar, "engine-status").text);
+            verify(child(statusBar, "engine-status").text.indexOf("en marche") >= 0, child(statusBar, "engine-status").text);
             engineCommands.done(false, "Le moteur change d'état.");
             compare(engineTab.lastError, "Le moteur change d'état.");
         }

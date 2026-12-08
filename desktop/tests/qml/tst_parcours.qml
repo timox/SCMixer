@@ -107,7 +107,7 @@ TestCase {
         compare(api.mutations, ["/api/recording/stop"])
     }
     function test_flecheAfficheTraitements() {
-        const mixage = chercher(fenetre.menuBar, item => item.text === "Mixage" && item.checkable)
+        const mixage = chercher(fenetre.header, item => item.text === "Mixage" && item.checkable)
         verify(mixage)
         mixage.forceActiveFocus()
         keyClick(Qt.Key_Right)
@@ -165,9 +165,52 @@ TestCase {
         testBridge.applyEvent("recordingChanged", {state: "stopped"})
         tryCompare(stop, "visible", false)
     }
+    function test_barreUniqueAuClavier_data() {
+        return [{tag: "1280", largeur: 1280}, {tag: "1440", largeur: 1440}]
+    }
+    // Sortie du lot 4 : PANIC, action principale et arrêt de prise visibles et activables au clavier.
+    function test_barreUniqueAuClavier(data) {
+        demarrerPriseSimulee()
+        fenetre.width = data.largeur
+        const barre = fenetre.header
+        compare(barre.objectName, "engine-bar")
+        const panic = findChild(barre, "bar-panic")
+        const stop = findChild(barre, "bar-recording-stop")
+        const principale = findChild(barre, "bar-primary-action")
+        function tient(commande) {
+            const gauche = commande.mapToItem(fenetre.contentItem, 0, 0).x
+            return commande.visible && commande.enabled && commande.activeFocusOnTab && gauche >= 0
+                && commande.mapToItem(fenetre.contentItem, commande.width, 0).x <= fenetre.width
+        }
+        for (let i = 0; i < fenetre.familles.length; i++) {
+            fenetre.choisir(i)
+            const commandes = [panic, stop]
+            if (principale.visible) commandes.push(principale)
+            for (const commande of commandes)
+                tryVerify(() => tient(commande), 500, commande.objectName + " · " + fenetre.onglets[i] + " · " + data.largeur + " px")
+        }
+        for (const famille of ["Mixage", "Traitements"]) {
+            fenetre.choisir(fenetre.onglets.indexOf(famille))
+            tryVerify(() => tient(principale), 500, "action principale · " + famille)
+        }
+        fenetre.choisir(fenetre.onglets.indexOf("Mixage"))
+        principale.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        const console = chercher(findChild(fenetre, "console"), item => item.dialog !== undefined && typeof item.sourceAt === "function")
+        tryCompare(console.dialog, "opened", true)
+        console.dialog.close()
+        panic.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        stop.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        compare(api.mutations, ["/api/processing/panic", "/api/recording/stop"])
+    }
     function test_creationEspaceExpliqueNomDejaPris() {
-        const nav = fenetre.menuBar
-        const nouveau = chercher(nav, item => item.text === "+" && typeof item.clicked === "function")
+        // Lot 4 : « Créer un espace… » passe du bouton « + » au menu du sélecteur d'espace.
+        const nav = fenetre.header
+        mouseClick(findChild(nav, "workspace-selector"))
+        tryCompare(findChild(nav, "workspace-menu"), "opened", true)
+        const nouveau = findChild(nav, "workspace-create")
         verify(nouveau)
         mouseClick(nouveau)
         const editeur = findChild(nav, "workspace-editor")
