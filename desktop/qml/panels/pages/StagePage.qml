@@ -151,6 +151,7 @@ Item {
                         Layout.alignment: Qt.AlignTop
                         label: ""
                         checked: body.active
+                        stateText: Contract.activationLabel(checked)
                         enabled: !!body.dspTarget
                         Accessible.name: qsTr("État de l’étape %1").arg(body.title)
                         onToggled: value => body.setActive(value)

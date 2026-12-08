@@ -405,7 +405,7 @@ Item {
                 }
                 verify(!texts(view).some(t=>t.includes("mx_")))
                 verify(smooth.contentItem.opacity < 1)
-                verify(child(view,"lane-state-c2").text.includes("Contournée"))
+                verify(child(view,"lane-state-c2").text.includes("Inactif"))
                 waitForPolish(view); waitForRendering(view)
                 mouseClick(child(view,"lane-card-bypass-c2"))
                 compare(targets.change.step,"c2"); compare(targets.change.fields,{bypass:false}); compare(targets.change.revision,2)
@@ -849,11 +849,11 @@ Item {
             // Lot 5 (V-18) : l'état de l'étape est l'interrupteur unique de l'en-tête de page.
             var toggle = child(page(), "stage-activation");
             compare(toggle.checked, false);
-            compare(toggle.stateText, "Désactivée");
+            compare(toggle.stateText, "Inactif");
             state.outputs.master.sideHpf.enabled = true;
             testBridge.applyState(state);
             compare(toggle.checked, true);
-            compare(toggle.stateText, "Active");
+            compare(toggle.stateText, "Actif");
         }
 
         function test_firstSourceShownByDefault() {
@@ -1000,22 +1000,16 @@ Item {
             compare(puts().length, 0);
         }
 
-        function test_filterSettingsFoldIndependently() {
+        function test_filterGroupsUseSectionLabels() {
             tab.workspace.pick("hp");
             var hp = child(page(), "panel-hp");
             var lp = child(page(), "panel-lp");
-            var toggle = child(hp, "toggle-stage-controls");
-            var freq = hp.control("freq");
-            verify(freq.visible);
-            waitForPolish(toggle.parent);
-            mouseClick(toggle);
-            verify(!freq.visible);
+            // Page d'étape : groupes en SectionLabel (lot 3), sans bouton de repli.
+            verify(!child(hp, "toggle-stage-controls").visible);
+            verify(hp.control("freq").visible);
             verify(lp.control("freq").visible);
             verify(child(page(), "graph-eq").visible);
             compare(puts().length, 0);
-            waitForPolish(toggle.parent);
-            mouseClick(toggle);
-            verify(freq.visible);
         }
 
         function test_duplicateSymbolCopiesCurrentStage() {
@@ -1574,15 +1568,15 @@ Item {
             var editor = child(page(), "stage-activation");
             tryVerify(function () { return editor.width > 0; });
             compare(child(page(), "param-inserted"), null);
-            compare(editor.stateText, "Désactivée");
+            compare(editor.stateText, "Inactif");
             mouseClick(editor);
             compare(patches().length, 1);
             compare(patches()[0].body.bypass, false);
             compare(patches()[0].body.inserted, true);
-            compare(editor.stateText, "Désactivée", "état affiché avant confirmation");
+            compare(editor.stateText, "Inactif", "état affiché avant confirmation");
             Object.assign(state.outputs.cue.compressor, patches()[0].body);
             testBridge.applyState(state);
-            compare(editor.stateText, "Active");
+            compare(editor.stateText, "Actif");
             mouseClick(editor);
             compare(patches().length, 2);
             compare(patches()[1].body.bypass, true);

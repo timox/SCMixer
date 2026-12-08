@@ -10,6 +10,7 @@ import "Contract.js" as Contract
 // alimente uniquement les courbes d’aperçu. La valeur affichée reste celle du moteur.
 // rows (page d'étape, lot 5) : un réglage par ligne, sans carte ; filter ne garde que les réglages dont
 // le libellé contient le texte ; hideState retire le champ d'état quand l'en-tête de page le porte.
+// En lignes, un titre de groupe est un SectionLabel (lot 3), sans repli.
 Rectangle {
     id: panel
     property var dspLibrary: null
@@ -147,12 +148,12 @@ Rectangle {
             }
             SectionLabel {
                 height: Theme.subtleHeight
-                visible: panel.title !== "" && !panel.collapsible && panel.rows
+                visible: panel.title !== "" && panel.rows
                 text: panel.title
             }
             SectionButton {
                 objectName: "toggle-stage-controls"
-                visible: panel.title !== "" && panel.collapsible
+                visible: panel.title !== "" && panel.collapsible && !panel.rows
                 title: panel.title
                 titleColor: panel.active ? panel.titleColor : Theme.textSecondary
                 expanded: panel.expanded

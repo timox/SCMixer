@@ -412,7 +412,7 @@ Column {
                                     result.splice(1, 1, [qsTr("Réduction"), gainText])
                                 return result.slice(0, 2)
                             }
-                            readonly property string stateText: alert || (bypassed ? qsTr("Contournée") : qsTr("Active"))
+                            readonly property string stateText: alert || (bypassed ? qsTr("Inactif") : qsTr("Actif"))
                             readonly property bool sheetAvailable: laneRow.controller.settingsAvailable(laneRow.row, modelData)
                             function openSheet() {
                                 choose();
@@ -514,7 +514,7 @@ Column {
                                     spacing: Theme.space1
                                     Badge {
                                         objectName: "lane-state-" + card.modelData.id
-                                        text: "● " + (card.bypassed ? qsTr("Contournée") : qsTr("Active"))
+                                        text: "● " + (card.bypassed ? qsTr("Inactif") : qsTr("Actif"))
                                         tone: card.bypassed ? "bypass" : "ok"
                                     }
                                     ActionButton {

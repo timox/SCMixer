@@ -301,7 +301,7 @@ FenetrePanneaux {
         }
         // Couleurs de la mini-chaîne des tranches (StripChainMap, ChainStage).
         legend: win.familleCourante === Theme.mixage.label
-            ? [{label: qsTr("Active"), color: Theme.ok}, {label: qsTr("Modèle non confirmé"), color: Theme.warn}] : []
+            ? [{label: qsTr("Actif"), color: Theme.ok}, {label: qsTr("Inactif"), color: Theme.textMuted}, {label: qsTr("Modèle non confirmé"), color: Theme.warn}] : []
     }
 
     RowLayout {

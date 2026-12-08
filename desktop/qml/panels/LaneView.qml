@@ -719,7 +719,7 @@ ColumnLayout {
                     Label {
                         width: parent.width
                         text: [view.currentStep?.plugin?.path,
-                               view.currentStep?.bypass ? qsTr("Contournée") : "",view.currentStep?.reason].filter(Boolean).join("\n")
+                               view.currentStep?.bypass ? qsTr("Inactif") : "",view.currentStep?.reason].filter(Boolean).join("\n")
                         visible: text.length > 0
                         color: Theme.textPrimary
                         wrapMode: Text.WrapAnywhere

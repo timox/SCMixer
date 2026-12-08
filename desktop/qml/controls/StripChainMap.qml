@@ -5,7 +5,7 @@ import SCMixer.Theme
 import SCMixer.Style as Styled
 
 // Mini-chaîne libellée (audit V-02) : un segment par étage publié (GET …/processing-graph), initiale de
-// l'étage, vert = active, contour ambre = modèle non confirmé, neutre = inactive. Libellé complet en
+// l'étage, vert = actif, contour ambre = modèle non confirmé, neutre = inactif. Libellé complet en
 // infobulle ; un clic ouvre l'étage.
 RowLayout {
     id: card
@@ -39,7 +39,7 @@ RowLayout {
             Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
             Layout.preferredHeight: caption.implicitHeight + Theme.space1
             readonly property bool mismatch: !!modelData.requestedModel && modelData.inserted !== false && modelData.loadedModel !== modelData.requestedModel
-            Accessible.name: modelData.label + " · " + (mismatch ? qsTr("Modèle non confirmé") : modelData.enabled ? qsTr("Active") : qsTr("Inactive"))
+            Accessible.name: modelData.label + " · " + (mismatch ? qsTr("Modèle non confirmé") : modelData.enabled ? qsTr("Actif") : qsTr("Inactif"))
             hoverEnabled: true
             Styled.ToolTip.visible: hovered || visualFocus
             Styled.ToolTip.text: Accessible.name
