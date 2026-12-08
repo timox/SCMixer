@@ -116,7 +116,11 @@ test(
 
 test(
   'visualisation SuperCollider : fenêtres alignées, niveaux pré/post et libération des ressources',
-  { timeout: TIMEOUT_MS + 10000 },
+  {
+    timeout: TIMEOUT_MS + 10000,
+    // La continuité du curseur dépend d'une horloge audio régulière : une carte son virtuelle de CI ne la garantit pas.
+    skip: process.env.SCMIXER_VIRTUAL_AUDIO ? 'carte son virtuelle (CI) : horloge audio irrégulière' : false,
+  },
   async () => {
     const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'viz.scd'));
     assert.equal(timedOut, false, output.slice(-4000));

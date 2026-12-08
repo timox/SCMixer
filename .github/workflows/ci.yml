@@ -40,6 +40,8 @@ jobs:
     runs-on: windows-latest
     env:
       SC_VERSION: 3.14.1
+      # Saute les tests qui exigent une horloge audio régulière (à lancer sur une vraie carte son).
+      SCMIXER_VIRTUAL_AUDIO: '1'
     steps:
       - uses: actions/checkout@v4
       # Dossier temporaire sans nom court 8.3 (RUNNER~1) : les tests comparent des chemins exacts.
