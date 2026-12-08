@@ -19,7 +19,7 @@ flowchart LR
 | `fr.scmixer.engine` | `engine\` | service Node.js (`src`, `sc`, `tools`, `engine.cmd`, `openapi.yaml`) et dépendances de production |
 | `fr.scmixer.supercollider` | `supercollider\` | `sclang.exe`, `scsynth.exe`, DLL, plug-ins Qt chargés par sclang, `SCClassLibrary`, `plugins`, `COPYING` |
 
-Prérequis vérifiés au lancement de l'installateur (`config/controlscript.qs`) : `node --version` et la clé `HKLM\SOFTWARE\ASIO\TimoxVasio`. Un prérequis absent arrête l'installation avec un message.
+Prérequis vérifiés au lancement de l'installateur (`config/controlscript.qs`) : Node.js 22 ou plus récent, et la clé `HKLM\SOFTWARE\ASIO\TimoxVasio`. Si Node.js manque ou est trop ancien, le setup propose de télécharger l'installateur officiel Node.js 26.14.0 LTS (`nodejs.org`), vérifie sa somme SHA-256 avec `certutil` et le lance avec `msiexec`. Windows demande alors l'autorisation administrateur. Un prérequis toujours absent arrête l'installation avec un message. Pour changer de version de Node.js, mettre à jour `NODE_VERSION` et `NODE_SHA256` d'après le fichier `SHASUMS256.txt` de la version choisie.
 
 L'interface Qt démarre directement le service moteur avec Node.js et le SuperCollider embarqué. Un service déjà actif est conservé. La désinstallation arrête le service inscrit par le moteur (`engine.cmd stop`). Les données de `%LOCALAPPDATA%\SCMixer` sont conservées.
 
