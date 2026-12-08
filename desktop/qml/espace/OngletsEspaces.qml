@@ -29,19 +29,6 @@ RowLayout {
         Styled.Menu {
             id: espaces
             objectName: "workspace-menu"
-            Instantiator {
-                model: bar.mixer.personnalisations
-                onObjectAdded: (i, item) => espaces.insertItem(i, item)
-                onObjectRemoved: (i, item) => espaces.removeItem(item)
-                MenuItem {
-                    required property var modelData
-                    required property int index
-                    text: modelData.nom
-                    checkable: true
-                    checked: bar.mixer.onglet === bar.mixer.familles.length + index
-                    onTriggered: bar.mixer.choisir(bar.mixer.familles.length + index)
-                }
-            }
             MenuItem {
                 objectName: "workspace-create"
                 text: qsTr("Créer un espace…")
@@ -58,6 +45,21 @@ RowLayout {
                 height: visible ? implicitHeight : 0
                 text: qsTr("Recharger les espaces enregistrés")
                 onTriggered: bar.mixer.chargerEspaces()
+            }
+            MenuSeparator { visible: bar.mixer.personnalisations.length > 0; height: visible ? implicitHeight : 0 }
+            Instantiator {
+                model: bar.mixer.personnalisations
+                // Après les commandes : « Créer un espace… » reste en tête même avec beaucoup d’espaces.
+                onObjectAdded: (i, item) => espaces.addItem(item)
+                onObjectRemoved: (i, item) => espaces.removeItem(item)
+                MenuItem {
+                    required property var modelData
+                    required property int index
+                    text: modelData.nom
+                    checkable: true
+                    checked: bar.mixer.onglet === bar.mixer.familles.length + index
+                    onTriggered: bar.mixer.choisir(bar.mixer.familles.length + index)
+                }
             }
         }
     }
