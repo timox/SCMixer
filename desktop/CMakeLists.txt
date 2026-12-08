@@ -220,6 +220,8 @@ find_program(NODE_EXECUTABLE NAMES node REQUIRED)
 add_test(NAME api_contract COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-api-boundary.mjs")
 add_test(NAME tst_contrast COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/contrast.test.mjs")
 add_test(NAME graph_layout COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/graph-layout.test.mjs")
+# Garde du contournement QV4-CLONEBLOCK (docs/defaut-qt-v4-cloneblock.md).
+add_test(NAME qv4_cloneblock_guard COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/qv4-cloneblock.test.mjs")
 set(DESKTOP_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 set(DESKTOP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}")
 

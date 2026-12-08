@@ -24,7 +24,9 @@ function build(capacity, inputs, otherInputs, pairAlignment, allowMono = true) {
     let currentBar = null
     let lastGroup = ""
     const bars = []
+    // Contournement défaut Qt 6.12 QV4-CLONEBLOCK : voir desktop/docs/defaut-qt-v4-cloneblock.md
     for (let n = 1; n <= capacity; ++n) {
+        const number = n
         const channel = channels[n - 1]
         const others = occupants[n - 1]
         const own = inputs[channel.ownIndex]
@@ -57,7 +59,7 @@ function build(capacity, inputs, otherInputs, pairAlignment, allowMono = true) {
                           owners: channel.owners, starts: [], pairs: new Set()}
             bars.push(currentBar)
             lastGroup = group
-        } else if (others.some(input => input.first === n)) {
+        } else if (others.some(input => input.first === number)) {
             currentBar.starts.push(n)
         }
         for (const input of own ? [own] : others)
@@ -81,12 +83,14 @@ function build(capacity, inputs, otherInputs, pairAlignment, allowMono = true) {
     }
     for (const bar of bars) {
         const end = bar.first + bar.width
+        // Contournement défaut Qt 6.12 QV4-CLONEBLOCK : voir desktop/docs/defaut-qt-v4-cloneblock.md
         for (let first = bar.first; first < end;) {
+            const start = first
             const row = rows[Math.floor((first - 1) / 32)]
             const stop = Math.min(end, row.first + row.width)
             row.bars.push({first: first, width: stop - first, fullFirst: bar.first, fullWidth: bar.width,
                            kind: bar.kind, label: bar.label, owners: bar.owners, pairCount: bar.pairs.size,
-                           starts: bar.starts.filter(n => n > first && n < stop)})
+                           starts: bar.starts.filter(n => n > start && n < stop)})
             first = stop
         }
     }

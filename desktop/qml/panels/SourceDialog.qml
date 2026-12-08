@@ -26,9 +26,12 @@ Popup {
     readonly property int channels: inputs.reduce((n, input) => n + input.width, 0)
     readonly property string invalid: {
         if (!inputs.length) return qsTr("Ajoutez au moins une entrée.")
-        for (let i = 0; i < inputs.length; ++i)
-            if (inputs.slice(0, i).some(item => overlaps(item, inputs[i])))
+        // Contournement défaut Qt 6.12 QV4-CLONEBLOCK : voir desktop/docs/defaut-qt-v4-cloneblock.md
+        for (let i = 0; i < inputs.length; ++i) {
+            const input = inputs[i]
+            if (inputs.slice(0, i).some(item => overlaps(item, input)))
                 return qsTr("Les entrées %1 recouvrent des canaux déjà choisis dans cette source.").arg(range(inputs[i]))
+        }
         return ""
     }
     readonly property var proposed: nextInput(2)
