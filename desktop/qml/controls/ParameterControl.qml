@@ -39,6 +39,7 @@ Item {
         id: textEditor
         Styled.TextField {
             id: field
+            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
             implicitWidth: 144
             Accessible.name: control.descriptor.label
             placeholderText: control.descriptor.label

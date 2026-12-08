@@ -71,7 +71,7 @@ ScrollView {
                 Layout.fillWidth: false
                 text: article.document.title || ""
                 font.pixelSize: Theme.fontPanelTitle
-                font.bold: true
+                font.weight: Font.DemiBold
                 color: Theme.textStrong
             }
             Paragraph { text: article.document.summary || ""; color: Theme.textSecondary }
@@ -87,8 +87,8 @@ ScrollView {
                 Paragraph {
                     text: [(article.document.methods || []).map(method => article.className + "." + method).join(", "),
                            article.document.arguments?.length ? qsTr("Arguments") : ""].filter(Boolean).join(" · ")
-                    font.family: Theme.fontMono
-                    font.weight: Font.DemiBold
+                    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
+                    font.weight: Font.Medium
                     color: Theme.textSecondary
                 }
                 Repeater {
@@ -114,8 +114,8 @@ ScrollView {
                                 Layout.preferredWidth: argumentLayout.columns === 1 ? implicitWidth : article.availableWidth / 5
                                 Layout.alignment: Qt.AlignTop
                                 text: argument.modelData.name
-                                font.family: Theme.fontMono
-                                font.weight: Font.DemiBold
+                                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
+                                font.weight: Font.Medium
                             }
                             Paragraph { Layout.minimumWidth: 0; text: argument.modelData.text || "" }
                             Paragraph {

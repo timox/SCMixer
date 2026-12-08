@@ -36,7 +36,7 @@ Item {
             Layout.fillWidth: true; elide: Text.ElideRight
             text: qsTr("sclang et scsynth · %1").arg(view.count === 1 ? qsTr("1 ligne") : qsTr("%1 lignes").arg(view.count))
             color: Theme.textSecondary
-            font.pixelSize: Theme.fontSmall
+            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
         }
         GridLayout {
             id: tools

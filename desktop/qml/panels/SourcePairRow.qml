@@ -54,7 +54,7 @@ ColumnLayout {
                 text: row.editor.position(row.index)
                 color: Theme.textSecondary
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.fontCaption
+                font.pixelSize: Theme.fontMonoNormal
             }
         }
         Styled.ComboBox {
@@ -65,7 +65,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
 
             Accessible.name: qsTr("Entrées de la position %1").arg(row.index + 1)
-            font.family: Theme.fontMono
+            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
             model: row.options
             textRole: "text"
             displayText: row.editor.channelTitle(row.input)
@@ -82,7 +82,7 @@ ColumnLayout {
                 width: selector.popup.availableWidth
                 enabled: !modelData.divider
                 text: modelData.text
-                font.bold: !!modelData.divider
+                font.weight: !!modelData.divider ? Font.DemiBold : Font.Normal
                 highlighted: selector.highlightedIndex === index
             }
             onActivated: i => { if (!row.options[i]?.divider) row.editor.change(row.index, { first: row.options[i].first }) }

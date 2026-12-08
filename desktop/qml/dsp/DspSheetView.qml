@@ -65,8 +65,8 @@ ColumnLayout {
             var def = page.sheet.graphName || info.synthDef || info.def || "";
             return name + "  ·  " + def;
         }
-        font.bold: true
-        font.family: Theme.fontMono
+        font.weight: Font.Medium
+        font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
         color: Theme.accent
         wrapMode: Text.Wrap
     }
@@ -97,7 +97,7 @@ ColumnLayout {
                 height: badgeLabel.implicitHeight
                 radius: height / 2
                 color: Theme.bgRaised
-                Text { id: badgeLabel; anchors.centerIn: parent; text: tab.badge; color: Theme.textPrimary; font.pixelSize: Theme.fontCaption }
+                Text { id: badgeLabel; anchors.centerIn: parent; text: tab.badge; color: Theme.textPrimary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall }
             }
         }
         background: Rectangle {

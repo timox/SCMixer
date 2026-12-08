@@ -37,14 +37,14 @@ AbstractButton {
                     id: caption
                     width: parent.width; text: control.text; color: control.ink
                     font.weight:control.prominent ? Font.DemiBold : Font.Normal
-                    font.family:Theme.fontFamily; font.pixelSize:Theme.fontCaption; elide: Text.ElideRight
+                    font.family:Theme.fontSans; font.pixelSize:Theme.fontCaption; elide: Text.ElideRight
                 }
                 Repeater {
                     model: control.detail ? control.detail.split("\n") : []
                     delegate: Text {
                         required property string modelData
                         width: labels.width; text: modelData; color: Theme.textSecondary
-                        font.family:Theme.fontMono; font.pixelSize:Theme.fontCaption; elide: Text.ElideRight
+                        font.family:Theme.fontMono; font.pixelSize:Theme.fontMonoNormal; elide: Text.ElideRight
                     }
                 }
             }

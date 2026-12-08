@@ -198,8 +198,8 @@ ScrollView {
                             Label {
                                 Layout.fillWidth: true
                                 text: endpoint.text
-                                font.family: inspector.isNode ? Theme.fontMono : Theme.fontFamily
-                                font.pixelSize: Theme.fontSmall
+                                font.family: inspector.isNode ? Theme.fontMono : Theme.fontSans
+                                font.pixelSize: inspector.isNode ? Theme.fontMonoNormal : Theme.fontSmall
                                 elide: Text.ElideRight
                                 color: Theme.textPrimary
                             }

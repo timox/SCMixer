@@ -59,7 +59,7 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 8
                     Text { text: modelData.name; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; Layout.fillWidth: true; elide: Text.ElideRight }
-                    Text { text: modelData.id + " · " + new Date(modelData.createdAt).toLocaleString(Qt.locale(), Locale.ShortFormat); color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+                    Text { text: modelData.id + " · " + new Date(modelData.createdAt).toLocaleString(Qt.locale(), Locale.ShortFormat); color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal }
                     ConfirmButton {
                         objectName: "apply"
                         text: "Appliquer"

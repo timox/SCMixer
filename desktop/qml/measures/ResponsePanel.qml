@@ -176,7 +176,7 @@ Item {
                     y: modelData.above ? 8 : graph.height - graph.padBottom - height
                     text: (modelData.above ? "▲ " : "▼ ") + view.db(modelData.db)
                     color: Theme.warn
-                    font.family: Theme.fontMono
+                    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                 }
             }
             HoverHandler { id: pointer }
@@ -198,7 +198,7 @@ Item {
                 visible: !!graph.nearest
                 anchors.right: parent.right
                 color: Theme.textPrimary
-                font.family: Theme.fontMono
+                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                 text: graph.nearest ? view.hz(graph.nearest.hz) + " · " + view.db(graph.nearest.mid)
                       + (view.isSource ? "" : " / " + view.db(graph.nearest.side)) : ""
             }

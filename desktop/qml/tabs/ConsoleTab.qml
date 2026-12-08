@@ -59,7 +59,7 @@ Item {
             Text {
                 text: tab.sources ? tab.sources.count + " source(s)" : ""
                 color: Theme.textSecondary
-                font.pixelSize: Theme.fontSmall
+                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall
             }
         }
 
@@ -140,7 +140,7 @@ Item {
                         }
                         contentItem: Column {
                             topPadding: Math.max(0,(addSource.height-52)/2)
-                            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "+"; color: Theme.accent; font.pixelSize: Theme.fontTab * 2 }
+                            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "+"; color: Theme.accent; font.pixelSize: Theme.fontPanelTitle }
                             Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: addSource.Accessible.name; color: Theme.textSecondary; font.pixelSize: Theme.fontNormal }
                         }
                     }

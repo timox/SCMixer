@@ -45,7 +45,7 @@ Item {
                 text: row.source
                 textFormat: Text.PlainText
                 color: row.color
-                font.pixelSize: Theme.fontCaption
+                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall
             }
         }
         Text {
@@ -57,7 +57,7 @@ Item {
             wrapMode: Text.Wrap
             clip: true
             font.family: Theme.fontMono
-            font.pixelSize: Theme.fontSmall
+            font.pixelSize: Theme.fontMonoNormal
             color: row.color
         }
     }

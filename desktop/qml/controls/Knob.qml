@@ -88,7 +88,7 @@ RangeControl {
         color: invalid ? Theme.stateDangerText : (activeFocus || knob.dragging ? Theme.accent : Theme.textPrimary)
         selectionColor: Theme.accent
         selectedTextColor: Theme.bgPanel
-        font.pixelSize: Theme.fontNormal
+        font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
         Binding on text {
             when: !valueLabel.activeFocus
             value: knob.valueText

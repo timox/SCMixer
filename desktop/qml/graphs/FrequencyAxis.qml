@@ -8,9 +8,9 @@ FontMetrics {
     required property real left
     required property real right
     property var ticks: [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSmall
-    readonly property string canvasFont: font.pixelSize + "px '" + font.family + "', sans-serif"
+    font.family: Theme.fontMono
+    font.pixelSize: Theme.fontMonoSmall
+    readonly property string canvasFont: font.pixelSize + "px '" + font.family + "', monospace"
     readonly property ScaleAxis scale: ScaleAxis {
         ticks: axis.ticks
         position: hz => Math.log(hz / 20) / Math.log(1000)

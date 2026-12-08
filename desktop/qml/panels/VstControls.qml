@@ -132,6 +132,7 @@ ColumnLayout {
                 }
                 Styled.TextField {
                     id: exact
+                    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                     objectName: "vst-value-" + row.modelData.index
                     Layout.preferredWidth: 96
                     Accessible.name: qsTr("%1, valeur normalisée de 0 à 1").arg(row.modelData.name)

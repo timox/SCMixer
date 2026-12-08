@@ -88,7 +88,7 @@ ColumnLayout {
             delegate: Label {
                 required property string modelData
                 text: ({ar:"━ ar", kr:"╌ kr", ir:"· ir", dr:"┄ dr"})[modelData] || modelData
-                color: diagram.ink(modelData); font.family: Theme.fontMono; font.pixelSize: Theme.fontCaption
+                color: diagram.ink(modelData); font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                 height: Theme.listGroupHeight; verticalAlignment: Text.AlignVCenter
             }
         }
@@ -156,7 +156,7 @@ ColumnLayout {
     Label {
         visible: diagram.visible && !!graph.selected
         Layout.fillWidth: true; maximumLineCount: 3; elide: Text.ElideRight; wrapMode: Text.Wrap
-        text: graph.describe(graph.selected); color: Theme.textPrimary; font.family: Theme.fontMono; font.pixelSize: Theme.fontNormal
+        text: graph.describe(graph.selected); color: Theme.textPrimary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
         ToolTip.visible: detailsHover.hovered; ToolTip.text: text; HoverHandler {id: detailsHover}
     }
     Item { visible: !diagram.visible; Layout.fillHeight: true }

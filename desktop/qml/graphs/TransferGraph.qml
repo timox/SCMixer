@@ -48,7 +48,7 @@ ThemeCanvas {
             return;
         ctx.fillStyle = Theme.bgInset;
         ctx.fillRect(padLeft, 8, plotW, plotH);
-        ctx.font = Theme.fontGraph + "px " + Theme.fontFamily;
+        ctx.font = Theme.fontMonoSmall + "px '" + Theme.fontMono + "'";
         ctx.lineWidth = 1;
         for (var v = Math.ceil(lowIn / grid) * grid; v <= highIn + 1e-9; v += grid) {
             ctx.strokeStyle = Theme.borderStrong;
@@ -118,8 +118,8 @@ ThemeCanvas {
         ctx.globalAlpha = 1;
     }
 
-    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: graph.height - graph.padBottom - 16; text: "entrée (" + graph.unit + ")"; color: Theme.textSecondary; font.pixelSize: Theme.fontGraph }
-    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: 10; text: "sortie (" + graph.unit + ")"; color: Theme.textSecondary; font.pixelSize: Theme.fontGraph }
+    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: graph.height - graph.padBottom - 16; text: "entrée (" + graph.unit + ")"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
+    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: 10; text: "sortie (" + graph.unit + ")"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
     Text {
         anchors.centerIn: parent
         width: Math.max(0, parent.width - 24)

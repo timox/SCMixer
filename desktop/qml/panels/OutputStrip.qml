@@ -35,7 +35,7 @@ Rectangle {
         anchors.margins: 8
         spacing: Theme.density === "compact" ? 6 : 8
         RowLayout {
-            Text { text: strip.output === "master" ? "Master" : "Cue"; color: Theme.textPrimary; font.pixelSize: Theme.fontTitle; font.bold: true }
+            Text { text: strip.output === "master" ? "Master" : "Cue"; color: Theme.textPrimary; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold }
             ClipIndicator { store: strip.store; output: strip.output }
         }
         Styled.ComboBox {
@@ -73,7 +73,7 @@ Rectangle {
                             text: (reading.modelData === "peakDb" ? qsTr("Crête") : "RMS") + (modelData === "left" ? " G " : " D ")
                                   + (Number.isFinite(db) && db >= -60 ? db.toLocaleString(Qt.locale(),"f",1) : "—")
                             color: db > -1 ? Theme.stateDangerText : Theme.textSecondary
-                            font.family: Theme.fontMono; font.pixelSize: Theme.fontSmall
+                            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                         }
                     }
                 }

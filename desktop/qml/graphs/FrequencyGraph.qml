@@ -98,7 +98,7 @@ ThemeCanvas {
                 ctx.setLineDash([]);
             }
             ctx.fillStyle = mk.color || Theme.textPrimary;
-            if (Number.isFinite(mk.db)) ctx.font = Theme.fontSmall + "px " + Theme.fontMono;
+            if (Number.isFinite(mk.db)) ctx.font = Theme.fontMonoNormal + "px '" + Theme.fontMono + "'";
             const label = axis.elidedText(mk.label || "", Qt.ElideRight, Math.max(0, plotW));
             const width = Number.isFinite(mk.db) ? ctx.measureText(label).width : axis.advanceWidth(label);
             const left = Math.max(padLeft, Math.min(mx + 4, padLeft + plotW - width));

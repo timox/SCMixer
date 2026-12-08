@@ -38,7 +38,7 @@ Item {
             text: qsTr("Vue d’ensemble des traitements")
             color: Theme.textPrimary
             font.pixelSize: Theme.fontTitle
-            font.bold: true
+            font.weight: Font.DemiBold
         }
         Text {
             Layout.fillWidth: true
@@ -80,7 +80,7 @@ Item {
                         elide: Text.ElideRight
                         color: Theme.textPrimary
                         font.pixelSize: Theme.fontTitle
-                        font.bold: true
+                        font.weight: Font.DemiBold
                     }
                     Flow {
                         Layout.fillWidth: true

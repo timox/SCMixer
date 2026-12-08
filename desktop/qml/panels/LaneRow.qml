@@ -61,8 +61,8 @@ Column {
         visible: !!laneRow.sectionTitle
         text: laneRow.sectionTitle
         color: Theme.textStrong
-        font.bold: true
-        font.pixelSize: Theme.fontTab
+        font.weight: Font.DemiBold
+        font.pixelSize: Theme.fontTitle
     }
     Column {
         width: Math.max(0, laneRow.width - laneRow.leftPadding)
@@ -118,7 +118,7 @@ Column {
                             text: parent.text
                             elide: Text.ElideRight
                             color: Theme.textStrong
-                            font.bold: true
+                            font.weight: Font.DemiBold
                             font.pixelSize: Theme.fontSmall
                         }
                         onClicked: laneRow.controller.select(laneRow.row, null)
@@ -434,7 +434,7 @@ Column {
                                         elide: Text.ElideRight
                                         color: card.refused ? Theme.stateDangerText : card.mismatch ? Theme.warn : card.bypassed ? Theme.bypass : Theme.textSecondary
                                         font.family: Theme.fontMono
-                                        font.pixelSize: Theme.fontCaption
+                                        font.pixelSize: Theme.fontMonoNormal
                                     }
                                 }
                             }

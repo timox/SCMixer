@@ -20,7 +20,7 @@ Flickable {
         cardHeight: Theme.listRowHeight, layerGap: Theme.graphRowGap * 2, gap: Theme.graphFramePadding,
         margin: Theme.listGroupHeight
     })
-    TextMetrics { id: labelMetric; font.family: Theme.fontMono; font.pixelSize: Theme.fontNormal; text: "M" }
+    TextMetrics { id: labelMetric; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal; text: "M" }
     readonly property var visibleRates: [...new Set(plan.edges.map(e => e.rate))]
     function ink(rate) {
         return ({ar:Theme.controlBorder, kr:Theme.catStage, ir:Theme.textSecondary, dr:Theme.warn})[rate] || Theme.borderStrong
@@ -89,7 +89,7 @@ Flickable {
                 required property var modelData
                 x: modelData.x; y: modelData.y; width: modelData.width; height: modelData.height
                 color: Theme.selectionZone2; border.color: Theme.borderStrong; radius: Theme.radiusControl
-                Text { text: view.stageLabels[parent.modelData.stage] || parent.modelData.stage; x: Theme.graphControlGap; color: Theme.textSecondary; font.pixelSize: Theme.fontGraph }
+                Text { text: view.stageLabels[parent.modelData.stage] || parent.modelData.stage; x: Theme.graphControlGap; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
             }
         }
         Repeater {
@@ -179,7 +179,7 @@ Flickable {
                                     text: modelData.node === undefined ? String(modelData.value) : modelData.argument || ""
                                     visible: modelData.node === undefined || view.zoom >= 0.85
                                     color: modelData.node === undefined ? Theme.codeNumber : Theme.textSecondary
-                                    font.family: Theme.fontMono; font.pixelSize: Theme.fontGraph
+                                    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall
                                 }
                             }
                         }
@@ -188,7 +188,7 @@ Flickable {
                         anchors.centerIn: parent; width: parent.width - Theme.graphSectionGap
                         horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
                         text: card.control ? card.controlsText : card.modelData.label + "  " + card.modelData.rate
-                        font.family: Theme.fontMono; font.pixelSize: Theme.fontNormal * view.zoom
+                        font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal * view.zoom
                         color: card.chosen || card.modelData.inStage ? Theme.textStrong : Theme.textSecondary
                     }
                     Repeater {

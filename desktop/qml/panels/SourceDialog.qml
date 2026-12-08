@@ -189,8 +189,8 @@ Popup {
         id: content
         spacing: Theme.graphSectionGap
         RowLayout {
-            Label { text: dialog.source ? qsTr("Modifier la source") : qsTr("Nouvelle source"); color: Theme.textStrong; font.pixelSize: Theme.fontPanelTitle; font.bold: true }
-            Label { text: dialog.sourceId; color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontSmall }
+            Label { text: dialog.source ? qsTr("Modifier la source") : qsTr("Nouvelle source"); color: Theme.textStrong; font.pixelSize: Theme.fontPanelTitle; font.weight: Font.DemiBold }
+            Label { text: dialog.sourceId; color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal }
         }
         ScrollView {
             id: scroll

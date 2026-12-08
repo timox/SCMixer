@@ -376,7 +376,7 @@ ColumnLayout {
             text: view.inDetail ? view.detailRows[0].title : qsTr("Couloirs")
             elide: Text.ElideRight
             color: Theme.textPrimary
-            font.bold: true
+            font.weight: Font.DemiBold
             Layout.fillWidth: true
         }
         ActionButton {
@@ -464,6 +464,7 @@ ColumnLayout {
             }
             Styled.TextField {
                 id: busWidth
+                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                 placeholderText: qsTr("Largeur du bus en canaux")
                 Accessible.name: placeholderText
                 validator: IntValidator {
@@ -477,6 +478,7 @@ ColumnLayout {
             }
             Styled.TextField {
                 id: busMap
+                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                 placeholderText: qsTr("Canaux du bus → destination (1→1, 2→2)")
                 Accessible.name: placeholderText
             }
@@ -531,7 +533,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: entry.modelData.name
                     color: Theme.textStrong
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
                 Label {
@@ -551,7 +553,7 @@ ColumnLayout {
                     color: Theme.textPrimary
                     elide: Text.ElideRight
                 }
-                Label { text: "›"; color: Theme.focusRing; font.pixelSize: Theme.fontTab }
+                Label { text: "›"; color: Theme.focusRing; font.pixelSize: Theme.fontTitle }
             }
         }
     }
@@ -638,13 +640,13 @@ ColumnLayout {
                 Column {
                     width: inspectorScroll.availableWidth
                     spacing: 8
-                    Label { text: qsTr("Inspecteur"); color: Theme.textStrong; font.bold: true }
+                    Label { text: qsTr("Inspecteur"); color: Theme.textStrong; font.weight: Font.DemiBold }
                     Label {
                         objectName: "lane-inspector-title"
                         width: parent.width
                         text: view.currentStep ? view.title(view.currentRow.lane,view.currentStep) : qsTr("Aucune étape sélectionnée")
                         color: Theme.textPrimary
-                        font.pixelSize: Theme.fontTab
+                        font.pixelSize: Theme.fontTitle
                         wrapMode: Text.Wrap
                     }
                     Label {

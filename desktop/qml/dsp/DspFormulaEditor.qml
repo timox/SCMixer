@@ -14,7 +14,7 @@ ScrollView {
         textFormat: TextEdit.PlainText
         wrapMode: TextEdit.NoWrap
         font.family: Theme.fontMono
-        font.pixelSize: Theme.fontSmall
+        font.pixelSize: Theme.fontCode
         color: Theme.textPrimary
         Accessible.name: qsTr("Formule de la variante")
         leftPadding: numbers.implicitWidth + Theme.graphSectionGap * 2

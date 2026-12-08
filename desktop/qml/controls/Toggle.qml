@@ -35,7 +35,7 @@ Rectangle {
         text: toggle.label
         color: toggle.checked ? Theme.onAccent : Theme.textPrimary
         font.pixelSize: Theme.fontSmall
-        font.bold: true
+        font.weight: Font.DemiBold
     }
     MouseArea {
         id: mouse

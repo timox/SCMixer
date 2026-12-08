@@ -67,7 +67,7 @@ Rectangle {
             Layout.fillWidth: true
             spacing: Theme.engineBarGap
 
-            Text { text: qsTr("SCMixer"); color: Theme.textStrong; font.bold: true; font.family: Theme.fontFamily }
+            Text { text: qsTr("SCMixer"); color: Theme.textStrong; font.weight: Font.DemiBold; font.family: Theme.fontSans }
             Text {
                 visible: !!bar.contextLabel && !bar.compact
                 Layout.maximumWidth: bar.width/4
@@ -94,7 +94,7 @@ Rectangle {
                         implicitHeight: 24; implicitWidth: chipText.implicitWidth + 26
                         color: Theme.bgSurface; radius: height/2
                         Rectangle { x: 7; anchors.verticalCenter: parent.verticalCenter; width: 8; height: width; radius: width/2; color: modelData.color }
-                        Text { id: chipText; x: 19; anchors.verticalCenter: parent.verticalCenter; text: modelData.label; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+                        Text { id: chipText; x: 19; anchors.verticalCenter: parent.verticalCenter; text: modelData.label; color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall }
                         HoverHandler { id: chipHover }
                         Styled.ToolTip.visible: chipHover.hovered
                         Styled.ToolTip.text: chips.text
@@ -115,7 +115,7 @@ Rectangle {
                 objectName: "bar-panic"
                 label: bar.engine.panic ? qsTr("Rétablir le son") : qsTr("PANIC")
                 implicitHeight: 30; implicitWidth: Math.max(70, implicitContentWidth + 16)
-                contentItem: Text { text: parent.text; color: Theme.stateDangerText; font.pixelSize: Theme.fontSmall; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                contentItem: Text { text: parent.text; color: Theme.stateDangerText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 background: Rectangle { radius: Theme.radiusControl; color: "transparent"; border.width: 2; border.color: parent.visualFocus ? Theme.focusRing : Theme.mute }
                 Styled.ToolTip.visible: hovered || visualFocus
                 Styled.ToolTip.text: qsTr("Panic · Ctrl+Échap")

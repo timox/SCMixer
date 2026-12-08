@@ -164,7 +164,7 @@ ColumnLayout {
                 Rectangle { visible: !!panel.previousLabel; implicitWidth: Theme.graphSectionGap; implicitHeight: Theme.graphFrameStroke; color: Theme.textSecondary }
                 StageChip {
                     text: qsTr("Inserts VST3 · %1").arg(panel.inserts.length)
-                    color: Theme.catPlugin
+                    color: Theme.catPlugin; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall
                     background: Rectangle { radius: Theme.radiusTag; color: Theme.catPluginBg; border.color: Theme.catPluginLine }
                 }
                 Rectangle { visible: !!panel.nextLabel; implicitWidth: Theme.graphSectionGap; implicitHeight: Theme.graphFrameStroke; color: Theme.textSecondary }
@@ -305,7 +305,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         elide: Text.ElideLeft
                         font.family: Theme.fontMono
-                        font.pixelSize: Theme.vstPathFont
+                        font.pixelSize: Theme.fontMonoNormal
                         color: Theme.textSecondary
                         HoverHandler { id: pathHover }
                         Styled.ToolTip.visible: pathHover.hovered

@@ -204,7 +204,7 @@ ColumnLayout {
                             visible: !table.compact
                             color: Theme.textSecondary
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.vstPathFont
+                            font.pixelSize: Theme.fontMonoNormal
                             elide: Text.ElideLeft
                             text: (strip.effect.root ? "…\\" : "") + strip.effect.location
                             HoverHandler { id: pathHover }

@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlError>
@@ -18,6 +19,7 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <cstdio>
 #include <functional>
 
 #ifdef Q_OS_WIN
@@ -312,10 +314,28 @@ int main(int argc, char *argv[])
                          QCoreApplication::exit(1);
                      },
                      Qt::QueuedConnection);
-    // Police de l'application : fixée une seule fois, depuis le rôle fontFamily du thème (design/tokens.json).
+    // Polices IBM Plex embarquées (resources/fonts, licence OFL.txt) : chargées avant de fixer la police.
+    // Un échec est signalé sur stderr et dans le journal : Qt se rabattrait sinon sans le dire.
+    const auto fontFailure = [](const QString &message) {
+        std::fprintf(stderr, "SCMixer : %s\n", message.toLocal8Bit().constData());
+        startupLog(QStringLiteral("Polices : ") + message);
+    };
+    for (const char *file : {"IBMPlexSans-Regular.ttf", "IBMPlexSans-Medium.ttf", "IBMPlexSans-SemiBold.ttf",
+                             "IBMPlexMono-Regular.ttf", "IBMPlexMono-Medium.ttf"}) {
+        const QString path = QStringLiteral(":/fonts/") + QLatin1String(file);
+        if (QFontDatabase::addApplicationFont(path) < 0)
+            fontFailure(QStringLiteral("échec du chargement de %1").arg(path));
+    }
+    // Police de l'application : fixée une seule fois, depuis le rôle fontSans du thème (design/tokens.json).
     if (auto *theme = engine.singletonInstance<QObject *>("SCMixer.Theme", "Theme")) {
+        for (const char *role : {"fontSans", "fontMono"}) {
+            const QString family = theme->property(role).toString();
+            if (!QFontDatabase::hasFamily(family))
+                fontFailure(QStringLiteral("famille « %1 » (rôle %2) introuvable, police de repli de Qt utilisée")
+                                .arg(family, QLatin1String(role)));
+        }
         QFont font = QGuiApplication::font();
-        font.setFamily(theme->property("fontFamily").toString());
+        font.setFamily(theme->property("fontSans").toString());
         QGuiApplication::setFont(font);
     } else {
         startupLog(QStringLiteral("Qt/QML : thème introuvable, police système conservée"));

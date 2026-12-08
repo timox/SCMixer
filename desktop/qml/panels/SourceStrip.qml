@@ -52,7 +52,7 @@ Rectangle {
             text: strip.name
             color: Theme.textPrimary
             font.pixelSize: Theme.fontTitle
-            font.bold: true
+            font.weight: Font.DemiBold
             elide: Text.ElideRight
             AbstractButton {
                 anchors.fill: parent; Accessible.name: qsTr("Modifier la source %1").arg(strip.name)
@@ -68,7 +68,7 @@ Rectangle {
             HoverHandler { id: channelHover }
             Styled.ToolTip.visible: channelHover.hovered
             Styled.ToolTip.text: [text, ...strip.warnings.map(w => w.text)].join("\n")
-            font.pixelSize: Theme.fontSmall
+            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
         }
 
         StripChainMap {
@@ -90,7 +90,7 @@ Rectangle {
             readonly property var peak: strip.meterModel?.levels.source?.peakDb
             text: qsTr("pic %1").arg(Number.isFinite(peak) && peak >= -60 ? peak.toLocaleString(Qt.locale(),"f",1) : "—")
             color: peak > -1 ? Theme.stateDangerText : Theme.textSecondary
-            font.family: Theme.fontMono; font.pixelSize: Theme.fontSmall
+            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
         }
         Repeater {
             model: ["balance","cue"]
@@ -103,7 +103,7 @@ Rectangle {
                 Layout.fillWidth: true; spacing: 0
                 Text {
                     text: adjustment.modelData === "balance" ? Theme.formatBalance(adjustment.confirmed) : qsTr("Cue · %1 %").arg(Math.round(adjustment.confirmed*100))
-                    color: Theme.textSecondary; font.pixelSize: Theme.fontSmall
+                    color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                 }
                 Slider {
                     id: slider

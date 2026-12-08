@@ -93,8 +93,8 @@ Item {
             anchors.left: parent.left; anchors.leftMargin: 8
             anchors.right: meter.left; anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
-            Text { width: parent.width; elide: Text.ElideRight; text: item.title; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; font.bold: item.current }
-            Text { width: parent.width; elide: Text.ElideRight; visible: !!item.detail; text: item.detail; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+            Text { width: parent.width; elide: Text.ElideRight; text: item.title; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; font.weight: item.current ? Font.DemiBold : Font.Normal }
+            Text { width: parent.width; elide: Text.ElideRight; visible: !!item.detail; text: item.detail; color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal }
         }
         Meter {
             id: meter

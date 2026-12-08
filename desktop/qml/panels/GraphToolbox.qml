@@ -62,7 +62,7 @@ ColumnLayout {
                 text: tools.stateLabel
                 color: tools.resource?.error ? Theme.warn : Theme.textPrimary
                 font.pixelSize: Theme.fontSmall
-                font.bold: true
+                font.weight: Font.DemiBold
             }
             Repeater {
                 model: tools.tabs

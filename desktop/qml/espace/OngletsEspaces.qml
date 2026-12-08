@@ -46,7 +46,7 @@ ToolBar {
                     }
                     contentItem: Label {
                         text: parent.text
-                        font.pixelSize: Theme.fontTab
+                        font.pixelSize: Theme.fontTitle
                         color: parent.checked ? Theme.bgPanel : Theme.textSecondary
                         font.weight: parent.checked ? Font.DemiBold : Font.Normal
                         verticalAlignment: Text.AlignVCenter
@@ -163,7 +163,7 @@ ToolBar {
                         Column {
                             id: group
                             required property var modelData
-                            Label { text: group.modelData.label; color: group.modelData.color; font.bold: true }
+                            Label { text: group.modelData.label; color: group.modelData.color; font.weight: Font.DemiBold }
                             Repeater {
                                 model: bar.mixer.panneaux.filter(p => p.famille.label === group.modelData.label)
                                 CheckBox {

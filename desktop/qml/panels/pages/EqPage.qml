@@ -174,7 +174,7 @@ Item {
                         y: (drag.dragging ? preview.y : responseGraph.yOf(Contract.played(gain,page.value,page.value[band])?.value ?? 0)) - height/2
                         color: modelData.color; border.color: Theme.bgInset; border.width: 2
                         objectName: "graph-handle-" + band
-                        Text { anchors.centerIn: parent; text: handle.band === "low" ? "G" : handle.band === "mid" ? "M" : "A"; color: Theme.onAccent; font.bold: true; font.pixelSize: Theme.fontCaption }
+                        Text { anchors.centerIn: parent; text: handle.band === "low" ? "G" : handle.band === "mid" ? "M" : "A"; color: Theme.onAccent; font.weight: Font.DemiBold; font.pixelSize: Theme.fontCaption }
                         MouseArea {
                             id: drag
                             anchors.fill: parent; preventStealing: true
@@ -263,7 +263,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 text: qsTr("Bandes supplémentaires")
                 color: Theme.textPrimary
-                font.bold: true
+                font.weight: Font.DemiBold
                 font.pixelSize: Theme.fontNormal
             }
             Repeater {

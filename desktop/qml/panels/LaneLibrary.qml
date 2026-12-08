@@ -37,7 +37,7 @@ ColumnLayout {
     Label {
         text: qsTr("Bibliothèque")
         color: Theme.textStrong
-        font.bold: true
+        font.weight: Font.DemiBold
     }
     Label {
         Layout.fillWidth: true

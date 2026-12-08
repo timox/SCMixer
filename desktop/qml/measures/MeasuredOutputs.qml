@@ -20,8 +20,8 @@ GridLayout {
             }
             Layout.fillWidth: true
             color: index < 3 ? Theme.textSecondary : Theme.textPrimary
-            font.family: index % 3 ? Theme.fontMono : Qt.application.font.family
-            font.pixelSize: Theme.fontSmall
+            font.family: index % 3 ? Theme.fontMono : Theme.fontSans
+            font.pixelSize: index % 3 ? Theme.fontMonoNormal : Theme.fontSmall
             text: index < 3 || index % 3 === 0 ? modelData : format("left") + " / " + format("right")
             Accessible.name: index > 2 && index % 3 ? text + " dBFS" : text
         }

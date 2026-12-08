@@ -18,7 +18,7 @@ Pane {
         spacing: Theme.graphSectionGap
         RowLayout {
             Layout.fillWidth: true
-            Label { Layout.fillWidth: true; text: qsTr("Code de l’étage"); font.bold: true; color: Theme.textStrong }
+            Label { Layout.fillWidth: true; text: qsTr("Code de l’étage"); font.weight: Font.DemiBold; color: Theme.textStrong }
             ActionButton {
                 objectName: "dictionary-open-code"
                 label: qsTr("Voir la SynthDef")
@@ -68,7 +68,7 @@ Pane {
             objectName: "dictionary-create-variant"
             onClicked: sidebar.createVariant()
         }
-        Label { text: qsTr("Notes"); font.bold: true; color: Theme.textStrong }
+        Label { text: qsTr("Notes"); font.weight: Font.DemiBold; color: Theme.textStrong }
         DspNotesTab {
             objectName: "dictionary-context-notes"
             Layout.fillWidth: true

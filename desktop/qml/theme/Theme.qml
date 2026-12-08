@@ -100,17 +100,17 @@ QtObject {
     readonly property string bandLowMid: "#d6b35c"
     readonly property string bandHighMid: "#4fb5ae"
     readonly property string bandAir: "#9b8fe0"
-    readonly property real vstPathFont: 11.5
-    readonly property int fontStageTitle: 22
-    readonly property int fontPanelTitle: 17
-    readonly property int fontTab: 14
-    readonly property int fontSmall: 12
+    readonly property string fontSans: "IBM Plex Sans"
+    readonly property string fontMono: "IBM Plex Mono"
+    readonly property int fontPanelTitle: 18
+    readonly property int fontTitle: 14
     readonly property int fontNormal: 13
-    readonly property int fontTitle: 15
-    readonly property string fontFamily: "Segoe UI"
-    readonly property int fontGraph: 10
+    readonly property int fontSmall: 12
     readonly property int fontCaption: 11
-    readonly property string fontMono: "Consolas"
+    readonly property int fontMonoNormal: 11
+    readonly property int fontMonoSmall: 10
+    readonly property int fontMonoTiny: 9
+    readonly property int fontCode: 12
     readonly property int space5: 10
     readonly property int engineBarGap: 10
     readonly property int graphRowGap: 14

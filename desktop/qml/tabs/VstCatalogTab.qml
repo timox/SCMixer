@@ -267,7 +267,7 @@ Control {
                             Layout.fillWidth: true
                             color: Theme.textPrimary
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.vstPathFont
+                            font.pixelSize: Theme.fontMonoNormal
                             elide: Text.ElideLeft
                             text: row.modelData.path
                             HoverHandler { id: settingHover }

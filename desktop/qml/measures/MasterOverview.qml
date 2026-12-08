@@ -54,7 +54,7 @@ Flickable {
             x: parent.padding; y: parent.padding
             text: parent.title
             color: Theme.textStrong
-            font.pixelSize: Theme.fontTab
+            font.pixelSize: Theme.fontTitle
             font.weight: Font.DemiBold
         }
         background: Rectangle { radius: Theme.radiusCard; color: Theme.bgSurface; border.color: Theme.borderStrong }
@@ -175,8 +175,8 @@ Flickable {
                     Label {
                         visible: masterView.activeRecording
                         text: recordingStatus.duration(recordingStatus.recording.recordedSeconds)
-                        font.family: Theme.fontMono; font.weight: Font.DemiBold
-                        font.pixelSize: Theme.fontTitle * 2
+                        font.family: Theme.fontMono; font.weight: Font.Medium
+                        font.pixelSize: Theme.fontMonoNormal
                         color: Theme.textStrong
                     }
                     ActionButton {
@@ -242,7 +242,7 @@ Flickable {
                                                     }
                                                     Label {
                                                         text: Number.isFinite(parent.db) ? parent.db.toLocaleString(Qt.locale(),"f",1) : "—"
-                                                        font.family: Theme.fontMono; font.pixelSize: Theme.fontTitle
+                                                        font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                                                         color: reading.modelData === "peakDb" && parent.db > -3 ? Theme.warn : Theme.textPrimary
                                                     }
                                                 }

@@ -145,7 +145,7 @@ ColumnLayout {
                     Caption {
                         visible: view.wide && (!!item.issue || !!text)
                         text: item.modelData.cause?.code || item.issue?.folder || ""
-                        font.family: item.issue ? search.font.family : Theme.fontMono
+                        font.family: item.issue ? search.font.family : Theme.fontMono; font.pixelSize: item.issue ? Theme.fontSmall : Theme.fontMonoNormal
                         Layout.preferredWidth: item.issue ? view.columnWidth - parent.spacing : implicitWidth
                         Layout.maximumWidth: item.issue ? view.columnWidth : list.width / 4
                     }
@@ -184,7 +184,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     visible: item.detailed
                     text: visible ? view.details(item.issue) : ""
-                    font.family: Theme.fontMono
+                    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                     wrapMode: Text.Wrap
                 }
                 RowLayout {

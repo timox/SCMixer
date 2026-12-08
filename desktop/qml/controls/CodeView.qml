@@ -40,7 +40,7 @@ ColumnLayout {
         Label {
             Layout.fillWidth: true
             text: view.heading
-            font.bold: true
+            font.weight: Font.DemiBold
             color: Theme.textSecondary
             elide: Text.ElideRight
         }
@@ -133,7 +133,7 @@ ColumnLayout {
     TextMetrics {
         id: numberWidth
         font.family: Theme.fontMono
-        font.pixelSize: Theme.fontNormal
+        font.pixelSize: Theme.fontCode
         text: String(view.sourceNumbers.length ? Math.max(...view.sourceNumbers) : view.firstLine + view.lines.length - 1)
     }
 }

@@ -53,7 +53,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         text: row.modelData.name
                         textFormat: Text.PlainText
-                        font.bold: true
+                        font.weight: Font.DemiBold
                         elide: Text.ElideRight
                         color: Theme.textPrimary
                     }

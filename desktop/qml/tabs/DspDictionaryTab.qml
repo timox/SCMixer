@@ -101,7 +101,7 @@ Item {
                     Label {
                         text: qsTr("Étages DSP · %1").arg(page.rows.length)
                         font.pixelSize: Theme.fontPanelTitle
-                        font.bold: true
+                        font.weight: Font.DemiBold
                         color: Theme.textStrong
                     }
                     Styled.TextField {
@@ -150,7 +150,7 @@ Item {
                             Accessible.name: modelData.descriptor.label
                             contentItem: RowLayout {
                                 Label { Layout.fillWidth: true; text: modelData.descriptor.label; elide: Text.ElideRight }
-                                Label { Layout.maximumWidth: stages.width / 2; text: modelData.stage; font.family: Theme.fontMono; color: Theme.textSecondary; elide: Text.ElideRight }
+                                Label { Layout.maximumWidth: stages.width / 2; text: modelData.stage; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal; color: Theme.textSecondary; elide: Text.ElideRight }
                             }
                             onClicked: {
                                 page.requested = null
@@ -198,7 +198,7 @@ Item {
                                 width: Math.min(implicitWidth, Math.max(0, parent.width - stageKey.width - Theme.space5))
                                 text: page.descriptor.label || qsTr("Aucun étage")
                                 color: Theme.textStrong
-                                font.pixelSize: Theme.fontStageTitle
+                                font.pixelSize: Theme.fontPanelTitle
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
@@ -211,7 +211,7 @@ Item {
                                 text: body.item?.sheet.stage || ""
                                 color: Theme.textSecondary
                                 font.family: Theme.fontMono
-                                font.pixelSize: Theme.fontTab
+                                font.pixelSize: Theme.fontMonoNormal
                                 elide: Text.ElideRight
                             }
                         }

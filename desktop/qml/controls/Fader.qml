@@ -51,7 +51,7 @@ RangeControl {
         property bool invalid: false
         color: invalid ? Theme.stateDangerText : activeFocus ? Theme.focusRing : Theme.textPrimary
         font.family: Theme.fontMono
-        font.pixelSize: Theme.fontNormal
+        font.pixelSize: Theme.fontMonoNormal
         Binding on text {
             when: !field.activeFocus
             value: fader.valueText

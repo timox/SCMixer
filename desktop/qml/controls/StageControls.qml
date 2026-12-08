@@ -132,7 +132,7 @@ Rectangle {
                 text: panel.title
                 color: panel.active ? panel.titleColor : Theme.textSecondary
                 font.pixelSize: Theme.fontTitle
-                font.bold: true
+                font.weight: Font.DemiBold
             }
             SectionButton {
                 objectName: "toggle-stage-controls"

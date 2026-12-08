@@ -48,6 +48,10 @@ target_link_libraries(desktop_waveform PUBLIC Qt6::Quick Qt6::WebSockets)
 qt_add_executable(scmixer src/main.cpp resources/scmixer.rc)
 qt_add_resources(scmixer "icons" PREFIX "/icons" BASE resources FILES
     resources/scmixer-16.png resources/scmixer-32.png resources/scmixer-64.png resources/scmixer-256.png)
+# Polices IBM Plex (licence SIL OFL 1.1, OFL.txt embarqué avec elles), chargées au démarrage par src/main.cpp.
+qt_add_resources(scmixer "fonts" PREFIX "/fonts" BASE resources/fonts FILES
+    resources/fonts/IBMPlexSans-Regular.ttf resources/fonts/IBMPlexSans-Medium.ttf resources/fonts/IBMPlexSans-SemiBold.ttf
+    resources/fonts/IBMPlexMono-Regular.ttf resources/fonts/IBMPlexMono-Medium.ttf resources/fonts/OFL.txt)
 set_source_files_properties(qml/theme/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Theme.qml)
 set_source_files_properties(qml/theme/ValueFormat.js PROPERTIES QT_RESOURCE_ALIAS ValueFormat.js)
@@ -243,3 +247,11 @@ qt_add_executable(tst_qml tests/tst_qml.cpp)
 target_link_libraries(tst_qml PRIVATE scmixer_themeplugin scmixer_styleplugin desktop_core desktop_waveform Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
 target_compile_definitions(tst_qml PRIVATE DESKTOP_FIXTURES="${DESKTOP_FIXTURES}" QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
 add_test(NAME tst_qml COMMAND tst_qml)
+
+# Défaut présumé de Qt 6.12 (docs/defaut-qt-v4-cloneblock.md) : cas minimal sans code SCMixer,
+# qui plante dans le ramasse-miettes de QV4. Échoue tant que le défaut existe ; ne pas le désactiver.
+qt_add_executable(tst_qv4_cloneblock tests/tst_qv4_cloneblock.cpp)
+target_link_libraries(tst_qv4_cloneblock PRIVATE Qt6::Qml)
+target_compile_definitions(tst_qv4_cloneblock PRIVATE DESKTOP_SOURCES="${DESKTOP_SOURCES}")
+add_test(NAME tst_qv4_cloneblock COMMAND tst_qv4_cloneblock)
+set_tests_properties(tst_qv4_cloneblock PROPERTIES LABELS "defaut-qt-v4-cloneblock")

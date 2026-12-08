@@ -80,8 +80,8 @@ Flickable {
     signal picked(string id)
     signal foldRequested(string id)
     readonly property var nav: Navigation.index(snapshot)
-    FontMetrics { id: caption; font.family:Theme.fontFamily; font.pixelSize: Theme.fontCaption }
-    FontMetrics { id: mono; font.family:Theme.fontMono; font.pixelSize:Theme.fontCaption }
+    FontMetrics { id: caption; font.family:Theme.fontSans; font.pixelSize: Theme.fontCaption }
+    FontMetrics { id: mono; font.family:Theme.fontMono; font.pixelSize:Theme.fontMonoNormal }
     readonly property var metrics: ({
         padding:Math.round(Theme.graphFramePadding*zoom), rowGap:Math.round(Theme.graphRowGap*zoom),
         railGap:Math.round(Theme.graphRailGap*zoom), badge:Theme.graphBadgeSizeSmall,
@@ -98,7 +98,7 @@ Flickable {
         groupTextWidth:g=>caption.advanceWidth(nav.byId.get(g.id).label),
         busTextWidth:b=>caption.advanceWidth(b.hardwareOutput ? qsTr("Sortie %1").arg(Navigation.range(b)) : Navigation.range(b)),
         rangeTextWidth:b=>caption.advanceWidth(Navigation.range(b).split(" · ")[0]),
-        countTextWidth:n=>caption.advanceWidth(qsTr("%1 nœuds, replié").arg(n))
+        countTextWidth:n=>mono.advanceWidth(qsTr("%1 nœuds, replié").arg(n))
     })
     readonly property var diagram: GraphLayout.project(snapshot,detailLevel,folded,metrics)
     readonly property var selected: nav.byId.get(selectedId)
@@ -387,7 +387,7 @@ Flickable {
                 Text {
                     visible:title.modelData.summaryCard; x:Theme.graphFramePadding/2; y:title.height
                     height:title.height; verticalAlignment:Text.AlignVCenter
-                    color:Theme.textSecondary; font.family:Theme.fontFamily; font.pixelSize:Theme.fontCaption
+                    color:Theme.textSecondary; font.family:Theme.fontSans; font.pixelSize:Theme.fontCaption
                     text:qsTr("Groupe #%1").arg(title.modelData.group.nodeId)
                 }
                 Text {
@@ -397,7 +397,7 @@ Flickable {
                       : title.modelData.summaryCard ? title.height*2 - (title.height-Theme.graphBadgeSizeSmall)/2
                       : title.modelData.folded ? 0 : title.height
                     height:title.height; verticalAlignment:Text.AlignVCenter
-                    font.pixelSize:Theme.fontCaption; color:Theme.textSecondary
+                    font.family:Theme.fontMono; font.pixelSize:Theme.fontMonoNormal; color:Theme.textSecondary
                     text:title.modelData.count ? qsTr("%1 nœuds, replié").arg(title.modelData.count) : qsTr("vide")
                 }
             }

@@ -34,7 +34,7 @@ Rectangle {
             visible: !panel.compact
             text: qsTr("Comparer à l’origine")
             color: Theme.textStrong
-            font.bold: true
+            font.weight: Font.DemiBold
         }
         Label {
             visible: panel.opened && !!panel.original
@@ -54,7 +54,7 @@ Rectangle {
             visible: panel.opened
             Layout.fillWidth: true
             text: qsTr("Ce qu’il faut savoir")
-            font.bold: true
+            font.weight: Font.DemiBold
             color: Theme.textStrong
         }
         Repeater {

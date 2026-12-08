@@ -25,14 +25,14 @@ RowLayout {
     }
     Text {
         color: status.recording.state === "paused" ? Theme.warn : Theme.stateDangerText
-        font.pixelSize: Theme.fontSmall; font.bold: true
+        font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold
         text: status.recording.state === "paused" ? qsTr("Pause") : status.detailed ? qsTr("En cours") : "REC"
     }
     Text {
         visible: !status.detailed
         font.family: Theme.fontMono
         color: status.recording.state === "paused" ? Theme.warn : Theme.textPrimary
-        font.pixelSize: Theme.fontSmall
+        font.pixelSize: Theme.fontMonoNormal
         text: status.duration(status.recording.recordedSeconds)
             + (status.formatLabel ? " · " + status.formatLabel : "")
     }
@@ -45,7 +45,7 @@ RowLayout {
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             color: status.detailed ? Theme.onAccent : Theme.textPrimary
             font.pixelSize: status.detailed ? Theme.fontNormal : Theme.fontSmall
-            font.bold: status.detailed
+            font.weight: status.detailed ? Font.DemiBold : Font.Normal
         }
         background: Rectangle {
             radius: Theme.radiusControl

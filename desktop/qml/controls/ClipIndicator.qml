@@ -9,7 +9,7 @@ Text {
     objectName: "clip-indicator-" + output
     text: lit ? qsTr("● CLIP") : qsTr("○ Clip")
     color: lit ? Theme.warn : Theme.textSecondary
-    font.pixelSize: Theme.fontSmall
+    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall
     Accessible.role: Accessible.StaticText
     Accessible.name: lit ? qsTr("Écrêtage détecté sur %1").arg(output) : qsTr("Aucun écrêtage récent sur %1").arg(output)
     onOutputChanged: hold.stop()

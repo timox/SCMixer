@@ -145,7 +145,7 @@ Item {
                       : (ws.target === "master" ? "Master" : "Cue") + (ws.channelLabel ? " — " + ws.channelLabel : "")
                 color: Theme.textPrimary
                 font.pixelSize: Theme.fontTitle
-                font.bold: true
+                font.weight: Font.DemiBold
             }
             ConfirmButton {
                 objectName: "button-reset-target"
@@ -238,7 +238,7 @@ Item {
                     anchors.fill: parent; anchors.margins: Theme.graphFramePadding
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: qsTr("Fiche DSP"); color: Theme.textStrong; font.bold: true; font.pixelSize: Theme.fontTab }
+                        Text { Layout.fillWidth: true; text: qsTr("Fiche DSP"); color: Theme.textStrong; font.weight: Font.DemiBold; font.pixelSize: Theme.fontTitle }
                         ActionButton {
                             label: "↗"; Accessible.name: qsTr("Détacher la fiche")
                             onClicked: {
@@ -301,7 +301,7 @@ Item {
                                 id: exact
                                 Layout.preferredWidth: 76
                                 Accessible.name: setting.modelData.label
-                                font.family: Theme.fontMono
+                                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                                 property bool invalid: false
                                 color: invalid ? Theme.stateDangerText : Theme.textPrimary
                                 Binding on text {

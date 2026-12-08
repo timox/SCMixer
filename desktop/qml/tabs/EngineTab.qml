@@ -91,7 +91,7 @@ Item {
                                 Layout.fillWidth: true
                                 objectName: "diagnostic-status"
                                 text: tab.status === "waitingTimox" ? qsTr("En attente de TimoxVasio") : EngineStatus.label(tab.status).replace(/^./, c => c.toUpperCase())
-                                font.bold: true; color: Theme.textPrimary; wrapMode: Text.Wrap
+                                font.weight: Font.DemiBold; color: Theme.textPrimary; wrapMode: Text.Wrap
                             }
                         }
                         Label {
@@ -105,7 +105,7 @@ Item {
                     Layout.fillWidth: true
                     visible: !!tab.lastError
                     spacing: Theme.graphControlGap
-                    Label { text: qsTr("Dernière erreur"); color: Theme.stateDangerText; font.bold: true }
+                    Label { text: qsTr("Dernière erreur"); color: Theme.stateDangerText; font.weight: Font.DemiBold }
                     Label {
                         text: tab.lastError; color: Theme.textPrimary; textFormat: Text.PlainText
                         width: Math.min(implicitWidth, parent.width); wrapMode: Text.Wrap
@@ -128,7 +128,7 @@ Item {
                         id: audioFacts
                         anchors.centerIn: parent
                         width: parent.width - 2 * Theme.graphFramePadding
-                        Label { text: qsTr("Audio"); font.capitalization: Font.AllUppercase; font.bold: true; color: Theme.textSecondary }
+                        Label { text: qsTr("Audio"); font.capitalization: Font.AllUppercase; font.weight: Font.DemiBold; color: Theme.textSecondary }
                         Repeater {
                             model: [
                                 [qsTr("Pilote"), tab.engine.timoxVasio?.physicalDriverId],
@@ -146,7 +146,7 @@ Item {
                                 Label { Layout.preferredWidth: audioFacts.width * 0.35; text: modelData[0]; color: Theme.textSecondary; wrapMode: Text.Wrap }
                                 Label {
                                     objectName: "diagnostic-audio-" + index
-                                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                                     text: modelData[1] === undefined || modelData[1] === null || modelData[1] === "" ? (modelData[3] || "—")
                                         : String(modelData[1]) + (modelData[2] ? " " + modelData[2] : "")
                                 }

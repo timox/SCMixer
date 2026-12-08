@@ -66,8 +66,8 @@ ScrollView {
             TableCell {
                 Layout.preferredWidth: copy.columns === 1 ? copy.width : copy.width * 0.19
                 text: row.argumentName
-                font.family: row.heading ? Theme.fontFamily : Theme.fontMono
-                font.bold: true
+                font.family: row.heading ? Theme.fontSans : Theme.fontMono
+                font.weight: row.heading ? Font.DemiBold : Font.Medium; font.pixelSize: row.heading ? Theme.fontNormal : Theme.fontMonoNormal
             }
             TableCell {
                 Layout.preferredWidth: copy.width * 0.36
@@ -106,7 +106,7 @@ ScrollView {
             visible: definitions.sheet.signatures.length > 0
             text: qsTr("Fonctions et arguments")
             color: Theme.textPrimary
-            font.bold: true
+            font.weight: Font.DemiBold
         }
         Repeater {
             model: definitions.sheet.signatures
@@ -118,7 +118,7 @@ ScrollView {
                 wrapMode: Text.Wrap
                 color: Theme.accent
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.fontNormal
+                font.pixelSize: Theme.fontMonoNormal
             }
         }
         Text {
@@ -160,7 +160,7 @@ ScrollView {
                     Layout.fillWidth: true
                     text: functionGroup.modelData.name
                     color: Theme.accent
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     wrapMode: Text.Wrap
                 }
                 ParameterRow { visible: functionGroup.open && definitions.availableWidth >= Theme.cellWidth * 5; heading: true; argumentName: qsTr("Argument"); impact: qsTr("Rôle") }

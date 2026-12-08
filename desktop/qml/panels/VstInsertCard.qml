@@ -70,7 +70,7 @@ Pane {
             text: qsTr("instance %1").arg(card.instanceId.slice(0, 8))
             color: Theme.textSecondary
             font.family: Theme.fontMono
-            font.pixelSize: Theme.fontCaption
+            font.pixelSize: Theme.fontMonoNormal
         }
         Label {
             Layout.fillWidth: true

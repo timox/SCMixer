@@ -33,7 +33,7 @@ Rectangle {
             spacing: 8
             Text { text: "ARBRE DES NŒUDS"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
             Toggle { label: "Actualiser"; onToggled: tree.resource?.refresh() }
-            Text { text: tree.nodes.length + " nœud(s)"; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+            Text { text: tree.nodes.length + " nœud(s)"; color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall }
         }
     }
     ListView {
@@ -51,7 +51,7 @@ Rectangle {
             text: (modelData.node.kind === "group" ? "Groupe " : "") + modelData.node.nodeId
                   + (modelData.node.synthDef ? " " + modelData.node.synthDef : "")
             color: modelData.node.kind === "group" ? Theme.textSecondary : Theme.textPrimary
-            font.pixelSize: Theme.fontSmall
+            font.pixelSize: Theme.fontMonoNormal
             font.family: Theme.fontMono
         }
     }

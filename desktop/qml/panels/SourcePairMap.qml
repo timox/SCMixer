@@ -89,7 +89,7 @@ ColumnLayout {
                             text: map.editor.range(chip.modelData)
                             color: Theme.textPrimary
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.fontSmall
+                            font.pixelSize: Theme.fontMonoNormal
                         }
                         Label {
                             id: count
@@ -209,7 +209,7 @@ ColumnLayout {
                 id: ruler
                 width: parent.width
                 height: rulerMetrics.height
-                FontMetrics { id: rulerMetrics; font.family: Theme.fontMono; font.pixelSize: Theme.fontGraph }
+                FontMetrics { id: rulerMetrics; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall }
                 Repeater {
                     model: Math.ceil(Math.min(map.columns, map.editor.capacity) / 4)
                     Label {
@@ -218,7 +218,7 @@ ColumnLayout {
                         text: 1 + 4 * index
                         color: Theme.textSecondary
                         font.family: Theme.fontMono
-                        font.pixelSize: Theme.fontGraph
+                        font.pixelSize: Theme.fontMonoSmall
                     }
                 }
             }
@@ -240,7 +240,7 @@ ColumnLayout {
                         verticalAlignment: Text.AlignVCenter
                         color: Theme.textSecondary
                         font.family: Theme.fontMono
-                        font.pixelSize: Theme.fontGraph
+                        font.pixelSize: Theme.fontMonoSmall
                         text: row.modelData.first
                     }
                     Item {
@@ -306,7 +306,7 @@ ColumnLayout {
                                     horizontalAlignment: Text.AlignLeft
                                     verticalAlignment: Text.AlignVCenter
                                     font.weight: Font.DemiBold
-                                    font.pixelSize: Theme.fontGraph
+                                    font.pixelSize: Theme.fontCaption
                                     elide: Text.ElideRight
                                     textFormat: Text.PlainText
                                     text: occupation.kind === "shared" ? qsTr("%1 · partagée").arg(occupation.modelData.label)
@@ -398,7 +398,7 @@ ColumnLayout {
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Theme.graphRowGap
-                        height: Theme.fontGraph
+                        height: Theme.fontMonoSmall
                         radius: Theme.radiusTag
                         color: map.fill(key.modelData.kind)
                         border.color: map.outline(key.modelData.kind)

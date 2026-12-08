@@ -88,6 +88,7 @@ Dialog {
                 }
                 Styled.TextField {
                     visible: choice.indexInDraft >= 0 && editor.needsMap(choice.modelData)
+                    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                     Layout.fillWidth: true
                     placeholderText: qsTr("Canaux source → destination (1→1, 2→2)")
                     Accessible.name: placeholderText
@@ -115,6 +116,7 @@ Dialog {
                     }
                     Styled.TextField {
                         id: gain
+                        font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                         color: sendSheet.highlightedKeys.includes("levelDb") ? Theme.focusRing : Theme.textPrimary
                         HoverHandler {
                             onHoveredChanged: sendSheet.highlightControl("levelDb", hovered)

@@ -146,6 +146,7 @@ Column {
             }
             Styled.TextField {
                 id: frequency
+                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                 color: cutSheet.highlightedKeys.includes("hz") ? Theme.focusRing : Theme.textPrimary
                 HoverHandler {
                     onHoveredChanged: cutSheet.highlightControl("hz", hovered)

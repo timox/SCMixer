@@ -47,7 +47,7 @@ Rectangle {
         text: block.stage.label
         color: Theme.textPrimary
         font.pixelSize: Theme.fontNormal
-        font.bold: block.current
+        font.weight: block.current ? Font.DemiBold : Font.Normal
     }
     Text {
         id: status
@@ -56,7 +56,7 @@ Rectangle {
               : block.stage.members?.length ? block.stage.members.map(s => s.label).join(" · ")
               : block.summary ?? (block.stage.variantName || block.stage.loadedModel || Contract.activationLabel(block.stage.enabled))
         color: block.mismatch ? Theme.warn : Theme.textSecondary
-        font.pixelSize: Theme.fontSmall
+        font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
     }
     Text {
         visible: block.summary !== null

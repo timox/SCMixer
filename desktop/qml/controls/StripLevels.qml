@@ -24,7 +24,7 @@ RowLayout {
                 y: fader.trackTop + fader.levelAxis.coordinate(modelData,0,fader.trackHeight) - height/2
                 text: modelData === -60 ? "−∞" : String(modelData).replace("-","−")
                 color: modelData === 0 ? Theme.textPrimary : Theme.textSecondary
-                font.pixelSize: Theme.fontGraph; font.bold: modelData === 0
+                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall; font.weight: modelData === 0 ? Font.Medium : Font.Normal
             }
         }
     }

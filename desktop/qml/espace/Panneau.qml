@@ -148,7 +148,7 @@ Item {
                 CommandePanneau {
                     objectName: "detachButton"
                     text: panel.flottant ? "↙" : "↗"
-                    font.pixelSize: Theme.fontTab
+                    font.pixelSize: Theme.fontTitle
                     Layout.preferredWidth: 32
                     Accessible.name: panel.flottant ? qsTr("Rattacher le panneau") : qsTr("Détacher le panneau")
                     Styled.ToolTip.text: Accessible.name

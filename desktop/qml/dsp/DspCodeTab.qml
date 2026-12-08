@@ -51,7 +51,7 @@ ScrollView {
             text: codeArea.sheet.appliedVariant ? qsTr("Code d’origine · %1").arg((codeArea.sheet.implementation || {}).source || "")
                                        : (codeArea.sheet.implementation || {}).source || ""
             color: Theme.accent
-            font.family: Theme.fontMono
+            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
         }
         Text {
             Layout.fillWidth: true
