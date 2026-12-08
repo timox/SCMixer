@@ -42,6 +42,16 @@ jobs:
       SC_VERSION: 3.14.1
     steps:
       - uses: actions/checkout@v4
+      # Dossier temporaire sans nom court 8.3 (RUNNER~1) : les tests comparent des chemins exacts.
+      - name: Dossier temporaire sans nom court
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'tmp'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          "TEMP=$tmp" | Out-File $env:GITHUB_ENV -Append
+          "TMP=$tmp" | Out-File $env:GITHUB_ENV -Append
+      # scsynth a besoin d'un périphérique audio : le runner n'en a pas, ce module installe une carte virtuelle.
+      - uses: LABSN/sound-ci-helpers@v1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
