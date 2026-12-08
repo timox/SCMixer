@@ -288,7 +288,7 @@
     "styles": [
      {
       "name": "value",
-      "fontSize": "12px",
+      "fontSize": "11px",
       "fontWeight": 400,
       "usage": "Valeurs dans les champs."
      },
@@ -309,6 +309,18 @@
       "fontSize": "9px",
       "fontWeight": 400,
       "usage": "Badges de carte, bornes de curseur."
+     }
+    ]
+   },
+   {
+    "name": "Code",
+    "family": "mono",
+    "styles": [
+     {
+      "name": "code",
+      "fontSize": "12px",
+      "fontWeight": 400,
+      "usage": "Éditeurs de code seulement : fiche DSP, requêtes API. Hors échelle des valeurs."
      }
     ]
    }

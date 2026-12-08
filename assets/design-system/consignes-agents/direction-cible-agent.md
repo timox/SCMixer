@@ -142,6 +142,8 @@ Elles s'ajoutent aux règles de `refonte-graphique-agent.md`.
 
 1. Embarque IBM Plex Sans (Regular, Medium, SemiBold) et IBM Plex Mono (Regular, Medium) depuis `docs/design/direction-cible-2026-12-08/maquettes/fonts/`, avec `OFL.txt`, dans les ressources de l'application. **⚙ nécessite du code** : chargement des polices au démarrage.
 2. Rôles `fontSans` et `fontMono`, échelle de tailles : 18 / 14 / 13 / 12 / 11 px pour la Sans, 11 / 10 / 9 px pour la Mono. Fais correspondre les rôles actuels (`fontPanelTitle`, `fontTitle`, `fontTab`, `fontNormal`, `fontSmall`, `fontCaption`, `fontMono`) à cette échelle, puis fusionne.
+   - Aucune taille hors de cette échelle, y compris les grandes lectures et les titres en mono : ils reviennent à 11 px. Seule exception, le rôle `fontCode` (mono 12 px) pour les éditeurs de code (fiche DSP, requêtes API).
+   - Graisses : Sans 400, 500 et 600 ; le gras 700 n'existe pas et devient 600. Mono 400 pour les valeurs ; 500 seulement pour une mise en avant.
 3. Passe en mono toute valeur affichée : faders, crête, RMS, champs de réglage, compteurs, méta-lignes (« Entrées 15–16 »), badges.
 
 **Sortie.** Captures. Aucune valeur numérique ne doit bouger latéralement quand elle change (vérifie-le sur un fader animé).
