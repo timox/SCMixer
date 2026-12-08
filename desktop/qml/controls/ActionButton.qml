@@ -18,12 +18,12 @@ Button {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         text: button.text
-        color: button.checked ? Theme.onAccent : Theme.text
+        color: button.checked ? Theme.onAccent : Theme.textPrimary
         font.pixelSize: Theme.fontSmall
     }
     background: Rectangle {
-        radius: Theme.radiusSm
-        color: button.checked ? Theme.accent : button.down ? Theme.panel2 : "transparent"
+        radius: Theme.radiusControl
+        color: button.checked ? Theme.accent : button.down ? Theme.bgRaised : "transparent"
         border.width: button.visualFocus ? 2 : 1
         border.color: button.visualFocus || (button.hovered && button.enabled) ? Theme.accent : Theme.controlBorder
     }

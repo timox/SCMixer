@@ -64,7 +64,7 @@ Item {
                         label: modelData[0]
                         checked: tab.stream === modelData[1]
                         onColor: modelData[1] === "errors" && errors.count ? Theme.stateDangerText : Theme.accent
-                        border.color: activeFocus ? Theme.accent : modelData[1] === "errors" && errors.count ? Theme.stateDangerText : Theme.line
+                        border.color: activeFocus ? Theme.accent : modelData[1] === "errors" && errors.count ? Theme.stateDangerText : Theme.borderStrong
                         onToggled: tab.stream = modelData[1]
                     }
                 }
@@ -101,7 +101,7 @@ Item {
                 text: !tab.connected ? qsTr("API hors connexion")
                     : tab.loadError ? qsTr("Journal indisponible · %1").arg(tab.loadError)
                     : tab.resource?.loading ? qsTr("Chargement…") : qsTr("Aucun événement")
-                color: tab.loadError ? Theme.warn : Theme.dim
+                color: tab.loadError ? Theme.warn : Theme.textSecondary
             }
             ActionButton {
                 objectName: "journal-retry"
@@ -113,9 +113,9 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.surfaceBase
-            radius: Theme.radiusXl
-            border.color: Theme.line
+            color: Theme.bgPanel
+            radius: Theme.radiusCard
+            border.color: Theme.borderStrong
             ListView {
                 id: view
                 objectName: "log-view"

@@ -14,7 +14,7 @@ ApplicationWindow {
     minimumHeight: 340
     width: 650
     height: 700
-    color: Theme.panel
+    color: Theme.bgSurface
     title: qsTr("Fiche DSP — %1").arg(sheet.descriptors.label || qsTr("SuperCollider"))
     palette: MixerPalette {}
     Shortcut { sequence: "Escape"; enabled: details.active; onActivated: details.close() }

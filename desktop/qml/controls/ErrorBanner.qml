@@ -11,7 +11,7 @@ Rectangle {
 
     visible: text !== "" && !expired
     implicitHeight: visible ? message.implicitHeight + 10 : 0
-    radius: Theme.radiusSm
+    radius: Theme.radiusSmall
     color: Theme.dangerBg
     border.color: Theme.mute
 
@@ -43,7 +43,7 @@ Rectangle {
         anchors.margins: 6
         wrapMode: Text.WordWrap
         text: banner.text
-        color: Theme.text
+        color: Theme.textPrimary
         font.pixelSize: Theme.fontSmall
     }
     Text {
@@ -53,7 +53,7 @@ Rectangle {
         anchors.rightMargin: 6
         anchors.verticalCenter: parent.verticalCenter
         text: qsTr("Fermer")
-        color: Theme.dim
+        color: Theme.textSecondary
         font.pixelSize: Theme.fontSmall
         MouseArea { anchors.fill: parent; onClicked: banner.dismiss() }
     }

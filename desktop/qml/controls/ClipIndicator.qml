@@ -8,7 +8,7 @@ Text {
     readonly property bool lit: hold.running
     objectName: "clip-indicator-" + output
     text: lit ? qsTr("● CLIP") : qsTr("○ Clip")
-    color: lit ? Theme.warn : Theme.dim
+    color: lit ? Theme.warn : Theme.textSecondary
     font.pixelSize: Theme.fontSmall
     Accessible.role: Accessible.StaticText
     Accessible.name: lit ? qsTr("Écrêtage détecté sur %1").arg(output) : qsTr("Aucun écrêtage récent sur %1").arg(output)

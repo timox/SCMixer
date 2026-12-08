@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlError>
@@ -311,6 +312,14 @@ int main(int argc, char *argv[])
                          QCoreApplication::exit(1);
                      },
                      Qt::QueuedConnection);
+    // Police de l'application : fixée une seule fois, depuis le rôle fontFamily du thème (design/tokens.json).
+    if (auto *theme = engine.singletonInstance<QObject *>("SCMixer.Theme", "Theme")) {
+        QFont font = QGuiApplication::font();
+        font.setFamily(theme->property("fontFamily").toString());
+        QGuiApplication::setFont(font);
+    } else {
+        startupLog(QStringLiteral("Qt/QML : thème introuvable, police système conservée"));
+    }
     engine.loadFromModule("SCMixer.Desktop", "Main");
     if (engine.rootObjects().isEmpty()) {
         const QString message = QStringLiteral("Qt/QML : le module SCMixer.Desktop/Main ne s'est pas chargé.");

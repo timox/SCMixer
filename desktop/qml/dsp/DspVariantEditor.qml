@@ -43,11 +43,11 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.minimumHeight: Theme.graphBadgeSizeLarge * 2
             readOnly: !editor.editable || !editor.idle
-            color: Theme.text
+            color: Theme.textPrimary
             textFormat: TextEdit.PlainText
             wrapMode: TextEdit.Wrap
             Accessible.name: qsTr("Note associée à la variante")
-            background: Rectangle { color: Theme.bg; radius: Theme.radiusMd; border.color: Theme.line }
+            background: Rectangle { color: Theme.bgPanel; radius: Theme.radiusControl; border.color: Theme.borderStrong }
         }
         Label {
             visible: !!editor.selected
@@ -87,7 +87,7 @@ ColumnLayout {
               + (form.originArgs.length ? qsTr(" · arguments : %1").arg(form.originArgs.join(", ")) : "") : editor.status
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
-        color: editor.idle && editor.formulaConfirmed ? Theme.stateOk : Theme.textSecondary
+        color: editor.idle && editor.formulaConfirmed ? Theme.ok : Theme.textSecondary
     }
     Label {
         visible: editor.modified
@@ -134,7 +134,7 @@ ColumnLayout {
         visible: form.older
         implicitHeight: stale.implicitHeight + Theme.graphSectionGap * 2
         color: Theme.cautionBg
-        radius: Theme.radiusMd
+        radius: Theme.radiusControl
         Label {
             id: stale
             anchors.fill: parent
@@ -142,7 +142,7 @@ ColumnLayout {
             text: qsTr("%1 applique encore l’état précédent de cette variante.").arg(editor.targetLabel)
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: Theme.stateWarn
+            color: Theme.warn
         }
     }
     Label {

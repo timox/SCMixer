@@ -114,9 +114,9 @@ Control {
             Rectangle {
                 implicitWidth: segments.implicitWidth
                 implicitHeight: segments.implicitHeight
-                color: Theme.surfaceBase
+                color: Theme.bgPanel
                 border.color: Theme.actionBorder
-                radius: Theme.radiusSm
+                radius: Theme.radiusSmall
                 Row {
                     id: segments
                     spacing: 0
@@ -133,13 +133,13 @@ Control {
                             contentItem: Text {
                                 text: parent.label
                                 color: parent.checked ? Theme.onAccent
-                                    : index === 3 && panel.counts[3] ? Theme.stateWarn : Theme.textPrimary
+                                    : index === 3 && panel.counts[3] ? Theme.warn : Theme.textPrimary
                                 font.pixelSize: Theme.fontSmall
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
                             background: Rectangle {
-                                color: parent.checked ? Theme.accent : parent.hovered ? Theme.surfaceRaised : "transparent"
+                                color: parent.checked ? Theme.accent : parent.hovered ? Theme.bgRaised : "transparent"
                                 border.width: parent.visualFocus ? Theme.radiusHair : 0
                                 border.color: Theme.focusRing
                             }
@@ -252,8 +252,8 @@ Control {
                 required property var modelData
                 width: settings.width
                 implicitHeight: Math.max(Theme.listRowHeight, settingContent.implicitHeight + Theme.space5)
-                color: Theme.surfacePanel
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.radiusHair; color: Theme.line }
+                color: Theme.bgSurface
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.radiusHair; color: Theme.borderStrong }
                 RowLayout {
                     id: settingContent
                     anchors.fill: parent

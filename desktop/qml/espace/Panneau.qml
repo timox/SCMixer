@@ -42,7 +42,7 @@ Item {
         title: panel.titre + " — SCMixer"
         transientParent: panel.Window.window
         palette: panel.espace ? panel.espace.palette : Qt.application.palette
-        color: Theme.bg
+        color: Theme.bgPanel
         width: 680
         height: 340
         minimumWidth: Math.max(250, panel.SplitView.minimumWidth)
@@ -57,10 +57,10 @@ Item {
     Rectangle {
         parent: panel.flottant ? satellite.contentItem : panel
         anchors.fill: parent
-        color: Theme.panel
-        radius: Theme.radiusLg
+        color: Theme.bgSurface
+        radius: Theme.radiusWindow
         border.width: panel.espace?.cibleDepot === panel ? 3 : 1
-        border.color: panel.espace?.cibleDepot === panel ? Theme.accent : Theme.line
+        border.color: panel.espace?.cibleDepot === panel ? Theme.accent : Theme.borderStrong
         ColumnLayout {
             id: pile
             anchors.fill: parent
@@ -90,7 +90,7 @@ Item {
                         id: familleLabel
                         visible: !!panel.famille && (panel.flottant || panel.espace?.personnel === true)
                         text: panel.famille?.label || ""
-                        color: panel.famille?.color || Theme.dim
+                        color: panel.famille?.color || Theme.textSecondary
                         font.pixelSize: Theme.fontSmall
                     }
                     Label {
@@ -106,7 +106,7 @@ Item {
                     text: panel.titre
                     font.pixelSize: Theme.fontPanelTitle
                     font.weight: Font.DemiBold
-                    color: Theme.title
+                    color: Theme.textStrong
                     elide: Text.ElideRight
                     MouseArea {
                         anchors.fill: parent
@@ -191,7 +191,7 @@ Item {
                 width: 32
                 height: 2
                 radius: Theme.radiusHair
-                color: bord.containsMouse || bord.pressed ? Theme.accent : Theme.line
+                color: bord.containsMouse || bord.pressed ? Theme.accent : Theme.borderStrong
             }
         }
     }

@@ -36,7 +36,7 @@ Item {
         Text {
             Layout.fillWidth: true
             text: qsTr("Vue d’ensemble des traitements")
-            color: Theme.text
+            color: Theme.textPrimary
             font.pixelSize: Theme.fontTitle
             font.bold: true
         }
@@ -45,7 +45,7 @@ Item {
             visible: !overview.snapshot || overview.snapshot.engineStatus !== "running"
             text: overview.snapshot ? qsTr("Moteur hors service · états enregistrés")
                                      : (overview.resource?.loading ? qsTr("Lecture des états…") : "")
-            color: Theme.dim
+            color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
         }
         ErrorBanner { id: errorBanner; Layout.fillWidth: true; text: overview.resource?.error || ""; onDismissed: overview.resource.dismissError() }
@@ -62,9 +62,9 @@ Item {
                 required property var modelData
                 width: list.width - scrollbar.implicitWidth
                 height: fields.implicitHeight + 16
-                radius: Theme.radiusXl
-                color: Theme.panel
-                border.color: Theme.line
+                radius: Theme.radiusCard
+                color: Theme.bgSurface
+                border.color: Theme.borderStrong
 
                 ColumnLayout {
                     id: fields
@@ -78,7 +78,7 @@ Item {
                             ? qsTr("sorties %1/%2").arg(card.modelData.firstChannel).arg(card.modelData.firstChannel + card.modelData.width - 1)
                             : Contract.inputSummary(card.modelData.inputs))
                         elide: Text.ElideRight
-                        color: Theme.text
+                        color: Theme.textPrimary
                         font.pixelSize: Theme.fontTitle
                         font.bold: true
                     }
@@ -96,15 +96,15 @@ Item {
                                 onClicked: overview.stageSelected(card.modelData.scope, card.modelData.id, modelData.stage)
                                 contentItem: Text {
                                     text: stageButton.text
-                                    color: Theme.text
+                                    color: Theme.textPrimary
                                     font.pixelSize: Theme.fontSmall
                                     verticalAlignment: Text.AlignVCenter
                                 }
                                 background: Rectangle {
-                                    radius: Theme.radiusMd
-                                    color: stageButton.down ? Theme.line : Theme.panel2
+                                    radius: Theme.radiusControl
+                                    color: stageButton.down ? Theme.borderStrong : Theme.bgRaised
                                     border.color: stageButton.activeFocus || stageButton.hovered ? Theme.accent
-                                        : stageButton.stageActive ? Theme.ok : Theme.line
+                                        : stageButton.stageActive ? Theme.ok : Theme.borderStrong
                                 }
                             }
                         }

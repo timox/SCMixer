@@ -34,9 +34,9 @@ ColumnLayout {
             Accessible.description: detail
             onClicked: editor.select(modelData.id)
             background: Rectangle {
-                radius: Theme.radiusMd
-                color: row.checked ? Theme.selectionZone3 : Theme.surfaceBase
-                border.color: row.visualFocus || row.checked ? Theme.accent : Theme.line
+                radius: Theme.radiusControl
+                color: row.checked ? Theme.selectionZone3 : Theme.bgPanel
+                border.color: row.visualFocus || row.checked ? Theme.accent : Theme.borderStrong
             }
             contentItem: RowLayout {
                 spacing: Theme.graphControlGap

@@ -9,7 +9,7 @@ ColumnLayout {
     id: map
     required property var editor
     readonly property int columns: 32
-    readonly property color clear: Qt.alpha(Theme.meterBg, 0)
+    readonly property color clear: Qt.alpha(Theme.bgInset, 0)
     readonly property var dataModel: InputMap.build(editor.capacity, editor.inputs.map((input, i) =>
         Object.assign({}, input, {displayName: input.name || editor.previewSource?.inputs?.[i]?.displayName || editor.channelTitle(input)})),
         editor.otherInputs, editor.device?.pairAlignment, editor.device?.allowMono !== false)
@@ -20,12 +20,12 @@ ColumnLayout {
     function fill(kind) {
         if (kind === "shared") return Theme.cautionBg
         if (kind === "mine") return Theme.selectionZone3
-        return kind === "other" ? Theme.panel2 : Theme.meterBg
+        return kind === "other" ? Theme.bgRaised : Theme.bgInset
     }
     function outline(kind) {
-        if (kind === "shared") return Theme.stateWarn
+        if (kind === "shared") return Theme.warn
         if (kind === "mine") return Theme.accent
-        return kind === "other" ? Theme.line : Theme.meterBg
+        return kind === "other" ? Theme.borderStrong : Theme.bgInset
     }
     function actionHint(proposal) {
         if (!proposal) return qsTr("Aucune paire libre ici. L’ajout mono est indisponible.")
@@ -59,7 +59,7 @@ ColumnLayout {
             text: qsTr("Libres")
             height: Theme.inputMapChipHeight
             verticalAlignment: Text.AlignVCenter
-            color: Theme.text
+            color: Theme.textPrimary
             font.weight: Font.DemiBold
             font.pixelSize: Theme.fontSmall
         }
@@ -87,7 +87,7 @@ ColumnLayout {
                             id: numbers
                             anchors.verticalCenter: parent.verticalCenter
                             text: map.editor.range(chip.modelData)
-                            color: Theme.text
+                            color: Theme.textPrimary
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.fontSmall
                         }
@@ -100,9 +100,9 @@ ColumnLayout {
                         }
                     }
                     background: Rectangle {
-                        radius: Theme.radiusSm
+                        radius: Theme.radiusSmall
                         color: map.clear
-                        border.color: button.visualFocus ? Theme.focusRing : Theme.stateOk
+                        border.color: button.visualFocus ? Theme.focusRing : Theme.ok
                         border.width: button.visualFocus ? Theme.graphStroke : Theme.graphFrameStroke
                     }
                 }
@@ -126,8 +126,8 @@ ColumnLayout {
         objectName: "input-channel-grid"
         Layout.fillWidth: true
         implicitHeight: contents.implicitHeight + 2 * Theme.graphSectionGap
-        radius: Theme.radiusSm
-        color: Theme.meterBg
+        radius: Theme.radiusSmall
+        color: Theme.bgInset
         Accessible.role: Accessible.Table
         Accessible.name: qsTr("Carte des %1 entrées").arg(map.editor.capacity)
         Accessible.description: qsTr("Flèches pour choisir un canal, Entrée pour agir.")
@@ -188,12 +188,12 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontCaption
-                color: Theme.text
+                color: Theme.textPrimary
             }
             background: Rectangle {
-                color: Theme.panel2
+                color: Theme.bgRaised
                 border.color: Theme.controlBorder
-                radius: Theme.radiusSm
+                radius: Theme.radiusSmall
             }
         }
         Column {
@@ -260,7 +260,7 @@ ColumnLayout {
                                     visible: parent.channel % 2 === 1
                                     height: parent.height
                                     width: Theme.graphFrameStroke
-                                    color: Theme.line
+                                    color: Theme.borderStrong
                                     opacity: Theme.graphInactiveOpacity
                                 }
                                 Rectangle {
@@ -269,7 +269,7 @@ ColumnLayout {
                                     width: Theme.inputMapDotSize
                                     height: width
                                     radius: width / 2
-                                    color: Theme.line
+                                    color: Theme.borderStrong
                                 }
                             }
                         }
@@ -287,16 +287,16 @@ ColumnLayout {
                                 clip: true
                                 color: map.fill(kind)
                                 border.color: map.outline(kind)
-                                radius: Theme.radiusSm
+                                radius: Theme.radiusSmall
                                 Repeater {
                                     model: occupation.modelData.starts
                                     Rectangle {
                                         required property int modelData
                                         x: (modelData - occupation.modelData.first) * contents.step
-                                        y: Theme.radiusSm
+                                        y: Theme.occupationInset
                                         width: Theme.graphFrameStroke
                                         height: occupation.height - 2 * y
-                                        color: Theme.bg
+                                        color: Theme.bgPanel
                                     }
                                 }
                                 Label {
@@ -313,7 +313,7 @@ ColumnLayout {
                                         : occupation.kind === "other" && occupation.modelData.pairCount > 1
                                           ? qsTr("%1 · %2 paires").arg(occupation.modelData.label).arg(occupation.modelData.pairCount)
                                           : occupation.modelData.label
-                                    color: occupation.kind === "mine" ? Theme.accent : occupation.kind === "shared" ? Theme.stateWarn : Theme.text
+                                    color: occupation.kind === "mine" ? Theme.accent : occupation.kind === "shared" ? Theme.warn : Theme.textPrimary
                                 }
                             }
                         }
@@ -326,9 +326,9 @@ ColumnLayout {
                             width: Math.max(0, end - first) * contents.step
                             y: Theme.graphFrameStroke
                             height: track.height - 2 * y
-                            radius: Theme.radiusSm
+                            radius: Theme.radiusSmall
                             color: map.clear
-                            border.color: Theme.stateOk
+                            border.color: Theme.ok
                         }
                         Repeater {
                             model: row.modelData.width
@@ -356,7 +356,7 @@ ColumnLayout {
                                     visible: cell.focused
                                     anchors.fill: parent
                                     color: map.clear
-                                    radius: Theme.radiusSm
+                                    radius: Theme.radiusSmall
                                     border.color: Theme.focusRing
                                     border.width: Theme.graphStroke
                                 }
@@ -399,7 +399,7 @@ ColumnLayout {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Theme.graphRowGap
                         height: Theme.fontGraph
-                        radius: Theme.radiusXs
+                        radius: Theme.radiusTag
                         color: map.fill(key.modelData.kind)
                         border.color: map.outline(key.modelData.kind)
                         Rectangle {
@@ -408,7 +408,7 @@ ColumnLayout {
                             width: Theme.inputMapDotSize
                             height: width
                             radius: width / 2
-                            color: Theme.line
+                            color: Theme.borderStrong
                         }
                     }
                     Label { text: key.modelData.label; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }

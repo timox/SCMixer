@@ -63,7 +63,7 @@ Item {
             Toggle { label: "Actualiser"; onToggled: tab.refresh() }
             Text {
                 text: "Les routes se modifient dans l'interface TimoxVasio."
-                color: Theme.dim
+                color: Theme.textSecondary
                 font.pixelSize: Theme.fontSmall
             }
         }
@@ -86,13 +86,13 @@ Item {
                     readonly property int cueFirst: tab.store && tab.store.outputChannels.cue ? tab.store.outputChannels.cue : 3
                     readonly property string bus: modelData === masterFirst ? "Master G" : modelData === masterFirst + 1 ? "Master D" : modelData === cueFirst ? "Cue G" : modelData === cueFirst + 1 ? "Cue D" : "Libre"
                     text: "Sortie " + modelData + " (" + bus + ") → " + tab.describe(tab.destinationsOf(modelData))
-                    color: Theme.text
+                    color: Theme.textPrimary
                     font.pixelSize: Theme.fontSmall
                 }
             }
         }
 
-        Text { text: "ENTRÉES DES SOURCES"; color: Theme.dim; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
+        Text { text: "ENTRÉES DES SOURCES"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
         ListView {
             id: sourceList
             Layout.fillWidth: true
@@ -126,7 +126,7 @@ Item {
                         Text {
                             width: parent.width
                             wrapMode: Text.Wrap
-                            color: pair.shared.length || pair.duplicates.length ? Theme.stateWarn : Theme.textPrimary
+                            color: pair.shared.length || pair.duplicates.length ? Theme.warn : Theme.textPrimary
                             text: sourceRow.model.name + " · " + pair.modelData.displayName + " · " + Contract.inputRange(pair.modelData)
                                   + (pair.shared.length ? qsTr(" · partagée") : "")
                                   + (pair.duplicates.length ? qsTr(" · nom en double") : "")

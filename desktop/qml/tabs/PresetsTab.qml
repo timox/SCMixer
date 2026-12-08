@@ -27,7 +27,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            Label { text: "Nom du preset"; color: Theme.dim }
+            Label { text: "Nom du preset"; color: Theme.textSecondary }
             Styled.TextField { id: nameField; objectName: "field-preset-name"; Layout.preferredWidth: 320 }
             Toggle { objectName: "button-save"; label: "Enregistrer la session"; onToggled: tab.pendingSave = tab.resource.save(nameField.text) }
             Item { Layout.fillWidth: true }
@@ -35,7 +35,7 @@ Item {
         }
         Text {
             text: "Un preset est un instantané complet : sources, réglages, Master et Cue. L'appliquer remplace toute la session."
-            color: Theme.dim
+            color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
         }
         ErrorBanner { Layout.fillWidth: true; text: tab.resource?.error || ""; onDismissed: tab.resource.dismissError() }
@@ -52,14 +52,14 @@ Item {
                 objectName: "preset-" + modelData.id
                 width: presetList.width
                 height: 40
-                radius: Theme.radiusMd
-                color: Theme.panel
-                border.color: Theme.line
+                radius: Theme.radiusControl
+                color: Theme.bgSurface
+                border.color: Theme.borderStrong
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 8
-                    Text { text: modelData.name; color: Theme.text; font.pixelSize: Theme.fontNormal; Layout.fillWidth: true; elide: Text.ElideRight }
-                    Text { text: modelData.id + " · " + new Date(modelData.createdAt).toLocaleString(Qt.locale(), Locale.ShortFormat); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                    Text { text: modelData.name; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Text { text: modelData.id + " · " + new Date(modelData.createdAt).toLocaleString(Qt.locale(), Locale.ShortFormat); color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
                     ConfirmButton {
                         objectName: "apply"
                         text: "Appliquer"

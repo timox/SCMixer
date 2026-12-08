@@ -37,8 +37,8 @@ ColumnLayout {
             wrapMode: TextEdit.Wrap
             placeholderText: qsTr("Note personnelle pour ce traitement et ce modèle")
             Accessible.name: qsTr("Note personnelle")
-            color: Theme.text
-            background: Rectangle { color: Theme.bg; radius: Theme.radiusMd; border.color: Theme.line }
+            color: Theme.textPrimary
+            background: Rectangle { color: Theme.bgPanel; radius: Theme.radiusControl; border.color: Theme.borderStrong }
             Component.onCompleted: tab.reload()
             onTextChanged: if (!loading) tab.saved = NotesStore.write(tab.sheet.notesLocation, tab.sheet.stageRef, text)
         }

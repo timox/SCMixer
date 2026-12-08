@@ -12,9 +12,9 @@ Rectangle {
     readonly property bool opened: !compact || expanded
     objectName: "dsp-variant-comparison"
     implicitHeight: content.implicitHeight + 2 * Theme.graphFramePadding
-    color: Theme.surfacePanel
-    radius: Theme.radiusLg
-    border.color: Theme.line
+    color: Theme.bgSurface
+    radius: Theme.radiusCard
+    border.color: Theme.borderStrong
     ColumnLayout {
         id: content
         anchors.left: parent.left
@@ -33,7 +33,7 @@ Rectangle {
         Label {
             visible: !panel.compact
             text: qsTr("Comparer à l’origine")
-            color: Theme.textTitle
+            color: Theme.textStrong
             font.bold: true
         }
         Label {
@@ -55,7 +55,7 @@ Rectangle {
             Layout.fillWidth: true
             text: qsTr("Ce qu’il faut savoir")
             font.bold: true
-            color: Theme.textTitle
+            color: Theme.textStrong
         }
         Repeater {
             model: [

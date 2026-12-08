@@ -47,7 +47,6 @@ FenetrePanneaux {
     width: 1440
     height: 860
     title: "SCMixer"
-    font.family: Theme.fontFamily
     readonly property bool espaceVst: familles[onglet]?.label === Theme.effetsVst.label
     readonly property bool vstEmpile: espaceVst && width < Theme.sidePanelWidth * 2
     readonly property bool mesuresEtroites: espaceMesures && width < Theme.sidePanelWidth * 2

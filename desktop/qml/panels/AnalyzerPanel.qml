@@ -42,7 +42,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: panel.expanded
         implicitHeight: content.implicitHeight + 8
-        color: Theme.panel
+        color: Theme.bgSurface
         ColumnLayout {
             id: content
             anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 4
@@ -86,7 +86,7 @@ ColumnLayout {
                     visible: panel.expanded && panel.running
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignRight
-                    color: Theme.dim; font.pixelSize: Theme.fontSmall
+                    color: Theme.textSecondary; font.pixelSize: Theme.fontSmall
                     text: panel.running && panel.analyzer.rateHz ? qsTr("Tiers d’octave · %1 Hz").arg(panel.analyzer.rateHz) : ""
                 }
             }
@@ -103,7 +103,7 @@ ColumnLayout {
                     text: panelMode.currentIndex === 0 ? "━ S · côtés" : "━ D · droite"
                 }
                 Text {
-                    color: Theme.dim; font.pixelSize: Theme.fontSmall
+                    color: Theme.textSecondary; font.pixelSize: Theme.fontSmall
                     text: qsTr("─ Crête maintenue")
                 }
             }

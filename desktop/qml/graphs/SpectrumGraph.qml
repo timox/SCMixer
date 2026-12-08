@@ -29,10 +29,10 @@ ThemeCanvas {
     onPaint: {
         var ctx = getContext("2d"); ctx.reset();
         var right = width - 12, bottom = height - 26;
-        ctx.fillStyle = Theme.panel; ctx.fillRect(0, 0, width, height);
-        ctx.fillStyle = Theme.surfaceDeep; ctx.fillRect(42, 8, Math.max(0, right - 42), Math.max(0, bottom - 8));
+        ctx.fillStyle = Theme.bgSurface; ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = Theme.bgCanvas; ctx.fillRect(42, 8, Math.max(0, right - 42), Math.max(0, bottom - 8));
         ctx.font = axis.canvasFont; ctx.textBaseline = "middle";
-        ctx.strokeStyle = Theme.line; ctx.fillStyle = Theme.dim; ctx.lineWidth = 1;
+        ctx.strokeStyle = Theme.borderStrong; ctx.fillStyle = Theme.textSecondary; ctx.lineWidth = 1;
         axis.ticks.forEach(function (hz) {
             var x = graph.xOf(hz); ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x, bottom); ctx.stroke();
         });
@@ -42,7 +42,7 @@ ThemeCanvas {
             var y = graph.yOf(db); ctx.beginPath(); ctx.moveTo(42, y); ctx.lineTo(right, y); ctx.stroke();
             ctx.textAlign = "right"; ctx.fillText(db, 36, y);
         });
-        ctx.fillStyle = Theme.dim; ctx.textAlign = "right"; ctx.fillText("dBFS", right, 8);
+        ctx.fillStyle = Theme.textSecondary; ctx.textAlign = "right"; ctx.fillText("dBFS", right, 8);
         if (graph.markerHz >= 20 && graph.markerHz <= 20000) {
             var markerX = graph.xOf(graph.markerHz);
             ctx.globalAlpha = 0.8; ctx.strokeStyle = Theme.bandLow; ctx.lineWidth = 1.5;
@@ -78,7 +78,7 @@ ThemeCanvas {
             ctx.stroke();
         });
         if (graph.emptyText) {
-            ctx.fillStyle = Theme.dim; ctx.textAlign = "center"; ctx.fillText(graph.emptyText, width / 2, height / 2);
+            ctx.fillStyle = Theme.textSecondary; ctx.textAlign = "center"; ctx.fillText(graph.emptyText, width / 2, height / 2);
         }
     }
 }

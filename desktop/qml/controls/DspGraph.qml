@@ -156,7 +156,7 @@ ColumnLayout {
     Label {
         visible: diagram.visible && !!graph.selected
         Layout.fillWidth: true; maximumLineCount: 3; elide: Text.ElideRight; wrapMode: Text.Wrap
-        text: graph.describe(graph.selected); color: Theme.text; font.family: Theme.fontMono; font.pixelSize: Theme.fontNormal
+        text: graph.describe(graph.selected); color: Theme.textPrimary; font.family: Theme.fontMono; font.pixelSize: Theme.fontNormal
         ToolTip.visible: detailsHover.hovered; ToolTip.text: text; HoverHandler {id: detailsHover}
     }
     Item { visible: !diagram.visible; Layout.fillHeight: true }

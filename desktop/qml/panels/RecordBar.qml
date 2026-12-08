@@ -28,7 +28,7 @@ Rectangle {
         : "TimoxVasio · préparation du moteur"
     readonly property color timoxInfoColor: !connected || engineStatus === "failed" ? Theme.mute
         : engineStatus === "waitingTimox" ? Theme.warn
-        : engineStatus === "running" ? Theme.ok : Theme.dim
+        : engineStatus === "running" ? Theme.ok : Theme.textSecondary
 
     function statusText() {
         var parts = ["Enregistrement Master : " + (stateLabels[recState] || recState)];
@@ -46,7 +46,7 @@ Rectangle {
 
     implicitWidth: 300
     implicitHeight: column.implicitHeight + 12
-    color: recState === "recording" ? Theme.dangerBg : (recState === "paused" ? Theme.cautionBg : Theme.panel)
+    color: recState === "recording" ? Theme.dangerBg : (recState === "paused" ? Theme.cautionBg : Theme.bgSurface)
 
     Column {
         id: column
@@ -106,7 +106,7 @@ Rectangle {
             objectName: "rec-status"
             width: parent.width
             wrapMode: Text.Wrap
-            color: Theme.text
+            color: Theme.textPrimary
             font.pixelSize: Theme.fontNormal
             text: bar.statusText()
         }

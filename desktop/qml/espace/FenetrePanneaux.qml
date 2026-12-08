@@ -11,8 +11,7 @@ ApplicationWindow {
     minimumWidth: 760
     minimumHeight: 520
     visible: true
-    color: Theme.bg
-    font.family: "Segoe UI"
+    color: Theme.bgPanel
     palette: MixerPalette {}
 
     required property list<Panneau> panneaux
@@ -66,7 +65,7 @@ ApplicationWindow {
     menuBar: ToolBar {
         visible: window.panneaux.some(p => p.disponible && !p.ouvert)
         implicitHeight: visible ? shelf.implicitHeight + 8 : 0
-        background: Rectangle { color: Theme.panel }
+        background: Rectangle { color: Theme.bgSurface }
         Flow {
             id: shelf
             x: 6

@@ -57,7 +57,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
+            color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
             TransferGraph {
                 objectName: "graph-" + page.stage
                 emptyText: page.appliedVariant ? qsTr("Courbe de transfert indisponible pour %1").arg(page.appliedVariant.name) : ""

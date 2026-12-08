@@ -25,9 +25,9 @@ Rectangle {
     objectName: "output-strip-" + output
     implicitWidth: Theme.outputStripWidth
     implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
-    color: Theme.outputStrip
-    radius: Theme.radiusXl
-    border.color: Theme.line
+    color: Theme.bgSurface
+    radius: Theme.radiusCard
+    border.color: Theme.borderStrong
 
     ColumnLayout {
         id: contentLayout
@@ -35,7 +35,7 @@ Rectangle {
         anchors.margins: 8
         spacing: Theme.density === "compact" ? 6 : 8
         RowLayout {
-            Text { text: strip.output === "master" ? "Master" : "Cue"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
+            Text { text: strip.output === "master" ? "Master" : "Cue"; color: Theme.textPrimary; font.pixelSize: Theme.fontTitle; font.bold: true }
             ClipIndicator { store: strip.store; output: strip.output }
         }
         Styled.ComboBox {

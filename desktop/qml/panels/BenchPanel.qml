@@ -13,9 +13,9 @@ Rectangle {
     readonly property var eqState: resource?.eqState || ({})
     readonly property var compressorResult: resource?.compressorResult || ({})
     readonly property var eqStage: Contract.stage(parameters, "bench", "eq")
-    color: Theme.panel
-    radius: Theme.radiusXl
-    border.color: Theme.line
+    color: Theme.bgSurface
+    radius: Theme.radiusCard
+    border.color: Theme.borderStrong
     implicitHeight: layout.implicitHeight + 20
 
     ColumnLayout {
@@ -23,7 +23,7 @@ Rectangle {
         x: 10; y: 10
         width: parent.width - 20
         spacing: 8
-        Text { text: "BANCS DE MESURE"; color: Theme.dim; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
+        Text { text: "BANCS DE MESURE"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
         ErrorBanner { Layout.fillWidth: true; text: bench.resource?.error || ""; onDismissed: bench.resource.dismissError() }
 
         RowLayout {
@@ -34,7 +34,7 @@ Rectangle {
                 enabled: !!bench.resource && !bench.resource.compressorRunning
                 onToggled: bench.resource.runCompressor()
             }
-            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Signal interne, jamais envoyé vers Master ni Cue."; color: Theme.dim; font.pixelSize: Theme.fontSmall }
+            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Signal interne, jamais envoyé vers Master ni Cue."; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
         }
         Repeater {
             model: bench.compressorResult.cases || []
@@ -42,14 +42,14 @@ Rectangle {
                 required property var modelData
                 text: "Cas « " + modelData.case + " » : crête " + (modelData.peakDb === null ? "—" : modelData.peakDb.toFixed(1) + " dBFS")
                       + ", RMS " + (modelData.rmsDb === null ? "—" : modelData.rmsDb.toFixed(1) + " dBFS")
-                color: Theme.text
+                color: Theme.textPrimary
                 font.pixelSize: Theme.fontSmall
             }
         }
         Text {
             visible: !!bench.compressorResult.status
             text: bench.compressorResult ? "Résultat : " + bench.compressorResult.status : ""
-            color: Theme.dim
+            color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
         }
 

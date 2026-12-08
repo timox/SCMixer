@@ -17,7 +17,7 @@ Item {
             id: screen
             width: 900
             height: 640
-            color: Theme.panel
+            color: Theme.bgSurface
             QtObject {
                 id: library
                 function graph(name, owner) { return {document: Exemples.graph, error: "", loading:false, refresh:() => {}} }

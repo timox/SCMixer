@@ -69,7 +69,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 260
                 Layout.alignment: Qt.AlignTop
-                color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
+                color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 8
@@ -87,7 +87,7 @@ Item {
                                 { points: confirmed, key: "low", color: Theme.bandLow, width: page.bandActive("low") ? 2 : 1 },
                                 { points: confirmed, key: "mid", color: Theme.bandMid, width: page.bandActive("mid") ? 2 : 1 },
                                 { points: confirmed, key: "high", color: Theme.bandHigh, width: page.bandActive("high") ? 2 : 1 },
-                                { points: confirmed, key: "sum", color: Theme.dim, width: 1 }
+                                { points: confirmed, key: "sum", color: Theme.textSecondary, width: 1 }
                             ];
                             if (crossover.dragging) {
                                 var p = previewCurve.rows;
@@ -101,8 +101,8 @@ Item {
                             var c = crossover.dragging ? crossover.preview : page.value.crossover;
                             if (!c)
                                 return [];
-                            return [{ hz: c.lowMidFreq, label: Theme.formatValue(c.lowMidFreq, "Hz", 0), color: Theme.text },
-                                    { hz: c.midHighFreq, label: Theme.formatValue(c.midHighFreq, "Hz", 0), color: Theme.text }];
+                            return [{ hz: c.lowMidFreq, label: Theme.formatValue(c.lowMidFreq, "Hz", 0), color: Theme.textPrimary },
+                                    { hz: c.midHighFreq, label: Theme.formatValue(c.midHighFreq, "Hz", 0), color: Theme.textPrimary }];
                         }
                     }
                 }

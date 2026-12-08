@@ -37,7 +37,7 @@ ScrollView {
         visible: text.length > 0
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
-        color: Theme.text
+        color: Theme.textPrimary
     }
     ColumnLayout {
         width: article.availableWidth
@@ -61,7 +61,7 @@ ScrollView {
             wrapMode: TextEdit.Wrap
             text: article.htmlArticle
             font.pixelSize: Theme.fontNormal
-            color: Theme.text
+            color: Theme.textPrimary
         }
         GridLayout {
             Layout.fillWidth: true
@@ -72,7 +72,7 @@ ScrollView {
                 text: article.document.title || ""
                 font.pixelSize: Theme.fontPanelTitle
                 font.bold: true
-                color: Theme.textTitle
+                color: Theme.textStrong
             }
             Paragraph { text: article.document.summary || ""; color: Theme.textSecondary }
         }
@@ -81,7 +81,7 @@ ScrollView {
             visible: !!(article.document.arguments?.length || article.document.methods?.length)
             Layout.fillWidth: true
             padding: Theme.graphSectionGap
-            background: Rectangle { radius: Theme.radiusMd; color: Theme.surfacePanel; border.color: Theme.line }
+            background: Rectangle { radius: Theme.radiusControl; color: Theme.bgSurface; border.color: Theme.borderStrong }
             contentItem: ColumnLayout {
                 spacing: Theme.graphSectionGap
                 Paragraph {
@@ -102,7 +102,7 @@ ScrollView {
                             group.name.startsWith(article.className + ".") && group.parameters.some(
                                 param => param.name === modelData.name && param.access === "signal"))
                         Layout.fillWidth: true
-                        Rectangle { Layout.fillWidth: true; implicitHeight: Theme.radiusHair; color: Theme.line }
+                        Rectangle { Layout.fillWidth: true; implicitHeight: Theme.radiusHair; color: Theme.borderStrong }
                         GridLayout {
                             id: argumentLayout
                             Layout.fillWidth: true
@@ -138,7 +138,7 @@ ScrollView {
                 Layout.fillWidth: true
                 implicitHeight: warning.implicitHeight + Theme.graphSectionGap * 2
                 color: Theme.cautionBg
-                radius: Theme.radiusMd
+                radius: Theme.radiusControl
                 Text {
                     id: warning
                     anchors.fill: parent
@@ -158,7 +158,7 @@ ScrollView {
                 required property string modelData
                 Layout.fillWidth: true
                 padding: Theme.graphSectionGap
-                background: Rectangle { radius: Theme.radiusMd; color: Theme.surfacePanel; border.color: Theme.line }
+                background: Rectangle { radius: Theme.radiusControl; color: Theme.bgSurface; border.color: Theme.borderStrong }
                 contentItem: CodeView {
                     heading: article.document.examples.length > 1 ? qsTr("Exemple %1").arg(example.index + 1) : qsTr("Exemple")
                     code: example.modelData

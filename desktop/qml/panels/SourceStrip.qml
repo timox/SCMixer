@@ -35,9 +35,9 @@ Rectangle {
     objectName: "strip-" + sourceId
     implicitWidth: Theme.sourceStripWidth
     implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
-    color: Theme.sourceStrip
-    radius: Theme.radiusXl
-    border.color: Theme.line
+    color: Theme.bgSurface
+    radius: Theme.radiusCard
+    border.color: Theme.borderStrong
 
     ColumnLayout {
         id: contentLayout
@@ -50,7 +50,7 @@ Rectangle {
             topPadding: 4
             bottomPadding: 4
             text: strip.name
-            color: Theme.text
+            color: Theme.textPrimary
             font.pixelSize: Theme.fontTitle
             font.bold: true
             elide: Text.ElideRight
@@ -64,7 +64,7 @@ Rectangle {
             Layout.fillWidth: true
             text: (strip.warnings.length ? "● " : "") + strip.sourceId + " · " + Contract.inputSummary(strip.inputs, true)
             elide: Text.ElideRight
-            color: strip.warnings.length ? Theme.stateWarn : Theme.textSecondary
+            color: strip.warnings.length ? Theme.warn : Theme.textSecondary
             HoverHandler { id: channelHover }
             Styled.ToolTip.visible: channelHover.hovered
             Styled.ToolTip.text: [text, ...strip.warnings.map(w => w.text)].join("\n")
@@ -113,7 +113,7 @@ Rectangle {
                     from: adjustment.desc.min ?? 0; to: adjustment.desc.max ?? 1; stepSize: adjustment.desc.step ?? 0
                     background: Rectangle {
                         x: slider.leftPadding; y: slider.topPadding+(slider.availableHeight-height)/2
-                        width: slider.availableWidth; height: 4; radius: Theme.radiusXs; color: Theme.controlBorder
+                        width: slider.availableWidth; height: 4; radius: Theme.radiusTag; color: Theme.controlBorder
                     }
                     handle: Rectangle {
                         x: slider.leftPadding + slider.visualPosition*(slider.availableWidth-width)
@@ -124,7 +124,7 @@ Rectangle {
                     hoverEnabled: true
                     onHoveredChanged: mixSheet.highlightControl(adjustment.modelData,hovered)
                     Rectangle {
-                        anchors.fill: parent; color: "transparent"; radius: Theme.radiusSm
+                        anchors.fill: parent; color: "transparent"; radius: Theme.radiusSmall
                         border.color: Theme.dspHighlight; visible: mixSheet.highlightedKeys.includes(adjustment.modelData)
                     }
                     onMoved: { strip.send(strip.mixStage, adjustment.modelData, value); value = Qt.binding(() => adjustment.confirmed) }

@@ -40,7 +40,7 @@ Popup {
     width: Math.min(600, parent ? Math.max(0, parent.width - Theme.space5 * 2) : 600)
     height: Math.min(content.implicitHeight + 2 * padding, parent ? parent.height - Theme.space5 * 2 : 720)
     closePolicy: pending ? Popup.NoAutoClose : Popup.CloseOnEscape
-    background: Rectangle { radius: Theme.radiusLg; color: Theme.surfacePanel; border.color: Theme.actionBorder }
+    background: Rectangle { radius: Theme.radiusCard; color: Theme.bgSurface; border.color: Theme.actionBorder }
 
     function range(p) { return p.width === 1 ? String(p.first) : p.first + "–" + (p.first + p.width - 1) }
     function channelTitle(p) { return p.width === 1 ? qsTr("Entrée %1").arg(range(p)) : qsTr("Entrées %1").arg(range(p)) }
@@ -189,7 +189,7 @@ Popup {
         id: content
         spacing: Theme.graphSectionGap
         RowLayout {
-            Label { text: dialog.source ? qsTr("Modifier la source") : qsTr("Nouvelle source"); color: Theme.textTitle; font.pixelSize: Theme.fontPanelTitle; font.bold: true }
+            Label { text: dialog.source ? qsTr("Modifier la source") : qsTr("Nouvelle source"); color: Theme.textStrong; font.pixelSize: Theme.fontPanelTitle; font.bold: true }
             Label { text: dialog.sourceId; color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontSmall }
         }
         ScrollView {
@@ -216,7 +216,7 @@ Popup {
                     placeholderText: dialog.previewSource?.defaultName || qsTr("Nom par défaut du moteur")
                     onTextEdited: dialog.schedulePreview()
                 }
-                Label { text: qsTr("PAIRES D’ENTRÉE   ·   Dans l’ordre de traitement"); color: Theme.textTitle; font.pixelSize: Theme.fontSmall }
+                Label { text: qsTr("PAIRES D’ENTRÉE   ·   Dans l’ordre de traitement"); color: Theme.textStrong; font.pixelSize: Theme.fontSmall }
                 ColumnLayout {
                     id: rows
                     Layout.fillWidth: true
@@ -246,7 +246,7 @@ Popup {
                 Label {
                     Layout.fillWidth: true
                     text: qsTr("CARTE DES ENTRÉES   ·   TimoxVasio · %1").arg(dialog.capacity ? qsTr("%1 entrées").arg(dialog.capacity) : qsTr("capacité inconnue"))
-                    color: Theme.textTitle; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
+                    color: Theme.textStrong; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
                 }
                 SourcePairMap { Layout.fillWidth: true; visible: dialog.capacity > 0; editor: dialog }
                 Label {
@@ -254,7 +254,7 @@ Popup {
                     text: qsTr("%1 · %2 canaux traités dans une seule tranche et une seule chaîne. Les changements de canaux sont appliqués avec un fondu enchaîné.")
                         .arg(dialog.inputs.every(p => p.width === 2) ? (dialog.inputs.length === 1 ? qsTr("1 paire") : qsTr("%1 paires").arg(dialog.inputs.length)) : (dialog.inputs.length === 1 ? qsTr("1 entrée") : qsTr("%1 entrées").arg(dialog.inputs.length))).arg(dialog.channels)
                     color: Theme.textSecondary; wrapMode: Text.Wrap
-                    background: Rectangle { radius: Theme.radiusSm; color: Theme.surfaceBase }
+                    background: Rectangle { radius: Theme.radiusSmall; color: Theme.bgPanel }
                 }
                 Repeater {
                     model: dialog.inputs.length
@@ -266,12 +266,12 @@ Popup {
                         visible: owners.length > 0
                         Layout.fillWidth: true
                         padding: Theme.graphSectionGap
-                        background: Rectangle { color: Theme.cautionBg; radius: Theme.radiusSm }
+                        background: Rectangle { color: Theme.cautionBg; radius: Theme.radiusSmall }
                         contentItem: RowLayout {
                             Label {
                                 Layout.fillWidth: true; Layout.minimumWidth: 0
                                 text: qsTr("●  %1 partagées avec %2.").arg(dialog.channelTitle(input)).arg([...new Set(owners.map(p => p.sourceName))].join(", "))
-                                color: Theme.stateWarn; wrapMode: Text.Wrap
+                                color: Theme.warn; wrapMode: Text.Wrap
                             }
                             ActionButton { visible: !!replacement; label: qsTr("Utiliser %1").arg(replacement ? dialog.range(replacement) : ""); onClicked: dialog.change(index,{first:replacement.first}) }
                         }

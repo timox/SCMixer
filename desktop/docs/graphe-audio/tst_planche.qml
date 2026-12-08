@@ -16,7 +16,7 @@ TestCase {
     Rectangle {
         id: sheet
         anchors.fill: parent
-        color: Theme.surfacePanel
+        color: Theme.bgSurface
 
         GridLayout {
             anchors.fill: parent
@@ -31,7 +31,7 @@ TestCase {
                     required property var modelData
                     Layout.alignment: Qt.AlignCenter
                     text: Theme.graphBadgeKinds[modelData].label
-                    color: Theme.textTitle
+                    color: Theme.textStrong
                     font.pixelSize: Theme.fontNormal
                 }
             }

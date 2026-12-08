@@ -75,8 +75,8 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: statusBox.implicitHeight + 2 * Theme.graphSectionGap
-                    color: tab.status === "waitingTimox" ? Theme.cautionBg : Theme.surfaceBase
-                    radius: Theme.radiusSm
+                    color: tab.status === "waitingTimox" ? Theme.cautionBg : Theme.bgPanel
+                    radius: Theme.radiusSmall
                     ColumnLayout {
                         id: statusBox
                         anchors.centerIn: parent
@@ -85,7 +85,7 @@ Item {
                         RowLayout {
                             Rectangle {
                                 implicitWidth: Theme.graphPinSize; implicitHeight: width; radius: width / 2
-                                color: tab.status === "running" ? Theme.stateOk : tab.status === "failed" ? Theme.stateDanger : tab.status === "waitingTimox" ? Theme.stateWarn : Theme.textSecondary
+                                color: tab.status === "running" ? Theme.ok : tab.status === "failed" ? Theme.mute : tab.status === "waitingTimox" ? Theme.warn : Theme.textSecondary
                             }
                             Label {
                                 Layout.fillWidth: true
@@ -122,8 +122,8 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: audioFacts.implicitHeight + 2 * Theme.graphSectionGap
-                    color: Theme.surfaceBase
-                    radius: Theme.radiusSm
+                    color: Theme.bgPanel
+                    radius: Theme.radiusSmall
                     ColumnLayout {
                         id: audioFacts
                         anchors.centerIn: parent
@@ -158,7 +158,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: runtimeColumn.implicitHeight + 20
-                    color: Theme.surfaceBase; radius: Theme.radiusSm
+                    color: Theme.bgPanel; radius: Theme.radiusSmall
                     Column {
                         id: runtimeColumn
                         x: 10; y: 10
@@ -181,14 +181,14 @@ Item {
                                 width: runtimeColumn.width
                                 wrapMode: Text.Wrap
                                 text: tab.runtimeLine(modelData[0], tab.runtime ? tab.runtime[modelData[1]] : undefined, modelData[2])
-                                color: Theme.text
+                                color: Theme.textPrimary
                                 font.pixelSize: Theme.fontSmall
                             }
                         }
                         Text {
                             visible: runtimeHeader.expanded && (!tab.runtime || tab.runtime.cpuAvg === undefined)
                             text: tab.status === "running" ? qsTr("En attente des mesures du moteur") : qsTr("Disponibles quand le moteur tourne")
-                            color: Theme.dim; font.pixelSize: Theme.fontSmall
+                            color: Theme.textSecondary; font.pixelSize: Theme.fontSmall
                         }
                     }
                 }

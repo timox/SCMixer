@@ -15,7 +15,7 @@ TestCase {
         width: 1280
         height: 760
         visible: true
-        color: Theme.surfaceBase
+        color: Theme.bgPanel
         palette: MixerPalette {}
         ConsoleTab {
             id: consoleTab

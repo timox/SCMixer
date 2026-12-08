@@ -90,7 +90,7 @@ Item {
             visible: text !== ""
             text: page.notice
             wrapMode: Text.Wrap
-            color: Theme.dim
+            color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
         }
         GridLayout {

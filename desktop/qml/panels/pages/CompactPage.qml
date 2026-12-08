@@ -66,7 +66,7 @@ Item {
             Layout.preferredWidth: Math.min(page.width, 420)
             Layout.preferredHeight: 200
             Layout.alignment: Qt.AlignTop
-            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
+            color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
 
             StereoPosition {
                 id: stereo

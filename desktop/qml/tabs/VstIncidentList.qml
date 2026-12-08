@@ -43,9 +43,9 @@ ColumnLayout {
         visible: view.issues.length > 0
         Layout.fillWidth: true
         padding: Theme.space5
-        background: Rectangle { radius: Theme.radiusMd; color: Theme.cautionBg }
+        background: Rectangle { radius: Theme.radiusControl; color: Theme.cautionBg }
         contentItem: RowLayout {
-            Caption { text: "●"; color: Theme.stateWarn }
+            Caption { text: "●"; color: Theme.warn }
             Caption {
                 Layout.fillWidth: true
                 color: Theme.textPrimary
@@ -115,22 +115,22 @@ ColumnLayout {
             HoverHandler { id: hover }
             TapHandler { onTapped: { list.currentIndex = item.index; list.forceActiveFocus(); view.toggle(item.modelData) } }
             background: Rectangle {
-                color: item.detailed ? Theme.selectionZone3 : item.modelData.kind === "cause" ? Theme.bg : Theme.surfacePanel
-                border.color: item.chosen && list.activeFocus ? Theme.focusRing : Theme.line
-                radius: Theme.radiusSm
-                Rectangle { visible: item.detailed; width: Theme.radiusXs; height: parent.height; color: Theme.accent }
+                color: item.detailed ? Theme.selectionZone3 : item.modelData.kind === "cause" ? Theme.bgPanel : Theme.bgSurface
+                border.color: item.chosen && list.activeFocus ? Theme.focusRing : Theme.borderStrong
+                radius: Theme.radiusSmall
+                Rectangle { visible: item.detailed; width: Theme.markerWidth; height: parent.height; color: Theme.accent }
             }
             contentItem: ColumnLayout {
                 spacing: Theme.graphControlGap
                 RowLayout {
                     Layout.fillWidth: true
                     Caption { visible: !item.issue; text: item.modelData.kind === "more" || view.closed.includes(item.modelData.key) ? "▸" : "▾" }
-                    Caption { visible: item.modelData.kind === "cause"; text: "●"; color: Theme.stateWarn }
+                    Caption { visible: item.modelData.kind === "cause"; text: "●"; color: Theme.warn }
                     GraphBadge { visible: !!item.issue; kind: "vst"; size: Theme.graphBadgeSizeSmall }
                     Caption {
                         Layout.fillWidth: true
                         Layout.maximumWidth: item.issue && view.wide ? view.columnWidth - Theme.space5 - Theme.graphBadgeSizeSmall - parent.spacing : Number.POSITIVE_INFINITY
-                        color: Theme.textTitle
+                        color: Theme.textStrong
                         font.weight: item.issue ? Font.Normal : Font.DemiBold
                         text: item.issue?.name || item.modelData.cause?.label
                             || (item.modelData.kind === "more" ? (item.modelData.count === 1 ? qsTr("Afficher le dernier fichier") : qsTr("Afficher les %1 autres").arg(item.modelData.count))
@@ -140,7 +140,7 @@ ColumnLayout {
                         visible: item.modelData.kind === "cause" || item.modelData.kind === "folder"
                         text: item.modelData.count ?? ""
                         padding: Theme.graphControlGap
-                        background: Rectangle { color: Theme.panel2; radius: Theme.radiusSm }
+                        background: Rectangle { color: Theme.bgRaised; radius: Theme.radiusSmall }
                     }
                     Caption {
                         visible: view.wide && (!!item.issue || !!text)

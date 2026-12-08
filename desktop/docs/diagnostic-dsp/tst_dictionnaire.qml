@@ -15,7 +15,7 @@ TestCase {
         width: 1280
         height: 800
         visible: true
-        color: Theme.bg
+        color: Theme.bgPanel
         palette: MixerPalette {}
         DspDictionaryTab {
             id: dictionary

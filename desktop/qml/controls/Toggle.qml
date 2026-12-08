@@ -23,8 +23,8 @@ Rectangle {
 
     implicitWidth: Math.max(44, caption.implicitWidth + 14)
     implicitHeight: 22
-    radius: Theme.radiusSm
-    color: checked ? onColor : Theme.panel2
+    radius: Theme.radiusControl
+    color: checked ? onColor : Theme.bgRaised
     border.color: activeFocus ? Theme.accent : Theme.controlBorder
     border.width: activeFocus ? 2 : 1
     opacity: enabled ? 1 : 0.5
@@ -33,7 +33,7 @@ Rectangle {
         id: caption
         anchors.centerIn: parent
         text: toggle.label
-        color: toggle.checked ? Theme.onAccent : Theme.text
+        color: toggle.checked ? Theme.onAccent : Theme.textPrimary
         font.pixelSize: Theme.fontSmall
         font.bold: true
     }

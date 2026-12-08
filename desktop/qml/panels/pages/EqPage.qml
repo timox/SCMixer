@@ -123,7 +123,7 @@ Item {
             Layout.fillHeight: true
             Layout.preferredHeight: Theme.eqGraphHeight
             Layout.minimumHeight: 220
-            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
+            color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
             FrequencyGraph {
                 id: responseGraph
                 objectName: "graph-eq"
@@ -172,7 +172,7 @@ Item {
                         width: Theme.eqHandleSize; height: width; radius: width/2
                         x: (drag.dragging ? preview.x : responseGraph.xOf(page.value[band+"Freq"] ?? frequency?.min ?? 20)) - width/2
                         y: (drag.dragging ? preview.y : responseGraph.yOf(Contract.played(gain,page.value,page.value[band])?.value ?? 0)) - height/2
-                        color: modelData.color; border.color: Theme.meterBg; border.width: 2
+                        color: modelData.color; border.color: Theme.bgInset; border.width: 2
                         objectName: "graph-handle-" + band
                         Text { anchors.centerIn: parent; text: handle.band === "low" ? "G" : handle.band === "mid" ? "M" : "A"; color: Theme.onAccent; font.bold: true; font.pixelSize: Theme.fontCaption }
                         MouseArea {
@@ -262,7 +262,7 @@ Item {
                 height: 22
                 verticalAlignment: Text.AlignVCenter
                 text: qsTr("Bandes supplémentaires")
-                color: Theme.text
+                color: Theme.textPrimary
                 font.bold: true
                 font.pixelSize: Theme.fontNormal
             }
@@ -321,7 +321,7 @@ Item {
             objectName: "eq-bandpass-description"
             visible: extra.visible && page.shapeIndex(page.editedBand) === 2
             Layout.fillWidth: true
-            color: Theme.dim
+            color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap
             text: page.bandPassField?.description || ""

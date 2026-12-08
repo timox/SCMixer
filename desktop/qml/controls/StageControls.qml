@@ -13,7 +13,7 @@ Rectangle {
     property var dspLibrary: null
     property var client: null
     property string title: ""
-    property color titleColor: Theme.title
+    property color titleColor: Theme.textStrong
     property var dspTarget: null
     property string stage: ""
     property var value: ({})
@@ -109,9 +109,9 @@ Rectangle {
 
     implicitWidth: layout.implicitWidth + 24
     implicitHeight: layout.implicitHeight + 20
-    color: Theme.panel
-    radius: Theme.radiusXl
-    border.color: Theme.line
+    color: Theme.bgSurface
+    radius: Theme.radiusCard
+    border.color: Theme.borderStrong
     opacity: active ? 1 : 0.85
 
     ColumnLayout {
@@ -130,7 +130,7 @@ Rectangle {
                 verticalAlignment: Text.AlignVCenter
                 visible: panel.title !== "" && !panel.collapsible
                 text: panel.title
-                color: panel.active ? panel.titleColor : Theme.dim
+                color: panel.active ? panel.titleColor : Theme.textSecondary
                 font.pixelSize: Theme.fontTitle
                 font.bold: true
             }
@@ -138,7 +138,7 @@ Rectangle {
                 objectName: "toggle-stage-controls"
                 visible: panel.title !== "" && panel.collapsible
                 title: panel.title
-                titleColor: panel.active ? panel.titleColor : Theme.dim
+                titleColor: panel.active ? panel.titleColor : Theme.textSecondary
                 expanded: panel.expanded
                 onClicked: panel.expanded = !panel.expanded
             }

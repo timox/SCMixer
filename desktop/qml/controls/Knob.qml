@@ -58,11 +58,11 @@ RangeControl {
             var a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, a = a0 + (a1 - a0) * Math.max(0, Math.min(1, position));
             ctx.lineWidth = 4;
             ctx.lineCap = "round";
-            ctx.strokeStyle = Theme.line;
+            ctx.strokeStyle = Theme.borderStrong;
             ctx.beginPath(); ctx.arc(c, c, r, a0, a1); ctx.stroke();
-            ctx.strokeStyle = active ? Theme.accent : Theme.dim;
+            ctx.strokeStyle = active ? Theme.accent : Theme.textSecondary;
             ctx.beginPath(); ctx.arc(c, c, r, a0, a); ctx.stroke();
-            ctx.strokeStyle = Theme.text;
+            ctx.strokeStyle = Theme.textPrimary;
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(c + Math.cos(a) * r * 0.4, c + Math.sin(a) * r * 0.4);
@@ -85,9 +85,9 @@ RangeControl {
         inputMethodHints: Qt.ImhFormattedNumbersOnly
         Accessible.name: knob.editUnit ? qsTr("%1 (%2)").arg(knob.label).arg(knob.editUnit) : knob.label
         property bool invalid: false
-        color: invalid ? Theme.stateDangerText : (activeFocus || knob.dragging ? Theme.accent : Theme.text)
+        color: invalid ? Theme.stateDangerText : (activeFocus || knob.dragging ? Theme.accent : Theme.textPrimary)
         selectionColor: Theme.accent
-        selectedTextColor: Theme.bg
+        selectedTextColor: Theme.bgPanel
         font.pixelSize: Theme.fontNormal
         Binding on text {
             when: !valueLabel.activeFocus
@@ -122,7 +122,7 @@ RangeControl {
         wrapMode: Text.Wrap
         verticalAlignment: Text.AlignTop
         text: knob.label
-        color: Theme.dim
+        color: Theme.textSecondary
         font.pixelSize: Theme.fontSmall
     }
     Rectangle {

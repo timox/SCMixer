@@ -202,9 +202,9 @@ ColumnLayout {
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        color: Theme.surfaceDeep
+                        color: Theme.bgCanvas
                         border.color: Theme.controlBorder
-                        radius: Theme.radiusLg
+                        radius: Theme.radiusCard
                         SignalRoutingMap {
                             id: map
                             acceptedButtons: Qt.LeftButton | Qt.MiddleButton
@@ -298,7 +298,7 @@ ColumnLayout {
                             const items = []
                             if (map.paths.accent) items.push({label:qsTr("Bus sélectionné"), color:Theme.accent, stroke:Theme.graphStrokeActive})
                             if (!graph.circuitsActive) return items
-                            if (Object.values(meter.levels).includes(true)) items.push({label:qsTr("Signal détecté"), color:Theme.stateOk, stroke:Theme.graphStrokeActive})
+                            if (Object.values(meter.levels).includes(true)) items.push({label:qsTr("Signal détecté"), color:Theme.ok, stroke:Theme.graphStrokeActive})
                             if (map.paths.silent) items.push({label:qsTr("Silence mesuré"), color:Theme.controlBorder, stroke:Theme.graphStroke})
                             if (map.paths.unknown) items.push({label:qsTr("Non mesuré"), color:Theme.controlBorder, stroke:Theme.graphStroke, dashed:true})
                             return items

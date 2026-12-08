@@ -12,8 +12,8 @@ Rectangle {
     signal picked(string stage)
     visible: stages.length > 0
     implicitHeight: 40
-    color: Theme.surfaceBase
-    radius: Theme.radiusSm
+    color: Theme.bgPanel
+    radius: Theme.radiusSmall
     Timer {
         id: refresh
         interval: 150
@@ -42,8 +42,8 @@ Rectangle {
                 Styled.ToolTip.visible: hovered || visualFocus
                 Styled.ToolTip.text: Accessible.name
                 background: Rectangle {
-                    color: parent.mismatch ? Theme.stateWarn : parent.modelData.enabled ? Theme.stateOk : "transparent"
-                    radius: Theme.radiusXs
+                    color: parent.mismatch ? Theme.warn : parent.modelData.enabled ? Theme.ok : "transparent"
+                    radius: Theme.radiusTag
                     border.color: parent.visualFocus ? Theme.focusRing : parent.modelData.enabled ? color : Theme.textSecondary
                 }
                 onClicked: card.picked(modelData.stage)

@@ -375,7 +375,7 @@ ColumnLayout {
         Label {
             text: view.inDetail ? view.detailRows[0].title : qsTr("Couloirs")
             elide: Text.ElideRight
-            color: Theme.text
+            color: Theme.textPrimary
             font.bold: true
             Layout.fillWidth: true
         }
@@ -521,16 +521,16 @@ ColumnLayout {
             Accessible.name: qsTr("Ouvrir le couloir %1").arg(modelData.name)
             onClicked: view.revealLane(modelData.id)
             background: Rectangle {
-                radius: Theme.radiusLg
-                color: entry.hovered || view.selectedLane === entry.modelData.id ? Theme.surfaceRaised : Theme.surfaceBase
-                border.color: entry.visualFocus ? Theme.focusRing : Theme.line
+                radius: Theme.radiusCard
+                color: entry.hovered || view.selectedLane === entry.modelData.id ? Theme.bgRaised : Theme.bgPanel
+                border.color: entry.visualFocus ? Theme.focusRing : Theme.borderStrong
             }
             contentItem: RowLayout {
                 spacing: 12
                 Label {
                     Layout.fillWidth: true
                     text: entry.modelData.name
-                    color: Theme.textTitle
+                    color: Theme.textStrong
                     font.bold: true
                     elide: Text.ElideRight
                 }
@@ -562,8 +562,8 @@ ColumnLayout {
         columns: view.width < 850 ? 1 : 1 + Number(view.libraryOpen) + Number(view.inspectorOpen)
         Rectangle {
             visible: view.libraryOpen
-            color: Theme.surfaceBase
-            radius: Theme.radiusLg
+            color: Theme.bgPanel
+            radius: Theme.radiusCard
             Layout.fillHeight: view.width >= 850
             Layout.fillWidth: view.width < 850
             Layout.preferredHeight: view.width >= 850 ? -1 : Math.min(196, view.height / 4)
@@ -627,8 +627,8 @@ ColumnLayout {
             Layout.fillHeight: view.width >= 850
             Layout.preferredWidth: view.width >= 850 ? Math.min(360,view.width * 0.30) : -1
             Layout.preferredHeight: view.width >= 850 ? -1 : Math.min(170,view.height / 3)
-            radius: Theme.radiusLg
-            color: Theme.surfaceRaised
+            radius: Theme.radiusCard
+            color: Theme.bgRaised
             ScrollView {
                 id: inspectorScroll
                 anchors.fill: parent
@@ -638,7 +638,7 @@ ColumnLayout {
                 Column {
                     width: inspectorScroll.availableWidth
                     spacing: 8
-                    Label { text: qsTr("Inspecteur"); color: Theme.textTitle; font.bold: true }
+                    Label { text: qsTr("Inspecteur"); color: Theme.textStrong; font.bold: true }
                     Label {
                         objectName: "lane-inspector-title"
                         width: parent.width

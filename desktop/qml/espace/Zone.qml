@@ -17,12 +17,12 @@ SplitView {
     handle: Rectangle {
         implicitWidth: split.epaisseur
         implicitHeight: split.epaisseur
-        color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accent : Theme.bg
+        color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accent : Theme.bgPanel
         Rectangle {
             anchors.centerIn: parent
             width: split.orientation === Qt.Horizontal ? 2 : 32
             height: split.orientation === Qt.Horizontal ? 32 : 2
-            color: Theme.dim
+            color: Theme.textSecondary
         }
     }
 }

@@ -15,10 +15,10 @@ ScrollView {
         wrapMode: TextEdit.NoWrap
         font.family: Theme.fontMono
         font.pixelSize: Theme.fontSmall
-        color: Theme.text
+        color: Theme.textPrimary
         Accessible.name: qsTr("Formule de la variante")
         leftPadding: numbers.implicitWidth + Theme.graphSectionGap * 2
-        background: Rectangle { color: Theme.bg; radius: Theme.radiusMd; border.color: Theme.line }
+        background: Rectangle { color: Theme.bgPanel; radius: Theme.radiusControl; border.color: Theme.borderStrong }
         Text {
             id: numbers
             x: Theme.graphSectionGap

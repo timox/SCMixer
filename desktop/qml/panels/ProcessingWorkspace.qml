@@ -143,7 +143,7 @@ Item {
                 text: ws.isSource
                       ? (ws.source ? (ws.source.displayName || ws.source.name) + " — " + ws.source.id + " · " + Contract.inputSummary(ws.source.inputs) : "")
                       : (ws.target === "master" ? "Master" : "Cue") + (ws.channelLabel ? " — " + ws.channelLabel : "")
-                color: Theme.text
+                color: Theme.textPrimary
                 font.pixelSize: Theme.fontTitle
                 font.bold: true
             }
@@ -233,12 +233,12 @@ Item {
                 SplitView.preferredWidth: 300
                 SplitView.fillWidth: !pageView.visible
                 visible: !!ws.sheetRequest?.sheet
-                color: Theme.surfacePanel; radius: Theme.radiusLg
+                color: Theme.bgSurface; radius: Theme.radiusCard
                 ColumnLayout {
                     anchors.fill: parent; anchors.margins: Theme.graphFramePadding
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: qsTr("Fiche DSP"); color: Theme.textTitle; font.bold: true; font.pixelSize: Theme.fontTab }
+                        Text { Layout.fillWidth: true; text: qsTr("Fiche DSP"); color: Theme.textStrong; font.bold: true; font.pixelSize: Theme.fontTab }
                         ActionButton {
                             label: "↗"; Accessible.name: qsTr("Détacher la fiche")
                             onClicked: {
@@ -262,7 +262,7 @@ Item {
                         visible: !!model?.requestedModel
                         text: confirmed ? qsTr("Modèle %1 chargé ✓").arg(model.loadedModel)
                               : qsTr("Demandé %1 · chargé %2").arg(model?.requestedModel || "—").arg(model?.loadedModel || "—")
-                        color: confirmed ? Theme.stateOk : Theme.stateWarn; font.pixelSize: Theme.fontSmall
+                        color: confirmed ? Theme.ok : Theme.warn; font.pixelSize: Theme.fontSmall
                     }
                     readonly property var advanced: (sheet?.descriptors.fields || []).filter(f =>
                         f.group === "advanced" && Contract.applies(f,sheet.value,sheet.context) &&
@@ -336,7 +336,7 @@ Item {
                 SplitView.preferredWidth: 20 + ws.meterChannels.length * 22
                 SplitView.minimumWidth: SplitView.preferredWidth
                 SplitView.maximumWidth: SplitView.preferredWidth
-                color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
+                color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
                 Row {
                     anchors.fill: parent
                     anchors.margins: 8
@@ -354,7 +354,7 @@ Item {
                                 meterModel: ws.meterModel
                                 channel: modelData
                             }
-                            Text { text: modelData === "left" ? "L" : modelData === "right" ? "R" : ""; color: Theme.dim; font.pixelSize: Theme.fontSmall; anchors.horizontalCenter: parent.horizontalCenter }
+                            Text { text: modelData === "left" ? "L" : modelData === "right" ? "R" : ""; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall; anchors.horizontalCenter: parent.horizontalCenter }
                         }
                     }
                 }

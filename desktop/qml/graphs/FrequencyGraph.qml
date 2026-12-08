@@ -39,24 +39,24 @@ ThemeCanvas {
     onPaint: {
         var ctx = getContext("2d");
         ctx.reset();
-        ctx.fillStyle = Theme.meterBg;
+        ctx.fillStyle = Theme.bgInset;
         ctx.fillRect(padLeft, 8, plotW, plotH);
         ctx.font = axis.canvasFont;
         ctx.lineWidth = 1;
         axis.ticks.forEach(function (hz) {
             var x = xOf(hz);
-            ctx.strokeStyle = Theme.line;
+            ctx.strokeStyle = Theme.borderStrong;
             ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x, 8 + plotH); ctx.stroke();
         });
-        ctx.fillStyle = Theme.dim;
+        ctx.fillStyle = Theme.textSecondary;
         ctx.textAlign = "left";
         axis.labels.forEach(label => ctx.fillText(label.text, label.start, height - 5));
         for (const db of ResponseScale.ticks(topDb, bottomDb, gridDb)) {
             var y = yOf(db);
-            ctx.strokeStyle = db === 0 ? Theme.controlBorder : Theme.line;
+            ctx.strokeStyle = db === 0 ? Theme.controlBorder : Theme.borderStrong;
             ctx.lineWidth = db === 0 ? 1.5 : 1;
             ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(padLeft + plotW, y); ctx.stroke();
-            ctx.fillStyle = Theme.dim;
+            ctx.fillStyle = Theme.textSecondary;
             ctx.textAlign = "right";
             ctx.fillText((db > 0 ? "+" : "") + db, padLeft - 4, y + 3);
         }
@@ -88,16 +88,16 @@ ThemeCanvas {
                 continue;
             var mx = xOf(mk.hz);
             if (Number.isFinite(mk.db)) {
-                ctx.fillStyle = mk.color || Theme.text;
+                ctx.fillStyle = mk.color || Theme.textPrimary;
                 ctx.beginPath(); ctx.arc(mx, yOf(mk.db), 4, 0, 2 * Math.PI); ctx.fill();
             } else {
-                ctx.strokeStyle = mk.color || Theme.text;
+                ctx.strokeStyle = mk.color || Theme.textPrimary;
                 ctx.lineWidth = 1;
                 ctx.setLineDash([2, 3]);
                 ctx.beginPath(); ctx.moveTo(mx, 8); ctx.lineTo(mx, 8 + plotH); ctx.stroke();
                 ctx.setLineDash([]);
             }
-            ctx.fillStyle = mk.color || Theme.text;
+            ctx.fillStyle = mk.color || Theme.textPrimary;
             if (Number.isFinite(mk.db)) ctx.font = Theme.fontSmall + "px " + Theme.fontMono;
             const label = axis.elidedText(mk.label || "", Qt.ElideRight, Math.max(0, plotW));
             const width = Number.isFinite(mk.db) ? ctx.measureText(label).width : axis.advanceWidth(label);
@@ -118,7 +118,7 @@ ThemeCanvas {
         anchors.centerIn: parent
         visible: graph.emptyText !== ""
         text: graph.emptyText
-        color: Theme.dim
+        color: Theme.textSecondary
         font.pixelSize: Theme.fontSmall
     }
 }

@@ -33,7 +33,7 @@ ColumnLayout {
         Layout.fillHeight: panel.stretch
         implicitHeight: stoppedControls.implicitHeight
         visible: !!panel.source && !panel.vizEnabled
-        color: panel.stretch ? Theme.surfaceDeep : "transparent"
+        color: panel.stretch ? Theme.bgCanvas : "transparent"
         Column {
             id: stoppedControls
             anchors.centerIn: parent
@@ -69,9 +69,9 @@ ColumnLayout {
         active: panel.visible && panel.vizEnabled && Number.isInteger(panel.source.vizIndex) && panel.source.vizIndex >= 0
         visible: active
         sourceComponent: Rectangle {
-            color: Theme.panel
-            border.color: Theme.line
-            radius: Theme.radiusXl
+            color: Theme.bgSurface
+            border.color: Theme.borderStrong
+            radius: Theme.radiusCard
             property string frozenAt: ""
             readonly property string status: wave.frozen ? qsTr("figée à %1").arg(frozenAt)
                 : [qsTr("direct, 1 image/s"), qsTr("direct, 4 images/s"), qsTr("direct, cadence du flux")][rate.currentIndex]
@@ -87,9 +87,9 @@ ColumnLayout {
                     Rectangle {
                         implicitWidth: liveLabel.implicitWidth + 14
                         implicitHeight: 24
-                        color: Theme.panel
-                        border.color: wave.frozen ? Theme.line : Theme.accent
-                        radius: Theme.radiusSm
+                        color: Theme.bgSurface
+                        border.color: wave.frozen ? Theme.borderStrong : Theme.accent
+                        radius: Theme.radiusSmall
                         Text {
                             id: liveLabel
                             anchors.centerIn: parent
@@ -135,8 +135,8 @@ ColumnLayout {
                 Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Rectangle { anchors.fill: parent; color: Theme.surfaceDeep }
-                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: Theme.line }
+                    Rectangle { anchors.fill: parent; color: Theme.bgCanvas }
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: Theme.borderStrong }
                     WaveformView {
                         id: wave
                         displayInterval: [1000, 250, 0][rate.currentIndex] ?? 250

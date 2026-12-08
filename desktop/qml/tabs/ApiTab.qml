@@ -26,14 +26,14 @@ Item {
         if (connected && resource) { resource.dismissError(); resource.refresh() }
     }
     function methodColor(method) {
-        if (method === "DELETE") return Theme.stateDanger
-        if (method === "POST") return Theme.stateOk
-        if (method === "PUT" || method === "PATCH") return Theme.stateWarn
+        if (method === "DELETE") return Theme.mute
+        if (method === "POST") return Theme.ok
+        if (method === "PUT" || method === "PATCH") return Theme.warn
         return Theme.accent
     }
     component MethodBadge: Rectangle {
         required property string method
-        color: "transparent"; border.color: caption.color; radius: Theme.radiusSm
+        color: "transparent"; border.color: caption.color; radius: Theme.radiusSmall
         implicitWidth: Math.max(Theme.listRowHeight, caption.implicitWidth + Theme.graphSectionGap)
         implicitHeight: caption.implicitHeight + Theme.graphControlGap
         Label {
@@ -64,13 +64,13 @@ Item {
                 id: browser
                 width: panes.stacked ? panes.width : Math.min(panes.width * 0.48, Theme.diagnosticApiColumn)
                 height: panes.stacked ? panes.height * 0.4 : panes.height
-                color: Theme.surfacePanel; border.color: Theme.line; radius: Theme.radiusLg
+                color: Theme.bgSurface; border.color: Theme.borderStrong; radius: Theme.radiusCard
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: Theme.graphSectionGap
                     RowLayout {
                         Layout.fillWidth: true
-                        Label { text: qsTr("API SCMixer"); font.bold: true; color: Theme.textTitle; font.pixelSize: Theme.fontTitle }
+                        Label { text: qsTr("API SCMixer"); font.bold: true; color: Theme.textStrong; font.pixelSize: Theme.fontTitle }
                         Label {
                             objectName: "api-summary"
                             Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight
@@ -116,7 +116,7 @@ Item {
                                     background: Rectangle {
                                         color: row.highlighted ? Theme.selectionZone3 : "transparent"
                                         border.color: row.visualFocus ? Theme.accent : "transparent"
-                                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.graphFrameStroke; color: Theme.line }
+                                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.graphFrameStroke; color: Theme.borderStrong }
                                         Rectangle { visible: row.highlighted; height: parent.height; width: Theme.graphStrokeActive; color: Theme.accent }
                                     }
                                     Accessible.name: modelData.method + " " + modelData.path + " " + modelData.summary
@@ -139,7 +139,7 @@ Item {
                 width: Math.max(0, panes.width - x)
                 height: Math.max(0, panes.height - y)
                 padding: Theme.graphFramePadding
-                background: Rectangle { color: Theme.surfacePanel; radius: Theme.radiusLg; border.color: Theme.line }
+                background: Rectangle { color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong }
                 contentWidth: availableWidth
                 clip: true
                 ColumnLayout {
@@ -161,7 +161,7 @@ Item {
                             required property var modelData
                             Layout.fillWidth: true
                             implicitHeight: facts.implicitHeight + 2 * Theme.graphSectionGap
-                            color: Theme.surfaceBase; radius: Theme.radiusLg
+                            color: Theme.bgPanel; radius: Theme.radiusCard
                             ColumnLayout {
                                 id: facts
                                 anchors.centerIn: parent

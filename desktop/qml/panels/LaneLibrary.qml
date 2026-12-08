@@ -36,7 +36,7 @@ ColumnLayout {
     spacing: 4
     Label {
         text: qsTr("Bibliothèque")
-        color: Theme.textTitle
+        color: Theme.textStrong
         font.bold: true
     }
     Label {
@@ -116,8 +116,8 @@ ColumnLayout {
                     font.pixelSize: Theme.fontSmall
                 }
                 background: Rectangle {
-                    color: tile.hovered ? Theme.surfaceRaised : Theme.surfacePanel
-                    radius: Theme.radiusSm
+                    color: tile.hovered ? Theme.bgRaised : Theme.bgSurface
+                    radius: Theme.radiusSmall
                     border.color: tile.visualFocus ? Theme.focusRing : "transparent"
                 }
                 enabled: entry.allowed
@@ -162,9 +162,9 @@ ColumnLayout {
                     width: Math.max(Theme.laneCardWidth, ghostLabel.implicitWidth + 12)
                     height: ghostLabel.implicitHeight + 10
                     visible: pointer.dragging
-                    color: Theme.surfaceRaised
+                    color: Theme.bgRaised
                     border.color: Theme.accent
-                    radius: Theme.radiusSm
+                    radius: Theme.radiusSmall
                     Drag.active: pointer.dragging
                     Drag.keys: ["lane-library"]
                     Drag.source: entry
@@ -183,7 +183,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: entry.offer.reason || ""
-                color: Theme.stateWarn
+                color: Theme.warn
                 font.pixelSize: Theme.fontCaption
             }
             Dialog {

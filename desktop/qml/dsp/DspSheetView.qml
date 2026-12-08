@@ -88,7 +88,7 @@ ColumnLayout {
                 text: tab.text
                 font.pixelSize: Theme.fontNormal
                 font.weight: tab.checked ? Font.DemiBold : Font.Normal
-                color: tab.checked || tab.hovered ? Theme.text : Theme.textSecondary
+                color: tab.checked || tab.hovered ? Theme.textPrimary : Theme.textSecondary
             }
             Rectangle {
                 visible: tab.badge > 0
@@ -96,8 +96,8 @@ ColumnLayout {
                 width: badgeLabel.implicitWidth + Theme.graphSectionGap
                 height: badgeLabel.implicitHeight
                 radius: height / 2
-                color: Theme.surfaceRaised
-                Text { id: badgeLabel; anchors.centerIn: parent; text: tab.badge; color: Theme.text; font.pixelSize: Theme.fontCaption }
+                color: Theme.bgRaised
+                Text { id: badgeLabel; anchors.centerIn: parent; text: tab.badge; color: Theme.textPrimary; font.pixelSize: Theme.fontCaption }
             }
         }
         background: Rectangle {
@@ -109,7 +109,7 @@ ColumnLayout {
                 anchors.left: parent.left
                 anchors.leftMargin: tab.leftPadding
                 width: tab.availableWidth
-                height: Theme.radiusXs
+                height: Theme.markerWidth
                 visible: tab.checked
                 color: Theme.accent
             }
@@ -122,7 +122,7 @@ ColumnLayout {
         clip: true
         Layout.fillWidth: true
         background: Item {
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.radiusHair; color: Theme.line }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.radiusHair; color: Theme.borderStrong }
         }
         onCurrentIndexChanged: if (currentIndex === 2) page.loadVariants()
         SectionTab { objectName: "dsp-parameters-tab"; text: qsTr("Réglages et fonctions") }

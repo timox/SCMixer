@@ -148,7 +148,7 @@ ColumnLayout {
         onPaint: {
             const ctx = getContext("2d")
             ctx.reset()
-            ctx.fillStyle = Theme.surfaceDeep
+            ctx.fillStyle = Theme.bgCanvas
             ctx.fillRect(0,0,width,height)
             const left = comparison.xOf(20)
             const span = comparison.xOf(20000) - left

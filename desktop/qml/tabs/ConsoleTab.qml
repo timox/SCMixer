@@ -58,7 +58,7 @@ Item {
             }
             Text {
                 text: tab.sources ? tab.sources.count + " source(s)" : ""
-                color: Theme.dim
+                color: Theme.textSecondary
                 font.pixelSize: Theme.fontSmall
             }
         }
@@ -163,7 +163,7 @@ Item {
                         onEditRequested: sourceDialog.openFor(tab.sourceAt(sourceId))
                     }
                 }
-                Rectangle { visible: tab.includeOutputs; Layout.fillHeight: true; implicitWidth: 1; color: Theme.line }
+                Rectangle { visible: tab.includeOutputs; Layout.fillHeight: true; implicitWidth: 1; color: Theme.borderStrong }
                 Repeater {
                     model: tab.includeOutputs ? ["master", "cue"] : []
                     delegate: OutputStrip {

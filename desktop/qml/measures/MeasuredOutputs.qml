@@ -19,7 +19,7 @@ GridLayout {
                 return view.running && Number.isFinite(value) ? Number(value).toLocaleString(Qt.locale(), "f", 1) : "—"
             }
             Layout.fillWidth: true
-            color: index < 3 ? Theme.textSecondary : Theme.text
+            color: index < 3 ? Theme.textSecondary : Theme.textPrimary
             font.family: index % 3 ? Theme.fontMono : Qt.application.font.family
             font.pixelSize: Theme.fontSmall
             text: index < 3 || index % 3 === 0 ? modelData : format("left") + " / " + format("right")

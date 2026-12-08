@@ -21,17 +21,17 @@ RowLayout {
     }
     Rectangle {
         width: 8; height: 8; radius: width/2
-        color: status.recording.state === "paused" ? Theme.stateWarn : Theme.recActive
+        color: status.recording.state === "paused" ? Theme.warn : Theme.recActive
     }
     Text {
-        color: status.recording.state === "paused" ? Theme.stateWarn : Theme.stateDangerText
+        color: status.recording.state === "paused" ? Theme.warn : Theme.stateDangerText
         font.pixelSize: Theme.fontSmall; font.bold: true
         text: status.recording.state === "paused" ? qsTr("Pause") : status.detailed ? qsTr("En cours") : "REC"
     }
     Text {
         visible: !status.detailed
         font.family: Theme.fontMono
-        color: status.recording.state === "paused" ? Theme.stateWarn : Theme.textPrimary
+        color: status.recording.state === "paused" ? Theme.warn : Theme.textPrimary
         font.pixelSize: Theme.fontSmall
         text: status.duration(status.recording.recordedSeconds)
             + (status.formatLabel ? " · " + status.formatLabel : "")
@@ -48,8 +48,8 @@ RowLayout {
             font.bold: status.detailed
         }
         background: Rectangle {
-            radius: Theme.radiusSm
-            color: status.detailed ? Theme.mute : parent.down ? Theme.panel2 : "transparent"
+            radius: Theme.radiusControl
+            color: status.detailed ? Theme.mute : parent.down ? Theme.bgRaised : "transparent"
             border.color: parent.visualFocus || parent.hovered ? Theme.focusRing : Theme.controlBorder
         }
         Accessible.name: qsTr("Arrêter l’enregistrement Master")

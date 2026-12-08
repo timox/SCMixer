@@ -26,8 +26,8 @@ RangeControl {
         y: 8
         width: 4
         height: parent.height - 34
-        radius: Theme.radiusXs
-        color: Theme.line
+        radius: Theme.radiusTag
+        color: Theme.borderStrong
     }
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -35,10 +35,10 @@ RangeControl {
         y: track.y + (1 - Math.max(0, Math.min(1, fader.position))) * track.height - height / 2
         width: 28
         height: 16
-        radius: Theme.radiusSm
-        color: Theme.panel2
-        border.color: fader.enabled ? Theme.accent : Theme.dim
-        Rectangle { anchors.centerIn: parent; width: 18; height: 2; color: Theme.text }
+        radius: Theme.radiusSmall
+        color: Theme.bgRaised
+        border.color: fader.enabled ? Theme.accent : Theme.textSecondary
+        Rectangle { anchors.centerIn: parent; width: 18; height: 2; color: Theme.textPrimary }
     }
     TextInput {
         id: field

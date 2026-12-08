@@ -9,7 +9,7 @@ Item {
     property string fullStamp: ""
     property string source: ""
     property alias text: message.text
-    property color color: Theme.text
+    property color color: Theme.textPrimary
     property bool errorLine: false
     property bool marked: false
     implicitHeight: columns.implicitHeight + 2 * Theme.graphFrameStroke
@@ -38,7 +38,7 @@ Item {
             implicitHeight: sourceName.implicitHeight + 2 * Theme.graphFrameStroke
             radius: height / 2
             color: "transparent"
-            border.color: row.errorLine || row.source === "service" ? row.color : Theme.line
+            border.color: row.errorLine || row.source === "service" ? row.color : Theme.borderStrong
             Text {
                 id: sourceName
                 anchors.centerIn: parent

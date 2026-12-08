@@ -2,16 +2,16 @@ import QtQuick
 import SCMixer.Theme
 
 Palette {
-    window: Theme.surfacePanel
+    window: Theme.bgSurface
     windowText: Theme.textPrimary
-    base: Theme.surfaceBase
+    base: Theme.bgPanel
     text: Theme.textPrimary
     placeholderText: Theme.textSecondary
-    button: Theme.surfaceRaised
+    button: Theme.bgRaised
     buttonText: Theme.textPrimary
     highlight: Theme.selection
-    highlightedText: Theme.surfaceBase
-    toolTipBase: Theme.surfaceRaised
+    highlightedText: Theme.bgPanel
+    toolTipBase: Theme.bgRaised
     toolTipText: Theme.textPrimary
     dark: Theme.controlBorder
 }

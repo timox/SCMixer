@@ -7,7 +7,7 @@ Rectangle {
     id: screen
     width: 1280
     height: 800
-    color: Theme.surfaceDeep
+    color: Theme.bgCanvas
 
     QtObject {
         id: resource

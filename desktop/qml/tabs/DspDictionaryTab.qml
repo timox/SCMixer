@@ -91,7 +91,7 @@ Item {
             Pane {
                 visible: page.stagesVisible
                 padding: Theme.graphFramePadding
-                background: Rectangle { color: Theme.surfaceBase; border.color: Theme.line; radius: Theme.radiusMd }
+                background: Rectangle { color: Theme.bgPanel; border.color: Theme.borderStrong; radius: Theme.radiusControl }
                 Layout.fillWidth: !page.wideStages
                 Layout.preferredWidth: Math.min(page.width * 0.4, Theme.dictionaryStageWidth)
                 Layout.maximumWidth: page.wideStages ? Theme.dictionaryStageWidth : Infinity
@@ -102,7 +102,7 @@ Item {
                         text: qsTr("Étages DSP · %1").arg(page.rows.length)
                         font.pixelSize: Theme.fontPanelTitle
                         font.bold: true
-                        color: Theme.textTitle
+                        color: Theme.textStrong
                     }
                     Styled.TextField {
                         id: filter
@@ -143,9 +143,9 @@ Item {
                             height: visible ? Theme.listGroupHeight : 0
                             highlighted: modelData.key === page.currentRow?.key && (!page.requested || page.selectedKey === modelData.key)
                             background: Rectangle {
-                                color: parent.highlighted ? Theme.panel2 : "transparent"
+                                color: parent.highlighted ? Theme.bgRaised : "transparent"
                                 border.color: parent.highlighted || parent.visualFocus ? Theme.accent : "transparent"
-                                radius: Theme.radiusSm
+                                radius: Theme.radiusSmall
                             }
                             Accessible.name: modelData.descriptor.label
                             contentItem: RowLayout {
@@ -167,7 +167,7 @@ Item {
             Pane {
                 visible: (page.wideStages || !page.stagesVisible) && (page.wideContext || !page.contextVisible)
                 padding: Theme.graphFramePadding
-                background: Rectangle { color: Theme.surfacePanel; border.color: Theme.line; radius: Theme.radiusMd }
+                background: Rectangle { color: Theme.bgSurface; border.color: Theme.borderStrong; radius: Theme.radiusControl }
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.fillHeight: true
@@ -197,7 +197,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.min(implicitWidth, Math.max(0, parent.width - stageKey.width - Theme.space5))
                                 text: page.descriptor.label || qsTr("Aucun étage")
-                                color: Theme.textTitle
+                                color: Theme.textStrong
                                 font.pixelSize: Theme.fontStageTitle
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideRight

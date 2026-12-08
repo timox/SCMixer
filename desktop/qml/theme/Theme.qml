@@ -8,27 +8,44 @@ QtObject {
     property string density: "compact"
     readonly property string actionBorder: "#8294a4"
     readonly property string stateDangerText: "#f2a59c"
-    readonly property string bg: "#171e25"
-    readonly property string panel: "#212b35"
-    readonly property string panel2: "#303e4b"
-    readonly property string line: "#43525f"
-    readonly property string text: "#d3dee6"
-    readonly property string dim: "#a4b2be"
-    readonly property string title: "#c3d0db"
-    readonly property string accent: "#99c3cb"
-    readonly property string sourceStrip: "#26333e"
-    readonly property string outputStrip: "#293741"
+    readonly property string bgCanvas: "#10151a"
+    readonly property string bgPanel: "#151b21"
+    readonly property string bgSurface: "#1b232a"
+    readonly property string bgRaised: "#212a33"
+    readonly property string bgInset: "#0d1216"
+    readonly property string bgHover: "#252f39"
+    readonly property string bgSubtle: "#2a3540"
+    readonly property string borderStrong: "#33404c"
+    readonly property string borderHairline: "#26313b"
+    readonly property string gridDot: "#2c3742"
+    readonly property string textStrong: "#eef3f6"
+    readonly property string textPrimary: "#d3dee6"
+    readonly property string textSecondary: "#a4b2be"
+    readonly property string textMuted: "#8f9eab"
+    readonly property string textDisabled: "#5f6d7a"
+    readonly property string accent: "#8fd3dc"
+    readonly property string accentFaint: "#248fd3dc"
+    readonly property string accentRing: "#478fd3dc"
     readonly property string dspHighlight: "#ffc46b"
     readonly property string dspHighlightBg: "#392e20"
     readonly property string ok: "#6cc08b"
+    readonly property string okFaint: "#266cc08b"
     readonly property string warn: "#e0b354"
-    readonly property string mute: "#d9645a"
-    readonly property string meterBg: "#0f1114"
+    readonly property string bypass: "#e0b354"
+    readonly property string bypassFaint: "#26e0b354"
+    readonly property string mute: "#e66767"
+    readonly property string muteFaint: "#24e66767"
+    readonly property string meterLow: "#199e70"
+    readonly property string meterHot: "#c98500"
+    readonly property string meterClip: mute
+    readonly property string meterTrack: "#222c35"
     readonly property string bandLow: "#d9845a"
     readonly property string bandMid: "#6cc08b"
     readonly property string bandHigh: "#5aa9e6"
+    readonly property string bandHighFaint: "#405aa9e6"
     readonly property string preview: "#ffffff"
     readonly property string dynamics: warn
+    readonly property string dynamicsFaint: "#1fe0b354"
     readonly property var mixage: ({"label":"Mixage","color":"#92b0bc"})
     readonly property var traitements: ({"label":"Traitements","color":"#afa4c2"})
     readonly property var dictionnaire: ({"label":"Dictionnaire DSP","color":"#afa4c2"})
@@ -39,57 +56,47 @@ QtObject {
     readonly property string dangerBg: "#3a1f1f"
     readonly property string cautionBg: "#33301f"
     readonly property alias onAccent: theme.valueOnAccent
-    readonly property string valueOnAccent: "#101215"
-    readonly property string meterLow: "#2f7a4c"
+    readonly property string valueOnAccent: "#0c1215"
     readonly property string codeComment: "#8996a8"
     readonly property string codeString: "#a3d8a4"
     readonly property string codeNumber: "#efc889"
     readonly property string codeIdent: "#79c4f8"
-    readonly property string surfaceBase: bg
-    readonly property string surfacePanel: panel
-    readonly property string surfaceRaised: panel2
-    readonly property string textPrimary: text
-    readonly property string textSecondary: dim
-    readonly property string textTitle: title
     readonly property string controlBorder: "#7a8c9b"
     readonly property string focusRing: accent
     readonly property string selection: accent
-    readonly property string stateOk: ok
-    readonly property string stateWarn: warn
-    readonly property string stateDanger: mute
-    readonly property string signalPre: dim
+    readonly property string signalPre: textSecondary
     readonly property string signalPost: accent
     readonly property string recActive: mute
-    readonly property string nodeSource: "#c5edcd"
-    readonly property string nodeSourceBg: "#293e31"
-    readonly property string nodeSourceLine: "#7baa86"
-    readonly property string nodeOutput: "#f4d0e3"
-    readonly property string nodeOutputBg: "#44303e"
-    readonly property string nodeOutputLine: "#b68ba3"
-    readonly property string nodeSynth: "#c6e4ff"
-    readonly property string nodeSynthBg: "#28394c"
-    readonly property string nodeSynthLine: "#7999b5"
-    readonly property string nodeVst: "#e6d6ff"
-    readonly property string nodeVstBg: "#3d324c"
-    readonly property string nodeVstLine: "#a393b8"
+    readonly property string sigAudio: "#63b3ff"
+    readonly property string catSource: "#39c6b0"
+    readonly property string catSourceBg: "#1f3a3d"
+    readonly property string catSourceLine: "#2f8d81"
+    readonly property string catStage: "#5aa9e6"
+    readonly property string catStageBg: "#243644"
+    readonly property string catStageLine: "#447aa4"
+    readonly property string catPlugin: "#a78bfa"
+    readonly property string catPluginBg: "#2f3247"
+    readonly property string catPluginLine: "#7667b1"
+    readonly property string catBus: "#e0b354"
+    readonly property string catBusBg: "#373730"
+    readonly property string catBusLine: "#9b8145"
+    readonly property string catOut: "#6cc08b"
+    readonly property string catOutBg: "#263938"
+    readonly property string catOutLine: "#508969"
     readonly property string nodeMerge: "#ffd8ce"
     readonly property string nodeMergeBg: "#493531"
     readonly property string nodeMergeLine: "#b68d80"
     readonly property string nodeGroup: "#bce9e5"
     readonly property string nodeGroupBg: "#263f3e"
     readonly property string nodeGroupLine: "#82aaa6"
-    readonly property string nodeBus: "#f6dda6"
-    readonly property string nodeBusBg: "#403726"
-    readonly property string nodeBusLine: "#bca16c"
-    readonly property string nodeGeneric: nodeSynth
-    readonly property string nodeGenericBg: nodeSynthBg
-    readonly property string nodeGenericLine: nodeSynthLine
-    readonly property string surfaceDeep: meterBg
-    readonly property string selectionZone1: "#0d99c3cb"
-    readonly property string selectionZone2: "#1499c3cb"
-    readonly property string selectionZone3: "#2199c3cb"
-    readonly property string selectionZone4: "#3d99c3cb"
-    readonly property string busLane: "#1af6dda6"
+    readonly property string nodeGeneric: catStage
+    readonly property string nodeGenericBg: catStageBg
+    readonly property string nodeGenericLine: catStageLine
+    readonly property string selectionZone1: "#0d8fd3dc"
+    readonly property string selectionZone2: "#148fd3dc"
+    readonly property string selectionZone3: "#218fd3dc"
+    readonly property string selectionZone4: "#3d8fd3dc"
+    readonly property string busLane: "#1ae0b354"
     readonly property string bandLowMid: "#d6b35c"
     readonly property string bandHighMid: "#4fb5ae"
     readonly property string bandAir: "#9b8fe0"
@@ -112,11 +119,12 @@ QtObject {
     readonly property int graphControlGap: 4
     readonly property int graphSectionGap: 8
     readonly property int radiusHair: 1
-    readonly property int radiusXs: 2
-    readonly property int radiusSm: 3
-    readonly property int radiusMd: 4
-    readonly property int radiusLg: 5
-    readonly property int radiusXl: 6
+    readonly property int radiusWindow: 12
+    readonly property int radiusCard: 10
+    readonly property int radiusControl: 8
+    readonly property int radiusSmall: 6
+    readonly property int radiusChip: 5
+    readonly property int radiusTag: 4
     readonly property int diagnosticEngineColumn: 400
     readonly property int diagnosticApiColumn: 560
     readonly property int diagnosticOperationHeight: 32
@@ -184,7 +192,11 @@ QtObject {
     readonly property int laneCardWidth: 126
     readonly property int laneCardHeight: 64
     readonly property int laneIndent: 12
-    readonly property var graphBadgeKinds: ({"input":{"label":"Entrée","family":"nodeSource","shape":"M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z","glyph":"M5 12 H13 M10 8 L14 12 L10 16 M17 7 V17"},"synth":{"label":"Traitement","family":"nodeSynth","shape":"M5 1 H19 Q23 1 23 5 V19 Q23 23 19 23 H5 Q1 23 1 19 V5 Q1 1 5 1 Z","glyph":"M5 14 C8 14 8 6 11 10 S14 19 19 9"},"selector":{"label":"Sélecteur","family":"nodeMerge","shape":"M12 1 L23 12 L12 23 L1 12 Z","glyph":"M6 9 H9 L14 13 H18 M6 15 H9 L12 12"},"vst":{"label":"Plugin VST3","family":"nodeVst","shape":"M6 2 H18 L23 12 L18 22 H6 L1 12 Z","glyph":"M9 6 V10 M15 6 V10 M8 10 H16 V12 Q16 16 12 16 Q8 16 8 12 Z M12 16 V19"},"output":{"label":"Sortie son","family":"nodeOutput","shape":"M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z","glyph":"M5 10 H8 L13 6 V18 L8 14 H5 Z M16 9 Q19 12 16 15"},"bus":{"label":"Bus","family":"nodeBus","shape":"M7 5 H17 A7 7 0 0 1 17 19 H7 A7 7 0 0 1 7 5 Z","glyph":"M6 10 H18 M6 14 H18"},"group":{"label":"Groupe","family":"nodeGroup","shape":"M4 1 H20 Q23 1 23 4 V20 Q23 23 20 23 H4 Q1 23 1 20 V4 Q1 1 4 1 Z","glyph":"M7 10 V7 H10 M14 7 H17 V10 M17 14 V17 H14 M10 17 H7 V14","dashed":true}})
+    readonly property int markerWidth: 2
+    readonly property int selectionBarWidth: 3
+    readonly property int labelGap: 3
+    readonly property int occupationInset: 3
+    readonly property var graphBadgeKinds: ({"input":{"label":"Entrée","family":"catSource","shape":"M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z","glyph":"M5 12 H13 M10 8 L14 12 L10 16 M17 7 V17"},"synth":{"label":"Traitement","family":"catStage","shape":"M5 1 H19 Q23 1 23 5 V19 Q23 23 19 23 H5 Q1 23 1 19 V5 Q1 1 5 1 Z","glyph":"M5 14 C8 14 8 6 11 10 S14 19 19 9"},"selector":{"label":"Sélecteur","family":"nodeMerge","shape":"M12 1 L23 12 L12 23 L1 12 Z","glyph":"M6 9 H9 L14 13 H18 M6 15 H9 L12 12"},"vst":{"label":"Plugin VST3","family":"catPlugin","shape":"M6 2 H18 L23 12 L18 22 H6 L1 12 Z","glyph":"M9 6 V10 M15 6 V10 M8 10 H16 V12 Q16 16 12 16 Q8 16 8 12 Z M12 16 V19"},"output":{"label":"Sortie son","family":"catOut","shape":"M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z","glyph":"M5 10 H8 L13 6 V18 L8 14 H5 Z M16 9 Q19 12 16 15"},"bus":{"label":"Bus","family":"catBus","shape":"M7 5 H17 A7 7 0 0 1 17 19 H7 A7 7 0 0 1 7 5 Z","glyph":"M6 10 H18 M6 14 H18"},"group":{"label":"Groupe","family":"nodeGroup","shape":"M4 1 H20 Q23 1 23 4 V20 Q23 23 20 23 H4 Q1 23 1 20 V4 Q1 1 4 1 Z","glyph":"M7 10 V7 H10 M14 7 H17 V10 M17 14 V17 H14 M10 17 H7 V14","dashed":true}})
 
     function graphBadgeKind(kind) {
         return Object.prototype.hasOwnProperty.call(graphBadgeKinds, kind) ? kind : "synth"

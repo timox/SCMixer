@@ -6,9 +6,9 @@ Button {
     id: button
     property string title: ""
     property bool expanded: false
-    property color titleColor: Theme.title
+    property color titleColor: Theme.textStrong
 
-    palette.button: Theme.panel2
+    palette.button: Theme.bgRaised
     palette.buttonText: titleColor
     text: expanded ? qsTr("▾ %1").arg(title) : qsTr("▸ %1").arg(title)
     Accessible.name: title
@@ -22,9 +22,9 @@ Button {
         elide: Text.ElideRight
     }
     background: Rectangle {
-        radius: Theme.radiusSm
+        radius: Theme.radiusControl
         implicitHeight: 28
-        color: button.hovered || button.expanded ? Theme.panel2 : Theme.panel
+        color: button.hovered || button.expanded ? Theme.bgRaised : Theme.bgSurface
         border.color: button.visualFocus ? Theme.accent : "transparent"
     }
 }

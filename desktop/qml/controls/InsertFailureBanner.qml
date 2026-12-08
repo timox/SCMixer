@@ -17,7 +17,7 @@ RowLayout {
             + " · " + banner.failure.sourceName + " · " + banner.failure.name + " · " + banner.failure.instanceId.slice(0, 8)
             + (["failed", "ejected"].includes(banner.failure.status)
                 ? " · " + (banner.failure.directConfirmed === true ? qsTr("Chemin direct confirmé") : qsTr("Chemin direct à confirmer")) : "")
-        color: banner.failure?.status === "ejected" && banner.failure.directConfirmed === true ? Theme.dim : Theme.warn
+        color: banner.failure?.status === "ejected" && banner.failure.directConfirmed === true ? Theme.textSecondary : Theme.warn
         wrapMode: Text.Wrap
         Accessible.name: text
     }

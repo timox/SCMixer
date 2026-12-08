@@ -71,10 +71,10 @@ ColumnLayout {
             displayText: row.editor.channelTitle(row.input)
             currentIndex: row.options.findIndex(choice => choice.first === row.input.first)
             background: Rectangle {
-                radius: Theme.radiusSm
-                color: Theme.surfaceBase
+                radius: Theme.radiusSmall
+                color: Theme.bgPanel
                 border.color: selector.visualFocus ? Theme.focusRing
-                    : row.editor.owners(row.input).length ? Theme.stateWarn : Theme.actionBorder
+                    : row.editor.owners(row.input).length ? Theme.warn : Theme.actionBorder
             }
             delegate: ItemDelegate {
                 required property var modelData
@@ -129,7 +129,7 @@ ColumnLayout {
         readonly property string others: row.editor.duplicates(row.index)
         visible: !!others
         text: qsTr("●  Aussi utilisé par %1").arg(others)
-        color: Theme.stateWarn
+        color: Theme.warn
         font.pixelSize: Theme.fontSmall
         wrapMode: Text.Wrap
     }

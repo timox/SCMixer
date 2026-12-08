@@ -2,7 +2,7 @@ import QtQuick
 
 Canvas {
     // Les lectures faites par onPaint ne créent pas de liaison de propriété.
-    readonly property var paintTokens: [Theme.line, Theme.text, Theme.dim, Theme.accent,
-        Theme.panel, Theme.bandLow, Theme.meterBg, Theme.warn, Theme.fontGraph, Theme.fontFamily]
+    readonly property var paintTokens: [Theme.borderStrong, Theme.textPrimary, Theme.textSecondary, Theme.accent,
+        Theme.bgSurface, Theme.bandLow, Theme.bgInset, Theme.warn, Theme.fontGraph, Theme.fontFamily]
     onPaintTokensChanged: requestPaint()
 }

@@ -19,20 +19,20 @@ Pane {
     property bool canReplace: false
     readonly property string instanceId: instance.instanceId
     readonly property var stateTable: ({
-        opening: {label: qsTr("Ouverture…"), color: Theme.stateWarn, eject: true},
-        active: {label: qsTr("Actif"), color: Theme.stateOk, eject: true},
-        unresponsive: {label: qsTr("Chaîne sans réponse"), color: Theme.stateWarn, eject: true},
-        failed: {label: qsTr("En panne"), color: Theme.stateDanger, fault: true, direct: true, eject: true},
-        missing: {label: qsTr("Introuvable"), color: Theme.stateDanger, fault: true, direct: true},
+        opening: {label: qsTr("Ouverture…"), color: Theme.warn, eject: true},
+        active: {label: qsTr("Actif"), color: Theme.ok, eject: true},
+        unresponsive: {label: qsTr("Chaîne sans réponse"), color: Theme.warn, eject: true},
+        failed: {label: qsTr("En panne"), color: Theme.mute, fault: true, direct: true, eject: true},
+        missing: {label: qsTr("Introuvable"), color: Theme.mute, fault: true, direct: true},
         ejected: {label: qsTr("Éjecté"), color: Theme.textSecondary, direct: true}
     })
     readonly property var statusInfo: stateTable[instance.status] || {label: instance.status || qsTr("Inconnu"), color: Theme.textSecondary}
     readonly property bool fault: statusInfo.fault === true
     padding: Theme.graphSectionGap
     background: Rectangle {
-        color: card.fault ? Theme.dangerBg : Theme.surfaceRaised
-        radius: Theme.radiusXl
-        border.color: card.fault ? Theme.stateDanger : Theme.controlBorder
+        color: card.fault ? Theme.dangerBg : Theme.bgRaised
+        radius: Theme.radiusCard
+        border.color: card.fault ? Theme.mute : Theme.controlBorder
     }
 
     contentItem: ColumnLayout {

@@ -45,9 +45,9 @@ ListView {
         Accessible.selected: chosen
         onClicked: tree.picked(entry.item.id)
         background: Rectangle {
-            color: line.chosen ? Theme.surfaceRaised : Nav.zone(line.entry, tree.trail, Theme)
+            color: line.chosen ? Theme.bgRaised : Nav.zone(line.entry, tree.trail, Theme)
             border.color: line.visualFocus ? Theme.focusRing : line.chosen ? Theme.accent : "transparent"
-            radius: Theme.radiusSm
+            radius: Theme.radiusSmall
             Row {
                 x: Theme.graphControlGap
                 height: parent.height

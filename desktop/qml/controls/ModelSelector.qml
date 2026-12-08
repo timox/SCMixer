@@ -18,7 +18,7 @@ Row {
     Text {
         anchors.verticalCenter: parent.verticalCenter
         text: selector.label
-        color: Theme.dim
+        color: Theme.textSecondary
         font.pixelSize: Theme.fontSmall
         visible: selector.label !== ""
     }
@@ -35,14 +35,14 @@ Row {
                 objectName: "option-" + modelData
                 width: optionText.implicitWidth + 16
                 height: 24
-                color: current ? Theme.accent : Theme.panel2
-                border.color: Theme.line
+                color: current ? Theme.accent : Theme.bgRaised
+                border.color: Theme.borderStrong
                 opacity: !selector.enabled ? 0.45 : 1
                 Text {
                     id: optionText
                     anchors.centerIn: parent
                     text: option.modelData
-                    color: option.current ? Theme.onAccent : Theme.text
+                    color: option.current ? Theme.onAccent : Theme.textPrimary
                     font.pixelSize: Theme.fontSmall
                 }
                 MouseArea {
@@ -63,7 +63,7 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         visible: selector.unavailable.indexOf(selector.confirmedValue) >= 0
         text: selector.confirmedValue + " indisponible (réglage enregistré)"
-        color: Theme.dim
+        color: Theme.textSecondary
         font.pixelSize: Theme.fontSmall
     }
 }

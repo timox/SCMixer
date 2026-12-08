@@ -47,7 +47,7 @@ TestCase {
     Component {
         id: window
         ApplicationWindow {
-            width: 1280; height: 800; visible: true; color: Theme.surfaceBase
+            width: 1280; height: 800; visible: true; color: Theme.bgPanel
             property alias dialog: editor
             SourceDialog {
                 id: editor; resource: commands; sources: library

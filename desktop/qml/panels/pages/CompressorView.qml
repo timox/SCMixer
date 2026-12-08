@@ -24,7 +24,7 @@ Item {
     property var client: null
     property var curves: null
     property string title: ""
-    property color titleColor: Theme.title
+    property color titleColor: Theme.textStrong
     property var value: ({})
     property var descriptors: ({ fields: [] })
     property var docs: []
@@ -79,7 +79,7 @@ Item {
             thresholds: {
                 if (view.appliedVariant)
                     return [];
-                var list = [{ value: view.value.thresholdDb, label: "seuil " + Number(view.value.thresholdDb).toFixed(1) + " dB", color: Theme.text }];
+                var list = [{ value: view.value.thresholdDb, label: "seuil " + Number(view.value.thresholdDb).toFixed(1) + " dB", color: Theme.textPrimary }];
                 if (controls.dragging && controls.preview.thresholdDb !== view.value.thresholdDb)
                     list.push({ value: controls.preview.thresholdDb, label: "aperçu", color: Theme.preview });
                 return list;

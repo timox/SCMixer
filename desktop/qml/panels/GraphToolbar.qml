@@ -34,8 +34,8 @@ ColumnLayout {
         property bool selected: false
         Accessible.selected: selected
         background: Rectangle {
-            radius: Theme.radiusSm
-            color: parent.selected ? Theme.surfaceRaised : "transparent"
+            radius: Theme.radiusSmall
+            color: parent.selected ? Theme.bgRaised : "transparent"
             border.color: parent.visualFocus ? Theme.focusRing : Theme.controlBorder
         }
     }
@@ -99,7 +99,7 @@ ColumnLayout {
             id: stamp
             objectName: "graph-snapshot-status"
             text: header.statusLabel
-            color: header.status === "running" ? Theme.textSecondary : Theme.stateWarn
+            color: header.status === "running" ? Theme.textSecondary : Theme.warn
             font.pixelSize: Theme.fontSmall
             verticalAlignment: Text.AlignVCenter
             height: implicitHeight + Theme.graphSectionGap
@@ -116,7 +116,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: !!header.error
         text: header.error || ""
-        color: Theme.stateWarn
+        color: Theme.warn
         font.pixelSize: Theme.fontSmall
         wrapMode: Text.Wrap
     }
@@ -138,7 +138,7 @@ ColumnLayout {
                     onClicked: header.picked(segment.modelData.item.id)
                     background: Rectangle {
                         color: Nav.zone(segment.modelData, header.trail, Theme)
-                        radius: Theme.radiusSm
+                        radius: Theme.radiusSmall
                         border.color: crumb.visualFocus || header.selectedId === segment.modelData.item.id ? Theme.accent : Theme.controlBorder
                     }
                 }

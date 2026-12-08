@@ -13,12 +13,12 @@ Pane {
     signal createVariant()
     readonly property var excerpt: SheetModel.sourceExcerpt(sheet.implementation)
     padding: Theme.graphFramePadding
-    background: Rectangle { color: Theme.surfaceRaised; border.color: Theme.line; radius: Theme.radiusMd }
+    background: Rectangle { color: Theme.bgRaised; border.color: Theme.borderStrong; radius: Theme.radiusControl }
     contentItem: ColumnLayout {
         spacing: Theme.graphSectionGap
         RowLayout {
             Layout.fillWidth: true
-            Label { Layout.fillWidth: true; text: qsTr("Code de l’étage"); font.bold: true; color: Theme.textTitle }
+            Label { Layout.fillWidth: true; text: qsTr("Code de l’étage"); font.bold: true; color: Theme.textStrong }
             ActionButton {
                 objectName: "dictionary-open-code"
                 label: qsTr("Voir la SynthDef")
@@ -34,7 +34,7 @@ Pane {
             contentWidth: availableWidth
             clip: true
             padding: Theme.graphSectionGap
-            background: Rectangle { color: Theme.surfaceBase; radius: Theme.radiusSm }
+            background: Rectangle { color: Theme.bgPanel; radius: Theme.radiusSmall }
             ColumnLayout {
                 width: codeScroll.availableWidth
                 CodeView {
@@ -68,7 +68,7 @@ Pane {
             objectName: "dictionary-create-variant"
             onClicked: sidebar.createVariant()
         }
-        Label { text: qsTr("Notes"); font.bold: true; color: Theme.textTitle }
+        Label { text: qsTr("Notes"); font.bold: true; color: Theme.textStrong }
         DspNotesTab {
             objectName: "dictionary-context-notes"
             Layout.fillWidth: true

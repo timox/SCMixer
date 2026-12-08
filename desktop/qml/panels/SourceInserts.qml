@@ -104,7 +104,7 @@ ColumnLayout {
     Component.onCompleted: Qt.callLater(refreshAvailability)
 
     component Caption: Label {
-        color: Theme.textTitle
+        color: Theme.textStrong
         font.pixelSize: Theme.fontSmall
         font.weight: Font.DemiBold
     }
@@ -114,7 +114,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         color: Theme.textPrimary
         font.pixelSize: Theme.fontSmall
-        background: Rectangle { radius: Theme.radiusMd; color: Theme.surfaceRaised }
+        background: Rectangle { radius: Theme.radiusControl; color: Theme.bgRaised }
         HoverHandler { id: chipHover }
         Styled.ToolTip.visible: truncated && chipHover.hovered
         Styled.ToolTip.text: text
@@ -129,17 +129,17 @@ ColumnLayout {
         padding: waiting ? Theme.space5 : 0
         text: panel.errorText || panel.resource?.error || panel.insertionProblem
         textFormat: Text.PlainText
-        color: panel.errorText || panel.resource?.error ? Theme.stateDangerText : Theme.stateWarn
+        color: panel.errorText || panel.resource?.error ? Theme.stateDangerText : Theme.warn
         font.pixelSize: Theme.fontSmall
         visible: !!text
         wrapMode: Text.Wrap
-        background: Rectangle { color: parent.waiting ? Theme.cautionBg : "transparent"; radius: Theme.radiusMd }
+        background: Rectangle { color: parent.waiting ? Theme.cautionBg : "transparent"; radius: Theme.radiusControl }
     }
     Pane {
         Layout.fillWidth: true
         padding: Theme.graphSectionGap
         visible: !!panel.sourceId
-        background: Rectangle { radius: Theme.radiusXl; color: Theme.surfaceBase }
+        background: Rectangle { radius: Theme.radiusCard; color: Theme.bgPanel }
         contentItem: ColumnLayout {
             Caption { text: qsTr("Position dans la chaîne") }
             Styled.ComboBox {
@@ -164,8 +164,8 @@ ColumnLayout {
                 Rectangle { visible: !!panel.previousLabel; implicitWidth: Theme.graphSectionGap; implicitHeight: Theme.graphFrameStroke; color: Theme.textSecondary }
                 StageChip {
                     text: qsTr("Inserts VST3 · %1").arg(panel.inserts.length)
-                    color: Theme.nodeVst
-                    background: Rectangle { radius: Theme.radiusMd; color: Theme.nodeVstBg; border.color: Theme.nodeVstLine }
+                    color: Theme.catPlugin
+                    background: Rectangle { radius: Theme.radiusTag; color: Theme.catPluginBg; border.color: Theme.catPluginLine }
                 }
                 Rectangle { visible: !!panel.nextLabel; implicitWidth: Theme.graphSectionGap; implicitHeight: Theme.graphFrameStroke; color: Theme.textSecondary }
                 StageChip { text: panel.nextLabel; visible: !!text; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth; Layout.minimumWidth: 0 }
@@ -266,7 +266,7 @@ ColumnLayout {
                     y: Theme.graphFrameStroke
                     width: Math.max(0, addition.width - 2 * x)
                     height: Math.max(0, addition.height - 2 * y)
-                    radius: Theme.radiusXl
+                    radius: Theme.radiusCard
                 }
             }
             DropArea {
@@ -332,7 +332,7 @@ ColumnLayout {
                             strokeColor: insertBorder.parent.activeFocus ? Theme.focusRing : Theme.controlBorder
                             strokeStyle: panel.choiceProblem ? ShapePath.DashLine : ShapePath.SolidLine
                             fillColor: panel.choiceProblem ? "transparent" : Theme.accent
-                            PathRectangle { x: Theme.radiusHair; y: x; width: Math.max(0, insertBorder.width - 2*x); height: Math.max(0, insertBorder.height - 2*y); radius: Theme.radiusSm }
+                            PathRectangle { x: Theme.radiusHair; y: x; width: Math.max(0, insertBorder.width - 2*x); height: Math.max(0, insertBorder.height - 2*y); radius: Theme.radiusSmall }
                         }
                     }
                     onClicked: panel.insertEffect(panel.selectedPath)

@@ -5,7 +5,7 @@ import "../../qml/panels"
 import "couloirs.js" as Fixture
 
 Rectangle {
-    id:screen; width:1280; height:800; color:Theme.surfaceDeep
+    id:screen; width:1280; height:800; color:Theme.bgCanvas
     QtObject {
         id:client; property bool connected:true; signal eventReceived(string type,var data)
     }

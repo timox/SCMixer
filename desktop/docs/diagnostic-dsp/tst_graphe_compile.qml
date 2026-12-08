@@ -12,7 +12,7 @@ TestCase {
     ApplicationWindow {
         id: window
         width: 1280; height: 800
-        visible: true; color: Theme.bg; palette: MixerPalette {}
+        visible: true; color: Theme.bgPanel; palette: MixerPalette {}
         DspDictionaryTab {
             id: dictionary
             anchors.fill: parent

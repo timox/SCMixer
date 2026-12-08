@@ -15,7 +15,7 @@ function label(status) {
 
 function streamColor(stream) {
     if (stream === "stderr" || stream === "error") return "stateDangerText"
-    return stream === "service" ? "accent" : "text"
+    return stream === "service" ? "accent" : "textPrimary"
 }
 
 function timeLabel(value) {

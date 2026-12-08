@@ -8,7 +8,7 @@ ToolBar {
     id: bar
     required property var mixer
     implicitHeight: 48
-    background: Rectangle { color: Theme.bg }
+    background: Rectangle { color: Theme.bgPanel }
     RowLayout {
         anchors.fill: parent
         anchors.margins: 3
@@ -47,15 +47,15 @@ ToolBar {
                     contentItem: Label {
                         text: parent.text
                         font.pixelSize: Theme.fontTab
-                        color: parent.checked ? Theme.bg : Theme.dim
+                        color: parent.checked ? Theme.bgPanel : Theme.textSecondary
                         font.weight: parent.checked ? Font.DemiBold : Font.Normal
                         verticalAlignment: Text.AlignVCenter
                     }
                     background: Rectangle {
-                        radius: Theme.radiusMd
-                        color: parent.checked ? Theme.accent : parent.hovered ? Theme.panel : "transparent"
+                        radius: Theme.radiusControl
+                        color: parent.checked ? Theme.accent : parent.hovered ? Theme.bgSurface : "transparent"
                         border.width: parent.visualFocus ? 2 : 0
-                        border.color: parent.visualFocus ? Theme.text : "transparent"
+                        border.color: parent.visualFocus ? Theme.textPrimary : "transparent"
                     }
                 }
             }

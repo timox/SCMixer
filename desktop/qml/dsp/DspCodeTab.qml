@@ -43,7 +43,7 @@ ScrollView {
             text: codeArea.sheet.appliedVariant && codeArea.sheet.appliedVariant.note
                   ? qsTr("Note de la variante appliquée · %1").arg(codeArea.sheet.appliedVariant.note) : ""
             textFormat: Text.PlainText
-            color: Theme.dim
+            color: Theme.textSecondary
             wrapMode: Text.Wrap
         }
         Text {
@@ -55,7 +55,7 @@ ScrollView {
         }
         Text {
             Layout.fillWidth: true
-            color: Theme.dim
+            color: Theme.textSecondary
             wrapMode: Text.Wrap
             text: (codeArea.sheet.implementation || {}).fixed || ""
             visible: text !== ""

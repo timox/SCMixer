@@ -21,7 +21,7 @@ AbstractButton {
     contentItem: Item {
         Item {
             anchors.verticalCenter: parent.verticalCenter
-            width: control.centerContents ? Math.min(parent.width,control.badgeSize+Theme.radiusSm+caption.implicitWidth) : parent.width
+            width: control.centerContents ? Math.min(parent.width,control.badgeSize+Theme.labelGap+caption.implicitWidth) : parent.width
             x: control.centerContents ? (parent.width-width)/2 : 0
             GraphBadge {
                 id: badge
@@ -30,7 +30,7 @@ AbstractButton {
             }
             Column {
                 id: labels
-                anchors.left: badge.right; anchors.leftMargin: Theme.radiusSm
+                anchors.left: badge.right; anchors.leftMargin: Theme.labelGap
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 visible: !control.iconOnly
                 Text {

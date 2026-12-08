@@ -14,10 +14,13 @@ function luminance(name) {
 }
 
 for (const [front, back, minimum] of [
-    ['text', 'panel', 4.5], ['dim', 'panel2', 4.5], ['title', 'panel', 4.5],
+    ['textPrimary', 'bgSurface', 4.5], ['textSecondary', 'bgSurface', 4.5], ['textMuted', 'bgSurface', 4.5],
+    ['textPrimary', 'bgPanel', 4.5], ['textSecondary', 'bgPanel', 4.5], ['textMuted', 'bgPanel', 4.5],
+    ['textSecondary', 'bgRaised', 4.5], ['textMuted', 'bgSubtle', 4.5], ['textStrong', 'bgSurface', 4.5],
+    ['onAccent', 'accent', 4.5], ['accent', 'bgPanel', 3], ['controlBorder', 'bgSurface', 3],
+    ['controlBorder', 'bgRaised', 3], ['mute', 'bgSurface', 4.5],
     ['stateDangerText', 'dangerBg', 4.5], ['warn', 'cautionBg', 4.5],
-    ['stateDangerText', 'panel', 4.5], ['controlBorder', 'panel', 3], ['controlBorder', 'panel2', 3],
-    ['onAccent', 'accent', 4.5], ['actionBorder', 'panel2', 3]
+    ['stateDangerText', 'bgSurface', 4.5], ['actionBorder', 'bgRaised', 3]
 ]) {
     test(front + ' / ' + back, () => {
         const [low, high] = [front, back].map(luminance).sort((a, b) => a - b);

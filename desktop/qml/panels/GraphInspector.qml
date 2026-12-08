@@ -100,7 +100,7 @@ ScrollView {
     contentWidth: availableWidth
     padding: Theme.graphSectionGap
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-    background: Rectangle { color: Theme.surfacePanel; border.color: Theme.controlBorder; radius: Theme.radiusLg }
+    background: Rectangle { color: Theme.bgSurface; border.color: Theme.controlBorder; radius: Theme.radiusCard }
     component Caption: Label {
         Layout.fillWidth: true
         color: Theme.textSecondary
@@ -110,7 +110,7 @@ ScrollView {
     component Link: ActionButton {
         Layout.fillWidth: true
         flat: true
-        background: Rectangle { color: parent.hovered ? Theme.surfaceRaised : "transparent"; border.color: parent.visualFocus ? Theme.focusRing : "transparent" }
+        background: Rectangle { color: parent.hovered ? Theme.bgRaised : "transparent"; border.color: parent.visualFocus ? Theme.focusRing : "transparent" }
         contentItem: Label { text: parent.text; color: Theme.accent; font.pixelSize: Theme.fontSmall; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
     }
     ColumnLayout {
@@ -128,7 +128,7 @@ ScrollView {
                     Layout.fillWidth: true
                     text: inspector.isBus ? qsTr("Bus %1").arg(Nav.channelRange(inspector.record)) : inspector.entry?.label || ""
                     wrapMode: Text.Wrap
-                    color: Theme.textTitle
+                    color: Theme.textStrong
                     font.pixelSize: Theme.fontTitle
                 }
                 Caption {
@@ -153,7 +153,7 @@ ScrollView {
             Layout.fillWidth: true
             visible: !!inspector.entry && !inspector.isBus
             padding: Theme.graphSectionGap
-            background: Rectangle { color: Theme.selectionZone3; radius: Theme.radiusSm }
+            background: Rectangle { color: Theme.selectionZone3; radius: Theme.radiusSmall }
             color: Theme.textPrimary
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap
@@ -168,7 +168,7 @@ ScrollView {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 readonly property bool repeated: (modelData.sameNameAs || []).length > 0
-                color: repeated ? Theme.stateWarn : Theme.textSecondary
+                color: repeated ? Theme.warn : Theme.textSecondary
                 text: modelData.label + " · " + Contract.inputRange(modelData) + " · " + modelData.id
                       + (repeated ? qsTr(" · nom en double") : "")
                 HoverHandler { id: inputHover }
@@ -215,14 +215,14 @@ ScrollView {
             }
         }
         GraphToolbox { Layout.fillWidth: true; visible: inspector.isNode }
-        Caption { visible: inspector.orphans.length > 0; text: qsTr("Liaisons non rapprochées"); color: Theme.stateWarn }
+        Caption { visible: inspector.orphans.length > 0; text: qsTr("Liaisons non rapprochées"); color: Theme.warn }
         Repeater {
             model: inspector.orphans
             delegate: Caption {
                 required property var modelData
                 objectName: "orphan-" + modelData.node
                 text: (inspector.modelIndex.byId.get(modelData.node)?.label || modelData.node) + " · " + modelData.reason
-                color: Theme.stateWarn
+                color: Theme.warn
             }
         }
         Caption { visible: !!inspector.entry; text: qsTr("Aller à") }

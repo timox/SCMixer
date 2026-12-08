@@ -20,7 +20,7 @@ TestCase {
         verify(contrast(field.selectionColor, field.selectedTextColor) >= 4.5)
     }
     function test_compatibility() {
-        compare(Theme.signalPre, Theme.dim)
+        compare(Theme.signalPre, Theme.textSecondary)
         compare(Theme.signalPost, Theme.accent)
         compare(Theme.recActive, Theme.mute)
         compare(Theme.formatValue(1200, "Hz", 0), "1.20 kHz")

@@ -32,7 +32,7 @@ Pane {
     readonly property bool busy: phase === "pending"
     visible: phase !== ""
     padding: Theme.graphFramePadding
-    background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusLg; border.color: Theme.controlBorder }
+    background: Rectangle { color: Theme.bgRaised; radius: Theme.radiusCard; border.color: Theme.controlBorder }
 
     function clear() {
         ++serial
@@ -130,7 +130,7 @@ Pane {
         Label {
             id: statusLabel
             Layout.fillWidth: true
-            color: move.phase === "error" ? Theme.stateDangerText : move.busy ? Theme.stateWarn : Theme.textPrimary
+            color: move.phase === "error" ? Theme.stateDangerText : move.busy ? Theme.warn : Theme.textPrimary
             wrapMode: Text.Wrap
             text: move.message || (move.busy ? qsTr("Déplacement demandé…")
                 : move.phrase ? move.phrase + qsTr(" · %1 avertissement(s)").arg(move.warnings)
@@ -153,7 +153,7 @@ Pane {
             Label {
                 required property var modelData
                 Layout.fillWidth: true; wrapMode: Text.Wrap
-                color: modelData.severity === "blocking" ? Theme.stateDangerText : modelData.severity === "warning" ? Theme.stateWarn : Theme.textSecondary
+                color: modelData.severity === "blocking" ? Theme.stateDangerText : modelData.severity === "warning" ? Theme.warn : Theme.textSecondary
                 text: (modelData.severity === "warning" ? "● " : "") + (modelData.text || modelData.code)
             }
         }

@@ -86,8 +86,8 @@ Item {
         Keys.onReturnPressed: picked()
         implicitWidth: 180
         implicitHeight: detail !== "" ? 42 : 32
-        radius: Theme.radiusMd
-        color: current ? Theme.panel2 : "transparent"
+        radius: Theme.radiusControl
+        color: current ? Theme.bgRaised : "transparent"
         border.color: activeFocus ? Theme.focusRing : current ? Theme.accent : "transparent"
         Column {
             anchors.left: parent.left; anchors.leftMargin: 8
@@ -117,7 +117,7 @@ Item {
             SplitView.minimumWidth: Math.min(110, processingSplit.width / 3)
             SplitView.preferredWidth: 180
             SplitView.maximumWidth: Math.max(SplitView.minimumWidth, processingSplit.width / 2)
-            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
+            color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 6
@@ -143,7 +143,7 @@ Item {
                     text: qsTr("Graphe audio")
                     onClicked: tab.showSignalGraph = true
                 }
-                Text { text: "SOURCES"; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: 1; leftPadding: 4 }
+                Text { text: "SOURCES"; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall; font.letterSpacing: 1; leftPadding: 4 }
                 ListView {
                     id: sourceList
                     objectName: "list-processing-sources"
@@ -167,11 +167,11 @@ Item {
                         anchors.centerIn: parent
                         visible: !tab.sources || tab.sources.count === 0
                         text: "Aucune source"
-                        color: Theme.dim
+                        color: Theme.textSecondary
                         font.pixelSize: Theme.fontSmall
                     }
                 }
-                Text { text: "SORTIES"; color: Theme.dim; font.pixelSize: Theme.fontSmall; font.letterSpacing: 1; leftPadding: 4 }
+                Text { text: "SORTIES"; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall; font.letterSpacing: 1; leftPadding: 4 }
                 RailItem {
                     objectName: "pick-master"
                     Layout.fillWidth: true

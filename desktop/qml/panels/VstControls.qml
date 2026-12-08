@@ -53,7 +53,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Label {
             Layout.fillWidth: true
-            color: Theme.text
+            color: Theme.textPrimary
             wrapMode: Text.Wrap
             text: panel.instance?.name || ""
         }
@@ -76,7 +76,7 @@ ColumnLayout {
         text: panel.errorText
     }
     Label {
-        color: Theme.dim
+        color: Theme.textSecondary
         visible: !panel.busy && !!panel.document.parameters && !panel.document.parameters.length
         text: qsTr("Ce plug-in n’expose aucun paramètre.")
     }
@@ -90,7 +90,7 @@ ColumnLayout {
     }
     Label {
         Layout.fillWidth: true
-        color: Theme.dim
+        color: Theme.textSecondary
         wrapMode: Text.Wrap
         visible: (panel.document.parameters?.length || 0) > 0
         text: qsTr("Valeur du plug-in dans le libellé · saisie normalisée de 0 à 1")
@@ -115,7 +115,7 @@ ColumnLayout {
             enabled: !panel.busy
             Label {
                 Layout.fillWidth: true
-                color: Theme.text
+                color: Theme.textPrimary
                 text: row.modelData.name + " · " + [row.modelData.display, row.modelData.unit].filter(Boolean).join(" ")
                 wrapMode: Text.Wrap
             }

@@ -29,23 +29,23 @@ Rectangle {
     Keys.onLeftPressed: selectOffset(-1)
     width: Math.max(104, caption.implicitWidth + 30, status.implicitWidth + 30)
     height: Theme.chainStageHeight + (summary !== null ? 40 : Theme.density === "compact" ? 0 : Theme.graphSectionGap)
-    radius: summary !== null ? Theme.radiusXl : Theme.radiusLg
-    color: block.current ? Theme.panel2 : block.summary !== null ? Theme.surfaceBase : Theme.panel
-    border.color: activeFocus ? Theme.focusRing : block.current ? Theme.accent : Theme.line
+    radius: summary !== null ? Theme.radiusCard : Theme.radiusCard
+    color: block.current ? Theme.bgRaised : block.summary !== null ? Theme.bgPanel : Theme.bgSurface
+    border.color: activeFocus ? Theme.focusRing : block.current ? Theme.accent : Theme.borderStrong
     border.width: activeFocus || block.current ? 2 : 1
     Rectangle {
         objectName: "led"
         x: 8; y: block.summary !== null ? parent.height - 16 : 9
         width: 9; height: 9; radius: width / 2
         color: block.stage.enabled ? Theme.ok : "transparent"
-        border.color: block.stage.enabled ? Theme.ok : Theme.dim
+        border.color: block.stage.enabled ? Theme.ok : Theme.textSecondary
         border.width: 1.5
     }
     Text {
         id: caption
         x: block.summary !== null ? 8 : 22; y: 5; width: Math.max(0, parent.width - x - 5); elide: Text.ElideRight
         text: block.stage.label
-        color: Theme.text
+        color: Theme.textPrimary
         font.pixelSize: Theme.fontNormal
         font.bold: block.current
     }
@@ -55,7 +55,7 @@ Rectangle {
         text: block.mismatch ? (block.mismatchStage.loadedModel || "…") + " ≠ " + block.mismatchStage.requestedModel
               : block.stage.members?.length ? block.stage.members.map(s => s.label).join(" · ")
               : block.summary ?? (block.stage.variantName || block.stage.loadedModel || Contract.activationLabel(block.stage.enabled))
-        color: block.mismatch ? Theme.stateWarn : Theme.textSecondary
+        color: block.mismatch ? Theme.warn : Theme.textSecondary
         font.pixelSize: Theme.fontSmall
     }
     Text {
@@ -70,7 +70,7 @@ Rectangle {
         visible: block.mismatch
         anchors.right: parent.right; anchors.top: parent.top
         anchors.margins: 5
-        width: 8; height: 8; radius: Theme.radiusMd
+        width: 8; height: 8; radius: Theme.radiusTag
         color: Theme.warn
     }
     HoverHandler { id: hover }
@@ -141,7 +141,7 @@ Rectangle {
         onClicked: block.bypassToggled(block.stage.enabled)
         background: Rectangle {
             anchors.centerIn: parent; width: 24; height: 12; radius: height/2
-            color: block.stage.enabled ? Theme.stateOk : Theme.line
+            color: block.stage.enabled ? Theme.ok : Theme.borderStrong
             border.color: bypass.visualFocus ? Theme.focusRing : Theme.controlBorder
             Rectangle {
                 x: block.stage.enabled ? parent.width - width - 2 : 2

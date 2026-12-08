@@ -23,7 +23,7 @@ Flickable {
     TextMetrics { id: labelMetric; font.family: Theme.fontMono; font.pixelSize: Theme.fontNormal; text: "M" }
     readonly property var visibleRates: [...new Set(plan.edges.map(e => e.rate))]
     function ink(rate) {
-        return ({ar:Theme.controlBorder, kr:Theme.nodeSynth, ir:Theme.textSecondary, dr:Theme.stateWarn})[rate] || Theme.line
+        return ({ar:Theme.controlBorder, kr:Theme.catStage, ir:Theme.textSecondary, dr:Theme.warn})[rate] || Theme.borderStrong
     }
     function dash(rate) { return ({kr:[4,3], ir:[1,3], dr:[8,4]})[rate] || [1,1] }
     function zoomAt(value, x, y) {
@@ -88,7 +88,7 @@ Flickable {
             delegate: Rectangle {
                 required property var modelData
                 x: modelData.x; y: modelData.y; width: modelData.width; height: modelData.height
-                color: Theme.selectionZone2; border.color: Theme.line; radius: Theme.radiusMd
+                color: Theme.selectionZone2; border.color: Theme.borderStrong; radius: Theme.radiusControl
                 Text { text: view.stageLabels[parent.modelData.stage] || parent.modelData.stage; x: Theme.graphControlGap; color: Theme.textSecondary; font.pixelSize: Theme.fontGraph }
             }
         }
@@ -145,10 +145,10 @@ Flickable {
                 background: Item {
                     Rectangle {
                         anchors.fill: parent; visible: !card.control
-                        color: card.modelData.inStage ? Theme.panel2 : Theme.panel
-                        border.color: card.chosen || card.visualFocus ? Theme.accent : card.modelData.inStage ? view.ink(card.modelData.rate) : Theme.line
+                        color: card.modelData.inStage ? Theme.bgRaised : Theme.bgSurface
+                        border.color: card.chosen || card.visualFocus ? Theme.accent : card.modelData.inStage ? view.ink(card.modelData.rate) : Theme.borderStrong
                         border.width: card.chosen || card.visualFocus ? Theme.graphStroke : Theme.graphFrameStroke
-                        radius: Theme.radiusSm
+                        radius: Theme.radiusSmall
                     }
                     Shape {
                         visible: card.control; anchors.fill: parent
@@ -156,7 +156,7 @@ Flickable {
                         ShapePath {
                             strokeWidth: card.chosen ? Theme.graphStroke : Theme.graphFrameStroke
                             strokeColor: card.chosen || card.visualFocus ? Theme.accent : Theme.controlBorder
-                            fillColor: Theme.surfaceRaised
+                            fillColor: Theme.bgRaised
                             startX: Theme.graphSectionGap; startY: 0
                             PathLine { x: card.width - Theme.graphSectionGap; y: 0 }
                             PathLine { x: card.width; y: card.height }
@@ -173,7 +173,7 @@ Flickable {
                             delegate: Rectangle {
                                 required property var modelData
                                 width: card.width / Math.max(1, card.modelData.inputs.length); height: card.height / 3
-                                color: "transparent"; border.color: Theme.line
+                                color: "transparent"; border.color: Theme.borderStrong
                                 Text {
                                     anchors.fill: parent; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                                     text: modelData.node === undefined ? String(modelData.value) : modelData.argument || ""
@@ -189,7 +189,7 @@ Flickable {
                         horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
                         text: card.control ? card.controlsText : card.modelData.label + "  " + card.modelData.rate
                         font.family: Theme.fontMono; font.pixelSize: Theme.fontNormal * view.zoom
-                        color: card.chosen || card.modelData.inStage ? Theme.textTitle : Theme.textSecondary
+                        color: card.chosen || card.modelData.inStage ? Theme.textStrong : Theme.textSecondary
                     }
                     Repeater {
                         model: card.modelData.outputs

@@ -103,7 +103,7 @@ ColumnLayout {
                     Rectangle {
                         visible: row.marked
                         height: parent.height
-                        width: Theme.radiusXs
+                        width: Theme.markerWidth
                         color: Theme.accent
                     }
                     Row {
@@ -123,7 +123,7 @@ ColumnLayout {
                             textFormat: TextEdit.RichText
                             wrapMode: TextEdit.NoWrap
                             font: numberWidth.font
-                            color: Theme.text
+                            color: Theme.textPrimary
                         }
                     }
                 }

@@ -112,7 +112,7 @@ Item {
                 Text { visible: view.points.length && !view.neutral; text: view.isSource ? qsTr("━ Chaîne") : qsTr("━ Centre (M)"); color: Theme.accent; font.pixelSize: Theme.fontSmall }
                 Text { visible: view.points.length && !view.neutral && !view.isSource; text: qsTr("━ Côtés (S)"); color: Theme.bandHigh; font.pixelSize: Theme.fontSmall }
                 Text { visible: view.points.length && !view.neutral; text: qsTr("─ 0 dB"); color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
-                Text { visible: view.hasPreview; text: qsTr("┄ Aperçu pendant un réglage"); color: Theme.stateWarn; font.pixelSize: Theme.fontSmall }
+                Text { visible: view.hasPreview; text: qsTr("┄ Aperçu pendant un réglage"); color: Theme.warn; font.pixelSize: Theme.fontSmall }
             }
             Row {
                 id: scale
@@ -152,7 +152,7 @@ Item {
                 for (const [data, draft] of [[view.confirmed, false], [view.preview, true]]) {
                     if (!data.points?.length) continue
                     for (const key of (view.isSource ? ["mid"] : ["mid", "side"])) {
-                        lines.push({points: data.points, key, color: draft ? Theme.stateWarn : key === "mid" ? Theme.accent : Theme.bandHigh, dashed: draft, width: Theme.responseChainStroke})
+                        lines.push({points: data.points, key, color: draft ? Theme.warn : key === "mid" ? Theme.accent : Theme.bandHigh, dashed: draft, width: Theme.responseChainStroke})
                     }
                 }
                 return lines
@@ -175,7 +175,7 @@ Item {
                     x: Math.max(graph.padLeft, Math.min(graph.width - width, graph.xOf(modelData.hz)))
                     y: modelData.above ? 8 : graph.height - graph.padBottom - height
                     text: (modelData.above ? "▲ " : "▼ ") + view.db(modelData.db)
-                    color: Theme.stateWarn
+                    color: Theme.warn
                     font.family: Theme.fontMono
                 }
             }
@@ -192,12 +192,12 @@ Item {
             Rectangle {
                 visible: !!graph.nearest
                 x: graph.nearest ? graph.xOf(graph.nearest.hz) : 0
-                y: 8; width: 1; height: graph.plotH; color: Theme.line
+                y: 8; width: 1; height: graph.plotH; color: Theme.borderStrong
             }
             Text {
                 visible: !!graph.nearest
                 anchors.right: parent.right
-                color: Theme.text
+                color: Theme.textPrimary
                 font.family: Theme.fontMono
                 text: graph.nearest ? view.hz(graph.nearest.hz) + " · " + view.db(graph.nearest.mid)
                       + (view.isSource ? "" : " / " + view.db(graph.nearest.side)) : ""

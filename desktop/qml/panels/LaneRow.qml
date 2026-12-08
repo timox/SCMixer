@@ -60,7 +60,7 @@ Column {
     Label {
         visible: !!laneRow.sectionTitle
         text: laneRow.sectionTitle
-        color: Theme.textTitle
+        color: Theme.textStrong
         font.bold: true
         font.pixelSize: Theme.fontTab
     }
@@ -89,7 +89,7 @@ Column {
                 Layout.fillWidth: parent.columns === 1
                 Layout.fillHeight: true
                 Layout.preferredHeight: headerContents.implicitHeight + 10
-                color: laneRow.row.depth ? Theme.surfacePanel : Theme.sourceStrip
+                color: laneRow.row.depth ? Theme.bgSurface : Theme.bgSurface
                 Rectangle {
                     objectName: "lane-stripe-" + laneRow.row.owner.id
                     x: laneRow.row.depth * Theme.laneIndent
@@ -97,9 +97,9 @@ Column {
                     anchors.bottom: parent.bottom
                     anchors.margins: 5
                     width: 3
-                    radius: Theme.radiusXs
+                    radius: Theme.radiusTag
                     visible: !!laneRow.row.role || laneRow.lane.kind !== "source"
-                    color: laneRow.row.role ? Theme[laneRow.row.role] : laneRow.lane.kind === "bus" ? Theme.nodeBusLine : Theme.nodeOutputLine
+                    color: laneRow.row.role ? Theme[laneRow.row.role] : laneRow.lane.kind === "bus" ? Theme.catBusLine : Theme.catOutLine
                 }
                 Column {
                     id: headerContents
@@ -117,7 +117,7 @@ Column {
                         contentItem: Text {
                             text: parent.text
                             elide: Text.ElideRight
-                            color: Theme.textTitle
+                            color: Theme.textStrong
                             font.bold: true
                             font.pixelSize: Theme.fontSmall
                         }
@@ -237,8 +237,8 @@ Column {
                     parent: strip
                     anchors.fill: parent
                     z: -1
-                    color: Theme.surfaceBase
-                    radius: Theme.radiusLg
+                    color: Theme.bgCanvas
+                    radius: Theme.radiusCard
                 }
                 ScrollBar.horizontal: ScrollBar { id: horizontalBar; policy: strip.contentWidth > strip.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
                 property string anchorId: ""
@@ -282,7 +282,7 @@ Column {
                     ShapePath {
                         readonly property var reading: laneRow.measurement
                         strokeWidth: reading && reading.peakDb > -120 ? 3 : 1
-                        strokeColor: laneRow.row.role ? Theme[laneRow.row.role] : strokeWidth === 3 ? Theme.ok : Theme.line
+                        strokeColor: laneRow.row.role ? Theme[laneRow.row.role] : strokeWidth === 3 ? Theme.ok : Theme.borderStrong
                         strokeStyle: reading ? ShapePath.SolidLine : ShapePath.DashLine
                         startX: !strip.compact && laneRow.row.depth ? laneRow.row.firstColumn * strip.pitch - 3 : 0
                         startY: Theme.laneCardHeight / 2
@@ -300,7 +300,7 @@ Column {
                         y: Theme.laneCardHeight / 2 - 2
                         width: (modelData.end - modelData.first) * strip.pitch
                         height: 4
-                        color: Theme.surfaceDeep
+                        color: Theme.bgCanvas
                         Repeater {
                             model: [0,parent.width]
                             delegate: Rectangle {
@@ -308,7 +308,7 @@ Column {
                                 x: modelData
                                 width: 2
                                 height: strip.height - Theme.laneCardHeight / 2
-                                color: Theme.nodeBusLine
+                                color: Theme.catBusLine
                             }
                         }
                     }
@@ -381,14 +381,14 @@ Column {
                                 ShapePath {
                                     strokeStyle: card.requested || card.bypassed ? ShapePath.DashLine : ShapePath.SolidLine
                                     strokeWidth: card.visualFocus || card.chosen ? 2 : 1
-                                    strokeColor: card.refused ? Theme.stateDanger : card.mismatch ? Theme.stateWarn : card.requested || card.chosen || card.visualFocus ? Theme.focusRing : Theme.line
-                                    fillColor: card.chosen ? Theme.surfaceRaised : Theme.surfacePanel
+                                    strokeColor: card.refused ? Theme.mute : card.mismatch ? Theme.warn : card.requested || card.chosen || card.visualFocus ? Theme.focusRing : Theme.borderStrong
+                                    fillColor: card.chosen ? Theme.bgRaised : Theme.bgSurface
                                     PathRectangle {
                                         x: 1
                                         y: 1
                                         width: card.width - 2
                                         height: card.height - 2
-                                        radius: Theme.radiusLg
+                                        radius: Theme.radiusCard
                                     }
                                 }
                             }
@@ -426,13 +426,13 @@ Column {
                                         anchors.verticalCenter: parent.verticalCenter
                                         visible: !card.refused && !card.requested
                                         color: card.bypassed || card.mismatch ? "transparent" : Theme.ok
-                                        border.color: card.bypassed || card.mismatch ? Theme.warn : Theme.ok
+                                        border.color: card.bypassed ? Theme.bypass : card.mismatch ? Theme.warn : Theme.ok
                                     }
                                     Label {
                                         width: parent.width - 10
                                         text: card.stateText
                                         elide: Text.ElideRight
-                                        color: card.refused ? Theme.stateDangerText : card.mismatch || card.bypassed ? Theme.stateWarn : Theme.textSecondary
+                                        color: card.refused ? Theme.stateDangerText : card.mismatch ? Theme.warn : card.bypassed ? Theme.bypass : Theme.textSecondary
                                         font.family: Theme.fontMono
                                         font.pixelSize: Theme.fontCaption
                                     }
@@ -543,11 +543,11 @@ Column {
                     preferredRendererType: Shape.CurveRenderer
                     ShapePath {
                         readonly property bool refused: laneRow.controller.refused === laneRow.row.owner.id
-                        strokeColor: refused ? Theme.stateDanger : Theme.accent
+                        strokeColor: refused ? Theme.mute : Theme.accent
                         strokeWidth: 2
                         strokeStyle: refused ? ShapePath.SolidLine : ShapePath.DashLine
-                        fillColor: Theme.surfaceRaised
-                        PathRectangle { x:1; y:1; width:strip.cardWidth-2; height:Theme.laneCardHeight-2; radius:Theme.radiusSm }
+                        fillColor: Theme.bgRaised
+                        PathRectangle { x:1; y:1; width:strip.cardWidth-2; height:Theme.laneCardHeight-2; radius:Theme.radiusCard }
                     }
                     Label {
                         anchors.fill: parent
@@ -564,7 +564,7 @@ Column {
             Rectangle {
                 id: destPanel
                 visible: laneRow.controller.destinationsOpen && (!laneRow.row.depth || parent.columns > 1)
-                color: Theme.surfaceDeep
+                color: Theme.bgCanvas
                 z: 1
                 Layout.preferredWidth: Math.min(laneRow.width, 96)
                 Layout.preferredHeight: laneRow.row.depth ? 0 : destColumn.implicitHeight
@@ -593,11 +593,11 @@ Column {
                                     height: 2
                                     x: -width
                                     anchors.verticalCenter: parent.verticalCenter
-                                    color: Theme.nodeBusLine
+                                    color: Theme.catBusLine
                                 }
                                 radius: height / 2
-                                color: parent.busTarget ? Theme.nodeBusBg : Theme.nodeOutputBg
-                                border.color: parent.busTarget ? Theme.nodeBusLine : Theme.nodeOutputLine
+                                color: parent.busTarget ? Theme.catBusBg : Theme.catOutBg
+                                border.color: parent.busTarget ? Theme.catBusLine : Theme.catOutLine
                             }
                             readonly property var reading: laneRow.controller.readings[laneRow.lane.destinationMeters?.[index]?.target + "/-1"]
                             contentItem: Text {

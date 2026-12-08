@@ -55,7 +55,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.panel; radius: Theme.radiusXl; border.color: Theme.line
+            color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 8
@@ -76,7 +76,7 @@ Item {
                     }
                     markers: [{ hz: (controls.dragging ? controls.preview : page.value).hz,
                                 label: Theme.formatValue((controls.dragging ? controls.preview : page.value).hz, "Hz", 0) + (page.note ? " — " + page.note : ""),
-                                color: Theme.text }]
+                                color: Theme.textPrimary }]
                 }
             }
         }

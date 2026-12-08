@@ -15,17 +15,17 @@ Rectangle {
 
     implicitWidth: 8
     implicitHeight: 120
-    radius: Theme.radiusXs
-    color: Theme.meterBg
+    radius: Theme.radiusTag
+    color: Theme.meterTrack
 
     Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
-        radius: Theme.radiusXs
+        radius: Theme.radiusTag
         objectName: "rms-bar"
         height: axis.coordinate(meter.rmsDb, parent.height, 0)
         gradient: Gradient {
-            GradientStop { position: 0.0; color: meter.rmsDb > -3 ? Theme.mute : Theme.warn }
+            GradientStop { position: 0.0; color: meter.rmsDb > -3 ? Theme.meterClip : Theme.meterHot }
             GradientStop { position: 0.35; color: Theme.ok }
             GradientStop { position: 1.0; color: Theme.meterLow }
         }
@@ -35,6 +35,6 @@ Rectangle {
         height: 2
         y: axis.coordinate(meter.markerDb, 0, parent.height) - 1
         visible: meter.markerDb > meter.floorDb
-        color: meter.markerDb > -1 ? Theme.mute : Theme.text
+        color: meter.markerDb > -1 ? Theme.meterClip : Theme.textPrimary
     }
 }

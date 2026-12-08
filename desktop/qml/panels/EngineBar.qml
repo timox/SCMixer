@@ -50,7 +50,7 @@ Rectangle {
         failures: bar.store?.insertFailures || []
         onInspect: (sourceId, instanceId) => bar.inspectInsert(sourceId, instanceId)
     }
-    color: !connected || status === "failed" ? Theme.dangerBg : (running ? Theme.bg : (status === "waitingTimox" ? Theme.cautionBg : Theme.panel))
+    color: !connected || status === "failed" ? Theme.dangerBg : (running ? Theme.bgPanel : (status === "waitingTimox" ? Theme.cautionBg : Theme.bgSurface))
 
     GridLayout {
         columns: bar.compact ? 1 : 3
@@ -67,7 +67,7 @@ Rectangle {
             Layout.fillWidth: true
             spacing: Theme.engineBarGap
 
-            Text { text: qsTr("SCMixer"); color: Theme.textTitle; font.bold: true; font.family: Theme.fontFamily }
+            Text { text: qsTr("SCMixer"); color: Theme.textStrong; font.bold: true; font.family: Theme.fontFamily }
             Text {
                 visible: !!bar.contextLabel && !bar.compact
                 Layout.maximumWidth: bar.width/4
@@ -85,14 +85,14 @@ Rectangle {
                 readonly property real sampleRate: bar.store?.runtime?.sampleRateActual || bar.engine.audioClock?.sampleRate || 0
                 Repeater {
                     model: [
-                        {label:"Qt", color:Theme.stateOk},
-                        {label:"API", color:bar.connected ? Theme.stateOk : Theme.stateDanger},
+                        {label:"Qt", color:Theme.ok},
+                        {label:"API", color:bar.connected ? Theme.ok : Theme.mute},
                         {label:"scsynth" + (chips.sampleRate > 0 ? " · " + (chips.sampleRate/1000).toLocaleString(Qt.locale(),"g",3) + " kHz" : ""),
-                         color:bar.running ? Theme.stateOk : bar.status === "failed" ? Theme.stateDanger : Theme.stateWarn}]
+                         color:bar.running ? Theme.ok : bar.status === "failed" ? Theme.mute : Theme.warn}]
                     delegate: Rectangle {
                         required property var modelData
                         implicitHeight: 24; implicitWidth: chipText.implicitWidth + 26
-                        color: Theme.surfacePanel; radius: height/2
+                        color: Theme.bgSurface; radius: height/2
                         Rectangle { x: 7; anchors.verticalCenter: parent.verticalCenter; width: 8; height: width; radius: width/2; color: modelData.color }
                         Text { id: chipText; x: 19; anchors.verticalCenter: parent.verticalCenter; text: modelData.label; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
                         HoverHandler { id: chipHover }
@@ -116,7 +116,7 @@ Rectangle {
                 label: bar.engine.panic ? qsTr("Rétablir le son") : qsTr("PANIC")
                 implicitHeight: 30; implicitWidth: Math.max(70, implicitContentWidth + 16)
                 contentItem: Text { text: parent.text; color: Theme.stateDangerText; font.pixelSize: Theme.fontSmall; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                background: Rectangle { radius: Theme.radiusSm; color: "transparent"; border.width: 2; border.color: parent.visualFocus ? Theme.focusRing : Theme.mute }
+                background: Rectangle { radius: Theme.radiusControl; color: "transparent"; border.width: 2; border.color: parent.visualFocus ? Theme.focusRing : Theme.mute }
                 Styled.ToolTip.visible: hovered || visualFocus
                 Styled.ToolTip.text: qsTr("Panic · Ctrl+Échap")
                 enabled: bar.connected && bar.running

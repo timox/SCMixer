@@ -53,11 +53,11 @@ Flickable {
             id: titleLabel
             x: parent.padding; y: parent.padding
             text: parent.title
-            color: Theme.textTitle
+            color: Theme.textStrong
             font.pixelSize: Theme.fontTab
             font.weight: Font.DemiBold
         }
-        background: Rectangle { radius: Theme.radiusLg; color: Theme.surfacePanel; border.color: Theme.line }
+        background: Rectangle { radius: Theme.radiusCard; color: Theme.bgSurface; border.color: Theme.borderStrong }
     }
     GridLayout {
         id: layout
@@ -160,9 +160,9 @@ Flickable {
                 title: qsTr("Prise")
                 Layout.fillWidth: true
                 background: Rectangle {
-                    radius: Theme.radiusLg
-                    color: masterView.activeRecording ? Theme.dangerBg : Theme.surfacePanel
-                    border.color: masterView.activeRecording ? Theme.mute : Theme.line
+                    radius: Theme.radiusCard
+                    color: masterView.activeRecording ? Theme.dangerBg : Theme.bgSurface
+                    border.color: masterView.activeRecording ? Theme.mute : Theme.borderStrong
                 }
                 contentItem: ColumnLayout {
                     RecordStatus {
@@ -177,7 +177,7 @@ Flickable {
                         text: recordingStatus.duration(recordingStatus.recording.recordedSeconds)
                         font.family: Theme.fontMono; font.weight: Font.DemiBold
                         font.pixelSize: Theme.fontTitle * 2
-                        color: Theme.textTitle
+                        color: Theme.textStrong
                     }
                     ActionButton {
                         visible: masterView.activeRecording
@@ -243,7 +243,7 @@ Flickable {
                                                     Label {
                                                         text: Number.isFinite(parent.db) ? parent.db.toLocaleString(Qt.locale(),"f",1) : "—"
                                                         font.family: Theme.fontMono; font.pixelSize: Theme.fontTitle
-                                                        color: reading.modelData === "peakDb" && parent.db > -3 ? Theme.stateWarn : Theme.textPrimary
+                                                        color: reading.modelData === "peakDb" && parent.db > -3 ? Theme.warn : Theme.textPrimary
                                                     }
                                                 }
                                             }

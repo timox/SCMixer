@@ -42,9 +42,9 @@ CommandePanneau {
             anchors.centerIn: parent
             width: 12
             height: 15
-            radius: Theme.radiusXs
+            radius: Theme.radiusTag
             color: "transparent"
-            border.color: view.hovered || view.visualFocus ? Theme.text : Theme.dim
+            border.color: view.hovered || view.visualFocus ? Theme.textPrimary : Theme.textSecondary
             Column {
                 anchors.centerIn: parent
                 spacing: 2

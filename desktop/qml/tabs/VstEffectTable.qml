@@ -123,7 +123,7 @@ ColumnLayout {
             Component {
                 id: groupDelegate
                 Rectangle {
-                    color: Theme.surfaceBase
+                    color: Theme.bgPanel
                     Accessible.role: Accessible.Button
                     Accessible.name: groupCaption.text
                     Accessible.onPressAction: table.toggleGroup(delegate.effect.key)
@@ -138,7 +138,7 @@ ColumnLayout {
                         Label {
                             id: groupCaption
                             text: delegate.effect.group || qsTr("Racine du dossier VST3")
-                            color: Theme.textTitle
+                            color: Theme.textStrong
                             font.pixelSize: Theme.fontSmall
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
@@ -157,14 +157,14 @@ ColumnLayout {
                     readonly property var effect: delegate.effect
                     readonly property bool selected: table.selectedPath === effect.path
                     readonly property bool showActions: selected || hover.hovered
-                    color: selected ? Theme.selectionZone3 : hover.hovered ? Theme.surfaceRaised : Theme.surfacePanel
+                    color: selected ? Theme.selectionZone3 : hover.hovered ? Theme.bgRaised : Theme.bgSurface
                     Accessible.role: Accessible.ListItem
                     Accessible.name: effect.name
                     Accessible.description: effect.path
                     Accessible.selected: selected
                     Accessible.onPressAction: table.chooseAt(delegate.index)
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.radiusHair; color: Theme.line }
-                    Rectangle { height: parent.height; width: Theme.radiusSm; color: Theme.accent; visible: strip.selected }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.radiusHair; color: Theme.borderStrong }
+                    Rectangle { height: parent.height; width: Theme.selectionBarWidth; color: Theme.accent; visible: strip.selected }
                     HoverHandler { id: hover }
                     TapHandler { onTapped: table.chooseAt(delegate.index) }
                     DragHandler { id: drag; target: null }
@@ -220,7 +220,7 @@ ColumnLayout {
                                 width: Theme.graphPinSize
                                 height: width
                                 radius: width / 2
-                                color: !strip.effect.status || strip.effect.status === "ready" ? Theme.stateOk : Theme.textSecondary
+                                color: !strip.effect.status || strip.effect.status === "ready" ? Theme.ok : Theme.textSecondary
                             }
                             Label {
                                 Layout.fillWidth: true

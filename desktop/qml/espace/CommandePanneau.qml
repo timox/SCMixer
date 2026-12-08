@@ -11,13 +11,13 @@ ToolButton {
     contentItem: Label {
         text: control.text
         font: control.font
-        color: control.hovered || control.visualFocus ? Theme.text : Theme.dim
+        color: control.hovered || control.visualFocus ? Theme.textPrimary : Theme.textSecondary
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }
     background: Rectangle {
-        radius: Theme.radiusSm
-        color: control.down ? Theme.line : control.hovered || control.visualFocus ? Theme.panel2 : "transparent"
+        radius: Theme.radiusControl
+        color: control.down ? Theme.borderStrong : control.hovered || control.visualFocus ? Theme.bgRaised : "transparent"
         border.width: control.visualFocus ? 1 : 0
         border.color: Theme.accent
     }

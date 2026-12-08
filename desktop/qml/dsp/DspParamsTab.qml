@@ -38,7 +38,7 @@ ScrollView {
         Layout.alignment: Qt.AlignTop
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
-        color: Theme.text
+        color: Theme.textPrimary
         font.pixelSize: Theme.fontNormal
     }
     component ParameterRow: Rectangle {
@@ -52,8 +52,8 @@ ScrollView {
         readonly property bool emphasized: !heading && (hover.hovered || keys.includes(definitions.sheet.hoveredControl) && definitions.sheet.hoveredControl !== "")
         Layout.fillWidth: true
         implicitHeight: copy.implicitHeight + 2 * Theme.graphControlGap
-        color: emphasized ? Theme.dspHighlightBg : heading ? Theme.surfaceRaised : Theme.surfacePanel
-        border.color: emphasized ? Theme.dspHighlight : Theme.line
+        color: emphasized ? Theme.dspHighlightBg : heading ? Theme.bgRaised : Theme.bgSurface
+        border.color: emphasized ? Theme.dspHighlight : Theme.borderStrong
         GridLayout {
             id: copy
             anchors.left: parent.left
@@ -78,7 +78,7 @@ ScrollView {
             TableCell {
                 Layout.preferredWidth: copy.width * 0.19
                 text: row.heading ? qsTr("Origine") : definitions.accessLabel(row.access, row.keys)
-                color: row.access === "direct" ? Theme.stateOk : Theme.textSecondary
+                color: row.access === "direct" ? Theme.ok : Theme.textSecondary
             }
             TableCell {
                 Layout.preferredWidth: copy.width * 0.28
@@ -105,7 +105,7 @@ ScrollView {
             Layout.fillWidth: true
             visible: definitions.sheet.signatures.length > 0
             text: qsTr("Fonctions et arguments")
-            color: Theme.text
+            color: Theme.textPrimary
             font.bold: true
         }
         Repeater {
@@ -123,7 +123,7 @@ ScrollView {
         }
         Text {
             Layout.fillWidth: true
-            color: Theme.dim
+            color: Theme.textSecondary
             wrapMode: Text.Wrap
             text: (definitions.sheet.implementation || {}).summary || ""
             visible: text !== ""

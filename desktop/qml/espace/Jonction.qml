@@ -33,9 +33,9 @@ Item {
         anchors.centerIn: parent
         width: 10
         height: 10
-        radius: Theme.radiusLg
-        color: drag.containsMouse || drag.pressed ? Theme.accent : Theme.dim
-        border.color: Theme.bg
+        radius: Theme.radiusChip
+        color: drag.containsMouse || drag.pressed ? Theme.accent : Theme.textSecondary
+        border.color: Theme.bgPanel
     }
 
     MouseArea {

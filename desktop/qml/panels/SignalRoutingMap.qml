@@ -49,7 +49,7 @@ Flickable {
         Accessible.role: Accessible.Button
         Accessible.name: qsTr("Déplacer %1").arg(view.nav.byId.get(blockId)?.label || blockId)
         Accessible.onPressAction: view.movePanel.begin(blockId,1)
-        Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: Theme.surfaceRaised }
+        Rectangle { anchors.fill: parent; radius: Theme.radiusSmall; color: Theme.bgRaised }
         Text { anchors.centerIn: parent; text: "⠿"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
         MouseArea {
             id: mouse
@@ -201,14 +201,14 @@ Flickable {
     Rectangle {
         id: sheet
         width: view.contentWidth; height: view.contentHeight
-        color: Theme.surfaceDeep
+        color: Theme.bgCanvas
         Repeater {
             model: view.diagram.frames
             delegate: Rectangle {
                 required property var modelData
                 objectName: "route-zone-" + modelData.id
                 z: 1; x: modelData.x; y: modelData.y; width: modelData.w; height: modelData.h
-                radius: Theme.radiusLg
+                radius: Theme.radiusCard
                 color: Navigation.zone(view.nav.byId.get(modelData.id),view.trail,Theme)
             }
         }
@@ -231,9 +231,9 @@ Flickable {
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     readonly property bool closest: view.nearGroup?.item.id === frame.modelData.id
-                    strokeColor: closest ? Theme.accent : Theme.line; fillColor: "transparent"
+                    strokeColor: closest ? Theme.accent : Theme.borderStrong; fillColor: "transparent"
                     strokeWidth: closest ? Theme.graphFocusStroke : Theme.graphFrameStroke
-                    PathRectangle { width:frame.width; height:frame.height; radius: Theme.radiusLg }
+                    PathRectangle { width:frame.width; height:frame.height; radius: Theme.radiusCard }
                 }
             }
         }
@@ -258,9 +258,9 @@ Flickable {
             delegate: Rectangle {
                 required property var modelData
                 z:5; x:modelData.x+border.width; y:modelData.y+border.width
-                width:modelData.w-border.width*2; height:modelData.h-border.width*2; radius:Theme.radiusLg
+                width:modelData.w-border.width*2; height:modelData.h-border.width*2; radius:Theme.radiusCard
                 border.width:Theme.graphFrameStroke; border.color:Theme.controlBorder
-                color:Theme.surfacePanel
+                color:Theme.bgSurface
                 Rectangle {
                     anchors.fill:parent; radius:parent.radius
                     color:Navigation.zone(view.nav.byId.get(modelData.id),view.trail,Theme)
@@ -285,7 +285,7 @@ Flickable {
                 required property var modelData
                 objectName: "route-tile-" + modelData.id
                 z: 5; x:modelData.x; y:modelData.y; width:modelData.w; height:modelData.h
-                color: Theme.surfacePanel; radius: Theme.radiusMd
+                color: Theme.bgSurface; radius: Theme.radiusChip
                 border.width: chosen ? Theme.graphFocusStroke : (modelData.compact ? 0 : Theme.graphFrameStroke)
                 border.color: chosen ? Theme.accent : Theme.controlBorder
                 readonly property bool chosen: view.selectedId===modelData.id || view.endpoints.has(modelData.id)
@@ -311,9 +311,9 @@ Flickable {
                 z:6; x:modelData.x; y:modelData.y; width:modelData.w; height:modelData.h
                 kind:entry.kind; iconOnly:modelData.compact; badgeSize:iconOnly ? Theme.graphBadgeSizeSmall : Theme.graphBadgeSize
                 prominent:!!modelData.readerCard || signalPresent === true
-                leftPadding: iconOnly ? 0 : Theme.radiusSm
+                leftPadding: iconOnly ? 0 : Theme.labelGap
                 rightPadding:leftPadding
-                ink: signalPresent === true ? Theme.stateOk : Theme.textPrimary; text:entry.label
+                ink: signalPresent === true ? Theme.ok : Theme.textPrimary; text:entry.label
                 detail:modelData.readerCard ? view.shortPorts(modelData.node)
                     : detailed ? view.detailLines(modelData.node).join("\n") : ""
                 opacity: processingActive === false ? Theme.graphInactiveOpacity : 1
@@ -324,9 +324,9 @@ Flickable {
                     objectName: "route-active-" + tileButton.modelData.id
                     visible: tileButton.processingActive === true
                     anchors.top:parent.top; anchors.right:parent.right
-                    anchors.margins:tileButton.iconOnly ? 0 : Theme.radiusSm
+                    anchors.margins:tileButton.iconOnly ? 0 : Theme.labelGap
                     width:tileButton.iconOnly ? Theme.graphControlGap : Theme.graphPinSize
-                    height:width; radius:width/2; color:Theme.stateOk
+                    height:width; radius:width/2; color:Theme.ok
                 }
                 Rectangle {
                     objectName: "route-signal-" + tileButton.modelData.id
@@ -335,7 +335,7 @@ Flickable {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: tileButton.width - tileButton.leftPadding - tileButton.rightPadding
                     height: Theme.graphStrokeActive
-                    color: Theme.stateOk
+                    color: Theme.ok
                 }
                 onClicked:view.picked(modelData.id)
                 MoveHandle { blockId: tileButton.modelData.id; revealed: tileHover.hovered || tileButton.visualFocus }
@@ -409,11 +409,11 @@ Flickable {
                 required property var modelData
                 objectName:"route-bus-"+modelData.bus.id
                 z:6; x:modelData.x; y:modelData.y; width:modelData.width; height:view.metrics.badge+view.metrics.padding
-                kind:"bus"; ink:Theme.nodeBus; centerContents:!!modelData.vertical
+                kind:"bus"; ink:Theme.catBus; centerContents:!!modelData.vertical
                 readonly property bool highlighted: view.selectedId===modelData.bus.id || view.hoverBus===modelData.bus.id
                 background: Rectangle {
-                    visible:busLabel.highlighted; radius:Theme.radiusMd
-                    color:Theme.surfaceRaised; border.color:Theme.accent
+                    visible:busLabel.highlighted; radius:Theme.radiusChip
+                    color:Theme.bgRaised; border.color:Theme.accent
                 }
                 text:modelData.bus.hardwareOutput ? qsTr("Sortie %1").arg(Navigation.range(modelData.bus))
                      : modelData.vertical ? Navigation.range(modelData.bus).split(" · ")[0] : Navigation.range(modelData.bus)
@@ -431,7 +431,7 @@ Flickable {
                 z:6; width:Theme.graphPinSize; height:width; radius:width/2
                 x:modelData.x-width/2; y:modelData.y-height/2
                 color:view.selectedId===modelData.bus || view.hoverBus===modelData.bus ? Theme.accent : Theme.textSecondary
-                border.width:Theme.graphStroke; border.color:Theme.surfaceDeep
+                border.width:Theme.graphStroke; border.color:Theme.bgCanvas
             }
         }
         Repeater {
@@ -486,13 +486,13 @@ Flickable {
                     PathRectangle { width: originalBlock.width; height: originalBlock.height }
                 }
             }
-            Label { visible: view.movePanel?.busy === true; anchors.centerIn: parent; text: qsTr("Déplacement demandé…"); color: Theme.stateWarn; background: Rectangle { color: Theme.surfaceRaised } }
+            Label { visible: view.movePanel?.busy === true; anchors.centerIn: parent; text: qsTr("Déplacement demandé…"); color: Theme.warn; background: Rectangle { color: Theme.bgRaised } }
         }
         Rectangle {
             visible: view.draggingBlock; z: 8
             x: view.pointer.x + Theme.graphControlGap; y: view.pointer.y + Theme.graphControlGap
             width: ghost.implicitWidth + Theme.graphFramePadding * 2; height: Theme.graphNodeHeight
-            radius: Theme.radiusMd; color: Theme.surfaceRaised; border.color: Theme.accent
+            radius: Theme.radiusControl; color: Theme.bgRaised; border.color: Theme.accent
             Label { id: ghost; anchors.centerIn: parent; text: view.movePanel?.blockLabel || ""; color: Theme.textPrimary }
         }
         Pane {
@@ -502,7 +502,7 @@ Flickable {
             y: Math.max(view.contentY, Math.min((anchorBox?.y || 0) + (anchorBox?.h || 0), view.contentY + view.height - height))
             width: Math.min(view.width, Theme.sidePanelWidth)
             padding: Theme.graphFramePadding
-            background: Rectangle { color: Theme.surfaceRaised; border.color: Theme.controlBorder; radius: Theme.radiusLg }
+            background: Rectangle { color: Theme.bgRaised; border.color: Theme.controlBorder; radius: Theme.radiusCard }
             contentItem: Column {
                 Label { width: parent.width; text: view.movePanel?.phrase || ""; wrapMode: Text.Wrap; color: Theme.textPrimary }
                 Repeater {
@@ -511,7 +511,7 @@ Flickable {
                         required property var modelData
                         width: parent.width; wrapMode: Text.Wrap
                         text: (modelData.severity === "warning" ? "● " : "") + (modelData.text || modelData.code)
-                        color: modelData.severity === "warning" ? Theme.stateWarn : modelData.severity === "blocking" ? Theme.stateDangerText : Theme.textSecondary
+                        color: modelData.severity === "warning" ? Theme.warn : modelData.severity === "blocking" ? Theme.stateDangerText : Theme.textSecondary
                     }
                 }
             }
@@ -520,7 +520,7 @@ Flickable {
             z:7; visible:!!view.focusedControl?.visualFocus
             readonly property point pos:view.focusedControl?.mapToItem(sheet,0,0) || Qt.point(0,0)
             x:pos.x; y:pos.y; width:view.focusedControl?.width || 0; height:view.focusedControl?.height || 0
-            color:"transparent"; border.width:Theme.graphStroke; border.color:Theme.focusRing; radius:Theme.radiusMd
+            color:"transparent"; border.width:Theme.graphStroke; border.color:Theme.focusRing; radius:Theme.radiusControl
         }
     }
 }

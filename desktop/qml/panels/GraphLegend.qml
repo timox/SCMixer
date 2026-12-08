@@ -19,7 +19,7 @@ Flow {
     Caption { text: qsTr("⇥ Lecture   ⇤ Écriture") }
     RowLayout {
         spacing: Theme.graphControlGap
-        Rectangle { implicitWidth:Theme.graphPinSize; implicitHeight:implicitWidth; radius:width/2; color:Theme.stateOk }
+        Rectangle { implicitWidth:Theme.graphPinSize; implicitHeight:implicitWidth; radius:width/2; color:Theme.ok }
         Caption { text:qsTr("Traitement actif") }
     }
     Repeater {
@@ -40,7 +40,7 @@ Flow {
             radius: width / 2
             color: Theme.textSecondary
             border.width: Theme.graphStroke
-            border.color: Theme.surfaceDeep
+            border.color: Theme.bgCanvas
         }
         Caption { text: qsTr("Connexion") }
     }
@@ -55,12 +55,12 @@ Flow {
     }
     RowLayout {
         visible: legend.hasSelection
-        Rectangle { implicitWidth: Theme.graphBadgeSize; implicitHeight: Theme.graphBadgeSizeSmall; radius: Theme.radiusSm; color: Theme.selectionZone3; border.color: Theme.accent }
+        Rectangle { implicitWidth: Theme.graphBadgeSize; implicitHeight: Theme.graphBadgeSizeSmall; radius: Theme.radiusTag; color: Theme.selectionZone3; border.color: Theme.accent }
         Caption { text: qsTr("Sélection") }
     }
     RowLayout {
         visible: legend.hasLane
-        Rectangle { implicitWidth: Theme.graphBadgeSize; implicitHeight: Theme.graphBadgeSizeSmall; radius: Theme.radiusSm; color: Theme.busLane; border.color: Theme.nodeBusLine }
+        Rectangle { implicitWidth: Theme.graphBadgeSize; implicitHeight: Theme.graphBadgeSizeSmall; radius: Theme.radiusTag; color: Theme.busLane; border.color: Theme.catBusLine }
         Caption { text: qsTr("Couloir de bus") }
     }
     Repeater {

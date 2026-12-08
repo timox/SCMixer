@@ -41,7 +41,7 @@ RowLayout {
         onMoved: v => levels.moved(v)
         HoverHandler { onHoveredChanged: levels.dspView?.highlightControl("volume",hovered) }
         Rectangle {
-            anchors.fill: parent; radius: Theme.radiusSm; color: "transparent"
+            anchors.fill: parent; radius: Theme.radiusSmall; color: "transparent"
             visible: !!levels.dspView?.highlightedKeys.includes("volume"); border.color: Theme.dspHighlight
         }
     }

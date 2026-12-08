@@ -37,8 +37,8 @@ ColumnLayout {
                 flat: true
                 Accessible.selected: highlighted
                 background: Rectangle {
-                    color: parent.highlighted ? Theme.surfaceRaised : "transparent"
-                    radius: Theme.radiusSm
+                    color: parent.highlighted ? Theme.bgRaised : "transparent"
+                    radius: Theme.radiusSmall
                     border.color: parent.visualFocus ? Theme.focusRing : "transparent"
                 }
                 onClicked: tools.currentIndex = index
@@ -49,8 +49,8 @@ ColumnLayout {
         Layout.fillWidth: true
         padding: Theme.graphSectionGap
         background: Rectangle {
-            color: Theme.surfacePanel
-            radius: Theme.radiusSm
+            color: Theme.bgSurface
+            radius: Theme.radiusSmall
             border.color: Theme.controlBorder
         }
         contentItem: ColumnLayout {
@@ -60,7 +60,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: tools.stateLabel
-                color: tools.resource?.error ? Theme.stateWarn : Theme.textPrimary
+                color: tools.resource?.error ? Theme.warn : Theme.textPrimary
                 font.pixelSize: Theme.fontSmall
                 font.bold: true
             }

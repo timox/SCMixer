@@ -13,7 +13,7 @@ Shape {
         PathSvg { path: rails.paths.normal }
     }
     ShapePath {
-        strokeWidth: Theme.graphStroke; strokeColor: Theme.nodeBusLine
+        strokeWidth: Theme.graphStroke; strokeColor: Theme.catBusLine
         fillColor: "transparent"; strokeStyle: ShapePath.DashLine
         PathSvg { path: rails.paths.returnPath }
     }
@@ -28,7 +28,7 @@ Shape {
         PathSvg { path: rails.paths.silent }
     }
     ShapePath {
-        strokeWidth: Theme.graphStrokeActive; strokeColor: Theme.stateOk
+        strokeWidth: Theme.graphStrokeActive; strokeColor: Theme.ok
         fillColor: "transparent"
         PathSvg { path: rails.paths.sound }
     }

@@ -71,7 +71,7 @@ Item {
                     let painted = false
                     for (let x = Math.round(pixel.x)-12; x < Math.round(pixel.x)+12 && !painted; ++x) {
                         for (let dy = -2; dy <= 2 && !painted; ++dy)
-                            painted = Qt.colorEqual(image.pixel(x,y+dy), Theme.stateWarn)
+                            painted = Qt.colorEqual(image.pixel(x,y+dy), Theme.warn)
                     }
                     verify(painted,"Tracé d’aperçu à l’ordonnée mesurée")
                     console.log("APERÇU",source ? "source" : "Master",knob.dragValue,
