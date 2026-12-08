@@ -301,7 +301,7 @@ FenetrePanneaux {
         }
         // Couleurs de la mini-chaîne des tranches (StripChainMap, ChainStage).
         legend: win.familleCourante === Theme.mixage.label
-            ? [{label: qsTr("Actif"), color: Theme.ok}, {label: qsTr("Modèle non confirmé"), color: Theme.warn}] : []
+            ? [{label: qsTr("Active"), color: Theme.ok}, {label: qsTr("Modèle non confirmé"), color: Theme.warn}] : []
     }
 
     RowLayout {
@@ -450,6 +450,8 @@ FenetrePanneaux {
                     store: win.store
                     enabled: win.client.connected
                     includeOutputs: false
+                    // Hors espace personnel, « Ajouter une source » est l'action principale de la barre.
+                    addVisible: win.personnel
                     onProcessingRequested: (id,stage) => win.afficherTraitements(id, false, stage)
                     onOutputProcessingRequested: (name,stage) => win.afficherTraitements(name, true, stage)
                 }
@@ -677,6 +679,7 @@ FenetrePanneaux {
                                 enabled: win.client.connected
                                 output: modelData
                                 onProcessingRequested: stage => win.afficherTraitements(modelData, true, stage)
+                                onRoutingRequested: win.ouvrir(routingPane)
                             }
                         }
                     }

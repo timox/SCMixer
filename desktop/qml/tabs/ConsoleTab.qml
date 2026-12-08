@@ -6,8 +6,9 @@ import "../controls"
 import "../panels"
 import SCMixer.Theme
 
-// Onglet Console : une tranche par source (défilement horizontal), puis les tranches Master et Cue, et la
-// boîte de source. Le bouton « Traitements » d'une tranche ouvre l'onglet Traitements sur cet élément. Si la source affichée dans
+// Onglet Console : une tranche par source (largeur partagée de sourceStripWidth à sourceStripMaxWidth,
+// défilement horizontal au-delà), puis les tranches Master et Cue, et la boîte de source. « Ajouter une source »
+// est l'action principale de la barre ; le bouton de l'en-tête ne sert qu'où la barre ne la propose pas. Le bouton « Traitements » d'une tranche ouvre l'onglet Traitements sur cet élément. Si la source affichée dans
 // la boîte disparaît (preset, autre fenêtre), la boîte se ferme et un message l'indique.
 Item {
     id: tab
@@ -15,11 +16,13 @@ Item {
     property var sourceCommands: null
     property var processingResources: null
     property bool includeOutputs: true
+    property bool addVisible: true
     property var client: null
     property var store: null
     property string notice: ""
     signal processingRequested(string sourceId, string stage)
     signal outputProcessingRequested(string output, string stage)
+    signal routingRequested()
 
     readonly property var sources: store ? store.sources : null
     property alias dialog: sourceDialog
@@ -44,11 +47,16 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
-        spacing: 8
+        anchors.margins: Theme.space3
+        spacing: Theme.space2
 
         RowLayout {
             Layout.fillWidth: true
+            spacing: Theme.space2
+            Badge {
+                visible: !!tab.sources
+                text: tab.sources?.count === 1 ? qsTr("1 source") : qsTr("%1 sources").arg(tab.sources?.count ?? 0)
+            }
             Text {
                 Layout.fillWidth: true
                 text: tab.notice
@@ -56,10 +64,12 @@ Item {
                 font.pixelSize: Theme.fontSmall
                 elide: Text.ElideRight
             }
-            Text {
-                text: tab.sources ? tab.sources.count + " source(s)" : ""
-                color: Theme.textSecondary
-                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall
+            ActionButton {
+                objectName: "button-add"
+                visible: tab.addVisible
+                label: qsTr("+ Ajouter une source")
+                Accessible.name: qsTr("Ajouter une source")
+                onClicked: sourceDialog.openFor(null)
             }
         }
 
@@ -95,7 +105,7 @@ Item {
                 id: strips
                 width: viewport.contentWidth - viewport.scrollGutter
                 height: viewport.contentHeight - viewport.bottomGutter
-                spacing: 8
+                spacing: Theme.space3
                 ListView {
                     id: stripList
                     Layout.fillWidth: true
@@ -111,7 +121,7 @@ Item {
                     }
                     orientation: ListView.Horizontal
                     flickableDirection: Flickable.HorizontalFlick
-                    spacing: 8
+                    spacing: Theme.space3
                     clip: true
                     model: tab.sources
                     ScrollBar.horizontal: Styled.ScrollBar {
@@ -123,31 +133,13 @@ Item {
                         width: Math.max(0, Math.min(stripList.width - viewport.contentX, viewport.width - viewport.scrollGutter))
                         policy: stripList.contentWidth > stripList.width && width > 0 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
                     }
-                    footer: AbstractButton {
-                        id: addSource
-                        objectName: "button-add"; width: Theme.sourceStripWidth; height: stripList.height - 12
-                        Accessible.name: qsTr("Ajouter une source")
-                        onClicked: sourceDialog.openFor(null)
-                        background: ThemeCanvas {
-                            readonly property bool focused: addSource.visualFocus
-                            onFocusedChanged: requestPaint()
-                            onPaint: {
-                                const ctx = getContext("2d"); ctx.reset()
-                                ctx.strokeStyle = focused ? Theme.focusRing : Theme.controlBorder
-                                ctx.lineWidth = focused ? 2 : 1; ctx.setLineDash([4,3])
-                                ctx.strokeRect(2,2,width-4,height-4)
-                            }
-                        }
-                        contentItem: Column {
-                            topPadding: Math.max(0,(addSource.height-52)/2)
-                            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "+"; color: Theme.accent; font.pixelSize: Theme.fontPanelTitle }
-                            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: addSource.Accessible.name; color: Theme.textSecondary; font.pixelSize: Theme.fontNormal }
-                        }
-                    }
                     delegate: SourceStrip {
                         dspLibrary: tab.dspLibrary
                         // Rôles lus par model.* : le rôle « width » (canaux) ne doit pas masquer la largeur de l'élément.
                         required property var model
+                        // Les tranches se partagent la largeur, bornée (audit V-01).
+                        width: Math.max(Theme.sourceStripWidth, Math.min(Theme.sourceStripMaxWidth,
+                               (stripList.width - stripList.spacing * (stripList.count - 1)) / Math.max(1, stripList.count)))
                         height: Math.max(implicitHeight, viewport.height - viewport.bottomGutter - 12)
                         client: tab.client
                         parameters: tab.store ? tab.store.parameters : ({})
@@ -177,6 +169,7 @@ Item {
                         store: tab.store
                         output: modelData
                         onProcessingRequested: stage => tab.outputProcessingRequested(modelData,stage)
+                        onRoutingRequested: tab.routingRequested()
                     }
                 }
             }

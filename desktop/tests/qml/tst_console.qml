@@ -192,7 +192,7 @@ Item {
             const bar = child(child(output,"meter-left"),"rms-bar");
             tryVerify(() => Math.abs(thumb.mapToItem(output,0,thumb.height/2).y - bar.mapToItem(output,0,0).y) <= 1);
             {
-                const field = child(master,"fader-readout");
+                const field = child(output,"fader-readout"); // lot 5 : champ « gain » sous le fader
                 field.forceActiveFocus(); field.text="2"; keyClick(Qt.Key_Return); verify(field.invalid);
                 field.text="-6"; keyClick(Qt.Key_Return);
                 fuzzyCompare(fakeApi.calls[0].body.volume,Math.pow(10,-6/20),0.00001);
@@ -237,13 +237,27 @@ Item {
             compare(child(child(tab, "output-strip-master"), "meter-right").rmsDb, -120);
         }
 
+        // Audit V-05 : la paire de sortie est déclarée à TimoxVasio ; lecture seule, lien vers le routage.
+        function test_outputPairIsReadOnly() {
+            const cue = child(tab,"output-strip-cue");
+            const pair = child(cue,"output-channel-pair-cue");
+            verify(pair.children.some(c => c.text === "Sorties 3–4"));
+            const spy = Qt.createQmlObject('import QtTest; SignalSpy { signalName: "routingRequested" }', root);
+            spy.target = tab;
+            const link = child(cue,"output-routing-link");
+            link.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space);
+            compare(spy.count, 1);
+            compare(fakeApi.calls.length, 0);
+            spy.destroy();
+        }
+
         function test_mixSheetAndOutputNumbers() {
             verify(child(strip("src-1"),"toggle-dsp-implementation") !== null);
+            // Lot 5 (maquette 01-mixage) : un champ « crête » (max G/D) remplace les lectures Crête/RMS G/D.
+            const peak = child(child(tab,"output-strip-cue"),"strip-peak");
+            compare(peak.text, "—");
             testBridge.applyEvent("outputMeter", {output:"cue",channel:"left",peakDb:-3,rmsDb:-9});
-            const cue = child(tab,"output-strip-cue");
-            verify(child(cue,"peakDb-left").text.includes("-3"));
-            verify(child(cue,"rmsDb-left").text.includes("-9"));
-            verify(child(cue,"rmsDb-right").text.includes("—"));
+            verify(peak.text.includes("-3"), peak.text);
             testBridge.applyEvent("outputMeter", {output:"cue",channel:"left",peakDb:-120,rmsDb:-120});
         }
 

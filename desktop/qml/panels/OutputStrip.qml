@@ -7,8 +7,10 @@ import "../controls"
 import SCMixer.Theme
 import "../controls/Contract.js" as Contract
 
-// Tranche d'une sortie (Master ou Cue) pour la console : volume (étage mix), vumètres L/R, accès aux
-// traitements ; « Copier Master → Cue » sur la tranche Cue. L'affichage suit l'état confirmé.
+// Tranche d'une sortie (Master ou Cue) en carte : en-tête, paire de sortie en lecture seule, mini-chaîne,
+// fader et vumètres L/R, champs gain et crête, accès aux traitements ; « Copier Master → Cue » sur la tranche Cue.
+// La paire de sortie est déclarée à TimoxVasio comme sortie de scsynth (audit V-05) : le routage se fait
+// dans TimoxVasio, elle n'est donc pas modifiable ici. L'affichage suit l'état confirmé.
 Rectangle {
     id: strip
     property var dspLibrary: null
@@ -16,11 +18,14 @@ Rectangle {
     property var store: null
     property string output: "master"
     signal processingRequested(string stage)
+    signal routingRequested()
 
     readonly property var value: store ? (output === "master" ? store.master : store.cue) : ({})
     readonly property var meterModel: store?.meterModel(output) ?? null
     readonly property string mixStage: Contract.mixStage(store?.parameters.output)
     readonly property var volume: Contract.field(store ? store.parameters : ({}), "output", mixStage, "volume") || ({})
+    readonly property int firstChannel: store?.outputChannels[output] ?? 0
+    readonly property var peaks: ["left","right"].map(c => meterModel?.levels[c]?.peakDb).filter(Number.isFinite)
 
     objectName: "output-strip-" + output
     implicitWidth: Theme.outputStripWidth
@@ -32,62 +37,100 @@ Rectangle {
     ColumnLayout {
         id: contentLayout
         anchors.fill: parent
-        anchors.margins: 8
-        spacing: Theme.density === "compact" ? 6 : 8
+        anchors.margins: Theme.space3
+        spacing: Theme.space2
         RowLayout {
-            Text { text: strip.output === "master" ? "Master" : "Cue"; color: Theme.textPrimary; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold }
+            Layout.fillWidth: true
+            spacing: Theme.space2
+            GraphBadge { kind: "output" }
+            Text {
+                Layout.fillWidth: true
+                text: strip.output === "master" ? "Master" : "Cue"
+                color: Theme.textStrong; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold
+                elide: Text.ElideRight
+            }
             ClipIndicator { store: strip.store; output: strip.output }
+            Badge { tone: "out"; text: qsTr("2 ch"); Accessible.name: qsTr("2 canaux") }
         }
-        Styled.ComboBox {
+        // Paire de sortie en lecture seule : cadenas, « Sorties 1–2 », lien vers le routage.
+        RowLayout {
             objectName: "output-channel-pair-" + strip.output
             Layout.fillWidth: true
-            model: ["1/2", "3/4", "5/6", "7/8"]
-            currentIndex: strip.store?.outputChannels[strip.output] ? (strip.store.outputChannels[strip.output] - 1) / 2 : -1
-            onActivated: function(index) {
-                strip.resource?.setFirstChannel(index * 2 + 1);
+            spacing: Theme.space1
+            Item {
+                id: lock
+                implicitWidth: Theme.fontMonoSmall; implicitHeight: Theme.fontMonoSmall
+                Accessible.ignored: true
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width * 0.6; height: parent.height * 0.7
+                    radius: width / 2
+                    color: "transparent"; border.color: Theme.textMuted
+                }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width; height: parent.height * 0.55
+                    radius: Theme.radiusHair
+                    color: Theme.textMuted
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: strip.firstChannel ? qsTr("Sorties %1–%2").arg(strip.firstChannel).arg(strip.firstChannel + 1) : "—"
+                elide: Text.ElideRight
+                color: Theme.textMuted
+                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
+                Accessible.name: text + qsTr(", lecture seule")
             }
         }
-        StripLevels {
-            dspView: mixSheet
-            Layout.fillWidth: true; Layout.fillHeight: true
-            faderName: "fader-output-volume"
-            descriptor: strip.volume; value: strip.value[strip.mixStage]; meterModel: strip.meterModel
-            channels: [{id:"left",displayName:qsTr("Gauche")},{id:"right",displayName:qsTr("Droite")}]
-            onMoved: v => strip.resource?.setField(strip.mixStage,"volume",v)
-        }
-        GridLayout {
-            columns: 2; Layout.fillWidth: true
-            Repeater {
-                model: ["peakDb","rmsDb"]
-                delegate: RowLayout {
-                    id: reading
-                    required property string modelData
-                    Layout.columnSpan: 2; Layout.fillWidth: true
-                    Repeater {
-                        model: ["left","right"]
-                        delegate: Text {
-                            required property string modelData
-                            readonly property var db: strip.meterModel?.levels[modelData]?.[reading.modelData]
-                            Layout.fillWidth: true
-                            objectName: reading.modelData + "-" + modelData
-                            text: (reading.modelData === "peakDb" ? qsTr("Crête") : "RMS") + (modelData === "left" ? " G " : " D ")
-                                  + (Number.isFinite(db) && db >= -60 ? db.toLocaleString(Qt.locale(),"f",1) : "—")
-                            color: db > -1 ? Theme.stateDangerText : Theme.textSecondary
-                            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
-                        }
-                    }
-                }
+        AbstractButton {
+            id: routingLink
+            objectName: "output-routing-link"
+            Layout.fillWidth: true
+            implicitHeight: linkText.implicitHeight
+            hoverEnabled: true
+            Accessible.name: qsTr("Modifier dans TimoxVasio")
+            Accessible.description: qsTr("La paire de sortie se règle dans le routage TimoxVasio. Ouvre le panneau Routage, en lecture seule.")
+            Styled.ToolTip.visible: hovered || visualFocus
+            Styled.ToolTip.text: Accessible.description
+            onClicked: strip.routingRequested()
+            contentItem: Text {
+                id: linkText
+                text: routingLink.Accessible.name
+                elide: Text.ElideRight
+                color: Theme.accent
+                font.pixelSize: Theme.fontCaption
+                font.underline: routingLink.hovered || routingLink.visualFocus
+            }
+            background: Rectangle {
+                color: "transparent"; radius: Theme.radiusTag
+                border.width: routingLink.visualFocus ? Theme.focusRingWidth : 0
+                border.color: Theme.focusRing
             }
         }
         StripChainMap {
             Layout.fillWidth: true; resource: strip.resource; settings: strip.value
             onPicked: stage => strip.processingRequested(stage)
         }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
+        StripLevels {
+            dspView: mixSheet
+            Layout.fillWidth: true; Layout.fillHeight: true
+            faderName: "fader-output-volume"
+            descriptor: strip.volume; value: strip.value[strip.mixStage]; meterModel: strip.meterModel
+            peakDb: strip.peaks.length ? Math.max(...strip.peaks) : undefined
+            channels: [{id:"left",displayName:qsTr("Gauche")},{id:"right",displayName:qsTr("Droite")}]
+            onMoved: v => strip.resource?.setField(strip.mixStage,"volume",v)
+        }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
         RowLayout {
             Layout.fillWidth: true
+            spacing: Theme.space1
             ActionButton {
                 objectName: "button-processing"; Layout.fillWidth: true
+                variant: "subtle"
                 label: qsTr("Traitements")
+                Accessible.name: qsTr("Ouvrir les traitements de %1").arg(strip.output === "master" ? "Master" : "Cue")
                 onClicked: strip.processingRequested("")
             }
             DspSheetButton {
@@ -100,8 +143,9 @@ Rectangle {
         ActionButton {
             objectName: "button-copy-master"
             Layout.fillWidth: true
+            variant: "subtle"
             visible: strip.output === "cue"
-            label: "Copier Master → Cue"
+            label: qsTr("Copier Master → Cue")
             onClicked: strip.resource?.copyMasterToCue()
         }
     }
