@@ -1,0 +1,453 @@
+{
+ "name": "SCMixer · direction cible",
+ "version": 1,
+ "meta": {
+  "date": "2026-12-08",
+  "statut": "validée par l'utilisateur",
+  "accent": "#8fd3dc retenu",
+  "note": "Valeurs cibles à reporter dans desktop/design/tokens.json (consigne direction-cible-agent.md, lot 1). Teintes *Faint et *Ring : couleur de base + coefficient, à dériver par le générateur."
+ },
+ "color": {
+  "themes": [
+   {
+    "id": "cible",
+    "name": "Cible (sombre)"
+   }
+  ],
+  "tokens": [
+   {
+    "name": "bgCanvas",
+    "value": "#10151a",
+    "usage": "Fond des canevas (Couloirs, Graphe), grille pointillée."
+   },
+   {
+    "name": "bgPanel",
+    "value": "#151b21",
+    "usage": "Barres d'outils et d'état, panneaux principaux. Remplace bg."
+   },
+   {
+    "name": "bgSurface",
+    "value": "#1b232a",
+    "usage": "Cartes, tranches, panneaux de réglages. Remplace panel."
+   },
+   {
+    "name": "bgRaised",
+    "value": "#212a33",
+    "usage": "Surélevé : infobulles, menus, poignées. Remplace panel2."
+   },
+   {
+    "name": "bgInset",
+    "value": "#0d1216",
+    "usage": "En creux : champs de valeur, mètres, cadre des contrôles segmentés. Remplace meterBg."
+   },
+   {
+    "name": "bgHover",
+    "value": "#252f39",
+    "usage": "Survol."
+   },
+   {
+    "name": "bgSubtle",
+    "value": "#2a3540",
+    "usage": "Fond des boutons discrets (subtle), compteurs."
+   },
+   {
+    "name": "borderStrong",
+    "value": "#33404c",
+    "usage": "Contour des cartes et des champs."
+   },
+   {
+    "name": "borderHairline",
+    "value": "#26313b",
+    "usage": "Séparateurs internes, filets des barres."
+   },
+   {
+    "name": "gridDot",
+    "value": "#2c3742",
+    "usage": "Points de la grille des canevas."
+   },
+   {
+    "name": "textStrong",
+    "value": "#eef3f6",
+    "usage": "Titres, noms de source et d'étape."
+   },
+   {
+    "name": "textPrimary",
+    "value": "#d3dee6",
+    "usage": "Texte courant."
+   },
+   {
+    "name": "textSecondary",
+    "value": "#a4b2be",
+    "usage": "Texte secondaire, libellés de curseur."
+   },
+   {
+    "name": "textMuted",
+    "value": "#8796a3",
+    "usage": "Méta-lignes mono, étiquettes de section, barre d'état."
+   },
+   {
+    "name": "textDisabled",
+    "value": "#5f6d7a",
+    "usage": "Désactivé, segments de chaîne absents."
+   },
+   {
+    "name": "accent",
+    "value": "#8fd3dc",
+    "usage": "Action principale, sélection, onglet actif, curseurs, focus."
+   },
+   {
+    "name": "accentFaint",
+    "value": "rgba(143,211,220,0.14)",
+    "usage": "Segment actif d'un contrôle segmenté. Dérivée : accent × 0,14."
+   },
+   {
+    "name": "accentRing",
+    "value": "rgba(143,211,220,0.28)",
+    "usage": "Anneau de focus, contour de pastille de marque. Dérivée : accent × 0,28."
+   },
+   {
+    "name": "onAccent",
+    "value": "#0c1215",
+    "usage": "Texte sur accent."
+   },
+   {
+    "name": "ok",
+    "value": "#6cc08b",
+    "usage": "Étape active, moteur en marche."
+   },
+   {
+    "name": "okFaint",
+    "value": "rgba(108,192,139,0.15)",
+    "usage": "Fond des badges « Active ». Dérivée."
+   },
+   {
+    "name": "bypass",
+    "value": "#e0b354",
+    "usage": "Étape contournée (badge, segment, fil en tirets)."
+   },
+   {
+    "name": "bypassFaint",
+    "value": "rgba(224,179,84,0.15)",
+    "usage": "Fond des badges « Contournée ». Dérivée."
+   },
+   {
+    "name": "mute",
+    "value": "#e66767",
+    "usage": "Coupure, crête, PANIC, erreur. Vérifier 4,5:1 en texte."
+   },
+   {
+    "name": "muteFaint",
+    "value": "rgba(230,103,103,0.14)",
+    "usage": "Fond de PANIC et des bandeaux d'erreur. Dérivée."
+   },
+   {
+    "name": "catSource",
+    "value": "#39c6b0",
+    "usage": "Catégorie source (pastille, badge)."
+   },
+   {
+    "name": "catStage",
+    "value": "#5aa9e6",
+    "usage": "Catégorie étape SuperCollider."
+   },
+   {
+    "name": "catPlugin",
+    "value": "#a78bfa",
+    "usage": "Catégorie VST3."
+   },
+   {
+    "name": "catBus",
+    "value": "#e0b354",
+    "usage": "Catégorie bus."
+   },
+   {
+    "name": "catOut",
+    "value": "#6cc08b",
+    "usage": "Catégorie sortie (Master, Cue)."
+   },
+   {
+    "name": "sigAudio",
+    "value": "#63b3ff",
+    "usage": "Fils audio des Couloirs et du Graphe."
+   },
+   {
+    "name": "meterLow",
+    "value": "#199e70",
+    "usage": "Zone basse des mètres."
+   },
+   {
+    "name": "meterHot",
+    "value": "#c98500",
+    "usage": "Zone haute des mètres."
+   },
+   {
+    "name": "meterClip",
+    "value": "#e66767",
+    "usage": "Zone d'écrêtage (= mute)."
+   },
+   {
+    "name": "meterTrack",
+    "value": "#222c35",
+    "usage": "Piste des mètres et des curseurs."
+   },
+   {
+    "name": "bandLow",
+    "value": "#d9845a",
+    "usage": "Bande grave (inchangé)."
+   },
+   {
+    "name": "bandMid",
+    "value": "#6cc08b",
+    "usage": "Bande médium (inchangé)."
+   },
+   {
+    "name": "bandHigh",
+    "value": "#5aa9e6",
+    "usage": "Bande aiguë (inchangé)."
+   }
+  ]
+ },
+ "type": {
+  "fonts": [
+   {
+    "family": "IBM Plex Sans",
+    "file": "maquettes/fonts/IBMPlexSans-Regular.ttf",
+    "weight": "400"
+   },
+   {
+    "family": "IBM Plex Sans",
+    "file": "maquettes/fonts/IBMPlexSans-Medium.ttf",
+    "weight": "500"
+   },
+   {
+    "family": "IBM Plex Sans",
+    "file": "maquettes/fonts/IBMPlexSans-SemiBold.ttf",
+    "weight": "600"
+   },
+   {
+    "family": "IBM Plex Mono",
+    "file": "maquettes/fonts/IBMPlexMono-Regular.ttf",
+    "weight": "400"
+   },
+   {
+    "family": "IBM Plex Mono",
+    "file": "maquettes/fonts/IBMPlexMono-Medium.ttf",
+    "weight": "500"
+   }
+  ],
+  "families": {
+   "sans": "\"IBM Plex Sans\", sans-serif",
+   "mono": "\"IBM Plex Mono\", monospace"
+  },
+  "groups": [
+   {
+    "name": "Interface",
+    "family": "sans",
+    "styles": [
+     {
+      "name": "title",
+      "fontSize": "18px",
+      "fontWeight": 600,
+      "usage": "Titre de page d'étape."
+     },
+     {
+      "name": "list",
+      "fontSize": "14px",
+      "fontWeight": 600,
+      "usage": "Nom de tranche, titre de panneau."
+     },
+     {
+      "name": "body",
+      "fontSize": "13px",
+      "fontWeight": 400,
+      "usage": "Texte courant, libellé de réglage (500)."
+     },
+     {
+      "name": "button",
+      "fontSize": "12px",
+      "fontWeight": 500,
+      "usage": "Boutons, onglets."
+     },
+     {
+      "name": "caption",
+      "fontSize": "12px",
+      "fontWeight": 400,
+      "usage": "Nom de carte, légendes."
+     },
+     {
+      "name": "section",
+      "fontSize": "11px",
+      "fontWeight": 500,
+      "usage": "Étiquette de section, capitales espacées de 8 %."
+     }
+    ]
+   },
+   {
+    "name": "Valeurs",
+    "family": "mono",
+    "styles": [
+     {
+      "name": "value",
+      "fontSize": "12px",
+      "fontWeight": 400,
+      "usage": "Valeurs dans les champs."
+     },
+     {
+      "name": "mono",
+      "fontSize": "11px",
+      "fontWeight": 400,
+      "usage": "Méta-lignes, barre d'état, corps des cartes."
+     },
+     {
+      "name": "badge",
+      "fontSize": "10px",
+      "fontWeight": 400,
+      "usage": "Compteurs, badges."
+     },
+     {
+      "name": "tag",
+      "fontSize": "9px",
+      "fontWeight": 400,
+      "usage": "Badges de carte, bornes de curseur."
+     }
+    ]
+   }
+  ]
+ },
+ "spacing": {
+  "tokens": [
+   {
+    "name": "space-1",
+    "value": "4px",
+    "usage": "Pas de grille."
+   },
+   {
+    "name": "space-2",
+    "value": "8px",
+    "usage": "Écart entre contrôles."
+   },
+   {
+    "name": "space-3",
+    "value": "12px",
+    "usage": "Écart entre tranches, marges de carte."
+   },
+   {
+    "name": "space-4",
+    "value": "16px",
+    "usage": "Marges de panneau, de barre."
+   },
+   {
+    "name": "space-6",
+    "value": "24px",
+    "usage": "Grille des canevas, marges de dialogue."
+   },
+   {
+    "name": "cardPadding",
+    "value": "14px",
+    "usage": "Marge interne des cartes."
+   }
+  ]
+ },
+ "radius": {
+  "tokens": [
+   {
+    "name": "radiusWindow",
+    "value": "12px",
+    "usage": "Panneaux principaux."
+   },
+   {
+    "name": "radiusCard",
+    "value": "10px",
+    "usage": "Cartes, tranches."
+   },
+   {
+    "name": "radiusControl",
+    "value": "8px",
+    "usage": "Boutons, champs, contrôles segmentés."
+   },
+   {
+    "name": "radiusSmall",
+    "value": "6px",
+    "usage": "Champs de valeur, segments, pastilles."
+   },
+   {
+    "name": "radiusChip",
+    "value": "5px",
+    "usage": "Puces."
+   },
+   {
+    "name": "radiusTag",
+    "value": "4px",
+    "usage": "Badges, touches kbd."
+   }
+  ]
+ },
+ "size": {
+  "tokens": [
+   {
+    "name": "toolbarHeight",
+    "value": "52px",
+    "usage": "Barre d'outils unique."
+   },
+   {
+    "name": "statusBarHeight",
+    "value": "32px",
+    "usage": "Barre d'état."
+   },
+   {
+    "name": "controlHeight",
+    "value": "32px",
+    "usage": "Bouton standard."
+   },
+   {
+    "name": "compactHeight",
+    "value": "26px",
+    "usage": "Bouton compact, champ de tranche."
+   },
+   {
+    "name": "subtleHeight",
+    "value": "22px",
+    "usage": "Bouton discret, interrupteur."
+   },
+   {
+    "name": "segmentedHeight",
+    "value": "30px",
+    "usage": "Contrôle segmenté."
+   },
+   {
+    "name": "rowTable",
+    "value": "44px",
+    "usage": "Ligne de liste."
+   },
+   {
+    "name": "stripMin",
+    "value": "150px",
+    "usage": "Largeur minimale d'une tranche."
+   },
+   {
+    "name": "stripMax",
+    "value": "200px",
+    "usage": "Largeur maximale d'une tranche."
+   },
+   {
+    "name": "stageSettingsWidth",
+    "value": "480px",
+    "usage": "Colonne de réglages d'une page d'étape."
+   }
+  ]
+ },
+ "shadow": {
+  "tokens": [
+   {
+    "name": "shadowCard",
+    "value": "0 8px 24px rgba(0,0,0,0.35)",
+    "usage": "Cartes."
+   },
+   {
+    "name": "shadowMenu",
+    "value": "0 12px 32px rgba(0,0,0,0.45)",
+    "usage": "Menus, infobulles."
+   }
+  ]
+ }
+}

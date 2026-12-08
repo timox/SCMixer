@@ -1,6 +1,6 @@
 # Fiches DSP SCMixer
 
-Pour une évolution de l’interface Qt, consulter les [règles proposées et les tests associés](docs/audits/interface-onglets/regles-pour-les-agents.md) ainsi que la [synthèse de l’audit des cinq familles](docs/audits/interface-onglets/README.md).
+Pour une évolution de l’interface Qt, consulter les [règles proposées et les tests associés](docs/audits/interface-onglets/regles-pour-les-agents.md) ainsi que la [synthèse de l’audit des cinq familles](docs/audits/interface-onglets/README.md). Pour l’apparence, la direction graphique cible validée le 8 décembre 2026 fait foi : suivre [la consigne de mise en œuvre](assets/design-system/consignes-agents/direction-cible-agent.md), qui complète `refonte-graphique-agent.md`.
 
 Chaque ajout ou modification de SynthDef doit tenir à jour le dictionnaire publié par `GET /api/parameters`. Documenter les fonctions appelées et leurs arguments, la provenance des valeurs, le mode de modification, l’effet sur le signal ou le graphe ainsi que les limites. Distinguer les contraintes de SuperCollider des choix de SCMixer. Soumettre à l’utilisateur les nouveaux choix qui fixent une valeur ou brident un réglage audio.
 

@@ -8,4 +8,6 @@ Référence : dépôt timox/SCMixer, main. Thème Ardoise.
 - `rendus/` : rendus PNG de chaque composant et maquette du design system.
 
 Point d'entrée humain : `consignes-agents/systeme-de-design-scmixer.md`.
+
+**8 décembre 2026 · direction graphique cible validée.** Audit, direction inspirée de ZestBay, maquettes et jetons cibles : `docs/design/direction-cible-2026-12-08/`. Consigne pour l'agent de code : `consignes-agents/direction-cible-agent.md` (amende `refonte-graphique-agent.md`). Accent retenu : `#8fd3dc`. Polices : IBM Plex Sans et Mono (OFL). Le dossier `design-system/` ci-dessous reflète encore la palette Ardoise d'origine.
 Dernières décisions : sources par paires stéréo, identifiant interne « src-10.in3 », nom par défaut « Entrées 13–14 », nom de l'application reliée dans TimoxVasio pour une nouvelle source, noms en double signalés.
