@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import SCMixer.Theme
+import "../controls"
 
 ToolBar {
     id: bar
@@ -20,46 +21,17 @@ ToolBar {
             currentIndex: bar.mixer.onglet
             onActivated: index => bar.mixer.choisir(index)
         }
-        TabBar {
-            visible: bar.width >= Theme.graphCompactWidth
+        SegmentedControl {
             id: tabs
+            visible: bar.width >= Theme.graphCompactWidth
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.maximumWidth: implicitWidth
+            accessibleName: qsTr("Espaces de travail")
+            model: bar.mixer.onglets
             currentIndex: bar.mixer.onglet
-            background: Item {}
-            Repeater {
-                model: bar.mixer.onglets
-                TabButton {
-                    required property string modelData
-                    required property int index
-                    width: implicitWidth
-                    text: modelData
-                    checked: index === bar.mixer.onglet
-                    horizontalPadding: 17
-                    onClicked: bar.mixer.choisir(index)
-                    Keys.onRightPressed: naviguer(1)
-                    Keys.onLeftPressed: naviguer(-1)
-                    function naviguer(pas) {
-                        const cible = (index + pas + tabs.count) % tabs.count
-                        bar.mixer.choisir(cible)
-                        tabs.itemAt(cible).forceActiveFocus(Qt.TabFocusReason)
-                    }
-                    contentItem: Label {
-                        text: parent.text
-                        font.pixelSize: Theme.fontTitle
-                        color: parent.checked ? Theme.bgPanel : Theme.textSecondary
-                        font.weight: parent.checked ? Font.DemiBold : Font.Normal
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    background: Rectangle {
-                        radius: Theme.radiusControl
-                        color: parent.checked ? Theme.accent : parent.hovered ? Theme.bgSurface : "transparent"
-                        border.width: parent.visualFocus ? 2 : 0
-                        border.color: parent.visualFocus ? Theme.textPrimary : "transparent"
-                    }
-                }
-            }
+            onActivated: index => bar.mixer.choisir(index)
         }
+        Item { Layout.fillWidth: true; visible: tabs.visible }
         CommandePanneau {
             text: "+"
             Accessible.name: "Créer un espace"
@@ -102,14 +74,12 @@ ToolBar {
         }
     }
 
-    Dialog {
+    Styled.Dialog {
         id: editor
         objectName: "workspace-editor"
         popupType: Popup.Item
         parent: Overlay.overlay
         anchors.centerIn: parent
-        modal: true
-        width: Math.min(460, parent.width - 24)
         height: Math.min(560, parent.height - 24)
         property bool modifier: false
         property var selection: []
@@ -131,7 +101,7 @@ ToolBar {
                 text: bar.mixer.erreurEspaces
                 wrapMode: Text.Wrap
             }
-            Button {
+            ActionButton {
                 visible: !!bar.mixer.erreurEspaces
                 text: "Recharger les espaces enregistrés"
                 onClicked: {
@@ -166,7 +136,7 @@ ToolBar {
                             Label { text: group.modelData.label; color: group.modelData.color; font.weight: Font.DemiBold }
                             Repeater {
                                 model: bar.mixer.panneaux.filter(p => p.famille.label === group.modelData.label)
-                                CheckBox {
+                                Styled.CheckBox {
                                     required property Panneau modelData
                                     text: modelData.titreMenu
                                     checked: editor.selection.includes(modelData.objectName)
@@ -180,14 +150,16 @@ ToolBar {
                 }
             }
         }
-        footer: DialogButtonBox {
-            Button {
+        footer: Styled.DialogButtonBox {
+            leading: ActionButton {
                 visible: editor.modifier
+                variant: "danger"
                 text: "Supprimer cet espace…"
                 onClicked: confirmation.open()
             }
-            Button { text: "Annuler"; onClicked: editor.reject() }
-            Button {
+            ActionButton { text: "Annuler"; onClicked: editor.reject() }
+            ActionButton {
+                variant: "primary"
                 text: editor.modifier ? "Enregistrer" : "Créer"
                 enabled: nameField.text.trim().length > 0 && editor.selection.length > 0
                          && !editor.nomPris
@@ -196,17 +168,17 @@ ToolBar {
         }
     }
 
-    Dialog {
+    Styled.Dialog {
         id: confirmation
         popupType: Popup.Item
-        implicitWidth: 360
-        width: Math.min(implicitWidth, parent.width - 24)
         parent: Overlay.overlay
         anchors.centerIn: parent
-        modal: true
         title: "Supprimer cet espace ?"
-        standardButtons: Dialog.Yes | Dialog.Cancel
-        Label { text: bar.mixer.onglets[bar.mixer.onglet] || "" }
+        Label { text: bar.mixer.onglets[bar.mixer.onglet] || ""; color: Theme.textPrimary }
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            ActionButton { variant: "danger"; text: qsTr("Supprimer"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+        }
         onAccepted: {
             if (bar.mixer.supprimerEspace()) editor.close()
         }

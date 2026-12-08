@@ -30,15 +30,6 @@ ColumnLayout {
     signal circuitsToggled(bool value)
     spacing: Theme.graphSectionGap
 
-    component Segment: ActionButton {
-        property bool selected: false
-        Accessible.selected: selected
-        background: Rectangle {
-            radius: Theme.radiusSmall
-            color: parent.selected ? Theme.bgRaised : "transparent"
-            border.color: parent.visualFocus ? Theme.focusRing : Theme.controlBorder
-        }
-    }
     Flow {
         id: toolbar
         Layout.fillWidth: true
@@ -57,33 +48,30 @@ ColumnLayout {
             Accessible.expanded: header.inspectorOpen
             onClicked: header.inspectorToggled()
         }
-        Toggle {
+        ToggleSwitch {
             visible: header.compact
             objectName: "graph-compact-bus-list"
             label: qsTr("Liste des bus")
             checked: header.compactBusList
             onToggled: value => header.busListToggled(value)
         }
-        Row {
+        SegmentedControl {
             id: mode
-            Segment { objectName:"signal-graph-back"; label:qsTr("Réglages"); onClicked: header.backRequested() }
-            Segment { label:qsTr("Graphe audio"); selected:true }
+            accessibleName: qsTr("Vue")
+            model: [qsTr("Réglages"), qsTr("Graphe audio")]
+            segmentNames: ["signal-graph-back"]
+            currentIndex: 1
+            onActivated: index => { if (index === 0) header.backRequested() }
         }
-        Row {
+        SegmentedControl {
             id: levels
-            Repeater {
-                model: [qsTr("Groupes"),qsTr("Nœuds"),qsTr("Détail")]
-                delegate: Segment {
-                    required property int index
-                    required property string modelData
-                    objectName: "graph-level-" + index
-                    label: modelData
-                    selected: header.detailLevel === index
-                    onClicked: header.levelPicked(index)
-                }
-            }
+            accessibleName: qsTr("Niveau de détail")
+            model: [qsTr("Groupes"), qsTr("Nœuds"), qsTr("Détail")]
+            segmentNames: ["graph-level-0", "graph-level-1", "graph-level-2"]
+            currentIndex: header.detailLevel
+            onActivated: index => header.levelPicked(index)
         }
-        Toggle {
+        ToggleSwitch {
             id: activeToggle
             objectName: "route-active-circuits"
             label: qsTr("Circuits actifs")

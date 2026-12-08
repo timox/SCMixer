@@ -68,6 +68,11 @@ set(style_files
     qml/theme/SCMixer/Menu.qml
     qml/theme/SCMixer/ScrollBar.qml
     qml/theme/SCMixer/ToolTip.qml
+    qml/theme/SCMixer/Button.qml
+    qml/theme/SCMixer/CheckBox.qml
+    qml/theme/SCMixer/Slider.qml
+    qml/theme/SCMixer/Dialog.qml
+    qml/theme/SCMixer/DialogButtonBox.qml
 )
 foreach(style_file IN LISTS style_files)
     get_filename_component(style_name "${style_file}" NAME)
@@ -131,6 +136,12 @@ qt_add_qml_module(scmixer
         qml/dsp/DspVariantsTab.qml
         qml/controls/ActionButton.qml
         qml/controls/SectionButton.qml
+        qml/controls/ToggleSwitch.qml
+        qml/controls/SegmentedControl.qml
+        qml/controls/SectionLabel.qml
+        qml/controls/Badge.qml
+        qml/controls/HintBubble.qml
+        qml/controls/ValueField.qml
         qml/controls/ChainStage.qml
         qml/controls/ChainStrip.qml
         qml/graphs/FrequencyGraph.qml

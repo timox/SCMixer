@@ -121,7 +121,7 @@ ColumnLayout {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Slider {
+                Styled.Slider {
                     id: slider
                     Layout.fillWidth: true
                     Accessible.name: row.modelData.name
@@ -130,9 +130,8 @@ ColumnLayout {
                     live: false
                     onMoved: panel.setValue(row.modelData.index, value)
                 }
-                Styled.TextField {
+                ValueField {
                     id: exact
-                    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                     objectName: "vst-value-" + row.modelData.index
                     Layout.preferredWidth: 96
                     Accessible.name: qsTr("%1, valeur normalisée de 0 à 1").arg(row.modelData.name)

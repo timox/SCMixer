@@ -1,6 +1,8 @@
 #include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFontDatabase>
+#include <QGuiApplication>
 #include <memory>
 #include <QFile>
 #include <QQuickWindow>
@@ -128,6 +130,18 @@ public slots:
             context->setContextProperty("benchMaster", new ProcessingTarget(api, "master", false, engine));
             context->setContextProperty("benchSource", new ProcessingTarget(api, qEnvironmentVariable("SCMIXER_RESPONSE_BENCH_SOURCE"), true, engine));
             api->start();
+        }
+        // Bancs de capture (docs/controles) : SCMIXER_TEST_FONTS=<dossier des .ttf> donne la police de
+        // l'application comme dans scmixer.exe (rôle fontSans). Sans la variable, rien ne change.
+        const QDir fonts(qEnvironmentVariable("SCMIXER_TEST_FONTS"));
+        if (qEnvironmentVariableIsSet("SCMIXER_TEST_FONTS")) {
+            for (const QString &file : fonts.entryList({QStringLiteral("*.ttf")}))
+                QFontDatabase::addApplicationFont(fonts.filePath(file));
+            if (auto *theme = engine->singletonInstance<QObject *>("SCMixer.Theme", "Theme")) {
+                QFont font = QGuiApplication::font();
+                font.setFamily(theme->property("fontSans").toString());
+                QGuiApplication::setFont(font);
+            }
         }
         context->setContextProperty(QStringLiteral("parametersFixture"), fixture("parameters").toVariantMap());
         context->setContextProperty(QStringLiteral("stateFixture"), fixture("state").toVariantMap());

@@ -8,7 +8,7 @@ import "../controls"
 import "../dsp"
 import "LanePresentation.js" as Presentation
 
-Dialog {
+Styled.Dialog {
     id: editor
     required property var controller
     required property var lane
@@ -21,11 +21,11 @@ Dialog {
         return d.kind === "lane" && (lane.kind === "bus" || controller.lanes.find(l => l.id === d.laneId)?.kind === "bus");
     }
     title: qsTr("Destinations · %1").arg(lane.name)
-    modal: true
     anchors.centerIn: Overlay.overlay
-    width: Math.min(430, Overlay.overlay ? Overlay.overlay.width - 16 : 430)
     height: Math.min(430, Overlay.overlay ? Overlay.overlay.height - 16 : 430)
-    standardButtons: Dialog.Cancel
+    footer: Styled.DialogButtonBox {
+        ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+    }
     function index(d) {
         return draft.findIndex(item => Presentation.destinationId(item) === Presentation.destinationId(d));
     }
@@ -65,7 +65,7 @@ Dialog {
             HoverHandler { id: reasonHover }
             ToolTip.visible: reasonHover.hovered && !!choice.reason
             ToolTip.text: choice.reason || ""
-                CheckBox {
+                Styled.CheckBox {
                     objectName: "lane-dest-" + Presentation.destinationId(choice.modelData)
                     Layout.fillWidth: true
                     text: Presentation.destinationName(choice.modelData, editor.controller.lanes)
@@ -109,14 +109,9 @@ Dialog {
                 }
                 RowLayout {
                     visible: choice.indexInDraft >= 0
-                    Label {
-                        visible: gain.visible
-                        text: "dB"
-                        color: Theme.textSecondary
-                    }
-                    Styled.TextField {
+                    ValueField {
                         id: gain
-                        font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
+                        unit: "dB"
                         color: sendSheet.highlightedKeys.includes("levelDb") ? Theme.focusRing : Theme.textPrimary
                         HoverHandler {
                             onHoveredChanged: sendSheet.highlightControl("levelDb", hovered)
@@ -138,7 +133,7 @@ Dialog {
                                 });
                         }
                     }
-                    CheckBox {
+                    Styled.CheckBox {
                         visible: true
                         palette.windowText: sendSheet.highlightedKeys.includes("mute") ? Theme.focusRing : Theme.textPrimary
                         HoverHandler {
@@ -171,6 +166,7 @@ Dialog {
         }
         ActionButton {
             objectName: "lane-save-destinations"
+            variant: "primary"
             text: qsTr("Appliquer les destinations")
             enabled: editor.controller.editable && editor.lane.revision === editor.revision && editor.draft.length >= editor.controller.limits.minDestinations && !Object.keys(editor.invalidLevels).length && editor.draft.every(d => !editor.needsMap(d) || d.channelMap?.length) && JSON.stringify(editor.draft) !== JSON.stringify((editor.lane.destinations || []).map(Presentation.destination))
             onClicked: {

@@ -78,14 +78,15 @@ Item {
     }
     Component {
         id: toggle
-        Toggle {
+        ToggleSwitch {
             enabled: control.enabled
-            border.color: activeFocus || control.dspHighlighted ? Theme.focusRing : Theme.controlBorder
+            emphasized: control.dspHighlighted
             HoverHandler {
                 onHoveredChanged: if (control.dspView) control.dspView.highlightControl(control.key, hovered)
             }
             label: control.isActivation ? Contract.activationLabel(checked)
                  : control.descriptor.label || control.key
+            stateText: control.isActivation ? "" : checked ? qsTr("Active") : qsTr("Désactivée")
             hint: control.descriptor.description || ""
             checked: control.isActivation ? Contract.active({ state: control.activation }, control.stageValue, control.unavailable)
                    : control.confirmedValue === true

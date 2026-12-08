@@ -171,7 +171,7 @@ ColumnLayout {
             ctx.strokeRect(0,selected*row,width,row)
         }
     }
-    Slider {
+    Styled.Slider {
         objectName: "probe-history"
         Layout.fillWidth: true
         visible: probe.history.length > 1

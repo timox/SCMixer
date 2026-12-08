@@ -43,7 +43,7 @@ ColumnLayout {
                 color: Theme.textSecondary
                 text: panel.canAcquire ? qsTr("L’onde de %1 n’est pas collectée").arg(panel.source?.displayName || panel.source?.name || "") : qsTr("Disponible quand le moteur tourne")
             }
-            Toggle {
+            ToggleSwitch {
                 objectName: "button-waveform"
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: panel.canAcquire

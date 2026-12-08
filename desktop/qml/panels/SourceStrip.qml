@@ -105,21 +105,12 @@ Rectangle {
                     text: adjustment.modelData === "balance" ? Theme.formatBalance(adjustment.confirmed) : qsTr("Cue · %1 %").arg(Math.round(adjustment.confirmed*100))
                     color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                 }
-                Slider {
+                Styled.Slider {
                     id: slider
                     objectName: "strip-" + adjustment.modelData
-                    Layout.fillWidth: true; implicitHeight: 18
+                    Layout.fillWidth: true
                     Accessible.name: adjustment.desc.label || adjustment.modelData
                     from: adjustment.desc.min ?? 0; to: adjustment.desc.max ?? 1; stepSize: adjustment.desc.step ?? 0
-                    background: Rectangle {
-                        x: slider.leftPadding; y: slider.topPadding+(slider.availableHeight-height)/2
-                        width: slider.availableWidth; height: 4; radius: Theme.radiusTag; color: Theme.controlBorder
-                    }
-                    handle: Rectangle {
-                        x: slider.leftPadding + slider.visualPosition*(slider.availableWidth-width)
-                        y: slider.topPadding+(slider.availableHeight-height)/2
-                        width: 3; height: 12; color: slider.visualFocus ? Theme.focusRing : Theme.accent
-                    }
                     value: adjustment.confirmed
                     hoverEnabled: true
                     onHoveredChanged: mixSheet.highlightControl(adjustment.modelData,hovered)
@@ -143,6 +134,7 @@ Rectangle {
             }
             ActionButton {
                 objectName: "button-processing"; implicitWidth: 75; label: qsTr("Traitements")
+                leftPadding: Theme.space1; rightPadding: Theme.space1
                 Accessible.name: qsTr("Ouvrir les traitements de %1").arg(strip.name)
                 onClicked: strip.processingRequested("")
             }

@@ -23,7 +23,7 @@ Rectangle {
         x: 10; y: 10
         width: parent.width - 20
         spacing: 8
-        Text { text: "BANCS DE MESURE"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
+        SectionLabel { text: qsTr("Bancs de mesure") }
         ErrorBanner { Layout.fillWidth: true; text: bench.resource?.error || ""; onDismissed: bench.resource.dismissError() }
 
         RowLayout {

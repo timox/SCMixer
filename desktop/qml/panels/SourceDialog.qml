@@ -297,7 +297,7 @@ Popup {
             }
             Item { visible: !dialog.compact; Layout.fillWidth: true }
             ActionButton { label: qsTr("Annuler"); enabled: !dialog.pending; onClicked: dialog.close() }
-            ActionButton { objectName: "button-submit"; label: qsTr("Enregistrer"); checked: true; enabled: !dialog.pending && !dialog.invalid && !dialog.previewError; onClicked: dialog.submit() }
+            ActionButton { objectName: "button-submit"; label: qsTr("Enregistrer"); variant: "primary"; enabled: !dialog.pending && !dialog.invalid && !dialog.previewError; onClicked: dialog.submit() }
         }
     }
 }

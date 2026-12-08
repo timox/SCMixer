@@ -122,28 +122,28 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 6
                 spacing: 4
-                Button {
+                ActionButton {
                     objectName: "pick-overview"
                     Layout.fillWidth: true
                     text: qsTr("Vue d’ensemble")
                     highlighted: tab.showOverview
                     onClicked: tab.showOverview = true
                 }
-                Button {
+                ActionButton {
                     id: laneButton
                     objectName: "pick-lanes"
                     Layout.fillWidth: true
                     text: qsTr("Couloirs")
                     onClicked: tab.showLanes = true
                 }
-                Button {
+                ActionButton {
                     id: graphButton
                     objectName: "pick-signal-graph"
                     Layout.fillWidth: true
                     text: qsTr("Graphe audio")
                     onClicked: tab.showSignalGraph = true
                 }
-                Text { text: "SOURCES"; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall; font.letterSpacing: 1; leftPadding: 4 }
+                SectionLabel { text: qsTr("Sources"); leftPadding: Theme.space1 }
                 ListView {
                     id: sourceList
                     objectName: "list-processing-sources"
@@ -171,7 +171,7 @@ Item {
                         font.pixelSize: Theme.fontSmall
                     }
                 }
-                Text { text: "SORTIES"; color: Theme.textSecondary; font.pixelSize: Theme.fontSmall; font.letterSpacing: 1; leftPadding: 4 }
+                SectionLabel { text: qsTr("Sorties"); leftPadding: Theme.space1 }
                 RailItem {
                     objectName: "pick-master"
                     Layout.fillWidth: true

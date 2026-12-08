@@ -3,7 +3,9 @@ import QtQuick
 import QtQuick.Controls
 import SCMixer.Theme
 
-// Bouton à deux états : affiche l'état confirmé par l'API, émet toggled(nouvel état) au clic.
+// Bascule à libellé stable (Coupure, Solo, filtres) : affiche l'état confirmé par l'API, émet
+// toggled(nouvel état) au clic. Style « subtle » du bouton partagé ; enfoncée = fond onColor plein.
+// Pour un état booléen avec son état écrit, voir ToggleSwitch.
 Rectangle {
     id: toggle
     property bool checked: false
@@ -21,12 +23,13 @@ Rectangle {
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat) toggled(!checked) }
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) toggled(!checked) }
 
-    implicitWidth: Math.max(44, caption.implicitWidth + 14)
-    implicitHeight: 22
-    radius: Theme.radiusControl
-    color: checked ? onColor : Theme.bgRaised
-    border.color: activeFocus ? Theme.accent : Theme.controlBorder
-    border.width: activeFocus ? 2 : 1
+    implicitWidth: Math.max(implicitHeight, caption.implicitWidth + 2 * Theme.space2)
+    implicitHeight: Theme.subtleHeight
+    radius: Theme.radiusSmall
+    color: checked ? onColor : mouse.containsMouse ? Theme.bgHover : Theme.bgSubtle
+    // Sans focus, le contour reste transparent sauf si l'usage le colore (surlignage DSP, erreurs).
+    border.color: activeFocus ? (checked ? Theme.textStrong : Theme.focusRing) : "transparent"
+    border.width: activeFocus ? Theme.focusRingWidth : 1
     opacity: enabled ? 1 : 0.5
 
     Text {
@@ -35,7 +38,7 @@ Rectangle {
         text: toggle.label
         color: toggle.checked ? Theme.onAccent : Theme.textPrimary
         font.pixelSize: Theme.fontSmall
-        font.weight: Font.DemiBold
+        font.weight: Font.Medium
     }
     MouseArea {
         id: mouse

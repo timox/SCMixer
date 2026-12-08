@@ -322,7 +322,7 @@ FenetrePanneaux {
             text: [measures.target?.id, measures.target?.width ? (measures.target.width === 1 ? qsTr("1 canal") : qsTr("%1 canaux").arg(measures.target.width)) : ""].filter(Boolean).join(" · ")
             color: Theme.textSecondary
         }
-        Toggle {
+        ToggleSwitch {
             objectName: "measures-follow"
             label: qsTr("Suivre la sélection de Traitements")
             checked: measures.followProcessing

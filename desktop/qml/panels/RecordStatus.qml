@@ -40,8 +40,12 @@ RowLayout {
         objectName: status.buttonName
         label: status.detailed ? qsTr("Arrêter la prise") : qsTr("Arrêter")
         Layout.preferredHeight: status.detailed ? 32 : implicitHeight
+        // Largeur naturelle, mais le bouton peut se réduire plutôt que déborder de la carte Prise.
+        Layout.fillWidth: status.detailed
+        Layout.maximumWidth: implicitWidth
         contentItem: Text {
             text: parent.text
+            elide: Text.ElideRight
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             color: status.detailed ? Theme.onAccent : Theme.textPrimary
             font.pixelSize: status.detailed ? Theme.fontNormal : Theme.fontSmall

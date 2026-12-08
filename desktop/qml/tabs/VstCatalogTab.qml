@@ -147,7 +147,7 @@ Control {
                     }
                 }
             }
-            Toggle {
+            ToggleSwitch {
                 objectName: "vst-group"
                 Layout.alignment: panel.narrow ? Qt.AlignLeft : Qt.AlignRight
                 visible: panel.section === 0 || panel.section === 3
@@ -317,17 +317,17 @@ Control {
     }
     Dialogs.FolderDialog { id: folder; onAccepted: entry.text = panel.client.localPath(selectedFolder) }
     Dialogs.FileDialog { id: file; nameFilters: [qsTr("Modules VST3 (*.vst3)")]; onAccepted: entry.text = panel.client.localPath(selectedFile) }
-    Dialog {
+    Styled.Dialog {
         id: confirmation
         objectName: "vst-exclusion-dialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(Theme.sidePanelWidth, parent?.width > Theme.space5 * 2 ? parent.width - Theme.space5 * 2 : Theme.sidePanelWidth)
         implicitHeight: visible ? topPadding + bottomPadding + confirmationText.implicitHeight + implicitHeaderHeight + implicitFooterHeight + 2 * spacing : 0
-        modal: true
         title: qsTr("Exclure de l’analyse ?")
-        standardButtons: Dialog.Cancel | Dialog.Ok
-        onOpened: standardButton(Dialog.Ok).text = qsTr("Exclure")
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            ActionButton { variant: "danger"; text: qsTr("Exclure"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+        }
         onAccepted: {
             if (panel.editable && panel.pendingExclusion.length)
                 panel.catalog.exclude(panel.pendingExclusion)
@@ -335,6 +335,7 @@ Control {
         contentItem: Label {
             id: confirmationText
             wrapMode: Text.Wrap
+            color: Theme.textPrimary
             text: (panel.pendingExclusion.length === 1 ? qsTr("« %1 » passera dans la liste noire.").arg(panel.pendingExclusion[0])
                 : qsTr("%1 fichiers passeront dans la liste noire.").arg(panel.pendingExclusion.length))
                 + " " + qsTr("Les fichiers exclus ne seront plus analysés. Vous pourrez les réintégrer depuis l’onglet Liste noire.")

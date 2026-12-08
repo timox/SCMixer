@@ -434,7 +434,7 @@ ColumnLayout {
         wrapMode: Text.Wrap
     }
 
-    Button {
+    ActionButton {
         visible: view.connected && (!!view.readError || !!view.limitsError)
         text: qsTr("Relire les couloirs")
         onClicked: {
@@ -450,12 +450,13 @@ ColumnLayout {
                 levelDb: 0,
                 mute: false
             }))
-    Dialog {
+    Styled.Dialog {
         id: newBus
         title: qsTr("Nouveau couloir de bus")
-        modal: true
         anchors.centerIn: Overlay.overlay
-        standardButtons: Dialog.Cancel
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        }
         ColumnLayout {
             Styled.TextField {
                 id: busName
@@ -484,6 +485,7 @@ ColumnLayout {
             }
             ActionButton {
                 readonly property var pairs: Presentation.parsePairs(busMap.text, Number(busWidth.text), view.busTargets[busDestination.currentIndex]?.width)
+                variant: "primary"
                 text: qsTr("Créer le bus")
                 enabled: view.editable && !!busName.text.trim() && busWidth.acceptableInput && !!pairs && busDestination.currentIndex >= 0
                 onClicked: {

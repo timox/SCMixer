@@ -103,12 +103,13 @@ Column {
             }
         }
     }
-    Dialog {
+    Styled.Dialog {
         id: cuts
         title: qsTr("Coupures")
-        modal: true
         anchors.centerIn: Overlay.overlay
-        standardButtons: Dialog.Close
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Fermer"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        }
         ColumnLayout {
             Repeater {
                 model: (inspector.step?.bands || []).slice(0, -1)
@@ -118,7 +119,8 @@ Column {
                         text: modelData.toHz + " Hz"
                         color: Theme.textPrimary
                     }
-                    Button {
+                    ActionButton {
+                        variant: "danger"
                         text: qsTr("Retirer")
                         enabled: inspector.controller.editable && inspector.step.bands.length > inspector.controller.limits.minBands
                         onClicked: {
@@ -144,9 +146,9 @@ Column {
                     })
                 onClicked: openDetached()
             }
-            Styled.TextField {
+            ValueField {
                 id: frequency
-                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
+                unit: "Hz"
                 color: cutSheet.highlightedKeys.includes("hz") ? Theme.focusRing : Theme.textPrimary
                 HoverHandler {
                     onHoveredChanged: cutSheet.highlightControl("hz", hovered)
@@ -154,7 +156,7 @@ Column {
                 placeholderText: qsTr("Fréquence en Hz")
                 Accessible.name: placeholderText
             }
-            Button {
+            ActionButton {
                 text: qsTr("Ajouter la coupure")
                 readonly property real hz: Number(frequency.text.trim().replace(",", "."))
                 enabled: inspector.controller.editable && inspector.step?.bands?.length < inspector.controller.limits.maxBands && !!frequency.text.trim() && Number.isFinite(hz) && hz > inspector.step?.cutLimits?.min && hz < inspector.step?.cutLimits?.max && !inspector.step?.bands?.some(b => b.toHz === hz)

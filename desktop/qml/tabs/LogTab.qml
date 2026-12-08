@@ -77,7 +77,7 @@ Item {
                 Accessible.name: placeholderText
             }
             RowLayout {
-                Toggle {
+                ToggleSwitch {
                     objectName: "button-follow"
                     checked: view.follow
                     label: qsTr("Suivre la fin")

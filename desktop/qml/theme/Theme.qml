@@ -111,6 +111,12 @@ QtObject {
     readonly property int fontMonoSmall: 10
     readonly property int fontMonoTiny: 9
     readonly property int fontCode: 12
+    readonly property real sectionTracking: 0.08
+    readonly property int space1: 4
+    readonly property int space2: 8
+    readonly property int space3: 12
+    readonly property int space4: 16
+    readonly property int space6: 24
     readonly property int space5: 10
     readonly property int engineBarGap: 10
     readonly property int graphRowGap: 14
@@ -125,6 +131,19 @@ QtObject {
     readonly property int radiusSmall: 6
     readonly property int radiusChip: 5
     readonly property int radiusTag: 4
+    readonly property int controlHeight: 32
+    readonly property int compactHeight: 26
+    readonly property int subtleHeight: 22
+    readonly property int segmentedHeight: 30
+    readonly property int switchWidth: 40
+    readonly property int checkBoxSize: 16
+    readonly property int sliderTrackHeight: 4
+    readonly property int sliderHandleSize: 12
+    readonly property int focusRingWidth: 2
+    readonly property int fieldWidth: 200
+    readonly property int dialogWidth: 480
+    readonly property int dialogWidthWide: 640
+    readonly property int dialogWidthLarge: 800
     readonly property int diagnosticEngineColumn: 400
     readonly property int diagnosticApiColumn: 560
     readonly property int diagnosticOperationHeight: 32

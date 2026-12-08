@@ -31,7 +31,7 @@ Rectangle {
         spacing: 4
         Row {
             spacing: 8
-            Text { text: "ARBRE DES NŒUDS"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
+            SectionLabel { text: qsTr("Arbre des nœuds") }
             Toggle { label: "Actualiser"; onToggled: tree.resource?.refresh() }
             Text { text: tree.nodes.length + " nœud(s)"; color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall }
         }

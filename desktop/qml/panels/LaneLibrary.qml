@@ -186,12 +186,13 @@ ColumnLayout {
                 color: Theme.warn
                 font.pixelSize: Theme.fontCaption
             }
-            Dialog {
+            Styled.Dialog {
                 id: placement
                 title: tile.text
-                modal: true
                 anchors.centerIn: Overlay.overlay
-                standardButtons: Dialog.Cancel
+                footer: Styled.DialogButtonBox {
+                    ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+                }
                 onClosed: entry.dropRow = null
                 ColumnLayout {
                     Styled.ComboBox {

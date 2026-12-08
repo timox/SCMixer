@@ -92,7 +92,7 @@ Item {
             }
         }
 
-        Text { text: "ENTRÉES DES SOURCES"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption; font.letterSpacing: 1 }
+        SectionLabel { text: qsTr("Entrées des sources") }
         ListView {
             id: sourceList
             Layout.fillWidth: true
