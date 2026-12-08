@@ -48,7 +48,7 @@ export function createServer({ engine, presets, variants, scDir }) {
 
   app.use((req, res, next) => next(notFound(req)));
   // Express reconnaît un gestionnaire d'erreurs à ses quatre paramètres.
-  app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  app.use((err, req, res, _next) => {
     let status;
     let body;
     if (err instanceof ApiError) {

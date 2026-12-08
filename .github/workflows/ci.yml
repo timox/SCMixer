@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  style:
+    name: Style (ESLint, Prettier, clang-format)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: engine
+      - run: npm run lint
+        working-directory: engine
+      - run: npm run format:check
+        working-directory: engine
+      - name: clang-format 18 (desktop/src, desktop/tests)
+        run: |
+          sudo apt-get install -y clang-format-18 >/dev/null
+          find desktop/src desktop/tests -maxdepth 1 \( -name '*.cpp' -o -name '*.h' \) ! -name ApiRoutes.h \
+            | xargs clang-format-18 --dry-run --Werror
+      - name: Routes Qt générées à jour
+        run: node desktop/tools/gen-routes.mjs --check
+
+  engine:
+    name: Moteur (Windows, SuperCollider 3.14.1)
+    runs-on: windows-latest
+    env:
+      SC_VERSION: 3.14.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - name: Cache SuperCollider
+        id: sc-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\sc
+          key: supercollider-${{ env.SC_VERSION }}-win64
+      - name: Télécharger SuperCollider
+        if: steps.sc-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\sc.zip"
+          Invoke-WebRequest "https://github.com/supercollider/supercollider/releases/download/Version-$env:SC_VERSION/SuperCollider-$env:SC_VERSION-win64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath C:\sc
+      - name: Localiser sclang
+        shell: pwsh
+        run: |
+          $sclang = Get-ChildItem C:\sc -Recurse -Filter sclang.exe | Select-Object -First 1
+          if (-not $sclang) { throw 'sclang.exe introuvable dans l''archive SuperCollider.' }
+          "SCLANG_PATH=$($sclang.FullName)" | Out-File $env:GITHUB_ENV -Append
+          "SCSYNTH_PATH=$(Join-Path $sclang.DirectoryName 'scsynth.exe')" | Out-File $env:GITHUB_ENV -Append
+          Write-Host "sclang : $($sclang.FullName)"
+      - run: npm ci --no-audit --no-fund
+        working-directory: engine
+      - run: npm test
+        working-directory: engine
+      - name: Script de mise à jour de l'installateur
+        run: node --test installer/tests/controlscript.test.cjs
+
+  desktop:
+    name: Interface Qt (Windows, Qt 6.12 MinGW)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer Qt 6.12.0 MinGW
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.0
+          host: windows
+          target: desktop
+          arch: win64_mingw
+          modules: qtwebsockets qtshadertools
+          dir: C:\
+          tools: tools_mingw1310 tools_ninja
+          cache: true
+      - name: Compiler
+        working-directory: desktop
+        run: |
+          cmake --preset mingw
+          cmake --build --preset mingw
+      - name: Tests
+        working-directory: desktop
+        run: ctest --preset mingw

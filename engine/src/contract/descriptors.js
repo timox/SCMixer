@@ -2,7 +2,7 @@ import { z } from 'zod';
 import {
   SourceProcessing, Output, EqBench, CROSSOVER_CASCADES, EQ_EXTRA_BANDS, defaultSourceProcessing, defaultOutput, defaultEqBench,
 } from './schemas.js';
-import { SYNTHDEF_CATALOG, LAG_FUNCTION, argument, outputSynthDefEntry, synthDefFunctions } from './synthdef-catalog.js';
+import { SYNTHDEF_CATALOG, LAG_FUNCTION, argument, synthDefFunctions } from './synthdef-catalog.js';
 import { fixedStageImplementations, INTERNAL_SYNTH_DEFS, SOURCE_BUS_FUNCTIONS } from './processing-functions.js';
 import { SOURCE_SNIPPETS, OUTPUT_SNIPPETS, VST_SNIPPETS, LANE_SNIPPETS, modelSnippet } from './dsp-source.js';
 import { sourceControls, outputControls } from './controls.js';

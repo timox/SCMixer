@@ -24,6 +24,8 @@ export function defaultVstDirectories(env = process.env) {
 
 function localPath(value) {
   if (typeof value !== 'string' || !path.isAbsolute(value) || /^[/\\]{2}/.test(value)
+      // Caractères de contrôle refusés volontairement dans un chemin.
+      // eslint-disable-next-line no-control-regex
       || /[\x00-\x1f]/.test(value) || (process.platform === 'win32' && !/^[a-z]:[/\\]/i.test(value))) {
     throw invalid('Un chemin absolu local est requis.');
   }

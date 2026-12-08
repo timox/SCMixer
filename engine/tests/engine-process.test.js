@@ -130,7 +130,7 @@ test('start exécute applySessionCode avant d\'émettre running', async () => {
   assert.deepEqual(state.timoxVasio, { apiUrl: 'http://127.0.0.1:52525', apiVersion: '1.1', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running' });
   const cmds = langs[0].commands();
   assert.equal(cmds.length, 1);
-  assert.match(cmds[0], /~mxAddSource\.\(\"src-1", 0, \[1, 2\], 2,/);
+  assert.match(cmds[0], /~mxAddSource\.\("src-1", 0, \[1, 2\], 2,/);
   assert.match(cmds[0], /~mxSetOutputStage\.\(\\master/);
 });
 
@@ -304,7 +304,7 @@ test('arrêt brutal du faux scsynth : failed, mutate refusé, session.json ident
   assert.equal(state.status, 'running');
   assert.equal(engine.session().sources.length, 1);
   assert.equal(langs.length, 2);
-  assert.match(langs[1].commands()[0], /~mxAddSource\.\(\"src-1", 0,/);
+  assert.match(langs[1].commands()[0], /~mxAddSource\.\("src-1", 0,/);
 });
 
 test('crash pendant restoring : start échoue, état failed', async () => {
@@ -556,9 +556,9 @@ test('retard isolé (sclang occupé) : un statut à jour remet le compte à zér
 });
 
 test('scDir est transmis à la fabrique sclang', async () => {
-  const { engine, langs } = setup({ engine: { scDir: 'D:\SC' } });
+  const { engine, langs } = setup({ engine: { scDir: 'D:\\SC' } });
   await engine.start();
-  assert.equal(langs[0].factoryOptions.scDir, 'D:\SC');
+  assert.equal(langs[0].factoryOptions.scDir, 'D:\\SC');
 });
 
 test('échec de démarrage : ApiError SC_COMMAND_FAILED avec la cause audio lue dans la sortie sclang', async () => {

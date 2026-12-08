@@ -42,7 +42,7 @@ test('un fichier illisible équivaut à un registre vide', async () => {
 });
 
 test('le script PowerShell d identification contient la regex exacte du port', () => {
-  const script = buildResolveScript({ launcherPid: 1, sclangPid: 2, serverPort: 57130, serverExecutable: 'C:\SC\scsynth.exe', device: 'ASIO : TimoxVasio' });
+  const script = buildResolveScript({ launcherPid: 1, sclangPid: 2, serverPort: 57130, serverExecutable: 'C:\\SC\\scsynth.exe', device: 'ASIO : TimoxVasio' });
   assert.ok(script.includes(String.raw`(?:^|\s)-u\s+$serverPort(?:\s|$)`));
   assert.ok(script.includes('$serverPort = 57130'));
   assert.ok(script.includes("$audioDevice = 'ASIO : TimoxVasio'"));
