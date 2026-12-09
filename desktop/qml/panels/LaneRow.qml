@@ -230,10 +230,10 @@ Column {
                     return (compact ? index : laneRow.row.columns[index]) + 1
                 }
                 contentWidth: Math.max(width, Math.max(compact ? laneRow.row.steps.length : laneRow.row.totalColumns, insertion ? insertionColumn + 1 : 0) * pitch - Theme.laneCardGap)
-                readonly property real sharedX: laneRow.controller.scrollByLane[laneRow.lane.id] || 0
+                readonly property real sharedX: laneRow.controller.scrollByLane[laneRow.row.root.id] || 0
                 onSharedXChanged: if (!moving && !compact) contentX = Math.min(sharedX, contentWidth - width)
                 onContentXChanged: if (!compact && (moving || horizontalBar.pressed || gesture))
-                    laneRow.controller.scrollByLane = Object.assign({}, laneRow.controller.scrollByLane, {[laneRow.lane.id]:contentX})
+                    laneRow.controller.scrollByLane = Object.assign({}, laneRow.controller.scrollByLane, {[laneRow.row.root.id]:contentX})
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
                 ScrollBar.horizontal: ScrollBar { id: horizontalBar; policy: strip.contentWidth > strip.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }

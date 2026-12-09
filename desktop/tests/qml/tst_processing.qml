@@ -346,11 +346,17 @@ Item {
                 view.insert(view.rows[0],offers[0],null,[450])
                 compare(targets.change.body,{type:"splitter",bands:2,cuts:[450]})
                 const split={id:"split",type:"splitter",canEditCuts:true,bands:[
-                    {id:"low",fromHz:0,toHz:450,steps:[],library:offers},{id:"high",fromHz:450,toHz:24000,steps:[],library:offers}]}
+                    {laneId:"low",fromHz:0,toHz:450},{laneId:"high",fromHz:450,toHz:24000}]}
+                // Chaque bande est un couloir de nature band, adressé par son propre identifiant et sa révision.
+                const band=(id)=>({id,kind:"band",splitterId:"split",parentLaneId:"bus",name:id,revision:1,width:2,steps:[],destinations:[],library:offers,canSolo:true,canMute:true,instrumented:{event:"laneMeter",target:id}})
                 const changed=Object.assign({},lane,{revision:5,steps:[split,{id:"sum",type:"sum",splitterId:"split"}]})
-                targets.laneData=[changed]
+                targets.laneData=[changed,band("low"),band("high")]
                 targets.change.done({lane:changed,inverse:{token:"history",revision:5}},"")
+                tryVerify(()=>view.rows.length===3)
                 compare(view.rows.map(r=>r.role),["","bandLow","bandHigh"])
+                compare(view.rows.map(r=>r.lane.id),["bus","low","high"])
+                compare(view.rows.map(r=>r.root.id),["bus","bus","bus"])
+                compare(child(tab,"lanes-overview").count,1)
                 verify(!child(view,"lane-insertion-bus").visible)
                 compare(view.rows[0].columns,[0,2])
                 compare(view.rows[1].firstColumn,1)
@@ -360,10 +366,14 @@ Item {
                 view.cut(view.rows[0],split,true,700); compare(targets.change.hz,700); verify(targets.change.add)
                 targets.change.done(null,"Coupure refusée")
                 view.insert(view.rows[1],offers[1],null)
-                compare(targets.change.body,{type:"processing",stage:"eq",bandId:"low"})
+                compare(targets.change.lane,"low"); compare(targets.change.revision,1)
+                compare(targets.change.body,{type:"processing",stage:"eq"})
                 targets.change.done(null,"Refus")
                 view.insert(view.rows[1],offers[2],null)
-                compare(targets.change.body,{type:"processing",stage:"eq",variantId:"eq-copy",bandId:"low"})
+                compare(targets.change.body,{type:"processing",stage:"eq",variantId:"eq-copy"})
+                targets.change.done(null,"Refus")
+                view.monitor(view.rows[2],{mute:true},false)
+                compare(targets.change.lane,"high"); compare(targets.change.fields,{mute:true})
                 targets.change.done(null,"Refus")
                 targets.change=null
                 view.insert(view.rows[0],offers[3],"sum",null,"absent")
@@ -375,7 +385,7 @@ Item {
                 targets.change.done(null,"Refus")
                 fakeApi.eventReceived("laneMeter",{target:"low",channel:-1,peakDb:-36,rmsDb:-48})
                 compare(view.readings["low/-1"].peakDb,-36)
-                targets.laneData=[Object.assign({},changed,{revision:6})]; view.refresh()
+                targets.laneData=[Object.assign({},changed,{revision:6}),band("low"),band("high")]; view.refresh()
                 verify(!view.undo)
             } finally { tab.showLanes=false }
         }
@@ -456,9 +466,14 @@ Item {
 
         function test_lanePresentationAndChannelMaps() {
             for (let count=2;count<=6;++count) {
-                const bands=Array.from({length:count},(_,i)=>({id:"band"+i,fromHz:i*100,toHz:(i+1)*100,steps:[]}))
-                bands[1].steps=[{type:"splitter",bands:[{id:"b1",steps:[]},{id:"b2",steps:[]}]}]
-                const rows=LanePresentation.rows([{id:"lane",steps:[{type:"splitter",bands}]}])
+                const band=(id,steps)=>({id,kind:"band",steps:steps||[]})
+                const bands=Array.from({length:count},(_,i)=>({laneId:"band"+i,fromHz:i*100,toHz:(i+1)*100}))
+                const lanes=bands.map(b=>band(b.laneId))
+                lanes[1].steps=[{type:"splitter",bands:[{laneId:"b1"},{laneId:"b2"}]}]
+                lanes.push(band("b1"),band("b2"))
+                const rows=LanePresentation.rows([{id:"lane",steps:[{type:"splitter",bands}]}].concat(lanes))
+                compare(rows.filter(r=>!r.depth).length,1)
+                verify(rows.every(r=>r.root.id==="lane"))
                 compare(rows.filter(r=>r.depth===1).map(r=>r.role),LanePresentation.bandRoles[count])
                 compare(rows.filter(r=>r.depth===2).map(r=>r.role),[LanePresentation.bandRoles[count][1],LanePresentation.bandRoles[count][1]])
             }

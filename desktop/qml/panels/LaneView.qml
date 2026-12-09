@@ -20,7 +20,7 @@ ColumnLayout {
     property bool libraryOpen: false
     property bool inspectorOpen: false
     property string focusedLane: ""
-    readonly property var detailRows: rows.filter(r => r.lane.id === focusedLane)
+    readonly property var detailRows: rows.filter(r => r.root.id === focusedLane)
     readonly property bool inDetail: detailRows.length > 0
     property bool destinationsOpen: true
     property var lanes: []
@@ -241,14 +241,10 @@ ColumnLayout {
         }
         if (after != null)
             body.after = after;
-        if (row.depth)
-            body.bandId = row.owner.id;
         mutate(row, row.owner.id, qsTr("Insertion demandée…"), done => resources.insertLaneStep(row.lane.id, body, row.lane.revision, view, done), "structural", false, {owner:row.owner.id, after, label:offer.label || offer.type});
     }
     function monitor(row, fields, reversing) {
         const patch = Object.assign({}, fields);
-        if (row.depth)
-            patch.bandId = row.owner.id;
         mutate(row, row.owner.id, qsTr("Écoute demandée…"), done => resources.monitorLane(row.lane.id, patch, row.lane.revision, view, done), "monitor", reversing);
     }
     function edit(row, step, fields, reversing) {
@@ -260,7 +256,7 @@ ColumnLayout {
         mutate(row, step.id, qsTr("Modification des coupures demandée…"), done => resources.editLaneCut(row.lane.id, step.id, add, hz, row.lane.revision, view, done), "structural", false);
     }
     function reverse() {
-        const u = undo, row = rows.find(r => !r.depth && r.lane.id === u?.lane && r.lane.revision === u.revision);
+        const u = undo, row = rows.find(r => r.lane.id === u?.lane && r.lane.revision === u.revision);
         if (u?.kind === "removedBus") {
             mutate(null, u.step, qsTr("Rétablissement du bus demandé…"), done => resources.undoLane(u.lane, u.inverse.token, u.revision, view, done), "structural", true);
             return;
@@ -540,7 +536,7 @@ ColumnLayout {
         Layout.fillHeight: true
         clip: true
         spacing: 5
-        model: view.lanes
+        model: view.lanes.filter(l => l.kind !== "band")
         ScrollBar.vertical: ScrollBar {}
         delegate: Button {
             id: entry
@@ -548,7 +544,7 @@ ColumnLayout {
             required property int index
             objectName: "open-lane-" + modelData.id
             width: overview.width
-            readonly property int stepCount: view.rows.filter(r => r.lane.id === modelData.id).reduce((n,r) => n + r.steps.length, 0)
+            readonly property int stepCount: view.rows.filter(r => r.root.id === modelData.id).reduce((n,r) => n + r.steps.length, 0)
             height: 50
             padding: 10
             Accessible.name: qsTr("Ouvrir le couloir %1").arg(modelData.name)
