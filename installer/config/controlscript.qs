@@ -34,7 +34,7 @@ Controller.prototype.IntroductionPageCallback = function ()
     gui.rejectWithoutPrompt();
 };
 
-function offerUpdate(directory)
+function offerUpdate(directory, refresh)
 {
     var maintenance = directory + "/Desinstaller-SCMixer.exe";
     var version = installer.value("ProductVersion");
@@ -44,8 +44,9 @@ function offerUpdate(directory)
         "const r=require('node:child_process').spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',process.argv[2]],{env:{...process.env,INSTALL_ROOT:process.argv[1]},stdio:'ignore',windowsHide:true});process.exit(r.status??2)",
         directory, "@VERSION_PROBE@"]);
     if (probe.length === 2 && probe[1] === 0) {
-        QMessageBox.information("scmixer.update.current", title, "SCMixer " + version + " est déjà à jour.");
-        gui.rejectWithoutPrompt();
+        // Même version : l'outil de maintenance ne remplace rien (il ne met à jour qu'une version plus récente).
+        // Réparer = désinstaller l'installation en place, puis continuer l'installation normale dans ce dossier.
+        repairInstallation(directory, maintenance, version, refresh);
         return;
     }
     if (QMessageBox.question("scmixer.update.confirm", title,
@@ -95,6 +96,32 @@ function offerUpdate(directory)
     }
 }
 
+function repairInstallation(directory, maintenance, version, refresh)
+{
+    var title = "Réparer SCMixer";
+    if (QMessageBox.question("scmixer.repair.confirm", title,
+            "SCMixer " + version + " est déjà installé dans ce dossier.\n\n" + directory
+            + "\n\nRéparer SCMixer ? L’installation en place est retirée puis réinstallée à l’identique. "
+            + "Les sessions et presets (%LOCALAPPDATA%\\SCMixer) sont conservés.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No) !== QMessageBox.Yes)
+        return;
+    if (installer.isProcessRunning("scmixer.exe")) {
+        QMessageBox.warning("scmixer.repair.running", title, "Ferme SCMixer, puis relance la réparation.");
+        return;
+    }
+    var result = installer.execute(maintenance, ["--default-answer", "--accept-licenses", "--confirm-command", "purge"],
+                                   "", "UTF-8", "UTF-8");
+    if (result.length !== 2 || result[1] !== 0 || installer.fileExists(directory + "/Desinstaller-SCMixer.exe")) {
+        var detail = result.length ? "Code retour : " + result[1] + "\n\n" + result[0] : "Impossible de démarrer l’outil de maintenance.";
+        QMessageBox.critical("scmixer.repair.failed", title, "Le retrait de l’installation en place n’a pas abouti.\n\n" + detail);
+        return;
+    }
+    QMessageBox.information("scmixer.repair.ready", title,
+        "L’installation en place est retirée. Cliquer sur Suivant pour réinstaller SCMixer " + version + " dans le même dossier.");
+    if (refresh)
+        refresh();
+}
+
 Controller.prototype.TargetDirectoryPageCallback = function ()
 {
     if (!installer.isInstaller() || installer.isCommandLineInstance())
@@ -123,15 +150,16 @@ Controller.prototype.TargetDirectoryPageCallback = function ()
                 : message);
         };
         field.textChanged.connect(this.refreshUpdateLink);
+        var refresh = this.refreshUpdateLink;
         label.linkActivated.connect(function () {
             var dir = selectedInstallation();
             if (dir)
-                offerUpdate(dir);
+                offerUpdate(dir, refresh);
         });
         installer.setMessageBoxAutomaticAnswer("TargetDirectoryInUse", QMessageBox.No);
     }
     this.refreshUpdateLink();
     var directory = this.selectedInstallation();
     if (directory)
-        offerUpdate(directory);
+        offerUpdate(directory, this.refreshUpdateLink);
 };

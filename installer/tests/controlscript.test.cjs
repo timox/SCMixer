@@ -11,7 +11,7 @@ const staging = 'C:/Temp/Timo #1/SCMixer-update-test';
 const repo = `${staging}/update`;
 const setup = "D:/Livraison/SCMixer-0.1.26-Setup.exe";
 
-function scenario({ reply = 1, missingArchive = false, running = false, updateStatus = 0, current = false } = {}) {
+function scenario({ reply = 1, missingArchive = false, running = false, updateStatus = 0, current = false, purgeStatus = 0 } = {}) {
     const calls = [];
     const installer = {
         value: key => ({ ProductVersion: '0.1.26', InstallerFilePath: setup })[key],
@@ -36,7 +36,7 @@ function scenario({ reply = 1, missingArchive = false, running = false, updateSt
                 assert.equal(args[2], `${staging}.log`);
                 assert.ok(stdin.includes(missingArchive ? 'paquets intégrés' : 'maintenance output'));
             }
-            if (program === maintenance) return ['maintenance output', updateStatus];
+            if (program === maintenance) return ['maintenance output', args.includes('purge') ? purgeStatus : updateStatus];
             return ['', 0];
         },
     };
@@ -53,7 +53,7 @@ function scenario({ reply = 1, missingArchive = false, running = false, updateSt
         },
     };
     runInNewContext(source, context);
-    context.offerUpdate(directory);
+    context.offerUpdate(directory, () => calls.push(['refresh']));
     return calls;
 }
 
@@ -85,9 +85,21 @@ test('maintenance failure cleans the temporary repository and keeps setup open',
     assert.ok(!message.includes('maintenance output'));
 });
 
-test('la version installée est reconnue avant confirmation, même ouverte et sans dépôt', () => {
-    assert.deepEqual(scenario({ current: true, running: true, missingArchive: true }),
-        [['scmixer.update.current'], ['close']]);
+test('même version : réparer est proposé, et refuser ne touche à rien', () => {
+    assert.deepEqual(scenario({ current: true, reply: 2 }), [['scmixer.repair.confirm']]);
+    assert.deepEqual(scenario({ current: true, running: true }), [['scmixer.repair.confirm'], ['scmixer.repair.running']]);
+});
+
+test('réparer retire l’installation en place puis laisse l’assistant réinstaller dans le même dossier', () => {
+    assert.deepEqual(scenario({ current: true }), [
+        ['scmixer.repair.confirm'],
+        [maintenance, '--default-answer', '--accept-licenses', '--confirm-command', 'purge'],
+        ['scmixer.repair.ready'],
+        ['refresh'],
+    ]);
+    const failed = scenario({ current: true, purgeStatus: 1 });
+    assert.equal(failed.at(-1)[0], 'scmixer.repair.failed');
+    assert.ok(failed.at(-1)[1].includes('Code retour : 1'));
 });
 
 test('installation complète sans sélection de composants', () => {
