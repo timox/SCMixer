@@ -24,6 +24,9 @@ ColumnLayout {
     readonly property int activeSection: sections.currentIndex
     property bool embedded: false
     function showCode() { sections.currentIndex = 1 }
+    // Onglets Fiche DSP et Variantes de la page d'étape (lot 5).
+    function showParameters() { sections.currentIndex = 0 }
+    function showVariants() { sections.currentIndex = 2 }
     function createVariant() {
         saveDraft()
         variantEditor.active = false

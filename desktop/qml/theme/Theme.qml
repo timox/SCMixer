@@ -203,6 +203,7 @@ QtObject {
     readonly property int toastDuration: 10000
     readonly property real graphInactiveOpacity: 0.55
     readonly property int sourceStripWidth: 150
+    readonly property int sourceStripMaxWidth: 200
     readonly property int outputStripWidth: 190
     readonly property int chainStageWidthMin: 88
     readonly property int chainStageHeight: 66
@@ -210,8 +211,13 @@ QtObject {
     readonly property int stageThumbnailHeight: 16
     readonly property int eqGraphHeight: 340
     readonly property int eqHandleSize: 18
-    readonly property int laneCardWidth: 126
-    readonly property int laneCardHeight: 64
+    readonly property int stageSettingsWidth: 480
+    readonly property int stageBadgeSize: 40
+    readonly property int laneCardWidth: 200
+    readonly property int laneCardHeight: 132
+    readonly property int laneCardGap: 24
+    readonly property int gridStep: 24
+    readonly property real bypassedOpacity: 0.55
     readonly property int laneIndent: 12
     readonly property int markerWidth: 2
     readonly property int selectionBarWidth: 3

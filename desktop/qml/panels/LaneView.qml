@@ -6,6 +6,7 @@ import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
 import "LanePresentation.js" as Presentation
+import "../controls/Contract.js" as Contract
 
 ColumnLayout {
     id: view
@@ -17,7 +18,7 @@ ColumnLayout {
     signal backRequested
     signal stageSelected(var lane, var step)
     property bool libraryOpen: false
-    property bool inspectorOpen: true
+    property bool inspectorOpen: false
     property string focusedLane: ""
     readonly property var detailRows: rows.filter(r => r.lane.id === focusedLane)
     readonly property bool inDetail: detailRows.length > 0
@@ -285,11 +286,34 @@ ColumnLayout {
     }
     function title(lane, step) {
         const catalog = parameters?.[lane.kind]?.[step.stage];
-        return (step.custom ? parameters?.[step.scope || "source"]?.[step.stage]?.label : catalog?.label) || step.plugin?.name || (step.stage === "bandCompressor" ? qsTr("Compresseur multibande") : "") || step.model || ({
+        return (step.custom ? parameters?.[step.scope || "source"]?.[step.stage]?.label : catalog?.label) || step.plugin?.name || (step.stage === "bandCompressor" ? qsTr("Compresseur multibande") : "") || ({
+                processing: qsTr("Traitement"),
                 splitter: qsTr("Répartiteur"),
                 sum: qsTr("Somme"),
                 selector: qsTr("Sélecteur A/B")
             })[step.type] || step.type;
+    }
+    // Deux réglages clés d'une étape pour sa carte, dans l'ordre du catalogue : valeurs numériques confirmées,
+    // hors champs de référence (bornes, plage) et hors champs dont la conversion d'affichage n'est pas rendue ici.
+    // shortcut: « clé » = les deux premiers champs retenus ; à remplacer si l'API publie les réglages clés d'une étape.
+    function keySettings(lane, step) {
+        const descriptor = parameters?.[step.custom ? step.scope || "source" : lane.kind]?.[step.stage];
+        const settings = step.settings;
+        if (!descriptor?.fields || !settings)
+            return [];
+        const fields = Array.from(descriptor.fields);
+        const references = [];
+        for (const f of fields)
+            references.push(f.display?.minField, f.display?.maxField, f.display?.rangeField);
+        return fields.filter(f => (f.type === "number" || f.type === "integer") && !references.includes(f.key)
+                && Contract.applies(f, settings, {width: lane.width}) && (!f.display || f.display.format === "balance" || Contract.played(f, settings, 0)))
+            .slice(0, 2).map(f => {
+                const v = settings[f.key];
+                if (typeof v !== "number")
+                    return [f.label || f.key, "—"];
+                const played = Contract.played(f, settings, v);
+                return [f.label || f.key, f.display?.format === "balance" ? Theme.formatBalance(v) : played ? Theme.formatValue(played.value, played.unit, 0) : Theme.formatValue(v, f.unit, f.step)];
+            });
     }
     function readLimits() {
         const connection = epoch;
@@ -617,6 +641,34 @@ ColumnLayout {
             }
             model: view.detailRows
             ScrollBar.vertical: ScrollBar {}
+            // Canevas des couloirs : fond bgCanvas et grille pointillée (maquette 02-couloirs).
+            Canvas {
+                parent: list
+                anchors.fill: parent
+                z: -1
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.fillStyle = Theme.bgCanvas;
+                    ctx.fillRect(0, 0, width, height);
+                    ctx.fillStyle = Theme.gridDot;
+                    for (let x = Theme.gridStep / 2; x < width; x += Theme.gridStep)
+                        for (let y = Theme.gridStep / 2; y < height; y += Theme.gridStep)
+                            ctx.fillRect(x, y, 1, 1);
+                }
+            }
+            HintBubble {
+                parent: list
+                z: 2
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Theme.space4
+                visible: list.width >= implicitWidth + 2 * Theme.space4
+                items: [{keys: [qsTr("Glisser")], text: qsTr("depuis la bibliothèque pour insérer")},
+                    {keys: [qsTr("Alt"), "←", "→"], text: qsTr("pour déplacer")},
+                    {keys: [qsTr("Clic droit")], text: qsTr("sur une carte pour la fiche DSP")}]
+            }
             delegate: LaneRow {
                 required property var modelData
                 required property int index
@@ -666,8 +718,8 @@ ColumnLayout {
                     }
                     Label {
                         width: parent.width
-                        text: [view.currentStep?.loadedModel || view.currentStep?.model, view.currentStep?.plugin?.path,
-                               view.currentStep?.bypass ? qsTr("Contournée") : "",view.currentStep?.reason].filter(Boolean).join("\n")
+                        text: [view.currentStep?.plugin?.path,
+                               view.currentStep?.bypass ? qsTr("Inactif") : "",view.currentStep?.reason].filter(Boolean).join("\n")
                         visible: text.length > 0
                         color: Theme.textPrimary
                         wrapMode: Text.WrapAnywhere

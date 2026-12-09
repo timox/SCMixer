@@ -5,7 +5,8 @@ import "../../graphs"
 import SCMixer.Theme
 import "../../controls/Contract.js" as Contract
 
-// Compresseur (Compander) : courbe de transfert à côté de ses réglages (vertical = graphe au-dessus).
+// Compresseur (Compander) : courbe de transfert à côté de ses réglages (StagePage ; vertical = bande du
+// multibande, graphe au-dessus, sans en-tête de page).
 // Axe d'entrée : plage du seuil publiée par le catalogue ; l'axe de sortie s'étend avec le gain de sortie.
 // Pendant un glissement, la courbe d'aperçu (pointillés) suit la souris.
 Item {
@@ -31,6 +32,8 @@ Item {
     property var appliedVariant: null
     property var unavailableOptions: []
     property bool vertical: false
+    property string stageContext: ""
+    property var store: null
     property alias controls: controls
 
     readonly property var threshold: {
@@ -46,23 +49,28 @@ Item {
     readonly property real topOut: highDb + Math.max(0, Math.ceil(Math.max(makeup(value), makeup(controls.preview)) / 6) * 6)
     function curve(v) { return curves && v ? curves.evaluate("compressorCurve", [v, lowDb, highDb, 97]) : []; }
 
-    implicitWidth: vertical ? Math.max(controls.implicitWidth, 260) : 760
-    implicitHeight: vertical ? 170 + controls.implicitHeight + 8 : Math.max(380, controls.implicitHeight)
+    implicitWidth: body.implicitWidth
+    implicitHeight: body.implicitHeight
 
-    GridLayout {
+    StagePage {
+        id: body
         anchors.fill: parent
-        columns: view.vertical ? 1 : 2
-        columnSpacing: 12
-        rowSpacing: 8
-        TransferGraph {
+        embedded: view.vertical
+        title: view.title
+        context: view.stageContext
+        descriptors: view.descriptors
+        value: view.value
+        unavailable: view.unavailableOptions
+        dspTarget: view.dspTarget
+        stage: view.stage
+        dsp: controls.dspView
+        store: view.store
+        sections: [controls]
+        graph: TransferGraph {
             id: graph
             objectName: "graph-transfer"
+            anchors.fill: parent
             emptyText: view.appliedVariant ? qsTr("Courbe de transfert indisponible pour %1").arg(view.appliedVariant.name) : ""
-            Layout.fillWidth: true
-            Layout.fillHeight: !view.vertical
-            Layout.preferredHeight: view.vertical ? 170 : -1
-            Layout.preferredWidth: view.vertical ? -1 : 420
-            Layout.minimumWidth: 220
             lowIn: view.lowDb
             highIn: view.highDb
             lowOut: view.lowDb
@@ -89,10 +97,10 @@ Item {
             dspLibrary: view.dspLibrary
             id: controls
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: view.vertical ? -1 : 460
             client: view.client
-            title: view.title
+            title: view.vertical ? view.title : ""
+            hideState: !view.vertical
+            filter: body.filterText
             titleColor: view.titleColor
             dspTarget: view.dspTarget
             stage: view.stage

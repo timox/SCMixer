@@ -87,6 +87,11 @@ Item {
     readonly property string selectedStage: chain.some(entry => entry.stage === page) ? page : chain.find(entry => pageOf(entry.stage) === page)?.stage || page
     readonly property var presentation: stageDescriptor(selectedStage).ui || ({})
     readonly property string channelLabel: Contract.outputChannelsLabel(store?.outputChannels, target)
+    // Contexte de l'en-tête de page d'étape : « vlc · étape 6 sur 11 » (cartes de la bande d'étapes).
+    readonly property string targetLabel: isSource ? (source?.displayName || source?.name || "") : (target === "master" ? "Master" : "Cue")
+    readonly property int pageIndex: chainCards.findIndex(card => pageOf(card.stage) === page)
+    readonly property string stageContext: pageIndex < 0 ? targetLabel
+        : qsTr("%1 · étape %2 sur %3").arg(targetLabel).arg(pageIndex + 1).arg(chainCards.length)
     StagePageRegistry {
         id: registry
         pages: ({ compact: compactPage, eq: eqPage, dynamics: compressorPage,
@@ -114,6 +119,10 @@ Item {
     }
     function revealStage() {
         const panel = pageLoader.item?.settingsForStage?.(pickedStage)
+        if (pageLoader.item?.reveal?.(panel)) {
+            pageView.contentY = 0
+            return
+        }
         pageView.contentY = panel ? Math.max(0, Math.min(pageView.contentHeight-pageView.height,
             panel.mapToItem(pageView.contentItem,0,0).y)) : 0
     }
@@ -222,7 +231,8 @@ Item {
                 id: pageLoader
                 active: ws.chain.length > 0
                 objectName: "page-loader"
-                width: pageView.width - (pageView.interactive ? 12 : 0)
+                // Gouttière de défilement toujours réservée : la page d’étape change de mise en page selon sa largeur.
+                width: pageView.width - Theme.space3
                 height: pageView.contentHeight
                 sourceComponent: registry.resolve(ws.presentation.page)
             }
@@ -375,6 +385,7 @@ Item {
     Component {
         id: eqPage
         EqPage {
+            stageContext: ws.stageContext; store: ws.store
             filtersComponent: ws.isSource ? filtersPage : null
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
@@ -386,6 +397,7 @@ Item {
     Component {
         id: compressorPage
         CompressorView {
+            stageContext: ws.stageContext; store: ws.store
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             stage: ws.page
@@ -399,6 +411,8 @@ Item {
     Component {
         id: multibandPage
         MultibandPage {
+            stageContext: ws.stageContext; store: ws.store
+            stageTitle: ws.chainCards[ws.pageIndex]?.label || ""
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             client: ws.client; curves: ws.curves; parameters: ws.parameters
@@ -409,6 +423,7 @@ Item {
     Component {
         id: highPassPage
         HighPassPage {
+            stageContext: ws.stageContext; store: ws.store
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             stage: ws.page
@@ -421,6 +436,7 @@ Item {
     Component {
         id: limiterPage
         LimiterPage {
+            stageContext: ws.stageContext
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             stage: ws.page
@@ -433,6 +449,7 @@ Item {
     Component {
         id: compactPage
         CompactPage {
+            stageContext: ws.stageContext; store: ws.store
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             stage: ws.page

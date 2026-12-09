@@ -2,41 +2,15 @@ import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import SCMixer.Theme
-import "Contract.js" as Contract
 
 // Potentiomètre : glissement vertical, molette, double-clic pour la valeur par défaut.
 // La cellule réserve deux lignes de légende et s'allonge pour les libellés du catalogue.
 RangeControl {
     id: knob
     property string hint: ""
-    property var descriptor: ({})
-    property var stageValue: ({})
     property bool dspHighlighted: false
     readonly property bool hovered: hover.hovered
-    readonly property string editUnit: Contract.played(descriptor, stageValue, confirmedValue)?.unit ?? unit
     readonly property real dial: Theme.density === "compact" ? Theme.dialSizeDense : Theme.dialSize
-    formatter: function (v) {
-        if (descriptor.display && descriptor.display.format === "balance")
-            return Theme.formatBalance(v);
-        var played = Contract.played(descriptor, stageValue, v);
-        return played ? Theme.formatValue(played.value, played.unit, 0)
-                      : Theme.formatValue(v, unit, stepSize);
-    }
-
-    function submit(text) {
-        var match = text.trim().match(/^([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+))\s*(.*)$/);
-        if (!match)
-            return false;
-        var suffix = match[2].toLowerCase();
-        var khz = editUnit === "Hz" && suffix === "khz";
-        if (suffix && suffix !== editUnit.toLowerCase() && !khz)
-            return false;
-        var value = Contract.stored(descriptor, stageValue, Number(match[1].replace(",", ".")) * (khz ? 1000 : 1));
-        if (!isFinite(value) || value < Math.min(from, to) || value > Math.max(from, to))
-            return false;
-        moved(clampValue(value));
-        return true;
-    }
 
     implicitWidth: Theme.density === "compact" ? Theme.cellWidthDense : Theme.cellWidth
     implicitHeight: dial + 8 + valueLabel.implicitHeight + caption.height
@@ -97,8 +71,7 @@ RangeControl {
         onActiveFocusChanged: {
             invalid = false;
             if (activeFocus) {
-                var played = Contract.played(knob.descriptor, knob.stageValue, knob.confirmedValue);
-                text = String(played ? Number(played.value.toPrecision(14)) : knob.confirmedValue);
+                text = knob.exactText();
                 selectAll();
             }
         }
