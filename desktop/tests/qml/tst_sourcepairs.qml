@@ -139,10 +139,13 @@ TestCase {
         verify(list.findIndex(p => p.first === 3) < list.findIndex(p => p.divider))
     }
     function test_unknownCapacity() {
+        // Capacité TimoxVasio non lue : la source se crée quand même, dans la borne du moteur (256 canaux).
         const d = openEditor(null,355,null).dialog
-        compare(d.inputs.length,0)
-        verify(d.invalid.length > 0)
-        verify(!d.proposed)
+        compare(d.announcedCapacity,0)
+        compare(d.capacity,256)
+        verify(d.inputs.length > 0)
+        verify(!!d.proposed)
+        verify(!!d.nextInput(1))
     }
     function test_traktorMap() {
         samples = Traktor.sources()

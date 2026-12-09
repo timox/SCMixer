@@ -12,7 +12,10 @@ Popup {
     property var device: ({})
     property var source: null
     readonly property string sourceId: source?.id || ""
-    readonly property int capacity: device?.inputChannelCount || 0
+    // Capacité annoncée par TimoxVasio, sinon la borne du moteur (256 canaux) : une source ne dépend pas de
+    // l'inventaire TimoxVasio, SCMixer déclare lui-même les entrées qu'il utilise.
+    readonly property int announcedCapacity: device?.inputChannelCount || 0
+    readonly property int capacity: announcedCapacity || 256
     property var inputs: []
     property var otherInputs: []
     property var previewSource: null
@@ -248,7 +251,7 @@ Popup {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("CARTE DES ENTRÉES   ·   TimoxVasio · %1").arg(dialog.capacity ? qsTr("%1 entrées").arg(dialog.capacity) : qsTr("capacité inconnue"))
+                    text: qsTr("CARTE DES ENTRÉES   ·   TimoxVasio · %1").arg(dialog.announcedCapacity ? qsTr("%1 entrées").arg(dialog.announcedCapacity) : qsTr("capacité non lue, 256 entrées au plus"))
                     color: Theme.textStrong; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
                 }
                 SourcePairMap { Layout.fillWidth: true; visible: dialog.capacity > 0; editor: dialog }
