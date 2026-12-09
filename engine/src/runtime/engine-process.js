@@ -41,6 +41,7 @@ import {
   DEFAULT_SIZING,
   SYNTHDEF_TIMEOUT_SECONDS,
   assertSessionFitsSizing,
+  inputChannelsNeeded,
   computeServerOptions,
 } from './server-options.js';
 import { DEFAULT_TIMOXVASIO_ENGINE_EXE, DEFAULT_TIMOXVASIO_URL, TimoxVasioClient } from './timoxvasio-client.js';
@@ -189,6 +190,8 @@ export class EngineProcess extends EventEmitter {
   #tvInfo = null;
   #routing = { master: null, cue: null, feeds: {}, error: null };
   #routingRun = null;
+  #fixedInputs = null;
+  #bootInputs = null; // entrées ouvertes par scsynth à ce démarrage (canal le plus haut de la session)
   #audioClock = null;
   #scDir;
   #langPort;
@@ -248,8 +251,11 @@ export class EngineProcess extends EventEmitter {
     vstExtensionResolver = resolveVstExtension,
     sizing = DEFAULT_SIZING,
     recordingsDir = null,
+    // Entrées de scsynth imposées au lieu du canal le plus haut de la session (bancs de test, diagnostic).
+    fixedInputChannels = null,
   }) {
     super();
+    this.#fixedInputs = fixedInputChannels;
     this.#sizing = Object.freeze({ maxSourceWidth: sizing.maxSourceWidth, maxSources: sizing.maxSources });
     computeServerOptions(this.#sizing); // valide le dimensionnement dès la construction
     this.#verifyPorts = verifyPorts;
@@ -287,7 +293,11 @@ export class EngineProcess extends EventEmitter {
         audioClock: () => this.#audioClock,
         scDir: () => this.#scDir,
         serverOptions: () => this.#serverOptions(),
-        sizingOptions: () => computeServerOptions(this.#sizing),
+        sizingOptions: () =>
+          computeServerOptions({
+            ...this.#sizing,
+            inputChannels: this.#bootInputs ?? inputChannelsNeeded(this.#session),
+          }),
         serialize: (fn) => this.#serializeMutation(fn),
         applyMutation: (fn) => this.#applyMutation(fn),
         notRunning: (message) => this.#notRunning(message),
@@ -312,6 +322,8 @@ export class EngineProcess extends EventEmitter {
       restoreVst: (ctx, session, strictId) => this.#vst.restore(ctx, session, strictId),
       acceptLaneSpectrum: (ctx, wanted, reply) => this.#acceptLaneSpectrum(ctx, wanted, reply),
       save: (session) => this.#store.save(session),
+      inputCapacity: () => this.#bootInputs,
+      restartForInputs: (session, inputs) => this.#restartForInputs(session, inputs),
       commit: (session, { ctx, meterIds, nextMeterId, portsChanged }) => {
         const alive = new Set(session.sources.map((s) => s.id));
         for (const id of [...meterIds.keys()]) if (!alive.has(id)) meterIds.delete(id);
@@ -370,6 +382,7 @@ export class EngineProcess extends EventEmitter {
       error: this.#error,
       scsynthPid: this.#scsynthPid,
       expectedInputChannels: expectedInputChannels(this.#session),
+      openInputChannels: this.#bootInputs,
       inputLatencyMs: null,
       outputLatencyMs: null,
       timoxVasio: this.#tvInfo
@@ -407,6 +420,27 @@ export class EngineProcess extends EventEmitter {
   async physicalOutputs() {
     if (!this.#timoxVasio.physicalOutputs) return { driverId: null, driverName: null, pairs: [] };
     return this.#timoxVasio.physicalOutputs();
+  }
+
+  /**
+   * Session qui lit un canal au-delà des entrées ouvertes par scsynth : elle est enregistrée telle quelle, puis le
+   * moteur redémarre pour ouvrir ces entrées (coupure le temps du redémarrage). Le graphe est reconstruit depuis
+   * cette session.
+   */
+  #restartForInputs(session, inputs) {
+    this.#store.save(session);
+    this.#commitSession(session);
+    this.#rebuildMeterIds();
+    this.#journalAppend(
+      'service',
+      `Entrées ${this.#bootInputs + 1} à ${inputs} nécessaires : redémarrage du moteur pour les ouvrir dans scsynth.`,
+    );
+    setImmediate(() =>
+      this.restart().catch((error) =>
+        this.#journalAppend('service', 'Redémarrage pour ouvrir les entrées impossible : ' + error.message),
+      ),
+    );
+    return structuredClone(session);
   }
 
   /** Applications clientes de TimoxVasio pouvant alimenter une source. */
@@ -549,7 +583,11 @@ export class EngineProcess extends EventEmitter {
 
   /** Options de scsynth calculées pour le dimensionnement et la fréquence d'échantillonnage du démarrage. */
   #serverOptions() {
-    return computeServerOptions({ ...this.#sizing, sampleRate: this.#audioClock.sampleRate });
+    return computeServerOptions({
+      ...this.#sizing,
+      sampleRate: this.#audioClock.sampleRate,
+      inputChannels: this.#bootInputs ?? inputChannelsNeeded(this.#session),
+    });
   }
 
   #bootSource(relayPort, vstExtension) {
@@ -604,6 +642,15 @@ export class EngineProcess extends EventEmitter {
       const { audioClock: clock, info } = await this.#timoxVasio.prepare();
       this.#tvInfo = info;
       this.#audioClock = { sampleRate: clock.sampleRate, bufferFrames: clock.bufferFrames };
+      // scsynth n'ouvre que les entrées lues par la session ; TimoxVasio en reçoit le nombre avant son attachement.
+      this.#bootInputs = this.#fixedInputs ?? inputChannelsNeeded(this.#session);
+      if (this.#timoxVasio.declareScsynthChannels) {
+        try {
+          await this.#timoxVasio.declareScsynthChannels(this.#bootInputs, computeServerOptions().numOutputBusChannels);
+        } catch (error) {
+          this.#journalAppend('timoxVasio', 'Profil de canaux de scsynth non déclaré : ' + error.message);
+        }
+      }
       if (info.state === 'stopped') {
         this.#journalAppend(
           'timoxVasio',

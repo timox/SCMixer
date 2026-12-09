@@ -114,6 +114,8 @@ export async function startHarness({ running = true, lang = {}, engineOptions = 
     watchIntervalMs: 0,
     timoxVasio: fakeTimoxVasio(),
     recordingsDir,
+    // 256 entrées ouvertes : une source ajoutée ne redémarre pas le moteur (cas couvert par api-sources).
+    fixedInputChannels: 256,
     ...engineOptions,
   });
   const presets = new PresetStore(dataDir);

@@ -316,6 +316,44 @@ export class TimoxVasioClient extends EventEmitter {
     await this.#waitForInputs(payload);
   }
 
+  /**
+   * Déclare à TimoxVasio le nombre de canaux ASIO de scsynth (profil d'application de scsynth.exe), avant son
+   * lancement : TimoxVasio n'en alloue pas davantage. Les profils des autres applications sont renvoyés tels quels
+   * (PUT remplace la liste entière) ; rien n'est envoyé si le profil est déjà à jour.
+   */
+  async declareScsynthChannels(inputChannels, outputChannels) {
+    const url = `${this.#url}/api/v1/application-profiles`;
+    const call = async (init) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.#t.read);
+      try {
+        const res = await this.#fetch(url, { ...init, signal: controller.signal });
+        if (!res.ok) throw notReady(`TimoxVasio a répondu HTTP ${res.status} (${url}).`);
+        return await res.json();
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        throw notReady(`Profils d'application TimoxVasio illisibles (${url}) : ${e?.cause?.code ?? e?.message ?? e}.`);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const current = (await call({ method: 'GET' }))?.profiles ?? [];
+    const own = current.find((p) => /^scsynth\.exe$/i.test(p.processName));
+    if (own?.inputChannels === inputChannels && own?.outputChannels === outputChannels) return false;
+    const profiles = [
+      ...current
+        .filter((p) => p !== own)
+        .map(({ processName, inputChannels: i, outputChannels: o }) => ({
+          processName,
+          inputChannels: i,
+          outputChannels: o,
+        })),
+      { processName: 'scsynth.exe', inputChannels, outputChannels },
+    ];
+    await call({ method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ profiles }) });
+    return true;
+  }
+
   /** Applications clientes de TimoxVasio pouvant alimenter une source (lecture de GET /api/v1/state). */
   async applications() {
     const body = await this.#readState();

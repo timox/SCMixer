@@ -152,3 +152,26 @@ test(
     assert.ok(computeServerOptions({}).numWireBufs >= widest * 1.25);
   },
 );
+
+test('entrées ouvertes : canal le plus haut de la session, une paire au moins, bus privés décalés', async () => {
+  const { inputChannelsNeeded } = await import('../src/runtime/server-options.js');
+  assert.equal(inputChannelsNeeded({ sources: [] }), 2);
+  assert.equal(
+    inputChannelsNeeded({
+      sources: [
+        {
+          inputs: [
+            { first: 1, width: 2 },
+            { first: 13, width: 1 },
+          ],
+        },
+        { inputs: [{ first: 5, width: 2 }] },
+      ],
+    }),
+    13,
+  );
+  const options = computeServerOptions({ inputChannels: 13 });
+  assert.equal(options.numInputBusChannels, 13);
+  assert.equal(serverNeeds({ inputChannels: 13 }).firstPrivateBus, 21);
+  assert.throws(() => computeServerOptions({ inputChannels: 257 }), RangeError);
+});

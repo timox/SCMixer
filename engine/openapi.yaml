@@ -2550,7 +2550,7 @@ components:
         firstChannel: { type: integer, enum: [1, 3, 5, 7], description: Premier canal de la paire stéréo affectée. }
     EngineState:
       type: object
-      required: [status, error, scsynthPid, timoxVasio, audioClock, routing, models, panic, expectedInputChannels, inputLatencyMs, outputLatencyMs]
+      required: [status, error, scsynthPid, timoxVasio, audioClock, routing, models, panic, expectedInputChannels, openInputChannels, inputLatencyMs, outputLatencyMs]
       properties:
         status: { type: string, enum: [stopped, starting, waitingTimox, restoring, running, stopping, failed] }
         panic: { type: boolean, description: "Coupure transitoire confirmée du groupe de sorties Master et Cue. False lorsque le moteur est arrêté ou vient de redémarrer." }
@@ -2561,6 +2561,14 @@ components:
           uniqueItems: true
           description: Canaux d’entrée scsynth demandés à TimoxVasio par la session, numérotés à partir de 1 et triés. Une liste vide signifie qu’aucune entrée n’est demandée.
           items: { type: integer, minimum: 1 }
+        openInputChannels:
+          description: >
+            Entrées ouvertes par scsynth à ce démarrage : canal le plus haut lu par la session (deux au moins),
+            déclaré à TimoxVasio comme profil de scsynth.exe ; null moteur jamais démarré. Une source qui lit au-delà
+            est enregistrée puis le moteur redémarre pour ouvrir ces entrées.
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 256
         inputLatencyMs: { type: [number, 'null'], minimum: 0, description: "Latence d’entrée du pilote physique, non publiée par TimoxVasio 1.1 (null)." }
         outputLatencyMs: { type: [number, 'null'], minimum: 0, description: "Latence de sortie du pilote physique, non publiée par TimoxVasio 1.1 (null)." }
         timoxVasio:

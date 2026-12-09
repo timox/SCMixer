@@ -12,7 +12,7 @@ import {
 } from '../sc/commands.js';
 import { materialize } from '../session/session-lanes.js';
 import { sameInputRouting } from '../session/source-inputs.js';
-import { assertSessionFitsSizing } from './server-options.js';
+import { assertSessionFitsSizing, inputChannelsNeeded } from './server-options.js';
 import { vstChains } from './vst-rack.js';
 
 /**
@@ -76,6 +76,10 @@ export class MutationTransaction {
     const spectrumCode = processingCode && ctx.laneSpectrum?.size ? laneSpectrumCode(session, spectrumLanes) : '';
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#host.sizing());
+    // Les entrées de scsynth sont fixées au boot : au-delà, la session est enregistrée et le moteur redémarre.
+    const inputs = inputChannelsNeeded(session);
+    const capacity = this.#host.inputCapacity?.();
+    if (Number.isInteger(capacity) && inputs > capacity) return this.#host.restartForInputs(session, inputs);
     const routing = (s) => s.sources.map(({ id, name, inputs }) => ({ id, name, inputs }));
     const portsChanged =
       !isDeepStrictEqual(routing(session), routing(this.#host.session())) ||

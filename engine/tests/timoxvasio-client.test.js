@@ -662,3 +662,32 @@ test("source alimentée : route de l'application vers scsynth, gardée puis atte
     foreign,
   ]);
 });
+
+test('profil de scsynth : remplace le sien, garde les autres, rien si déjà à jour', async () => {
+  const requests = [];
+  let profiles = [
+    { processName: 'reaper.exe', inputChannels: 8, outputChannels: 16 },
+    { processName: 'SCSYNTH.EXE', inputChannels: 256, outputChannels: 8 },
+  ];
+  const fetchImpl = async (url, init) => {
+    assert.equal(url, 'http://127.0.0.1:52525/api/v1/application-profiles');
+    requests.push([init.method, init.body && JSON.parse(init.body)]);
+    if (init.method === 'PUT') profiles = JSON.parse(init.body).profiles;
+    return { ok: true, status: 200, json: async () => ({ profiles, restartRequiredClients: [] }) };
+  };
+  const client = mk(world(), { fetchImpl });
+  assert.equal(await client.declareScsynthChannels(6, 8), true);
+  assert.deepEqual(requests.at(-1), [
+    'PUT',
+    {
+      profiles: [
+        { processName: 'reaper.exe', inputChannels: 8, outputChannels: 16 },
+        { processName: 'scsynth.exe', inputChannels: 6, outputChannels: 8 },
+      ],
+    },
+  ]);
+  assert.equal(await client.declareScsynthChannels(6, 8), false);
+  assert.equal(requests.at(-1)[0], 'GET');
+  const failing = mk(world(), { fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({}) }) });
+  await assert.rejects(failing.declareScsynthChannels(6, 8), notReady(/HTTP 400/));
+});

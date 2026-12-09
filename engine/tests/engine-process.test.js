@@ -189,15 +189,17 @@ test('start fixe les options de scsynth calculées : bus, interconnexions, nœud
   const { engine, langs } = setup();
   await engine.start();
   const src = langs[0].bootSource;
-  assert.match(src, /numInputBusChannels = 256;/);
+  // Session vide : une seule paire d'entrées ouverte (premier bus privé 10, 10 + 8 + 256 bus -> 512).
+  assert.match(src, /numInputBusChannels = 2;/);
   assert.match(src, /numOutputBusChannels = 8;/);
-  assert.match(src, /numAudioBusChannels = 1024;/);
+  assert.match(src, /numAudioBusChannels = 512;/);
   assert.match(src, /numWireBufs = 2048;/);
   assert.match(src, /maxNodes = 8192;/);
   assert.match(src, /memSize = 163840;/);
   assert.match(src, /~mxSynthDefTimeout = 5;/);
   assert.match(src, /blockSize = 64;/);
   assert.doesNotMatch(src, /numAudioBusChannels = 2048|numWireBufs = 8192|memSize = 262144/);
+  assert.equal(engine.state().openInputChannels, 2);
 });
 
 test('le dimensionnement choisi est journalisé dans sclang.log à chaque démarrage', async () => {
