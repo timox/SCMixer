@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { TimoxVasioClient } from '../src/runtime/timoxvasio-client.js';
+import { TimoxVasioClient, physicalOutputPairs, plannedOutputRoutes } from '../src/runtime/timoxvasio-client.js';
 import { ProcessRegistry } from '../src/runtime/process-registry.js';
 
 const EXE = 'C:\\Program Files\\TimoxVasio\\resources\\backend\\TimoxVirtualAsioEngine.exe';
@@ -449,4 +449,150 @@ test('hôte lancé par le moteur, retrouvé au démarrage suivant : launchedByEn
   // Un hôte de même PID mais de commande différente n'est pas réputé nôtre.
   const w2 = world({ hosts: [{ pid: 9100, name: 'TimoxVirtualAsioEngine.exe', command: 'autre.exe' }] });
   assert.equal((await mk(w2, { registry }).prepare()).info.launchedByEngine, false);
+});
+
+const endpoint = (driverId, channel, name = `Out ${channel}`) => ({
+  id: `physical:${driverId}:output:${channel}`,
+  name,
+  direction: 'output',
+  channel,
+});
+const routedState = (routes = [], extra = {}) => ({
+  ...body({ physicalDriverId: 'rme' }),
+  configurationRevision: 7,
+  physicalDrivers: [
+    {
+      id: 'rme',
+      name: 'RME',
+      outputEndpoints: [1, 2, 3, 4, 5].map((c) => endpoint('rme', c)),
+      capabilitiesKnown: true,
+    },
+    { id: 'autre', name: 'Autre', outputEndpoints: [1, 2].map((c) => endpoint('autre', c)), capabilitiesKnown: true },
+  ],
+  configuredRoutes: routes,
+  ...extra,
+});
+const foreign = {
+  id: 'daw-1',
+  sourceEndpointId: 'virtual:TimoxVasio:app:reaper.exe:output:1',
+  destinationEndpointId: 'physical:rme:output:1',
+  gainDb: -3,
+  mute: false,
+};
+const outSession = (master, cue = null) => ({
+  outputChannels: { master: 1, cue: 3 },
+  outputDestinations: { master, cue },
+});
+
+test('paires physiques : pilote sélectionné seulement, canal impair suivi de son voisin', () => {
+  assert.deepEqual(physicalOutputPairs(routedState()), {
+    driverId: 'rme',
+    driverName: 'RME',
+    pairs: [
+      { endpointId: 'physical:rme:output:1', name: 'Out 1 / Out 2', channels: [1, 2] },
+      { endpointId: 'physical:rme:output:3', name: 'Out 3 / Out 4', channels: [3, 4] },
+    ],
+  });
+  assert.deepEqual(physicalOutputPairs(body({ physicalDriverId: null })).pairs, []);
+});
+
+test('routes de sortie : remplace les siennes, garde celles des autres, signale une paire absente', () => {
+  const stale = { ...foreign, id: 'scmixer-output-cue-1', sourceEndpointId: 'virtual:TimoxVasio:12:output:3' };
+  const plan = plannedOutputRoutes(
+    routedState([foreign, stale]),
+    outSession('physical:rme:output:3', 'physical:rme:output:7'),
+    4242,
+  );
+  assert.deepEqual(plan.status, { master: 'routed', cue: 'missing' });
+  assert.equal(plan.changed, true);
+  assert.deepEqual(plan.routes, [
+    foreign,
+    {
+      id: 'scmixer-output-master-1',
+      sourceEndpointId: 'virtual:TimoxVasio:4242:output:1',
+      destinationEndpointId: 'physical:rme:output:3',
+      gainDb: 0,
+      mute: false,
+    },
+    {
+      id: 'scmixer-output-master-2',
+      sourceEndpointId: 'virtual:TimoxVasio:4242:output:2',
+      destinationEndpointId: 'physical:rme:output:4',
+      gainDb: 0,
+      mute: false,
+    },
+  ]);
+  // Routes déjà en place (TimoxVasio les a enregistrées sous l'identifiant stable de scsynth) : rien à appliquer.
+  const stable = plan.routes.slice(1).map((r) => ({
+    ...r,
+    sourceEndpointId: r.sourceEndpointId.replace('4242', 'app:scsynth.exe'),
+  }));
+  assert.equal(
+    plannedOutputRoutes(routedState([foreign, ...stable]), outSession('physical:rme:output:3'), 4242).changed,
+    false,
+  );
+  const cleared = plannedOutputRoutes(routedState([foreign, ...stable]), outSession(null), 4242);
+  assert.deepEqual(cleared.status, { master: 'unassigned', cue: 'unassigned' });
+  assert.deepEqual(cleared.routes, [foreign]);
+});
+
+test('routes de sortie : configuration.apply avec la révision attendue, relecture après un conflit', async () => {
+  const w = world({ startFlipsTo: null, state: routedState([foreign]) });
+  let conflicts = 1;
+  const Base = w.WebSocketImpl;
+  const WebSocketImpl = class extends Base {
+    send(text) {
+      const msg = JSON.parse(text);
+      if (msg.command === 'configuration.apply' && conflicts-- > 0) {
+        w.wsCommands.push(msg);
+        w.state = { ...w.state, configurationRevision: 8 };
+        setImmediate(() =>
+          this.emit(
+            'message',
+            Buffer.from(
+              JSON.stringify({
+                id: msg.id,
+                success: false,
+                error: { code: 'CONFIGURATION_CONFLICT', message: 'révision' },
+              }),
+            ),
+          ),
+        );
+        return;
+      }
+      super.send(text);
+    }
+  };
+  const status = await mk(w, { WebSocketImpl }).applyOutputRoutes(outSession('physical:rme:output:1'), 4242);
+  assert.deepEqual(status, { master: 'routed', cue: 'unassigned' });
+  assert.deepEqual(
+    w.wsCommands.map((c) => [c.command, c.payload.expectedConfigurationRevision]),
+    [
+      ['configuration.apply', 7],
+      ['configuration.apply', 8],
+    ],
+  );
+  const payload = w.wsCommands[1].payload;
+  assert.deepEqual(Object.keys(payload).sort(), [
+    'bufferFrames',
+    'expectedConfigurationRevision',
+    'physicalDriverId',
+    'routes',
+    'sampleRate',
+  ]);
+  assert.equal(payload.physicalDriverId, 'rme');
+  assert.deepEqual(payload.routes[0], foreign);
+  assert.equal(payload.routes.length, 3);
+});
+
+test('routes de sortie : aucun envoi quand tout est en place ; refus repris dans le message', async () => {
+  const w = world({ startFlipsTo: null, state: routedState([foreign]) });
+  assert.deepEqual(await mk(w).applyOutputRoutes(outSession(null), 4242), { master: 'unassigned', cue: 'unassigned' });
+  assert.equal(w.wsCommands.length, 0);
+  w.wsFail = true;
+  w.failureCode = 'INVALID_ROUTE_DIRECTION';
+  await assert.rejects(
+    mk(w).applyOutputRoutes(outSession('physical:rme:output:1'), 4242),
+    notReady(/routes de sortie : INVALID_ROUTE_DIRECTION/),
+  );
 });

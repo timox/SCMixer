@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startHarness } from './helpers/api-harness.js';
+import { startHarness, fakeTimoxVasio } from './helpers/api-harness.js';
 import { assertModelsAvailable } from '../src/contract/models.js';
 import { defaultOutput } from '../src/contract/schemas.js';
 
@@ -154,4 +154,54 @@ test("RAZ d'un étage de sortie et de toute la sortie, volume compris", async (t
   );
   assert.equal((await h.call('POST', '/api/outputs/side/reset')).status, 404);
   assert.equal((await h.call('POST', '/api/outputs/master/nope/reset')).status, 404);
+});
+
+test('paire physique de Master : enregistrée, routée au démarrage et à chaque changement', async (t) => {
+  const applied = [];
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    physicalOutputs: async () => ({
+      driverId: 'rme',
+      driverName: 'RME',
+      pairs: [{ endpointId: 'physical:rme:output:1', name: 'Out 1 / Out 2', channels: [1, 2] }],
+    }),
+    applyOutputRoutes: async (session, pid) => {
+      applied.push([session.outputDestinations.master, session.outputChannels.master, pid]);
+      return { master: session.outputDestinations.master ? 'routed' : 'unassigned', cue: 'unassigned' };
+    },
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio } });
+  t.after(() => h.close());
+  assert.deepEqual(applied, [[null, 1, 7003]]);
+  assert.equal((await h.call('GET', '/api/outputs/physical')).body.pairs[0].endpointId, 'physical:rme:output:1');
+  assert.equal(
+    (await h.call('PUT', '/api/outputs/master/destination', { endpointId: 'physical:rme:output:2' })).status,
+    400,
+  );
+  const r = await h.call('PUT', '/api/outputs/master/destination', { endpointId: 'physical:rme:output:1' });
+  assert.deepEqual(r.body, { endpointId: 'physical:rme:output:1' });
+  await h.call('PUT', '/api/outputs/master/channels', { firstChannel: 5 });
+  const until = Date.now() + 1000;
+  while (applied.length < 3 && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(applied.slice(1), [
+    ['physical:rme:output:1', 1, 7003],
+    ['physical:rme:output:1', 5, 7003],
+  ]);
+  const state = (await h.call('GET', '/api/state')).body;
+  assert.deepEqual(state.outputDestinations, { master: 'physical:rme:output:1', cue: null });
+  assert.deepEqual(state.engine.outputRouting, { master: 'routed', cue: 'unassigned', error: null });
+});
+
+test("routes de sortie refusées par TimoxVasio : le moteur tourne, l'erreur est exposée", async (t) => {
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    applyOutputRoutes: async () => {
+      throw new Error('TimoxVasio a refusé les routes de sortie : INVALID_ROUTE_DIRECTION — x.');
+    },
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio } });
+  t.after(() => h.close());
+  const engine = (await h.call('GET', '/api/engine')).body;
+  assert.equal(engine.status, 'running');
+  assert.match(engine.outputRouting.error, /INVALID_ROUTE_DIRECTION/);
 });

@@ -1197,6 +1197,26 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+  /api/outputs/physical:
+    get:
+      tags: [Sorties]
+      summary: Paires de sorties du pilote physique sélectionné dans TimoxVasio
+      responses:
+        '200': { description: Paires proposées, content: { application/json: { schema: { $ref: '#/components/schemas/PhysicalOutputs' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/outputs/{output}/destination:
+    parameters: [ { $ref: '#/components/parameters/Output' } ]
+    put:
+      tags: [Sorties]
+      summary: Choisit la paire physique de Master ou Cue ; SCMixer crée ses routes dans TimoxVasio
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/OutputDestination' } } }
+      responses:
+        '200': { description: Paire enregistrée, content: { application/json: { schema: { $ref: '#/components/schemas/OutputDestination' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/outputs/{output}/{stage}/reset:
     parameters:
       - { $ref: '#/components/parameters/Output' }
@@ -2458,7 +2478,7 @@ components:
         rateHz: { type: number, exclusiveMinimum: 0 }
     State:
       type: object
-      required: [engine, sources, outputs, outputChannels, recording, analyzer, inputDevice]
+      required: [engine, sources, outputs, outputChannels, outputDestinations, recording, analyzer, inputDevice]
       properties:
         inputDevice:
           type: object
@@ -2482,6 +2502,39 @@ components:
           properties:
             master: { type: integer, enum: [1, 3, 5, 7], description: Premier canal de la paire stéréo affectée à Master. }
             cue: { type: integer, enum: [1, 3, 5, 7], description: Premier canal de la paire stéréo affectée à Cue. }
+        outputDestinations:
+          type: object
+          required: [master, cue]
+          properties:
+            master: { $ref: '#/components/schemas/PhysicalOutputId' }
+            cue: { $ref: '#/components/schemas/PhysicalOutputId' }
+    PhysicalOutputId:
+      description: >
+        Paire physique choisie, désignée par l'identifiant TimoxVasio de son canal gauche
+        (physical:<pilote>:output:<canal impair>) ; null quand aucune n'est choisie.
+      type: [string, 'null']
+      pattern: '^physical:.+:output:\d*[13579]$'
+    OutputDestination:
+      type: object
+      additionalProperties: false
+      required: [endpointId]
+      properties:
+        endpointId: { $ref: '#/components/schemas/PhysicalOutputId' }
+    PhysicalOutputs:
+      type: object
+      required: [driverId, driverName, pairs]
+      properties:
+        driverId: { type: [string, 'null'], description: Pilote physique sélectionné dans TimoxVasio. }
+        driverName: { type: [string, 'null'] }
+        pairs:
+          type: array
+          items:
+            type: object
+            required: [endpointId, name, channels]
+            properties:
+              endpointId: { type: string }
+              name: { type: string }
+              channels: { type: array, items: { type: integer, minimum: 1 }, minItems: 2, maxItems: 2 }
     OutputChannelAssignment:
       type: object
       additionalProperties: false
@@ -2490,7 +2543,7 @@ components:
         firstChannel: { type: integer, enum: [1, 3, 5, 7], description: Premier canal de la paire stéréo affectée. }
     EngineState:
       type: object
-      required: [status, error, scsynthPid, timoxVasio, audioClock, models, panic, expectedInputChannels, inputLatencyMs, outputLatencyMs]
+      required: [status, error, scsynthPid, timoxVasio, audioClock, outputRouting, models, panic, expectedInputChannels, inputLatencyMs, outputLatencyMs]
       properties:
         status: { type: string, enum: [stopped, starting, waitingTimox, restoring, running, stopping, failed] }
         panic: { type: boolean, description: "Coupure transitoire confirmée du groupe de sorties Master et Cue. False lorsque le moteur est arrêté ou vient de redémarrer." }
@@ -2533,6 +2586,17 @@ components:
               properties:
                 sampleRate: { type: integer, minimum: 1 }
                 bufferFrames: { type: integer, minimum: 1 }
+        outputRouting:
+          description: >
+            Routes Master et Cue créées par SCMixer dans TimoxVasio vers les paires physiques choisies :
+            routed, unassigned (aucune paire choisie), missing (paire absente du pilote) ; null avant la première
+            application. error porte le refus ou l'injoignabilité de TimoxVasio ; le moteur continue de tourner.
+          type: object
+          required: [master, cue, error]
+          properties:
+            master: { type: [string, 'null'], enum: [routed, unassigned, missing, null] }
+            cue: { type: [string, 'null'], enum: [routed, unassigned, missing, null] }
+            error: { type: [string, 'null'] }
         models:
           type: object
           required: [Compander, CompanderD, FaustRMS]

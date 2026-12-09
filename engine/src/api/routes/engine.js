@@ -18,6 +18,7 @@ export function statePayload(engine, session = engine.session()) {
     sources: describeSources(session.sources, device).map((source) => sourcePayload(engine, source)),
     outputs: session.outputs,
     outputChannels: session.outputChannels,
+    outputDestinations: { master: null, cue: null, ...session.outputDestinations },
     recording: engine.recorder.state(),
     analyzer: engine.analyzer.state(),
   };

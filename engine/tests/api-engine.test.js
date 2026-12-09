@@ -33,6 +33,7 @@ test('GET /api/state', async (t) => {
     'engine',
     'inputDevice',
     'outputChannels',
+    'outputDestinations',
     'outputs',
     'recording',
     'sources',

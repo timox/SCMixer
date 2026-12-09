@@ -28,6 +28,11 @@
       "sampleRate": 48000,
       "bufferFrames": 2048
     },
+    "outputRouting": {
+      "master": null,
+      "cue": null,
+      "error": null
+    },
     "models": {
       "Compander": true,
       "CompanderD": true,
@@ -859,6 +864,10 @@
   "outputChannels": {
     "master": 1,
     "cue": 3
+  },
+  "outputDestinations": {
+    "master": null,
+    "cue": null
   },
   "recording": {
     "state": "stopped",

@@ -338,6 +338,16 @@ export const OutputChannels = z.strictObject({
   cue: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]),
 });
 
+/**
+ * Paire physique choisie pour Master et Cue : identifiant TimoxVasio du canal gauche (physical:<pilote>:output:<n>,
+ * n impair), ou null tant qu'aucune n'est choisie. SCMixer en tire ses routes dans TimoxVasio.
+ */
+const PhysicalOutput = z
+  .string()
+  .regex(/^physical:.+:output:\d*[13579]$/, 'Paire physique attendue : physical:<pilote>:output:<canal impair>')
+  .nullable();
+export const OutputDestinations = z.strictObject({ master: PhysicalOutput, cue: PhysicalOutput });
+
 /** Source enregistrée : identité et entrées ; ses traitements sont dans son couloir. */
 export const SourceIdentity = Source.omit({ processing: true, variants: true });
 
@@ -350,6 +360,7 @@ export const Session = z.strictObject({
   nextSourceSeq: z.number().int().min(1),
   sources: z.array(SourceIdentity),
   outputChannels: OutputChannels.default({ master: 1, cue: 3 }),
+  outputDestinations: OutputDestinations.default({ master: null, cue: null }),
   lanes: z.lazy(() => Lanes),
 });
 

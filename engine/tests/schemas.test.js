@@ -102,7 +102,15 @@ test('constantes', () => {
 test('session, création, patch, preset', () => {
   const { lanes } = storedSession(emptySession());
   const s = { version: 5, nextSourceSeq: 1, sources: [], lanes };
-  assert.deepEqual(Session.parse(s), { ...s, outputChannels: { master: 1, cue: 3 } });
+  assert.deepEqual(Session.parse(s), {
+    ...s,
+    outputChannels: { master: 1, cue: 3 },
+    outputDestinations: { master: null, cue: null },
+  });
+  const chosen = { master: 'physical:asio-rme:output:1', cue: 'physical:asio-rme:output:11' };
+  assert.deepEqual(Session.parse({ ...s, outputDestinations: chosen }).outputDestinations, chosen);
+  for (const wrong of ['physical:asio-rme:output:2', 'physical:asio-rme:input:1', 'virtual:TimoxVasio:12:output:1'])
+    assert.throws(() => Session.parse({ ...s, outputDestinations: { master: wrong, cue: null } }));
   assert.throws(() => Session.parse({ ...s, nextPresetSeq: 1 }));
   assert.throws(() => Session.parse({ ...s, audioProfile: { sampleRate: 48000, bufferFrames: 256 } }));
   assert.throws(() => Session.parse({ ...s, outputs: { master: defaultOutput(), cue: defaultOutput() } }));

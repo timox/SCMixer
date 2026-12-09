@@ -46,6 +46,7 @@ void StateStore::applyState(const QJsonObject &state)
     m_master = outputs.value(QStringLiteral("master")).toObject().toVariantMap();
     m_cue = outputs.value(QStringLiteral("cue")).toObject().toVariantMap();
     m_outputChannels = state.value(QStringLiteral("outputChannels")).toObject().toVariantMap();
+    m_outputDestinations = state.value(QStringLiteral("outputDestinations")).toObject().toVariantMap();
     emit outputsChanged();
     m_sources.setSources(state.value(QStringLiteral("sources")).toArray());
     for (auto it = m_meterModels.begin(); it != m_meterModels.end();) {

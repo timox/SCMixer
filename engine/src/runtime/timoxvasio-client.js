@@ -64,6 +64,82 @@ function describeDevice(body, scsynthPid) {
   };
 }
 
+export const OUTPUT_ROUTE_PREFIX = 'scmixer-output-';
+
+/**
+ * Paires de sorties du pilote physique sélectionné dans TimoxVasio : canal impair et son voisin.
+ * Un pilote dont les capacités ne sont pas lues (capabilitiesKnown false) n'en propose aucune.
+ */
+export function physicalOutputPairs(state) {
+  const driverId = state?.engine?.physicalDriverId ?? null;
+  const driver = state?.physicalDrivers?.find((d) => d.id === driverId) ?? null;
+  const endpoints = new Map((driver?.outputEndpoints ?? []).map((e) => [e.channel, e]));
+  const pairs = [];
+  for (const [channel, left] of [...endpoints].sort(([a], [b]) => a - b)) {
+    const right = endpoints.get(channel + 1);
+    if (channel % 2 === 1 && right)
+      pairs.push({ endpointId: left.id, name: `${left.name} / ${right.name}`, channels: [channel, channel + 1] });
+  }
+  return { driverId, driverName: driver?.name ?? null, pairs };
+}
+
+/**
+ * Routes que SCMixer possède dans la configuration TimoxVasio : sorties Master et Cue de scsynth vers la paire
+ * physique choisie. Les routes des autres applications sont conservées telles quelles ; seules celles dont
+ * l'identifiant commence par OUTPUT_ROUTE_PREFIX sont remplacées.
+ * @returns {{ routes: object[], changed: boolean, status: Record<'master'|'cue', 'unassigned'|'routed'|'missing'> }}
+ */
+export function plannedOutputRoutes(state, session, processId) {
+  const { pairs } = physicalOutputPairs(state);
+  const configured = (state?.configuredRoutes ?? state?.routes ?? []).map(
+    ({ id, sourceEndpointId, destinationEndpointId, gainDb, mute }) => ({
+      id,
+      sourceEndpointId,
+      destinationEndpointId,
+      gainDb,
+      mute,
+    }),
+  );
+  const ours = configured.filter((r) => r.id.startsWith(OUTPUT_ROUTE_PREFIX));
+  const kept = configured.filter((r) => !r.id.startsWith(OUTPUT_ROUTE_PREFIX));
+  const wanted = [];
+  const status = {};
+  for (const output of ['master', 'cue']) {
+    const destination = session.outputDestinations?.[output] ?? null;
+    if (!destination) {
+      status[output] = 'unassigned';
+      continue;
+    }
+    const pair = pairs.find((p) => p.endpointId === destination);
+    if (!pair) {
+      status[output] = 'missing';
+      continue;
+    }
+    status[output] = 'routed';
+    const driverId = state.engine.physicalDriverId;
+    pair.channels.forEach((channel, side) =>
+      wanted.push({
+        id: `${OUTPUT_ROUTE_PREFIX}${output}-${side + 1}`,
+        sourceEndpointId: `virtual:TimoxVasio:${processId}:output:${session.outputChannels[output] + side}`,
+        destinationEndpointId: `physical:${driverId}:output:${channel}`,
+        gainDb: 0,
+        mute: false,
+      }),
+    );
+  }
+  // Une route déjà enregistrée par TimoxVasio sous l'identifiant stable de scsynth vaut la route demandée.
+  const sameRoute = (a, b) =>
+    a.id === b.id &&
+    a.destinationEndpointId === b.destinationEndpointId &&
+    a.gainDb === b.gainDb &&
+    a.mute === b.mute &&
+    (a.sourceEndpointId === b.sourceEndpointId ||
+      a.sourceEndpointId.replace(/^virtual:TimoxVasio:app:scsynth\.exe:/i, `virtual:TimoxVasio:${processId}:`) ===
+        b.sourceEndpointId);
+  const changed = ours.length !== wanted.length || wanted.some((w) => !ours.some((o) => sameRoute(o, w)));
+  return { routes: [...kept, ...wanted], changed, status };
+}
+
 /**
  * Supervision de TimoxVasio au démarrage du moteur.
  *
@@ -95,6 +171,7 @@ export class TimoxVasioClient extends EventEmitter {
   #routingRevision = 0;
   #routingWaiter = null;
   #routingPending = new Map();
+  #commandSeq = 0;
   #inputDevice = describeDevice(null);
 
   constructor({
@@ -170,6 +247,45 @@ export class TimoxVasioClient extends EventEmitter {
     this.#rejectRoutingWaiters(new Error('Déclaration remplacée par une configuration plus récente.'));
     this.#routingPayload = payload;
     await this.#waitForInputs(payload);
+  }
+
+  /** Paires de sorties physiques proposées pour Master et Cue (lecture de GET /api/v1/state). */
+  async physicalOutputs() {
+    const body = await this.#readState();
+    if (body.unreachable) throw notReady(`TimoxVasio injoignable (${this.#url}) : ${body.unreachable}.`);
+    this.#checkBody(body);
+    return physicalOutputPairs(body);
+  }
+
+  /**
+   * Crée, remplace ou retire les routes Master/Cue de SCMixer par configuration.apply, sans toucher aux routes
+   * des autres applications, ni à l'horloge ni aux ponts WASAPI (champs omis, donc conservés par TimoxVasio).
+   * Une révision concurrente (CONFIGURATION_CONFLICT) fait relire l'état et recommencer, trois fois au plus.
+   * @returns {Promise<Record<'master'|'cue', 'unassigned'|'routed'|'missing'>>}
+   */
+  async applyOutputRoutes(session, processId) {
+    if (!positiveInt(processId)) throw notReady('PID scsynth invalide pour router ses sorties TimoxVasio.');
+    for (let attempt = 1; ; attempt++) {
+      const body = await this.#readState();
+      if (body.unreachable) throw notReady(`TimoxVasio injoignable (${this.#url}) : ${body.unreachable}.`);
+      const engine = this.#checkBody(body);
+      const plan = plannedOutputRoutes(body, session, processId);
+      if (!plan.changed) return plan.status;
+      const reply = await this.#command('configuration.apply', {
+        physicalDriverId: engine.physicalDriverId,
+        sampleRate: engine.sampleRate,
+        bufferFrames: engine.bufferFrames,
+        routes: plan.routes,
+        ...(Number.isInteger(body.configurationRevision) && {
+          expectedConfigurationRevision: body.configurationRevision,
+        }),
+      });
+      if (reply.success === true) return plan.status;
+      if (reply.error?.code !== 'CONFIGURATION_CONFLICT' || attempt >= 3)
+        throw notReady(
+          `TimoxVasio a refusé les routes de sortie : ${reply.error?.code ?? 'erreur'} — ${reply.error?.message ?? 'sans message'}.`,
+        );
+    }
   }
 
   clearRouting() {
@@ -488,9 +604,21 @@ export class TimoxVasioClient extends EventEmitter {
   }
 
   /** engine.start sur le WebSocket vasio.api.v1 ; attend l'acquittement portant le même identifiant. */
-  #sendEngineStart() {
+  async #sendEngineStart() {
+    const reply = await this.#command('engine.start');
+    if (reply.success === true) return reply.result;
+    throw notReady(
+      `TimoxVasio a refusé engine.start : ${reply.error?.code ?? 'erreur'} — ${reply.error?.message ?? 'sans message'}.`,
+    );
+  }
+
+  /**
+   * Commande ponctuelle sur une connexion WebSocket vasio.api.v1 dédiée ; renvoie la réponse portant le même
+   * identifiant ({ success, result | error }). Une connexion ou un délai en échec lève TIMOXVASIO_NOT_READY.
+   */
+  #command(command, payload) {
     const wsUrl = `${this.#url.replace(/^http/, 'ws')}/api/v1/ws`;
-    const id = `mx-engine-start-${Date.now()}`;
+    const id = `mx-${command}-${Date.now()}-${++this.#commandSeq}`;
     return new Promise((resolve, reject) => {
       let ws;
       let done = false;
@@ -507,7 +635,7 @@ export class TimoxVasioClient extends EventEmitter {
         fn(value);
       };
       timer = setTimeout(
-        () => finish(reject, notReady(`TimoxVasio n'a pas acquitté engine.start en ${this.#t.command} ms.`)),
+        () => finish(reject, notReady(`TimoxVasio n'a pas acquitté ${command} en ${this.#t.command} ms.`)),
         this.#t.command,
       );
       try {
@@ -516,13 +644,11 @@ export class TimoxVasioClient extends EventEmitter {
         finish(reject, notReady(`Connexion WebSocket TimoxVasio impossible (${wsUrl}) : ${e?.message ?? e}.`));
         return;
       }
-      ws.on('open', () => ws.send(JSON.stringify({ id, command: 'engine.start' })));
+      ws.on('open', () => ws.send(JSON.stringify({ id, command, ...(payload !== undefined && { payload }) })));
       ws.on('error', (e) =>
         finish(reject, notReady(`WebSocket TimoxVasio en erreur (${wsUrl}) : ${e?.message ?? e}.`)),
       );
-      ws.on('close', () =>
-        finish(reject, notReady("WebSocket TimoxVasio fermé avant l'acquittement de engine.start.")),
-      );
+      ws.on('close', () => finish(reject, notReady(`WebSocket TimoxVasio fermé avant l'acquittement de ${command}.`)));
       ws.on('message', (data) => {
         let msg;
         try {
@@ -530,15 +656,7 @@ export class TimoxVasioClient extends EventEmitter {
         } catch {
           return;
         }
-        if (msg?.id !== id) return; // événements engine.status etc.
-        if (msg.success === true) finish(resolve, msg.result);
-        else
-          finish(
-            reject,
-            notReady(
-              `TimoxVasio a refusé engine.start : ${msg.error?.code ?? 'erreur'} — ${msg.error?.message ?? 'sans message'}.`,
-            ),
-          );
+        if (msg?.id === id) finish(resolve, msg); // les événements (engine.status…) sont ignorés
       });
     });
   }
