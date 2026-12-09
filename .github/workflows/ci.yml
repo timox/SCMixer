@@ -1,10 +1,14 @@
 name: CI
 
+# Les tests tournent sur les PR (et à la demande). Après fusion dans main, seule la compilation Qt
+# tourne, sans tests, pour remplir le cache de compilation partagé avec les PR suivantes (un cache
+# créé dans une PR ne sert qu'à elle). Personne n'attend ce passage.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'engine/openapi.yaml', 'engine/package-lock.json']
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -43,6 +47,7 @@ jobs:
 
   style:
     name: Style (ESLint, Prettier, clang-format)
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +73,7 @@ jobs:
   engine:
     name: Moteur (Windows, SuperCollider 3.14.1)
     needs: changes
-    if: needs.changes.outputs.engine == 'true'
+    if: github.event_name != 'push' && needs.changes.outputs.engine == 'true'
     runs-on: windows-latest
     env:
       SC_VERSION: 3.14.1
@@ -127,6 +132,12 @@ jobs:
     defaults:
       run:
         shell: msys2 {0}
+    env:
+      # ccache : seuls les fichiers modifiés depuis le dernier passage sur main sont recompilés.
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPRESS: '1'
+      CCACHE_MAXSIZE: 500M
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -145,6 +156,13 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-declarative
             mingw-w64-ucrt-x86_64-qt6-websockets
             mingw-w64-ucrt-x86_64-qt6-shadertools
+            mingw-w64-ucrt-x86_64-ccache
+      - name: Cache de compilation
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-qt-${{ runner.os }}-${{ github.sha }}
+          restore-keys: ccache-qt-${{ runner.os }}-
       - name: Dépendances du moteur (contrat OpenAPI lu par les tests)
         shell: pwsh
         working-directory: engine
@@ -153,9 +171,12 @@ jobs:
         run: qmake6 -query QT_VERSION || pacman -Q mingw-w64-ucrt-x86_64-qt6-base
       - name: Compiler
         run: |
-          cmake -S desktop -B desktop/build/ci -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake -S desktop -B desktop/build/ci -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build desktop/build/ci
+          ccache --show-stats
       - name: Tests
+        if: github.event_name != 'push'
         env:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_CONTROLS_STYLE: Basic
