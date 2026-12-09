@@ -182,6 +182,16 @@ test(
 );
 
 test(
+  'spectre de couloir : bande et niveau mesurés en fin de couloir, reconstruction et arrêt sans nœud restant',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'lane-spectrum.scd'));
+    assert.equal(timedOut, false, output.slice(-4000));
+    assert.match(output, /^MX-TEST-OK$/m, output.slice(-4000));
+  },
+);
+
+test(
   'modèles : FaustRMS indisponible si scsynth ne charge pas le plug-in ; échec /d_recv signalé',
   { timeout: TIMEOUT_MS + 10000 },
   async () => {

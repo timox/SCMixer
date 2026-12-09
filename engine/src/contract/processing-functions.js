@@ -686,6 +686,42 @@ export const INTERNAL_SYNTH_DEFS = {
       fixed('rate', 'Contrôle la cadence de mise à jour de la mesure.', '15 messages par seconde.'),
     ),
   ],
+  'mx_laneSpectrum_{width}': [
+    group(
+      'In.ar / Mix',
+      ['In.ar', 'Mix.new'],
+      signal(
+        'bus',
+        'Bus du couloir en fin de couloir, avant ses envois : bus privé de la source, du couloir de bus ou de la bande, ou bus de sortie avant le writer de Master et Cue. Les canaux sont moyennés en un mid.',
+      ),
+      fixed('numChannels', 'Largeur du couloir.', 'Fixée à la compilation : une SynthDef par largeur.'),
+    ),
+    group(
+      'BPF.ar × 2',
+      ['BPF.ar'],
+      audio,
+      fixed(
+        'freq',
+        'Centre de chacune des bandes mesurées.',
+        '31 fréquences espacées d’un tiers d’octave, les mêmes que l’analyseur Master (choix SCMixer).',
+      ),
+      fixed(
+        'rq',
+        'Règle la largeur et le recouvrement des bandes.',
+        'Inverse de Q choisi de 0,2316, comme l’analyseur Master.',
+      ),
+    ),
+    group(
+      'LPF.ar / SendReply.kr',
+      ['LPF.ar', 'SendReply.kr'],
+      fixed('freq', 'Lisse la puissance avant de calculer le niveau RMS.', 'Coupure de 8 Hz.'),
+      fixed(
+        'rate',
+        'Contrôle la cadence de mise à jour de la colonne Spectre.',
+        '15 messages par seconde, comme l’analyseur Master. Sclang remplace le nœud par l’identifiant du couloir avant de relayer /mx/lane-spectrum.',
+      ),
+    ),
+  ],
   mx_record: [
     fn(
       'DiskOut.ar',

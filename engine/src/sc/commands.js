@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { SOURCE_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
 import { sourceControls, outputControls } from '../contract/controls.js';
 import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
+import { LANE_SPECTRUM_BANDS_HZ, LANE_SPECTRUM_RATE_HZ } from '../contract/analyzer.js';
 import { inputChannels, inputGroups, sameInputRouting } from '../session/source-inputs.js';
 import { SOURCE_GRAPH_ORDER } from '../contract/chains.js';
 import { planDiff, sourceFixedPlan, outputFixedPlan } from './lane-plan.js';
@@ -305,6 +306,28 @@ export function analyzerStartCode(bandsHz) {
   return `~mxAnaStart.([${bandsHz.map(number).join(', ')}])`;
 }
 export const ANALYZER_STOP_CODE = '~mxAnaStop.()';
+
+/** Propriétaire SuperCollider de la fin d'un couloir : source, bus de couloir, bande ou sortie. */
+function laneSpectrumOwner(lane) {
+  if (lane.kind === 'source') return lane.sourceId;
+  if (lane.kind === 'output') return lane.outputId;
+  return lane.id;
+}
+
+/**
+ * Remplace les nœuds d'analyse par ceux des couloirs `laneIds` encore présents dans la session.
+ * La réponse de sclang est « ok|id,… » (couloirs sans graphe) ou « failed|message ».
+ */
+export function laneSpectrumCode(session, laneIds, bandsHz = LANE_SPECTRUM_BANDS_HZ, rateHz = LANE_SPECTRUM_RATE_HZ) {
+  if (!Array.isArray(bandsHz) || bandsHz.length !== 31 || bandsHz.some((v) => !Number.isFinite(v) || v <= 0))
+    throw new Error('31 fréquences positives attendues');
+  if (!Number.isFinite(rateHz) || rateHz <= 0) throw new Error('Cadence positive attendue');
+  const entries = [...laneIds]
+    .map((id) => session.lanes.find((lane) => lane.id === id))
+    .filter(Boolean)
+    .map((lane) => `[${[lane.id, lane.kind, laneSpectrumOwner(lane)].map((v) => JSON.stringify(v)).join(',')}]`);
+  return `~mxLaneSpectrumSet.([${entries.join(',')}],[${bandsHz.map(number).join(',')}],${number(rateHz)})`;
+}
 
 /** Application d'un preset en un seul passage : retraits (fondu sortant), remplacements (fondu enchaîné), ajouts, puis sorties. */
 export function applyPresetCode(current, next, meterIdFor) {

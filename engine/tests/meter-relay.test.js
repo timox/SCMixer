@@ -155,3 +155,21 @@ test('écrêtage effectif sur chaque sortie, y compris un seul canal', () => {
   assert.equal(pulse(2, 1, 1), null);
   assert.equal(pulse(0, NaN, 0), null);
 });
+
+test('laneSpectrum : 31 bandes en dBFS pour le couloir désigné par sclang', () => {
+  const values = Array.from({ length: 31 }, (_, i) => (i === 0 ? 0.1 : 0));
+  const ev = relay().handle({ address: '/mx/lane-spectrum', args: ['lane-1', ...values] });
+  assert.equal(ev.type, 'laneSpectrum');
+  assert.equal(ev.data.laneId, 'lane-1');
+  assert.equal(ev.data.bands.length, 31);
+  assert.equal(ev.data.bands[0], -20);
+  assert.equal(ev.data.bands[1], -120);
+});
+
+test('laneSpectrum : couloir absent, nombre de bandes faux ou valeur non finie ignorés', () => {
+  const values = Array(31).fill(0.5);
+  assert.equal(relay().handle({ address: '/mx/lane-spectrum', args: [1001, ...values] }), null);
+  assert.equal(relay().handle({ address: '/mx/lane-spectrum', args: ['', ...values] }), null);
+  assert.equal(relay().handle({ address: '/mx/lane-spectrum', args: ['lane-1', ...values.slice(1)] }), null);
+  assert.equal(relay().handle({ address: '/mx/lane-spectrum', args: ['lane-1', NaN, ...values.slice(1)] }), null);
+});

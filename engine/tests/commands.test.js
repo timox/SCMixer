@@ -19,6 +19,8 @@ import {
   setOutputStage,
 } from '../src/session/session-model.js';
 import { defaultSourceProcessing, defaultOutput } from '../src/contract/schemas.js';
+import { laneSpectrumCode } from '../src/sc/commands.js';
+import { ANALYZER_BANDS_HZ } from '../src/contract/analyzer.js';
 
 const source = (id, name) => ({ id, name, firstChannel: 1, width: 2, processing: defaultSourceProcessing() });
 
@@ -175,4 +177,23 @@ test('sourceLaneCode : opérations minimales pour une source en place, mise en c
   assert.match(created, /^~mxSourceApply\.\("src-1", \[\(op: \\ensure, key: \\input, def: \\in, /);
   assert.match(created, /\(op: \\keep, keys: \[\\input, \\smoothing, /);
   assert.equal(sourceLaneCode(s, s, true), created, 'preset : sources reconstruites, mise en conformité');
+});
+
+test('laneSpectrumCode : propriétaire SuperCollider de chaque sorte de couloir, couloirs absents écartés', () => {
+  const session = {
+    lanes: [
+      { id: 'l-src', kind: 'source', sourceId: 'src-1' },
+      { id: 'l-bus', kind: 'bus', width: 4 },
+      { id: 'l-band', kind: 'band', splitterId: 'split-1' },
+      { id: 'l-out', kind: 'output', outputId: 'cue' },
+    ],
+  };
+  const code = laneSpectrumCode(session, new Set(['l-src', 'l-bus', 'l-band', 'l-out', 'absent']));
+  assert.ok(code.startsWith('~mxLaneSpectrumSet.([["l-src","source","src-1"],["l-bus","bus","l-bus"],'));
+  assert.ok(code.includes('["l-band","band","l-band"],["l-out","output","cue"]],['));
+  assert.ok(!code.includes('absent'));
+  assert.ok(code.endsWith(`[${ANALYZER_BANDS_HZ.join(',')}],15)`));
+  assert.equal(laneSpectrumCode(session, new Set()), `~mxLaneSpectrumSet.([],[${ANALYZER_BANDS_HZ.join(',')}],15)`);
+  assert.throws(() => laneSpectrumCode(session, new Set(), [100]), /31 fréquences/);
+  assert.throws(() => laneSpectrumCode(session, new Set(), ANALYZER_BANDS_HZ, 0), /Cadence/);
 });

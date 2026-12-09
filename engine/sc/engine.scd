@@ -116,6 +116,11 @@ if(vstDir.notNil) { (dir +/+ "vst-host.scd").load };
     if((msg[3] > 0) or: { msg[5] > 0 }) { relay.sendMsg(*msg) };
   }, '/mx/output-clip', s.addr);
   OSCdef(\mxSpectrumRelay, { |msg| relay.sendMsg(*msg) }, '/mx/spectrum', s.addr);
+  // Le nœud d'analyse devient l'identifiant de son couloir ; un nœud remplacé entre-temps est ignoré.
+  OSCdef(\mxLaneSpectrumRelay, { |msg|
+    var lane = (~mxLaneSpectrumTargets ? ()) [msg[1]];
+    if(lane.notNil) { relay.sendMsg(*(['/mx/lane-spectrum', lane] ++ msg.drop(3))) };
+  }, '/mx/lane-spectrum', s.addr);
   OSCdef(\mxFailCapture, { |msg| ~mxLastFail = msg.drop(1).join(" ") }, '/fail', s.addr);
   // Heure de la dernière réponse /status.reply : son âge est envoyé avec chaque statut. scsynth répond au
   // rythme des appels audio ; sans audio, l'âge grandit et le service déclare le moteur en échec.

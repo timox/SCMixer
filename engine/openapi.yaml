@@ -660,6 +660,46 @@ paths:
                   minDestinations: { type: integer, const: 1 }
                   sumRequired: { type: boolean, const: true }
                   cyclesAllowed: { type: boolean, const: false }
+  /api/lanes/spectrum:
+    get:
+      tags: [Couloirs]
+      summary: Couloirs analysés par la colonne Spectre
+      description: >
+        Ensemble des couloirs dont le moteur mesure le spectre en tiers d’octave (événement laneSpectrum).
+        Vide tant que le moteur ne tourne pas ; un redémarrage du moteur vide l’ensemble.
+      responses:
+        '200':
+          description: État de l’analyse
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LaneSpectrumState' }
+    put:
+      tags: [Couloirs]
+      summary: Remplacer l’ensemble des couloirs analysés
+      description: >
+        Le moteur démarre et arrête les nœuds d’analyse par différence, en fin de couloir avant ses envois.
+        Un ensemble vide arrête toute analyse et réussit même moteur arrêté. Après chaque mutation des
+        couloirs, les nœuds sont reconstruits dans la même commande ; un couloir supprimé sort de l’ensemble.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [laneIds]
+              properties:
+                laneIds: { type: array, items: { type: string, minLength: 1 } }
+      responses:
+        '200':
+          description: Ensemble appliqué
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LaneSpectrumState' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/steps:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1606,6 +1646,9 @@ x-websocket:
     masterSpectrum:
       description: Quatre courbes de 31 bandes, mises à jour à 15 Hz seulement pendant l’analyse.
       data: { $ref: '#/components/schemas/MasterSpectrum' }
+    laneSpectrum:
+      description: Spectre du mid d’un couloir en 31 bandes, à 15 Hz, pour les couloirs de PUT /api/lanes/spectrum.
+      data: { $ref: '#/components/schemas/LaneSpectrum' }
 
 components:
   parameters:
@@ -2389,6 +2432,28 @@ components:
         right: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
         mid: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
         side: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
+    LaneSpectrum:
+      type: object
+      required: [laneId, bands]
+      properties:
+        laneId: { type: string }
+        bands:
+          type: array
+          minItems: 31
+          maxItems: 31
+          description: Niveau de chaque bande en dBFS, plancher −120, aux fréquences de bandsHz.
+          items: { type: number, minimum: -120 }
+    LaneSpectrumState:
+      type: object
+      required: [laneIds, unplaced, bandsHz, rateHz]
+      properties:
+        laneIds: { type: array, items: { type: string } }
+        unplaced:
+          type: array
+          description: Couloirs demandés dont le graphe SuperCollider n’offre pas encore de point de mesure.
+          items: { type: string }
+        bandsHz: { type: array, minItems: 31, maxItems: 31, items: { type: number, exclusiveMinimum: 0 } }
+        rateHz: { type: number, exclusiveMinimum: 0 }
     State:
       type: object
       required: [engine, sources, outputs, outputChannels, recording, analyzer, inputDevice]

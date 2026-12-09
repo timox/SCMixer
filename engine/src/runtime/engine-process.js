@@ -28,8 +28,10 @@ import {
   processingModelsCode,
   restoreSessionCode,
   setSourceVizCode,
+  laneSpectrumCode,
 } from '../sc/commands.js';
 import { VIZ_MAX_INDEX } from '../contract/viz.js';
+import { LANE_SPECTRUM_BANDS_HZ, LANE_SPECTRUM_RATE_HZ } from '../contract/analyzer.js';
 import { VstCatalog } from './vst-catalog.js';
 import { VstInserts } from './vst-inserts.js';
 import { CommandQueue } from './command-queue.js';
@@ -608,6 +610,7 @@ export class EngineProcess extends EventEmitter {
           event.data = { target, band, reductionDb };
         }
         if (event.type === 'masterSpectrum' && this.analyzer.state().state !== 'running') return;
+        if (event.type === 'laneSpectrum' && !ctx.laneSpectrum?.has(event.data.laneId)) return;
         this.emit('meter', event);
       }
     });
@@ -1252,6 +1255,49 @@ export class EngineProcess extends EventEmitter {
     });
   }
 
+  /** Couloirs analysés par la colonne Spectre ; vide tant que le moteur ne tourne pas. */
+  laneSpectrumState() {
+    const ctx = this.#status === 'running' ? this.#ctx : null;
+    return {
+      laneIds: [...(ctx?.laneSpectrum ?? [])],
+      unplaced: [...(ctx?.laneSpectrumUnplaced ?? [])],
+      bandsHz: [...LANE_SPECTRUM_BANDS_HZ],
+      rateHz: LANE_SPECTRUM_RATE_HZ,
+    };
+  }
+
+  /** Remplace l'ensemble des couloirs analysés. Un ensemble vide arrête toute analyse. */
+  setLaneSpectrum(laneIds) {
+    return this.#serializeMutation(async () => {
+      const unknown = laneIds.find((id) => !this.#session.lanes.some((lane) => lane.id === id));
+      if (unknown) throw new ApiError('NOT_FOUND', 404, `Couloir inconnu : ${unknown}.`);
+      const wanted = new Set(laneIds);
+      const ctx = this.#ctx;
+      const active = this.#status === 'running' ? ctx?.laneSpectrum : undefined;
+      if (!wanted.size && !active?.size) return this.laneSpectrumState();
+      this.#assertMutable();
+      const reply = await ctx.queue.run(laneSpectrumCode(this.#session, wanted));
+      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
+      if (!this.#acceptLaneSpectrum(ctx, wanted, reply))
+        throw new ApiError('SC_COMMAND_FAILED', 502, `Analyse des couloirs refusée : ${String(reply).slice(7)}`);
+      return this.laneSpectrumState();
+    });
+  }
+
+  /** Retient la réponse de ~mxLaneSpectrumSet ; faux si sclang a tout retiré après un échec. */
+  #acceptLaneSpectrum(ctx, wanted, reply) {
+    const text = String(reply ?? '');
+    if (text.startsWith('failed|')) {
+      ctx.laneSpectrum = new Set();
+      ctx.laneSpectrumUnplaced = [];
+      this.#journalAppend('service', `analyse des couloirs arrêtée : ${text.slice(7)}`);
+      return false;
+    }
+    ctx.laneSpectrum = wanted;
+    ctx.laneSpectrumUnplaced = text.startsWith('ok|') && text.length > 3 ? text.slice(3).split(',') : [];
+    return true;
+  }
+
   #assertMutable() {
     if (this.#status === 'running') return;
     if (this.#status === 'stopped' || this.#status === 'failed') {
@@ -1288,6 +1334,11 @@ export class EngineProcess extends EventEmitter {
     ]
       .filter(Boolean)
       .join('; ');
+    // Les nœuds d'analyse suivent la fin des couloirs : reconstruits dans la même commande que la mutation.
+    const spectrumLanes = new Set(
+      [...(ctx.laneSpectrum ?? [])].filter((id) => session.lanes.some((lane) => lane.id === id)),
+    );
+    const spectrumCode = processingCode && ctx.laneSpectrum?.size ? laneSpectrumCode(session, spectrumLanes) : '';
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#sizing);
     const routing = (s) => s.sources.map(({ id, name, inputs }) => ({ id, name, inputs }));
@@ -1332,8 +1383,9 @@ export class EngineProcess extends EventEmitter {
       }
       if (processingCode) {
         dispatched = true;
-        await ctx.queue.run(processingCode);
+        const reply = await ctx.queue.run(spectrumCode ? `${processingCode}; ${spectrumCode}` : processingCode);
         acknowledged = true;
+        if (spectrumCode) this.#acceptLaneSpectrum(ctx, spectrumLanes, reply);
       }
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
       await this.#restoreVst(ctx, session, strictVst);
@@ -1363,6 +1415,12 @@ export class EngineProcess extends EventEmitter {
             .filter(Boolean)
             .join('; ');
           if (restore) await ctx.queue.run(`${restore}; ~mxSync.(~mxServer)`);
+          if (restore && ctx.laneSpectrum?.size)
+            this.#acceptLaneSpectrum(
+              ctx,
+              ctx.laneSpectrum,
+              await ctx.queue.run(laneSpectrumCode(this.#session, ctx.laneSpectrum)),
+            );
         }
         await this.#restoreVst(ctx, this.#session);
       } catch (restoreError) {
@@ -1379,6 +1437,8 @@ export class EngineProcess extends EventEmitter {
     const alive = new Set(session.sources.map((s) => s.id));
     for (const id of [...meterIds.keys()]) if (!alive.has(id)) meterIds.delete(id);
     for (const id of ctx.viz?.keys() ?? []) if (!alive.has(id)) ctx.viz.delete(id);
+    for (const id of ctx.laneSpectrum ?? [])
+      if (!session.lanes.some((lane) => lane.id === id)) ctx.laneSpectrum.delete(id);
     this.#meterIds = meterIds;
     this.#nextMeterId = next;
     this.#commitSession(session);
