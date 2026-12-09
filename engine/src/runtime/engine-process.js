@@ -38,6 +38,8 @@ import { OscListener } from './osc-listener.js';
 import { resolveVstExtension } from './vst-extension.js';
 import { Recorder } from './recorder.js';
 import { ProcessRegistry, resolveScsynthWindows } from './process-registry.js';
+import { EngineJournal, JOURNAL_CAPACITY } from './engine-journal.js';
+import { ProcessSupervisor } from './process-supervisor.js';
 import {
   DEFAULT_SIZING,
   SYNTHDEF_TIMEOUT_SECONDS,
@@ -55,8 +57,7 @@ export const AUDIO_DEVICE = 'ASIO : TimoxVasio';
 export const SERVER_PORT = 57130;
 export const DEFAULT_LANG_PORT = 57131;
 
-/** Nombre de lignes conservées par le journal du moteur (GET /api/engine/log). */
-export const JOURNAL_CAPACITY = 5000;
+export { JOURNAL_CAPACITY };
 /** scsynth est déclaré muet après SCSYNTH_STALL_STATUSES statuts de suite sans réponse depuis plus de SCSYNTH_STALL_MS. */
 export const SCSYNTH_STALL_MS = 5000;
 export const SCSYNTH_STALL_STATUSES = 3;
@@ -203,19 +204,17 @@ export class EngineProcess extends EventEmitter {
   #vstSupervisorFactory;
   #vstExtensionResolver;
   #store;
-  #registry;
+  #processes;
   #langFactory;
   #listenerFactory;
   #resolveScsynth;
-  #isAlive;
-  #kill;
   #watchMs;
   #timoxVasio;
   #tvInfo = null;
   #audioClock = null;
   #scDir;
   #langPort;
-  #logFile;
+  #journal;
   #askTimeoutMs;
   #resolveAttempts;
   #sizing;
@@ -237,8 +236,6 @@ export class EngineProcess extends EventEmitter {
   #transition = false;
   #mutations = Promise.resolve();
   #runtime = null;
-  #journal = [];
-  #journalSeq = 0;
 
   constructor({
     store,
@@ -288,22 +285,28 @@ export class EngineProcess extends EventEmitter {
     this.#vstSupervisorFactory = vstSupervisorFactory;
     this.#vstExtensionResolver = vstExtensionResolver;
     this.#store = store;
-    this.#registry = registry ?? new ProcessRegistry({ dataDir });
+    this.#processes = new ProcessSupervisor({
+      registry: registry ?? new ProcessRegistry({ dataDir }),
+      isAlive,
+      kill: killProcess,
+    });
     this.#langFactory = langFactory;
     this.#listenerFactory = listenerFactory;
     this.#resolveScsynth = resolveScsynth;
-    this.#isAlive = isAlive;
-    this.#kill = killProcess;
     this.#watchMs = watchIntervalMs;
     this.#langPort = langPort;
     this.#askTimeoutMs = askTimeoutMs;
     this.#resolveAttempts = resolveAttempts;
     this.#timoxVasio =
-      timoxVasio ?? new TimoxVasioClient({ apiUrl, registry: this.#registry, engineExe: timoxVasioEngineExe });
+      timoxVasio ??
+      new TimoxVasioClient({ apiUrl, registry: this.#processes.registry, engineExe: timoxVasioEngineExe });
     this.#timoxVasio.on?.('routingError', (message) => this.#journalAppend('timoxVasio', message));
     this.#scDir = scDir;
     this.#renderImpulse = impulseRenderer;
-    this.#logFile = dataDir ? path.join(dataDir, 'logs', 'sclang.log') : null;
+    this.#journal = new EngineJournal({
+      logFile: dataDir ? path.join(dataDir, 'logs', 'sclang.log') : null,
+      onLine: (line) => this.emit('log', line),
+    });
     this.#session = store.load();
     if (store.discarded) this.#journalAppend('service', store.discarded);
     /** Enregistrement WAV de la sortie Master ; commandes par la file sclang, sans modifier la session. */
@@ -440,50 +443,13 @@ export class EngineProcess extends EventEmitter {
     this.emit('session', { session: structuredClone(session), generation: this.#generation });
   }
 
-  /**
-   * Journal du moteur, lu par GET /api/engine/log et diffusé par l'événement `log` : une entrée par ligne
-   * de sortie de sclang (et de scsynth, dont sclang relaie la sortie), plus les repères du service
-   * (démarrage, arrêt, échec). Les JOURNAL_CAPACITY dernières lignes sont conservées pour la durée du service.
-   */
   #journalAppend(stream, text) {
-    for (const raw of String(text).split(/\r?\n/)) {
-      if (raw === '') continue;
-      this.#journalSeq += 1;
-      const line = { seq: this.#journalSeq, time: new Date().toISOString(), stream, text: raw };
-      this.#journal.push(line);
-      if (this.#journal.length > JOURNAL_CAPACITY) this.#journal.shift();
-      this.emit('log', line);
-    }
+    this.#journal.append(stream, text);
   }
 
   /** Lignes du journal de numéro strictement supérieur à `after` (toutes si 0), dans l'ordre. */
   log(after = 0) {
-    return { lines: this.#journal.filter((l) => l.seq > after).map((l) => ({ ...l })), lastSeq: this.#journalSeq };
-  }
-
-  /** Ouvre un nouveau bloc horodaté de `<dataDir>/logs/sclang.log` et renvoie l'écriveur de sortie sclang (fichier et journal). */
-  #openLog() {
-    const write = (text) => {
-      if (!this.#logFile) return;
-      try {
-        fs.appendFileSync(this.#logFile, text);
-      } catch {
-        /* le journal ne doit jamais faire échouer le moteur */
-      }
-    };
-    if (this.#logFile) {
-      try {
-        fs.mkdirSync(path.dirname(this.#logFile), { recursive: true });
-      } catch {
-        /* idem */
-      }
-    }
-    write(`\n===== ${new Date().toISOString()} démarrage du moteur =====\n`);
-    const line = (text) => String(text).replace(/\n?$/, '\n');
-    return (stream, text) => {
-      write(stream === 'stdout' ? line(text) : `[${stream}] ${line(text)}`);
-      this.#journalAppend(stream, text);
-    };
+    return this.#journal.read(after);
   }
 
   /** Options de scsynth calculées pour le dimensionnement et la fréquence d'échantillonnage du démarrage. */
@@ -529,8 +495,8 @@ export class EngineProcess extends EventEmitter {
       // Une session persistée au-delà du dimensionnement ne peut pas être restaurée : refus avant tout démarrage.
       assertSessionFitsSizing(this.#session, this.#sizing);
       await this.#cleanup;
-      await this.#recoverOrphans();
-      const foreign = await this.#registry.foreignScsynth();
+      await this.#processes.recoverOrphans();
+      const foreign = await this.#processes.foreignScsynth();
       if (foreign.length > 0) {
         const pids = foreign.map((p) => p.pid).join(', ');
         throw busy(`Un scsynth.exe non inscrit par ce moteur est déjà actif (PID ${pids}) ; démarrage refusé.`);
@@ -649,7 +615,7 @@ export class EngineProcess extends EventEmitter {
     const includePaths = [path.join(SC_DIR, 'plugins')];
     ctx.vstExtension = this.#vstExtensionResolver();
     if (ctx.vstExtension) includePaths.push(ctx.vstExtension);
-    const writeLog = this.#openLog();
+    const writeLog = this.#journal.openRun();
     writeLog(
       'stdout',
       `MX-SIZING ${JSON.stringify({ ...this.#sizing, sampleRate: this.#audioClock.sampleRate, ...this.#serverOptions() })}`,
@@ -769,34 +735,8 @@ export class EngineProcess extends EventEmitter {
     this.#setStatus('running');
   }
 
-  async #recoverOrphans() {
-    const names = { sclang: 'sclang.exe', scsynth: 'scsynth.exe' };
-    for (const entry of this.#registry.entries()) {
-      if (!Object.hasOwn(names, entry.role)) continue;
-      const live = (await this.#registry.listProcesses(names[entry.role])).find((p) => p.pid === entry.pid);
-      if (live) {
-        const command = live.command.replace(/^"([^"]+\.exe)"(?= |$)/i, '$1');
-        if (
-          !entry.ownerPid ||
-          this.#isAlive(entry.ownerPid) ||
-          (live.command !== entry.command && command !== entry.command)
-        ) {
-          throw busy(`Processus ${entry.role} PID ${entry.pid} déjà actif (service ${entry.ownerPid ?? 'inconnu'}).`);
-        }
-        this.#kill(entry.pid);
-        const deadline = Date.now() + 3500;
-        while (this.#isAlive(entry.pid)) {
-          if (Date.now() >= deadline) throw busy(`PID ${entry.pid} toujours actif après arrêt.`);
-          await sleep(50);
-        }
-      }
-      this.#registry.remove(entry.pid);
-    }
-  }
-
   #register(ctx, entry) {
-    ctx.procs.push(entry);
-    this.#registry.add({ ...entry, ownerPid: process.pid });
+    this.#processes.register(ctx.procs, entry);
   }
 
   async #waitServerProcess(ctx, timeoutMs = this.#askTimeoutMs) {
@@ -826,18 +766,13 @@ export class EngineProcess extends EventEmitter {
   }
 
   #startWatcher(ctx) {
-    if (!this.#watchMs) return;
     const pid = this.#scsynthPid;
-    ctx.watcher = setInterval(() => {
-      if (
-        this.#ctx === ctx &&
-        ['starting', 'waitingTimox', 'restoring', 'running'].includes(this.#status) &&
-        !this.#isAlive(pid)
-      ) {
-        this.#onFailure(ctx, new Error(`scsynth (PID ${pid}) s'est arrêté`));
-      }
-    }, this.#watchMs);
-    ctx.watcher.unref();
+    ctx.watcher = this.#processes.watch(
+      pid,
+      this.#watchMs,
+      () => this.#ctx === ctx && ['starting', 'waitingTimox', 'restoring', 'running'].includes(this.#status),
+      () => this.#onFailure(ctx, new Error(`scsynth (PID ${pid}) s'est arrêté`)),
+    );
   }
 
   #onLangExit(ctx, code) {
@@ -908,32 +843,14 @@ export class EngineProcess extends EventEmitter {
     let problem = null;
     if (scsynth) {
       try {
-        await this.#terminateScsynth(scsynth);
+        await this.#processes.terminate(scsynth);
       } catch (e) {
         problem = e;
       }
     }
-    if (!problem) for (const p of procs) this.#registry.remove(p.pid);
+    if (!problem) this.#processes.forget(procs);
     if (listener) listener.stop();
     if (problem) throw problem;
-  }
-
-  async #terminateScsynth(entry) {
-    const gone = async (ms) => {
-      const deadline = Date.now() + ms;
-      while (this.#isAlive(entry.pid)) {
-        if (Date.now() >= deadline) return false;
-        await sleep(100);
-      }
-      return true;
-    };
-    if (await gone(3500)) return;
-    const live = (await this.#registry.listProcesses()).find((p) => p.pid === entry.pid);
-    if (!live || live.command !== entry.command) {
-      throw new Error(`L'identité du PID ${entry.pid} a changé ; arrêt refusé`);
-    }
-    this.#kill(entry.pid);
-    if (!(await gone(3500))) throw new Error(`PID ${entry.pid} toujours actif après terminaison`);
   }
 
   async stop() {
