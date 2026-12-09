@@ -46,7 +46,7 @@ export function migrateLegacyOutputFields(value) {
 
 export function emptySession() {
   return materialize({
-    version: 4,
+    version: 5,
     nextSourceSeq: 1,
     sources: [],
     outputChannels: { master: 1, cue: 3 },
@@ -313,7 +313,7 @@ export function replaceSessionContent(session, content) {
   checkLaneOwners(sources, lanes);
   normalizeFixedSettings(lanes);
   const incoming = {
-    version: 4,
+    version: 5,
     nextSourceSeq: Math.max(session.nextSourceSeq, seq),
     sources: clone(sources),
     outputChannels: parse(shape.outputChannels, content?.outputChannels, 'Canaux de sortie'),

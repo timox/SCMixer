@@ -34,10 +34,11 @@ export class SessionStore {
     } catch (e) {
       throw unreadable(`JSON invalide : ${e.message}`);
     }
-    if (Number.isInteger(json?.version) && json.version < 4) {
-      // Décision du 9 décembre 2026 : pas de migration, les sessions des versions antérieures sont supprimées.
+    if (Number.isInteger(json?.version) && json.version < 5) {
+      // Décision du 9 décembre 2026 : pas de migration, les sessions des versions antérieures sont supprimées
+      // (version 5 : bandes en couloirs).
       fs.rmSync(this.file, { force: true });
-      this.discarded = `Session de version ${json.version} supprimée : le modèle couloir (version 4) ne la reprend pas.`;
+      this.discarded = `Session de version ${json.version} supprimée : le modèle couloir (version 5) ne la reprend pas.`;
       return emptySession();
     }
     const r = Session.safeParse(migrateLegacyOutputFields(json));

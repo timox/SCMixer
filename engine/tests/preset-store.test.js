@@ -25,7 +25,7 @@ test(
     const s = sess();
     const p = store.create('Live', s);
     assert.equal(p.id, 'preset-1');
-    assert.equal(p.version, 2);
+    assert.equal(p.version, 3);
     assert.equal(p.name, 'Live');
     assert.ok(!Number.isNaN(Date.parse(p.createdAt)));
     const stored = storedSession(s);
@@ -85,7 +85,7 @@ test(
     fs.writeFileSync(
       file,
       JSON.stringify({
-        version: 2,
+        version: 3,
         id: 'preset-7',
         name: 'Bad',
         createdAt: new Date().toISOString(),
@@ -104,14 +104,14 @@ test(
 );
 
 test(
-  'preset de version 1 (avant le modèle couloir) : supprimé, exclu de list',
+  'preset de version 1 ou 2 (avant les bandes en couloirs) : supprimé, exclu de list',
   withDir((dir) => {
     const store = new PresetStore(dir);
     store.create('Ok', sess());
     const file = path.join(dir, 'presets', 'preset-5.json');
     fs.writeFileSync(
       file,
-      JSON.stringify({ version: 1, id: 'preset-5', name: 'Ancien', createdAt: new Date().toISOString(), content: {} }),
+      JSON.stringify({ version: 2, id: 'preset-5', name: 'Ancien', createdAt: new Date().toISOString(), content: {} }),
     );
     assert.deepEqual(
       store.list().map((p) => p.id),

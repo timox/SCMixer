@@ -342,11 +342,11 @@ export const OutputChannels = z.strictObject({
 export const SourceIdentity = Source.omit({ processing: true, variants: true });
 
 /**
- * Session enregistrée (version 4) : les couloirs portent tous les traitements. Les vues `processing`,
+ * Session enregistrée (version 5) : les couloirs portent tous les traitements ; chaque bande est un couloir. Les vues `processing`,
  * `variants` et `outputs` exposées par l'API sont dérivées des couloirs (session/session-lanes.js).
  */
 export const Session = z.strictObject({
-  version: z.literal(4),
+  version: z.literal(5),
   nextSourceSeq: z.number().int().min(1),
   sources: z.array(SourceIdentity),
   outputChannels: OutputChannels.default({ master: 1, cue: 3 }),

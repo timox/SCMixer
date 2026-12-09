@@ -185,27 +185,29 @@ test('inserts de session : rappel du programme, plugin manquant, isolement, gén
       revision: lane.revision,
     });
     assert.equal(split.status, 200, JSON.stringify(split.body));
-    const bands = split.body.lane.steps.find((s) => s.type === 'splitter').bands;
-    const added = await insert({
+    // Le VST3 s'insère dans le couloir de la première bande, à son propre chemin.
+    const bandId = split.body.lane.steps.find((s) => s.type === 'splitter').bands[0].laneId;
+    const bandPath = '/api/lanes/' + bandId;
+    const band = (await h.call('GET', bandPath)).body;
+    const added = await h.call('POST', bandPath + '/steps', {
       type: 'vst3',
       pluginPath: file,
-      revision: split.body.lane.revision,
-      bandId: bands[0].id,
+      revision: band.revision,
     });
     assert.equal(added.status, 200, JSON.stringify(added.body));
-    const step = added.body.lane.steps.find((s) => s.type === 'splitter').bands[0].steps[0];
+    const step = added.body.lane.steps[0];
     assert.equal(step.plugin.name, 'Effet test');
     assert.ok(step.plugin.state);
-    const bypass = await h.call('PATCH', path + '/steps/' + step.id, {
+    const bypass = await h.call('PATCH', bandPath + '/steps/' + step.id, {
       bypass: true,
       revision: added.body.lane.revision,
     });
     assert.equal(bypass.status, 200, JSON.stringify(bypass.body));
-    const removed = await h.call('DELETE', path + '/steps/' + step.id + '?revision=' + bypass.body.lane.revision);
+    const removed = await h.call('DELETE', bandPath + '/steps/' + step.id + '?revision=' + bypass.body.lane.revision);
     assert.equal(removed.status, 200);
     const splitId = split.body.lane.steps.find((s) => s.type === 'splitter').id;
     assert.equal(
-      (await h.call('DELETE', path + '/steps/' + splitId + '?revision=' + removed.body.lane.revision)).status,
+      (await h.call('DELETE', path + '/steps/' + splitId + '?revision=' + split.body.lane.revision)).status,
       200,
     );
   }

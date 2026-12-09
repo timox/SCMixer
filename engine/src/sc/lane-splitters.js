@@ -9,30 +9,38 @@ const baseOutput = ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper'];
 // Contrôles lus à la création du UGen (PitchShift, Limiter) : un changement impose de reconstruire.
 const CREATION_ARGS = new Set(['windowSize', 'limiterDurMs']);
 
-function activeCuts(steps) {
+function bandLane(lanes, band) {
+  const lane = lanes.find((l) => l.id === band.laneId);
+  if (!lane) throw Error('Couloir de bande inconnu : ' + band.laneId);
+  return lane;
+}
+function activeCuts(lanes, steps) {
   return steps.flatMap((step) =>
     step.type === 'splitter' && !step.bypass
-      ? [...step.bands.slice(1).map((b) => b.fromHz), ...step.bands.flatMap((b) => activeCuts(bandSteps(b)))]
+      ? [
+          ...step.bands.slice(1).map((b) => b.fromHz),
+          ...step.bands.flatMap((b) => activeCuts(lanes, bandLane(lanes, b).steps)),
+        ]
       : [],
   );
 }
-function bandSteps(band) {
-  return band.splitter ? [band.splitter, ...band.steps] : band.steps;
-}
 
 // Each split needs its band buses and an intermediate upper bus for every cut after the first.
-export function laneBandBusCount(steps) {
+export function laneBandBusCount(lanes, steps) {
   return steps.reduce(
     (count, step) =>
       count +
       (step.type === 'splitter' && !step.bypass
-        ? 2 * step.bands.length - 2 + step.bands.reduce((n, b) => n + laneBandBusCount(bandSteps(b)), 0)
+        ? 2 * step.bands.length -
+          2 +
+          step.bands.reduce((n, b) => n + laneBandBusCount(lanes, bandLane(lanes, b).steps), 0)
         : Number(step.type === 'selector')),
     0,
   );
 }
 
 function plan(lane, session) {
+  const lanes = session.lanes;
   const blocks = [];
   let busCount = 0;
   const memories = new Map();
@@ -63,9 +71,9 @@ function plan(lane, session) {
           args: { selectedB: Number(!step.bypass && !!step.selectedB) },
         });
       } else if (step.type === 'splitter') {
-        const bands = step.bands;
-        const cuts = bands.slice(1).map((b) => b.fromHz);
-        const nested = bands.map((b) => activeCuts(bandSteps(b)));
+        const bands = step.bands.map((b) => bandLane(lanes, b));
+        const cuts = step.bands.slice(1).map((b) => b.fromHz);
+        const nested = bands.map((b) => activeCuts(lanes, b.steps));
         const buses = bands.map(() => ++busCount);
         let upper = bus;
         cuts.forEach((hz, i) => {
@@ -76,19 +84,20 @@ function plan(lane, session) {
         bands.forEach((band, i) => {
           const remaining = cuts.slice(i + 1).concat(nested.flatMap((values, j) => (i === j ? [] : values)));
           remaining.forEach((hz) => ops.push({ kind: 'lanePhase', bus: buses[i], hz }));
-          compile(withTaps(bandSteps(band), null), buses[i], ops);
+          compile(withTaps(band.steps, null), buses[i], ops);
           ops.push({ kind: 'laneMeter', bus: buses[i], meter: band.id });
         });
+        // Solo et sourdine des couloirs de bande : gains du sommateur.
         const solos = bands.some((b) => b.solo);
+        const heard = (b) => Number(!b.mute && (!solos || !!b.solo));
+        const gated = solos || bands.some((b) => b.mute);
         for (let i = 1; i < bands.length; i++)
           ops.push({
             kind: 'laneSum',
             bus,
             left: i === 1 ? buses[0] : bus,
             right: buses[i],
-            ...(solos && {
-              args: { leftGain: Number(i !== 1 || !!bands[0].solo), rightGain: Number(!!bands[i].solo) },
-            }),
+            ...(gated && { args: { leftGain: i === 1 ? heard(bands[0]) : 1, rightGain: heard(bands[i]) } }),
             ...(i === 1 && { bands: bands.map((b, j) => [b.id, buses[j]]) }),
           });
       } else if (step.type === 'processing' && (stages.has(step.stage) || step.scope === 'output')) {
@@ -161,9 +170,14 @@ function sc(value) {
   throw Error('Valeur de couloir non représentable dans SuperCollider.');
 }
 
-export function laneSplitterCode(session, previous, force = false) {
+/**
+ * Programmes de couloir (répartiteurs, sélecteurs, étapes insérées). Les couloirs de bande sont compilés dans
+ * le programme du couloir qui porte leur répartiteur. `only` limite le calcul à un couloir.
+ */
+export function laneSplitterCode(session, previous, force = false, only) {
   const commands = [];
   for (const lane of session.lanes ?? []) {
+    if (lane.kind === 'band' || (only && lane.id !== only)) continue;
     const current = plan(lane, session),
       prior = previous?.lanes?.find((l) => l.id === lane.id);
     const old = prior && plan(prior, previous);
@@ -215,7 +229,7 @@ export function laneSplitterCode(session, previous, force = false) {
     function collect(steps) {
       for (const step of steps) {
         if (step.variant) definitions.set(step.variant.def, step.variant);
-        if (step.type === 'splitter') for (const b of step.bands) collect(bandSteps(b));
+        if (step.type === 'splitter') for (const b of step.bands) collect(bandLane(session.lanes, b).steps);
       }
     }
     collect(lane.steps);

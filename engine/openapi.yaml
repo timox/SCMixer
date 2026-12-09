@@ -680,7 +680,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     patch:
       tags: [Couloirs]
-      summary: Écouter en solo un couloir ou une bande, ou rendre un couloir muet
+      summary: Écouter un couloir en solo ou le rendre muet (pour une bande, le sommateur de son répartiteur applique le solo et la sourdine)
       requestBody:
         required: true
         content:
@@ -690,7 +690,6 @@ paths:
               required: [revision]
               properties:
                 revision: { type: integer, minimum: 1 }
-                bandId: { type: string }
                 solo: { type: boolean }
                 mute: { type: boolean }
       responses:
@@ -1679,8 +1678,7 @@ components:
         variantId: { type: string }
         revision: { type: integer, minimum: 1 }
         after: { type: string }
-        bandId: { type: string }
-        bands: { type: integer, minimum: 2, maximum: 6 }
+        bands: { type: integer, minimum: 2, maximum: 6, description: Nombre de bandes ; le répartiteur crée un couloir de nature band par bande. }
         cuts: { type: array, items: { type: number, exclusiveMinimum: 0 } }
       oneOf:
         - { properties: { type: { const: processing } }, required: [stage], not: { anyOf: [{required: [bands]}, {required: [cuts]}] } }
@@ -1761,14 +1759,21 @@ components:
           type: object
           readOnly: true
           additionalProperties: { type: array, items: { type: string } }
-        destinations: { type: array, minItems: 1, items: { $ref: '#/components/schemas/LaneDestination' } }
+        destinations: { type: array, items: { $ref: '#/components/schemas/LaneDestination' } }
       oneOf:
-        - properties: { kind: { const: source }, sourceId: { type: string, minLength: 1 } }
+        - properties: { kind: { const: source }, sourceId: { type: string, minLength: 1 }, destinations: { minItems: 1 } }
           required: [sourceId]
-        - properties: { kind: { const: bus }, width: { type: integer, minimum: 1 } }
+        - properties: { kind: { const: bus }, width: { type: integer, minimum: 1 }, destinations: { minItems: 1 } }
           required: [width]
-        - properties: { kind: { const: output }, outputId: { enum: [master, cue] } }
+        - properties: { kind: { const: output }, outputId: { enum: [master, cue] }, destinations: { minItems: 1 } }
           required: [outputId]
+        - description: Bande d’un répartiteur. Elle ne sort que par le sommateur du répartiteur, sans destination.
+          properties:
+            kind: { const: band }
+            splitterId: { type: string, minLength: 1 }
+            parentLaneId: { type: string, readOnly: true, description: Couloir qui porte le répartiteur }
+            destinations: { maxItems: 0 }
+          required: [splitterId]
     LaneDestination:
       oneOf:
         - type: object
@@ -1826,23 +1831,14 @@ components:
         - properties: { type: { const: selector }, pointB: { type: string, minLength: 1 }, selectedB: { type: boolean } }
           required: [pointB]
     LaneBand:
+      description: Bande d’un répartiteur ; ses étapes sont celles du couloir laneId (nature band).
       type: object
       additionalProperties: false
-      required: [id, fromHz, toHz, steps]
+      required: [laneId, fromHz, toHz]
       properties:
-        canSolo: { type: boolean, readOnly: true }
-        solo: { type: boolean }
-        moveTargets: { type: object, additionalProperties: { type: array, items: { type: string } } }
-        instrumented: { $ref: '#/components/schemas/LaneMeterHint' }
-        id: { type: string, minLength: 1 }
-        library: { $ref: '#/components/schemas/LaneLibrary' }
+        laneId: { type: string, minLength: 1 }
         fromHz: { type: number, minimum: 0 }
         toHz: { type: number, exclusiveMinimum: 0 }
-        steps: { type: array, items: { $ref: '#/components/schemas/LaneStep' } }
-        splitter:
-          allOf:
-            - { $ref: '#/components/schemas/LaneStep' }
-            - { properties: { type: { const: splitter } } }
     VstCatalogSettings:
       type: object
       additionalProperties: false

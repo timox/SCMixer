@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { rootLane, splitterOwner } from '../contract/lanes.js';
 import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
 import { defaultSourceProcessing, defaultOutput, SourceProcessing, Output } from '../contract/schemas.js';
 
@@ -176,6 +177,13 @@ function versionLane(lane, previous, original) {
   return { ...content, revision: isDeepStrictEqual(old, content) ? before : Math.max(before + 1, revision ?? 1) };
 }
 
+/** Numéro d'une bande dans son répartiteur, préfixé par celui de la bande parente (« 2.1 »). */
+function bandLabel(lanes, lane) {
+  const owner = splitterOwner(lanes, lane.splitterId);
+  const index = owner.steps.find((s) => s.id === lane.splitterId).bands.findIndex((b) => b.laneId === lane.id);
+  return (owner.kind === 'band' ? bandLabel(lanes, owner) + '.' : '') + (index + 1);
+}
+
 /**
  * Recalcule à partir des couloirs les champs dérivés des étapes fixes (modèle, contournement), le nom des
  * couloirs de source, la sortie physique principale des couloirs de sortie, les révisions (par rapport à
@@ -185,18 +193,26 @@ export function materialize(session, previous = session) {
   const originals = previous.lanes ?? [];
   const views = new Map();
   const rank = (lane) =>
-    lane.kind === 'source'
-      ? session.sources.findIndex((s) => s.id === lane.sourceId)
-      : lane.kind === 'bus'
-        ? session.sources.length
-        : session.sources.length + 1 + OUTPUTS.indexOf(lane.outputId);
-  const ordered = session.lanes
-    .filter((l) => l.kind !== 'source' || session.sources.some((s) => s.id === l.sourceId))
+    lane.kind === 'band'
+      ? rank(rootLane(session.lanes, lane))
+      : lane.kind === 'source'
+        ? session.sources.findIndex((s) => s.id === lane.sourceId)
+        : lane.kind === 'bus'
+          ? session.sources.length
+          : session.sources.length + 1 + OUTPUTS.indexOf(lane.outputId);
+  // Les bandes d'un couloir retiré (source supprimée) disparaissent avec lui.
+  let kept = session.lanes.filter((l) => l.kind !== 'source' || session.sources.some((s) => s.id === l.sourceId));
+  for (let size = -1; size !== kept.length;) {
+    size = kept.length;
+    kept = kept.filter((l) => l.kind !== 'band' || splitterOwner(kept, l.splitterId));
+  }
+  const ordered = kept
     .map((lane, index) => ({ lane, index }))
     .sort((a, b) => rank(a.lane) - rank(b.lane) || a.index - b.index)
     .map(({ lane }) => lane);
   const lanes = ordered.map((lane) => {
     let next = structuredClone(lane);
+    if (next.kind === 'band') next.name = 'Bande ' + bandLabel(kept, next);
     if (next.kind === 'source') {
       const source = session.sources.find((s) => s.id === next.sourceId);
       next.name = source.name || source.id;
@@ -249,7 +265,7 @@ export function materialize(session, previous = session) {
 /** Session enregistrable : identités des sources, couloirs et canaux, sans les vues dérivées. */
 export function storedSession(session) {
   return {
-    version: 4,
+    version: 5,
     nextSourceSeq: session.nextSourceSeq,
     sources: session.sources.map(({ processing, variants, ...identity }) => structuredClone(identity)),
     outputChannels: { ...session.outputChannels },

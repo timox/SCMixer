@@ -24,7 +24,7 @@ test(
   }),
 );
 
-for (const version of [1, 2, 3]) {
+for (const version of [1, 2, 3, 4]) {
   test(
     `session version ${version} : supprimée, session vide et message pour le journal`,
     withDir((dir) => {
@@ -46,7 +46,7 @@ test(
     const { session } = addSource(emptySession(), { name: 'Deck', firstChannel: 3, width: 2 });
     store.save(session);
     const raw = JSON.parse(fs.readFileSync(path.join(dir, 'session.json'), 'utf8'));
-    assert.equal(raw.version, 4);
+    assert.equal(raw.version, 5);
     assert.equal('outputs' in raw, false);
     assert.equal('processing' in raw.sources[0], false);
     const [source, master, cue] = raw.lanes;
@@ -111,7 +111,7 @@ test(
   'version future : refus',
   withDir((dir) => {
     const file = path.join(dir, 'session.json');
-    fs.writeFileSync(file, JSON.stringify({ ...emptySession(), version: 5 }));
+    fs.writeFileSync(file, JSON.stringify({ ...emptySession(), version: 6 }));
     assert.throws(
       () => new SessionStore(dir).load(),
       (e) => e.message.includes(file),
@@ -123,7 +123,7 @@ test(
   'schema invalide : refus',
   withDir((dir) => {
     const file = path.join(dir, 'session.json');
-    fs.writeFileSync(file, '{"version":4}');
+    fs.writeFileSync(file, '{"version":5}');
     assert.throws(
       () => new SessionStore(dir).load(),
       (e) => e.message.includes(file),

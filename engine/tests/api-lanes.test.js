@@ -63,30 +63,75 @@ test('répartiteurs, bandes et copies de traitements sont réversibles par révi
     (await h.call('DELETE', path + '/steps/' + sum.id + '?revision=' + lane.revision)).body.error.code,
     'SUM_REQUIRED',
   );
-  const band = splitter.bands.at(-1);
-  const nested = await insert({ type: 'splitter', bandId: band.id, bands: 2, cuts: [9000] });
+  const lanes = async () => (await h.call('GET', '/api/lanes')).body;
+  const bands = (await lanes()).filter((l) => l.kind === 'band');
+  assert.deepEqual(
+    bands.map((l) => l.id),
+    splitter.bands.map((b) => b.laneId),
+  );
+  assert.ok(bands.every((l) => l.parentLaneId === lane.id && l.splitterId === splitter.id && !l.destinations.length));
+  assert.deepEqual(
+    bands.map((l) => l.name),
+    ['Bande 1', 'Bande 2', 'Bande 3', 'Bande 4', 'Bande 5', 'Bande 6'],
+  );
+  // Une bande est un couloir : mêmes opérations, à son propre chemin et avec sa propre révision.
+  const at = (id) => '/api/lanes/' + id;
+  const band = bands.at(-1);
+  assert.equal(
+    (await h.call('PUT', at(band.id) + '/destinations', { revision: band.revision, destinations: [] })).status,
+    409,
+  );
+  const nested = await h.call('POST', at(band.id) + '/steps', {
+    revision: band.revision,
+    type: 'splitter',
+    bands: 2,
+    cuts: [9000],
+  });
   assert.equal(nested.status, 200, JSON.stringify(nested.body));
-  lane = nested.body.lane;
-  const inner = lane.steps.find((s) => s.id === splitter.id).bands.at(-1).steps[0];
-  assert.equal((await insert({ type: 'splitter', bandId: inner.bands[0].id })).body.error.code, 'MAX_DEPTH');
-  const added = await insert({ type: 'processing', stage: 'eq', bandId: inner.bands[0].id });
+  const inner = nested.body.lane.steps[0];
+  const innerBand = (await lanes()).find((l) => l.id === inner.bands[0].laneId);
+  assert.equal(innerBand.name, 'Bande 6.1');
+  const deeper = await h.call('POST', at(innerBand.id) + '/steps', { revision: innerBand.revision, type: 'splitter' });
+  assert.equal(deeper.body.error.code, 'MAX_DEPTH');
+  const added = await h.call('POST', at(innerBand.id) + '/steps', {
+    revision: innerBand.revision,
+    type: 'processing',
+    stage: 'eq',
+  });
   assert.equal(added.status, 200, JSON.stringify(added.body));
-  lane = added.body.lane;
-  const custom = lane.steps.find((s) => s.id === splitter.id).bands.at(-1).steps[0].bands[0].steps[0];
+  const custom = added.body.lane.steps[0];
   assert.equal(custom.custom, true);
-  const modified = await h.call('PATCH', path + '/steps/' + custom.id, {
-    revision: lane.revision,
+  const modified = await h.call('PATCH', at(innerBand.id) + '/steps/' + custom.id, {
+    revision: added.body.lane.revision,
     settings: { low: 0.66 },
   });
   assert.equal(modified.status, 200, JSON.stringify(modified.body));
-  assert.equal((await h.call('POST', path + '/undo', added.body.inverse)).status, 409);
-  const restored = await h.call('POST', path + '/undo', modified.body.inverse);
-  assert.deepEqual(restored.body.lane.steps, lane.steps);
-  const removed = await h.call('DELETE', path + '/steps/' + splitter.id + '?revision=' + restored.body.lane.revision);
+  assert.equal((await h.call('POST', at(innerBand.id) + '/undo', added.body.inverse)).status, 409);
+  const restored = await h.call('POST', at(innerBand.id) + '/undo', modified.body.inverse);
+  assert.deepEqual(restored.body.lane.steps, added.body.lane.steps);
+  // Solo et sourdine d'une bande : gains du sommateur, sans toucher aux envois des couloirs.
+  const muted = await h.call('PATCH', at(innerBand.id) + '/monitor', {
+    revision: restored.body.lane.revision,
+    mute: true,
+  });
+  assert.equal(muted.body.lane.mute, true);
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneInstall/);
+  assert.doesNotMatch(h.langs.at(-1).commands().at(-1), /~mxSetLaneSends/);
+  // Retirer le répartiteur retire ses bandes, imbriquées comprises ; l'annulation les rétablit.
+  const before = await lanes();
+  lane = before.find((l) => l.id === lane.id);
+  const removed = await h.call('DELETE', path + '/steps/' + splitter.id + '?revision=' + lane.revision);
   assert.equal(removed.status, 200);
   assert.ok(!removed.body.lane.steps.some((s) => s.id === sum.id));
+  assert.ok(!(await lanes()).some((l) => l.kind === 'band'));
   const undone = await h.call('POST', path + '/undo', removed.body.inverse);
+  assert.equal(undone.status, 200, JSON.stringify(undone.body));
   assert.deepEqual(undone.body.lane.steps, lane.steps);
+  const after2 = (await lanes()).filter((l) => l.kind === 'band');
+  assert.deepEqual(
+    after2.map((l) => [l.id, l.steps]),
+    before.filter((l) => l.kind === 'band').map((l) => [l.id, l.steps]),
+  );
 });
 
 test('envois de source indépendants vers Master et Cue avec refus, reprise et annulation', async (t) => {
@@ -165,18 +210,32 @@ test('les bus refusent les cycles et chaque répartiteur exige sa somme au même
     type: 'splitter',
     bypass: false,
     bands: [
-      { id: 'low', fromHz: 0, toHz: 500, steps: [] },
-      { id: 'high', fromHz: 500, toHz: 20000, steps: [] },
+      { laneId: 'low', fromHz: 0, toHz: 500 },
+      { laneId: 'high', fromHz: 500, toHz: 20000 },
     ],
   };
+  const band = (id) => ({ id, kind: 'band', name: id, revision: 1, splitterId: 'split', steps: [], destinations: [] });
   const sum = { id: 'sum', type: 'sum', splitterId: 'split', bypass: false };
-  const valid = () => Lanes.safeParse([a, b, output]).success;
+  let bands = [band('low'), band('high')];
+  const valid = () => Lanes.safeParse([a, b, output, ...bands]).success;
   a.steps = [split, sum];
   assert.ok(valid());
   for (const steps of [[split], [sum], [sum, split], [split, { ...sum, splitterId: 'unknown' }]]) {
     a.steps = steps;
     assert.equal(valid(), false);
   }
+  a.steps = [split, sum];
+  // Bande manquante, orpheline, partagée ou munie d'une destination : refus.
+  for (const variant of [
+    [band('low')],
+    [...bands, band('extra')],
+    [band('low'), { ...band('high'), splitterId: 'other' }],
+    [band('low'), { ...band('high'), destinations: [send('out')] }],
+  ]) {
+    bands = variant;
+    assert.equal(valid(), false);
+  }
+  bands = [];
   a.steps = [];
   for (const target of ['a', 'b']) {
     b.destinations = [send(target)];

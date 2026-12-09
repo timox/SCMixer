@@ -98,10 +98,11 @@ function matrixCode(session, previous) {
   return '~mxApplyMatrix.([' + buses.join(',') + '],[' + edges.join(',') + '],[' + writers.join(',') + '])';
 }
 
+// Solo et sourdine des couloirs routés ; ceux des bandes passent par leur sommateur (lane-splitters).
 function monitorSends(session) {
   const lanes = session?.lanes;
-  if (!lanes?.some((l) => l.solo || l.mute)) return session;
-  const solo = lanes.filter((l) => l.solo).map((l) => l.id);
+  if (!lanes?.some((l) => l.kind !== 'band' && (l.solo || l.mute))) return session;
+  const solo = lanes.filter((l) => l.kind !== 'band' && l.solo).map((l) => l.id);
   const ancestors = new Set(solo),
     descendants = new Set(solo);
   for (let i = 0; i < lanes.length; i++) {
@@ -143,7 +144,7 @@ export function laneSendCode(session, previous) {
     commands.push('~mxSetLaneSends.(' + [sourceId(lane.sourceId), ...sends.map(number)].join(', ') + ')');
   }
   const native = (session.lanes ?? []).flatMap((lane) => {
-    if (lane.kind === 'bus') return [];
+    if (lane.kind === 'bus' || lane.kind === 'band') return [];
     const key = (i) => JSON.stringify(lane.id + '/destination/' + i);
     if (lane.kind === 'output') return ['[' + oneOf(OUTPUTS, lane.outputId) + ',[' + key(0) + ',' + key(0) + ']]'];
     const targets = ['master', 'cue'].flatMap((output) => {
