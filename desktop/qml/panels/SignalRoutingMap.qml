@@ -4,7 +4,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Shapes
 import SCMixer.Style as Styled
 import SCMixer.Theme
-import "GraphLayout.js" as GraphLayout
+import SCMixer.Graph
 import "GraphNavigation.js" as Navigation
 
 Flickable {
