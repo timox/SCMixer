@@ -251,29 +251,11 @@ export function setSourceVizCode(id, enabled) {
   return `~mxSetViz.(${sourceId(id)}, ${enabled}, ${VIZ_FRAMES}, ${VIZ_RATE_HZ})`;
 }
 
-export function setSourceStageCode(id, stage, value) {
-  const symbol = oneOf(SOURCE_STAGES, stage, 'Étage de source');
-  return `~mxSetSourceStage.(${sourceId(id)}, ${symbol}, ${toScEvent(sourceControls(stage, value))})`;
-}
-
-export function setSourceBandCode(id, band, value) {
-  oneOf(BAND_GROUPS, band, 'Bande');
-  const event = toScEvent({ band, ...sourceControls(band, value) });
-  return `~mxSetSourceStage.(${sourceId(id)}, \\bandCompressor, ${event})`;
-}
-
 export function setOutputStageCode(output, stage, value) {
   const symbols = `${oneOf(OUTPUTS, output, 'Sortie')}, ${oneOf(OUTPUT_STAGES, stage, 'Étage de sortie')}`;
   const controls = outputControls(stage, value);
   if (stage === 'compressor' || stage === 'limiter') controls.inserted = value.inserted;
   return `~mxSetOutputStage.(${symbols}, ${toScEvent(controls)})`;
-}
-
-/** Tous les étages et toutes les bandes d'une source, en réglages de contrôles (aucune recréation de nœud). */
-export function sourceProcessingCode(id, processing) {
-  const stages = SOURCE_STAGES.map((stage) => setSourceStageCode(id, stage, processing[stage]));
-  const bands = BAND_GROUPS.map((band) => setSourceBandCode(id, band, processing.bandCompressor[band]));
-  return [...stages, ...bands].join('; ');
 }
 
 /** Tous les étages d'une sortie. */

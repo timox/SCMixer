@@ -15,7 +15,7 @@
  *
  * Création en cours : ~mxAddSource réserve l'identifiant (marqueur `pending`)
  * avant toute attente. Pendant la réservation, un second ~mxAddSource du même
- * id, ~mxRemoveSource, ~mxSetSourceStage, ~mxResetMoog et ~mxNodeIds lèvent
+ * id, ~mxRemoveSource, ~mxSourceApply, ~mxResetMoog et ~mxNodeIds lèvent
  * une erreur explicite (pas d'attente). Si la création échoue, la réservation
  * est libérée et l'erreur est relancée.
  *
@@ -27,7 +27,7 @@
  *   ~mxAddSource.(id, meterId, inputChannels, width, proc)   -> ~mxNodeIds.(id)  (entrée en fondu, voir plus bas)
  *   ~mxReplaceSource.(id, meterId, inputChannels, width, proc)   -> ~mxNodeIds.(id)  (fondu enchaîné)
  *   ~mxRemoveSource.(id)                        -> fondu à zéro puis /n_free différé (voir plus bas)
- *   ~mxSetSourceStage.(id, stage, controls)
+ *   ~mxSourceApply.(id, ops, order)             -> opérations du plan de couloir sur les nœuds fixes
  *   ~mxSetOutputStage.(output, stage, controls)
  *   ~mxResetMoog.(id)
  *   ~mxNodeIds.(id)                             -> IDs des Synths présents, dans l'ordre de la chaîne
@@ -611,41 +611,6 @@
   source
 };
 
-// Seuls le lissage et la compression bougent ; les autres nœuds gardent leurs ressources et leur ordre.
-~mxOrderSource = { |id, stages|
-  var source = ~mxSource.(id), nodes = source[\nodes], moves = List.new, expected = List.new;
-  var anchor, actual, usedGain = false, order = List.new;
-  stages.do { |stage|
-    var key = if(stage == \bandCompressor) { \dyn } { stage };
-    var node = nodes[key];
-    var movable = [\smoothing, \inputCompressor].includes(key);
-    if(usedGain.not and: { key != \input and: { movable.not } }) {
-      order.add(\inputGain);
-      expected.add(nodes[\inputGain].nodeID);
-      anchor = nodes[\inputGain];
-      usedGain = true;
-    };
-    order.add(key);
-    if(node.notNil) {
-      if(movable) { moves.add(['/n_after', node.nodeID, anchor.nodeID]) };
-      expected.add(node.nodeID);
-      anchor = node;
-    };
-  };
-  actual = ~mxQueryStageGroup.(source[\group], moves.asArray);
-  [\smoothing, \inputCompressor].do { |stage|
-    var row = actual.detect { |entry| entry[0] == nodes[stage].nodeID };
-    if(row.isNil or: { row[2].asSymbol != ~mxDefName.(stage, source[\width]) }) {
-      Error("Traitement non confirmé dans scsynth : " ++ stage).throw;
-    };
-  };
-  if(actual.collect(_.first).select { |node| expected.includes(node) } != expected.asArray) {
-    Error("Déplacement de source non confirmé dans scsynth").throw;
-  };
-  source[\order] = order.asArray;
-  true
-};
-
 ~mxNodeIds = { |id|
   var source = ~mxSource.(id);
   source[\order].collect { |key| source[\nodes][key] }.select(_.notNil).collect(_.nodeID)
@@ -684,9 +649,6 @@
   ("lp" ++ model).asSymbol
 };
 
-// Étage de `proc` -> clé du nœud de la chaîne qui le porte.
-~mxStageNode = (mix: \mix, input: \input, smoothing: \smoothing, inputCompressor: \inputCompressor, eq: \eq, hp: \hp, lp: \lp,
-  pitch: \pitch, bandCompressor: \dyn);
 ~mxBandGroups = [\low, \mid, \high, \crossover];
 
 // Nom de la SynthDef du nœud `key` de la source.
@@ -893,94 +855,6 @@
       if(factory.notNil) { ~mxServer.sendMsg('/d_free', desiredName) };
     };
   };
-};
-
-// Remplacement du Synth d'un étage à la même position (changement de modèle ou argument fixé à la création).
-~mxReplaceStage = { |source, key, kind, args|
-  var nodes = source[\nodes];
-  nodes[key] = ~mxInstallStage.(nodes[key], nil, ~mxDefName.(kind, source[\width]), [\bus, source[\bus].index] ++ args);
-  source[\kinds][key] = kind;
-};
-
-// Étage à modèle (eq, hp, lp) : remplacement si la SynthDef change, sinon réglage direct.
-~mxSetModelStage = { |source, stage, kind, controls, strict|
-  var old = source[\kinds][stage];
-  var args = if(kind == \eqdirect) { [] } { ~mxForDef.(~mxDefName.(kind, source[\width]), ~mxControls.(controls), strict) };
-  if(old != kind) {
-    ~mxReplaceStage.(source, stage, kind, args);
-  } {
-    if(args.notEmpty) { source[\nodes][stage].set(*args) };
-  };
-};
-
-// Insertion/retrait d'un filtre : nœud réel à sa position fixe dans la chaîne.
-~mxSetOptionalFilter = { |source, stage, kind, values|
-  var node = source[\nodes][stage];
-  var installed = values[\inserted] == 1;
-  var predecessor = if(stage == \hp) { source[\nodes][\eq] } {
-    source[\nodes][\hp] ?? { source[\nodes][\eq] }
-  };
-  var args = ~mxForDef.(~mxDefName.(kind, source[\width]), ~mxControls.(~mxEqFilterValues.(source[\eqBypass], values)), false);
-  if(installed) {
-    if(node.isNil or: { source[\kinds][stage] != kind }) {
-      source[\nodes][stage] = ~mxInstallStage.(node, predecessor, ~mxDefName.(kind, source[\width]),
-        [\bus, source[\bus].index] ++ args);
-    } {
-      if(args.notEmpty) { node.set(*args) };
-    };
-  } {
-    if(node.notNil) { node.free; source[\nodes].removeAt(stage) };
-  };
-  source[\kinds][stage] = kind;
-  source[\filterEnabled][stage] = values[\enabled];
-};
-
-~mxSetSourceStage = { |id, stage, values|
-  var source = ~mxSource.(id);
-  var nodes = source[\nodes];
-  var key = ~mxStageNode[stage];
-  var args, window;
-  if(key.isNil) { Error("Étage de source inconnu : " ++ stage).throw };
-  if(stage == \bandCompressor and: { ~mxBandGroups.includes(values[\band]).not }) {
-    Error("Bande inconnue : " ++ values[\band]).throw;
-  };
-  switch(stage,
-    \input, {
-      var read = ~mxForDef.(~mxNodeDef.(source, \input), ~mxControls.(values.reject { |v, k| k == \gain }), true);
-      var gain = ~mxControls.(values.select { |v, k| [\gain, \controlLag].includes(k) });
-      ~mxServer.makeBundle(nil, { nodes[\input].set(*read); nodes[\inputGain].set(*gain) });
-    },
-    \eq, {
-      var bypass = values[\bypass] ? 0;
-      ~mxSetModelStage.(source, \eq, ~mxEqKind.(values), values, true);
-      if(source[\eqBypass] != bypass) {
-        ~mxServer.makeBundle(nil, {
-          source[\filterEnabled].keysValuesDo { |filter, enabled|
-            nodes[filter] !? { |node| node.set(\enabled, if(bypass == 1) { 0 } { enabled }) }
-          }
-        });
-        source[\eqBypass] = bypass
-      }
-    },
-    \hp, { ~mxSetOptionalFilter.(source, \hp, ~mxHpKind.(values), values) },
-    \lp, { ~mxSetOptionalFilter.(source, \lp, ~mxLpKind.(values), values) },
-    \pitch, {
-      args = ~mxControls.(values);
-      window = values[\windowSize];
-      if(window.notNil and: { window != source[\pitchWindow] }) {
-        // PitchShift alloue son tampon à la création : un nouveau windowSize recrée le Synth.
-        ~mxReplaceStage.(source, \pitch, \pitch, ~mxForDef.(~mxNodeDef.(source, \pitch), args, true));
-        source[\pitchWindow] = window;
-      } {
-        nodes[\pitch].set(*~mxForDef.(~mxNodeDef.(source, \pitch), args, true, true));
-      };
-    },
-    {
-      args = ~mxForDef.(~mxNodeDef.(source, key), ~mxControls.(values), true);
-      nodes[key].set(*args);
-    }
-  );
-  true
 };
 
 ~mxResetMoog = { |id|

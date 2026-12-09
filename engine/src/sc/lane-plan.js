@@ -74,7 +74,7 @@ function sourceStageNodes(step, eqSettings, options) {
 }
 
 /**
- * Nœuds d'un couloir de source, dans l'ordre d'exécution. Reprend ~mxCreateSource, ~mxOrderSource et
+ * Nœuds d'un couloir de source, dans l'ordre d'exécution. Reprend ~mxCreateSource, la règle d'ordre de l'ancien ~mxOrderSource et
  * l'ancrage des blocs de couloir : la lecture des entrées vient en tête, le gain d'entrée juste avant le
  * premier étage fixe qui n'est ni la prise ni un étage déplaçable (lissage, compresseur d'entrée), et une
  * étape copiée ou structurelle juste avant l'étage fixe qui la suit.

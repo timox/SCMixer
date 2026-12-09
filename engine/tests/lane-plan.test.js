@@ -38,7 +38,7 @@ test('filtres insérés à leur place ; contournement de l’EQ coupé sur les f
   for (const n of plan(s).slice(5, 7)) assert.equal(n.values.enabled, false);
 });
 
-test('ordre déplacé : gain d’entrée avant le premier étage fixe non déplaçable (~mxOrderSource)', () => {
+test('ordre déplacé : gain d’entrée avant le premier étage fixe non déplaçable (règle de l’ancien ~mxOrderSource)', () => {
   const s = source();
   const lane = laneOf(s);
   const step = (stage) => lane.steps.find((x) => x.stage === stage);

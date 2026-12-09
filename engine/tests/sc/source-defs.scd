@@ -16,7 +16,7 @@
 var root = thisProcess.nowExecutingPath.dirname.dirname.dirname;
 var server = Server(\mxtest, NetAddr("127.0.0.1", 57140));
 var done = false;
-var finish, fail, check, query, parse, sourceTree, expectChain, defaultProc, outStage, with, getControl;
+var finish, fail, check, query, parse, sourceTree, expectChain, defaultProc, outStage, with, getControl, setStage, orderStages;
 
 finish = { |line|
   if(done.not) {
@@ -35,6 +35,42 @@ defaultProc = {
   source
 };
 with = { |event, pairs| var copy = event.copy; pairs.pairsDo { |key, value| copy[key] = value }; copy };
+// Réglage d'un étage par ~mxSourceApply, comme le plan de couloir : mise en conformité du nœud de l'étage
+// (création, remplacement si la SynthDef ou windowSize change, sinon réglage), retrait d'un filtre non inséré.
+setStage = { |id, stage, values|
+  var source = ~mxSource.(id), order = source[\order].select { |k| source[\nodes][k].notNil };
+  var key = if(stage == \bandCompressor) { \dyn } { stage };
+  var ops, kind, after;
+  case
+  { stage == \input } {
+    ops = [(op: \ensure, key: \input, def: \in, controls: values.reject { |v, k| k == \gain }),
+      (op: \ensure, key: \inputGain, def: \inputGain, controls: values.select { |v, k| [\gain, \controlLag].includes(k) })];
+  }
+  { [\hp, \lp].includes(stage) and: { values[\inserted] != 1 } } {
+    order = order.reject { |k| k == stage };
+    ops = [(op: \keep, keys: order)];
+  }
+  {
+    kind = switch(stage, \eq, { ~mxEqKind.(values) }, \hp, { ~mxHpKind.(values) }, \lp, { ~mxLpKind.(values) },
+      { source[\kinds][key] });
+    after = switch(stage, \hp, { \eq }, \lp, { if(source[\nodes][\hp].notNil) { \hp } { \eq } }, { nil });
+    if(source[\nodes][key].isNil) { order = order.insert(order.indexOf(after) + 1, key) };
+    ops = [(op: \ensure, key: key, def: kind, controls: values, after: after)];
+  };
+  ~mxSourceApply.(id, ops, order);
+};
+// Ordre des étages (forme du couloir) imposé par des déplacements, sans recréation de nœud.
+orderStages = { |id, stages|
+  var source = ~mxSource.(id), order = List.new, gain = false;
+  stages.collect { |s| if(s == \bandCompressor) { \dyn } { s } }.do { |key|
+    if(gain.not and: { key != \input } and: { [\smoothing, \inputCompressor].includes(key).not }) {
+      order.add(\inputGain); gain = true;
+    };
+    order.add(key);
+  };
+  order = order.select { |k| source[\nodes][k].notNil }.asArray;
+  ~mxSourceApply.(id, (1..(order.size - 1)).collect { |i| (op: \move, key: order[i], after: order[i - 1]) }, order);
+};
 outStage = { |stage, pairs| with.(~mxFixture[\outputs][stage], pairs ? []) };
 // Valeur d'un contrôle lue sur le serveur (/s_get), avec délai : prouve que le nom du contrat arrive à scsynth.
 getControl = { |node, name|
@@ -246,9 +282,9 @@ server.waitForBoot({
     {
       var order = [\input, \inputCompressor, \eq, \hp, \lp, \smoothing, \pitch, \bandCompressor, \mix];
       var original = ~mxNodeIds.("src-2");
-      ~mxOrderSource.("src-2", order);
+      orderStages.("src-2", order);
       expectChain.("src-2", 2, [\in, \inputCompressor, \inputGain, \eqdirect, \hpBHiPass, \lpBLowPass, \smoothing, \pitch, \dyn, \mix]);
-      ~mxOrderSource.("src-2", [\input, \smoothing, \inputCompressor, \eq, \hp, \lp, \pitch, \bandCompressor, \mix]);
+      orderStages.("src-2", [\input, \smoothing, \inputCompressor, \eq, \hp, \lp, \pitch, \bandCompressor, \mix]);
       check.(original == ~mxNodeIds.("src-2"), "annulation sans recréation de nœud");
     }.value;
     {
@@ -276,30 +312,30 @@ server.waitForBoot({
       == ["src-1", "src-2", "src-3"].collect { |id| ~mxSources[id][\group].nodeID }, "groupes de sources inattendus");
 
     // Changements de modèle : la position de l'étage reste la même.
-    ~mxSetSourceStage.("src-1", \eq, with.(defaultProc.()[\eq], [\low, 0.7]));
+    setStage.("src-1", \eq, with.(defaultProc.()[\eq], [\low, 0.7]));
     server.sync;
     expectChain.("src-1", 1, [\in, \smoothing, \inputCompressor, \inputGain, \eq, \hpBHiPass, \lpBLowPass, \pitch, \dyn, \mix]);
     // Les contrôles du contrat arrivent au serveur sous leur nom (/s_get), conversions faites dans la SynthDef.
-    ~mxSetSourceStage.("src-1", \eq, with.(defaultProc.()[\eq], [\low, 0.7, \lowFreq, 150, \midRq, 0.4]));
+    setStage.("src-1", \eq, with.(defaultProc.()[\eq], [\low, 0.7, \lowFreq, 150, \midRq, 0.4]));
     server.sync;
     node = ~mxSources["src-1"][\nodes];
     check.((getControl.(node[\eq], \lowFreq) - 150).abs < 1e-6, "lowFreq de l'EQ");
     check.((getControl.(node[\eq], \midRq) - 0.4).abs < 1e-6, "midRq de l'EQ");
-    ~mxSetSourceStage.("src-1", \eq, with.(defaultProc.()[\eq], [\band1Enabled, 1, \band1Notch, 1, \band1Freq, 734]));
+    setStage.("src-1", \eq, with.(defaultProc.()[\eq], [\band1Enabled, 1, \band1Notch, 1, \band1Freq, 734]));
     server.sync;
     check.(getControl.(~mxSources["src-1"][\nodes][\eq], \band1Freq) == 734, "fréquence du coupe-bande");
-    ~mxSetSourceStage.("src-1", \eq, defaultProc.()[\eq]);
-    ~mxSetSourceStage.("src-1", \hp, with.(defaultProc.()[\hp], [\enabled, 1, \model, \BHiPass4, \freq, 0.2]));
-    ~mxSetSourceStage.("src-1", \lp, with.(defaultProc.()[\lp], [\enabled, 1, \model, \MoogFF, \freq, 0.8]));
+    setStage.("src-1", \eq, defaultProc.()[\eq]);
+    setStage.("src-1", \hp, with.(defaultProc.()[\hp], [\enabled, 1, \model, \BHiPass4, \freq, 0.2]));
+    setStage.("src-1", \lp, with.(defaultProc.()[\lp], [\enabled, 1, \model, \MoogFF, \freq, 0.8]));
     server.sync;
     expectChain.("src-1", 1, [\in, \smoothing, \inputCompressor, \inputGain, \eqdirect, \hpBHiPass4, \lpMoogFF, \pitch, \dyn, \mix]);
     ~mxResetMoog.("src-1");
-    ~mxSetSourceStage.("src-1", \hp, with.(defaultProc.()[\hp], [\enabled, 1, \model, \HPF, \freq, 0.3]));
-    ~mxSetSourceStage.("src-1", \lp, with.(defaultProc.()[\lp], [\enabled, 1, \model, \LPF, \freq, 0.7]));
+    setStage.("src-1", \hp, with.(defaultProc.()[\hp], [\enabled, 1, \model, \HPF, \freq, 0.3]));
+    setStage.("src-1", \lp, with.(defaultProc.()[\lp], [\enabled, 1, \model, \LPF, \freq, 0.7]));
     server.sync;
     expectChain.("src-1", 1, [\in, \smoothing, \inputCompressor, \inputGain, \eqdirect, \hpHPF, \lpLPF, \pitch, \dyn, \mix]);
-    ~mxSetSourceStage.("src-1", \hp, with.(defaultProc.()[\hp], [\enabled, 1, \model, \RHPF, \freq, 0.2, \floorHz, 55]));
-    ~mxSetSourceStage.("src-1", \lp, with.(defaultProc.()[\lp], [\enabled, 0, \model, \BLowPass4]));
+    setStage.("src-1", \hp, with.(defaultProc.()[\hp], [\enabled, 1, \model, \RHPF, \freq, 0.2, \floorHz, 55]));
+    setStage.("src-1", \lp, with.(defaultProc.()[\lp], [\enabled, 0, \model, \BLowPass4]));
     server.sync;
     expectChain.("src-1", 1, [\in, \smoothing, \inputCompressor, \inputGain, \eqdirect, \hpRHPF, \lpBLowPass4, \pitch, \dyn, \mix]);
     node = ~mxSources["src-1"][\nodes];
@@ -312,7 +348,7 @@ server.waitForBoot({
       server.sync;
       raised = false;
       try {
-        ~mxSetSourceStage.("src-1", \hp, with.(defaultProc.()[\hp], [\model, \BHiPass4]));
+        setStage.("src-1", \hp, with.(defaultProc.()[\hp], [\model, \BHiPass4]));
       } { |error| raised = error.errorString.find("Installation non confirmée").notNil };
       SynthDescLib.global[missingDef].def.send(server);
       server.sync;
@@ -322,23 +358,23 @@ server.waitForBoot({
       check.(getControl.(node[\hp], \floorHz) == 55, "réglage perdu après le refus du passe-haut");
     }.value;
     // Un champ non applicable au modèle chargé (gain hors MoogFF) est ignoré ; un contrôle inconnu lève.
-    ~mxSetSourceStage.("src-1", \lp, with.(defaultProc.()[\lp], [\model, \BLowPass4, \gain, 3]));
+    setStage.("src-1", \lp, with.(defaultProc.()[\lp], [\model, \BLowPass4, \gain, 3]));
     raised = false;
-    try { ~mxSetSourceStage.("src-1", \pitch, with.(defaultProc.()[\pitch], [\nope, 1])) } { |error| raised = error.errorString.find("Contrôle inconnu").notNil };
+    try { setStage.("src-1", \pitch, with.(defaultProc.()[\pitch], [\nope, 1])) } { |error| raised = error.errorString.find("Contrôle inconnu").notNil };
     check.(raised, "contrôle inconnu accepté");
     raised = false;
     try { ~mxResetMoog.("src-1") } { raised = true };
     check.(raised, "~mxResetMoog accepté hors MoogFF");
 
-    ~mxSetSourceStage.("src-3", \mix, with.(defaultProc.()[\mix], [\volume, 0.8, \cue, 0.5, \mute, 1, \balance, 0.25, \splayLevel, 0.9, \spread, 0.6]));
-    ~mxSetSourceStage.("src-3", \input, with.(defaultProc.()[\input], [\gain, 0.5]));
-    ~mxSetSourceStage.("src-3", \smoothing, with.(defaultProc.()[\smoothing], [\enabled, 1, \amount, 0.75]));
-    ~mxSetSourceStage.("src-3", \inputCompressor, with.(defaultProc.()[\inputCompressor],
+    setStage.("src-3", \mix, with.(defaultProc.()[\mix], [\volume, 0.8, \cue, 0.5, \mute, 1, \balance, 0.25, \splayLevel, 0.9, \spread, 0.6]));
+    setStage.("src-3", \input, with.(defaultProc.()[\input], [\gain, 0.5]));
+    setStage.("src-3", \smoothing, with.(defaultProc.()[\smoothing], [\enabled, 1, \amount, 0.75]));
+    setStage.("src-3", \inputCompressor, with.(defaultProc.()[\inputCompressor],
       [\thresholdDb, -30, \slopeBelow, 1.5, \slopeAbove, 0.125,
         \attackMs, 5, \releaseMs, 200, \mul, 2, \bypass, 0]));
-    ~mxSetSourceStage.("src-3", \bandCompressor, with.(defaultProc.()[\bandCompressor][\mid],
+    setStage.("src-3", \bandCompressor, with.(defaultProc.()[\bandCompressor][\mid],
       [\band, \mid, \midThresholdDb, -30, \midSlopeAbove, 0.125, \midBypass, 0]));
-    ~mxSetSourceStage.("src-3", \bandCompressor, with.(defaultProc.()[\bandCompressor][\crossover], [\band, \crossover, \crossoverLowMidFreq, 300]));
+    setStage.("src-3", \bandCompressor, with.(defaultProc.()[\bandCompressor][\crossover], [\band, \crossover, \crossoverLowMidFreq, 300]));
     server.sync;
     node = ~mxSources["src-3"][\nodes];
     check.((getControl.(node[\inputGain], \gain) - 0.5).abs < 1e-6, "gain après compression");
@@ -347,15 +383,12 @@ server.waitForBoot({
     check.((getControl.(node[\dyn], \midThresholdDb) + 30).abs < 1e-6, "midThresholdDb");
     check.((getControl.(node[\dyn], \crossoverLowMidFreq) - 300).abs < 1e-6, "crossoverLowMidFreq");
     check.((getControl.(node[\mix], \splayLevel) - 0.9).abs < 1e-6, "splayLevel");
-    raised = false;
-    try { ~mxSetSourceStage.("src-3", \bandCompressor, with.(defaultProc.()[\bandCompressor][\mid], [\band, \top])) } { raised = true };
-    check.(raised, "bande inconnue acceptée");
     // windowSize de PitchShift est fixé à la création du UGen : le changer recrée le Synth à sa place.
     oldPitch = ~mxSources["src-3"][\nodes][\pitch].nodeID;
-    ~mxSetSourceStage.("src-3", \pitch, with.(defaultProc.()[\pitch], [\semitones, 3, \blend, 1]));
+    setStage.("src-3", \pitch, with.(defaultProc.()[\pitch], [\semitones, 3, \blend, 1]));
     server.sync;
     check.(~mxSources["src-3"][\nodes][\pitch].nodeID == oldPitch, "pitch recréé sans changement de windowSize");
-    ~mxSetSourceStage.("src-3", \pitch, with.(defaultProc.()[\pitch], [\semitones, 3, \blend, 1, \windowSize, 0.1]));
+    setStage.("src-3", \pitch, with.(defaultProc.()[\pitch], [\semitones, 3, \blend, 1, \windowSize, 0.1]));
     server.sync;
     check.(~mxSources["src-3"][\nodes][\pitch].nodeID != oldPitch, "pitch non recréé après changement de windowSize");
     expectChain.("src-3", 5, neutral);
@@ -502,8 +535,8 @@ server.waitForBoot({
     {
       var errorBus = Bus.control(server, 1), reader, deviation;
       reader = Synth.tail(~mxBenchGroup, \mx_test_move_error, [\bus, ~mxMasterBus.index, \out, errorBus.index, \baseline, steadyA]);
-      ~mxOrderSource.("xf", [\input, \eq, \inputCompressor, \hp, \lp, \smoothing, \pitch, \bandCompressor, \mix]);
-      ~mxOrderSource.("xf", [\input, \smoothing, \inputCompressor, \eq, \hp, \lp, \pitch, \bandCompressor, \mix]);
+      orderStages.("xf", [\input, \eq, \inputCompressor, \hp, \lp, \smoothing, \pitch, \bandCompressor, \mix]);
+      orderStages.("xf", [\input, \smoothing, \inputCompressor, \eq, \hp, \lp, \pitch, \bandCompressor, \mix]);
       0.1.wait;
       deviation = getBus.(errorBus);
       ("MX-TEST-MOVE baseline=" ++ steadyA ++ " maxError=" ++ deviation).postln;
@@ -549,8 +582,8 @@ server.waitForBoot({
     try { ~mxRemoveSource.("src-race") } { |error| raised = error.errorString.find("en cours de création").notNil };
     check.(raised, "~mxRemoveSource accepté sur une source en cours de création");
     raised = false;
-    try { ~mxSetSourceStage.("src-race", \pitch, with.(defaultProc.()[\pitch], [\semitones, 1])) } { |error| raised = error.errorString.find("en cours de création").notNil };
-    check.(raised, "~mxSetSourceStage accepté sur une source en cours de création");
+    try { setStage.("src-race", \pitch, with.(defaultProc.()[\pitch], [\semitones, 1])) } { |error| raised = error.errorString.find("en cours de création").notNil };
+    check.(raised, "réglage accepté sur une source en cours de création");
     while { ~mxSources["src-race"].notNil and: { ~mxSources["src-race"][\pending] == true } } { 0.05.wait };
     server.sync;
     check.(errors.size == 1, "deuxième ~mxAddSource concurrent : " ++ errors.size ++ " erreur(s) au lieu de 1");
