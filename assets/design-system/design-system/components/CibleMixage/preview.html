@@ -1,0 +1,289 @@
+<!-- @dsCard group="Direction cible" page height=900 width=1440 subtitle="Maquette cible 1 · Mixage : barre unique, tranches en cartes, mini-chaîne libellée, sorties en lecture seule" -->
+<div class="cible" data-theme="cible">
+<!-- ================= ÉCRAN 1 : MIXAGE ================= -->
+<section class="screen" id="s1">
+  <div class="toolbar">
+    <div class="brand"><div class="mark">SC</div>SCMixer</div>
+    <div class="select">Espace : Studio</div>
+    <div class="sep"></div>
+    <div class="seg"><span class="on">Mixage</span><span>Traitements</span><span>Dictionnaire DSP</span><span>Mesures</span><span>Session</span><span>Diagnostic</span><span>Effets VST3</span></div>
+    <div class="spacer"></div>
+    <div class="btn primary">＋ Ajouter une source</div>
+    <div class="btn danger">PANIC</div>
+    <div class="btn">Tout réinitialiser</div>
+    <div class="btn icon">⚙</div>
+  </div>
+
+  <div class="console">
+    <div class="panel" style="flex:1;min-width:0">
+      <div class="panelHead"><h2>Console</h2><span class="count">5 sources</span><div class="spacer"></div><div class="seg"><span class="on">Tranches</span><span>Compact</span></div></div>
+      <div class="strips" id="strips"></div>
+    </div>
+
+    <div class="panel outputs">
+      <div class="panelHead"><h2>Sorties</h2><span class="count">Master · Cue</span></div>
+      <div class="strips" id="outs"></div>
+    </div>
+  </div>
+
+  <div class="status">
+    <span>5 sources · 31 étapes actives · 2 VST3</span>
+    <span><span class="dot" style="background:var(--ok)"></span>Active</span>
+    <span><span class="dot" style="background:var(--bypass)"></span>Contournée</span>
+    <span><span class="dot" style="background:var(--catPlugin)"></span>VST3</span>
+    <div class="spacer"></div>
+    <span>CPU 32,1 %</span>
+    <span class="pill ok">● scsynth 48 kHz · bloc 64</span>
+    <span class="pill ok">● TimoxVasio · entrées actives</span>
+  </div>
+
+  <div class="ann" style="left:470px;top:62px"><b>1</b>Une seule barre de 52 px : onglets en contrôle segmenté, une seule action principale (accent), PANIC distinct.</div>
+  <div class="ann" style="left:24px;top:240px"><b>2</b>Mini-chaîne libellée : vert = active, ambre = contournée, violet = VST3. Clic → l'étape.</div>
+  <div class="ann" style="left:1060px;top:300px"><b>3</b>Paire de sortie en lecture seule (cadenas) : le routage reste dans TimoxVasio.</div>
+  <div class="ann" style="left:600px;top:700px"><b>4</b>Valeurs en police mono, virgule décimale, « — » si inconnue.</div>
+  <div class="ann" style="left:24px;top:830px"><b>5</b>Barre d'état : légende, charge, état réel du moteur.</div>
+</section>
+</div>
+<style>
+.cible {
+  /* Correspondance avec les jetons du système (thème « cible ») : aucune valeur ici */ --bgPanel: var(--bg); --bgSurface: var(--panel); --bgRaised: var(--panel2);
+  --borderStrong: var(--line); --borderHairline: var(--lineHairline);
+  --textStrong: var(--title); --textPrimary: var(--text); --textSecondary: var(--dim);
+  --textOnAccent: var(--onAccent); --textDestructive: var(--mute); --dangerFaint: var(--muteFaint);
+  --meterClip: var(--mute);
+  --catBus: var(--warn); --catBusFaint: var(--bypassFaint);
+  --fontSans: var(--font-plex); --fontMono: var(--font-plexmono);
+  --sizeTitle: var(--fs-title); --sizeList: var(--fs-list); --sizeBody: var(--fs-body); --sizeButton: var(--fs-button);
+  --sizeCaption: var(--fs-caption); --sizeSection: var(--fs-section); --sizeMono: var(--fs-mono); --sizeBadge: var(--fs-badge); --sizeTag: var(--fs-tag); --sizeValue: var(--fs-caption); --statusHeight: var(--statusBarHeight); --controlHeight: var(--controlHeightCible);
+  --gap1: var(--space-2); --gap2: var(--space-4); --gap3: var(--space-6); --gap4: var(--space-7); --gap6: var(--space-8);
+  --cardPad: var(--cardPadding);
+  --radiusSmall: var(--radius-xl); --radiusChip: var(--radius-lg); --radiusTag: var(--radius-md);
+  background: var(--bgCanvas); font-family: var(--fontSans); color: var(--textPrimary); font-size: var(--sizeBody);
+}
+
+
+body { margin: 0; }
+.cible, .cible * { box-sizing: border-box; margin: 0; padding: 0; }
+.screen { width: 1440px; height: 900px; display: flex; flex-direction: column; background: var(--bgCanvas); overflow: hidden; position: relative; }
+.mono { font-family: var(--fontMono); }
+
+/* barre d'outils unique */
+.toolbar { height: var(--toolbarHeight); display: flex; align-items: center; gap: var(--gap2); padding: 0 var(--gap4); border-bottom: 1px solid var(--borderHairline); background: var(--bgPanel); }
+.brand { display: flex; align-items: center; gap: var(--gap2); font-weight: 600; font-size: var(--sizeList); color: var(--textStrong); margin-right: var(--gap2); }
+.brand .mark { width: 22px; height: 22px; border-radius: var(--radiusSmall); background: var(--accentFaint); border: 1px solid var(--accentRing); display: grid; place-items: center; color: var(--accent); font-size: var(--sizeBadge); font-family: var(--fontMono); }
+.sep { width: 1px; height: 24px; background: var(--borderHairline); margin: 0 var(--gap1); }
+.seg { display: flex; height: 30px; padding: 3px; gap: 2px; border: 1px solid var(--borderStrong); border-radius: var(--radiusControl); background: var(--bgInset); }
+.seg span { display: flex; align-items: center; padding: 0 10px; border-radius: var(--radiusSmall); font-size: var(--sizeButton); font-weight: 500; color: var(--textSecondary); }
+.seg span.on { background: var(--accentFaint); color: var(--accent); }
+.btn { height: var(--controlHeight); display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: var(--radiusControl); border: 1px solid var(--borderStrong); background: var(--bgSurface); color: var(--textPrimary); font-size: var(--sizeButton); font-weight: 500; white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--textOnAccent); font-weight: 600; }
+.btn.danger { color: var(--textDestructive); border-color: var(--textDestructive); background: var(--dangerFaint); font-weight: 600; }
+.btn.compact { height: var(--compactHeight); padding: 0 10px; }
+.btn.subtle { height: var(--subtleHeight); padding: 0 8px; font-size: var(--sizeBadge); background: var(--bgSubtle); border-color: transparent; color: var(--textSecondary); }
+.btn.subtle.on { background: var(--okFaint); color: var(--ok); }
+.btn.subtle.byp { background: var(--bypassFaint); color: var(--bypass); }
+.btn.icon { width: var(--controlHeight); padding: 0; justify-content: center; }
+.select { height: var(--controlHeight); display: inline-flex; align-items: center; gap: var(--gap2); padding: 0 10px; border-radius: var(--radiusControl); border: 1px solid var(--borderStrong); background: var(--bgSurface); font-size: var(--sizeButton); font-weight: 500; }
+.select::after { content: "▾"; color: var(--textMuted); font-size: var(--sizeBadge); }
+.spacer { flex: 1; }
+
+/* barre d'état */
+.status { height: var(--statusHeight); display: flex; align-items: center; gap: var(--gap4); padding: 0 var(--gap4); border-top: 1px solid var(--borderHairline); background: var(--bgPanel); font-family: var(--fontMono); font-size: var(--sizeMono); color: var(--textMuted); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radiusSmall); font-family: var(--fontMono); font-size: var(--sizeBadge); }
+.pill.ok { background: var(--okFaint); color: var(--ok); }
+.pill.byp { background: var(--bypassFaint); color: var(--bypass); }
+
+/* badges de catégorie */
+.tag { white-space: nowrap; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--radiusTag); font-family: var(--fontMono); font-size: var(--sizeTag); border: 1px solid var(--borderStrong); color: var(--textMuted); }
+.tag.src { background: var(--catSourceFaint); color: var(--catSource); border-color: transparent; }
+.tag.stage { background: var(--catStageFaint); color: var(--catStage); border-color: transparent; }
+.tag.plug { background: var(--catPluginFaint); color: var(--catPlugin); border-color: transparent; }
+.tag.bus { background: var(--catBusFaint); color: var(--catBus); border-color: transparent; }
+.tag.out { background: var(--catOutFaint); color: var(--catOut); border-color: transparent; }
+.chip { width: 22px; height: 22px; border-radius: var(--radiusSmall); display: grid; place-items: center; font-size: var(--sizeCaption); flex: none; }
+.chip.src { background: var(--catSourceFaint); color: var(--catSource); }
+.chip.stage { background: var(--catStageFaint); color: var(--catStage); }
+.chip.plug { background: var(--catPluginFaint); color: var(--catPlugin); }
+.chip.out { background: var(--catOutFaint); color: var(--catOut); }
+
+.section { font-size: var(--sizeSection); text-transform: uppercase; letter-spacing: .08em; color: var(--textMuted); font-weight: 500; }
+.section em { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--textMuted); font-weight: 400; margin-left: var(--gap2); font-size: var(--sizeCaption); }
+.card { background: var(--bgSurface); border: 1px solid var(--borderStrong); border-radius: var(--radiusCard); box-shadow: var(--shadowCard); }
+.canvas { flex: 1; position: relative; background-color: var(--bgCanvas); background-image: radial-gradient(var(--gridDot) 1px, transparent 1px); background-size: 24px 24px; background-position: 12px 12px; }
+.hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--gap4); display: flex; align-items: center; gap: var(--gap2); height: 30px; padding: 0 12px; border-radius: var(--radiusControl); border: 1px solid var(--borderStrong); background: var(--bgRaised); font-size: var(--sizeButton); color: var(--textSecondary); }
+.kbd { font-family: var(--fontMono); font-size: var(--sizeBadge); padding: 1px 6px; border-radius: var(--radiusTag); background: var(--bgInset); border: 1px solid var(--borderStrong); color: var(--textPrimary); }
+
+/* ===== Écran 1 : console ===== */
+.console { flex: 1; display: flex; gap: var(--gap4); padding: var(--gap4); }
+.panel { background: var(--bgPanel); border: 1px solid var(--borderStrong); border-radius: var(--radiusWindow); display: flex; flex-direction: column; }
+.panelHead { height: 44px; display: flex; align-items: center; gap: var(--gap2); padding: 0 var(--gap4); border-bottom: 1px solid var(--borderHairline); }
+.panelHead h2 { font-size: var(--sizeList); font-weight: 600; color: var(--textStrong); }
+.count { font-family: var(--fontMono); font-size: var(--sizeBadge); color: var(--textMuted); background: var(--bgSubtle); padding: 2px 6px; border-radius: var(--radiusSmall); }
+.strips { flex: 1; display: flex; gap: var(--gap3); padding: var(--gap4); }
+.strip { flex: 1; min-width: 0; overflow: hidden; max-width: 200px; display: flex; flex-direction: column; }
+.stripHead { padding: var(--gap3) var(--gap3) var(--gap2); border-bottom: 1px solid var(--borderHairline); }
+.stripHead .row { display: flex; align-items: center; gap: var(--gap2); }
+.stripHead .name { font-weight: 600; font-size: var(--sizeList); color: var(--textStrong); flex: 1; }
+.stripHead .meta { font-family: var(--fontMono); font-size: var(--sizeMono); color: var(--textMuted); margin-top: 6px; }
+.chain { display: flex; gap: 2px; margin-top: var(--gap2); }
+.chain i { flex: 1; height: 16px; border-radius: 3px; background: var(--bgSubtle); font-style: normal; font-family: var(--fontMono); font-size: 8px; display: grid; place-items: center; color: var(--textDisabled); }
+.chain i.a { background: var(--okFaint); color: var(--ok); }
+.chain i.p { background: var(--catPluginFaint); color: var(--catPlugin); }
+.chain i.b { background: var(--bypassFaint); color: var(--bypass); }
+.fz { flex: 1; display: flex; gap: var(--gap3); padding: var(--gap3); position: relative; }
+.scale { display: flex; flex-direction: column; justify-content: space-between; font-family: var(--fontMono); font-size: var(--sizeTag); color: var(--textMuted); padding: 4px 0; }
+.track { width: 6px; border-radius: 3px; background: var(--meterTrack); position: relative; }
+.thumb { position: absolute; left: 50%; transform: translateX(-50%); width: 28px; height: 14px; border-radius: var(--radiusTag); background: var(--bgRaised); border: 1px solid var(--borderStrong); box-shadow: var(--shadowMenu); }
+.thumb::after { content: ""; position: absolute; left: 5px; right: 5px; top: 6px; height: 1px; background: var(--accent); }
+.meters { display: flex; gap: 3px; margin-left: auto; }
+.meter { width: 8px; border-radius: 2px; background: var(--meterTrack); position: relative; overflow: hidden; }
+.meter b { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, var(--meterLow) 0 72%, var(--meterHot) 72% 92%, var(--meterClip) 92%); }
+.vals { display: flex; gap: var(--gap2); padding: 0 var(--gap3); }
+.field { white-space: nowrap; gap: 4px; min-width: 0; height: 26px; flex: 1; display: flex; align-items: center; justify-content: flex-end; padding: 0 8px; border-radius: var(--radiusSmall); background: var(--bgInset); border: 1px solid var(--borderStrong); font-family: var(--fontMono); font-size: var(--sizeValue, 12px); color: var(--textStrong); }
+.field small { color: var(--textMuted); font-size: var(--sizeTag); margin-right: auto; }
+.knobs { padding: var(--gap3); display: flex; flex-direction: column; gap: var(--gap2); }
+.slider { display: flex; align-items: center; gap: var(--gap2); font-size: var(--sizeCaption); color: var(--textSecondary); }
+.slider label { width: 34px; }
+.slider .t { flex: 1; height: 4px; border-radius: 2px; background: var(--meterTrack); position: relative; }
+.slider .t b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+.slider .t i { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--bgCanvas); border: 2px solid var(--accent); }
+.slider .t.center b { background: transparent; }
+.slider span { font-family: var(--fontMono); font-size: var(--sizeMono); color: var(--textPrimary); width: 40px; text-align: right; }
+.foot { display: flex; gap: var(--gap1); padding: var(--gap2) var(--gap3) var(--gap3); border-top: 1px solid var(--borderHairline); }
+.foot .btn { flex: 1; justify-content: center; }
+.outputs { width: 390px; }
+.outputs .strips { gap: var(--gap2); padding: var(--gap3); }
+.ro { display: flex; align-items: center; gap: 6px; font-family: var(--fontMono); font-size: var(--sizeMono); color: var(--textMuted); }
+.lock { width: 14px; height: 14px; border-radius: var(--radiusTag); border: 1px solid var(--borderStrong); display: grid; place-items: center; font-size: 8px; }
+.ann { position: absolute; background: var(--bgRaised); border: 1px solid var(--accent); color: var(--textPrimary); border-radius: var(--radiusSmall); padding: 6px 10px; font-size: var(--sizeCaption); box-shadow: var(--shadowMenu); max-width: 250px; line-height: 1.35; z-index: 5; }
+.ann b { color: var(--accent); font-family: var(--fontMono); margin-right: 6px; }
+
+/* ===== Écran 2 : couloirs ===== */
+.lanes { position: absolute; inset: var(--gap4) var(--gap4) 70px var(--gap4); }
+.node { position: absolute; width: 190px; }
+.nodeHead { height: 38px; display: flex; align-items: center; gap: var(--gap2); padding: 0 12px; border-bottom: 1px solid var(--borderHairline); }
+.nodeHead .t { flex: 1; font-weight: 600; font-size: var(--sizeCaption); color: var(--textStrong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nodeBody { padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; font-family: var(--fontMono); font-size: var(--sizeMono); color: var(--textSecondary); }
+.nodeBody .kv { display: flex; justify-content: space-between; }
+.nodeBody .kv b { color: var(--textPrimary); font-weight: 400; }
+.nodeFoot { display: flex; gap: var(--gap1); padding: 8px 12px; border-top: 1px solid var(--borderHairline); }
+.nodeFoot .btn { flex: 1; justify-content: center; }
+.port { position: absolute; top: 15px; width: 10px; height: 10px; border-radius: 50%; background: var(--sigAudio); border: 2px solid var(--bgCanvas); }
+.port.in { left: -6px; } .port.out { right: -6px; }
+.node.dim { opacity: .55; }
+.laneLabel { position: absolute; left: 0; display: flex; align-items: center; gap: var(--gap2); }
+svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+svg.wires path { fill: none; stroke: var(--sigAudio); stroke-width: 1.75; opacity: .8; }
+svg.wires path.byp { stroke: var(--bypass); stroke-dasharray: 5 5; opacity: .7; }
+
+/* ===== Écran 3 : page d'étape ===== */
+.stagePage { flex: 1; display: grid; grid-template-columns: 1fr 480px; gap: var(--gap4); padding: var(--gap4); }
+.curve { position: relative; }
+.paramsHead { padding: var(--gap4); display: flex; gap: var(--gap3); align-items: flex-start; border-bottom: 1px solid var(--borderHairline); }
+.bigchip { width: 40px; height: 40px; border-radius: var(--radiusControl); display: grid; place-items: center; background: var(--catStageFaint); color: var(--catStage); font-size: 18px; }
+.paramsHead h1 { font-size: var(--sizeTitle); font-weight: 600; color: var(--textStrong); }
+.paramsHead .sub { font-family: var(--fontMono); font-size: var(--sizeMono); color: var(--textMuted); margin-top: 4px; }
+.switch { width: 40px; height: 22px; border-radius: 11px; background: var(--accent); position: relative; flex: none; }
+.switch::after { content: ""; position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--bgCanvas); }
+.switch.off { background: var(--borderStrong); }
+.switch.off::after { left: 3px; right: auto; background: var(--textMuted); }
+.swl { display: flex; align-items: center; gap: var(--gap2); font-size: var(--sizeBody); font-weight: 500; }
+.search { height: 36px; display: flex; align-items: center; gap: var(--gap2); padding: 0 12px; border-radius: var(--radiusControl); border: 1px solid var(--borderStrong); background: var(--bgInset); color: var(--textMuted); font-size: var(--sizeBody); flex: 1; }
+.prow { padding: 12px var(--gap4); border-bottom: 1px solid var(--borderHairline); }
+.prow .top { display: flex; align-items: center; gap: var(--gap2); }
+.prow .lbl { flex: 1; font-size: var(--sizeBody); font-weight: 500; color: var(--textStrong); }
+.prow .vf { width: 96px; height: 28px; display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; border-radius: var(--radiusSmall); background: var(--bgInset); border: 1px solid var(--borderStrong); font-family: var(--fontMono); font-size: var(--sizeCaption); color: var(--textStrong); }
+.prow .slider { margin-top: 10px; }
+.prow .range { display: flex; justify-content: space-between; font-family: var(--fontMono); font-size: var(--sizeTag); color: var(--textMuted); margin-top: 4px; }
+.group { padding: 12px var(--gap4) 6px; }
+.tabs { display: flex; gap: var(--gap4); padding: 0 var(--gap4); border-bottom: 1px solid var(--borderHairline); }
+.tabs span { padding: 10px 0; font-size: var(--sizeButton); font-weight: 500; color: var(--textSecondary); border-bottom: 2px solid transparent; }
+.tabs span.on { color: var(--accent); border-color: var(--accent); }
+</style>
+<script>
+
+// Génère les tranches (données des captures du 7 décembre)
+const S = [
+  ["vlc","2 ch","Entrées 15–16","AAA PAB AA"],
+  ["mixxx","8 ch","Entrées 1–2 + 3","AAAABAAA"],
+  ["firefoxwasapi","2 ch","Entrées 17–18","AABAAAAA"],
+  ["renoise910","2 ch","Entrées 9–10","AAAAAAAP"],
+  ["traktor","8 ch","Entrées 19–20 + 3","ABAAAAAA"]];
+const L = ["E","PB","L","V","C","Ég","PH","M"];
+function strip(name,ch,meta,chain,i,out){
+  const c = (chain.replace(/ /g,"")+"AAAAAAAA").slice(0,8).split("").map((k,j)=>`<i class="${k==="A"?"a":k==="P"?"p":"b"}">${L[j]}</i>`).join("");
+  const lv=[38,55,22,61,47][i%5];
+  return `<div class="card strip">
+   <div class="stripHead"><div class="row"><div class="chip ${out?"out":"src"}">${out?"◉":"♪"}</div><span class="name">${name}</span><span class="tag ${out?"out":"src"}">${ch}</span></div>
+   <div class="meta">${out?`<span class="ro"><span class="lock">🔒</span>${meta}</span>`:meta}</div>
+   ${out?`<div class="chain"><i class="a">PH</i><i class="a">Lim</i></div>`:`<div class="chain">${c}</div>`}</div>
+   <div class="fz"><div class="scale"><span>+6</span><span>0</span><span>−6</span><span>−12</span><span>−24</span><span>−48</span><span>−∞</span></div>
+     <div class="track"><div class="thumb" style="top:${out?22:22+i*0}%"></div></div>
+     <div class="meters"><div class="meter"><b style="height:${lv}%"></b></div><div class="meter"><b style="height:${lv-6}%"></b></div></div></div>
+   <div class="vals"><div class="field"><small>gain</small>0,0 dB</div><div class="field"><small>crête</small>${out?"−6,2":"—"}</div></div>
+   <div class="knobs">
+     <div class="slider"><label>Pano</label><div class="t center"><i style="left:50%"></i></div><span>Centre</span></div>
+     ${out?`<div class="slider"><label>Limit.</label><div class="t"><b style="width:90%"></b><i style="left:90%"></i></div><span>−1,0</span></div>`:`<div class="slider"><label>Cue</label><div class="t"><b style="width:0%"></b><i style="left:0%"></i></div><span>0 %</span></div>`}
+   </div>
+   <div class="foot">${out?`<div class="btn subtle">Traitements</div><div class="btn subtle">${name==="Cue"?"Copier Master":"Fiche"}</div>`:`<div class="btn subtle">Coupure</div><div class="btn subtle">Solo</div><div class="btn subtle">Chaîne</div>`}</div>
+  </div>`;
+}
+var E=document.getElementById("strips"); if(E) E.innerHTML = S.map((s,i)=>strip(...s,i,false)).join("");
+var O=document.getElementById("outs"); if(O) O.innerHTML = strip("Master","2 ch","Sorties 1–2","",0,true)+strip("Cue","2 ch","Sorties 3–4","",2,true);
+
+// Couloirs
+const lanes = [
+  {name:"vlc", meta:"Entrées 15–16", y:40, nodes:[
+   ["stage","∿","Passe-bas","SC",[["Fréquence","18,0 kHz"],["Pente","12 dB/oct"]],"on"],
+   ["stage","∿","Lissage de l'onde","SC",[["Quantité","—"],["État","contournée"]],"byp"],
+   ["plug","⬡","bx_bluechorus2","VST3",[["Réduction","non mesurée"],["Latence","0 éch."]],"on"],
+   ["stage","∿","Compresseur","SC",[["Seuil","−18,0 dB"],["Ratio","3 : 1"]],"on"],
+   ["stage","∿","Égaliseur","SC",[["Bandes","3"],["Gain grave","+2,5 dB"]],"on"]]},
+  {name:"mixxx", meta:"Entrées 1–2 · 3 bandes", y:330, nodes:[
+   ["stage","∿","Passe-haut infra","SC",[["Fréquence","25 Hz"],["Pente","24 dB/oct"]],"on"],
+   ["stage","≋","Répartiteur 3 bandes","SC",[["Coupures","180 Hz · 3,2 kHz"],["Type","Linkwitz-Riley"]],"on"],
+   ["stage","∿","Compresseur multibande","SC",[["Bandes actives","3 sur 3"],["Réduction","−2,1 dB"]],"on"],
+   ["plug","⬡","bx_bassdude","VST3",[["Bande","grave"],["Latence","0 éch."]],"on"]]}];
+let html="", W=[];
+const x0=146, dx=216;
+lanes.forEach(l=>{
+  html+=`<div class="laneLabel" style="top:${l.y+70}px"><div class="card" style="width:128px;padding:10px 12px"><div style="display:flex;gap:8px;align-items:center"><div class="chip src">♪</div><b style="font-size:var(--sizeList);color:var(--textStrong)">${l.name}</b></div><div class="mono" style="font-size:var(--sizeTag);color:var(--textMuted);margin-top:6px">${l.meta}</div></div></div>`;
+  l.nodes.forEach((n,i)=>{
+    const x=x0+i*dx, y=l.y+(i%2?24:0)+30;
+    const st=n[5];
+    html+=`<div class="card node ${st==="byp"?"dim":""}" style="left:${x}px;top:${y}px">
+      <span class="port in"></span><span class="port out"></span>
+      <div class="nodeHead"><div class="chip ${n[0]}">${n[1]}</div><span class="t">${n[2]}</span><span class="tag ${n[0]==="plug"?"plug":"stage"}">${n[3]}</span></div>
+      <div class="nodeBody">${n[4].map(k=>`<div class="kv"><span>${k[0]}</span><b>${k[1]}</b></div>`).join("")}</div>
+      <div class="nodeFoot"><div class="btn subtle ${st==="on"?"on":"byp"}">● ${st==="on"?"Active":"Contournée"}</div><div class="btn subtle">${st==="on"?"Contourner":"Activer"}</div><div class="btn subtle">Fiche</div></div></div>`;
+    W.push({x:x-6+3,y:y+20,prev:i?{x:x0+(i-1)*dx+190+3,y:l.y+((i-1)%2?24:0)+30+20}:{x:128+3,y:l.y+70+30}, byp:st==="byp"||(i>0&&l.nodes[i-1][5]==="byp")});
+  });
+  const xo=x0+l.nodes.length*dx, yo=l.y+30;
+  html+=`<div class="card node" style="left:${xo}px;top:${yo}px;width:160px"><span class="port in"></span><div class="nodeHead"><div class="chip out">◉</div><span class="t">Sorties</span></div>
+   <div class="nodeBody"><div class="kv"><span>Master</span><b>0,0 dB</b></div><div class="kv"><span>Cue</span><b style="color:var(--textMuted)">muet</b></div></div>
+   <div class="nodeFoot"><div class="btn subtle">Destinations…</div></div></div>`;
+  const last=l.nodes.length-1;
+  W.push({x:xo-3,y:yo+20,prev:{x:x0+last*dx+190+3,y:l.y+(last%2?24:0)+30+20},byp:false});
+});
+const lanesEl=document.getElementById("lanes");
+if(lanesEl){ lanesEl.insertAdjacentHTML("beforeend",html);
+document.getElementById("wires").innerHTML=W.map(w=>{const m=(w.prev.x+w.x)/2;return `<path class="${w.byp?"byp":""}" d="M${w.prev.x},${w.prev.y} C${m},${w.prev.y} ${m},${w.y} ${w.x},${w.y}"/>`}).join(""); }
+
+// Courbe
+const svg=document.getElementById("curve");
+if(svg) requestAnimationFrame(()=>{
+ const r=svg.getBoundingClientRect(), w=r.width, h=r.height, pad=40;
+ let g="";
+ const fx=f=>pad+(Math.log10(f/20)/3)*(w-2*pad), dy=d=>h/2-d*(h-2*pad)/48;
+ [20,50,100,200,500,1000,2000,5000,10000,20000].forEach(f=>{g+=`<line x1="${fx(f)}" x2="${fx(f)}" y1="${pad}" y2="${h-pad}" stroke="var(--borderHairline)"/><text x="${fx(f)}" y="${h-pad+16}" fill="var(--textMuted)" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">${f>=1000?f/1000+" k":f}</text>`});
+ [-24,-12,0,12,24].forEach(d=>{g+=`<line x1="${pad}" x2="${w-pad}" y1="${dy(d)}" y2="${dy(d)}" stroke="${d===0?"var(--borderStrong)":"var(--borderHairline)"}"/><text x="${pad-8}" y="${dy(d)+3}" fill="var(--textMuted)" font-family="IBM Plex Mono" font-size="10" text-anchor="end">${d>0?"+"+d:d}</text>`});
+ const resp=f=>2.5/(1+Math.pow(f/120,2))-1.0*Math.exp(-Math.pow(Math.log2(f/1200),2)*1.4);
+ let p="",a="";for(let i=0;i<=200;i++){const f=20*Math.pow(1000,i/200);const X=fx(f),Y=dy(resp(f));p+=(i?"L":"M")+X+","+Y;}
+ a=p+`L${fx(20000)},${dy(0)}L${fx(20)},${dy(0)}Z`;
+ g+=`<path d="${a}" fill="var(--accentFaint)"/><path d="${p}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+ [[120,2.5,"bandLow","Grave"],[1200,-1,"bandMid","Médium"],[6000,0,"bandHigh","Aigu"]].forEach(b=>{g+=`<circle cx="${fx(b[0])}" cy="${dy(b[1])}" r="7" fill="var(--bgCanvas)" stroke="var(--${b[2]})" stroke-width="2"/><text x="${fx(b[0])}" y="${dy(b[1])-14}" fill="var(--${b[2]})" font-family="IBM Plex Sans" font-size="11" text-anchor="middle">${b[3]}</text>`});
+ svg.innerHTML=g;
+});
+
+</script>
