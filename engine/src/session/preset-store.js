@@ -1,27 +1,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Source, OutputSnapshot, OutputChannels, PresetCreate } from '../contract/schemas.js';
+import { SourceIdentity, OutputChannels, PresetCreate } from '../contract/schemas.js';
 import { ApiError, codes } from '../contract/errors.js';
-import { migrateLegacyOutputFields, validateChannels } from './session-model.js';
+import { checkLaneOwners, migrateLegacyOutputFields, validateChannels } from './session-model.js';
 import { writeJsonAtomic } from './atomic-file.js';
 import { z } from 'zod';
 import { Lanes } from '../contract/lanes.js';
-import { synchronizeLanes } from './session-lanes.js';
+import { storedSession } from './session-lanes.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
 const ID = /^preset-[1-9]\d*$/;
 const FILE = /^(preset-([1-9]\d*))\.json$/;
 
+/** Version 2 : contenu au modèle couloir. Les presets de version 1 sont supprimés à la lecture (décision du 9 déc. 2026). */
 const PresetFile = z.strictObject({
-  version: z.literal(1),
+  version: z.literal(2),
   id: z.string().regex(ID),
   name: z.string().min(1).max(60),
   createdAt: z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'date ISO attendue'),
   content: z.strictObject({
-    lanes: Lanes.optional(),
-    sources: z.array(Source),
-    outputs: z.strictObject({ master: OutputSnapshot, cue: OutputSnapshot }),
+    sources: z.array(SourceIdentity),
     outputChannels: OutputChannels.default({ master: 1, cue: 3 }),
+    lanes: Lanes,
   }),
 });
 
@@ -45,6 +45,10 @@ export class PresetStore {
     } catch (e) {
       throw invalid(e.message);
     }
+    if (Number.isInteger(json?.version) && json.version < 2) {
+      fs.rmSync(file, { force: true });
+      throw fail('NOT_FOUND', `Preset ${id} d'une version antérieure au modèle couloir : supprimé.`);
+    }
     const r = PresetFile.safeParse(migrateLegacyOutputFields(json));
     if (!r.success) {
       throw invalid(r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; '));
@@ -54,10 +58,11 @@ export class PresetStore {
     if (r.data.id !== id) throw invalid(`identifiant ${r.data.id} différent du nom de fichier`);
     try {
       validateChannels(r.data.content.sources);
+      checkLaneOwners(r.data.content.sources, r.data.content.lanes);
     } catch (e) {
       throw invalid(e.message);
     }
-    return { ...r.data, content: synchronizeLanes(r.data.content) };
+    return r.data;
   }
 
   list() {
@@ -101,11 +106,11 @@ export class PresetStore {
     const fmt = (r) => r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; ');
     const parsed = PresetCreate.safeParse({ name });
     if (!parsed.success) throw fail('VALIDATION', `Preset invalide (${fmt(parsed)})`);
+    const stored = session ? storedSession(session) : {};
     const content = PresetFile.shape.content.safeParse({
-      lanes: session?.lanes,
-      sources: session?.sources,
-      outputs: session?.outputs,
-      outputChannels: session?.outputChannels,
+      sources: stored.sources,
+      outputChannels: stored.outputChannels,
+      lanes: stored.lanes,
     });
     if (!content.success) throw fail('VALIDATION', `Contenu de preset invalide (${fmt(content)})`);
     if (new Set(content.data.sources.map((s) => s.id)).size !== content.data.sources.length) {
@@ -114,11 +119,11 @@ export class PresetStore {
     validateChannels(content.data.sources);
     const seq = Math.max(this.nextSeq(), this.maxOnDisk() + 1);
     const preset = {
-      version: 1,
+      version: 2,
       id: `preset-${seq}`,
       name: parsed.data.name,
       createdAt: new Date().toISOString(),
-      content: synchronizeLanes(content.data),
+      content: content.data,
     };
     if (fs.existsSync(this.fileOf(preset.id))) {
       throw new Error(`Preset déjà existant, écriture refusée : ${this.fileOf(preset.id)}`);

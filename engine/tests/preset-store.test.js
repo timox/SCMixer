@@ -6,6 +6,7 @@ import path from 'node:path';
 import { PresetStore } from '../src/session/preset-store.js';
 import { emptySession, addSource } from '../src/session/session-model.js';
 import { ApiError } from '../src/contract/errors.js';
+import { storedSession } from '../src/session/session-lanes.js';
 
 const withDir = (fn) => () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pre-'));
@@ -24,14 +25,14 @@ test(
     const s = sess();
     const p = store.create('Live', s);
     assert.equal(p.id, 'preset-1');
-    assert.equal(p.version, 1);
+    assert.equal(p.version, 2);
     assert.equal(p.name, 'Live');
     assert.ok(!Number.isNaN(Date.parse(p.createdAt)));
+    const stored = storedSession(s);
     assert.deepEqual(p.content, {
-      sources: s.sources,
-      outputs: s.outputs,
-      outputChannels: s.outputChannels,
-      lanes: s.lanes,
+      sources: stored.sources,
+      outputChannels: stored.outputChannels,
+      lanes: stored.lanes,
     });
     assert.deepEqual(store.get('preset-1'), p);
     assert.deepEqual(store.list(), [{ id: 'preset-1', name: 'Live', createdAt: p.createdAt }]);
@@ -84,7 +85,7 @@ test(
     fs.writeFileSync(
       file,
       JSON.stringify({
-        version: 1,
+        version: 2,
         id: 'preset-7',
         name: 'Bad',
         createdAt: new Date().toISOString(),
@@ -99,6 +100,24 @@ test(
       () => store.get('preset-7'),
       (e) => e instanceof ApiError && e.code === 'VALIDATION' && e.message.includes('preset-7.json'),
     );
+  }),
+);
+
+test(
+  'preset de version 1 (avant le modèle couloir) : supprimé, exclu de list',
+  withDir((dir) => {
+    const store = new PresetStore(dir);
+    store.create('Ok', sess());
+    const file = path.join(dir, 'presets', 'preset-5.json');
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ version: 1, id: 'preset-5', name: 'Ancien', createdAt: new Date().toISOString(), content: {} }),
+    );
+    assert.deepEqual(
+      store.list().map((p) => p.id),
+      ['preset-1'],
+    );
+    assert.equal(fs.existsSync(file), false);
   }),
 );
 

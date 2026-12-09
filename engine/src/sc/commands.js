@@ -32,9 +32,8 @@ function laneSends(session, lane) {
     const send = lane.destinations.find(d => d.laneId === target?.id);
     return send && !send.mute ? Math.fround(10 ** (send.levelDb / 20)) : 0;
   };
-  const cue = gain('cue');
-  const legacy = session.sources.find(s => s.id === lane.sourceId).processing.mix.cue;
-  return [gain('master'),cue === Math.fround(legacy) ? -1 : cue];
+  // Le départ Cue n'existe que comme destination du couloir : il est toujours transmis (cueOverride).
+  return [gain('master'), gain('cue')];
 }
 
 // A matrix edge copies one channel and Out adds all edges meeting the same target.
@@ -107,7 +106,7 @@ export function laneSendCode(session, previous) {
     if (lane.kind !== 'source') continue;
     const sends = laneSends(session,lane);
     const old = previous?.lanes?.find(l => l.sourceId === lane.sourceId);
-    if (isDeepStrictEqual(sends,[1,-1]) && (!old || isDeepStrictEqual(laneSends(previous,old),sends))) continue;
+    if (old && isDeepStrictEqual(laneSends(previous,old),sends)) continue;
     commands.push('~mxSetLaneSends.(' + [sourceId(lane.sourceId),...sends.map(number)].join(', ') + ')');
   }
   const native = (session.lanes ?? []).flatMap(lane => {

@@ -19,6 +19,9 @@ import {
   validateChannels,
 } from '../src/session/session-model.js';
 import { Session, defaultSourceProcessing, defaultOutput } from '../src/contract/schemas.js';
+import { storedSession } from '../src/session/session-lanes.js';
+
+const content = (session, extra = {}) => ({ ...storedSession(session), ...extra });
 
 const deepFreeze = (o) => {
   if (o && typeof o === 'object' && !Object.isFrozen(o)) {
@@ -35,21 +38,33 @@ const withAB = () => {
   return s;
 };
 
-test('charger un preset conserve son routage même si le niveau Cue diffère de la session', () => {
+test('charger un preset reprend ses couloirs et leurs destinations ; les révisions continuent', () => {
   const session = withAB();
-  const preset = structuredClone(session);
-  preset.sources[0].processing.mix.cue = 0.5;
+  const preset = content(session);
   const lane = preset.lanes.find((entry) => entry.sourceId === preset.sources[0].id);
   lane.destinations = [{ kind: 'lane', laneId: 'lane-master', levelDb: -3, mute: true }];
   const restored = replaceSessionContent(session, preset);
   const restoredLane = restored.lanes.find((entry) => entry.id === lane.id);
   assert.deepEqual(restoredLane.destinations, lane.destinations);
   assert.equal(restoredLane.revision, lane.revision + 1);
+  assert.equal(restored.sources[0].processing.mix.cue, 0, 'le départ Cue est lu dans les destinations');
+});
+
+test('le départ Cue n’existe que comme destination du couloir', () => {
+  let s = withAB();
+  s = setSourceStage(s, 'src-1', 'mix', { cue: 0.5 }, true);
+  const lane = s.lanes.find((l) => l.sourceId === 'src-1');
+  const cue = lane.destinations.find((d) => d.laneId === 'lane-cue');
+  assert.equal(cue.mute, false);
+  assert.ok(Math.abs(cue.levelDb - 20 * Math.log10(0.5)) < 1e-9);
+  assert.equal(s.sources[0].processing.mix.cue, 0.5);
+  assert.equal('cue' in lane.steps.find((st) => st.stage === 'mix').settings, false);
+  assert.equal('processing' in storedSession(s).sources[0], false);
 });
 
 test('emptySession est une Session valide', () => {
   const s = emptySession();
-  assert.doesNotThrow(() => Session.parse(s));
+  assert.doesNotThrow(() => Session.parse(storedSession(s)));
   assert.equal(s.nextSourceSeq, 1);
   assert.deepEqual(s.sources, []);
 });
@@ -210,26 +225,19 @@ test('validateChannels', () => {
 test('replaceSessionContent', () => {
   const s = withAB();
   const other = withAB();
-  const r = replaceSessionContent(emptySession(), { sources: other.sources, outputs: other.outputs, nextSourceSeq: 3 });
+  const r = replaceSessionContent(emptySession(), content(other, { nextSourceSeq: 3 }));
   assert.equal(r.sources.length, 2);
   assert.equal(r.nextSourceSeq, 3);
-  const keep = replaceSessionContent(s, { sources: [], outputs: s.outputs, nextSourceSeq: 1 });
+  const keep = replaceSessionContent(s, content(emptySession(), { nextSourceSeq: 1 }));
   assert.equal(keep.nextSourceSeq, 3);
-  assert.throws(
-    () =>
-      replaceSessionContent(s, {
-        sources: [{ ...s.sources[0], width: 9 }, s.sources[1]],
-        outputs: s.outputs,
-        nextSourceSeq: 3,
-      }),
-    { code: 'VALIDATION' },
-  );
-  assert.throws(() => replaceSessionContent(s, { sources: [], outputs: { master: {} }, nextSourceSeq: 3 }), {
-    code: 'VALIDATION',
-  });
-  assert.throws(() => replaceSessionContent(s, { sources: [], outputs: s.outputs, nextSourceSeq: 0 }), {
-    code: 'VALIDATION',
-  });
+  const wide = content(s, { nextSourceSeq: 3 });
+  wide.sources[0] = { ...wide.sources[0], width: 9 };
+  assert.throws(() => replaceSessionContent(s, wide), { code: 'VALIDATION' });
+  const orphan = content(s, { nextSourceSeq: 3 });
+  orphan.lanes = orphan.lanes.filter((l) => l.sourceId !== 'src-1');
+  assert.throws(() => replaceSessionContent(s, orphan), { code: 'VALIDATION' });
+  assert.throws(() => replaceSessionContent(s, content(s, { nextSourceSeq: 0 })), { code: 'VALIDATION' });
+  assert.throws(() => replaceSessionContent(s, { ...content(s), sources: s.sources }), { code: 'VALIDATION' });
 });
 
 test('les opérations ne mutent pas l’entrée', () => {
@@ -249,7 +257,7 @@ test('les opérations ne mutent pas l’entrée', () => {
     resetAllProcessing(s);
     setOutputStage(s, 'cue', 'mix', { ...defaultOutput().mix, volume: 0.3 });
     copyMasterToCue(s);
-    replaceSessionContent(s, { sources: s.sources, outputs: s.outputs, nextSourceSeq: 9 });
+    replaceSessionContent(s, content(s, { nextSourceSeq: 9 }));
   });
   assert.deepEqual(defaultOutput(), s.outputs.master);
 });

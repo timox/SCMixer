@@ -9,7 +9,7 @@ import { readTopologyPorts } from './topology-ports.js';
 import { topologyMove } from './topology-move.js';
 import { chains } from '../session/lane-steps.js';
 import { laneSplitterCode } from '../sc/lane-splitters.js';
-import { synchronizeLanes } from '../session/session-lanes.js';
+import { materialize } from '../session/session-lanes.js';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import dgram from 'node:dgram';
@@ -305,6 +305,7 @@ export class EngineProcess extends EventEmitter {
     this.#renderImpulse = impulseRenderer;
     this.#logFile = dataDir ? path.join(dataDir, 'logs', 'sclang.log') : null;
     this.#session = store.load();
+    if (store.discarded) this.#journalAppend('service', store.discarded);
     /** Enregistrement WAV de la sortie Master ; commandes par la file sclang, sans modifier la session. */
     this.recorder = new Recorder({ run: (code) => this.diagnostic(code), dir: recordingsDir });
     this.analyzer = new Analyzer({ run: (code) => this.diagnostic(code) });
@@ -1181,7 +1182,7 @@ export class EngineProcess extends EventEmitter {
 
   #persistVst(next, ctx) {
     if (this.#ctx !== ctx) throw this.#notRunning('sauvegarde VST3 interrompue');
-    const updated = synchronizeLanes(next, this.#session);
+    const updated = materialize(next, this.#session);
     this.#store.save(updated);
     this.#commitSession(updated);
   }
@@ -1355,7 +1356,7 @@ export class EngineProcess extends EventEmitter {
       rollbackCode,
       strictVst,
     } = fn(structuredClone(this.#session), { meterIdFor });
-    const session = synchronizeLanes(requested, this.#session);
+    const session = materialize(requested, this.#session);
     const processingCode = [
       code,
       variantSessionCode(session, this.#session),

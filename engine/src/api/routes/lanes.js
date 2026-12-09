@@ -15,7 +15,7 @@ import { reaches, routingIssue, LaneDestination, Lanes, LANE_LIMITS, PHYSICAL_PA
 import { parse, setOutputStage, setSourceStage, setSourceBand } from '../../session/session-model.js';
 import { outputChannelsCode, setSourceStageCode, setOutputStageCode, setSourceBandCode } from '../../sc/commands.js';
 import { assertModelsAvailable } from '../../contract/models.js';
-import { moveTargets, reorderLane, synchronizeLanes } from '../../session/session-lanes.js';
+import { moveTargets, reorderLane, materialize } from '../../session/session-lanes.js';
 import { route } from '../async-route.js';
 
 function findLane(session, id) {
@@ -187,7 +187,7 @@ export function registerLaneRoutes(api, engine, variants) {
       before = { steps: lane.steps, solo: lane.solo, mute: lane.mute };
       const step = edit(findLane(next, lane.id));
       parse(Lanes, next.lanes, 'Couloirs');
-      return { session: synchronizeLanes(next, current), strictVst: step?.type === 'vst3' ? step.id : undefined };
+      return { session: materialize(next, current), strictVst: step?.type === 'vst3' ? step.id : undefined };
     });
     const row = findLane(session, req.params.id);
     undos.set(row.id, { token, revision: row.revision, before });
@@ -253,7 +253,7 @@ export function registerLaneRoutes(api, engine, variants) {
           validateDestinations(current, lane, lane.destinations);
           const lanes = [...current.lanes];
           lanes.splice(Math.min(deleted.index, lanes.length), 0, lane);
-          return { session: synchronizeLanes({ ...current, lanes }, current) };
+          return { session: materialize({ ...current, lanes }, current) };
         });
         undos.delete(req.params.id);
         const lane = findLane(session, req.params.id);
@@ -263,7 +263,17 @@ export function registerLaneRoutes(api, engine, variants) {
         const undo = undos.get(lane.id);
         if (undo?.token !== data.token || undo.revision !== lane.revision)
           throw new ApiError('LANE_CHANGED', 409, 'Action inverse périmée.');
-        Object.assign(lane, undo.before);
+        // L'annulation rétablit la structure du couloir ; les réglages des étapes fixes restent ceux en cours
+        // (ils passent par leurs propres routes, qui transmettent les commandes à scsynth).
+        const current = new Map(lane.steps.filter((s) => s.type === 'processing' && !s.custom).map((s) => [s.id, s]));
+        Object.assign(lane, structuredClone(undo.before));
+        for (const step of lane.steps) {
+          const now = current.get(step.id);
+          if (!now || step.type !== 'processing' || step.custom) continue;
+          step.settings = structuredClone(now.settings);
+          if (now.variant) step.variant = structuredClone(now.variant);
+          else delete step.variant;
+        }
       });
     }),
   );
@@ -306,7 +316,7 @@ export function registerLaneRoutes(api, engine, variants) {
       const lane = { id: randomUUID(), kind: 'bus', steps: [], revision: 1, ...data };
       const session = await engine.mutate((current) => {
         validateDestinations(current, lane, lane.destinations);
-        return { session: synchronizeLanes({ ...current, lanes: [...current.lanes, lane] }, current) };
+        return { session: materialize({ ...current, lanes: [...current.lanes, lane] }, current) };
       });
       res.status(201).json(laneView(findLane(session, lane.id), session, engine));
     }),
@@ -326,7 +336,7 @@ export function registerLaneRoutes(api, engine, variants) {
         removed = lane;
         index = current.lanes.indexOf(lane);
         view = laneView(lane, current, engine);
-        return { session: synchronizeLanes({ ...current, lanes: current.lanes.filter((l) => l !== lane) }, current) };
+        return { session: materialize({ ...current, lanes: current.lanes.filter((l) => l !== lane) }, current) };
       });
       const inverse = { token, revision: version + 1 };
       undos.set(removed.id, { ...inverse, removed, index });
@@ -399,7 +409,7 @@ export function registerLaneRoutes(api, engine, variants) {
             locateStep(findLane(next, lane.id), step.id).step.bypass = edit.bypass;
             const bypassCode = (value) => `~mxVstBypass.(${JSON.stringify(owner)},${JSON.stringify(step.id)},${value})`;
             return {
-              session: synchronizeLanes(next, current),
+              session: materialize(next, current),
               code: bypassCode(edit.bypass),
               rollbackCode: bypassCode(step.bypass),
             };
@@ -448,7 +458,7 @@ export function registerLaneRoutes(api, engine, variants) {
         findLane(next, lane.id).destinations = destinations;
         if (lane.kind === 'output') next.outputChannels[lane.outputId] = destinations[0].firstChannel;
         return {
-          session: synchronizeLanes(next, current),
+          session: materialize(next, current),
           ...(lane.kind === 'output' && { code: outputChannelsCode(lane.outputId, destinations[0].firstChannel) }),
         };
       });

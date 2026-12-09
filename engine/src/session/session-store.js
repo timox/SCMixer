@@ -1,16 +1,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { synchronizeLanes } from './session-lanes.js';
+import { materialize, storedSession } from './session-lanes.js';
 import { Session } from '../contract/schemas.js';
-import { emptySession, migrateLegacyOutputFields, validateChannels } from './session-model.js';
+import {
+  checkLaneOwners,
+  normalizeFixedSettings,
+  emptySession,
+  migrateLegacyOutputFields,
+  validateChannels,
+} from './session-model.js';
 import { writeJsonAtomic } from './atomic-file.js';
 
 export class SessionStore {
   constructor(dataDir) {
     this.file = path.join(dataDir, 'session.json');
+    /** Message du dernier chargement si une session d'une version antérieure a été supprimée. */
+    this.discarded = null;
   }
 
   load() {
+    this.discarded = null;
     if (!fs.existsSync(this.file)) return emptySession();
     const unreadable = (why) => new Error(`Session illisible : ${this.file} (${why})`);
     let raw;
@@ -25,15 +34,11 @@ export class SessionStore {
     } catch (e) {
       throw unreadable(`JSON invalide : ${e.message}`);
     }
-    if (json?.version === 1) {
-      throw unreadable(
-        'session de version 1 (profil audio persisté) ; le contrat est passé à la version 3, le profil audio est désormais lu depuis TimoxVasio. Supprimer ce fichier pour repartir d’une session vide',
-      );
-    }
-    if (json?.version === 2) {
-      throw unreadable(
-        'session de version 2 (champs de traitement ratio, makeupDb, ceilingDb remplacés par les arguments réels des UGens) ; le contrat est passé à la version 3, sans migration. Supprimer ce fichier pour repartir d’une session vide',
-      );
+    if (Number.isInteger(json?.version) && json.version < 4) {
+      // Décision du 9 décembre 2026 : pas de migration, les sessions des versions antérieures sont supprimées.
+      fs.rmSync(this.file, { force: true });
+      this.discarded = `Session de version ${json.version} supprimée : le modèle couloir (version 4) ne la reprend pas.`;
+      return emptySession();
     }
     const r = Session.safeParse(migrateLegacyOutputFields(json));
     if (!r.success) {
@@ -42,13 +47,15 @@ export class SessionStore {
     }
     try {
       validateChannels(r.data.sources);
+      checkLaneOwners(r.data.sources, r.data.lanes);
+      normalizeFixedSettings(r.data.lanes);
     } catch (e) {
       throw unreadable(e.message);
     }
-    return synchronizeLanes(r.data);
+    return materialize(r.data);
   }
 
   save(session) {
-    writeJsonAtomic(this.file, session);
+    writeJsonAtomic(this.file, storedSession(session));
   }
 }

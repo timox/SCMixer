@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { emptySession } from '../src/session/session-model.js';
+import { storedSession } from '../src/session/session-lanes.js';
 import assert from 'node:assert/strict';
 import {
   CompBand,
@@ -98,13 +100,14 @@ test('constantes', () => {
   assert.deepEqual(OUTPUT_STAGES, ['mix', 'eq', 'infraHpf', 'sideHpf', 'clipper', 'compressor', 'limiter']);
 });
 test('session, création, patch, preset', () => {
-  const s = { version: 3, nextSourceSeq: 1, sources: [], outputs: { master: defaultOutput(), cue: defaultOutput() } };
+  const { lanes } = storedSession(emptySession());
+  const s = { version: 4, nextSourceSeq: 1, sources: [], lanes };
   assert.deepEqual(Session.parse(s), { ...s, outputChannels: { master: 1, cue: 3 } });
   assert.throws(() => Session.parse({ ...s, nextPresetSeq: 1 }));
   assert.throws(() => Session.parse({ ...s, audioProfile: { sampleRate: 48000, bufferFrames: 256 } }));
-  assert.throws(() => Session.parse({ ...s, version: 1 }));
-  assert.throws(() => Session.parse({ ...s, version: 2 }));
-  assert.throws(() => Session.parse({ ...s, version: 4 }));
+  assert.throws(() => Session.parse({ ...s, outputs: { master: defaultOutput(), cue: defaultOutput() } }));
+  assert.throws(() => Session.parse({ ...s, lanes: undefined }));
+  for (const version of [1, 2, 3]) assert.throws(() => Session.parse({ ...s, version }));
   assert.throws(() => SourceCreate.parse({ name: 'A', firstChannel: 1, width: 257 }));
   assert.deepEqual(SourcePatch.parse({ width: 2 }), { width: 2 });
   assert.throws(() => SourcePatch.parse({ id: 'x' }));
