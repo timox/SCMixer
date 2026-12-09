@@ -160,6 +160,7 @@ qt_add_qml_module(scmixer
         qml/graphs/TransferGraph.qml
         qml/graphs/StereoPosition.qml
         qml/graphs/SpectrumGraph.qml
+        qml/graphs/SpectrumBars.js
         qml/panels/pages/CompressorView.qml
         qml/panels/pages/FiltersPage.qml
         qml/panels/pages/EqPage.qml
@@ -172,6 +173,7 @@ qt_add_qml_module(scmixer
         qml/panels/ProcessingWorkspace.qml
         qml/panels/LanePresentation.js
         qml/panels/LaneRow.qml
+        qml/panels/LaneSpectrum.qml
         qml/panels/LaneStepInspector.qml
         qml/panels/LaneLibrary.qml
         qml/panels/LaneDestinations.qml

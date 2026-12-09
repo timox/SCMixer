@@ -91,6 +91,7 @@ export class MeterRelay {
       }
       if (address === '/mx/runtime') return this.#runtime(args);
       if (address === '/mx/spectrum') return this.#spectrum(args);
+      if (address === '/mx/lane-spectrum') return this.#laneSpectrum(args);
       return null;
     } catch {
       return null;
@@ -156,6 +157,13 @@ export class MeterRelay {
         scsynthReplyAgeMs: Math.round(num(replyAge) * 1000),
       },
     };
+  }
+
+  /** args : [laneId, 31 amplitudes] ; sclang a déjà converti le nœud d'analyse en couloir. */
+  #laneSpectrum(args) {
+    const [laneId, ...values] = args;
+    if (typeof laneId !== 'string' || !laneId || values.length !== 31 || !values.every(Number.isFinite)) return null;
+    return { type: 'laneSpectrum', data: { laneId, bands: values.map(toDb) } };
   }
 
   #spectrum(args) {

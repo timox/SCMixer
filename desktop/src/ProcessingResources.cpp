@@ -225,6 +225,11 @@ void ProcessingResources::readLaneLimits(QObject *owner, QJSValue done)
     m_client->request(ApiRoutes::getLanesLimits(), owner, laneReply(owner, std::move(done)));
 }
 
+void ProcessingResources::setLaneSpectrum(const QStringList &laneIds, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::putLanesSpectrum(), owner, laneReply(owner, std::move(done)), {{"laneIds", laneIds}});
+}
+
 void ProcessingResources::editLaneStep(const QString &lane, const QString &step, QVariantMap edit, qint64 revision,
                                        QObject *owner, QJSValue done)
 {

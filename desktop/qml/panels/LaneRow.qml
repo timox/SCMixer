@@ -80,7 +80,7 @@ Column {
         }
         GridLayout {
             width: parent.width
-            columns: width >= 420 ? (laneRow.controller.destinationsOpen ? 3 : 2) : 1
+            columns: width >= 420 ? 2 + Number(laneRow.controller.destinationsOpen) + Number(laneRow.controller.spectrumOpen === true) : 1
             columnSpacing: 6
             rowSpacing: 2
             Rectangle {
@@ -677,6 +677,19 @@ Column {
                         color: Theme.textPrimary
                     }
                 }
+            }
+
+            LaneSpectrum {
+                objectName: "lane-spectrum-" + laneRow.row.owner.id
+                visible: laneRow.controller.spectrumOpen === true && parent.columns > 1
+                Layout.preferredWidth: Theme.laneSpectrumWidth
+                Layout.preferredHeight: Theme.laneCardHeight
+                Layout.alignment: Qt.AlignTop
+                bands: laneRow.controller.spectra?.[laneRow.row.owner.id] || []
+                bandsHz: laneRow.controller.spectrumBandsHz || []
+                range: laneRow.row.range
+                barColor: laneRow.row.role ? Theme[laneRow.row.role] : Theme.accent
+                muted: laneRow.row.owner.mute === true
             }
 
             Rectangle {

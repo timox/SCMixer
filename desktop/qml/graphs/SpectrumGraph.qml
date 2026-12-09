@@ -1,5 +1,6 @@
 import QtQuick
 import SCMixer.Theme
+import "SpectrumBars.js" as Bars
 
 ThemeCanvas {
     id: graph
@@ -54,19 +55,8 @@ ThemeCanvas {
         graph.series.forEach(function (line) {
             if (!line.values || line.values.length !== graph.bandsHz.length) return;
             if (line.bars) {
-                const spacing = graph.bandsHz.length > 1 ? graph.xOf(graph.bandsHz[1]) - graph.xOf(graph.bandsHz[0]) : 6
-                const w = Math.max(1, spacing * 0.79)
-                line.values.forEach(function (db, i) {
-                    const x = graph.xOf(graph.bandsHz[i]) - w / 2
-                    const y = graph.yOf(db)
-                    ctx.fillStyle = line.color; ctx.globalAlpha = 0.5
-                    ctx.fillRect(x, y, w, bottom - y)
-                    ctx.globalAlpha = 1
-                    if (Number.isFinite(line.peaks?.[i])) {
-                        ctx.fillStyle = Theme.textPrimary
-                        ctx.fillRect(x, graph.yOf(line.peaks[i]), w, 1.5)
-                    }
-                })
+                Bars.draw(ctx, {values: line.values, bandsHz: graph.bandsHz, xOf: graph.xOf, yOf: graph.yOf, bottom,
+                    color: line.color, opacity: 0.5, peaks: line.peaks, peakColor: Theme.textPrimary})
                 return
             }
             ctx.setLineDash(line.dashed ? [4, 3] : []);

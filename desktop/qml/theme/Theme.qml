@@ -42,6 +42,7 @@ QtObject {
     readonly property string bandLow: "#d9845a"
     readonly property string bandMid: "#6cc08b"
     readonly property string bandHigh: "#5aa9e6"
+    readonly property string spectrumHatch: "#38a4b2be"
     readonly property string bandHighFaint: "#405aa9e6"
     readonly property string preview: "#ffffff"
     readonly property string dynamics: warn
@@ -219,6 +220,9 @@ QtObject {
     readonly property int gridStep: 24
     readonly property real bypassedOpacity: 0.55
     readonly property int laneIndent: 12
+    readonly property int laneSpectrumWidth: 200
+    readonly property real laneSpectrumRangeOpacity: 0.12
+    readonly property real laneSpectrumOutOfBandOpacity: 0.35
     readonly property int markerWidth: 2
     readonly property int selectionBarWidth: 3
     readonly property int labelGap: 3

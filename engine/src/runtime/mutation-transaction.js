@@ -2,7 +2,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { ApiError } from '../contract/errors.js';
 import { laneSplitterCode } from '../sc/lane-splitters.js';
 import { variantSessionCode } from '../sc/variant-code.js';
-import { laneVstOrderCode, outputLaneCode, sourceLaneCode, laneSendCode, restoreSessionCode } from '../sc/commands.js';
+import {
+  laneVstOrderCode,
+  outputLaneCode,
+  sourceLaneCode,
+  laneSendCode,
+  restoreSessionCode,
+  laneSpectrumCode,
+} from '../sc/commands.js';
 import { materialize } from '../session/session-lanes.js';
 import { sameInputRouting } from '../session/source-inputs.js';
 import { assertSessionFitsSizing } from './server-options.js';
@@ -62,6 +69,11 @@ export class MutationTransaction {
     ]
       .filter(Boolean)
       .join('; ');
+    // Les nœuds d'analyse suivent la fin des couloirs : reconstruits dans la même commande que la mutation.
+    const spectrumLanes = new Set(
+      [...(ctx.laneSpectrum ?? [])].filter((id) => session.lanes.some((lane) => lane.id === id)),
+    );
+    const spectrumCode = processingCode && ctx.laneSpectrum?.size ? laneSpectrumCode(session, spectrumLanes) : '';
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#host.sizing());
     const routing = (s) => s.sources.map(({ id, name, inputs }) => ({ id, name, inputs }));
@@ -106,8 +118,9 @@ export class MutationTransaction {
       }
       if (processingCode) {
         dispatched = true;
-        await ctx.queue.run(processingCode);
+        const reply = await ctx.queue.run(spectrumCode ? `${processingCode}; ${spectrumCode}` : processingCode);
         acknowledged = true;
+        if (spectrumCode) this.#host.acceptLaneSpectrum(ctx, spectrumLanes, reply);
       }
       if (this.#host.ctx() !== ctx) throw this.#host.notRunning('arrêt pendant la commande');
       await this.#host.restoreVst(ctx, session, strictVst);
@@ -137,6 +150,12 @@ export class MutationTransaction {
             .filter(Boolean)
             .join('; ');
           if (restore) await ctx.queue.run(`${restore}; ~mxSync.(~mxServer)`);
+          if (restore && ctx.laneSpectrum?.size)
+            this.#host.acceptLaneSpectrum(
+              ctx,
+              ctx.laneSpectrum,
+              await ctx.queue.run(laneSpectrumCode(this.#host.session(), ctx.laneSpectrum)),
+            );
         }
         await this.#host.restoreVst(ctx, this.#host.session());
       } catch (restoreError) {

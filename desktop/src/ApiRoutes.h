@@ -186,6 +186,16 @@ inline Operation getLanesLimits()
     return {QStringLiteral("GET"), QStringLiteral("/api/lanes/limits")};
 }
 
+inline Operation getLanesSpectrum()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/lanes/spectrum")};
+}
+
+inline Operation putLanesSpectrum()
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/lanes/spectrum")};
+}
+
 inline Operation postLanesByIdSteps(const QString &id)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps")};

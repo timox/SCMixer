@@ -117,6 +117,11 @@ Item {
         function monitorLane(lane,fields,revision,owner,done) { change={lane,fields,revision,done} }
         function editLaneStep(lane,step,fields,revision,owner,done) { change={lane,step,fields,revision,done} }
         function readLanes(owner, done) { done(root.clone(laneData), "") }
+        property var spectrumRequests: []
+        function setLaneSpectrum(ids, owner, done) {
+            spectrumRequests = spectrumRequests.concat([ids])
+            done({laneIds:ids, unplaced:[], bandsHz:Array.from({length:31}, (_, i) => 1000 * Math.pow(2, (i - 17) / 3)), rateHz:15}, "")
+        }
         function moveStep(lane, step, after, revision, owner, done) {
             ++moveCount
             moveRequest = {lane, step, after, revision, done}
@@ -387,6 +392,48 @@ Item {
                 compare(view.readings["low/-1"].peakDb,-36)
                 targets.laneData=[Object.assign({},changed,{revision:6}),band("low"),band("high")]; view.refresh()
                 verify(!view.undo)
+            } finally { tab.showLanes=false }
+        }
+
+        // Colonne Spectre : couloirs affichés envoyés au moteur, plage et couleur de bande, hachure d'un couloir muet.
+        function test_laneSpectrumColumn() {
+            const split={id:"split",type:"splitter",bands:[{laneId:"sp-low",fromHz:0,toHz:180},{laneId:"sp-high",fromHz:180,toHz:20000}]}
+            const lane={id:"sp-bus",kind:"bus",width:2,name:"Bus S",revision:1,steps:[split,{id:"sum",type:"sum",splitterId:"split"}],destinations:[]}
+            const band=(id,mute)=>({id,kind:"band",splitterId:"split",name:id,revision:1,width:2,steps:[],destinations:[],mute})
+            targets.laneData=[lane,band("sp-low",false),band("sp-high",true)]
+            targets.spectrumRequests=[]
+            mouseClick(child(tab,"pick-lanes"))
+            try {
+                const view=child(tab,"lane-view")
+                tryVerify(()=>view.editable && view.lanes.length===3)
+                mouseClick(child(view,"open-lane-sp-bus"))
+                view.inspectorOpen=false
+                tryVerify(()=>view.inDetail)
+                compare(targets.spectrumRequests.length,0)
+                const toggle=child(view,"lane-toggle-spectrum")
+                mouseClick(toggle)
+                tryVerify(()=>targets.spectrumRequests.length===1)
+                compare(targets.spectrumRequests[0],["sp-bus","sp-low","sp-high"])
+                compare(view.spectrumBandsHz.length,31)
+                tryVerify(()=>!!child(view,"lane-spectrum-sp-low") && child(view,"lane-spectrum-sp-low").visible)
+                const top=child(view,"lane-spectrum-sp-bus"), low=child(view,"lane-spectrum-sp-low"), high=child(view,"lane-spectrum-sp-high")
+                compare(low.range,{fromHz:0,toHz:180})
+                compare(top.range,null)
+                verify(String(low.barColor)!==String(top.barColor) && String(low.barColor)!==String(high.barColor))
+                verify(high.muted && !low.muted && !top.muted)
+                verify(!low.measured)
+                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-low",bands:Array(31).fill(-30)})
+                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-high",bands:"invalide"})
+                verify(low.measured)
+                compare(low.bandsHz.length,31)
+                verify(!high.measured)
+                mouseClick(toggle)
+                tryVerify(()=>targets.spectrumRequests.length===2)
+                compare(targets.spectrumRequests[1],[])
+                compare(Object.keys(view.spectra).length,0)
+                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-low",bands:Array(31).fill(-30)})
+                compare(Object.keys(view.spectra).length,0)
+                verify(!low.visible)
             } finally { tab.showLanes=false }
         }
 
