@@ -12,6 +12,7 @@ Document unique qui rassemble, dans l'ordre d'exécution, les dernières instruc
 | 2 | Restructuration, lot 7 (graphe audio) | `restructuration-graphe-audio-agent.md` | fait (selon l'utilisateur) | lots 1 et 2 |
 | 3 | Vérification avant la refonte | `verification-restructuration-agent.md` | à faire | lots 0 à 7 |
 | 4 | Refonte graphique, étapes A à G | `refonte-graphique-agent.md` | à faire | GO de la partie 3 |
+| 4 bis | Direction graphique cible (8 déc.), lots 1 à 6 : amende A, B, C, D | `direction-cible-agent.md` | à faire, **prioritaire sur les valeurs de A à D** | mêmes prérequis que la partie 4 ; Étape 0 de la consigne faite |
 | 5 | Graphe audio : rendu et rails emboîtés | `rendu-graphe-audio-agent.md` | à faire | lot 7 |
 | 6 | Graphe audio : déplacement des blocs | `deplacement-blocs-agent.md` | **bloqué** | décisions moteur ; partie 5 |
 | 7 | Vue Graphe audio (ensembles, sélection, inspecteur) | `vue-graphe-audio-agent.md` | à faire | lots faits ; maquettes 4 bis et 4 ter |
