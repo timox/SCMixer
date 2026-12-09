@@ -28,7 +28,7 @@
  *   ~mxReplaceSource.(id, meterId, inputChannels, width, proc)   -> ~mxNodeIds.(id)  (fondu enchaîné)
  *   ~mxRemoveSource.(id)                        -> fondu à zéro puis /n_free différé (voir plus bas)
  *   ~mxSourceApply.(id, ops, order)             -> opérations du plan de couloir sur les nœuds fixes
- *   ~mxSetOutputStage.(output, stage, controls)
+ *   ~mxOutputApply.(output, ops, order)         -> opérations du plan de couloir sur les nœuds de sortie
  *   ~mxResetMoog.(id)
  *   ~mxNodeIds.(id)                             -> IDs des Synths présents, dans l'ordre de la chaîne
  *
@@ -953,39 +953,6 @@
 
 // === SORTIES : étages ===
 
-~mxSetOutputPlugin = { |state, stage, values, all|
-  var inserted = values[\inserted] == 1;
-  var node = state[\nodes][stage];
-  var model = if(stage == \compressor) { values[\model] ?? { state[\model] } } { \Limiter };
-  var defName, args, predecessor;
-  var changed = if(stage == \limiter) { state[\limiterDurMs] != values[\limiterDurMs] } { state[\model] != model };
-  if(stage == \compressor) {
-    defName = ~mxCompressorDefs[model];
-    if(defName.isNil) { Error("Modèle de compresseur inconnu : " ++ model).throw };
-    if(inserted and: { ~mxModels[model] != true }) {
-      Error("Modèle de compresseur indisponible : " ++ model).throw;
-    };
-  } {
-    defName = \mx_output_limiter;
-  };
-  if(inserted) {
-    if(node.isNil or: { changed }) {
-      predecessor = if(stage == \limiter) { state[\nodes][\compressor] ?? { state[\nodes][\base] } } {
-        state[\nodes][\base]
-      };
-      args = ~mxForDef.(defName, all, true);
-      state[\nodes][stage] = ~mxInstallStage.(node, predecessor, defName, [\bus, state[\bus].index] ++ args);
-    } {
-      args = ~mxForDef.(defName, all, true, true);
-      if(args.notEmpty) { node.set(*args) };
-    };
-  } {
-    if(node.notNil) { node.free; state[\nodes].removeAt(stage) };
-  };
-  if(stage == \compressor) { state[\model] = model };
-  if(stage == \limiter) { state[\limiterDurMs] = values[\limiterDurMs] };
-};
-
 ~mxSetLaneSends = { |id, master, cue|
   var source = ~mxSource.(id), node = source[\nodes][\mix], cond = Condition(false), actual;
   var reply = OSCFunc({ |msg|
@@ -1009,21 +976,6 @@
   if(confirmed != firstChannel) { Error("Paire de sortie non confirmée dans scsynth").throw };
   state[\firstChannel] = firstChannel;
   firstChannel
-};
-
-~mxSetOutputStage = { |output, stage, values|
-  var state = ~mxOutputs[output];
-  var all, args;
-  if(state.isNil) { Error("Sortie inconnue : " ++ output).throw };
-  if(~mxOutputStages.includes(stage).not) { Error("Étage de sortie inconnu : " ++ stage).throw };
-  all = ~mxControls.(values);
-  if(stage == \compressor or: { stage == \limiter }) {
-    ~mxSetOutputPlugin.(state, stage, values, all);
-  } {
-    args = ~mxForDef.(\mx_output_base, all, true);
-    if(args.notEmpty) { state[\nodes][\base].set(*args) };
-  };
-  true
 };
 
 // === SORTIES : opérations du plan de couloir (lot 2c du modèle couloir) ===

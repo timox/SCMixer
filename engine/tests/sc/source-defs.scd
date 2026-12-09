@@ -16,7 +16,7 @@
 var root = thisProcess.nowExecutingPath.dirname.dirname.dirname;
 var server = Server(\mxtest, NetAddr("127.0.0.1", 57140));
 var done = false;
-var finish, fail, check, query, parse, sourceTree, expectChain, defaultProc, outStage, with, getControl, setStage, orderStages;
+var finish, fail, check, query, parse, sourceTree, expectChain, defaultProc, outStage, setOut, with, getControl, setStage, orderStages;
 
 finish = { |line|
   if(done.not) {
@@ -72,6 +72,25 @@ orderStages = { |id, stages|
   ~mxSourceApply.(id, (1..(order.size - 1)).collect { |i| (op: \move, key: order[i], after: order[i - 1]) }, order);
 };
 outStage = { |stage, pairs| with.(~mxFixture[\outputs][stage], pairs ? []) };
+// Règle un étage de sortie par les opérations du plan de couloir (~mxOutputApply), comme le moteur.
+setOut = { |output, stage, values|
+  var state = ~mxOutputs[output], present = { |k| state[\nodes][k].notNil }, keys, def, after;
+  if([\compressor, \limiter].includes(stage).not) {
+    ~mxOutputApply.(output, [(op: \set, key: \base, controls: values)],
+      [\base] ++ [\compressor, \limiter].select(present));
+  } {
+    if(values[\inserted] == 1) {
+      def = if(stage == \compressor) { ~mxCompressorDefs[values[\model] ?? { state[\model] }] } { \mx_output_limiter };
+      after = if(stage == \limiter and: { present.(\compressor) }) { \compressor } { \base };
+      keys = [\compressor, \limiter].select { |k| k == stage or: { present.(k) } };
+      ~mxOutputApply.(output, [(op: \ensure, key: stage, def: def, controls: values, after: after)], [\base] ++ keys);
+    } {
+      keys = [\compressor, \limiter].select { |k| k != stage and: { present.(k) } };
+      ~mxOutputApply.(output, [(op: \keep, keys: keys)], [\base] ++ keys);
+    };
+  };
+  true
+};
 // Valeur d'un contrôle lue sur le serveur (/s_get), avec délai : prouve que le nom du contrat arrive à scsynth.
 getControl = { |node, name|
   var value, cond = Condition.new;
@@ -143,8 +162,8 @@ server.waitForBoot({
 
     ~mxInit.(server, 256);
     check.(~mxModels == (Compander: true, CompanderD: true, FaustRMS: true), "modèles de compresseur " ++ ~mxModels);
-    ~mxSetOutputStage.(\master, \mix, outStage.(\mix, [\mixVolume, 0]));
-    ~mxSetOutputStage.(\cue, \mix, outStage.(\mix, [\mixVolume, 0]));
+    setOut.(\master, \mix, outStage.(\mix, [\mixVolume, 0]));
+    setOut.(\cue, \mix, outStage.(\mix, [\mixVolume, 0]));
 
     // Bus : le premier bus privé alloué est celui des options (contrat : 260 avec 256 entrées et 4 sorties).
     check.(~mxMasterBus.index == server.options.firstPrivateBus, "premier bus privé " ++ ~mxMasterBus.index);
@@ -404,19 +423,19 @@ server.waitForBoot({
     check.((getControl.(~mxSources["src-3"][\nodes][\pitch], \windowSize) - 0.1).abs < 1e-6, "windowSize");
 
     // Compresseur de sortie : inserts indépendants du traitement de base.
-    ~mxSetOutputStage.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorBypass, 0]));
-    ~mxSetOutputStage.(\cue, \compressor, outStage.(\compressor, [\inserted, 1, \model, \FaustRMS, \compressorBypass, 0]));
+    setOut.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorBypass, 0]));
+    setOut.(\cue, \compressor, outStage.(\compressor, [\inserted, 1, \model, \FaustRMS, \compressorBypass, 0]));
     1.wait;
     outputDefs = query.(~mxOutputGroup.nodeID)[\children].collect { |c| c[\def] }.asArray.sort;
     check.(outputDefs == ["mx_output_base", "mx_output_base", "mx_output_companderD", "mx_output_faustRMS", "mx_output_writer", "mx_output_writer"],
       "bascule de compresseur inattendue " ++ outputDefs);
     // Une attaque de 100 ms après la création du Synth reste valide pour CompanderD.
-    ~mxSetOutputStage.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorAttackMs, 100, \compressorBypass, 0]));
-    ~mxSetOutputStage.(\cue, \eq, outStage.(\eq, [\eqLow, 0.6, \eqHigh, 0.4, \eqLowFreq, 150, \eqMidRq, 0.5]));
-    ~mxSetOutputStage.(\cue, \infraHpf, outStage.(\infraHpf, [\infraHpfEnabled, 1, \infraHpfHz, 30]));
-    ~mxSetOutputStage.(\cue, \sideHpf, outStage.(\sideHpf, [\sideHpfEnabled, 1, \sideHpfHz, 120]));
-    ~mxSetOutputStage.(\cue, \clipper, outStage.(\clipper, [\clipperEnabled, 1, \clipperLo, -0.8, \clipperHi, 0.9]));
-    ~mxSetOutputStage.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterEnabled, 1, \limiterCeilingDb, -2]));
+    setOut.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorAttackMs, 100, \compressorBypass, 0]));
+    setOut.(\cue, \eq, outStage.(\eq, [\eqLow, 0.6, \eqHigh, 0.4, \eqLowFreq, 150, \eqMidRq, 0.5]));
+    setOut.(\cue, \infraHpf, outStage.(\infraHpf, [\infraHpfEnabled, 1, \infraHpfHz, 30]));
+    setOut.(\cue, \sideHpf, outStage.(\sideHpf, [\sideHpfEnabled, 1, \sideHpfHz, 120]));
+    setOut.(\cue, \clipper, outStage.(\clipper, [\clipperEnabled, 1, \clipperLo, -0.8, \clipperHi, 0.9]));
+    setOut.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterEnabled, 1, \limiterCeilingDb, -2]));
     server.sync;
     node = ~mxOutputs[\cue][\nodes][\base];
     check.((getControl.(node, \eqLowFreq) - 150).abs < 1e-6, "eqLowFreq de sortie");
@@ -425,7 +444,7 @@ server.waitForBoot({
     check.(getControl.(node, \infraHpfHz) == 30, "infraHpfHz");
     // Le contrôle initialisé du limiteur change par remplacement du seul insert.
     oldPitch = ~mxOutputs[\cue][\nodes][\limiter].nodeID;
-    ~mxSetOutputStage.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterEnabled, 1, \limiterCeilingDb, -2, \limiterDurMs, 30]));
+    setOut.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterEnabled, 1, \limiterCeilingDb, -2, \limiterDurMs, 30]));
     server.sync;
     check.(~mxOutputs[\cue][\nodes][\limiter].nodeID != oldPitch, "durée modifiée sans remplacement du limiteur");
     check.(getControl.(~mxOutputs[\cue][\nodes][\limiter], \limiterDurMs) == 30, "limiterDurMs du nouveau processeur");
@@ -449,7 +468,7 @@ server.waitForBoot({
       };
       raised = false;
       try {
-        ~mxSetOutputStage.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterDurMs, 45]));
+        setOut.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterDurMs, 45]));
       } { |error| raised = error.errorString.find("confirmation perdue").notNil };
       ~mxQueryStageGroup = realQuery;
       server.sync;
