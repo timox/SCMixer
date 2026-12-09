@@ -1,108 +1,147 @@
 import { isDeepStrictEqual } from 'node:util';
-import { sourceControls,outputControls } from '../contract/controls.js';
+import { sourceControls, outputControls } from '../contract/controls.js';
 import { outputSynthDefEntry } from '../contract/synthdef-catalog.js';
 import { buildVariant } from './variant-code.js';
 import { toScEvent } from './commands.js';
 
-const stages = new Set(['smoothing','inputCompressor','eq','hp','lp','pitch','bandCompressor']);
-const baseOutput = ['infraHpf','sideHpf','eq','mix','clipper'];
+const stages = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
+const baseOutput = ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper'];
 
 function activeCuts(steps) {
-  return steps.flatMap(step => step.type === 'splitter' && !step.bypass
-    ? [...step.bands.slice(1).map(b => b.fromHz), ...step.bands.flatMap(b => activeCuts(bandSteps(b)))] : []);
+  return steps.flatMap((step) =>
+    step.type === 'splitter' && !step.bypass
+      ? [...step.bands.slice(1).map((b) => b.fromHz), ...step.bands.flatMap((b) => activeCuts(bandSteps(b)))]
+      : [],
+  );
 }
 function bandSteps(band) {
-  return band.splitter ? [band.splitter,...band.steps] : band.steps;
+  return band.splitter ? [band.splitter, ...band.steps] : band.steps;
 }
 
 // Each split needs its band buses and an intermediate upper bus for every cut after the first.
 export function laneBandBusCount(steps) {
-  return steps.reduce((count,step) => count + (step.type === 'splitter' && !step.bypass
-    ? 2 * step.bands.length - 2 + step.bands.reduce((n,b) => n + laneBandBusCount(bandSteps(b)),0) : Number(step.type === 'selector')),0);
+  return steps.reduce(
+    (count, step) =>
+      count +
+      (step.type === 'splitter' && !step.bypass
+        ? 2 * step.bands.length - 2 + step.bands.reduce((n, b) => n + laneBandBusCount(bandSteps(b)), 0)
+        : Number(step.type === 'selector')),
+    0,
+  );
 }
 
-function plan(lane,session) {
+function plan(lane, session) {
   const blocks = [];
   let busCount = 0;
   const memories = new Map();
-  function withTaps(chain,entry) {
+  function withTaps(chain, entry) {
     const taps = new Map();
-    for (const step of chain.filter(s => s.type === 'selector')) {
+    for (const step of chain.filter((s) => s.type === 'selector')) {
       const source = step.pointB === 'entry' ? entry : step.pointB;
-      if (source && !chain.slice(0,chain.indexOf(step)).some(s => s.id === source))
+      if (source && !chain.slice(0, chain.indexOf(step)).some((s) => s.id === source))
         throw Error('Le point B doit précéder le sélecteur au même niveau.');
       const bus = ++busCount;
-      memories.set(step.id,bus);
-      if (!taps.has(source)) taps.set(source,[]);
-      taps.get(source).push({type:'tap',left:bus});
+      memories.set(step.id, bus);
+      if (!taps.has(source)) taps.set(source, []);
+      taps.get(source).push({ type: 'tap', left: bus });
     }
-    return [...(taps.get(null) ?? []),...chain.flatMap(s => [s,...(taps.get(s.id) ?? [])])];
+    return [...(taps.get(null) ?? []), ...chain.flatMap((s) => [s, ...(taps.get(s.id) ?? [])])];
   }
-  function compile(chain,bus,ops) {
+  function compile(chain, bus, ops) {
     for (const step of chain) {
       if ((step.bypass && step.type !== 'selector') || step.type === 'sum' || step.type === 'vst3') continue;
       if (step.type === 'tap') {
-        ops.push({kind:'laneTap',bus,left:step.left});
+        ops.push({ kind: 'laneTap', bus, left: step.left });
       } else if (step.type === 'selector') {
-        ops.push({kind:'laneSelect',id:step.id,bus,left:memories.get(step.id),args:{selectedB:Number(!step.bypass && !!step.selectedB)}});
+        ops.push({
+          kind: 'laneSelect',
+          id: step.id,
+          bus,
+          left: memories.get(step.id),
+          args: { selectedB: Number(!step.bypass && !!step.selectedB) },
+        });
       } else if (step.type === 'splitter') {
         const bands = step.bands;
-        const cuts = bands.slice(1).map(b => b.fromHz);
-        const nested = bands.map(b => activeCuts(bandSteps(b)));
+        const cuts = bands.slice(1).map((b) => b.fromHz);
+        const nested = bands.map((b) => activeCuts(bandSteps(b)));
         const buses = bands.map(() => ++busCount);
         let upper = bus;
-        cuts.forEach((hz,i) => {
-          const next = i === cuts.length - 1 ? buses[i+1] : ++busCount;
-          ops.push({kind:'laneSplit',id:step.id,bus:upper,low:buses[i],high:next,hz});
+        cuts.forEach((hz, i) => {
+          const next = i === cuts.length - 1 ? buses[i + 1] : ++busCount;
+          ops.push({ kind: 'laneSplit', id: step.id, bus: upper, low: buses[i], high: next, hz });
           upper = next;
         });
-        bands.forEach((band,i) => {
-          const remaining = cuts.slice(i+1).concat(nested.flatMap((values,j) => i === j ? [] : values));
-          remaining.forEach(hz => ops.push({kind:'lanePhase',bus:buses[i],hz}));
-          compile(withTaps(bandSteps(band),null),buses[i],ops);
-          ops.push({kind:'laneMeter',bus:buses[i],meter:band.id});
+        bands.forEach((band, i) => {
+          const remaining = cuts.slice(i + 1).concat(nested.flatMap((values, j) => (i === j ? [] : values)));
+          remaining.forEach((hz) => ops.push({ kind: 'lanePhase', bus: buses[i], hz }));
+          compile(withTaps(bandSteps(band), null), buses[i], ops);
+          ops.push({ kind: 'laneMeter', bus: buses[i], meter: band.id });
         });
-        const solos = bands.some(b => b.solo);
-        for (let i=1;i<bands.length;i++)
-          ops.push({kind:'laneSum',bus,left:i === 1 ? buses[0] : bus,right:buses[i],
-            ...(solos && {args:{leftGain:Number(i !== 1 || !!bands[0].solo),rightGain:Number(!!bands[i].solo)}}),
-            ...(i === 1 && {bands:bands.map((b,j) => [b.id,buses[j]])})});
+        const solos = bands.some((b) => b.solo);
+        for (let i = 1; i < bands.length; i++)
+          ops.push({
+            kind: 'laneSum',
+            bus,
+            left: i === 1 ? buses[0] : bus,
+            right: buses[i],
+            ...(solos && {
+              args: { leftGain: Number(i !== 1 || !!bands[0].solo), rightGain: Number(!!bands[i].solo) },
+            }),
+            ...(i === 1 && { bands: bands.map((b, j) => [b.id, buses[j]]) }),
+          });
       } else if (step.type === 'processing' && (stages.has(step.stage) || step.scope === 'output')) {
-        const {stage,settings} = step;
+        const { stage, settings } = step;
         let kind = stage === 'bandCompressor' ? 'dyn' : stage;
         if (stage === 'hp' || stage === 'lp') kind += settings.model;
-        let definition = step.scope === 'output' ? outputSynthDefEntry(stage,step.model)?.def : undefined;
+        let definition = step.scope === 'output' ? outputSynthDefEntry(stage, step.model)?.def : undefined;
         if (step.scope === 'output' && !definition) throw Error('Modèle de sortie inconnu.');
         if (step.variantId) {
-          const variant = step.variant ?? session.variants?.find?.(v => v.id === step.variantId)
-            ?? session.sources.flatMap(s => Object.values(s.variants ?? {})).find(v => v.id === step.variantId);
+          const variant =
+            step.variant ??
+            session.variants?.find?.((v) => v.id === step.variantId) ??
+            session.sources.flatMap((s) => Object.values(s.variants ?? {})).find((v) => v.id === step.variantId);
           if (!variant?.def) throw Error('Définition de variante inconnue : ' + step.variantId);
           definition = variant.def;
         }
-        const controls = step.scope === 'output' ? outputControls(stage,settings)
-          : stage === 'bandCompressor' ? Object.assign({},...Object.entries(settings).map(([group,v]) => sourceControls(group,v))) : sourceControls(stage,settings);
-        const args = Object.fromEntries(Object.entries(controls).filter(([,v]) => typeof v === 'number' || typeof v === 'boolean'));
-        ops.push({kind,id:step.id,bus,args,...(definition && {definition})});
+        const controls =
+          step.scope === 'output'
+            ? outputControls(stage, settings)
+            : stage === 'bandCompressor'
+              ? Object.assign({}, ...Object.entries(settings).map(([group, v]) => sourceControls(group, v)))
+              : sourceControls(stage, settings);
+        const args = Object.fromEntries(
+          Object.entries(controls).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean'),
+        );
+        ops.push({ kind, id: step.id, bus, args, ...(definition && { definition }) });
       } else throw Error('Étape non prise en charge dans le couloir : ' + (step.stage ?? step.type));
     }
   }
-  const root = withTaps(lane.steps,lane.kind === 'source' ? lane.steps.find(s => !s.custom && s.stage === 'input')?.id : null);
-  root.forEach((step,i) => {
-    if (!(['splitter','tap','selector'].includes(step.type) || step.custom && step.type === 'processing')) return;
+  const root = withTaps(
+    lane.steps,
+    lane.kind === 'source' ? lane.steps.find((s) => !s.custom && s.stage === 'input')?.id : null,
+  );
+  root.forEach((step, i) => {
+    if (!(['splitter', 'tap', 'selector'].includes(step.type) || (step.custom && step.type === 'processing'))) return;
     if (step.bypass && step.type !== 'selector') return;
-    const before = root.slice(0,i).filter(s => s.type === 'processing' && !s.custom);
-    const after = root.slice(i+1).filter(s => s.type === 'processing' && !s.custom);
-    if (lane.kind === 'source' && (!before.some(s => s.stage === 'input') || !after.some(s => s.stage === 'mix')))
+    const before = root.slice(0, i).filter((s) => s.type === 'processing' && !s.custom);
+    const after = root.slice(i + 1).filter((s) => s.type === 'processing' && !s.custom);
+    if (lane.kind === 'source' && (!before.some((s) => s.stage === 'input') || !after.some((s) => s.stage === 'mix')))
       throw Error('L’étape doit être située entre la prise et le mixage de source.');
-    if (lane.kind === 'output' && before.some(s => baseOutput.includes(s.stage)) && after.some(s => baseOutput.includes(s.stage)))
+    if (
+      lane.kind === 'output' &&
+      before.some((s) => baseOutput.includes(s.stage)) &&
+      after.some((s) => baseOutput.includes(s.stage))
+    )
       throw Error('Insertion impossible à l’intérieur de la SynthDef de sortie.');
-    const anchors = after.map(s => lane.kind === 'output' && baseOutput.includes(s.stage) ? 'base' : s.stage === 'bandCompressor' ? 'dyn' : s.stage);
+    const anchors = after.map((s) =>
+      lane.kind === 'output' && baseOutput.includes(s.stage) ? 'base' : s.stage === 'bandCompressor' ? 'dyn' : s.stage,
+    );
     const ops = [];
-    compile([step],0,ops);
-    blocks.push({anchors,ops});
+    compile([step], 0, ops);
+    blocks.push({ anchors, ops });
   });
-  if (lane.kind === 'bus') blocks.push({anchors:[],ops:[{kind:'laneMeter',bus:0,meter:lane.id}]});
-  return {blocks,busCount};
+  if (lane.kind === 'bus') blocks.push({ anchors: [], ops: [{ kind: 'laneMeter', bus: 0, meter: lane.id }] });
+  return { blocks, busCount };
 }
 
 function sc(value) {
@@ -110,44 +149,72 @@ function sc(value) {
   if (typeof value === 'string') return JSON.stringify(value);
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (value && typeof value === 'object')
-    return '(' + Object.entries(value).map(([key,v]) => key + ': ' + (key === 'args' ? toScEvent(v) : sc(v))).join(',') + ')';
+    return (
+      '(' +
+      Object.entries(value)
+        .map(([key, v]) => key + ': ' + (key === 'args' ? toScEvent(v) : sc(v)))
+        .join(',') +
+      ')'
+    );
   throw Error('Valeur de couloir non représentable dans SuperCollider.');
 }
 
-export function laneSplitterCode(session,previous,force=false) {
+export function laneSplitterCode(session, previous, force = false) {
   const commands = [];
   for (const lane of session.lanes ?? []) {
-    const current = plan(lane,session), prior = previous?.lanes?.find(l => l.id === lane.id);
-    const old = prior && plan(prior,previous);
+    const current = plan(lane, session),
+      prior = previous?.lanes?.find((l) => l.id === lane.id);
+    const old = prior && plan(prior, previous);
     if (!current.blocks.length && !old?.blocks.length) continue;
-    if (!force && old && (lane.kind !== 'source' ||
-        isDeepStrictEqual(session.sources.find(s => s.id === lane.sourceId)?.inputs,previous.sources.find(s => s.id === lane.sourceId)?.inputs) &&
-        session.sources.find(s => s.id === lane.sourceId)?.width === previous.sources.find(s => s.id === lane.sourceId)?.width)) {
-      if (isDeepStrictEqual(current,old)) continue;
+    if (
+      !force &&
+      old &&
+      (lane.kind !== 'source' ||
+        (isDeepStrictEqual(
+          session.sources.find((s) => s.id === lane.sourceId)?.inputs,
+          previous.sources.find((s) => s.id === lane.sourceId)?.inputs,
+        ) &&
+          session.sources.find((s) => s.id === lane.sourceId)?.width ===
+            previous.sources.find((s) => s.id === lane.sourceId)?.width))
+    ) {
+      if (isDeepStrictEqual(current, old)) continue;
       const choices = [];
-      for (const [i,block] of current.blocks.entries()) for (const [j,op] of block.ops.entries()) {
-        const previousOp = old.blocks[i]?.ops[j];
-        if (op.kind === 'laneSelect' && previousOp?.id === op.id && previousOp.kind === op.kind &&
-            previousOp.args.selectedB !== op.args.selectedB) {
-          previousOp.args.selectedB = op.args.selectedB;
-          choices.push('~mxLaneChoice.(' + [lane.kind,lane.sourceId ?? lane.outputId ?? lane.id,op.id,op.args.selectedB].map(sc).join(', ') + ')');
+      for (const [i, block] of current.blocks.entries())
+        for (const [j, op] of block.ops.entries()) {
+          const previousOp = old.blocks[i]?.ops[j];
+          if (
+            op.kind === 'laneSelect' &&
+            previousOp?.id === op.id &&
+            previousOp.kind === op.kind &&
+            previousOp.args.selectedB !== op.args.selectedB
+          ) {
+            previousOp.args.selectedB = op.args.selectedB;
+            choices.push(
+              '~mxLaneChoice.(' +
+                [lane.kind, lane.sourceId ?? lane.outputId ?? lane.id, op.id, op.args.selectedB].map(sc).join(', ') +
+                ')',
+            );
+          }
         }
+      if (choices.length && isDeepStrictEqual(current, old)) {
+        commands.push(...choices);
+        continue;
       }
-      if (choices.length && isDeepStrictEqual(current,old)) { commands.push(...choices); continue; }
     }
-    const width = lane.width ?? session.sources.find(s => s.id === lane.sourceId)?.width ?? 2;
+    const width = lane.width ?? session.sources.find((s) => s.id === lane.sourceId)?.width ?? 2;
     const definitions = new Map();
     function collect(steps) {
       for (const step of steps) {
-        if (step.variant) definitions.set(step.variant.def,step.variant);
+        if (step.variant) definitions.set(step.variant.def, step.variant);
         if (step.type === 'splitter') for (const b of step.bands) collect(bandSteps(b));
       }
     }
     collect(lane.steps);
-    for (const variant of definitions.values())
-      commands.push('(' + buildVariant(variant,width) + ').add');
+    for (const variant of definitions.values()) commands.push('(' + buildVariant(variant, width) + ').add');
     if (definitions.size) commands.push('~mxSync.(~mxServer)');
-    commands.push('~mxLaneInstall.(' + [lane.kind,lane.sourceId ?? lane.outputId ?? lane.id,current].map(sc).join(', ') + ')');
+    commands.push(
+      '~mxLaneInstall.(' + [lane.kind, lane.sourceId ?? lane.outputId ?? lane.id, current].map(sc).join(', ') + ')',
+    );
   }
   return commands.join('; ');
 }
