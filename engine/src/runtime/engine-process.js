@@ -21,7 +21,8 @@ import { STAGE_LABELS } from '../contract/descriptors.js';
 import { ApiError } from '../contract/errors.js';
 import {
   applySessionCode,
-  laneOrderCode,
+  laneVstOrderCode,
+  sourceLaneCode,
   laneSendCode,
   processingModelsCode,
   restoreSessionCode,
@@ -720,8 +721,9 @@ export class EngineProcess extends EventEmitter {
     await ctx.queue.run(
       [
         applySessionCode(this.#session, this.#meterIds),
+        sourceLaneCode(this.#session, null),
         variantSessionCode(this.#session),
-        laneOrderCode(this.#session),
+        laneVstOrderCode(this.#session),
         laneSendCode(this.#session),
         laneSplitterCode(this.#session),
       ]
@@ -1276,8 +1278,9 @@ export class EngineProcess extends EventEmitter {
     const session = materialize(requested, this.#session);
     const processingCode = [
       code,
+      sourceLaneCode(session, this.#session, replaceAllSources),
       variantSessionCode(session, this.#session),
-      laneOrderCode(session, this.#session),
+      laneVstOrderCode(session, this.#session),
       laneSendCode(session, this.#session),
       laneSplitterCode(session, this.#session, replaceAllSources),
     ]
@@ -1353,7 +1356,7 @@ export class EngineProcess extends EventEmitter {
             rollbackCode,
             restoreSessionCode(this.#session, session, this.#meterIds, ctx.viz),
             variantSessionCode(this.#session, session),
-            laneOrderCode(this.#session, session),
+            laneVstOrderCode(this.#session, session),
             laneSendCode(this.#session, session),
             laneSplitterCode(this.#session, session, replaceAllSources),
           ]

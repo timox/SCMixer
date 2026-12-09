@@ -14,15 +14,7 @@ import {
   resetSource,
   parse,
 } from '../../session/session-model.js';
-import {
-  addSourceCode,
-  replaceSourceCode,
-  removeSourceCode,
-  setSourceStageCode,
-  setSourceBandCode,
-  resetMoogCode,
-  sourceProcessingCode,
-} from '../../sc/commands.js';
+import { addSourceCode, replaceSourceCode, removeSourceCode, resetMoogCode } from '../../sc/commands.js';
 import { describeSources, sameInputRouting } from '../../session/source-inputs.js';
 import { sourceGraph } from '../../contract/chains.js';
 
@@ -152,7 +144,8 @@ export function registerSourceRoutes(api, engine) {
     known(BAND_GROUPS, band, 'Bande');
     const session = await engine.mutate((current) => {
       const next = setSourceBand(current, id, band, req.body, req.method === 'PATCH');
-      return { session: next, code: setSourceBandCode(id, band, find(next, id).processing.bandCompressor[band]) };
+      // Les nœuds de la source sont réglés par le plan de couloir (sourceLaneCode, à l'application).
+      return { session: next };
     });
     res.json(sourceOf(session, id));
   });
@@ -164,7 +157,7 @@ export function registerSourceRoutes(api, engine) {
       const { id } = req.params;
       const session = await engine.mutate((current) => {
         const next = resetSource(current, id);
-        return { session: next, code: sourceProcessingCode(id, find(next, id).processing) };
+        return { session: next };
       });
       res.json(sourceOf(session, id));
     }),
@@ -177,7 +170,7 @@ export function registerSourceRoutes(api, engine) {
       known(BAND_GROUPS, band, 'Bande');
       const session = await engine.mutate((current) => {
         const next = resetSourceBand(current, id, band);
-        return { session: next, code: setSourceBandCode(id, band, find(next, id).processing.bandCompressor[band]) };
+        return { session: next };
       });
       res.json(sourceOf(session, id));
     }),
@@ -203,8 +196,7 @@ export function registerSourceRoutes(api, engine) {
       const { id, stage } = req.params;
       known(SOURCE_STAGES, stage, 'Étage de source');
       const session = await engine.mutate((current) => {
-        const next = resetSourceStage(current, id, stage);
-        return { session: next, code: setSourceStageCode(id, stage, find(next, id).processing[stage]) };
+        return { session: resetSourceStage(current, id, stage) };
       });
       res.json(sourceOf(session, id));
     }),
@@ -214,8 +206,7 @@ export function registerSourceRoutes(api, engine) {
     const { id, stage } = req.params;
     known(SOURCE_STAGES, stage, 'Étage de source');
     const session = await engine.mutate((current) => {
-      const next = setSourceStage(current, id, stage, req.body, req.method === 'PATCH');
-      return { session: next, code: setSourceStageCode(id, stage, find(next, id).processing[stage]) };
+      return { session: setSourceStage(current, id, stage, req.body, req.method === 'PATCH') };
     });
     res.json(sourceOf(session, id));
   });

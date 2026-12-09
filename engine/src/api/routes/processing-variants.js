@@ -3,7 +3,7 @@ import { ApiError } from '../../contract/errors.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { VARIANT_STAGES, VariantFormula, VariantName, VariantNote } from '../../contract/schemas.js';
 import { variantDefName } from '../../contract/variant-identity.js';
-import { setOutputStageCode, setSourceStageCode } from '../../sc/commands.js';
+import { setOutputStageCode } from '../../sc/commands.js';
 import { parse, selectProcessingVariant } from '../../session/session-model.js';
 import { route } from '../async-route.js';
 import { statePayload } from './engine.js';
@@ -117,8 +117,7 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
           assertModelsAvailable({ [id]: next.outputs[id] }, engine.state().models);
           return { session: next, code: setOutputStageCode(id, stage, next.outputs[id][stage]) };
         }
-        const { processing } = next.sources.find((source) => source.id === id);
-        return { session: next, code: setSourceStageCode(id, stage, processing[stage]) };
+        return { session: next };
       });
       res.json(statePayload(engine, session));
     }),

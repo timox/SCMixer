@@ -4,35 +4,8 @@ import { SOURCE_STAGES, OUTPUT_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../
 import { sourceControls, outputControls } from '../contract/controls.js';
 import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
 import { inputChannels, inputGroups, sameInputRouting } from '../session/source-inputs.js';
-import { SOURCE_GRAPH_ORDER, sourceStageOrder } from '../contract/chains.js';
-
-export function laneOrderCode(session, previous) {
-  const commands = [];
-  for (const lane of session.lanes ?? []) {
-    if (lane.kind !== 'source') continue;
-    const stages = sourceStageOrder(session, lane.sourceId);
-    if (
-      isDeepStrictEqual(stages, SOURCE_GRAPH_ORDER) &&
-      isDeepStrictEqual(sourceStageOrder(previous, lane.sourceId), SOURCE_GRAPH_ORDER)
-    )
-      continue;
-    if (stages.length !== SOURCE_GRAPH_ORDER.length || new Set(stages).size !== stages.length)
-      throw new Error('Ordre des traitements de source incompatible.');
-    const order = stages.map((stage) => oneOf(SOURCE_GRAPH_ORDER, stage));
-    commands.push(`~mxOrderSource.(${sourceId(lane.sourceId)}, [${order.join(', ')}])`);
-    if (lane.steps.some((s) => s.type === 'vst3')) {
-      const blocks = lane.steps.flatMap((s) =>
-        s.type === 'processing'
-          ? [oneOf(SOURCE_GRAPH_ORDER, s.stage)]
-          : s.type === 'vst3'
-            ? [JSON.stringify(s.id)]
-            : [],
-      );
-      commands.push(`if(~mxVstOrder.notNil) { ~mxVstOrder.(${sourceId(lane.sourceId)}, [${blocks.join(', ')}]) }`);
-    }
-  }
-  return commands.join('; ');
-}
+import { SOURCE_GRAPH_ORDER } from '../contract/chains.js';
+import { planDiff, sourceFixedPlan } from './lane-plan.js';
 
 function laneSends(session, lane) {
   const gain = (output) => {
@@ -403,19 +376,9 @@ export function restoreSessionCode(previous, attempted, meterIds, viz) {
         `if(~mxSources.includesKey(${sourceId(id)})) { ${replaceSourceCode(source, meterIds.get(id))} } { ${addSourceCode(source, meterIds.get(id))} }`,
       );
       if (viz?.has(id)) statements.push(setSourceVizCode(id, true));
-    } else {
-      for (const stage of SOURCE_STAGES) {
-        if (!isDeepStrictEqual(source.processing[stage], other.processing[stage])) {
-          statements.push(setSourceStageCode(id, stage, source.processing[stage]));
-        }
-      }
-      for (const band of BAND_GROUPS) {
-        const values = source.processing.bandCompressor[band];
-        if (!isDeepStrictEqual(values, other.processing.bandCompressor[band])) {
-          statements.push(setSourceBandCode(id, band, values));
-        }
-      }
     }
+    // Mise en conformité absolue : sclang a pu s'interrompre au milieu des opérations.
+    statements.push(sourceConvergeCode(previous, id));
   }
   for (const output of OUTPUTS) {
     if (previous.outputChannels[output] !== attempted.outputChannels[output]) {
@@ -440,3 +403,116 @@ export function recStartCode(file, sampleFormat) {
 export const REC_PAUSE_CODE = '~mxRecPause.()';
 export const REC_RESUME_CODE = '~mxRecResume.()';
 export const REC_STOP_CODE = '~mxRecStop.()';
+
+// === Sources : opérations du plan de couloir (lot 2b du modèle couloir) ===
+
+const SC_SYMBOL = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+function symbol(value) {
+  if (typeof value !== 'string' || !SC_SYMBOL.test(value)) throw new Error(`Symbole invalide : ${value}`);
+  return `\\${value}`;
+}
+
+/** Réglages d'un nœud fixe de source -> noms de contrôles de sa SynthDef. */
+function nodeControls(key, values) {
+  if (key === 'input' || key === 'inputGain') return sourceControls('input', values);
+  if (key === 'dyn') return Object.assign({}, ...Object.entries(values).map(([group, v]) => sourceControls(group, v)));
+  return sourceControls(key, values);
+}
+
+function opEvent(fields) {
+  return (
+    '(' +
+    Object.entries(fields)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(', ') +
+    ')'
+  );
+}
+
+function sourceLaneOf(session, id) {
+  return session.lanes.find((l) => l.kind === 'source' && l.sourceId === id);
+}
+
+/**
+ * Opérations minimales sur les nœuds fixes d'une source restée en place (planDiff du plan confirmé au
+ * plan demandé). `null` si rien ne change.
+ */
+function sourceDiffCode(id, before, after) {
+  const keys = new Map([...before, ...after].map((n) => [n.id, n.key]));
+  const ops = planDiff(before, after).map((o) =>
+    opEvent({
+      op: symbol(o.op),
+      key: symbol(keys.get(o.id)),
+      def: o.def && symbol(o.def),
+      controls: o.values && toScEvent(nodeControls(keys.get(o.id), o.values)),
+      after: o.after === undefined ? undefined : o.after === null ? 'nil' : symbol(keys.get(o.after)),
+    }),
+  );
+  if (!ops.length) return null;
+  return `~mxSourceApply.(${sourceId(id)}, [${ops.join(', ')}], [${after.map((n) => symbol(n.key)).join(', ')}])`;
+}
+
+/**
+ * Mise en conformité absolue des nœuds fixes d'une source avec son plan : chaque nœud est créé, remplacé
+ * ou réglé selon l'état réel de scsynth, les filtres absents du plan sont retirés, puis l'ordre est imposé.
+ * Sert après une création ou un remplacement de source et pour le rétablissement après un échec.
+ */
+export function sourceConvergeCode(session, id) {
+  const plan = sourceFixedPlan(sourceLaneOf(session, id));
+  const ops = plan.map((n, i) =>
+    opEvent({
+      op: '\\ensure',
+      key: symbol(n.key),
+      def: symbol(n.def),
+      controls: toScEvent(nodeControls(n.key, n.values)),
+      after: i === 0 ? 'nil' : symbol(plan[i - 1].key),
+    }),
+  );
+  ops.push(opEvent({ op: '\\keep', keys: `[${plan.map((n) => symbol(n.key)).join(', ')}]` }));
+  return `~mxSourceApply.(${sourceId(id)}, [${ops.join(', ')}], [${plan.map((n) => symbol(n.key)).join(', ')}])`;
+}
+
+/**
+ * Code des nœuds fixes des sources pour passer de `previous` à `session`. Une source nouvelle, déplacée
+ * (entrées ou largeur) ou reconstruite par un preset (`rebuilt`) est mise en conformité après sa
+ * construction par le code de la route ; les autres reçoivent les opérations minimales du diff.
+ */
+export function sourceLaneCode(session, previous, rebuilt = false) {
+  const commands = [];
+  for (const source of session.sources) {
+    const old = previous?.sources.find((s) => s.id === source.id);
+    if (rebuilt || !old || !sameInputRouting(old, source)) {
+      commands.push(sourceConvergeCode(session, source.id));
+      continue;
+    }
+    const code = sourceDiffCode(
+      source.id,
+      sourceFixedPlan(sourceLaneOf(previous, source.id)),
+      sourceFixedPlan(sourceLaneOf(session, source.id)),
+    );
+    if (code) commands.push(code);
+  }
+  return commands.join('; ');
+}
+
+/** Ordre des inserts VST3 d'une source dont les étapes ont été réordonnées. */
+export function laneVstOrderCode(session, previous) {
+  const commands = [];
+  for (const lane of session.lanes ?? []) {
+    if (lane.kind !== 'source' || !lane.steps.some((s) => s.type === 'vst3')) continue;
+    const old = previous?.lanes?.find((l) => l.id === lane.id);
+    const order = (l) => l?.steps.map((s) => s.id);
+    if (old && isDeepStrictEqual(order(old), order(lane))) continue;
+    const blocks = lane.steps.flatMap((s) =>
+      s.type === 'processing' && !s.custom
+        ? [oneOf(SOURCE_GRAPH_ORDER, s.stage)]
+        : s.type === 'vst3'
+          ? [JSON.stringify(s.id)]
+          : [],
+    );
+    commands.push(`if(~mxVstOrder.notNil) { ~mxVstOrder.(${sourceId(lane.sourceId)}, [${blocks.join(', ')}]) }`);
+  }
+  return commands.join('; ');
+}

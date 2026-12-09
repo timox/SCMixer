@@ -991,6 +991,92 @@
   true
 };
 
+// === SOURCES : opérations du plan de couloir (lot 2b du modèle couloir) ===
+// Le plan de couloir (src/sc/lane-plan.js) décide des nœuds fixes de la source, de leur SynthDef et de leur
+// ordre ; ces fonctions appliquent les opérations calculées par planDiff, ou une mise en conformité absolue
+// (\ensure, \keep) après une construction ou pour un rétablissement. Clés : celles de source[\nodes].
+// \input (lecture des entrées) et \mix ne sont recréés qu'avec la source (~mxCreateSource).
+
+// Arguments de réglage d'un nœud fixe pour la SynthDef `kind`. EQ direct : aucun contrôle.
+~mxSourceStageArgs = { |source, key, kind, controls, live = false|
+  if(kind == \eqdirect) { [] } {
+    ~mxForDef.(~mxDefName.(kind, source[\width]), ~mxControls.(controls), [\hp, \lp].includes(key).not, live)
+  }
+};
+
+// Installe (création après `predecessor`, ou remplacement en place) le nœud `key` avec la SynthDef `kind`.
+~mxSourceInstall = { |source, key, kind, controls, predecessor|
+  var extra = if(key == \inputGain) { [\meterId, source[\meterId]] } { [] };
+  if([\input, \mix].includes(key)) { Error("Le nœud " ++ key ++ " n'est recréé qu'avec la source").throw };
+  source[\nodes][key] = ~mxInstallStage.(source[\nodes][key], predecessor, ~mxDefName.(kind, source[\width]),
+    [\bus, source[\bus].index] ++ ~mxSourceStageArgs.(source, key, kind, controls) ++ extra);
+  source[\kinds][key] = kind;
+  // PitchShift alloue son tampon à la création : windowSize n'est lu qu'à l'installation.
+  if(key == \pitch) { source[\pitchWindow] = controls[\windowSize] };
+};
+
+~mxSourceApply = { |id, ops, order|
+  var source = ~mxSource.(id), nodes = source[\nodes];
+  var nodeOf = { |key|
+    var node = nodes[key];
+    if(node.isNil) { Error("Nœud absent de " ++ id ++ " : " ++ key).throw };
+    node
+  };
+  var anchorOf = { |key| if(key.isNil) { nil } { nodeOf.(key) } };
+  var set = { |key, controls|
+    var args = ~mxSourceStageArgs.(source, key, source[\kinds][key], controls, key == \pitch);
+    if(args.notEmpty) { nodeOf.(key).set(*args) };
+  };
+  var actual, expected;
+  ops.do { |op|
+    var key = op[\key];
+    switch(op[\op],
+      \set, { set.(key, op[\controls]) },
+      \replace, { nodeOf.(key); ~mxSourceInstall.(source, key, op[\def], op[\controls], nil) },
+      \create, {
+        if(nodes[key].notNil) { Error("Nœud déjà présent dans " ++ id ++ " : " ++ key).throw };
+        ~mxSourceInstall.(source, key, op[\def], op[\controls], nodeOf.(op[\after]));
+      },
+      \free, { nodeOf.(key).free; nodes.removeAt(key) },
+      \move, {
+        var anchor = anchorOf.(op[\after]), node = nodeOf.(key);
+        if(anchor.isNil) { ~mxServer.sendMsg('/g_head', source[\group].nodeID, node.nodeID) } {
+          ~mxServer.sendMsg('/n_after', node.nodeID, anchor.nodeID)
+        };
+      },
+      \ensure, {
+        case
+        { nodes[key].isNil } { ~mxSourceInstall.(source, key, op[\def], op[\controls], anchorOf.(op[\after])) }
+        { source[\kinds][key] != op[\def]
+          or: { key == \pitch and: { op[\controls][\windowSize] != source[\pitchWindow] } } } {
+          ~mxSourceInstall.(source, key, op[\def], op[\controls], nil)
+        }
+        { set.(key, op[\controls]) };
+      },
+      \keep, {
+        nodes.keys.copy.do { |k|
+          if([\hp, \lp].includes(k) and: { op[\keys].includes(k).not }) { nodes[k].free; nodes.removeAt(k) }
+        };
+      },
+      { Error("Opération de source inconnue : " ++ op[\op]).throw }
+    );
+    if(key == \eq and: { op[\controls].notNil } and: { op[\controls][\bypass].notNil }) {
+      source[\eqBypass] = op[\controls][\bypass]
+    };
+  };
+  // Les nœuds fixes doivent se suivre dans l'ordre du plan (d'autres nœuds de couloir peuvent s'intercaler).
+  // En mise en conformité (\ensure), un ordre différent est rétabli en enchaînant les nœuds.
+  expected = order.collect { |key| nodeOf.(key).nodeID };
+  actual = ~mxQueryStageGroup.(source[\group], []).collect(_.first).select { |node| expected.includes(node) };
+  if(actual != expected and: { ops.any { |op| op[\op] == \ensure } }) {
+    actual = ~mxQueryStageGroup.(source[\group], (1..(expected.size-1)).collect { |i|
+      ['/n_after', expected[i], expected[i-1]] }).collect(_.first).select { |node| expected.includes(node) };
+  };
+  if(actual != expected) { Error("Ordre des traitements non confirmé dans scsynth pour " ++ id).throw };
+  source[\order] = order;
+  true
+};
+
 // === SORTIES : étages ===
 
 ~mxSetOutputPlugin = { |state, stage, values, all|

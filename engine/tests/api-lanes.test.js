@@ -213,7 +213,11 @@ test('déplacer les deux traitements, restaurer au démarrage et annuler par ide
   );
   const preset = (await h.call('POST', '/api/presets', { name: 'Ordre modifié' })).body;
   await h.engine.restart();
-  assert.match(h.langs.at(-1).commands().join('\n'), /~mxOrderSource/);
+  // Au démarrage, la mise en conformité impose l'ordre du couloir aux nœuds créés par ~mxAddSource.
+  assert.match(
+    h.langs.at(-1).commands().join('\n'),
+    /~mxSourceApply\.\("src-1", \[\(op: \\ensure, .*\], \[\\input, \\inputGain, \\eq, \\smoothing, \\inputCompressor, /,
+  );
   h.lang.reject = () => {
     h.lang.reject = null;
     return 'Refus audio';
