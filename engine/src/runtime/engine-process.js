@@ -7,7 +7,7 @@ import { responseSettings, measuredResponse, previewCode } from './measured-resp
 import { beginStageSpectrum } from './stage-spectrum.js';
 import { readTopologyPorts } from './topology-ports.js';
 import { topologyMove } from './topology-move.js';
-import { chains } from '../session/lane-steps.js';
+import { rootLane } from '../contract/lanes.js';
 import { laneSplitterCode } from '../sc/lane-splitters.js';
 import { materialize } from '../session/session-lanes.js';
 import { spawn } from 'node:child_process';
@@ -66,15 +66,14 @@ export const SCSYNTH_STALL_STATUSES = 3;
 
 const fwd = (p) => p.replaceAll('\\', '/');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Une chaîne VST3 par couloir ; `lane` est le couloir qui porte le programme (celui du répartiteur pour une bande).
 function vstChains(session) {
-  return session.lanes.flatMap((lane) =>
-    chains(lane).map(({ band, steps }) => ({
-      lane,
-      steps,
-      sourceId: band?.id ?? lane.sourceId ?? lane.outputId ?? lane.id,
-      writer: !band && lane.kind === 'source' ? 'mix' : 'writer',
-    })),
-  );
+  return session.lanes.map((lane) => ({
+    lane: rootLane(session.lanes, lane),
+    steps: lane.steps,
+    sourceId: lane.kind === 'band' ? lane.id : (lane.sourceId ?? lane.outputId ?? lane.id),
+    writer: lane.kind === 'source' ? 'mix' : 'writer',
+  }));
 }
 const busy = (message) => new ApiError('ENGINE_BUSY', 409, message);
 async function verifyOscPorts(ports) {
@@ -1308,10 +1307,8 @@ export class EngineProcess extends EventEmitter {
           const rebuilt =
             replaceAllSources ||
             !next ||
-            laneSplitterCode(
-              { lanes: [next.lane], sources: session.sources },
-              { lanes: [chain.lane], sources: this.#session.sources },
-            ).includes('~mxLaneInstall.');
+            next.lane?.id !== chain.lane?.id ||
+            laneSplitterCode(session, this.#session, false, chain.lane.id).includes('~mxLaneInstall.');
           for (const record of ctx.vst.list(chain.sourceId)) {
             const index = next?.steps.findIndex((s) => s.id === record.instanceId) ?? -1;
             const oldIndex = chain.steps.findIndex((s) => s.id === record.instanceId);

@@ -446,13 +446,12 @@ private slots:
             QCOMPARE(QJsonDocument::fromJson(request.body).object(), body);
             transport.reply(transport.requests.size() - 1, 200, R"({"lane":{"revision":9}})");
         };
-        resources.insertLaneStep("l", {{"type", "processing"}, {"stage", "hp"}, {"bandId", "b"}}, 8, &owner, done);
-        verifyRequest("POST", "/api/lanes/l/steps",
-                      {{"type", "processing"}, {"stage", "hp"}, {"bandId", "b"}, {"revision", 8}});
+        resources.insertLaneStep("b", {{"type", "processing"}, {"stage", "hp"}}, 8, &owner, done);
+        verifyRequest("POST", "/api/lanes/b/steps", {{"type", "processing"}, {"stage", "hp"}, {"revision", 8}});
         resources.editLaneCut("l", "s", false, 480, 8, &owner, done);
         verifyRequest("DELETE", "/api/lanes/l/steps/s/cuts", {{"hz", 480}, {"revision", 8}});
-        resources.monitorLane("l", {{"bandId", "b"}, {"solo", true}}, 8, &owner, done);
-        verifyRequest("PATCH", "/api/lanes/l/monitor", {{"bandId", "b"}, {"solo", true}, {"revision", 8}});
+        resources.monitorLane("b", {{"solo", true}}, 8, &owner, done);
+        verifyRequest("PATCH", "/api/lanes/b/monitor", {{"solo", true}, {"revision", 8}});
         resources.undoLane("l", "token", 9, &owner, done);
         verifyRequest("POST", "/api/lanes/l/undo", {{"token", "token"}, {"revision", 9}});
         const QVariantList map{QVariantMap{{"from", 3}, {"to", 1}}};

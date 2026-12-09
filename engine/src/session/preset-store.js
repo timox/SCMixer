@@ -12,9 +12,12 @@ const fail = (code, message) => new ApiError(code, codes[code], message);
 const ID = /^preset-[1-9]\d*$/;
 const FILE = /^(preset-([1-9]\d*))\.json$/;
 
-/** Version 2 : contenu au modèle couloir. Les presets de version 1 sont supprimés à la lecture (décision du 9 déc. 2026). */
+/**
+ * Version 3 : contenu au modèle couloir, bandes en couloirs. Les presets des versions antérieures sont supprimés
+ * à la lecture (décision du 9 déc. 2026).
+ */
 const PresetFile = z.strictObject({
-  version: z.literal(2),
+  version: z.literal(3),
   id: z.string().regex(ID),
   name: z.string().min(1).max(60),
   createdAt: z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'date ISO attendue'),
@@ -45,7 +48,7 @@ export class PresetStore {
     } catch (e) {
       throw invalid(e.message);
     }
-    if (Number.isInteger(json?.version) && json.version < 2) {
+    if (Number.isInteger(json?.version) && json.version < 3) {
       fs.rmSync(file, { force: true });
       throw fail('NOT_FOUND', `Preset ${id} d'une version antérieure au modèle couloir : supprimé.`);
     }
@@ -119,7 +122,7 @@ export class PresetStore {
     validateChannels(content.data.sources);
     const seq = Math.max(this.nextSeq(), this.maxOnDisk() + 1);
     const preset = {
-      version: 2,
+      version: 3,
       id: `preset-${seq}`,
       name: parsed.data.name,
       createdAt: new Date().toISOString(),

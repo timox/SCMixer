@@ -55,31 +55,37 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
     formula: `(${nativeVariantFormula('source', 'hp', 'BHiPass')}) * 0.5`,
   };
   const source = { id: 'src-1', width: 1, processing: proc, variants: { hp: copy } };
-  const laneSession = (count, nested) => {
-    function splitter(id, cuts) {
-      const bounds = [0, ...cuts, 20000];
-      return [
+  // Bandes en couloirs : chaque répartiteur désigne ses couloirs de nature « band ».
+  const band = (id, splitterId, steps = []) => ({ id, kind: 'band', splitterId, steps, destinations: [] });
+  function splitter(id, cuts, low = 0) {
+    const bounds = [low, ...cuts, 20000];
+    const lanes = cuts.concat(20000).map((_, i) => band(id + i, id));
+    return {
+      steps: [
         {
           id,
           type: 'splitter',
-          bands: cuts.concat(20000).map((_, i) => ({
-            id: id + i,
-            fromHz: bounds[i],
-            toHz: bounds[i + 1],
-            steps: [],
-          })),
+          bands: lanes.map((l, i) => ({ laneId: l.id, fromHz: bounds[i], toHz: bounds[i + 1] })),
         },
         { id: id + '-sum', type: 'sum', splitterId: id },
-      ];
-    }
+      ],
+      lanes,
+    };
+  }
+  const laneSession = (count, nested) => {
     const cuts =
       count === 2
         ? [1000]
         : count === 3
           ? [120, 2500]
           : Array.from({ length: count - 1 }, (_, i) => 80 * 100 ** (i / (count - 2)));
-    const pair = count ? splitter('split', cuts) : [];
-    if (nested) pair[0].bands[0].steps = splitter('nested', [40]);
+    const pair = count ? splitter('split', cuts) : { steps: [], lanes: [] };
+    const extra = [];
+    if (nested) {
+      const inner = splitter('nested', [40]);
+      pair.lanes[0].steps = inner.steps;
+      extra.push(...inner.lanes);
+    }
     return {
       sources: [source],
       lanes: [
@@ -87,37 +93,43 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
           id: 'lane',
           kind: 'source',
           sourceId: 'src-1',
-          steps: [{ type: 'processing', stage: 'input' }, ...pair, { type: 'processing', stage: 'mix' }],
+          steps: [{ type: 'processing', stage: 'input' }, ...pair.steps, { type: 'processing', stage: 'mix' }],
         },
+        ...pair.lanes,
+        ...extra,
       ],
     };
   };
   const runs = [2, 3, 4, 5, 6].map((count) => laneSession(count, false)).concat(laneSession(3, true));
-  const pair = runs[0].lanes[0].steps.slice(1, -1);
+  const busPair = splitter('bus-split', [1000]);
+  const outPair = splitter('out-split', [1000]);
   const extraLanes = {
     sources: [],
     lanes: [
-      { kind: 'bus', id: 'lr4-bus', steps: pair },
+      { kind: 'bus', id: 'lr4-bus', steps: busPair.steps },
       {
         kind: 'output',
         id: 'lr4-output',
         outputId: 'master',
-        steps: [
-          { type: 'processing', stage: 'clipper' },
-          { ...pair[0], id: 'out-split', bands: pair[0].bands.map((b) => ({ ...b, id: 'out-' + b.id })) },
-          { ...pair[1], id: 'out-sum', splitterId: 'out-split' },
-        ],
+        steps: [{ type: 'processing', stage: 'clipper' }, ...outPair.steps],
       },
+      ...busPair.lanes,
+      ...outPair.lanes,
     ],
   };
-  const emptyExtra = { sources: [], lanes: extraLanes.lanes.map((lane) => ({ ...lane, steps: [] })) };
+  const emptyExtra = {
+    sources: [],
+    lanes: extraLanes.lanes.filter((l) => l.kind !== 'band').map((lane) => ({ ...lane, steps: [] })),
+  };
   const shaped = laneSession(2, false);
-  shaped.lanes[0].steps[1].bands[0].steps.push({
-    id: 'eq-band',
-    type: 'processing',
-    stage: 'eq',
-    settings: { ...proc.eq, lowMul: 0.5 },
-  });
+  shaped.lanes
+    .find((l) => l.id === 'split0')
+    .steps.push({
+      id: 'eq-band',
+      type: 'processing',
+      stage: 'eq',
+      settings: { ...proc.eq, lowMul: 0.5 },
+    });
   const laneCommands = runs
     .map((session, i) => laneSplitterCode(session, runs[i - 1]) + '; capture.("lane' + i + '");')
     .concat(

@@ -7,14 +7,16 @@ const bandRoles = {
     6:["bandLow","bandLowMid","bandMid","bandHighMid","bandHigh","bandAir"]
 }
 const badges = {processing:"synth",vst3:"vst",selector:"selector",splitter:"bus",sum:"bus"}
+// Chaque bande est un couloir (kind "band") désigné par son répartiteur : une rangée de bande porte ce couloir
+// dans row.lane (cible des commandes) et le couloir racine dans row.root (regroupement, défilement partagé).
 function rows(lanes) {
     const result = []
+    const byId = new Map(lanes.map(l => [l.id, l]))
     const names = {bandLow:qsTr("Grave"), bandLowMid:qsTr("Bas-médium"), bandMid:qsTr("Médium"),
         bandHighMid:qsTr("Haut-médium"), bandHigh:qsTr("Aigu"), bandAir:qsTr("Air")}
-    function visit(lane, owner, depth, role, title, caption, firstColumn) {
+    function visit(root, owner, depth, role, title, caption, firstColumn) {
         const steps = (owner.steps || []).slice()
-        if (owner.splitter && !steps.some(s=>s.id===owner.splitter.id)) steps.unshift(owner.splitter)
-        const row = {lane, owner, steps, depth, role, title, caption, firstColumn, columns:[], branches:[]}
+        const row = {lane:owner, root, owner, steps, depth, role, title, caption, firstColumn, columns:[], branches:[]}
         result.push(row)
         let column = firstColumn
         for (const step of steps) {
@@ -23,13 +25,15 @@ function rows(lanes) {
             const branches = []
             let end = column
             bands.forEach((band,i) => {
+                const bandLane = byId.get(band.laneId)
+                if (!bandLane) return
                 const childRole = role || bandRoles[bands.length]?.[i]
                 const number = (i+1) + " / " + bands.length
                 function frequency(hz) {
                     return hz >= 1000 ? (hz / 1000).toLocaleString(Qt.locale(), "g", 4) + " kHz" : hz + " Hz"
                 }
                 const range = band.fromHz != null && band.toHz != null ? frequency(band.fromHz) + " – " + frequency(band.toHz) : qsTr("Plage inconnue")
-                const branch = visit(lane, band, depth+1, childRole, depth ? title + " › " + number : names[childRole], (depth ? "" : number + " · ") + range, column)
+                const branch = visit(root, bandLane, depth+1, childRole, depth ? title + " › " + number : names[childRole], (depth ? "" : number + " · ") + range, column)
                 branches.push(branch)
                 end = Math.max(end, branch.endColumn)
             })
@@ -45,7 +49,7 @@ function rows(lanes) {
         row.endColumn = Math.max(firstColumn + 1, column)
         return row
     }
-    for (const lane of lanes) {
+    for (const lane of lanes.filter(l => l.kind !== "band")) {
         const first = result.length
         const root = visit(lane,lane,0,"",lane.name,"",0)
         for (let i=first; i<result.length; ++i) result[i].totalColumns = root.endColumn

@@ -97,7 +97,7 @@ export function responseSettings(session, target, output, overrides) {
     return steps.flatMap((s) => {
       if (s.type === 'splitter')
         return s.bands.flatMap((b) =>
-          describeSteps(b.splitter ? [b.splitter, ...b.steps] : b.steps, true, bypassed || s.bypass),
+          describeSteps(snapshot.lanes.find((l) => l.id === b.laneId)?.steps ?? [], true, bypassed || s.bypass),
         );
       if (s.type !== 'processing') return [];
       return band || s.custom
@@ -114,7 +114,7 @@ export function responseSettings(session, target, output, overrides) {
     stages,
     excluded,
     width,
-    requiredAudioBuses: 6 + width * (1 + laneBandBusCount(lane?.steps ?? [])),
+    requiredAudioBuses: 6 + width * (1 + laneBandBusCount(snapshot.lanes ?? [], lane?.steps ?? [])),
   };
 }
 
