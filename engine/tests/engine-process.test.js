@@ -168,7 +168,7 @@ test("start exécute applySessionCode avant d'émettre running", async () => {
   const cmds = langs[0].commands();
   assert.equal(cmds.length, 1);
   assert.match(cmds[0], /~mxAddSource\.\("src-1", 0, \[1, 2\], 2,/);
-  assert.match(cmds[0], /~mxSetOutputStage\.\(\\master/);
+  assert.match(cmds[0], /~mxOutputApply\.\(\\master, \[\(op: \\ensure, key: \\base, def: \\mx_output_base, /);
 });
 
 test('start remplace les jetons et fixe les ports sclang et scsynth', async () => {

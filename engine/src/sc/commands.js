@@ -1,11 +1,11 @@
 import { ApiError } from '../contract/errors.js';
 import { isDeepStrictEqual } from 'node:util';
-import { SOURCE_STAGES, OUTPUT_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
+import { SOURCE_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
 import { sourceControls, outputControls } from '../contract/controls.js';
 import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
 import { inputChannels, inputGroups, sameInputRouting } from '../session/source-inputs.js';
 import { SOURCE_GRAPH_ORDER } from '../contract/chains.js';
-import { planDiff, sourceFixedPlan } from './lane-plan.js';
+import { planDiff, sourceFixedPlan, outputFixedPlan } from './lane-plan.js';
 
 function laneSends(session, lane) {
   const gain = (output) => {
@@ -251,18 +251,6 @@ export function setSourceVizCode(id, enabled) {
   return `~mxSetViz.(${sourceId(id)}, ${enabled}, ${VIZ_FRAMES}, ${VIZ_RATE_HZ})`;
 }
 
-export function setOutputStageCode(output, stage, value) {
-  const symbols = `${oneOf(OUTPUTS, output, 'Sortie')}, ${oneOf(OUTPUT_STAGES, stage, 'Étage de sortie')}`;
-  const controls = outputControls(stage, value);
-  if (stage === 'compressor' || stage === 'limiter') controls.inserted = value.inserted;
-  return `~mxSetOutputStage.(${symbols}, ${toScEvent(controls)})`;
-}
-
-/** Tous les étages d'une sortie. */
-export function outputCode(output, value) {
-  return OUTPUT_STAGES.map((stage) => setOutputStageCode(output, stage, value[stage])).join('; ');
-}
-
 export function outputChannelsCode(output, firstChannel) {
   if (!OUTPUTS.includes(output)) throw new Error(`Sortie invalide : ${output}`);
   if (![1, 3, 5, 7].includes(firstChannel)) throw new Error(`Paire de sortie invalide : ${firstChannel}`);
@@ -278,12 +266,7 @@ export function applySessionCode(session, meterIds) {
     if (!meterIds.has(source.id)) throw new Error(`meterId manquant pour ${source.id}`);
     return addSourceCode(source, meterIds.get(source.id));
   });
-  for (const output of OUTPUTS) {
-    statements.push(outputChannelsCode(output, session.outputChannels[output]));
-    for (const stage of OUTPUT_STAGES) {
-      statements.push(setOutputStageCode(output, stage, session.outputs[output][stage]));
-    }
-  }
+  for (const output of OUTPUTS) statements.push(outputChannelsCode(output, session.outputChannels[output]));
   return statements.join('; ');
 }
 
@@ -331,10 +314,8 @@ export function applyPresetCode(current, next, meterIdFor) {
     const meterId = meterIdFor(source.id);
     statements.push(existing.has(source.id) ? replaceSourceCode(source, meterId) : addSourceCode(source, meterId));
   }
-  for (const output of OUTPUTS) {
-    statements.push(outputChannelsCode(output, next.outputChannels[output]));
-    for (const stage of OUTPUT_STAGES) statements.push(setOutputStageCode(output, stage, next.outputs[output][stage]));
-  }
+  // Les étages de sortie sont mis en conformité par outputLaneCode (session reconstruite).
+  for (const output of OUTPUTS) statements.push(outputChannelsCode(output, next.outputChannels[output]));
   return statements.join('; ');
 }
 
@@ -366,11 +347,7 @@ export function restoreSessionCode(previous, attempted, meterIds, viz) {
     if (previous.outputChannels[output] !== attempted.outputChannels[output]) {
       statements.push(outputChannelsCode(output, previous.outputChannels[output]));
     }
-    for (const stage of OUTPUT_STAGES) {
-      if (!isDeepStrictEqual(previous.outputs[output][stage], attempted.outputs[output][stage])) {
-        statements.push(setOutputStageCode(output, stage, previous.outputs[output][stage]));
-      }
-    }
+    statements.push(outputConvergeCode(previous, output));
   }
   return statements.join('; ');
 }
@@ -417,23 +394,43 @@ function sourceLaneOf(session, id) {
   return session.lanes.find((l) => l.kind === 'source' && l.sourceId === id);
 }
 
-/**
- * Opérations minimales sur les nœuds fixes d'une source restée en place (planDiff du plan confirmé au
- * plan demandé). `null` si rien ne change.
- */
-function sourceDiffCode(id, before, after) {
+/** Code d'opérations du plan sur les nœuds fixes : `call` (~mxSourceApply ou ~mxOutputApply) et sa cible. */
+function applyCode(call, target, ops, plan) {
+  return `${call}.(${target}, [${ops.join(', ')}], [${plan.map((n) => symbol(n.key)).join(', ')}])`;
+}
+
+/** Opérations minimales (planDiff) entre deux plans de nœuds fixes ; liste vide si rien ne change. */
+function diffOps(before, after, controls) {
   const keys = new Map([...before, ...after].map((n) => [n.id, n.key]));
-  const ops = planDiff(before, after).map((o) =>
+  return planDiff(before, after).map((o) =>
     opEvent({
       op: symbol(o.op),
       key: symbol(keys.get(o.id)),
       def: o.def && symbol(o.def),
-      controls: o.values && toScEvent(nodeControls(keys.get(o.id), o.values)),
+      controls: o.values && toScEvent(controls(keys.get(o.id), o.values)),
       after: o.after === undefined ? undefined : o.after === null ? 'nil' : symbol(keys.get(o.after)),
     }),
   );
-  if (!ops.length) return null;
-  return `~mxSourceApply.(${sourceId(id)}, [${ops.join(', ')}], [${after.map((n) => symbol(n.key)).join(', ')}])`;
+}
+
+/** Mise en conformité absolue : chaque nœud du plan créé, remplacé ou réglé, les nœuds facultatifs absents retirés. */
+function convergeOps(plan, controls) {
+  const ops = plan.map((n, i) =>
+    opEvent({
+      op: '\\ensure',
+      key: symbol(n.key),
+      def: symbol(n.def),
+      controls: toScEvent(controls(n.key, n.values)),
+      after: i === 0 ? 'nil' : symbol(plan[i - 1].key),
+    }),
+  );
+  ops.push(opEvent({ op: '\\keep', keys: `[${plan.map((n) => symbol(n.key)).join(', ')}]` }));
+  return ops;
+}
+
+function sourceDiffCode(id, before, after) {
+  const ops = diffOps(before, after, nodeControls);
+  return ops.length ? applyCode('~mxSourceApply', sourceId(id), ops, after) : null;
 }
 
 /**
@@ -443,17 +440,7 @@ function sourceDiffCode(id, before, after) {
  */
 export function sourceConvergeCode(session, id) {
   const plan = sourceFixedPlan(sourceLaneOf(session, id));
-  const ops = plan.map((n, i) =>
-    opEvent({
-      op: '\\ensure',
-      key: symbol(n.key),
-      def: symbol(n.def),
-      controls: toScEvent(nodeControls(n.key, n.values)),
-      after: i === 0 ? 'nil' : symbol(plan[i - 1].key),
-    }),
-  );
-  ops.push(opEvent({ op: '\\keep', keys: `[${plan.map((n) => symbol(n.key)).join(', ')}]` }));
-  return `~mxSourceApply.(${sourceId(id)}, [${ops.join(', ')}], [${plan.map((n) => symbol(n.key)).join(', ')}])`;
+  return applyCode('~mxSourceApply', sourceId(id), convergeOps(plan, nodeControls), plan);
 }
 
 /**
@@ -495,6 +482,42 @@ export function laneVstOrderCode(session, previous) {
           : [],
     );
     commands.push(`if(~mxVstOrder.notNil) { ~mxVstOrder.(${sourceId(lane.sourceId)}, [${blocks.join(', ')}]) }`);
+  }
+  return commands.join('; ');
+}
+
+// === Sorties : opérations du plan de couloir (lot 2c du modèle couloir) ===
+
+/** Réglages d'un nœud fixe de sortie -> noms de contrôles (préfixés par l'étage). */
+function outputNodeControls(key, values) {
+  if (key === 'base') return Object.assign({}, ...Object.entries(values).map(([stage, v]) => outputControls(stage, v)));
+  return outputControls(key, values);
+}
+
+function outputLaneOf(session, output) {
+  return session.lanes.find((l) => l.kind === 'output' && l.outputId === output);
+}
+
+/** Mise en conformité absolue des nœuds d'une sortie (démarrage, preset, rétablissement). */
+export function outputConvergeCode(session, output) {
+  const plan = outputFixedPlan(outputLaneOf(session, output));
+  return applyCode('~mxOutputApply', oneOf(OUTPUTS, output, 'Sortie'), convergeOps(plan, outputNodeControls), plan);
+}
+
+/**
+ * Code des nœuds de Master et Cue pour passer de `previous` à `session` : opérations minimales du diff,
+ * ou mise en conformité si `previous` est absent ou si la session est reconstruite (`rebuilt`).
+ */
+export function outputLaneCode(session, previous, rebuilt = false) {
+  const commands = [];
+  for (const output of OUTPUTS) {
+    if (rebuilt || !previous) {
+      commands.push(outputConvergeCode(session, output));
+      continue;
+    }
+    const after = outputFixedPlan(outputLaneOf(session, output));
+    const ops = diffOps(outputFixedPlan(outputLaneOf(previous, output)), after, outputNodeControls);
+    if (ops.length) commands.push(applyCode('~mxOutputApply', oneOf(OUTPUTS, output, 'Sortie'), ops, after));
   }
   return commands.join('; ');
 }

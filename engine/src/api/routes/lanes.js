@@ -13,7 +13,7 @@ import {
 } from '../../session/lane-steps.js';
 import { reaches, routingIssue, LaneDestination, Lanes, LANE_LIMITS, PHYSICAL_PAIRS } from '../../contract/lanes.js';
 import { parse, setOutputStage, setSourceStage, setSourceBand } from '../../session/session-model.js';
-import { outputChannelsCode, setOutputStageCode } from '../../sc/commands.js';
+import { outputChannelsCode } from '../../sc/commands.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { moveTargets, reorderLane, materialize } from '../../session/session-lanes.js';
 import { route } from '../async-route.js';
@@ -138,7 +138,8 @@ function editSettings(current, lane, step, patch, models) {
     const id = lane.outputId;
     const session = setOutputStage(current, id, stage, patch, true);
     if (stage === 'compressor') assertModelsAvailable({ [id]: session.outputs[id] }, models);
-    return { session, code: setOutputStageCode(id, stage, session.outputs[id][stage]) };
+    // Les nœuds de la sortie sont réglés par le plan de couloir (outputLaneCode, à l'application).
+    return { session };
   }
   // Source : les nœuds sont réglés par le plan de couloir (sourceLaneCode, à l'application).
   const id = lane.sourceId;

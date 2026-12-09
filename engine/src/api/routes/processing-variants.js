@@ -3,7 +3,6 @@ import { ApiError } from '../../contract/errors.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { VARIANT_STAGES, VariantFormula, VariantName, VariantNote } from '../../contract/schemas.js';
 import { variantDefName } from '../../contract/variant-identity.js';
-import { setOutputStageCode } from '../../sc/commands.js';
 import { parse, selectProcessingVariant } from '../../session/session-model.js';
 import { route } from '../async-route.js';
 import { statePayload } from './engine.js';
@@ -110,13 +109,10 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
     route(async (req, res) => {
       const variant = variants.get(req.params.id);
       const { target: id } = parse(Apply, req.body, 'Application de la variante');
-      const { scope, stage } = variant;
+      // Les nœuds sont réglés par le plan de couloir et la variante installée par variantSessionCode.
       const session = await engine.mutate((current) => {
         const next = selectProcessingVariant(current, id, variant);
-        if (scope === 'output') {
-          assertModelsAvailable({ [id]: next.outputs[id] }, engine.state().models);
-          return { session: next, code: setOutputStageCode(id, stage, next.outputs[id][stage]) };
-        }
+        if (variant.scope === 'output') assertModelsAvailable({ [id]: next.outputs[id] }, engine.state().models);
         return { session: next };
       });
       res.json(statePayload(engine, session));

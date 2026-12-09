@@ -1026,6 +1026,78 @@
   true
 };
 
+// === SORTIES : opérations du plan de couloir (lot 2c du modèle couloir) ===
+// Nœuds fixes d'une sortie : \base (mx_output_base, cinq étages), \compressor et \limiter s'ils sont insérés.
+// Les opérations viennent de src/sc/lane-plan.js (planDiff), ou d'une mise en conformité (\ensure, \keep).
+
+// Installe le nœud `key` (création après `predecessor`, ou remplacement en place) avec la SynthDef `defName`.
+~mxOutputInstall = { |state, key, defName, controls, predecessor|
+  var model;
+  if(key == \base) { Error("La base de sortie n'est jamais recréée").throw };
+  if(key == \compressor) {
+    model = ~mxCompressorDefs.findKeyForValue(defName);
+    if(model.isNil) { Error("SynthDef de compresseur inconnue : " ++ defName).throw };
+    if(~mxModels[model] != true) { Error("Modèle de compresseur indisponible : " ++ model).throw };
+  };
+  state[\nodes][key] = ~mxInstallStage.(state[\nodes][key], predecessor, defName,
+    [\bus, state[\bus].index] ++ ~mxForDef.(defName, ~mxControls.(controls), true));
+  if(key == \compressor) { state[\model] = model };
+  if(key == \limiter) { state[\limiterDurMs] = controls[\limiterDurMs] };
+};
+
+~mxOutputApply = { |output, ops, order|
+  var state = ~mxOutputs[output], nodes, nodeOf, anchorOf, baseDef, set, expected, actual;
+  if(state.isNil) { Error("Sortie inconnue : " ++ output).throw };
+  nodes = state[\nodes];
+  nodeOf = { |key|
+    var node = nodes[key];
+    if(node.isNil) { Error("Nœud absent de la sortie " ++ output ++ " : " ++ key).throw };
+    node
+  };
+  anchorOf = { |key| if(key.isNil) { nil } { nodeOf.(key) } };
+  // SynthDef de base du nœud (une variante installée garde les contrôles de sa base).
+  baseDef = { |key| switch(key, \base, { \mx_output_base }, \compressor, { ~mxCompressorDefs[state[\model]] },
+    { \mx_output_limiter }) };
+  set = { |key, controls|
+    var args = ~mxForDef.(baseDef.(key), ~mxControls.(controls), true, key != \base);
+    if(args.notEmpty) { nodeOf.(key).set(*args) };
+  };
+  ops.do { |op|
+    var key = op[\key];
+    switch(op[\op],
+      \set, { set.(key, op[\controls]) },
+      \replace, { nodeOf.(key); ~mxOutputInstall.(state, key, op[\def], op[\controls], nil) },
+      \create, {
+        if(nodes[key].notNil) { Error("Nœud déjà présent dans la sortie " ++ output ++ " : " ++ key).throw };
+        ~mxOutputInstall.(state, key, op[\def], op[\controls], nodeOf.(op[\after]));
+      },
+      \free, { nodeOf.(key).free; nodes.removeAt(key) },
+      \move, { ~mxServer.sendMsg('/n_after', nodeOf.(key).nodeID, anchorOf.(op[\after]).nodeID) },
+      \ensure, {
+        case
+        { nodes[key].isNil } { ~mxOutputInstall.(state, key, op[\def], op[\controls], anchorOf.(op[\after])) }
+        { key != \base and: {
+          baseDef.(key) != op[\def]
+            or: { key == \limiter and: { op[\controls][\limiterDurMs] != state[\limiterDurMs] } } } } {
+          ~mxOutputInstall.(state, key, op[\def], op[\controls], nil)
+        }
+        { set.(key, op[\controls]) };
+      },
+      \keep, {
+        [\compressor, \limiter].do { |k|
+          if(nodes[k].notNil and: { op[\keys].includes(k).not }) { nodes[k].free; nodes.removeAt(k) }
+        };
+      },
+      { Error("Opération de sortie inconnue : " ++ op[\op]).throw }
+    );
+  };
+  // Les nœuds de la sortie doivent se suivre dans l'ordre du plan, avant son écrivain.
+  expected = order.collect { |key| nodeOf.(key).nodeID } ++ [state[\writer].nodeID];
+  actual = ~mxQueryStageGroup.(~mxOutputGroup, []).collect(_.first).select { |node| expected.includes(node) };
+  if(actual != expected) { Error("Ordre des nœuds de sortie non confirmé dans scsynth : " ++ output).throw };
+  true
+};
+
 // === BANCS DE MESURE : fonctions (SynthDefs : ~mxBenchDefs) ===
 // Appelées par la file de commandes Node (Routine : .wait et server.sync autorisés). Chaque fonction
 // renvoie une chaîne décodée par src/api/routes/benches.js. Les bus des bancs sont alloués par

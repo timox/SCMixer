@@ -178,6 +178,15 @@ server.waitForBoot({
     outputDefs = outputTree[\children].collect { |c| c[\def] }.asArray.sort;
     check.(outputDefs == ["mx_output_base", "mx_output_base", "mx_output_writer", "mx_output_writer"],
       "sorties inattendues " ++ outputDefs);
+    // Plan de couloir des sorties : opérations calculées par le moteur, appliquées par ~mxOutputApply.
+    ~mxFixture[\outputOps].do { |step, i|
+      var state, ids, defs;
+      step[\code].value;
+      state = ~mxOutputs[\master];
+      ids = state[\nodes].values.collect(_.nodeID).add(state[\writer].nodeID);
+      defs = query.(~mxOutputGroup.nodeID)[\children].select { |c| ids.includes(c[\id]) }.collect { |c| c[\def] }.asArray;
+      check.(defs == step[\defs], "Master, étape " ++ i ++ " : " ++ defs ++ " au lieu de " ++ step[\defs]);
+    };
 
     // Construction des SynthDefs par largeur, sans reconstruction.
     check.([1, 2, 5].collect { |w| ~mxEnsureWidth.(w) } == [true, true, true], "~mxEnsureWidth ne construit pas");

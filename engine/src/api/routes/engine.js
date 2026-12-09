@@ -6,7 +6,6 @@ import { ApiError } from '../../contract/errors.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { outputGraph, sourceGraph } from '../../contract/chains.js';
 import { parse, resetAllProcessing } from '../../session/session-model.js';
-import { outputCode } from '../../sc/commands.js';
 import { describeSources } from '../../session/source-inputs.js';
 import { sourcePayload } from './sources.js';
 
@@ -169,8 +168,7 @@ export function registerEngineRoutes(api, engine) {
       const session = await engine.mutate((current) => {
         const next = resetAllProcessing(current);
         assertModelsAvailable(next, engine.state().models);
-        const code = [outputCode('master', next.outputs.master), outputCode('cue', next.outputs.cue)].join('; ');
-        return { session: next, code };
+        return { session: next };
       });
       res.json(statePayload(engine, session));
     }),

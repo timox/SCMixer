@@ -10,7 +10,7 @@ import {
   resetOutput,
   setOutputChannels,
 } from '../../session/session-model.js';
-import { setOutputStageCode, outputCode, outputChannelsCode } from '../../sc/commands.js';
+import { outputChannelsCode } from '../../sc/commands.js';
 import { outputGraph } from '../../contract/chains.js';
 
 function checkOutput(name) {
@@ -41,7 +41,8 @@ export function registerOutputRoutes(api, engine) {
       const session = await engine.mutate((current) => {
         const next = copyMasterToCue(current);
         assertModelsAvailable({ cue: next.outputs.cue }, engine.state().models);
-        return { session: next, code: outputCode('cue', next.outputs.cue) };
+        // Les nœuds de la sortie sont réglés par le plan de couloir (outputLaneCode, à l'application).
+        return { session: next };
       });
       res.json(session.outputs.cue);
     }),
@@ -54,7 +55,7 @@ export function registerOutputRoutes(api, engine) {
       const session = await engine.mutate((current) => {
         const next = resetOutput(current, output);
         assertModelsAvailable({ [output]: next.outputs[output] }, engine.state().models);
-        return { session: next, code: outputCode(output, next.outputs[output]) };
+        return { session: next };
       });
       res.json(session.outputs[output]);
     }),
@@ -69,7 +70,7 @@ export function registerOutputRoutes(api, engine) {
       const session = await engine.mutate((current) => {
         const next = resetOutputStage(current, output, stage);
         if (stage === 'compressor') assertModelsAvailable({ [output]: next.outputs[output] }, engine.state().models);
-        return { session: next, code: setOutputStageCode(output, stage, next.outputs[output][stage]) };
+        return { session: next };
       });
       res.json(session.outputs[output]);
     }),
@@ -82,7 +83,7 @@ export function registerOutputRoutes(api, engine) {
     const session = await engine.mutate((current) => {
       const next = setOutputStage(current, output, stage, req.body, req.method === 'PATCH');
       if (stage === 'compressor') assertModelsAvailable({ [output]: next.outputs[output] }, engine.state().models);
-      return { session: next, code: setOutputStageCode(output, stage, next.outputs[output][stage]) };
+      return { session: next };
     });
     res.json(session.outputs[output]);
   });
