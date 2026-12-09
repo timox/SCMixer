@@ -17,7 +17,7 @@ Le style n’est pas un choix d’agent : il est fixé par les outils et vérifi
 - Moteur (`engine/`) : `npm run format` puis `npm run lint`. Prettier (`.prettierrc.json`) fixe la mise en forme du JavaScript, ESLint (`eslint.config.js`) signale les erreurs probables. Ne pas désactiver une règle pour faire passer le lint, sauf exception commentée sur la ligne concernée.
 - Interface C++ (`desktop/src`, `desktop/tests`) : `clang-format -i` avec le `.clang-format` de la racine (version 18). `ApiRoutes.h` est généré par `desktop/tools/gen-routes.mjs` et n’est pas reformaté.
 - Ne pas mélanger un reformatage avec une modification de comportement dans le même commit. Un commit de reformatage pur s’ajoute à `.git-blame-ignore-revs`.
-- La CI exécute le style, `npm test` avec SuperCollider 3.14.1 et `ctest` avec Qt 6.12 MinGW, sur les PR seulement. Une branche n’est fusionnée que si la CI est verte.
+- La CI exécute le style, `npm test` avec SuperCollider 3.14.1 et `ctest` avec Qt 6.12 MinGW, sur les PR seulement. Une branche n’est fusionnée que si la CI est verte. Détail des workflows CI et Release : [docs/workflows.md](docs/workflows.md).
 - Avant de pousser, lancer ce qui tourne sans Windows : `npm test` dans `engine/` (les échecs dus à l’absence de sclang sont attendus hors Windows) et `node --test desktop/tests/*.mjs` (gardes statiques de l’interface, dont QV4-CLONEBLOCK). La CI ne doit révéler que ce qui exige Windows, SuperCollider ou Qt.
 
 ## Ajouter une variante de traitement
