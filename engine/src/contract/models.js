@@ -12,7 +12,11 @@ export function assertModelsAvailable(sessionOrOutputs, models) {
     const compressor = outputs[name]?.compressor;
     const model = compressor?.model;
     if (compressor?.inserted !== false && model !== undefined && models?.[model] !== true) {
-      throw new ApiError('MODEL_UNAVAILABLE', 409, `Le modèle de compression ${model} (sortie ${name}) n'est pas disponible ; état inchangé.`);
+      throw new ApiError(
+        'MODEL_UNAVAILABLE',
+        409,
+        `Le modèle de compression ${model} (sortie ${name}) n'est pas disponible ; état inchangé.`,
+      );
     }
   }
 }

@@ -10,18 +10,21 @@ export const RECORDING_MAX_DATA_BYTES = 4_000_000_000;
 export const RECORDING_MIN_FREE_BYTES = 64 * 1024 * 1024;
 export const SAMPLE_FORMAT_BYTES = Object.freeze({ int16: 2, int24: 3, float: 4 });
 const CHANNELS = 2;
-const DISK_FULL = 'Espace disque insuffisant pour continuer l\'enregistrement.';
+const DISK_FULL = "Espace disque insuffisant pour continuer l'enregistrement.";
 
 const pad = (n) => String(n).padStart(2, '0');
 
 /** AAAA-MM-JJ_HH-MM-SS_master.wav, en heure locale. */
 export function recordingFileName(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_`
-    + `${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}_master.wav`;
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_` +
+    `${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}_master.wav`
+  );
 }
 
 const stateError = (message) => new ApiError('RECORDING_STATE', 409, message);
-const unexpected = (text) => new ApiError('SC_COMMAND_FAILED', 502, `Réponse inattendue de sclang (enregistrement) : ${text}`);
+const unexpected = (text) =>
+  new ApiError('SC_COMMAND_FAILED', 502, `Réponse inattendue de sclang (enregistrement) : ${text}`);
 
 function defaultFreeBytes(dir) {
   const s = fs.statfsSync(dir);
@@ -34,12 +37,31 @@ function defaultFreeBytes(dir) {
  * sans modification de la session) et traitées l'une après l'autre.
  */
 export class Recorder extends EventEmitter {
-  #run; #dir; #now; #clock; #freeBytes; #tickMs;
-  #state = 'stopped'; #file = null; #sampleFormat = null; #sampleRate = null;
-  #accumulatedMs = 0; #segmentStart = null; #stopReason = null; #error = null;
-  #queue = Promise.resolve(); #timer = null;
+  #run;
+  #dir;
+  #now;
+  #clock;
+  #freeBytes;
+  #tickMs;
+  #state = 'stopped';
+  #file = null;
+  #sampleFormat = null;
+  #sampleRate = null;
+  #accumulatedMs = 0;
+  #segmentStart = null;
+  #stopReason = null;
+  #error = null;
+  #queue = Promise.resolve();
+  #timer = null;
 
-  constructor({ run, dir, now = () => performance.now(), clock = () => new Date(), freeBytes = defaultFreeBytes, tickMs = 1000 }) {
+  constructor({
+    run,
+    dir,
+    now = () => performance.now(),
+    clock = () => new Date(),
+    freeBytes = defaultFreeBytes,
+    tickMs = 1000,
+  }) {
     super();
     this.#run = run;
     this.#dir = dir;
@@ -58,7 +80,9 @@ export class Recorder extends EventEmitter {
       sampleRate: this.#sampleRate,
       channels: CHANNELS,
       recordedSeconds: seconds,
-      bytes: this.#sampleRate ? Math.round(seconds * this.#sampleRate) * CHANNELS * SAMPLE_FORMAT_BYTES[this.#sampleFormat] : 0,
+      bytes: this.#sampleRate
+        ? Math.round(seconds * this.#sampleRate) * CHANNELS * SAMPLE_FORMAT_BYTES[this.#sampleFormat]
+        : 0,
       stopReason: this.#stopReason,
       error: this.#error,
     };
@@ -70,13 +94,19 @@ export class Recorder extends EventEmitter {
       fs.mkdirSync(this.#dir, { recursive: true });
       const file = path.join(this.#dir, recordingFileName(this.#clock()));
       if (fs.existsSync(file)) {
-        throw new ApiError('RECORDING_FILE_EXISTS', 409, `Le fichier existe déjà : ${file}. Réessayer dans une seconde.`);
+        throw new ApiError(
+          'RECORDING_FILE_EXISTS',
+          409,
+          `Le fichier existe déjà : ${file}. Réessayer dans une seconde.`,
+        );
       }
       const reply = String(await this.#run(recStartCode(file, sampleFormat)));
       const m = /^recording\|(\d+)$/.exec(reply);
       if (!m) {
-        if (reply === 'refused|RECORDING_ACTIVE') throw stateError('Un enregistrement est déjà en cours dans le moteur.');
-        if (reply === 'refused|OPEN_FAILED') throw new ApiError('RECORDING_OPEN_FAILED', 502, `Ouverture du fichier impossible : ${file}.`);
+        if (reply === 'refused|RECORDING_ACTIVE')
+          throw stateError('Un enregistrement est déjà en cours dans le moteur.');
+        if (reply === 'refused|OPEN_FAILED')
+          throw new ApiError('RECORDING_OPEN_FAILED', 502, `Ouverture du fichier impossible : ${file}.`);
         throw unexpected(reply);
       }
       this.#file = file;
@@ -196,7 +226,9 @@ export class Recorder extends EventEmitter {
 
   #startTimer() {
     if (this.#tickMs <= 0 || this.#timer) return;
-    this.#timer = setInterval(() => { this.tick().catch(() => {}); }, this.#tickMs);
+    this.#timer = setInterval(() => {
+      this.tick().catch(() => {});
+    }, this.#tickMs);
     this.#timer.unref?.();
   }
 

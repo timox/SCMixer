@@ -19,7 +19,8 @@ constexpr qsizetype PairBytes = 2 * sizeof(float);
 constexpr quint64 MaxFrameBytes = HeaderBytes + PairBytes * std::numeric_limits<quint16>::max();
 static_assert(sizeof(float) == sizeof(quint32) && std::numeric_limits<float>::is_iec559);
 
-class WaveLines : public QSGGeometryNode {
+class WaveLines : public QSGGeometryNode
+{
 public:
     WaveLines()
     {
@@ -31,7 +32,8 @@ public:
         setFlags(OwnsGeometry | OwnsMaterial);
     }
 
-    void draw(const QVector<float> &values, const QColor &color, qreal width, qreal height, qreal thickness, bool dashed = false)
+    void draw(const QVector<float> &values, const QColor &color, qreal width, qreal height, qreal thickness,
+              bool dashed = false)
     {
         const float halfWidth = float(thickness / 2);
         auto *vertices = geometry();
@@ -72,12 +74,13 @@ private:
 };
 
 // L’adaptation logicielle de Qt ne dessine pas les géométries personnalisées.
-class SoftwareWaveform : public QSGRenderNode {
+class SoftwareWaveform : public QSGRenderNode
+{
 public:
     SoftwareWaveform(QQuickWindow *window, const WaveLines *pre, const WaveLines *post)
-        : m_window(window), m_traces{pre, post}
-    {
-    }
+        : m_window(window)
+        , m_traces{pre, post}
+    { }
 
     void updateFrame(qreal width, qreal height)
     {
@@ -90,8 +93,8 @@ public:
 
     void render(const RenderState *state) override
     {
-        auto *painter = static_cast<QPainter *>(m_window->rendererInterface()->getResource(
-            m_window, QSGRendererInterface::PainterResource));
+        auto *painter = static_cast<QPainter *>(
+            m_window->rendererInterface()->getResource(m_window, QSGRendererInterface::PainterResource));
         if (!painter)
             return;
         painter->save();
@@ -121,7 +124,7 @@ private:
     QRectF m_bounds;
     QVector<QRectF> m_rects;
 };
-}
+} // namespace
 
 std::optional<WaveformFrame> WaveformFrame::decode(QByteArrayView bytes)
 {
@@ -143,7 +146,9 @@ std::optional<WaveformFrame> WaveformFrame::decode(QByteArrayView bytes)
     return frame;
 }
 
-WaveformStream::WaveformStream(const QUrl &baseUrl, QObject *parent) : QObject(parent), m_url(baseUrl)
+WaveformStream::WaveformStream(const QUrl &baseUrl, QObject *parent)
+    : QObject(parent)
+    , m_url(baseUrl)
 {
     m_url.setScheme(m_url.scheme() == QStringLiteral("https") ? QStringLiteral("wss") : QStringLiteral("ws"));
     m_url.setPath(QStringLiteral("/api/ws/viz"));
@@ -201,7 +206,8 @@ void WaveformStream::reconnect()
         m_retry.start();
 }
 
-WaveformView::WaveformView(QQuickItem *parent) : QQuickItem(parent)
+WaveformView::WaveformView(QQuickItem *parent)
+    : QQuickItem(parent)
 {
     setFlag(ItemHasContents);
     connect(this, &WaveformView::strokeChanged, this, &WaveformView::update);
@@ -360,5 +366,5 @@ void registerWaveformTypes()
 {
     qmlRegisterType<WaveformView>("SCMixer.Viz", 1, 0, "WaveformView");
     qmlRegisterUncreatableType<WaveformStream>("SCMixer.Viz", 1, 0, "WaveformStream",
-                                            QStringLiteral("Fourni par SCMixer"));
+                                               QStringLiteral("Fourni par SCMixer"));
 }

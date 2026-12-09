@@ -10,6 +10,15 @@ Pour chaque réglage affiché, la fiche doit être accessible depuis le panneau 
 
 Extraire un composant Qt commun dès le deuxième usage du même comportement. Garder la première implémentation dans son contexte tant qu’elle reste unique.
 
+## Style et vérifications avant commit
+
+Le style n’est pas un choix d’agent : il est fixé par les outils et vérifié par la CI (`.github/workflows/ci.yml`). Avant chaque commit :
+
+- Moteur (`engine/`) : `npm run format` puis `npm run lint`. Prettier (`.prettierrc.json`) fixe la mise en forme du JavaScript, ESLint (`eslint.config.js`) signale les erreurs probables. Ne pas désactiver une règle pour faire passer le lint, sauf exception commentée sur la ligne concernée.
+- Interface C++ (`desktop/src`, `desktop/tests`) : `clang-format -i` avec le `.clang-format` de la racine (version 18). `ApiRoutes.h` est généré par `desktop/tools/gen-routes.mjs` et n’est pas reformaté.
+- Ne pas mélanger un reformatage avec une modification de comportement dans le même commit. Un commit de reformatage pur s’ajoute à `.git-blame-ignore-revs`.
+- La CI exécute le style, `npm test` avec SuperCollider 3.14.1 et `ctest` avec Qt 6.12 MinGW. Une branche n’est fusionnée que si la CI est verte.
+
 ## Ajouter une variante de traitement
 
 - Conserver un identifiant API stable par modèle dans `engine/src/contract/synthdef-catalog.js`. Son champ `def` porte le nom de la SynthDef, avec `mx_<type>_{width}` pour une source ou `mx_output_<type>` pour une sortie. Le type commence par une lettre ASCII et peut contenir des lettres, des chiffres et des caractères `_`. `{width}` est remplacé par le nombre de canaux à la création du nœud. Utiliser exactement le nom du catalogue, avec `{width}` s’il y a lieu, dans les commentaires `// dsp:begin <def>` et `// dsp:end <def>` autour du code réel. Déclarer les fonctions de construction communes dans `snippet.shared` de la famille et les délimiter avec leur propre identifiant.

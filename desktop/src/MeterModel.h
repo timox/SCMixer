@@ -3,7 +3,8 @@
 #include <QObject>
 #include <QVariantMap>
 
-class MeterModel : public QObject {
+class MeterModel : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(QVariantMap levels READ levels NOTIFY levelsChanged)
     Q_PROPERTY(bool peakHold READ peakHold WRITE setPeakHold NOTIFY peakHoldChanged)

@@ -1,8 +1,17 @@
 import { ApiError } from '../../contract/errors.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
-import { chains,library,locateStep,addLaneStep,removeLaneStep,editCut,editCustomStep,customMoveTargets } from '../../session/lane-steps.js';
-import { reaches,routingIssue,LaneDestination,Lanes, LANE_LIMITS, PHYSICAL_PAIRS } from '../../contract/lanes.js';
+import {
+  chains,
+  library,
+  locateStep,
+  addLaneStep,
+  removeLaneStep,
+  editCut,
+  editCustomStep,
+  customMoveTargets,
+} from '../../session/lane-steps.js';
+import { reaches, routingIssue, LaneDestination, Lanes, LANE_LIMITS, PHYSICAL_PAIRS } from '../../contract/lanes.js';
 import { parse, setOutputStage, setSourceStage, setSourceBand } from '../../session/session-model.js';
 import { outputChannelsCode, setSourceStageCode, setOutputStageCode, setSourceBandCode } from '../../sc/commands.js';
 import { assertModelsAvailable } from '../../contract/models.js';
@@ -10,304 +19,440 @@ import { moveTargets, reorderLane, synchronizeLanes } from '../../session/sessio
 import { route } from '../async-route.js';
 
 function findLane(session, id) {
-  const lane = session.lanes.find(entry => entry.id === id);
+  const lane = session.lanes.find((entry) => entry.id === id);
   if (!lane) throw new ApiError('NOT_FOUND', 404, 'Couloir inconnu : ' + id);
   return lane;
 }
 
-function widthOf(session,lane) {
-  return lane.kind === 'source' ? session.sources.find(s => s.id === lane.sourceId).width : lane.width ?? 2;
+function widthOf(session, lane) {
+  return lane.kind === 'source' ? session.sources.find((s) => s.id === lane.sourceId).width : (lane.width ?? 2);
 }
-function validateDestinations(session,lane,rows) {
-  const issue = routingIssue(session.lanes,lane,rows,widthOf(session,lane));
-  if (issue) throw new ApiError(issue[0],issue[0] === 'VALIDATION' ? 400 : 409,issue[1]);
+function validateDestinations(session, lane, rows) {
+  const issue = routingIssue(session.lanes, lane, rows, widthOf(session, lane));
+  if (issue) throw new ApiError(issue[0], issue[0] === 'VALIDATION' ? 400 : 409, issue[1]);
 }
 
-function presentLane(lane, session, engine,variants) {
-  const {lanes} = session;
+function presentLane(lane, session, engine, variants) {
+  const { lanes } = session;
   lane = structuredClone(lane);
-  const width = widthOf(session,lane);
-  const models = variants ? [...variants.natives,...variants.read()].filter(v => v.scope === 'source' || width === 2) : [];
+  const width = widthOf(session, lane);
+  const models = variants
+    ? [...variants.natives, ...variants.read()].filter((v) => v.scope === 'source' || width === 2)
+    : [];
   for (const chain of chains(lane)) {
     const header = chain.band ?? lane;
-    header.instrumented = chain.band || lane.kind === 'bus' ? {event:'laneMeter',target:header.id}
-      : lane.kind === 'source' ? {event:'sourceMeter',target:lane.sourceId} : {event:'outputMeter',target:lane.outputId};
+    header.instrumented =
+      chain.band || lane.kind === 'bus'
+        ? { event: 'laneMeter', target: header.id }
+        : lane.kind === 'source'
+          ? { event: 'sourceMeter', target: lane.sourceId }
+          : { event: 'outputMeter', target: lane.outputId };
     header.solo = !!header.solo;
     header.canSolo = true;
-    if (!chain.band) { header.canMute = true; header.mute = !!header.mute; }
-    const offers = library(lane,chain);
-    const anchors = offers.find(e => e.type === 'processing')?.after;
-    if (anchors) offers.push(...models.map(v => ({type:'processing',stage:v.stage,variantId:v.id,label:v.name,after:anchors})));
-    header.moveTargets = Object.fromEntries(chain.steps.map(s => [s.id,
-      (s.custom || ['splitter','selector','vst3'].includes(s.type)) ? customMoveTargets(lane,chain,s) : moveTargets(lane,s)]));
-    (chain.band ?? lane).library = engine.vstAvailable() ? offers : offers.filter(e => e.type !== 'vst3');
+    if (!chain.band) {
+      header.canMute = true;
+      header.mute = !!header.mute;
+    }
+    const offers = library(lane, chain);
+    const anchors = offers.find((e) => e.type === 'processing')?.after;
+    if (anchors)
+      offers.push(
+        ...models.map((v) => ({ type: 'processing', stage: v.stage, variantId: v.id, label: v.name, after: anchors })),
+      );
+    header.moveTargets = Object.fromEntries(
+      chain.steps.map((s) => [
+        s.id,
+        s.custom || ['splitter', 'selector', 'vst3'].includes(s.type)
+          ? customMoveTargets(lane, chain, s)
+          : moveTargets(lane, s),
+      ]),
+    );
+    (chain.band ?? lane).library = engine.vstAvailable() ? offers : offers.filter((e) => e.type !== 'vst3');
     const owner = chain.band?.id ?? lane.sourceId ?? lane.outputId ?? lane.id;
-    const inserts = chain.steps.some(s => s.type === 'vst3') ? engine.vstInserts(owner) : [];
+    const inserts = chain.steps.some((s) => s.type === 'vst3') ? engine.vstInserts(owner) : [];
     for (const step of chain.steps) {
-      if (!step.variantId && (['inputCompressor','bandCompressor','limiter','clipper'].includes(step.stage) ||
-          step.stage === 'compressor' && ['Compander','CompanderD','FaustRMS'].includes(step.model)))
-        step.gainReduction = {event:'laneGainReduction',target:step.id};
-      step.canRemove = !!step.custom || ['splitter','vst3','selector'].includes(step.type);
-      step.canBypass = step.canRemove || step.type === 'vst3' || step.stage === 'bandCompressor' ||
-        typeof step.settings?.enabled === 'boolean' || typeof step.settings?.bypass === 'boolean';
+      if (
+        !step.variantId &&
+        (['inputCompressor', 'bandCompressor', 'limiter', 'clipper'].includes(step.stage) ||
+          (step.stage === 'compressor' && ['Compander', 'CompanderD', 'FaustRMS'].includes(step.model)))
+      )
+        step.gainReduction = { event: 'laneGainReduction', target: step.id };
+      step.canRemove = !!step.custom || ['splitter', 'vst3', 'selector'].includes(step.type);
+      step.canBypass =
+        step.canRemove ||
+        step.type === 'vst3' ||
+        step.stage === 'bandCompressor' ||
+        typeof step.settings?.enabled === 'boolean' ||
+        typeof step.settings?.bypass === 'boolean';
       if (step.type === 'vst3') {
-        const state = inserts.find(r => r.instanceId === step.id);
+        const state = inserts.find((r) => r.instanceId === step.id);
         step.status = state?.status ?? 'unavailable';
         step.canBypass = state?.status === 'active';
         if (state?.reason) step.reason = state.reason;
       }
       if (step.type === 'splitter') {
         step.canEditCuts = true;
-        step.cutLimits = {min:step.bands[0].fromHz,max:step.bands.at(-1).toHz};
+        step.cutLimits = { min: step.bands[0].fromHz, max: step.bands.at(-1).toHz };
       }
     }
   }
-  const destinationTargets = lane.kind === 'output'
-    ? PHYSICAL_PAIRS.map(firstChannel => ({kind:'physical',firstChannel,width:2}))
-    : lanes.filter(l => l.kind !== 'source').map(l => ({kind:'lane',laneId:l.id,levelDb:0,mute:false,
-        width:l.width ?? 2,allowed:!reaches(lanes,l.id,lane.id),...(reaches(lanes,l.id,lane.id) && {reason:'Créerait une boucle.'})}));
-  const inUse = lanes.some(l => l.destinations.some(d => d.laneId === lane.id));
-  lane.destinationMeters = lane.destinations.map((_,i) => ({event:'laneMeter',target:lane.id + '/destination/' + i}));
-  return {...lane,width:widthOf(session,lane),canRemove:lane.kind === 'bus' && !inUse,
-    ...(lane.kind === 'bus' && inUse && {removeReason:'Ce bus reçoit encore des envois.'}),destinationTargets};
+  const destinationTargets =
+    lane.kind === 'output'
+      ? PHYSICAL_PAIRS.map((firstChannel) => ({ kind: 'physical', firstChannel, width: 2 }))
+      : lanes
+          .filter((l) => l.kind !== 'source')
+          .map((l) => ({
+            kind: 'lane',
+            laneId: l.id,
+            levelDb: 0,
+            mute: false,
+            width: l.width ?? 2,
+            allowed: !reaches(lanes, l.id, lane.id),
+            ...(reaches(lanes, l.id, lane.id) && { reason: 'Créerait une boucle.' }),
+          }));
+  const inUse = lanes.some((l) => l.destinations.some((d) => d.laneId === lane.id));
+  lane.destinationMeters = lane.destinations.map((_, i) => ({
+    event: 'laneMeter',
+    target: lane.id + '/destination/' + i,
+  }));
+  return {
+    ...lane,
+    width: widthOf(session, lane),
+    canRemove: lane.kind === 'bus' && !inUse,
+    ...(lane.kind === 'bus' && inUse && { removeReason: 'Ce bus reçoit encore des envois.' }),
+    destinationTargets,
+  };
 }
 
 function editSettings(current, lane, step, patch, models) {
   const stage = step.stage;
-  if (step.type !== 'processing' || lane.kind === 'bus' || lane.steps.find(s => !s.custom && s.stage === stage) !== step)
-    throw new ApiError('VALIDATION',400,'Cette étape ne possède pas de réglages natifs adressables.');
+  if (
+    step.type !== 'processing' ||
+    lane.kind === 'bus' ||
+    lane.steps.find((s) => !s.custom && s.stage === stage) !== step
+  )
+    throw new ApiError('VALIDATION', 400, 'Cette étape ne possède pas de réglages natifs adressables.');
   if (step.variantId && (patch.inserted === false || (patch.model !== undefined && patch.model !== step.model)))
-    throw new ApiError('VALIDATION',400,'Utiliser le sélecteur de variante pour remplacer ce modèle.');
+    throw new ApiError('VALIDATION', 400, 'Utiliser le sélecteur de variante pour remplacer ce modèle.');
   if (lane.kind === 'output') {
     const id = lane.outputId;
-    const session = setOutputStage(current,id,stage,patch,true);
-    if (stage === 'compressor') assertModelsAvailable({[id]:session.outputs[id]},models);
-    return {session,code:setOutputStageCode(id,stage,session.outputs[id][stage])};
+    const session = setOutputStage(current, id, stage, patch, true);
+    if (stage === 'compressor') assertModelsAvailable({ [id]: session.outputs[id] }, models);
+    return { session, code: setOutputStageCode(id, stage, session.outputs[id][stage]) };
   }
   const id = lane.sourceId;
-  const value = session => session.sources.find(s => s.id === id).processing[stage];
+  const value = (session) => session.sources.find((s) => s.id === id).processing[stage];
   if (stage !== 'bandCompressor') {
-    const session = setSourceStage(current,id,stage,patch,true);
-    return {session,code:setSourceStageCode(id,stage,value(session))};
+    const session = setSourceStage(current, id, stage, patch, true);
+    return { session, code: setSourceStageCode(id, stage, value(session)) };
   }
   let session = current;
   const commands = [];
-  for (const [band,fields] of Object.entries(patch)) {
-    session = setSourceBand(session,id,band,fields,true);
-    commands.push(setSourceBandCode(id,band,value(session)[band]));
+  for (const [band, fields] of Object.entries(patch)) {
+    session = setSourceBand(session, id, band, fields, true);
+    commands.push(setSourceBandCode(id, band, value(session)[band]));
   }
-  return {session,code:commands.join('; ')};
+  return { session, code: commands.join('; ') };
 }
 
 export function registerLaneRoutes(api, engine, variants) {
-  const laneView = (lane,session) => presentLane(lane,session,engine,variants);
+  const laneView = (lane, session) => presentLane(lane, session, engine, variants);
   const undos = new Map();
   const revision = z.number().int().positive();
-  const cut = z.strictObject({hz:z.number().positive(),revision});
-  const placement = {after:z.string().optional(),bandId:z.string().optional(),revision};
-  const insert = z.discriminatedUnion('type',[
-    z.strictObject({...placement,type:z.literal('splitter'),bands:z.number().int().min(2).optional(),cuts:z.array(z.number().positive()).optional()}),
-    z.strictObject({...placement,type:z.literal('processing'),stage:z.string(),variantId:z.string().optional()}),
-    z.strictObject({...placement,type:z.literal('selector'),pointB:z.string().min(1)}),
-    z.strictObject({...placement,type:z.literal('vst3'),pluginPath:z.string().min(1)}),
+  const cut = z.strictObject({ hz: z.number().positive(), revision });
+  const placement = { after: z.string().optional(), bandId: z.string().optional(), revision };
+  const insert = z.discriminatedUnion('type', [
+    z.strictObject({
+      ...placement,
+      type: z.literal('splitter'),
+      bands: z.number().int().min(2).optional(),
+      cuts: z.array(z.number().positive()).optional(),
+    }),
+    z.strictObject({
+      ...placement,
+      type: z.literal('processing'),
+      stage: z.string(),
+      variantId: z.string().optional(),
+    }),
+    z.strictObject({ ...placement, type: z.literal('selector'), pointB: z.string().min(1) }),
+    z.strictObject({ ...placement, type: z.literal('vst3'), pluginPath: z.string().min(1) }),
   ]);
-  async function change(req,res,version,edit) {
+  async function change(req, res, version, edit) {
     const token = randomUUID();
     let before;
-    const session = await engine.mutate(current => {
-      const lane = findLane(current,req.params.id);
-      if (lane.revision !== version) throw new ApiError('LANE_CHANGED',409,'Le couloir a changé.');
+    const session = await engine.mutate((current) => {
+      const lane = findLane(current, req.params.id);
+      if (lane.revision !== version) throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé.');
       const next = structuredClone(current);
-      before = {steps:lane.steps,solo:lane.solo,mute:lane.mute};
-      const step = edit(findLane(next,lane.id));
-      parse(Lanes,next.lanes,'Couloirs');
-      return {session:synchronizeLanes(next,current),strictVst:step?.type === 'vst3' ? step.id : undefined};
+      before = { steps: lane.steps, solo: lane.solo, mute: lane.mute };
+      const step = edit(findLane(next, lane.id));
+      parse(Lanes, next.lanes, 'Couloirs');
+      return { session: synchronizeLanes(next, current), strictVst: step?.type === 'vst3' ? step.id : undefined };
     });
-    const row = findLane(session,req.params.id);
-    undos.set(row.id,{token,revision:row.revision,before});
-    res.json({lane:laneView(row,session,engine),inverse:{token,revision:row.revision}});
+    const row = findLane(session, req.params.id);
+    undos.set(row.id, { token, revision: row.revision, before });
+    res.json({ lane: laneView(row, session, engine), inverse: { token, revision: row.revision } });
   }
-  api.post('/lanes/:id/steps',route(async (req,res) => {
-    const data = parse(insert,req.body,'Insertion');
-    let effect;
-    if (data.type === 'vst3') {
-      const {host,origin} = req.headers;
-      if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host ?? '') || (origin && origin !== 'http://'+host))
-        throw new ApiError('VALIDATION',400,'Commande VST3 locale attendue.');
-      effect = await engine.vstCatalog.describe(data.pluginPath);
-    }
-    const variant = data.variantId ? variants.get(data.variantId) : undefined;
-    await change(req,res,data.revision,lane => {
-      if (variant && (variant.stage !== data.stage || (variant.scope === 'output' && widthOf(engine.session(),lane) !== 2)))
-        throw new ApiError('VALIDATION',400,'Cette variante est incompatible avec cet étage ou sa largeur.');
-      if (variant?.scope === 'output' && variant.stage === 'compressor') assertModelsAvailable({master:{compressor:{...variant.settings,inserted:true}}},engine.state().models);
-      return addLaneStep(lane,data,engine.state().audioClock.sampleRate/2,effect,variant);
-    });
-  }));
-  api.delete('/lanes/:id/steps/:stepId',route(async (req,res) => {
-    const version = parse(z.coerce.number().int().positive(),req.query.revision,'Révision');
-    await change(req,res,version,lane => removeLaneStep(lane,req.params.stepId));
-  }));
-  for (const method of ['post','delete']) api[method]('/lanes/:id/steps/:stepId/cuts',route(async (req,res) => {
-    const data = parse(cut,req.body,'Coupure');
-    await change(req,res,data.revision,lane => editCut(lane,req.params.stepId,data.hz,method === 'delete'));
-  }));
-  api.post('/lanes/:id/undo',route(async (req,res) => {
-    const data = parse(z.strictObject({token:z.uuid(),revision}),req.body,'Annulation');
-    const deleted = undos.get(req.params.id);
-    if (deleted?.removed) {
-      const session = await engine.mutate(current => {
-        if (deleted !== undos.get(req.params.id) || deleted.token !== data.token || deleted.revision !== data.revision ||
-            current.lanes.some(l => l.id === req.params.id)) throw new ApiError('LANE_CHANGED',409,'Action inverse périmée.');
-        const lane = {...deleted.removed,revision:data.revision+1};
-        validateDestinations(current,lane,lane.destinations);
-        const lanes = [...current.lanes];
-        lanes.splice(Math.min(deleted.index,lanes.length),0,lane);
-        return {session:synchronizeLanes({...current,lanes},current)};
-      });
-      undos.delete(req.params.id);
-      const lane = findLane(session,req.params.id);
-      return res.json({lane:laneView(lane,session,engine),inverse:{remove:true,revision:lane.revision}});
-    }
-    await change(req,res,data.revision,lane => {
-      const undo = undos.get(lane.id);
-      if (undo?.token !== data.token || undo.revision !== lane.revision) throw new ApiError('LANE_CHANGED',409,'Action inverse périmée.');
-      Object.assign(lane,undo.before);
-    });
-  }));
-  api.patch('/lanes/:id/monitor',route(async (req,res) => {
-    const data = parse(z.union([
-      z.strictObject({revision,bandId:z.string().min(1),solo:z.boolean()}),
-      z.strictObject({revision,solo:z.boolean().optional(),mute:z.boolean().optional()}).refine(v => 'solo' in v || 'mute' in v),
-    ]),req.body,'Écoute');
-    await change(req,res,data.revision,lane => {
-      const owner = data.bandId ? chains(lane).find(c => c.band?.id === data.bandId)?.band : lane;
-      if (!owner) throw new ApiError('NOT_FOUND',404,'Bande inconnue.');
-      for (const key of ['solo','mute']) if (key in data) {
-        if (data[key]) owner[key] = true;
-        else delete owner[key];
+  api.post(
+    '/lanes/:id/steps',
+    route(async (req, res) => {
+      const data = parse(insert, req.body, 'Insertion');
+      let effect;
+      if (data.type === 'vst3') {
+        const { host, origin } = req.headers;
+        if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host ?? '') || (origin && origin !== 'http://' + host))
+          throw new ApiError('VALIDATION', 400, 'Commande VST3 locale attendue.');
+        effect = await engine.vstCatalog.describe(data.pluginPath);
       }
-    });
-  }));
-  api.post('/lanes',route(async (req,res) => {
-    const data = parse(z.strictObject({name:z.string().trim().min(1),width:z.number().int().positive(),
-      destinations:z.array(LaneDestination).min(1)}),req.body,'Bus');
-    const lane = {id:randomUUID(),kind:'bus',steps:[],revision:1,...data};
-    const session = await engine.mutate(current => {
-      validateDestinations(current,lane,lane.destinations);
-      return {session:synchronizeLanes({...current,lanes:[...current.lanes,lane]},current)};
-    });
-    res.status(201).json(laneView(findLane(session,lane.id),session,engine));
-  }));
-  api.delete('/lanes/:id',route(async (req,res) => {
-    const version = parse(z.coerce.number().int().positive(),req.query.revision,'Révision');
-    const token = randomUUID();
-    let removed,index,view;
-    await engine.mutate(current => {
-      const lane = findLane(current,req.params.id);
-      if (lane.kind !== 'bus') throw new ApiError('VALIDATION',400,'Seul un bus peut être supprimé ici.');
-      if (version !== lane.revision) throw new ApiError('LANE_CHANGED',409,'Le couloir a changé.');
-      if (current.lanes.some(l => l.destinations.some(d => d.laneId === lane.id)))
-        throw new ApiError('BUS_IN_USE',409,'Ce bus reçoit encore des envois.');
-      removed = lane;
-      index = current.lanes.indexOf(lane);
-      view = laneView(lane,current,engine);
-      return {session:synchronizeLanes({...current,lanes:current.lanes.filter(l => l !== lane)},current)};
-    });
-    const inverse = {token,revision:version+1};
-    undos.set(removed.id,{...inverse,removed,index});
-    res.json({lane:view,inverse});
-  }));
+      const variant = data.variantId ? variants.get(data.variantId) : undefined;
+      await change(req, res, data.revision, (lane) => {
+        if (
+          variant &&
+          (variant.stage !== data.stage || (variant.scope === 'output' && widthOf(engine.session(), lane) !== 2))
+        )
+          throw new ApiError('VALIDATION', 400, 'Cette variante est incompatible avec cet étage ou sa largeur.');
+        if (variant?.scope === 'output' && variant.stage === 'compressor')
+          assertModelsAvailable(
+            { master: { compressor: { ...variant.settings, inserted: true } } },
+            engine.state().models,
+          );
+        return addLaneStep(lane, data, engine.state().audioClock.sampleRate / 2, effect, variant);
+      });
+    }),
+  );
+  api.delete(
+    '/lanes/:id/steps/:stepId',
+    route(async (req, res) => {
+      const version = parse(z.coerce.number().int().positive(), req.query.revision, 'Révision');
+      await change(req, res, version, (lane) => removeLaneStep(lane, req.params.stepId));
+    }),
+  );
+  for (const method of ['post', 'delete'])
+    api[method](
+      '/lanes/:id/steps/:stepId/cuts',
+      route(async (req, res) => {
+        const data = parse(cut, req.body, 'Coupure');
+        await change(req, res, data.revision, (lane) => editCut(lane, req.params.stepId, data.hz, method === 'delete'));
+      }),
+    );
+  api.post(
+    '/lanes/:id/undo',
+    route(async (req, res) => {
+      const data = parse(z.strictObject({ token: z.uuid(), revision }), req.body, 'Annulation');
+      const deleted = undos.get(req.params.id);
+      if (deleted?.removed) {
+        const session = await engine.mutate((current) => {
+          if (
+            deleted !== undos.get(req.params.id) ||
+            deleted.token !== data.token ||
+            deleted.revision !== data.revision ||
+            current.lanes.some((l) => l.id === req.params.id)
+          )
+            throw new ApiError('LANE_CHANGED', 409, 'Action inverse périmée.');
+          const lane = { ...deleted.removed, revision: data.revision + 1 };
+          validateDestinations(current, lane, lane.destinations);
+          const lanes = [...current.lanes];
+          lanes.splice(Math.min(deleted.index, lanes.length), 0, lane);
+          return { session: synchronizeLanes({ ...current, lanes }, current) };
+        });
+        undos.delete(req.params.id);
+        const lane = findLane(session, req.params.id);
+        return res.json({ lane: laneView(lane, session, engine), inverse: { remove: true, revision: lane.revision } });
+      }
+      await change(req, res, data.revision, (lane) => {
+        const undo = undos.get(lane.id);
+        if (undo?.token !== data.token || undo.revision !== lane.revision)
+          throw new ApiError('LANE_CHANGED', 409, 'Action inverse périmée.');
+        Object.assign(lane, undo.before);
+      });
+    }),
+  );
+  api.patch(
+    '/lanes/:id/monitor',
+    route(async (req, res) => {
+      const data = parse(
+        z.union([
+          z.strictObject({ revision, bandId: z.string().min(1), solo: z.boolean() }),
+          z
+            .strictObject({ revision, solo: z.boolean().optional(), mute: z.boolean().optional() })
+            .refine((v) => 'solo' in v || 'mute' in v),
+        ]),
+        req.body,
+        'Écoute',
+      );
+      await change(req, res, data.revision, (lane) => {
+        const owner = data.bandId ? chains(lane).find((c) => c.band?.id === data.bandId)?.band : lane;
+        if (!owner) throw new ApiError('NOT_FOUND', 404, 'Bande inconnue.');
+        for (const key of ['solo', 'mute'])
+          if (key in data) {
+            if (data[key]) owner[key] = true;
+            else delete owner[key];
+          }
+      });
+    }),
+  );
+  api.post(
+    '/lanes',
+    route(async (req, res) => {
+      const data = parse(
+        z.strictObject({
+          name: z.string().trim().min(1),
+          width: z.number().int().positive(),
+          destinations: z.array(LaneDestination).min(1),
+        }),
+        req.body,
+        'Bus',
+      );
+      const lane = { id: randomUUID(), kind: 'bus', steps: [], revision: 1, ...data };
+      const session = await engine.mutate((current) => {
+        validateDestinations(current, lane, lane.destinations);
+        return { session: synchronizeLanes({ ...current, lanes: [...current.lanes, lane] }, current) };
+      });
+      res.status(201).json(laneView(findLane(session, lane.id), session, engine));
+    }),
+  );
+  api.delete(
+    '/lanes/:id',
+    route(async (req, res) => {
+      const version = parse(z.coerce.number().int().positive(), req.query.revision, 'Révision');
+      const token = randomUUID();
+      let removed, index, view;
+      await engine.mutate((current) => {
+        const lane = findLane(current, req.params.id);
+        if (lane.kind !== 'bus') throw new ApiError('VALIDATION', 400, 'Seul un bus peut être supprimé ici.');
+        if (version !== lane.revision) throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé.');
+        if (current.lanes.some((l) => l.destinations.some((d) => d.laneId === lane.id)))
+          throw new ApiError('BUS_IN_USE', 409, 'Ce bus reçoit encore des envois.');
+        removed = lane;
+        index = current.lanes.indexOf(lane);
+        view = laneView(lane, current, engine);
+        return { session: synchronizeLanes({ ...current, lanes: current.lanes.filter((l) => l !== lane) }, current) };
+      });
+      const inverse = { token, revision: version + 1 };
+      undos.set(removed.id, { ...inverse, removed, index });
+      res.json({ lane: view, inverse });
+    }),
+  );
   api.get('/lanes', (req, res) => {
     const session = engine.session();
-    res.json(session.lanes.map(lane => laneView(lane,session,engine)));
+    res.json(session.lanes.map((lane) => laneView(lane, session, engine)));
   });
   api.get('/lanes/limits', (req, res) => res.json(LANE_LIMITS));
   api.get('/lanes/:id', (req, res) => {
     const session = engine.session();
-    res.json(laneView(findLane(session,req.params.id),session,engine));
+    res.json(laneView(findLane(session, req.params.id), session, engine));
   });
-  api.patch('/lanes/:id/steps/:stepId', route(async (req, res) => {
-    const version = {revision:z.number().int().positive().optional()};
-    const edit = parse(z.union([
-      z.strictObject({...version,after:z.string().min(1)}),
-      z.strictObject({...version,bypass:z.boolean()}),
-      z.strictObject({...version,settings:z.record(z.string(),z.json()).refine(v => Object.keys(v).length > 0)}),
-    ]),req.body,'Étape');
-    const {after, revision} = edit;
-    const initial = findLane(engine.session(),req.params.id);
-    const selected = locateStep(initial,req.params.stepId).step;
-    if (selected.custom || ['splitter','selector'].includes(selected.type) || (selected.type === 'vst3' && after)) {
-      return change(req,res,revision ?? initial.revision,lane => {
-        const {step,steps,index,band,depth} = locateStep(lane,selected.id);
-        if (after) {
-          const end = step.type === 'splitter' ? 2 : 1;
-          if (!customMoveTargets(lane,{steps,band,depth},step).includes(after))
-            throw new ApiError('VALIDATION',400,'Position incompatible.');
-          const moved = steps.splice(index,end);
-          steps.splice(steps.findIndex(s => s.id === after)+1,0,...moved);
-          return step;
-        } else if (step.type === 'splitter' && edit.settings) throw new ApiError('VALIDATION',400,'Utiliser les coupures du répartiteur.');
-        else editCustomStep(step,edit);
-      });
-    }
-    let inverse;
-    const session = await engine.mutate(current => {
-      const lane = findLane(current, req.params.id);
-      const {step,band} = locateStep(lane,req.params.stepId);
-      if (!step || (after && !lane.steps.some(s => s.id === after))) throw new ApiError('NOT_FOUND', 404, 'Étape inconnue dans ce couloir.');
-      if (revision !== undefined && lane.revision !== revision)
-        throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé. Reprendre le déplacement dans son nouvel ordre.');
-      if (!after) {
-        if (step.type === 'vst3' && 'bypass' in edit) {
-          const owner = band?.id ?? lane.sourceId ?? lane.outputId ?? lane.id;
-          const record = engine.vstInserts(owner).find(r => r.instanceId === step.id);
-          if (record?.status !== 'active') throw new ApiError('ENGINE_BUSY',409,'Cet insert VST3 est indisponible.');
-          inverse = {bypass:step.bypass};
-          const next = structuredClone(current);
-          locateStep(findLane(next,lane.id),step.id).step.bypass = edit.bypass;
-          const bypassCode = value => `~mxVstBypass.(${JSON.stringify(owner)},${JSON.stringify(step.id)},${value})`;
-          return {session:synchronizeLanes(next,current),code:bypassCode(edit.bypass),rollbackCode:bypassCode(step.bypass)};
-        }
-        let patch = edit.settings;
-        if ('bypass' in edit) {
-          if (step.stage === 'bandCompressor') {
-            patch = Object.fromEntries(['low','mid','high'].map(b => [b,{bypass:edit.bypass}]));
-          } else if (typeof step.settings?.bypass === 'boolean') patch = {bypass:edit.bypass};
-          else if (typeof step.settings?.enabled === 'boolean') patch = {enabled:!edit.bypass};
-          else throw new ApiError('VALIDATION',400,'Ce traitement ne publie pas de contournement indépendant.');
-          if (!edit.bypass && step.settings?.inserted === false)
-            throw new ApiError('VALIDATION',400,'Insérer le traitement avant de l’activer.');
-        }
-        inverse = {settings:step.settings};
-        return editSettings(current,lane,step,patch,engine.state().models);
+  api.patch(
+    '/lanes/:id/steps/:stepId',
+    route(async (req, res) => {
+      const version = { revision: z.number().int().positive().optional() };
+      const edit = parse(
+        z.union([
+          z.strictObject({ ...version, after: z.string().min(1) }),
+          z.strictObject({ ...version, bypass: z.boolean() }),
+          z.strictObject({
+            ...version,
+            settings: z.record(z.string(), z.json()).refine((v) => Object.keys(v).length > 0),
+          }),
+        ]),
+        req.body,
+        'Étape',
+      );
+      const { after, revision } = edit;
+      const initial = findLane(engine.session(), req.params.id);
+      const selected = locateStep(initial, req.params.stepId).step;
+      if (selected.custom || ['splitter', 'selector'].includes(selected.type) || (selected.type === 'vst3' && after)) {
+        return change(req, res, revision ?? initial.revision, (lane) => {
+          const { step, steps, index, band, depth } = locateStep(lane, selected.id);
+          if (after) {
+            const end = step.type === 'splitter' ? 2 : 1;
+            if (!customMoveTargets(lane, { steps, band, depth }, step).includes(after))
+              throw new ApiError('VALIDATION', 400, 'Position incompatible.');
+            const moved = steps.splice(index, end);
+            steps.splice(steps.findIndex((s) => s.id === after) + 1, 0, ...moved);
+            return step;
+          } else if (step.type === 'splitter' && edit.settings)
+            throw new ApiError('VALIDATION', 400, 'Utiliser les coupures du répartiteur.');
+          else editCustomStep(step, edit);
+        });
       }
-      if (!moveTargets(lane, step).includes(after))
-        throw new ApiError('VALIDATION', 400, 'Déplacement incompatible avec le chemin du signal.');
-      inverse = {after:lane.steps[lane.steps.indexOf(step) - 1].id};
-      return {session:reorderLane(current, lane, step, after)};
-    });
-    res.json({lane:laneView(findLane(session, req.params.id),session,engine), inverse});
-  }));
-  api.put('/lanes/:id/destinations', route(async (req, res) => {
-    const list = z.array(LaneDestination);
-    const {destinations,revision} = Array.isArray(req.body)
-      ? {destinations:parse(list,req.body,'Destinations')}
-      : parse(z.strictObject({destinations:list,revision:z.number().int().positive()}),req.body,'Destinations');
-    let inverse;
-    const session = await engine.mutate(current => {
-      const lane = findLane(current, req.params.id);
-      if (revision !== undefined && lane.revision !== revision)
-        throw new ApiError('LANE_CHANGED',409,'Le couloir a changé depuis la sélection des destinations.');
-      if (!destinations.length) throw new ApiError('NO_DESTINATION', 409, 'Conserver au moins une destination.');
-      inverse = lane.destinations;
-      validateDestinations(current,lane,destinations);
-      const next = structuredClone(current);
-      findLane(next,lane.id).destinations = destinations;
-      if (lane.kind === 'output') next.outputChannels[lane.outputId] = destinations[0].firstChannel;
-      return {session:synchronizeLanes(next,current),...(lane.kind === 'output' &&
-        {code:outputChannelsCode(lane.outputId,destinations[0].firstChannel)})};
-    });
-    res.json({ lane: laneView(findLane(session, req.params.id),session,engine), inverse });
-  }));
+      let inverse;
+      const session = await engine.mutate((current) => {
+        const lane = findLane(current, req.params.id);
+        const { step, band } = locateStep(lane, req.params.stepId);
+        if (!step || (after && !lane.steps.some((s) => s.id === after)))
+          throw new ApiError('NOT_FOUND', 404, 'Étape inconnue dans ce couloir.');
+        if (revision !== undefined && lane.revision !== revision)
+          throw new ApiError(
+            'LANE_CHANGED',
+            409,
+            'Le couloir a changé. Reprendre le déplacement dans son nouvel ordre.',
+          );
+        if (!after) {
+          if (step.type === 'vst3' && 'bypass' in edit) {
+            const owner = band?.id ?? lane.sourceId ?? lane.outputId ?? lane.id;
+            const record = engine.vstInserts(owner).find((r) => r.instanceId === step.id);
+            if (record?.status !== 'active')
+              throw new ApiError('ENGINE_BUSY', 409, 'Cet insert VST3 est indisponible.');
+            inverse = { bypass: step.bypass };
+            const next = structuredClone(current);
+            locateStep(findLane(next, lane.id), step.id).step.bypass = edit.bypass;
+            const bypassCode = (value) => `~mxVstBypass.(${JSON.stringify(owner)},${JSON.stringify(step.id)},${value})`;
+            return {
+              session: synchronizeLanes(next, current),
+              code: bypassCode(edit.bypass),
+              rollbackCode: bypassCode(step.bypass),
+            };
+          }
+          let patch = edit.settings;
+          if ('bypass' in edit) {
+            if (step.stage === 'bandCompressor') {
+              patch = Object.fromEntries(['low', 'mid', 'high'].map((b) => [b, { bypass: edit.bypass }]));
+            } else if (typeof step.settings?.bypass === 'boolean') patch = { bypass: edit.bypass };
+            else if (typeof step.settings?.enabled === 'boolean') patch = { enabled: !edit.bypass };
+            else throw new ApiError('VALIDATION', 400, 'Ce traitement ne publie pas de contournement indépendant.');
+            if (!edit.bypass && step.settings?.inserted === false)
+              throw new ApiError('VALIDATION', 400, 'Insérer le traitement avant de l’activer.');
+          }
+          inverse = { settings: step.settings };
+          return editSettings(current, lane, step, patch, engine.state().models);
+        }
+        if (!moveTargets(lane, step).includes(after))
+          throw new ApiError('VALIDATION', 400, 'Déplacement incompatible avec le chemin du signal.');
+        inverse = { after: lane.steps[lane.steps.indexOf(step) - 1].id };
+        return { session: reorderLane(current, lane, step, after) };
+      });
+      res.json({ lane: laneView(findLane(session, req.params.id), session, engine), inverse });
+    }),
+  );
+  api.put(
+    '/lanes/:id/destinations',
+    route(async (req, res) => {
+      const list = z.array(LaneDestination);
+      const { destinations, revision } = Array.isArray(req.body)
+        ? { destinations: parse(list, req.body, 'Destinations') }
+        : parse(
+            z.strictObject({ destinations: list, revision: z.number().int().positive() }),
+            req.body,
+            'Destinations',
+          );
+      let inverse;
+      const session = await engine.mutate((current) => {
+        const lane = findLane(current, req.params.id);
+        if (revision !== undefined && lane.revision !== revision)
+          throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé depuis la sélection des destinations.');
+        if (!destinations.length) throw new ApiError('NO_DESTINATION', 409, 'Conserver au moins une destination.');
+        inverse = lane.destinations;
+        validateDestinations(current, lane, destinations);
+        const next = structuredClone(current);
+        findLane(next, lane.id).destinations = destinations;
+        if (lane.kind === 'output') next.outputChannels[lane.outputId] = destinations[0].firstChannel;
+        return {
+          session: synchronizeLanes(next, current),
+          ...(lane.kind === 'output' && { code: outputChannelsCode(lane.outputId, destinations[0].firstChannel) }),
+        };
+      });
+      res.json({ lane: laneView(findLane(session, req.params.id), session, engine), inverse });
+    }),
+  );
 }

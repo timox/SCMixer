@@ -8,8 +8,7 @@
 
 StateStore::StateStore(QObject *parent)
     : QObject(parent)
-{
-}
+{ }
 
 MeterModel *StateStore::meterModel(const QString &key)
 {
@@ -112,8 +111,9 @@ void StateStore::applyEvent(const QString &type, const QJsonObject &data)
         const QString output = data.value(QStringLiteral("output")).toString();
         const QString channel = data.value(QStringLiteral("channel")).toString();
         QVariantMap meters = m_outputMeters.value(output).toMap();
-        meters.insert(channel, QVariantMap{{QStringLiteral("peakDb"), data.value(QStringLiteral("peakDb")).toDouble()},
-                                           {QStringLiteral("rmsDb"), data.value(QStringLiteral("rmsDb")).toDouble()}});
+        meters.insert(channel,
+                      QVariantMap{{QStringLiteral("peakDb"), data.value(QStringLiteral("peakDb")).toDouble()},
+                                  {QStringLiteral("rmsDb"), data.value(QStringLiteral("rmsDb")).toDouble()}});
         m_outputMeters.insert(output, meters);
         if (auto *model = meterModel(output))
             model->update(channel, data.value("peakDb").toDouble(), data.value("rmsDb").toDouble());

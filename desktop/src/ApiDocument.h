@@ -3,7 +3,8 @@
 #include "ApiClient.h"
 
 // Dernier document confirmé par une route de lecture. Une lecture en vol et un rattrapage au maximum.
-class ApiDocument : public QObject {
+class ApiDocument : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(QVariantMap document READ document NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -17,11 +18,13 @@ public:
     bool loading() const { return m_loading; }
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void dismissError();
+
 protected:
     void submit(const ApiRoutes::Operation &route, const QVariantMap &fields = {});
 signals:
     void changed();
     void loadingChanged();
+
 private:
     ApiClient *m_client;
     const ApiRoutes::Operation m_route;

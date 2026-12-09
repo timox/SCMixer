@@ -3,7 +3,8 @@
 #include "ApiClient.h"
 #include "StateStore.h"
 
-class Recording : public QObject {
+class Recording : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)

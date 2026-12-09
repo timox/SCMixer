@@ -47,28 +47,56 @@ export const CompBand = z.strictObject({
 export const EQ_EXTRA_BANDS = ['band1', 'band2', 'band3'];
 const eqBandShape = {
   Name: z.string().trim().default(''),
-  Enabled: z.boolean().default(false), Notch: z.boolean().default(false), BandPass: z.boolean().default(false),
-  Freq: hz().default(1000), Bandwidth: range(0.05, 2).default(0.5), Gain: range(-24, 24).default(0),
+  Enabled: z.boolean().default(false),
+  Notch: z.boolean().default(false),
+  BandPass: z.boolean().default(false),
+  Freq: hz().default(1000),
+  Bandwidth: range(0.05, 2).default(0.5),
+  Gain: range(-24, 24).default(0),
 };
-const eqExtraShape = Object.fromEntries(EQ_EXTRA_BANDS.flatMap((band) =>
-  Object.entries(eqBandShape).map(([field, schema]) => [band + field, schema])));
+const eqExtraShape = Object.fromEntries(
+  EQ_EXTRA_BANDS.flatMap((band) => Object.entries(eqBandShape).map(([field, schema]) => [band + field, schema])),
+);
 const eqShape = () => ({
   bypass: z.boolean().default(false),
-  low: unit(), mid: unit(), high: unit(), rangeDb: range(0, 24),
-  lowMute: z.boolean().default(false), midMute: z.boolean().default(false), highMute: z.boolean().default(false),
-  lowSolo: z.boolean().default(false), midSolo: z.boolean().default(false), highSolo: z.boolean().default(false),
-  lowMidFreq: hz().default(250), midHighFreq: hz().default(4000),
-  lowFreq: hz(), lowRs: range(0.1, 10), lowMul: mul(), lowAdd: add(),
-  midFreq: hz(), midRq: range(0.05, 10), midMul: mul(), midAdd: add(),
-  highFreq: hz(), highRs: range(0.1, 10), highMul: mul(), highAdd: add(),
+  low: unit(),
+  mid: unit(),
+  high: unit(),
+  rangeDb: range(0, 24),
+  lowMute: z.boolean().default(false),
+  midMute: z.boolean().default(false),
+  highMute: z.boolean().default(false),
+  lowSolo: z.boolean().default(false),
+  midSolo: z.boolean().default(false),
+  highSolo: z.boolean().default(false),
+  lowMidFreq: hz().default(250),
+  midHighFreq: hz().default(4000),
+  lowFreq: hz(),
+  lowRs: range(0.1, 10),
+  lowMul: mul(),
+  lowAdd: add(),
+  midFreq: hz(),
+  midRq: range(0.05, 10),
+  midMul: mul(),
+  midAdd: add(),
+  highFreq: hz(),
+  highRs: range(0.1, 10),
+  highMul: mul(),
+  highAdd: add(),
   controlLag: controlLag(),
   ...eqExtraShape,
 });
-const Eq = z.strictObject(eqShape()).refine((v) => v.lowMidFreq < v.midHighFreq,
-  { message: 'lowMidFreq doit être inférieur à midHighFreq' }).superRefine((eq, ctx) => {
+const Eq = z
+  .strictObject(eqShape())
+  .refine((v) => v.lowMidFreq < v.midHighFreq, { message: 'lowMidFreq doit être inférieur à midHighFreq' })
+  .superRefine((eq, ctx) => {
     for (const band of EQ_EXTRA_BANDS) {
       if (eq[band + 'Notch'] && eq[band + 'BandPass'])
-        ctx.addIssue({ code: 'custom', path: [band + 'BandPass'], message: 'Choisir une seule forme par bande : coupe-bande ou passe-bande.' });
+        ctx.addIssue({
+          code: 'custom',
+          path: [band + 'BandPass'],
+          message: 'Choisir une seule forme par bande : coupe-bande ou passe-bande.',
+        });
     }
   });
 const SourceEq = Eq;
@@ -83,76 +111,109 @@ for (const cascade of CROSSOVER_CASCADES) {
     crossoverShape[`${cascade}${n}Add`] = add();
   }
 }
-export const Crossover = z.strictObject(crossoverShape).refine(
-  (v) => v.lowMidFreq < v.midHighFreq, { message: 'lowMidFreq doit être inférieur à midHighFreq' },
-);
+export const Crossover = z
+  .strictObject(crossoverShape)
+  .refine((v) => v.lowMidFreq < v.midHighFreq, { message: 'lowMidFreq doit être inférieur à midHighFreq' });
 
 const DEFAULT_SMOOTHING = { enabled: false, amount: 0.5, controlLag: 0 };
 export const SourceProcessing = z.strictObject({
   mix: z.strictObject({
-    volume: unit(), cue: unit(), mute: z.boolean(), balance: unit(),
-    useSplay: z.boolean().default(false), panLevel: level(), balanceLevel: level(), spread: unit(), splayLevel: level(),
-    center: range(-1, 1), levelComp: unit(), controlLag: controlLag(),
+    volume: unit(),
+    cue: unit(),
+    mute: z.boolean(),
+    balance: unit(),
+    useSplay: z.boolean().default(false),
+    panLevel: level(),
+    balanceLevel: level(),
+    spread: unit(),
+    splayLevel: level(),
+    center: range(-1, 1),
+    levelComp: unit(),
+    controlLag: controlLag(),
   }),
   input: z.strictObject({ gain: unit(), mul: mul(), add: add(), controlLag: controlLag() }),
   inputCompressor: CompBand,
-  smoothing: z.strictObject({
-    enabled: z.boolean(), amount: unit(), controlLag: controlLag(),
-  }).default(DEFAULT_SMOOTHING),
+  smoothing: z
+    .strictObject({
+      enabled: z.boolean(),
+      amount: unit(),
+      controlLag: controlLag(),
+    })
+    .default(DEFAULT_SMOOTHING),
   eq: SourceEq,
-  hp: hzOrder(z.strictObject({
-    // Missing in saved v3 sessions means “existing filter node”; new sessions set false explicitly below.
-    inserted: z.boolean().default(true),
-    enabled: z.boolean(),
-    model: z.enum(synthDefModelIds('hp')),
-    freq: unit(), minHz: hz(), maxHz: hz(),
-    q: range(0.5, 10),
-    mul: range(0, 2),
-    add: add(),
-    floorHz: hz(),
-    controlLag: controlLag(),
-  })),
-  lp: hzOrder(z.strictObject({
-    // Preserve the old graph for saved sessions; new sessions set false explicitly below.
-    inserted: z.boolean().default(true),
-    enabled: z.boolean(),
-    model: z.enum(synthDefModelIds('lp')),
-    freq: unit(), minHz: hz(), maxHz: hz(),
-    q: range(0.5, 10),
-    gain: range(0, 4),
-    mul: range(0, 2),
-    add: add(),
-    controlLag: controlLag(),
-  })),
-  pitch: z.strictObject({
-    semitones: z.number().int().min(-12).max(12),
-    blend: range(-1, 1),
-    level: level(),
-    windowSize: range(0.01, PITCH_WINDOW_MAX_SECONDS),
-    pitchDispersion: range(0, 1),
-    timeDispersion: range(0, PITCH_WINDOW_MAX_SECONDS),
-    mul: mul(),
-    add: add(),
-    controlLag: controlLag(),
-  }).refine((v) => v.timeDispersion <= v.windowSize,
-    { message: 'timeDispersion ne peut pas dépasser windowSize (PitchShift.schelp)' }),
+  hp: hzOrder(
+    z.strictObject({
+      // Missing in saved v3 sessions means “existing filter node”; new sessions set false explicitly below.
+      inserted: z.boolean().default(true),
+      enabled: z.boolean(),
+      model: z.enum(synthDefModelIds('hp')),
+      freq: unit(),
+      minHz: hz(),
+      maxHz: hz(),
+      q: range(0.5, 10),
+      mul: range(0, 2),
+      add: add(),
+      floorHz: hz(),
+      controlLag: controlLag(),
+    }),
+  ),
+  lp: hzOrder(
+    z.strictObject({
+      // Preserve the old graph for saved sessions; new sessions set false explicitly below.
+      inserted: z.boolean().default(true),
+      enabled: z.boolean(),
+      model: z.enum(synthDefModelIds('lp')),
+      freq: unit(),
+      minHz: hz(),
+      maxHz: hz(),
+      q: range(0.5, 10),
+      gain: range(0, 4),
+      mul: range(0, 2),
+      add: add(),
+      controlLag: controlLag(),
+    }),
+  ),
+  pitch: z
+    .strictObject({
+      semitones: z.number().int().min(-12).max(12),
+      blend: range(-1, 1),
+      level: level(),
+      windowSize: range(0.01, PITCH_WINDOW_MAX_SECONDS),
+      pitchDispersion: range(0, 1),
+      timeDispersion: range(0, PITCH_WINDOW_MAX_SECONDS),
+      mul: mul(),
+      add: add(),
+      controlLag: controlLag(),
+    })
+    .refine((v) => v.timeDispersion <= v.windowSize, {
+      message: 'timeDispersion ne peut pas dépasser windowSize (PitchShift.schelp)',
+    }),
   bandCompressor: z.strictObject({ low: CompBand, mid: CompBand, high: CompBand, crossover: Crossover }),
 });
 
 const channel = z.number().int().min(1).max(MAX_CHANNELS);
 const inputId = z.string().regex(/^src-[1-9]\d*\.in[1-9]\d*$/);
 const SourceInput = z.strictObject({
-  id: inputId.optional(), first: channel, width: z.union([z.literal(1), z.literal(2)]),
+  id: inputId.optional(),
+  first: channel,
+  width: z.union([z.literal(1), z.literal(2)]),
   name: z.string().trim().max(40).optional(),
 });
-export const SourcePatch = z.strictObject({
-  name: z.string().trim().max(60).optional(),
-  inputs: z.array(SourceInput).min(1).max(MAX_CHANNELS).optional(),
-  firstChannel: channel.optional(), width: channel.optional(),
-}).refine(value => !value.inputs || (value.firstChannel === undefined && value.width === undefined),
-  'Indiquer les entrées ou une plage contiguë.');
-export const SourceCreate = SourcePatch.refine(value => !!value.inputs || (value.firstChannel !== undefined && value.width !== undefined),
-  'Indiquer les entrées de la source.');
+export const SourcePatch = z
+  .strictObject({
+    name: z.string().trim().max(60).optional(),
+    inputs: z.array(SourceInput).min(1).max(MAX_CHANNELS).optional(),
+    firstChannel: channel.optional(),
+    width: channel.optional(),
+  })
+  .refine(
+    (value) => !value.inputs || (value.firstChannel === undefined && value.width === undefined),
+    'Indiquer les entrées ou une plage contiguë.',
+  );
+export const SourceCreate = SourcePatch.refine(
+  (value) => !!value.inputs || (value.firstChannel !== undefined && value.width !== undefined),
+  'Indiquer les entrées de la source.',
+);
 
 export const VARIANT_STAGES = Object.freeze({
   source: Object.freeze(Object.keys(SYNTHDEF_CATALOG.source)),
@@ -161,43 +222,57 @@ export const VARIANT_STAGES = Object.freeze({
 export const VariantName = z.string().trim().min(1).max(60);
 export const VariantNote = z.string().max(4000);
 export const MAX_VARIANT_FORMULA_LENGTH = 4096;
-export const VariantFormula = z.string().max(MAX_VARIANT_FORMULA_LENGTH).refine((text) => text.trim().length > 0, 'expression attendue');
+export const VariantFormula = z
+  .string()
+  .max(MAX_VARIANT_FORMULA_LENGTH)
+  .refine((text) => text.trim().length > 0, 'expression attendue');
 
-export const ProcessingVariantSnapshot = z.strictObject({
-  id: z.string().regex(VARIANT_ID),
-  scope: z.enum(['source', 'output']),
-  stage: z.string(),
-  model: z.string(),
-  name: VariantName,
-  note: VariantNote,
-  native: z.literal(false),
-  settings: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
-  formula: VariantFormula,
-  def: z.string(),
-}).superRefine((entry, ctx) => {
-  if (!VARIANT_STAGES[entry.scope].includes(entry.stage)) {
-    ctx.addIssue({ code: 'custom', path: ['stage'], message: 'étage inconnu' });
-    return;
-  }
-  const { models } = SYNTHDEF_CATALOG[entry.scope][entry.stage];
-  if (!variantSettingsSchema(entry.scope, entry.stage).safeParse(entry.settings).success
-    || !models.some(({ id }) => id === entry.model)
-    || (entry.settings.model ?? models[0].id) !== entry.model) {
-    ctx.addIssue({ code: 'custom', path: ['settings'], message: 'réglages incompatibles avec l’étage ou le modèle' });
-  }
-  if (entry.def !== variantDefName(entry.id, entry.scope, entry.formula)) {
-    ctx.addIssue({ code: 'custom', path: ['def'], message: 'nom de SynthDef incohérent avec l’identifiant ou la formule' });
-  }
-});
+export const ProcessingVariantSnapshot = z
+  .strictObject({
+    id: z.string().regex(VARIANT_ID),
+    scope: z.enum(['source', 'output']),
+    stage: z.string(),
+    model: z.string(),
+    name: VariantName,
+    note: VariantNote,
+    native: z.literal(false),
+    settings: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
+    formula: VariantFormula,
+    def: z.string(),
+  })
+  .superRefine((entry, ctx) => {
+    if (!VARIANT_STAGES[entry.scope].includes(entry.stage)) {
+      ctx.addIssue({ code: 'custom', path: ['stage'], message: 'étage inconnu' });
+      return;
+    }
+    const { models } = SYNTHDEF_CATALOG[entry.scope][entry.stage];
+    if (
+      !variantSettingsSchema(entry.scope, entry.stage).safeParse(entry.settings).success ||
+      !models.some(({ id }) => id === entry.model) ||
+      (entry.settings.model ?? models[0].id) !== entry.model
+    ) {
+      ctx.addIssue({ code: 'custom', path: ['settings'], message: 'réglages incompatibles avec l’étage ou le modèle' });
+    }
+    if (entry.def !== variantDefName(entry.id, entry.scope, entry.formula)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['def'],
+        message: 'nom de SynthDef incohérent avec l’identifiant ou la formule',
+      });
+    }
+  });
 
 function variantSelection(scope) {
-  return z.partialRecord(z.enum(VARIANT_STAGES[scope]), ProcessingVariantSnapshot).superRefine((variants, ctx) => {
-    for (const [stage, entry] of Object.entries(variants)) {
-      if (entry.scope !== scope || entry.stage !== stage) {
-        ctx.addIssue({ code: 'custom', path: [stage], message: 'variante incompatible avec l’étage' });
+  return z
+    .partialRecord(z.enum(VARIANT_STAGES[scope]), ProcessingVariantSnapshot)
+    .superRefine((variants, ctx) => {
+      for (const [stage, entry] of Object.entries(variants)) {
+        if (entry.scope !== scope || entry.stage !== stage) {
+          ctx.addIssue({ code: 'custom', path: [stage], message: 'variante incompatible avec l’étage' });
+        }
       }
-    }
-  }).optional();
+    })
+    .optional();
 }
 
 export const Source = z.strictObject({
@@ -205,7 +280,8 @@ export const Source = z.strictObject({
   name: name().optional(),
   inputs: z.array(SourceInput.extend({ id: inputId })).min(1),
   nextInputSeq: z.number().int().positive(),
-  firstChannel: channel, width: channel,
+  firstChannel: channel,
+  width: channel,
   processing: SourceProcessing,
   variants: variantSelection('source'),
 });
@@ -213,9 +289,22 @@ export const Source = z.strictObject({
 export const Output = z.strictObject({
   mix: z.strictObject({ volume: unit(), controlLag: controlLag() }),
   eq: OutputEq,
-  infraHpf: z.strictObject({ enabled: z.boolean(), hz: range(20, 200), mul: mul(), add: add(), controlLag: controlLag() }),
-  sideHpf: z.strictObject({ enabled: z.boolean(), hz: range(20, 1000), mul: mul(), add: add(), controlLag: controlLag() }),
-  clipper: z.strictObject({ enabled: z.boolean(), lo: range(-4, 4), hi: range(-4, 4), controlLag: controlLag() })
+  infraHpf: z.strictObject({
+    enabled: z.boolean(),
+    hz: range(20, 200),
+    mul: mul(),
+    add: add(),
+    controlLag: controlLag(),
+  }),
+  sideHpf: z.strictObject({
+    enabled: z.boolean(),
+    hz: range(20, 1000),
+    mul: mul(),
+    add: add(),
+    controlLag: controlLag(),
+  }),
+  clipper: z
+    .strictObject({ enabled: z.boolean(), lo: range(-4, 4), hi: range(-4, 4), controlLag: controlLag() })
     .refine((v) => v.lo < v.hi, { message: 'lo doit être inférieur à hi (Clip.schelp)' }),
   compressor: z.strictObject({
     inserted: z.boolean().default(true),
@@ -231,8 +320,11 @@ export const Output = z.strictObject({
     controlLag: controlLag(),
   }),
   limiter: z.strictObject({
-    inserted: z.boolean().default(true), enabled: z.boolean(), ceilingDb: range(-24, 0),
-    durMs: range(1, LIMITER_DUR_MAX_MS), controlLag: controlLag(),
+    inserted: z.boolean().default(true),
+    enabled: z.boolean(),
+    ceilingDb: range(-24, 0),
+    durMs: range(1, LIMITER_DUR_MAX_MS),
+    controlLag: controlLag(),
   }),
 });
 export const OutputSnapshot = Output.extend({ variants: variantSelection('output') });
@@ -241,7 +333,10 @@ export function variantSettingsSchema(scope, stage) {
   return (scope === 'output' ? Output : SourceProcessing).shape[stage];
 }
 
-export const OutputChannels = z.strictObject({ master: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]), cue: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]) });
+export const OutputChannels = z.strictObject({
+  master: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]),
+  cue: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]),
+});
 
 export const Session = z.strictObject({
   lanes: z.lazy(() => Lanes).optional(),
@@ -272,20 +367,45 @@ export const EqBench = z.strictObject({
 
 function defaultCompBand() {
   return {
-    thresholdDb: -20, slopeBelow: 1, slopeAbove: 0.25, attackMs: 10, releaseMs: 100,
-    mul: 1, add: 0, bypass: true, controlLag: 0,
+    thresholdDb: -20,
+    slopeBelow: 1,
+    slopeAbove: 0.25,
+    attackMs: 10,
+    releaseMs: 100,
+    mul: 1,
+    add: 0,
+    bypass: true,
+    controlLag: 0,
   };
 }
 
 function defaultEq(lowFreq) {
   return {
-    bypass: false, low: 0.5, mid: 0.5, high: 0.5, rangeDb: 12,
-    lowMute: false, midMute: false, highMute: false,
-    lowSolo: false, midSolo: false, highSolo: false,
-    lowMidFreq: 250, midHighFreq: 4000,
-    lowFreq, lowRs: 0.5, lowMul: 1, lowAdd: 0,
-    midFreq: 1000, midRq: 0.7, midMul: 1, midAdd: 0,
-    highFreq: 8000, highRs: 0.5, highMul: 1, highAdd: 0,
+    bypass: false,
+    low: 0.5,
+    mid: 0.5,
+    high: 0.5,
+    rangeDb: 12,
+    lowMute: false,
+    midMute: false,
+    highMute: false,
+    lowSolo: false,
+    midSolo: false,
+    highSolo: false,
+    lowMidFreq: 250,
+    midHighFreq: 4000,
+    lowFreq,
+    lowRs: 0.5,
+    lowMul: 1,
+    lowAdd: 0,
+    midFreq: 1000,
+    midRq: 0.7,
+    midMul: 1,
+    midAdd: 0,
+    highFreq: 8000,
+    highRs: 0.5,
+    highMul: 1,
+    highAdd: 0,
     controlLag: 0,
     ...Object.fromEntries(Object.entries(eqExtraShape).map(([key, schema]) => [key, schema.parse(undefined)])),
   };
@@ -305,24 +425,66 @@ function defaultCrossover() {
 export function defaultSourceProcessing() {
   return {
     mix: {
-      volume: 1, cue: 0, mute: false, balance: 0.5,
-      useSplay: false, panLevel: 1, balanceLevel: 1, spread: 1, splayLevel: 1, center: 0, levelComp: 0.5, controlLag: 0,
+      volume: 1,
+      cue: 0,
+      mute: false,
+      balance: 0.5,
+      useSplay: false,
+      panLevel: 1,
+      balanceLevel: 1,
+      spread: 1,
+      splayLevel: 1,
+      center: 0,
+      levelComp: 0.5,
+      controlLag: 0,
     },
     input: { gain: 1, mul: 1, add: 0, controlLag: 0 },
     inputCompressor: defaultCompBand(),
     smoothing: { ...DEFAULT_SMOOTHING },
     eq: defaultEq(80),
     hp: {
-      inserted: false, enabled: false, model: 'BHiPass', freq: 0, minHz: 20, maxHz: 20000, q: 1, mul: 1, add: 0, floorHz: 40, controlLag: 0,
+      inserted: false,
+      enabled: false,
+      model: 'BHiPass',
+      freq: 0,
+      minHz: 20,
+      maxHz: 20000,
+      q: 1,
+      mul: 1,
+      add: 0,
+      floorHz: 40,
+      controlLag: 0,
     },
     lp: {
-      inserted: false, enabled: false, model: 'BLowPass', freq: 1, minHz: 20, maxHz: 20000, q: 1, gain: 2, mul: 1, add: 0, controlLag: 0,
+      inserted: false,
+      enabled: false,
+      model: 'BLowPass',
+      freq: 1,
+      minHz: 20,
+      maxHz: 20000,
+      q: 1,
+      gain: 2,
+      mul: 1,
+      add: 0,
+      controlLag: 0,
     },
     pitch: {
-      semitones: 0, blend: -1, level: 1, windowSize: PITCH_WINDOW_MAX_SECONDS, pitchDispersion: 0,
-      timeDispersion: 0.01, mul: 1, add: 0, controlLag: 0,
+      semitones: 0,
+      blend: -1,
+      level: 1,
+      windowSize: PITCH_WINDOW_MAX_SECONDS,
+      pitchDispersion: 0,
+      timeDispersion: 0.01,
+      mul: 1,
+      add: 0,
+      controlLag: 0,
     },
-    bandCompressor: { low: defaultCompBand(), mid: defaultCompBand(), high: defaultCompBand(), crossover: defaultCrossover() },
+    bandCompressor: {
+      low: defaultCompBand(),
+      mid: defaultCompBand(),
+      high: defaultCompBand(),
+      crossover: defaultCrossover(),
+    },
   };
 }
 
@@ -334,8 +496,17 @@ export function defaultOutput() {
     sideHpf: { enabled: false, hz: 100, mul: 1, add: 0, controlLag: 0 },
     clipper: { enabled: false, lo: -1, hi: 1, controlLag: 0 },
     compressor: {
-      inserted: false, model: 'Compander', thresholdDb: -20, slopeBelow: 1, slopeAbove: 0.25,
-      attackMs: 10, releaseMs: 100, mul: 1, add: 0, bypass: true, controlLag: 0,
+      inserted: false,
+      model: 'Compander',
+      thresholdDb: -20,
+      slopeBelow: 1,
+      slopeAbove: 0.25,
+      attackMs: 10,
+      releaseMs: 100,
+      mul: 1,
+      add: 0,
+      bypass: true,
+      controlLag: 0,
     },
     limiter: { inserted: false, enabled: false, ceilingDb: -1, durMs: 10, controlLag: 0 },
   };

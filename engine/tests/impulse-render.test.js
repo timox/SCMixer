@@ -19,65 +19,121 @@ const execute = promisify(execFile);
 const engine = fileURLToPath(new URL('../', import.meta.url));
 const sclang = process.env.SCLANG_PATH || 'C:/Program Files/SuperCollider-3.14.1/sclang.exe';
 const executable = process.env.SCSYNTH_PATH || path.join(path.dirname(sclang), 'scsynth.exe');
-const scPath = value => JSON.stringify(value.replaceAll('\\', '/'));
-const sampleRate = 48000, blockSize = 64;
-const seconds = output => ((warmupFrames + impulseFrames) * (output ? 2 : 1) + blockSize) / sampleRate;
+const scPath = (value) => JSON.stringify(value.replaceAll('\\', '/'));
+const sampleRate = 48000,
+  blockSize = 64;
+const seconds = (output) => ((warmupFrames + impulseFrames) * (output ? 2 : 1) + blockSize) / sampleRate;
 
-test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt et sorties Mid/Side', async t => {
+test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt et sorties Mid/Side', async (t) => {
   t.after(() => renderImpulse.dispose());
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mx-nrt-test-'));
-  t.after(() => fs.rm(dir, {recursive:true, force:true}));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const proc = defaultSourceProcessing();
-  Object.assign(proc.hp, {inserted:true, model:'BHiPass', q:Math.SQRT1_2, freq:Math.log(4)/Math.log(1000)});
+  Object.assign(proc.hp, { inserted: true, model: 'BHiPass', q: Math.SQRT1_2, freq: Math.log(4) / Math.log(1000) });
   const references = JSON.parse(await fs.readFile(new URL('./fixtures/curve-reference.json', import.meta.url), 'utf8'));
-  const fixture = references.find(row => row.method === 'filterResponse' && row.args[0].response.kind === 'biquad');
-  const eqFixtures = references.filter(r => r.method === 'eqResponse');
-  const {freq, q, mul} = fixture.args[0];
-  const copy = {scope:'source', stage:'hp', model:'BHiPass', def:'mx_variant_nrt_{width}',
-    formula:`(${nativeVariantFormula('source', 'hp', 'BHiPass')}) * 0.5`};
-  const source = {id:'src-1', width:1, processing:proc, variants:{hp:copy}};
+  const fixture = references.find((row) => row.method === 'filterResponse' && row.args[0].response.kind === 'biquad');
+  const eqFixtures = references.filter((r) => r.method === 'eqResponse');
+  const { freq, q, mul } = fixture.args[0];
+  const copy = {
+    scope: 'source',
+    stage: 'hp',
+    model: 'BHiPass',
+    def: 'mx_variant_nrt_{width}',
+    formula: `(${nativeVariantFormula('source', 'hp', 'BHiPass')}) * 0.5`,
+  };
+  const source = { id: 'src-1', width: 1, processing: proc, variants: { hp: copy } };
   const laneSession = (count, nested) => {
     function splitter(id, cuts) {
-      const bounds = [0,...cuts,20000];
-      return [{id,type:'splitter',bands:cuts.concat(20000).map((_,i) => ({
-        id:id+i,fromHz:bounds[i],toHz:bounds[i+1],steps:[],
-      }))},{id:id+'-sum',type:'sum',splitterId:id}];
+      const bounds = [0, ...cuts, 20000];
+      return [
+        {
+          id,
+          type: 'splitter',
+          bands: cuts.concat(20000).map((_, i) => ({
+            id: id + i,
+            fromHz: bounds[i],
+            toHz: bounds[i + 1],
+            steps: [],
+          })),
+        },
+        { id: id + '-sum', type: 'sum', splitterId: id },
+      ];
     }
-    const cuts = count === 2 ? [1000] : count === 3 ? [120,2500] :
-      Array.from({length:count-1},(_,i) => 80 * 100 ** (i / (count-2)));
-    const pair = count ? splitter('split',cuts) : [];
-    if (nested) pair[0].bands[0].steps = splitter('nested',[40]);
-    return {sources:[source],lanes:[{id:'lane',kind:'source',sourceId:'src-1',steps:[
-      {type:'processing',stage:'input'},...pair,{type:'processing',stage:'mix'}]}]};
+    const cuts =
+      count === 2
+        ? [1000]
+        : count === 3
+          ? [120, 2500]
+          : Array.from({ length: count - 1 }, (_, i) => 80 * 100 ** (i / (count - 2)));
+    const pair = count ? splitter('split', cuts) : [];
+    if (nested) pair[0].bands[0].steps = splitter('nested', [40]);
+    return {
+      sources: [source],
+      lanes: [
+        {
+          id: 'lane',
+          kind: 'source',
+          sourceId: 'src-1',
+          steps: [{ type: 'processing', stage: 'input' }, ...pair, { type: 'processing', stage: 'mix' }],
+        },
+      ],
+    };
   };
-  const runs = [2,3,4,5,6].map(count => laneSession(count,false)).concat(laneSession(3,true));
-  const pair = runs[0].lanes[0].steps.slice(1,-1);
-  const extraLanes = {sources:[],lanes:[{kind:'bus',id:'lr4-bus',steps:pair},
-    {kind:'output',id:'lr4-output',outputId:'master',steps:[{type:'processing',stage:'clipper'},
-      {...pair[0],id:'out-split',bands:pair[0].bands.map(b => ({...b,id:'out-'+b.id}))},{...pair[1],id:'out-sum',splitterId:'out-split'}]}]};
-  const emptyExtra = {sources:[],lanes:extraLanes.lanes.map(lane => ({...lane,steps:[]}))};
-  const shaped = laneSession(2,false);
-  shaped.lanes[0].steps[1].bands[0].steps.push({id:'eq-band',type:'processing',stage:'eq',settings:{...proc.eq,lowMul:0.5}});
-  const laneCommands = runs.map((session,i) => laneSplitterCode(session,runs[i-1]) + '; capture.("lane' + i + '");')
-    .concat(laneSplitterCode(shaped,runs.at(-1)) + '; capture.("laneShaped");',
-      laneSplitterCode(laneSession(0,false),shaped)).join('\n');
-  const installVariant = variantSessionCode({sources:[source], outputs:{master:{},cue:{}}});
-  const script = path.join(dir,'snapshot.scd');
-  const conf = path.join(dir,'sclang_conf.yaml');
-  await fs.writeFile(conf,`includePaths:\n  - '${path.join(engine,'sc/plugins').replaceAll('\\','/')}'\nexcludePaths: []\npostInlineWarnings: false\n`);
-  await fs.writeFile(script,String.raw`(
+  const runs = [2, 3, 4, 5, 6].map((count) => laneSession(count, false)).concat(laneSession(3, true));
+  const pair = runs[0].lanes[0].steps.slice(1, -1);
+  const extraLanes = {
+    sources: [],
+    lanes: [
+      { kind: 'bus', id: 'lr4-bus', steps: pair },
+      {
+        kind: 'output',
+        id: 'lr4-output',
+        outputId: 'master',
+        steps: [
+          { type: 'processing', stage: 'clipper' },
+          { ...pair[0], id: 'out-split', bands: pair[0].bands.map((b) => ({ ...b, id: 'out-' + b.id })) },
+          { ...pair[1], id: 'out-sum', splitterId: 'out-split' },
+        ],
+      },
+    ],
+  };
+  const emptyExtra = { sources: [], lanes: extraLanes.lanes.map((lane) => ({ ...lane, steps: [] })) };
+  const shaped = laneSession(2, false);
+  shaped.lanes[0].steps[1].bands[0].steps.push({
+    id: 'eq-band',
+    type: 'processing',
+    stage: 'eq',
+    settings: { ...proc.eq, lowMul: 0.5 },
+  });
+  const laneCommands = runs
+    .map((session, i) => laneSplitterCode(session, runs[i - 1]) + '; capture.("lane' + i + '");')
+    .concat(
+      laneSplitterCode(shaped, runs.at(-1)) + '; capture.("laneShaped");',
+      laneSplitterCode(laneSession(0, false), shaped),
+    )
+    .join('\n');
+  const installVariant = variantSessionCode({ sources: [source], outputs: { master: {}, cue: {} } });
+  const script = path.join(dir, 'snapshot.scd');
+  const conf = path.join(dir, 'sclang_conf.yaml');
+  await fs.writeFile(
+    conf,
+    `includePaths:\n  - '${path.join(engine, 'sc/plugins').replaceAll('\\', '/')}'\nexcludePaths: []\npostInlineWarnings: false\n`,
+  );
+  await fs.writeFile(
+    script,
+    String.raw`(
     var server = Server(\mxNrtTest, NetAddr("127.0.0.1", 57331));
     var snapshot, capture, getControl, done = false;
     var finish = { |code| if(done.not) { done = true; server.quit; SystemClock.sched(0.7, {code.exit;nil}) } };
     Server.default = server;
     server.options.device = "MME : Mappeur de sons Microsoft - Output";
-    server.options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", ${scPath(path.join(engine,'sc/plugins'))}];
+    server.options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", ${scPath(path.join(engine, 'sc/plugins'))}];
     server.options.sampleRate = ${sampleRate};
     server.options.numInputBusChannels = 0;
     server.options.numOutputBusChannels = 8;
     ~mxSynthDefTimeout = 5;
-    ${scPath(path.join(engine,'sc/graph.scd'))}.load;
-    snapshot = ${scPath(path.join(engine,'sc/response-score.scd'))}.load;
+    ${scPath(path.join(engine, 'sc/graph.scd'))}.load;
+    snapshot = ${scPath(path.join(engine, 'sc/response-score.scd'))}.load;
     capture = { |label, output=false, preview|
       var result = snapshot.value(if(output) { "master" } { "src-1" }, output, preview ? (),
         ${scPath(dir)} +/+ (label ++ ".osc"), if(output) { ${seconds(true)} } { ${seconds(false)} });
@@ -105,7 +161,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         try { ~mxLaneInstall.("bus","lr4-bus",(busCount:0,blocks:[(anchors:[],ops:[(kind:"lanePhase",bus:0,hz:30000)])])) }
           { |error| rejected = true };
         if(rejected.not or: { ~mxLaneBuses["lr4-bus"][\laneProgram] !== program }) { Error("Refus non atomique").throw };
-        ${laneSplitterCode(emptyExtra,extraLanes)};
+        ${laneSplitterCode(emptyExtra, extraLanes)};
         SynthDef(\mxTestCompanderGain,{ ~mxCompanderGain.(DC.ar(1),(-12).dbamp,1,0.5,0.001,0.001,0,-1) }).add;
         server.sync;
         listener = OSCFunc({ |message| gain = message[3] },'/mx/gain-reduction',server.addr);
@@ -141,24 +197,24 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         };
         group.free; privateBus.free;
         hp = ~mxSource.("src-1")[\nodes][\hp];
-        ~mxSetSourceStage.("src-1", \hp, ${toScEvent({...proc.hp,enabled:true})});
-        ~mxSetSourceStage.("src-1", \lp, ${toScEvent({...proc.lp,enabled:true,inserted:true,freq:0.6})});
-        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq',{...proc.eq,lowMul:0.5}))}); server.sync;
+        ~mxSetSourceStage.("src-1", \hp, ${toScEvent({ ...proc.hp, enabled: true })});
+        ~mxSetSourceStage.("src-1", \lp, ${toScEvent({ ...proc.lp, enabled: true, inserted: true, freq: 0.6 })});
+        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq', { ...proc.eq, lowMul: 0.5 }))}); server.sync;
         capture.("eqGroupActive");
-        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq',{...proc.eq,lowMul:0.5,bypass:true}))}); server.sync;
+        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq', { ...proc.eq, lowMul: 0.5, bypass: true }))}); server.sync;
         capture.("eqGroupBypass");
         if(getControl.(hp,\enabled) != 0 or: { getControl.(~mxSource.("src-1")[\nodes][\lp],\enabled) != 0 }) { Error("Coupures encore actives").throw };
-        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq',{...proc.eq,lowMul:0.5}))}); server.sync;
+        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq', { ...proc.eq, lowMul: 0.5 }))}); server.sync;
         capture.("eqGroupRestored");
         ~mxSetSourceStage.("src-1", \hp, ${toScEvent(proc.hp)});
         ~mxSetSourceStage.("src-1", \lp, ${toScEvent(proc.lp)});
-        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq',proc.eq))}); server.sync;
+        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq', proc.eq))}); server.sync;
         capture.("flat");
         ${laneCommands};
         hp.set(\enabled, 1); server.sync;
         before = getControl.(hp, \freq);
         capture.("highpass");
-        capture.("parity", false, (hp: ${toScEvent({freq,q,mul})}));
+        capture.("parity", false, (hp: ${toScEvent({ freq, q, mul })}));
         capture.("parity4", false, (hp: (freq: ${freq}, q: ${q}, mul: ${mul}, definition: \mx_hpBHiPass4_1)));
         capture.("resonant", false, (hp: (definition: \mx_hpRHPF_1, q: 4)));
         after = getControl.(hp, \freq);
@@ -168,7 +224,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         capture.("variant");
         capture.("outputFlat", true);
         capture.("outputEqBypass", true, (base:(eqBypass:1,eqLowSolo:1,eqMidMute:1,sideHpfEnabled:1,sideHpfHz:800)));
-        ${eqFixtures.map((ref,i) => `capture.("outputEq${i}", true, (base: ${toScEvent(outputControls('eq', ref.args[0]))}));`).join(' ')}
+        ${eqFixtures.map((ref, i) => `capture.("outputEq${i}", true, (base: ${toScEvent(outputControls('eq', ref.args[0]))}));`).join(' ')}
         capture.("outputInfra", true, (base: (infraHpfEnabled: 1, infraHpfHz: 120, infraHpfMul: 0.9)));
         capture.("outputSide", true, (base: (sideHpfEnabled: 1, sideHpfHz: 800)));
         if(getControl.(~mxOutputs[\master][\nodes][\base], \sideHpfEnabled) != 0) { Error("live Side changed").throw };
@@ -200,53 +256,93 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         "MX-NRT-SNAPSHOT-OK".postln; finish.(0)
       } { |error| error.reportError; finish.(1) }
     });
-  )`);
+  )`,
+  );
   try {
-    const session = execute(sclang, ['-a','--include-path',path.join(path.dirname(sclang),'SCClassLibrary'),
-      '-u','57332','-l',conf,script], {windowsHide:true, timeout:45000, maxBuffer:2**21});
+    const session = execute(
+      sclang,
+      ['-a', '--include-path', path.join(path.dirname(sclang), 'SCClassLibrary'), '-u', '57332', '-l', conf, script],
+      { windowsHide: true, timeout: 45000, maxBuffer: 2 ** 21 },
+    );
     let sessionFinished = false;
-    session.then(() => { sessionFinished = true; },() => { sessionFinished = true; });
+    session.then(
+      () => {
+        sessionFinished = true;
+      },
+      () => {
+        sessionFinished = true;
+      },
+    );
     async function waitForFile(file) {
       while (!sessionFinished) {
-        if (await fs.stat(file).then(() => true,e => { if (e.code !== 'ENOENT') throw e; return false; })) return;
+        if (
+          await fs.stat(file).then(
+            () => true,
+            (e) => {
+              if (e.code !== 'ENOENT') throw e;
+              return false;
+            },
+          )
+        )
+          return;
         await delay(3);
       }
       await session;
       throw Error('Session de test terminée avant ' + file);
     }
-    await Promise.race([waitForFile(path.join(dir,'ready')),session]);
-    await renderImpulse.warm({width:2,sampleRate,blockSize,executable});
-    for (let i=0;i<6;i++) {
+    await Promise.race([waitForFile(path.join(dir, 'ready')), session]);
+    await renderImpulse.warm({ width: 2, sampleRate, blockSize, executable });
+    for (let i = 0; i < 6; i++) {
       const output = i % 2 === 1;
       const start = performance.now();
-      const request = path.join(dir,'request'+i);
-      const wave = await renderImpulse({output,width:output ? 2 : 1,sampleRate,blockSize,executable,
-        prepare:async filename => {
-          await fs.writeFile(request,'');
-          await Promise.race([waitForFile(request+'.done'),session]);
-          await fs.copyFile(path.join(dir,'live'+i+'.osc'),filename);
+      const request = path.join(dir, 'request' + i);
+      const wave = await renderImpulse({
+        output,
+        width: output ? 2 : 1,
+        sampleRate,
+        blockSize,
+        executable,
+        prepare: async (filename) => {
+          await fs.writeFile(request, '');
+          await Promise.race([waitForFile(request + '.done'), session]);
+          await fs.copyFile(path.join(dir, 'live' + i + '.osc'), filename);
           return 'ok';
-        }});
-      const points = responsePoints(wave,sampleRate,output,160);
+        },
+      });
+      const points = responsePoints(wave, sampleRate, output, 160);
       assert.ok(points.length === 160 && (output ? points[0].side < -30 : points[0].mid < -10));
-      t.diagnostic('Aperçu '+(output ? 'Master' : 'source avec variante')+' : requête SC + score + NRT + FFT '
-        +(performance.now()-start).toFixed(1)+' ms');
+      t.diagnostic(
+        'Aperçu ' +
+          (output ? 'Master' : 'source avec variante') +
+          ' : requête SC + score + NRT + FFT ' +
+          (performance.now() - start).toFixed(1) +
+          ' ms',
+      );
     }
-    const {stdout} = await session;
-    assert.match(stdout,/MX-NRT-SNAPSHOT-OK/);
+    const { stdout } = await session;
+    assert.match(stdout, /MX-NRT-SNAPSHOT-OK/);
     if (stdout.includes('MX-FAUST-GAIN')) t.diagnostic(stdout.match(/MX-FAUST-GAIN [^\r\n]+/)[0]);
-  } catch (error) { throw Error((error.stdout || '') + (error.stderr || '') + error.message, {cause:error}); }
+  } catch (error) {
+    throw Error((error.stdout || '') + (error.stderr || '') + error.message, { cause: error });
+  }
   // The queried server has quit. All scores can still render from their captured definitions.
-  async function measure(label, output=false, count=256) {
+  async function measure(label, output = false, count = 256) {
     const start = performance.now();
-    const wave = await renderImpulse({target:output ? 'master' : 'src-1', output, width:output ? 2 : 1,
-      sampleRate, blockSize, executable, prepare: async (filename, duration) => {
+    const wave = await renderImpulse({
+      target: output ? 'master' : 'src-1',
+      output,
+      width: output ? 2 : 1,
+      sampleRate,
+      blockSize,
+      executable,
+      prepare: async (filename, duration) => {
         assert.equal(duration, seconds(output));
-        await fs.copyFile(path.join(dir,label + '.osc'), filename);
+        await fs.copyFile(path.join(dir, label + '.osc'), filename);
         return 'ok';
-      }});
-    const points = responsePoints(wave,sampleRate,output,count);
-    t.diagnostic(label + ' rendu NRT + FFT ' + (performance.now()-start).toFixed(1) + ' ms');
+      },
+    });
+    const points = responsePoints(wave, sampleRate, output, count);
+    t.diagnostic(label + ' rendu NRT + FFT ' + (performance.now() - start).toFixed(1) + ' ms');
     return points;
   }
   function assertSameResponse(actual, expected) {
@@ -256,52 +352,63 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
     actual.forEach((point, index) => {
       const reference = expected[index];
       assert.equal(point.hz, reference.hz);
-      for (const channel of Object.keys(reference).filter(key => key !== 'hz'))
-        assert.ok(Math.abs(point[channel] - reference[channel]) < 1e-6,
-          channel + ' at ' + point.hz + ' Hz: ' + point[channel] + ' vs ' + reference[channel]);
+      for (const channel of Object.keys(reference).filter((key) => key !== 'hz'))
+        assert.ok(
+          Math.abs(point[channel] - reference[channel]) < 1e-6,
+          channel + ' at ' + point.hz + ' Hz: ' + point[channel] + ' vs ' + reference[channel],
+        );
     });
   }
   const flat = await measure('flat');
-  const laneOutput = await measure('laneOutput',true);
-  assert.ok(laneOutput.every(p => Math.abs(p.mid) < 0.1 && Math.abs(p.side) < 0.1));
+  const laneOutput = await measure('laneOutput', true);
+  assert.ok(laneOutput.every((p) => Math.abs(p.mid) < 0.1 && Math.abs(p.side) < 0.1));
   for (const [i] of runs.entries()) {
-    const points = await measure('lane'+i);
-    const deviation = Math.max(...points.map(p => Math.abs(p.mid)));
-    assert.ok(deviation <= 0.1,'Somme LR4 : ' + deviation + ' dB');
-    t.diagnostic('Somme LR4 ' + (i === 5 ? 'imbriquée' : (i+2)+' bandes') + ' : ' + deviation.toFixed(4) + ' dB');
+    const points = await measure('lane' + i);
+    const deviation = Math.max(...points.map((p) => Math.abs(p.mid)));
+    assert.ok(deviation <= 0.1, 'Somme LR4 : ' + deviation + ' dB');
+    t.diagnostic('Somme LR4 ' + (i === 5 ? 'imbriquée' : i + 2 + ' bandes') + ' : ' + deviation.toFixed(4) + ' dB');
   }
   const shapedPoints = await measure('laneShaped');
-  assert.ok(Math.abs(shapedPoints[0].mid + 6.02) < 0.1 && Math.abs(shapedPoints.at(-1).mid) < 0.1,
-    'Traitement limité au bus grave : ' + shapedPoints[0].mid + ' / ' + shapedPoints.at(-1).mid);
-  assert.ok(flat.every(p => Number.isFinite(p.mid) && Math.abs(p.mid) < 0.1), JSON.stringify(flat.slice(0,3)));
+  assert.ok(
+    Math.abs(shapedPoints[0].mid + 6.02) < 0.1 && Math.abs(shapedPoints.at(-1).mid) < 0.1,
+    'Traitement limité au bus grave : ' + shapedPoints[0].mid + ' / ' + shapedPoints.at(-1).mid,
+  );
+  assert.ok(
+    flat.every((p) => Number.isFinite(p.mid) && Math.abs(p.mid) < 0.1),
+    JSON.stringify(flat.slice(0, 3)),
+  );
   const eqGroup = await measure('eqGroupActive');
   assert.ok(eqGroup[0].mid < -10 && eqGroup.at(-1).mid < -10);
-  assertSameResponse(await measure('eqGroupBypass'),flat);
-  assertSameResponse(await measure('eqGroupRestored'),eqGroup);
+  assertSameResponse(await measure('eqGroupBypass'), flat);
+  assertSameResponse(await measure('eqGroupRestored'), eqGroup);
   const hp = await measure('highpass');
-  const cutoff = measuredMarks(hp).find(mark => mark.kind === 'cutoff');
+  const cutoff = measuredMarks(hp).find((mark) => mark.kind === 'cutoff');
   assert.ok(cutoff && Math.abs(cutoff.hz / 80 - 1) < 0.02, JSON.stringify(cutoff));
-  const parity = await measure('parity',false,fixture.expected.length);
-  const error = Math.max(...parity.map((p,i) => Math.abs(p.mid - fixture.expected[i].hpDb)));
+  const parity = await measure('parity', false, fixture.expected.length);
+  const error = Math.max(...parity.map((p, i) => Math.abs(p.mid - fixture.expected[i].hpDb)));
   t.diagnostic('écart maximal BHiPass / CurveMath Qt sur les 13 fréquences : ' + error.toFixed(3) + ' dB');
   assert.ok(error < 0.5);
-  const parity4 = await measure('parity4',false,fixture.expected.length);
-  const twoSections = references.find(r => r.method === 'filterResponse' && r.args[0].response.sections === 2);
-  const fourthOrderError = Math.max(...parity4.map((p,i) => Math.abs(p.mid - twoSections.expected[i].hpDb)));
+  const parity4 = await measure('parity4', false, fixture.expected.length);
+  const twoSections = references.find((r) => r.method === 'filterResponse' && r.args[0].response.sections === 2);
+  const fourthOrderError = Math.max(...parity4.map((p, i) => Math.abs(p.mid - twoSections.expected[i].hpDb)));
   t.diagnostic('écart maximal BHiPass4 / CurveMath Qt : ' + fourthOrderError.toFixed(3) + ' dB');
-  assert.ok(parity4.every((p,i) => twoSections.expected[i].hpDb < -80 || Math.abs(p.mid - twoSections.expected[i].hpDb) < 0.5));
+  assert.ok(
+    parity4.every((p, i) => twoSections.expected[i].hpDb < -80 || Math.abs(p.mid - twoSections.expected[i].hpDb) < 0.5),
+  );
   const resonant = await measure('resonant');
-  assert.ok(Math.max(...resonant.map(p => p.mid)) > 8);
+  assert.ok(Math.max(...resonant.map((p) => p.mid)) > 8);
   const variant = await measure('variant');
-  assert.ok(variant.every((p,i) => Math.abs((p.mid - hp[i].mid) + 6.0206) < 0.1));
-  const outputFlat = await measure('outputFlat',true);
-  assert.ok(outputFlat.every(p => Math.abs(p.mid) < 0.1 && Math.abs(p.side) < 0.1));
+  assert.ok(variant.every((p, i) => Math.abs(p.mid - hp[i].mid + 6.0206) < 0.1));
+  const outputFlat = await measure('outputFlat', true);
+  assert.ok(outputFlat.every((p) => Math.abs(p.mid) < 0.1 && Math.abs(p.side) < 0.1));
   for (const [index, ref] of eqFixtures.entries()) {
-    const eq = await measure('outputEq'+index,true,ref.expected.length);
-    const difference = Math.max(...eq.map((p,i) => Math.abs(p.mid - ref.expected[i].db)));
+    const eq = await measure('outputEq' + index, true, ref.expected.length);
+    const difference = Math.max(...eq.map((p, i) => Math.abs(p.mid - ref.expected[i].db)));
     t.diagnostic('écart maximal EQ ' + ref.label + ' / CurveMath Qt : ' + difference.toFixed(3) + ' dB');
-    assert.ok(eq.every(p => Number.isFinite(p.mid) && (Math.abs(p.mid - p.side) < 0.15 || (p.mid < -80 && p.side < -80))));
-    const worst = eq.find((p,i) => Math.abs(p.mid - ref.expected[i].db) === difference);
+    assert.ok(
+      eq.every((p) => Number.isFinite(p.mid) && (Math.abs(p.mid - p.side) < 0.15 || (p.mid < -80 && p.side < -80))),
+    );
+    const worst = eq.find((p, i) => Math.abs(p.mid - ref.expected[i].db) === difference);
     t.diagnostic('écart maximal à ' + worst.hz.toFixed(1) + ' Hz, mesure ' + worst.mid.toFixed(2) + ' dB');
     for (const [i, p] of eq.entries()) {
       // The reference is a point response, the capture averages a 1/24-octave band.
@@ -311,79 +418,124 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
       else assert.ok(Math.abs(p.mid - ref.expected[i].db) < 0.5, ref.label + ' at ' + p.hz + ' Hz');
     }
   }
-  const infra = await measure('outputInfra',true,fixture.expected.length);
-  const infraRef = references.find(r => r.method === 'highPassResponse');
-  const infraError = Math.max(...infra.map((p,i) => Math.abs(p.mid - infraRef.expected[i].db)));
+  const infra = await measure('outputInfra', true, fixture.expected.length);
+  const infraRef = references.find((r) => r.method === 'highPassResponse');
+  const infraError = Math.max(...infra.map((p, i) => Math.abs(p.mid - infraRef.expected[i].db)));
   t.diagnostic('écart maximal HPF de sortie / CurveMath Qt : ' + infraError.toFixed(3) + ' dB');
   assert.ok(infraError < 0.5);
   const solos = [];
-  for (const stage of ['eqLowSolo','eqMidSolo','eqHighSolo']) {
-    const points = await measure(stage,true);
-    const levels = [40,1100,16000].map(hz => points.reduce((a,b) =>
-      Math.abs(a.hz - hz) < Math.abs(b.hz - hz) ? a : b).mid);
-    t.diagnostic(stage + ' à 40, 1100, 16000 Hz : ' + levels.map(v => v.toFixed(2)).join(', ') + ' dB');
-    levels.forEach((v,i) => assert.ok(i === solos.length ? Math.abs(v) < 0.15 : v < -24, stage + ' ' + levels));
+  for (const stage of ['eqLowSolo', 'eqMidSolo', 'eqHighSolo']) {
+    const points = await measure(stage, true);
+    const levels = [40, 1100, 16000].map(
+      (hz) => points.reduce((a, b) => (Math.abs(a.hz - hz) < Math.abs(b.hz - hz) ? a : b)).mid,
+    );
+    t.diagnostic(stage + ' à 40, 1100, 16000 Hz : ' + levels.map((v) => v.toFixed(2)).join(', ') + ' dB');
+    levels.forEach((v, i) => assert.ok(i === solos.length ? Math.abs(v) < 0.15 : v < -24, stage + ' ' + levels));
     solos.push(points);
   }
-  const muted = await measure('twoSolosWithMidMuted',true);
-  assert.deepEqual(muted,solos[0]);
-  assert.deepEqual(await measure('solosOff',true),outputFlat);
-  const highMuted = await measure('highMuteOnly',true);
+  const muted = await measure('twoSolosWithMidMuted', true);
+  assert.deepEqual(muted, solos[0]);
+  assert.deepEqual(await measure('solosOff', true), outputFlat);
+  const highMuted = await measure('highMuteOnly', true);
   assert.ok(Math.abs(highMuted[0].mid) < 0.1 && highMuted.at(-1).mid < -40);
-  t.diagnostic('coupure aiguë seule : ' + highMuted[0].mid.toFixed(2) + ' dB à 20 Hz, '
-    + highMuted.at(-1).mid.toFixed(2) + ' dB à 20 kHz');
-  const side = await measure('outputSide',true);
-  assertSameResponse(await measure('outputEqBypass',true),side);
-  assert.ok(side.every(p => Math.abs(p.mid) < 0.1) && side[0].side < -50 && side.at(-1).side > -0.1);
-  await assert.rejects(measure('invalid'),/SynthDef|FAILURE IN SERVER/);
-  assert.deepEqual(await measure('flat'),flat);
+  t.diagnostic(
+    'coupure aiguë seule : ' +
+      highMuted[0].mid.toFixed(2) +
+      ' dB à 20 Hz, ' +
+      highMuted.at(-1).mid.toFixed(2) +
+      ' dB à 20 kHz',
+  );
+  const side = await measure('outputSide', true);
+  assertSameResponse(await measure('outputEqBypass', true), side);
+  assert.ok(side.every((p) => Math.abs(p.mid) < 0.1) && side[0].side < -50 && side.at(-1).side > -0.1);
+  await assert.rejects(measure('invalid'), /SynthDef|FAILURE IN SERVER/);
+  assert.deepEqual(await measure('flat'), flat);
 });
 
-test('flux NRT autonome : 35 partitions, données binaires, relève et refus SC', async t => {
+test('flux NRT autonome : 35 partitions, données binaires, relève et refus SC', async (t) => {
   t.after(() => renderImpulse.dispose());
   // SynthDef(\mxNrtWire, { Out.ar(0, In.ar(2, 2)) }); SCgf version 2.
-  const definition = Buffer.from('U0NnZgAAAAIAAQlteE5ydFdpcmUAAAACQAAAAAAAAAAAAAAAAAAAAAAAAAICSW4CAAAAAQAAAAIAAP////8AAAAAAgIDT3V0AgAAAAMAAAAAAAD/////AAAAAQAAAAAAAAAAAAAAAAAAAAEAAA==','base64');
-  function int(value) { const b = Buffer.alloc(4); b.writeInt32BE(value); return b; }
-  function string(value) {
-    const b = Buffer.alloc(Math.ceil((value.length+1)/4)*4);
-    b.write(value); return b;
+  const definition = Buffer.from(
+    'U0NnZgAAAAIAAQlteE5ydFdpcmUAAAACQAAAAAAAAAAAAAAAAAAAAAAAAAICSW4CAAAAAQAAAAIAAP////8AAAAAAgIDT3V0AgAAAAMAAAAAAAD/////AAAAAQAAAAAAAAAAAAAAAAAAAAEAAA==',
+    'base64',
+  );
+  function int(value) {
+    const b = Buffer.alloc(4);
+    b.writeInt32BE(value);
+    return b;
   }
-  function field(bytes) { return Buffer.concat([int(bytes.length),bytes]); }
-  const load = Buffer.concat([string('/d_recv'),string(',b'),field(definition),Buffer.alloc((4-definition.length%4)%4)]);
-  const synth = name => Buffer.concat([string('/s_new'),string(',siii'),string(name),int(26),int(0),int(0)]);
-  const score = (...messages) => field(Buffer.concat([string('#bundle'),Buffer.alloc(8),...messages.map(field)]));
-  const options = {output:true,width:2,sampleRate,blockSize,executable};
-  const render = bytes => renderImpulse({...options,prepare:async file => { await fs.writeFile(file,bytes); return 'ok'; }});
+  function string(value) {
+    const b = Buffer.alloc(Math.ceil((value.length + 1) / 4) * 4);
+    b.write(value);
+    return b;
+  }
+  function field(bytes) {
+    return Buffer.concat([int(bytes.length), bytes]);
+  }
+  const load = Buffer.concat([
+    string('/d_recv'),
+    string(',b'),
+    field(definition),
+    Buffer.alloc((4 - (definition.length % 4)) % 4),
+  ]);
+  const synth = (name) => Buffer.concat([string('/s_new'), string(',siii'), string(name), int(26), int(0), int(0)]);
+  const score = (...messages) => field(Buffer.concat([string('#bundle'), Buffer.alloc(8), ...messages.map(field)]));
+  const options = { output: true, width: 2, sampleRate, blockSize, executable };
+  const render = (bytes) =>
+    renderImpulse({
+      ...options,
+      prepare: async (file) => {
+        await fs.writeFile(file, bytes);
+        return 'ok';
+      },
+    });
   const boot = performance.now();
   await renderImpulse.warm(options);
-  t.diagnostic('Préchauffage NRT : '+(performance.now()-boot).toFixed(1)+' ms');
+  t.diagnostic('Préchauffage NRT : ' + (performance.now() - boot).toFixed(1) + ' ms');
   const times = [];
-  for (let i=0;i<35;i++) {
+  for (let i = 0; i < 35; i++) {
     const start = performance.now();
-    const audible = i%2 === 0;
-    const wave = await render(audible ? score(load,synth('mxNrtWire')) : score());
-    const points = responsePoints(wave,sampleRate,true,160);
-    times.push(performance.now()-start);
-    assert.ok(points.every(p => audible ? Math.abs(p.mid)<0.001 && Math.abs(p.side)<0.001 :
-      p.mid === null && p.side === null),'partition '+i);
+    const audible = i % 2 === 0;
+    const wave = await render(audible ? score(load, synth('mxNrtWire')) : score());
+    const points = responsePoints(wave, sampleRate, true, 160);
+    times.push(performance.now() - start);
+    assert.ok(
+      points.every((p) =>
+        audible ? Math.abs(p.mid) < 0.001 && Math.abs(p.side) < 0.001 : p.mid === null && p.side === null,
+      ),
+      'partition ' + i,
+    );
   }
-  t.diagnostic('35 calculs NRT + FFT en ms, premier '+times[0].toFixed(1)+', médiane '+
-    times.toSorted((a,b) => a-b)[17].toFixed(1)+', max '+Math.max(...times).toFixed(1)+', relève '+times[32].toFixed(1));
-  await assert.rejects(render(score(synth('mxAbsentFromCapturedScore'))),/SynthDef|FAILURE IN SERVER/);
-  const recovered = responsePoints(await render(score(load,synth('mxNrtWire'))),sampleRate,true,32);
-  assert.ok(recovered.every(p => Math.abs(p.mid)<0.001 && Math.abs(p.side)<0.001));
+  t.diagnostic(
+    '35 calculs NRT + FFT en ms, premier ' +
+      times[0].toFixed(1) +
+      ', médiane ' +
+      times.toSorted((a, b) => a - b)[17].toFixed(1) +
+      ', max ' +
+      Math.max(...times).toFixed(1) +
+      ', relève ' +
+      times[32].toFixed(1),
+  );
+  await assert.rejects(render(score(synth('mxAbsentFromCapturedScore'))), /SynthDef|FAILURE IN SERVER/);
+  const recovered = responsePoints(await render(score(load, synth('mxNrtWire'))), sampleRate, true, 32);
+  assert.ok(recovered.every((p) => Math.abs(p.mid) < 0.001 && Math.abs(p.side) < 0.001));
 });
 
-test('EQ source et sortie : contournement et réactivation en NRT sans périphérique', async t => {
+test('EQ source et sortie : contournement et réactivation en NRT sans périphérique', async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mx-eq-nrt-'));
-  t.after(() => fs.rm(dir, {recursive:true, force:true}));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
   t.after(() => renderImpulse.dispose());
-  const script = path.join(dir,'eq.scd');
-  const conf = path.join(dir,'sclang_conf.yaml');
-  await fs.writeFile(conf,`includePaths:\n  - '${path.join(engine,'sc/plugins').replaceAll('\\','/')}'\nexcludePaths: []\npostInlineWarnings: false\n`);
-  await fs.writeFile(script,String.raw`(
+  const script = path.join(dir, 'eq.scd');
+  const conf = path.join(dir, 'sclang_conf.yaml');
+  await fs.writeFile(
+    conf,
+    `includePaths:\n  - '${path.join(engine, 'sc/plugins').replaceAll('\\', '/')}'\nexcludePaths: []\npostInlineWarnings: false\n`,
+  );
+  await fs.writeFile(
+    script,
+    String.raw`(
     var dir = ${scPath(dir)}, defs, save, wire;
-    ${scPath(path.join(engine,'sc/graph.scd'))}.load;
+    ${scPath(path.join(engine, 'sc/graph.scd'))}.load;
     try {
       wire = SynthDef(\mxEqNrtWire,{ ReplaceOut.ar(0,In.ar(2,2)) });
       defs = ~mxBuildSourceDefs.(2) ++ [~mxOutputDef.(\mx_output_base),wire];
@@ -417,29 +569,46 @@ test('EQ source et sortie : contournement et réactivation en NRT sans périphé
       }.value;
       0.exit;
     } { |error| error.reportError; 1.exit };
-  )`);
+  )`,
+  );
   try {
-    await execute(sclang,['-a','--include-path',path.join(path.dirname(sclang),'SCClassLibrary'),'-u','0','-l',conf,script],
-      {windowsHide:true,timeout:30000,maxBuffer:2**21});
-  } catch (error) { throw new Error(error.stdout || error.message); }
+    await execute(
+      sclang,
+      ['-a', '--include-path', path.join(path.dirname(sclang), 'SCClassLibrary'), '-u', '0', '-l', conf, script],
+      { windowsHide: true, timeout: 30000, maxBuffer: 2 ** 21 },
+    );
+  } catch (error) {
+    throw new Error(error.stdout || error.message);
+  }
   async function measure(label) {
-    const wave = await renderImpulse({output:true,width:2,sampleRate,blockSize,executable,
-      prepare:async file => { await fs.copyFile(path.join(dir,label+'.osc'),file); return 'ok'; }});
-    return responsePoints(wave,sampleRate,true,64);
+    const wave = await renderImpulse({
+      output: true,
+      width: 2,
+      sampleRate,
+      blockSize,
+      executable,
+      prepare: async (file) => {
+        await fs.copyFile(path.join(dir, label + '.osc'), file);
+        return 'ok';
+      },
+    });
+    return responsePoints(wave, sampleRate, true, 64);
   }
   async function compareCurves(label, reference) {
     const actual = await measure(label);
-    const error = Math.max(...actual.flatMap((p,i) => ['mid','side'].map(ch => Math.abs(p[ch]-reference[i][ch]))));
-    t.diagnostic(label+' : écart maximal '+error+' dB');
+    const error = Math.max(
+      ...actual.flatMap((p, i) => ['mid', 'side'].map((ch) => Math.abs(p[ch] - reference[i][ch]))),
+    );
+    t.diagnostic(label + ' : écart maximal ' + error + ' dB');
     assert.ok(error < 1e-6);
   }
   const dry = await measure('dry');
-  assert.ok(dry.every(p => Math.abs(p.mid) < 0.001 && Math.abs(p.side) < 0.001));
+  assert.ok(dry.every((p) => Math.abs(p.mid) < 0.001 && Math.abs(p.side) < 0.001));
   const active = await measure('active');
   assert.ok(active[0].mid < -10 && active.at(-1).mid < -10);
-  await compareCurves('bypass',dry);
-  await compareCurves('restored',active);
+  await compareCurves('bypass', dry);
+  await compareCurves('restored', active);
   const side = await measure('side');
-  assert.ok(side[0].side < -50 && side.every(p => Math.abs(p.mid) < 0.001));
-  await compareCurves('master',side);
+  assert.ok(side[0].side < -50 && side.every((p) => Math.abs(p.mid) < 0.001));
+  await compareCurves('master', side);
 });

@@ -3,8 +3,11 @@
 #include <QSet>
 
 namespace {
-QString idOf(const QJsonObject &source) { return source.value(QStringLiteral("id")).toString(); }
+QString idOf(const QJsonObject &source)
+{
+    return source.value(QStringLiteral("id")).toString();
 }
+} // namespace
 
 int SourceListModel::rowCount(const QModelIndex &parent) const
 {
@@ -17,23 +20,34 @@ QVariant SourceListModel::data(const QModelIndex &index, int role) const
         return {};
     const Row &row = m_rows.at(index.row());
     switch (role) {
-    case SourceIdRole: return idOf(row.source);
-    case NameRole: return row.source.value("displayName").toString(row.source.value("name").toString());
-    case InputsRole: return row.source.value("inputs").toArray().toVariantList();
-    case WarningsRole: return row.source.value("warnings").toArray().toVariantList();
-    case FirstChannelRole: return row.source.value(QStringLiteral("firstChannel")).toInt();
-    case WidthRole: return row.source.value(QStringLiteral("width")).toInt();
-    case ProcessingRole: return row.source.value(QStringLiteral("processing")).toObject().toVariantMap();
-    case PeakDbRole: return row.peakDb;
-    case RmsDbRole: return row.rmsDb;
-    default: return {};
+    case SourceIdRole:
+        return idOf(row.source);
+    case NameRole:
+        return row.source.value("displayName").toString(row.source.value("name").toString());
+    case InputsRole:
+        return row.source.value("inputs").toArray().toVariantList();
+    case WarningsRole:
+        return row.source.value("warnings").toArray().toVariantList();
+    case FirstChannelRole:
+        return row.source.value(QStringLiteral("firstChannel")).toInt();
+    case WidthRole:
+        return row.source.value(QStringLiteral("width")).toInt();
+    case ProcessingRole:
+        return row.source.value(QStringLiteral("processing")).toObject().toVariantMap();
+    case PeakDbRole:
+        return row.peakDb;
+    case RmsDbRole:
+        return row.rmsDb;
+    default:
+        return {};
     }
 }
 
 QHash<int, QByteArray> SourceListModel::roleNames() const
 {
-    return {{SourceIdRole, "sourceId"}, {NameRole, "name"}, {FirstChannelRole, "firstChannel"}, {WidthRole, "width"},
-            {InputsRole, "inputs"}, {WarningsRole, "warnings"}, {ProcessingRole, "processing"}, {PeakDbRole, "peakDb"}, {RmsDbRole, "rmsDb"}};
+    return {{SourceIdRole, "sourceId"},     {NameRole, "name"},     {FirstChannelRole, "firstChannel"},
+            {WidthRole, "width"},           {InputsRole, "inputs"}, {WarningsRole, "warnings"},
+            {ProcessingRole, "processing"}, {PeakDbRole, "peakDb"}, {RmsDbRole, "rmsDb"}};
 }
 
 int SourceListModel::indexOf(const QString &id) const
@@ -91,7 +105,8 @@ void SourceListModel::setSources(const QJsonArray &sources)
         if (m_rows.at(i).source != source) {
             changed = true;
             m_rows[i].source = source;
-            emit dataChanged(index(i), index(i), {NameRole, FirstChannelRole, WidthRole, ProcessingRole, InputsRole, WarningsRole});
+            emit dataChanged(index(i), index(i),
+                             {NameRole, FirstChannelRole, WidthRole, ProcessingRole, InputsRole, WarningsRole});
         }
     }
     if (m_rows.size() != before)

@@ -16,16 +16,27 @@ const fail = (code, message) => new ApiError(code, codes[code], message);
 function nativeVariants() {
   const defaults = { source: defaultSourceProcessing(), output: defaultOutput() };
   return Object.entries(SYNTHDEF_CATALOG).flatMap(([scope, catalogs]) =>
-    Object.entries(catalogs).flatMap(([stage, { models }]) => models.map(({ id: model, def }) => {
-      const formula = nativeVariantFormula(scope, stage, model);
-      if (!formula) throw new Error(`Formule native manquante : ${scope}.${stage}.${model}.`);
-      const settings = { ...defaults[scope][stage] };
-      if (Object.hasOwn(settings, 'model')) settings.model = model;
-      return {
-        id: `native-${scope}-${stage}-${model}`, scope, stage, model, name: model,
-        note: '', native: true, settings, formula, def,
-      };
-    })));
+    Object.entries(catalogs).flatMap(([stage, { models }]) =>
+      models.map(({ id: model, def }) => {
+        const formula = nativeVariantFormula(scope, stage, model);
+        if (!formula) throw new Error(`Formule native manquante : ${scope}.${stage}.${model}.`);
+        const settings = { ...defaults[scope][stage] };
+        if (Object.hasOwn(settings, 'model')) settings.model = model;
+        return {
+          id: `native-${scope}-${stage}-${model}`,
+          scope,
+          stage,
+          model,
+          name: model,
+          note: '',
+          native: true,
+          settings,
+          formula,
+          def,
+        };
+      }),
+    ),
+  );
 }
 
 export class ProcessingVariantStore {
@@ -70,11 +81,14 @@ export class ProcessingVariantStore {
   }
 
   named(draft, data, requested) {
-    const used = new Set([...this.natives, ...data]
-      .filter((entry) => entry.id !== draft.id && entry.scope === draft.scope && entry.stage === draft.stage)
-      .map((entry) => nameKey(entry.name)));
+    const used = new Set(
+      [...this.natives, ...data]
+        .filter((entry) => entry.id !== draft.id && entry.scope === draft.scope && entry.stage === draft.stage)
+        .map((entry) => nameKey(entry.name)),
+    );
     if (requested !== undefined) {
-      if (used.has(nameKey(requested))) throw fail('VARIANT_NAME_EXISTS', `Une variante porte déjà le nom « ${requested} ».`);
+      if (used.has(nameKey(requested)))
+        throw fail('VARIANT_NAME_EXISTS', `Une variante porte déjà le nom « ${requested} ».`);
       return requested;
     }
     const prefix = `${draft.model} · Variante `;
@@ -95,11 +109,12 @@ export class ProcessingVariantStore {
     const data = this.read();
     const formula = changes.formula ?? previous.formula;
     const next = ProcessingVariantSnapshot.parse({
-      ...previous, ...changes,
+      ...previous,
+      ...changes,
       name: this.named(previous, data, changes.name ?? previous.name),
       def: variantDefName(id, previous.scope, formula),
     });
-    this.save(data.map((entry) => entry.id === id ? next : entry));
+    this.save(data.map((entry) => (entry.id === id ? next : entry)));
     return next;
   }
 

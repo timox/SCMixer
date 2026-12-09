@@ -1,25 +1,58 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CompBand, SourceProcessing, PITCH_WINDOW_MAX_SECONDS, SourceCreate, SourcePatch, Output, Session, PresetCreate,
-  SOURCE_STAGES, OUTPUT_STAGES, BANDS, MAX_CHANNELS, defaultSourceProcessing, defaultOutput,
+  CompBand,
+  SourceProcessing,
+  PITCH_WINDOW_MAX_SECONDS,
+  SourceCreate,
+  SourcePatch,
+  Output,
+  Session,
+  PresetCreate,
+  SOURCE_STAGES,
+  OUTPUT_STAGES,
+  BANDS,
+  MAX_CHANNELS,
+  defaultSourceProcessing,
+  defaultOutput,
 } from '../src/contract/schemas.js';
 import { ApiError, codes } from '../src/contract/errors.js';
 
 test('defaultSourceProcessing reproduit les défauts du contrat', () => {
   const p = defaultSourceProcessing();
   assert.deepEqual(p.mix, {
-    volume: 1, cue: 0, mute: false, balance: 0.5, useSplay: false, panLevel: 1, balanceLevel: 1, spread: 1, splayLevel: 1, center: 0, levelComp: 0.5, controlLag: 0,
+    volume: 1,
+    cue: 0,
+    mute: false,
+    balance: 0.5,
+    useSplay: false,
+    panLevel: 1,
+    balanceLevel: 1,
+    spread: 1,
+    splayLevel: 1,
+    center: 0,
+    levelComp: 0.5,
+    controlLag: 0,
   });
   // Son actuel : compresseur 4:1 (slopeAbove = 1 / 4), makeup 0 dB (mul = 1), pente basse 1, aucun lissage.
   assert.deepEqual(p.inputCompressor, {
-    thresholdDb: -20, slopeBelow: 1, slopeAbove: 0.25, attackMs: 10, releaseMs: 100, mul: 1, add: 0, bypass: true, controlLag: 0,
+    thresholdDb: -20,
+    slopeBelow: 1,
+    slopeAbove: 0.25,
+    attackMs: 10,
+    releaseMs: 100,
+    mul: 1,
+    add: 0,
+    bypass: true,
+    controlLag: 0,
   });
   assert.deepEqual(p.eq.lowFreq, 80);
   assert.deepEqual(p.hp.floorHz, 40);
   assert.deepEqual(p.pitch.windowSize, PITCH_WINDOW_MAX_SECONDS);
   assert.deepEqual([p.bandCompressor.crossover.lowMidFreq, p.bandCompressor.crossover.midHighFreq], [250, 4000]);
-  assert.equal(p.hp.model, 'BHiPass'); assert.equal(p.lp.model, 'BLowPass'); assert.equal(p.lp.gain, 2);
+  assert.equal(p.hp.model, 'BHiPass');
+  assert.equal(p.lp.model, 'BLowPass');
+  assert.equal(p.lp.gain, 2);
   assert.deepEqual(SourceProcessing.parse(p), p);
   assert.deepEqual(Object.keys(p.bandCompressor), [...BANDS, 'crossover']);
 });
@@ -29,15 +62,19 @@ test('defaultOutput reproduit les défauts', () => {
   assert.deepEqual(o.clipper, { enabled: false, lo: -1, hi: 1, controlLag: 0 });
   assert.deepEqual(o.infraHpf, { enabled: false, hz: 25, mul: 1, add: 0, controlLag: 0 });
   assert.equal(o.eq.lowFreq, 200);
-  assert.equal(o.compressor.slopeAbove, 0.25); assert.equal(o.compressor.bypass, true);
+  assert.equal(o.compressor.slopeAbove, 0.25);
+  assert.equal(o.compressor.bypass, true);
   assert.deepEqual(Output.parse(o), o);
 });
 test('les anciennes égalisations restent actives avec tous leurs réglages', () => {
-  for (const [schema,settings] of [[SourceProcessing,defaultSourceProcessing()],[Output,defaultOutput()]]) {
+  for (const [schema, settings] of [
+    [SourceProcessing, defaultSourceProcessing()],
+    [Output, defaultOutput()],
+  ]) {
     delete settings.eq.bypass;
     settings.eq.lowSolo = true;
     const parsed = schema.parse(settings);
-    assert.deepEqual(parsed.eq,{...settings.eq,bypass:false});
+    assert.deepEqual(parsed.eq, { ...settings.eq, bypass: false });
   }
 });
 test('les schémas sont stricts', () => {
@@ -76,12 +113,36 @@ test('session, création, patch, preset', () => {
 });
 test('ApiError et codes', () => {
   assert.deepEqual(codes, {
-    VALIDATION: 400, NOT_FOUND: 404, LANE_CHANGED: 409, NO_DESTINATION: 409, CYCLE: 409, BUS_IN_USE: 409, MAX_BANDS:409, MAX_DEPTH:409, SUM_REQUIRED:409, VST3_LAYOUT:409, CHANNEL_OVERLAP: 409, CHANNEL_LIMIT: 400, ENGINE_NOT_RUNNING: 409,
-    NATIVE_VARIANT: 409, VARIANT_NAME_EXISTS: 409,
-    ENGINE_BUSY: 409, ENGINE_RESTART_REQUIRED: 409, MODEL_UNAVAILABLE: 409, TIMOXVASIO_NOT_READY: 409, BENCH_RUNNING: 409, BENCH_NOT_RUNNING: 409,
-    RECORDING_STATE: 409, RECORDING_FILE_EXISTS: 409, RECORDING_OPEN_FAILED: 502, ANALYZER_STATE: 409, SC_COMMAND_FAILED: 502,
+    VALIDATION: 400,
+    NOT_FOUND: 404,
+    LANE_CHANGED: 409,
+    NO_DESTINATION: 409,
+    CYCLE: 409,
+    BUS_IN_USE: 409,
+    MAX_BANDS: 409,
+    MAX_DEPTH: 409,
+    SUM_REQUIRED: 409,
+    VST3_LAYOUT: 409,
+    CHANNEL_OVERLAP: 409,
+    CHANNEL_LIMIT: 400,
+    ENGINE_NOT_RUNNING: 409,
+    NATIVE_VARIANT: 409,
+    VARIANT_NAME_EXISTS: 409,
+    ENGINE_BUSY: 409,
+    ENGINE_RESTART_REQUIRED: 409,
+    MODEL_UNAVAILABLE: 409,
+    TIMOXVASIO_NOT_READY: 409,
+    BENCH_RUNNING: 409,
+    BENCH_NOT_RUNNING: 409,
+    RECORDING_STATE: 409,
+    RECORDING_FILE_EXISTS: 409,
+    RECORDING_OPEN_FAILED: 502,
+    ANALYZER_STATE: 409,
+    SC_COMMAND_FAILED: 502,
   });
   const e = new ApiError('NOT_FOUND', 404, 'Source introuvable.');
   assert.ok(e instanceof Error);
-  assert.equal(e.code, 'NOT_FOUND'); assert.equal(e.status, 404); assert.equal(e.message, 'Source introuvable.');
+  assert.equal(e.code, 'NOT_FOUND');
+  assert.equal(e.status, 404);
+  assert.equal(e.message, 'Source introuvable.');
 });

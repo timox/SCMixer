@@ -3,7 +3,8 @@
 #include "ApiClient.h"
 #include "StateStore.h"
 
-class Benches : public QObject {
+class Benches : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(QVariantMap eqState READ eqState NOTIFY changed)
     Q_PROPERTY(QVariantMap compressorResult READ compressorResult NOTIFY changed)
@@ -24,6 +25,7 @@ public:
     Q_INVOKABLE void dismissError();
 signals:
     void changed();
+
 private:
     void syncAvailability();
     void sendEq(const ApiRoutes::Operation &route, const QVariantMap &body = {});

@@ -11,7 +11,8 @@ class ApiClient;
 
 // État affiché, exposé à QML sous le nom `Engine`. Il n'est modifié que par une réponse de l'API ou un
 // événement WebSocket : aucune valeur n'est calculée ni supposée côté interface (pas d'état optimiste).
-class StateStore : public QObject {
+class StateStore : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(QVariantMap engine READ engine NOTIFY engineChanged)
     Q_PROPERTY(QVariantMap inputDevice READ inputDevice NOTIFY inputDeviceChanged)

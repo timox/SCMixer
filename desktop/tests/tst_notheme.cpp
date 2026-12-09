@@ -3,14 +3,15 @@
 #include <QRegularExpression>
 #include <QtTest>
 
-class TestNoTheme : public QObject {
+class TestNoTheme : public QObject
+{
     Q_OBJECT
 private slots:
     void presentationUsesTheme()
     {
         const QString root = QStringLiteral(DESKTOP_SOURCES "/qml/");
-        const QRegularExpression literal(
-            "(?:[\x22']#[0-9a-fA-F]{3,8}[\x22']|\\b(?:pixelSize|radius)\\s*:\\s*\\d|\\.font\\s*=\\s*[\x22'][^\x22'\\n]*\\d+px)");
+        const QRegularExpression literal("(?:[\x22']#[0-9a-fA-F]{3,8}[\x22']|\\b(?:pixelSize|radius)\\s*:\\s*\\d|\\."
+                                         "font\\s*=\\s*[\x22'][^\x22'\\n]*\\d+px)");
         QStringList offenders;
         QDirIterator files(root, {"*.qml", "*.js"}, QDir::Files, QDirIterator::Subdirectories);
         while (files.hasNext()) {

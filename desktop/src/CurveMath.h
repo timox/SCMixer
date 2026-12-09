@@ -3,7 +3,8 @@
 #include <QJSEngine>
 #include <QVariantList>
 
-class CurveMath : public QObject {
+class CurveMath : public QObject
+{
     Q_OBJECT
 public:
     explicit CurveMath(QObject *parent = nullptr);

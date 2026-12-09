@@ -86,14 +86,19 @@ function pitchBytesPerChannel(sampleRate) {
 function outputBytes(sampleRate) {
   const delay = Math.ceil(2 * pow2ceil(Math.ceil(DELAYN_MAX_SECONDS * sampleRate)) * 4 * DELAYN_OVERHEAD);
   // dur du contrat jusqu'à LIMITER_DUR_MAX_MS : dimensionné pour le maximum (le tampon est fixé à la création du Synth).
-  const limiter = LIMITER_BYTES_PER_48K * Math.ceil(sampleRate / 48000) * Math.ceil(LIMITER_DUR_MAX_MS / LIMITER_MEASURED_DUR_MS);
+  const limiter =
+    LIMITER_BYTES_PER_48K * Math.ceil(sampleRate / 48000) * Math.ceil(LIMITER_DUR_MAX_MS / LIMITER_MEASURED_DUR_MS);
   // Deux sorties ; chacune peut porter un CompanderD, un Limiter et le Synth de base.
-  const limiterReference = 2 * pow2ceil(Math.ceil(2 * LIMITER_DUR_MAX_MS * sampleRate / 1000) + BLOCK_SIZE) * 4;
+  const limiterReference = 2 * pow2ceil(Math.ceil((2 * LIMITER_DUR_MAX_MS * sampleRate) / 1000) + BLOCK_SIZE) * 4;
   return 2 * (delay + limiter + limiterReference + 3 * OUTPUT_SYNTH_BYTES);
 }
 
 /** Besoins bruts (sans marge) pour un dimensionnement donné. */
-export function serverNeeds({ maxSourceWidth = DEFAULT_SIZING.maxSourceWidth, maxSources = DEFAULT_SIZING.maxSources, sampleRate = 48000 } = {}) {
+export function serverNeeds({
+  maxSourceWidth = DEFAULT_SIZING.maxSourceWidth,
+  maxSources = DEFAULT_SIZING.maxSources,
+  sampleRate = 48000,
+} = {}) {
   const channels = Math.min(maxSources * maxSourceWidth, NUM_INPUTS);
   const sources = Math.min(maxSources, channels);
   const audioBuses = FIRST_PRIVATE_BUS + ENGINE_PRIVATE_BUSES + channels;
@@ -103,8 +108,13 @@ export function serverNeeds({ maxSourceWidth = DEFAULT_SIZING.maxSourceWidth, ma
   // ~mxSynthDefLoaded instancie brièvement chaque def de la largeur construite (la plus lourde : pitch, avec ses
   // tampons) pendant que les sources existantes vivent : un pic transitoire d'une def de largeur maximale.
   const probeBytes = maxSourceWidth * (pitchBytesPerChannel(sampleRate) + SYNTH_BYTES_PER_CHANNEL);
-  const memoryBytes = probeBytes + channels * (pitchBytesPerChannel(sampleRate) + SYNTH_BYTES_PER_CHANNEL)
-    + sources * SYNTH_BYTES_PER_SOURCE + outputBytes(sampleRate) + wireBufBytes + FIXED_BYTES;
+  const memoryBytes =
+    probeBytes +
+    channels * (pitchBytesPerChannel(sampleRate) + SYNTH_BYTES_PER_CHANNEL) +
+    sources * SYNTH_BYTES_PER_SOURCE +
+    outputBytes(sampleRate) +
+    wireBufBytes +
+    FIXED_BYTES;
   return { firstPrivateBus: FIRST_PRIVATE_BUS, channels, sources, audioBuses, wireBufs, nodes, memoryBytes };
 }
 
@@ -113,7 +123,11 @@ export function serverNeeds({ maxSourceWidth = DEFAULT_SIZING.maxSourceWidth, ma
  * @param {{ maxSourceWidth?: number, maxSources?: number, sampleRate?: number }} sizing
  *   largeur maximale d'une source, nombre maximal de sources, fréquence d'échantillonnage du boot.
  */
-export function computeServerOptions({ maxSourceWidth = DEFAULT_SIZING.maxSourceWidth, maxSources = DEFAULT_SIZING.maxSources, sampleRate = 48000 } = {}) {
+export function computeServerOptions({
+  maxSourceWidth = DEFAULT_SIZING.maxSourceWidth,
+  maxSources = DEFAULT_SIZING.maxSources,
+  sampleRate = 48000,
+} = {}) {
   assertInt('maxSourceWidth', maxSourceWidth, 1, MAX_CHANNELS);
   assertInt('maxSources', maxSources, 1, MAX_CHANNELS);
   assertInt('sampleRate', sampleRate, 8000, 384000);
@@ -136,13 +150,21 @@ export function computeServerOptions({ maxSourceWidth = DEFAULT_SIZING.maxSource
  * @throws {ApiError} ENGINE_RESTART_REQUIRED (409)
  */
 export function assertSessionFitsSizing(session, { maxSourceWidth, maxSources }) {
-  const restart = (message) => new ApiError('ENGINE_RESTART_REQUIRED', 409,
-    `${message} Redémarrer le moteur avec un dimensionnement plus grand ; état inchangé.`);
+  const restart = (message) =>
+    new ApiError(
+      'ENGINE_RESTART_REQUIRED',
+      409,
+      `${message} Redémarrer le moteur avec un dimensionnement plus grand ; état inchangé.`,
+    );
   if (session.sources.length > maxSources) {
-    throw restart(`Le moteur a été dimensionné pour ${maxSources} sources au plus ; la session en compterait ${session.sources.length}.`);
+    throw restart(
+      `Le moteur a été dimensionné pour ${maxSources} sources au plus ; la session en compterait ${session.sources.length}.`,
+    );
   }
   const wide = session.sources.find((s) => s.width > maxSourceWidth);
   if (wide) {
-    throw restart(`Le moteur a été dimensionné pour une largeur de source de ${maxSourceWidth} canaux au plus ; la source ${wide.id ?? wide.name} en demande ${wide.width}.`);
+    throw restart(
+      `Le moteur a été dimensionné pour une largeur de source de ${maxSourceWidth} canaux au plus ; la source ${wide.id ?? wide.name} en demande ${wide.width}.`,
+    );
   }
 }

@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  Recorder, recordingFileName, RECORDING_MAX_DATA_BYTES, RECORDING_MIN_FREE_BYTES,
+  Recorder,
+  recordingFileName,
+  RECORDING_MAX_DATA_BYTES,
+  RECORDING_MIN_FREE_BYTES,
 } from '../src/runtime/recorder.js';
 import { documentsDir } from '../src/runtime/documents-dir.js';
 import { recStartCode, REC_PAUSE_CODE, REC_RESUME_CODE, REC_STOP_CODE } from '../src/sc/commands.js';
@@ -27,7 +30,15 @@ function setup({ reply = {}, freeBytes = () => 10 * RECORDING_MIN_FREE_BYTES } =
   const recorder = new Recorder({ run, dir, now: () => t, clock: () => FIXED, freeBytes, tickMs: 0 });
   const events = [];
   recorder.on('changed', (s) => events.push(s));
-  return { recorder, dir, sent, events, advance: (seconds) => { t += seconds * 1000; } };
+  return {
+    recorder,
+    dir,
+    sent,
+    events,
+    advance: (seconds) => {
+      t += seconds * 1000;
+    },
+  };
 }
 
 const rejectsCode = (promise, code) => assert.rejects(promise, (e) => e.code === code);
@@ -37,15 +48,27 @@ test('nom de fichier : date locale du démarrage', () => {
 });
 
 test('dossier Documents : dossier connu de Windows ; sortie vide refusée', () => {
-  assert.equal(documentsDir(() => '    Personal    REG_EXPAND_SZ    %USERPROFILE%\\OneDrive\\Documents\r\n', { USERPROFILE: 'D:\\Users\\Timo' }), 'D:\\Users\\Timo\\OneDrive\\Documents');
+  assert.equal(
+    documentsDir(() => '    Personal    REG_EXPAND_SZ    %USERPROFILE%\\OneDrive\\Documents\r\n', {
+      USERPROFILE: 'D:\\Users\\Timo',
+    }),
+    'D:\\Users\\Timo\\OneDrive\\Documents',
+  );
   assert.throws(() => documentsDir(() => ''));
 });
 
 test('état initial', () => {
   const { recorder } = setup();
   assert.deepEqual(recorder.state(), {
-    state: 'stopped', file: null, sampleFormat: null, sampleRate: null, channels: 2,
-    recordedSeconds: 0, bytes: 0, stopReason: null, error: null,
+    state: 'stopped',
+    file: null,
+    sampleFormat: null,
+    sampleRate: null,
+    channels: 2,
+    recordedSeconds: 0,
+    bytes: 0,
+    stopReason: null,
+    error: null,
   });
 });
 
@@ -59,7 +82,10 @@ test('cycle démarrage, pause, reprise, arrêt : durée et taille hors pause', a
   assert.equal(started.stopReason, null);
   assert.ok(fs.existsSync(dir));
   assert.equal(sent[0], recStartCode(started.file, 'int24'));
-  assert.deepEqual(events.map((e) => e.state), ['recording']);
+  assert.deepEqual(
+    events.map((e) => e.state),
+    ['recording'],
+  );
 });
 
 test('durées : pause exclue, taille calculée', async () => {
@@ -76,11 +102,14 @@ test('durées : pause exclue, taille calculée', async () => {
   assert.equal(stopped.bytes, 3 * 48000 * 2 * 3);
   assert.equal(stopped.stopReason, 'user');
   assert.ok(stopped.file.endsWith('_master.wav'), 'dernier fichier conservé');
-  assert.deepEqual(s.events.map((e) => e.state), ['recording', 'paused', 'recording', 'stopped']);
+  assert.deepEqual(
+    s.events.map((e) => e.state),
+    ['recording', 'paused', 'recording', 'stopped'],
+  );
   assert.deepEqual(s.sent.slice(1), [REC_PAUSE_CODE, REC_RESUME_CODE, REC_STOP_CODE]);
 });
 
-test('refus : action impossible dans l\'état courant', async () => {
+test("refus : action impossible dans l'état courant", async () => {
   const { recorder } = setup();
   await rejectsCode(recorder.pause(), 'RECORDING_STATE');
   await rejectsCode(recorder.resume(), 'RECORDING_STATE');
@@ -146,7 +175,7 @@ test('espace disque insuffisant : arrêt en erreur au tic', async () => {
   const state = s.recorder.state();
   assert.equal(state.state, 'stopped');
   assert.equal(state.stopReason, 'error');
-  assert.equal(state.error, 'Espace disque insuffisant pour continuer l\'enregistrement.');
+  assert.equal(state.error, "Espace disque insuffisant pour continuer l'enregistrement.");
   assert.equal(s.sent.at(-1), REC_STOP_CODE);
 });
 
@@ -159,7 +188,7 @@ test('arrêt du moteur en pause : fichier fermé, motif engineStopped', async ()
   assert.equal(s.recorder.state().stopReason, 'engineStopped');
   const count = s.sent.length;
   await s.recorder.closeForEngineStop();
-  assert.equal(s.sent.length, count, 'rien à fermer à l\'arrêt');
+  assert.equal(s.sent.length, count, "rien à fermer à l'arrêt");
 });
 
 test('moteur en échec : arrêt en erreur sans commande sclang', async () => {

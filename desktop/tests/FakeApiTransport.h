@@ -4,9 +4,11 @@
 #include <utility>
 
 // Faux transport : garde les requêtes ; le test décide quand et comment chacune répond.
-class FakeTransport : public HttpTransport {
+class FakeTransport : public HttpTransport
+{
 public:
-    struct Request {
+    struct Request
+    {
         QString method;
         QUrl url;
         QByteArray body;
@@ -27,11 +29,10 @@ public:
     }
 };
 
-class FakeChannel : public EventChannel {
+class FakeChannel : public EventChannel
+{
 public:
     using EventChannel::EventChannel;
     QList<QUrl> opened;
     void open(const QUrl &url) override { opened.append(url); }
 };
-
-
