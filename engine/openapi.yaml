@@ -1531,7 +1531,9 @@ paths:
 x-websocket:
   path: /api/ws
   description: >
-    Messages JSON { type, data } diffusés à tous les clients. À la connexion, un message
+    Messages JSON { type, data } diffusés à tous les clients. Une connexion qui porte un en-tête
+    Origin autre que http://<hôte local> est refusée (403), comme pour /api/ws/viz ; un client natif
+    n'envoie pas d'Origin. À la connexion, un message
     stateChanged est envoyé immédiatement. Un client peut utiliser ce premier instantané puis les
     événements ordonnés de cette connexion pour afficher l’état. Qt garde les réponses HTTP pour
     les confirmations de commande et le catalogue des paramètres. Les réponses HTTP en vol lors

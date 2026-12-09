@@ -188,6 +188,27 @@ test('WebSocket : stateChanged à la connexion et après mutation, engineStateCh
   ws.close();
 });
 
+test('WebSocket : une page web d’une autre origine est refusée, le client natif et la même origine passent', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const outcome = (path, headers) =>
+    new Promise((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${h.port}${path}`, { headers });
+      ws.once('open', () => {
+        ws.close();
+        resolve('open');
+      });
+      ws.once('unexpected-response', (_, response) => resolve(response.statusCode));
+      ws.once('error', () => {});
+    });
+  for (const path of ['/api/ws', '/api/ws/viz']) {
+    assert.equal(await outcome(path, { Origin: 'http://evil.example' }), 403);
+    assert.equal(await outcome(path, { Origin: 'http://localhost:1' }), 403);
+    assert.equal(await outcome(path, {}), 'open');
+    assert.equal(await outcome(path, { Origin: `http://127.0.0.1:${h.port}` }), 'open');
+  }
+});
+
 test('trame WebSocket invalide : le service survit et les autres clients reçoivent', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
