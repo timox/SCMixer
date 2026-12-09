@@ -33,6 +33,7 @@ add_library(desktop_core STATIC
     src/MeterModel.h src/MeterModel.cpp
     src/CurveMath.h src/CurveMath.cpp
     src/GraphLayout.h src/GraphLayout.cpp
+    src/EngineAutoStart.h src/EngineAutoStart.cpp
     src/TimoxVasioClient.h src/TimoxVasioClient.cpp
 )
 qt_add_resources(desktop_core "curve_response" PREFIX "/scmixer"
@@ -252,6 +253,7 @@ desktop_test(tst_apiclient)
 desktop_test(tst_resources)
 desktop_test(tst_curvemath)
 desktop_test(tst_graphlayout)
+desktop_test(tst_engineautostart)
 desktop_test(tst_noranges)
 desktop_test(tst_notheme)
 desktop_test(tst_timoxvasio)

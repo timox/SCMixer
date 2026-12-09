@@ -31,6 +31,7 @@
 #include "Presets.h"
 #include "Sources.h"
 #include "ApiDocument.h"
+#include "EngineAutoStart.h"
 #include "EngineCommands.h"
 #include "DspLibrary.h"
 #include "VstInserts.h"
@@ -293,6 +294,20 @@ int main(int argc, char *argv[])
     VstInserts inserts(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Inserts", &inserts);
     EngineCommands engineCommands(&api, &app);
+    // scsynth démarre avec l'interface : au premier état reçu, un moteur arrêté est démarré une fois.
+    EngineAutoStart autoStart(
+        [&api, &app](std::function<void(const QString &)> done) {
+            api.request(ApiRoutes::postEngineStart(), &app, [done](const ApiClient::Result &result) {
+                done(result.code.isEmpty() ? QString() : result.message);
+            });
+        },
+        &app);
+    QObject::connect(&autoStart, &EngineAutoStart::failed, &app, [](const QString &message) {
+        startupLog(QStringLiteral("Moteur : démarrage automatique refusé : ") + message);
+    });
+    QObject::connect(&store, &StateStore::engineChanged, &autoStart, [&store, &autoStart]() {
+        autoStart.observe(store.engine().value(QStringLiteral("status")).toString());
+    });
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "EngineCommands", &engineCommands);
     DspLibrary dspLibrary(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "DspLibrary", &dspLibrary);
