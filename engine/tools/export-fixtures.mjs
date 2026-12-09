@@ -1,7 +1,8 @@
 /**
  * Données de test de l'interface Qt, produites par l'API elle-même (service moteur avec faux sclang,
  * aucun SuperCollider démarré) : desktop/tests/fixtures/state.json, parameters.json et graphs.json
- * (chaînes de traitement de chaque source et des sorties).
+ * (chaînes de traitement de chaque source et des sorties), engine-topology.json (topologie d'exemple projetée par
+ * le moteur, voir example-topology.mjs).
  *
  *   node tools/export-fixtures.mjs
  *
@@ -11,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startHarness } from '../tests/helpers/api-harness.js';
+import { exampleTopology } from './example-topology.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.resolve(here, '..', '..', 'desktop', 'tests', 'fixtures');
@@ -41,6 +43,7 @@ try {
     `${JSON.stringify(graphs, null, 2)}
 `,
   );
+  fs.writeFileSync(path.join(out, 'engine-topology.json'), `${JSON.stringify(exampleTopology(), null, 2)}\n`);
   console.log(`Données de test écrites dans ${out}.`);
 } finally {
   await h.close();

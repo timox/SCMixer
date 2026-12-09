@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import { processingActive, projectTopology } from '../src/contract/signal-topology.js';
 
 import { spectralRise } from '../src/runtime/stage-spectrum.js';
+import { readFileSync } from 'node:fs';
+import { exampleTopology } from '../tools/example-topology.mjs';
+
+test('la topologie d’exemple des tests Qt est celle que projette le moteur (node tools/export-fixtures.mjs)', () => {
+  const file = new URL('../../desktop/tests/fixtures/engine-topology.json', import.meta.url);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), exampleTopology());
+});
 
 test('sonde : silence, gain uniforme et apparition d’une fréquence sous le plancher d’entrée', () => {
   assert.equal(spectralRise([-120, -120], [-120, -120], 100), null);

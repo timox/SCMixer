@@ -479,6 +479,25 @@ private slots:
         assertRails(GraphLayout::project(topo, 2, {}, m));
     }
 
+    void engineTopologyHonoursTheContract()
+    {
+        const QVariantMap topology = readJson(QStringLiteral("engine-topology.json")).toVariantMap();
+        QCOMPARE(GraphLayout::contractIssues(topology), QStringList());
+        for (int level : {0, 1, 2}) {
+            const Scene scene = GraphLayout::project(topology, level, {}, metricsFor(QStringLiteral("base"), {}));
+            QCOMPARE(items(scene, "tiles").size(), topology.value("nodes").toList().size());
+            assertRails(scene);
+        }
+        // Un champ renommé est signalé.
+        QVariantList buses = topology.value("buses").toList();
+        QVariantMap bus = buses[0].toMap();
+        bus.insert("hardware", bus.take("hardwareOutput"));
+        buses[0] = bus;
+        QVariantMap renamed = topology;
+        renamed.insert("buses", buses);
+        QCOMPARE(GraphLayout::contractIssues(renamed), QStringList{QStringLiteral("buses[0].hardwareOutput")});
+    }
+
     void overviewSharesSurplusHeightBetweenCards()
     {
         const QVariantMap fixture = readJson(QStringLiteral("signal-topology.json")).toVariantMap();
