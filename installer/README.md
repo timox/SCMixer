@@ -25,7 +25,7 @@ L'interface Qt démarre directement le service moteur avec Node.js et le SuperCo
 
 ## Installer ou mettre à jour
 
-Ouvrir `SCMixer-<version>-Setup.exe`. Ce fichier contient les paquets nécessaires aux installations neuves et aux mises à jour hors ligne. L’alpha met à jour SCMixer dans son dossier habituel et installe tous les composants. La mise à jour retire l’ancienne édition parallèle du dossier SCMixer Alpha au moyen de son propre désinstalleur. Le setup vérifie les versions des trois composants dans `components.xml` et signale une installation déjà à jour avant toute confirmation. Pour une mise à jour, fermer SCMixer et confirmer. Les données de session sont conservées.
+Ouvrir `SCMixer-<version>-Setup.exe`. Ce fichier contient les paquets nécessaires aux installations neuves et aux mises à jour hors ligne. L’alpha met à jour SCMixer dans son dossier habituel et installe tous les composants. La mise à jour retire l’ancienne édition parallèle du dossier SCMixer Alpha au moyen de son propre désinstalleur. Le setup compare les versions des trois composants dans `components.xml`. À version identique, il propose « Réparer SCMixer » : l'installation en place est retirée par son outil de maintenance (`purge`), puis l'assistant réinstalle dans le même dossier. Les sessions de `%LOCALAPPDATA%\SCMixer` sont conservées. Pour une mise à jour, fermer SCMixer et confirmer. Les données de session sont conservées.
 
 ## Construire
 
