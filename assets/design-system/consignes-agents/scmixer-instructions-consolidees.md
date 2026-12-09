@@ -12,6 +12,7 @@ Document unique qui rassemble, dans l'ordre d'exécution, les dernières instruc
 | 2 | Restructuration, lot 7 (graphe audio) | `restructuration-graphe-audio-agent.md` | à faire | lots 1 et 2 relus et fusionnés ; code du graphe (lot 2 VST3) sur la branche de travail |
 | 3 | Vérification | `verification-restructuration-agent.md` | à faire | lots 0 à 7 terminés |
 | 4 | Refonte graphique, étapes A à G | `refonte-graphique-agent.md` | à faire | verdict GO de la vérification pour chaque étape |
+| 4 bis | Direction graphique cible (8 déc.), lots 1 à 6 : amende A, B, C, D | `direction-cible-agent.md` | à faire, **prioritaire sur les valeurs de A à D** | mêmes prérequis que la partie 4 ; Étape 0 de la consigne faite |
 | 5 | Graphe audio : rendu et rails emboîtés | `rendu-graphe-audio-agent.md` | à faire | lot 7 fait ; peut précéder ou accompagner l'étape G |
 | 6 | Graphe audio : déplacement des blocs | `deplacement-blocs-agent.md` | **bloqué** | décisions de l'utilisateur côté moteur ; partie 5 faite |
 | 7 | Référence du système de design | `systeme-de-design-scmixer.md` | permanente | — |

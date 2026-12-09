@@ -1,0 +1,169 @@
+<!-- @dsCard group="Propositions" page height=800 width=1280 subtitle="Maquette 5 bis · Effets VST3, onglet Incidents : regroupés par cause, détail technique à la demande" -->
+<div class="app">
+  <header class="top">
+    <nav class="tabs"><span class="tab">Mixage</span><span class="tab">Traitements</span><span class="tab">Dictionnaire DSP</span><span class="tab">Mesures</span><span class="tab">Session</span><span class="tab">Diagnostic</span><span class="tab on">Effets VST3</span></nav>
+    <div class="right"><span class="chip"><i class="dot ok"></i>Qt</span><span class="chip"><i class="dot ok"></i>API</span><span class="chip"><i class="dot w"></i>scsynth · attente TimoxVasio</span><button class="panic">PANIC</button></div>
+  </header>
+  <div class="body">
+    <section class="panel cat">
+      <div class="ph"><span class="caret">▾</span><b>Catalogue des effets</b><span class="meta">263 fichiers · analysé le 04/12/2026 à 02:06</span><button class="btn">Analyser les dossiers</button><span class="det">↗</span></div>
+      <div class="toolbar">
+        <div class="seg"><span>Effets <em>202</em></span><span>Dossiers <em>3</em></span><span>Liste noire <em>0</em></span><span class="on warnseg">Incidents <em>61</em></span></div>
+        <span class="tog on"><i></i>Regrouper par cause</span>
+      </div>
+      <div class="sum"><i class="dot w"></i><div><b>61 fichiers n'ont pas pu être analysés.</b> Ils ne sont pas proposés à l'insertion ; le mixage n'est pas touché.</div><button class="btn">Réanalyser les 61</button></div>
+      <div class="toolbar"><div class="search"><svg width="14" height="14" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Rechercher un fichier ou un dossier</span></div></div>
+      <div class="thead ithead"><span>Fichier</span><span>Dossier</span><span>Étape</span><span></span></div>
+      <div class="list" id="list"></div>
+      <div class="foot">Sélection : <b>Augmented STRINGS</b> · Entrée : afficher le détail · Suppr : exclure · Ctrl+C : copier le détail</div>
+    </section>
+    <section class="panel ins">
+      <div class="ph"><span class="caret">▾</span><b>Inserts par source</b><span class="det">↗</span></div>
+      <div class="field"><label>Source</label><div class="combo"><span>vlc</span><small>stéréo · src-6</small><span class="chev">▾</span></div></div>
+      <div class="wait"><i class="dot w"></i><div><b>Le moteur attend TimoxVasio.</b><br>L'insertion sera possible dès qu'il sera prêt.</div></div>
+      <div class="where">
+        <div class="wtitle">Position dans la chaîne</div>
+        <div class="flow"><span class="st">Compresseur multibande</span><span class="ar"></span><span class="st ins">Inserts VST3 · 0</span><span class="ar"></span><span class="st">Mix</span></div>
+        <div class="hint">Placés avant Mix, dans l'ordre ci-dessous.<br><a>Fiche DSP du retour vers Mix</a> · <a>Fiche DSP de l'insert</a></div>
+      </div>
+      <div class="add">
+        <div class="addh">Ajouter un insert</div>
+        <div class="empty">Aucun effet choisi. Choisissez-en un dans l'onglet <b>Effets</b>, glissez-le ici ou <a>parcourez un fichier…</a></div>
+        <div class="dis"><button class="primary off" disabled>Insérer avant Mix</button><small>Indisponible : moteur en attente de TimoxVasio</small></div>
+      </div>
+      <div class="notice"><b>Inserts temporaires.</b> Ni la session ni les presets ne les mémorisent : ils ne valent que pour cette session du moteur.</div>
+    </section>
+  </div>
+  <p class="note">Maquette statique, données de la capture du 4 décembre 2026. Les causes, leur libellé, l'indication et le code viennent du moteur ; l'interface ne lit pas le texte des messages.</p>
+</div>
+<style>
+:root{--controlBorder:#7a8c9b;--muteText:#e8766b;--zoneSel:rgba(153,195,203,.13)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text)}
+.app{width:1280px;height:800px;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:16px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:2px}.tab{padding:6px 14px;font-size:14px;color:var(--dim);border-radius:var(--radius-md)}.tab.on{background:var(--accent);color:var(--bg)}
+.right{margin-left:auto;display:flex;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;font-size:12px;color:var(--dim);background:var(--panel);border-radius:12px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}.dot.ok{background:var(--ok)}
+.panic{margin-left:8px;height:28px;padding:0 14px;background:transparent;color:var(--muteText);font:700 12px var(--font-sans);letter-spacing:.08em;border:2px solid var(--mute);border-radius:var(--radius-sm)}
+.body{flex:1;display:flex;gap:10px;padding:10px;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);display:flex;flex-direction:column;min-height:0}
+.cat{flex:1;min-width:0}.ins{width:420px}
+.ph{display:flex;align-items:center;gap:12px;padding:10px 14px}
+.ph b{font-size:17px;font-weight:600;color:var(--title)}.caret,.det{color:var(--dim);font-size:13px}.det{margin-left:auto}
+.meta{font-size:12px;color:var(--dim)}
+.cat .ph .btn{margin-left:auto}.cat .ph .det{margin-left:6px}
+.btn{height:26px;padding:0 10px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm)}
+.toolbar{display:flex;align-items:center;gap:12px;padding:0 14px 10px}
+.seg{display:inline-flex;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);overflow:hidden}
+.seg span{padding:5px 12px;font-size:13px;color:var(--dim);display:inline-flex;gap:6px;align-items:center}.seg span.on{background:var(--panel2);color:var(--text);font-weight:600}
+.seg em{font-style:normal;font-size:11px;padding:0 6px;border-radius:8px;background:var(--bg);color:var(--dim)}
+.seg .warnseg em{background:var(--warn);color:var(--onAccent)}
+.toolbar .tog{margin-left:auto}
+.search{flex:1;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font-size:13px;color:var(--dim)}
+.tog{display:inline-flex;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
+.tog i{width:28px;height:14px;border-radius:7px;background:var(--line);position:relative}.tog i:after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.tog.on i{background:var(--ok)}.tog.on i:after{left:16px;background:var(--onAccent)}
+.thead,.row{display:grid;grid-template-columns:minmax(200px,1.1fr) 1.6fr 150px 190px;align-items:center;column-gap:12px;padding:0 14px}
+.thead{height:28px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--line)}
+.list{flex:1;overflow:hidden}
+.grp{display:flex;align-items:center;gap:8px;height:30px;padding:0 14px;font-size:12px;color:var(--title);font-weight:600;background:var(--bg);border-bottom:1px solid var(--line)}
+.grp small{font-weight:400;color:var(--dim)}
+.row{height:40px;border-bottom:1px solid var(--line);font-size:13px}
+.row .n{display:flex;align-items:center;gap:8px;min-width:0}.row .n span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .p{font:11.5px var(--font-mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .s{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
+.row .a{display:flex;justify-content:flex-end;gap:6px;visibility:hidden}
+.row.sel{background:var(--zoneSel);box-shadow:inset 3px 0 0 var(--accent)}.row.sel .a{visibility:visible}
+.row.hov .a{visibility:visible}
+.led{width:8px;height:8px;border-radius:50%;background:var(--ok)}.led.w{background:var(--warn)}
+.primary{height:26px;padding:0 12px;background:var(--accent);color:var(--onAccent);font:600 12px var(--font-sans);border:0;border-radius:var(--radius-sm);white-space:nowrap}
+.more{width:26px;height:26px;background:transparent;color:var(--text);border:1px solid var(--controlBorder);border-radius:var(--radius-sm)}
+.foot{padding:8px 14px;font-size:11px;color:var(--dim);border-top:1px solid var(--line)}
+.field{display:flex;align-items:center;gap:10px;padding:0 14px 10px}.field label{font-size:12px;color:var(--dim);width:48px}
+.combo{flex:1;display:flex;align-items:baseline;gap:8px;height:32px;padding:0 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font-size:13px;line-height:30px}
+.combo small{font-size:11px;color:var(--dim)}.chev{margin-left:auto;color:var(--dim)}
+.where{margin:0 14px 10px;padding:10px;background:var(--bg);border-radius:var(--radius-xl)}
+.wtitle,.addh{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+.flow{display:flex;align-items:center;gap:0}
+.st{font-size:12px;padding:4px 8px;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);color:var(--dim);white-space:nowrap}
+.st.ins{color:var(--nodeVst);border-color:var(--nodeVstLine);background:var(--nodeVstBg);font-weight:600}
+.ar{flex:1;min-width:14px;height:2px;background:var(--controlBorder)}
+.hint{font-size:11px;color:var(--dim);margin-top:8px}.hint a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.cards{display:flex;flex-direction:column;gap:8px;padding:0 14px 10px}
+.card{display:grid;grid-template-columns:22px 1fr auto;column-gap:10px;row-gap:2px;padding:10px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-xl)}
+.card .nm{font-size:13px;font-weight:600}.card .id{font:11px var(--font-mono);color:var(--dim)}
+.card .stt{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.card .rs{grid-column:2 / 4;font-size:12px}
+.card .acts{grid-column:2 / 4;display:flex;gap:6px;margin-top:6px}
+.badge-ok{color:var(--ok)}.badge-bad{color:var(--muteText)}
+.card.bad{border-color:var(--mute);background:var(--dangerBg)}
+.idx{font:11px var(--font-mono);color:var(--dim)}
+.add{margin:0 14px 10px;padding:10px;border:1px dashed var(--controlBorder);border-radius:var(--radius-xl)}
+.pick{display:flex;align-items:center;gap:10px}.pick div{flex:1;min-width:0}.pick b{display:block;font-size:13px}.pick small{font:11px var(--font-mono);color:var(--dim)}
+.notice{margin:auto 14px 12px;padding:8px 10px;font-size:12px;color:var(--dim);background:var(--cautionBg);border-radius:var(--radius-sm)}.notice b{color:var(--text)}
+.note{margin:0;padding:0 12px 6px;font-size:11px;color:var(--dim)}
+</style><style>
+.dot.w{background:var(--warn)}
+.sum{display:flex;align-items:center;gap:10px;margin:0 14px 10px;padding:8px 12px;background:var(--cautionBg);border-radius:var(--radius-md);font-size:13px}.sum .btn{margin-left:auto;white-space:nowrap}
+.ithead,.irow{grid-template-columns:minmax(220px,1.2fr) 1fr 150px 120px}
+.cause{display:grid;grid-template-columns:16px 1fr auto;align-items:center;column-gap:8px;padding:8px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.cause .t{font-size:13px;font-weight:600;color:var(--title)}.cause .t em{font-style:normal;font-weight:400;font-size:11px;margin-left:6px;padding:1px 7px;border-radius:8px;background:var(--panel2);color:var(--text)}
+.cause .t code{font:11px var(--font-mono);color:var(--dim);margin-left:6px}
+.cause .h{grid-column:2;font-size:12px;color:var(--dim);margin-top:2px}
+.cause .btn{grid-row:1 / 3;grid-column:3}
+.vendor{height:26px;display:flex;align-items:center;gap:6px;padding:0 14px 0 38px;font-size:12px;color:var(--dim);border-bottom:1px solid var(--line)}
+.irow{height:34px}.irow .n{padding-left:24px}.irow .p{font-family:var(--font-sans);font-size:12px}
+.irow .a{justify-content:flex-end}
+.det2{margin:0 14px 0 38px;padding:10px 12px;border-left:3px solid var(--accent);background:var(--zoneSel);display:grid;grid-template-columns:90px 1fr;row-gap:5px;column-gap:10px;font-size:12px;border-bottom:1px solid var(--line)}
+.det2 dt{color:var(--dim)}.det2 dd{margin:0;color:var(--text)}.det2 .m{font:11px var(--font-mono);color:var(--dim);word-break:break-all}
+.det2 .acts{grid-column:1 / 3;display:flex;gap:6px;margin-top:4px}
+.more2{padding:6px 14px 6px 62px;font-size:12px;color:var(--accent);border-bottom:1px solid var(--line)}
+.wait{display:flex;gap:10px;align-items:flex-start;margin:0 14px 10px;padding:8px 12px;background:var(--cautionBg);border-radius:var(--radius-md);font-size:12.5px;line-height:1.45}.wait .dot{margin-top:5px}
+.flow{flex-wrap:nowrap}.flow .ar{flex:0 0 12px;min-width:12px}.flow .st{padding:4px 6px}
+.hint a,.empty a{color:var(--accent);text-decoration:none}
+.empty{font-size:12.5px;color:var(--dim);line-height:1.5;padding:10px;border:1px dashed var(--controlBorder);border-radius:var(--radius-md)}
+.dis{display:flex;align-items:center;gap:10px;margin-top:10px}.dis small{font-size:11.5px;color:var(--dim)}
+.primary.off{background:transparent;color:var(--dim);border:1px dashed var(--controlBorder)}
+</style><script>
+// Jeu de pastilles du graphe : la FORME porte le type, la couleur l'accompagne.
+// kind -> [forme, glyphe (viewBox 24), famille de tokens]
+var GI={
+ input:   ['circle',  'M3 12h11M10 7l5 5-5 5M19 5v14', 'Source'],
+ output:  ['circle',  'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q6 6 0 12', 'Output'],
+ synth:   ['square',  'M3 15c3 0 3-6 6-6s3 8 6 8 3-5 6-5', 'Synth'],
+ selector:['diamond', 'M4 8h5l6 4M4 16h5M15 12h5M9 16l2-1', 'Merge'],
+ vst:     ['hexagon', 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', 'Vst'],
+ bus:     ['capsule', 'M4 9h16M4 15h16', 'Bus'],
+ group:   ['frame',   'M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3', 'Group']
+};
+function giShape(shape,cx,cy,s,fill,stroke){
+  var r=s/2;
+  if(shape==='circle') return '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2"/>';
+  if(shape==='square') return '<rect x="'+(cx-r)+'" y="'+(cy-r)+'" width="'+s+'" height="'+s+'" rx="'+(s*.22)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2"/>';
+  if(shape==='diamond'){var q=r*1.08;return '<path d="M'+cx+' '+(cy-q)+'L'+(cx+q)+' '+cy+'L'+cx+' '+(cy+q)+'L'+(cx-q)+' '+cy+'Z" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2" stroke-linejoin="round"/>';}
+  if(shape==='hexagon'){var p=[];for(var i=0;i<6;i++){var a=Math.PI/3*i;p.push((cx+r*Math.cos(a)).toFixed(2)+' '+(cy+r*Math.sin(a)).toFixed(2));}return '<path d="M'+p.join('L')+'Z" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2" stroke-linejoin="round"/>';}
+  if(shape==='capsule') return '<rect x="'+(cx-r*1.35)+'" y="'+(cy-r*.72)+'" width="'+(r*2.7)+'" height="'+(r*1.44)+'" rx="'+(r*.72)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2"/>';
+  if(shape==='frame') return '<rect x="'+(cx-r)+'" y="'+(cy-r)+'" width="'+s+'" height="'+s+'" rx="'+(s*.12)+'" fill="none" stroke="'+stroke+'" stroke-width="1.4" stroke-dasharray="3 2"/>';
+}
+function giBadge(kind,cx,cy,s){
+  var d=GI[kind]||GI.synth, f=d[2];
+  var fill='var(--node'+f+'Bg)', stroke='var(--node'+f+'Line)', ink='var(--node'+f+')';
+  var gs=s*0.62/24, gx=cx-12*gs, gy=cy-12*gs;
+  return giShape(d[0],cx,cy,s,fill,stroke)+'<path transform="translate('+gx.toFixed(2)+','+gy.toFixed(2)+') scale('+gs.toFixed(3)+')" d="'+d[1]+'" stroke="'+ink+'" stroke-width="'+(2.2/gs*0.62>3?2.2:2.2)+'" fill="none" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+}
+
+
+function vb(s){return '<svg width="'+(s+4)+'" height="'+(s+4)+'">'+giBadge('vst',(s+4)/2,(s+4)/2,s)+'</svg>';}
+var R=['ARP 2600 V3','Augmented BRASS','Augmented GRAND PIANO','Augmented STRINGS','Augmented VOICES','Augmented WOODWINDS'];
+var h='<div class="cause"><i class="dot w"></i><div class="t">La bibliothèque de l\'effet n\'a pas pu s\'initialiser<em>58</em><code>Windows 1114</code></div><button class="btn">Exclure les 58…</button><div class="h">Message de la sonde : « Une routine d\'initialisation d\'une bibliothèque de liens dynamiques (DLL) a échoué. »</div></div>';
+h+='<div class="vendor"><span class="caret">▾</span>Arturia · 58</div>';
+R.forEach(function(n){var s=n==='Augmented STRINGS';
+ h+='<div class="row irow'+(s?' sel':'')+'"><div class="n">'+vb(14)+'<span>'+n+'</span></div><div class="p">Arturia</div><div class="s">Analyse</div><div class="a"><button class="btn">Détail</button><button class="more" title="Exclure, copier le détail, ouvrir le dossier">⋯</button></div></div>';
+ if(s) h+='<dl class="det2"><dt>Étape</dt><dd>Analyse · sonde VST3</dd><dt>Cause</dt><dd>Initialisation de la DLL refusée par Windows (code 1114)</dd><dt>Fichier</dt><dd class="m">C:\\Program Files\\Common Files\\VST3\\Arturia\\Augmented STRINGS.vst3</dd><dt>Message brut</dt><dd class="m">host.exe probe … Augmented STRINGS.vst3 · Probe failed: Une routine d\'initialisation d\'une bibliothèque de liens dynamiques (DLL) a échoué. [1114]</dd><dt>Date</dt><dd>04/12/2026 à 02:06</dd><div class="acts"><button class="btn">Copier le détail</button><button class="btn">Réessayer</button><button class="btn">Exclure…</button></div></dl>';});
+h+='<div class="more2">Afficher les 52 autres</div>';
+h+='<div class="cause"><i class="dot w"></i><div class="t">La sonde s\'est arrêtée sans message<em>3</em></div><button class="btn">Exclure les 3…</button><div class="h">La sonde s\'est terminée sans rendre de résultat ni de message.</div></div>';
+h+='<div class="vendor"><span class="caret">▸</span>Racine du dossier VST3 · 3 <span style="margin-left:6px">Analog Lab 4, …</span></div>';
+document.getElementById('list').innerHTML=h;
+</script>

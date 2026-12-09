@@ -1,0 +1,100 @@
+<!-- @dsCard group="Propositions" page height=800 width=1280 subtitle="Maquette 8 quater · Fiche DSP, onglet Graphe : le graphe SuperCollider du traitement (UGens et câblage)" -->
+<div class="app"><header class="top"><nav class="tabs"><span class="tab">Mixage</span><span class="tab">Traitements</span><span class="tab on">Dictionnaire DSP</span><span class="tab">Mesures</span><span class="tab">Session</span><span class="tab">Diagnostic</span><span class="tab">Effets VST3</span></nav>
+<div class="right"><span class="chip"><i class="dot ok"></i>Qt</span><span class="chip"><i class="dot ok"></i>API</span><span class="chip"><i class="dot w"></i>scsynth · attente TimoxVasio</span><button class="panic">PANIC</button></div></header>
+<div class="body">
+ <section class="panel nav">
+  <div class="ph"><b>Étages DSP</b><span class="meta">56 étages</span></div>
+  <div class="tb"><div class="search"><svg width="14" height="14" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Filtrer : étage, réglage, fonction SC</span></div></div>
+  <div class="list"><div class="grp"><span class="caret">▾</span>Source</div><div class="stg"><span>Entrée</span><code>input</code></div><div class="stg"><span>Compresseur d'entrée</span><code>inputCompressor</code></div><div class="stg"><span>Passe-haut</span><code>hp</code></div><div class="stg"><span>Passe-bas</span><code>lp</code></div><div class="stg"><span>Égaliseur</span><code>eq</code></div><div class="more">5 autres étages</div><div class="grp"><span class="caret">▾</span>Multibande</div><div class="stg"><span>Répartition</span><code>crossover</code></div><div class="more">3 autres étages</div><div class="grp"><span class="caret">▾</span>Master et Cue</div><div class="stg sel"><span>Passe-haut latéral</span><code>sideHpf</code></div><div class="stg"><span>Égaliseur</span><code>eq</code></div><div class="stg"><span>Écrêteur</span><code>clipper</code></div><div class="more">3 autres étages</div><div class="grp"><span class="caret">▸</span>Bancs de mesure</div><div class="grp"><span class="caret">▸</span>Moteur</div></div>
+ </section>
+ <section class="panel card">
+  <div class="ch"><div><div class="crumb">Master et Cue · SynthDef <code>mx_output_base</code> · compilée</div><h1>Passe-haut latéral <code>sideHpf</code></h1></div><button class="btn">Détacher ↗</button></div>
+  <div class="ftabs"><span>Réglages et fonctions</span><span>Code</span><span>Variantes <em>3</em></span><span>Notes <em>1</em></span><span>Aide</span><span class="on">Graphe</span></div>
+  <div class="gbar"><div class="seg sm"><span class="on">Étage</span><span>SynthDef entière</span></div><span class="leg"><i class="la"></i>ar<i class="lk"></i>kr<i class="lt"></i>contrôle « nom : défaut »<i class="lz"></i>étage</span><span class="meta" style="margin-left:auto">ordre de dumpUGens · 13 UGens sur 61</span></div>
+  <div class="gwrap"><svg class="g" width="100%" viewBox="0 -26 1010 576" preserveAspectRatio="xMidYMin meet"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--controlBorder)"/></marker></defs><rect class="zone" x="246" y="-8" width="660" height="534" rx="10"/><text x="256" y="-14" class="zl">Passe-haut latéral · sideHpf</text><path class="e a" d="M53 48 C41.5 73.0 53.0 45.0 53.0 68"/><path class="e a" d="M99 48 C64.5 73.0 99.0 45.0 99.0 68"/><path class="e a" d="M76.0 118 C76.0 143.0 53.0 115.0 53.0 138"/><path class="e a" d="M76.0 188 C76.0 213.0 283.0 185.0 283.0 208"/><path class="e k" d="M378.0 28 C378.0 63.0 343.0 35.0 343.0 68"/><path class="e k" d="M366.0 118 C366.0 178.0 329.0 150.0 329.0 208"/><path class="e a" d="M306.0 258 C306.0 283.0 443.0 255.0 443.0 278"/><path class="e k" d="M528.0 28 C528.0 168.0 489.0 140.0 489.0 278"/><path class="e k" d="M638.0 28 C638.0 168.0 535.0 140.0 535.0 278"/><path class="e a" d="M489.0 328 C489.0 353.0 603.0 325.0 603.0 348"/><path class="e a" d="M76.0 188 C76.0 283.0 649.0 255.0 649.0 348"/><path class="e a" d="M626.0 398 C626.0 423.0 763.0 395.0 763.0 418"/><path class="e k" d="M848.0 28 C848.0 63.0 803.0 35.0 803.0 68"/><path class="e k" d="M826.0 118 C826.0 283.0 809.0 255.0 809.0 418"/><path class="e a" d="M786.0 468 C786.0 493.0 969.0 465.0 969.0 488"/><path class="e a" d="M76.0 188 C76.0 353.0 923.0 325.0 923.0 488"/><g class="n r-ar"><rect x="30" y="0" width="92" height="48" rx="4"/><text x="76" y="11" text-anchor="middle" class="p">bus</text><line x1="30" y1="15" x2="122" y2="15" class="sep"/><text x="36" y="31" class="ix">3_</text><text x="52" y="31" class="t">In</text><text x="117" y="31" text-anchor="end" class="r">ar</text><circle cx="53" cy="48" r="2.5" class="op"/><circle cx="99" cy="48" r="2.5" class="op"/></g><g class="n hi ctl"><path d="M340 0 L416 0 L426 28 L330 28 Z"/><text x="378.0" y="18" text-anchor="middle" class="t">hz : 100</text></g><g class="n hi ctl"><path d="M490 0 L566 0 L576 28 L480 28 Z"/><text x="528.0" y="18" text-anchor="middle" class="t">mul : 1</text></g><g class="n hi ctl"><path d="M600 0 L676 0 L686 28 L590 28 Z"/><text x="638.0" y="18" text-anchor="middle" class="t">add : 0</text></g><g class="n hi ctl"><path d="M810 0 L886 0 L896 28 L800 28 Z"/><text x="848.0" y="18" text-anchor="middle" class="t">enabled : 0</text></g><g class="n r-ar"><rect x="30" y="70" width="92" height="48" rx="4"/><text x="53.0" y="81" text-anchor="middle" class="p">a</text><line x1="76" y1="70" x2="76" y2="85" class="sep"/><text x="99.0" y="81" text-anchor="middle" class="p">b</text><line x1="30" y1="85" x2="122" y2="85" class="sep"/><text x="36" y="101" class="ix">4_</text><text x="52" y="101" class="t">−</text><text x="117" y="101" text-anchor="end" class="r">ar</text><circle cx="76.0" cy="118" r="2.5" class="op"/></g><g class="n hi r-kr"><rect x="320" y="70" width="92" height="48" rx="4"/><text x="343.0" y="81" text-anchor="middle" class="p">in</text><line x1="366" y1="70" x2="366" y2="85" class="sep"/><text x="389.0" y="81" text-anchor="middle" class="k">0.1</text><line x1="320" y1="85" x2="412" y2="85" class="sep"/><text x="326" y="101" class="ix">14_</text><text x="342" y="101" class="t">Lag</text><text x="407" y="101" text-anchor="end" class="r">kr</text><circle cx="366.0" cy="118" r="2.5" class="op"/></g><g class="n hi r-kr"><rect x="780" y="70" width="92" height="48" rx="4"/><text x="803.0" y="81" text-anchor="middle" class="p">in</text><line x1="826" y1="70" x2="826" y2="85" class="sep"/><text x="849.0" y="81" text-anchor="middle" class="k">0.1</text><line x1="780" y1="85" x2="872" y2="85" class="sep"/><text x="786" y="101" class="ix">15_</text><text x="802" y="101" class="t">Lag</text><text x="867" y="101" text-anchor="end" class="r">kr</text><circle cx="826.0" cy="118" r="2.5" class="op"/></g><g class="n r-ar"><rect x="30" y="140" width="92" height="48" rx="4"/><text x="53.0" y="151" text-anchor="middle" class="p">a</text><line x1="76" y1="140" x2="76" y2="155" class="sep"/><text x="99.0" y="151" text-anchor="middle" class="k">0.5</text><line x1="30" y1="155" x2="122" y2="155" class="sep"/><text x="36" y="171" class="ix">5_</text><text x="52" y="171" class="t">×</text><text x="117" y="171" text-anchor="end" class="r">ar</text><circle cx="76.0" cy="188" r="2.5" class="op"/></g><g class="n hi r-ar"><rect x="260" y="210" width="92" height="48" rx="4"/><text x="283.0" y="221" text-anchor="middle" class="p">in</text><line x1="306" y1="210" x2="306" y2="225" class="sep"/><text x="329.0" y="221" text-anchor="middle" class="p">freq</text><line x1="260" y1="225" x2="352" y2="225" class="sep"/><text x="266" y="241" class="ix">16_</text><text x="282" y="241" class="t">HPF</text><text x="347" y="241" text-anchor="end" class="r">ar</text><circle cx="306.0" cy="258" r="2.5" class="op"/></g><g class="n hi sel r-ar"><rect x="420" y="280" width="138" height="48" rx="4"/><text x="443.0" y="291" text-anchor="middle" class="p">in</text><line x1="466" y1="280" x2="466" y2="295" class="sep"/><text x="489.0" y="291" text-anchor="middle" class="p">mul</text><line x1="512" y1="280" x2="512" y2="295" class="sep"/><text x="535.0" y="291" text-anchor="middle" class="p">add</text><line x1="420" y1="295" x2="558" y2="295" class="sep"/><text x="426" y="311" class="ix">17_</text><text x="442" y="311" class="t">MulAdd</text><text x="553" y="311" text-anchor="end" class="r">ar</text><circle cx="489.0" cy="328" r="2.5" class="op"/></g><g class="n hi r-ar"><rect x="580" y="350" width="92" height="48" rx="4"/><text x="603.0" y="361" text-anchor="middle" class="p">a</text><line x1="626" y1="350" x2="626" y2="365" class="sep"/><text x="649.0" y="361" text-anchor="middle" class="p">b</text><line x1="580" y1="365" x2="672" y2="365" class="sep"/><text x="586" y="381" class="ix">18_</text><text x="602" y="381" class="t">−</text><text x="667" y="381" text-anchor="end" class="r">ar</text><circle cx="626.0" cy="398" r="2.5" class="op"/></g><g class="n hi r-ar"><rect x="740" y="420" width="92" height="48" rx="4"/><text x="763.0" y="431" text-anchor="middle" class="p">a</text><line x1="786" y1="420" x2="786" y2="435" class="sep"/><text x="809.0" y="431" text-anchor="middle" class="p">b</text><line x1="740" y1="435" x2="832" y2="435" class="sep"/><text x="746" y="451" class="ix">19_</text><text x="762" y="451" class="t">×</text><text x="827" y="451" text-anchor="end" class="r">ar</text><circle cx="786.0" cy="468" r="2.5" class="op"/></g><g class="n r-ar"><rect x="900" y="490" width="92" height="48" rx="4"/><text x="923.0" y="501" text-anchor="middle" class="p">a</text><line x1="946" y1="490" x2="946" y2="505" class="sep"/><text x="969.0" y="501" text-anchor="middle" class="p">b</text><line x1="900" y1="505" x2="992" y2="505" class="sep"/><text x="906" y="521" class="ix">20_</text><text x="922" y="521" class="t">+</text><text x="987" y="521" text-anchor="end" class="r">ar</text><circle cx="946.0" cy="538" r="2.5" class="op"/></g></svg></div>
+  <div class="gfoot"><b>17_MulAdd</b> (ar) · entrées : <code>16_HPF</code>, <code>mul</code>, <code>add</code> ; sortie vers <code>18_−</code>. Les constantes s'écrivent dans le port. <a>Voir la ligne 16 du code</a> · <a>Aide MulAdd</a></div>
+ </section>
+ 
+</div>
+<p class="note">Maquette statique, graphe reconstitué à partir du code de la capture du 4 décembre 2026 (index et Lag indicatifs) ; convention hsc3-dot / scalacollider-dot ; le vrai graphe vient de la SynthDef compilée, lue par le moteur. Étages, fonctions, arguments, réglages liés, défauts et lignes de code viennent du moteur ; l'interface ne connaît aucun étage.</p>
+</div><style>
+:root{--controlBorder:#7a8c9b;--muteText:#e8766b;--zoneSel:rgba(153,195,203,.13)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text)}
+.app{width:1280px;height:800px;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:16px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:2px}.tab{padding:6px 14px;font-size:14px;color:var(--dim);border-radius:var(--radius-md)}.tab.on{background:var(--accent);color:var(--bg)}
+.right{margin-left:auto;display:flex;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;font-size:12px;color:var(--dim);background:var(--panel);border-radius:12px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}.dot.ok{background:var(--ok)}.dot.w{background:var(--warn)}
+.panic{margin-left:8px;height:28px;padding:0 14px;background:transparent;color:var(--muteText);font:700 12px var(--font-sans);letter-spacing:.08em;border:2px solid var(--mute);border-radius:var(--radius-sm)}
+.sub{display:flex;align-items:center;gap:12px;padding:8px 10px 0}
+.seg{display:inline-flex;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);overflow:hidden}
+.seg span{padding:5px 12px;font-size:13px;color:var(--dim);display:inline-flex;gap:6px;align-items:center}.seg span.on{background:var(--panel2);color:var(--text);font-weight:600}
+.seg em{font-style:normal;font-size:11px;padding:0 6px;border-radius:8px;background:var(--bg);color:var(--dim)}
+.body{flex:1;display:flex;gap:10px;padding:10px;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);display:flex;flex-direction:column;min-height:0}
+.ph{display:flex;align-items:center;gap:12px;padding:10px 14px}.ph b{font-size:17px;font-weight:600;color:var(--title)}.caret,.det{color:var(--dim);font-size:13px}.det{margin-left:auto}
+.meta{font-size:12px;color:var(--dim)}
+.btn{height:26px;padding:0 10px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);white-space:nowrap}
+.btn:disabled{color:var(--dim);border-style:dashed}
+.tog{display:inline-flex;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
+.tog i{width:28px;height:14px;border-radius:7px;background:var(--line);position:relative}.tog i:after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.tog.on i{background:var(--ok)}.tog.on i:after{left:16px;background:var(--onAccent)}
+.search{flex:1;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font-size:13px;color:var(--dim)}
+.cap{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+.note{margin:0 10px 8px;font-size:11px;color:var(--dim)}
+.gbar{display:flex;align-items:center;gap:14px;margin-bottom:10px}.seg.sm span{padding:3px 12px;font-size:12px}
+.leg{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--dim)}.leg i{display:inline-block;width:18px;height:0;margin-left:8px}
+.la{border-top:2px solid var(--controlBorder)}.lk{border-top:2px dashed var(--nodeSynth)}.lz{height:10px!important;width:14px!important;border:1px solid var(--accent);background:var(--zoneSel);border-radius:2px}
+.gwrap{background:var(--bg);border-radius:var(--radius-xl);padding:12px;overflow:hidden}
+.g .u rect{fill:var(--panel);stroke:var(--line);stroke-width:1}.g .u.hi rect{fill:var(--panel2);stroke:var(--controlBorder)}
+.g text{font-family:var(--font-sans)}.g .t{font:600 12.5px var(--font-mono);fill:var(--text)}.g .u:not(.hi) .t{fill:var(--dim)}
+.g .r{font:10.5px var(--font-mono);fill:var(--dim)}.g .s{font-size:10.5px;fill:var(--dim)}
+.g .e{fill:none;stroke-width:1.6;marker-end:url(#ah)}.g .e.a{stroke:var(--controlBorder)}.g .e.k{stroke:var(--nodeSynth);stroke-dasharray:4 3}
+.g .zone{fill:rgba(153,195,203,.08);stroke:var(--accent);stroke-width:1;stroke-dasharray:4 3}.g .zl{font-size:11px;fill:var(--accent)}
+.g .u:nth-of-type(5) rect{stroke:var(--accent);stroke-width:2}
+.gfoot{margin-top:10px;font-size:12.5px}.gfoot code{font:11.5px var(--font-mono);color:var(--dim)}.gfoot a{color:var(--accent);margin-left:6px}
+.card{overflow:hidden}
+</style><style>
+.nav{width:300px}.card{flex:1;min-width:0;padding:16px 20px;overflow:hidden}.side{width:330px}
+.ph b{font-size:16px}.tb{display:flex;padding:0 14px 10px}
+.list{flex:1;overflow:hidden;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:8px;height:30px;padding:0 14px;font-size:12px;font-weight:600;color:var(--title);background:var(--bg);border-bottom:1px solid var(--line)}
+.stg{display:flex;align-items:center;justify-content:space-between;height:32px;padding:0 14px 0 30px;border-bottom:1px solid var(--line);font-size:13px}
+.stg code{font:11.5px var(--font-mono);color:var(--dim)}.stg.sel{background:var(--zoneSel);box-shadow:inset 3px 0 0 var(--accent)}
+.more{padding:6px 14px 6px 30px;font-size:12px;color:var(--accent);border-bottom:1px solid var(--line)}
+.ch{display:flex;align-items:flex-start;justify-content:space-between}
+.crumb{font-size:12px;color:var(--dim)}.crumb code{font:11.5px var(--font-mono)}
+h1{margin:2px 0 0;font-size:22px;font-weight:600;color:var(--title)}h1 code{font:14px var(--font-mono);color:var(--dim);margin-left:8px}
+.ftabs{display:flex;gap:18px;margin:14px 0 12px;border-bottom:1px solid var(--line)}
+.ftabs span{padding:6px 0;font-size:13px;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px}.ftabs .on{color:var(--text);font-weight:600;border-color:var(--accent)}
+.ftabs em{font-style:normal;font-size:10.5px;padding:0 5px;border-radius:8px;background:var(--panel2)}
+.fn{display:flex;gap:18px;margin-bottom:10px;font:12.5px var(--font-mono);color:var(--accent)}.fn .dim2{color:var(--dim)}
+.blk{margin:0 0 10px;padding:10px 12px;background:var(--bg);border-radius:var(--radius-xl)}
+.ar{display:grid;grid-template-columns:62px 1fr 110px 170px;column-gap:12px;align-items:center;padding:7px 0;font-size:12.5px;border-top:1px solid var(--line)}
+.ar.ah{font-size:11px;color:var(--dim);border-top:0;padding:0 0 4px}
+.an{font:600 12px var(--font-mono)}.ak{font-size:11.5px}.ak.r{color:var(--ok)}.ak.g{color:var(--dim)}
+.al code{font:11px var(--font-mono);color:var(--dim)}
+.fold{font-size:12.5px;display:flex;gap:6px;align-items:center}
+.dim{color:var(--dim)}
+.sh{display:flex;justify-content:space-between;align-items:center;margin:14px 14px 6px}.sh a{font-size:12px;color:var(--accent)}
+.saved{font-size:11px;color:var(--ok)}
+.src{margin:0 14px 6px;font:11px var(--font-mono);color:var(--dim)}
+.code{margin:0 14px 6px;padding:6px 0;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-md);font:11.5px/1.6 var(--font-mono);color:var(--dim)}
+.cl{display:grid;grid-template-columns:28px 1fr;padding-right:8px;white-space:nowrap;overflow:hidden}.cl .no{text-align:right;padding-right:8px;color:var(--line)}
+.cl.hi{background:var(--zoneSel);color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+.sp{margin:0 14px 6px;font-size:11.5px;line-height:1.45}
+.notes{margin:0 14px 4px;min-height:70px;padding:8px 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font-size:13px}
+</style><style>
+.g .n rect,.g .n path{fill:var(--panel);stroke:var(--line);stroke-width:1}
+.g .n.hi rect,.g .n.hi path{fill:var(--panel2)}.g .n.hi.r-ar rect{stroke:var(--controlBorder)}.g .n.hi.r-kr rect,.g .ctl path{stroke:var(--nodeSynth)}
+.g .n.sel rect{stroke:var(--accent);stroke-width:2}
+.g .sep{stroke:var(--line);stroke-width:1}
+.g text{font-family:var(--font-mono)}.g .t{font-size:12px;font-weight:600;fill:var(--text)}.g .n:not(.hi) .t{fill:var(--dim)}
+.g .p{font-size:9.5px;fill:var(--dim)}.g .k{font-size:10px;fill:var(--codeNumber)}.g .r,.g .ix{font-size:9.5px;fill:var(--dim)}
+.g .op{fill:var(--controlBorder)}
+.g .e{fill:none;stroke-width:1.5;marker-end:url(#ah)}.g .e.a{stroke:var(--controlBorder)}.g .e.k{stroke:var(--nodeSynth);stroke-dasharray:4 3}
+.g .zone{fill:rgba(153,195,203,.06);stroke:var(--accent);stroke-width:1;stroke-dasharray:4 3}.g .zl{font-family:var(--font-sans);font-size:11px;fill:var(--accent)}
+.lt{width:14px!important;height:9px!important;border:1px solid var(--nodeSynth);clip-path:polygon(15% 0,85% 0,100% 100%,0 100%)}
+.gwrap{padding:8px 12px}
+</style>

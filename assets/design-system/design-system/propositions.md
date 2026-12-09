@@ -51,6 +51,27 @@ Les maquettes 1 à 3 n'affichent que des données que l'interface reçoit déjà
 
 Détail complet dans la section **Graphe audio**. En bref, et sans rien figer de la structure imposée par SuperCollider : chaque bus suivi par plusieurs nœuds d'un groupe devient un rail horizontal, tout bus à plusieurs écrivains un rail vertical relié par des traits orthogonaux, un bus privé relu plus loin une dérivation ; colonnes alignées par une clé publiée par le moteur quand elle existe ; activité portée par le style du trait, zoom par niveau de détail (Sources · Chaînes · Détail) au lieu d'une réduction qui rendait le texte illisible, arbre SuperCollider en tiroir, inspecteur ordonné par exécution.
 
+## 5 à 8 · Maquettes complémentaires (3 et 4 décembre 2026)
+
+Chacune répond à une capture de l'application et a sa consigne d'agent (dossier `consignes-agents/` de l'archive).
+
+| Maquette | Composant | Ce qu'elle corrige | Consigne |
+|---|---|---|---|
+| 4 bis, 4 ter | `MaquetteGrapheGroupes`, `MaquetteGrapheNoeuds` | graphe audio aux niveaux Groupes et Nœuds, ensembles et sélection translucides | `vue-graphe-audio-agent.md` |
+| 5 | `MaquetteVst3` | catalogue VST3 illisible, boutons répétés sur chaque ligne | `panneau-vst3-agent.md` |
+| 5 bis | `MaquetteVst3Incidents` | 61 incidents en rouge, chemins et commandes bruts : regroupement par cause puis par dossier, détail replié, action groupée ; panneau des inserts qui dit pourquoi on ne peut pas insérer | `incidents-vst3-agent.md` |
+| 6 | `MaquetteSource` | source définie par paires stéréo nommées, identifiant interne, nom par défaut, noms en double signalés ; carte des entrées canal par canal (révision du 4 décembre) | `sources-paires-agent.md`, `carte-entrees-agent.md` |
+| 7 | `MaquetteDiagnostic` | moteur replié et vide, journal coupé au caractère : carte Moteur lisible, journal en colonnes filtrable | `diagnostic-dictionnaire-dsp-agent.md` |
+| 7 bis | `MaquetteDiagnosticApi` | API en gros blocs centrés et JSON brut : opérations groupées par tag, fiche lisible | idem |
+| 8 | `MaquetteDictionnaireDsp` | dictionnaire DSP rangé dans l'API et affiché en JSON : onglet principal avec la fiche DSP intégrée | idem |
+| 8 bis | `MaquetteFicheDspAide` | aide schelp brute (titres géants, exemples coupés) : aide à l'échelle de l'application, reliée aux réglages | idem |
+| 8 ter | `MaquetteFicheDspVariantes` | modifier l'implémentation dans une variante (traitement personnalisé) (`processing-variants`) | idem |
+| 8 quater | `MaquetteFicheDspGraphe` | onglet Graphe vide : le graphe SuperCollider du traitement, dessiné selon la convention de l'écosystème SC (hsc3-dot, scalacollider-dot) | idem |
+| 9 | `MaquetteMesures` | espace Mesures presque inutilisable (onde en bandeau vide, réponse plate à +6 / −60 dB sur tout l'écran, spectre replié) : cible propre, onde à hauteur fixe, échelle ajustée et repères chiffrés, spectre déplié et sorties | `mesures-agent.md` |
+| 10 | `MaquetteCouloirs` | vue Couloirs pour le mastering multipiste : un couloir par source, chaîne de gauche à droite, découpage en bandes, VST3, bibliothèque à glisser | `couloirs-agent.md` ; définitions dans la section Couloirs |
+
+Préalable aux maquettes 5 bis, 7 et 8 : `verification-diagnostic-dsp-agent.md`. Préalable à la maquette 9 : `verification-mesures-agent.md`.
+
 ## Tokens proposés
 
 Les maquettes déclarent localement des rôles qui manquent au thème. Les ajouter à `Theme.js` et à ce système une fois validés :
