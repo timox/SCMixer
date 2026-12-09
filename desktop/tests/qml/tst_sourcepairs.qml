@@ -155,7 +155,8 @@ TestCase {
         compare(d.fields().inputs[0].feed, undefined)
         // Une alimentation enregistrée dont l'application est fermée reste proposée.
         const absent = {application:"bitwig.exe", channel:3}
-        compare(d.feedChoices(2, absent).at(-1).feed, absent)
+        const withAbsent = d.feedChoices(2, absent)
+        compare(withAbsent[withAbsent.length - 1].feed, absent)
     }
     function test_unknownCapacity() {
         const d = openEditor(null,355,null).dialog
