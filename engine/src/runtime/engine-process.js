@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { inputChannels, sameInputRouting } from '../session/source-inputs.js';
 import { createImpulseRenderer } from './impulse-render.js';
 import { Measurements } from './measurements.js';
-import { rootLane } from '../contract/lanes.js';
+import { VstRack, vstChains } from './vst-rack.js';
 import { laneSplitterCode } from '../sc/lane-splitters.js';
 import { materialize } from '../session/session-lanes.js';
 import { spawn } from 'node:child_process';
@@ -25,7 +25,6 @@ import {
 } from '../sc/commands.js';
 import { VIZ_MAX_INDEX } from '../contract/viz.js';
 import { VstCatalog } from './vst-catalog.js';
-import { VstInserts } from './vst-inserts.js';
 import { CommandQueue } from './command-queue.js';
 import { buildVariant, variantSessionCode } from '../sc/variant-code.js';
 import { MeterRelay } from './meter-relay.js';
@@ -60,15 +59,6 @@ export const SCSYNTH_STALL_STATUSES = 3;
 
 const fwd = (p) => p.replaceAll('\\', '/');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-// Une chaîne VST3 par couloir ; `lane` est le couloir qui porte le programme (celui du répartiteur pour une bande).
-function vstChains(session) {
-  return session.lanes.map((lane) => ({
-    lane: rootLane(session.lanes, lane),
-    steps: lane.steps,
-    sourceId: lane.kind === 'band' ? lane.id : (lane.sourceId ?? lane.outputId ?? lane.id),
-    writer: lane.kind === 'source' ? 'mix' : 'writer',
-  }));
-}
 const busy = (message) => new ApiError('ENGINE_BUSY', 409, message);
 async function verifyOscPorts(ports) {
   for (const port of ports) {
@@ -200,6 +190,7 @@ export class EngineProcess extends EventEmitter {
   #session;
   #generation = 0;
   #measurements;
+  #vst;
   #meterIds = new Map();
   #nextMeterId = 0;
   #ctx = null;
@@ -296,6 +287,26 @@ export class EngineProcess extends EventEmitter {
       },
       impulseRenderer,
     );
+    this.#vst = new VstRack({
+      ctx: () => this.#ctx,
+      running: () => this.#status === 'running',
+      session: () => this.#session,
+      sessionCopy: () => this.session(),
+      serialize: (fn) => this.#serializeMutation(fn),
+      assertMutable: () => this.#assertMutable(),
+      notRunning: (message) => this.#notRunning(message),
+      journal: (stream, text) => this.#journalAppend(stream, text),
+      invalidate: (target) => this.#measurements.invalidate(target),
+      emit: (event, payload) => this.emit(event, payload),
+      supervisorFactory: () => this.#vstSupervisorFactory(),
+      scsynthPid: () => this.#scsynthPid,
+      catalog: () => this.vstCatalog,
+      persist: (next) => {
+        const updated = materialize(next, this.#session);
+        this.#store.save(updated);
+        this.#commitSession(updated);
+      },
+    });
     this.#journal = new EngineJournal({
       logFile: dataDir ? path.join(dataDir, 'logs', 'sclang.log') : null,
       onLine: (line) => this.emit('log', line),
@@ -722,7 +733,7 @@ export class EngineProcess extends EventEmitter {
         .join('; '),
     );
     await this.#alive(ctx);
-    await this.#restoreVst(ctx, this.#session);
+    await this.#vst.restore(ctx, this.#session);
     await warmResponse;
     await this.#alive(ctx);
     this.#setStatus('running');
@@ -857,9 +868,9 @@ export class EngineProcess extends EventEmitter {
     try {
       // Libérer les processus VST avant de demander à scsynth de finaliser le fichier audio.
       if (this.#ctx?.vst) {
-        await this.#saveVstPrograms().catch((error) =>
-          this.#journalAppend('service', 'Dernier état VST3 conservé : ' + error.message),
-        );
+        await this.#vst
+          .savePrograms()
+          .catch((error) => this.#journalAppend('service', 'Dernier état VST3 conservé : ' + error.message));
         const rack = this.#ctx.vst;
         this.#ctx.vst = null;
         await rack
@@ -962,249 +973,28 @@ export class EngineProcess extends EventEmitter {
   }
 
   vstAvailable() {
-    return this.#status === 'running' && Boolean(this.#ctx?.vstExtension);
+    return this.#vst.available();
   }
   vstInserts(sourceId) {
-    const records = this.#ctx?.vst?.list(sourceId) ?? [];
-    const steps = vstChains(this.#session).find((l) => l.sourceId === sourceId)?.steps ?? [];
-    if (this.#status === 'running' && !this.#ctx?.vstExtension) {
-      return steps
-        .filter((s) => s.type === 'vst3')
-        .map((s) => ({
-          instanceId: s.id,
-          sourceId,
-          pluginPath: s.plugin.path,
-          classId: s.plugin.classId,
-          name: s.plugin.name,
-          beforeStage: 'mix',
-          bypass: s.bypass,
-          generation: null,
-          status: 'failed',
-          reason: 'Extension VST3 indisponible.',
-          directConfirmed: true,
-        }));
-    }
-    const positions = new Map(steps.map((step, i) => [step.id, i]));
-    for (const record of records) {
-      const i = positions.get(record.instanceId);
-      if (i === undefined) continue;
-      record.bypass = steps[i].bypass;
-      record.beforeStep = steps[i + 1]?.id;
-      record.beforeStage = steps.slice(i + 1).find((s) => s.type === 'processing')?.stage ?? record.beforeStage;
-    }
-    return records.sort(
-      (a, b) => (positions.get(a.instanceId) ?? Infinity) - (positions.get(b.instanceId) ?? Infinity),
-    );
+    return this.#vst.inserts(sourceId);
   }
-
-  #vstAnchor(lane, index, rack) {
-    const live = new Set(
-      rack
-        .list(lane.sourceId)
-        .filter((r) => ['active', 'unresponsive'].includes(r.status))
-        .map((r) => r.instanceId),
-    );
-    const anchor = lane.steps
-      .slice(index)
-      .find(
-        (s) =>
-          (s.type === 'processing' && s.settings.inserted !== false && (!s.custom || !s.bypass)) ||
-          (s.type === 'splitter' && !s.bypass) ||
-          (s.type === 'vst3' && live.has(s.id)),
-      );
-    if (anchor?.custom) return anchor.id;
-    return anchor?.stage ?? anchor?.id ?? lane.writer ?? 'mix';
-  }
-
   openVst(sourceId, instanceId, pluginPath, beforeStep) {
-    return this.#serializeMutation(async () => {
-      this.#assertMutable();
-      const source = this.#session.sources.find(({ id }) => id === sourceId);
-      if (!source) throw new ApiError('NOT_FOUND', 404, 'Source inconnue.');
-      if (!this.vstAvailable())
-        throw new ApiError('MODEL_UNAVAILABLE', 409, 'Extension VST3 indisponible sur ce moteur.');
-      const ctx = this.#ctx;
-      const rack = await this.#ensureVst(ctx);
-      const lane = this.#session.lanes.find((l) => l.sourceId === sourceId);
-      const saved = lane.steps.find((s) => s.id === instanceId && s.type === 'vst3');
-      const position = saved
-        ? lane.steps.indexOf(saved)
-        : lane.steps.findIndex((s) => (beforeStep ? s.id === beforeStep : s.stage === 'mix'));
-      if (position < 0) throw new ApiError('NOT_FOUND', 404, 'Étape de destination VST3 inconnue.');
-      if (!saved && lane.steps[position].stage === 'input')
-        throw new ApiError('VALIDATION', 400, 'Le signal de la source est disponible après son entrée.');
-      const missing = saved && rack.list(sourceId).find((r) => r.instanceId === instanceId && r.status === 'missing');
-      if (missing) await rack.remove(sourceId, instanceId);
-      let opened;
-      try {
-        opened = await rack.open(
-          sourceId,
-          instanceId,
-          pluginPath,
-          missing ? saved : undefined,
-          this.#vstAnchor(lane, position + (saved ? 1 : 0), rack),
-          Boolean(missing),
-        );
-        if (opened.created) {
-          const record = opened.record;
-          const program = await rack.saveProgram(sourceId, instanceId, record.generation);
-          const next = this.session(),
-            steps = next.lanes.find((l) => l.id === lane.id).steps;
-          const index = steps.findIndex((s) => s.id === instanceId);
-          const step = {
-            id: instanceId,
-            type: 'vst3',
-            bypass: record.bypass,
-            plugin: { classId: record.classId, path: record.pluginPath, name: record.name, ...program },
-          };
-          steps.splice(position, index < 0 ? 0 : 1, step);
-          this.#persistVst(next, ctx);
-        }
-        return { ...opened, record: this.vstInserts(sourceId).find((r) => r.instanceId === instanceId) };
-      } catch (error) {
-        if (opened?.created || (missing && rack.list(sourceId).some((r) => r.instanceId === instanceId)))
-          await rack.remove(sourceId, instanceId);
-        if (missing) rack.unavailable(sourceId, saved, new ApiError('NOT_FOUND', 404, missing.reason));
-        throw error;
-      }
-    });
+    return this.#vst.open(sourceId, instanceId, pluginPath, beforeStep);
   }
-
-  async #ensureVst(ctx) {
-    ctx.vst ??= new VstInserts({
-      supervisor: await this.#vstSupervisorFactory(),
-      scsynthPid: this.#scsynthPid,
-      hostExecutable: path.join(ctx.vstExtension, 'plugins', 'host.exe'),
-      catalog: this.vstCatalog,
-      run: (code) => ctx.queue.run(code, { result: true }),
-      log: (message) => this.#journalAppend('service', message),
-      changed: (target) => {
-        this.#measurements.invalidate(target);
-        this.emit('vstState');
-      },
-    });
-    if (this.#ctx !== ctx) {
-      await ctx.vst.dispose();
-      throw this.#notRunning('ouverture VST3 interrompue');
-    }
-    return ctx.vst;
-  }
-
-  #persistVst(next, ctx) {
-    if (this.#ctx !== ctx) throw this.#notRunning('sauvegarde VST3 interrompue');
-    const updated = materialize(next, this.#session);
-    this.#store.save(updated);
-    this.#commitSession(updated);
-  }
-
-  async #restoreVst(ctx, session, strictId) {
-    for (const lane of vstChains(session)) {
-      for (const step of lane.steps.filter((s) => s.type === 'vst3').reverse()) {
-        if (!ctx.vstExtension) {
-          if (step.id === strictId) throw new ApiError('MODEL_UNAVAILABLE', 409, 'Extension VST3 indisponible.');
-          continue;
-        }
-        const rack = await this.#ensureVst(ctx);
-        if (rack.list(lane.sourceId).some((r) => r.instanceId === step.id)) continue;
-        try {
-          const { record } = await rack.open(
-            lane.sourceId,
-            step.id,
-            step.plugin.path,
-            step,
-            this.#vstAnchor(lane, lane.steps.indexOf(step) + 1, rack),
-          );
-          if (step.id === strictId)
-            Object.assign(step.plugin, await rack.saveProgram(lane.sourceId, step.id, record.generation));
-        } catch (error) {
-          if (step.id === strictId) {
-            if (rack.list(lane.sourceId).some((r) => r.instanceId === step.id))
-              await rack.remove(lane.sourceId, step.id);
-            throw error;
-          }
-          rack.unavailable(lane.sourceId, step, error);
-        }
-      }
-    }
-  }
-
-  async #saveVstPrograms(onlyId) {
-    const ctx = this.#ctx,
-      rack = ctx?.vst;
-    if (!rack) return;
-    const updates = new Map();
-    for (const lane of vstChains(this.#session)) {
-      for (const instance of rack
-        .list(lane.sourceId)
-        .filter((r) => r.status === 'active' && (!onlyId || r.instanceId === onlyId))) {
-        const step = lane.steps.find((s) => s.type === 'vst3' && s.id === instance.instanceId);
-        if (!step) continue;
-        const program = await rack.saveProgram(lane.sourceId, instance.instanceId, instance.generation);
-        if (step.plugin.state !== program.state || !isDeepStrictEqual(step.plugin.parameters, program.parameters))
-          updates.set(step.id, program);
-      }
-    }
-    if (updates.size) {
-      const next = this.session();
-      for (const lane of vstChains(next))
-        for (const step of lane.steps)
-          if (step.type === 'vst3' && updates.has(step.id)) Object.assign(step.plugin, updates.get(step.id));
-      this.#persistVst(next, ctx);
-    }
-  }
-
   presetSession() {
-    return this.#serializeMutation(async () => {
-      await this.#saveVstPrograms();
-      return this.session();
-    });
+    return this.#vst.presetSession();
   }
-
   vstControls(source, instance, generation, index, value) {
-    if (index === undefined) return this.#vstRack().controls(source, instance, generation);
-    return this.#serializeMutation(async () => {
-      const result = await this.#vstRack().controls(source, instance, generation, index, value);
-      await this.#saveVstPrograms(instance);
-      return result;
-    });
+    return this.#vst.controls(source, instance, generation, index, value);
   }
-
   vstEditor(source, instance, generation, visible) {
-    return this.#serializeMutation(async () => {
-      await this.#vstRack().editor(source, instance, generation, visible);
-      if (!visible) await this.#saveVstPrograms(instance);
-    });
+    return this.#vst.editor(source, instance, generation, visible);
   }
-
-  #vstRack() {
-    this.#assertMutable();
-    if (!this.#ctx.vst) throw new ApiError('NOT_FOUND', 404, 'Instance VST3 inconnue.');
-    return this.#ctx.vst;
-  }
-
   ejectVst(sourceId, instanceId, generation) {
-    // Une commande dans la file sclang peut déjà attendre le plug-in bloqué.
-    return this.#vstRack().eject(sourceId, instanceId, generation);
+    return this.#vst.eject(sourceId, instanceId, generation);
   }
-
   removeVst(sourceId, instanceId) {
-    return this.#serializeMutation(async () => {
-      const next = this.session(),
-        lane = next.lanes.find((l) => l.sourceId === sourceId);
-      const index = lane?.steps.findIndex((s) => s.type === 'vst3' && s.id === instanceId) ?? -1;
-      const ctx = this.#ctx;
-      this.#assertMutable();
-      if (ctx.vst || index < 0) await this.#vstRack().remove(sourceId, instanceId);
-      if (index >= 0) {
-        lane.steps.splice(index, 1);
-        try {
-          this.#persistVst(next, ctx);
-        } catch (error) {
-          if (ctx === this.#ctx) await this.#restoreVst(ctx, this.#session);
-          throw error;
-        }
-      }
-    });
+    return this.#vst.remove(sourceId, instanceId);
   }
 
   setPanic(enabled) {
@@ -1326,7 +1116,7 @@ export class EngineProcess extends EventEmitter {
         acknowledged = true;
       }
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
-      await this.#restoreVst(ctx, session, strictVst);
+      await this.#vst.restore(ctx, session, strictVst);
       this.#store.save(session);
     } catch (error) {
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
@@ -1354,7 +1144,7 @@ export class EngineProcess extends EventEmitter {
             .join('; ');
           if (restore) await ctx.queue.run(`${restore}; ~mxSync.(~mxServer)`);
         }
-        await this.#restoreVst(ctx, this.#session);
+        await this.#vst.restore(ctx, this.#session);
       } catch (restoreError) {
         if (this.#ctx === ctx) {
           const message = `Rétablissement audio non confirmé : ${restoreError.message}`;
