@@ -217,7 +217,7 @@ export function processingEventCode(processing) {
   return toScEvent(processingEvent(processing));
 }
 
-/** Event sclang d'un étage de sortie (noms de contrôles) : forme du paramètre `controls` de ~mxSetOutputStage. */
+/** Event sclang d'un étage de sortie (noms de contrôles) : forme des `controls` des opérations de ~mxOutputApply. */
 export function outputStageEventCode(stage, value) {
   return toScEvent(outputControls(stage, value));
 }

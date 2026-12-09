@@ -35,7 +35,7 @@ for (const failure of ['commande refusée', 'écriture refusée', 'rétablisseme
         reject: (code) => {
           if (!armed || failure === 'écriture refusée') return undefined;
           if (code.includes('~mxSync.')) return failure === 'rétablissement refusé' ? failure : undefined;
-          if (code.includes('~mxSetOutputStage.')) return failure;
+          if (code.includes('~mxOutputApply.')) return failure;
           return undefined;
         },
       },
@@ -52,7 +52,7 @@ for (const failure of ['commande refusée', 'écriture refusée', 'rétablisseme
     await assert.rejects(
       h.engine.mutate((session) => {
         session.outputs.master.limiter.enabled = !session.outputs.master.limiter.enabled;
-        return { session, code: '~mxSetOutputStage.(\\master, \\limiter, ())' };
+        return { session, code: '~mxOutputApply.(\\master, [], [\\base])' };
       }),
       /refusée|refusé/,
     );

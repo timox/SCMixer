@@ -45,15 +45,13 @@ server.waitForBoot({
     check.(~mxModels[\FaustRMS] == false, "FaustRMS déclaré disponible alors que scsynth n'a pas chargé le plug-in : " ++ ~mxModels);
     check.(~mxModels[\Compander] == true and: { ~mxModels[\CompanderD] == true }, "modèles standard " ++ ~mxModels);
     check.(~mxCompressorDefs[\FaustRMS].notNil, "table des défs");
-    // Un modèle indisponible peut être sélectionné tant que son insert est retiré.
-    ~mxSetOutputStage.(\master, \compressor, (inserted: 0, model: \FaustRMS, compressorThresholdDb: -20));
-    check.(~mxOutputs[\master][\nodes][\compressor].isNil, "compresseur retiré présent dans le graphe");
-    check.(~mxOutputs[\master][\model] == \FaustRMS, "modèle du compresseur retiré perdu");
-    // Seule l'insertion du modèle indisponible est refusée.
+    // L'insertion d'un modèle indisponible est refusée par l'interpréteur du plan de couloir.
     raised = false;
     try {
-      ~mxSetOutputStage.(\master, \compressor, (inserted: 1, compressorThresholdDb: -20, compressorBypass: 0))
+      ~mxOutputApply.(\master, [(op: \ensure, key: \compressor, def: ~mxCompressorDefs[\FaustRMS],
+        controls: (inserted: 1, compressorThresholdDb: -20, compressorBypass: 0), after: \base)], [\base, \compressor])
     } { |error| raised = error.errorString.find("indisponible").notNil };
+    check.(~mxOutputs[\master][\nodes][\compressor].isNil, "compresseur indisponible présent dans le graphe");
     check.(raised, "insertion de FaustRMS indisponible acceptée");
 
     // Échec de /d_recv côté serveur (UGen absent) : ~mxEnsureWidth lève et ne marque pas la largeur.
