@@ -6,6 +6,8 @@ import { toScEvent } from './commands.js';
 
 const stages = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
 const baseOutput = ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper'];
+// Contrôles lus à la création du UGen (PitchShift, Limiter) : un changement impose de reconstruire.
+const CREATION_ARGS = new Set(['windowSize', 'limiterDurMs']);
 
 function activeCuts(steps) {
   return steps.flatMap((step) =>
@@ -178,26 +180,33 @@ export function laneSplitterCode(session, previous, force = false) {
             previous.sources.find((s) => s.id === lane.sourceId)?.width))
     ) {
       if (isDeepStrictEqual(current, old)) continue;
+      // Structure identique, seuls des réglages changent : réglage des nœuds en place, sans reconstruire
+      // le programme du couloir (le choix A/B a sa commande confirmée).
       const choices = [];
+      const settings = [];
+      const owner = [lane.kind, lane.sourceId ?? lane.outputId ?? lane.id];
+      const anchored = new Set();
       for (const [i, block] of current.blocks.entries())
         for (const [j, op] of block.ops.entries()) {
           const previousOp = old.blocks[i]?.ops[j];
-          if (
-            op.kind === 'laneSelect' &&
-            previousOp?.id === op.id &&
-            previousOp.kind === op.kind &&
-            previousOp.args.selectedB !== op.args.selectedB
-          ) {
+          const anchor = op.id !== undefined && !anchored.has(op.id);
+          if (op.id !== undefined) anchored.add(op.id);
+          if (!previousOp || previousOp.id !== op.id || previousOp.kind !== op.kind) continue;
+          if (op.kind === 'laneSelect' && previousOp.args.selectedB !== op.args.selectedB) {
             previousOp.args.selectedB = op.args.selectedB;
-            choices.push(
-              '~mxLaneChoice.(' +
-                [lane.kind, lane.sourceId ?? lane.outputId ?? lane.id, op.id, op.args.selectedB].map(sc).join(', ') +
-                ')',
+            choices.push('~mxLaneChoice.(' + [...owner, op.id, op.args.selectedB].map(sc).join(', ') + ')');
+          } else if (anchor && op.args && !isDeepStrictEqual(previousOp.args, op.args)) {
+            const changed = Object.fromEntries(
+              Object.entries(op.args).filter(([key, value]) => previousOp.args?.[key] !== value),
             );
+            // Arguments lus à la création du UGen : le nœud doit être recréé.
+            if (Object.keys(changed).some((key) => CREATION_ARGS.has(key))) continue;
+            previousOp.args = op.args;
+            settings.push('~mxLaneSet.(' + [...owner, op.id].map(sc).join(', ') + ', ' + toScEvent(changed) + ')');
           }
         }
-      if (choices.length && isDeepStrictEqual(current, old)) {
-        commands.push(...choices);
+      if ((choices.length || settings.length) && isDeepStrictEqual(current, old)) {
+        commands.push(...choices, ...settings);
         continue;
       }
     }

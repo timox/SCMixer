@@ -47,6 +47,15 @@
   cond.wait; reply.free;
   if(actual != value) { Error("Choix A/B non confirmé").throw };
 };
+// Réglage en place d'une étape du programme de couloir (structure inchangée) : contrôles du premier nœud de l'étape.
+~mxLaneSet = { |scope,id,step,args|
+  var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
+  var node = owner[\laneProgram] !? { |program| program[\anchors][step] };
+  var pairs;
+  if(node.isNil) { Error("Étape de couloir absente : " ++ step).throw };
+  pairs = ~mxForDef.(node.defName.asSymbol, args.asKeyValuePairs, false, true);
+  if(pairs.notEmpty) { node.set(*pairs) };
+};
 ~mxLaneMeterTargets = Dictionary.new;
 ~mxLaneGainTargets = Dictionary.new;
 ~mxLaneForget = { |program|

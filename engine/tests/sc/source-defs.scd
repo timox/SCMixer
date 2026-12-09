@@ -535,6 +535,10 @@ server.waitForBoot({
     ~mxLaneChoice.("source","xf","ab",1);
     0.05.wait; probe.set(\reset,1); 0.1.wait;
     check.((getBus.(peakBus) - steadyA).abs < 0.001,"Le sélecteur restitue B pris en amont");
+    // Réglage en place d'une étape du programme de couloir, sans reconstruction.
+    ~mxLaneSet.("source","xf","ab",(selectedB:0));
+    0.05.wait; probe.set(\reset,1); 0.1.wait;
+    check.((getBus.(peakBus) - (steadyA * 0.25)).abs < 0.001,"~mxLaneSet : réglage en place d'une étape de couloir");
     ~mxLaneInstall.("source","xf",(busCount:0,blocks:[]));
     node = ~mxSources["xf"][\nodes];
     // Échantillonneur : réinitialise la sonde puis lit le maximum à chaque tour, pendant tout le déplacement.
