@@ -7,9 +7,10 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { outputControls, sourceControls } from '../src/contract/controls.js';
+import { outputControls } from '../src/contract/controls.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
-import { processingEventCode, toScEvent } from '../src/sc/commands.js';
+import { processingEventCode, sourceLaneCode, toScEvent } from '../src/sc/commands.js';
+import { emptySession, addSource, setSourceStage } from '../src/session/session-model.js';
 import { variantSessionCode, nativeVariantFormula } from '../src/sc/variant-code.js';
 import { laneSplitterCode } from '../src/sc/lane-splitters.js';
 import { renderImpulse } from '../src/runtime/impulse-render.js';
@@ -30,6 +31,18 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const proc = defaultSourceProcessing();
   Object.assign(proc.hp, { inserted: true, model: 'BHiPass', q: Math.SQRT1_2, freq: Math.log(4) / Math.log(1000) });
+  // Réglages appliqués par le plan de couloir (opérations calculées par le moteur, comme en service).
+  const base = setSourceStage(addSource(emptySession(), { firstChannel: 1, width: 1 }).session, 'src-1', 'hp', proc.hp);
+  let active = setSourceStage(base, 'src-1', 'hp', { enabled: true }, true);
+  active = setSourceStage(active, 'src-1', 'lp', { enabled: true, inserted: true, freq: 0.6 }, true);
+  active = setSourceStage(active, 'src-1', 'eq', { lowMul: 0.5 }, true);
+  const bypassed = setSourceStage(active, 'src-1', 'eq', { bypass: true }, true);
+  const stageCode = {
+    active: sourceLaneCode(active, base),
+    bypass: sourceLaneCode(bypassed, active),
+    restored: sourceLaneCode(active, bypassed),
+    flat: sourceLaneCode(base, active),
+  };
   const references = JSON.parse(await fs.readFile(new URL('./fixtures/curve-reference.json', import.meta.url), 'utf8'));
   const fixture = references.find((row) => row.method === 'filterResponse' && row.args[0].response.kind === 'biquad');
   const eqFixtures = references.filter((r) => r.method === 'eqResponse');
@@ -197,18 +210,14 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         };
         group.free; privateBus.free;
         hp = ~mxSource.("src-1")[\nodes][\hp];
-        ~mxSetSourceStage.("src-1", \hp, ${toScEvent({ ...proc.hp, enabled: true })});
-        ~mxSetSourceStage.("src-1", \lp, ${toScEvent({ ...proc.lp, enabled: true, inserted: true, freq: 0.6 })});
-        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq', { ...proc.eq, lowMul: 0.5 }))}); server.sync;
+        ${stageCode.active}; server.sync;
         capture.("eqGroupActive");
-        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq', { ...proc.eq, lowMul: 0.5, bypass: true }))}); server.sync;
+        ${stageCode.bypass}; server.sync;
         capture.("eqGroupBypass");
         if(getControl.(hp,\enabled) != 0 or: { getControl.(~mxSource.("src-1")[\nodes][\lp],\enabled) != 0 }) { Error("Coupures encore actives").throw };
-        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq', { ...proc.eq, lowMul: 0.5 }))}); server.sync;
+        ${stageCode.restored}; server.sync;
         capture.("eqGroupRestored");
-        ~mxSetSourceStage.("src-1", \hp, ${toScEvent(proc.hp)});
-        ~mxSetSourceStage.("src-1", \lp, ${toScEvent(proc.lp)});
-        ~mxSetSourceStage.("src-1", \eq, ${toScEvent(sourceControls('eq', proc.eq))}); server.sync;
+        ${stageCode.flat}; server.sync;
         capture.("flat");
         ${laneCommands};
         hp.set(\enabled, 1); server.sync;

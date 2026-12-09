@@ -4,8 +4,6 @@ import {
   toScEvent,
   addSourceCode,
   removeSourceCode,
-  setSourceStageCode,
-  setSourceBandCode,
   setOutputStageCode,
   resetMoogCode,
   applySessionCode,
@@ -18,29 +16,17 @@ import { defaultSourceProcessing, defaultOutput } from '../src/contract/schemas.
 
 const source = (id, name) => ({ id, name, firstChannel: 1, width: 2, processing: defaultSourceProcessing() });
 
-test('setSourceStageCode produit exactement la forme attendue', () => {
-  assert.equal(
-    setSourceStageCode('src-3', 'eq', { low: 0.6, mid: 0.5, high: 0.5 }),
-    '~mxSetSourceStage.("src-3", \\eq, (low: 0.6, mid: 0.5, high: 0.5))',
-  );
-});
-
 test('identifiants, sorties et étages invalides lèvent', () => {
-  assert.throws(() => setSourceStageCode('3', 'eq', {}));
   assert.throws(() => removeSourceCode('src-1; 1'));
   assert.throws(() => resetMoogCode('src-x'));
-  assert.throws(() => setSourceStageCode('src-1', 'bandCompressor', {}));
-  assert.throws(() => setSourceStageCode('src-1', 'nope', {}));
   assert.throws(() => setOutputStageCode('main', 'mix', { volume: 1 }));
   assert.throws(() => setOutputStageCode('master', 'nope', {}));
-  assert.throws(() => setSourceBandCode('src-1', 'top', {}));
 });
 
 test('booléens en 0/1, modèles en symboles, négatifs valides', () => {
-  const code = setSourceStageCode('src-1', 'hp', { enabled: true, model: 'RHPF', freq: 0.2, q: 1, mul: 1, add: -0.5 });
   assert.equal(
-    code,
-    '~mxSetSourceStage.("src-1", \\hp, (enabled: 1, model: \\RHPF, freq: 0.2, q: 1, mul: 1, add: -0.5))',
+    toScEvent({ enabled: true, model: 'RHPF', freq: 0.2, add: -0.5 }),
+    '(enabled: 1, model: \\RHPF, freq: 0.2, add: -0.5)',
   );
   assert.equal(toScEvent({ a: false }), '(a: 0)');
 });
@@ -53,34 +39,25 @@ test('nombres non finis et valeurs inconnues lèvent', () => {
   assert.throws(() => toScEvent({ a: null }));
 });
 
-test('setSourceBandCode ajoute band et préfixe les contrôles par le groupe (une SynthDef, quatre groupes)', () => {
-  const band = defaultSourceProcessing().bandCompressor.low;
-  assert.equal(
-    setSourceBandCode('src-1', 'low', band),
-    '~mxSetSourceStage.("src-1", \\bandCompressor, (band: \\low, lowThresholdDb: -20, lowSlopeBelow: 1, lowSlopeAbove: 0.25, lowAttackMs: 10, lowReleaseMs: 100, lowMul: 1, lowAdd: 0, lowBypass: 1, lowControlLag: 0))',
-  );
+test('multibande : une SynthDef, contrôles préfixés par le groupe', () => {
+  const { session } = addSourceTo(emptySession(), { name: 'A', firstChannel: 1, width: 2 });
+  const code = sourceLaneCode(session, emptySession());
   assert.match(
-    setSourceBandCode('src-1', 'crossover', { lowMidFreq: 250, lowLp1Mul: 1 }),
-    /band: \\crossover, crossoverLowMidFreq: 250, crossoverLowLp1Mul: 1\)\)$/,
+    code,
+    /key: \\dyn, def: \\dyn, controls: \(lowThresholdDb: -20, lowSlopeBelow: 1, lowSlopeAbove: 0\.25, lowAttackMs: 10, /,
   );
+  assert.match(code, /crossoverLowMidFreq: 250/);
 });
 
 test("étages à une seule SynthDef : champ seul ; étages de la SynthDef d'entrée et de sortie : préfixés", () => {
-  const p = defaultSourceProcessing();
-  assert.match(
-    setSourceStageCode('src-1', 'inputCompressor', p.inputCompressor),
-    /\\inputCompressor, \(thresholdDb: -20, slopeBelow: 1, /,
-  );
-  assert.match(setSourceStageCode('src-1', 'input', p.input), /\\input, \(gain: 1, mul: 1, add: 0, controlLag: 0\)/);
-  assert.match(
-    setSourceStageCode('src-1', 'pitch', p.pitch),
-    /\\pitch, \(semitones: 0, blend: -1, level: 1, windowSize: 0\.2, /,
-  );
-  assert.match(
-    setSourceStageCode('src-1', 'smoothing', p.smoothing),
-    /\\smoothing, \(enabled: 0, amount: 0\.5, controlLag: 0\)/,
-  );
-  assert.match(setSourceStageCode('src-1', 'eq', p.eq), /\bband1Freq: 1000\b/);
+  const { session } = addSourceTo(emptySession(), { name: 'A', firstChannel: 1, width: 2 });
+  const code = sourceLaneCode(session, emptySession());
+  assert.match(code, /key: \\inputCompressor, def: \\inputCompressor, controls: \(thresholdDb: -20, slopeBelow: 1, /);
+  assert.match(code, /key: \\input, def: \\in, controls: \(mul: 1, add: 0, controlLag: 0\)/);
+  assert.match(code, /key: \\inputGain, def: \\inputGain, controls: \(gain: 1, controlLag: 0\)/);
+  assert.match(code, /key: \\pitch, def: \\pitch, controls: \(semitones: 0, blend: -1, level: 1, windowSize: 0\.2, /);
+  assert.match(code, /key: \\smoothing, def: \\smoothing, controls: \(enabled: 0, amount: 0\.5, controlLag: 0\)/);
+  assert.match(code, /\bband1Freq: 1000\b/);
   assert.match(setOutputStageCode('master', 'eq', defaultOutput().eq), /\beqBand1Freq: 1000\b/);
   assert.match(
     setOutputStageCode('cue', 'limiter', defaultOutput().limiter),
