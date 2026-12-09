@@ -83,9 +83,11 @@ export function createServer({ engine, presets, variants, scDir }) {
         socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
         return;
       }
+      // Un navigateur envoie toujours Origin : une page web ouverte sur le poste ne doit lire ni l'état, ni le
+      // journal, ni la visualisation. Les clients natifs (interface Qt, outils) n'envoient pas d'Origin.
       const { origin, host } = request.headers;
       const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host ?? '');
-      if (target === viz && origin && (!localHost || origin !== `http://${host}`)) {
+      if (origin && (!localHost || origin !== `http://${host}`)) {
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
         return;
       }
