@@ -24,6 +24,8 @@ namespace GraphLayout {
 // `level` : 0 vue d'ensemble, 1 normal, 2 détaillé. `folded` : identifiant de groupe → replié.
 QVariantMap project(const QVariantMap &snapshot, int level, const QVariantMap &folded,
                     const GraphLayoutMetrics &metrics);
+// Champs de l'instantané (contrat SignalTopology) que la carte lit, absents ou de mauvais type. Vide si conforme.
+QStringList contractIssues(const QVariantMap &snapshot);
 } // namespace GraphLayout
 
 class QJSEngine;

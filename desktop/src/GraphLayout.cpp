@@ -911,6 +911,57 @@ QVariantMap Projection::run()
 
 } // namespace
 
+QStringList GraphLayout::contractIssues(const QVariantMap &snapshot)
+{
+    enum Kind { Text, Number, Boolean, List, TextOrNull };
+    const auto accepts = [](const QVariant &v, Kind kind) {
+        switch (kind) {
+        case Text:
+            return v.typeId() == QMetaType::QString;
+        case TextOrNull:
+            return v.typeId() == QMetaType::QString || v.isNull();
+        case Number:
+            return v.typeId() == QMetaType::Double || v.typeId() == QMetaType::Int || v.typeId() == QMetaType::LongLong;
+        case Boolean:
+            return v.typeId() == QMetaType::Bool;
+        case List:
+            return v.typeId() == QMetaType::QVariantList || v.typeId() == QMetaType::QStringList;
+        }
+        return false;
+    };
+    // Champs requis par le contrat et lus par la disposition ou par la carte (SignalRoutingMap.qml).
+    const QList<QPair<const char *, QList<QPair<const char *, Kind>>>> required{
+        {"groups", {{"id", Text}, {"parent", TextOrNull}, {"children", List}, {"nodeId", Number}}},
+        {"nodes",
+         {{"id", Text}, {"parent", Text}, {"nodeId", Number}, {"synthDef", Text}, {"reads", List}, {"writes", List}}},
+        {"buses",
+         {{"id", Text},
+          {"first", Number},
+          {"width", Number},
+          {"hardwareOutput", Boolean},
+          {"writers", List},
+          {"readers", List}}},
+        {"edges", {{"from", Text}, {"to", Text}, {"bus", Text}, {"feedback", Boolean}}},
+    };
+    QStringList issues;
+    for (const auto &[collection, fields] : required) {
+        const QVariant items = snapshot.value(QLatin1String(collection));
+        if (!accepts(items, List)) {
+            issues << QLatin1String(collection);
+            continue;
+        }
+        const QVariantList list = items.toList();
+        for (int i = 0; i < list.size(); ++i) {
+            const QVariantMap item = list[i].toMap();
+            for (const auto &[field, kind] : fields)
+                if (!item.contains(QLatin1String(field)) || !accepts(item.value(QLatin1String(field)), kind))
+                    issues
+                        << QStringLiteral("%1[%2].%3").arg(QLatin1String(collection)).arg(i).arg(QLatin1String(field));
+        }
+    }
+    return issues;
+}
+
 QVariantMap GraphLayout::project(const QVariantMap &snapshot, int level, const QVariantMap &folded,
                                  const GraphLayoutMetrics &metrics)
 {
@@ -975,5 +1026,13 @@ QVariantMap SignalGraphLayout::project(const QVariant &snapshot, int level, cons
         m.countTextWidth = [count](int n) {
             return QJSValue(count).call({n}).toNumber();
         };
-    return GraphLayout::project(snapshot.toMap(), level, folded.toMap(), m);
+    const QVariantMap data = snapshot.toMap();
+    // Un champ renommé dans l'API se signale au journal au lieu de vider la carte sans bruit.
+    if (data.value(QStringLiteral("status")).toString() == QLatin1String("running")) {
+        const QStringList issues = GraphLayout::contractIssues(data);
+        if (!issues.isEmpty())
+            qWarning("Topologie du signal non conforme au contrat : %s",
+                     qPrintable(issues.mid(0, 5).join(QStringLiteral(", "))));
+    }
+    return GraphLayout::project(data, level, folded.toMap(), m);
 }
