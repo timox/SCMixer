@@ -17,6 +17,7 @@
 #include <QtQuickTest>
 
 #include "CurveMath.h"
+#include "GraphLayout.h"
 #include "ProcessingResources.h"
 #include "FakeApiTransport.h"
 #include "DspLibrary.h"
@@ -174,6 +175,7 @@ public slots:
     void applicationAvailable()
     {
         registerWaveformTypes();
+        registerGraphLayoutType();
         qmlRegisterSingletonType<GlobalActions>(
             "SCMixer.Actions", 1, 0, "GlobalActions", [](QQmlEngine *engine, QJSEngine *) -> QObject * {
                 auto *store = engine->rootContext()->contextProperty("testStore").value<StateStore *>();

@@ -1,0 +1,372 @@
+{
+  "status": "running",
+  "moveSupported": true,
+  "revision": "exemple",
+  "capturedAt": null,
+  "groups": [
+    {
+      "id": "root",
+      "nodeId": 0,
+      "parent": null,
+      "children": [
+        "root/group/0",
+        "root/group/1"
+      ]
+    },
+    {
+      "id": "root/group/0",
+      "nodeId": 100,
+      "parent": "root",
+      "order": 0,
+      "children": [
+        "root/group/0/group/0",
+        "root/group/0/group/1"
+      ]
+    },
+    {
+      "id": "root/group/0/group/0",
+      "nodeId": 101,
+      "parent": "root/group/0",
+      "order": 0,
+      "children": [
+        "root/group/0/group/0/synth/mx_in_a/0",
+        "root/group/0/group/0/synth/mx_eq_a/0",
+        "root/group/0/group/0/synth/mx_mix_a/0"
+      ]
+    },
+    {
+      "id": "root/group/0/group/1",
+      "nodeId": 105,
+      "parent": "root/group/0",
+      "order": 1,
+      "children": [
+        "root/group/0/group/1/synth/mx_in_b/0",
+        "root/group/0/group/1/synth/mx_eq_b/0",
+        "root/group/0/group/1/synth/mx_mix_b/0"
+      ]
+    },
+    {
+      "id": "root/group/1",
+      "nodeId": 109,
+      "parent": "root",
+      "order": 1,
+      "children": [
+        "root/group/1/synth/mx_output_base/0",
+        "root/group/1/synth/mx_output_writer/0",
+        "root/group/1/synth/mx_output_cue/0"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "root/group/0/group/0/synth/mx_in_a/0",
+      "nodeId": 102,
+      "parent": "root/group/0/group/0",
+      "order": 0,
+      "synthDef": "mx_in_a",
+      "reads": [],
+      "writes": [
+        {
+          "first": 20,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "root/group/0/group/0/synth/mx_eq_a/0",
+      "nodeId": 103,
+      "parent": "root/group/0/group/0",
+      "order": 1,
+      "synthDef": "mx_eq_a",
+      "reads": [
+        {
+          "first": 20,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 20,
+          "width": 2,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "root/group/0/group/0/synth/mx_mix_a/0",
+      "nodeId": 104,
+      "parent": "root/group/0/group/0",
+      "order": 2,
+      "synthDef": "mx_mix_a",
+      "reads": [
+        {
+          "first": 20,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 16,
+          "width": 2,
+          "type": "Out"
+        },
+        {
+          "first": 18,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "root/group/0/group/1/synth/mx_in_b/0",
+      "nodeId": 106,
+      "parent": "root/group/0/group/1",
+      "order": 0,
+      "synthDef": "mx_in_b",
+      "reads": [],
+      "writes": [
+        {
+          "first": 22,
+          "width": 1,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "root/group/0/group/1/synth/mx_eq_b/0",
+      "nodeId": 107,
+      "parent": "root/group/0/group/1",
+      "order": 1,
+      "synthDef": "mx_eq_b",
+      "reads": [
+        {
+          "first": 22,
+          "width": 1,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 22,
+          "width": 1,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "root/group/0/group/1/synth/mx_mix_b/0",
+      "nodeId": 108,
+      "parent": "root/group/0/group/1",
+      "order": 2,
+      "synthDef": "mx_mix_b",
+      "reads": [
+        {
+          "first": 22,
+          "width": 1,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 16,
+          "width": 2,
+          "type": "Out"
+        },
+        {
+          "first": 18,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "root/group/1/synth/mx_output_base/0",
+      "nodeId": 110,
+      "parent": "root/group/1",
+      "order": 0,
+      "synthDef": "mx_output_base",
+      "reads": [
+        {
+          "first": 16,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 16,
+          "width": 2,
+          "type": "ReplaceOut"
+        }
+      ]
+    },
+    {
+      "id": "root/group/1/synth/mx_output_writer/0",
+      "nodeId": 111,
+      "parent": "root/group/1",
+      "order": 1,
+      "synthDef": "mx_output_writer",
+      "reads": [
+        {
+          "first": 16,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 0,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    },
+    {
+      "id": "root/group/1/synth/mx_output_cue/0",
+      "nodeId": 112,
+      "parent": "root/group/1",
+      "order": 2,
+      "synthDef": "mx_output_cue",
+      "reads": [
+        {
+          "first": 18,
+          "width": 2,
+          "type": "In"
+        }
+      ],
+      "writes": [
+        {
+          "first": 2,
+          "width": 2,
+          "type": "Out"
+        }
+      ]
+    }
+  ],
+  "buses": [
+    {
+      "id": "audio/0/2",
+      "first": 0,
+      "width": 2,
+      "hardwareOutput": true,
+      "writers": [
+        "root/group/1/synth/mx_output_writer/0"
+      ],
+      "readers": []
+    },
+    {
+      "id": "audio/2/2",
+      "first": 2,
+      "width": 2,
+      "hardwareOutput": true,
+      "writers": [
+        "root/group/1/synth/mx_output_cue/0"
+      ],
+      "readers": []
+    },
+    {
+      "id": "audio/16/2",
+      "first": 16,
+      "width": 2,
+      "hardwareOutput": false,
+      "writers": [
+        "root/group/0/group/0/synth/mx_mix_a/0",
+        "root/group/0/group/1/synth/mx_mix_b/0",
+        "root/group/1/synth/mx_output_base/0"
+      ],
+      "readers": [
+        "root/group/1/synth/mx_output_base/0",
+        "root/group/1/synth/mx_output_writer/0"
+      ]
+    },
+    {
+      "id": "audio/18/2",
+      "first": 18,
+      "width": 2,
+      "hardwareOutput": false,
+      "writers": [
+        "root/group/0/group/0/synth/mx_mix_a/0",
+        "root/group/0/group/1/synth/mx_mix_b/0"
+      ],
+      "readers": [
+        "root/group/1/synth/mx_output_cue/0"
+      ]
+    },
+    {
+      "id": "audio/20/2",
+      "first": 20,
+      "width": 2,
+      "hardwareOutput": false,
+      "writers": [
+        "root/group/0/group/0/synth/mx_in_a/0",
+        "root/group/0/group/0/synth/mx_eq_a/0"
+      ],
+      "readers": [
+        "root/group/0/group/0/synth/mx_eq_a/0",
+        "root/group/0/group/0/synth/mx_mix_a/0"
+      ]
+    },
+    {
+      "id": "audio/22/1",
+      "first": 22,
+      "width": 1,
+      "hardwareOutput": false,
+      "writers": [
+        "root/group/0/group/1/synth/mx_in_b/0",
+        "root/group/0/group/1/synth/mx_eq_b/0"
+      ],
+      "readers": [
+        "root/group/0/group/1/synth/mx_eq_b/0",
+        "root/group/0/group/1/synth/mx_mix_b/0"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "root/group/0/group/0/synth/mx_mix_a/0",
+      "to": "root/group/1/synth/mx_output_base/0",
+      "bus": "audio/16/2",
+      "feedback": true
+    },
+    {
+      "from": "root/group/0/group/1/synth/mx_mix_b/0",
+      "to": "root/group/1/synth/mx_output_base/0",
+      "bus": "audio/16/2",
+      "feedback": true
+    },
+    {
+      "from": "root/group/1/synth/mx_output_base/0",
+      "to": "root/group/1/synth/mx_output_writer/0",
+      "bus": "audio/16/2",
+      "feedback": false
+    },
+    {
+      "from": "root/group/0/group/0/synth/mx_in_a/0",
+      "to": "root/group/0/group/0/synth/mx_eq_a/0",
+      "bus": "audio/20/2",
+      "feedback": false
+    },
+    {
+      "from": "root/group/0/group/0/synth/mx_eq_a/0",
+      "to": "root/group/0/group/0/synth/mx_mix_a/0",
+      "bus": "audio/20/2",
+      "feedback": false
+    },
+    {
+      "from": "root/group/0/group/1/synth/mx_in_b/0",
+      "to": "root/group/0/group/1/synth/mx_eq_b/0",
+      "bus": "audio/22/1",
+      "feedback": false
+    },
+    {
+      "from": "root/group/0/group/1/synth/mx_eq_b/0",
+      "to": "root/group/0/group/1/synth/mx_mix_b/0",
+      "bus": "audio/22/1",
+      "feedback": false
+    }
+  ],
+  "orphans": []
+}

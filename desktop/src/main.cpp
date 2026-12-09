@@ -44,6 +44,7 @@
 #include "NotesStore.h"
 #include "JournalFilter.h"
 #include "CurveMath.h"
+#include "GraphLayout.h"
 #include "EventChannel.h"
 #include "HttpTransport.h"
 #include "StateStore.h"
@@ -309,6 +310,7 @@ int main(int argc, char *argv[])
     store.attach(&api);
 
     registerWaveformTypes();
+    registerGraphLayoutType();
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Api", &api);
     qmlRegisterSingletonType<NotesStore>("SCMixer.Settings", 1, 0, "NotesStore",
                                          [](QQmlEngine *, QJSEngine *) -> QObject * { return new NotesStore; });

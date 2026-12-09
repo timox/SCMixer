@@ -32,6 +32,7 @@ add_library(desktop_core STATIC
     src/StateStore.h src/StateStore.cpp
     src/MeterModel.h src/MeterModel.cpp
     src/CurveMath.h src/CurveMath.cpp
+    src/GraphLayout.h src/GraphLayout.cpp
     src/TimoxVasioClient.h src/TimoxVasioClient.cpp
 )
 qt_add_resources(desktop_core "curve_response" PREFIX "/scmixer"
@@ -181,7 +182,6 @@ qt_add_qml_module(scmixer
         qml/panels/StageSpectrumProbe.qml
         qml/panels/GraphActivity.qml
         qml/panels/GraphBadge.qml
-        qml/panels/GraphLayout.js
         qml/panels/GraphInspector.qml
         qml/panels/GraphNavigation.js
         qml/panels/GraphLegend.qml
@@ -235,7 +235,6 @@ enable_testing()
 find_program(NODE_EXECUTABLE NAMES node REQUIRED)
 add_test(NAME api_contract COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-api-boundary.mjs")
 add_test(NAME tst_contrast COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/contrast.test.mjs")
-add_test(NAME graph_layout COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/graph-layout.test.mjs")
 # Garde du contournement QV4-CLONEBLOCK (docs/defaut-qt-v4-cloneblock.md).
 add_test(NAME qv4_cloneblock_guard COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/qv4-cloneblock.test.mjs")
 set(DESKTOP_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
@@ -252,6 +251,7 @@ desktop_test(tst_statestore)
 desktop_test(tst_apiclient)
 desktop_test(tst_resources)
 desktop_test(tst_curvemath)
+desktop_test(tst_graphlayout)
 desktop_test(tst_noranges)
 desktop_test(tst_notheme)
 desktop_test(tst_timoxvasio)

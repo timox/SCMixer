@@ -1,0 +1,175 @@
+import { isDeepStrictEqual } from 'node:util';
+import { ApiError } from '../contract/errors.js';
+import { laneSplitterCode } from '../sc/lane-splitters.js';
+import { variantSessionCode } from '../sc/variant-code.js';
+import {
+  laneVstOrderCode,
+  outputLaneCode,
+  sourceLaneCode,
+  laneSendCode,
+  restoreSessionCode,
+  laneSpectrumCode,
+} from '../sc/commands.js';
+import { materialize } from '../session/session-lanes.js';
+import { sameInputRouting } from '../session/source-inputs.js';
+import { assertSessionFitsSizing } from './server-options.js';
+import { vstChains } from './vst-rack.js';
+
+/**
+ * Transaction de mutation du moteur : file qui sérialise les mutations et les lectures du graphe, application
+ * d'une mutation (session voulue → commandes sclang et inserts VST3) et rétablissement en cas d'échec. Extrait
+ * d'EngineProcess (audit de pérennité, recommandation 3) ; `host` fournit l'état du moteur et valide la session
+ * en fin de transaction réussie (`commit`).
+ */
+export class MutationTransaction {
+  #host;
+  #queue = Promise.resolve();
+
+  constructor(host) {
+    this.#host = host;
+  }
+
+  /** Exécute `fn` après les mutations et lectures en attente ; un échec ne bloque pas la file. */
+  serialize(fn) {
+    const job = this.#queue.then(fn);
+    this.#queue = job.catch(() => {});
+    return job;
+  }
+
+  /**
+   * Applique une mutation : `fn` reçoit une copie de la session et rend la session voulue (et du code sclang
+   * éventuel). Le code des plans de couloir est envoyé en une commande ; en cas d'échec, l'état précédent est
+   * rétabli (commandes inverses, inserts VST3) avant de relancer l'erreur.
+   */
+  async apply(fn) {
+    this.#host.assertMutable();
+    const ctx = this.#host.ctx();
+    const meterIds = new Map(this.#host.meterIds());
+    let next = this.#host.nextMeterId();
+    const meterIdFor = (sourceId) => {
+      if (!meterIds.has(sourceId)) meterIds.set(sourceId, next++);
+      return meterIds.get(sourceId);
+    };
+    const {
+      session: requested,
+      code,
+      replaceAllSources,
+      rollbackCode,
+      strictVst,
+    } = fn(structuredClone(this.#host.session()), { meterIdFor });
+    const session = materialize(requested, this.#host.session());
+    const processingCode = [
+      code,
+      sourceLaneCode(session, this.#host.session(), replaceAllSources),
+      outputLaneCode(session, this.#host.session(), replaceAllSources),
+      variantSessionCode(session, this.#host.session()),
+      laneVstOrderCode(session, this.#host.session()),
+      laneSendCode(session, this.#host.session()),
+      laneSplitterCode(session, this.#host.session(), replaceAllSources),
+    ]
+      .filter(Boolean)
+      .join('; ');
+    // Les nœuds d'analyse suivent la fin des couloirs : reconstruits dans la même commande que la mutation.
+    const spectrumLanes = new Set(
+      [...(ctx.laneSpectrum ?? [])].filter((id) => session.lanes.some((lane) => lane.id === id)),
+    );
+    const spectrumCode = processingCode && ctx.laneSpectrum?.size ? laneSpectrumCode(session, spectrumLanes) : '';
+    // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
+    assertSessionFitsSizing(session, this.#host.sizing());
+    const routing = (s) => s.sources.map(({ id, name, inputs }) => ({ id, name, inputs }));
+    const portsChanged =
+      !isDeepStrictEqual(routing(session), routing(this.#host.session())) ||
+      (session.sources.length > 0 &&
+        ['master', 'cue'].some((id) => session.outputChannels[id] !== this.#host.session().outputChannels[id]));
+
+    let dispatched = false;
+    let acknowledged = false;
+    const removedVstSources = new Set(replaceAllSources ? session.sources.map((s) => s.id) : []);
+    try {
+      if (ctx.vst) {
+        const nextChains = new Map(vstChains(session).map((chain) => [chain.sourceId, chain]));
+        for (const chain of vstChains(this.#host.session())) {
+          const next = nextChains.get(chain.sourceId);
+          const rebuilt =
+            replaceAllSources ||
+            !next ||
+            next.lane?.id !== chain.lane?.id ||
+            laneSplitterCode(session, this.#host.session(), false, chain.lane.id).includes('~mxLaneInstall.');
+          for (const record of ctx.vst.list(chain.sourceId)) {
+            const index = next?.steps.findIndex((s) => s.id === record.instanceId) ?? -1;
+            const oldIndex = chain.steps.findIndex((s) => s.id === record.instanceId);
+            if (
+              rebuilt ||
+              index < 0 ||
+              (strictVst === record.instanceId && chain.steps[oldIndex + 1]?.id !== next.steps[index + 1]?.id)
+            ) {
+              await ctx.vst.remove(chain.sourceId, record.instanceId);
+              removedVstSources.add(chain.sourceId);
+            }
+          }
+        }
+        for (const before of this.#host.session().sources) {
+          const after = session.sources.find((source) => source.id === before.id);
+          if (replaceAllSources || !after || !sameInputRouting(before, after)) {
+            removedVstSources.add(before.id);
+            for (const insert of ctx.vst.list(before.id)) await ctx.vst.remove(before.id, insert.instanceId);
+          }
+        }
+      }
+      if (processingCode) {
+        dispatched = true;
+        const reply = await ctx.queue.run(spectrumCode ? `${processingCode}; ${spectrumCode}` : processingCode);
+        acknowledged = true;
+        if (spectrumCode) this.#host.acceptLaneSpectrum(ctx, spectrumLanes, reply);
+      }
+      if (this.#host.ctx() !== ctx) throw this.#host.notRunning('arrêt pendant la commande');
+      await this.#host.restoreVst(ctx, session, strictVst);
+      this.#host.save(session);
+    } catch (error) {
+      if (this.#host.ctx() !== ctx) throw this.#host.notRunning('arrêt pendant la commande');
+      try {
+        if (dispatched && !(acknowledged || error.acknowledged)) throw error;
+        if (ctx.vst) {
+          if (strictVst) {
+            const chain = vstChains(session).find((c) => c.steps.some((s) => s.id === strictVst));
+            if (chain && ctx.vst.list(chain.sourceId).some((r) => r.instanceId === strictVst))
+              await ctx.vst.remove(chain.sourceId, strictVst);
+          }
+          for (const id of removedVstSources)
+            for (const insert of ctx.vst.list(id)) await ctx.vst.remove(id, insert.instanceId);
+        }
+        if (dispatched && this.#host.ctx() === ctx) {
+          const restore = [
+            rollbackCode,
+            restoreSessionCode(this.#host.session(), session, this.#host.meterIds(), ctx.viz),
+            variantSessionCode(this.#host.session(), session),
+            laneVstOrderCode(this.#host.session(), session),
+            laneSendCode(this.#host.session(), session),
+            laneSplitterCode(this.#host.session(), session, replaceAllSources),
+          ]
+            .filter(Boolean)
+            .join('; ');
+          if (restore) await ctx.queue.run(`${restore}; ~mxSync.(~mxServer)`);
+          if (restore && ctx.laneSpectrum?.size)
+            this.#host.acceptLaneSpectrum(
+              ctx,
+              ctx.laneSpectrum,
+              await ctx.queue.run(laneSpectrumCode(this.#host.session(), ctx.laneSpectrum)),
+            );
+        }
+        await this.#host.restoreVst(ctx, this.#host.session());
+      } catch (restoreError) {
+        if (this.#host.ctx() === ctx) {
+          const message = `Rétablissement audio non confirmé : ${restoreError.message}`;
+          this.#host.failInternal(new Error(message));
+          throw new ApiError('SC_COMMAND_FAILED', 502, message);
+        }
+      }
+      if (this.#host.ctx() !== ctx) throw this.#host.notRunning('arrêt pendant le rétablissement');
+      throw error;
+    }
+    if (this.#host.ctx() !== ctx) throw this.#host.notRunning('arrêt pendant la commande');
+    this.#host.commit(session, { ctx, meterIds, nextMeterId: next, portsChanged });
+    return structuredClone(session);
+  }
+}
