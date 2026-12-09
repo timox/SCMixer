@@ -92,6 +92,8 @@ jobs:
           if (-not $deploy) { throw 'windeployqt introuvable dans MSYS2.' }
           $target = Join-Path $deploy.DirectoryName 'windeployqt.exe'
           if ($deploy.FullName -ne $target) { Copy-Item $deploy.FullName $target }
+          # windeployqt cherche D3Dcompiler_47.dll d'abord dans le bin de Qt ; MSYS2 ne le fournit pas.
+          Copy-Item "$env:SystemRoot\System32\D3DCompiler_47.dll" (Join-Path $deploy.DirectoryName 'D3Dcompiler_47.dll')
           "QT_DIR=$(Split-Path $deploy.DirectoryName -Parent)" | Out-File $env:GITHUB_ENV -Append
           "UCRT_BIN=$ucrt\bin" | Out-File $env:GITHUB_ENV -Append
           "$ucrt\bin" | Out-File $env:GITHUB_PATH -Append
