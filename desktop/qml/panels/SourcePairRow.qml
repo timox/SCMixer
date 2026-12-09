@@ -124,6 +124,26 @@ ColumnLayout {
         visible: row.compact
         Layout.fillWidth: true
     }
+    RowLayout {
+        id: feedLine
+        // Sans application connectée à TimoxVasio ni alimentation enregistrée, rien à choisir.
+        visible: row.editor.applications.length > 0 || !!row.input.feed
+        Layout.fillWidth: true
+        spacing: Theme.graphControlGap
+        readonly property var feeds: row.editor.feedChoices(row.input.width || 2, row.input.feed || null)
+        Label { text: qsTr("Alimentée par"); color: Theme.textSecondary }
+        Styled.ComboBox {
+            id: feedSelector
+            objectName: "pair-feed-" + row.index
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Accessible.name: qsTr("Application qui alimente l’entrée %1").arg(row.index + 1)
+            model: feedLine.feeds
+            textRole: "text"
+            currentIndex: Math.max(0, feedLine.feeds.findIndex(choice => choice.feed ? row.editor.sameFeed(choice.feed, row.input.feed) : !row.input.feed))
+            onActivated: i => row.editor.change(row.index, { feed: feedLine.feeds[i].feed })
+        }
+    }
     Label {
         Layout.fillWidth: true
         readonly property string others: row.editor.duplicates(row.index)

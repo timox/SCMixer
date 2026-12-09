@@ -51,6 +51,13 @@ export function registerSourceRoutes(api, engine) {
       res.json(describeSources(engine.session().sources, device).map((source) => sourcePayload(engine, source)));
     }),
   );
+  // Avant '/sources/:id'.
+  api.get(
+    '/sources/applications',
+    route(async (req, res) => {
+      res.json(await engine.applications());
+    }),
+  );
   api.post(
     '/sources/preview',
     route(async (req, res) => {

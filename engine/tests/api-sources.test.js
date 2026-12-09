@@ -391,3 +391,47 @@ test(
     assert.deepEqual(reports.at(-1), h.store.load());
   },
 );
+
+test('source alimentée par une application : liste des applications, routes à la création et au retrait', async (t) => {
+  const applied = [];
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    applications: async () => [{ application: 'reaper.exe', pid: 515, outputChannels: [1, 2] }],
+    applyRoutes: async (session) => {
+      const feeds = session.sources.flatMap((s) => s.inputs.filter((i) => i.feed).map((i) => [i.id, i.feed]));
+      applied.push(feeds);
+      return {
+        master: 'unassigned',
+        cue: 'unassigned',
+        feeds: Object.fromEntries(feeds.map(([id]) => [id, 'routed'])),
+      };
+    },
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio } });
+  t.after(() => h.close());
+  assert.deepEqual((await h.call('GET', '/api/sources/applications')).body, [
+    { application: 'reaper.exe', pid: 515, outputChannels: [1, 2] },
+  ]);
+  const feed = { application: 'reaper.exe', channel: 1 };
+  assert.equal(
+    (
+      await h.call('POST', '/api/sources', {
+        inputs: [{ first: 1, width: 2, feed: { application: 'a/b', channel: 1 } }],
+      })
+    ).status,
+    400,
+  );
+  const created = await h.call('POST', '/api/sources', { inputs: [{ first: 1, width: 2, feed }] });
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.body.inputs[0].feed, feed);
+  assert.equal(created.body.displayName, 'reaper');
+  const wait = async (n) => {
+    const until = Date.now() + 1000;
+    while (applied.length < n && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 10));
+  };
+  await wait(2);
+  assert.deepEqual(applied.at(-1), [[created.body.inputs[0].id, feed]]);
+  assert.equal((await h.call('DELETE', `/api/sources/${created.body.id}`)).status, 204);
+  await wait(3);
+  assert.deepEqual(applied.at(-1), []);
+});

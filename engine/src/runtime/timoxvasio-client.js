@@ -83,14 +83,54 @@ export function physicalOutputPairs(state) {
   return { driverId, driverName: driver?.name ?? null, pairs };
 }
 
+export const FEED_ROUTE_PREFIX = 'scmixer-input-';
+const OWNED_PREFIXES = [OUTPUT_ROUTE_PREFIX, FEED_ROUTE_PREFIX];
+const owned = (route) => OWNED_PREFIXES.some((prefix) => route.id.startsWith(prefix));
+
+/** Clients ASIO de TimoxVasio (hors scsynth) qui ont alloué des sorties : applications pouvant alimenter une source. */
+export function feedingApplications(state) {
+  const driver = state?.virtualDrivers?.find((d) => d.id === 'TimoxVasio');
+  const byName = new Map();
+  for (const client of driver?.clients ?? []) {
+    const name = String(client.processName ?? '');
+    if (!name || /^scsynth\.exe$/i.test(name) || !client.outputChannels?.length) continue;
+    const key = name.toLowerCase();
+    if (!byName.has(key))
+      byName.set(key, {
+        application: name,
+        pid: client.pid,
+        outputChannels: [...client.outputChannels].sort((a, b) => a - b),
+      });
+  }
+  return [...byName.values()].sort((a, b) => a.application.localeCompare(b.application, 'fr'));
+}
+
 /**
- * Routes que SCMixer possède dans la configuration TimoxVasio : sorties Master et Cue de scsynth vers la paire
- * physique choisie. Les routes des autres applications sont conservées telles quelles ; seules celles dont
- * l'identifiant commence par OUTPUT_ROUTE_PREFIX sont remplacées.
- * @returns {{ routes: object[], changed: boolean, status: Record<'master'|'cue', 'unassigned'|'routed'|'missing'> }}
+ * Forme comparable d'une extrémité TimoxVasio : l'identifiant d'un client présent (PID) et son identifiant stable
+ * (app:<exécutable>) désignent le même port.
  */
-export function plannedOutputRoutes(state, session, processId) {
+function endpointKey(id, clients) {
+  const pid = /^virtual:TimoxVasio:(\d+):(input|output):(\d+)$/i.exec(id);
+  if (pid) {
+    const client = clients.find((c) => c.pid === Number(pid[1]));
+    if (client) return `app:${client.processName.toLowerCase()}:${pid[2]}:${pid[3]}`;
+  }
+  const app = /^virtual:TimoxVasio:app:(.+):(input|output):(\d+)$/i.exec(id);
+  return app ? `app:${app[1].toLowerCase()}:${app[2]}:${app[3]}` : id;
+}
+
+/**
+ * Routes que SCMixer possède dans la configuration TimoxVasio :
+ *  - sorties Master et Cue de scsynth vers la paire physique choisie (OUTPUT_ROUTE_PREFIX) ;
+ *  - sorties d'une application vers les entrées de scsynth d'une source alimentée (FEED_ROUTE_PREFIX).
+ * Les routes des autres applications sont conservées telles quelles. Une application absente garde la route déjà
+ * enregistrée (TimoxVasio la réactive à son retour) ; sans route enregistrée, la source attend (« waiting »).
+ * @returns {{ routes: object[], changed: boolean,
+ *   status: { master: string, cue: string, feeds: Record<string, 'routed'|'waiting'> } }}
+ */
+export function plannedRoutes(state, session, processId) {
   const { pairs } = physicalOutputPairs(state);
+  const clients = state?.virtualDrivers?.find((d) => d.id === 'TimoxVasio')?.clients ?? [];
   const configured = (state?.configuredRoutes ?? state?.routes ?? []).map(
     ({ id, sourceEndpointId, destinationEndpointId, gainDb, mute }) => ({
       id,
@@ -100,43 +140,70 @@ export function plannedOutputRoutes(state, session, processId) {
       mute,
     }),
   );
-  const ours = configured.filter((r) => r.id.startsWith(OUTPUT_ROUTE_PREFIX));
-  const kept = configured.filter((r) => !r.id.startsWith(OUTPUT_ROUTE_PREFIX));
+  const ours = configured.filter(owned);
+  const kept = configured.filter((r) => !owned(r));
   const wanted = [];
-  const status = {};
+  const status = { feeds: {} };
+  const route = (id, sourceEndpointId, destinationEndpointId) =>
+    wanted.push({ id, sourceEndpointId, destinationEndpointId, gainDb: 0, mute: false });
   for (const output of ['master', 'cue']) {
     const destination = session.outputDestinations?.[output] ?? null;
-    if (!destination) {
-      status[output] = 'unassigned';
-      continue;
-    }
-    const pair = pairs.find((p) => p.endpointId === destination);
-    if (!pair) {
-      status[output] = 'missing';
-      continue;
-    }
-    status[output] = 'routed';
-    const driverId = state.engine.physicalDriverId;
+    const pair = destination && pairs.find((p) => p.endpointId === destination);
+    status[output] = !destination ? 'unassigned' : pair ? 'routed' : 'missing';
+    if (!pair) continue;
     pair.channels.forEach((channel, side) =>
-      wanted.push({
-        id: `${OUTPUT_ROUTE_PREFIX}${output}-${side + 1}`,
-        sourceEndpointId: `virtual:TimoxVasio:${processId}:output:${session.outputChannels[output] + side}`,
-        destinationEndpointId: `physical:${driverId}:output:${channel}`,
-        gainDb: 0,
-        mute: false,
-      }),
+      route(
+        `${OUTPUT_ROUTE_PREFIX}${output}-${side + 1}`,
+        `virtual:TimoxVasio:${processId}:output:${session.outputChannels[output] + side}`,
+        `physical:${state.engine.physicalDriverId}:output:${channel}`,
+      ),
     );
   }
-  // Une route déjà enregistrée par TimoxVasio sous l'identifiant stable de scsynth vaut la route demandée.
-  const sameRoute = (a, b) =>
-    a.id === b.id &&
-    a.destinationEndpointId === b.destinationEndpointId &&
-    a.gainDb === b.gainDb &&
-    a.mute === b.mute &&
-    (a.sourceEndpointId === b.sourceEndpointId ||
-      a.sourceEndpointId.replace(/^virtual:TimoxVasio:app:scsynth\.exe:/i, `virtual:TimoxVasio:${processId}:`) ===
-        b.sourceEndpointId);
-  const changed = ours.length !== wanted.length || wanted.some((w) => !ours.some((o) => sameRoute(o, w)));
+  for (const source of session.sources ?? []) {
+    for (const input of source.inputs ?? []) {
+      if (!input.feed) continue;
+      const client = clients.find((c) => String(c.processName).toLowerCase() === input.feed.application.toLowerCase());
+      const ready = Array.from({ length: input.width }, (_, i) => input.feed.channel + i).every((channel) =>
+        client?.outputChannels?.includes(channel),
+      );
+      const ids = Array.from({ length: input.width }, (_, i) => `${FEED_ROUTE_PREFIX}${input.id}-${i + 1}`);
+      if (ready) {
+        status.feeds[input.id] = 'routed';
+        ids.forEach((id, i) =>
+          route(
+            id,
+            `virtual:TimoxVasio:${client.pid}:output:${input.feed.channel + i}`,
+            `virtual:TimoxVasio:${processId}:input:${input.first + i}`,
+          ),
+        );
+        continue;
+      }
+      // Application absente : la route enregistrée (identifiant stable) est gardée si elle vise encore ce canal.
+      const stored = ids.map((id, i) =>
+        ours.find(
+          (r) =>
+            r.id === id &&
+            endpointKey(r.sourceEndpointId, clients) ===
+              `app:${input.feed.application.toLowerCase()}:output:${input.feed.channel + i}` &&
+            endpointKey(r.destinationEndpointId, clients) === `app:scsynth.exe:input:${input.first + i}`,
+        ),
+      );
+      if (stored.every(Boolean)) {
+        status.feeds[input.id] = 'routed';
+        wanted.push(...stored);
+      } else status.feeds[input.id] = 'waiting';
+    }
+  }
+  const key = (r) =>
+    [
+      r.id,
+      endpointKey(r.sourceEndpointId, clients),
+      endpointKey(r.destinationEndpointId, clients),
+      r.gainDb,
+      r.mute,
+    ].join('\u001f');
+  const current = new Set(ours.map(key));
+  const changed = ours.length !== wanted.length || wanted.some((w) => !current.has(key(w)));
   return { routes: [...kept, ...wanted], changed, status };
 }
 
@@ -249,6 +316,14 @@ export class TimoxVasioClient extends EventEmitter {
     await this.#waitForInputs(payload);
   }
 
+  /** Applications clientes de TimoxVasio pouvant alimenter une source (lecture de GET /api/v1/state). */
+  async applications() {
+    const body = await this.#readState();
+    if (body.unreachable) throw notReady(`TimoxVasio injoignable (${this.#url}) : ${body.unreachable}.`);
+    this.#checkBody(body);
+    return feedingApplications(body);
+  }
+
   /** Paires de sorties physiques proposées pour Master et Cue (lecture de GET /api/v1/state). */
   async physicalOutputs() {
     const body = await this.#readState();
@@ -258,18 +333,18 @@ export class TimoxVasioClient extends EventEmitter {
   }
 
   /**
-   * Crée, remplace ou retire les routes Master/Cue de SCMixer par configuration.apply, sans toucher aux routes
+   * Crée, remplace ou retire les routes de SCMixer (Master/Cue, sources alimentées) par configuration.apply, sans toucher aux routes
    * des autres applications, ni à l'horloge ni aux ponts WASAPI (champs omis, donc conservés par TimoxVasio).
    * Une révision concurrente (CONFIGURATION_CONFLICT) fait relire l'état et recommencer, trois fois au plus.
-   * @returns {Promise<Record<'master'|'cue', 'unassigned'|'routed'|'missing'>>}
+   * @returns {Promise<{ master: string, cue: string, feeds: Record<string, string> }>}
    */
-  async applyOutputRoutes(session, processId) {
-    if (!positiveInt(processId)) throw notReady('PID scsynth invalide pour router ses sorties TimoxVasio.');
+  async applyRoutes(session, processId) {
+    if (!positiveInt(processId)) throw notReady('PID scsynth invalide pour router ses ports TimoxVasio.');
     for (let attempt = 1; ; attempt++) {
       const body = await this.#readState();
       if (body.unreachable) throw notReady(`TimoxVasio injoignable (${this.#url}) : ${body.unreachable}.`);
       const engine = this.#checkBody(body);
-      const plan = plannedOutputRoutes(body, session, processId);
+      const plan = plannedRoutes(body, session, processId);
       if (!plan.changed) return plan.status;
       const reply = await this.#command('configuration.apply', {
         physicalDriverId: engine.physicalDriverId,
@@ -283,7 +358,7 @@ export class TimoxVasioClient extends EventEmitter {
       if (reply.success === true) return plan.status;
       if (reply.error?.code !== 'CONFIGURATION_CONFLICT' || attempt >= 3)
         throw notReady(
-          `TimoxVasio a refusé les routes de sortie : ${reply.error?.code ?? 'erreur'} — ${reply.error?.message ?? 'sans message'}.`,
+          `TimoxVasio a refusé les routes de SCMixer : ${reply.error?.code ?? 'erreur'} — ${reply.error?.message ?? 'sans message'}.`,
         );
     }
   }

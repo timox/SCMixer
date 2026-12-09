@@ -183,3 +183,15 @@ jobs:
         run: |
           export QT_QPA_FONTDIR="$(cygpath -m "$SYSTEMROOT")/Fonts"
           ctest --test-dir desktop/build/ci --output-on-failure
+      # ctest ne rapporte rien de la sortie de tst_qml sur ce poste : en cas d'échec, relance avec un journal fichier.
+      - name: Détail des tests QML en échec
+        if: failure() && github.event_name != 'push'
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_CONTROLS_STYLE: Basic
+        working-directory: desktop/build/ci
+        run: |
+          export QT_QPA_FONTDIR="$(cygpath -m "$SYSTEMROOT")/Fonts"
+          ./tst_qml.exe -o tst_qml.txt,txt || true
+          grep -E -A3 "^(FAIL!|XPASS)" tst_qml.txt | head -120 || true
+          grep -E "^Totals" tst_qml.txt || true
