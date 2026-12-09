@@ -89,7 +89,7 @@ Le workflow refuse de partir d'une autre branche que `main`, une version mal for
 2. Installation de Qt Installer Framework par aqtinstall.
 3. Compilation de l'interface en Release (`scmixer` seul).
 4. Préparation des outils attendus par `installer/build-installer.ps1` : `windeployqt`, `D3Dcompiler_47.dll` et le runtime MinGW de MSYS2.
-5. Assemblage : `build-installer.ps1 -SkipBuild` produit `installer/dist/SCMixer-X.Y.Z-Setup.exe`, avec les DLL de MSYS2 embarquées.
+5. Assemblage : `build-installer.ps1 -SkipBuild` produit `installer/dist/SCMixer-X.Y.Z-Setup.exe`, avec les DLL de MSYS2 embarquées. Le script écrit `qt.conf` à côté de `scmixer.exe`, pour que Qt cherche ses modules QML dans `qml\`. Il vérifie les fichiers indispensables, puis lance `scmixer.exe --check-qml`, qui charge l'interface déployée sans moteur. Un échec arrête la release.
 6. Création de l'étiquette `vX.Y.Z`, poussée sur GitHub, puis release GitHub avec le setup en pièce jointe (`gh release create`).
 
 ### Essai à blanc

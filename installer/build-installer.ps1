@@ -95,6 +95,27 @@ try {
     Copy-Item (Join-Path $BuildDir 'scmixer.exe') $appDir
     Run 'windeployqt' @('--release', '--qmldir', (Join-Path $desktop 'qml'), '--no-translations', '--compiler-runtime',
                         (Join-Path $appDir 'scmixer.exe'))
+    # Chemins Qt relatifs à scmixer.exe. Sans ce fichier, un Qt de MSYS2 cherche ses modules QML dans
+    # <préfixe>\share\qt6\qml et ne trouve pas les greffons déployés dans qml\ (« module QtQuick.Controls plugin
+    # qtquickcontrols2plugin not found » au lancement de la 0.2.0). Valable aussi pour le Qt officiel.
+    [IO.File]::WriteAllText((Join-Path $appDir 'qt.conf'), "[Paths]`r`nPrefix = .`r`nPlugins = .`r`nQmlImports = qml`r`n")
+    foreach ($file in 'qt.conf', 'platforms\qwindows.dll', 'qml\QtQuick\qmldir', 'qml\QtQuick\Controls\qtquickcontrols2plugin.dll',
+                      'qml\QtQuick\Controls\Basic\qmldir', 'qml\QtQuick\Shapes\qmldir', 'qml\QtQuick\Layouts\qmldir') {
+        Need (Join-Path $appDir $file) "Déploiement Qt : $file"
+    }
+    # Essai réel : l'interface déployée charge sa QML (sans moteur). Le runtime MinGW du paquet est encore en
+    # .payload à ce stade, d'où le répertoire des outils ajouté au PATH le temps de l'essai.
+    $savedPath = $env:PATH
+    try {
+        $env:PATH = "$(Join-Path $QtTools 'mingw1310_64\bin');$env:PATH"
+        $env:SCMIXER_ENGINE_URL = 'http://127.0.0.1:9'
+        $check = & (Join-Path $appDir 'scmixer.exe') --check-qml 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "L'interface déployée ne charge pas sa QML :`n$check" }
+        Write-Host $check.Trim()
+    } finally {
+        $env:PATH = $savedPath
+        Remove-Item Env:SCMIXER_ENGINE_URL -ErrorAction SilentlyContinue
+    }
     $d3dDll = Join-Path $appDir 'D3Dcompiler_47.dll'
     Need $d3dDll 'Runtime Qt D3Dcompiler_47.dll'
     Move-Item $d3dDll "$d3dDll.payload" -Force

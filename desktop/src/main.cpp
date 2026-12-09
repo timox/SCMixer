@@ -229,7 +229,13 @@ int main(int argc, char *argv[])
         QStringLiteral("Enregistre une capture de chaque onglet dans <dossier>, puis quitte."),
         QStringLiteral("dossier"));
     parser.addOption(capture);
+    // Essai de l'installation : charge l'interface sans démarrer le moteur, puis quitte (0 si la fenêtre est
+    // créée). Lancé par installer/build-installer.ps1 sur le paquet assemblé.
+    const QCommandLineOption checkQml(QStringLiteral("check-qml"),
+                                      QStringLiteral("Charge l'interface sans démarrer le moteur, puis quitte."));
+    parser.addOption(checkQml);
     parser.process(app);
+    const bool checking = parser.isSet(checkQml);
 
     // Seule configuration : l'adresse de l'API du moteur (la session et les presets restent dans le moteur).
     const QByteArray envUrl = qgetenv("SCMIXER_ENGINE_URL");
@@ -240,7 +246,8 @@ int main(int argc, char *argv[])
     const QDir installRoot(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("..")));
     const QString engineDir = installRoot.filePath(QStringLiteral("engine"));
     const QString scDir = installRoot.filePath(QStringLiteral("supercollider"));
-    if (envUrl.isEmpty() && QFileInfo::exists(QDir(engineDir).filePath(QStringLiteral("tools/engine-launcher.mjs")))
+    if (!checking && envUrl.isEmpty()
+        && QFileInfo::exists(QDir(engineDir).filePath(QStringLiteral("tools/engine-launcher.mjs")))
         && QFileInfo::exists(QDir(scDir).filePath(QStringLiteral("sclang.exe")))) {
         QProcess process;
         process.setProgram(QStringLiteral("node"));
@@ -324,9 +331,12 @@ int main(int argc, char *argv[])
                                                 QStringLiteral("Fourni par Engine.sources"));
 
     QQmlApplicationEngine engine;
-    QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [](const QList<QQmlError> &warnings) {
-        for (const QQmlError &warning : warnings)
+    QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [checking](const QList<QQmlError> &warnings) {
+        for (const QQmlError &warning : warnings) {
             startupLog(QStringLiteral("Qt/QML : ") + warning.toString());
+            if (checking)
+                fprintf(stderr, "%s\n", qPrintable(warning.toString()));
+        }
     });
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
@@ -367,10 +377,18 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty()) {
         const QString message = QStringLiteral("Qt/QML : le module SCMixer.Desktop/Main ne s'est pas chargé.");
         startupLog(message);
+        if (checking) {
+            fprintf(stderr, "%s\n", qPrintable(message));
+            return 1;
+        }
         showStartupFailure(message);
         return 1;
     }
     startupLog(QStringLiteral("Qt/QML : fenêtre chargée"));
+    if (checking) {
+        fprintf(stdout, "Qt/QML : fenêtre chargée\n");
+        return 0;
+    }
     QObject::connect(&api, &ApiClient::connectedChanged, &app, [&api]() {
         startupLog(api.isConnected() ? QStringLiteral("API Node : connexion établie")
                                      : QStringLiteral("API Node : connexion perdue, nouvelle tentative prévue"));
