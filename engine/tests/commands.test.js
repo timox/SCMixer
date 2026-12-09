@@ -4,14 +4,20 @@ import {
   toScEvent,
   addSourceCode,
   removeSourceCode,
-  setOutputStageCode,
   resetMoogCode,
   applySessionCode,
   ensureWidthCode,
   replaceSourceCode,
   sourceLaneCode,
+  outputLaneCode,
+  outputConvergeCode,
 } from '../src/sc/commands.js';
-import { emptySession, addSource as addSourceTo, setSourceStage } from '../src/session/session-model.js';
+import {
+  emptySession,
+  addSource as addSourceTo,
+  setSourceStage,
+  setOutputStage,
+} from '../src/session/session-model.js';
 import { defaultSourceProcessing, defaultOutput } from '../src/contract/schemas.js';
 
 const source = (id, name) => ({ id, name, firstChannel: 1, width: 2, processing: defaultSourceProcessing() });
@@ -19,8 +25,7 @@ const source = (id, name) => ({ id, name, firstChannel: 1, width: 2, processing:
 test('identifiants, sorties et étages invalides lèvent', () => {
   assert.throws(() => removeSourceCode('src-1; 1'));
   assert.throws(() => resetMoogCode('src-x'));
-  assert.throws(() => setOutputStageCode('main', 'mix', { volume: 1 }));
-  assert.throws(() => setOutputStageCode('master', 'nope', {}));
+  assert.throws(() => outputConvergeCode(emptySession(), 'main'));
 });
 
 test('booléens en 0/1, modèles en symboles, négatifs valides', () => {
@@ -58,23 +63,33 @@ test("étages à une seule SynthDef : champ seul ; étages de la SynthDef d'entr
   assert.match(code, /key: \\pitch, def: \\pitch, controls: \(semitones: 0, blend: -1, level: 1, windowSize: 0\.2, /);
   assert.match(code, /key: \\smoothing, def: \\smoothing, controls: \(enabled: 0, amount: 0\.5, controlLag: 0\)/);
   assert.match(code, /\bband1Freq: 1000\b/);
-  assert.match(setOutputStageCode('master', 'eq', defaultOutput().eq), /\beqBand1Freq: 1000\b/);
-  assert.match(
-    setOutputStageCode('cue', 'limiter', defaultOutput().limiter),
-    /\\limiter, \(limiterEnabled: 0, limiterCeilingDb: -1, limiterDurMs: 10, limiterControlLag: 0, inserted: 0\)/,
-  );
-  assert.match(
-    setOutputStageCode('cue', 'compressor', defaultOutput().compressor),
-    /\\compressor, \(model: \\Compander, compressorThresholdDb: -20, compressorSlopeBelow: 1, compressorSlopeAbove: 0\.25, /,
-  );
-  assert.doesNotMatch(setOutputStageCode('cue', 'compressor', defaultOutput().compressor), /compressorFadeSeconds/);
 });
 
-test('sorties, remove et reset moog', () => {
-  assert.equal(
-    setOutputStageCode('cue', 'mix', { volume: 0.5, controlLag: 0 }),
-    '~mxSetOutputStage.(\\cue, \\mix, (mixVolume: 0.5, mixControlLag: 0))',
+test('sorties : base à contrôles préfixés, compresseur et limiteur seulement insérés', () => {
+  let s = emptySession();
+  const base = outputConvergeCode(s, 'master');
+  assert.match(base, /^~mxOutputApply\.\(\\master, \[\(op: \\ensure, key: \\base, def: \\mx_output_base, controls: \(/);
+  assert.match(base, /\beqBand1Freq: 1000\b/);
+  assert.match(base, /\(op: \\keep, keys: \[\\base\]\)\], \[\\base\]\)$/);
+  s = setOutputStage(s, 'cue', 'compressor', { inserted: true }, true);
+  s = setOutputStage(s, 'cue', 'limiter', { inserted: true }, true);
+  const cue = outputConvergeCode(s, 'cue');
+  assert.match(
+    cue,
+    /key: \\compressor, def: \\mx_output_compander, controls: \(model: \\Compander, compressorThresholdDb: -20, /,
   );
+  assert.match(cue, /key: \\limiter, def: \\mx_output_limiter, controls: \(limiterEnabled: 0, limiterCeilingDb: -1, /);
+  assert.doesNotMatch(cue, /compressorFadeSeconds/);
+  assert.equal(outputLaneCode(s, s), '');
+  const mix = outputLaneCode(setOutputStage(s, 'cue', 'mix', { volume: 0.5 }, true), s);
+  assert.equal(
+    mix,
+    '~mxOutputApply.(\\cue, [(op: \\set, key: \\base, controls: (mixVolume: 0.5, mixControlLag: 0))], ' +
+      '[\\base, \\compressor, \\limiter])',
+  );
+});
+
+test('remove et reset moog', () => {
   assert.equal(removeSourceCode('src-2'), '~mxRemoveSource.("src-2")');
   assert.equal(resetMoogCode('src-2'), '~mxResetMoog.("src-2")');
 });
@@ -100,7 +115,7 @@ test('addSourceCode imbrique le traitement complet sans le nom', () => {
   assert.throws(() => addSourceCode(source('src-1', 'x'), 1.5));
 });
 
-test('applySessionCode : sources puis 14 sorties, sans noms', () => {
+test('applySessionCode : sources puis paires de sortie, sans noms', () => {
   const session = {
     version: 3,
     nextSourceSeq: 3,
@@ -116,7 +131,7 @@ test('applySessionCode : sources puis 14 sorties, sans noms', () => {
     ]),
   );
   assert.equal(code.match(/~mxAddSource\./g).length, 2);
-  assert.equal(code.match(/~mxSetOutputStage\./g).length, 14);
+  assert.equal(code.match(/~mxSetOutputChannels\./g).length, 2);
   assert.ok(code.indexOf('"src-1"') < code.indexOf('"src-2"'));
   assert.ok(!/Alpha|Beta/.test(code));
   assert.throws(() => applySessionCode(session, new Map([['src-1', 0]])));

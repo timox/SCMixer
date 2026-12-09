@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
  *   - def : SynthDef de base (sans largeur) ou révision de variante ; un changement impose un remplacement ;
  *   - values : réglages transmis au nœud (convertis en contrôles par l'interpréteur SC) ;
  *   - fixed : réglages lus à la création du UGen ; un changement impose un remplacement ;
- *   - key : nœud fixe d'une source, clé de `source[\nodes]` dans sc/graph.scd (absent pour les autres nœuds).
+ *   - key : nœud fixe d'une source ou d'une sortie, clé de `nodes` dans sc/graph.scd (absent pour les autres nœuds).
  */
 
 const SOURCE_MOVABLE = new Set(['smoothing', 'inputCompressor']);
@@ -124,7 +124,7 @@ function outputPlan(lane, options) {
     }
     if (OUTPUT_BASE.includes(step.stage)) {
       if (!base) {
-        base = node(lane.id + '/base', 'mx_output_base', {});
+        base = node(lane.id + '/base', 'mx_output_base', {}, {}, 'base');
         nodes.push(base);
       }
       base.values[step.stage] = step.settings;
@@ -135,9 +135,9 @@ function outputPlan(lane, options) {
     if (step.stage === 'compressor') {
       const def = COMPRESSOR_DEFS[values.model];
       if (!def) throw new Error(`Modèle de compresseur inconnu : ${values.model}`);
-      nodes.push(node(step.id, variantDef(step, def), values));
+      nodes.push(node(step.id, variantDef(step, def), values, {}, 'compressor'));
     } else if (step.stage === 'limiter') {
-      nodes.push(node(step.id, variantDef(step, 'mx_output_limiter'), values, { durMs: values.durMs }));
+      nodes.push(node(step.id, variantDef(step, 'mx_output_limiter'), values, { durMs: values.durMs }, 'limiter'));
     }
   }
   return nodes;
@@ -158,6 +158,11 @@ export function lanePlan(lane, { variants = true } = {}) {
   if (lane.kind === 'source') return sourcePlan(lane, options);
   if (lane.kind === 'output') return outputPlan(lane, options);
   return lane.steps.map(opaque);
+}
+
+/** Nœuds fixes d'une sortie (ceux de `~mxOutputs[sortie][\nodes]`), SynthDefs de base. */
+export function outputFixedPlan(lane) {
+  return lanePlan(lane, { variants: false }).filter((n) => n.key);
 }
 
 /** Nœuds fixes d'une source (ceux de `source[\nodes]`), SynthDefs de base. */

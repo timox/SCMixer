@@ -7,10 +7,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { computeServerOptions, SYNTHDEF_TIMEOUT_SECONDS } from '../src/runtime/server-options.js';
 import { OUTPUT_STAGES, defaultOutput, defaultSourceProcessing } from '../src/contract/schemas.js';
-import { outputStageEventCode, processingEventCode, sourceLaneCode, sourceConvergeCode } from '../src/sc/commands.js';
-import { emptySession, addSource, setSourceStage } from '../src/session/session-model.js';
+import {
+  outputStageEventCode,
+  processingEventCode,
+  sourceLaneCode,
+  sourceConvergeCode,
+  outputLaneCode,
+  outputConvergeCode,
+} from '../src/sc/commands.js';
+import { emptySession, addSource, setSourceStage, setOutputStage } from '../src/session/session-model.js';
 import { reorderLane } from '../src/session/session-lanes.js';
-import { sourceFixedPlan } from '../src/sc/lane-plan.js';
+import { sourceFixedPlan, outputFixedPlan } from '../src/sc/lane-plan.js';
 import { variantSessionCode, nativeVariantFormula } from '../src/sc/variant-code.js';
 
 import { readSynthDefGraph } from '../src/sc/synthdef-graph.js';
@@ -107,9 +114,29 @@ function fixtureScript(testFile) {
         .map((n) => '\\' + n.def)
         .join(', ')}], stable: ${stable})`,
   );
+  // Plan de couloir (lot 2c) : séquence d'opérations sur Master (volume 0 comme le reste du test).
+  const m0 = setOutputStage(emptySession(), 'master', 'mix', { volume: 0 }, true);
+  let m1 = setOutputStage(m0, 'master', 'compressor', { inserted: true, model: 'CompanderD' }, true);
+  m1 = setOutputStage(m1, 'master', 'limiter', { inserted: true, enabled: true }, true);
+  const m2 = setOutputStage(m1, 'master', 'limiter', { durMs: 20 }, true);
+  const m3 = setOutputStage(m2, 'master', 'eq', { low: 0.6 }, true);
+  const master = (s) => s.lanes.find((l) => l.outputId === 'master');
+  const outputOps = [
+    [outputConvergeCode(m0, 'master'), m0],
+    [outputLaneCode(m1, m0), m1],
+    [outputLaneCode(m2, m1), m2],
+    [outputLaneCode(m3, m2), m3],
+    [outputLaneCode(m0, m3), m0],
+  ].map(
+    ([code, s]) =>
+      `(code: { ${code} }, defs: [${outputFixedPlan(master(s))
+        .map((n) => JSON.stringify(n.def))
+        .join(', ')}, "mx_output_writer"])`,
+  );
   return `~mxFixture = (proc: ${processingEventCode(defaultSourceProcessing())}, outputs: (${outputs}),
     applyCopy: { ${variantSessionCode(custom, session)} }, restoreNative: { ${variantSessionCode(session, custom)} },
-    opsProc: ${processingEventCode(s0.sources[0].processing)}, sourceOps: [${ops.join(', ')}]);
+    opsProc: ${processingEventCode(s0.sources[0].processing)}, sourceOps: [${ops.join(', ')}],
+    outputOps: [${outputOps.join(', ')}]);
     "${forward}".load;\n`;
 }
 

@@ -277,7 +277,10 @@ test('RAZ globale : traitements de toutes les sources et des sorties, volumes co
   const code = h.langs[0].commands().at(-1);
   assert.match(code, /~mxSourceApply\.\("src-1", \[\(op: \\set, key: \\mix, /);
   assert.match(code, /~mxSourceApply\.\("src-2", \[\(op: \\set, key: \\dyn, controls: \([^)]*lowBypass: 1/);
-  assert.match(code, /~mxSetOutputStage\.\(\\cue, \\compressor, /);
+  assert.match(
+    code,
+    /~mxOutputApply\.\(\\master, \[\(op: \\set, key: \\base, controls: \(mixVolume: 1, mixControlLag: 0\)\)\]/,
+  );
   assert.deepEqual(
     r.body.sources.map((s) => [s.id, s.name, s.firstChannel, s.width]),
     [

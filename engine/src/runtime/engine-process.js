@@ -22,6 +22,7 @@ import { ApiError } from '../contract/errors.js';
 import {
   applySessionCode,
   laneVstOrderCode,
+  outputLaneCode,
   sourceLaneCode,
   laneSendCode,
   processingModelsCode,
@@ -722,6 +723,7 @@ export class EngineProcess extends EventEmitter {
       [
         applySessionCode(this.#session, this.#meterIds),
         sourceLaneCode(this.#session, null),
+        outputLaneCode(this.#session, null),
         variantSessionCode(this.#session),
         laneVstOrderCode(this.#session),
         laneSendCode(this.#session),
@@ -1279,6 +1281,7 @@ export class EngineProcess extends EventEmitter {
     const processingCode = [
       code,
       sourceLaneCode(session, this.#session, replaceAllSources),
+      outputLaneCode(session, this.#session, replaceAllSources),
       variantSessionCode(session, this.#session),
       laneVstOrderCode(session, this.#session),
       laneSendCode(session, this.#session),
