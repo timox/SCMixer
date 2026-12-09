@@ -15,6 +15,9 @@ Popup {
     readonly property int capacity: device?.inputChannelCount || 0
     property var inputs: []
     property var otherInputs: []
+    // Applications clientes de TimoxVasio : [{ application, pid, outputChannels }] (GET /api/sources/applications).
+    property var applications: []
+    property string applicationsError: ""
     property var previewSource: null
     property string errorText: ""
     property string previewError: ""
@@ -99,13 +102,44 @@ Popup {
         deleteButton.armed = false
         nameField.text = s?.name || ""
         refreshSources()
-        inputs = (s?.inputs || []).map(p => Object.assign(p.id ? {id:p.id} : {}, {first:p.first,width:p.width}, p.name ? {name:p.name} : {}))
+        inputs = (s?.inputs || []).map(p => Object.assign(p.id ? {id:p.id} : {}, {first:p.first,width:p.width}, p.name ? {name:p.name} : {},
+                                                          p.feed ? {feed:{application:p.feed.application, channel:p.feed.channel}} : {}))
+        refreshApplications()
         if (!s && !inputs.length) {
             const first = nextInput(2) || nextInput(1)
             if (first) addInput(first)
         }
         open()
         schedulePreview()
+    }
+    function refreshApplications() {
+        if (!resource?.applications) return
+        const request = revision
+        resource.applications(dialog, (list, message) => {
+            if (request !== revision) return
+            applications = list || []
+            applicationsError = message || ""
+        })
+    }
+    // Sorties d'application proposées pour une entrée de largeur size, plus l'alimentation courante si elle
+    // n'est plus proposée (application fermée) pour qu'elle ne disparaisse pas en silence.
+    function feedChoices(size, current) {
+        const list = [{feed: null, text: qsTr("Aucune · route faite dans TimoxVasio")}]
+        for (const app of applications) {
+            const name = app.application.replace(/\.exe$/i, "")
+            for (const channel of app.outputChannels) {
+                if (size === 2 && (channel % 2 !== 1 || !app.outputChannels.includes(channel + 1))) continue
+                list.push({feed: {application: app.application, channel},
+                           text: size === 2 ? qsTr("%1 · sorties %2–%3").arg(name).arg(channel).arg(channel + 1)
+                                            : qsTr("%1 · sortie %2").arg(name).arg(channel)})
+            }
+        }
+        if (current && !list.some(c => sameFeed(c.feed, current)))
+            list.push({feed: current, text: qsTr("%1 · sortie %2 (absente)").arg(current.application).arg(current.channel)})
+        return list
+    }
+    function sameFeed(a, b) {
+        return !!a && !!b && a.application.toLowerCase() === b.application.toLowerCase() && a.channel === b.channel
     }
     function schedulePreview() {
         ++previewRevision
@@ -119,6 +153,7 @@ Popup {
             const input = {first:p.first,width:p.width}
             if (p.id) input.id = p.id
             if (p.name?.trim()) input.name = p.name.trim()
+            if (p.feed) input.feed = {application: p.feed.application, channel: p.feed.channel}
             return input
         })}
     }
@@ -280,7 +315,7 @@ Popup {
                         }
                     }
                 }
-                ErrorBanner { Layout.fillWidth: true; text: dialog.errorText || dialog.invalid || dialog.previewError; onDismissed: { dialog.errorText = ""; dialog.previewError = "" } }
+                ErrorBanner { Layout.fillWidth: true; text: dialog.errorText || dialog.invalid || dialog.previewError || dialog.applicationsError; onDismissed: { dialog.errorText = ""; dialog.previewError = ""; dialog.applicationsError = "" } }
             }
         }
         GridLayout {

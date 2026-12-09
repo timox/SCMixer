@@ -246,6 +246,11 @@ inline Operation getLanesById(const QString &id)
     return {QStringLiteral("GET"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
+inline Operation getSourcesApplications()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/sources/applications")};
+}
+
 inline Operation getSources()
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/sources")};

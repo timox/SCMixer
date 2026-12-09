@@ -193,11 +193,25 @@ export const SourceProcessing = z.strictObject({
 
 const channel = z.number().int().min(1).max(MAX_CHANNELS);
 const inputId = z.string().regex(/^src-[1-9]\d*\.in[1-9]\d*$/);
+/**
+ * Application cliente de TimoxVasio qui alimente une entrée : nom de son exécutable et premier de ses canaux de
+ * sortie ASIO. SCMixer crée la route correspondante vers les entrées de scsynth (une par canal de l'entrée).
+ */
+export const SourceFeed = z.strictObject({
+  application: z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .regex(/^[^:\\/]+$/, "Nom d'exécutable attendu"),
+  channel,
+});
 const SourceInput = z.strictObject({
   id: inputId.optional(),
   first: channel,
   width: z.union([z.literal(1), z.literal(2)]),
   name: z.string().trim().max(40).optional(),
+  feed: SourceFeed.optional(),
 });
 export const SourcePatch = z
   .strictObject({

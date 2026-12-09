@@ -32,7 +32,7 @@ Item {
             physical.refresh();
     }
     function routingNote(output) {
-        const routing = engine.outputRouting || {};
+        const routing = engine.routing || {};
         if (routing[output] === "missing")
             return qsTr("paire absente de TimoxVasio");
         if (routing[output] === "routed")
@@ -87,7 +87,7 @@ Item {
         }
         ErrorBanner {
             Layout.fillWidth: true
-            text: (tab.physical ? tab.physical.error : "") || (tab.engine.outputRouting ? tab.engine.outputRouting.error || "" : "")
+            text: (tab.physical ? tab.physical.error : "") || (tab.engine.routing ? tab.engine.routing.error || "" : "")
         }
         Repeater {
             model: ["master", "cue"]
@@ -125,7 +125,7 @@ Item {
                 }
                 Text {
                     text: tab.routingNote(destinationRow.modelData)
-                    color: tab.engine.outputRouting && tab.engine.outputRouting[destinationRow.modelData] === "missing"
+                    color: tab.engine.routing && tab.engine.routing[destinationRow.modelData] === "missing"
                            ? Theme.warn : Theme.textSecondary
                     font.pixelSize: Theme.fontSmall
                 }
@@ -191,6 +191,9 @@ Item {
                             wrapMode: Text.Wrap
                             color: pair.shared.length || pair.duplicates.length ? Theme.warn : Theme.textPrimary
                             text: sourceRow.model.name + " · " + pair.modelData.displayName + " · " + Contract.inputRange(pair.modelData)
+                                  + (pair.modelData.feed ? qsTr(" · %1 %2").arg(pair.modelData.feed.application)
+                                        .arg(tab.engine.routing && tab.engine.routing.feeds && tab.engine.routing.feeds[pair.modelData.id] === "waiting"
+                                             ? qsTr("(en attente de l’application)") : "") : "")
                                   + (pair.shared.length ? qsTr(" · partagée") : "")
                                   + (pair.duplicates.length ? qsTr(" · nom en double") : "")
                             HoverHandler { id: hover }

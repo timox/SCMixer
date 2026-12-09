@@ -4,7 +4,12 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { TimoxVasioClient, physicalOutputPairs, plannedOutputRoutes } from '../src/runtime/timoxvasio-client.js';
+import {
+  TimoxVasioClient,
+  feedingApplications,
+  physicalOutputPairs,
+  plannedRoutes,
+} from '../src/runtime/timoxvasio-client.js';
 import { ProcessRegistry } from '../src/runtime/process-registry.js';
 
 const EXE = 'C:\\Program Files\\TimoxVasio\\resources\\backend\\TimoxVirtualAsioEngine.exe';
@@ -469,6 +474,16 @@ const routedState = (routes = [], extra = {}) => ({
     },
     { id: 'autre', name: 'Autre', outputEndpoints: [1, 2].map((c) => endpoint('autre', c)), capabilitiesKnown: true },
   ],
+  virtualDrivers: [
+    {
+      id: 'TimoxVasio',
+      clients: [
+        { pid: 4242, processName: 'scsynth.exe', inputChannels: [1, 2], outputChannels: [1, 2, 3, 4] },
+        { pid: 515, processName: 'Reaper.exe', inputChannels: [], outputChannels: [1, 2, 3, 4] },
+        { pid: 516, processName: 'idle.exe', inputChannels: [], outputChannels: [] },
+      ],
+    },
+  ],
   configuredRoutes: routes,
   ...extra,
 });
@@ -498,12 +513,12 @@ test('paires physiques : pilote sélectionné seulement, canal impair suivi de s
 
 test('routes de sortie : remplace les siennes, garde celles des autres, signale une paire absente', () => {
   const stale = { ...foreign, id: 'scmixer-output-cue-1', sourceEndpointId: 'virtual:TimoxVasio:12:output:3' };
-  const plan = plannedOutputRoutes(
+  const plan = plannedRoutes(
     routedState([foreign, stale]),
     outSession('physical:rme:output:3', 'physical:rme:output:7'),
     4242,
   );
-  assert.deepEqual(plan.status, { master: 'routed', cue: 'missing' });
+  assert.deepEqual(plan.status, { master: 'routed', cue: 'missing', feeds: {} });
   assert.equal(plan.changed, true);
   assert.deepEqual(plan.routes, [
     foreign,
@@ -528,11 +543,11 @@ test('routes de sortie : remplace les siennes, garde celles des autres, signale 
     sourceEndpointId: r.sourceEndpointId.replace('4242', 'app:scsynth.exe'),
   }));
   assert.equal(
-    plannedOutputRoutes(routedState([foreign, ...stable]), outSession('physical:rme:output:3'), 4242).changed,
+    plannedRoutes(routedState([foreign, ...stable]), outSession('physical:rme:output:3'), 4242).changed,
     false,
   );
-  const cleared = plannedOutputRoutes(routedState([foreign, ...stable]), outSession(null), 4242);
-  assert.deepEqual(cleared.status, { master: 'unassigned', cue: 'unassigned' });
+  const cleared = plannedRoutes(routedState([foreign, ...stable]), outSession(null), 4242);
+  assert.deepEqual(cleared.status, { master: 'unassigned', cue: 'unassigned', feeds: {} });
   assert.deepEqual(cleared.routes, [foreign]);
 });
 
@@ -563,8 +578,8 @@ test('routes de sortie : configuration.apply avec la révision attendue, relectu
       super.send(text);
     }
   };
-  const status = await mk(w, { WebSocketImpl }).applyOutputRoutes(outSession('physical:rme:output:1'), 4242);
-  assert.deepEqual(status, { master: 'routed', cue: 'unassigned' });
+  const status = await mk(w, { WebSocketImpl }).applyRoutes(outSession('physical:rme:output:1'), 4242);
+  assert.deepEqual(status, { master: 'routed', cue: 'unassigned', feeds: {} });
   assert.deepEqual(
     w.wsCommands.map((c) => [c.command, c.payload.expectedConfigurationRevision]),
     [
@@ -587,12 +602,63 @@ test('routes de sortie : configuration.apply avec la révision attendue, relectu
 
 test('routes de sortie : aucun envoi quand tout est en place ; refus repris dans le message', async () => {
   const w = world({ startFlipsTo: null, state: routedState([foreign]) });
-  assert.deepEqual(await mk(w).applyOutputRoutes(outSession(null), 4242), { master: 'unassigned', cue: 'unassigned' });
+  assert.deepEqual(await mk(w).applyRoutes(outSession(null), 4242), {
+    master: 'unassigned',
+    cue: 'unassigned',
+    feeds: {},
+  });
   assert.equal(w.wsCommands.length, 0);
   w.wsFail = true;
   w.failureCode = 'INVALID_ROUTE_DIRECTION';
   await assert.rejects(
-    mk(w).applyOutputRoutes(outSession('physical:rme:output:1'), 4242),
-    notReady(/routes de sortie : INVALID_ROUTE_DIRECTION/),
+    mk(w).applyRoutes(outSession('physical:rme:output:1'), 4242),
+    notReady(/routes de SCMixer : INVALID_ROUTE_DIRECTION/),
   );
+});
+
+test('applications : clients ASIO avec des sorties, hors scsynth, triés', () => {
+  assert.deepEqual(feedingApplications(routedState()), [
+    { application: 'Reaper.exe', pid: 515, outputChannels: [1, 2, 3, 4] },
+  ]);
+});
+
+test("source alimentée : route de l'application vers scsynth, gardée puis attendue quand l'application part", () => {
+  const session = {
+    ...outSession(null),
+    sources: [
+      {
+        id: 'src-1',
+        inputs: [
+          { id: 'src-1.in1', first: 5, width: 2, feed: { application: 'reaper.exe', channel: 3 } },
+          { id: 'src-1.in2', first: 9, width: 1 },
+        ],
+      },
+    ],
+  };
+  const plan = plannedRoutes(routedState([foreign]), session, 4242);
+  assert.deepEqual(plan.status.feeds, { 'src-1.in1': 'routed' });
+  assert.deepEqual(
+    plan.routes.slice(1).map((r) => [r.id, r.sourceEndpointId, r.destinationEndpointId]),
+    [
+      ['scmixer-input-src-1.in1-1', 'virtual:TimoxVasio:515:output:3', 'virtual:TimoxVasio:4242:input:5'],
+      ['scmixer-input-src-1.in1-2', 'virtual:TimoxVasio:515:output:4', 'virtual:TimoxVasio:4242:input:6'],
+    ],
+  );
+  // Reaper fermé : TimoxVasio a converti les routes en identifiants stables, SCMixer les garde telles quelles.
+  const stored = plan.routes.slice(1).map((r) => ({
+    ...r,
+    sourceEndpointId: r.sourceEndpointId.replace('515', 'app:reaper.exe'),
+    destinationEndpointId: r.destinationEndpointId.replace('4242', 'app:scsynth.exe'),
+  }));
+  const gone = routedState([foreign, ...stored]);
+  gone.virtualDrivers[0].clients = gone.virtualDrivers[0].clients.filter((c) => c.pid !== 515);
+  const kept = plannedRoutes(gone, session, 4242);
+  assert.equal(kept.changed, false);
+  assert.deepEqual(kept.status.feeds, { 'src-1.in1': 'routed' });
+  // Sans route enregistrée, l'entrée attend son application ; une source retirée retire ses routes.
+  const waiting = plannedRoutes({ ...gone, configuredRoutes: [foreign] }, session, 4242);
+  assert.deepEqual(waiting.status.feeds, { 'src-1.in1': 'waiting' });
+  assert.deepEqual(plannedRoutes(routedState([foreign, ...stored]), { ...session, sources: [] }, 4242).routes, [
+    foreign,
+  ]);
 });

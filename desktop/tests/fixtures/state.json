@@ -28,9 +28,10 @@
       "sampleRate": 48000,
       "bufferFrames": 2048
     },
-    "outputRouting": {
+    "routing": {
       "master": null,
       "cue": null,
+      "feeds": {},
       "error": null
     },
     "models": {

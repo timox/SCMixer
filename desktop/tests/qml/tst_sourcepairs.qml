@@ -36,6 +36,7 @@ TestCase {
         property var reply
         function save(id, body, owner, done) { saved = body; reply = done }
         function remove(id, owner, done) { saved = id; reply = done }
+        function applications(owner, done) { done([{application:"reaper.exe", pid:515, outputChannels:[1, 2, 3]}], "") }
         function preview(id, body, owner, done) {
             if (deferPreview) { previews = previews.concat([done]); return }
             const inputs = body.inputs.map(p => Object.assign({},p,{defaultName:"Entrées " + p.first + "–" + (p.first+1),
@@ -137,6 +138,22 @@ TestCase {
         const list = d.choices(2,0)
         verify(list.findIndex(p => p.first === 2) > list.findIndex(p => p.divider))
         verify(list.findIndex(p => p.first === 3) < list.findIndex(p => p.divider))
+    }
+    function test_applicationFeed() {
+        const d = openEditor(null).dialog
+        tryCompare(d.applications, "length", 1)
+        const choices = d.feedChoices(2, null)
+        compare(choices.map(c => c.text), ["Aucune · route faite dans TimoxVasio", "reaper · sorties 1–2"])
+        compare(d.feedChoices(1, null).length, 4)
+        const selector = findChild(d.contentItem, "pair-feed-0")
+        verify(selector)
+        selector.activated(1)
+        compare(d.fields().inputs[0].feed, {application:"reaper.exe", channel:1})
+        selector.activated(0)
+        compare(d.fields().inputs[0].feed, undefined)
+        // Une alimentation enregistrée dont l'application est fermée reste proposée.
+        const absent = {application:"bitwig.exe", channel:3}
+        compare(d.feedChoices(2, absent).at(-1).feed, absent)
     }
     function test_unknownCapacity() {
         const d = openEditor(null,355,null).dialog

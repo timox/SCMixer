@@ -870,6 +870,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Lane' }
         '404': { $ref: '#/components/responses/Error' }
+  /api/sources/applications:
+    get:
+      tags: [Sources]
+      summary: Applications clientes de TimoxVasio pouvant alimenter une source, avec leurs canaux de sortie
+      responses:
+        '200': { description: Applications, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/FeedingApplication' } } } } }
+        '409': { $ref: '#/components/responses/Error' }
   /api/sources:
     get:
       tags: [Sources]
@@ -2543,7 +2550,7 @@ components:
         firstChannel: { type: integer, enum: [1, 3, 5, 7], description: Premier canal de la paire stéréo affectée. }
     EngineState:
       type: object
-      required: [status, error, scsynthPid, timoxVasio, audioClock, outputRouting, models, panic, expectedInputChannels, inputLatencyMs, outputLatencyMs]
+      required: [status, error, scsynthPid, timoxVasio, audioClock, routing, models, panic, expectedInputChannels, inputLatencyMs, outputLatencyMs]
       properties:
         status: { type: string, enum: [stopped, starting, waitingTimox, restoring, running, stopping, failed] }
         panic: { type: boolean, description: "Coupure transitoire confirmée du groupe de sorties Master et Cue. False lorsque le moteur est arrêté ou vient de redémarrer." }
@@ -2586,16 +2593,19 @@ components:
               properties:
                 sampleRate: { type: integer, minimum: 1 }
                 bufferFrames: { type: integer, minimum: 1 }
-        outputRouting:
+        routing:
           description: >
-            Routes Master et Cue créées par SCMixer dans TimoxVasio vers les paires physiques choisies :
-            routed, unassigned (aucune paire choisie), missing (paire absente du pilote) ; null avant la première
-            application. error porte le refus ou l'injoignabilité de TimoxVasio ; le moteur continue de tourner.
+            Routes créées par SCMixer dans TimoxVasio. master et cue : routed, unassigned (aucune paire choisie),
+            missing (paire absente du pilote), null avant la première application. feeds : pour chaque entrée
+            alimentée par une application, routed, ou waiting quand l'application n'est pas connectée et qu'aucune
+            route n'est encore enregistrée. error porte le refus ou l'injoignabilité de TimoxVasio ; le moteur
+            continue de tourner.
           type: object
-          required: [master, cue, error]
+          required: [master, cue, feeds, error]
           properties:
             master: { type: [string, 'null'], enum: [routed, unassigned, missing, null] }
             cue: { type: [string, 'null'], enum: [routed, unassigned, missing, null] }
+            feeds: { type: object, additionalProperties: { type: string, enum: [routed, waiting] } }
             error: { type: [string, 'null'] }
         models:
           type: object
@@ -2841,6 +2851,24 @@ components:
         first: { type: integer, minimum: 1, maximum: 256 }
         width: { type: integer, enum: [1, 2] }
         name: { type: string, maxLength: 40, description: Un nom vide rétablit le défaut. }
+        feed: { $ref: '#/components/schemas/SourceFeed' }
+    SourceFeed:
+      type: object
+      additionalProperties: false
+      description: >
+        Application cliente de TimoxVasio qui alimente l'entrée : SCMixer crée les routes de ses sorties ASIO
+        (channel, channel + 1…) vers les entrées de scsynth de la paire, et les retire avec l'entrée ou la source.
+      required: [application, channel]
+      properties:
+        application: { type: string, minLength: 1, maxLength: 128, pattern: '^[^:\\/]+$', description: Nom de l'exécutable, par exemple reaper.exe. }
+        channel: { type: integer, minimum: 1, maximum: 256, description: Premier canal de sortie ASIO de l'application. }
+    FeedingApplication:
+      type: object
+      required: [application, pid, outputChannels]
+      properties:
+        application: { type: string }
+        pid: { type: integer, minimum: 1 }
+        outputChannels: { type: array, items: { type: integer, minimum: 1 }, description: Canaux de sortie ASIO alloués par l'application. }
     SourcePair:
       type: object
       required: [id, first, width, defaultName, displayName, sameNameAs, sharedWith]
@@ -2849,6 +2877,7 @@ components:
         first: { $ref: '#/components/schemas/SourceInputWrite/properties/first' }
         width: { $ref: '#/components/schemas/SourceInputWrite/properties/width' }
         name: { type: string, maxLength: 40 }
+        feed: { $ref: '#/components/schemas/SourceFeed' }
         defaultName: { type: string, readOnly: true }
         displayName: { type: string, readOnly: true }
         sameNameAs: { type: array, items: { type: string }, description: Identifiants des autres entrées portant le même nom. }

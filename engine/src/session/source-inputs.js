@@ -17,9 +17,15 @@ export function contiguousInputs(first, width) {
 export function assignInputs(source, requested) {
   let seq = source.nextInputSeq ?? 1;
   const previous = new Set((source.inputs ?? []).map((input) => input.id));
-  const inputs = requested.map(({ id, first, width, name }) => {
+  const inputs = requested.map(({ id, first, width, name, feed }) => {
     if (id !== undefined && !previous.delete(id)) reject('Identifiant de paire inconnu ou répété : ' + id);
-    return { id: id ?? source.id + '.in' + seq++, first, width, ...(name && { name }) };
+    return {
+      id: id ?? source.id + '.in' + seq++,
+      first,
+      width,
+      ...(name && { name }),
+      ...(feed && { feed: { ...feed } }),
+    };
   });
   return {
     ...source,
@@ -94,7 +100,8 @@ export function describeSources(sources, device = {}) {
   const allInputs = [];
   const result = sources.map((raw) => {
     const { nextInputSeq, ...s } = migrateSourceInputs(raw);
-    let defaultName = device?.applicationByChannel?.[s.firstChannel];
+    let defaultName =
+      s.inputs[0]?.feed?.application.replace(/\.exe$/i, '') ?? device?.applicationByChannel?.[s.firstChannel];
     if (!defaultName) {
       while (names.has('Source ' + nextNumber)) nextNumber++;
       defaultName = 'Source ' + nextNumber;

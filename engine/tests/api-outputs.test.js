@@ -165,7 +165,7 @@ test('paire physique de Master : enregistrée, routée au démarrage et à chaqu
       driverName: 'RME',
       pairs: [{ endpointId: 'physical:rme:output:1', name: 'Out 1 / Out 2', channels: [1, 2] }],
     }),
-    applyOutputRoutes: async (session, pid) => {
+    applyRoutes: async (session, pid) => {
       applied.push([session.outputDestinations.master, session.outputChannels.master, pid]);
       return { master: session.outputDestinations.master ? 'routed' : 'unassigned', cue: 'unassigned' };
     },
@@ -189,13 +189,13 @@ test('paire physique de Master : enregistrée, routée au démarrage et à chaqu
   ]);
   const state = (await h.call('GET', '/api/state')).body;
   assert.deepEqual(state.outputDestinations, { master: 'physical:rme:output:1', cue: null });
-  assert.deepEqual(state.engine.outputRouting, { master: 'routed', cue: 'unassigned', error: null });
+  assert.deepEqual(state.engine.routing, { master: 'routed', cue: 'unassigned', feeds: {}, error: null });
 });
 
 test("routes de sortie refusées par TimoxVasio : le moteur tourne, l'erreur est exposée", async (t) => {
   const timoxVasio = {
     ...fakeTimoxVasio(),
-    applyOutputRoutes: async () => {
+    applyRoutes: async () => {
       throw new Error('TimoxVasio a refusé les routes de sortie : INVALID_ROUTE_DIRECTION — x.');
     },
   };
@@ -203,5 +203,5 @@ test("routes de sortie refusées par TimoxVasio : le moteur tourne, l'erreur est
   t.after(() => h.close());
   const engine = (await h.call('GET', '/api/engine')).body;
   assert.equal(engine.status, 'running');
-  assert.match(engine.outputRouting.error, /INVALID_ROUTE_DIRECTION/);
+  assert.match(engine.routing.error, /INVALID_ROUTE_DIRECTION/);
 });

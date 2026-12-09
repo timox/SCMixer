@@ -75,10 +75,15 @@ async function verifyOscPorts(ports) {
   }
 }
 
-/** Les routes de sortie TimoxVasio suivent les paires scsynth (outputChannels) et les paires physiques choisies. */
-const outputRoutingChanged = (before, after) =>
+/** Les routes TimoxVasio de SCMixer suivent les paires scsynth, les paires physiques et les applications des sources. */
+const feeds = (session) =>
+  session.sources.flatMap((s) =>
+    s.inputs.filter((i) => i.feed).map(({ id, first, width, feed }) => [id, first, width, feed]),
+  );
+const routingChanged = (before, after) =>
   !isDeepStrictEqual(before.outputChannels, after.outputChannels) ||
-  !isDeepStrictEqual(before.outputDestinations ?? {}, after.outputDestinations ?? {});
+  !isDeepStrictEqual(before.outputDestinations ?? {}, after.outputDestinations ?? {}) ||
+  !isDeepStrictEqual(feeds(before), feeds(after));
 const expectedInputChannels = (session) => [...new Set(session.sources.flatMap(inputChannels))].sort((a, b) => a - b);
 
 export const DEFAULT_SC_DIR = 'C:\\Program Files\\SuperCollider-3.14.1';
@@ -182,8 +187,8 @@ export class EngineProcess extends EventEmitter {
   #watchMs;
   #timoxVasio;
   #tvInfo = null;
-  #outputRouting = { master: null, cue: null, error: null };
-  #outputRoutingRun = null;
+  #routing = { master: null, cue: null, feeds: {}, error: null };
+  #routingRun = null;
   #audioClock = null;
   #scDir;
   #langPort;
@@ -317,13 +322,14 @@ export class EngineProcess extends EventEmitter {
         this.#nextMeterId = nextMeterId;
         const previous = this.#session;
         this.#commitSession(session);
-        if (outputRoutingChanged(previous, session)) this.#routeOutputs(ctx);
-        if (portsChanged) {
-          this.#publishTimoxInputs(session).catch((error) => {
-            if (this.#ctx === ctx && this.#session === session)
-              this.#journalAppend('timoxVasio', 'Activation des entrées en attente : ' + error.message);
-          });
-        }
+        // Les routes vers les entrées de scsynth attendent que TimoxVasio ait activé ces entrées.
+        const published = portsChanged
+          ? this.#publishTimoxInputs(session).catch((error) => {
+              if (this.#ctx === ctx && this.#session === session)
+                this.#journalAppend('timoxVasio', 'Activation des entrées en attente : ' + error.message);
+            })
+          : null;
+        if (routingChanged(previous, session)) this.#applyRoutes(ctx, published);
       },
     });
     this.#vst = new VstRack({
@@ -377,7 +383,7 @@ export class EngineProcess extends EventEmitter {
             state: null,
           },
       audioClock: this.#audioClock ? { ...this.#audioClock } : null,
-      outputRouting: { ...this.#outputRouting },
+      routing: { ...this.#routing, feeds: { ...this.#routing.feeds } },
       models: { ...this.#models },
     };
   }
@@ -403,33 +409,44 @@ export class EngineProcess extends EventEmitter {
     return this.#timoxVasio.physicalOutputs();
   }
 
+  /** Applications clientes de TimoxVasio pouvant alimenter une source. */
+  async applications() {
+    if (!this.#timoxVasio.applications) return [];
+    return this.#timoxVasio.applications();
+  }
+
   /**
-   * Routes Master/Cue de scsynth vers les paires physiques choisies. Un échec n'arrête pas le moteur : il est
-   * journalisé et exposé dans state().outputRouting.error ; une paire disparue est signalée « missing ».
+   * Routes de SCMixer dans TimoxVasio : Master/Cue vers les paires physiques choisies, applications vers les
+   * entrées des sources qu'elles alimentent. Un échec n'arrête pas le moteur : il est journalisé et exposé dans
+   * state().routing.error ; une paire disparue est « missing », une application absente laisse sa source « waiting ».
    */
-  #routeOutputs(ctx) {
-    if (!this.#timoxVasio.applyOutputRoutes || !this.#scsynthPid) return Promise.resolve();
-    const session = this.#session;
-    const run = (this.#outputRoutingRun ?? Promise.resolve()).then(async () => {
-      if (this.#ctx !== ctx || this.#session !== session) return;
+  #applyRoutes(ctx, after = null) {
+    if (!this.#timoxVasio.applyRoutes || !this.#scsynthPid) return Promise.resolve();
+    const run = Promise.all([this.#routingRun, after]).then(async () => {
+      if (this.#ctx !== ctx) return;
+      // Session lue à l'exécution : une application demandée plus tôt prend la dernière session confirmée.
+      const session = this.#session;
       try {
-        const status = await this.#timoxVasio.applyOutputRoutes(session, this.#scsynthPid);
+        const status = await this.#timoxVasio.applyRoutes(session, this.#scsynthPid);
         if (this.#ctx !== ctx) return;
-        this.#outputRouting = { ...status, error: null };
+        this.#routing = { feeds: {}, ...status, error: null };
         for (const output of ['master', 'cue'])
           if (status[output] === 'missing')
             this.#journalAppend(
               'timoxVasio',
               `Sortie ${output === 'master' ? 'Master' : 'Cue'} : la paire physique ${session.outputDestinations[output]} est absente de TimoxVasio`,
             );
+        for (const [inputId, state] of Object.entries(status.feeds ?? {}))
+          if (state === 'waiting')
+            this.#journalAppend('timoxVasio', `Entrée ${inputId} : en attente de son application dans TimoxVasio`);
       } catch (error) {
         if (this.#ctx !== ctx) return;
-        this.#outputRouting = { master: null, cue: null, error: error.message };
-        this.#journalAppend('timoxVasio', 'Routes de sortie : ' + error.message);
+        this.#routing = { master: null, cue: null, feeds: {}, error: error.message };
+        this.#journalAppend('timoxVasio', 'Routes TimoxVasio : ' + error.message);
       }
       this.emit('state', this.state());
     });
-    this.#outputRoutingRun = run;
+    this.#routingRun = run;
     return run;
   }
 
@@ -583,7 +600,7 @@ export class EngineProcess extends EventEmitter {
       // L'hôte et son transport ne sont jamais arrêtés par le moteur (voir TimoxVasioClient).
       await this.#verifyPorts([this.#langPort, SERVER_PORT]);
       this.#tvInfo = null;
-      this.#outputRouting = { master: null, cue: null, error: null };
+      this.#routing = { master: null, cue: null, feeds: {}, error: null };
       const { audioClock: clock, info } = await this.#timoxVasio.prepare();
       this.#tvInfo = info;
       this.#audioClock = { sampleRate: clock.sampleRate, bufferFrames: clock.bufferFrames };
@@ -788,7 +805,7 @@ export class EngineProcess extends EventEmitter {
       }
       this.#setStatus('starting');
     }
-    await this.#routeOutputs(ctx);
+    await this.#applyRoutes(ctx);
     await this.#waitReady(ctx);
     const [companderD, faustRMS] = await this.#ask(ctx, '[~mxModels[\\CompanderD], ~mxModels[\\FaustRMS]]');
     await this.#alive(ctx);

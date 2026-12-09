@@ -27,3 +27,14 @@ void Sources::remove(const QString &id, QObject *owner, QJSValue done)
 {
     m_client->command(ApiRoutes::deleteSourcesById(id), owner, std::move(done));
 }
+
+void Sources::applications(QObject *owner, QJSValue done)
+{
+    if (!owner || !done.isCallable())
+        return;
+    m_client->request(ApiRoutes::getSourcesApplications(), owner, [owner, done](const ApiClient::Result &result) {
+        if (auto *js = qjsEngine(owner))
+            done.call({js->toScriptValue(result.code.isEmpty() ? result.body.toList() : QVariantList()),
+                       result.message});
+    });
+}
