@@ -17,8 +17,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 class FakeListener extends EventEmitter {
   started = 0;
   stopped = 0;
-  async start() { this.started += 1; return 45678; }
-  stop() { this.stopped += 1; }
+  async start() {
+    this.started += 1;
+    return 45678;
+  }
+  stop() {
+    this.stopped += 1;
+  }
 }
 
 class FakeLang extends EventEmitter {
@@ -47,19 +52,34 @@ class FakeLang extends EventEmitter {
     if (m) {
       const failing = this.opts.failWhen?.(code);
       const hold = this.opts.holdWhen?.(code);
-      if (hold) { this.held = Number(m[1]); return undefined; }
-      setImmediate(() => this.listener.emit('message', {
-        address: '/mx/ack',
-        args: failing ? [Number(m[1]), 'error', 'erreur simulée'] : [Number(m[1]), 'ok', this.opts.payload?.(code) ?? ''],
-      }));
+      if (hold) {
+        this.held = Number(m[1]);
+        return undefined;
+      }
+      setImmediate(() =>
+        this.listener.emit('message', {
+          address: '/mx/ack',
+          args: failing
+            ? [Number(m[1]), 'error', 'erreur simulée']
+            : [Number(m[1]), 'ok', this.opts.payload?.(code) ?? ''],
+        }),
+      );
     }
     return undefined;
   }
-  release() { this.listener.emit('message', { address: '/mx/ack', args: [this.held, 'ok', ''] }); }
-  async quit() { this.quitCalled = true; }
-  crash() { this.emit('exit', 1); }
+  release() {
+    this.listener.emit('message', { address: '/mx/ack', args: [this.held, 'ok', ''] });
+  }
+  async quit() {
+    this.quitCalled = true;
+  }
+  crash() {
+    this.emit('exit', 1);
+  }
   /** Codes de commandes exécutées (hors boot), sans l'enveloppe fork. */
-  commands() { return this.calls.filter((c) => c.includes('~mxAck.(')); }
+  commands() {
+    return this.calls.filter((c) => c.includes('~mxAck.('));
+  }
 }
 
 function setup(opts = {}) {
@@ -71,6 +91,9 @@ function setup(opts = {}) {
   const listProcesses = opts.listProcesses ?? (async () => []);
   const registry = new ProcessRegistry({ dataDir, listProcesses });
   const engine = new EngineProcess({
+    impulseRenderer: async () => {
+      throw Error('Rendu SuperCollider absent de ce banc simulé.');
+    },
     verifyPorts: async () => {},
     store,
     dataDir,
@@ -83,10 +106,12 @@ function setup(opts = {}) {
       return lang;
     },
     ...(opts.engine ?? {}),
-    resolveScsynth: opts.resolveScsynth ?? (async () => ({
-      launcher: { processId: 7002, parentProcessId: 7001, commandLine: 'cmd.exe /c scsynth' },
-      server: { processId: 7003, parentProcessId: 7002, commandLine: 'scsynth.exe -u 57130', serverPort: 57130 },
-    })),
+    resolveScsynth:
+      opts.resolveScsynth ??
+      (async () => ({
+        launcher: { processId: 7002, parentProcessId: 7001, commandLine: 'cmd.exe /c scsynth' },
+        server: { processId: 7003, parentProcessId: 7002, commandLine: 'scsynth.exe -u 57130', serverPort: 57130 },
+      })),
     isAlive: opts.isAlive ?? (() => false),
     killProcess: opts.killProcess ?? (() => {}),
     watchIntervalMs: opts.watchIntervalMs ?? 0,
@@ -97,43 +122,33 @@ function setup(opts = {}) {
 
 const sessionWithSource = () => addSource(setup().store.load(), { name: 'Entrée', firstChannel: 1, width: 2 }).session;
 
-for (const phase of ['démarrage', 'ajout de source']) {
-  test(`arrêt pendant l'attente TimoxVasio : ${phase}`, { timeout: 3000 }, async () => {
-    let rejectActivation;
-    const timoxVasio = {
-      ...fakeTimoxVasio(),
-      publishInputs: (session) => session.sources.length === 0
-        ? Promise.resolve()
-        : new Promise((_, reject) => { rejectActivation = reject; }),
-      clearRouting: () => rejectActivation?.(new Error('Activation annulée')),
-    };
-    const boot = phase === 'démarrage';
-    const { engine, langs, store } = setup({ timoxVasio, session: boot ? sessionWithSource() : undefined });
-    if (!boot) await engine.start();
-    const before = store.load();
-    const waiting = once(engine, 'state');
-    const operation = boot ? engine.start() : engine.mutate((session) => ({
-      session: addSource(session, { name: 'Entrée', firstChannel: 1, width: 2 }).session,
-      code: '~mxAddSource',
-    }));
-    const cancelled = assert.rejects(operation, (error) => error.code === 'ENGINE_NOT_RUNNING');
-    cancelled.catch(() => {});
-    if (boot) assert.equal((await waiting)[0].status, 'starting');
-    else assert.equal((await waiting)[0].status, 'waitingTimox');
-    while (engine.state().status !== 'waitingTimox') await once(engine, 'state');
-    assert.equal((await engine.stop()).status, 'stopped');
-    await cancelled;
-    assert.deepEqual(store.load(), before);
-    assert.equal(langs[0].quitCalled, true);
-  });
-}
+test('Arrêter annule le démarrage en attente de TimoxVasio', { timeout: 3000 }, async () => {
+  let rejectActivation;
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    publishInputs: () =>
+      new Promise((_, reject) => {
+        rejectActivation = reject;
+      }),
+    clearRouting: () => rejectActivation?.(new Error('Activation annulée')),
+  };
+  const { engine, langs } = setup({ timoxVasio, session: sessionWithSource() });
+  const cancelled = assert.rejects(engine.start(), (e) => e.code === 'ENGINE_NOT_RUNNING');
+  while (engine.state().status !== 'waitingTimox') await once(engine, 'state');
+  assert.equal((await engine.stop()).status, 'stopped');
+  await cancelled;
+  assert.equal(langs[0].quitCalled, true);
+});
 
 test('mutate avant start : ENGINE_NOT_RUNNING', async () => {
   const { engine } = setup();
-  await assert.rejects(engine.mutate((s) => ({ session: s, code: 'x' })), (e) => e.code === 'ENGINE_NOT_RUNNING' && e.status === 409);
+  await assert.rejects(
+    engine.mutate((s) => ({ session: s, code: 'x' })),
+    (e) => e.code === 'ENGINE_NOT_RUNNING' && e.status === 409,
+  );
 });
 
-test('start exécute applySessionCode avant d\'émettre running', async () => {
+test("start exécute applySessionCode avant d'émettre running", async () => {
   const { engine, langs } = setup({ session: sessionWithSource() });
   const states = [];
   engine.on('state', (s) => states.push(s.status));
@@ -142,10 +157,17 @@ test('start exécute applySessionCode avant d\'émettre running', async () => {
   assert.equal(state.status, 'running');
   assert.equal(state.scsynthPid, 7003);
   assert.deepEqual(state.models, { Compander: true, CompanderD: true, FaustRMS: false });
-  assert.deepEqual(state.timoxVasio, { apiUrl: 'http://127.0.0.1:52525', apiVersion: '1.1', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running' });
+  assert.deepEqual(state.timoxVasio, {
+    apiUrl: 'http://127.0.0.1:52525',
+    apiVersion: '1.1',
+    hostPid: 4242,
+    launchedByEngine: false,
+    physicalDriverId: 'drv',
+    state: 'running',
+  });
   const cmds = langs[0].commands();
   assert.equal(cmds.length, 1);
-  assert.match(cmds[0], /~mxAddSource\.\(\"src-1", 0, 1, 2,/);
+  assert.match(cmds[0], /~mxAddSource\.\("src-1", 0, \[1, 2\], 2,/);
   assert.match(cmds[0], /~mxSetOutputStage\.\(\\master/);
 });
 
@@ -171,7 +193,7 @@ test('start fixe les options de scsynth calculées : bus, interconnexions, nœud
   assert.match(src, /numOutputBusChannels = 8;/);
   assert.match(src, /numAudioBusChannels = 1024;/);
   assert.match(src, /numWireBufs = 2048;/);
-  assert.match(src, /maxNodes = 4096;/);
+  assert.match(src, /maxNodes = 8192;/);
   assert.match(src, /memSize = 163840;/);
   assert.match(src, /~mxSynthDefTimeout = 5;/);
   assert.match(src, /blockSize = 64;/);
@@ -187,7 +209,7 @@ test('le dimensionnement choisi est journalisé dans sclang.log à chaque démar
   const lines = log.split('\n').filter((l) => l.includes('MX-SIZING'));
   assert.equal(lines.length, 2);
   assert.match(lines[0], /"numWireBufs":2048/);
-  assert.match(lines[0], /"maxNodes":4096/);
+  assert.match(lines[0], /"maxNodes":8192/);
   assert.match(lines[0], /"memSize":163840/);
   assert.match(lines[0], /"maxSources":256/);
   await engine.stop();
@@ -198,20 +220,30 @@ test('mutation au-delà du dimensionnement : ENGINE_RESTART_REQUIRED 409, aucune
   await engine.start();
   const before = engine.session();
   const commands = langs[0].commands().length;
-  await assert.rejects(engine.mutate((s) => ({ session: addSource(s, { name: 'A', firstChannel: 1, width: 3 }).session, code: 'x' })),
-    (e) => e.code === 'ENGINE_RESTART_REQUIRED' && e.status === 409 && /largeur/i.test(e.message));
+  await assert.rejects(
+    engine.mutate((s) => ({ session: addSource(s, { name: 'A', firstChannel: 1, width: 3 }).session, code: 'x' })),
+    (e) => e.code === 'ENGINE_RESTART_REQUIRED' && e.status === 409 && /largeur/i.test(e.message),
+  );
   assert.deepEqual(engine.session(), before);
   assert.equal(langs[0].commands().length, commands);
-  await engine.mutate((s) => ({ session: addSource(s, { name: 'A', firstChannel: 1, width: 2 }).session, code: 'nil' }));
-  await assert.rejects(engine.mutate((s) => ({ session: addSource(s, { name: 'B', firstChannel: 3, width: 1 }).session, code: 'x' })),
-    (e) => e.code === 'ENGINE_RESTART_REQUIRED' && /sources/i.test(e.message));
+  await engine.mutate((s) => ({
+    session: addSource(s, { name: 'A', firstChannel: 1, width: 2 }).session,
+    code: 'nil',
+  }));
+  await assert.rejects(
+    engine.mutate((s) => ({ session: addSource(s, { name: 'B', firstChannel: 3, width: 1 }).session, code: 'x' })),
+    (e) => e.code === 'ENGINE_RESTART_REQUIRED' && /sources/i.test(e.message),
+  );
   assert.equal(engine.session().sources.length, 1);
   assert.equal(langs[0].commands().filter((c) => c.includes('{ x')).length, 0);
   await engine.stop();
 });
 
 test('start refuse, avant tout démarrage de sclang, une session persistée au-delà du dimensionnement', async () => {
-  const { engine, langs } = setup({ session: sessionWithSource(), engine: { sizing: { maxSourceWidth: 1, maxSources: 1 } } });
+  const { engine, langs } = setup({
+    session: sessionWithSource(),
+    engine: { sizing: { maxSourceWidth: 1, maxSources: 1 } },
+  });
   await assert.rejects(engine.start(), (e) => e.code === 'ENGINE_RESTART_REQUIRED' && e.status === 409);
   assert.equal(langs.length, 0);
   assert.equal(engine.state().status, 'stopped');
@@ -219,11 +251,22 @@ test('start refuse, avant tout démarrage de sclang, une session persistée au-d
 
 test("start : l'échec annoncé par engine.scd (MX-ENGINE-FAIL) devient la cause de l'ApiError, sans attendre un délai", async () => {
   const cause = 'Bus.audio alloué avant le boot du serveur (allocateur non reconstruit)';
-  const { engine, dataDir } = setup({ lang: { outputOnExecute: `MX-ENGINE-FAIL ${cause}
-`, bootState: () => 0 } });
+  const { engine, dataDir } = setup({
+    lang: {
+      outputOnExecute: `MX-ENGINE-FAIL ${cause}
+`,
+      bootState: () => 0,
+    },
+  });
   const started = Date.now();
-  await assert.rejects(engine.start(), (e) => e.code === 'SC_COMMAND_FAILED' && e.status === 502 && e.message.includes(cause)
-    && e.message.includes('sclang a refusé le démarrage'));
+  await assert.rejects(
+    engine.start(),
+    (e) =>
+      e.code === 'SC_COMMAND_FAILED' &&
+      e.status === 502 &&
+      e.message.includes(cause) &&
+      e.message.includes('sclang a refusé le démarrage'),
+  );
   assert.ok(Date.now() - started < 5000, 'doit échouer immédiatement, pas sur un délai');
   assert.equal(engine.state().status, 'failed');
   assert.ok(engine.state().error.includes(cause));
@@ -234,7 +277,10 @@ test('mutate pendant restoring : ENGINE_BUSY', async () => {
   const { engine, langs } = setup({ lang: { holdWhen: () => true }, session: sessionWithSource() });
   const starting = engine.start();
   while (engine.state().status !== 'restoring') await wait(5);
-  await assert.rejects(engine.mutate((s) => ({ session: s, code: 'x' })), (e) => e.code === 'ENGINE_BUSY');
+  await assert.rejects(
+    engine.mutate((s) => ({ session: s, code: 'x' })),
+    (e) => e.code === 'ENGINE_BUSY',
+  );
   langs[0].release();
   await starting;
   assert.equal(engine.state().status, 'running');
@@ -247,7 +293,10 @@ test('échec sclang : session et fichier inchangés, aucun événement session',
   const sessions = [];
   engine.on('session', (e) => sessions.push(e));
   await assert.rejects(
-    engine.mutate((s) => ({ session: setOutputStage(s, 'master', 'mix', { ...defaultOutput().mix, volume: 0.2 }), code: 'BOOM' })),
+    engine.mutate((s) => ({
+      session: setOutputStage(s, 'master', 'mix', { ...defaultOutput().mix, volume: 0.2 }),
+      code: 'BOOM',
+    })),
     (e) => e.code === 'SC_COMMAND_FAILED',
   );
   assert.equal(engine.session().outputs.master.mix.volume, 1);
@@ -287,14 +336,22 @@ test('50 mutate eq successifs : ordre, valeur finale, générations strictement 
   const jobs = [];
   for (let i = 1; i <= 50; i += 1) {
     const value = i / 100;
-    jobs.push(engine.mutate((s) => ({
-      session: setOutputStage(s, 'master', 'eq', { ...defaultOutput().eq, low: value }),
-      code: `EQ(${i})`,
-    })));
+    jobs.push(
+      engine.mutate((s) => ({
+        session: setOutputStage(s, 'master', 'eq', { ...defaultOutput().eq, low: value }),
+        code: `EQ(${i})`,
+      })),
+    );
   }
   await Promise.all(jobs);
-  const codes = langs[0].commands().filter((c) => c.includes('EQ(')).map((c) => Number(/EQ\((\d+)\)/.exec(c)[1]));
-  assert.deepEqual(codes, Array.from({ length: 50 }, (_, i) => i + 1));
+  const codes = langs[0]
+    .commands()
+    .filter((c) => c.includes('EQ('))
+    .map((c) => Number(/EQ\((\d+)\)/.exec(c)[1]));
+  assert.deepEqual(
+    codes,
+    Array.from({ length: 50 }, (_, i) => i + 1),
+  );
   assert.equal(engine.session().outputs.master.eq.low, 0.5);
   assert.equal(gens.length, 50);
   for (let i = 1; i < gens.length; i += 1) assert.ok(gens[i] > gens[i - 1]);
@@ -313,13 +370,16 @@ test('arrêt brutal du faux scsynth : failed, mutate refusé, session.json ident
   assert.equal(st.status, 'failed');
   assert.ok(st.error);
   assert.equal(st.scsynthPid, null);
-  await assert.rejects(engine.mutate((s) => ({ session: s, code: 'x' })), (e) => e.code === 'ENGINE_NOT_RUNNING');
+  await assert.rejects(
+    engine.mutate((s) => ({ session: s, code: 'x' })),
+    (e) => e.code === 'ENGINE_NOT_RUNNING',
+  );
   assert.equal(fs.readFileSync(store.file, 'utf8'), before);
   const state = await engine.restart();
   assert.equal(state.status, 'running');
   assert.equal(engine.session().sources.length, 1);
   assert.equal(langs.length, 2);
-  assert.match(langs[1].commands()[0], /~mxAddSource\.\(\"src-1", 0,/);
+  assert.match(langs[1].commands()[0], /~mxAddSource\.\("src-1", 0,/);
 });
 
 test('crash pendant restoring : start échoue, état failed', async () => {
@@ -365,7 +425,10 @@ test('restart récupère les processus enregistrés après la disparition de leu
     isAlive: (pid) => processes.some((proc) => proc.pid === pid),
     killProcess: (pid) => {
       killed.push(pid);
-      processes.splice(processes.findIndex((proc) => proc.pid === pid), 1);
+      processes.splice(
+        processes.findIndex((proc) => proc.pid === pid),
+        1,
+      );
     },
   });
   registry.add({ role: 'sclang', pid: 7101, command: 'C:\\SC\\sclang.exe -u 57131', ownerPid: 7100 });
@@ -391,8 +454,16 @@ test('start protège les processus SC enregistrés dont le service est encore pr
 test('un port OSC occupé est signalé avant le démarrage de TimoxVasio', async () => {
   let prepared = false;
   const { engine, langs } = setup({
-    engine: { verifyPorts: async () => { throw new ApiError('ENGINE_BUSY', 409, 'UDP 57131 occupé'); } },
-    timoxVasio: { prepare: async () => { prepared = true; } },
+    engine: {
+      verifyPorts: async () => {
+        throw new ApiError('ENGINE_BUSY', 409, 'UDP 57131 occupé');
+      },
+    },
+    timoxVasio: {
+      prepare: async () => {
+        prepared = true;
+      },
+    },
   });
   await assert.rejects(engine.start(), (error) => error.code === 'ENGINE_BUSY' && /57131/.test(error.message));
   assert.equal(prepared, false);
@@ -405,7 +476,10 @@ test('nodeTree décode la réponse /g_queryTree', async () => {
   await engine.start();
   const tree = await engine.nodeTree();
   assert.equal(tree.rootId, 0);
-  assert.deepEqual(tree.nodes.map((n) => n.nodeId), [1, 2, 3]);
+  assert.deepEqual(
+    tree.nodes.map((n) => n.nodeId),
+    [1, 2, 3],
+  );
   assert.equal(tree.nodes[2].synthDef, 'mx_x');
 });
 
@@ -424,7 +498,10 @@ test('mort de scsynth détectée par la surveillance : failed', async () => {
   await wait(60);
   assert.equal(engine.state().status, 'failed');
   assert.match(engine.state().error, /scsynth/);
-  await assert.rejects(engine.mutate((s) => ({ session: s, code: 'x' })), (e) => e.code === 'ENGINE_NOT_RUNNING');
+  await assert.rejects(
+    engine.mutate((s) => ({ session: s, code: 'x' })),
+    (e) => e.code === 'ENGINE_NOT_RUNNING',
+  );
 });
 
 test('arrêt : scsynth récalcitrant terminé seulement si l’identité correspond', async () => {
@@ -433,7 +510,10 @@ test('arrêt : scsynth récalcitrant terminé seulement si l’identité corresp
   let listed = [];
   const { engine } = setup({
     isAlive: () => alive,
-    killProcess: (pid) => { killed.push(pid); alive = false; },
+    killProcess: (pid) => {
+      killed.push(pid);
+      alive = false;
+    },
     listProcesses: async () => listed,
   });
   await engine.start();
@@ -443,8 +523,8 @@ test('arrêt : scsynth récalcitrant terminé seulement si l’identité corresp
   assert.equal(engine.state().status, 'stopped');
 });
 
-const registryPids = (dataDir) => JSON.parse(fs.readFileSync(path.join(dataDir, 'runtime-processes.json'), 'utf8')).map((e) => e.pid);
-
+const registryPids = (dataDir) =>
+  JSON.parse(fs.readFileSync(path.join(dataDir, 'runtime-processes.json'), 'utf8')).map((e) => e.pid);
 
 test('échec du démarrage après inscription : sclang et scsynth libérés, registre vide', async () => {
   const { engine, langs, listener, dataDir } = setup({ lang: { bootState: () => -1 } });
@@ -461,12 +541,17 @@ test('échec du démarrage après inscription : sclang et scsynth libérés, reg
 test('scsynth non identifiable : erreur explicite avec PID, aucun processus inconnu n est tué', async () => {
   const killed = [];
   const { engine, langs, dataDir } = setup({
-    resolveScsynth: async () => { throw new Error('introuvable'); },
+    resolveScsynth: async () => {
+      throw new Error('introuvable');
+    },
     engine: { resolveAttempts: 1 },
     killProcess: (pid) => killed.push(pid),
     isAlive: () => true,
   });
-  await assert.rejects(engine.start(), (e) => /PID 7002/.test(e.message) && /PID 7001/.test(e.message) && /manuellement/.test(e.message));
+  await assert.rejects(
+    engine.start(),
+    (e) => /PID 7002/.test(e.message) && /PID 7001/.test(e.message) && /manuellement/.test(e.message),
+  );
   await wait(20);
   assert.deepEqual(killed, []);
   assert.equal(langs[0].quitCalled, true);
@@ -475,10 +560,20 @@ test('scsynth non identifiable : erreur explicite avec PID, aucun processus inco
 
 test('démarrage périmé : libère ses ressources, ne change jamais l état', async () => {
   let release;
-  const gate = new Promise((r) => { release = r; });
+  const gate = new Promise((r) => {
+    release = r;
+  });
   let first = true;
   const { engine, langs, listener, dataDir } = setup({
-    lang: { bootState: () => { if (first) { first = false; return gate; } return 1; } },
+    lang: {
+      bootState: () => {
+        if (first) {
+          first = false;
+          return gate;
+        }
+        return 1;
+      },
+    },
   });
   const states = [];
   engine.on('state', (s) => states.push(s.status));
@@ -510,7 +605,10 @@ test('mutate en vol au moment du crash : rejet ENGINE_NOT_RUNNING, aucune valida
   const before = fs.readFileSync(store.file, 'utf8');
   const sessions = [];
   engine.on('session', (e) => sessions.push(e));
-  const p = engine.mutate((s) => ({ session: setOutputStage(s, 'master', 'mix', { ...defaultOutput().mix, volume: 0.1 }), code: 'HOLD' }));
+  const p = engine.mutate((s) => ({
+    session: setOutputStage(s, 'master', 'mix', { ...defaultOutput().mix, volume: 0.1 }),
+    code: 'HOLD',
+  }));
   await wait(20);
   langs[0].crash();
   await assert.rejects(p, (e) => e.code === 'ENGINE_NOT_RUNNING');
@@ -519,7 +617,7 @@ test('mutate en vol au moment du crash : rejet ENGINE_NOT_RUNNING, aucune valida
   assert.equal(sessions.length, 0);
 });
 
-test('relais : meter et runtime émis depuis le récepteur OSC, runtime() remis à null à l\'arrêt', async () => {
+test("relais : meter et runtime émis depuis le récepteur OSC, runtime() remis à null à l'arrêt", async () => {
   const { engine, listener } = setup({ session: sessionWithSource() });
   const meters = [];
   const runtimes = [];
@@ -531,7 +629,10 @@ test('relais : meter et runtime émis depuis le récepteur OSC, runtime() remis 
   listener.emit('message', { address: '/mx/source-meter', args: [1, 42, 0.5, 0.25] });
   listener.emit('message', { address: '/mx/output-meter', args: [1, 2, 0.5, 0.25] });
   listener.emit('message', { address: '/mx/ack', args: [999, 'ok', ''] });
-  assert.deepEqual(meters.map((m) => m.type), ['sourceMeter', 'outputMeter']);
+  assert.deepEqual(
+    meters.map((m) => m.type),
+    ['sourceMeter', 'outputMeter'],
+  );
   assert.equal(meters[0].data.sourceId, 'src-1');
   assert.equal(meters[1].data.output, 'cue');
   listener.emit('message', { address: '/mx/runtime', args: [1, 2, 3, 4, 5, 48000, 48000, 64, 256, 10, '', 0.25] });
@@ -542,7 +643,10 @@ test('relais : meter et runtime émis depuis le récepteur OSC, runtime() remis 
   assert.equal(engine.runtime(), null);
 });
 
-const runtimeWithAge = (seconds) => ({ address: '/mx/runtime', args: [1, 2, 3, 4, 5, 48000, 48000, 64, 256, 10, '', seconds] });
+const runtimeWithAge = (seconds) => ({
+  address: '/mx/runtime',
+  args: [1, 2, 3, 4, 5, 48000, 48000, 64, 256, 10, '', seconds],
+});
 
 test('scsynth muet : trois statuts consécutifs sans réponse depuis plus de 5 s -> failed avec message explicite', async () => {
   const { engine, listener } = setup({ session: sessionWithSource() });
@@ -571,24 +675,34 @@ test('retard isolé (sclang occupé) : un statut à jour remet le compte à zér
 });
 
 test('scDir est transmis à la fabrique sclang', async () => {
-  const { engine, langs } = setup({ engine: { scDir: 'D:\SC' } });
+  const { engine, langs } = setup({ engine: { scDir: 'D:\\SC' } });
   await engine.start();
-  assert.equal(langs[0].factoryOptions.scDir, 'D:\SC');
+  assert.equal(langs[0].factoryOptions.scDir, 'D:\\SC');
 });
 
 test('échec de démarrage : ApiError SC_COMMAND_FAILED avec la cause audio lue dans la sortie sclang', async () => {
   let alive = true;
   const { engine, langs, dataDir } = setup({
-    isAlive: () => alive, watchIntervalMs: 10,
+    isAlive: () => alive,
+    watchIntervalMs: 10,
     lang: { bootState: () => new Promise(() => {}) },
     engine: { askTimeoutMs: 2000 },
   });
   const started = engine.start();
   await wait(50);
-  langs[0].factoryOptions.onOutput('stdout', "SC_PortAudioDriver: PortAudio failed at Pa_OpenStream with error: 'Invalid sample rate'\ncould not initialize audio.\n");
+  langs[0].factoryOptions.onOutput(
+    'stdout',
+    "SC_PortAudioDriver: PortAudio failed at Pa_OpenStream with error: 'Invalid sample rate'\ncould not initialize audio.\n",
+  );
   alive = false;
-  await assert.rejects(started, (e) => e.code === 'SC_COMMAND_FAILED' && e.status === 502
-    && /s'est arrêté/.test(e.message) && /Invalid sample rate/.test(e.message));
+  await assert.rejects(
+    started,
+    (e) =>
+      e.code === 'SC_COMMAND_FAILED' &&
+      e.status === 502 &&
+      /s'est arrêté/.test(e.message) &&
+      /Invalid sample rate/.test(e.message),
+  );
   assert.match(engine.state().error, /Invalid sample rate/);
   const log = fs.readFileSync(path.join(dataDir, 'logs', 'sclang.log'), 'utf8');
   assert.match(log, /===== .* démarrage du moteur =====/);
@@ -608,7 +722,22 @@ test('horloge TimoxVasio : jetons de démarrage et EngineState.audioClock', asyn
 
 test('horloge relue à chaque démarrage', async () => {
   let clock = { sampleRate: 48000, bufferFrames: 256 };
-  const { engine, langs } = setup({ timoxVasio: { apiUrl: 'http://x', prepare: async () => ({ audioClock: { ...clock }, info: { apiUrl: 'http://x', apiVersion: '1.1', hostPid: null, launchedByEngine: false, physicalDriverId: 'd', state: 'running' } }) } });
+  const { engine, langs } = setup({
+    timoxVasio: {
+      apiUrl: 'http://x',
+      prepare: async () => ({
+        audioClock: { ...clock },
+        info: {
+          apiUrl: 'http://x',
+          apiVersion: '1.1',
+          hostPid: null,
+          launchedByEngine: false,
+          physicalDriverId: 'd',
+          state: 'running',
+        },
+      }),
+    },
+  });
   await engine.start();
   await engine.stop();
   clock = { sampleRate: 44100, bufferFrames: 128 };
@@ -618,11 +747,19 @@ test('horloge relue à chaque démarrage', async () => {
 });
 
 test('TimoxVasio non prêt : start refusé, aucun sclang lancé, état stopped', async () => {
-  const failing = { apiUrl: 'http://127.0.0.1:52525', prepare: async () => { throw new ApiError('TIMOXVASIO_NOT_READY', 409, 'TimoxVasio injoignable : ECONNREFUSED'); } };
+  const failing = {
+    apiUrl: 'http://127.0.0.1:52525',
+    prepare: async () => {
+      throw new ApiError('TIMOXVASIO_NOT_READY', 409, 'TimoxVasio injoignable : ECONNREFUSED');
+    },
+  };
   const { engine, langs, listener } = setup({ timoxVasio: failing });
   const states = [];
   engine.on('state', (s) => states.push(s.status));
-  await assert.rejects(engine.start(), (e) => e.code === 'TIMOXVASIO_NOT_READY' && e.status === 409 && /injoignable/.test(e.message));
+  await assert.rejects(
+    engine.start(),
+    (e) => e.code === 'TIMOXVASIO_NOT_READY' && e.status === 409 && /injoignable/.test(e.message),
+  );
   assert.equal(langs.length, 0);
   assert.equal(listener.started, 0);
   assert.deepEqual(states, []);

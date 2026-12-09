@@ -15,7 +15,8 @@ import { startHarness } from '../tests/helpers/api-harness.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.resolve(here, '..', '..', 'desktop', 'tests', 'fixtures');
 
-const h = await startHarness();
+// Exercer aussi les fiches des modèles optionnels dans les tests de l’interface.
+const h = await startHarness({ lang: { faustRMS: true } });
 try {
   const ok = async (method, url, body) => {
     const r = await h.call(method, url, body);
@@ -27,12 +28,19 @@ try {
   await ok('POST', '/api/sources', { name: 'Source cinq canaux', firstChannel: 4, width: 5 });
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'state.json'), `${JSON.stringify(await ok('GET', '/api/state'), null, 2)}\n`);
-  fs.writeFileSync(path.join(out, 'parameters.json'), `${JSON.stringify(await ok('GET', '/api/parameters'), null, 2)}\n`);
+  fs.writeFileSync(
+    path.join(out, 'parameters.json'),
+    `${JSON.stringify(await ok('GET', '/api/parameters'), null, 2)}\n`,
+  );
   const graphs = { sources: {}, outputs: {} };
-  for (const id of ['src-1', 'src-2', 'src-3']) graphs.sources[id] = await ok('GET', `/api/sources/${id}/processing-graph`);
+  for (const id of ['src-1', 'src-2', 'src-3'])
+    graphs.sources[id] = await ok('GET', `/api/sources/${id}/processing-graph`);
   for (const name of ['master', 'cue']) graphs.outputs[name] = await ok('GET', `/api/outputs/${name}/processing-graph`);
-  fs.writeFileSync(path.join(out, 'graphs.json'), `${JSON.stringify(graphs, null, 2)}
-`);
+  fs.writeFileSync(
+    path.join(out, 'graphs.json'),
+    `${JSON.stringify(graphs, null, 2)}
+`,
+  );
   console.log(`Données de test écrites dans ${out}.`);
 } finally {
   await h.close();

@@ -1,33 +1,27 @@
+import "../dsp"
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "Theme.js" as Theme
+import SCMixer.Theme
 import "Contract.js" as Contract
 
-// Réglages d'un étage de traitement (route PATCH `path`), construits depuis le catalogue de l'API :
-// - barre d'étage : titre, champ d'état (state du catalogue), modèles et autres booléens, actions
-//   (enfants du composant) et liens vers l'aide des UGens utilisés (`docs`, fournis par processing-graph) ;
-// - réglages principaux (group main), puis « Avancé » replié (group advanced) ;
-// - les champs non applicables (appliesTo : largeur, modèle) sont masqués.
-// `keys` (facultatif) restreint l'affichage à ces champs, dans cet ordre (colonnes d'un même étage).
-// « Réinitialiser » (POST `path`/reset) rétablit les défauts de tout l'étage : présent par défaut
-// seulement quand l'étage est affiché en entier (`resettable`).
-// Une modification envoie l'objet complet de l'étage ; l'affichage suit `value` (état confirmé).
-// Pendant un glissement, `preview` vaut `value` avec la position en cours : les graphes en tracent un
-// aperçu, rien n'est écrit dans le magasin ni envoyé en plus.
+// Les champs et leurs conditions proviennent du catalogue. Le brouillon de glissement
+// alimente uniquement les courbes d’aperçu. La valeur affichée reste celle du moteur.
 Rectangle {
     id: panel
+    property var dspLibrary: null
     property var client: null
     property string title: ""
-    property color titleColor: Theme.title
-    property string path: ""
+    property color titleColor: Theme.textStrong
+    property var dspTarget: null
+    property string stage: ""
     property var value: ({})
     property var descriptors: ({ fields: [] })
     property var context: ({})
     property var unavailableOptions: []
     property var docs: []
     property var appliedVariant: null
-    property bool dense: false
     property bool collapsible: false
     property bool expanded: true
     property bool advancedOpen: false
@@ -77,13 +71,13 @@ Rectangle {
     readonly property var mainFields: pick("main")
     readonly property var advancedFields: pick("advanced")
     function send(key, v) {
-        if (!client)
+        if (!dspTarget)
             return;
         errorText = "";
         var body = { [key]: v };
         if (key === stateKey && value.inserted === false && v === descriptors.state.active)
             body.inserted = true;
-        client.patchStage(path, body);
+        dspTarget.setFields(stage, body);
     }
     function onPreview(key, on, v) {
         if (on) {
@@ -106,19 +100,18 @@ Rectangle {
     }
 
     Connections {
-        target: panel.client
-        ignoreUnknownSignals: true
-        function onRequestFailed(method, path, code, message) {
-            if (path === panel.path || path === panel.path + "/reset")
+        target: panel.dspTarget || null
+        function onFailed(stage, message) {
+            if (stage === panel.stage)
                 panel.errorText = message;
         }
     }
 
     implicitWidth: layout.implicitWidth + 24
     implicitHeight: layout.implicitHeight + 20
-    color: Theme.panel
-    radius: 6
-    border.color: Theme.line
+    color: Theme.bgSurface
+    radius: Theme.radiusCard
+    border.color: Theme.borderStrong
     opacity: active ? 1 : 0.85
 
     ColumnLayout {
@@ -137,15 +130,15 @@ Rectangle {
                 verticalAlignment: Text.AlignVCenter
                 visible: panel.title !== "" && !panel.collapsible
                 text: panel.title
-                color: panel.active ? panel.titleColor : Theme.dim
+                color: panel.active ? panel.titleColor : Theme.textSecondary
                 font.pixelSize: Theme.fontTitle
-                font.bold: true
+                font.weight: Font.DemiBold
             }
             SectionButton {
                 objectName: "toggle-stage-controls"
                 visible: panel.title !== "" && panel.collapsible
                 title: panel.title
-                titleColor: panel.active ? panel.titleColor : Theme.dim
+                titleColor: panel.active ? panel.titleColor : Theme.textSecondary
                 expanded: panel.expanded
                 onClicked: panel.expanded = !panel.expanded
             }
@@ -158,6 +151,7 @@ Rectangle {
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
+                    dspView: panel.dspView
                     activation: panel.descriptors.state || null
                     unavailable: panel.unavailableOptions
                     onEdited: function (v) { panel.send(modelData.key, v) }
@@ -165,26 +159,26 @@ Rectangle {
             }
             ActionButton {
                 objectName: "button-reset"
-                visible: panel.resettable && panel.path !== ""
+                visible: panel.resettable && !!panel.dspTarget && panel.stage !== ""
                 enabled: panel.enabled
                 label: "↺"
                 Accessible.name: panel.resetHint
-                ToolTip.visible: hovered || visualFocus
-                ToolTip.text: panel.resetHint
-                onClicked: { panel.errorText = ""; panel.client.post(panel.path + "/reset"); }
+                Styled.ToolTip.visible: hovered || visualFocus
+                Styled.ToolTip.text: panel.resetHint
+                onClicked: { panel.errorText = ""; panel.dspTarget.resetStage(panel.stage); }
             }
             Row { id: actionRow; spacing: 6 }
-            DspImplementation {
+            DspSheetButton {
+                dspLibrary: panel.dspLibrary
                 id: stageDsp
                 visible: panel.dspView === stageDsp && stageDsp.available
-                client: panel.client
                 appliedVariant: panel.appliedVariant
                 descriptors: panel.descriptors
                 value: panel.value
                 context: panel.context
-                noteScope: panel.path
+                dspTarget: panel.dspTarget
+                stage: panel.stage
                 docs: panel.docs
-                apiBase: panel.client && panel.client.baseUrl ? String(panel.client.baseUrl) : ""
             }
         }
         Text {
@@ -208,7 +202,6 @@ Rectangle {
                 delegate: ParameterControl {
                     required property var modelData
                     descriptor: modelData
-                    dense: panel.dense
                     dspView: panel.dspView
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]
@@ -236,7 +229,6 @@ Rectangle {
                 delegate: ParameterControl {
                     required property var modelData
                     descriptor: modelData
-                    dense: true
                     dspView: panel.dspView
                     enabled: panel.enabled
                     confirmedValue: panel.value[modelData.key]

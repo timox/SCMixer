@@ -1,38 +1,29 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
-// Arbre des nœuds de scsynth (GET /api/engine/node-tree), relu à la demande.
 Rectangle {
     id: tree
-    property var client: null
-    property var nodes: []
-    readonly property string path: "/api/engine/node-tree"
-
-    function refresh() { if (client) client.get(path); }
-    function depthOf(node, byId) {
-        var depth = 0;
-        for (var p = byId[node.parentId]; p; p = byId[p.parentId])
-            depth += 1;
-        return depth;
+    required property var resource
+    readonly property var nodes: {
+        const nodes = resource?.snapshot?.nodes || [];
+        const byId = new Map(nodes.map(node => [node.nodeId, node]));
+        return nodes.map(node => {
+            const parents = new Set([node.nodeId]);
+            let parent = byId.get(node.parentId);
+            while (parent && !parents.has(parent.nodeId)) {
+                parents.add(parent.nodeId);
+                parent = byId.get(parent.parentId);
+            }
+            return {node, depth: parents.size - 1};
+        });
     }
 
-    color: Theme.panel
-    radius: 6
-    border.color: Theme.line
-
-    Connections {
-        target: tree.client
-        ignoreUnknownSignals: true
-        function onResponseReceived(method, path, body) {
-            if (path !== tree.path)
-                return;
-            var byId = {};
-            body.nodes.forEach(function (n) { byId[n.nodeId] = n; });
-            tree.nodes = body.nodes.map(function (n) { return { node: n, depth: tree.depthOf(n, byId) }; });
-        }
-    }
+    color: Theme.bgSurface
+    radius: Theme.radiusCard
+    border.color: Theme.borderStrong
 
     Column {
         id: header
@@ -40,9 +31,9 @@ Rectangle {
         spacing: 4
         Row {
             spacing: 8
-            Text { text: "ARBRE DES NŒUDS"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
-            Toggle { label: "Actualiser"; onToggled: tree.refresh() }
-            Text { text: tree.nodes.length + " nœud(s)"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
+            SectionLabel { text: qsTr("Arbre des nœuds") }
+            Toggle { label: "Actualiser"; onToggled: tree.resource?.refresh() }
+            Text { text: tree.nodes.length + " nœud(s)"; color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall }
         }
     }
     ListView {
@@ -53,15 +44,15 @@ Rectangle {
         anchors.margins: 10
         clip: true
         model: tree.nodes
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Styled.ScrollBar {}
         delegate: Text {
             required property var modelData
             x: modelData.depth * 14
             text: (modelData.node.kind === "group" ? "Groupe " : "") + modelData.node.nodeId
                   + (modelData.node.synthDef ? " " + modelData.node.synthDef : "")
-            color: modelData.node.kind === "group" ? Theme.dim : Theme.text
-            font.pixelSize: Theme.fontSmall
-            font.family: "Consolas"
+            color: modelData.node.kind === "group" ? Theme.textSecondary : Theme.textPrimary
+            font.pixelSize: Theme.fontMonoNormal
+            font.family: Theme.fontMono
         }
     }
 }

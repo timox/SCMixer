@@ -1,5 +1,5 @@
 import QtQuick
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 // Action à confirmer : un premier clic arme le bouton (texte de confirmation), un second déclenche
 // `confirmed`. Sans second clic dans les 4 s, le bouton se désarme.

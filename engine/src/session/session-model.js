@@ -1,9 +1,21 @@
 import {
-  Session, SourceCreate, SourcePatch, SourceProcessing, CompBand, Crossover, Output,
-  SOURCE_STAGES, OUTPUT_STAGES, BAND_GROUPS, MAX_CHANNELS,
-  defaultSourceProcessing, defaultOutput,
+  Session,
+  SourceCreate,
+  SourcePatch,
+  SourceProcessing,
+  CompBand,
+  Crossover,
+  Output,
+  SOURCE_STAGES,
+  OUTPUT_STAGES,
+  BAND_GROUPS,
+  defaultSourceProcessing,
+  defaultOutput,
 } from '../contract/schemas.js';
 import { ApiError, codes } from '../contract/errors.js';
+import { assignInputs, contiguousInputs, migrateSourceInputs, checkSourceInputs } from './source-inputs.js';
+
+import { synchronizeLanes } from './session-lanes.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
 
@@ -32,10 +44,12 @@ function clearIncompatibleVariant(target, stage, settings) {
   }
 }
 
-/** Retire le réglage de fondu de l'ancien writer ; les défauts Zod insèrent les anciens inserts. */
+/** Normalise les anciennes sessions et les contenus de presets avant validation stricte. */
 export function migrateLegacyOutputFields(value) {
   if (value === null || typeof value !== 'object') return value;
   const next = clone(value);
+  const content = next.content ?? next;
+  if (Array.isArray(content.sources)) content.sources = content.sources.map(migrateSourceInputs);
   const outputs = next.outputs ?? next.content?.outputs;
   if (outputs) {
     for (const output of Object.values(outputs)) {
@@ -46,30 +60,16 @@ export function migrateLegacyOutputFields(value) {
 }
 
 export function emptySession() {
-  return {
+  return synchronizeLanes({
     version: 3,
     nextSourceSeq: 1,
     sources: [],
     outputs: { master: defaultOutput(), cue: defaultOutput() },
     outputChannels: { master: 1, cue: 3 },
-  };
+  });
 }
 
-export function validateChannels(sources) {
-  const spans = [];
-  for (const s of sources) {
-    const last = s.firstChannel + s.width - 1;
-    if (last > MAX_CHANNELS) {
-      throw fail('CHANNEL_LIMIT', `La source ${s.id ?? s.name} dépasse le canal ${MAX_CHANNELS} (${s.firstChannel}..${last}).`);
-    }
-    for (const o of spans) {
-      if (s.firstChannel <= o.last && o.first <= last) {
-        throw fail('CHANNEL_OVERLAP', `Les canaux ${s.firstChannel}..${last} chevauchent ceux de ${o.label} (${o.first}..${o.last}).`);
-      }
-    }
-    spans.push({ first: s.firstChannel, last, label: s.id ?? s.name });
-  }
-}
+export { checkSourceInputs as validateChannels };
 
 function indexOfSource(session, id) {
   const i = session.sources.findIndex((s) => s.id === id);
@@ -80,32 +80,45 @@ function indexOfSource(session, id) {
 function withSource(session, i, source) {
   const next = clone(session);
   next.sources[i] = source;
-  return next;
+  return synchronizeLanes(next, session);
 }
 
-export function addSource(session, input) {
+export function addSource(session, input, capacity) {
   const data = parse(SourceCreate, input, 'Source');
-  const source = {
-    id: `src-${session.nextSourceSeq}`,
-    name: data.name,
-    firstChannel: data.firstChannel,
-    width: data.width,
-    processing: defaultSourceProcessing(),
-  };
-  validateChannels([...session.sources, source]);
+  const source = assignInputs(
+    {
+      id: 'src-' + session.nextSourceSeq,
+      ...(data.name && { name: data.name }),
+      processing: defaultSourceProcessing(),
+    },
+    data.inputs ?? contiguousInputs(data.firstChannel, data.width),
+  );
+  checkSourceInputs([...session.sources, source], capacity);
   const next = clone(session);
   next.sources.push(source);
   next.nextSourceSeq = session.nextSourceSeq + 1;
-  return { session: next, source: clone(source) };
+  return { session: synchronizeLanes(next, session), source: clone(source) };
 }
 
-export function patchSource(session, id, patch) {
+export function patchSource(session, id, patch, capacity) {
   const i = indexOfSource(session, id);
   const data = parse(SourcePatch, patch, 'Modification de source');
   if (Object.keys(data).length === 0) throw fail('VALIDATION', 'Modification de source vide.');
-  const source = { ...clone(session.sources[i]), ...data };
+  const original = migrateSourceInputs(session.sources[i]);
+  let source = clone(original);
+  if (data.name !== undefined) {
+    if (data.name) source.name = data.name;
+    else delete source.name;
+  }
+  if (data.inputs) source = assignInputs(source, data.inputs);
+  else if (data.firstChannel !== undefined || data.width !== undefined) {
+    const entries = contiguousInputs(data.firstChannel ?? source.firstChannel, data.width ?? source.width).map(
+      (input, index) => ({ ...source.inputs[index], ...input }),
+    );
+    source = assignInputs(source, entries);
+  }
   const sources = session.sources.map((s, k) => (k === i ? source : s));
-  validateChannels(sources);
+  checkSourceInputs(sources, capacity);
   return withSource(session, i, source);
 }
 
@@ -113,7 +126,7 @@ export function removeSource(session, id) {
   const i = indexOfSource(session, id);
   const next = clone(session);
   next.sources.splice(i, 1);
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 function stageValue(current, value, partial) {
@@ -127,7 +140,11 @@ function stageValue(current, value, partial) {
 export function setSourceStage(session, id, stage, value, partial = false) {
   const i = indexOfSource(session, id);
   if (!SOURCE_STAGES.includes(stage)) throw fail('VALIDATION', `Étage de source inconnu : ${stage}.`);
-  const data = parse(SourceProcessing.shape[stage], stageValue(session.sources[i].processing[stage], value, partial), `Étage ${stage}`);
+  const data = parse(
+    SourceProcessing.shape[stage],
+    stageValue(session.sources[i].processing[stage], value, partial),
+    `Étage ${stage}`,
+  );
   const source = clone(session.sources[i]);
   source.processing[stage] = data;
   clearIncompatibleVariant(source, stage, data);
@@ -137,7 +154,11 @@ export function setSourceStage(session, id, stage, value, partial = false) {
 export function setSourceBand(session, id, band, value, partial = false) {
   const i = indexOfSource(session, id);
   if (!BAND_GROUPS.includes(band)) throw fail('VALIDATION', `Bande inconnue : ${band}.`);
-  const data = parse(band === 'crossover' ? Crossover : CompBand, stageValue(session.sources[i].processing.bandCompressor[band], value, partial), `Bande ${band}`);
+  const data = parse(
+    band === 'crossover' ? Crossover : CompBand,
+    stageValue(session.sources[i].processing.bandCompressor[band], value, partial),
+    `Bande ${band}`,
+  );
   const source = clone(session.sources[i]);
   source.processing.bandCompressor[band] = data;
   return withSource(session, i, source);
@@ -178,19 +199,18 @@ export function setOutputStage(session, output, stage, value, partial = false) {
   const next = clone(session);
   next.outputs[output][stage] = data;
   clearIncompatibleVariant(next.outputs[output], stage, data);
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 export function selectProcessingVariant(session, id, variant) {
   const { scope, stage, native } = variant;
   const settings = native ? variant.settings : { ...variant.settings, inserted: true };
-  const next = scope === 'source'
-    ? setSourceStage(session, id, stage, settings)
-    : setOutputStage(session, id, stage, settings);
+  const next =
+    scope === 'source' ? setSourceStage(session, id, stage, settings) : setOutputStage(session, id, stage, settings);
   const target = scope === 'source' ? next.sources[indexOfSource(next, id)] : next.outputs[id];
   if (native) clearVariant(target, stage);
   else target.variants = { ...target.variants, [stage]: clone(variant) };
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 export function setOutputChannels(session, output, firstChannel) {
@@ -198,7 +218,7 @@ export function setOutputChannels(session, output, firstChannel) {
   if (![1, 3, 5, 7].includes(firstChannel)) throw fail('VALIDATION', 'La paire doit être 1/2, 3/4, 5/6 ou 7/8.');
   const next = clone(session);
   next.outputChannels[output] = firstChannel;
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 function checkOutput(output) {
@@ -212,7 +232,7 @@ export function resetOutputStage(session, output, stage) {
   const next = clone(session);
   next.outputs[output][stage] = defaultOutput()[stage];
   clearVariant(next.outputs[output], stage);
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 /** Remise aux valeurs par défaut de tous les étages d'une sortie, volume compris. */
@@ -220,7 +240,7 @@ export function resetOutput(session, output) {
   checkOutput(output);
   const next = clone(session);
   next.outputs[output] = defaultOutput();
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 /** Remise aux valeurs par défaut de tous les traitements : chaque source (mix compris), Master et Cue. Sources et canaux inchangés. */
@@ -231,30 +251,37 @@ export function resetAllProcessing(session) {
     delete source.variants;
   }
   next.outputs = { master: defaultOutput(), cue: defaultOutput() };
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 export function copyMasterToCue(session) {
   const next = clone(session);
   next.outputs.cue = clone(session.outputs.master);
-  return next;
+  return synchronizeLanes(next, session);
 }
 
 export function replaceSessionContent(session, content) {
   const shape = Session.shape;
-  const sources = parse(shape.sources, content?.sources, 'Sources');
+  const sources = parse(shape.sources, migrateLegacyOutputFields(content)?.sources, 'Sources');
   const outputs = parse(shape.outputs, migrateLegacyOutputFields({ outputs: content?.outputs }).outputs, 'Sorties');
   const seq = parse(shape.nextSourceSeq, content?.nextSourceSeq, 'nextSourceSeq');
   const ids = new Set(sources.map((s) => s.id));
   if (ids.size !== sources.length) throw fail('VALIDATION', 'Identifiants de source en double.');
-  validateChannels(sources);
-  return {
+  for (const source of sources) {
+    const previous = session.sources.find((s) => s.id === source.id);
+    source.nextInputSeq = Math.max(source.nextInputSeq, previous?.nextInputSeq ?? 1);
+  }
+  checkSourceInputs(sources);
+  const incoming = {
     version: 3,
     nextSourceSeq: Math.max(session.nextSourceSeq, seq),
     sources: clone(sources),
     outputs: clone(outputs),
     outputChannels: parse(shape.outputChannels, content?.outputChannels, 'Canaux de sortie'),
+    ...(content?.lanes !== undefined && { lanes: parse(shape.lanes, content.lanes, 'Couloirs') }),
   };
+  // Le preset fournit son routage complet. Seules les révisions viennent de la session en cours.
+  return synchronizeLanes(incoming, { sources, lanes: session.lanes });
 }
 
 /**

@@ -1,37 +1,73 @@
+import SCMixer.Style as Styled
 import QtQuick
+import SCMixer.Actions
 import QtCore
 import SCMixer.Settings
 import QtQuick.Controls
 import QtQuick.Layouts
 import "espace"
 import "tabs"
+import "controls"
 import "panels"
-import "controls/Theme.js" as Theme
+import "measures"
+import SCMixer.Theme
 
 FenetrePanneaux {
     id: win
+    property var signalTopology: null
+    property var nodeTree: null
+    property var analyzerResource: null
+    property var recordingResource: null
+    property var processingResources: null
+    property var sourceCommands: null
+    property var overviewResource: null
+    property var apiDescription: null
+    property var engineCommands: null
+    property var vstInserts: null
+    property var dspLibrary: null
+    property var engineLog: null
+    property var presetsResource: null
+    property var benches: null
     required property var client
     required property var store
     required property var curves
     required property var vasio
     required property var waveformStream
 
+    MeasuresContext {
+        id: measures
+        sources: win.store.sources
+        processingScope: traitements.scope
+        processingId: traitements.scope === "source" ? traitements.sourceId : traitements.output
+    }
+    readonly property bool measuresSource: measures.target?.scope === "source"
+    readonly property var measuresResource: measures.target ? (measuresSource ? processingResources?.source(measures.target.id)
+                                                                             : processingResources?.output(measures.target.id)) : null
+
     width: 1440
     height: 860
     title: "SCMixer"
-    minimumWidth: Math.max(760, zones.SplitView.minimumWidth + 2 * zones.anchors.margins)
-    minimumHeight: Math.max(520, zones.SplitView.minimumHeight + 2 * zones.anchors.margins
-                            + header.height + (menuBar.visible ? menuBar.height : 0))
+    readonly property bool espaceVst: familles[onglet]?.label === Theme.effetsVst.label
+    readonly property bool vstEmpile: espaceVst && width < Theme.sidePanelWidth * 2
+    readonly property bool mesuresEtroites: espaceMesures && width < Theme.sidePanelWidth * 2
+    minimumWidth: Math.max((espaceVst || espaceMesures) ? 320 : 760, zones.SplitView.minimumWidth + 2 * zones.anchors.margins)
+    minimumHeight: mesuresEtroites ? 520 : Math.max(520, zones.SplitView.minimumHeight + 2 * zones.anchors.margins
+                            + header.height + footer.height)
     panneaux: [consolePane, processingPane, presetsPane, routingPane, enginePane, logPane,
-               apiPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane]
-    readonly property var familles: [Theme.mixage, Theme.traitements, Theme.mesures, Theme.session, Theme.diagnostic]
+               apiPane, dictionaryPane, outputsPane, recordingPane, spectrumPane, wavePane, responsePane, vstCatalogPane, vstSourcePane, measuredOutputsPane, masterPane]
+    readonly property var familles: [Theme.mixage, Theme.traitements, Theme.dictionnaire, Theme.mesures, Theme.session, Theme.diagnostic, Theme.effetsVst]
+    readonly property bool espaceMesures: familles[onglet]?.label === Theme.mesures.label
+    readonly property bool espaceDiagnostic: familles[onglet]?.label === Theme.diagnostic.label
+    property bool diagnosticApi: false
+    property bool masterOverview: false
     property var personnalisations: []
     readonly property var onglets: familles.map(f => f.label).concat(personnalisations.map(e => e.nom))
     property int onglet: 0
     readonly property bool personnel: onglet >= familles.length
     readonly property var membres: personnel
         ? panneaux.filter(p => personnalisations[onglet - familles.length]?.panneaux.includes(p.objectName))
-        : panneaux.filter(p => p.famille?.label === familles[onglet]?.label)
+        : panneaux.filter(p => p.famille?.label === familles[onglet]?.label
+                            && (!espaceMesures || (p === masterPane) === masterOverview))
     property url fichierEspaces: String(StandardPaths.writableLocation(StandardPaths.AppLocalDataLocation)) + "/espaces.ini"
     Settings { id: preferences; location: win.fichierEspaces; category: "Navigation" }
     WorkspaceSettings { id: stockage }
@@ -80,8 +116,8 @@ FenetrePanneaux {
             if (!p.flottant) p.ouvert = !replies.includes(p.objectName)
         })
         function taille(valeur, defaut) { return Number.isFinite(valeur) && (valeur === -1 || valeur >= 0) ? valeur : defaut }
-        gauche.SplitView.preferredWidth = taille(saved?.largeurs?.[0], initiale.largeurs[0])
-        droite.SplitView.preferredWidth = taille(saved?.largeurs?.[1], initiale.largeurs[1])
+        gauche.SplitView.preferredWidth = taille(saved?.largeurs?.[0], espaceDiagnostic ? Theme.diagnosticEngineColumn : initiale.largeurs[0])
+        droite.SplitView.preferredWidth = taille(saved?.largeurs?.[1], (espaceVst || espaceMesures) ? Theme.sidePanelWidth : initiale.largeurs[1])
         panneaux.forEach(p => p.SplitView.preferredHeight =
             taille(saved?.hauteurs?.[p.objectName], initiale.hauteurs[p.objectName]))
     }
@@ -171,46 +207,232 @@ FenetrePanneaux {
         chargerEspaces()
     }
     function ouvrir(panneau) {
+        if ((!personnel || !membres.includes(panneau)) && !panneau.flottant && panneau.famille?.label === Theme.mesures.label)
+            masterOverview = panneau === masterPane
         if (!panneau.flottant && !membres.includes(panneau))
             choisir(familles.findIndex(f => f.label === panneau.famille.label))
+        if (espaceDiagnostic && !panneau.flottant) diagnosticApi = panneau === apiPane
         panneau.ouvert = true
         if (panneau.flottant) {
             panneau.fenetreFlottante.raise()
             panneau.fenetreFlottante.requestActivate()
         }
     }
-    function afficherTraitements(cible, sortie) {
+    function afficherTraitements(cible, sortie, stage) {
         if (sortie) traitements.showOutput(cible)
         else traitements.show(cible)
+        if (stage) traitements.workspace.pick(stage)
         ouvrir(processingPane)
+    }
+    function afficherInsert(sourceId, instanceId) {
+        ouvrir(vstSourcePane)
+        vstSource.show(sourceId, instanceId)
     }
     function capturePage(index) {
         const target = panneaux[index]
         ouvrir(target)
-        membres.forEach(p => p.ouvert = p === target)
+        membres.forEach(p => p.ouvert = p === target || (target === consolePane && p === outputsPane) || (target === enginePane && p === logPane))
     }
 
-    menuBar: OngletsEspaces { mixer: win }
+    function captureMeasures() {
+        ouvrir(wavePane)
+        ouvrir(responsePane)
+        ouvrir(spectrumPane)
+        ouvrir(measuredOutputsPane)
+    }
+    function captureMasterOverview() { ouvrir(masterPane) }
+
+    menuBar: null
+    readonly property string familleCourante: personnel ? "" : familles[onglet]?.label ?? ""
+
+    Shortcut {
+        sequence: "Ctrl+Esc"
+        context: Qt.ApplicationShortcut
+        autoRepeat: false
+        enabled: win.client.connected && win.store.engine.status === "running"
+        onActivated: GlobalActions.panic()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+R"
+        context: Qt.ApplicationShortcut
+        autoRepeat: false
+        enabled: win.client.connected && ["recording","paused"].includes(win.store.recording.state)
+        onActivated: GlobalActions.stopRecording()
+    }
 
     header: EngineBar {
+        id: commonBar
+        notifications: win.engineLog
+        recordingResource: win.recordingResource
         objectName: "engine-bar"
-        client: win.client
+        commands: win.engineCommands
         store: win.store
         connected: win.client.connected
-        baseUrl: win.client.baseUrl
+        settingsMenu: navigation.panneauxMenu
+        primaryText: win.familleCourante === Theme.mixage.label ? qsTr("Ajouter une source")
+                   : win.familleCourante === Theme.traitements.label ? qsTr("Ajouter un traitement") : ""
+        primaryEnabled: win.client.connected && (win.familleCourante !== Theme.traitements.label || commonBar.running)
+        onPrimaryTriggered: {
+            if (win.familleCourante === Theme.mixage.label) {
+                win.ouvrir(consolePane)
+                consoleTab.dialog.openFor(null)
+            } else {
+                win.ouvrir(processingPane)
+                traitements.addProcessing()
+            }
+        }
         workspaceError: win.erreurEspaces
+        onInspectInsert: (sourceId, instanceId) => win.afficherInsert(sourceId, instanceId)
+        OngletsEspaces { id: navigation; mixer: win; Layout.fillWidth: true; Layout.minimumWidth: 0 }
+    }
+    footer: StatusBar {
+        objectName: "status-bar"
+        store: win.store
+        connected: win.client.connected
+        counters: {
+            if (win.familleCourante === Theme.mixage.label)
+                return win.store.sources.count === 1 ? qsTr("1 source") : qsTr("%1 sources").arg(win.store.sources.count)
+            if (win.espaceMesures) return win.masterOverview ? "Master" : measures.target?.label || ""
+            const ws = traitements?.workspace
+            if (win.familleCourante !== Theme.traitements.label || !ws || traitements.showOverview || traitements.showSignalGraph || traitements.showLanes) return ""
+            const target = ws.isSource ? [ws.source?.displayName || ws.source?.name,ws.target].filter(Boolean).join(" · ") : ws.target
+            const stage = ws.chain.find(entry => entry.stage === (ws.pickedStage || ws.selectedStage))
+            return [target,stage?.label].filter(Boolean).join(" › ")
+        }
+        // Couleurs de la mini-chaîne des tranches (StripChainMap, ChainStage).
+        legend: win.familleCourante === Theme.mixage.label
+            ? [{label: qsTr("Actif"), color: Theme.ok}, {label: qsTr("Modèle non confirmé"), color: Theme.warn}] : []
     }
 
+    RowLayout {
+        id: measureNavigation
+        visible: win.espaceMesures
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.graphFramePadding
+        ActionButton {
+            text: qsTr("Mesures par cible")
+            checked: !win.masterOverview
+            onClicked: win.ouvrir(wavePane)
+        }
+        ActionButton {
+            objectName: "show-master-overview"
+            text: qsTr("Vue Master")
+            checked: win.masterOverview
+            onClicked: win.ouvrir(masterPane)
+        }
+    }
+    GridLayout {
+        id: measuresHeader
+        anchors.top: measureNavigation.bottom
+        columns: win.mesuresEtroites ? 2 : 5
+        visible: win.espaceMesures && !win.masterOverview
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Theme.graphFramePadding
+        Label { text: qsTr("Cible") }
+        Styled.ComboBox {
+            objectName: "measures-target"
+            Accessible.name: qsTr("Cible des mesures")
+            model: measures.choices
+            textRole: "label"
+            currentIndex: measures.choices.indexOf(measures.target)
+            enabled: !measures.followProcessing
+            onActivated: index => {
+                measures.selectedScope = measures.choices[index].scope
+                measures.selectedId = measures.choices[index].id
+            }
+        }
+        Label {
+            text: [measures.target?.id, measures.target?.width ? (measures.target.width === 1 ? qsTr("1 canal") : qsTr("%1 canaux").arg(measures.target.width)) : ""].filter(Boolean).join(" · ")
+            color: Theme.textSecondary
+        }
+        ToggleSwitch {
+            objectName: "measures-follow"
+            label: qsTr("Suivre la sélection de Traitements")
+            checked: measures.followProcessing
+            onToggled: value => measures.followProcessing = value
+        }
+        Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignRight
+            elide: Text.ElideRight
+            Layout.columnSpan: win.mesuresEtroites ? 2 : 1
+            visible: !win.mesuresEtroites || !!measuredResponse.stageSummary
+            text: measuredResponse.stageSummary ? qsTr("Chaîne : %1").arg(measuredResponse.stageSummary) : ""
+            color: Theme.textSecondary
+        }
+    }
+
+    RowLayout {
+        id: diagnosticNavigation
+        visible: win.espaceDiagnostic
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.leftMargin: Theme.graphFramePadding
+        ActionButton {
+            objectName: "diagnostic-engine-view"
+            label: qsTr("Moteur et journal")
+            checked: !win.diagnosticApi
+            onClicked: win.diagnosticApi = false
+        }
+        ActionButton {
+            objectName: "diagnostic-api-view"
+            label: apiTab.document.openapi ? qsTr("API · %1").arg(apiTab.operations.length) : qsTr("API")
+            checked: win.diagnosticApi
+            onClicked: win.diagnosticApi = true
+        }
+    }
+
+    Flickable {
+        id: measureViewport
+        objectName: "measures-scroll"
+        anchors.fill: parent
+        anchors.topMargin: (measureNavigation.visible ? measureNavigation.height : 0)
+                           + (measuresHeader.visible ? measuresHeader.implicitHeight + Theme.graphFramePadding : 0)
+                           + (diagnosticNavigation.visible ? diagnosticNavigation.implicitHeight : 0)
+        contentWidth: width
+        contentHeight: win.mesuresEtroites && !win.masterOverview ? Math.max(height, Theme.measuresWaveHeight + 2 * Theme.responseHeight + 180) : height
+        interactive: win.mesuresEtroites && !win.masterOverview
+        flickableDirection: Flickable.VerticalFlick
+        clip: true
+        ScrollBar.vertical: ScrollBar { policy: win.mesuresEtroites ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+    }
     Zone {
         id: zones
+        parent: measureViewport.contentItem
+        orientation: (win.vstEmpile || win.mesuresEtroites) ? Qt.Vertical : Qt.Horizontal
         anchors.fill: parent
-        anchors.margins: 6
+        anchors.margins: Theme.responseInset
         Zone {
             id: gauche
             orientation: Qt.Vertical
             visible: win.transfert || Array.from(contentChildren).some(p => p.ancre)
-            SplitView.fillWidth: true
+            SplitView.fillHeight: win.vstEmpile || win.mesuresEtroites
+            SplitView.fillWidth: !win.espaceDiagnostic || win.diagnosticApi
             SplitView.minimumWidth: Math.max(250, minimum(true))
+            Panneau {
+                id: masterPane
+                objectName: "master-overview"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.mesures
+                titre: qsTr("Vue Master")
+                SplitView.fillHeight: true
+                Loader {
+                    anchors.fill: parent
+                    active: masterPane.ancre || masterPane.flottant && masterPane.ouvert
+                    sourceComponent: MasterOverview {
+                        store: win.store
+                        connected: win.client.connected
+                        target: win.processingResources?.output("master") || null
+                        analyzer: win.analyzerResource
+                        heldPeaks: spectrum.held.mid || []
+                        selectedStage: traitements?.workspace?.target === "master"
+                            ? traitements.workspace.pickedStage || traitements.workspace.selectedStage : ""
+                        recorder: win.recordingResource
+                        onStagePicked: stage => win.afficherTraitements("master", true, stage)
+                    }
+                }
+            }
             Panneau {
                 id: consolePane
                 objectName: "console"
@@ -219,13 +441,17 @@ FenetrePanneaux {
                 titre: "Console"
                 SplitView.fillHeight: true
                 ConsoleTab {
+                    id: consoleTab
+                    dspLibrary: win.dspLibrary
+                    sourceCommands: win.sourceCommands
+                    processingResources: win.processingResources
                     anchors.fill: parent
                     client: win.client
                     store: win.store
                     enabled: win.client.connected
                     includeOutputs: false
-                    onProcessingRequested: id => win.afficherTraitements(id, false)
-                    onOutputProcessingRequested: name => win.afficherTraitements(name, true)
+                    onProcessingRequested: (id,stage) => win.afficherTraitements(id, false, stage)
+                    onOutputProcessingRequested: (name,stage) => win.afficherTraitements(name, true, stage)
                 }
             }
             Panneau {
@@ -237,7 +463,13 @@ FenetrePanneaux {
                 ouvert: false
                 SplitView.preferredHeight: 450
                 ProcessingTab {
+                    onInsertRequested: (id, instanceId) => win.afficherInsert(id, instanceId)
+                    dspLibrary: win.dspLibrary
+                    vstCatalog: win.vstInserts?.catalog || null
                     id: traitements
+                    overviewResource: win.overviewResource
+                    processingResources: win.processingResources
+                    signalTopology: win.signalTopology
                     objectName: "processing"
                     anchors.fill: parent
                     client: win.client
@@ -245,8 +477,28 @@ FenetrePanneaux {
                     enabled: win.client.connected
                     curves: win.curves
                     waveformStream: win.waveformStream
-                    waveformHost: waveHost
-                    responseHost: responseHostItem
+                    inlineMeasures: false
+                }
+            }
+            Panneau {
+                id: vstCatalogPane
+                objectName: "vst-catalog"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.effetsVst
+                titre: qsTr("Catalogue des effets")
+                SplitView.fillHeight: true
+                outilsEntete: vstCatalogue.externalHeader ? vstCatalogue.headerTools : null
+                VstCatalogTab {
+                    id: vstCatalogue
+                    externalHeader: width >= Theme.graphCompactWidth
+                    anchors.fill: parent
+                    client: win.client
+                    catalog: win.vstInserts?.catalog || null
+                    sourceName: vstSource.sourceName
+                    insertionProblem: vstSource.insertionProblem
+                    selectedPath: vstSource.selectedPath
+                    onEffectChosen: path => vstSource.chooseEffect(path)
+                    onInsertRequested: path => vstSource.insertEffect(path)
                 }
             }
             Panneau {
@@ -256,7 +508,7 @@ FenetrePanneaux {
                 famille: Theme.session
                 titre: "Presets"
                 ouvert: false
-                PresetsTab { anchors.fill: parent; client: win.client; enabled: win.client.connected }
+                PresetsTab { anchors.fill: parent; resource: win.presetsResource; enabled: win.client.connected }
             }
             Panneau {
                 id: routingPane
@@ -273,19 +525,33 @@ FenetrePanneaux {
                 dansOnglet: win.membres.includes(this)
                 titreMenu: "Onde avant / après"
                 famille: Theme.mesures
-                hauteurCompacte: traitements.workspace.hauteurOndeRepliee < 0 ? -1 : Math.max(waveHint.visible ? waveHint.implicitHeight : 0, traitements.workspace.hauteurOndeRepliee)
-                titre: "Onde avant / après" + (traitements.source && traitements.scope === "source" ? " · " + traitements.source.name : "")
-                ouvert: false
-                SplitView.preferredHeight: 230
-                Item {
-                    id: waveHost
+                titre: qsTr("Onde avant / après")
+                sousTitre: win.measuresSource ? measuredWave.subtitle : measures.target?.label || ""
+                ouvert: true
+                SplitView.preferredHeight: Theme.measuresWaveHeight
+                SplitView.minimumHeight: win.espaceMesures ? Theme.measuresWaveHeight : 88
+                SplitView.maximumHeight: win.espaceMesures ? Theme.measuresWaveHeight : Infinity
+                ColumnLayout {
+                    id: waveContents
                     anchors.fill: parent
-                    enabled: win.client.connected
                     Label {
-                        anchors.centerIn: parent
-                        id: waveHint
-                        visible: !traitements.source || traitements.scope !== "source"
-                        text: "Sélectionnez une source dans Traitements."
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        visible: !win.measuresSource
+                        text: qsTr("L’onde n’est disponible que pour les sources.")
+                    }
+                    WaveformPanel {
+                        id: measuredWave
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: win.measuresSource
+                        source: measures.source
+                        dspTarget: win.measuresResource
+                        waveformStream: win.waveformStream
+                        canAcquire: win.client.connected && win.store.engine.status === "running"
+                        stretch: true
                     }
                 }
             }
@@ -295,24 +561,85 @@ FenetrePanneaux {
                 dansOnglet: win.membres.includes(this)
                 titreMenu: "Réponse en fréquence"
                 famille: Theme.mesures
-                hauteurCompacte: traitements.workspace.hauteurReponseRepliee
-                titre: "Réponse en fréquence · " + (traitements.scope === "output" ? traitements.output : traitements.source?.name || "Sources")
-                ouvert: false
+                hauteurCompacte: measuredResponse.expanded ? -1 : measuredResponse.implicitHeight
+                titre: qsTr("Réponse en fréquence")
+                sousTitre: [measures.target?.label, measuredResponse.scaleDescription].filter(Boolean).join(" · ")
+                ouvert: true
+                SplitView.fillHeight: true
                 SplitView.preferredHeight: 270
-                Item { id: responseHostItem; anchors.fill: parent }
+                ResponsePanel {
+                    id: measuredResponse
+                    objectName: "measures-response"
+                    anchors.fill: parent
+                    target: win.measuresResource
+                    isSource: win.measuresSource
+                    disclosure: !win.espaceMesures
+                    trackContext: win.espaceMesures && !win.masterOverview
+                    running: win.client.connected && win.store.engine.status === "running"
+                    targetLabel: measures.target?.label || ""
+                    previewOverrides: measures.target?.scope === traitements.scope && measures.target?.id === measures.processingId
+                                      ? traitements.workspace.pagePreviewOverrides() : ({})
+                }
+            }
+            Panneau {
+                id: dictionaryPane
+                objectName: "dictionary"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.dictionnaire
+                titre: famille.label
+                DspDictionaryTab {
+                    id: dictionary
+                    startEngineAction: QtObject {
+                        readonly property bool enabled: commonBar.connected && commonBar.canStart && !!commonBar.commands
+                        function trigger() { if (enabled) commonBar.lifecycle("start") }
+                    }
+                    store: win.store
+                    anchors.fill: parent
+                    parameters: win.store.parameters
+                    dspLibrary: win.dspLibrary
+                }
+                Connections {
+                    target: win.dspLibrary
+                    ignoreUnknownSignals: true
+                    function onSheetRequested(payload) {
+                        for (let item = payload.origin; item; item = item.parent) {
+                            if (item === traitements.workspace) {
+                                traitements.workspace.openSheet(payload)
+                                return
+                            }
+                        }
+                        win.choisir(win.onglets.indexOf(Theme.dictionnaire.label))
+                        dictionaryPane.ouvert = true
+                        dictionary.openStage(payload)
+                    }
+                }
+            }
+            Panneau {
+                id: enginePane
+                objectName: "engine"
+                dansOnglet: win.membres.includes(this) && (!win.espaceDiagnostic || !win.diagnosticApi)
+                famille: Theme.diagnostic
+                titre: "Moteur"
+                ouvert: false
+                EngineTab {
+                    onJournalRequested: message => { win.ouvrir(logPane); diagnosticJournal.showMessage(message) }
+                    onGraphRequested: { win.ouvrir(processingPane); traitements.showSignalGraph = true }
+                    notifications: win.engineLog; commands: win.engineCommands; nodeTree: win.nodeTree; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
             }
             Panneau {
                 id: apiPane
                 objectName: "api"
-                dansOnglet: win.membres.includes(this)
+                dansOnglet: win.membres.includes(this) && (!win.espaceDiagnostic || win.diagnosticApi)
                 famille: Theme.diagnostic
                 titre: "API"
                 ouvert: false
-                ApiTab { anchors.fill: parent; client: win.client; parameters: win.store.parameters }
+                ApiTab { id: apiTab; anchors.fill: parent; resource: win.apiDescription; connected: win.client.connected }
             }
         }
         Zone {
             id: droite
+            SplitView.fillWidth: win.espaceDiagnostic && !win.diagnosticApi
+            SplitView.preferredHeight: win.mesuresEtroites ? Theme.responseHeight + 154 : win.vstEmpile ? zones.height / 2 : -1
             orientation: Qt.Vertical
             visible: win.transfert || Array.from(contentChildren).some(p => p.ancre)
             SplitView.preferredWidth: 355
@@ -330,8 +657,8 @@ FenetrePanneaux {
                     anchors.fill: parent
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
-                    ScrollBar.horizontal: ScrollBar {}
+                    ScrollBar.vertical: Styled.ScrollBar {}
+                    ScrollBar.horizontal: Styled.ScrollBar {}
                     contentWidth: Math.max(width, outputRow.implicitWidth)
                     contentHeight: Math.max(height, outputRow.implicitHeight)
                     RowLayout {
@@ -341,14 +668,15 @@ FenetrePanneaux {
                         Repeater {
                             model: ["master", "cue"]
                             OutputStrip {
+                                dspLibrary: win.dspLibrary
                                 required property string modelData
                                 Layout.fillHeight: true
                                 Layout.fillWidth: true
-                                client: win.client
+                                resource: win.processingResources?.output(modelData) || null
                                 store: win.store
                                 enabled: win.client.connected
                                 output: modelData
-                                onProcessingRequested: win.afficherTraitements(modelData, true)
+                                onProcessingRequested: stage => win.afficherTraitements(modelData, true, stage)
                             }
                         }
                     }
@@ -361,14 +689,43 @@ FenetrePanneaux {
                 famille: Theme.mesures
                 hauteurCompacte: spectrum.expanded ? -1 : spectrum.implicitHeight
                 titre: "Spectre Master"
-                ouvert: false
+                ouvert: true
+                SplitView.fillHeight: true
                 AnalyzerPanel {
                     id: spectrum
+                    disclosure: !win.espaceMesures
+                    expanded: true
                     objectName: "analyzer-panel"
+                    anchors.fill: parent
+                    resource: win.analyzerResource
+                    store: win.store
+                    connected: win.client.connected
+                }
+            }
+            Panneau {
+                id: measuredOutputsPane
+                objectName: "measured-outputs"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.mesures
+                titre: qsTr("Sorties")
+                SplitView.preferredHeight: 154
+                MeasuredOutputs { anchors.fill: parent; store: win.store; running: win.client.connected && win.store.engine.status === "running" }
+            }
+            Panneau {
+                id: vstSourcePane
+                objectName: "vst-source"
+                dansOnglet: win.membres.includes(this)
+                famille: Theme.effetsVst
+                titre: qsTr("Inserts par source")
+                SplitView.fillHeight: true
+                VstSourcePanel {
+                    id: vstSource
+                    processingResources: win.processingResources
                     anchors.fill: parent
                     client: win.client
                     store: win.store
-                    connected: win.client.connected
+                    resource: win.vstInserts
+                    dspLibrary: win.dspLibrary
                 }
             }
             Panneau {
@@ -383,29 +740,20 @@ FenetrePanneaux {
                     anchors.fill: parent
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: Styled.ScrollBar {}
                     contentWidth: width
                     contentHeight: transport.implicitHeight
-                    RecordBar { id: transport; objectName: "record-bar"; width: parent.width; client: win.client; store: win.store; connected: win.client.connected }
+                    RecordBar { id: transport; objectName: "record-bar"; width: parent.width; resource: win.recordingResource; store: win.store; connected: win.client.connected }
                 }
-            }
-            Panneau {
-                id: enginePane
-                objectName: "engine"
-                dansOnglet: win.membres.includes(this)
-                famille: Theme.diagnostic
-                titre: "Moteur"
-                ouvert: false
-                EngineTab { anchors.fill: parent; client: win.client; store: win.store; enabled: win.client.connected }
             }
             Panneau {
                 id: logPane
                 objectName: "log"
-                dansOnglet: win.membres.includes(this)
+                dansOnglet: win.membres.includes(this) && (!win.espaceDiagnostic || !win.diagnosticApi)
                 famille: Theme.diagnostic
                 titre: "Journal"
                 ouvert: false
-                LogTab { anchors.fill: parent; client: win.client; connected: win.client.connected }
+                LogTab { id: diagnosticJournal; anchors.fill: parent; resource: win.engineLog; connected: win.client.connected }
             }
         }
     }

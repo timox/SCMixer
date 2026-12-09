@@ -8,13 +8,16 @@ Application native Qt 6.12 (QML et C++) qui pilote, à la souris, tous les régl
 flowchart LR
     subgraph Desktop[Interface Qt]
         QML["Onglets QML<br/>Console, Traitements, Presets, Routage, Moteur"]
+        RES["Ressources C++ par domaine"]
         API["ApiClient<br/>(Api)"]
         STORE["StateStore<br/>(Engine)"]
         CURVES["CurveMath"]
         VASIO["TimoxVasioClient<br/>(Vasio)"]
     end
-    QML -- "requêtes" --> API
-    API -- "réponses, événements" --> STORE
+    QML -- "intentions" --> RES
+    RES -- "opérations OpenAPI" --> API
+    API -- "réponse au demandeur" --> RES
+    API -- "instantané initial, catalogue, événements" --> STORE
     STORE -- "état confirmé" --> QML
     QML --> CURVES
     API -- "HTTP + WebSocket" --> ENGINE["Service moteur<br/>127.0.0.1:3100"]
@@ -29,7 +32,8 @@ flowchart LR
 - **Lissage de l’onde.** Cet étage optionnel de chaque source applique un filtre de Savitzky–Golay sur cinq échantillons avant le compresseur d’entrée. L’intensité règle la proportion du signal lissé. Actif, l’étage ajoute deux échantillons de délai.
 - **Plages venant de l'API.** Plages, pas, défauts, unités, échelles, libellés, groupes (principal, avancé), conversions vers la grandeur jouée (Hz, dB) et conditions d'usage (largeur de source, modèle) viennent de `GET /api/parameters`. La chaîne de chaque source et de chaque sortie (ordre, état, modèle, liens vers l'aide SuperCollider des UGens utilisés) vient de `GET …/processing-graph`. Aucune plage n'est écrite dans le QML ou le C++ ; `tests/tst_noranges.cpp` le vérifie.
 - **Dictionnaire DSP.** Le bouton « Fiche DSP » ouvre une fiche latérale avec les définitions des arguments, les liens vers l’aide locale de SuperCollider et l’extrait de code coloré. Le survol d’un argument ou d’un potentiomètre met en évidence son correspondant. L’onglet « Notes » conserve du texte libre localement, par traitement et par modèle. Dans API, « Dictionnaire DSP » affiche les données JSON du même catalogue, y compris les SynthDefs techniques du moteur.
-- **Regroupement des réglages.** Pour un même chemin, une seule requête `PUT` est en vol ; la plus récente remplace celle en attente.
+- **Regroupement des réglages.** Pendant un PATCH d’étage, les modifications suivantes sont regroupées par champ. La dernière valeur de chaque champ est envoyée après la réponse.
+- **Sonde spectrale du graphe audio.** Sélectionner un nœud qui lit et écrit de l’audio dans Traitements → Graphe audio. Dans son inspecteur, choisir le canal avant et le canal après, puis « Sonder avant / après ». Les deux sondes lisent le même bloc de calcul de part et d’autre du nœud. Sur un bus additionné, le spectre après inclut le signal déjà présent. La courbe avant est pointillée et la courbe après est pleine. L’historique conserve les 40 derniers relevés, les plus récents en bas. « Figer le spectre » permet de les parcourir au clavier. Une fenêtre de Hann de 8192 échantillons donne un pas de 5,86 Hz à 48 kHz. Le repère indique la hausse locale la plus énergétique une fois le gain global compensé. L’écart affiché en dB est la différence réellement mesurée. Les captures sont espacées et un effet à latence peut décaler les transitoires entre les deux bus.
 - **Connexion.** Sans connexion, un bandeau « API indisponible » s'affiche, les contrôles sont désactivés et une reconnexion est tentée toutes les 2 s. À chaque connexion, l'état complet et le catalogue des paramètres sont relus.
 
 ## Construction
@@ -50,6 +54,8 @@ Les données de test (`tests/fixtures/state.json`, `parameters.json`) sont des r
 1. Démarrer le service moteur : `engine\engine.cmd start`.
 2. Lancer directement `desktop\build\mingw\scmixer.exe`.
 3. Démarrer le moteur audio depuis l'onglet Moteur.
+
+La console ouvre chaque étage depuis sa pastille. Les volumes se saisissent en dB et la graduation des niveaux est commune aux faders et aux vumètres. Dans Traitements, le volet de la fiche DSP partage son contexte avec les réglages. ↗ le détache et Échap revient au bouton de la fiche.
 
 Option de vérification : `scmixer.exe --capture <dossier>` attend l'état de l'API, enregistre une capture PNG de chaque onglet puis de chaque page d'étage (première source, Master), puis quitte.
 

@@ -10,18 +10,28 @@ const EmptyBody = z.strictObject({});
 export function registerRecordingRoutes(api, engine) {
   const recorder = engine.recorder;
   const requireRunning = () => {
-    if (engine.state().status !== 'running') throw new ApiError('ENGINE_NOT_RUNNING', 409, 'Le moteur n\'est pas démarré.');
+    if (engine.state().status !== 'running')
+      throw new ApiError('ENGINE_NOT_RUNNING', 409, "Le moteur n'est pas démarré.");
   };
-  api.get('/recording', route((req, res) => res.json(recorder.state())));
-  api.post('/recording/start', route(async (req, res) => {
-    const { sampleFormat } = parse(RecordingStart, req.body, 'Enregistrement');
-    requireRunning();
-    res.json(await recorder.start(sampleFormat));
-  }));
+  api.get(
+    '/recording',
+    route((req, res) => res.json(recorder.state())),
+  );
+  api.post(
+    '/recording/start',
+    route(async (req, res) => {
+      const { sampleFormat } = parse(RecordingStart, req.body, 'Enregistrement');
+      requireRunning();
+      res.json(await recorder.start(sampleFormat));
+    }),
+  );
   for (const action of ['pause', 'resume', 'stop']) {
-    api.post(`/recording/${action}`, route(async (req, res) => {
-      parse(EmptyBody, req.body ?? {}, 'Corps');
-      res.json(await recorder[action]());
-    }));
+    api.post(
+      `/recording/${action}`,
+      route(async (req, res) => {
+        parse(EmptyBody, req.body ?? {}, 'Corps');
+        res.json(await recorder[action]());
+      }),
+    );
   }
 }

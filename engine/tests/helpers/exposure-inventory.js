@@ -44,12 +44,13 @@ const eq = (scope, stage) => [
   ['Lag', 'lagTime', scope, stage, 'controlLag'],
 ];
 
-const pass = (ugens, stage) => ugens.flatMap((ugen) => [
-  [ugen, 'freq', SRC, stage, 'freq'],
-  [ugen, 'rq', SRC, stage, 'q'],
-  [ugen, 'mul', SRC, stage, 'mul'],
-  [ugen, 'add', SRC, stage, 'add'],
-]);
+const pass = (ugens, stage, resonance = true) =>
+  ugens.flatMap((ugen) => [
+    [ugen, 'freq', SRC, stage, 'freq'],
+    ...(resonance ? [[ugen, 'rq', SRC, stage, 'q']] : []),
+    [ugen, 'mul', SRC, stage, 'mul'],
+    [ugen, 'add', SRC, stage, 'add'],
+  ]);
 
 export const INVENTORY = [
   ['SoundIn', 'mul', SRC, 'input', 'mul'],
@@ -58,11 +59,13 @@ export const INVENTORY = [
   ...compander('Compander', SRC, 'inputCompressor'),
   ...eq(SRC, 'eq'),
   ...pass(['BHiPass', 'RHPF', 'BHiPass4'], 'hp'),
+  ...pass(['HPF'], 'hp', false),
   ['RHPF', 'freq (plancher)', SRC, 'hp', 'floorHz'],
   ['LinExp', 'dstlo', SRC, 'hp', 'minHz'],
   ['LinExp', 'dsthi', SRC, 'hp', 'maxHz'],
   ['Lag', 'lagTime', SRC, 'hp', 'controlLag'],
-  ...pass(['BLowPass', 'RLPF', 'BLowPass4', 'MoogFF'], 'lp'),
+  ...pass(['BLowPass', 'RLPF', 'BLowPass4'], 'lp'),
+  ...pass(['MoogFF', 'LPF'], 'lp', false),
   ['MoogFF', 'gain', SRC, 'lp', 'gain'],
   ['MoogFF', 'reset', SRC, 'lp', 'reset (action)'],
   ['LinExp', 'dstlo', SRC, 'lp', 'minHz'],
@@ -82,13 +85,15 @@ export const INVENTORY = [
   ['HPF', 'freq', SRC, 'bandCompressor.crossover', 'lowMidFreq'],
   ['LPF', 'freq', SRC, 'bandCompressor.crossover', 'midHighFreq'],
   ['HPF', 'freq', SRC, 'bandCompressor.crossover', 'midHighFreq'],
-  ...['lowLp', 'midHp', 'midLp', 'highHp'].flatMap((cascade) => [1, 2].flatMap((n) => {
-    const ugen = cascade.endsWith('Lp') ? 'LPF' : 'HPF';
-    return [
-      [ugen, `mul (${cascade} ${n})`, SRC, 'bandCompressor.crossover', `${cascade}${n}Mul`],
-      [ugen, `add (${cascade} ${n})`, SRC, 'bandCompressor.crossover', `${cascade}${n}Add`],
-    ];
-  })),
+  ...['lowLp', 'midHp', 'midLp', 'highHp'].flatMap((cascade) =>
+    [1, 2].flatMap((n) => {
+      const ugen = cascade.endsWith('Lp') ? 'LPF' : 'HPF';
+      return [
+        [ugen, `mul (${cascade} ${n})`, SRC, 'bandCompressor.crossover', `${cascade}${n}Mul`],
+        [ugen, `add (${cascade} ${n})`, SRC, 'bandCompressor.crossover', `${cascade}${n}Add`],
+      ];
+    }),
+  ),
   ['Lag', 'lagTime', SRC, 'bandCompressor.crossover', 'controlLag'],
   ['Pan2', 'pos', SRC, 'mix', 'balance'],
   ['Pan2', 'level', SRC, 'mix', 'panLevel'],
@@ -169,16 +174,40 @@ export const DOCUMENTED_ARGS = {
  * Constantes fixes documentées : état initial d'un mécanisme, pas un paramètre de son.
  */
 export const FIXED_CONSTANTS = [
-  ['VarLag', 'start', "Niveau initial du fondu d'entrée de l'étage mix : 0 (VarLag.new1, Filter.sc : `start = start ? in`, donc sans start la montée partirait de la valeur courante de l'entrée, soit pas de fondu). Constante fixe, état initial d'un fondu, pas un réglage de son ; la durée du fondu est fixée par le moteur (période matérielle)."],
+  [
+    'VarLag',
+    'start',
+    "Niveau initial du fondu d'entrée de l'étage mix : 0 (VarLag.new1, Filter.sc : `start = start ? in`, donc sans start la montée partirait de la valeur courante de l'entrée, soit pas de fondu). Constante fixe, état initial d'un fondu, pas un réglage de son ; la durée du fondu est fixée par le moteur (période matérielle).",
+  ],
 ];
 
 /** Arguments documentés volontairement non exposés, avec la justification écrite. */
 export const EXCLUSIONS = [
   ['VarLag', 'time', 'Le fondu de retrait est contrôlé par le moteur sur mx_mix via fadeSeconds.'],
-  ['VarLag', 'warp', 'Fixé à la construction du SynthDef : VarLag.new1 (Filter.sc) évalue `Env.shapeNames[warp]` et `curve != 1` dans sclang pour choisir entre le UGen VarLag (linéaire) et un EnvGen dont le niveau initial est `in` ; une valeur de contrôle (UGen) ne peut pas être évaluée à ce stade et un EnvGen à niveau initial `in` supprimerait la rampe (VarLag.schelp : warp « determines the shape », Env.shapeNumber requis pour piloter de l\'extérieur sans garantie de rampe). Rampe linéaire retenue, exposée par fadeSeconds.'],
-  ['VarLag', 'curvature', 'N\'agit que si warp vaut 5 (VarLag.schelp : « Control curvature if warp input is 5 ») ; warp étant fixé linéaire, curvature est sans effet.'],
-  ['VarLag', 'mul', 'mul appliqué à la rampe de mélange changerait le poids du second signal sans changer celui du premier : la somme des poids cesserait de valoir 1 (1 - blend, blend). Le fondu complémentaire n\'a de sens qu\'avec mul = 1.'],
-  ['VarLag', 'add', 'add décalerait les deux poids dans le même sens : même raison que mul, la somme des poids ne vaudrait plus 1.'],
-  ['Lag', 'mul', 'Lag lisse un contrôle : mul/add appliqués au contrôle lissé dupliqueraient le paramètre lui-même (Lag.schelp : « Output will be multiplied by this value »).'],
+  [
+    'VarLag',
+    'warp',
+    "Fixé à la construction du SynthDef : VarLag.new1 (Filter.sc) évalue `Env.shapeNames[warp]` et `curve != 1` dans sclang pour choisir entre le UGen VarLag (linéaire) et un EnvGen dont le niveau initial est `in` ; une valeur de contrôle (UGen) ne peut pas être évaluée à ce stade et un EnvGen à niveau initial `in` supprimerait la rampe (VarLag.schelp : warp « determines the shape », Env.shapeNumber requis pour piloter de l'extérieur sans garantie de rampe). Rampe linéaire retenue, exposée par fadeSeconds.",
+  ],
+  [
+    'VarLag',
+    'curvature',
+    "N'agit que si warp vaut 5 (VarLag.schelp : « Control curvature if warp input is 5 ») ; warp étant fixé linéaire, curvature est sans effet.",
+  ],
+  [
+    'VarLag',
+    'mul',
+    "mul appliqué à la rampe de mélange changerait le poids du second signal sans changer celui du premier : la somme des poids cesserait de valoir 1 (1 - blend, blend). Le fondu complémentaire n'a de sens qu'avec mul = 1.",
+  ],
+  [
+    'VarLag',
+    'add',
+    'add décalerait les deux poids dans le même sens : même raison que mul, la somme des poids ne vaudrait plus 1.',
+  ],
+  [
+    'Lag',
+    'mul',
+    'Lag lisse un contrôle : mul/add appliqués au contrôle lissé dupliqueraient le paramètre lui-même (Lag.schelp : « Output will be multiplied by this value »).',
+  ],
   ['Lag', 'add', 'Voir mul : add appliqué au contrôle lissé dupliquerait le paramètre lui-même.'],
 ];

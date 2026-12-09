@@ -4,6 +4,8 @@
 
 function Controller()
 {
+    if (installer.isInstaller())
+        installer.setDefaultPageVisible(QInstaller.ComponentSelection, false);
 }
 
 function missingPrerequisites()
@@ -36,47 +38,40 @@ function offerUpdate(directory)
 {
     var maintenance = directory + "/Desinstaller-SCMixer.exe";
     var version = installer.value("ProductVersion");
-    var repoName = "SCMixer-" + version + "-UpdateRepo";
-    var archive = installer.value("InstallerDirPath") + "/" + repoName + ".zip";
     var title = "Mettre à jour SCMixer";
-    if (QMessageBox.question("scmixer.update.confirm", title,
-            "Mettre à jour l’installation de SCMixer vers la version " + version + " ?\n\n" + directory
-            + "\n\nLes sessions sont conservées.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) !== QMessageBox.Yes)
-        return;
-    var probe = installer.execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", "@VERSION_PROBE@"], directory + "\n", "UTF-8", "UTF-8");
+    // Qt transmet le dossier comme argument. Les deux parcours utilisent la même sonde et INSTALL_ROOT.
+    var probe = installer.execute("node", ["-e",
+        "const r=require('node:child_process').spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',process.argv[2]],{env:{...process.env,INSTALL_ROOT:process.argv[1]},stdio:'ignore',windowsHide:true});process.exit(r.status??2)",
+        directory, "@VERSION_PROBE@"]);
     if (probe.length === 2 && probe[1] === 0) {
         QMessageBox.information("scmixer.update.current", title, "SCMixer " + version + " est déjà à jour.");
         gui.rejectWithoutPrompt();
         return;
     }
+    if (QMessageBox.question("scmixer.update.confirm", title,
+            "Mettre à jour l’installation de SCMixer vers la version " + version + " ?\n\n" + directory
+            + "\n\nLes sessions sont conservées.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) !== QMessageBox.Yes)
+        return;
     if (installer.isProcessRunning("scmixer.exe")) {
         QMessageBox.warning("scmixer.update.running", title, "Ferme SCMixer, puis relance la mise à jour.");
         return;
     }
-    if (!installer.fileExists(archive)) {
-        QMessageBox.warning("scmixer.update.archive", title,
-            "Place le fichier " + repoName + ".zip à côté du setup, puis relance la mise à jour.");
-        return;
-    }
-
     var temp = installer.execute("node", ["-e", "const p=require('node:path');process.stdout.write(require('node:fs').mkdtempSync(p.join(require('node:os').tmpdir(),'SCMixer-update-')))"], "", "UTF-8", "UTF-8");
     var result = [];
     var logPath = "";
     if (temp.length === 2 && temp[1] === 0 && temp[0]) {
         var staging = temp[0];
         try {
-            var extracted = installer.execute("tar.exe", ["-xf", archive, "-C", staging]);
-            var repo = installer.fromNativeSeparators(staging) + "/" + repoName;
-            if (extracted.length === 2 && extracted[1] === 0 && installer.fileExists(repo + "/Updates.xml")) {
+            var repo = installer.fromNativeSeparators(staging) + "/update";
+            var extracted = installer.performOperation("CreateLocalRepository", [installer.value("InstallerFilePath"), repo]);
+            if (extracted && installer.fileExists(repo + "/Updates.xml")) {
                 var repoUrl = "file:///" + encodeURI(repo).replace(/#/g, "%23");
                 // Le setup conserve son cache IFW verrouillé pendant l’exécution de l’outil de maintenance.
                 result = installer.execute(maintenance, ["--cache-path", staging + "/cache", "--set-temp-repository", repoUrl,
                     "--accept-licenses", "--default-answer", "--confirm-command", "update",
                     "fr.scmixer.desktop", "fr.scmixer.engine"], "", "UTF-8", "UTF-8");
             } else {
-                result = extracted.length ? extracted : ["Impossible d’extraire le dépôt de mise à jour.", 1];
-                if (result[1] === 0)
-                    result = ["Le dépôt de mise à jour est incomplet (Updates.xml manquant).", 1];
+                result = ["Impossible de lire les paquets intégrés à cet installateur.", 1];
             }
             if (result[1] !== 0) {
                 var detail = result.length ? "Code retour : " + result[1] + "\n\n" + result[0]
@@ -108,6 +103,13 @@ Controller.prototype.TargetDirectoryPageCallback = function ()
     if (!this.targetMessage) {
         this.targetMessage = page.MessageLabel.text;
         var field = page.TargetDirectoryLineEdit;
+        var standard = installer.value("ApplicationsDirX64") + "/SCMixer";
+        if (installer.fileExists(standard + "/Desinstaller-SCMixer.exe")) {
+            field.text = installer.toNativeSeparators(standard);
+            field.readOnly = true;
+            if (page.TargetDirectoryButton)
+                page.TargetDirectoryButton.enabled = false;
+        }
         var label = page.MessageLabel;
         var message = this.targetMessage;
         var selectedInstallation = function () {
@@ -117,7 +119,7 @@ Controller.prototype.TargetDirectoryPageCallback = function ()
         this.selectedInstallation = selectedInstallation;
         this.refreshUpdateLink = function () {
             label.setText(selectedInstallation()
-                ? 'SCMixer est déjà installé dans ce dossier. <a href="update">Mettre à jour SCMixer</a> ou choisir un autre dossier.'
+                ? 'SCMixer est déjà installé dans ce dossier. <a href="update">Mettre à jour SCMixer</a>.'
                 : message);
         };
         field.textChanged.connect(this.refreshUpdateLink);

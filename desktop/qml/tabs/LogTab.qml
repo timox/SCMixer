@@ -1,115 +1,98 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import "../controls/EngineStatus.js" as EngineStatus
+import SCMixer.Theme
+import SCMixer.Models
 
-// Onglet Journal : sortie de sclang et de scsynth et repères du service, telle que publiée par l'API.
-// À chaque connexion, GET /api/engine/log?after=<dernier numéro affiché> ; ensuite, événements engineLog.
-// Une ligne déjà affichée (numéro inférieur ou égal) est ignorée. La vue suit la fin du journal tant que
-// l'utilisateur n'est pas remonté.
 Item {
     id: tab
-    property var client: null
+    required property var resource
     property bool connected: false
-    property int lastSeq: 0
-    readonly property int capacity: 5000
-    property alias lines: model
-    readonly property string logPath: "/api/engine/log"
-    property string pendingPath: ""
-    property string loadError: ""
-    property var liveDuringLoad: []
+    readonly property string loadError: resource?.error || ""
 
-    function append(line) {
-        if (line.seq <= lastSeq)
-            return;
-        lastSeq = line.seq;
-        model.append({ seq: line.seq, time: line.time, stream: line.stream, message: line.text });
-        if (model.count > capacity)
-            model.remove(0, model.count - capacity);
+    property string stream: ""
+    JournalFilter { id: filtered; sourceModel: tab.resource; stream: tab.stream; query: search.text }
+    JournalFilter { id: errors; sourceModel: tab.resource; stream: "errors" }
+    function showMessage(message) {
+        stream = ""
+        search.clear()
+        view.follow = false
+        const index = filtered.lastMessageRow(message)
+        if (index >= 0) {
+            view.currentIndex = index
+            view.positionViewAtIndex(index, ListView.Center)
+        } else search.text = message
     }
-    function reload() {
-        if (!client || !connected || pendingPath) return;
-        pendingPath = logPath + "?after=" + lastSeq;
-        loadError = "";
-        client.get(pendingPath);
-    }
-    function finishLoad() {
-        pendingPath = "";
-        for (const line of liveDuringLoad) append(line);
-        liveDuringLoad = [];
-    }
-    function colorOf(stream) {
-        if (stream === "stderr" || stream === "error")
-            return Theme.mute;
-        if (stream === "service")
-            return Theme.accent;
-        return Theme.text;
-    }
-
-    onConnectedChanged: if (connected) reload(); else finishLoad()
-    Component.onCompleted: if (connected) reload()
-
-    Connections {
-        target: tab.client
-        ignoreUnknownSignals: true
-        function onResponseReceived(method, path, body) {
-            if (method !== "GET" || path !== tab.pendingPath) return;
-            if (body.lastSeq < tab.lastSeq) {
-                // Le processus Node a redémarré et numérote son nouveau journal depuis 1.
-                tab.pendingPath = "";
-                tab.lastSeq = 0;
-                model.clear();
-                tab.reload();
-                return;
-            }
-            for (var i = 0; i < body.lines.length; ++i)
-                tab.append(body.lines[i]);
-            tab.finishLoad();
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (method === "GET" && path === tab.pendingPath) {
-                tab.finishLoad();
-                tab.loadError = message || qsTr("Erreur de lecture");
-            }
-        }
-        function onEventReceived(type, data) {
-            if (type !== "engineLog") return;
-            if (tab.pendingPath) {
-                tab.liveDuringLoad.push(data);
-                if (tab.liveDuringLoad.length > tab.capacity) tab.liveDuringLoad.shift();
-            } else {
-                tab.append(data);
-            }
-        }
-    }
-
-    ListModel { id: model }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
-        spacing: 6
-        RowLayout {
+        anchors.margins: Theme.space5
+        spacing: Theme.graphSectionGap
+        Text {
+            objectName: "journal-count"
+            Layout.fillWidth: true; elide: Text.ElideRight
+            text: qsTr("sclang et scsynth · %1").arg(view.count === 1 ? qsTr("1 ligne") : qsTr("%1 lignes").arg(view.count))
+            color: Theme.textSecondary
+            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
+        }
+        GridLayout {
+            id: tools
             Layout.fillWidth: true
-            Text {
-                objectName: "journal-count"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                elide: Text.ElideRight
-                text: qsTr("sclang et scsynth · %1").arg(model.count === 1 ? qsTr("1 ligne") : qsTr("%1 lignes").arg(model.count))
-                color: Theme.dim
-                font.pixelSize: Theme.fontSmall
+            columns: width >= Theme.graphCompactWidth ? 3 : 1
+            rowSpacing: Theme.graphControlGap
+            columnSpacing: Theme.graphSectionGap
+            Flow {
+                id: filterRow
+                Layout.fillWidth: tools.columns === 1
+                Layout.preferredWidth: tools.columns === 1 ? 0 : naturalWidth
+                readonly property real naturalWidth: {
+                    let total = 0
+                    for (const button of children) {
+                        if (button.implicitWidth) total += button.implicitWidth + spacing
+                    }
+                    return total
+                }
+                spacing: Theme.graphFrameStroke
+                Repeater {
+                    model: [[qsTr("Tout"), ""], [qsTr("Sortie SC"), "stdout"], [qsTr("Service"), "service"],
+                            [qsTr("TimoxVasio"), "timoxVasio"], [qsTr("Erreurs · %1").arg(errors.count), "errors"]]
+                    delegate: Toggle {
+                        required property var modelData
+                        label: modelData[0]
+                        checked: tab.stream === modelData[1]
+                        onColor: modelData[1] === "errors" && errors.count ? Theme.stateDangerText : Theme.accent
+                        border.color: activeFocus ? Theme.accent : modelData[1] === "errors" && errors.count ? Theme.stateDangerText : Theme.borderStrong
+                        onToggled: tab.stream = modelData[1]
+                    }
+                }
             }
-            ActionButton {
-                objectName: "button-follow"
-                label: view.atYEnd ? "Fin du journal" : "Aller à la fin"
-                enabled: !view.atYEnd
-                onClicked: { view.follow = true; view.positionViewAtEnd(); }
+            Styled.TextField {
+                id: search
+                objectName: "journal-search"
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                placeholderText: qsTr("Rechercher dans le journal")
+                Accessible.name: placeholderText
+            }
+            RowLayout {
+                ToggleSwitch {
+                    objectName: "button-follow"
+                    checked: view.follow
+                    label: qsTr("Suivre la fin")
+                    onToggled: value => { view.follow = value; if (value) view.positionViewAtEnd() }
+                }
+                ActionButton {
+                    label: qsTr("Copier")
+                    enabled: filtered.count > 0
+                    onClicked: { clipboard.text = filtered.lines(); clipboard.selectAll(); clipboard.copy(); clipboard.text = "" }
+                }
+                TextEdit { id: clipboard; visible: false; readOnly: true }
             }
         }
         RowLayout {
-            visible: !tab.connected || tab.loadError !== "" || model.count === 0
+            visible: !tab.connected || tab.loadError !== "" || view.count === 0
             Layout.fillWidth: true
             Label {
                 Layout.fillWidth: true
@@ -117,45 +100,47 @@ Item {
                 textFormat: Text.PlainText
                 text: !tab.connected ? qsTr("API hors connexion")
                     : tab.loadError ? qsTr("Journal indisponible · %1").arg(tab.loadError)
-                    : tab.pendingPath ? qsTr("Chargement…") : qsTr("Aucun événement")
-                color: tab.loadError ? Theme.warn : Theme.dim
+                    : tab.resource?.loading ? qsTr("Chargement…") : qsTr("Aucun événement")
+                color: tab.loadError ? Theme.warn : Theme.textSecondary
             }
             ActionButton {
                 objectName: "journal-retry"
                 visible: tab.connected && tab.loadError !== ""
                 label: qsTr("Réessayer")
-                onClicked: tab.reload()
+                onClicked: tab.resource.refresh()
             }
         }
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.panel
-            radius: 6
-            border.color: Theme.line
+            color: Theme.bgPanel
+            radius: Theme.radiusCard
+            border.color: Theme.borderStrong
             ListView {
                 id: view
                 objectName: "log-view"
                 anchors.fill: parent
                 anchors.margins: 8
                 clip: true
-                model: model
+                model: filtered
                 property bool follow: true
-                onMovementEnded: follow = atYEnd
+                onMovementEnded: if (!atYEnd) follow = false
                 onCountChanged: if (follow) Qt.callLater(positionViewAtEnd)
-                ScrollBar.vertical: ScrollBar { }
-                delegate: Text {
+                ScrollBar.vertical: Styled.ScrollBar { }
+                delegate: MonoLine {
+                    required property int index
                     required property int seq
                     required property string time
                     required property string stream
                     required property string message
                     width: ListView.view.width - 12
-                    wrapMode: Text.WrapAnywhere
-                    textFormat: Text.PlainText
-                    font.family: "Consolas"
-                    font.pixelSize: Theme.fontSmall
-                    color: tab.colorOf(stream)
-                    text: time.substring(11, 23) + "  " + message
+                    stamp: EngineStatus.timeLabel(time)
+                    fullStamp: time
+                    source: stream
+                    marked: index === view.currentIndex && !view.follow
+                    errorLine: stream === "error" || stream === "stderr"
+                    color: Theme[EngineStatus.streamColor(stream)]
+                    text: message
                 }
             }
         }

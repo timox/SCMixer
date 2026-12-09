@@ -12,11 +12,17 @@ test('bibliothèque : modèles protégés, copies nommées persistantes et valid
   const h = await startHarness();
   t.after(() => h.close());
   const { body: native } = await list(h, 'source', 'hp');
-  assert.deepEqual(native.map(({ model }) => model), ['BHiPass', 'RHPF', 'BHiPass4']);
+  assert.deepEqual(
+    native.map(({ model }) => model),
+    ['BHiPass', 'RHPF', 'BHiPass4', 'HPF'],
+  );
   const original = native[0];
   assert.equal(original.native, true);
   assert.match(original.formula, /BHiPass\.ar/);
-  for (const [method, body] of [['PATCH', { note: 'test' }], ['DELETE', undefined]]) {
+  for (const [method, body] of [
+    ['PATCH', { note: 'test' }],
+    ['DELETE', undefined],
+  ]) {
     const response = await h.call(method, `${base}/${original.id}`, body);
     assert.equal(response.status, 409);
     assert.equal(response.body.error.code, 'NATIVE_VARIANT');
@@ -77,12 +83,18 @@ test('application : instantanés indépendants de la bibliothèque, réglages co
   assert.deepEqual(h.store.load().sources[0].variants.lp, variant);
   const { body: preset } = await h.call('POST', '/api/presets', { name: 'Instantané' });
 
-  const revised = await h.call('PATCH', `${base}/${variant.id}`, { name: 'Renommée', formula: `(${variant.formula}) * 0.9` });
+  const revised = await h.call('PATCH', `${base}/${variant.id}`, {
+    name: 'Renommée',
+    formula: `(${variant.formula}) * 0.9`,
+  });
   assert.equal(revised.status, 200, JSON.stringify(revised.body));
   const { body: other } = await h.call('POST', '/api/sources', { name: 'Autre source', firstChannel: 3, width: 2 });
   const both = await apply(h, variant.id, other.id);
   assert.equal(both.status, 200, JSON.stringify(both.body));
-  assert.deepEqual(both.body.sources.map(({ variants }) => variants.lp), [variant, revised.body]);
+  assert.deepEqual(
+    both.body.sources.map(({ variants }) => variants.lp),
+    [variant, revised.body],
+  );
   assert.equal((await h.call('DELETE', `${base}/${variant.id}`)).status, 204);
   assert.deepEqual(h.engine.session().sources[0].variants.lp, variant);
   assert.equal((await apply(h, variant.id, source.id)).status, 404);
@@ -100,7 +112,9 @@ test('application : instantanés indépendants de la bibliothèque, réglages co
 
 test('application de sortie : l’échec du serveur garde le dernier état confirmé', async (t) => {
   let fail = false;
-  const h = await startHarness({ lang: { reject: (code) => fail && code.includes('~mxApplyVariant') ? 'Refus simulé' : undefined } });
+  const h = await startHarness({
+    lang: { reject: (code) => (fail && code.includes('~mxApplyVariant') ? 'Refus simulé' : undefined) },
+  });
   t.after(() => h.close());
   const { body: native } = await list(h, 'output', 'limiter');
   const copy = await h.call('POST', base, { variantId: native[0].id, name: 'Limiteur personnel' });

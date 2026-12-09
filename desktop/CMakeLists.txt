@@ -13,12 +13,30 @@ add_library(desktop_core STATIC
     src/WorkspaceSettings.h src/WorkspaceSettings.cpp
     src/HttpTransport.h src/HttpTransport.cpp
     src/EventChannel.h src/EventChannel.cpp
+    src/ScGraphResource.cpp src/ScGraphResource.h
+    src/Analyzer.h src/Analyzer.cpp
+    src/Recording.h src/Recording.cpp
+    src/EngineLog.h src/EngineLog.cpp src/JournalFilter.h
+    src/NotesStore.h
+    src/ProcessingResources.h src/ProcessingResources.cpp
+    src/VstInserts.h src/VstInserts.cpp
+    src/DspLibrary.h src/DspVariantsResource.cpp src/DspVariantsResource.h
+    src/EngineCommands.h
+    src/ApiDocument.h src/ApiDocument.cpp
+    src/Sources.h src/Sources.cpp
+    src/Presets.h src/Presets.cpp
+    src/Benches.h src/Benches.cpp
+    src/GlobalActions.h
     src/ApiClient.h src/ApiClient.cpp
     src/SourceListModel.h src/SourceListModel.cpp
     src/StateStore.h src/StateStore.cpp
+    src/MeterModel.h src/MeterModel.cpp
     src/CurveMath.h src/CurveMath.cpp
     src/TimoxVasioClient.h src/TimoxVasioClient.cpp
 )
+qt_add_resources(desktop_core "curve_response" PREFIX "/scmixer"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/contract"
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/../engine/src/contract/transfer-response.mjs")
 target_include_directories(desktop_core PUBLIC src)
 target_link_libraries(desktop_core PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets Qt6::Qml)
 
@@ -30,6 +48,43 @@ target_link_libraries(desktop_waveform PUBLIC Qt6::Quick Qt6::WebSockets)
 qt_add_executable(scmixer src/main.cpp resources/scmixer.rc)
 qt_add_resources(scmixer "icons" PREFIX "/icons" BASE resources FILES
     resources/scmixer-16.png resources/scmixer-32.png resources/scmixer-64.png resources/scmixer-256.png)
+# Polices IBM Plex (licence SIL OFL 1.1, OFL.txt embarqué avec elles), chargées au démarrage par src/main.cpp.
+qt_add_resources(scmixer "fonts" PREFIX "/fonts" BASE resources/fonts FILES
+    resources/fonts/IBMPlexSans-Regular.ttf resources/fonts/IBMPlexSans-Medium.ttf resources/fonts/IBMPlexSans-SemiBold.ttf
+    resources/fonts/IBMPlexMono-Regular.ttf resources/fonts/IBMPlexMono-Medium.ttf resources/fonts/OFL.txt)
+set_source_files_properties(qml/theme/Theme.qml PROPERTIES
+    QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Theme.qml)
+set_source_files_properties(qml/theme/ValueFormat.js PROPERTIES QT_RESOURCE_ALIAS ValueFormat.js)
+set_source_files_properties(qml/theme/ThemeCanvas.qml PROPERTIES QT_RESOURCE_ALIAS ThemeCanvas.qml)
+qt_add_qml_module(scmixer_theme STATIC
+    URI SCMixer.Theme
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/SCMixer/Theme"
+    QML_FILES qml/theme/Theme.qml qml/theme/ValueFormat.js qml/theme/ThemeCanvas.qml
+)
+target_link_libraries(scmixer_theme PRIVATE Qt6::Quick)
+set(style_files
+    qml/theme/SCMixer/TextField.qml
+    qml/theme/SCMixer/ComboBox.qml
+    qml/theme/SCMixer/Menu.qml
+    qml/theme/SCMixer/ScrollBar.qml
+    qml/theme/SCMixer/ToolTip.qml
+    qml/theme/SCMixer/Button.qml
+    qml/theme/SCMixer/CheckBox.qml
+    qml/theme/SCMixer/Slider.qml
+    qml/theme/SCMixer/Dialog.qml
+    qml/theme/SCMixer/DialogButtonBox.qml
+)
+foreach(style_file IN LISTS style_files)
+    get_filename_component(style_name "${style_file}" NAME)
+    set_source_files_properties("${style_file}" PROPERTIES QT_RESOURCE_ALIAS "${style_name}")
+endforeach()
+qt_add_qml_module(scmixer_style STATIC
+    URI SCMixer.Style
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/SCMixer/Style"
+    IMPORTS SCMixer.Theme
+    QML_FILES ${style_files}
+)
+target_link_libraries(scmixer_style PRIVATE scmixer_theme Qt6::QuickControls2)
 qt_add_qml_module(scmixer
     URI SCMixer.Desktop
     VERSION 1.0
@@ -42,27 +97,64 @@ qt_add_qml_module(scmixer
         qml/espace/Jonction.qml
         qml/espace/Panneau.qml
         qml/espace/CommandePanneau.qml
-        qml/controls/Theme.js
+        qml/controls/CodeView.qml
+        qml/controls/MonoLine.qml
         qml/controls/MixerPalette.qml
         qml/controls/RangeControl.qml
         qml/controls/Knob.qml
         qml/controls/Fader.qml
+        qml/controls/ClipIndicator.qml
+        qml/controls/StripLevels.qml
+        qml/controls/StripChainMap.qml
+        qml/controls/LevelAxis.qml
+        qml/controls/ScaleAxis.qml
         qml/controls/Meter.qml
         qml/controls/Toggle.qml
         qml/controls/ModelSelector.qml
         qml/controls/ErrorBanner.qml
         qml/controls/ParameterControl.qml
+        qml/controls/EngineStatus.js
         qml/controls/Contract.js
         qml/controls/StageControls.qml
-        qml/controls/DspImplementation.qml
-        qml/controls/DspVariants.qml
+        qml/dsp/DspCodeTab.qml
+        qml/dsp/DspFormulaEditor.qml
+        qml/dsp/DspGraphTab.qml
+        qml/dsp/DspHelpTab.qml
+        qml/dsp/DspStageSidebar.qml
+        qml/dsp/DspHelpArticle.qml
+        qml/dsp/DspNotesTab.qml
+        qml/dsp/DspParamsTab.qml
+        qml/dsp/DspSheetButton.qml
+        qml/dsp/DspSheetContext.qml
+        qml/dsp/DspSheetModel.js
+        qml/dsp/DspSheetView.qml
+        qml/dsp/DspSheetWindow.qml
+        qml/dsp/DspVariantTargets.qml
+        qml/dsp/DspVariantActions.qml
+        qml/dsp/DspVariantComparison.qml
+        qml/dsp/DspVariantEditor.qml
+        qml/dsp/DspVariantsTab.qml
         qml/controls/ActionButton.qml
         qml/controls/SectionButton.qml
+        qml/controls/ToggleSwitch.qml
+        qml/controls/SegmentedControl.qml
+        qml/controls/SectionLabel.qml
+        qml/controls/Badge.qml
+        qml/controls/HintBubble.qml
+        qml/controls/ValueField.qml
+        qml/controls/ChainStage.qml
         qml/controls/ChainStrip.qml
         qml/graphs/FrequencyGraph.qml
         qml/graphs/FrequencyAxis.qml
-        qml/graphs/ChainResponseGraph.qml
-        qml/graphs/ChainResponse.js
+        qml/graphs/StageResponse.qml
+        qml/measures/ResponsePanel.qml
+        qml/controls/CompiledGraphLayout.js
+        qml/controls/CompiledGraphMap.qml
+        qml/measures/MeasuredOutputs.qml
+        qml/measures/MasterOverview.qml
+        qml/measures/WaveformPanel.qml
+        qml/measures/MeasuresContext.qml
+        qml/graphs/ResponseScale.js
         qml/graphs/TransferGraph.qml
         qml/graphs/StereoPosition.qml
         qml/graphs/SpectrumGraph.qml
@@ -73,10 +165,44 @@ qt_add_qml_module(scmixer
         qml/panels/pages/HighPassPage.qml
         qml/panels/pages/LimiterPage.qml
         qml/panels/pages/CompactPage.qml
+        qml/panels/StagePageRegistry.qml
         qml/panels/ProcessingWorkspace.qml
+        qml/panels/LanePresentation.js
+        qml/panels/LaneRow.qml
+        qml/panels/LaneStepInspector.qml
+        qml/panels/LaneLibrary.qml
+        qml/panels/LaneDestinations.qml
+        qml/panels/LaneView.qml
         qml/panels/ProcessingOverview.qml
+        qml/panels/StageSpectrumProbe.qml
+        qml/panels/GraphActivity.qml
+        qml/panels/GraphBadge.qml
+        qml/panels/GraphLayout.js
+        qml/panels/GraphInspector.qml
+        qml/panels/GraphNavigation.js
+        qml/panels/GraphLegend.qml
+        qml/panels/GraphToolbox.qml
+        qml/panels/GraphToolbar.qml
+        qml/panels/GraphMapControl.qml
+        qml/panels/GraphRails.qml
+        qml/panels/GraphMovePanel.qml
+        qml/controls/DspGraph.qml
+        qml/panels/SignalGraphTree.qml
+        qml/panels/SignalRoutingMap.qml
+        qml/panels/SignalGraphView.qml
+        qml/tabs/VstCatalogTab.qml
+        qml/tabs/VstCatalogRows.js
+        qml/tabs/VstIncidentList.qml
+        qml/tabs/VstEffectTable.qml
+        qml/panels/VstInsertCard.qml
+        qml/panels/VstSourcePanel.qml
+        qml/panels/VstControls.qml
+        qml/panels/SourceInserts.qml
         qml/panels/OutputStrip.qml
         qml/panels/SourceStrip.qml
+        qml/panels/SourcePairMap.qml
+        qml/panels/SourceInputMap.js
+        qml/panels/SourcePairRow.qml
         qml/panels/SourceDialog.qml
         qml/tabs/ConsoleTab.qml
         qml/tabs/ProcessingTab.qml
@@ -88,14 +214,26 @@ qt_add_qml_module(scmixer
         qml/tabs/RoutingTab.qml
         qml/tabs/LogTab.qml
         qml/tabs/ApiTab.qml
+        qml/tabs/ApiOperations.js
+        qml/tabs/DspDictionaryTab.qml
+        qml/tabs/DspDictionary.js
+        qml/controls/InsertFailureBanner.qml
         qml/panels/EngineBar.qml
+        qml/panels/StatusBar.qml
+        qml/panels/RecordStatus.qml
         qml/panels/RecordBar.qml
         qml/panels/AnalyzerPanel.qml
 )
-target_link_libraries(scmixer PRIVATE desktop_core desktop_waveform Qt6::Gui Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(scmixer PRIVATE scmixer_themeplugin scmixer_styleplugin desktop_core desktop_waveform Qt6::Gui Qt6::Quick Qt6::QuickControls2)
 set_target_properties(scmixer PROPERTIES WIN32_EXECUTABLE ON)
 
 enable_testing()
+find_program(NODE_EXECUTABLE NAMES node REQUIRED)
+add_test(NAME api_contract COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-api-boundary.mjs")
+add_test(NAME tst_contrast COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/contrast.test.mjs")
+add_test(NAME graph_layout COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/graph-layout.test.mjs")
+# Garde du contournement QV4-CLONEBLOCK (docs/defaut-qt-v4-cloneblock.md).
+add_test(NAME qv4_cloneblock_guard COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/qv4-cloneblock.test.mjs")
 set(DESKTOP_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 set(DESKTOP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}")
 
@@ -108,8 +246,10 @@ endfunction()
 
 desktop_test(tst_statestore)
 desktop_test(tst_apiclient)
+desktop_test(tst_resources)
 desktop_test(tst_curvemath)
 desktop_test(tst_noranges)
+desktop_test(tst_notheme)
 desktop_test(tst_timoxvasio)
 
 qt_add_executable(tst_waveform tests/tst_waveform.cpp)
@@ -118,6 +258,14 @@ add_test(NAME tst_waveform COMMAND tst_waveform)
 
 # Tests QML (QuickTest) : composants chargés depuis qml/ par import de répertoire.
 qt_add_executable(tst_qml tests/tst_qml.cpp)
-target_link_libraries(tst_qml PRIVATE desktop_core desktop_waveform Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
+target_link_libraries(tst_qml PRIVATE scmixer_themeplugin scmixer_styleplugin desktop_core desktop_waveform Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
 target_compile_definitions(tst_qml PRIVATE DESKTOP_FIXTURES="${DESKTOP_FIXTURES}" QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
 add_test(NAME tst_qml COMMAND tst_qml)
+
+# Défaut présumé de Qt 6.12 (docs/defaut-qt-v4-cloneblock.md) : cas minimal sans code SCMixer,
+# qui plante dans le ramasse-miettes de QV4. Échoue tant que le défaut existe ; ne pas le désactiver.
+qt_add_executable(tst_qv4_cloneblock tests/tst_qv4_cloneblock.cpp)
+target_link_libraries(tst_qv4_cloneblock PRIVATE Qt6::Qml)
+target_compile_definitions(tst_qv4_cloneblock PRIVATE DESKTOP_SOURCES="${DESKTOP_SOURCES}")
+add_test(NAME tst_qv4_cloneblock COMMAND tst_qv4_cloneblock)
+set_tests_properties(tst_qv4_cloneblock PROPERTIES LABELS "defaut-qt-v4-cloneblock")

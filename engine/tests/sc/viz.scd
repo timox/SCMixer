@@ -40,7 +40,7 @@ server.waitForBoot({
     tone = Synth.head(server.defaultGroup, \mxVizToneTest, [\bus, input.index]);
     group = Group.after(tone);
     route = Synth.head(group, \mxVizRouteTest, [\input, input.index, \bus, bus.index]);
-    source = (group: group, bus: bus, width: 2, firstChannel: 1, nodes: (mix: route, input: route));
+    source = (group: group, bus: bus, width: 2, inputChannels: [1, 2], nodes: (mix: route, input: route));
     ~mxSources["src-1"] = source;
     receiver = OSCFunc({ |msg|
       packets = packets + 1;
@@ -88,6 +88,23 @@ server.waitForBoot({
     0.15.wait;
     check.(source[\viz].isNil and: { packets == 0 }, "télémétrie après désactivation");
 
+    {
+      var filename = PathName.tmp +/+ ("scmixer-spectrum-test-" ++ thisProcess.pid ++ ".json");
+      var measure = (root +/+ "sc" +/+ "stage-spectrum.scd").load;
+      var rate, pre, post, peak, nodesBefore, done = filename ++ ".done";
+      query.value; nodesBefore = tree.copy;
+      protect {
+        check.(measure.(route.nodeID, input.index, bus.index, 8192, filename, done) == "started", "démarrage de la sonde");
+        waitFor.({ File.exists(done) });
+        check.(File.readAllString(done) == "ok", "capture spectrale : " ++ File.readAllString(done));
+        #rate, pre, post = File.readAllString(filename).interpret;
+        peak = pre.maxIndex;
+        check.((((peak + 1) * rate / 8192) - 997).abs <= (rate / 8192), "fréquence de la sonde");
+        check.(pre[peak].inclusivelyBetween(-22, -19), "niveau calibré : " ++ pre[peak]);
+        check.((post[peak] - pre[peak] - 6.0206).abs < 0.02, "gain avant/après");
+        query.value; check.(nodesBefore == tree, "sondes spectrales restantes");
+      } { File.delete(filename); File.delete(done) };
+    }.value;
     ~mxSetViz.("src-1", true, 2048, 12);
     ids = source[\viz][\nodes].collect(_.nodeID);
     buffers = source[\viz][\buffers].collect(_.bufnum);

@@ -1,10 +1,23 @@
 # Fiches DSP SCMixer
 
+Pour chaque évolution de l’interface, suivre les [consignes consolidées du design system SCMixer](assets/design-system/consignes-agents/scmixer-instructions-consolidees.md). Consulter la maquette de la vue concernée, vérifier les préalables applicables et consigner leur verdict avant la refonte. Lors d’une nouvelle livraison, mettre à jour la référence du dépôt et réexaminer les vérifications concernées.
+
 Pour une évolution de l’interface Qt, consulter les [règles proposées et les tests associés](docs/audits/interface-onglets/regles-pour-les-agents.md) ainsi que la [synthèse de l’audit des cinq familles](docs/audits/interface-onglets/README.md). Pour l’apparence, la direction graphique cible validée le 8 décembre 2026 fait foi : suivre [la consigne de mise en œuvre](assets/design-system/consignes-agents/direction-cible-agent.md), qui complète `refonte-graphique-agent.md`.
 
 Chaque ajout ou modification de SynthDef doit tenir à jour le dictionnaire publié par `GET /api/parameters`. Documenter les fonctions appelées et leurs arguments, la provenance des valeurs, le mode de modification, l’effet sur le signal ou le graphe ainsi que les limites. Distinguer les contraintes de SuperCollider des choix de SCMixer. Soumettre à l’utilisateur les nouveaux choix qui fixent une valeur ou brident un réglage audio.
 
 Pour chaque réglage affiché, la fiche doit être accessible depuis le panneau qui le présente. Déclarer son lien avec l’argument DSP dans le catalogue pour permettre le surlignage au survol dans les deux sens. Déclarer les appels et leurs arguments réels dans le contrat commun, avec la classe de documentation associée. La fiche commune utilise ces données pour les signatures, les définitions, les liens d’aide locale et le code coloré. L’interface récupère la fiche par l’API du moteur. Les notes personnelles sont des données locales à l’interface.
+
+Extraire un composant Qt commun dès le deuxième usage du même comportement. Garder la première implémentation dans son contexte tant qu’elle reste unique.
+
+## Style et vérifications avant commit
+
+Le style n’est pas un choix d’agent : il est fixé par les outils et vérifié par la CI (`.github/workflows/ci.yml`). Avant chaque commit :
+
+- Moteur (`engine/`) : `npm run format` puis `npm run lint`. Prettier (`.prettierrc.json`) fixe la mise en forme du JavaScript, ESLint (`eslint.config.js`) signale les erreurs probables. Ne pas désactiver une règle pour faire passer le lint, sauf exception commentée sur la ligne concernée.
+- Interface C++ (`desktop/src`, `desktop/tests`) : `clang-format -i` avec le `.clang-format` de la racine (version 18). `ApiRoutes.h` est généré par `desktop/tools/gen-routes.mjs` et n’est pas reformaté.
+- Ne pas mélanger un reformatage avec une modification de comportement dans le même commit. Un commit de reformatage pur s’ajoute à `.git-blame-ignore-revs`.
+- La CI exécute le style, `npm test` avec SuperCollider 3.14.1 et `ctest` avec Qt 6.12 MinGW. Une branche n’est fusionnée que si la CI est verte.
 
 ## Ajouter une variante de traitement
 

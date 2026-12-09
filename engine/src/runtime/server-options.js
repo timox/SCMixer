@@ -13,9 +13,9 @@ import { ATTACK_MS_MAX, LIMITER_DUR_MAX_MS, MAX_CHANNELS, PITCH_WINDOW_MAX_SECON
  *    somme Master/Cue 4 + un bus de traitement stéréo par sortie 4 = 8, plus les largeurs des
  *    sources. La somme des sources est au plus numInputBusChannels (256) : 264 + 8 + 256 = 528.
  *  - interconnexions (numWireBufs) : maximum de sorties audio vivantes d'un SynthDef. Mesuré :
- *    mx_dyn_w = 5 w + 3 (w = 2 : 13, 3 : 18, 8 : 43, 64 : 323, 256 : 1283) ; hp/lp 4 w + 1,
- *    pitch/eq/hp4/lp4/lpmoog 2 w + 1, in/mix environ w + 26 ; SynthDefs de sortie : 5 ou 6.
- *  - nœuds : 1 groupe + 7 Synths par source = 8 ; moteur : root, groupe par défaut, 3 groupes,
+ *    mx_dyn_w = 5 w + 4 dès deux canaux (2 : 14, 3 : 19, 8 : 44, 64 : 324, 256 : 1284) ;
+ *    pitch/eq/hp4/lp4/lpmoog 2 w + 1, in/mix environ w + 26 ; SynthDefs de sortie : maximum de 14.
+ *  - nœuds : 1 groupe + 10 Synths par source = 11 ; moteur : root, groupe par défaut, 3 groupes,
  *    2 bases, 2 compresseurs, 2 limiteurs, 2 écrivains et 1 sonde = 14.
  *  - mémoire temps réel : tampons de lignes à retard des UGens (PitchShift, DelayN, Limiter) et
  *    structures des Synths, mesurés par saturation de memSize sur un scsynth de test.
@@ -31,12 +31,12 @@ const FIRST_PRIVATE_BUS = NUM_INPUTS + NUM_OUTPUTS;
 const ENGINE_PRIVATE_BUSES = 8;
 // Hors sources : root/default/groups (5), base + compresseur + limiteur + writer pour Master/Cue (8), sonde (1).
 const ENGINE_NODES = 14;
-const NODES_PER_SOURCE = 8;
+const NODES_PER_SOURCE = 11;
 
 /** Plancher : défauts de ServerOptions (maxNodes 1024, numWireBufs 64). */
 const MIN_MAX_NODES = 1024;
 const MIN_WIRE_BUFS = 64;
-const OUTPUT_WIRE_BUFS = 9; // Maximum mesuré sur la SynthDef de base, avec les bandes paramétriques.
+const OUTPUT_WIRE_BUFS = 14; // Maximum mesuré sur mx_output_faustRMS avec mesure de gain.
 
 /** Marges explicites. Les échecs de mémoire ou de tampons sont silencieux côté scsynth. */
 export const WIRE_MARGIN = 1.25; // numWireBufs ne peut pas croître : 25 % pour un SynthDef plus complexe ajouté plus tard
@@ -74,7 +74,7 @@ function assertInt(name, value, min, max) {
 
 /** Interconnexions audio vivantes au plus pour un SynthDef de source de largeur `width` (mesure sclang). */
 export function wireBufsNeeded(width) {
-  return Math.max(5 * width + 3, OUTPUT_WIRE_BUFS);
+  return Math.max(5 * width + 4, OUTPUT_WIRE_BUFS);
 }
 
 function pitchBytesPerChannel(sampleRate) {
@@ -86,13 +86,19 @@ function pitchBytesPerChannel(sampleRate) {
 function outputBytes(sampleRate) {
   const delay = Math.ceil(2 * pow2ceil(Math.ceil(DELAYN_MAX_SECONDS * sampleRate)) * 4 * DELAYN_OVERHEAD);
   // dur du contrat jusqu'à LIMITER_DUR_MAX_MS : dimensionné pour le maximum (le tampon est fixé à la création du Synth).
-  const limiter = LIMITER_BYTES_PER_48K * Math.ceil(sampleRate / 48000) * Math.ceil(LIMITER_DUR_MAX_MS / LIMITER_MEASURED_DUR_MS);
+  const limiter =
+    LIMITER_BYTES_PER_48K * Math.ceil(sampleRate / 48000) * Math.ceil(LIMITER_DUR_MAX_MS / LIMITER_MEASURED_DUR_MS);
   // Deux sorties ; chacune peut porter un CompanderD, un Limiter et le Synth de base.
-  return 2 * (delay + limiter + 3 * OUTPUT_SYNTH_BYTES);
+  const limiterReference = 2 * pow2ceil(Math.ceil((2 * LIMITER_DUR_MAX_MS * sampleRate) / 1000) + BLOCK_SIZE) * 4;
+  return 2 * (delay + limiter + limiterReference + 3 * OUTPUT_SYNTH_BYTES);
 }
 
 /** Besoins bruts (sans marge) pour un dimensionnement donné. */
-export function serverNeeds({ maxSourceWidth = DEFAULT_SIZING.maxSourceWidth, maxSources = DEFAULT_SIZING.maxSources, sampleRate = 48000 } = {}) {
+export function serverNeeds({
+  maxSourceWidth = DEFAULT_SIZING.maxSourceWidth,
+  maxSources = DEFAULT_SIZING.maxSources,
+  sampleRate = 48000,
+} = {}) {
   const channels = Math.min(maxSources * maxSourceWidth, NUM_INPUTS);
   const sources = Math.min(maxSources, channels);
   const audioBuses = FIRST_PRIVATE_BUS + ENGINE_PRIVATE_BUSES + channels;
@@ -102,8 +108,13 @@ export function serverNeeds({ maxSourceWidth = DEFAULT_SIZING.maxSourceWidth, ma
   // ~mxSynthDefLoaded instancie brièvement chaque def de la largeur construite (la plus lourde : pitch, avec ses
   // tampons) pendant que les sources existantes vivent : un pic transitoire d'une def de largeur maximale.
   const probeBytes = maxSourceWidth * (pitchBytesPerChannel(sampleRate) + SYNTH_BYTES_PER_CHANNEL);
-  const memoryBytes = probeBytes + channels * (pitchBytesPerChannel(sampleRate) + SYNTH_BYTES_PER_CHANNEL)
-    + sources * SYNTH_BYTES_PER_SOURCE + outputBytes(sampleRate) + wireBufBytes + FIXED_BYTES;
+  const memoryBytes =
+    probeBytes +
+    channels * (pitchBytesPerChannel(sampleRate) + SYNTH_BYTES_PER_CHANNEL) +
+    sources * SYNTH_BYTES_PER_SOURCE +
+    outputBytes(sampleRate) +
+    wireBufBytes +
+    FIXED_BYTES;
   return { firstPrivateBus: FIRST_PRIVATE_BUS, channels, sources, audioBuses, wireBufs, nodes, memoryBytes };
 }
 
@@ -112,7 +123,11 @@ export function serverNeeds({ maxSourceWidth = DEFAULT_SIZING.maxSourceWidth, ma
  * @param {{ maxSourceWidth?: number, maxSources?: number, sampleRate?: number }} sizing
  *   largeur maximale d'une source, nombre maximal de sources, fréquence d'échantillonnage du boot.
  */
-export function computeServerOptions({ maxSourceWidth = DEFAULT_SIZING.maxSourceWidth, maxSources = DEFAULT_SIZING.maxSources, sampleRate = 48000 } = {}) {
+export function computeServerOptions({
+  maxSourceWidth = DEFAULT_SIZING.maxSourceWidth,
+  maxSources = DEFAULT_SIZING.maxSources,
+  sampleRate = 48000,
+} = {}) {
   assertInt('maxSourceWidth', maxSourceWidth, 1, MAX_CHANNELS);
   assertInt('maxSources', maxSources, 1, MAX_CHANNELS);
   assertInt('sampleRate', sampleRate, 8000, 384000);
@@ -135,13 +150,21 @@ export function computeServerOptions({ maxSourceWidth = DEFAULT_SIZING.maxSource
  * @throws {ApiError} ENGINE_RESTART_REQUIRED (409)
  */
 export function assertSessionFitsSizing(session, { maxSourceWidth, maxSources }) {
-  const restart = (message) => new ApiError('ENGINE_RESTART_REQUIRED', 409,
-    `${message} Redémarrer le moteur avec un dimensionnement plus grand ; état inchangé.`);
+  const restart = (message) =>
+    new ApiError(
+      'ENGINE_RESTART_REQUIRED',
+      409,
+      `${message} Redémarrer le moteur avec un dimensionnement plus grand ; état inchangé.`,
+    );
   if (session.sources.length > maxSources) {
-    throw restart(`Le moteur a été dimensionné pour ${maxSources} sources au plus ; la session en compterait ${session.sources.length}.`);
+    throw restart(
+      `Le moteur a été dimensionné pour ${maxSources} sources au plus ; la session en compterait ${session.sources.length}.`,
+    );
   }
   const wide = session.sources.find((s) => s.width > maxSourceWidth);
   if (wide) {
-    throw restart(`Le moteur a été dimensionné pour une largeur de source de ${maxSourceWidth} canaux au plus ; la source ${wide.id ?? wide.name} en demande ${wide.width}.`);
+    throw restart(
+      `Le moteur a été dimensionné pour une largeur de source de ${maxSourceWidth} canaux au plus ; la source ${wide.id ?? wide.name} en demande ${wide.width}.`,
+    );
   }
 }

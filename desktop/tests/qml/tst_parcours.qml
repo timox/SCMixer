@@ -1,3 +1,4 @@
+import SCMixer.Actions
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -8,6 +9,9 @@ TestCase {
     name: "ParcoursErgonomie"
     property var fenetre
     Component { id: fichier; Settings { category: "Navigation" } }
+    Connections { target: GlobalActions; function onPanicRequested(enabled) { api.post("/api/processing/panic", {enabled}) }
+        function onStopRequested() { api.post("/api/recording/stop", {}) }
+    }
     QtObject {
         id: api
         property bool connected: true
@@ -22,11 +26,13 @@ TestCase {
         function patch(path, body) { mutations.push(path) }
         function del(path) { mutations.push(path) }
     }
+    QtObject { id: rec; readonly property var state: testStore.recording; property string error: "" }
     Component {
         id: mixer
         MixerWindow {
             fichierEspaces: testDspNotesLocation
             client: api
+            recordingResource: rec
             store: testStore
             curves: testCurves
             vasio: null
@@ -57,11 +63,51 @@ TestCase {
             sampleFormat: "int24", channels: 2, bytes: 12000000, file: "prise.wav",
             stopReason: null, error: null}
         testBridge.applyState(etat)
-        fenetre.choisir(3)
+        fenetre.choisir(fenetre.onglets.indexOf("Session"))
         wait(80)
     }
+    function test_raccourcisDansChaqueFamilleEtSatellite() {
+        demarrerPriseSimulee()
+        const attendu = []
+        function essayer() {
+            keyClick(Qt.Key_Escape, Qt.ControlModifier)
+            attendu.push("/api/processing/panic")
+            tryCompare(api, "mutations", attendu)
+            keyClick(Qt.Key_R, Qt.ControlModifier | Qt.ShiftModifier)
+            attendu.push("/api/recording/stop")
+            tryCompare(api, "mutations", attendu)
+        }
+        for (let i = 0; i < fenetre.familles.length; ++i) {
+            fenetre.choisir(i)
+            essayer()
+        }
+        fenetre.choisir(0)
+        const panneau = findChild(fenetre, "console")
+        panneau.flottant = true
+        const satellite = panneau.fenetreFlottante
+        try {
+            tryCompare(satellite, "visible", true)
+            satellite.requestActivate()
+            tryCompare(satellite, "active", true)
+            essayer()
+        } finally { panneau.flottant = false }
+    }
+    function test_barreCommuneEtroite() {
+        demarrerPriseSimulee()
+        const barre = findChild(fenetre, "engine-bar")
+        barre.width = 355
+        const bouton = findChild(barre, "bar-recording-stop")
+        tryVerify(() => bouton.visible && bouton.enabled && bouton.width > 0)
+        waitForRendering(bouton)
+        compare(barre.width, 355)
+        const p = bouton.mapToItem(barre, 0, 0)
+        verify(p.x >= 0 && p.x + bouton.width <= 355)
+        verify(p.y >= 0 && p.y + bouton.height <= barre.height)
+        mouseClick(bouton)
+        compare(api.mutations, ["/api/recording/stop"])
+    }
     function test_flecheAfficheTraitements() {
-        const mixage = chercher(fenetre.menuBar, item => item.text === "Mixage" && item.checkable)
+        const mixage = chercher(fenetre.header, item => item.text === "Mixage" && item.checkable)
         verify(mixage)
         mixage.forceActiveFocus()
         keyClick(Qt.Key_Right)
@@ -119,9 +165,52 @@ TestCase {
         testBridge.applyEvent("recordingChanged", {state: "stopped"})
         tryCompare(stop, "visible", false)
     }
+    function test_barreUniqueAuClavier_data() {
+        return [{tag: "1280", largeur: 1280}, {tag: "1440", largeur: 1440}]
+    }
+    // Sortie du lot 4 : PANIC, action principale et arrêt de prise visibles et activables au clavier.
+    function test_barreUniqueAuClavier(data) {
+        demarrerPriseSimulee()
+        fenetre.width = data.largeur
+        const barre = fenetre.header
+        compare(barre.objectName, "engine-bar")
+        const panic = findChild(barre, "bar-panic")
+        const stop = findChild(barre, "bar-recording-stop")
+        const principale = findChild(barre, "bar-primary-action")
+        function tient(commande) {
+            const gauche = commande.mapToItem(fenetre.contentItem, 0, 0).x
+            return commande.visible && commande.enabled && commande.activeFocusOnTab && gauche >= 0
+                && commande.mapToItem(fenetre.contentItem, commande.width, 0).x <= fenetre.width
+        }
+        for (let i = 0; i < fenetre.familles.length; i++) {
+            fenetre.choisir(i)
+            const commandes = [panic, stop]
+            if (principale.visible) commandes.push(principale)
+            for (const commande of commandes)
+                tryVerify(() => tient(commande), 500, commande.objectName + " · " + fenetre.onglets[i] + " · " + data.largeur + " px")
+        }
+        for (const famille of ["Mixage", "Traitements"]) {
+            fenetre.choisir(fenetre.onglets.indexOf(famille))
+            tryVerify(() => tient(principale), 500, "action principale · " + famille)
+        }
+        fenetre.choisir(fenetre.onglets.indexOf("Mixage"))
+        principale.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        const console = chercher(findChild(fenetre, "console"), item => item.dialog !== undefined && typeof item.sourceAt === "function")
+        tryCompare(console.dialog, "opened", true)
+        console.dialog.close()
+        panic.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        stop.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        compare(api.mutations, ["/api/processing/panic", "/api/recording/stop"])
+    }
     function test_creationEspaceExpliqueNomDejaPris() {
-        const nav = fenetre.menuBar
-        const nouveau = chercher(nav, item => item.text === "+" && typeof item.clicked === "function")
+        // Lot 4 : « Créer un espace… » passe du bouton « + » au menu du sélecteur d'espace.
+        const nav = fenetre.header
+        mouseClick(findChild(nav, "workspace-selector"))
+        tryCompare(findChild(nav, "workspace-menu"), "opened", true)
+        const nouveau = findChild(nav, "workspace-create")
         verify(nouveau)
         mouseClick(nouveau)
         const editeur = findChild(nav, "workspace-editor")

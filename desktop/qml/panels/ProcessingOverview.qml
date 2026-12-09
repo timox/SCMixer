@@ -1,69 +1,33 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
 import "../controls/Contract.js" as Contract
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 Item {
     id: overview
-    property var client: null
+    required property var resource
+    required property var store
+    required property bool connected
     signal stageSelected(string scope, string target, string stage)
+    readonly property var snapshot: resource?.document?.targets ? resource.document : null
 
-    readonly property string path: "/api/processing/overview"
-    property var snapshot: null
-    property bool loading: false
-    property bool pending: false
-
-    function refresh() {
-        if (!visible || !client)
-            return;
-        pending = true;
-        if (!loading && !debounce.running)
-            debounce.start();
+    function scheduleRefresh() {
+        if (visible && connected && !debounce.running) debounce.start()
     }
-
-    onVisibleChanged: refresh()
-    Component.onCompleted: refresh()
-
+    onVisibleChanged: scheduleRefresh()
+    onConnectedChanged: scheduleRefresh()
+    Component.onCompleted: scheduleRefresh()
     Timer {
         id: debounce
         interval: 120
-        onTriggered: {
-            if (!overview.visible || !overview.client)
-                return;
-            overview.pending = false;
-            overview.loading = true;
-            overview.client.get(overview.path);
-        }
+        onTriggered: if (overview.visible && overview.connected) overview.resource?.refresh()
     }
-
     Connections {
-        target: overview.client
-        ignoreUnknownSignals: true
-        function onEventReceived(type, data) {
-            if (type === "stateChanged" || type === "engineStateChanged")
-                overview.refresh();
-        }
-        function onResponseReceived(method, path, body) {
-            if (method !== "GET" || path !== overview.path)
-                return;
-            overview.loading = false;
-            errorBanner.text = "";
-            if (JSON.stringify(overview.snapshot) !== JSON.stringify(body))
-                overview.snapshot = body;
-            if (overview.pending)
-                overview.refresh();
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (method !== "GET" || path !== overview.path)
-                return;
-            overview.loading = false;
-            overview.snapshot = null;
-            errorBanner.text = message;
-            if (overview.pending)
-                overview.refresh();
-        }
+        target: overview.store
+        function onEngineChanged() { overview.scheduleRefresh() }
     }
 
     ColumnLayout {
@@ -72,19 +36,19 @@ Item {
         Text {
             Layout.fillWidth: true
             text: qsTr("Vue d’ensemble des traitements")
-            color: Theme.text
-            font.pixelSize: 15
-            font.bold: true
+            color: Theme.textPrimary
+            font.pixelSize: Theme.fontTitle
+            font.weight: Font.DemiBold
         }
         Text {
             Layout.fillWidth: true
             visible: !overview.snapshot || overview.snapshot.engineStatus !== "running"
             text: overview.snapshot ? qsTr("Moteur hors service · états enregistrés")
-                                     : (overview.loading ? qsTr("Lecture des états…") : "")
-            color: Theme.dim
+                                     : (overview.resource?.loading ? qsTr("Lecture des états…") : "")
+            color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
         }
-        ErrorBanner { id: errorBanner; Layout.fillWidth: true; onDismissed: errorBanner.text = "" }
+        ErrorBanner { id: errorBanner; Layout.fillWidth: true; text: overview.resource?.error || ""; onDismissed: overview.resource.dismissError() }
         ListView {
             id: list
             Layout.fillWidth: true
@@ -92,15 +56,15 @@ Item {
             clip: true
             spacing: 8
             model: overview.snapshot ? overview.snapshot.targets : []
-            ScrollBar.vertical: ScrollBar { id: scrollbar; policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: Styled.ScrollBar { id: scrollbar; policy: ScrollBar.AsNeeded }
             delegate: Rectangle {
                 id: card
                 required property var modelData
                 width: list.width - scrollbar.implicitWidth
                 height: fields.implicitHeight + 16
-                radius: 6
-                color: Theme.panel
-                border.color: Theme.line
+                radius: Theme.radiusCard
+                color: Theme.bgSurface
+                border.color: Theme.borderStrong
 
                 ColumnLayout {
                     id: fields
@@ -110,14 +74,13 @@ Item {
                     spacing: 6
                     Text {
                         Layout.fillWidth: true
-                        text: card.modelData.label + " · " + (card.modelData.width === 1
-                            ? qsTr("canal %1").arg(card.modelData.firstChannel)
-                            : qsTr("%1 %2/%3").arg(card.modelData.scope === "output" ? qsTr("sorties") : qsTr("canaux"))
-                                .arg(card.modelData.firstChannel).arg(card.modelData.firstChannel + card.modelData.width - 1))
+                        text: card.modelData.label + " · " + (card.modelData.scope === "output"
+                            ? qsTr("sorties %1/%2").arg(card.modelData.firstChannel).arg(card.modelData.firstChannel + card.modelData.width - 1)
+                            : Contract.inputSummary(card.modelData.inputs))
                         elide: Text.ElideRight
-                        color: Theme.text
+                        color: Theme.textPrimary
                         font.pixelSize: Theme.fontTitle
-                        font.bold: true
+                        font.weight: Font.DemiBold
                     }
                     Flow {
                         Layout.fillWidth: true
@@ -133,15 +96,15 @@ Item {
                                 onClicked: overview.stageSelected(card.modelData.scope, card.modelData.id, modelData.stage)
                                 contentItem: Text {
                                     text: stageButton.text
-                                    color: Theme.text
+                                    color: Theme.textPrimary
                                     font.pixelSize: Theme.fontSmall
                                     verticalAlignment: Text.AlignVCenter
                                 }
                                 background: Rectangle {
-                                    radius: 4
-                                    color: stageButton.down ? Theme.line : Theme.panel2
+                                    radius: Theme.radiusControl
+                                    color: stageButton.down ? Theme.borderStrong : Theme.bgRaised
                                     border.color: stageButton.activeFocus || stageButton.hovered ? Theme.accent
-                                        : stageButton.stageActive ? Theme.ok : Theme.line
+                                        : stageButton.stageActive ? Theme.ok : Theme.borderStrong
                                 }
                             }
                         }

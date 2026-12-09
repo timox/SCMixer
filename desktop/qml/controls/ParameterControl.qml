@@ -1,5 +1,7 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
+import SCMixer.Theme
 import "Contract.js" as Contract
 
 // Contrôle d'un paramètre, construit depuis son descripteur (GET /api/parameters) :
@@ -14,7 +16,6 @@ Item {
     property var stageValue: ({})
     property var activation: null
     property var unavailable: []
-    property bool dense: false
     property var dspView: null
     readonly property bool dspHighlighted: !!dspView && dspView.highlightedKeys.includes(key)
     signal edited(var value)
@@ -36,8 +37,9 @@ Item {
 
     Component {
         id: textEditor
-        TextField {
+        Styled.TextField {
             id: field
+            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
             implicitWidth: 144
             Accessible.name: control.descriptor.label
             placeholderText: control.descriptor.label
@@ -56,7 +58,6 @@ Item {
         id: knob
         Knob {
             enabled: control.enabled
-            dense: control.dense
             label: control.descriptor.label || control.key
             hint: control.descriptor.description || ""
             dspHighlighted: control.dspHighlighted
@@ -77,10 +78,15 @@ Item {
     }
     Component {
         id: toggle
-        Toggle {
+        ToggleSwitch {
             enabled: control.enabled
+            emphasized: control.dspHighlighted
+            HoverHandler {
+                onHoveredChanged: if (control.dspView) control.dspView.highlightControl(control.key, hovered)
+            }
             label: control.isActivation ? Contract.activationLabel(checked)
                  : control.descriptor.label || control.key
+            stateText: control.isActivation ? "" : checked ? qsTr("Active") : qsTr("Désactivée")
             hint: control.descriptor.description || ""
             checked: control.isActivation ? Contract.active({ state: control.activation }, control.stageValue, control.unavailable)
                    : control.confirmedValue === true

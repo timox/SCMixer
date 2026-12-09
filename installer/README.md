@@ -6,7 +6,7 @@ Installateur Windows construit avec Qt Installer Framework : interface Qt, servi
 flowchart LR
     REL["release.ps1 -Version X.Y.Z"] --> TESTS["npm test<br/>ctest"]
     TESTS --> BUILD["build-installer.ps1"]
-    BUILD --> SETUP["dist/Setup.exe<br/>+ UpdateRepo.zip<br/>+ Silent.cmd"]
+    BUILD --> SETUP["dist/Setup.exe"]
     SETUP --> TAG["étiquette vX.Y.Z"]
     TAG --> GH["release GitHub<br/>(gh release create)"]
 ```
@@ -21,25 +21,11 @@ flowchart LR
 
 Prérequis vérifiés au lancement de l'installateur (`config/controlscript.qs`) : `node --version` et la clé `HKLM\SOFTWARE\ASIO\TimoxVasio`. Un prérequis absent arrête l'installation avec un message.
 
-L'interface Qt démarre directement le service moteur avec Node.js et le SuperCollider embarqué. Un service déjà actif est conservé. La désinstallation arrête le service inscrit par le moteur (`engine.cmd stop`). Les données de `%LOCALAPPDATA%\SCMixer` sont conservées.
+L'interface Qt démarre directement le service moteur avec Node.js et le SuperCollider embarqué. Le lanceur vérifie que le processus actif appartient à cette installation et à cette version avant de connecter l’interface. La désinstallation arrête le service inscrit par le moteur (`engine.cmd stop`). Les données de `%LOCALAPPDATA%\SCMixer` sont conservées.
 
-## Installation et désinstallation silencieuses
+## Installer ou mettre à jour
 
-Le fichier `SCMixer-<version>-Silent.cmd` et le dépôt `SCMixer-<version>-UpdateRepo.zip` sont livrés à côté du setup. Le helper vérifie que `scmixer.exe` est fermé, Node.js 22+ et TimoxVasio sont présents. Pour une installation existante, il met à jour les paquets Desktop et Engine via le Maintenance Tool et le dépôt local ; il ne purge pas l'installation. Pour une nouvelle installation, il lance le setup hors ligne. En cas d'échec, le code retour et le journal IFW restent disponibles dans `%TEMP%`. Le helper s'appuie sur `cmd`, `node`, `reg`, `tar.exe` (Windows) et l'outil IFW ; il n'appelle pas PowerShell.
-
-```cmd
-SCMixer-<version>-Silent.cmd
-SCMixer-<version>-Silent.cmd "D:\Applications\SCMixer"
-"C:\Program Files\SCMixer\Desinstaller-SCMixer.exe" --confirm-command purge
-```
-
-## Mise à jour depuis le setup graphique
-
-Fermer SCMixer, placer `SCMixer-<version>-Setup.exe` et `SCMixer-<version>-UpdateRepo.zip` dans le même dossier, puis ouvrir le setup. Sur la page de choix du dossier, l’assistant propose de mettre à jour l’installation qu’il détecte. Si tu choisis un autre dossier qui contient déjà SCMixer, le lien **Mettre à jour SCMixer** ouvre la même confirmation. Pour une installation neuve, le setup s’utilise seul.
-
-Après confirmation, l’outil de maintenance applique le dépôt local dans le dossier sélectionné. Les sessions `%LOCALAPPDATA%\SCMixer` restent hors du dossier programme et sont conservées. En cas d’échec, la boîte de dialogue indique le chemin du journal de mise à jour dans `%TEMP%`. [CLI Qt Installer Framework](https://doc.qt.io/qtinstallerframework/ifw-cli.html)
-
-PowerShell est uniquement un outil de construction/publication pour les développeurs ; il n'est pas requis pour installer, mettre à jour ou désinstaller SCMixer. Le moteur utilise encore Windows PowerShell fourni par Windows pour certaines vérifications de processus après son lancement.
+Ouvrir `SCMixer-<version>-Setup.exe`. Ce fichier contient les paquets nécessaires aux installations neuves et aux mises à jour hors ligne. L’alpha met à jour SCMixer dans son dossier habituel et installe tous les composants. La mise à jour retire l’ancienne édition parallèle du dossier SCMixer Alpha au moyen de son propre désinstalleur. Le setup vérifie les versions des trois composants dans `components.xml` et signale une installation déjà à jour avant toute confirmation. Pour une mise à jour, fermer SCMixer et confirmer. Les données de session sont conservées.
 
 ## Construire
 
@@ -49,7 +35,7 @@ Prérequis : Qt 6.12.0 MinGW 64 et Qt Installer Framework (`C:\Qt\MaintenanceToo
 powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1 -Version X.Y.Z
 ```
 
-Résultat : `installer\dist\SCMixer-X.Y.Z-Setup.exe`, `SCMixer-X.Y.Z-UpdateRepo.zip` et `SCMixer-X.Y.Z-Silent.cmd`. Le staging est temporaire ; les builds existants sont conservés et le script refuse d'écraser un artefact de même version.
+Résultat : `installer\dist\SCMixer-X.Y.Z-Setup.exe`. Le staging est temporaire ; les builds existants sont conservés et le script refuse d'écraser un artefact de même version.
 
 ## Publier une release
 
@@ -57,4 +43,4 @@ Résultat : `installer\dist\SCMixer-X.Y.Z-Setup.exe`, `SCMixer-X.Y.Z-UpdateRepo.
 powershell -ExecutionPolicy Bypass -File installer\release.ps1 -Version X.Y.Z
 ```
 
-Le script refuse de publier hors de `main`, avec des modifications non commitées, un `main` différent de `origin/main` ou une étiquette existante. Il exécute les tests, construit les artefacts, crée et pousse l'étiquette `vX.Y.Z`, puis publie le setup et sa commande silencieuse en pièces jointes (`gh`, compte authentifié).
+Le script refuse de publier hors de `main`, avec des modifications non commitées, un `main` différent de `origin/main` ou une étiquette existante. Il exécute les tests, construit les artefacts, crée et pousse l'étiquette `vX.Y.Z`, puis publie le setup en pièce jointe (`gh`, compte authentifié).

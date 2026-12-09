@@ -19,7 +19,10 @@ function eqBenchReply() {
       state = `running|${m[1]}|${m[2]}|${m[3]}|${m[4]}`;
       return state;
     }
-    if (code.includes('~mxEqBenchStop')) { state = 'stopped'; return state; }
+    if (code.includes('~mxEqBenchStop')) {
+      state = 'stopped';
+      return state;
+    }
     if (code.includes('~mxEqBenchState')) return state;
     if (code.includes('~mxCompressorBenchRun')) return 'complete|0.5,0.25|0.4,0.2|0.4,0.2|0.4,0.2|0.1,0.05';
     return undefined;
@@ -27,7 +30,8 @@ function eqBenchReply() {
 }
 
 test('banc EQ : démarrage, réglage, arrêt ; état relu dans sclang', async (t) => {
-  const h = await startHarness({ lang: { reply: eqBenchReply() } }); t.after(() => h.close());
+  const h = await startHarness({ lang: { reply: eqBenchReply() } });
+  t.after(() => h.close());
   assert.deepEqual((await h.call('GET', '/api/benches/eq')).body, { running: false, method: null, parameters: null });
 
   const started = await h.call('POST', '/api/benches/eq/start', START);
@@ -39,7 +43,10 @@ test('banc EQ : démarrage, réglage, arrêt ; état relu dans sclang', async (t
   assert.equal(again.status, 409);
   assert.equal(again.body.error.code, 'BENCH_RUNNING');
 
-  const set = await h.call('PUT', '/api/benches/eq', { method: 'legacyStack', parameters: { low: 0.2, mid: 0.5, high: 0.9 } });
+  const set = await h.call('PUT', '/api/benches/eq', {
+    method: 'legacyStack',
+    parameters: { low: 0.2, mid: 0.5, high: 0.9 },
+  });
   assert.equal(set.status, 200);
   assert.deepEqual(set.body, { running: true, method: 'legacyStack', parameters: { low: 0.2, mid: 0.5, high: 0.9 } });
   assert.deepEqual((await h.call('GET', '/api/benches/eq')).body, set.body);
@@ -52,7 +59,8 @@ test('banc EQ : démarrage, réglage, arrêt ; état relu dans sclang', async (t
 });
 
 test('banc EQ : méthode inconnue, champ en trop, valeur hors plage → 400 sans appel sclang', async (t) => {
-  const h = await startHarness({ lang: { reply: eqBenchReply() } }); t.after(() => h.close());
+  const h = await startHarness({ lang: { reply: eqBenchReply() } });
+  t.after(() => h.close());
   const before = h.langs[0].commands().length;
   for (const body of [
     { ...START, method: 'other' },
@@ -68,21 +76,30 @@ test('banc EQ : méthode inconnue, champ en trop, valeur hors plage → 400 sans
 });
 
 test('banc compresseur : cinq cas mesurés, en dBFS', async (t) => {
-  const h = await startHarness({ lang: { reply: eqBenchReply() } }); t.after(() => h.close());
+  const h = await startHarness({ lang: { reply: eqBenchReply() } });
+  t.after(() => h.close());
   const r = await h.call('POST', '/api/benches/compressor/run');
   assert.equal(r.status, 200);
   assert.equal(r.body.status, 'complete');
   assert.equal(r.body.seconds, 3);
-  assert.deepEqual(r.body.cases.map((c) => c.case), ['none', 'low', 'mid', 'high', 'all']);
+  assert.deepEqual(
+    r.body.cases.map((c) => c.case),
+    ['none', 'low', 'mid', 'high', 'all'],
+  );
   assert.deepEqual(r.body.cases[0].compressed, { low: false, mid: false, high: false });
   assert.deepEqual(r.body.cases[4].compressed, { low: true, mid: true, high: true });
   assert.ok(Math.abs(r.body.cases[0].peakDb - 20 * Math.log10(0.5)) < 1e-9);
   assert.ok(Math.abs(r.body.cases[4].rmsDb - 20 * Math.log10(0.05)) < 1e-9);
-  assert.match(h.langs[0].commands().at(-1), /~mxCompressorBenchRun\.\(3, \[\[1, 1, 1\], \[0, 1, 1\], \[1, 0, 1\], \[1, 1, 0\], \[0, 0, 0\]\]\)/);
+  assert.match(
+    h.langs[0].commands().at(-1),
+    /~mxCompressorBenchRun\.\(3, \[\[1, 1, 1\], \[0, 1, 1\], \[1, 0, 1\], \[1, 1, 0\], \[0, 0, 0\]\]\)/,
+  );
 });
 
 test('banc compresseur : cas sans mesure → partial et valeurs nulles', async (t) => {
-  const h = await startHarness({ lang: { reply: (code) => (code.includes('~mxCompressorBenchRun') ? 'partial|0.5,0.25||||' : undefined) } });
+  const h = await startHarness({
+    lang: { reply: (code) => (code.includes('~mxCompressorBenchRun') ? 'partial|0.5,0.25||||' : undefined) },
+  });
   t.after(() => h.close());
   const r = await h.call('POST', '/api/benches/compressor/run');
   assert.equal(r.body.status, 'partial');
@@ -91,7 +108,8 @@ test('banc compresseur : cas sans mesure → partial et valeurs nulles', async (
 });
 
 test('bancs : moteur arrêté → 409 ENGINE_NOT_RUNNING ; GET du banc EQ répond arrêté', async (t) => {
-  const h = await startHarness({ running: false }); t.after(() => h.close());
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
   assert.equal((await h.call('POST', '/api/benches/compressor/run')).body.error.code, 'ENGINE_NOT_RUNNING');
   assert.equal((await h.call('POST', '/api/benches/eq/start', START)).body.error.code, 'ENGINE_NOT_RUNNING');
   assert.deepEqual((await h.call('GET', '/api/benches/eq')).body, { running: false, method: null, parameters: null });

@@ -1,19 +1,34 @@
+import "../../dsp"
+import SCMixer.Style as Styled
 import QtQuick
+import "../../controls/Contract.js" as Contract
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // EQ 3 bandes (source ou sortie) : réponse totale (trait épais) et réponse de chaque bande (couleur de
 // bande), repère par bande avec fréquence et gain en dB ; une colonne de réglages par bande sous le
 // graphe, puis les réglages communs. Les colonnes envoient les modifications de leur bande sur le même chemin.
 Item {
     id: page
+    StageResponse {
+        id: confirmedCurve
+        target: page.dspTarget
+        stage: page.stage
+        count: 160
+        settings: [page.value, page.sampleRate]
+        active: page.visible
+    }
+    required property string stage
+    property Component filtersComponent: null
+    readonly property var filters: filterControls.item
+    property var dspLibrary: null
+    property var dspTarget: null
     property var client: null
     property var curves: null
     property var descriptors: ({ fields: [] })
-    property string path: ""
     property var value: ({})
     property real sampleRate: 0
     property var docs: []
@@ -37,20 +52,43 @@ Item {
         }
         return extra.dragging ? extra : (common.dragging ? common : null);
     }
-    readonly property var chainPreviewOverrides: dragging ? ({ eq: dragging.preview }) : ({})
-    function response(v) { return curves && sampleRate > 0 ? curves.eqResponse(v, sampleRate, 160) : []; }
-    function fieldLabel(key) {
-        var list = descriptors && descriptors.fields ? descriptors.fields : [];
-        for (var i = 0; i < list.length; ++i)
-            if (list[i].key === key)
-                return list[i].label;
-        return key;
+    readonly property var chainPreviewOverrides: Object.assign({}, filters?.chainPreviewOverrides || {}, dragging ? ({ [stage]: dragging.preview }) : {})
+    StageResponse {
+        id: measured
+        target: page.dspTarget
+        stage: ""
+        count: 160
+        settings: [page.value, page.sampleRate, page.filters?.hp, page.filters?.lp]
+        active: page.visible && page.sampleRate > 0
+        wholeChain: true
     }
-    function bandLabel(v, band) {
-        return fieldLabel(band) + " " + Theme.formatValue(v[band + "Freq"], "Hz", 0) + ", "
-               + (curves.eqBandDb(v, band) >= 0 ? "+" : "") + curves.eqBandDb(v, band).toFixed(1) + " dB";
+    StageResponse {
+        id: measuredPreview
+        target: page.dspTarget
+        stage: ""
+        count: 160
+        settings: page.sampleRate
+        active: page.visible && page.sampleRate > 0 && Object.keys(page.chainPreviewOverrides).length > 0
+        wholeChain: true
+        previewOverrides: page.chainPreviewOverrides
     }
+    StageResponse {
+        id: bandPreview
+        target: page.dspTarget
+        stage: page.stage
+        count: 160
+        settings: page.sampleRate
+        active: page.visible && !!page.dragging
+        previewOverrides: page.chainPreviewOverrides
+    }
+    function settingsForStage(stage) { return filters?.settingsForStage(stage) || null }
+    function field(key) { return descriptors.fields?.find(entry => entry.key === key); }
     function bandName(band) { return value[band + "Name"] || qsTr("Bande %1").arg(extraBands.indexOf(band) + 4); }
+    function shapeIndex(band) {
+        if (value[band + "BandPass"]) return 2;
+        return value[band + "Notch"] ? 1 : 0;
+    }
+    readonly property var bandPassField: field(editedBand + "BandPass")
     function setBand(band, enabled) {
         var next = {};
         if (enabled) {
@@ -59,7 +97,7 @@ Item {
             selectedBand = band;
         }
         next[band + "Enabled"] = enabled;
-        client.patchStage(path, next);
+        dspTarget?.setFields(stage, next);
     }
     readonly property real span: Math.max(12, Math.ceil((Number(value.rangeDb) + 3) / 6) * 6)
 
@@ -69,61 +107,152 @@ Item {
         id: eqLayout
         anchors.fill: parent
         spacing: 10
-        DspImplementation {
+        DspSheetButton {
+            dspLibrary: page.dspLibrary
             id: eqDsp
-            client: page.client
             descriptors: page.descriptors
             value: page.value
             context: page.context
-            noteScope: page.path
+            dspTarget: page.dspTarget
+            stage: page.stage
             docs: page.docs
-            apiBase: page.client && page.client.baseUrl ? String(page.client.baseUrl) : ""
             visible: available
         }
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.preferredHeight: Theme.eqGraphHeight
             Layout.minimumHeight: 220
-            color: Theme.panel; radius: 6; border.color: Theme.line
+            color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
             FrequencyGraph {
+                id: responseGraph
                 objectName: "graph-eq"
                 anchors.fill: parent
                 anchors.margins: 8
                 topDb: page.span
-                bottomDb: page.activeBands.some(function (band) { return page.value[band + "Notch"]; })
+                bottomDb: page.filters || page.activeBands.some(function (band) { return page.shapeIndex(band) !== 0; })
                           ? Math.min(-48, -page.span) : -page.span
                 gridDb: page.span > 12 ? 6 : 3
                 emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
                 series: {
-                    var confirmed = page.response(page.value);
+                    var confirmed = confirmedCurve.rows;
                     var list = [
-                        { points: confirmed, key: "low", color: Theme.bandLow, width: 1 },
-                        { points: confirmed, key: "mid", color: Theme.bandMid, width: 1 },
-                        { points: confirmed, key: "high", color: Theme.bandHigh, width: 1 },
-                        { points: confirmed, key: "db", color: Theme.accent, width: 2.5 }
+                        { points: confirmed, key: "low", color: Theme.bandLow, width: 1.5, dashed: true },
+                        { points: confirmed, key: "mid", color: Theme.bandMid, width: 1.5, dashed: true },
+                        { points: confirmed, key: "high", color: Theme.bandHigh, width: 1.5, dashed: true },
+                        { points: measured.rows, key: "mid", color: Theme.textPrimary, width: 2.5 }
                     ];
                     page.activeBands.forEach(function (band) {
                         list.push({ points: confirmed, key: band, color: Theme.warn, width: 1 });
                     });
-                    if (page.dragging)
-                        list.push({ points: page.response(page.dragging.preview), key: "db", color: Theme.preview, width: 1.5, dashed: true });
+                    if (page.filters) {
+                        const cuts = page.filters.rows;
+                        for (const [key, color] of [["hpDb", Theme.bandLow], ["lpDb", Theme.bandHigh]]) {
+                            if (Number.isFinite(cuts[0]?.[key])) list.push({points:cuts, key, color, width:1, dashed:true});
+                        }
+                    }
+                    if (Number.isFinite(measured.rows[0]?.side))
+                        list.push({points: measured.rows, key: "side", color: Theme.bandHigh, width: 2.5});
+                    for (const key of ["mid", "side"]) {
+                        if (Number.isFinite(measuredPreview.rows[0]?.[key]))
+                            list.push({points: measuredPreview.rows, key, color: Theme.preview, width: 1.5, dashed: true});
+                    }
                     return list;
+                }
+                Repeater {
+                    model: page.columns
+                    delegate: Rectangle {
+                        id: handle
+                        required property var modelData
+                        readonly property string band: modelData.band
+                        readonly property var gain: page.field(band)
+                        readonly property var frequency: page.field(band + "Freq")
+                        visible: !!gain && !!frequency && page.sampleRate > 0
+                        property point preview
+                        width: Theme.eqHandleSize; height: width; radius: width/2
+                        x: (drag.dragging ? preview.x : responseGraph.xOf(page.value[band+"Freq"] ?? frequency?.min ?? 20)) - width/2
+                        y: (drag.dragging ? preview.y : responseGraph.yOf(Contract.played(gain,page.value,page.value[band])?.value ?? 0)) - height/2
+                        color: modelData.color; border.color: Theme.bgInset; border.width: 2
+                        objectName: "graph-handle-" + band
+                        Text { anchors.centerIn: parent; text: handle.band === "low" ? "G" : handle.band === "mid" ? "M" : "A"; color: Theme.onAccent; font.weight: Font.DemiBold; font.pixelSize: Theme.fontCaption }
+                        MouseArea {
+                            id: drag
+                            anchors.fill: parent; preventStealing: true
+                            property bool dragging: false
+                            onPositionChanged: event => {
+                                if (!pressed) return
+                                const pt = mapToItem(responseGraph,event.x,event.y)
+                                handle.preview = Qt.point(Math.max(responseGraph.padLeft,Math.min(responseGraph.padLeft+responseGraph.plotW,pt.x)),
+                                                          Math.max(8,Math.min(8+responseGraph.plotH,pt.y)))
+                                dragging = true
+                            }
+                            onReleased: {
+                                if (!dragging) return
+                                const hz = responseGraph.frequencyAt(handle.preview.x)
+                                const value = Contract.stored(handle.gain,page.value,responseGraph.dbAt(handle.preview.y))
+                                if (Number.isFinite(value)) page.dspTarget?.setFields(page.stage,{
+                                    [handle.band]:Math.max(handle.gain.min,Math.min(handle.gain.max,value)),
+                                    [handle.band+"Freq"]:Math.max(handle.frequency.min,Math.min(handle.frequency.max,hz))})
+                                dragging = false
+                            }
+                            onCanceled: dragging = false
+                        }
+                    }
                 }
                 markers: {
-                    if (!page.curves || page.value.lowFreq === undefined)
-                        return [];
-                    var v = page.dragging ? page.dragging.preview : page.value;
-                    var list = page.columns.map(function (c) {
-                        return { hz: v[c.band + "Freq"], label: page.bandLabel(v, c.band), color: c.color };
+                    const marks = page.dragging && bandPreview.markers.length ? bandPreview.markers : confirmedCurve.markers;
+                    const list = marks.map(mark => {
+                        const column = page.columns.find(c => c.band === mark.key);
+                        const name = column ? (page.field(mark.key)?.label || mark.key) : page.bandName(mark.key);
+                        const gain = Number.isFinite(mark.db) ? ", " + (mark.db >= 0 ? "+" : "") + mark.db.toFixed(1) + " dB" : "";
+                        return {hz: mark.hz, label: name + " " + Theme.formatValue(mark.hz, "Hz", 0) + gain,
+                                color: column?.color || Theme.warn};
                     });
-                    page.activeBands.forEach(function (band) {
-                        var hz = Math.min(v[band + "Freq"], page.sampleRate * 0.45);
-                        var label = page.bandName(band);
-                        list.push({ hz: hz, label: label + " " + Theme.formatValue(hz, "Hz", 0), color: Theme.warn });
-                    });
-                    return list;
+                    return list.concat(page.filters?.markers || []);
                 }
             }
+        }
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: measured.error || measuredPreview.error || (page.filters
+                  ? qsTr("Trait épais · chaîne mesurée. Traits fins · contributions théoriques des bandes et des coupures.")
+                  : qsTr("Traits épais · centre et côtés mesurés. Traits fins · contributions théoriques des bandes."))
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSmall
+        }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: Math.max(1, Math.min(3, Math.floor(width / 230)))
+            columnSpacing: 10
+            Repeater {
+                id: bandRepeater
+                model: page.columns
+                delegate: StageControls {
+                    dspLibrary: page.dspLibrary
+                    required property var modelData
+                    objectName: "eq-" + modelData.band
+                    collapsible: true
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.alignment: Qt.AlignTop
+                    client: page.client
+                    title: page.field(modelData.band)?.label || modelData.band
+                    titleColor: modelData.color
+                    dspTarget: page.dspTarget
+                    stage: page.stage
+                    value: page.value
+                    descriptors: page.descriptors
+                    dspView: eqDsp
+                    keys: modelData.keys
+                }
+            }
+        }
+        Loader {
+            id: filterControls
+            Layout.fillWidth: true
+            visible: !!sourceComponent
+            sourceComponent: page.filtersComponent
         }
         Flow {
             Layout.fillWidth: true
@@ -133,8 +262,8 @@ Item {
                 height: 22
                 verticalAlignment: Text.AlignVCenter
                 text: qsTr("Bandes supplémentaires")
-                color: Theme.text
-                font.bold: true
+                color: Theme.textPrimary
+                font.weight: Font.DemiBold
                 font.pixelSize: Theme.fontNormal
             }
             Repeater {
@@ -154,25 +283,33 @@ Item {
             }
         }
         StageControls {
+            dspLibrary: page.dspLibrary
             id: extra
             objectName: "eq-extra-band"
             collapsible: true
             Layout.fillWidth: true
             visible: page.editedBand !== ""
             client: page.client
-            path: page.path
+            dspTarget: page.dspTarget
+            stage: page.stage
             value: page.value
             descriptors: page.descriptors
             dspView: eqDsp
             title: page.bandName(page.editedBand)
-            keys: ["Name", "Freq", "Bandwidth"].concat(page.value[page.editedBand + "Notch"] ? [] : ["Gain"])
+            keys: ["Name", "Freq", "Bandwidth"].concat(page.shapeIndex(page.editedBand) === 0 ? ["Gain"] : [])
                 .map(function (field) { return page.editedBand + field; })
-            ComboBox {
+            Styled.ComboBox {
                 objectName: "eq-band-shape"
                 Accessible.name: qsTr("Forme de la bande")
-                model: [qsTr("Cloche (bell)"), qsTr("Coupe-bande")]
-                currentIndex: page.value[page.editedBand + "Notch"] ? 1 : 0
-                onActivated: index => page.client.patchStage(page.path, { [page.editedBand + "Notch"]: index === 1 })
+                model: [qsTr("Cloche (bell)"), qsTr("Coupe-bande")].concat(page.bandPassField ? [qsTr("Passe-bande (BPF)")] : [])
+                currentIndex: page.shapeIndex(page.editedBand)
+                onActivated: index => {
+                    const band = page.editedBand;
+                    const change = { [band + "Notch"]: index === 1 };
+                    if (page.bandPassField) change[band + "BandPass"] = index === 2;
+                    currentIndex = Qt.binding(() => page.shapeIndex(page.editedBand));
+                    page.dspTarget?.setFields(page.stage, change);
+                }
             }
             ActionButton {
                 objectName: "eq-remove-band"
@@ -180,47 +317,34 @@ Item {
                 onClicked: page.setBand(page.editedBand, false)
             }
         }
-        RowLayout {
+        Text {
+            objectName: "eq-bandpass-description"
+            visible: extra.visible && page.shapeIndex(page.editedBand) === 2
             Layout.fillWidth: true
-            spacing: 10
-            Repeater {
-                id: bandRepeater
-                model: page.columns
-                delegate: StageControls {
-                    required property var modelData
-                    objectName: "eq-" + modelData.band
-                    collapsible: true
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.alignment: Qt.AlignTop
-                    client: page.client
-                    title: page.fieldLabel(modelData.band)
-                    titleColor: modelData.color
-                    path: page.path
-                    value: page.value
-                    descriptors: page.descriptors
-                    dspView: eqDsp
-                    keys: modelData.keys
-                }
-            }
-            StageControls {
-                id: common
-                objectName: "eq-common"
-                collapsible: true
-                Layout.preferredWidth: 1
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignTop
-                client: page.client
-                title: qsTr("Réglages communs")
-                path: page.path
-                value: page.value
-                descriptors: page.descriptors
-                dspView: eqDsp
-                keys: ["rangeDb", "lowMidFreq", "midHighFreq", "controlLag"]
-                resettable: true
-                resetHint: qsTr("Réinitialiser tout l’égaliseur")
-                docs: page.docs
-            }
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSmall
+            wrapMode: Text.Wrap
+            text: page.bandPassField?.description || ""
+        }
+        StageControls {
+            dspLibrary: page.dspLibrary
+            id: common
+            objectName: "eq-common"
+            collapsible: true
+            Layout.preferredWidth: 1
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            client: page.client
+            title: qsTr("Réglages communs")
+            dspTarget: page.dspTarget
+            stage: page.stage
+            value: page.value
+            descriptors: page.descriptors
+            dspView: eqDsp
+            keys: ["bypass", "rangeDb", "lowMidFreq", "midHighFreq", "controlLag"]
+            resettable: true
+            resetHint: qsTr("Réinitialiser les bandes et les réglages communs de l’égaliseur")
+            docs: page.docs
         }
     }
 }

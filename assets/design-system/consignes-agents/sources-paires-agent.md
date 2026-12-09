@@ -108,7 +108,7 @@ Remplace « Premier canal » et « Largeur (canaux) » par :
    - champ « Nom de la paire » (facultatif) ; vide, il affiche le nom par défaut en texte d'aide (`textSecondary`, ex. « Entrées 13–14 · nom par défaut ») ; une croix discrète « revenir au nom par défaut » apparaît quand un nom est saisi ;
    - bouton « × » Retirer la paire (désactivé s'il ne reste qu'une paire).
 3. **« + Ajouter une paire »** : ajoute la prochaine paire **libre** (indiquée à côté du bouton) ; s'il n'en reste aucune, propose la paire la moins partagée et le dit.
-4. **Carte des entrées** : toutes les paires du périphérique (`inputChannelCount`), en grille de 8 colonnes de largeur égale ; chaque case : numéros en `fontMono`, puis le nom de la paire ou de la source qui l'occupe. Elle sert d'abord à **trouver une paire libre** : c'est le choix que l'interface met en avant partout.
+4. **Carte des entrées** — *remplacé par `carte-entrees-agent.md` (carte canal par canal, révision du 4 décembre ; maquette 6 révisée). Le texte ci-dessous est conservé pour mémoire.* : toutes les paires du périphérique (`inputChannelCount`), en grille de 8 colonnes de largeur égale ; chaque case : numéros en `fontMono`, puis le nom de la paire ou de la source qui l'occupe. Elle sert d'abord à **trouver une paire libre** : c'est le choix que l'interface met en avant partout.
 
    | État | Rendu |
    |---|---|

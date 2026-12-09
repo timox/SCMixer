@@ -1,0 +1,29 @@
+#include "Sources.h"
+#include <utility>
+#include <QJSEngine>
+
+void Sources::preview(const QString &id, QVariantMap fields, QObject *owner, QJSValue done)
+{
+    if (!owner || !done.isCallable())
+        return;
+    if (!id.isEmpty())
+        fields.insert("sourceId", id);
+    m_client->request(
+        ApiRoutes::postSourcesPreview(), owner,
+        [owner, done](const ApiClient::Result &result) {
+            if (auto *js = qjsEngine(owner))
+                done.call({js->toScriptValue(result.body.toMap().value("source")), result.message});
+        },
+        fields);
+}
+
+void Sources::save(const QString &id, const QVariantMap &fields, QObject *owner, QJSValue done)
+{
+    const auto route = id.isEmpty() ? ApiRoutes::postSources() : ApiRoutes::patchSourcesById(id);
+    m_client->command(route, owner, std::move(done), fields);
+}
+
+void Sources::remove(const QString &id, QObject *owner, QJSValue done)
+{
+    m_client->command(ApiRoutes::deleteSourcesById(id), owner, std::move(done));
+}

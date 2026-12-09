@@ -3,8 +3,11 @@
 #include <QSet>
 
 namespace {
-QString idOf(const QJsonObject &source) { return source.value(QStringLiteral("id")).toString(); }
+QString idOf(const QJsonObject &source)
+{
+    return source.value(QStringLiteral("id")).toString();
 }
+} // namespace
 
 int SourceListModel::rowCount(const QModelIndex &parent) const
 {
@@ -17,20 +20,33 @@ QVariant SourceListModel::data(const QModelIndex &index, int role) const
         return {};
     const Row &row = m_rows.at(index.row());
     switch (role) {
-    case SourceIdRole: return idOf(row.source);
-    case NameRole: return row.source.value(QStringLiteral("name")).toString();
-    case FirstChannelRole: return row.source.value(QStringLiteral("firstChannel")).toInt();
-    case WidthRole: return row.source.value(QStringLiteral("width")).toInt();
-    case ProcessingRole: return row.source.value(QStringLiteral("processing")).toObject().toVariantMap();
-    case PeakDbRole: return row.peakDb;
-    case RmsDbRole: return row.rmsDb;
-    default: return {};
+    case SourceIdRole:
+        return idOf(row.source);
+    case NameRole:
+        return row.source.value("displayName").toString(row.source.value("name").toString());
+    case InputsRole:
+        return row.source.value("inputs").toArray().toVariantList();
+    case WarningsRole:
+        return row.source.value("warnings").toArray().toVariantList();
+    case FirstChannelRole:
+        return row.source.value(QStringLiteral("firstChannel")).toInt();
+    case WidthRole:
+        return row.source.value(QStringLiteral("width")).toInt();
+    case ProcessingRole:
+        return row.source.value(QStringLiteral("processing")).toObject().toVariantMap();
+    case PeakDbRole:
+        return row.peakDb;
+    case RmsDbRole:
+        return row.rmsDb;
+    default:
+        return {};
     }
 }
 
 QHash<int, QByteArray> SourceListModel::roleNames() const
 {
-    return {{SourceIdRole, "sourceId"}, {NameRole, "name"}, {FirstChannelRole, "firstChannel"}, {WidthRole, "width"},
+    return {{SourceIdRole, "sourceId"},     {NameRole, "name"},     {FirstChannelRole, "firstChannel"},
+            {WidthRole, "width"},           {InputsRole, "inputs"}, {WarningsRole, "warnings"},
             {ProcessingRole, "processing"}, {PeakDbRole, "peakDb"}, {RmsDbRole, "rmsDb"}};
 }
 
@@ -55,6 +71,7 @@ QVariantMap SourceListModel::get(int row) const
 void SourceListModel::setSources(const QJsonArray &sources)
 {
     const int before = int(m_rows.size());
+    bool changed = false;
     QSet<QString> wanted;
     for (const QJsonValue &v : sources)
         wanted.insert(idOf(v.toObject()));
@@ -62,6 +79,7 @@ void SourceListModel::setSources(const QJsonArray &sources)
     // 1. Retrait des sources disparues (de la fin vers le début).
     for (int i = int(m_rows.size()) - 1; i >= 0; --i) {
         if (!wanted.contains(idOf(m_rows.at(i).source))) {
+            changed = true;
             beginRemoveRows({}, i, i);
             m_rows.removeAt(i);
             endRemoveRows();
@@ -72,32 +90,29 @@ void SourceListModel::setSources(const QJsonArray &sources)
         const QJsonObject source = sources.at(i).toObject();
         const int at = indexOf(idOf(source));
         if (at < 0) {
+            changed = true;
             beginInsertRows({}, i, i);
             m_rows.insert(i, Row{source});
             endInsertRows();
             continue;
         }
         if (at != i) {
+            changed = true;
             beginMoveRows({}, at, at, {}, i);
             m_rows.move(at, i);
             endMoveRows();
         }
         if (m_rows.at(i).source != source) {
+            changed = true;
             m_rows[i].source = source;
-            emit dataChanged(index(i), index(i), {NameRole, FirstChannelRole, WidthRole, ProcessingRole});
+            emit dataChanged(index(i), index(i),
+                             {NameRole, FirstChannelRole, WidthRole, ProcessingRole, InputsRole, WarningsRole});
         }
     }
     if (m_rows.size() != before)
         emit countChanged();
-}
-
-void SourceListModel::updateSource(const QJsonObject &source)
-{
-    const int i = indexOf(idOf(source));
-    if (i < 0 || m_rows.at(i).source == source)
-        return;
-    m_rows[i].source = source;
-    emit dataChanged(index(i), index(i), {NameRole, FirstChannelRole, WidthRole, ProcessingRole});
+    if (changed)
+        emit configurationChanged();
 }
 
 void SourceListModel::setMeter(const QString &id, double peakDb, double rmsDb)

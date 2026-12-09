@@ -1,12 +1,16 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "../controls/Theme.js" as Theme
+import "../controls"
+import SCMixer.Theme
 
 Item {
     id: panel
     required property string titre
+    property string sousTitre: ""
     property string titreMenu: titre
+    property Component outilsEntete: null
     property var famille: null
     default property alias contenu: body.data
     readonly property alias fenetreFlottante: satellite
@@ -14,6 +18,7 @@ Item {
     property bool disponible: true
     property bool dansOnglet: true
     property bool flottant: false
+    property bool echangeable: true
     readonly property bool ancre: dansOnglet && disponible && ouvert && !flottant
     readonly property var espace: panel.Window.window
     visible: ancre
@@ -37,7 +42,7 @@ Item {
         title: panel.titre + " — SCMixer"
         transientParent: panel.Window.window
         palette: panel.espace ? panel.espace.palette : Qt.application.palette
-        color: Theme.bg
+        color: Theme.bgPanel
         width: 680
         height: 340
         minimumWidth: Math.max(250, panel.SplitView.minimumWidth)
@@ -52,14 +57,19 @@ Item {
     Rectangle {
         parent: panel.flottant ? satellite.contentItem : panel
         anchors.fill: parent
-        color: Theme.panel
-        radius: 5
+        color: Theme.bgSurface
+        radius: Theme.radiusWindow
         border.width: panel.espace?.cibleDepot === panel ? 3 : 1
-        border.color: panel.espace?.cibleDepot === panel ? Theme.accent : Theme.line
+        border.color: panel.espace?.cibleDepot === panel ? Theme.accent : Theme.borderStrong
         ColumnLayout {
             id: pile
             anchors.fill: parent
             anchors.margins: 4
+            InsertFailureBanner {
+                Layout.fillWidth: true
+                failures: panel.flottant ? panel.espace?.store?.insertFailures || [] : []
+                onInspect: (sourceId, instanceId) => panel.espace.afficherInsert(sourceId, instanceId)
+            }
             RowLayout {
                 id: entete
                 Layout.minimumHeight: 41
@@ -80,25 +90,35 @@ Item {
                         id: familleLabel
                         visible: !!panel.famille && (panel.flottant || panel.espace?.personnel === true)
                         text: panel.famille?.label || ""
-                        color: panel.famille?.color || Theme.dim
+                        color: panel.famille?.color || Theme.textSecondary
                         font.pixelSize: Theme.fontSmall
+                    }
+                    Label {
+                        x: parent.contentWidth + Theme.graphControlGap
+                        anchors.baseline: parent.baseline
+                        width: Math.max(0, parent.width - x)
+                        visible: !!panel.sousTitre && width > 0
+                        text: panel.sousTitre
+                        elide: Text.ElideRight
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.textSecondary
                     }
                     text: panel.titre
                     font.pixelSize: Theme.fontPanelTitle
                     font.weight: Font.DemiBold
-                    color: Theme.title
+                    color: Theme.textStrong
                     elide: Text.ElideRight
                     MouseArea {
                         anchors.fill: parent
                         objectName: "dragTitle"
-                        enabled: !panel.flottant
+                        enabled: panel.echangeable && !panel.flottant
                         hoverEnabled: true
                         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                         property point origine
                         property bool deplacement: false
-                        ToolTip.visible: containsMouse && !pressed
-                        ToolTip.delay: 600
-                        ToolTip.text: "Glisser sur un autre panneau pour échanger leurs places"
+                        Styled.ToolTip.visible: containsMouse && !pressed
+                        Styled.ToolTip.delay: 600
+                        Styled.ToolTip.text: "Glisser sur un autre panneau pour échanger leurs places"
                         onPressed: mouse => {
                             origine = mapToGlobal(mouse.x, mouse.y)
                             deplacement = false
@@ -120,15 +140,20 @@ Item {
                         onCanceled: if (panel.espace) panel.espace.cibleDepot = null
                     }
                 }
+                Loader {
+                    active: panel.outilsEntete !== null
+                    visible: active
+                    sourceComponent: panel.outilsEntete
+                }
                 CommandePanneau {
                     objectName: "detachButton"
                     text: panel.flottant ? "↙" : "↗"
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontTitle
                     Layout.preferredWidth: 32
                     Accessible.name: panel.flottant ? qsTr("Rattacher le panneau") : qsTr("Détacher le panneau")
-                    ToolTip.text: Accessible.name
-                    ToolTip.visible: hovered || visualFocus
-                    ToolTip.delay: 450
+                    Styled.ToolTip.text: Accessible.name
+                    Styled.ToolTip.visible: hovered || visualFocus
+                    Styled.ToolTip.delay: 450
                     onClicked: panel.flottant = !panel.flottant
                 }
             }
@@ -165,8 +190,8 @@ Item {
                 anchors.centerIn: parent
                 width: 32
                 height: 2
-                radius: 1
-                color: bord.containsMouse || bord.pressed ? Theme.accent : Theme.line
+                radius: Theme.radiusHair
+                color: bord.containsMouse || bord.pressed ? Theme.accent : Theme.borderStrong
             }
         }
     }

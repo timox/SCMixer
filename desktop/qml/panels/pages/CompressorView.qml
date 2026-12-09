@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "../../controls/Contract.js" as Contract
 
 // Compresseur (Compander) : courbe de transfert à côté de ses réglages (vertical = graphe au-dessus).
@@ -10,18 +10,27 @@ import "../../controls/Contract.js" as Contract
 // Pendant un glissement, la courbe d'aperçu (pointillés) suit la souris.
 Item {
     id: view
+    StageResponse {
+        id: confirmedCurve
+        target: view.dspTarget
+        stage: view.stage
+        count: 97
+        settings: [view.value, view.appliedVariant]
+        active: view.visible
+    }
+    property var dspLibrary: null
+    property var dspTarget: null
+    property string stage: ""
     property var client: null
     property var curves: null
-    property string path: ""
     property string title: ""
-    property color titleColor: Theme.title
+    property color titleColor: Theme.textStrong
     property var value: ({})
     property var descriptors: ({ fields: [] })
     property var docs: []
     property var appliedVariant: null
     property var unavailableOptions: []
     property bool vertical: false
-    property bool dense: false
     property alias controls: controls
 
     readonly property var threshold: {
@@ -35,7 +44,7 @@ Item {
     readonly property real highDb: Number(threshold.max)
     function makeup(v) { return v && v.mul > 0 ? 20 * Math.log(v.mul) / Math.LN10 : 0; }
     readonly property real topOut: highDb + Math.max(0, Math.ceil(Math.max(makeup(value), makeup(controls.preview)) / 6) * 6)
-    function curve(v) { return curves && v ? curves.compressorCurve(v, lowDb, highDb, 97) : []; }
+    function curve(v) { return curves && v ? curves.evaluate("compressorCurve", [v, lowDb, highDb, 97]) : []; }
 
     implicitWidth: vertical ? Math.max(controls.implicitWidth, 260) : 760
     implicitHeight: vertical ? 170 + controls.implicitHeight + 8 : Math.max(380, controls.implicitHeight)
@@ -62,7 +71,7 @@ Item {
             series: {
                 if (view.appliedVariant)
                     return [];
-                var list = [{ points: view.curve(view.value), xKey: "inDb", yKey: "outDb", color: Theme.dynamics, width: 2.5 }];
+                var list = [{ points: confirmedCurve.rows, xKey: "inDb", yKey: "outDb", color: Theme.dynamics, width: 2.5 }];
                 if (controls.dragging)
                     list.push({ points: view.curve(controls.preview), xKey: "inDb", yKey: "outDb", color: Theme.preview, width: 1.5, dashed: true });
                 return list;
@@ -70,13 +79,14 @@ Item {
             thresholds: {
                 if (view.appliedVariant)
                     return [];
-                var list = [{ value: view.value.thresholdDb, label: "seuil " + Number(view.value.thresholdDb).toFixed(1) + " dB", color: Theme.text }];
+                var list = [{ value: view.value.thresholdDb, label: "seuil " + Number(view.value.thresholdDb).toFixed(1) + " dB", color: Theme.textPrimary }];
                 if (controls.dragging && controls.preview.thresholdDb !== view.value.thresholdDb)
                     list.push({ value: controls.preview.thresholdDb, label: "aperçu", color: Theme.preview });
                 return list;
             }
         }
         StageControls {
+            dspLibrary: view.dspLibrary
             id: controls
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop
@@ -84,12 +94,12 @@ Item {
             client: view.client
             title: view.title
             titleColor: view.titleColor
-            path: view.path
+            dspTarget: view.dspTarget
+            stage: view.stage
             value: view.value
             descriptors: view.descriptors
             docs: view.docs
             appliedVariant: view.appliedVariant
-            dense: view.dense
             unavailableOptions: view.unavailableOptions
         }
     }

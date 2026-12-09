@@ -4,6 +4,18 @@
     "panic": false,
     "error": null,
     "scsynthPid": 7003,
+    "expectedInputChannels": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "inputLatencyMs": null,
+    "outputLatencyMs": null,
     "timoxVasio": {
       "apiUrl": "http://127.0.0.1:52525",
       "apiVersion": "1.1",
@@ -19,21 +31,24 @@
     "models": {
       "Compander": true,
       "CompanderD": true,
-      "FaustRMS": false
+      "FaustRMS": true
     }
+  },
+  "inputDevice": {
+    "inputChannelCount": null,
+    "pairAlignment": "any"
   },
   "sources": [
     {
       "id": "src-1",
       "name": "Source mono",
-      "firstChannel": 1,
-      "width": 1,
       "processing": {
         "mix": {
           "volume": 1,
           "cue": 0,
           "mute": false,
           "balance": 0.5,
+          "useSplay": false,
           "panLevel": 1,
           "balanceLevel": 1,
           "spread": 1,
@@ -65,6 +80,7 @@
           "controlLag": 0
         },
         "eq": {
+          "bypass": false,
           "low": 0.5,
           "mid": 0.5,
           "high": 0.5,
@@ -93,18 +109,21 @@
           "band1Name": "",
           "band1Enabled": false,
           "band1Notch": false,
+          "band1BandPass": false,
           "band1Freq": 1000,
           "band1Bandwidth": 0.5,
           "band1Gain": 0,
           "band2Name": "",
           "band2Enabled": false,
           "band2Notch": false,
+          "band2BandPass": false,
           "band2Freq": 1000,
           "band2Bandwidth": 0.5,
           "band2Gain": 0,
           "band3Name": "",
           "band3Enabled": false,
           "band3Notch": false,
+          "band3BandPass": false,
           "band3Freq": 1000,
           "band3Bandwidth": 0.5,
           "band3Gain": 0
@@ -203,20 +222,35 @@
           }
         }
       },
+      "inputs": [
+        {
+          "id": "src-1.in1",
+          "first": 1,
+          "width": 1,
+          "defaultName": "Source mono",
+          "displayName": "Source mono",
+          "sameNameAs": [],
+          "sharedWith": []
+        }
+      ],
+      "firstChannel": 1,
+      "width": 1,
+      "displayName": "Source mono",
+      "defaultName": "Source 1",
+      "warnings": [],
       "vizEnabled": false,
       "vizIndex": null
     },
     {
       "id": "src-2",
       "name": "Source stéréo",
-      "firstChannel": 2,
-      "width": 2,
       "processing": {
         "mix": {
           "volume": 1,
           "cue": 0,
           "mute": false,
           "balance": 0.5,
+          "useSplay": false,
           "panLevel": 1,
           "balanceLevel": 1,
           "spread": 1,
@@ -248,6 +282,7 @@
           "controlLag": 0
         },
         "eq": {
+          "bypass": false,
           "low": 0.5,
           "mid": 0.5,
           "high": 0.5,
@@ -276,18 +311,21 @@
           "band1Name": "",
           "band1Enabled": false,
           "band1Notch": false,
+          "band1BandPass": false,
           "band1Freq": 1000,
           "band1Bandwidth": 0.5,
           "band1Gain": 0,
           "band2Name": "",
           "band2Enabled": false,
           "band2Notch": false,
+          "band2BandPass": false,
           "band2Freq": 1000,
           "band2Bandwidth": 0.5,
           "band2Gain": 0,
           "band3Name": "",
           "band3Enabled": false,
           "band3Notch": false,
+          "band3BandPass": false,
           "band3Freq": 1000,
           "band3Bandwidth": 0.5,
           "band3Gain": 0
@@ -386,20 +424,35 @@
           }
         }
       },
+      "inputs": [
+        {
+          "id": "src-2.in1",
+          "first": 2,
+          "width": 2,
+          "defaultName": "Source stéréo",
+          "displayName": "Source stéréo",
+          "sameNameAs": [],
+          "sharedWith": []
+        }
+      ],
+      "firstChannel": 2,
+      "width": 2,
+      "displayName": "Source stéréo",
+      "defaultName": "Source 1",
+      "warnings": [],
       "vizEnabled": false,
       "vizIndex": null
     },
     {
       "id": "src-3",
       "name": "Source cinq canaux",
-      "firstChannel": 4,
-      "width": 5,
       "processing": {
         "mix": {
           "volume": 1,
           "cue": 0,
           "mute": false,
           "balance": 0.5,
+          "useSplay": false,
           "panLevel": 1,
           "balanceLevel": 1,
           "spread": 1,
@@ -431,6 +484,7 @@
           "controlLag": 0
         },
         "eq": {
+          "bypass": false,
           "low": 0.5,
           "mid": 0.5,
           "high": 0.5,
@@ -459,18 +513,21 @@
           "band1Name": "",
           "band1Enabled": false,
           "band1Notch": false,
+          "band1BandPass": false,
           "band1Freq": 1000,
           "band1Bandwidth": 0.5,
           "band1Gain": 0,
           "band2Name": "",
           "band2Enabled": false,
           "band2Notch": false,
+          "band2BandPass": false,
           "band2Freq": 1000,
           "band2Bandwidth": 0.5,
           "band2Gain": 0,
           "band3Name": "",
           "band3Enabled": false,
           "band3Notch": false,
+          "band3BandPass": false,
           "band3Freq": 1000,
           "band3Bandwidth": 0.5,
           "band3Gain": 0
@@ -569,6 +626,40 @@
           }
         }
       },
+      "inputs": [
+        {
+          "id": "src-3.in1",
+          "first": 4,
+          "width": 2,
+          "defaultName": "Entrées 4–5",
+          "displayName": "Entrées 4–5",
+          "sameNameAs": [],
+          "sharedWith": []
+        },
+        {
+          "id": "src-3.in2",
+          "first": 6,
+          "width": 2,
+          "defaultName": "Entrées 6–7",
+          "displayName": "Entrées 6–7",
+          "sameNameAs": [],
+          "sharedWith": []
+        },
+        {
+          "id": "src-3.in3",
+          "first": 8,
+          "width": 1,
+          "defaultName": "Entrée 8",
+          "displayName": "Entrée 8",
+          "sameNameAs": [],
+          "sharedWith": []
+        }
+      ],
+      "firstChannel": 4,
+      "width": 5,
+      "displayName": "Source cinq canaux",
+      "defaultName": "Source 1",
+      "warnings": [],
       "vizEnabled": false,
       "vizIndex": null
     }
@@ -580,6 +671,7 @@
         "controlLag": 0
       },
       "eq": {
+        "bypass": false,
         "low": 0.5,
         "mid": 0.5,
         "high": 0.5,
@@ -608,18 +700,21 @@
         "band1Name": "",
         "band1Enabled": false,
         "band1Notch": false,
+        "band1BandPass": false,
         "band1Freq": 1000,
         "band1Bandwidth": 0.5,
         "band1Gain": 0,
         "band2Name": "",
         "band2Enabled": false,
         "band2Notch": false,
+        "band2BandPass": false,
         "band2Freq": 1000,
         "band2Bandwidth": 0.5,
         "band2Gain": 0,
         "band3Name": "",
         "band3Enabled": false,
         "band3Notch": false,
+        "band3BandPass": false,
         "band3Freq": 1000,
         "band3Bandwidth": 0.5,
         "band3Gain": 0
@@ -671,6 +766,7 @@
         "controlLag": 0
       },
       "eq": {
+        "bypass": false,
         "low": 0.5,
         "mid": 0.5,
         "high": 0.5,
@@ -699,18 +795,21 @@
         "band1Name": "",
         "band1Enabled": false,
         "band1Notch": false,
+        "band1BandPass": false,
         "band1Freq": 1000,
         "band1Bandwidth": 0.5,
         "band1Gain": 0,
         "band2Name": "",
         "band2Enabled": false,
         "band2Notch": false,
+        "band2BandPass": false,
         "band2Freq": 1000,
         "band2Bandwidth": 0.5,
         "band2Gain": 0,
         "band3Name": "",
         "band3Enabled": false,
         "band3Notch": false,
+        "band3BandPass": false,
         "band3Freq": 1000,
         "band3Bandwidth": 0.5,
         "band3Gain": 0

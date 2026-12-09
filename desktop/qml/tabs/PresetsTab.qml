@@ -1,40 +1,22 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
-// Onglet Presets : liste (GET /api/presets), enregistrement de la session courante, application après
-// confirmation (remplace toute la session), suppression après confirmation.
 Item {
     id: tab
-    property var client: null
-    property var presets: []
-    property string errorText: ""
+    required property var resource
     property alias list: presetList
+    property double pendingSave: 0
 
-    function refresh() { if (client) client.get("/api/presets"); }
-    function save() { errorText = ""; client.post("/api/presets", { name: nameField.text }); }
-    function apply(id) { errorText = ""; client.post("/api/presets/" + id + "/apply"); }
-    function remove(id) { errorText = ""; client.del("/api/presets/" + id); }
-
-    Component.onCompleted: refresh()
-    onVisibleChanged: if (visible) refresh()
-
+    onVisibleChanged: if (visible && resource) resource.refresh()
     Connections {
-        target: tab.client
-        ignoreUnknownSignals: true
-        function onResponseReceived(method, path, body) {
-            if (path === "/api/presets" && method === "GET")
-                tab.presets = body;
-            else if (path.indexOf("/api/presets") === 0)
-                tab.refresh();
-            if (path === "/api/presets" && method === "POST")
-                nameField.text = "";
-        }
-        function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/presets") === 0)
-                tab.errorText = message;
+        target: tab.resource
+        function onSaved(request, name) {
+            if (request === tab.pendingSave && nameField.text === name)
+                nameField.clear()
         }
     }
 
@@ -45,18 +27,18 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            Label { text: "Nom du preset"; color: Theme.dim }
-            TextField { id: nameField; objectName: "field-preset-name"; Layout.preferredWidth: 320 }
-            Toggle { objectName: "button-save"; label: "Enregistrer la session"; onToggled: tab.save() }
+            Label { text: "Nom du preset"; color: Theme.textSecondary }
+            Styled.TextField { id: nameField; objectName: "field-preset-name"; Layout.preferredWidth: 320 }
+            Toggle { objectName: "button-save"; label: "Enregistrer la session"; onToggled: tab.pendingSave = tab.resource.save(nameField.text) }
             Item { Layout.fillWidth: true }
-            Toggle { label: "Actualiser"; onToggled: tab.refresh() }
+            Toggle { label: "Actualiser"; onToggled: tab.resource.refresh() }
         }
         Text {
             text: "Un preset est un instantané complet : sources, réglages, Master et Cue. L'appliquer remplace toute la session."
-            color: Theme.dim
+            color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
         }
-        ErrorBanner { Layout.fillWidth: true; text: tab.errorText; onDismissed: tab.errorText = "" }
+        ErrorBanner { Layout.fillWidth: true; text: tab.resource?.error || ""; onDismissed: tab.resource.dismissError() }
 
         ListView {
             id: presetList
@@ -64,31 +46,31 @@ Item {
             Layout.fillHeight: true
             clip: true
             spacing: 4
-            model: tab.presets
+            model: tab.resource?.list || []
             delegate: Rectangle {
                 required property var modelData
                 objectName: "preset-" + modelData.id
                 width: presetList.width
                 height: 40
-                radius: 4
-                color: Theme.panel
-                border.color: Theme.line
+                radius: Theme.radiusControl
+                color: Theme.bgSurface
+                border.color: Theme.borderStrong
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 8
-                    Text { text: modelData.name; color: Theme.text; font.pixelSize: Theme.fontNormal; Layout.fillWidth: true; elide: Text.ElideRight }
-                    Text { text: modelData.id + " · " + new Date(modelData.createdAt).toLocaleString(Qt.locale(), Locale.ShortFormat); color: Theme.dim; font.pixelSize: Theme.fontSmall }
+                    Text { text: modelData.name; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Text { text: modelData.id + " · " + new Date(modelData.createdAt).toLocaleString(Qt.locale(), Locale.ShortFormat); color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal }
                     ConfirmButton {
                         objectName: "apply"
                         text: "Appliquer"
                         confirmText: "Confirmer : remplace toute la session"
-                        onConfirmed: tab.apply(modelData.id)
+                        onConfirmed: tab.resource.load(modelData.id)
                     }
                     ConfirmButton {
                         objectName: "delete"
                         text: "Supprimer"
                         confirmText: "Confirmer la suppression"
-                        onConfirmed: tab.remove(modelData.id)
+                        onConfirmed: tab.resource.remove(modelData.id)
                     }
                 }
             }

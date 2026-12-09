@@ -2,44 +2,82 @@ import QtQuick
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../graphs/ChainResponse.js" as ChainResponse
 import "../../controls/Contract.js" as Contract
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 
-// Passe-haut et passe-bas d'une source : réponse combinée (trait épais) et réponses de chaque filtre
-// (traits fins), fréquences de coupure en Hz ; réglages HP sous la moitié gauche, LP sous la droite.
+// Commandes de coupure et contributions au graphe commun de l’égaliseur de source.
 Item {
     id: page
+    function settingsForStage(stage) { return stage === hpControls.stage ? hpControls : stage === lpControls.stage ? lpControls : null }
+    property var dspLibrary: null
+    property var dspTarget: null
     property var client: null
     property var curves: null
     property var parameters: ({})
-    property string base: ""
     property var processing: ({})
     property var variants: ({})
     property var context: ({})
     property real sampleRate: 0
     property var docsOf: function (stage) { return []; }
 
-    readonly property var hp: processing.hp || ({})
-    readonly property var lp: processing.lp || ({})
+    function filterKey(kind) {
+        const stages = parameters.source || {};
+        return Object.keys(stages).find(key => stages[key].ui?.filter === kind) || "";
+    }
+    readonly property string highStage: filterKey("highpass")
+    readonly property string lowStage: filterKey("lowpass")
+    readonly property var hp: processing[highStage] || ({})
+    readonly property var lp: processing[lowStage] || ({})
     readonly property bool dragging: hpControls.dragging || lpControls.dragging
-    readonly property var chainPreviewOverrides: dragging ? ({ hp: hpControls.dragging ? hpControls.preview : hp,
-                                                               lp: lpControls.dragging ? lpControls.preview : lp }) : ({})
-    readonly property var confirmed: response(hp, lp)
-    readonly property var preview: dragging ? response(chainPreviewOverrides.hp, chainPreviewOverrides.lp) : null
-    readonly property var lpModel: Contract.synthDef(Contract.stage(parameters, "source", "lp"), lp.model)
-    function response(highPass, lowPass) {
-        return ChainResponse.sourceFilters(parameters, highPass, lowPass, curves, sampleRate, 160, variants);
+    readonly property var chainPreviewOverrides: dragging ? ({ [highStage]: hpControls.dragging ? hpControls.preview : hp,
+                                                               [lowStage]: lpControls.dragging ? lpControls.preview : lp }) : ({})
+    StageResponse {
+        id: confirmedCurve
+        target: page.dspTarget
+        stage: "filters"
+        count: 160
+        settings: [page.hp, page.lp, page.processing.eq?.bypass, page.variants, page.parameters, page.sampleRate]
+        active: page.visible
     }
-    function appendCutoff(markers, name, stage, color, previewMarker) {
-        var cutoff = page.curves.cutoffHz(stage);
-        if (Number.isFinite(cutoff)) {
-            var value = Theme.formatValue(cutoff, "Hz", 0);
-            markers.push({ hz: cutoff, label: previewMarker ? qsTr("aperçu %1 %2").arg(name).arg(value)
-                                                           : qsTr("%1 %2").arg(name).arg(value), color: color });
+    StageResponse {
+        id: previewCurve
+        target: page.dspTarget
+        stage: "filters"
+        count: 160
+        settings: page.sampleRate
+        active: page.visible && page.dragging
+        previewOverrides: page.chainPreviewOverrides
+    }
+    readonly property var rows: confirmedCurve.rows
+    readonly property string notice: {
+        if (!rows.length) return confirmedCurve.error;
+        const unknown = [], estimates = [];
+        for (const [key, settings, gain] of [[highStage, hp, "hpDb"], [lowStage, lp, "lpDb"]]) {
+            if (!settings.enabled || settings.inserted === false) continue;
+            const model = Contract.synthDef(Contract.stage(parameters, "source", key), settings.model);
+            if (!Number.isFinite(rows[0][gain])) unknown.push(variants[key]?.name || settings.model);
+            else if (model?.response?.approximate) estimates.push(settings.model);
         }
+        if (unknown.length) return qsTr("Réponse indisponible pour %1").arg(unknown.join(", "));
+        if (estimates.length) return qsTr("Réponse estimée pour %1").arg(estimates.join(", "));
+        return "";
     }
-
+    readonly property var lpModel: Contract.synthDef(Contract.stage(parameters, "source", lowStage), lp.model)
+    readonly property var markers: {
+        const list = [];
+        for (const [marks, draft] of [[confirmedCurve.markers, false], [previewCurve.markers, true]]) {
+            for (const mark of marks) {
+                const hp = mark.key === highStage;
+                const controls = hp ? hpControls : lpControls;
+                if (!controls.active || (draft && !controls.dragging)) continue;
+                const name = hp ? "HP" : "LP";
+                const hz = Theme.formatValue(mark.hz, "Hz", 0);
+                list.push({hz: mark.hz, label: draft ? qsTr("aperçu %1 %2").arg(name).arg(hz) : name + " " + hz,
+                           color: draft ? Theme.preview : hp ? Theme.bandLow : Theme.bandHigh});
+            }
+        }
+        return list;
+    }
     implicitHeight: filtersLayout.implicitHeight
 
     ColumnLayout {
@@ -50,60 +88,17 @@ Item {
             objectName: "filters-response-notice"
             Layout.fillWidth: true
             visible: text !== ""
-            text: ChainResponse.filterNotice(page.confirmed)
+            text: page.notice
             wrapMode: Text.Wrap
-            color: Theme.dim
+            color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
         }
-        Rectangle {
+        GridLayout {
+            columns: width < 500 ? 1 : 2
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 220
-            color: Theme.panel; radius: 6; border.color: Theme.line
-            FrequencyGraph {
-                id: graph
-                objectName: "graph-filters"
-                anchors.fill: parent
-                anchors.margins: 8
-                topDb: 12
-                bottomDb: -48
-                active: hpControls.active || lpControls.active
-                emptyText: page.sampleRate > 0 ? "" : qsTr("Fréquence d’échantillonnage inconnue (moteur arrêté)")
-                series: {
-                    var list = [];
-                    var rows = page.confirmed.rows;
-                    if (rows.length === 0)
-                        return list;
-                    if (typeof rows[0].hpDb === "number")
-                        list.push({ points: rows, key: "hpDb", color: Theme.bandLow, width: 1 });
-                    if (typeof rows[0].lpDb === "number")
-                        list.push({ points: rows, key: "lpDb", color: Theme.bandHigh, width: 1 });
-                    if (typeof rows[0].db === "number")
-                        list.push({ points: rows, key: "db", color: Theme.accent, width: 2.5 });
-                    if (page.preview && page.preview.rows.length > 0 && typeof page.preview.rows[0].db === "number")
-                        list.push({ points: page.preview.rows, key: "db", color: Theme.preview, width: 1.5, dashed: true });
-                    return list;
-                }
-                markers: {
-                    var list = [];
-                    if (!page.curves)
-                        return list;
-                    if (hpControls.active && page.hp.enabled !== undefined)
-                        page.appendCutoff(list, "HP", page.confirmed.hp, Theme.bandLow, false);
-                    if (lpControls.active && page.lp.enabled !== undefined)
-                        page.appendCutoff(list, "LP", page.confirmed.lp, Theme.bandHigh, false);
-                    if (hpControls.dragging && page.preview)
-                        page.appendCutoff(list, "HP", page.preview.hp, Theme.preview, true);
-                    if (lpControls.dragging && page.preview)
-                        page.appendCutoff(list, "LP", page.preview.lp, Theme.preview, true);
-                    return list;
-                }
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
+            columnSpacing: 10
             StageControls {
+                dspLibrary: page.dspLibrary
                 id: hpControls
                 objectName: "panel-hp"
                 collapsible: true
@@ -111,16 +106,18 @@ Item {
                 Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 client: page.client
-                title: page.parameters.source ? page.parameters.source.hp.label : ""
+                title: descriptors.label || ""
                 titleColor: Theme.bandLow
-                path: page.base + "hp"
+                dspTarget: page.dspTarget
+                stage: page.highStage
                 value: page.hp
-                descriptors: page.parameters.source ? page.parameters.source.hp : ({ fields: [] })
-                appliedVariant: page.variants.hp || null
+                descriptors: page.parameters.source?.[page.highStage] || ({fields: []})
+                appliedVariant: page.variants[page.highStage] || null
                 context: page.context
-                docs: page.docsOf("hp")
+                docs: page.docsOf(page.highStage)
             }
             StageControls {
+                dspLibrary: page.dspLibrary
                 id: lpControls
                 objectName: "panel-lp"
                 collapsible: true
@@ -128,18 +125,19 @@ Item {
                 Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 client: page.client
-                title: page.parameters.source ? page.parameters.source.lp.label : ""
+                title: descriptors.label || ""
                 titleColor: Theme.bandHigh
-                path: page.base + "lp"
+                dspTarget: page.dspTarget
+                stage: page.lowStage
                 value: page.lp
-                descriptors: page.parameters.source ? page.parameters.source.lp : ({ fields: [] })
-                appliedVariant: page.variants.lp || null
+                descriptors: page.parameters.source?.[page.lowStage] || ({fields: []})
+                appliedVariant: page.variants[page.lowStage] || null
                 context: page.context
-                docs: page.docsOf("lp")
+                docs: page.docsOf(page.lowStage)
                 ActionButton {
                     label: "Réinitialiser l'état du filtre"
                     visible: !!page.lpModel && (page.lpModel.actions || []).indexOf("reset") >= 0
-                    onClicked: page.client.post(page.base + "lp/reset-state")
+                    onClicked: page.dspTarget?.resetLowPassState()
                 }
             }
         }

@@ -7,7 +7,8 @@
 class QWebSocket;
 
 // Canal d'événements injectable : WebSocket réel dans l'application, faux canal dans les tests.
-class EventChannel : public QObject {
+class EventChannel : public QObject
+{
     Q_OBJECT
 public:
     using QObject::QObject;
@@ -19,7 +20,8 @@ signals:
     void textReceived(const QString &text);
 };
 
-class WebSocketChannel : public EventChannel {
+class WebSocketChannel : public EventChannel
+{
     Q_OBJECT
 public:
     explicit WebSocketChannel(QObject *parent = nullptr);

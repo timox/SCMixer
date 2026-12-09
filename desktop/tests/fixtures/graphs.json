@@ -21,6 +21,7 @@
       },
       {
         "stage": "smoothing",
+        "beforeStep": "step-lane-src-1-smoothing",
         "label": "Lissage de l’onde",
         "enabled": false,
         "inserted": null,
@@ -43,6 +44,7 @@
       },
       {
         "stage": "inputCompressor",
+        "beforeStep": "step-lane-src-1-inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
         "inserted": null,
@@ -61,12 +63,17 @@
       },
       {
         "stage": "eq",
+        "beforeStep": "step-lane-src-1-eq",
         "label": "Égaliseur",
         "enabled": true,
         "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
+          {
+            "name": "Select",
+            "url": "https://doc.sccode.org/Classes/Select.html"
+          },
           {
             "name": "BLowShelf",
             "url": "https://doc.sccode.org/Classes/BLowShelf.html"
@@ -82,6 +89,10 @@
           {
             "name": "BBandStop",
             "url": "https://doc.sccode.org/Classes/BBandStop.html"
+          },
+          {
+            "name": "BPF",
+            "url": "https://doc.sccode.org/Classes/BPF.html"
           },
           {
             "name": "Lag",
@@ -127,6 +138,7 @@
       },
       {
         "stage": "pitch",
+        "beforeStep": "step-lane-src-1-pitch",
         "label": "Transposition",
         "enabled": false,
         "inserted": null,
@@ -149,6 +161,7 @@
       },
       {
         "stage": "bandCompressor",
+        "beforeStep": "step-lane-src-1-bandCompressor",
         "label": "Compresseur multibande",
         "enabled": false,
         "inserted": null,
@@ -175,6 +188,7 @@
       },
       {
         "stage": "mix",
+        "beforeStep": "step-lane-src-1-mix",
         "label": "Mix",
         "enabled": true,
         "inserted": null,
@@ -213,6 +227,7 @@
       },
       {
         "stage": "smoothing",
+        "beforeStep": "step-lane-src-2-smoothing",
         "label": "Lissage de l’onde",
         "enabled": false,
         "inserted": null,
@@ -235,6 +250,7 @@
       },
       {
         "stage": "inputCompressor",
+        "beforeStep": "step-lane-src-2-inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
         "inserted": null,
@@ -253,12 +269,17 @@
       },
       {
         "stage": "eq",
+        "beforeStep": "step-lane-src-2-eq",
         "label": "Égaliseur",
         "enabled": true,
         "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
+          {
+            "name": "Select",
+            "url": "https://doc.sccode.org/Classes/Select.html"
+          },
           {
             "name": "BLowShelf",
             "url": "https://doc.sccode.org/Classes/BLowShelf.html"
@@ -274,6 +295,10 @@
           {
             "name": "BBandStop",
             "url": "https://doc.sccode.org/Classes/BBandStop.html"
+          },
+          {
+            "name": "BPF",
+            "url": "https://doc.sccode.org/Classes/BPF.html"
           },
           {
             "name": "Lag",
@@ -319,6 +344,7 @@
       },
       {
         "stage": "pitch",
+        "beforeStep": "step-lane-src-2-pitch",
         "label": "Transposition",
         "enabled": false,
         "inserted": null,
@@ -341,6 +367,7 @@
       },
       {
         "stage": "bandCompressor",
+        "beforeStep": "step-lane-src-2-bandCompressor",
         "label": "Compresseur multibande",
         "enabled": false,
         "inserted": null,
@@ -367,12 +394,17 @@
       },
       {
         "stage": "mix",
+        "beforeStep": "step-lane-src-2-mix",
         "label": "Mix",
         "enabled": true,
         "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
+          {
+            "name": "Mix",
+            "url": "https://doc.sccode.org/Classes/Mix.html"
+          },
           {
             "name": "Balance2",
             "url": "https://doc.sccode.org/Classes/Balance2.html"
@@ -405,6 +437,7 @@
       },
       {
         "stage": "smoothing",
+        "beforeStep": "step-lane-src-3-smoothing",
         "label": "Lissage de l’onde",
         "enabled": false,
         "inserted": null,
@@ -427,6 +460,7 @@
       },
       {
         "stage": "inputCompressor",
+        "beforeStep": "step-lane-src-3-inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
         "inserted": null,
@@ -445,12 +479,17 @@
       },
       {
         "stage": "eq",
+        "beforeStep": "step-lane-src-3-eq",
         "label": "Égaliseur",
         "enabled": true,
         "inserted": null,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
+          {
+            "name": "Select",
+            "url": "https://doc.sccode.org/Classes/Select.html"
+          },
           {
             "name": "BLowShelf",
             "url": "https://doc.sccode.org/Classes/BLowShelf.html"
@@ -466,6 +505,10 @@
           {
             "name": "BBandStop",
             "url": "https://doc.sccode.org/Classes/BBandStop.html"
+          },
+          {
+            "name": "BPF",
+            "url": "https://doc.sccode.org/Classes/BPF.html"
           },
           {
             "name": "Lag",
@@ -511,6 +554,7 @@
       },
       {
         "stage": "pitch",
+        "beforeStep": "step-lane-src-3-pitch",
         "label": "Transposition",
         "enabled": false,
         "inserted": null,
@@ -533,6 +577,7 @@
       },
       {
         "stage": "bandCompressor",
+        "beforeStep": "step-lane-src-3-bandCompressor",
         "label": "Compresseur multibande",
         "enabled": false,
         "inserted": null,
@@ -559,6 +604,7 @@
       },
       {
         "stage": "mix",
+        "beforeStep": "step-lane-src-3-mix",
         "label": "Mix",
         "enabled": true,
         "inserted": null,
@@ -566,8 +612,8 @@
         "loadedModel": null,
         "docs": [
           {
-            "name": "Splay",
-            "url": "https://doc.sccode.org/Classes/Splay.html"
+            "name": "Mix",
+            "url": "https://doc.sccode.org/Classes/Mix.html"
           },
           {
             "name": "Balance2",
@@ -628,6 +674,10 @@
         "loadedModel": null,
         "docs": [
           {
+            "name": "Select",
+            "url": "https://doc.sccode.org/Classes/Select.html"
+          },
+          {
             "name": "BLowShelf",
             "url": "https://doc.sccode.org/Classes/BLowShelf.html"
           },
@@ -642,6 +692,10 @@
           {
             "name": "BBandStop",
             "url": "https://doc.sccode.org/Classes/BBandStop.html"
+          },
+          {
+            "name": "BPF",
+            "url": "https://doc.sccode.org/Classes/BPF.html"
           },
           {
             "name": "Lag",
@@ -764,6 +818,10 @@
         "loadedModel": null,
         "docs": [
           {
+            "name": "Select",
+            "url": "https://doc.sccode.org/Classes/Select.html"
+          },
+          {
             "name": "BLowShelf",
             "url": "https://doc.sccode.org/Classes/BLowShelf.html"
           },
@@ -778,6 +836,10 @@
           {
             "name": "BBandStop",
             "url": "https://doc.sccode.org/Classes/BBandStop.html"
+          },
+          {
+            "name": "BPF",
+            "url": "https://doc.sccode.org/Classes/BPF.html"
           },
           {
             "name": "Lag",

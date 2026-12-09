@@ -16,13 +16,18 @@ test('activation confirmée sur le canal d’état et trames binaires sur le can
   assert.equal((await h.call('PUT', '/api/sources/src-999/viz', { enabled: true })).status, 404);
   const ws = new WebSocket(`ws://127.0.0.1:${h.port}/api/ws/viz`);
   const state = new WebSocket(`ws://127.0.0.1:${h.port}/api/ws`);
-  t.after(() => { ws.terminate(); state.terminate(); });
+  t.after(() => {
+    ws.terminate();
+    state.terminate();
+  });
   await Promise.all([once(ws, 'open'), once(state, 'message')]);
   const binary = [];
   ws.on('message', (...event) => binary.push(event));
-  const relay = () => h.langs[0].listener.emit('message', {
-    address: '/viz', args: [id, 1, 0, ...Array(VIZ_FRAMES).fill(0.25)],
-  });
+  const relay = () =>
+    h.langs[0].listener.emit('message', {
+      address: '/viz',
+      args: [id, 1, 0, ...Array(VIZ_FRAMES).fill(0.25)],
+    });
   relay();
   const confirmed = once(state, 'message', { signal: AbortSignal.timeout(2000) });
   const enabled = await h.call('PUT', path, { enabled: true });

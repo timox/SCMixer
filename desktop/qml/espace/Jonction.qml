@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 Item {
     id: grip
@@ -33,9 +33,9 @@ Item {
         anchors.centerIn: parent
         width: 10
         height: 10
-        radius: 5
-        color: drag.containsMouse || drag.pressed ? Theme.accent : Theme.dim
-        border.color: Theme.bg
+        radius: Theme.radiusChip
+        color: drag.containsMouse || drag.pressed ? Theme.accent : Theme.textSecondary
+        border.color: Theme.bgPanel
     }
 
     MouseArea {

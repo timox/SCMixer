@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 516" role="img" aria-labelledby="titre description">
+  <title id="titre">Trois Synths indépendants avec un bus partagé ou trois bus de sortie</title>
+  <desc id="description">Ordre commun : acquisition, lissage, compression. En haut chaque Synth écrit dans le bus P. En bas l’acquisition écrit A, le lissage lit A et écrit B, la compression lit B et écrit C. Un VST peut intervenir entre deux Synths dans les deux organisations.</desc>
+  <style>
+    text {font:17px "Segoe UI",Arial,sans-serif;fill:#e3edf2}
+    .title {font-size:23px;font-weight:600} .small {font-size:15px;fill:#cad8df}
+    .bus {fill:#223642;stroke:#587482} .synth {fill:#344d59;stroke:#9db7c2}
+    .arrow {fill:none;stroke:#a8d7ce;stroke-width:2;marker-end:url(#tip)}
+  </style>
+  <defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="#a8d7ce"/></marker></defs>
+  <rect width="1060" height="516" rx="8" fill="#17232b"/>
+  <text class="title" x="20" y="35">A · Un bus privé partagé</text>
+  <rect class="bus" x="20" y="54" width="1020" height="85" rx="6"/>
+  <text x="34" y="102">Bus P</text>
+  <g class="synth"><rect x="125" y="68" width="206" height="57" rx="5"/><rect x="420" y="68" width="177" height="57" rx="5"/><rect x="690" y="68" width="325" height="57" rx="5"/></g>
+  <text x="137" y="91">1 · Acquisition</text><text class="small" x="137" y="113">Lit ASIO → écrit P</text>
+  <text x="432" y="91">2 · Lissage</text><text class="small" x="432" y="113">Lit P → remplace P</text>
+  <text x="702" y="91">3 · Compression → gain → vumètre</text><text class="small" x="702" y="113">Lit P → remplace P</text>
+  <path class="arrow" d="M336 96h76 M603 96h79"/>
+  <text class="small" x="22" y="166">Après le troisième Synth, P contient la sortie du compresseur avec son gain. L’EQ suivant lit P.</text>
+  <text class="title" x="20" y="215">B · Un bus de sortie distinct par traitement</text>
+  <g class="bus"><rect x="20" y="231" width="1020" height="68" rx="6"/><rect x="20" y="306" width="1020" height="68" rx="6"/><rect x="20" y="381" width="1020" height="68" rx="6"/></g>
+  <g class="synth"><rect x="125" y="239" width="206" height="51" rx="5"/><rect x="420" y="314" width="177" height="51" rx="5"/><rect x="690" y="389" width="325" height="51" rx="5"/></g>
+  <text x="34" y="270">Bus A</text><text x="34" y="345">Bus B</text><text x="34" y="420">Bus C</text>
+  <text x="137" y="260">1 · Acquisition</text><text class="small" x="137" y="282">Lit ASIO → écrit A</text>
+  <text x="432" y="335">2 · Lissage</text><text class="small" x="432" y="357">Lit A → écrit B</text>
+  <text x="702" y="410">3 · Compression → gain → vumètre</text><text class="small" x="702" y="432">Lit B → écrit C</text>
+  <path class="arrow" d="M336 265h40v74h36 M603 340h40v75h39"/>
+  <text class="small" x="22" y="475">Après le troisième Synth, A, B et C restent lisibles séparément pour le bloc audio courant. L’EQ lit C.</text>
+  <text class="small" x="22" y="499">Chaque bus représenté a la largeur de la source. Une source stéréo utilise deux canaux par bus.</text>
+</svg>

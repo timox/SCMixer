@@ -138,7 +138,7 @@ Formats de référence : 1280 × 800 et 1440 × 900 ; 355 px pour une colonne d�
 
 ## 5 · Structure de l'application
 
-- **Cinq espaces par activité** : Mixage, Traitements, Mesures, Session, Diagnostic, plus les espaces personnels. Onglet actif : fond `accent`, texte `surfaceBase`.
+- **Espaces par activité** : Mixage, Traitements, Dictionnaire DSP, Mesures, Session, Diagnostic, Effets VST3, plus les espaces personnels. Le Dictionnaire DSP est une référence de lecture (fiche DSP de chaque étage) ; le Diagnostic ne garde que *Moteur et journal* et *API*. Onglet actif : fond `accent`, texte `surfaceBase`.
 - **Barre commune** (tous les espaces, toutes les fenêtres détachées), de gauche à droite : onglets · contexte (« Source **Voix** › **Égaliseur** ») · trois pastilles d'état (Qt, API, scsynth) · état de prise pendant un enregistrement · **PANIC** isolé à droite. Les commandes Démarrer / Arrêter / Redémarrer vivent dans Diagnostic (décision à confirmer).
 - **Panneaux** (`Panel`) : fond `surfacePanel`, contour `line`, rayon `radiusLg`, en-tête repliable, titre `fontPanelTitle`, détachables en fenêtre satellite sans perdre leur état.
 - **Hiérarchie** : un titre par niveau, pas plus. Un écran n'empile pas « panneau › vue › sous-vue › zone » en quatre titres : le contexte va dans la barre commune, les modes dans un sélecteur segmenté.
@@ -161,6 +161,10 @@ Formats de référence : 1280 × 800 et 1440 × 900 ; 355 px pour une colonne d�
 | Carte de chaîne | résumé d'une chaîne dans une tranche | une pastille par étage dans l'ordre du moteur ; pleine = actif, creuse = inactif, `stateWarn` = écart de modèle ; clic → l'étage dans Traitements |
 | Pastille d'état | état d'un service | pilule 24 px, voyant 8 px, libellé court ; la phrase complète en infobulle |
 | `GraphBadge` | type d'un nœud du graphe | type lu dans l'indice `kind`, repli générique ; glyphe + couleur `node*` ; ajouter un type = ajouter des tokens, sans toucher au rendu |
+| `CodeView` | code SuperCollider, formule d'une variante, exemple d'aide | `fontMono` 11,5–12 ; numéros de ligne ; **jamais de retour à la ligne** (défilement horizontal) ; coloration `codeComment` / `codeString` / `codeNumber` / `codeIdent` ; plage de lignes mise en valeur en `selectionZone3` + filet `accent` ; « Copier » |
+| `MonoLine` | ligne de journal | colonnes heure (96 px, `textSecondary`) · pastille de source · message `fontMono` 12 ; coupure **aux mots** seulement, espaces de tête conservés ; couleur réservée au service (`accent`) et aux erreurs (`stateDangerText`) |
+| Fiche DSP (`DspSheetView`) | détail d'un étage | intégrée au Dictionnaire DSP, détachable ; onglets soulignés dans cet ordre : Réglages et fonctions · Code · Variantes · Notes · Aide · Graphe (toujours le dernier) ; un onglet sans données affiche un état vide qui dit pourquoi, jamais une liste vide |
+| Groupe d'incidents | liste d'échecs répétitifs (incidents VST3…) | regroupement par cause publiée par le moteur, puis par dossier ; compteur et action groupée (« Exclure les 58… ») ; détail technique replié ; avertissement sur le voyant, pas sur le texte |
 | `RecordStatus` | prise en cours | voyant `recActive`, « REC », durée `fontMono`, bouton Arrêter ; présent dans la barre commune et dans Session |
 
 Créer un composant commun dès qu'un motif sert **deux fois**, pas avant. Un composant lit des rôles, émet des intentions (`moved`, `toggled`, `bypassToggled`) et n'appelle jamais l'API lui-même.
@@ -168,11 +172,16 @@ Créer un composant commun dès qu'un motif sert **deux fois**, pas avant. Un co
 ## 7 · Graphes et visualisations
 
 - Fond `surfaceDeep`, quadrillage `line`, graduations `fontGraph` `textSecondary`, 0 dB en trait plus épais.
+- **Échelle** : une réponse en fréquence s'affiche par défaut à **échelle ajustée** à la courbe confirmée (haut et bas toujours libellés), avec des échelles fixes au choix ; une valeur hors cadre est signalée au bord. Une courbe neutre réduit le graphe et le dit en clair (« Chaîne neutre… »).
+- **Un graphe de mesure ne se replie jamais à vide** : arrêté, il garde sa place et affiche ce qui manque et le bouton qui le lance (« Démarrer l'analyse », « Afficher l'onde »).
+- **Repères chiffrés** aux points remarquables (coupure à −3 dB, sommets) en `fontMono` 11, plutôt qu'une lecture à l'œil.
 - Plusieurs tracés : distingués par **le style de trait** autant que par la couleur (somme en trait plein 2,5 px `textPrimary`, bandes en pointillé dans leur couleur ; avant / après en `signalPre` pointillé / `signalPost` plein).
 - Poignées : disque de 9 px de rayon dans la couleur de la bande, lettre en `onAccent`.
 - **Graphe audio : le rendu ne sait rien de SCMixer.** La structure (groupes, ordre d'exécution, nœuds, bus, sommes) est imposée par SuperCollider ; l'interface la représente sans en figer quoi que ce soit. Le dessin se déduit des bus lus et écrits : bus suivi par des nœuds successifs d'un groupe = rail horizontal ; bus à plusieurs écrivains = rail vertical relié par des traits orthogonaux, un point par connexion ; bus privé relu plus loin = dérivation ; écriture sur une sortie du serveur = puce terminale ; cycle = retour pointillé marqué.
 - Aucun nom d'étape, de type, de sortie ou de SynthDef dans le code du graphe ; aucun nombre fixe de colonnes, rangées ou rails ; dimensions en tokens. Les indices publiés par le moteur (`kind`, `alignKey`, `instrumented`, libellés, liens) améliorent la lecture mais restent facultatifs : sans eux, le graphe reste juste.
 - Activité : son détecté = trait plein 3 px `stateOk` ; silence mesuré = trait plein 2 px `controlBorder` ; non mesuré = pointillé. Niveaux de détail *Groupes · Nœuds · Détail* ; le texte ne rétrécit jamais. Légende générée à partir de ce qui est affiché.
+- **Vue Couloirs** : vocabulaire (couloir, étape, répartiteur, bande, sous-couloir, somme, sélecteur A/B, destination), limites (6 bandes, LR4, 2 niveaux, somme obligatoire, pas de cycle), états de carte et couleurs de bande figés dans la section **Couloirs** du design system (`couloirs.md`), qui fait foi.
+- **Graphe d'une SynthDef (onglet Graphe de la fiche DSP)** : convention de l'écosystème SC (hsc3-dot, scalacollider-dot). UGen = case à compartiments (ports d'entrée nommés en haut, `index_nom` et taux au milieu, sorties en bas) ; contrôle = trapèze « nom : défaut » ; constante écrite dans le port, sans nœud ; sens de haut en bas dans l'ordre d'exécution ; taux lu à la couleur **et** au trait (`ar` plein `controlBorder`, `kr` tirets `nodeSynth`, `ir` pointillés, `dr` tirets longs `stateWarn`). Données lues par le moteur dans la SynthDef compilée, jamais reconstruites depuis le code ; UGens de l'étage dans une zone `selectionZone2`, le reste estompé.
 - **Déplacer un bloc modifie le traitement SuperCollider** (ordre d'exécution, groupe). La carte n'a donc aucune position manuelle : elle projette la topologie confirmée. Le geste suit le cycle cibles permises (données par le moteur) → aperçu des conséquences (données par le moteur) → confirmation → état « Déplacement demandé » → topologie recalculée, avec annulation par le mouvement inverse. Détail : `deplacement-blocs-agent.md`.
 
 ## 8 · États et retours
@@ -186,6 +195,9 @@ Créer un composant commun dès qu'un motif sert **deux fois**, pas avant. Un co
 | Moteur arrêté, déconnecté, relevé ancien | dit en toutes lettres, avec l'heure du dernier relevé |
 | Action longue (ouverture d'un plug-in) | état intermédiaire nommé (« Ouverture demandée ») jusqu'à la confirmation |
 | Désactivé | 50 % d'opacité sur le contrôle entier, jamais sur un texte de statut |
+
+- **Texte technique** (message brut, commande, chemin, JSON) : jamais en vue principale ni en rouge ; replié sous « Détail » ou « JSON brut », en `fontMono` `textSecondary`. Le QML ne lit pas le texte d'un message pour en tirer une cause : le moteur publie une clé et un libellé.
+- **Bouton indisponible** : bordure pointillée `controlBorder`, texte `textSecondary`, et la raison écrite à côté.
 
 ## 9 · Interaction et accessibilité
 
@@ -231,3 +243,6 @@ Créer un composant commun dès qu'un motif sert **deux fois**, pas avant. Un co
 | Police | Embarquer une police dans le dépôt plutôt que Segoe UI / Consolas système ? |
 | Commandes moteur | Déplacer Démarrer / Arrêter / Redémarrer vers Diagnostic ? |
 | Graphe audio | Arbre SuperCollider ouvert ou fermé par défaut ? Déplacement des blocs : mouvements permis, conséquences, bascule audio, enregistrement dans la session (côté moteur) ? |
+## Dimensions utilisées dans Qt
+
+Le thème de `desktop/design/tokens.json` porte les largeurs de tranche (`sourceStripWidth`, 150 px, et `outputStripWidth`, 190 px), la largeur minimale d’une carte (`chainStageWidthMin`, 88 px) et sa hauteur compacte (`chainStageHeight`, 66 px). Les vignettes mesurent 40 × 16 px. Le graphe d’égaliseur a une hauteur préférée de 340 px et ses poignées un diamètre de 18 px. Les tranches, les potentiomètres et les cartes d’étage suivent la même propriété `Theme.density`.

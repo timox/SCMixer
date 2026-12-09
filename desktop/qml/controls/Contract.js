@@ -2,6 +2,30 @@
 // Lecture des réponses de l'API telles quelles (aucune traduction de champ).
 
 // Descripteur d'un champ dans le catalogue GET /api/parameters : stage peut être "bandCompressor/low".
+function outputChannelsLabel(channels, name) {
+    const first = channels?.[name];
+    return first ? qsTr("sorties %1/%2").arg(first).arg(first + 1) : "";
+}
+
+function mixStage(stages) {
+    return Object.keys(stages || {}).find(key => stages[key].ui?.mixControls) || "";
+}
+
+function stripSections(stages) {
+    const groups = [];
+    for (const [stage, descriptor] of Object.entries(stages || {})) {
+        const section = descriptor.ui?.strip;
+        if (!section) continue;
+        let group = groups.find(item => item.key === section.key);
+        if (!group) {
+            group = {key: section.key, title: section.title, order: section.order, fields: []};
+            groups.push(group);
+        }
+        group.fields.push(...section.fields.map(key => [stage, key]));
+    }
+    return groups.sort((a, b) => a.order - b.order);
+}
+
 function field(parameters, scope, stage, key) {
     if (!parameters || !parameters[scope])
         return null;
@@ -52,6 +76,7 @@ function applies(descriptor, value, context) {
         if (w !== undefined && ((a.width.min !== undefined && w < a.width.min) || (a.width.max !== undefined && w > a.width.max)))
             return false;
     }
+    if (a.enabledBy && !value?.[a.enabledBy]) return false;
     if (a.model && value && a.model.indexOf(value.model) < 0)
         return false;
     return true;
@@ -97,4 +122,19 @@ function active(stageDescriptor, value, unavailable = []) {
 
 function activationLabel(active) {
     return active ? qsTr("Actif") : qsTr("Inactif");
+}
+
+function inputRange(input) {
+    return input.width === 1 ? String(input.first) : input.first + "–" + (input.first + input.width - 1)
+}
+
+function inputSummary(inputs, names) {
+    if (!inputs || !inputs.length) return ""
+    if (names) return inputs.map(p => inputRange(p) + " " + p.displayName).join(" · ")
+    const contiguous = inputs.every((p, i) => !i || p.first === inputs[i-1].first + inputs[i-1].width)
+    const last = inputs[inputs.length - 1]
+    const range = contiguous && inputs.length > 1 ? inputs[0].first + "–" + (last.first + last.width - 1)
+                                                 : inputs.map(inputRange).join(", ")
+    const pairs = inputs.filter(p => p.width === 2).length
+    return (pairs > 1 ? qsTr("%1 paires · ").arg(pairs) : "") + qsTr("Entrées %1").arg(range)
 }

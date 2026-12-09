@@ -1,8 +1,10 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import "../controls/Contract.js" as Contract
+import SCMixer.Theme
 
 // Onglet Routage (lecture seule) : ce qui alimente les canaux de chaque source, et où vont Master et Cue,
 // d'après l'API TimoxVasio. Les routes se modifient dans l'interface TimoxVasio.
@@ -14,6 +16,14 @@ Item {
 
     readonly property var engine: store ? store.engine : ({})
     readonly property var sources: store ? store.sources : null
+    function inputCaption(id) {
+        for (let i = 0; i < sources.count; ++i) {
+            const source = sources.get(i)
+            const input = source.inputs?.find(p => p.id === id)
+            if (input) return (source.displayName || source.name) + " · " + Contract.inputRange(input) + " · " + id
+        }
+        return id
+    }
     function refresh() {
         if (vasio && engine.timoxVasio)
             vasio.refresh(engine.timoxVasio.apiUrl);
@@ -53,7 +63,7 @@ Item {
             Toggle { label: "Actualiser"; onToggled: tab.refresh() }
             Text {
                 text: "Les routes se modifient dans l'interface TimoxVasio."
-                color: Theme.dim
+                color: Theme.textSecondary
                 font.pixelSize: Theme.fontSmall
             }
         }
@@ -76,13 +86,13 @@ Item {
                     readonly property int cueFirst: tab.store && tab.store.outputChannels.cue ? tab.store.outputChannels.cue : 3
                     readonly property string bus: modelData === masterFirst ? "Master G" : modelData === masterFirst + 1 ? "Master D" : modelData === cueFirst ? "Cue G" : modelData === cueFirst + 1 ? "Cue D" : "Libre"
                     text: "Sortie " + modelData + " (" + bus + ") → " + tab.describe(tab.destinationsOf(modelData))
-                    color: Theme.text
+                    color: Theme.textPrimary
                     font.pixelSize: Theme.fontSmall
                 }
             }
         }
 
-        Text { text: "ENTRÉES DES SOURCES"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
+        SectionLabel { text: qsTr("Entrées des sources") }
         ListView {
             id: sourceList
             Layout.fillWidth: true
@@ -90,7 +100,7 @@ Item {
             clip: true
             spacing: 6
             model: tab.sources
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Styled.ScrollBar {}
             delegate: Column {
                 id: sourceRow
                 required property var model
@@ -106,14 +116,38 @@ Item {
                         { [sourceRow.model.sourceId]: !expanded })
                 }
                 Repeater {
-                    model: sourceHeader.expanded ? sourceRow.model.width : 0
-                    delegate: Text {
-                        required property int index
-                        readonly property int channel: sourceRow.model.firstChannel + index
-                        objectName: "route-channel-" + channel
-                        text: "  canal " + channel + " ← " + tab.describe(tab.feedsOf(channel))
-                        color: Theme.dim
-                        font.pixelSize: Theme.fontSmall
+                    model: sourceHeader.expanded ? sourceRow.model.inputs : []
+                    delegate: Column {
+                        id: pair
+                        required property var modelData
+                        width: sourceRow.width
+                        readonly property var shared: modelData.sharedWith || []
+                        readonly property var duplicates: modelData.sameNameAs || []
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            color: pair.shared.length || pair.duplicates.length ? Theme.warn : Theme.textPrimary
+                            text: sourceRow.model.name + " · " + pair.modelData.displayName + " · " + Contract.inputRange(pair.modelData)
+                                  + (pair.shared.length ? qsTr(" · partagée") : "")
+                                  + (pair.duplicates.length ? qsTr(" · nom en double") : "")
+                            HoverHandler { id: hover }
+                            Styled.ToolTip.visible: hover.hovered
+                            Styled.ToolTip.text: [pair.modelData.id, ...pair.shared, ...pair.duplicates]
+                                .map(id => tab.inputCaption(id)).join("\n")
+                        }
+                        Repeater {
+                            model: pair.modelData.width
+                            Text {
+                                required property int index
+                                readonly property int channel: pair.modelData.first + index
+                                objectName: "route-channel-" + channel
+                                width: pair.width
+                                wrapMode: Text.Wrap
+                                text: "  " + channel + " ← " + tab.describe(tab.feedsOf(channel))
+                                color: Theme.textSecondary
+                                font.pixelSize: Theme.fontSmall
+                            }
+                        }
                     }
                 }
             }

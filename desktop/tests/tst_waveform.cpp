@@ -8,13 +8,15 @@
 
 #include "WaveformView.h"
 
-class InspectableWaveform : public WaveformView {
+class InspectableWaveform : public WaveformView
+{
 public:
-    using WaveformView::WaveformView;
     using WaveformView::updatePaintNode;
+    using WaveformView::WaveformView;
 };
 
-class TestWaveform : public QObject {
+class TestWaveform : public QObject
+{
     Q_OBJECT
 
 private slots:
@@ -89,7 +91,9 @@ private slots:
         sendPair(QByteArray::fromHex("000000000100000000bf0000003f"));
         QTest::qWait(50);
         QCOMPARE(inspect(root.get())->vertexDataAsPoint2D()[0].y, 100.0f);
-        QCOMPARE(static_cast<QSGGeometryNode *>(root->firstChild()->nextSibling())->geometry()->vertexDataAsPoint2D()[0].y, 100.0f);
+        QCOMPARE(
+            static_cast<QSGGeometryNode *>(root->firstChild()->nextSibling())->geometry()->vertexDataAsPoint2D()[0].y,
+            100.0f);
         pre.setFrozen(false);
         sendPair(QByteArray::fromHex("000000000100000000bf0000003f"));
         QTRY_COMPARE(inspect(root.get())->vertexDataAsPoint2D()[0].y, 76.5f);

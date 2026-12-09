@@ -10,13 +10,23 @@ import { ProcessingVariantStore } from '../../src/session/processing-variant-sto
 import { createServer } from '../../src/api/server.js';
 
 /** Horloge TimoxVasio simulée : aucun appel réseau. */
-export const fakeInfo = { apiUrl: 'http://127.0.0.1:52525', apiVersion: '1.1', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running' };
+export const fakeInfo = {
+  apiUrl: 'http://127.0.0.1:52525',
+  apiVersion: '1.1',
+  hostPid: 4242,
+  launchedByEngine: false,
+  physicalDriverId: 'drv',
+  state: 'running',
+};
 export const fakeTimoxVasio = (clock = { sampleRate: 48000, bufferFrames: 2048 }) => ({
-  apiUrl: fakeInfo.apiUrl, prepare: async () => ({ audioClock: { ...clock }, info: { ...fakeInfo } }),
+  apiUrl: fakeInfo.apiUrl,
+  prepare: async () => ({ audioClock: { ...clock }, info: { ...fakeInfo } }),
 });
 
 class FakeListener extends EventEmitter {
-  async start() { return 45678; }
+  async start() {
+    return 45678;
+  }
   stop() {}
 }
 
@@ -50,17 +60,27 @@ class FakeLang extends EventEmitter {
     const m = /~mxAck\.\((\d+), "ok"/.exec(code);
     if (m) {
       const error = this.opts.reject?.(code);
-      setImmediate(() => this.listener.emit('message', {
-        address: '/mx/ack',
-        args: error ? [Number(m[1]), 'error', error]
-          : [Number(m[1]), 'ok', this.opts.reply?.(code) ?? recordingReply(code)
-            ?? (code.includes('g_queryTree') ? '[0,0,0]' : code.includes('~mxProcessingModelSnapshot') ? '[]' : '')],
-      }));
+      setImmediate(() =>
+        this.listener.emit('message', {
+          address: '/mx/ack',
+          args: error
+            ? [Number(m[1]), 'error', error]
+            : [
+                Number(m[1]),
+                'ok',
+                this.opts.reply?.(code) ??
+                  recordingReply(code) ??
+                  (code.includes('g_queryTree') ? '[0,0,0]' : code.includes('~mxProcessingModelSnapshot') ? '[]' : ''),
+              ],
+        }),
+      );
     }
     return undefined;
   }
   async quit() {}
-  commands() { return this.calls.filter((c) => c.includes('~mxAck.(')); }
+  commands() {
+    return this.calls.filter((c) => c.includes('~mxAck.('));
+  }
 }
 
 /** Serveur d'API sur port 0 avec faux sclang ; ne démarre jamais SuperCollider. */
@@ -71,12 +91,20 @@ export async function startHarness({ running = true, lang = {}, engineOptions = 
   const listener = new FakeListener();
   const langs = [];
   const engine = new EngineProcess({
+    impulseRenderer: async () => {
+      throw Error('Rendu SuperCollider absent de ce banc simulé.');
+    },
     verifyPorts: async () => {},
     store,
     dataDir,
     registry: new ProcessRegistry({ dataDir, listProcesses: async () => [] }),
     listenerFactory: () => listener,
-    langFactory: async ({ onOutput }) => { const l = new FakeLang(listener, lang); l.output = onOutput; langs.push(l); return l; },
+    langFactory: async ({ onOutput }) => {
+      const l = new FakeLang(listener, lang);
+      l.output = onOutput;
+      langs.push(l);
+      return l;
+    },
     resolveScsynth: async () => ({
       launcher: { processId: 7002, parentProcessId: 7001, commandLine: 'cmd.exe /c scsynth' },
       server: { processId: 7003, parentProcessId: 7002, commandLine: 'scsynth.exe -u 57130', serverPort: 57130 },
@@ -102,13 +130,24 @@ export async function startHarness({ running = true, lang = {}, engineOptions = 
     const res = await fetch(base + url, {
       method,
       headers: body === undefined ? {} : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)),
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     });
     const text = await res.text();
     return { status: res.status, body: text ? JSON.parse(text) : undefined };
   };
   return {
-    engine, lang, store, presets, variants, api, base, port, call, langs, wss, recordingsDir,
+    engine,
+    lang,
+    store,
+    presets,
+    variants,
+    api,
+    base,
+    port,
+    call,
+    langs,
+    wss,
+    recordingsDir,
     async close() {
       for (const c of wss.clients) c.terminate();
       wss.close();

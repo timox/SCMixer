@@ -1,9 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  emptySession, addSource, patchSource, removeSource, setSourceStage, setSourceBand, resetSourceStage,
-  resetSourceBand, resetSource, resetOutputStage, resetOutput, resetAllProcessing,
-  setOutputStage, copyMasterToCue, replaceSessionContent, validateChannels,
+  emptySession,
+  addSource,
+  patchSource,
+  removeSource,
+  setSourceStage,
+  setSourceBand,
+  resetSourceStage,
+  resetSourceBand,
+  resetSource,
+  resetOutputStage,
+  resetOutput,
+  resetAllProcessing,
+  setOutputStage,
+  copyMasterToCue,
+  replaceSessionContent,
+  validateChannels,
 } from '../src/session/session-model.js';
 import { Session, defaultSourceProcessing, defaultOutput } from '../src/contract/schemas.js';
 
@@ -21,6 +34,18 @@ const withAB = () => {
   ({ session: s } = addSource(s, { name: 'B', firstChannel: 3, width: 2 }));
   return s;
 };
+
+test('charger un preset conserve son routage même si le niveau Cue diffère de la session', () => {
+  const session = withAB();
+  const preset = structuredClone(session);
+  preset.sources[0].processing.mix.cue = 0.5;
+  const lane = preset.lanes.find((entry) => entry.sourceId === preset.sources[0].id);
+  lane.destinations = [{ kind: 'lane', laneId: 'lane-master', levelDb: -3, mute: true }];
+  const restored = replaceSessionContent(session, preset);
+  const restoredLane = restored.lanes.find((entry) => entry.id === lane.id);
+  assert.deepEqual(restoredLane.destinations, lane.destinations);
+  assert.equal(restoredLane.revision, lane.revision + 1);
+});
 
 test('emptySession est une Session valide', () => {
   const s = emptySession();
@@ -42,25 +67,30 @@ test('addSource applique le traitement par défaut', () => {
   assert.deepEqual(source.processing, defaultSourceProcessing());
 });
 
-test('chevauchement refusé', () => {
+test('deux sources peuvent partager un canal', () => {
   const { session } = addSource(emptySession(), { name: 'A', firstChannel: 1, width: 4 });
-  assert.throws(() => addSource(session, { name: 'B', firstChannel: 4, width: 1 }), { code: 'CHANNEL_OVERLAP', status: 409 });
+  assert.doesNotThrow(() => addSource(session, { name: 'B', firstChannel: 4, width: 1 }));
 });
 
 test('limite 256', () => {
   assert.doesNotThrow(() => addSource(emptySession(), { name: 'A', firstChannel: 255, width: 2 }));
-  assert.throws(() => addSource(emptySession(), { name: 'A', firstChannel: 256, width: 2 }), { code: 'CHANNEL_LIMIT', status: 400 });
+  assert.throws(() => addSource(emptySession(), { name: 'A', firstChannel: 256, width: 2 }), {
+    code: 'CHANNEL_LIMIT',
+    status: 400,
+  });
 });
 
 test('création invalide → VALIDATION', () => {
-  assert.throws(() => addSource(emptySession(), { name: '', firstChannel: 1, width: 2 }), { code: 'VALIDATION' });
+  assert.throws(() => addSource(emptySession(), { name: 42, firstChannel: 1, width: 2 }), { code: 'VALIDATION' });
   assert.throws(() => addSource(emptySession(), { name: 'A', firstChannel: 0, width: 2 }), { code: 'VALIDATION' });
-  assert.throws(() => addSource(emptySession(), { name: 'A', firstChannel: 1, width: 2, x: 1 }), { code: 'VALIDATION' });
+  assert.throws(() => addSource(emptySession(), { name: 'A', firstChannel: 1, width: 2, x: 1 }), {
+    code: 'VALIDATION',
+  });
 });
 
 test('patch de largeur revalide les canaux', () => {
   const s = withAB();
-  assert.throws(() => patchSource(s, 'src-1', { width: 3 }), { code: 'CHANNEL_OVERLAP' });
+  assert.doesNotThrow(() => patchSource(s, 'src-1', { width: 3 }));
   assert.throws(() => patchSource(s, 'src-2', { width: 256 }), { code: 'CHANNEL_LIMIT' });
   const ok = patchSource(s, 'src-1', { name: 'Z' });
   assert.equal(ok.sources[0].name, 'Z');
@@ -75,14 +105,18 @@ test('patch vide ou invalide → VALIDATION, id inconnu → NOT_FOUND', () => {
 });
 
 test('id inconnu → NOT_FOUND', () => {
-  assert.throws(() => setSourceStage(emptySession(), 'src-9', 'eq', { low: 0.5, mid: 0.5, high: 0.5 }), { code: 'NOT_FOUND' });
+  assert.throws(() => setSourceStage(emptySession(), 'src-9', 'eq', { low: 0.5, mid: 0.5, high: 0.5 }), {
+    code: 'NOT_FOUND',
+  });
 });
 
 test('setSourceStage valide la valeur et le nom d’étage', () => {
   const s = withAB();
   const out = setSourceStage(s, 'src-1', 'eq', { ...defaultSourceProcessing().eq, low: 0.8 });
   assert.equal(out.sources[0].processing.eq.low, 0.8);
-  assert.throws(() => setSourceStage(s, 'src-1', 'eq', { ...defaultSourceProcessing().eq, low: 2 }), { code: 'VALIDATION' });
+  assert.throws(() => setSourceStage(s, 'src-1', 'eq', { ...defaultSourceProcessing().eq, low: 2 }), {
+    code: 'VALIDATION',
+  });
   assert.throws(() => setSourceStage(s, 'src-1', 'bogus', {}), { code: 'VALIDATION' });
   assert.throws(() => setSourceStage(s, 'src-1', 'bandCompressor', {}), { code: 'VALIDATION' });
 });
@@ -93,7 +127,10 @@ test('setSourceBand', () => {
   const out = setSourceBand(s, 'src-2', 'mid', band);
   assert.equal(out.sources[1].processing.bandCompressor.mid.slopeAbove, 0.125);
   const crossover = { ...defaultSourceProcessing().bandCompressor.crossover, lowMidFreq: 300 };
-  assert.equal(setSourceBand(s, 'src-2', 'crossover', crossover).sources[1].processing.bandCompressor.crossover.lowMidFreq, 300);
+  assert.equal(
+    setSourceBand(s, 'src-2', 'crossover', crossover).sources[1].processing.bandCompressor.crossover.lowMidFreq,
+    300,
+  );
   assert.throws(() => setSourceBand(s, 'src-2', 'crossover', band), { code: 'VALIDATION' });
   assert.throws(() => setSourceBand(s, 'src-2', 'mid', { ...band, ratio: 4 }), { code: 'VALIDATION' });
   assert.throws(() => setSourceBand(s, 'src-2', 'x', band), { code: 'VALIDATION' });
@@ -106,7 +143,10 @@ test('resetSourceStage : tout étage de source', () => {
   const r = resetSourceStage(s, 'src-1', 'hp');
   assert.deepEqual(r.sources[0].processing.hp, defaultSourceProcessing().hp);
   for (const stage of ['mix', 'input', 'inputCompressor', 'eq', 'lp', 'pitch']) {
-    assert.deepEqual(resetSourceStage(s, 'src-1', stage).sources[0].processing[stage], defaultSourceProcessing()[stage]);
+    assert.deepEqual(
+      resetSourceStage(s, 'src-1', stage).sources[0].processing[stage],
+      defaultSourceProcessing()[stage],
+    );
   }
   assert.throws(() => resetSourceStage(s, 'src-1', 'bandCompressor'), { code: 'VALIDATION' });
   assert.throws(() => resetSourceStage(s, 'src-9', 'hp'), { code: 'NOT_FOUND' });
@@ -129,7 +169,10 @@ test('resetSourceBand, resetSource, resetOutputStage, resetOutput, resetAllProce
   assert.throws(() => resetOutput(s, 'side'), { code: 'NOT_FOUND' });
   assert.throws(() => resetOutputStage(s, 'cue', 'nope'), { code: 'VALIDATION' });
   const all = resetAllProcessing(s);
-  assert.deepEqual(all.sources.map((x) => [x.id, x.name, x.firstChannel, x.width]), s.sources.map((x) => [x.id, x.name, x.firstChannel, x.width]));
+  assert.deepEqual(
+    all.sources.map((x) => [x.id, x.name, x.firstChannel, x.width]),
+    s.sources.map((x) => [x.id, x.name, x.firstChannel, x.width]),
+  );
   for (const x of all.sources) assert.deepEqual(x.processing, defaultSourceProcessing());
   assert.deepEqual(all.outputs, { master: defaultOutput(), cue: defaultOutput() });
   assert.deepEqual(all.outputChannels, s.outputChannels);
@@ -143,7 +186,10 @@ test('setOutputStage', () => {
   assert.equal(out.outputs.cue.eq.low, 0.5);
   assert.throws(() => setOutputStage(s, 'x', 'eq', { ...defaultOutput().eq, low: 0.2 }), { code: 'NOT_FOUND' });
   assert.throws(() => setOutputStage(s, 'cue', 'bogus', {}), { code: 'VALIDATION' });
-  assert.throws(() => setOutputStage(s, 'cue', 'limiter', { ...defaultOutput().limiter, enabled: true, ceilingDb: 5 }), { code: 'VALIDATION' });
+  assert.throws(
+    () => setOutputStage(s, 'cue', 'limiter', { ...defaultOutput().limiter, enabled: true, ceilingDb: 5 }),
+    { code: 'VALIDATION' },
+  );
 });
 
 test('copyMasterToCue copie tous les étages', () => {
@@ -158,7 +204,7 @@ test('copyMasterToCue copie tous les étages', () => {
 test('validateChannels', () => {
   const s = withAB();
   assert.doesNotThrow(() => validateChannels(s.sources));
-  assert.throws(() => validateChannels([s.sources[0], { ...s.sources[1], firstChannel: 2 }]), { code: 'CHANNEL_OVERLAP' });
+  assert.throws(() => validateChannels([s.sources[0], { ...s.sources[1], firstChannel: 2 }]), { code: 'VALIDATION' });
 });
 
 test('replaceSessionContent', () => {
@@ -169,9 +215,21 @@ test('replaceSessionContent', () => {
   assert.equal(r.nextSourceSeq, 3);
   const keep = replaceSessionContent(s, { sources: [], outputs: s.outputs, nextSourceSeq: 1 });
   assert.equal(keep.nextSourceSeq, 3);
-  assert.throws(() => replaceSessionContent(s, { sources: [{ ...s.sources[0], width: 9 }, s.sources[1]], outputs: s.outputs, nextSourceSeq: 3 }), { code: 'CHANNEL_OVERLAP' });
-  assert.throws(() => replaceSessionContent(s, { sources: [], outputs: { master: {} }, nextSourceSeq: 3 }), { code: 'VALIDATION' });
-  assert.throws(() => replaceSessionContent(s, { sources: [], outputs: s.outputs, nextSourceSeq: 0 }), { code: 'VALIDATION' });
+  assert.throws(
+    () =>
+      replaceSessionContent(s, {
+        sources: [{ ...s.sources[0], width: 9 }, s.sources[1]],
+        outputs: s.outputs,
+        nextSourceSeq: 3,
+      }),
+    { code: 'VALIDATION' },
+  );
+  assert.throws(() => replaceSessionContent(s, { sources: [], outputs: { master: {} }, nextSourceSeq: 3 }), {
+    code: 'VALIDATION',
+  });
+  assert.throws(() => replaceSessionContent(s, { sources: [], outputs: s.outputs, nextSourceSeq: 0 }), {
+    code: 'VALIDATION',
+  });
 });
 
 test('les opérations ne mutent pas l’entrée', () => {

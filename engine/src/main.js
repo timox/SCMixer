@@ -41,51 +41,62 @@ export function defaultRecordingsDir(env, resolveDocuments = documentsDir) {
 export async function main(argv = process.argv.slice(2), env = process.env) {
   const { scDir } = parseArgs(argv);
   const port = Number(env.SCMIXER_ENGINE_PORT ?? DEFAULT_PORT);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`Port invalide : ${env.SCMIXER_ENGINE_PORT}.`);
+  if (!Number.isInteger(port) || port < 0 || port > 65535)
+    throw new Error(`Port invalide : ${env.SCMIXER_ENGINE_PORT}.`);
   const dataDir = defaultDataDir(env);
   const recordingsDir = defaultRecordingsDir(env);
   const engine = new EngineProcess({ store: new SessionStore(dataDir), dataDir, scDir, recordingsDir });
   const api = createServer({
-    engine, presets: new PresetStore(dataDir), variants: new ProcessingVariantStore(dataDir), scDir,
+    engine,
+    presets: new PresetStore(dataDir),
+    variants: new ProcessingVariantStore(dataDir),
+    scDir,
   });
   const httpServer = await new Promise((resolve, reject) => {
     const server = api.app.listen(port, HOST, () => resolve(server));
     server.once('error', (e) => {
-      reject(e.code === 'EADDRINUSE'
-        ? new Error(`Le port ${HOST}:${port} est déjà utilisé ; le moteur ne réutilise jamais un service existant.`)
-        : e);
+      reject(
+        e.code === 'EADDRINUSE'
+          ? new Error(`Le port ${HOST}:${port} est déjà utilisé ; le moteur ne réutilise jamais un service existant.`)
+          : e,
+      );
     });
   });
   api.attachWebSocket(httpServer);
-  console.log(`Moteur SCMixer à l'écoute sur http://${HOST}:${port} (données : ${dataDir} ; enregistrements : ${recordingsDir}).`);
+  console.log(
+    `Moteur SCMixer à l'écoute sur http://${HOST}:${port} (données : ${dataDir} ; enregistrements : ${recordingsDir}).`,
+  );
   return { engine, httpServer };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().then(({ engine, httpServer }) => {
-    httpServer.on('error', (e) => {
-      console.error(`Erreur du serveur HTTP : ${e.message}`);
+  main().then(
+    ({ engine, httpServer }) => {
+      httpServer.on('error', (e) => {
+        console.error(`Erreur du serveur HTTP : ${e.message}`);
+        process.exit(1);
+      });
+      let stopping = false;
+      const shutdown = async () => {
+        if (stopping) return;
+        stopping = true;
+        let code = 0;
+        try {
+          await engine.stop();
+        } catch (e) {
+          console.error(`Arrêt du moteur impossible : ${e.message}`);
+          code = 1;
+        }
+        httpServer.close();
+        httpServer.closeAllConnections?.();
+        process.exit(code);
+      };
+      process.on('SIGINT', shutdown);
+      process.on('SIGTERM', shutdown);
+    },
+    (e) => {
+      console.error(e.message);
       process.exit(1);
-    });
-    let stopping = false;
-    const shutdown = async () => {
-      if (stopping) return;
-      stopping = true;
-      let code = 0;
-      try {
-        await engine.stop();
-      } catch (e) {
-        console.error(`Arrêt du moteur impossible : ${e.message}`);
-        code = 1;
-      }
-      httpServer.close();
-      httpServer.closeAllConnections?.();
-      process.exit(code);
-    };
-    process.on('SIGINT', shutdown);
-    process.on('SIGTERM', shutdown);
-  }, (e) => {
-    console.error(e.message);
-    process.exit(1);
-  });
+    },
+  );
 }

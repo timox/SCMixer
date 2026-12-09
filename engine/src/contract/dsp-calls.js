@@ -3,7 +3,14 @@ const FILTER_ARGS = 'in freq rq mul add';
 const PASS_ARGS = 'in freq mul add';
 const SHELF_ARGS = 'in freq rs db mul add';
 const SIGNATURES = {
+  'DC.ar': 'in',
+  'Impulse.kr': 'freq phase mul add',
+  'A2K.kr': 'in',
+  'Peak.kr': 'in trig',
+  'SampleDur.ir': '',
+  'SampleRate.ir': '',
   'Balance2.ar': 'left right pos level',
+  'BAllPass.ar': FILTER_ARGS,
   'BBandStop.ar': 'in freq bw mul add',
   'BHiPass.ar': FILTER_ARGS,
   'BHiPass4.ar': FILTER_ARGS,
@@ -37,6 +44,7 @@ const SIGNATURES = {
   'RHPF.ar': FILTER_ARGS,
   'RLPF.ar': FILTER_ARGS,
   'Select.ar': 'which array',
+  'Select.kr': 'which array',
   'SendPeakRMS.kr': 'sig replyRate peakLag cmdName replyID',
   'SendReply.kr': 'trig cmdName values replyID',
   'SinOsc.ar': 'freq phase mul add',
@@ -44,11 +52,12 @@ const SIGNATURES = {
   'SoundIn.ar': 'bus mul add',
   'Splay.ar': 'inArray spread level center levelComp',
   'VarLag.kr': 'in time curvature warp start mul add',
+  'VSTPlugin.ar': 'input numOut bypass params id info blockSize',
   'XFade2.ar': 'inA inB pan level',
 };
 
 export function dspCallArguments(callee) {
-  return Object.hasOwn(SIGNATURES, callee) ? SIGNATURES[callee].split(' ') : null;
+  return Object.hasOwn(SIGNATURES, callee) ? SIGNATURES[callee].split(' ').filter(Boolean) : null;
 }
 
 export function catalogCalls(functions) {
@@ -60,7 +69,10 @@ export function catalogCalls(functions) {
       if (!signature) throw new Error(`Signature DSP inconnue : ${callee}`);
       const doc = callee === 'MixetteFaustRMS.ar' ? null : callee.split('.')[0];
       calls.set(`${callee}/${width || ''}`, {
-        name: callee, arguments: signature, doc, ...(width ? { width } : {}),
+        name: callee,
+        arguments: signature,
+        doc,
+        ...(width ? { width } : {}),
       });
     }
   }

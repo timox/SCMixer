@@ -6,15 +6,14 @@ Ce document sépare le câblage observé aujourd’hui des règles de conception
 
 ### Sources
 
-Chaque source lit `width` canaux de `SoundIn`, à partir de `firstChannel`, puis suit cet ordre :
+Chaque source lit ses canaux d’entrée avec `SoundIn`. Sa chaîne native suit cet ordre.
 
 ```text
 SoundIn
-  → réglage d’entrée + compresseur d’entrée
+  → multiplication et décalage d’entrée → lissage optionnel
+  → compresseur d’entrée → gain d’entrée
   → vumètre de source
-  → EQ
-  → passe-haut
-  → passe-bas
+  → égaliseur de source [bandes → passe-haut → passe-bas]
   → transposition
   → crossover + compresseurs grave / médium / aigu
   → mixage spatial et volume
@@ -22,9 +21,19 @@ SoundIn
       └─→ bus Cue (stéréo, niveau Cue propre à la source)
 ```
 
-L’EQ, les filtres insérés, la transposition et le traitement multibande lisent et réécrivent le même bus privé de `width` canaux avec `In` / `ReplaceOut`. Les Synths HP et LP sont créés ou libérés depuis leur emplacement fixe ; retirer un filtre ne crée ni bus ni nœud de remplacement. Ils s’exécutent dans l’ordre des Synths de la source. Le mixage spatial convertit le résultat en stéréo et l’envoie aux deux bus de sortie. Les sources s’additionnent sur ces bus.
+L’EQ, les filtres insérés, la transposition et le traitement multibande lisent et réécrivent le même bus privé de `width` canaux avec `In` / `ReplaceOut`. Les Synths HP et LP sont créés ou libérés depuis leur emplacement fixe ; retirer un filtre ne crée ni bus ni nœud de remplacement. Ils s’exécutent dans l’ordre des Synths de la source. Le mixage spatial convertit le résultat en stéréo et l’envoie aux deux bus de sortie. Les sources s’additionnent sur ces bus. Dans Mix, la somme stéréo conserve chaque paire gauche/droite et ajoute les entrées mono aux deux côtés. Ajouter une paire silencieuse conserve le niveau des autres. Les niveaux de plusieurs entrées actives peuvent s’additionner au-delà de 0 dBFS. Le choix « Spatialiser avec Splay » répartit les canaux de cette source dans leur ordre de lecture, avant sa balance et ses départs Master/Cue. Le mode est enregistré par source dans la session et les presets. Une ancienne configuration sans ce champ utilise la somme stéréo.
 
 Le compresseur d’entrée est incorporé au Synth d’entrée. Le crossover et les trois compresseurs de bande sont incorporés au Synth dynamique. Ce sont des étages visibles dans le graphe logique, mais pas des Synths indépendants. Le groupe de chaque source fixe l’ordre d’exécution de ses Synths ; le groupe des sources s’exécute avant celui des sorties.
+
+### Égaliseur des sources et des sorties
+
+Sur une source, les trois blocs de la chaîne ouvrent le même égaliseur. La courbe épaisse cumule en dB la réponse des bandes et celle des deux coupures à chaque fréquence. Le graphe audio conserve chaque nœud pour la sonde avant/après. Une variante de filtre dont la réponse est inconnue suspend le tracé cumulé. La fiche DSP et le contournement restent propres à chaque étage.
+
+SuperCollider classe les coupures, les plateaux et les cloches dans sa famille de filtres d’égalisation. Son tutoriel sur les bus et son guide d’exécution placent le lecteur après le producteur. SCMixer choisit la position du compresseur d’entrée en amont de l’EQ. Une coupure appliquée ici agit donc sur un signal déjà comprimé. [BEQSuite](https://doc.sccode.org/Classes/BEQSuite.html) · [Tutoriel sur les bus](https://doc.sccode.org/Tutorials/Getting-Started/11-Busses.html) · [Ordre des nœuds](https://doc.sccode.org/Guides/Order-of-execution.html)
+
+L’égaliseur des sources et des sorties applique ses bandes supplémentaires en série après les trois bandes d’origine. La cloche règle un gain en dB autour du centre. Le coupe-bande rejette le centre. Le passe-bande conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne. Deux passe-bandes en série ne conservent que leur zone de recouvrement.
+
+La largeur en octaves suit la convention de `BBandStop`. Pour une fréquence centrale effective `f`, plafonnée à 45 % de la fréquence d’échantillonnage `Fs`, on pose `w = 2πf/Fs` et `α = sin(w) × sinh(ln(2)/2 × largeur × w/sin(w))`. Le moteur transmet `rq = 2 × atan(α)/w` à `BPF.ar`. Cette conversion aligne les bords à −3 dB des deux formes avec leurs coefficients numériques respectifs. Le graphe représente cette réponse en régime établi. [SuperCollider 3.14.1, BPF_next](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/FilterUGens.cpp#L2152) · [SuperCollider 3.14.1, coefficients de BBandStop](https://github.com/supercollider/supercollider/blob/Version-3.14.1/SCClassLibrary/Common/Audio/BEQSuite.sc#L80)
 
 ### Sorties
 
@@ -34,7 +43,7 @@ Master et Cue ont chacun un bus d’entrée stéréo où les sources s’additio
 bus stéréo sommé
   → passe-haut infra
   → passe-haut latéral (traitement mid/side)
-  → EQ 3 bandes
+  → EQ
   → volume
   → écrêteur
   → compresseur
@@ -42,6 +51,8 @@ bus stéréo sommé
   → vumètres
   → sortie matérielle
 ```
+
+Un réglage de source agit sur les deux départs de cette source. Un réglage de sortie agit sur la somme propre à Master ou à Cue. Ainsi, deux sources peuvent ensemble franchir le seuil du compresseur de Master alors que chacune reste sous le seuil de son compresseur d’entrée.
 
 Le Master va aux sorties matérielles 1–2 et Cue aux sorties 3–4 (indices SuperCollider 0–1 et 2–3). Le limiteur est le dernier traitement audio. Le compresseur et le limiteur restent actuellement dans la SynthDef composite de sortie ; leur retrait physique du graphe est à implémenter.
 
@@ -135,8 +146,8 @@ Le catalogue démarre avec trois familles d’usage, limitées aux SynthDefs dé
 
 | Famille / point fixe | Choix explicites du catalogue | Compatibilité initiale |
 |---|---|---|
-| Passe-haut source | `BHiPass`, `RHPF`, `BHiPass4` | Implémenté : slot HP de chaque source ; SynthDef construit pour sa largeur. |
-| Passe-bas source | `BLowPass`, `RLPF`, `BLowPass4`, `MoogFF` | Implémenté : slot LP de chaque source ; SynthDef construit pour sa largeur. |
+| Passe-haut source | `BHiPass`, `RHPF`, `BHiPass4`, `HPF` | Le modèle HPF utilise la coupure d’un Butterworth du deuxième ordre. Le UGen reçoit le signal, la fréquence, le gain et le décalage. |
+| Passe-bas source | `BLowPass`, `RLPF`, `BLowPass4`, `MoogFF`, `LPF` | LPF applique la même famille de réponse en passe-bas. Pour HPF et LPF, le Q équivalent de 1/√2 sert au calcul de la courbe. Le Q réglable des autres modèles reste mémorisé lors d’un changement. |
 | Dynamique Master/Cue | `Compander` ou `CompanderD`, puis `Limiter` (`FaustRMS` optionnel) | Inserts stéréo sur les bus de traitement fixes ; SCMixer impose compresseur puis limiteur. |
 
 Les filtres infra et latéral de Master/Cue restent leurs traitements fixes `HPF` dédiés ; ils ne sont pas confondus avec les filtres HP/LP de source. L’EQ, la transposition, le multibande et le clipper ne sont pas des inserts de ce catalogue. Ce périmètre est une sélection explicite de départ, pas une liste exhaustive des UGens de SuperCollider.

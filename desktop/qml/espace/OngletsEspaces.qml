@@ -1,105 +1,119 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
+import "../controls"
 
-ToolBar {
+// Navigation de la barre unique : sélecteur des espaces enregistrés, puis les familles en contrôle
+// segmenté (liste déroulante si la place manque). Le menu des panneaux est ouvert par le bouton Réglages.
+RowLayout {
     id: bar
     required property var mixer
-    implicitHeight: 48
-    background: Rectangle { color: Theme.bg }
-    RowLayout {
-        anchors.fill: parent
-        anchors.margins: 3
-        TabBar {
-            id: tabs
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            currentIndex: bar.mixer.onglet
-            background: Item {}
-            Repeater {
-                model: bar.mixer.onglets
-                TabButton {
-                    required property string modelData
-                    required property int index
-                    width: implicitWidth
-                    text: modelData
-                    checked: index === bar.mixer.onglet
-                    horizontalPadding: 17
-                    onClicked: bar.mixer.choisir(index)
-                    Keys.onRightPressed: naviguer(1)
-                    Keys.onLeftPressed: naviguer(-1)
-                    function naviguer(pas) {
-                        const cible = (index + pas + tabs.count) % tabs.count
-                        bar.mixer.choisir(cible)
-                        tabs.itemAt(cible).forceActiveFocus(Qt.TabFocusReason)
-                    }
-                    contentItem: Label {
-                        text: parent.text
-                        font.pixelSize: Theme.fontTab
-                        color: parent.checked ? Theme.bg : Theme.dim
-                        font.weight: parent.checked ? Font.DemiBold : Font.Normal
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    background: Rectangle {
-                        radius: 4
-                        color: parent.checked ? Theme.accent : parent.hovered ? Theme.panel : "transparent"
-                        border.width: parent.visualFocus ? 2 : 0
-                        border.color: parent.visualFocus ? Theme.text : "transparent"
-                    }
-                }
+    readonly property alias panneauxMenu: menu
+    readonly property var familles: mixer.familles.map(f => f.label)
+    readonly property int famille: mixer.personnel ? -1 : mixer.onglet
+    spacing: Theme.space2
+
+    ActionButton {
+        id: selecteur
+        objectName: "workspace-selector"
+        size: "standard"
+        Layout.minimumWidth: 0
+        Layout.maximumWidth: implicitWidth
+        Layout.fillWidth: true
+        text: qsTr("Espace : %1 ▾").arg(bar.mixer.personnel ? bar.mixer.onglets[bar.mixer.onglet] : qsTr("par défaut"))
+        Accessible.name: qsTr("Espace de travail enregistré")
+        Accessible.description: text
+        onClicked: espaces.popup(selecteur, 0, selecteur.height)
+        Styled.Menu {
+            id: espaces
+            objectName: "workspace-menu"
+            MenuItem {
+                objectName: "workspace-create"
+                text: qsTr("Créer un espace…")
+                onTriggered: Qt.callLater(editor.preparer, false)
             }
-        }
-        CommandePanneau {
-            text: "+"
-            Accessible.name: "Créer un espace"
-            ToolTip.text: Accessible.name
-            ToolTip.visible: hovered || visualFocus
-            onClicked: editor.preparer(false)
-        }
-        CommandePanneau {
-            id: options
-            text: "Panneaux ▾"
-            onClicked: menu.open()
-            Menu {
-                id: menu
-                y: parent.height
-                Instantiator {
-                    model: bar.mixer.membres
-                    onObjectAdded: (i, item) => menu.insertItem(i, item)
-                    onObjectRemoved: (i, item) => menu.removeItem(item)
-                    MenuItem {
-                        required property Panneau modelData
-                        text: modelData.titreMenu
-                        checkable: true
-                        checked: modelData.ouvert
-                        onTriggered: modelData.ouvert = !modelData.ouvert
-                    }
-                }
+            MenuItem {
+                visible: bar.mixer.personnel
+                height: visible ? implicitHeight : 0
+                text: qsTr("Configurer cet espace…")
+                onTriggered: Qt.callLater(editor.preparer, true)
+            }
+            MenuItem {
+                visible: !!bar.mixer.erreurEspaces
+                height: visible ? implicitHeight : 0
+                text: qsTr("Recharger les espaces enregistrés")
+                onTriggered: bar.mixer.chargerEspaces()
+            }
+            MenuSeparator { visible: bar.mixer.personnalisations.length > 0; height: visible ? implicitHeight : 0 }
+            Instantiator {
+                model: bar.mixer.personnalisations
+                // Après les commandes : « Créer un espace… » reste en tête même avec beaucoup d’espaces.
+                onObjectAdded: (i, item) => espaces.addItem(item)
+                onObjectRemoved: (i, item) => espaces.removeItem(item)
                 MenuItem {
-                    visible: !!bar.mixer.erreurEspaces
-                    height: visible ? implicitHeight : 0
-                    text: "Recharger les espaces enregistrés"
-                    onTriggered: bar.mixer.chargerEspaces()
-                }
-                MenuItem {
-                    visible: bar.mixer.personnel
-                    height: visible ? implicitHeight : 0
-                    text: "Configurer cet espace…"
-                    onTriggered: editor.preparer(true)
+                    required property var modelData
+                    required property int index
+                    text: modelData.nom
+                    checkable: true
+                    checked: bar.mixer.onglet === bar.mixer.familles.length + index
+                    onTriggered: bar.mixer.choisir(bar.mixer.familles.length + index)
                 }
             }
         }
     }
+    Rectangle { implicitWidth: 1; implicitHeight: Theme.segmentedHeight - Theme.space2; color: Theme.borderHairline }
+    Item {
+        id: zone
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        implicitHeight: Theme.controlHeight
+        implicitWidth: tabs.implicitWidth
+        readonly property bool large: width >= tabs.implicitWidth
+        SegmentedControl {
+            id: tabs
+            visible: zone.large
+            anchors.verticalCenter: parent.verticalCenter
+            accessibleName: qsTr("Espaces de travail")
+            model: bar.familles
+            currentIndex: bar.famille
+            onActivated: index => bar.mixer.choisir(index)
+        }
+        Styled.ComboBox {
+            visible: !zone.large
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, zone.width)
+            Accessible.name: qsTr("Espace de travail")
+            model: bar.familles
+            currentIndex: bar.famille
+            displayText: currentIndex < 0 ? qsTr("Famille…") : currentText
+            onActivated: index => bar.mixer.choisir(index)
+        }
+    }
+    Styled.Menu {
+        id: menu
+        objectName: "panel-menu"
+        Instantiator {
+            model: bar.mixer.membres
+            onObjectAdded: (i, item) => menu.insertItem(i, item)
+            onObjectRemoved: (i, item) => menu.removeItem(item)
+            MenuItem {
+                required property Panneau modelData
+                text: modelData.titreMenu
+                checkable: true
+                checked: modelData.ouvert
+                onTriggered: modelData.ouvert = !modelData.ouvert
+            }
+        }
+    }
 
-    Dialog {
+    Styled.Dialog {
         id: editor
         objectName: "workspace-editor"
         popupType: Popup.Item
         parent: Overlay.overlay
         anchors.centerIn: parent
-        modal: true
-        width: Math.min(460, parent.width - 24)
         height: Math.min(560, parent.height - 24)
         property bool modifier: false
         property var selection: []
@@ -121,7 +135,7 @@ ToolBar {
                 text: bar.mixer.erreurEspaces
                 wrapMode: Text.Wrap
             }
-            Button {
+            ActionButton {
                 visible: !!bar.mixer.erreurEspaces
                 text: "Recharger les espaces enregistrés"
                 onClicked: {
@@ -129,7 +143,7 @@ ToolBar {
                     if (!bar.mixer.erreurEspaces) editor.close()
                 }
             }
-            TextField {
+            Styled.TextField {
                 id: nameField
                 Layout.fillWidth: true
                 placeholderText: "Nom de l’espace"
@@ -153,10 +167,10 @@ ToolBar {
                         Column {
                             id: group
                             required property var modelData
-                            Label { text: group.modelData.label; color: group.modelData.color; font.bold: true }
+                            Label { text: group.modelData.label; color: group.modelData.color; font.weight: Font.DemiBold }
                             Repeater {
                                 model: bar.mixer.panneaux.filter(p => p.famille.label === group.modelData.label)
-                                CheckBox {
+                                Styled.CheckBox {
                                     required property Panneau modelData
                                     text: modelData.titreMenu
                                     checked: editor.selection.includes(modelData.objectName)
@@ -170,14 +184,16 @@ ToolBar {
                 }
             }
         }
-        footer: DialogButtonBox {
-            Button {
+        footer: Styled.DialogButtonBox {
+            leading: ActionButton {
                 visible: editor.modifier
+                variant: "danger"
                 text: "Supprimer cet espace…"
                 onClicked: confirmation.open()
             }
-            Button { text: "Annuler"; onClicked: editor.reject() }
-            Button {
+            ActionButton { text: "Annuler"; onClicked: editor.reject() }
+            ActionButton {
+                variant: "primary"
                 text: editor.modifier ? "Enregistrer" : "Créer"
                 enabled: nameField.text.trim().length > 0 && editor.selection.length > 0
                          && !editor.nomPris
@@ -186,17 +202,17 @@ ToolBar {
         }
     }
 
-    Dialog {
+    Styled.Dialog {
         id: confirmation
         popupType: Popup.Item
-        implicitWidth: 360
-        width: Math.min(implicitWidth, parent.width - 24)
         parent: Overlay.overlay
         anchors.centerIn: parent
-        modal: true
         title: "Supprimer cet espace ?"
-        standardButtons: Dialog.Yes | Dialog.Cancel
-        Label { text: bar.mixer.onglets[bar.mixer.onglet] || "" }
+        Label { text: bar.mixer.onglets[bar.mixer.onglet] || ""; color: Theme.textPrimary }
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            ActionButton { variant: "danger"; text: qsTr("Supprimer"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+        }
         onAccepted: {
             if (bar.mixer.supprimerEspace()) editor.close()
         }

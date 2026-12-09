@@ -1,5 +1,5 @@
 import QtQuick
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 // Logique commune des contrôles continus (potentiomètre, fader).
 // - La valeur affichée est `confirmedValue` (publiée par l'API), sauf pendant un glissement où elle suit
@@ -40,7 +40,10 @@ Item {
         return v;
     }
     function logScale() { return scale === "log" && from > 0 && to > 0; }
+    property var customPosition: null
+    property var customValue: null
     function valueToPosition(v) {
+        if (customPosition) return customPosition(v);
         if (to === from)
             return 0;
         if (logScale())
@@ -49,6 +52,7 @@ Item {
     }
     function positionToValue(p) {
         p = Math.max(0, Math.min(1, p));
+        if (customValue) return clampValue(customValue(p));
         return clampValue(logScale() ? from * Math.pow(to / from, p) : from + (to - from) * p);
     }
 

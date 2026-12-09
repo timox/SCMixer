@@ -1,22 +1,25 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
 import "../panels"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Onglet Console : une tranche par source (défilement horizontal), puis les tranches Master et Cue, et la
 // boîte de source. Le bouton « Traitements » d'une tranche ouvre l'onglet Traitements sur cet élément. Si la source affichée dans
 // la boîte disparaît (preset, autre fenêtre), la boîte se ferme et un message l'indique.
 Item {
     id: tab
+    property var dspLibrary: null
+    property var sourceCommands: null
+    property var processingResources: null
     property bool includeOutputs: true
     property var client: null
     property var store: null
     property string notice: ""
-    property var expandedSections: ({})
-    signal processingRequested(string sourceId)
-    signal outputProcessingRequested(string output)
+    signal processingRequested(string sourceId, string stage)
+    signal outputProcessingRequested(string output, string stage)
 
     readonly property var sources: store ? store.sources : null
     property alias dialog: sourceDialog
@@ -25,13 +28,6 @@ Item {
     function sourceAt(id) {
         var row = sources ? sources.indexOf(id) : -1;
         return row < 0 ? null : sources.get(row);
-    }
-    function setSection(sourceId, sectionId, expanded) {
-        var sections = Object.assign({}, expandedSections[sourceId]);
-        sections[sectionId] = expanded;
-        var next = Object.assign({}, expandedSections);
-        next[sourceId] = sections;
-        expandedSections = next;
     }
     function checkOpenViews() {
         if (sourceDialog.opened && sourceDialog.source && sources.indexOf(sourceDialog.sourceId) < 0) {
@@ -53,7 +49,6 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            Toggle { objectName: "button-add"; label: "Ajouter une source"; onToggled: sourceDialog.openFor(null) }
             Text {
                 Layout.fillWidth: true
                 text: tab.notice
@@ -63,8 +58,8 @@ Item {
             }
             Text {
                 text: tab.sources ? tab.sources.count + " source(s)" : ""
-                color: Theme.dim
-                font.pixelSize: Theme.fontSmall
+                color: Theme.textSecondary
+                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall
             }
         }
 
@@ -86,11 +81,11 @@ Item {
             contentWidth: Math.max(width, strips.implicitWidth + scrollGutter)
             contentHeight: Math.max(height, strips.implicitHeight + bottomGutter)
 
-            ScrollBar.vertical: ScrollBar {
+            ScrollBar.vertical: Styled.ScrollBar {
                 id: verticalBar
                 policy: viewport.contentHeight > viewport.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
             }
-            ScrollBar.horizontal: ScrollBar {
+            ScrollBar.horizontal: Styled.ScrollBar {
                 id: horizontalBar
                 objectName: "console-horizontal-scrollbar"
                 policy: viewport.contentWidth > viewport.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
@@ -119,7 +114,7 @@ Item {
                     spacing: 8
                     clip: true
                     model: tab.sources
-                    ScrollBar.horizontal: ScrollBar {
+                    ScrollBar.horizontal: Styled.ScrollBar {
                         objectName: "sources-horizontal-scrollbar"
                         parent: viewport
                         anchors.left: parent.left
@@ -128,38 +123,60 @@ Item {
                         width: Math.max(0, Math.min(stripList.width - viewport.contentX, viewport.width - viewport.scrollGutter))
                         policy: stripList.contentWidth > stripList.width && width > 0 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
                     }
+                    footer: AbstractButton {
+                        id: addSource
+                        objectName: "button-add"; width: Theme.sourceStripWidth; height: stripList.height - 12
+                        Accessible.name: qsTr("Ajouter une source")
+                        onClicked: sourceDialog.openFor(null)
+                        background: ThemeCanvas {
+                            readonly property bool focused: addSource.visualFocus
+                            onFocusedChanged: requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d"); ctx.reset()
+                                ctx.strokeStyle = focused ? Theme.focusRing : Theme.controlBorder
+                                ctx.lineWidth = focused ? 2 : 1; ctx.setLineDash([4,3])
+                                ctx.strokeRect(2,2,width-4,height-4)
+                            }
+                        }
+                        contentItem: Column {
+                            topPadding: Math.max(0,(addSource.height-52)/2)
+                            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "+"; color: Theme.accent; font.pixelSize: Theme.fontPanelTitle }
+                            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: addSource.Accessible.name; color: Theme.textSecondary; font.pixelSize: Theme.fontNormal }
+                        }
+                    }
                     delegate: SourceStrip {
+                        dspLibrary: tab.dspLibrary
                         // Rôles lus par model.* : le rôle « width » (canaux) ne doit pas masquer la largeur de l'élément.
                         required property var model
                         height: Math.max(implicitHeight, viewport.height - viewport.bottomGutter - 12)
                         client: tab.client
                         parameters: tab.store ? tab.store.parameters : ({})
+                        resource: tab.processingResources?.source(model.sourceId) || null
                         sourceId: model.sourceId
                         name: model.name
-                        firstChannel: model.firstChannel
+                        inputs: model.inputs
+                        warnings: model.warnings
                         channelCount: model.width
                         processing: model.processing
-                        expandedSections: tab.expandedSections[sourceId] || ({})
-                        peakDb: model.peakDb
-                        rmsDb: model.rmsDb
-                        onProcessingRequested: tab.processingRequested(sourceId)
+                        meterModel: tab.store?.meterModel(sourceId) ?? null
+                        onProcessingRequested: stage => tab.processingRequested(sourceId,stage)
                         onEditRequested: sourceDialog.openFor(tab.sourceAt(sourceId))
-                        onSectionToggled: function (sectionId, expanded) { tab.setSection(sourceId, sectionId, expanded); }
                     }
                 }
-                Rectangle { visible: tab.includeOutputs; Layout.fillHeight: true; implicitWidth: 1; color: Theme.line }
+                Rectangle { visible: tab.includeOutputs; Layout.fillHeight: true; implicitWidth: 1; color: Theme.borderStrong }
                 Repeater {
                     model: tab.includeOutputs ? ["master", "cue"] : []
                     delegate: OutputStrip {
+                        dspLibrary: tab.dspLibrary
                         required property string modelData
                         Layout.fillHeight: true
                         Layout.maximumHeight: Math.max(implicitHeight, viewport.height - viewport.bottomGutter - 12)
                         Layout.alignment: Qt.AlignTop
                         Layout.bottomMargin: 12
-                        client: tab.client
+                        resource: tab.processingResources?.output(modelData) || null
                         store: tab.store
                         output: modelData
-                        onProcessingRequested: tab.outputProcessingRequested(modelData)
+                        onProcessingRequested: stage => tab.outputProcessingRequested(modelData,stage)
                     }
                 }
             }
@@ -168,7 +185,8 @@ Item {
 
     SourceDialog {
         id: sourceDialog
-        client: tab.client
-        anchors.centerIn: parent
+        resource: tab.sourceCommands
+        sources: tab.sources
+        device: tab.store?.inputDevice || ({})
     }
 }

@@ -1,12 +1,12 @@
 import QtQuick
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Courbe de transfert entrée -> sortie (compresseur, limiteur en dB ; écrêteur en amplitude).
 // Axes de lowIn à highIn (entrée) et de lowOut à highOut (sortie), graduations tous les `grid`.
 // series : [{ points, xKey, yKey, color, width, dashed }] ; diagonale 1:1 en pointillés ;
 // thresholds : [{ value, label, color }] repères verticaux sur l'axe d'entrée ; la zone entre la
 // diagonale et la première série est ombrée (réduction). active = false : tracé grisé.
-Canvas {
+ThemeCanvas {
     id: graph
     property var series: []
     property var thresholds: []
@@ -46,26 +46,26 @@ Canvas {
         ctx.reset();
         if (emptyText !== "" || !(highIn > lowIn) || !(highOut > lowOut))
             return;
-        ctx.fillStyle = Theme.meterBg;
+        ctx.fillStyle = Theme.bgInset;
         ctx.fillRect(padLeft, 8, plotW, plotH);
-        ctx.font = "10px sans-serif";
+        ctx.font = Theme.fontMonoSmall + "px '" + Theme.fontMono + "'";
         ctx.lineWidth = 1;
         for (var v = Math.ceil(lowIn / grid) * grid; v <= highIn + 1e-9; v += grid) {
-            ctx.strokeStyle = Theme.line;
+            ctx.strokeStyle = Theme.borderStrong;
             ctx.beginPath(); ctx.moveTo(xOf(v), 8); ctx.lineTo(xOf(v), 8 + plotH); ctx.stroke();
-            ctx.fillStyle = Theme.dim;
+            ctx.fillStyle = Theme.textSecondary;
             ctx.textAlign = "center";
             ctx.fillText(label(v), xOf(v), height - 5);
         }
         for (var w = Math.ceil(lowOut / grid) * grid; w <= highOut + 1e-9; w += grid) {
-            ctx.strokeStyle = Theme.line;
+            ctx.strokeStyle = Theme.borderStrong;
             ctx.beginPath(); ctx.moveTo(padLeft, yOf(w)); ctx.lineTo(padLeft + plotW, yOf(w)); ctx.stroke();
-            ctx.fillStyle = Theme.dim;
+            ctx.fillStyle = Theme.textSecondary;
             ctx.textAlign = "right";
             ctx.fillText(label(w), padLeft - 4, yOf(w) + 3);
         }
         // Diagonale 1:1.
-        ctx.strokeStyle = Theme.dim;
+        ctx.strokeStyle = Theme.textSecondary;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.moveTo(xOf(Math.max(lowIn, lowOut)), yOf(Math.max(lowIn, lowOut)));
@@ -75,7 +75,7 @@ Canvas {
         ctx.globalAlpha = active ? 1 : 0.4;
         var first = series.length > 0 ? series[0] : null;
         if (first && first.points && first.points.length > 1) {
-            ctx.fillStyle = Qt.rgba(0.88, 0.70, 0.33, 0.12);
+            ctx.fillStyle = Theme.dynamicsFaint;
             ctx.beginPath();
             for (var i = 0; i < first.points.length; ++i) {
                 var p = first.points[i];
@@ -107,19 +107,19 @@ Canvas {
             var th = thresholds[t];
             if (!(th.value >= lowIn && th.value <= highIn))
                 continue;
-            ctx.strokeStyle = th.color || Theme.text;
+            ctx.strokeStyle = th.color || Theme.textPrimary;
             ctx.setLineDash([2, 3]);
             ctx.beginPath(); ctx.moveTo(xOf(th.value), 8); ctx.lineTo(xOf(th.value), 8 + plotH); ctx.stroke();
             ctx.setLineDash([]);
-            ctx.fillStyle = th.color || Theme.text;
+            ctx.fillStyle = th.color || Theme.textPrimary;
             ctx.textAlign = "left";
             ctx.fillText(th.label || "", xOf(th.value) + 4, 20 + 13 * t);
         }
         ctx.globalAlpha = 1;
     }
 
-    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: graph.height - graph.padBottom - 16; text: "entrée (" + graph.unit + ")"; color: Theme.dim; font.pixelSize: 10 }
-    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: 10; text: "sortie (" + graph.unit + ")"; color: Theme.dim; font.pixelSize: 10 }
+    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: graph.height - graph.padBottom - 16; text: "entrée (" + graph.unit + ")"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
+    Text { visible: graph.emptyText === ""; x: graph.padLeft + 4; y: 10; text: "sortie (" + graph.unit + ")"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
     Text {
         anchors.centerIn: parent
         width: Math.max(0, parent.width - 24)
@@ -128,7 +128,7 @@ Canvas {
         textFormat: Text.PlainText
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
-        color: Theme.dim
+        color: Theme.textSecondary
         font.pixelSize: Theme.fontNormal
     }
 }

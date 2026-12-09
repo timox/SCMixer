@@ -20,6 +20,8 @@ Item {
     // Faux client : enregistre les appels, émet requestFailed comme ApiClient.
     QtObject {
         id: fakeApi
+        function helpUrl(name) { return fakeApi.baseUrl + "/api/supercollider/help/" + name }
+        function help(name, owner) { return {document: {title:name}, loading:false, error:"", refresh:() => {}} }
         property string baseUrl: "http://127.0.0.1:3100"
         property var calls: []
         signal requestFailed(string method, string path, string code, string message)
@@ -41,8 +43,16 @@ Item {
         id: lpPanel
         x: 100; y: 20
         width: 640
+        dspLibrary: fakeApi
         client: fakeApi
-        path: "/api/sources/src-2/processing/lp"
+        dspTarget: QtObject {
+            readonly property string scope: "source"
+            readonly property string targetId: "src-2"
+            signal failed(string stage, string message)
+            function setFields(stage, body) { fakeApi.patchStage("/api/sources/src-2/processing/" + stage, body) }
+            function resetStage(stage) { fakeApi.post("/api/sources/src-2/processing/" + stage + "/reset", {}) }
+        }
+        stage: "lp"
         descriptors: parametersFixture.source.lp
         value: stateFixture.sources[1].processing.lp
         context: ({ width: 2 })
@@ -192,9 +202,9 @@ Item {
 
         function test_stagePanelShowsApiErrorAndKeepsConfirmed() {
             var freq = lpPanel.control("freq").editor;
-            fakeApi.requestFailed("PATCH", "/api/sources/src-9/processing/lp", "VALIDATION", "autre chemin");
+            lpPanel.dspTarget.failed("hp", "autre étage");
             compare(lpPanel.errorText, "");
-            fakeApi.requestFailed("PATCH", "/api/sources/src-2/processing/lp", "MODEL_UNAVAILABLE", "Modèle refusé.");
+            lpPanel.dspTarget.failed("lp", "Modèle refusé.");
             compare(lpPanel.errorText, "Modèle refusé.");
             compare(freq.displayedValue, lpPanel.value.freq);
         }

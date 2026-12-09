@@ -1,50 +1,34 @@
+import SCMixer.Actions
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import "../controls/EngineStatus.js" as EngineStatus
+import SCMixer.Theme
 
-// Enregistrement WAV de la sortie Master (POST /api/recording/start|pause|resume|stop). L'état, la durée,
-// la taille et le fichier sont ceux publiés par l'API (GET /api/recording, événement recordingChanged) ;
-// seules leurs mises en forme (h:mm:ss, Mo, nom du fichier) sont faites ici.
 Rectangle {
     id: bar
-    property var client: null
+    required property var resource
     property var store: null
     property bool connected: false
-    property string errorText: ""
+    readonly property string errorText: resource?.error || ""
 
-    readonly property var recording: store && store.recording ? store.recording : ({})
+    readonly property var recording: resource?.state || ({})
     readonly property var engine: store && store.engine ? store.engine : ({})
     readonly property string recState: recording.state || "stopped"
     readonly property string engineStatus: engine.status || "stopped"
     readonly property bool engineRunning: engineStatus === "running"
     readonly property var stateLabels: ({ stopped: "arrêté", recording: "enregistrement", paused: "en pause" })
     readonly property var reasonLabels: ({ sizeLimit: "taille limite atteinte", engineStopped: "moteur arrêté" })
-    readonly property string timoxInfo: !connected ? "TimoxVasio · API indisponible"
-        : engineStatus === "waitingTimox" ? "TimoxVasio · activation des entrées en attente" + (engine.scsynthPid ? " · PID " + engine.scsynthPid : "")
-        : engineStatus === "running" ? "TimoxVasio · entrées actives" + (engine.scsynthPid ? " · PID " + engine.scsynthPid : "")
-        : engineStatus === "failed" ? "TimoxVasio · " + (engine.error || "moteur en échec")
-        : engineStatus === "stopped" ? "TimoxVasio · moteur arrêté"
-        : "TimoxVasio · préparation du moteur"
-    readonly property color timoxInfoColor: !connected || engineStatus === "failed" ? Theme.mute
-        : engineStatus === "waitingTimox" ? Theme.warn
-        : engineStatus === "running" ? Theme.ok : Theme.dim
+    readonly property var timox: EngineStatus.timox(connected, engine)
+    readonly property string timoxInfo: timox.text
+    readonly property color timoxInfoColor: ({ok: Theme.ok, bypass: Theme.warn, mute: Theme.mute})[timox.tone] || Theme.textSecondary
 
-    function command(action, body) {
-        errorText = "";
-        client.post("/api/recording/" + action, body);
-    }
-    function duration(seconds) {
-        var s = Math.floor(seconds || 0);
-        var m = Math.floor(s / 60) % 60;
-        var h = Math.floor(s / 3600);
-        return h + ":" + (m < 10 ? "0" : "") + m + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
-    }
     function statusText() {
         var parts = ["Enregistrement Master : " + (stateLabels[recState] || recState)];
         if (recording.file) {
-            parts.push(duration(recording.recordedSeconds));
+            parts.push(status.duration(recording.recordedSeconds));
             parts.push((recording.bytes / 1000000).toFixed(1) + " Mo");
             parts.push(String(recording.file).split(/[\\/]/).pop());
         }
@@ -55,18 +39,9 @@ Rectangle {
         return parts.join(" — ");
     }
 
-    Connections {
-        target: bar.client
-        ignoreUnknownSignals: true
-        function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/recording") === 0)
-                bar.errorText = message;
-        }
-    }
-
     implicitWidth: 300
     implicitHeight: column.implicitHeight + 12
-    color: recState === "recording" ? "#3a1f1f" : (recState === "paused" ? "#33301f" : Theme.panel)
+    color: recState === "recording" ? Theme.dangerBg : (recState === "paused" ? Theme.cautionBg : Theme.bgSurface)
 
     Column {
         id: column
@@ -78,28 +53,27 @@ Rectangle {
         Flow {
             width: parent.width
             spacing: 6
-            ActionButton {
-                objectName: "rec-stop"
-                label: "Arrêter l’enregistrement"
-                visible: bar.recState !== "stopped"
-                enabled: bar.connected && visible
-                onClicked: bar.command("stop")
+            RecordStatus {
+                id: status
+                recording: bar.recording
+                connected: bar.connected
+                buttonName: "rec-stop"
             }
             ActionButton {
                 objectName: "rec-pause"
                 label: "Pause"
                 visible: bar.recState === "recording"
                 enabled: bar.connected && visible
-                onClicked: bar.command("pause")
+                onClicked: GlobalActions.pauseRecording()
             }
             ActionButton {
                 objectName: "rec-resume"
                 label: "Reprendre"
                 visible: bar.recState === "paused"
                 enabled: bar.connected && visible
-                onClicked: bar.command("resume")
+                onClicked: bar.resource.resume()
             }
-            ComboBox {
+            Styled.ComboBox {
                 id: format
                 objectName: "rec-format"
                 width: Math.min(160, parent.width)
@@ -120,14 +94,14 @@ Rectangle {
                 label: "Enregistrer"
                 visible: bar.recState === "stopped"
                 enabled: bar.connected && bar.engineRunning && visible
-                onClicked: bar.command("start", { sampleFormat: format.currentValue })
+                onClicked: bar.resource.start(format.currentValue)
             }
         }
         Text {
             objectName: "rec-status"
             width: parent.width
             wrapMode: Text.Wrap
-            color: Theme.text
+            color: Theme.textPrimary
             font.pixelSize: Theme.fontNormal
             text: bar.statusText()
         }

@@ -2,31 +2,50 @@ import QtQuick
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 
 // Compresseur multibande d'une source : en haut, réponse de la répartition (une couleur par bande,
 // somme en trait fin) à côté de ses réglages ; dessous, une colonne par bande avec sa courbe de transfert
 // au-dessus de ses réglages. Une bande contournée est grisée.
 Item {
     id: page
+    StageResponse {
+        id: confirmedCurve
+        target: page.dspTarget
+        stage: page.stage
+        count: 160
+        settings: [page.value.crossover, page.sampleRate]
+        active: page.visible
+    }
+    required property string stage
+    property var dspLibrary: null
+    property var dspTarget: null
     property var client: null
     property var curves: null
     property var parameters: ({})
-    property string base: ""
     property var processing: ({})
     property real sampleRate: 0
     property var docs: []
     property bool crossoverExpanded: true
 
-    readonly property var stages: parameters.source ? parameters.source.bandCompressor : ({})
-    readonly property var value: processing.bandCompressor || ({})
-    readonly property var chainPreviewOverrides: crossover.dragging ? ({ bandCompressor: { crossover: crossover.preview } }) : ({})
+    readonly property var stages: parameters.source ? parameters.source[stage] : ({})
+    readonly property var value: processing[stage] || ({})
+    readonly property var chainPreviewOverrides: crossover.dragging ? ({ [stage]: { crossover: crossover.preview } }) : ({})
     readonly property var bands: [
         { band: "low", color: Theme.bandLow },
         { band: "mid", color: Theme.bandMid },
         { band: "high", color: Theme.bandHigh }
     ]
-    function response(v) { return curves && sampleRate > 0 && v ? curves.crossoverResponse(v, sampleRate, 160) : []; }
+    StageResponse {
+        id: previewCurve
+        target: page.dspTarget
+        stage: page.stage
+        count: 160
+        settings: page.sampleRate
+        active: page.visible && crossover.dragging
+        previewOverrides: page.chainPreviewOverrides
+    }
+
     function bandActive(band) { return value[band] ? !value[band].bypass : false; }
 
     implicitHeight: multibandLayout.implicitHeight
@@ -50,46 +69,53 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 260
                 Layout.alignment: Qt.AlignTop
-                color: Theme.panel; radius: 6; border.color: Theme.line
-                FrequencyGraph {
-                    objectName: "graph-crossover"
+                color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
+                ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 8
-                    topDb: 6
-                    bottomDb: -48
-                    emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
-                    series: {
-                        var confirmed = page.response(page.value.crossover);
-                        var list = [
-                            { points: confirmed, key: "low", color: Theme.bandLow, width: page.bandActive("low") ? 2 : 1 },
-                            { points: confirmed, key: "mid", color: Theme.bandMid, width: page.bandActive("mid") ? 2 : 1 },
-                            { points: confirmed, key: "high", color: Theme.bandHigh, width: page.bandActive("high") ? 2 : 1 },
-                            { points: confirmed, key: "sum", color: Theme.dim, width: 1 }
-                        ];
-                        if (crossover.dragging) {
-                            var p = page.response(crossover.preview);
-                            list.push({ points: p, key: "low", color: Theme.preview, width: 1, dashed: true });
-                            list.push({ points: p, key: "mid", color: Theme.preview, width: 1, dashed: true });
-                            list.push({ points: p, key: "high", color: Theme.preview, width: 1, dashed: true });
+                    Text { text: qsTr("Contributions théoriques des bandes et somme"); color: Theme.textSecondary; font.pixelSize: Theme.fontSmall }
+                    FrequencyGraph {
+                        objectName: "graph-crossover"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        topDb: 6
+                        bottomDb: -48
+                        emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
+                        series: {
+                            var confirmed = confirmedCurve.rows;
+                            var list = [
+                                { points: confirmed, key: "low", color: Theme.bandLow, width: page.bandActive("low") ? 2 : 1 },
+                                { points: confirmed, key: "mid", color: Theme.bandMid, width: page.bandActive("mid") ? 2 : 1 },
+                                { points: confirmed, key: "high", color: Theme.bandHigh, width: page.bandActive("high") ? 2 : 1 },
+                                { points: confirmed, key: "sum", color: Theme.textSecondary, width: 1 }
+                            ];
+                            if (crossover.dragging) {
+                                var p = previewCurve.rows;
+                                list.push({ points: p, key: "low", color: Theme.preview, width: 1, dashed: true });
+                                list.push({ points: p, key: "mid", color: Theme.preview, width: 1, dashed: true });
+                                list.push({ points: p, key: "high", color: Theme.preview, width: 1, dashed: true });
+                            }
+                            return list;
                         }
-                        return list;
-                    }
-                    markers: {
-                        var c = crossover.dragging ? crossover.preview : page.value.crossover;
-                        if (!c)
-                            return [];
-                        return [{ hz: c.lowMidFreq, label: Theme.formatValue(c.lowMidFreq, "Hz", 0), color: Theme.text },
-                                { hz: c.midHighFreq, label: Theme.formatValue(c.midHighFreq, "Hz", 0), color: Theme.text }];
+                        markers: {
+                            var c = crossover.dragging ? crossover.preview : page.value.crossover;
+                            if (!c)
+                                return [];
+                            return [{ hz: c.lowMidFreq, label: Theme.formatValue(c.lowMidFreq, "Hz", 0), color: Theme.textPrimary },
+                                    { hz: c.midHighFreq, label: Theme.formatValue(c.midHighFreq, "Hz", 0), color: Theme.textPrimary }];
+                        }
                     }
                 }
             }
             StageControls {
+                dspLibrary: page.dspLibrary
                 id: crossover
                 objectName: "panel-crossover"
                 Layout.preferredWidth: 300
                 Layout.alignment: Qt.AlignTop
                 client: page.client
-                path: page.base + "bandCompressor/crossover"
+                dspTarget: page.dspTarget
+                stage: page.stage + "/crossover"
                 value: page.value.crossover || ({})
                 descriptors: page.stages.crossover || ({ fields: [] })
                 docs: page.docs
@@ -117,14 +143,15 @@ Item {
                         onClicked: bandPanel.expanded = !bandPanel.expanded
                     }
                     CompressorView {
+                        dspLibrary: page.dspLibrary
                         objectName: "band-" + bandPanel.modelData.band
                         Layout.fillWidth: true
                         visible: bandPanel.expanded
                         vertical: true
-                        dense: true
                         client: page.client
                         curves: page.curves
-                        path: page.base + "bandCompressor/" + bandPanel.modelData.band
+                        dspTarget: page.dspTarget
+                        stage: page.stage + "/" + bandPanel.modelData.band
                         value: page.value[bandPanel.modelData.band] || ({})
                         descriptors: page.stages[bandPanel.modelData.band] || ({ fields: [] })
                     }

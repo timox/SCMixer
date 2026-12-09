@@ -16,6 +16,7 @@
  * indisponible dans ~mxModels (sonde côté serveur dans ~mxInit).
  */
 var dir = "__MX_SC_DIR__";
+var vstDir = __MX_VST_DIR__;
 var options;
 
 // Échec de démarrage : une ligne "MX-ENGINE-FAIL <cause>" est écrite sur la sortie de sclang (capturée par le
@@ -49,6 +50,7 @@ options.numWireBufs = __MX_WIRE_BUFS__;
 options.maxNodes = __MX_MAX_NODES__;
 options.memSize = __MX_MEM_SIZE_KB__;
 options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", dir +/+ "plugins"];
+if(vstDir.notNil) { options.ugenPluginsPath = options.ugenPluginsPath.add(vstDir +/+ "plugins") };
 // Vérification du résultat des setters (un ordre inversé décalerait le premier bus privé).
 if(options.firstPrivateBus != (options.numInputBusChannels + options.numOutputBusChannels)
   or: { options.numAudioBusChannels != __MX_NUM_AUDIO_BUSES__ }) {
@@ -62,6 +64,7 @@ if(options.firstPrivateBus != (options.numInputBusChannels + options.numOutputBu
 }.join(" ")).postln;
 
 (dir +/+ "graph.scd").load;
+if(vstDir.notNil) { (dir +/+ "vst-host.scd").load };
 (dir +/+ "recording.scd").load;
 (dir +/+ "analyzer.scd").load;
 
@@ -78,13 +81,40 @@ if(options.firstPrivateBus != (options.numInputBusChannels + options.numOutputBu
 ~mxStopRelay = {
   ~mxRuntimeRoutine !? { ~mxRuntimeRoutine.stop };
   ~mxRuntimeRoutine = nil;
-  [\mxSourceMeterRelay, \mxOutputMeterRelay, \mxSpectrumRelay, \mxFailCapture, \mxStatusSeen].do { |name| OSCdef.all[name] !? { |def| def.free } };
+  [\mxSourceMeterRelay, \mxOutputMeterRelay, \mxLaneMeterRelay, \mxGainReductionRelay, \mxClipRelay, \mxSpectrumRelay, \mxFailCapture, \mxStatusSeen].do { |name| OSCdef.all[name] !? { |def| def.free } };
 };
 ~mxStartRelay = {
   var relay = NetAddr("127.0.0.1", ~mxRelayPort);
   ~mxStopRelay.value;
   OSCdef(\mxSourceMeterRelay, { |msg| relay.sendMsg(*msg) }, '/mx/source-meter', s.addr);
   OSCdef(\mxOutputMeterRelay, { |msg| relay.sendMsg(*msg) }, '/mx/output-meter', s.addr);
+  OSCdef(\mxLaneMeterRelay, { |msg|
+    var native = (~mxNativeMeterTargets ? ()) [msg[1]], channel = msg[2];
+    var target = if(native.notNil) { native[channel] } { ~mxLaneMeterTargets[msg[1]] };
+    if(target.notNil) {
+      relay.sendMsg(*([msg[0],target,if(native.notNil) { channel % 2 } { channel }] ++ msg.drop(3)))
+    }
+  }, '/mx/lane-meter', s.addr);
+  OSCdef(\mxGainReductionRelay, { |msg|
+    var node = msg[1], owner = "", step = ~mxLaneGainTargets[node];
+    if(step.isNil) {
+      [~mxSources,~mxOutputs].do { |targets|
+        targets.keysValuesDo { |id,state|
+          if(step.isNil and: { state[\nodes].notNil }) {
+            [\inputCompressor,\dyn,\compressor,\limiter,\base].do { |key|
+              if(state[\nodes][key].tryPerform(\nodeID) == node) {
+                owner = id.asString; step = switch(key,\dyn,{"bandCompressor"},\base,{"clipper"},{key.asString})
+              }
+            }
+          }
+        }
+      }
+    };
+    if(step.notNil) { relay.sendMsg('/mx/gain-reduction',owner,step,msg[2],msg[3]) };
+  }, '/mx/gain-reduction', s.addr);
+  OSCdef(\mxClipRelay, { |msg|
+    if((msg[3] > 0) or: { msg[5] > 0 }) { relay.sendMsg(*msg) };
+  }, '/mx/output-clip', s.addr);
   OSCdef(\mxSpectrumRelay, { |msg| relay.sendMsg(*msg) }, '/mx/spectrum', s.addr);
   OSCdef(\mxFailCapture, { |msg| ~mxLastFail = msg.drop(1).join(" ") }, '/fail', s.addr);
   // Heure de la dernière réponse /status.reply : son âge est envoyé avec chaque statut. scsynth répond au

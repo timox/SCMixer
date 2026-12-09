@@ -8,7 +8,17 @@ import { outputSynthDefEntry, synthDefEntry, SYNTHDEF_CATALOG } from './synthdef
  */
 
 /** Ordre du signal d'une source (sc/source-defs.scd, sc/graph.scd ~mxCreateSource). */
-export const SOURCE_GRAPH_ORDER = ['input', 'smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor', 'mix'];
+export const SOURCE_GRAPH_ORDER = [
+  'input',
+  'smoothing',
+  'inputCompressor',
+  'eq',
+  'hp',
+  'lp',
+  'pitch',
+  'bandCompressor',
+  'mix',
+];
 
 /** Ordre du signal d'une sortie (sc/graph.scd, SynthDef de traitement de sortie). */
 export const OUTPUT_GRAPH_ORDER = ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper', 'compressor', 'limiter'];
@@ -21,43 +31,56 @@ const doc = (name) => ({ name, url: `${SC_DOC_BASE}${name}.html` });
 const localDoc = (name) => ({ name, url: null });
 
 const LAG = doc('Lag');
-const EQ_DOCS = [doc('BLowShelf'), doc('BPeakEQ'), doc('BHiShelf'), doc('BBandStop'), LAG];
+const EQ_DOCS = [doc('Select'), doc('BLowShelf'), doc('BPeakEQ'), doc('BHiShelf'), doc('BBandStop'), doc('BPF'), LAG];
 
 function sourceDocs(stage, settings, width) {
   switch (stage) {
-    case 'input': return [doc('SoundIn'), LAG];
-    case 'smoothing': return [doc('Delay2'), doc('SOS'), LAG];
-    case 'inputCompressor': return [doc('Compander'), LAG];
-    case 'eq': return EQ_DOCS;
+    case 'input':
+      return [doc('SoundIn'), LAG];
+    case 'smoothing':
+      return [doc('Delay2'), doc('SOS'), LAG];
+    case 'inputCompressor':
+      return [doc('Compander'), LAG];
+    case 'eq':
+      return EQ_DOCS;
     case 'hp':
-    case 'lp': return [doc(synthDefEntry(stage, settings.model).ugen), LAG];
-    case 'pitch': return [doc('PitchShift'), doc('XFade2'), LAG];
-    case 'bandCompressor': return [doc('LPF'), doc('HPF'), doc('Compander'), LAG];
+    case 'lp':
+      return [doc(synthDefEntry(stage, settings.model).ugen), LAG];
+    case 'pitch':
+      return [doc('PitchShift'), doc('XFade2'), LAG];
+    case 'bandCompressor':
+      return [doc('LPF'), doc('HPF'), doc('Compander'), LAG];
     case 'mix':
       if (width === 1) return [doc('Pan2'), LAG];
-      if (width === 2) return [doc('Balance2'), LAG];
-      return [doc('Splay'), doc('Balance2'), LAG];
-    default: throw new Error(`Étage de source sans documentation : ${stage}.`);
+      return [doc(settings.useSplay ? 'Splay' : 'Mix'), doc('Balance2'), LAG];
+    default:
+      throw new Error(`Étage de source sans documentation : ${stage}.`);
   }
 }
 
 function outputDocs(stage, settings) {
   switch (stage) {
     case 'infraHpf':
-    case 'sideHpf': return [doc('HPF'), LAG];
-    case 'eq': return EQ_DOCS;
-    case 'mix': return [LAG];
-    case 'clipper': return [doc('Clip'), LAG];
-    case 'limiter': return [doc('Limiter'), LAG];
+    case 'sideHpf':
+      return [doc('HPF'), LAG];
+    case 'eq':
+      return EQ_DOCS;
+    case 'mix':
+      return [LAG];
+    case 'clipper':
+      return [doc('Clip'), LAG];
+    case 'limiter':
+      return [doc('Limiter'), LAG];
     case 'compressor': {
       const entry = outputSynthDefEntry('compressor', settings.model);
-      const docs = (entry.implementation || [entry.ugen]).map((ugen) => (
-        ugen === 'MixetteFaustRMS' ? localDoc(ugen) : doc(ugen)
-      ));
+      const docs = (entry.implementation || [entry.ugen]).map((ugen) =>
+        ugen === 'MixetteFaustRMS' ? localDoc(ugen) : doc(ugen),
+      );
       if (entry.implementation) docs.unshift(doc(entry.ugen));
       return [...docs, LAG];
     }
-    default: throw new Error(`Étage de sortie sans documentation : ${stage}.`);
+    default:
+      throw new Error(`Étage de sortie sans documentation : ${stage}.`);
   }
 }
 
@@ -66,33 +89,51 @@ function configuredActive(settings) {
   return settings.inserted !== false && (!activation || settings[activation.field] === activation.active);
 }
 
+export function sourceStageOrder(session, sourceId) {
+  const lane = session?.lanes?.find((l) => l.sourceId === sourceId);
+  return (
+    lane?.steps
+      .filter((s) => s.type === 'processing' && !s.custom && SOURCE_GRAPH_ORDER.includes(s.stage))
+      .map((s) => s.stage) ?? SOURCE_GRAPH_ORDER
+  );
+}
+
 function sourceEnabled(stage, settings) {
   switch (stage) {
     // blend = -1 : chemin direct seul (XFade2), la transposition n'agit pas.
-    case 'pitch': return settings.blend > -1;
-    case 'bandCompressor': return ['low', 'mid', 'high'].some((band) => configuredActive(settings[band]));
-    case 'mix': return !settings.mute;
-    default: return configuredActive(settings);
+    case 'pitch':
+      return settings.blend > -1;
+    case 'bandCompressor':
+      return ['low', 'mid', 'high'].some((band) => configuredActive(settings[band]));
+    case 'mix':
+      return !settings.mute;
+    default:
+      return configuredActive(settings);
   }
 }
 
 function confirmedModel(scope, id, stage, definitions, width, variant) {
   const definition = definitions?.get(`${id}:${stage}`);
   if (variant && definition === variant.def.replace('{width}', width)) return variant.id;
-  return SYNTHDEF_CATALOG[scope][stage]?.models.find(({ def }) =>
-    def.replace('{width}', width) === definition)?.id ?? null;
+  return (
+    SYNTHDEF_CATALOG[scope][stage]?.models.find(({ def }) => def.replace('{width}', width) === definition)?.id ?? null
+  );
 }
 
 /** Chaîne d'une source, avec identité du modèle confirmée par scsynth. */
-export function sourceGraph(source, definitions) {
-  return SOURCE_GRAPH_ORDER.map((stage) => {
+export function sourceGraph(source, definitions, session) {
+  const steps = session?.lanes?.find((lane) => lane.sourceId === source.id)?.steps;
+  return sourceStageOrder(session, source.id).map((stage) => {
     const settings = source.processing[stage];
     const variant = source.variants?.[stage];
     const requestedModel = variant?.id ?? (stage === 'hp' || stage === 'lp' ? settings.model : null);
     return {
       stage,
+      ...(stage !== 'input' &&
+        settings.inserted !== false &&
+        steps && { beforeStep: steps.find((s) => s.stage === stage)?.id }),
       label: STAGE_LABELS.source[stage],
-      enabled: sourceEnabled(stage, settings),
+      enabled: sourceEnabled(stage, settings) && !(['hp', 'lp'].includes(stage) && source.processing.eq.bypass),
       inserted: stage === 'hp' || stage === 'lp' ? settings.inserted : null,
       requestedModel,
       loadedModel: confirmedModel('source', source.id, stage, definitions, source.width, variant),
