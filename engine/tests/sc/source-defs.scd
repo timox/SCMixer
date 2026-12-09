@@ -263,6 +263,9 @@ server.waitForBoot({
         };
       };
       ~mxRemoveSource.("src-7");
+      // Le groupe est libéré après le fondu de sortie : attendre avant les contrôles suivants.
+      (~mxRemoveRamp.(server) + ~mxFadeMargin.(server) + 0.2).wait;
+      server.sync;
     }.value;
     ~mxFixture[\applyCopy].value;
     check.(sourceTree.("src-1")[\children].any { |n| n[\def] == "mx_variant_test_1" }, "copie DSP absente du graphe");
