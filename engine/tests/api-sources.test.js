@@ -198,9 +198,12 @@ test('lp/reset-state : 400 sur BLowPass, ok sur MoogFF', async (t) => {
 });
 
 test('PATCH : nom seul sans recréation, largeur recrée la source ; DELETE 204', async (t) => {
-  const h = await startHarness();
+  // Source de largeur 4 enregistrée avant le démarrage : scsynth ouvre ses 4 entrées.
+  const h = await startHarness({ running: false });
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', NEW);
+  await h.call('POST', '/api/sources', { ...NEW, width: 4 });
+  await h.engine.start();
+  await h.call('PATCH', '/api/sources/src-1', { width: 2 });
   const n = h.langs[0].commands().length;
   const renamed = await h.call('PATCH', '/api/sources/src-1', { name: 'Z' });
   assert.equal(renamed.status, 200);
@@ -434,4 +437,33 @@ test('source alimentée par une application : liste des applications, routes à 
   assert.equal((await h.call('DELETE', `/api/sources/${created.body.id}`)).status, 204);
   await wait(3);
   assert.deepEqual(applied.at(-1), []);
+});
+
+test('source au-delà des entrées ouvertes : enregistrée, moteur redémarré avec ces entrées et profil déclaré', async (t) => {
+  const declared = [];
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    declareScsynthChannels: async (inputs, outputs) => declared.push([inputs, outputs]),
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio, fixedInputChannels: null } });
+  t.after(() => h.close());
+  assert.deepEqual(declared, [[2, 8]]);
+  assert.equal(h.engine.state().openInputChannels, 2);
+  const created = await h.call('POST', '/api/sources', { inputs: [{ first: 5, width: 2 }] });
+  assert.equal(created.status, 201);
+  const until = Date.now() + 2000;
+  while ((h.engine.state().status !== 'running' || h.langs.length < 2) && Date.now() < until)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(h.langs.length, 2);
+  assert.equal(h.engine.state().status, 'running');
+  assert.equal(h.engine.state().openInputChannels, 6);
+  assert.deepEqual(declared.at(-1), [6, 8]);
+  assert.deepEqual(
+    h.engine.session().sources.map((s) => s.inputs.map((i) => i.first)),
+    [[5]],
+  );
+  // Une source dans les entrées déjà ouvertes ne redémarre pas le moteur.
+  assert.equal((await h.call('POST', '/api/sources', { inputs: [{ first: 1, width: 2 }] })).status, 201);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(h.langs.length, 2);
 });
