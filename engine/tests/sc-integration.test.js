@@ -7,7 +7,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { computeServerOptions, SYNTHDEF_TIMEOUT_SECONDS } from '../src/runtime/server-options.js';
 import { OUTPUT_STAGES, defaultOutput, defaultSourceProcessing } from '../src/contract/schemas.js';
-import { outputStageEventCode, processingEventCode } from '../src/sc/commands.js';
+import { outputStageEventCode, processingEventCode, sourceLaneCode, sourceConvergeCode } from '../src/sc/commands.js';
+import { emptySession, addSource, setSourceStage } from '../src/session/session-model.js';
+import { reorderLane } from '../src/session/session-lanes.js';
+import { sourceFixedPlan } from '../src/sc/lane-plan.js';
 import { variantSessionCode, nativeVariantFormula } from '../src/sc/variant-code.js';
 
 import { readSynthDefGraph } from '../src/sc/synthdef-graph.js';
@@ -82,8 +85,31 @@ function fixtureScript(testFile) {
       formula: `(${nativeVariantFormula('source', 'hp', model)}) * 0.5`,
     },
   };
+  // Plan de couloir (lot 2b) : séquence d'opérations calculées par le moteur pour une source src-7.
+  const base = { ...emptySession(), nextSourceSeq: 7 };
+  const s0 = addSource(base, { name: 'Ops', firstChannel: 1, width: 2 }).session;
+  const lane = (s) => s.lanes.find((l) => l.sourceId === 'src-7');
+  const step = (s, stage) => lane(s).steps.find((x) => x.stage === stage);
+  let s1 = setSourceStage(s0, 'src-7', 'hp', { inserted: true, enabled: true, model: 'RHPF' }, true);
+  s1 = setSourceStage(s1, 'src-7', 'lp', { inserted: true, enabled: true }, true);
+  s1 = setSourceStage(s1, 'src-7', 'eq', { low: 0.7 }, true);
+  const s2 = reorderLane(s1, lane(s1), step(s1, 'smoothing'), step(s1, 'eq').id);
+  const s3 = setSourceStage(s2, 'src-7', 'pitch', { windowSize: 0.1, blend: 0.5 }, true);
+  const ops = [
+    [sourceConvergeCode(s0, 'src-7'), s0, false],
+    [sourceLaneCode(s1, s0), s1, false],
+    [sourceLaneCode(s2, s1), s2, true],
+    [sourceLaneCode(s3, s2), s3, false],
+    [sourceLaneCode(s0, s3), s0, false],
+  ].map(
+    ([code, s, stable]) =>
+      `(code: { ${code} }, defs: [${sourceFixedPlan(lane(s))
+        .map((n) => '\\' + n.def)
+        .join(', ')}], stable: ${stable})`,
+  );
   return `~mxFixture = (proc: ${processingEventCode(defaultSourceProcessing())}, outputs: (${outputs}),
-    applyCopy: { ${variantSessionCode(custom, session)} }, restoreNative: { ${variantSessionCode(session, custom)} });
+    applyCopy: { ${variantSessionCode(custom, session)} }, restoreNative: { ${variantSessionCode(session, custom)} },
+    opsProc: ${processingEventCode(s0.sources[0].processing)}, sourceOps: [${ops.join(', ')}]);
     "${forward}".load;\n`;
 }
 

@@ -11,7 +11,9 @@ import {
   applySessionCode,
   ensureWidthCode,
   replaceSourceCode,
+  sourceLaneCode,
 } from '../src/sc/commands.js';
+import { emptySession, addSource as addSourceTo, setSourceStage } from '../src/session/session-model.js';
 import { defaultSourceProcessing, defaultOutput } from '../src/contract/schemas.js';
 
 const source = (id, name) => ({ id, name, firstChannel: 1, width: 2, processing: defaultSourceProcessing() });
@@ -166,4 +168,19 @@ test('ensureWidthCode : largeur entière de 1 à 256 uniquement', () => {
   assert.throws(() => ensureWidthCode(0));
   assert.throws(() => ensureWidthCode(257));
   assert.throws(() => ensureWidthCode(1.5));
+});
+
+test('sourceLaneCode : opérations minimales pour une source en place, mise en conformité sinon', () => {
+  const { session: s } = addSourceTo(emptySession(), { name: 'A', firstChannel: 1, width: 2 });
+  assert.equal(sourceLaneCode(s, s), '');
+  const changed = setSourceStage(s, 'src-1', 'pitch', { blend: 0.25 }, true);
+  assert.equal(
+    sourceLaneCode(changed, s),
+    '~mxSourceApply.("src-1", [(op: \\set, key: \\pitch, controls: (blend: 0.25))], ' +
+      '[\\input, \\smoothing, \\inputCompressor, \\inputGain, \\eq, \\pitch, \\dyn, \\mix])',
+  );
+  const created = sourceLaneCode(s, emptySession());
+  assert.match(created, /^~mxSourceApply\.\("src-1", \[\(op: \\ensure, key: \\input, def: \\in, /);
+  assert.match(created, /\(op: \\keep, keys: \[\\input, \\smoothing, /);
+  assert.equal(sourceLaneCode(s, s, true), created, 'preset : sources reconstruites, mise en conformité');
 });

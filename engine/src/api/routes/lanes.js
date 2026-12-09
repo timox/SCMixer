@@ -13,7 +13,7 @@ import {
 } from '../../session/lane-steps.js';
 import { reaches, routingIssue, LaneDestination, Lanes, LANE_LIMITS, PHYSICAL_PAIRS } from '../../contract/lanes.js';
 import { parse, setOutputStage, setSourceStage, setSourceBand } from '../../session/session-model.js';
-import { outputChannelsCode, setSourceStageCode, setOutputStageCode, setSourceBandCode } from '../../sc/commands.js';
+import { outputChannelsCode, setOutputStageCode } from '../../sc/commands.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { moveTargets, reorderLane, materialize } from '../../session/session-lanes.js';
 import { route } from '../async-route.js';
@@ -140,19 +140,12 @@ function editSettings(current, lane, step, patch, models) {
     if (stage === 'compressor') assertModelsAvailable({ [id]: session.outputs[id] }, models);
     return { session, code: setOutputStageCode(id, stage, session.outputs[id][stage]) };
   }
+  // Source : les nœuds sont réglés par le plan de couloir (sourceLaneCode, à l'application).
   const id = lane.sourceId;
-  const value = (session) => session.sources.find((s) => s.id === id).processing[stage];
-  if (stage !== 'bandCompressor') {
-    const session = setSourceStage(current, id, stage, patch, true);
-    return { session, code: setSourceStageCode(id, stage, value(session)) };
-  }
+  if (stage !== 'bandCompressor') return { session: setSourceStage(current, id, stage, patch, true) };
   let session = current;
-  const commands = [];
-  for (const [band, fields] of Object.entries(patch)) {
-    session = setSourceBand(session, id, band, fields, true);
-    commands.push(setSourceBandCode(id, band, value(session)[band]));
-  }
-  return { session, code: commands.join('; ') };
+  for (const [band, fields] of Object.entries(patch)) session = setSourceBand(session, id, band, fields, true);
+  return { session };
 }
 
 export function registerLaneRoutes(api, engine, variants) {

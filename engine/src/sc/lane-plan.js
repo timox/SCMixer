@@ -10,12 +10,17 @@ import { isDeepStrictEqual } from 'node:util';
  *   - id : identifiant stable (étape du couloir, ou étape + suffixe quand une étape porte plusieurs nœuds) ;
  *   - def : SynthDef de base (sans largeur) ou révision de variante ; un changement impose un remplacement ;
  *   - values : réglages transmis au nœud (convertis en contrôles par l'interpréteur SC) ;
- *   - fixed : réglages lus à la création du UGen ; un changement impose un remplacement.
+ *   - fixed : réglages lus à la création du UGen ; un changement impose un remplacement ;
+ *   - key : nœud fixe d'une source, clé de `source[\nodes]` dans sc/graph.scd (absent pour les autres nœuds).
  */
 
 const SOURCE_MOVABLE = new Set(['smoothing', 'inputCompressor']);
 const OUTPUT_BASE = ['mix', 'eq', 'infraHpf', 'sideHpf', 'clipper'];
-const COMPRESSOR_DEFS = { Compander: 'mx_output_compander', CompanderD: 'mx_output_companderD', FaustRMS: 'mx_output_faustRMS' };
+const COMPRESSOR_DEFS = {
+  Compander: 'mx_output_compander',
+  CompanderD: 'mx_output_companderD',
+  FaustRMS: 'mx_output_faustRMS',
+};
 const EQ_EXTRA_BANDS = ['band1', 'band2', 'band3'];
 
 /** Reprise de ~mxEqKind : EQ neutre (valeurs exactes, aucun seuil) → nœud direct sans traitement. */
@@ -29,42 +34,42 @@ export function eqKind(values) {
   return neutral ? 'eqdirect' : 'eq';
 }
 
-function node(id, def, values, fixed = {}) {
-  return { id, def, values, fixed };
+function node(id, def, values, fixed = {}, key) {
+  return { id, def, values, fixed, ...(key && { key }) };
 }
 
-function variantDef(step, base) {
-  return step.variant?.def ?? base;
-}
-
-function sourceStageNodes(step, eqSettings) {
+function sourceStageNodes(step, eqSettings, options) {
   const values = step.settings;
+  const def = (base) => (options.variants ? (step.variant?.def ?? base) : base);
+  const key = (name) => (step.custom ? undefined : name);
   switch (step.stage) {
     case 'input': {
       const { gain, controlLag, ...read } = values;
       return [
-        node(step.id + '/read', 'in', { ...read, controlLag }),
-        node(step.id + '/gain', 'inputGain', { gain, controlLag }),
+        node(step.id + '/read', 'in', { ...read, controlLag }, {}, key('input')),
+        node(step.id + '/gain', 'inputGain', { gain, controlLag }, {}, key('inputGain')),
       ];
     }
     case 'eq':
-      return [node(step.id, variantDef(step, eqKind(values)), values)];
+      return [node(step.id, def(eqKind(values)), values, {}, key('eq'))];
     case 'hp':
     case 'lp':
       if (values.inserted !== true) return [];
       return [
         node(
           step.id,
-          variantDef(step, step.stage + values.model),
+          def(step.stage + values.model),
           eqSettings?.bypass ? { ...values, enabled: false } : values,
+          {},
+          key(step.stage),
         ),
       ];
     case 'pitch':
-      return [node(step.id, variantDef(step, 'pitch'), values, { windowSize: values.windowSize })];
+      return [node(step.id, def('pitch'), values, { windowSize: values.windowSize }, key('pitch'))];
     case 'bandCompressor':
-      return [node(step.id, variantDef(step, 'dyn'), values)];
+      return [node(step.id, def('dyn'), values, {}, key('dyn'))];
     default:
-      return [node(step.id, variantDef(step, step.stage), values)];
+      return [node(step.id, def(step.stage), values, {}, key(step.stage))];
   }
 }
 
@@ -74,7 +79,7 @@ function sourceStageNodes(step, eqSettings) {
  * premier étage fixe qui n'est ni la prise ni un étage déplaçable (lissage, compresseur d'entrée), et une
  * étape copiée ou structurelle juste avant l'étage fixe qui la suit.
  */
-function sourcePlan(lane) {
+function sourcePlan(lane, options) {
   const nodes = [];
   const eq = lane.steps.find((s) => s.type === 'processing' && !s.custom && s.stage === 'eq')?.settings;
   let gain = null;
@@ -82,11 +87,11 @@ function sourcePlan(lane) {
   for (const step of lane.steps) {
     if (step.type !== 'processing' || step.custom) {
       if (step.type !== 'processing') pending.push(opaque(step));
-      else if (!step.bypass) pending.push(...sourceStageNodes(step, eq));
+      else if (!step.bypass) pending.push(...sourceStageNodes(step, eq, options));
       continue;
     }
     if (step.stage === 'input') {
-      const [read, gainNode] = sourceStageNodes(step, eq);
+      const [read, gainNode] = sourceStageNodes(step, eq, options);
       nodes.push(...pending, read);
       pending = [];
       gain = gainNode;
@@ -96,7 +101,7 @@ function sourcePlan(lane) {
       nodes.push(gain);
       gain = null;
     }
-    nodes.push(...pending, ...sourceStageNodes(step, eq));
+    nodes.push(...pending, ...sourceStageNodes(step, eq, options));
     pending = [];
   }
   if (gain) nodes.push(gain);
@@ -104,7 +109,8 @@ function sourcePlan(lane) {
 }
 
 /** Nœuds d'un couloir de sortie : une SynthDef de base porte cinq étages, puis compresseur et limiteur insérés. */
-function outputPlan(lane) {
+function outputPlan(lane, options) {
+  const variantDef = (step, base) => (options.variants ? (step.variant?.def ?? base) : base);
   const nodes = [];
   let base = null;
   for (const step of lane.steps) {
@@ -143,11 +149,20 @@ function opaque(step) {
   return node(id, type, content);
 }
 
-/** Plan d'un couloir : liste ordonnée des nœuds. Couloir de bus : liste vide (le bus porte la matrice). */
-export function lanePlan(lane) {
-  if (lane.kind === 'source') return sourcePlan(lane);
-  if (lane.kind === 'output') return outputPlan(lane);
+/**
+ * Plan d'un couloir : liste ordonnée des nœuds. `variants: false` garde la SynthDef de base des étages
+ * (les révisions de variantes sont installées par variantSessionCode).
+ */
+export function lanePlan(lane, { variants = true } = {}) {
+  const options = { variants };
+  if (lane.kind === 'source') return sourcePlan(lane, options);
+  if (lane.kind === 'output') return outputPlan(lane, options);
   return lane.steps.map(opaque);
+}
+
+/** Nœuds fixes d'une source (ceux de `source[\nodes]`), SynthDefs de base. */
+export function sourceFixedPlan(lane) {
+  return lanePlan(lane, { variants: false }).filter((n) => n.key);
 }
 
 /** Positions conservées : plus longue sous-suite croissante des positions d'origine (les autres nœuds bougent). */
