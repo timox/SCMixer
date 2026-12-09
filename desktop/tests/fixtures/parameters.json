@@ -12453,6 +12453,145 @@
         ]
       }
     },
+    "mx_laneSpectrum_{width}": {
+      "label": "mx_laneSpectrum_{width}",
+      "fields": [],
+      "implementation": {
+        "name": "mx_laneSpectrum_{width}",
+        "synthDef": "mx_laneSpectrum_{width}",
+        "functions": [
+          {
+            "name": "In.ar / Mix",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus du couloir en fin de couloir, avant ses envois : bus privé de la source, du couloir de bus ou de la bande, ou bus de sortie avant le writer de Master et Cue. Les canaux sont moyennés en un mid.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "fixed",
+                "impact": "Largeur du couloir.",
+                "controls": [],
+                "constraint": {
+                  "project": "Fixée à la compilation : une SynthDef par largeur."
+                }
+              }
+            ]
+          },
+          {
+            "name": "BPF.ar × 2",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "freq",
+                "access": "fixed",
+                "impact": "Centre de chacune des bandes mesurées.",
+                "controls": [],
+                "constraint": {
+                  "project": "31 fréquences espacées d’un tiers d’octave, les mêmes que l’analyseur Master (choix SCMixer)."
+                }
+              },
+              {
+                "name": "rq",
+                "access": "fixed",
+                "impact": "Règle la largeur et le recouvrement des bandes.",
+                "controls": [],
+                "constraint": {
+                  "project": "Inverse de Q choisi de 0,2316, comme l’analyseur Master."
+                }
+              }
+            ]
+          },
+          {
+            "name": "LPF.ar / SendReply.kr",
+            "parameters": [
+              {
+                "name": "freq",
+                "access": "fixed",
+                "impact": "Lisse la puissance avant de calculer le niveau RMS.",
+                "controls": [],
+                "constraint": {
+                  "project": "Coupure de 8 Hz."
+                }
+              },
+              {
+                "name": "rate",
+                "access": "fixed",
+                "impact": "Contrôle la cadence de mise à jour de la colonne Spectre.",
+                "controls": [],
+                "constraint": {
+                  "project": "15 messages par seconde, comme l’analyseur Master. Sclang remplace le nœud par l’identifiant du couloir avant de relayer /mx/lane-spectrum."
+                }
+              }
+            ]
+          }
+        ],
+        "source": "sc/lane-spectrum.scd",
+        "code": "SynthDef(name, { |bus|\n      var mid = Mix(In.ar(bus, width)) / width;\n      var values = bands.collect { |hz|\n        var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);\n        A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)\n      };\n      SendReply.kr(Impulse.kr(rate), '/mx/lane-spectrum', values);\n    }).add;",
+        "sourceRanges": [
+          {
+            "file": "sc/lane-spectrum.scd",
+            "from": 11,
+            "to": 18
+          }
+        ],
+        "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "Mix.new",
+            "arguments": [
+              "array"
+            ],
+            "doc": "Mix"
+          },
+          {
+            "name": "BPF.ar",
+            "arguments": [
+              "in",
+              "freq",
+              "rq",
+              "mul",
+              "add"
+            ],
+            "doc": "BPF"
+          },
+          {
+            "name": "LPF.ar",
+            "arguments": [
+              "in",
+              "freq",
+              "mul",
+              "add"
+            ],
+            "doc": "LPF"
+          },
+          {
+            "name": "SendReply.kr",
+            "arguments": [
+              "trig",
+              "cmdName",
+              "values",
+              "replyID"
+            ],
+            "doc": "SendReply"
+          }
+        ]
+      }
+    },
     "mx_record": {
       "label": "mx_record",
       "fields": [],

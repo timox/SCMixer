@@ -66,6 +66,33 @@ ColumnLayout {
     property var scrollByLane: ({})
     property var readings: ({})
     property var reductions: ({})
+    // Colonne Spectre : couloirs affichés envoyés au moteur, spectres reçus par l'événement laneSpectrum.
+    property bool spectrumOpen: false
+    property var spectra: ({})
+    property var spectrumBandsHz: []
+    property string spectrumSent: "[]"
+    property string spectrumError: ""
+    readonly property var spectrumWanted: spectrumOpen && visible && inDetail && running && connected && !!resources?.setLaneSpectrum
+        ? detailRows.map(r => r.owner.id) : []
+    onSpectrumWantedChanged: sendSpectrum()
+    function sendSpectrum() {
+        const ids = spectrumWanted, key = JSON.stringify(ids);
+        if (key === spectrumSent || !connected || !resources?.setLaneSpectrum)
+            return;
+        const connection = epoch;
+        spectrumSent = key;
+        if (!ids.length)
+            spectra = ({});
+        resources.setLaneSpectrum(ids, view, (data, error) => {
+            if (connection !== epoch)
+                return;
+            spectrumError = error || "";
+            if (error)
+                spectrumSent = "";
+            else if (Array.isArray(data?.bandsHz))
+                spectrumBandsHz = data.bandsHz;
+        });
+    }
     onRunningChanged: if (!running) {
         readings = ({});
         reductions = ({});
@@ -343,9 +370,14 @@ ColumnLayout {
         readings = {};
         reductions = {};
         refused = "";
+        spectra = {};
+        spectrumError = "";
+        // Après une reconnexion, la colonne repart d'un ensemble vide : rien n'est envoyé tant qu'elle reste fermée.
+        spectrumSent = "[]";
         if (completed && connected) {
             readLimits();
             refresh();
+            sendSpectrum();
         }
     }
     Connections {
@@ -362,6 +394,13 @@ ColumnLayout {
                         [data.band]: data.reductionDb
                     })
                 });
+            if (type === "laneSpectrum") {
+                // Les bandes arrivent en séquence Qt (QVariantList) : Array.isArray ne les reconnaît pas.
+                const bands = typeof data?.bands === "object" && data.bands !== null ? Array.from(data.bands) : [];
+                if (view.connected && view.running && view.spectrumOpen && bands.length > 0 && bands.every(Number.isFinite))
+                    view.spectra = Object.assign({}, view.spectra, {[data.laneId]: bands});
+                return;
+            }
             if (!view.connected || !view.running || !Number.isFinite(data?.peakDb)) return;
             if (type === "laneMeter")
                 view.recordLevels(data.target, data.channel, data);
@@ -443,6 +482,16 @@ ColumnLayout {
             onClicked: view.destinationsOpen = checked
         }
         ActionButton {
+            objectName: "lane-toggle-spectrum"
+            text: qsTr("Spectre")
+            checkable: true
+            checked: view.spectrumOpen
+            Accessible.name: checked ? qsTr("Masquer la colonne Spectre") : qsTr("Afficher la colonne Spectre")
+            Accessible.checkable: true
+            Accessible.checked: checked
+            onClicked: view.spectrumOpen = checked
+        }
+        ActionButton {
             text: qsTr("Inspecteur")
             checkable: true
             checked: view.inspectorOpen
@@ -453,7 +502,7 @@ ColumnLayout {
     }
     Label {
         Layout.fillWidth: true
-        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || view.message || view.limitsError
+        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || view.message || view.limitsError || view.spectrumError
         visible: text.length > 0
         color: Theme.warn
         wrapMode: Text.Wrap
@@ -624,6 +673,13 @@ ColumnLayout {
                 Label {
                     Layout.fillWidth: true
                     text: qsTr("Chaîne · ordre d’exécution →")
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontSmall
+                }
+                Label {
+                    visible: view.spectrumOpen
+                    Layout.preferredWidth: Theme.laneSpectrumWidth
+                    text: qsTr("Spectre")
                     color: Theme.textSecondary
                     font.pixelSize: Theme.fontSmall
                 }

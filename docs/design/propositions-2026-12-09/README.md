@@ -1,6 +1,12 @@
 # Proposition · colonne Spectre dans la vue Couloirs (9 décembre 2026)
 
-**Statut : proposition à valider.** Rien n'est codé. Cette proposition suit la règle des consignes : maquette d'abord, verdicts des préalables ensuite, implémentation après accord.
+**Statut : maquette validée le 9 décembre 2026, implémentée** (branche `feat/couloirs-colonne-spectre`). Valeurs retenues : celles proposées dans le tableau « Choix à soumettre » (mid du couloir, 15 Hz, plancher −72 dB, couloirs affichés seulement, colonne de 200 px).
+
+Écarts avec le plan ci-dessous, constatés dans le code au moment de l'implémentation :
+- Les spectres reçus sont gardés dans `LaneView` (`spectra`), comme les vumètres des couloirs (`readings`), et non dans `StateStore`.
+- Les couloirs analysés sont ceux de la vue détaillée affichée (le couloir ouvert et ses bandes) ; la vue d'ensemble n'a pas de colonne.
+- Le dessin des barres en tiers d'octave est extrait dans `qml/graphs/SpectrumBars.js`, partagé avec `SpectrumGraph` (règle du deuxième usage).
+- Le plancher de −72 dB est une propriété du composant `LaneSpectrum`, comme `bottomDb` de `SpectrumGraph`, et non un jeton.
 
 **Inspiration.** [slaygon/sidbase](https://github.com/slaygon/sidbase), éditeur musical C64 en Rust/egui (GPL-2.0+, kit de widgets `egui-daw` sous MIT). Sa vue principale place, au bout de chaque piste, le spectre de cette voix (`editor/sidcore/src/spectrum.rs`, `egui-daw/src/scope.rs`). Une voix coupée y est couverte d'une hachure (`mute_hatch`). Aucun code n'est repris.
 

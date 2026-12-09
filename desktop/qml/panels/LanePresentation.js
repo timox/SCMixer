@@ -14,9 +14,10 @@ function rows(lanes) {
     const byId = new Map(lanes.map(l => [l.id, l]))
     const names = {bandLow:qsTr("Grave"), bandLowMid:qsTr("Bas-médium"), bandMid:qsTr("Médium"),
         bandHighMid:qsTr("Haut-médium"), bandHigh:qsTr("Aigu"), bandAir:qsTr("Air")}
-    function visit(root, owner, depth, role, title, caption, firstColumn) {
+    function visit(root, owner, depth, role, title, caption, firstColumn, range) {
         const steps = (owner.steps || []).slice()
-        const row = {lane:owner, root, owner, steps, depth, role, title, caption, firstColumn, columns:[], branches:[]}
+        // range : plage {fromHz, toHz} d'une rangée de bande, null pour un couloir racine (colonne Spectre).
+        const row = {lane:owner, root, owner, steps, depth, role, title, caption, firstColumn, range:range || null, columns:[], branches:[]}
         result.push(row)
         let column = firstColumn
         for (const step of steps) {
@@ -33,7 +34,8 @@ function rows(lanes) {
                     return hz >= 1000 ? (hz / 1000).toLocaleString(Qt.locale(), "g", 4) + " kHz" : hz + " Hz"
                 }
                 const range = band.fromHz != null && band.toHz != null ? frequency(band.fromHz) + " – " + frequency(band.toHz) : qsTr("Plage inconnue")
-                const branch = visit(root, bandLane, depth+1, childRole, depth ? title + " › " + number : names[childRole], (depth ? "" : number + " · ") + range, column)
+                const bounds = band.fromHz != null && band.toHz != null ? {fromHz:band.fromHz, toHz:band.toHz} : null
+                const branch = visit(root, bandLane, depth+1, childRole, depth ? title + " › " + number : names[childRole], (depth ? "" : number + " · ") + range, column, bounds)
                 branches.push(branch)
                 end = Math.max(end, branch.endColumn)
             })
