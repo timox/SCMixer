@@ -1,3 +1,4 @@
 # Commits de reformatage pur, ignorés par git blame
 # (git config blame.ignoreRevsFile .git-blame-ignore-revs ; GitHub les ignore automatiquement).
 ff4dabfa44ca84e39524e2b404dab2a38e40ff75
+5412fb7392553f658c442e65361a0246309acf15

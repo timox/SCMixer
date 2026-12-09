@@ -3,4 +3,5 @@ tests/fixtures/
 *.json
 *.yaml
 *.md
-sc/
+/sc/
+*.scd

@@ -26,14 +26,30 @@ export async function readSynthDefGraph(name, query, variant) {
     const status = await query(`${scPath(exporter)}.load.value(${JSON.stringify(name)}, ${scPath(filename)})`);
     if (status === 'missing') throw new ApiError('NOT_FOUND', 404, 'Définition compilée indisponible.');
     if (status !== 'ok') throw new ApiError('SC_COMMAND_FAILED', 502, 'Lecture des UGens non confirmée.');
-    const rows = (await fs.readFile(filename, 'utf8')).trimEnd().split(/\r?\n/).map(row => JSON.parse(row));
+    const rows = (await fs.readFile(filename, 'utf8'))
+      .trimEnd()
+      .split(/\r?\n/)
+      .map((row) => JSON.parse(row));
     const controls = rows.shift().map(([name, index, rate, values, node, output]) => ({
-      name, index, rate, node: node >= 0 ? node : null, output: output >= 0 ? output : null, setting: null, default: values.length === 1 ? constant(values[0]) : values.map(constant),
+      name,
+      index,
+      rate,
+      node: node >= 0 ? node : null,
+      output: output >= 0 ? output : null,
+      setting: null,
+      default: values.length === 1 ? constant(values[0]) : values.map(constant),
     }));
     const nodes = rows.map(([index, className, operator, rate, outputs, inputs, stage, region]) => ({
-      id: index, index, stage: stage || null, sourceRange: graphSourceRange(region), className, operator: operator || null,
+      id: index,
+      index,
+      stage: stage || null,
+      sourceRange: graphSourceRange(region),
+      className,
+      operator: operator || null,
       name: operator ? `${className} (${operator})` : className,
-      rate, calculationRate: calculationRates[rate], outputs,
+      rate,
+      calculationRate: calculationRates[rate],
+      outputs,
       inputs: inputs.map(([argument, source]) => ({
         argument: argument || null,
         ...(Array.isArray(source) ? { node: source[0], output: source[1] } : { value: constant(source) }),
