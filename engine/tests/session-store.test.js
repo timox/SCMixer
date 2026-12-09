@@ -24,38 +24,42 @@ test(
   }),
 );
 
+for (const version of [1, 2, 3]) {
+  test(
+    `session version ${version} : supprimée, session vide et message pour le journal`,
+    withDir((dir) => {
+      const file = path.join(dir, 'session.json');
+      const { session } = addSource(emptySession(), { name: 'Deck', firstChannel: 3, width: 2 });
+      fs.writeFileSync(file, JSON.stringify({ ...session, version }));
+      const store = new SessionStore(dir);
+      assert.deepEqual(store.load(), emptySession());
+      assert.equal(fs.existsSync(file), false);
+      assert.match(store.discarded, new RegExp(`version ${version} supprimée`));
+    }),
+  );
+}
+
 test(
-  'migration des couloirs depuis une session v3 avec deux envois et sorties réaffectées',
+  'les traitements sont enregistrés dans les couloirs, sans vues dérivées',
   withDir((dir) => {
     const store = new SessionStore(dir);
     const { session } = addSource(emptySession(), { name: 'Deck', firstChannel: 3, width: 2 });
-    delete session.lanes;
-    session.sources[0].processing.mix.cue = 0.5;
-    session.outputChannels = { master: 7, cue: 1 };
     store.save(session);
-    const migrated = store.load();
-    const [source, master, cue] = migrated.lanes;
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, 'session.json'), 'utf8'));
+    assert.equal(raw.version, 4);
+    assert.equal('outputs' in raw, false);
+    assert.equal('processing' in raw.sources[0], false);
+    const [source, master, cue] = raw.lanes;
     assert.deepEqual(
       source.steps.map((step) => step.stage),
       SOURCE_GRAPH_ORDER,
     );
-    for (const step of source.steps) assert.deepEqual(step.settings, session.sources[0].processing[step.stage]);
-    for (const output of [master, cue]) {
+    for (const output of [master, cue])
       assert.deepEqual(
         output.steps.map((step) => step.stage),
         OUTPUT_GRAPH_ORDER,
       );
-      for (const step of output.steps) assert.deepEqual(step.settings, session.outputs[output.outputId][step.stage]);
-      assert.deepEqual(output.destinations, [
-        { kind: 'physical', firstChannel: session.outputChannels[output.outputId], width: 2 },
-      ]);
-    }
-    assert.deepEqual(source.destinations, [
-      { kind: 'lane', laneId: master.id, levelDb: 0, mute: false },
-      { kind: 'lane', laneId: cue.id, levelDb: 20 * Math.log10(0.5), mute: false },
-    ]);
-    store.save(migrated);
-    assert.deepEqual(store.load(), migrated);
+    assert.equal(store.discarded, null);
   }),
 );
 
@@ -70,17 +74,22 @@ test(
 );
 
 test(
-  'mixage par source : session ancienne en somme et choix Splay conservé au rechargement',
+  'réglages d’étape fixe : valeurs par défaut complétées au chargement, réglage invalide refusé',
   withDir((dir) => {
     const store = new SessionStore(dir);
+    const file = path.join(dir, 'session.json');
     const { session } = addSource(emptySession(), { firstChannel: 1, width: 8 });
-    delete session.sources[0].processing.mix.useSplay;
-    fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify(session));
-    const loaded = store.load();
-    assert.equal(loaded.sources[0].processing.mix.useSplay, false);
-    loaded.sources[0].processing.mix.useSplay = true;
-    store.save(loaded);
-    assert.equal(store.load().sources[0].processing.mix.useSplay, true);
+    store.save(session);
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    delete raw.lanes[0].steps.find((s) => s.stage === 'mix').settings.useSplay;
+    fs.writeFileSync(file, JSON.stringify(raw));
+    assert.equal(store.load().sources[0].processing.mix.useSplay, false);
+    raw.lanes[0].steps.find((s) => s.stage === 'mix').settings.volume = 'fort';
+    fs.writeFileSync(file, JSON.stringify(raw));
+    assert.throws(
+      () => store.load(),
+      (e) => e.message.includes(file),
+    );
   }),
 );
 
@@ -99,10 +108,10 @@ test(
 );
 
 test(
-  'version 4 : refus',
+  'version future : refus',
   withDir((dir) => {
     const file = path.join(dir, 'session.json');
-    fs.writeFileSync(file, JSON.stringify({ ...emptySession(), version: 4 }));
+    fs.writeFileSync(file, JSON.stringify({ ...emptySession(), version: 5 }));
     assert.throws(
       () => new SessionStore(dir).load(),
       (e) => e.message.includes(file),
@@ -111,49 +120,10 @@ test(
 );
 
 test(
-  'session version 1 : refus explicite nommant le fichier, sans migration',
-  withDir((dir) => {
-    const file = path.join(dir, 'session.json');
-    const old = {
-      version: 1,
-      nextSourceSeq: 1,
-      audioProfile: { sampleRate: 48000, bufferFrames: 256 },
-      sources: [],
-      outputs: emptySession().outputs,
-    };
-    fs.writeFileSync(file, JSON.stringify(old));
-    const before = fs.readFileSync(file);
-    assert.throws(
-      () => new SessionStore(dir).load(),
-      (e) => e.message.includes(file) && /version 1/.test(e.message) && /TimoxVasio/.test(e.message),
-    );
-    assert.ok(before.equals(fs.readFileSync(file)));
-  }),
-);
-
-test(
-  'session version 2 : refus explicite nommant le fichier, sans migration',
-  withDir((dir) => {
-    const file = path.join(dir, 'session.json');
-    fs.writeFileSync(file, JSON.stringify({ ...emptySession(), version: 2 }));
-    const before = fs.readFileSync(file);
-    assert.throws(
-      () => new SessionStore(dir).load(),
-      (e) =>
-        e.message.includes(file) &&
-        /version 2/.test(e.message) &&
-        /version 3/.test(e.message) &&
-        /sans migration/.test(e.message),
-    );
-    assert.ok(before.equals(fs.readFileSync(file)));
-  }),
-);
-
-test(
   'schema invalide : refus',
   withDir((dir) => {
     const file = path.join(dir, 'session.json');
-    fs.writeFileSync(file, '{"version":3}');
+    fs.writeFileSync(file, '{"version":4}');
     assert.throws(
       () => new SessionStore(dir).load(),
       (e) => e.message.includes(file),

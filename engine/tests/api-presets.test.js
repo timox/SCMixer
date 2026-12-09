@@ -39,11 +39,9 @@ test('formes EQ : validation du PUT et du PATCH fusionné, compatibilité des se
   for (const file of [h.store.file, h.presets.fileOf(preset.id)]) {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
     const session = data.content ?? data;
-    for (const eq of [
-      ...session.sources.map((s) => s.processing.eq),
-      session.outputs.master.eq,
-      session.outputs.cue.eq,
-    ]) {
+    const eqs = session.lanes.flatMap((l) => l.steps.filter((st) => st.stage === 'eq' && !st.custom));
+    assert.equal(eqs.length, 4);
+    for (const { settings: eq } of eqs) {
       for (const band of ['band1', 'band2', 'band3']) delete eq[band + 'BandPass'];
     }
     fs.writeFileSync(file, JSON.stringify(data));
@@ -108,8 +106,11 @@ test('preset contenant un modèle indisponible : 409, session et fichier inchang
   await h.call('POST', '/api/presets', { name: 'P' });
   const file = h.presets.fileOf('preset-1');
   const preset = JSON.parse(fs.readFileSync(file, 'utf8'));
-  preset.content.outputs.master.compressor.model = 'FaustRMS';
-  preset.content.outputs.master.compressor.inserted = true;
+  const compressor = preset.content.lanes
+    .find((l) => l.outputId === 'master')
+    .steps.find((st) => st.stage === 'compressor').settings;
+  compressor.model = 'FaustRMS';
+  compressor.inserted = true;
   fs.writeFileSync(file, JSON.stringify(preset));
   const fileBefore = fs.readFileSync(file, 'utf8');
   const stateBefore = (await h.call('GET', '/api/state')).body;

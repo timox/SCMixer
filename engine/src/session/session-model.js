@@ -2,6 +2,8 @@ import {
   Session,
   SourceCreate,
   SourcePatch,
+  Source,
+  SourceIdentity,
   SourceProcessing,
   CompBand,
   Crossover,
@@ -12,10 +14,12 @@ import {
   defaultSourceProcessing,
   defaultOutput,
 } from '../contract/schemas.js';
+import { z } from 'zod';
 import { ApiError, codes } from '../contract/errors.js';
+import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
 import { assignInputs, contiguousInputs, migrateSourceInputs, checkSourceInputs } from './source-inputs.js';
 
-import { synchronizeLanes } from './session-lanes.js';
+import { fixedStep, materialize, newOutputLane, newSourceLane, ownerLane, setFixedStage } from './session-lanes.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
 
@@ -31,45 +35,67 @@ export function parse(schema, value, what) {
 
 const clone = (v) => structuredClone(v);
 
-function clearVariant(target, stage) {
-  if (!target.variants) return;
-  delete target.variants[stage];
-  if (Object.keys(target.variants).length === 0) delete target.variants;
-}
-
-function clearIncompatibleVariant(target, stage, settings) {
-  const active = target.variants?.[stage];
-  if (active && (settings.inserted === false || (settings.model !== undefined && settings.model !== active.model))) {
-    clearVariant(target, stage);
-  }
-}
-
-/** Normalise les anciennes sessions et les contenus de presets avant validation stricte. */
+/** Normalise les entrées des sources avant validation stricte. */
 export function migrateLegacyOutputFields(value) {
   if (value === null || typeof value !== 'object') return value;
   const next = clone(value);
   const content = next.content ?? next;
   if (Array.isArray(content.sources)) content.sources = content.sources.map(migrateSourceInputs);
-  const outputs = next.outputs ?? next.content?.outputs;
-  if (outputs) {
-    for (const output of Object.values(outputs)) {
-      if (output?.compressor) delete output.compressor.fadeSeconds;
-    }
-  }
   return next;
 }
 
 export function emptySession() {
-  return synchronizeLanes({
-    version: 3,
+  return materialize({
+    version: 4,
     nextSourceSeq: 1,
     sources: [],
-    outputs: { master: defaultOutput(), cue: defaultOutput() },
     outputChannels: { master: 1, cue: 3 },
+    lanes: [newOutputLane('master', 1), newOutputLane('cue', 3)],
   });
 }
 
 export { checkSourceInputs as validateChannels };
+
+/**
+ * Valide les réglages des étapes fixes de chaque couloir de source ou de sortie avec le schéma de leur étage
+ * (valeurs par défaut complétées) et vérifie que chaque étage fixe est présent une fois. Modifie `lanes`.
+ */
+export function normalizeFixedSettings(lanes) {
+  for (const lane of lanes) {
+    if (lane.kind !== 'source' && lane.kind !== 'output') continue;
+    const schema = lane.kind === 'source' ? SourceProcessing : Output;
+    const fixed = lane.steps.filter((step) => step.type === 'processing' && !step.custom);
+    const stages = fixed.map((step) => step.stage);
+    const expected = lane.kind === 'source' ? SOURCE_GRAPH_ORDER : OUTPUT_GRAPH_ORDER;
+    if (stages.length !== expected.length || expected.some((stage) => !stages.includes(stage)))
+      throw fail('VALIDATION', `Étages fixes incomplets dans le couloir ${lane.id}.`);
+    for (const step of fixed) {
+      const mix = lane.kind === 'source' && step.stage === 'mix';
+      const data = parse(
+        schema.shape[step.stage],
+        mix ? { ...step.settings, cue: 0 } : step.settings,
+        `Couloir ${lane.id}, étape ${step.stage}`,
+      );
+      if (mix) delete data.cue;
+      step.settings = data;
+    }
+  }
+  return lanes;
+}
+
+/** Chaque source et chaque sortie a exactement un couloir. */
+export function checkLaneOwners(sources, lanes) {
+  for (const source of sources) {
+    if (lanes.filter((l) => l.kind === 'source' && l.sourceId === source.id).length !== 1)
+      throw fail('VALIDATION', `Un couloir et un seul attendu pour la source ${source.id}.`);
+  }
+  for (const output of ['master', 'cue']) {
+    if (lanes.filter((l) => l.kind === 'output' && l.outputId === output).length !== 1)
+      throw fail('VALIDATION', `Un couloir et un seul attendu pour la sortie ${output}.`);
+  }
+  if (lanes.some((l) => l.kind === 'source' && !sources.some((s) => s.id === l.sourceId)))
+    throw fail('VALIDATION', 'Couloir de source sans source.');
+}
 
 function indexOfSource(session, id) {
   const i = session.sources.findIndex((s) => s.id === id);
@@ -77,27 +103,37 @@ function indexOfSource(session, id) {
   return i;
 }
 
-function withSource(session, i, source) {
+function checkOutput(output) {
+  if (output !== 'master' && output !== 'cue') throw fail('NOT_FOUND', `Sortie inconnue : ${output}.`);
+}
+
+/** Variante compatible avec de nouveaux réglages : `null` (retirée) si l'étage est retiré ou change de modèle. */
+function keptVariant(active, settings) {
+  return active && (settings.inserted === false || (settings.model !== undefined && settings.model !== active.model))
+    ? null
+    : undefined;
+}
+
+/** Applique `edit(next)` à une copie de la session puis recalcule les vues. */
+function edit(session, change) {
   const next = clone(session);
-  next.sources[i] = source;
-  return synchronizeLanes(next, session);
+  change(next);
+  return materialize(next, session);
 }
 
 export function addSource(session, input, capacity) {
   const data = parse(SourceCreate, input, 'Source');
   const source = assignInputs(
-    {
-      id: 'src-' + session.nextSourceSeq,
-      ...(data.name && { name: data.name }),
-      processing: defaultSourceProcessing(),
-    },
+    { id: 'src-' + session.nextSourceSeq, ...(data.name && { name: data.name }) },
     data.inputs ?? contiguousInputs(data.firstChannel, data.width),
   );
   checkSourceInputs([...session.sources, source], capacity);
-  const next = clone(session);
-  next.sources.push(source);
-  next.nextSourceSeq = session.nextSourceSeq + 1;
-  return { session: synchronizeLanes(next, session), source: clone(source) };
+  const next = edit(session, (draft) => {
+    draft.sources.push(source);
+    draft.nextSourceSeq = session.nextSourceSeq + 1;
+    draft.lanes.push(newSourceLane(draft, source));
+  });
+  return { session: next, source: clone(next.sources.at(-1)) };
 }
 
 export function patchSource(session, id, patch, capacity) {
@@ -119,14 +155,17 @@ export function patchSource(session, id, patch, capacity) {
   }
   const sources = session.sources.map((s, k) => (k === i ? source : s));
   checkSourceInputs(sources, capacity);
-  return withSource(session, i, source);
+  return edit(session, (draft) => {
+    draft.sources[i] = source;
+  });
 }
 
 export function removeSource(session, id) {
   const i = indexOfSource(session, id);
-  const next = clone(session);
-  next.sources.splice(i, 1);
-  return synchronizeLanes(next, session);
+  return edit(session, (draft) => {
+    draft.sources.splice(i, 1);
+    draft.lanes = draft.lanes.filter((l) => l.sourceId !== id);
+  });
 }
 
 function stageValue(current, value, partial) {
@@ -140,66 +179,68 @@ function stageValue(current, value, partial) {
 export function setSourceStage(session, id, stage, value, partial = false) {
   const i = indexOfSource(session, id);
   if (!SOURCE_STAGES.includes(stage)) throw fail('VALIDATION', `Étage de source inconnu : ${stage}.`);
+  const source = session.sources[i];
   const data = parse(
     SourceProcessing.shape[stage],
-    stageValue(session.sources[i].processing[stage], value, partial),
+    stageValue(source.processing[stage], value, partial),
     `Étage ${stage}`,
   );
-  const source = clone(session.sources[i]);
-  source.processing[stage] = data;
-  clearIncompatibleVariant(source, stage, data);
-  return withSource(session, i, source);
+  return edit(session, (draft) =>
+    setFixedStage(draft, 'source', id, stage, data, keptVariant(source.variants?.[stage], data)),
+  );
 }
 
 export function setSourceBand(session, id, band, value, partial = false) {
   const i = indexOfSource(session, id);
   if (!BAND_GROUPS.includes(band)) throw fail('VALIDATION', `Bande inconnue : ${band}.`);
+  const current = session.sources[i].processing.bandCompressor;
   const data = parse(
     band === 'crossover' ? Crossover : CompBand,
-    stageValue(session.sources[i].processing.bandCompressor[band], value, partial),
+    stageValue(current[band], value, partial),
     `Bande ${band}`,
   );
-  const source = clone(session.sources[i]);
-  source.processing.bandCompressor[band] = data;
-  return withSource(session, i, source);
+  return edit(session, (draft) => setFixedStage(draft, 'source', id, 'bandCompressor', { ...current, [band]: data }));
 }
 
 /** Remise aux valeurs par défaut d'un étage de source (tout étage de SOURCE_STAGES). */
 export function resetSourceStage(session, id, stage) {
-  const i = indexOfSource(session, id);
+  indexOfSource(session, id);
   if (!SOURCE_STAGES.includes(stage)) throw fail('VALIDATION', `Étage de source inconnu : ${stage}.`);
-  const source = clone(session.sources[i]);
-  source.processing[stage] = defaultSourceProcessing()[stage];
-  clearVariant(source, stage);
-  return withSource(session, i, source);
+  return edit(session, (draft) => setFixedStage(draft, 'source', id, stage, defaultSourceProcessing()[stage], null));
 }
 
 /** Remise aux valeurs par défaut d'une bande (ou de la répartition) du compresseur multibande. */
 export function resetSourceBand(session, id, band) {
   const i = indexOfSource(session, id);
   if (!BAND_GROUPS.includes(band)) throw fail('VALIDATION', `Bande inconnue : ${band}.`);
-  const source = clone(session.sources[i]);
-  source.processing.bandCompressor[band] = defaultSourceProcessing().bandCompressor[band];
-  return withSource(session, i, source);
+  const current = session.sources[i].processing.bandCompressor;
+  return edit(session, (draft) =>
+    setFixedStage(draft, 'source', id, 'bandCompressor', {
+      ...current,
+      [band]: defaultSourceProcessing().bandCompressor[band],
+    }),
+  );
+}
+
+function resetFixedStages(draft, scope, id) {
+  const defaults = scope === 'source' ? defaultSourceProcessing() : defaultOutput();
+  for (const stage of Object.keys(defaults)) setFixedStage(draft, scope, id, stage, defaults[stage], null);
 }
 
 /** Remise aux valeurs par défaut de toute la chaîne d'une source, mix compris. */
 export function resetSource(session, id) {
-  const i = indexOfSource(session, id);
-  const source = clone(session.sources[i]);
-  source.processing = defaultSourceProcessing();
-  delete source.variants;
-  return withSource(session, i, source);
+  indexOfSource(session, id);
+  return edit(session, (draft) => resetFixedStages(draft, 'source', id));
 }
 
 export function setOutputStage(session, output, stage, value, partial = false) {
-  if (output !== 'master' && output !== 'cue') throw fail('NOT_FOUND', `Sortie inconnue : ${output}.`);
+  checkOutput(output);
   if (!OUTPUT_STAGES.includes(stage)) throw fail('VALIDATION', `Étage de sortie inconnu : ${stage}.`);
-  const data = parse(Output.shape[stage], stageValue(session.outputs[output][stage], value, partial), `Étage ${stage}`);
-  const next = clone(session);
-  next.outputs[output][stage] = data;
-  clearIncompatibleVariant(next.outputs[output], stage, data);
-  return synchronizeLanes(next, session);
+  const target = session.outputs[output];
+  const data = parse(Output.shape[stage], stageValue(target[stage], value, partial), `Étage ${stage}`);
+  return edit(session, (draft) =>
+    setFixedStage(draft, 'output', output, stage, data, keptVariant(target.variants?.[stage], data)),
+  );
 }
 
 export function selectProcessingVariant(session, id, variant) {
@@ -207,63 +248,60 @@ export function selectProcessingVariant(session, id, variant) {
   const settings = native ? variant.settings : { ...variant.settings, inserted: true };
   const next =
     scope === 'source' ? setSourceStage(session, id, stage, settings) : setOutputStage(session, id, stage, settings);
-  const target = scope === 'source' ? next.sources[indexOfSource(next, id)] : next.outputs[id];
-  if (native) clearVariant(target, stage);
-  else target.variants = { ...target.variants, [stage]: clone(variant) };
-  return synchronizeLanes(next, session);
+  return edit(next, (draft) => {
+    const step = fixedStep(ownerLane(draft, scope, id), stage);
+    if (native) {
+      delete step.variant;
+      delete step.variantId;
+    } else step.variant = clone(variant);
+  });
 }
 
 export function setOutputChannels(session, output, firstChannel) {
-  if (output !== 'master' && output !== 'cue') throw fail('NOT_FOUND', `Sortie inconnue : ${output}.`);
+  checkOutput(output);
   if (![1, 3, 5, 7].includes(firstChannel)) throw fail('VALIDATION', 'La paire doit être 1/2, 3/4, 5/6 ou 7/8.');
-  const next = clone(session);
-  next.outputChannels[output] = firstChannel;
-  return synchronizeLanes(next, session);
-}
-
-function checkOutput(output) {
-  if (output !== 'master' && output !== 'cue') throw fail('NOT_FOUND', `Sortie inconnue : ${output}.`);
+  return edit(session, (draft) => {
+    draft.outputChannels[output] = firstChannel;
+  });
 }
 
 /** Remise aux valeurs par défaut d'un étage de sortie. */
 export function resetOutputStage(session, output, stage) {
   checkOutput(output);
   if (!OUTPUT_STAGES.includes(stage)) throw fail('VALIDATION', `Étage de sortie inconnu : ${stage}.`);
-  const next = clone(session);
-  next.outputs[output][stage] = defaultOutput()[stage];
-  clearVariant(next.outputs[output], stage);
-  return synchronizeLanes(next, session);
+  return edit(session, (draft) => setFixedStage(draft, 'output', output, stage, defaultOutput()[stage], null));
 }
 
 /** Remise aux valeurs par défaut de tous les étages d'une sortie, volume compris. */
 export function resetOutput(session, output) {
   checkOutput(output);
-  const next = clone(session);
-  next.outputs[output] = defaultOutput();
-  return synchronizeLanes(next, session);
+  return edit(session, (draft) => resetFixedStages(draft, 'output', output));
 }
 
 /** Remise aux valeurs par défaut de tous les traitements : chaque source (mix compris), Master et Cue. Sources et canaux inchangés. */
 export function resetAllProcessing(session) {
-  const next = clone(session);
-  for (const source of next.sources) {
-    source.processing = defaultSourceProcessing();
-    delete source.variants;
-  }
-  next.outputs = { master: defaultOutput(), cue: defaultOutput() };
-  return synchronizeLanes(next, session);
+  return edit(session, (draft) => {
+    for (const source of draft.sources) resetFixedStages(draft, 'source', source.id);
+    for (const output of ['master', 'cue']) resetFixedStages(draft, 'output', output);
+  });
 }
 
 export function copyMasterToCue(session) {
-  const next = clone(session);
-  next.outputs.cue = clone(session.outputs.master);
-  return synchronizeLanes(next, session);
+  const master = session.outputs.master;
+  return edit(session, (draft) => {
+    for (const stage of OUTPUT_STAGES)
+      setFixedStage(draft, 'output', 'cue', stage, master[stage], master.variants?.[stage] ?? null);
+  });
 }
 
+/**
+ * Remplace sources, couloirs et canaux par un contenu enregistré (preset ou session) de version 4.
+ * Les révisions des couloirs continuent celles de la session en cours.
+ */
 export function replaceSessionContent(session, content) {
   const shape = Session.shape;
-  const sources = parse(shape.sources, migrateLegacyOutputFields(content)?.sources, 'Sources');
-  const outputs = parse(shape.outputs, migrateLegacyOutputFields({ outputs: content?.outputs }).outputs, 'Sorties');
+  const sources = parse(z.array(SourceIdentity), migrateLegacyOutputFields(content)?.sources, 'Sources');
+  const lanes = parse(shape.lanes, content?.lanes, 'Couloirs');
   const seq = parse(shape.nextSourceSeq, content?.nextSourceSeq, 'nextSourceSeq');
   const ids = new Set(sources.map((s) => s.id));
   if (ids.size !== sources.length) throw fail('VALIDATION', 'Identifiants de source en double.');
@@ -272,20 +310,22 @@ export function replaceSessionContent(session, content) {
     source.nextInputSeq = Math.max(source.nextInputSeq, previous?.nextInputSeq ?? 1);
   }
   checkSourceInputs(sources);
+  checkLaneOwners(sources, lanes);
+  normalizeFixedSettings(lanes);
   const incoming = {
-    version: 3,
+    version: 4,
     nextSourceSeq: Math.max(session.nextSourceSeq, seq),
     sources: clone(sources),
-    outputs: clone(outputs),
     outputChannels: parse(shape.outputChannels, content?.outputChannels, 'Canaux de sortie'),
-    ...(content?.lanes !== undefined && { lanes: parse(shape.lanes, content.lanes, 'Couloirs') }),
+    lanes: clone(lanes),
   };
-  // Le preset fournit son routage complet. Seules les révisions viennent de la session en cours.
-  return synchronizeLanes(incoming, { sources, lanes: session.lanes });
+  const result = materialize(incoming, session);
+  for (const source of result.sources) parse(Source, source, `Source ${source.id}`);
+  return result;
 }
 
 /**
- * Contenu d'un preset appliqué à la session : remplace sources et sorties. nextSourceSeq ne recule
+ * Contenu d'un preset appliqué à la session : remplace sources, couloirs et canaux. nextSourceSeq ne recule
  * jamais (identifiants jamais réutilisés) : maximum de la valeur courante et du suivant du preset.
  */
 export function applyPreset(session, content) {

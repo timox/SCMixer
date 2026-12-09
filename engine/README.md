@@ -55,8 +55,8 @@ Dans le dossier de données :
 
 | Fichier | Contenu |
 |---|---|
-| `session.json` | Session courante (sources, réglages, Master, Cue), enregistrée après chaque mutation confirmée et restaurée au démarrage du moteur |
-| `presets\preset-<n>.json`, `presets\sequence.json` | Presets (instantanés complets de la session) et compteur d'identifiants |
+| `session.json` | Session courante (version 4 : sources, couloirs et canaux de sortie ; les réglages sont dans les étapes des couloirs), enregistrée après chaque mutation confirmée et restaurée au démarrage du moteur. Une session de version antérieure est supprimée au chargement, avec une ligne dans le journal |
+| `presets\preset-<n>.json`, `presets\sequence.json` | Presets (version 2 : instantanés des sources, couloirs et canaux) et compteur d'identifiants. Les presets de version 1 sont supprimés à la lecture |
 | `runtime-processes.json` | Registre des processus lancés : service, sclang, lanceur de scsynth, scsynth, hôte TimoxVasio s'il a été lancé par le moteur |
 | `service.log` | Sortie du service lancé par `engine.cmd` |
 | `logs\sclang.log` | Sortie de sclang, un bloc horodaté par démarrage |

@@ -338,13 +338,19 @@ export const OutputChannels = z.strictObject({
   cue: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7)]),
 });
 
+/** Source enregistrée : identité et entrées ; ses traitements sont dans son couloir. */
+export const SourceIdentity = Source.omit({ processing: true, variants: true });
+
+/**
+ * Session enregistrée (version 4) : les couloirs portent tous les traitements. Les vues `processing`,
+ * `variants` et `outputs` exposées par l'API sont dérivées des couloirs (session/session-lanes.js).
+ */
 export const Session = z.strictObject({
-  lanes: z.lazy(() => Lanes).optional(),
-  version: z.literal(3),
+  version: z.literal(4),
   nextSourceSeq: z.number().int().min(1),
-  sources: z.array(Source),
-  outputs: z.strictObject({ master: OutputSnapshot, cue: OutputSnapshot }),
+  sources: z.array(SourceIdentity),
   outputChannels: OutputChannels.default({ master: 1, cue: 3 }),
+  lanes: z.lazy(() => Lanes),
 });
 
 export const PresetCreate = z.strictObject({ name: name() });

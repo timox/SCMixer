@@ -1,5 +1,16 @@
 import { isDeepStrictEqual } from 'node:util';
 import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
+import { defaultSourceProcessing, defaultOutput, SourceProcessing, Output } from '../contract/schemas.js';
+
+/*
+ * Les couloirs (`session.lanes`) sont la seule source de vérité des traitements. Les vues historiques
+ * `sources[].processing`, `sources[].variants` et `outputs` sont dérivées des étapes fixes des couloirs
+ * par `materialize` : elles servent aux commandes SuperCollider et à l'API, ne sont jamais enregistrées
+ * et ne doivent pas être modifiées directement. Pour changer un réglage, modifier l'étape du couloir
+ * (voir `setFixedStage`), puis appeler `materialize`.
+ */
+
+const OUTPUTS = ['master', 'cue'];
 
 export function moveTargets(lane, step) {
   if (lane.kind !== 'source' || step.type !== 'processing' || !['smoothing', 'inputCompressor'].includes(step.stage))
@@ -15,116 +26,233 @@ export function reorderLane(current, lane, step, after) {
     1,
   );
   steps.splice(steps.findIndex((s) => s.id === after) + 1, 0, moved);
-  return synchronizeLanes(next, current);
+  return materialize(next, current);
 }
 
-function processingStep(owner, laneId, stage, scope, previous) {
-  const settings = scope === 'source' ? owner.processing[stage] : owner[stage];
-  const variant = owner.variants?.[stage];
+/** Ordre des étages fixes d'un couloir de source ou de sortie. */
+export function fixedOrder(scope) {
+  return scope === 'source' ? SOURCE_GRAPH_ORDER : OUTPUT_GRAPH_ORDER;
+}
+
+/** Couloir d'une source ou d'une sortie ; `null` si absent. */
+export function ownerLane(session, scope, id) {
+  return session.lanes.find((l) => (scope === 'source' ? l.sourceId === id : l.outputId === id)) ?? null;
+}
+
+/** Première étape fixe (non copiée par l'utilisateur) d'un étage dans un couloir. */
+export function fixedStep(lane, stage) {
+  return lane.steps.find((s) => s.type === 'processing' && !s.custom && s.stage === stage) ?? null;
+}
+
+const gainOf = (destination) =>
+  !destination || destination.mute ? 0 : Number((10 ** ((destination.levelDb ?? 0) / 20)).toPrecision(12));
+
+function cueDestination(lane, cueLaneId) {
+  return lane.destinations.find((d) => d.kind === 'lane' && d.laneId === cueLaneId) ?? null;
+}
+
+/** Destination Cue d'un départ de `gain` linéaire (0 : coupé). */
+export function cueSend(laneId, gain) {
+  return { kind: 'lane', laneId, levelDb: gain > 0 ? 20 * Math.log10(gain) : 0, mute: gain === 0 };
+}
+
+/**
+ * Remplace les réglages de l'étage fixe `stage` du couloir de `scope`/`id` dans `session` (modifiée sur place).
+ * Le départ Cue d'une source n'existe que comme destination du couloir : `mix.cue` est converti en niveau.
+ * `variant` : `undefined` conserve la variante, `null` la retire, un instantané la remplace.
+ */
+export function setFixedStage(session, scope, id, stage, settings, variant) {
+  const lane = ownerLane(session, scope, id);
+  const step = lane && fixedStep(lane, stage);
+  if (!step) throw new Error(`Étape fixe ${stage} absente du couloir de ${id}.`);
+  const value = structuredClone(settings);
+  if (scope === 'source' && stage === 'mix' && 'cue' in value) {
+    const cueLane = ownerLane(session, 'output', 'cue');
+    const gain = value.cue;
+    delete value.cue;
+    const current = cueDestination(lane, cueLane.id);
+    if (!current || gainOf(current) !== gain) {
+      const send = cueSend(cueLane.id, gain);
+      if (current) Object.assign(current, { levelDb: send.levelDb, mute: send.mute });
+      else lane.destinations.push(send);
+    }
+  }
+  step.settings = value;
+  if (variant === null) {
+    delete step.variant;
+    delete step.variantId;
+  } else if (variant !== undefined) {
+    step.variant = structuredClone(variant);
+  }
+}
+
+function fixedView(session, lane, scope) {
+  const defaults = scope === 'source' ? defaultSourceProcessing() : defaultOutput();
+  const settings = {};
+  const variants = {};
+  // Ordre des champs du schéma de l'étage, pour que les vues gardent la forme publiée par l'API.
+  for (const stage of Object.keys((scope === 'source' ? SourceProcessing : Output).shape)) {
+    const step = lane && fixedStep(lane, stage);
+    settings[stage] = structuredClone(step?.settings ?? defaults[stage]);
+    if (step?.variant) variants[stage] = structuredClone(step.variant);
+  }
+  if (scope === 'source') {
+    const cueLane = ownerLane(session, 'output', 'cue');
+    const { volume, ...rest } = settings.mix;
+    settings.mix = { volume, cue: gainOf(lane && cueLane && cueDestination(lane, cueLane.id)), ...rest };
+  }
+  return { settings, variants };
+}
+
+function deriveFixedStep(step, stage, scope, view) {
+  const settings = view.settings[stage];
   const bypass =
-    (scope === 'source' && ['hp', 'lp'].includes(stage) && owner.processing.eq.bypass) ||
+    (scope === 'source' && ['hp', 'lp'].includes(stage) && view.settings.eq.bypass) ||
     settings.inserted === false ||
     settings.enabled === false ||
     settings.bypass === true ||
     (stage === 'bandCompressor' && ['low', 'mid', 'high'].every((b) => settings[b].bypass)) ||
     (stage === 'pitch' && settings.blend === -1 && settings.level === 1);
+  const { variant, variantId, ...rest } = step;
   return {
-    id: previous?.id ?? `step-${laneId}-${stage}`,
-    type: 'processing',
-    stage,
+    ...rest,
     model: variant?.model ?? settings.model ?? (stage === 'limiter' ? 'Limiter' : stage),
-    ...(variant && { variantId: variant.id }),
-    bypass,
-    settings: structuredClone(settings),
+    ...(variant && { variantId: variant.id, variant }),
+    bypass: !!bypass,
   };
 }
 
-function processingSteps(owner, laneId, scope, saved) {
-  const order = scope === 'source' ? SOURCE_GRAPH_ORDER : OUTPUT_GRAPH_ORDER;
-  if (!saved) return order.map((stage) => processingStep(owner, laneId, stage, scope));
-  // Respect the stored order and all steps outside the fixed chain. Only the first
-  // occurrence of each legacy stage is addressed by the old API.
-  const remaining = new Set(order);
-  return [
-    ...saved.steps.map((step) =>
-      step.type === 'processing' && !step.custom && remaining.delete(step.stage)
-        ? processingStep(owner, laneId, step.stage, scope, step)
-        : structuredClone(step),
-    ),
-    ...[...remaining].map((stage) => processingStep(owner, laneId, stage, scope)),
-  ];
+function newFixedSteps(laneId, scope, settings, variants = {}) {
+  return fixedOrder(scope).map((stage) => {
+    const value = structuredClone(settings[stage]);
+    if (scope === 'source' && stage === 'mix') delete value.cue;
+    return {
+      id: `step-${laneId}-${stage}`,
+      type: 'processing',
+      stage,
+      model: stage,
+      bypass: false,
+      settings: value,
+      ...(variants[stage] && { variant: structuredClone(variants[stage]) }),
+    };
+  });
 }
 
-function cueSend(laneId, gain) {
-  return { kind: 'lane', laneId, levelDb: gain > 0 ? 20 * Math.log10(gain) : 0, mute: gain === 0 };
-}
-
-function versionLane(lane, previous, saved) {
-  if (!previous) return { ...lane, revision: saved?.revision ?? 1 };
-  const { revision, ...content } = previous;
+/** Couloir d'une nouvelle source : étages fixes par défaut, départs Master et Cue. */
+export function newSourceLane(session, source, processing = defaultSourceProcessing(), variants = {}) {
+  const id = 'lane-' + source.id;
+  const master = ownerLane(session, 'output', 'master');
+  const cue = ownerLane(session, 'output', 'cue');
   return {
-    ...lane,
-    revision: isDeepStrictEqual(content, lane) ? revision : Math.max(revision + 1, saved?.revision ?? 1),
+    id,
+    kind: 'source',
+    sourceId: source.id,
+    name: source.name || source.id,
+    revision: 1,
+    steps: newFixedSteps(id, 'source', processing, variants),
+    destinations: [{ kind: 'lane', laneId: master.id, levelDb: 0, mute: false }, cueSend(cue.id, processing.mix.cue)],
   };
 }
 
-/** Project the fixed controls into their persisted lane slots; the previous confirmed state owns revisions. */
-export function synchronizeLanes(session, previous = session) {
-  const saved = session.lanes ?? [];
+/** Couloir de sortie Master ou Cue avec ses étages par défaut. */
+export function newOutputLane(output, firstChannel, settings = defaultOutput(), variants = {}) {
+  const id = 'lane-' + output;
+  return {
+    id,
+    kind: 'output',
+    outputId: output,
+    name: output === 'master' ? 'Master' : 'Cue',
+    revision: 1,
+    steps: newFixedSteps(id, 'output', settings, variants),
+    destinations: [{ kind: 'physical', firstChannel, width: 2 }],
+  };
+}
+
+function versionLane(lane, previous, original) {
+  const { revision, ...content } = lane;
+  // Couloir non confirmé (création) : sa révision est conservée telle quelle.
+  if (!previous || previous === original) return { ...content, revision: revision ?? 1 };
+  const { revision: before, ...old } = previous;
+  return { ...content, revision: isDeepStrictEqual(old, content) ? before : Math.max(before + 1, revision ?? 1) };
+}
+
+/**
+ * Recalcule à partir des couloirs les champs dérivés des étapes fixes (modèle, contournement), le nom des
+ * couloirs de source, la sortie physique principale des couloirs de sortie, les révisions (par rapport à
+ * l'état confirmé `previous`) et les vues `sources[].processing`, `sources[].variants` et `outputs`.
+ */
+export function materialize(session, previous = session) {
   const originals = previous.lanes ?? [];
-  const find = (rows, key, value) => rows.find((lane) => lane[key] === value);
-  const outputId = (id) => find(saved, 'outputId', id)?.id ?? 'lane-' + id;
-  const outputs = ['master', 'cue'].map((output) => {
-    const old = find(saved, 'outputId', output),
-      id = outputId(output);
-    const firstChannel = session.outputChannels[output];
-    const main = { ...old?.destinations[0], kind: 'physical', firstChannel, width: 2 };
-    const lane = {
-      id,
-      kind: 'output',
-      outputId: output,
-      name: old?.name ?? (output === 'master' ? 'Master' : 'Cue'),
-      ...(old?.solo && { solo: true }),
-      ...(old?.mute && { mute: true }),
-      steps: processingSteps(session.outputs[output], id, 'output', old),
-      destinations: [main, ...(old?.destinations.slice(1) ?? []).filter((d) => d.firstChannel !== firstChannel)],
-    };
-    return versionLane(lane, find(originals, 'outputId', output), old);
-  });
-  const sources = session.sources.map((source) => {
-    const old = find(saved, 'sourceId', source.id),
-      id = old?.id ?? 'lane-' + source.id;
-    const gain = source.processing.mix.cue;
-    const cue = cueSend(outputId('cue'), gain);
-    const original = previous.sources.find((s) => s.id === source.id);
-    let destinations = old?.destinations ?? [
-      { kind: 'lane', laneId: outputId('master'), levelDb: 0, mute: false },
-      cue,
-    ];
-    if (original && gain !== original.processing.mix.cue) {
-      destinations = destinations.filter((d) => d.kind !== 'lane' || d.laneId !== cue.laneId);
-      destinations = [...destinations, cue];
+  const views = new Map();
+  const rank = (lane) =>
+    lane.kind === 'source'
+      ? session.sources.findIndex((s) => s.id === lane.sourceId)
+      : lane.kind === 'bus'
+        ? session.sources.length
+        : session.sources.length + 1 + OUTPUTS.indexOf(lane.outputId);
+  const ordered = session.lanes
+    .filter((l) => l.kind !== 'source' || session.sources.some((s) => s.id === l.sourceId))
+    .map((lane, index) => ({ lane, index }))
+    .sort((a, b) => rank(a.lane) - rank(b.lane) || a.index - b.index)
+    .map(({ lane }) => lane);
+  const lanes = ordered.map((lane) => {
+    let next = structuredClone(lane);
+    if (next.kind === 'source') {
+      const source = session.sources.find((s) => s.id === next.sourceId);
+      next.name = source.name || source.id;
     }
-    const lane = {
-      id,
-      kind: 'source',
-      sourceId: source.id,
-      name: source.name || source.id,
-      ...(old?.solo && { solo: true }),
-      ...(old?.mute && { mute: true }),
-      steps: processingSteps(source, id, 'source', old),
-      destinations: structuredClone(destinations),
-    };
-    return versionLane(lane, find(originals, 'sourceId', source.id), old);
-  });
-  const buses = saved
-    .filter((l) => l.kind === 'bus')
-    .map(({ revision, ...lane }) =>
-      versionLane(
-        lane,
-        originals.find((l) => l.id === lane.id),
-        { revision },
-      ),
+    if (next.kind === 'output') {
+      const firstChannel = session.outputChannels[next.outputId];
+      const [main, ...rest] = next.destinations;
+      next.destinations = [
+        { ...main, kind: 'physical', firstChannel, width: 2 },
+        ...rest.filter((d) => d.firstChannel !== firstChannel),
+      ];
+    }
+    if (next.kind === 'source' || next.kind === 'output') {
+      const scope = next.kind;
+      const view = fixedView(session, next, scope);
+      views.set(next.id, view);
+      next.steps = next.steps.map((step) =>
+        step.type === 'processing' && !step.custom && fixedStep(next, step.stage) === step
+          ? deriveFixedStep(step, step.stage, scope, view)
+          : step,
+      );
+    }
+    return versionLane(
+      next,
+      originals.find((l) => l.id === lane.id),
+      lane,
     );
-  return { ...session, lanes: [...sources, ...buses, ...outputs] };
+  });
+  const viewOf = (scope, id) => views.get(lanes.find((l) => (scope === 'source' ? l.sourceId : l.outputId) === id)?.id);
+  const sources = session.sources.map((source) => {
+    const { processing, variants, id, name, ...identity } = source;
+    const view = viewOf('source', id);
+    return {
+      id,
+      ...(name !== undefined && { name }),
+      processing: view.settings,
+      ...(Object.keys(view.variants).length && { variants: view.variants }),
+      ...identity,
+    };
+  });
+  const outputs = Object.fromEntries(
+    OUTPUTS.map((output) => {
+      const view = viewOf('output', output);
+      return [output, { ...view.settings, ...(Object.keys(view.variants).length && { variants: view.variants }) }];
+    }),
+  );
+  return { ...session, sources, outputs, lanes };
+}
+
+/** Session enregistrable : identités des sources, couloirs et canaux, sans les vues dérivées. */
+export function storedSession(session) {
+  return {
+    version: 4,
+    nextSourceSeq: session.nextSourceSeq,
+    sources: session.sources.map(({ processing, variants, ...identity }) => structuredClone(identity)),
+    outputChannels: { ...session.outputChannels },
+    lanes: structuredClone(session.lanes),
+  };
 }

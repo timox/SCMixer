@@ -7,6 +7,7 @@ import {
   applyPreset,
   migrateLegacyOutputFields,
 } from '../src/session/session-model.js';
+import { storedSession } from '../src/session/session-lanes.js';
 import { describeSources, inputChannels } from '../src/session/source-inputs.js';
 import { Session } from '../src/contract/schemas.js';
 
@@ -22,7 +23,9 @@ test('IDs indépendants du nom, de la position et des canaux ; compteur durable'
     ],
   });
   assert.deepEqual(inputChannels(session.sources[0]), [5, 6, 14, 15]);
-  session = patchSource(Session.parse(session), 'src-1', { inputs: [session.sources[0].inputs[1], pair(20)] });
+  session = patchSource(Session.parse(storedSession(session)), 'src-1', {
+    inputs: [session.sources[0].inputs[1], pair(20)],
+  });
   assert.deepEqual(
     session.sources[0].inputs.map((i) => i.id),
     [a.id, 'src-1.in4'],
@@ -30,7 +33,7 @@ test('IDs indépendants du nom, de la position et des canaux ; compteur durable'
   assert.throws(() => patchSource(session, 'src-1', { inputs: [b] }), { code: 'VALIDATION' });
   assert.throws(() => patchSource(session, 'src-1', { inputs: [a, a] }), { code: 'VALIDATION' });
   assert.throws(() => patchSource(session, 'src-1', { inputs: [pair(13), pair(14)] }), { code: 'CHANNEL_OVERLAP' });
-  session = applyPreset(session, initial);
+  session = applyPreset(session, storedSession(initial));
   session = patchSource(session, 'src-1', { inputs: [...session.sources[0].inputs, pair(22)] });
   assert.equal(session.sources[0].inputs.at(-1).id, 'src-1.in5');
 });
@@ -59,8 +62,9 @@ test('partages partiels, homonymes, défauts et valeurs saisies', () => {
 
 test('migration contiguë impaire et limites du périphérique et du registre TimoxVasio', () => {
   const { session } = addSource(emptySession(), { firstChannel: 7, width: 5 });
-  const { inputs, nextInputSeq, ...old } = session.sources[0];
-  const migrated = Session.parse(migrateLegacyOutputFields({ ...session, sources: [old] }));
+  const stored = storedSession(session);
+  const { inputs, nextInputSeq, ...old } = stored.sources[0];
+  const migrated = Session.parse(migrateLegacyOutputFields({ ...stored, sources: [old] }));
   assert.deepEqual(migrated.sources[0].inputs, inputs);
   assert.equal(inputs.at(-1).width, 1);
   assert.throws(() => addSource(emptySession(), { inputs: [pair(8)] }, 8), { code: 'CHANNEL_LIMIT' });

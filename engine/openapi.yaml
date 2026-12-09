@@ -14,7 +14,13 @@ info:
     paramètres. Les étages sont remplacés par leur objet complet (champ manquant ou inconnu : 400
     VALIDATION). Ancien contrat refusé : ratio, makeupDb et ceilingDb du clipper n'existent plus
     (remplacés par slopeAbove, mul et lo/hi). Chaque étage porte controlLag (lissage Lag.kr de ses
-    contrôles continus, défaut 0 : aucun lissage). Les sessions de version 2 sont refusées (version 3).
+    contrôles continus, défaut 0 : aucun lissage).
+
+    Modèle couloir (session de version 4). Les couloirs portent tous les traitements : les champs
+    `processing` et `variants` des sources et `outputs` de l'état sont des vues dérivées des étapes fixes
+    des couloirs, jamais enregistrées. Le départ Cue d'une source n'existe que comme destination de son
+    couloir ; `processing.mix.cue` en est la lecture linéaire. Les sessions et presets antérieurs
+    (version 3 et moins, presets de version 1) sont supprimés au chargement, sans migration.
 
     Noms de contrôles de SynthDef. Le nom du contrôle est le nom du champ. Une SynthDef qui porte
     plusieurs objets du contrat préfixe le champ par le nom de l'objet,
