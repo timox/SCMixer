@@ -15,7 +15,11 @@ import { isDeepStrictEqual } from 'node:util';
 
 const SOURCE_MOVABLE = new Set(['smoothing', 'inputCompressor']);
 const OUTPUT_BASE = ['mix', 'eq', 'infraHpf', 'sideHpf', 'clipper'];
-const COMPRESSOR_DEFS = { Compander: 'mx_output_compander', CompanderD: 'mx_output_companderD', FaustRMS: 'mx_output_faustRMS' };
+const COMPRESSOR_DEFS = {
+  Compander: 'mx_output_compander',
+  CompanderD: 'mx_output_companderD',
+  FaustRMS: 'mx_output_faustRMS',
+};
 const EQ_EXTRA_BANDS = ['band1', 'band2', 'band3'];
 
 /** Reprise de ~mxEqKind : EQ neutre (valeurs exactes, aucun seuil) → nœud direct sans traitement. */
