@@ -1,0 +1,138 @@
+name: Release
+
+# Lancée à la main (Actions › Release › Run workflow) depuis main : assemble l'installateur avec la version
+# saisie, crée l'étiquette vX.Y.Z et publie le setup en release GitHub. Les tests restent ceux de ci.yml.
+# Qt vient de MSYS2 (aqtinstall ne lit pas encore le dépôt Qt 6.12) ; ses DLL sont embarquées (-DependencyDir).
+# Une PR qui modifie l'installateur ou ce fichier fait un essai à blanc : setup en artefact, ni étiquette ni release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version X.Y.Z
+        required: true
+      prerelease:
+        description: Préversion (alpha)
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - installer/**
+      - .github/workflows/release.yml
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Installateur et release
+    runs-on: windows-latest
+    env:
+      SC_VERSION: 3.14.1
+      VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '0.0.0' }}
+    steps:
+      - name: Vérifier la version et la branche
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          if ('${{ github.ref }}' -ne 'refs/heads/main') { throw 'La release se fait depuis main.' }
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Version invalide : $env:VERSION (attendu X.Y.Z)." }
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Étiquette inexistante
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: if (git tag --list "v$env:VERSION") { throw "L'étiquette v$env:VERSION existe déjà." }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-declarative
+            mingw-w64-ucrt-x86_64-qt6-websockets
+            mingw-w64-ucrt-x86_64-qt6-shadertools
+      - name: Cache SuperCollider
+        id: sc-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\sc
+          key: supercollider-${{ env.SC_VERSION }}-win64
+      - name: Télécharger SuperCollider
+        if: steps.sc-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\sc.zip"
+          Invoke-WebRequest "https://github.com/supercollider/supercollider/releases/download/Version-$env:SC_VERSION/SuperCollider-$env:SC_VERSION-win64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath C:\sc
+      - name: Qt Installer Framework (aqtinstall)
+        shell: pwsh
+        run: |
+          python -m pip install --quiet aqtinstall
+          python -m aqt install-tool windows desktop tools_ifw -O C:\qt-tools
+      - name: Compiler l'interface (Release)
+        shell: msys2 {0}
+        run: |
+          cmake -S desktop -B desktop/build/release-ci -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build desktop/build/release-ci --target scmixer
+      - name: Outils attendus par build-installer.ps1
+        shell: pwsh
+        run: |
+          $ucrt = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64'
+          $deploy = Get-ChildItem $ucrt -Recurse -Include windeployqt.exe, windeployqt6.exe, windeployqt-qt6.exe -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $deploy) { throw 'windeployqt introuvable dans MSYS2.' }
+          $target = Join-Path $deploy.DirectoryName 'windeployqt.exe'
+          if ($deploy.FullName -ne $target) { Copy-Item $deploy.FullName $target }
+          # windeployqt cherche D3Dcompiler_47.dll d'abord dans le bin de Qt ; MSYS2 ne le fournit pas.
+          Copy-Item "$env:SystemRoot\System32\D3DCompiler_47.dll" (Join-Path $deploy.DirectoryName 'D3Dcompiler_47.dll')
+          "QT_DIR=$(Split-Path $deploy.DirectoryName -Parent)" | Out-File $env:GITHUB_ENV -Append
+          "UCRT_BIN=$ucrt\bin" | Out-File $env:GITHUB_ENV -Append
+          "$ucrt\bin" | Out-File $env:GITHUB_PATH -Append
+          # Le script lit le runtime MinGW dans <QtTools>\mingw1310_64\bin : on y met celui de MSYS2.
+          $runtime = New-Item -ItemType Directory -Force 'C:\qt-tools\Tools\mingw1310_64\bin'
+          foreach ($dll in 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll') {
+            Copy-Item (Join-Path $ucrt "bin\$dll") $runtime.FullName
+          }
+          $sclang = Get-ChildItem C:\sc -Recurse -Filter sclang.exe | Select-Object -First 1
+          if (-not $sclang) { throw 'sclang.exe introuvable dans l''archive SuperCollider.' }
+          "SC_DIR=$($sclang.DirectoryName)" | Out-File $env:GITHUB_ENV -Append
+      - name: Assembler l'installateur
+        shell: pwsh
+        run: |
+          ./installer/build-installer.ps1 -Version $env:VERSION -SkipBuild -DependencyDir $env:UCRT_BIN `
+            -BuildDir "$env:GITHUB_WORKSPACE\desktop\build\release-ci" -DistDir "$env:GITHUB_WORKSPACE\installer\dist" `
+            -QtDir $env:QT_DIR -QtTools 'C:\qt-tools\Tools' -ScDir $env:SC_DIR
+      - name: Setup (essai à blanc)
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SCMixer-setup-essai
+          path: installer/dist/*.exe
+          retention-days: 7
+      - name: Étiquette et release GitHub
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          $setup = "installer\dist\SCMixer-$env:VERSION-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "Installateur absent : $setup" }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a $tag -m "SCMixer $env:VERSION"
+          git push origin $tag
+          $notes = "SCMixer $env:VERSION. Prérequis : Node.js 22 ou plus récent, pilote ASIO TimoxVasio. SuperCollider 3.14.1 est embarqué (GPL v3)."
+          $ghArgs = @('release', 'create', $tag, $setup, '--title', "SCMixer $env:VERSION", '--notes', $notes)
+          if ('${{ inputs.prerelease }}' -eq 'true') { $ghArgs += '--prerelease' }
+          gh @ghArgs
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create a échoué.' }

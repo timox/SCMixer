@@ -14,6 +14,10 @@
 param(
     [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$Version,
     [switch]$Alpha,
+    # Réutilise scmixer.exe déjà compilé dans -BuildDir (CI : Qt MSYS2, sans le preset C:\Qt).
+    [switch]$SkipBuild,
+    # Qt hors C:\Qt (CI MSYS2) : embarque les DLL de ce dossier dont dépendent scmixer.exe, Qt et ses plug-ins.
+    [string]$DependencyDir,
     [string]$BuildDir,
     [string]$DistDir = (Join-Path $PSScriptRoot 'dist'),
     [string]$ScDir = 'C:\Program Files\SuperCollider-3.14.1',
@@ -81,8 +85,11 @@ try {
     $desktop = Join-Path $root 'desktop'
     if (!$BuildDir) { $BuildDir = Join-Path $desktop 'build/release' }
     $BuildDir = [IO.Path]::GetFullPath($BuildDir)
-    Run 'cmake' @('--preset', 'release', '-B', $BuildDir) $desktop
-    Run 'cmake' @('--build', $BuildDir, '--config', 'Release', '--target', 'scmixer') $desktop
+    if (-not $SkipBuild) {
+        Run 'cmake' @('--preset', 'release', '-B', $BuildDir) $desktop
+        Run 'cmake' @('--build', $BuildDir, '--config', 'Release', '--target', 'scmixer') $desktop
+    }
+    Need (Join-Path $BuildDir 'scmixer.exe') 'scmixer.exe'
     $appDir = Join-Path $desktopData 'desktop'
     New-Item -ItemType Directory -Force $appDir | Out-Null
     Copy-Item (Join-Path $BuildDir 'scmixer.exe') $appDir
@@ -99,6 +106,23 @@ try {
         Copy-Item $runtimeDll $stagedDll -Force
         if ((Get-Item $stagedDll).Length -ne (Get-Item $runtimeDll).Length) {
             throw "Runtime MinGW $dll absent ou incomplet dans le paquet Desktop : $stagedDll"
+        }
+    }
+    if ($DependencyDir) {
+        $objdump = Join-Path $DependencyDir 'objdump.exe'
+        Need $objdump 'objdump'
+        $queue = [Collections.Generic.Queue[string]]::new()
+        Get-ChildItem $appDir -Recurse -Include *.exe, *.dll | ForEach-Object { $queue.Enqueue($_.FullName) }
+        while ($queue.Count -gt 0) {
+            $imports = & $objdump -p $queue.Dequeue() | Select-String 'DLL Name: (\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+            foreach ($name in $imports) {
+                $source = Join-Path $DependencyDir $name
+                $target = Join-Path $appDir $name
+                if ((Test-Path $source) -and -not (Test-Path $target) -and -not (Test-Path "$target.payload")) {
+                    Copy-Item $source $target
+                    $queue.Enqueue($target)
+                }
+            }
         }
     }
     Step 'Service moteur : sources et dépendances de production'

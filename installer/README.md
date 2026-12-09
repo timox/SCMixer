@@ -44,3 +44,5 @@ powershell -ExecutionPolicy Bypass -File installer\release.ps1 -Version X.Y.Z
 ```
 
 Le script refuse de publier hors de `main`, avec des modifications non commitées, un `main` différent de `origin/main` ou une étiquette existante. Il exécute les tests, construit les artefacts, crée et pousse l'étiquette `vX.Y.Z`, puis publie le setup en pièce jointe (`gh`, compte authentifié).
+
+Depuis GitHub : Actions › Release › Run workflow sur `main`, saisir `X.Y.Z` (case « Préversion » pour une alpha). Le workflow assemble le setup (Qt de MSYS2, ses DLL embarquées), crée l'étiquette et publie la release, sans relancer les tests (ceux de `ci.yml` suffisent). Une PR qui touche `installer/` fait un essai à blanc, avec le setup en artefact.
