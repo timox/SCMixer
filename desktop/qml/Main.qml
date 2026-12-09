@@ -16,6 +16,7 @@ MixerWindow {
     dspLibrary: DspLibrary
     sourceCommands: Sources
     presetsResource: Presets
+    physicalOutputs: PhysicalOutputs
     benches: Benches
     client: Api
     store: Engine

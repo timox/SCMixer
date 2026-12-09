@@ -361,6 +361,16 @@ inline Operation putOutputsByOutputChannels(const QString &output)
     return {QStringLiteral("PUT"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/channels")};
 }
 
+inline Operation getOutputsPhysical()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/outputs/physical")};
+}
+
+inline Operation putOutputsByOutputDestination(const QString &output)
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/destination")};
+}
+
 inline Operation postOutputsByOutputByStageReset(const QString &output, const QString &stage)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/") + QString::fromLatin1(QUrl::toPercentEncoding(stage)) + QStringLiteral("/reset")};

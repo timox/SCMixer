@@ -262,13 +262,14 @@ export function materialize(session, previous = session) {
   return { ...session, sources, outputs, lanes };
 }
 
-/** Session enregistrable : identités des sources, couloirs et canaux, sans les vues dérivées. */
+/** Session enregistrable : identités des sources, couloirs, canaux et paires physiques, sans les vues dérivées. */
 export function storedSession(session) {
   return {
     version: 5,
     nextSourceSeq: session.nextSourceSeq,
     sources: session.sources.map(({ processing, variants, ...identity }) => structuredClone(identity)),
     outputChannels: { ...session.outputChannels },
+    outputDestinations: { master: null, cue: null, ...session.outputDestinations },
     lanes: structuredClone(session.lanes),
   };
 }

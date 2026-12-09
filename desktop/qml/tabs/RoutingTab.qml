@@ -6,12 +6,13 @@ import "../controls"
 import "../controls/Contract.js" as Contract
 import SCMixer.Theme
 
-// Onglet Routage (lecture seule) : ce qui alimente les canaux de chaque source, et où vont Master et Cue,
-// d'après l'API TimoxVasio. Les routes se modifient dans l'interface TimoxVasio.
+// Onglet Routage : paire physique de Master et Cue (SCMixer crée ces routes dans TimoxVasio), puis, en lecture,
+// ce qui alimente les canaux de chaque source et où vont les sorties de scsynth d'après l'API TimoxVasio.
 Item {
     id: tab
     property var store: null
     property var vasio: null
+    property var physical: null
     property var expandedSources: ({})
 
     readonly property var engine: store ? store.engine : ({})
@@ -27,6 +28,16 @@ Item {
     function refresh() {
         if (vasio && engine.timoxVasio)
             vasio.refresh(engine.timoxVasio.apiUrl);
+        if (physical)
+            physical.refresh();
+    }
+    function routingNote(output) {
+        const routing = engine.outputRouting || {};
+        if (routing[output] === "missing")
+            return qsTr("paire absente de TimoxVasio");
+        if (routing[output] === "routed")
+            return qsTr("routée");
+        return "";
     }
     function feedsOf(channel) {
         var list = vasio ? vasio.inputs : [];
@@ -62,12 +73,64 @@ Item {
         RowLayout {
             Toggle { label: "Actualiser"; onToggled: tab.refresh() }
             Text {
-                text: "Les routes se modifient dans l'interface TimoxVasio."
+                text: qsTr("Les routes des sources se modifient dans l'interface TimoxVasio.")
                 color: Theme.textSecondary
                 font.pixelSize: Theme.fontSmall
             }
         }
         ErrorBanner { Layout.fillWidth: true; text: tab.vasio ? tab.vasio.error : "" }
+
+        SectionLabel {
+            text: tab.physical && tab.physical.driverName
+                  ? qsTr("Sorties physiques (%1)").arg(tab.physical.driverName)
+                  : qsTr("Sorties physiques")
+        }
+        ErrorBanner {
+            Layout.fillWidth: true
+            text: (tab.physical ? tab.physical.error : "") || (tab.engine.outputRouting ? tab.engine.outputRouting.error || "" : "")
+        }
+        Repeater {
+            model: ["master", "cue"]
+            delegate: RowLayout {
+                id: destinationRow
+                required property string modelData
+                readonly property var pairs: tab.physical ? tab.physical.pairs : []
+                readonly property string chosen: tab.store && tab.store.outputDestinations
+                                                 ? tab.store.outputDestinations[modelData] || "" : ""
+                // Une paire choisie mais absente reste affichée pour que le choix ne soit pas perdu en silence.
+                readonly property var choices: [{ endpointId: "", name: qsTr("Aucune") }]
+                    .concat(pairs)
+                    .concat(chosen && !pairs.some(p => p.endpointId === chosen)
+                            ? [{ endpointId: chosen, name: qsTr("%1 (absente)").arg(chosen) }] : [])
+                Layout.fillWidth: true
+                spacing: 8
+                Text {
+                    text: destinationRow.modelData === "master" ? qsTr("Master") : qsTr("Cue")
+                    color: Theme.textPrimary
+                    Layout.preferredWidth: 60
+                }
+                Styled.ComboBox {
+                    objectName: "destination-" + destinationRow.modelData
+                    Accessible.name: qsTr("Paire physique de %1").arg(destinationRow.modelData === "master" ? qsTr("Master") : qsTr("Cue"))
+                    Layout.preferredWidth: 320
+                    textRole: "name"
+                    valueRole: "endpointId"
+                    model: destinationRow.choices
+                    currentIndex: destinationRow.choices.findIndex(c => c.endpointId === destinationRow.chosen)
+                    onActivated: index => {
+                        const endpointId = destinationRow.choices[index].endpointId;
+                        if (tab.physical && endpointId !== destinationRow.chosen)
+                            tab.physical.choose(destinationRow.modelData, endpointId);
+                    }
+                }
+                Text {
+                    text: tab.routingNote(destinationRow.modelData)
+                    color: tab.engine.outputRouting && tab.engine.outputRouting[destinationRow.modelData] === "missing"
+                           ? Theme.warn : Theme.textSecondary
+                    font.pixelSize: Theme.fontSmall
+                }
+            }
+        }
 
         SectionButton {
             id: outputHeader

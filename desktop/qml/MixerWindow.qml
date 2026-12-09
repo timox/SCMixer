@@ -27,6 +27,7 @@ FenetrePanneaux {
     property var dspLibrary: null
     property var engineLog: null
     property var presetsResource: null
+    property var physicalOutputs: null
     property var benches: null
     required property var client
     required property var store
@@ -519,7 +520,7 @@ FenetrePanneaux {
                 famille: Theme.mixage
                 titre: "Routage"
                 ouvert: false
-                RoutingTab { anchors.fill: parent; store: win.store; vasio: win.vasio; enabled: win.client.connected }
+                RoutingTab { anchors.fill: parent; store: win.store; vasio: win.vasio; physical: win.physicalOutputs; enabled: win.client.connected }
             }
             Panneau {
                 id: wavePane

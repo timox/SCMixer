@@ -29,6 +29,7 @@
 #include "ApiClient.h"
 #include "Benches.h"
 #include "Presets.h"
+#include "PhysicalOutputs.h"
 #include "Sources.h"
 #include "ApiDocument.h"
 #include "EngineAutoStart.h"
@@ -315,6 +316,8 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Sources", &sources);
     Presets presets(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Presets", &presets);
+    PhysicalOutputs physicalOutputs(&api, &app);
+    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "PhysicalOutputs", &physicalOutputs);
     Benches benches(&api, &store, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Benches", &benches);
     Analyzer analyzer(&api, &store, &app);

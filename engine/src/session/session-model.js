@@ -8,6 +8,7 @@ import {
   CompBand,
   Crossover,
   Output,
+  OutputDestinations,
   SOURCE_STAGES,
   OUTPUT_STAGES,
   BAND_GROUPS,
@@ -50,6 +51,7 @@ export function emptySession() {
     nextSourceSeq: 1,
     sources: [],
     outputChannels: { master: 1, cue: 3 },
+    outputDestinations: { master: null, cue: null },
     lanes: [newOutputLane('master', 1), newOutputLane('cue', 3)],
   });
 }
@@ -265,6 +267,15 @@ export function setOutputChannels(session, output, firstChannel) {
   });
 }
 
+/** Paire physique de Master ou Cue (identifiant TimoxVasio du canal gauche), ou null pour la retirer. */
+export function setOutputDestination(session, output, endpointId) {
+  checkOutput(output);
+  const value = parse(OutputDestinations.shape[output], endpointId ?? null, 'Paire physique');
+  return edit(session, (draft) => {
+    draft.outputDestinations = { master: null, cue: null, ...draft.outputDestinations, [output]: value };
+  });
+}
+
 /** Remise aux valeurs par défaut d'un étage de sortie. */
 export function resetOutputStage(session, output, stage) {
   checkOutput(output);
@@ -317,6 +328,8 @@ export function replaceSessionContent(session, content) {
     nextSourceSeq: Math.max(session.nextSourceSeq, seq),
     sources: clone(sources),
     outputChannels: parse(shape.outputChannels, content?.outputChannels, 'Canaux de sortie'),
+    // Les paires physiques dépendent de la machine : un preset ne les change pas.
+    outputDestinations: { master: null, cue: null, ...session.outputDestinations },
     lanes: clone(lanes),
   };
   const result = materialize(incoming, session);

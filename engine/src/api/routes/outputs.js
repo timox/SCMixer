@@ -9,6 +9,7 @@ import {
   resetOutputStage,
   resetOutput,
   setOutputChannels,
+  setOutputDestination,
 } from '../../session/session-model.js';
 import { outputChannelsCode } from '../../sc/commands.js';
 import { outputGraph } from '../../contract/chains.js';
@@ -34,7 +35,23 @@ export function registerOutputRoutes(api, engine) {
       res.json({ firstChannel: session.outputChannels[output] });
     }),
   );
-  // Route littérale avant la route à paramètres `:output/:stage`.
+  // Routes littérales avant la route à paramètres `:output/:stage`.
+  api.get(
+    '/outputs/physical',
+    route(async (req, res) => {
+      res.json(await engine.physicalOutputs());
+    }),
+  );
+  api.put(
+    '/outputs/:output/destination',
+    route(async (req, res) => {
+      const output = checkOutput(req.params.output);
+      const session = await engine.configureSources((current) => ({
+        session: setOutputDestination(current, output, req.body?.endpointId),
+      }));
+      res.json({ endpointId: session.outputDestinations[output] });
+    }),
+  );
   api.post(
     '/outputs/cue/copy-master',
     route(async (req, res) => {

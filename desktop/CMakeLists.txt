@@ -25,6 +25,7 @@ add_library(desktop_core STATIC
     src/ApiDocument.h src/ApiDocument.cpp
     src/Sources.h src/Sources.cpp
     src/Presets.h src/Presets.cpp
+    src/PhysicalOutputs.h src/PhysicalOutputs.cpp
     src/Benches.h src/Benches.cpp
     src/GlobalActions.h
     src/ApiClient.h src/ApiClient.cpp
