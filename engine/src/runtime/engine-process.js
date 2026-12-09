@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
-import { inputChannels, sameInputRouting } from '../session/source-inputs.js';
+import { inputChannels } from '../session/source-inputs.js';
 import { createImpulseRenderer } from './impulse-render.js';
 import { Measurements } from './measurements.js';
-import { VstRack, vstChains } from './vst-rack.js';
+import { VstRack } from './vst-rack.js';
+import { MutationTransaction } from './mutation-transaction.js';
 import { laneSplitterCode } from '../sc/lane-splitters.js';
 import { materialize } from '../session/session-lanes.js';
 import { spawn } from 'node:child_process';
@@ -20,7 +21,6 @@ import {
   sourceLaneCode,
   laneSendCode,
   processingModelsCode,
-  restoreSessionCode,
   setSourceVizCode,
 } from '../sc/commands.js';
 import { VIZ_MAX_INDEX } from '../contract/viz.js';
@@ -197,7 +197,7 @@ export class EngineProcess extends EventEmitter {
   #abortBoot = null;
   #cleanup = Promise.resolve();
   #transition = false;
-  #mutations = Promise.resolve();
+  #transaction;
   #runtime = null;
 
   constructor({
@@ -287,6 +287,32 @@ export class EngineProcess extends EventEmitter {
       },
       impulseRenderer,
     );
+    this.#transaction = new MutationTransaction({
+      ctx: () => this.#ctx,
+      session: () => this.#session,
+      sizing: () => this.#sizing,
+      meterIds: () => this.#meterIds,
+      nextMeterId: () => this.#nextMeterId,
+      assertMutable: () => this.#assertMutable(),
+      notRunning: (message) => this.#notRunning(message),
+      failInternal: (error) => this.#failInternal(error),
+      restoreVst: (ctx, session, strictId) => this.#vst.restore(ctx, session, strictId),
+      save: (session) => this.#store.save(session),
+      commit: (session, { ctx, meterIds, nextMeterId, portsChanged }) => {
+        const alive = new Set(session.sources.map((s) => s.id));
+        for (const id of [...meterIds.keys()]) if (!alive.has(id)) meterIds.delete(id);
+        for (const id of ctx.viz?.keys() ?? []) if (!alive.has(id)) ctx.viz.delete(id);
+        this.#meterIds = meterIds;
+        this.#nextMeterId = nextMeterId;
+        this.#commitSession(session);
+        if (portsChanged) {
+          this.#publishTimoxInputs(session).catch((error) => {
+            if (this.#ctx === ctx && this.#session === session)
+              this.#journalAppend('timoxVasio', 'Activation des entrées en attente : ' + error.message);
+          });
+        }
+      },
+    });
     this.#vst = new VstRack({
       ctx: () => this.#ctx,
       running: () => this.#status === 'running',
@@ -959,9 +985,7 @@ export class EngineProcess extends EventEmitter {
   }
 
   #serializeMutation(fn) {
-    const job = this.#mutations.then(fn);
-    this.#mutations = job.catch(() => {});
-    return job;
+    return this.#transaction.serialize(fn);
   }
 
   async validateProcessingVariant(variant) {
@@ -1040,135 +1064,8 @@ export class EngineProcess extends EventEmitter {
     throw busy("Le moteur change d'état ; mutation refusée pour l'instant.");
   }
 
-  async #applyMutation(fn) {
-    this.#assertMutable();
-    const ctx = this.#ctx;
-    const meterIds = new Map(this.#meterIds);
-    let next = this.#nextMeterId;
-    const meterIdFor = (sourceId) => {
-      if (!meterIds.has(sourceId)) meterIds.set(sourceId, next++);
-      return meterIds.get(sourceId);
-    };
-    const {
-      session: requested,
-      code,
-      replaceAllSources,
-      rollbackCode,
-      strictVst,
-    } = fn(structuredClone(this.#session), { meterIdFor });
-    const session = materialize(requested, this.#session);
-    const processingCode = [
-      code,
-      sourceLaneCode(session, this.#session, replaceAllSources),
-      outputLaneCode(session, this.#session, replaceAllSources),
-      variantSessionCode(session, this.#session),
-      laneVstOrderCode(session, this.#session),
-      laneSendCode(session, this.#session),
-      laneSplitterCode(session, this.#session, replaceAllSources),
-    ]
-      .filter(Boolean)
-      .join('; ');
-    // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
-    assertSessionFitsSizing(session, this.#sizing);
-    const routing = (s) => s.sources.map(({ id, name, inputs }) => ({ id, name, inputs }));
-    const portsChanged =
-      !isDeepStrictEqual(routing(session), routing(this.#session)) ||
-      (session.sources.length > 0 &&
-        ['master', 'cue'].some((id) => session.outputChannels[id] !== this.#session.outputChannels[id]));
-
-    let dispatched = false;
-    let acknowledged = false;
-    const removedVstSources = new Set(replaceAllSources ? session.sources.map((s) => s.id) : []);
-    try {
-      if (ctx.vst) {
-        const nextChains = new Map(vstChains(session).map((chain) => [chain.sourceId, chain]));
-        for (const chain of vstChains(this.#session)) {
-          const next = nextChains.get(chain.sourceId);
-          const rebuilt =
-            replaceAllSources ||
-            !next ||
-            next.lane?.id !== chain.lane?.id ||
-            laneSplitterCode(session, this.#session, false, chain.lane.id).includes('~mxLaneInstall.');
-          for (const record of ctx.vst.list(chain.sourceId)) {
-            const index = next?.steps.findIndex((s) => s.id === record.instanceId) ?? -1;
-            const oldIndex = chain.steps.findIndex((s) => s.id === record.instanceId);
-            if (
-              rebuilt ||
-              index < 0 ||
-              (strictVst === record.instanceId && chain.steps[oldIndex + 1]?.id !== next.steps[index + 1]?.id)
-            ) {
-              await ctx.vst.remove(chain.sourceId, record.instanceId);
-              removedVstSources.add(chain.sourceId);
-            }
-          }
-        }
-        for (const before of this.#session.sources) {
-          const after = session.sources.find((source) => source.id === before.id);
-          if (replaceAllSources || !after || !sameInputRouting(before, after)) {
-            removedVstSources.add(before.id);
-            for (const insert of ctx.vst.list(before.id)) await ctx.vst.remove(before.id, insert.instanceId);
-          }
-        }
-      }
-      if (processingCode) {
-        dispatched = true;
-        await ctx.queue.run(processingCode);
-        acknowledged = true;
-      }
-      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
-      await this.#vst.restore(ctx, session, strictVst);
-      this.#store.save(session);
-    } catch (error) {
-      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
-      try {
-        if (dispatched && !(acknowledged || error.acknowledged)) throw error;
-        if (ctx.vst) {
-          if (strictVst) {
-            const chain = vstChains(session).find((c) => c.steps.some((s) => s.id === strictVst));
-            if (chain && ctx.vst.list(chain.sourceId).some((r) => r.instanceId === strictVst))
-              await ctx.vst.remove(chain.sourceId, strictVst);
-          }
-          for (const id of removedVstSources)
-            for (const insert of ctx.vst.list(id)) await ctx.vst.remove(id, insert.instanceId);
-        }
-        if (dispatched && this.#ctx === ctx) {
-          const restore = [
-            rollbackCode,
-            restoreSessionCode(this.#session, session, this.#meterIds, ctx.viz),
-            variantSessionCode(this.#session, session),
-            laneVstOrderCode(this.#session, session),
-            laneSendCode(this.#session, session),
-            laneSplitterCode(this.#session, session, replaceAllSources),
-          ]
-            .filter(Boolean)
-            .join('; ');
-          if (restore) await ctx.queue.run(`${restore}; ~mxSync.(~mxServer)`);
-        }
-        await this.#vst.restore(ctx, this.#session);
-      } catch (restoreError) {
-        if (this.#ctx === ctx) {
-          const message = `Rétablissement audio non confirmé : ${restoreError.message}`;
-          this.#failInternal(new Error(message));
-          throw new ApiError('SC_COMMAND_FAILED', 502, message);
-        }
-      }
-      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant le rétablissement');
-      throw error;
-    }
-    if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
-    const alive = new Set(session.sources.map((s) => s.id));
-    for (const id of [...meterIds.keys()]) if (!alive.has(id)) meterIds.delete(id);
-    for (const id of ctx.viz?.keys() ?? []) if (!alive.has(id)) ctx.viz.delete(id);
-    this.#meterIds = meterIds;
-    this.#nextMeterId = next;
-    this.#commitSession(session);
-    if (portsChanged) {
-      this.#publishTimoxInputs(session).catch((error) => {
-        if (this.#ctx === ctx && this.#session === session)
-          this.#journalAppend('timoxVasio', 'Activation des entrées en attente : ' + error.message);
-      });
-    }
-    return structuredClone(session);
+  #applyMutation(fn) {
+    return this.#transaction.apply(fn);
   }
 
   /** Lit le graphe scsynth dans le même ordre de sérialisation que les mutations. */
