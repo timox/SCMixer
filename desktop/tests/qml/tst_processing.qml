@@ -465,7 +465,8 @@ Item {
         }
 
         function test_lanePresentationAndChannelMaps() {
-            for (let count=2;count<=6;++count) {
+            // Corps de boucle dans une fonction : aucune fermeture ne reprend la variable de boucle (QV4-CLONEBLOCK).
+            function check(count) {
                 const band=(id,steps)=>({id,kind:"band",steps:steps||[]})
                 const bands=Array.from({length:count},(_,i)=>({laneId:"band"+i,fromHz:i*100,toHz:(i+1)*100}))
                 const lanes=bands.map(b=>band(b.laneId))
@@ -477,6 +478,7 @@ Item {
                 compare(rows.filter(r=>r.depth===1).map(r=>r.role),LanePresentation.bandRoles[count])
                 compare(rows.filter(r=>r.depth===2).map(r=>r.role),[LanePresentation.bandRoles[count][1],LanePresentation.bandRoles[count][1]])
             }
+            for (let count=2;count<=6;++count) check(count)
             const map=LanePresentation.parsePairs("2→1, 1→2",2,4)
             compare(map,[{from:2,to:1},{from:1,to:2}]); compare(LanePresentation.formatPairs(map),"2→1, 1→2")
             for (const bad of ["","2→3","0→1","1→1, 1→1","3→1"]) compare(LanePresentation.parsePairs(bad,2,2),null)
