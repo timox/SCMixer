@@ -126,6 +126,8 @@ ColumnLayout {
     }
     RowLayout {
         id: feedLine
+        // Sans application connectée à TimoxVasio ni alimentation enregistrée, rien à choisir.
+        visible: row.editor.applications.length > 0 || !!row.input.feed
         Layout.fillWidth: true
         spacing: Theme.graphControlGap
         readonly property var feeds: row.editor.feedChoices(row.input.width || 2, row.input.feed || null)

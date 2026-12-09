@@ -34,7 +34,7 @@ void Sources::applications(QObject *owner, QJSValue done)
         return;
     m_client->request(ApiRoutes::getSourcesApplications(), owner, [owner, done](const ApiClient::Result &result) {
         if (auto *js = qjsEngine(owner))
-            done.call({js->toScriptValue(result.code.isEmpty() ? result.body.toList() : QVariantList()),
-                       result.message});
+            done.call(
+                {js->toScriptValue(result.code.isEmpty() ? result.body.toList() : QVariantList()), result.message});
     });
 }
