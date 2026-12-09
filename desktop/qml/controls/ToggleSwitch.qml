@@ -9,7 +9,7 @@ Item {
     property bool checked: false
     property string label: ""
     property string hint: ""
-    property string stateText: checked ? qsTr("Active") : qsTr("Désactivée")
+    property string stateText: checked ? qsTr("Actif") : qsTr("Inactif")
     property bool emphasized: false
     signal toggled(bool value)
     activeFocusOnTab: true

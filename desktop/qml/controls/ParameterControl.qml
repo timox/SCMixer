@@ -149,7 +149,7 @@ Item {
             }
             label: control.isActivation ? Contract.activationLabel(checked)
                  : control.descriptor.label || control.key
-            stateText: control.isActivation ? "" : checked ? qsTr("Active") : qsTr("Désactivée")
+            stateText: control.isActivation ? "" : checked ? qsTr("Actif") : qsTr("Inactif")
             hint: control.descriptor.description || ""
             checked: control.isActivation ? Contract.active({ state: control.activation }, control.stageValue, control.unavailable)
                    : control.confirmedValue === true

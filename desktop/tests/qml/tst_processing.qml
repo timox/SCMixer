@@ -380,7 +380,7 @@ Item {
             } finally { tab.showLanes=false }
         }
 
-        // Maquette 02-couloirs : en-tête, deux réglages clés, pied Active / Contourner / Fiche ; aucun SynthDef affiché (G-05).
+        // Maquette 02-couloirs : en-tête, deux réglages clés, pied Actif / Contourner / Fiche ; aucun SynthDef affiché (G-05).
         function test_laneCardsStateSettingsAndSheet() {
             const lane={id:"card-lane",kind:"source",sourceId:stateFixture.sources[0].id,name:"Source A",width:2,revision:2,
                 steps:[{id:"c1",type:"processing",stage:"eq",model:"mx_eq_2",bypass:false,canBypass:true,settings:{low:0.75,mid:0.5,high:0.5,rangeDb:12}},
