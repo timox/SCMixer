@@ -11,6 +11,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Détermine les blocs à lancer d'après les fichiers modifiés : le moteur (avec SuperCollider) et
+  # l'interface Qt ne tournent que si leurs fichiers changent. Le style tourne toujours (rapide).
+  changes:
+    name: Fichiers modifiés
+    runs-on: ubuntu-24.04
+    outputs:
+      engine: ${{ steps.filter.outputs.engine }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          all() { echo "engine=true" >> "$GITHUB_OUTPUT"; echo "desktop=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          # Lancement manuel, premier push d'une branche ou base introuvable : tout lancer.
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
+            || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then all; fi
+          files=$(git diff --name-only "$BASE" HEAD)
+          echo "$files"
+          # Le flux de CI lui-même : tout relancer.
+          if echo "$files" | grep -q '^\.github/workflows/ci\.yml$'; then all; fi
+          # npm test lance aussi les tests de l'installateur.
+          echo "engine=$(echo "$files" | grep -qE '^(engine|installer)/' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # Les tests Qt lisent le contrat OpenAPI et les données de test exportées par le moteur.
+          echo "desktop=$(echo "$files" | grep -qE '^(desktop/|engine/openapi\.yaml$|engine/package-lock\.json$|\.clang-format$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
   style:
     name: Style (ESLint, Prettier, clang-format)
     runs-on: ubuntu-24.04
@@ -37,6 +67,8 @@ jobs:
 
   engine:
     name: Moteur (Windows, SuperCollider 3.14.1)
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
     runs-on: windows-latest
     env:
       SC_VERSION: 3.14.1
@@ -87,6 +119,8 @@ jobs:
 
   desktop:
     name: Interface Qt (Windows, Qt 6 MinGW via MSYS2)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     # aqtinstall 3.3 ne sait pas encore lire le dépôt Qt 6.12 (dossiers séparés par compilateur) :
     # les paquets Qt 6 de MSYS2 (UCRT64, GCC) servent à la CI ; la release reste construite avec C:\Qt.
     runs-on: windows-latest
