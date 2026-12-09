@@ -14,6 +14,8 @@
 param(
     [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$Version,
     [switch]$Alpha,
+    # Réutilise scmixer.exe déjà compilé dans -BuildDir (CI : Qt MSYS2, sans le preset C:\Qt).
+    [switch]$SkipBuild,
     [string]$BuildDir,
     [string]$DistDir = (Join-Path $PSScriptRoot 'dist'),
     [string]$ScDir = 'C:\Program Files\SuperCollider-3.14.1',
@@ -81,8 +83,11 @@ try {
     $desktop = Join-Path $root 'desktop'
     if (!$BuildDir) { $BuildDir = Join-Path $desktop 'build/release' }
     $BuildDir = [IO.Path]::GetFullPath($BuildDir)
-    Run 'cmake' @('--preset', 'release', '-B', $BuildDir) $desktop
-    Run 'cmake' @('--build', $BuildDir, '--config', 'Release', '--target', 'scmixer') $desktop
+    if (-not $SkipBuild) {
+        Run 'cmake' @('--preset', 'release', '-B', $BuildDir) $desktop
+        Run 'cmake' @('--build', $BuildDir, '--config', 'Release', '--target', 'scmixer') $desktop
+    }
+    Need (Join-Path $BuildDir 'scmixer.exe') 'scmixer.exe'
     $appDir = Join-Path $desktopData 'desktop'
     New-Item -ItemType Directory -Force $appDir | Out-Null
     Copy-Item (Join-Path $BuildDir 'scmixer.exe') $appDir

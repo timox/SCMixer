@@ -37,6 +37,8 @@ powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1 -Version 
 
 Résultat : `installer\dist\SCMixer-X.Y.Z-Setup.exe`. Le staging est temporaire ; les builds existants sont conservés et le script refuse d'écraser un artefact de même version.
 
+La CI (job « Installateur ») lance ce script avec `-SkipBuild` sur une interface compilée avec le Qt de MSYS2 et publie le setup comme artefact. C'est un contrôle du packaging, pas un livrable.
+
 ## Publier une release
 
 ```
