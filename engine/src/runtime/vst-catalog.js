@@ -8,13 +8,16 @@ import { writeJsonAtomic } from '../session/atomic-file.js';
 import { probeVst3 } from './vst-probe.js';
 import { vstIncident } from './vst-incident.js';
 
-const invalid = message => new ApiError('VALIDATION', 400, message);
-const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
-const bundleName = value => path.extname(value).toLowerCase() === '.vst3';
-const absent = error => ['ENOENT', 'ENOTDIR'].includes(error.code);
+const invalid = (message) => new ApiError('VALIDATION', 400, message);
+const key = (value) => (process.platform === 'win32' ? value.toLowerCase() : value);
+const bundleName = (value) => path.extname(value).toLowerCase() === '.vst3';
+const absent = (error) => ['ENOENT', 'ENOTDIR'].includes(error.code);
 
 export function defaultVstDirectories(env = process.env) {
-  const common = env.CommonProgramW6432 || env.CommonProgramFiles || (process.platform === 'win32' && 'C:/Program Files/Common Files');
+  const common =
+    env.CommonProgramW6432 ||
+    env.CommonProgramFiles ||
+    (process.platform === 'win32' && 'C:/Program Files/Common Files');
   return [
     env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs', 'Common', 'VST3'),
     common && path.join(common, 'VST3'),
@@ -23,8 +26,15 @@ export function defaultVstDirectories(env = process.env) {
 }
 
 function localPath(value) {
-  if (typeof value !== 'string' || !path.isAbsolute(value) || /^[/\\]{2}/.test(value)
-      || /[\x00-\x1f]/.test(value) || (process.platform === 'win32' && !/^[a-z]:[/\\]/i.test(value))) {
+  if (
+    typeof value !== 'string' ||
+    !path.isAbsolute(value) ||
+    /^[/\\]{2}/.test(value) ||
+    // Caractères de contrôle refusés volontairement dans un chemin.
+    // eslint-disable-next-line no-control-regex
+    /[\x00-\x1f]/.test(value) ||
+    (process.platform === 'win32' && !/^[a-z]:[/\\]/i.test(value))
+  ) {
     throw invalid('Un chemin absolu local est requis.');
   }
   return path.resolve(value);
@@ -41,8 +51,11 @@ function normalizeList(values, modules) {
     }
     let canonical = location;
     if (modules) {
-      try { canonical = localPath(fs.realpathSync.native(location)); }
-      catch (error) { if (!absent(error)) throw error; }
+      try {
+        canonical = localPath(fs.realpathSync.native(location));
+      } catch (error) {
+        if (!absent(error)) throw error;
+      }
     }
     result.set(key(canonical), canonical);
   }
@@ -56,11 +69,11 @@ function inside(root, file) {
 
 async function nativeBundleManifest(modulePath) {
   const nativeFolder = path.join(modulePath, 'Contents', 'x86_64-win');
-  const nativeFiles = await files.readdir(nativeFolder, { withFileTypes: true }).catch(error => {
+  const nativeFiles = await files.readdir(nativeFolder, { withFileTypes: true }).catch((error) => {
     if (absent(error)) return [];
     throw error;
   });
-  const binary = nativeFiles.find(entry => entry.isFile() && bundleName(entry.name));
+  const binary = nativeFiles.find((entry) => entry.isFile() && bundleName(entry.name));
   if (!binary || !inside(modulePath, await files.realpath(path.join(nativeFolder, binary.name)))) {
     throw new Error('Binaire VST3 Windows x64 absent du bundle.');
   }
@@ -71,19 +84,25 @@ async function nativeBundleManifest(modulePath) {
       const file = await files.realpath(manifest);
       if (!inside(modulePath, file)) throw new Error('Manifeste extérieur au module.');
       body = await files.readFile(file, 'utf8');
-    } catch (error) { if (absent(error)) continue; throw error; }
+    } catch (error) {
+      if (absent(error)) continue;
+      throw error;
+    }
     const data = JSON5.parse(body);
     if (Array.isArray(data.Classes)) {
-      return data.Classes.map(c => ({...c, Vendor:c.Vendor || data['Factory Info']?.Vendor || ''}));
+      return data.Classes.map((c) => ({ ...c, Vendor: c.Vendor || data['Factory Info']?.Vendor || '' }));
     }
   }
   return null;
 }
 
 function classify(classes, modulePath) {
-  const audio = classes.filter(c => c?.Category === 'Audio Module Class');
-  const fx = audio.filter(c => {
-    const tags = [c['Sub Categories'] || ''].flat().flatMap(v => String(v).toLowerCase().split('|')).map(v => v.trim());
+  const audio = classes.filter((c) => c?.Category === 'Audio Module Class');
+  const fx = audio.filter((c) => {
+    const tags = [c['Sub Categories'] || '']
+      .flat()
+      .flatMap((v) => String(v).toLowerCase().split('|'))
+      .map((v) => v.trim());
     return tags.includes('fx') && !tags.includes('instrument');
   });
   if (!fx.length) return null;
@@ -92,20 +111,36 @@ function classify(classes, modulePath) {
   if (!/^[\da-f]{32}$/i.test(c.CID) || typeof c.Name !== 'string' || !c.Name.trim()) {
     throw new Error('Identifiant ou nom de classe VST3 invalide.');
   }
-  return {cid:c.CID.toUpperCase(), name:c.Name, vendor:String(c.Vendor || ''), path:modulePath};
+  return { cid: c.CID.toUpperCase(), name: c.Name, vendor: String(c.Vendor || ''), path: modulePath };
 }
 
 const cachedCatalog = z.object({
-  roots:z.array(z.string()), blacklist:z.array(z.string()), scannedAt:z.iso.datetime().nullable(),
-  effects:z.array(z.object({cid:z.string().regex(/^[A-F0-9]{32}$/), name:z.string().min(1), vendor:z.string(), path:z.string()})),
-  issues:z.array(z.object({
-    path:z.string(), message:z.string(), raw:z.string().optional(), at:z.iso.datetime().nullable().optional(),
-    cause:z.object({key:z.string(), label:z.string(), code:z.string().nullable(), detail:z.string()}).optional(),
-  })),
+  roots: z.array(z.string()),
+  blacklist: z.array(z.string()),
+  scannedAt: z.iso.datetime().nullable(),
+  effects: z.array(
+    z.object({
+      cid: z.string().regex(/^[A-F0-9]{32}$/),
+      name: z.string().min(1),
+      vendor: z.string(),
+      path: z.string(),
+    }),
+  ),
+  issues: z.array(
+    z.object({
+      path: z.string(),
+      message: z.string(),
+      raw: z.string().optional(),
+      at: z.iso.datetime().nullable().optional(),
+      cause: z
+        .object({ key: z.string(), label: z.string(), code: z.string().nullable(), detail: z.string() })
+        .optional(),
+    }),
+  ),
 });
 
 export class VstCatalog {
-  constructor({dataDir, defaultDirectories = defaultVstDirectories(), probe = probeVst3} = {}) {
+  constructor({ dataDir, defaultDirectories = defaultVstDirectories(), probe = probeVst3 } = {}) {
     this.file = dataDir && path.join(dataDir, 'vst-catalog.json');
     this.cacheFile = dataDir && path.join(dataDir, 'vst-catalog-cache.json');
     this.defaultDirectories = normalizeList(defaultDirectories, false);
@@ -126,27 +161,34 @@ export class VstCatalog {
       this.directories = directories;
     } catch (error) {
       if (!absent(error)) {
-        this.policyError = 'Préférences VST3 illisibles. Enregistrer les dossiers et la liste noire pour réactiver le chargement.';
+        this.policyError =
+          'Préférences VST3 illisibles. Enregistrer les dossiers et la liste noire pour réactiver le chargement.';
         this.issues = [this.issue(this.file, new Error(this.policyError))];
         return;
       }
     }
     try {
       const cached = cachedCatalog.parse(JSON.parse(fs.readFileSync(this.cacheFile, 'utf8')));
-      if (JSON.stringify(cached.roots) !== JSON.stringify(this.configuredRoots)
-          || JSON.stringify(cached.blacklist) !== JSON.stringify(this.blacklist)) return;
-      this.effects = cached.effects.filter(effect => !this.blocked(effect.path));
-      this.issues = cached.issues.map(issue => ({
+      if (
+        JSON.stringify(cached.roots) !== JSON.stringify(this.configuredRoots) ||
+        JSON.stringify(cached.blacklist) !== JSON.stringify(this.blacklist)
+      )
+        return;
+      this.effects = cached.effects.filter((effect) => !this.blocked(effect.path));
+      this.issues = cached.issues.map((issue) => ({
         ...vstIncident(issue.path, new Error(issue.message), cached.roots, issue.at ?? cached.scannedAt, issue.cause),
-        raw:issue.raw ?? issue.message,
+        raw: issue.raw ?? issue.message,
       }));
       this.scannedAt = cached.scannedAt;
     } catch (error) {
-      if (!absent(error)) this.issues = [this.issue(this.cacheFile, new Error('Inventaire VST3 illisible. Relancer le scan.'))];
+      if (!absent(error))
+        this.issues = [this.issue(this.cacheFile, new Error('Inventaire VST3 illisible. Relancer le scan.'))];
     }
   }
 
-  get configuredRoots() { return [...this.defaultDirectories, ...this.directories]; }
+  get configuredRoots() {
+    return [...this.defaultDirectories, ...this.directories];
+  }
 
   issue(file, error, roots = this.configuredRoots) {
     return vstIncident(file, error, roots, new Date().toISOString());
@@ -160,46 +202,61 @@ export class VstCatalog {
   saveCache() {
     if (!this.cacheFile) return;
     try {
-      writeJsonAtomic(this.cacheFile, {roots:this.configuredRoots, blacklist:this.blacklist,
-        scannedAt:this.scannedAt, effects:this.effects, issues:this.issues});
+      writeJsonAtomic(this.cacheFile, {
+        roots: this.configuredRoots,
+        blacklist: this.blacklist,
+        scannedAt: this.scannedAt,
+        effects: this.effects,
+        issues: this.issues,
+      });
     } catch (error) {
       this.issues.push(this.issue(this.cacheFile, new Error('Inventaire non enregistré : ' + error.message)));
     }
   }
 
   snapshot() {
-    return {directories:this.directories, defaultDirectories:this.defaultDirectories, blacklist:this.blacklist,
-      effects:this.effects, issues:this.issues.map(issue => ({...issue, canRescan:bundleName(issue.file)})),
-      scannedAt:this.scannedAt, scanning:Boolean(this.pending)};
+    return {
+      directories: this.directories,
+      defaultDirectories: this.defaultDirectories,
+      blacklist: this.blacklist,
+      effects: this.effects,
+      issues: this.issues.map((issue) => ({ ...issue, canRescan: bundleName(issue.file) })),
+      scannedAt: this.scannedAt,
+      scanning: Boolean(this.pending),
+    };
   }
 
   configure(update) {
     if (this.policyError && (!Object.hasOwn(update, 'directories') || !Object.hasOwn(update, 'blacklist'))) {
       throw invalid(this.policyError);
     }
-    const {directories = this.directories, blacklist = this.blacklist} = update;
-    const settings = {directories:normalizeList(directories, false), blacklist:normalizeList(blacklist, true)};
+    const { directories = this.directories, blacklist = this.blacklist } = update;
+    const settings = { directories: normalizeList(directories, false), blacklist: normalizeList(blacklist, true) };
     if (this.file) writeJsonAtomic(this.file, settings);
     this.controller.abort();
     this.controller = new AbortController();
     this.pending = null;
-    const rootsChanged = Boolean(this.policyError) || JSON.stringify(this.directories) !== JSON.stringify(settings.directories);
+    const rootsChanged =
+      Boolean(this.policyError) || JSON.stringify(this.directories) !== JSON.stringify(settings.directories);
     Object.assign(this, settings);
-    this.effects = rootsChanged ? [] : this.effects.filter(effect => !this.blocked(effect.path));
-    this.issues = rootsChanged ? [] : this.issues.filter(issue => !this.blocked(issue.path));
+    this.effects = rootsChanged ? [] : this.effects.filter((effect) => !this.blocked(effect.path));
+    this.issues = rootsChanged ? [] : this.issues.filter((issue) => !this.blocked(issue.path));
     if (rootsChanged) this.scannedAt = null;
     this.policyError = '';
     this.saveCache();
     return this.snapshot();
   }
 
-  blocked(location) { return this.blacklist.some(entry => key(entry) === key(location)); }
+  blocked(location) {
+    return this.blacklist.some((entry) => key(entry) === key(location));
+  }
 
   async roots(issues) {
     const roots = new Set();
     for (const candidate of this.configuredRoots) {
-      try { roots.add(localPath(await files.realpath(candidate))); }
-      catch (error) {
+      try {
+        roots.add(localPath(await files.realpath(candidate)));
+      } catch (error) {
         if (!absent(error) || this.directories.includes(candidate)) issues.push(this.issue(candidate, error));
       }
     }
@@ -213,7 +270,7 @@ export class VstCatalog {
     if (!stat.isFile() && !stat.isDirectory()) throw invalid('Module VST3 illisible.');
     const manifest = stat.isDirectory() ? await nativeBundleManifest(location) : null;
     signal.throwIfAborted();
-    const classes = manifest ?? await this.probe(location, {signal});
+    const classes = manifest ?? (await this.probe(location, { signal }));
     signal.throwIfAborted();
     return classify(classes, location);
   }
@@ -226,38 +283,49 @@ export class VstCatalog {
     const signal = this.policySignal;
     let targets;
     if (files) {
-      const known = new Map(this.issues.filter(issue => bundleName(issue.file)).map(issue => [key(issue.file), issue.file]));
-      targets = [...new Set(files.map(file => known.get(key(localPath(file)))))];
-      if (!targets.length || targets.includes(undefined)) throw invalid('Choisir un fichier VST3 parmi les incidents actuels.');
+      const known = new Map(
+        this.issues.filter((issue) => bundleName(issue.file)).map((issue) => [key(issue.file), issue.file]),
+      );
+      targets = [...new Set(files.map((file) => known.get(key(localPath(file)))))];
+      if (!targets.length || targets.includes(undefined))
+        throw invalid('Choisir un fichier VST3 parmi les incidents actuels.');
     }
     this.targeted = Boolean(targets);
-    this.pending = this.collect(signal, targets).finally(() => {
-      if (!signal.aborted) this.pending = null;
-    }).then(() => this.snapshot());
+    this.pending = this.collect(signal, targets)
+      .finally(() => {
+        if (!signal.aborted) this.pending = null;
+      })
+      .then(() => this.snapshot());
     return this.pending;
   }
 
   async collect(signal, targets) {
-    const issues = targets ? this.issues.filter(issue => !targets.includes(issue.file)) : [];
-    const found = new Map(targets ? this.effects.map(effect => [effect.cid, effect]) : []);
+    const issues = targets ? this.issues.filter((issue) => !targets.includes(issue.file)) : [];
+    const found = new Map(targets ? this.effects.map((effect) => [effect.cid, effect]) : []);
     const visited = new Set();
     const roots = await this.roots(targets ? [] : issues);
-    const visit = async candidate => {
+    const visit = async (candidate) => {
       if (signal.aborted) return;
       try {
         const location = localPath(await files.realpath(candidate));
-        if (targets && (!bundleName(location) || !roots.some(root => inside(root, location))
-            || path.dirname(location).split(path.sep).some(bundleName) || this.blocked(location))) {
+        if (
+          targets &&
+          (!bundleName(location) ||
+            !roots.some((root) => inside(root, location)) ||
+            path.dirname(location).split(path.sep).some(bundleName) ||
+            this.blocked(location))
+        ) {
           throw invalid('Module extérieur aux dossiers autorisés ou exclu de l’analyse.');
         }
-        if (visited.has(key(location)) || !roots.some(root => key(root) === key(location) || inside(root, location))) return;
+        if (visited.has(key(location)) || !roots.some((root) => key(root) === key(location) || inside(root, location)))
+          return;
         visited.add(key(location));
         if (bundleName(location)) {
           if (this.blocked(location) || path.dirname(location).split(path.sep).some(bundleName)) return;
           const effect = await this.inspect(location, signal);
           if (effect && !found.has(effect.cid)) found.set(effect.cid, effect);
         } else {
-          const entries = await files.readdir(location, {withFileTypes:true});
+          const entries = await files.readdir(location, { withFileTypes: true });
           for (const entry of entries) {
             if (signal.aborted) return;
             if (entry.isDirectory() || entry.isSymbolicLink() || bundleName(entry.name)) {
@@ -271,7 +339,7 @@ export class VstCatalog {
     };
     for (const file of targets || roots) await visit(file);
     if (signal.aborted) return;
-    this.effects = [...found.values()].sort((a,b) => a.name.localeCompare(b.name) || a.cid.localeCompare(b.cid));
+    this.effects = [...found.values()].sort((a, b) => a.name.localeCompare(b.name) || a.cid.localeCompare(b.cid));
     if (!targets) this.scannedAt = new Date().toISOString();
     this.issues = issues;
     this.saveCache();
@@ -284,15 +352,20 @@ export class VstCatalog {
   async describe(pluginPath) {
     const signal = this.policySignal;
     const candidate = localPath(pluginPath);
-    if (!bundleName(candidate) || path.dirname(candidate).split(path.sep).some(bundleName)) throw invalid('Choisir un module .vst3 complet.');
+    if (!bundleName(candidate) || path.dirname(candidate).split(path.sep).some(bundleName))
+      throw invalid('Choisir un module .vst3 complet.');
     let location;
-    try { location = localPath(await files.realpath(candidate)); }
-    catch (error) {
+    try {
+      location = localPath(await files.realpath(candidate));
+    } catch (error) {
       if (absent(error)) throw new ApiError('NOT_FOUND', 404, 'Module VST3 introuvable.');
       throw error;
     }
-    if (!bundleName(location) || path.dirname(location).split(path.sep).some(bundleName)
-        || !(await this.roots([])).some(root => inside(root, location))) {
+    if (
+      !bundleName(location) ||
+      path.dirname(location).split(path.sep).some(bundleName) ||
+      !(await this.roots([])).some((root) => inside(root, location))
+    ) {
       throw invalid('Module extérieur aux dossiers VST3 autorisés.');
     }
     try {

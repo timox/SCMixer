@@ -25,10 +25,14 @@ function runSclang(file) {
   fs.writeFileSync(conf, `includePaths:\n  - '${pluginsDir}'\nexcludePaths: []\npostInlineWarnings: false\n`);
   return new Promise((resolve) => {
     const library = path.join(path.dirname(sclang), 'SCClassLibrary');
-    const child = spawn(sclang, ['-a', '--include-path', library, '-u', SCLANG_TEST_PORT, '-l', conf, file], { windowsHide: true });
+    const child = spawn(sclang, ['-a', '--include-path', library, '-u', SCLANG_TEST_PORT, '-l', conf, file], {
+      windowsHide: true,
+    });
     let output = '';
     let timedOut = false;
-    const collect = (chunk) => { output += String(chunk); };
+    const collect = (chunk) => {
+      output += String(chunk);
+    };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
     const timer = setTimeout(() => {
@@ -36,7 +40,11 @@ function runSclang(file) {
       // Arrête uniquement les processus lancés par ce test.
       const pid = /MX-TEST-SCSYNTH-PID (\d+)/.exec(output)?.[1];
       if (pid) {
-        try { execFileSync('taskkill', ['/PID', pid, '/F']); } catch { /* déjà arrêté */ }
+        try {
+          execFileSync('taskkill', ['/PID', pid, '/F']);
+        } catch {
+          /* déjà arrêté */
+        }
       }
       child.kill();
     }, TIMEOUT_MS);
@@ -53,17 +61,27 @@ function runSclang(file) {
  * (noms de contrôles produits par src/sc/commands.js), puis charge le test sclang.
  */
 function fixtureScript(testFile) {
-  const outputs = OUTPUT_STAGES.map((stage) => `${stage}: ${outputStageEventCode(stage, defaultOutput()[stage])}`).join(', ');
+  const outputs = OUTPUT_STAGES.map((stage) => `${stage}: ${outputStageEventCode(stage, defaultOutput()[stage])}`).join(
+    ', ',
+  );
   const forward = testFile.split(path.sep).join('/');
   const processing = defaultSourceProcessing();
   processing.hp.inserted = true;
   const model = processing.hp.model;
-  const session = { sources: [{ id: 'src-1', width: 1, processing }], outputs: { master: defaultOutput(), cue: defaultOutput() } };
+  const session = {
+    sources: [{ id: 'src-1', width: 1, processing }],
+    outputs: { master: defaultOutput(), cue: defaultOutput() },
+  };
   const custom = structuredClone(session);
-  custom.sources[0].variants = { hp: {
-    model, scope: 'source', stage: 'hp', def: 'mx_variant_test_{width}',
-    formula: `(${nativeVariantFormula('source', 'hp', model)}) * 0.5`,
-  } };
+  custom.sources[0].variants = {
+    hp: {
+      model,
+      scope: 'source',
+      stage: 'hp',
+      def: 'mx_variant_test_{width}',
+      formula: `(${nativeVariantFormula('source', 'hp', model)}) * 0.5`,
+    },
+  };
   return `~mxFixture = (proc: ${processingEventCode(defaultSourceProcessing())}, outputs: (${outputs}),
     applyCopy: { ${variantSessionCode(custom, session)} }, restoreNative: { ${variantSessionCode(session, custom)} });
     "${forward}".load;\n`;
@@ -73,44 +91,84 @@ async function runWithFixture(testFile) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-fixture-'));
   const file = path.join(dir, 'fixture.scd');
   fs.writeFileSync(file, fixtureScript(testFile), 'utf8');
-  try { return await runSclang(file); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  try {
+    return await runSclang(file);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
-test('graphe SuperCollider : sources par largeur, ordre des étages, retrait', { timeout: TIMEOUT_MS + 10000 }, async t => {
-  const { output, timedOut } = await runWithFixture(path.resolve(here, 'sc', 'source-defs.scd'));
-  const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
-  const measurement = verdict.find(line => line.startsWith('MX-TEST-MOVE '));
-  if (measurement) t.diagnostic(measurement);
-  assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
-  assert.ok(verdict.includes('MX-TEST-OK'), `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`);
-});
+test(
+  'graphe SuperCollider : sources par largeur, ordre des étages, retrait',
+  { timeout: TIMEOUT_MS + 10000 },
+  async (t) => {
+    const { output, timedOut } = await runWithFixture(path.resolve(here, 'sc', 'source-defs.scd'));
+    const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
+    const measurement = verdict.find((line) => line.startsWith('MX-TEST-MOVE '));
+    if (measurement) t.diagnostic(measurement);
+    assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
+    assert.ok(
+      verdict.includes('MX-TEST-OK'),
+      `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`,
+    );
+  },
+);
 
-test('visualisation SuperCollider : fenêtres alignées, niveaux pré/post et libération des ressources', { timeout: TIMEOUT_MS + 10000 }, async () => {
-  const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'viz.scd'));
-  assert.equal(timedOut, false, output.slice(-4000));
-  assert.match(output, /^MX-TEST-OK$/m, output.slice(-4000));
-});
+test(
+  'visualisation SuperCollider : fenêtres alignées, niveaux pré/post et libération des ressources',
+  {
+    timeout: TIMEOUT_MS + 10000,
+    // La continuité du curseur dépend d'une horloge audio régulière : une carte son virtuelle de CI ne la garantit pas.
+    skip: process.env.SCMIXER_VIRTUAL_AUDIO ? 'carte son virtuelle (CI) : horloge audio irrégulière' : false,
+  },
+  async () => {
+    const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'viz.scd'));
+    assert.equal(timedOut, false, output.slice(-4000));
+    assert.match(output, /^MX-TEST-OK$/m, output.slice(-4000));
+  },
+);
 
-test('modèles : FaustRMS indisponible si scsynth ne charge pas le plug-in ; échec /d_recv signalé', { timeout: TIMEOUT_MS + 10000 }, async () => {
-  const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'models.scd'));
-  const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
-  assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
-  assert.ok(verdict.includes('MX-TEST-OK'), `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`);
-});
+test(
+  'modèles : FaustRMS indisponible si scsynth ne charge pas le plug-in ; échec /d_recv signalé',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'models.scd'));
+    const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
+    assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
+    assert.ok(
+      verdict.includes('MX-TEST-OK'),
+      `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`,
+    );
+  },
+);
 
-test('bancs : compresseur (cinq cas, compression mesurée, libération) et cycle du banc EQ', { timeout: TIMEOUT_MS + 10000 }, async () => {
-  const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'benches.scd'));
-  const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
-  assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
-  assert.ok(verdict.includes('MX-TEST-OK'), `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`);
-});
+test(
+  'bancs : compresseur (cinq cas, compression mesurée, libération) et cycle du banc EQ',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'benches.scd'));
+    const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
+    assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
+    assert.ok(
+      verdict.includes('MX-TEST-OK'),
+      `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`,
+    );
+  },
+);
 
-test('enregistrement : WAV de la sortie Master (int16, int24, float), pause exclue, refus et libération', { timeout: TIMEOUT_MS + 10000 }, async () => {
-  const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'recording.scd'));
-  const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
-  assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
-  assert.ok(verdict.includes('MX-TEST-OK'), `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`);
-});
+test(
+  'enregistrement : WAV de la sortie Master (int16, int24, float), pause exclue, refus et libération',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'recording.scd'));
+    const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
+    assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
+    assert.ok(
+      verdict.includes('MX-TEST-OK'),
+      `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`,
+    );
+  },
+);
 
 /**
  * Copie d'engine.scd avec tous les jetons substitués, pour un serveur de test.
@@ -151,24 +209,35 @@ async function runEngineSource(source) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-engine-scd-'));
   const file = path.join(dir, 'engine-test.scd');
   fs.writeFileSync(file, source, 'utf8');
-  try { return await runSclang(file); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  try {
+    return await runSclang(file);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
-test('engine.scd : Bus.audio alloué avant le boot est refusé avant tout démarrage de scsynth', { timeout: TIMEOUT_MS + 10000 }, async () => {
-  let source = testEngineSource(computeServerOptions({ sampleRate: 48000 }));
-  assert.ok(source.includes('// Garde : aucune allocation'));
-  source = source.replace('// Garde : aucune allocation', 'Bus.audio(s, 2);\n// Garde : aucune allocation');
-  source = source.replace('var options;', 'var options;\nSystemClock.sched(6, { 0.exit; nil });');
-  const { output } = await runEngineSource(source);
-  assert.match(output, /Bus\.audio alloué avant le boot du serveur/, output.slice(-3000));
-  assert.doesNotMatch(output, /MX-ENGINE-READY/);
-  assert.doesNotMatch(output, /Booting with/);
-});
+test(
+  'engine.scd : Bus.audio alloué avant le boot est refusé avant tout démarrage de scsynth',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    let source = testEngineSource(computeServerOptions({ sampleRate: 48000 }));
+    assert.ok(source.includes('// Garde : aucune allocation'));
+    source = source.replace('// Garde : aucune allocation', 'Bus.audio(s, 2);\n// Garde : aucune allocation');
+    source = source.replace('var options;', 'var options;\nSystemClock.sched(6, { 0.exit; nil });');
+    const { output } = await runEngineSource(source);
+    assert.match(output, /Bus\.audio alloué avant le boot du serveur/, output.slice(-3000));
+    assert.doesNotMatch(output, /MX-ENGINE-READY/);
+    assert.doesNotMatch(output, /Booting with/);
+  },
+);
 
-test('engine.scd : les jetons de dimensionnement sont appliqués au serveur (serveur de test, jamais TimoxVasio)', { timeout: TIMEOUT_MS + 10000 }, async () => {
-  const options = computeServerOptions({ sampleRate: 48000 });
-  let source = testEngineSource(options);
-  source += `
+test(
+  'engine.scd : les jetons de dimensionnement sont appliqués au serveur (serveur de test, jamais TimoxVasio)',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    const options = computeServerOptions({ sampleRate: 48000 });
+    let source = testEngineSource(options);
+    source += `
 // Épilogue de test : attend la fin du démarrage, relit les options passées à scsynth, vérifie les bus.
 fork {
   var tries = 0;
@@ -183,61 +252,103 @@ fork {
   0.exit;
 };
 `;
-  const { output, timedOut } = await runEngineSource(source);
-  assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
-  assert.match(output, /MX-TEST-BOOTSTATE 1/, output.slice(-4000));
-  assert.match(output, /MX-ENGINE-READY/);
-  // Journal des options relues depuis ServerOptions.
-  const logged = /MX-ENGINE-OPTIONS (.*)/.exec(output)?.[1] ?? '';
-  for (const [key, value] of Object.entries({
-    numInputBusChannels: 0, numOutputBusChannels: 8, numAudioBusChannels: options.numAudioBusChannels, firstPrivateBus: 8,
-    numWireBufs: options.numWireBufs, maxNodes: options.maxNodes, memSize: options.memSize, blockSize: 64,
-  })) assert.match(logged, new RegExp(`${key}=${value}(\\s|$)`), `${key} : ${logged}`);
-  // Ligne de commande effectivement passée à scsynth (-a bus audio, -w interconnexions, -n nœuds, -m mémoire, -Z tampon matériel ; -z absent = bloc de 64 par défaut).
-  const cmd = /MX-TEST-CMDLINE (.*)/.exec(output)?.[1] ?? '';
-  for (const flag of [`-a ${options.numAudioBusChannels}`, `-w ${options.numWireBufs}`, `-n ${options.maxNodes}`, `-m ${options.memSize}`, '-Z 1024', '-o 8']) {
-    assert.ok(cmd.includes(`${flag} `) || cmd.endsWith(flag), `${flag} absent de : ${cmd}`);
-  }
-  assert.match(output, /MX-TEST-MASTER 8 FIRST 8/);
-});
+    const { output, timedOut } = await runEngineSource(source);
+    assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
+    assert.match(output, /MX-TEST-BOOTSTATE 1/, output.slice(-4000));
+    assert.match(output, /MX-ENGINE-READY/);
+    // Journal des options relues depuis ServerOptions.
+    const logged = /MX-ENGINE-OPTIONS (.*)/.exec(output)?.[1] ?? '';
+    for (const [key, value] of Object.entries({
+      numInputBusChannels: 0,
+      numOutputBusChannels: 8,
+      numAudioBusChannels: options.numAudioBusChannels,
+      firstPrivateBus: 8,
+      numWireBufs: options.numWireBufs,
+      maxNodes: options.maxNodes,
+      memSize: options.memSize,
+      blockSize: 64,
+    }))
+      assert.match(logged, new RegExp(`${key}=${value}(\\s|$)`), `${key} : ${logged}`);
+    // Ligne de commande effectivement passée à scsynth (-a bus audio, -w interconnexions, -n nœuds, -m mémoire, -Z tampon matériel ; -z absent = bloc de 64 par défaut).
+    const cmd = /MX-TEST-CMDLINE (.*)/.exec(output)?.[1] ?? '';
+    for (const flag of [
+      `-a ${options.numAudioBusChannels}`,
+      `-w ${options.numWireBufs}`,
+      `-n ${options.maxNodes}`,
+      `-m ${options.memSize}`,
+      '-Z 1024',
+      '-o 8',
+    ]) {
+      assert.ok(cmd.includes(`${flag} `) || cmd.endsWith(flag), `${flag} absent de : ${cmd}`);
+    }
+    assert.match(output, /MX-TEST-MASTER 8 FIRST 8/);
+  },
+);
 
 test('fiche DSP : graphe compilé, entrée constante et second port du bus stéréo', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-sheet-test-'));
   try {
     const graph = await readSynthDefGraph('mx_inputGain_2', async (query) => {
       const file = path.join(dir, 'sheet.scd');
-      fs.writeFileSync(file, `SynthDef(\\mx_inputGain_2, { |gain=2| Out.ar(6, In.ar(10, 2).reverse * gain) }).asSynthDesc;
-        ("MX-GRAPH " ++ (${query})).postln; 0.exit;`);
+      fs.writeFileSync(
+        file,
+        `SynthDef(\\mx_inputGain_2, { |gain=2| Out.ar(6, In.ar(10, 2).reverse * gain) }).asSynthDesc;
+        ("MX-GRAPH " ++ (${query})).postln; 0.exit;`,
+      );
       const result = await runSclang(file);
       assert.match(result.output, /^MX-GRAPH ok$/m, result.output.slice(-3500));
       return 'ok';
     });
-    const input = graph.nodes.find(n => n.name === 'In');
-    const output = graph.nodes.find(n => n.name === 'Out');
+    const input = graph.nodes.find((n) => n.name === 'In');
+    const output = graph.nodes.find((n) => n.name === 'Out');
     assert.equal(input.rate, 'audio');
     assert.equal(input.outputs, 2);
     assert.equal(input.calculationRate, 'ar');
     assert.deepEqual(input.inputs, [{ argument: 'bus', value: 10 }]);
-    assert.deepEqual(output.inputs.map(port => port.argument), ['bus', 'channelsArray', 'channelsArray']);
+    assert.deepEqual(
+      output.inputs.map((port) => port.argument),
+      ['bus', 'channelsArray', 'channelsArray'],
+    );
     assert.equal(output.outputs, 0);
-    const products = output.inputs.slice(1).map(port => graph.nodes[port.node]);
-    assert.deepEqual(products.map(node => node.operator), ['*', '*']);
-    assert.deepEqual(products.map(node => node.inputs.find(port => port.node === input.id).output), [1, 0]);
-    assert.deepEqual(graph.controls, [{name: 'gain', index: 0, rate: 'control', default: 2,
-      node: graph.nodes.find(n => n.className === 'Control').id, output: 0,
-      setting: {scope: 'source', stage: 'input', field: 'gain'}}]);
-    assert.deepEqual(graph.stages.map(s => s.stage), ['input']);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    const products = output.inputs.slice(1).map((port) => graph.nodes[port.node]);
+    assert.deepEqual(
+      products.map((node) => node.operator),
+      ['*', '*'],
+    );
+    assert.deepEqual(
+      products.map((node) => node.inputs.find((port) => port.node === input.id).output),
+      [1, 0],
+    );
+    assert.deepEqual(graph.controls, [
+      {
+        name: 'gain',
+        index: 0,
+        rate: 'control',
+        default: 2,
+        node: graph.nodes.find((n) => n.className === 'Control').id,
+        output: 0,
+        setting: { scope: 'source', stage: 'input', field: 'gain' },
+      },
+    ]);
+    assert.deepEqual(
+      graph.stages.map((s) => s.stage),
+      ['input'],
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 test('fiche DSP : provenance des trois SynthDefs composites et identité du binaire audio', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-stage-origins-'));
-  const scPath = value => JSON.stringify(value.replaceAll('\\', '/'));
+  const scPath = (value) => JSON.stringify(value.replaceAll('\\', '/'));
   const names = ['mx_output_base', 'mx_in_2', 'mx_smoothing_2', 'mx_inputCompressor_2', 'mx_inputGain_2', 'mx_dyn_2'];
   try {
     const file = path.join(dir, 'compile.scd');
     const graphScript = path.resolve(here, '../sc/graph.scd');
     const exporter = path.resolve(here, '../sc/synthdef-graph.scd');
-    fs.writeFileSync(file, `try {
+    fs.writeFileSync(
+      file,
+      `try {
       var build, traced, plain, audioPath;
       // Canonical identities include every input port, constant, operator and rate in the compiled path.
       audioPath = { |def, identities|
@@ -287,23 +398,29 @@ test('fiche DSP : provenance des trois SynthDefs composites et identité du bina
         if(def.asBytes != plain[i].asBytes) { Error("audio graph changed: " ++ def.name).throw }
       };
       "MX-ORIGINS-OK".postln;
-    } { |err| err.reportError }; 0.exit;`);
+    } { |err| err.reportError }; 0.exit;`,
+    );
     const result = await runSclang(file);
     assert.match(result.output, /^MX-ORIGINS-OK$/m, result.output.slice(-4000));
     for (const name of names) {
-      const graph = await readSynthDefGraph(name, async code => {
+      const graph = await readSynthDefGraph(name, async (code) => {
         const filename = JSON.parse(/, (".*")\)$/.exec(code)[1]);
         fs.copyFileSync(path.join(dir, name + '.jsonl'), filename);
         return 'ok';
       });
       for (const stage of graph.stages) {
         assert.ok(stage.nodeIndices.length > 0, name + ' ' + stage.stage);
-        assert.deepEqual(stage.nodeIndices, graph.nodes.filter(n => n.stage === stage.stage).map(n => n.index));
+        assert.deepEqual(
+          stage.nodeIndices,
+          graph.nodes.filter((n) => n.stage === stage.stage).map((n) => n.index),
+        );
         if (stage.nodeRange) assert.equal(stage.nodeRange.to - stage.nodeRange.from + 1, stage.nodeIndices.length);
         for (const index of stage.nodeIndices) {
           const range = graph.nodes[index].sourceRange;
           if (!range) continue;
-          assert.ok(stage.sourceRanges.some(r => r.file === range.file && r.from === range.from && r.to === range.to));
+          assert.ok(
+            stage.sourceRanges.some((r) => r.file === range.file && r.from === range.from && r.to === range.to),
+          );
           const lines = fs.readFileSync(path.resolve(here, '..', range.file), 'utf8').split(/\r?\n/);
           assert.match(lines[range.from - 1], /~mxTraceStage/);
         }
@@ -313,10 +430,19 @@ test('fiche DSP : provenance des trois SynthDefs composites et identité du bina
         assert.match(node.className, /Control$/);
         assert.ok(control.output >= 0 && control.output < node.outputs);
       }
-      if (graph.stages.length > 1) assert.equal(graph.nodes.find(n => n.name === (name === 'mx_output_base' ? 'Out' : 'ReplaceOut')).stage, null);
+      if (graph.stages.length > 1)
+        assert.equal(
+          graph.nodes.find((n) => n.name === (name === 'mx_output_base' ? 'Out' : 'ReplaceOut')).stage,
+          null,
+        );
       if (name === 'mx_output_base') {
-        assert.deepEqual(graph.nodes.filter(n => n.className === 'HPF').map(n => n.stage).sort(),
-          [...Array(8).fill('eq'), 'infraHpf', 'infraHpf', 'sideHpf']);
+        assert.deepEqual(
+          graph.nodes
+            .filter((n) => n.className === 'HPF')
+            .map((n) => n.stage)
+            .sort(),
+          [...Array(8).fill('eq'), 'infraHpf', 'infraHpf', 'sideHpf'],
+        );
       }
       if (name === 'mx_inputGain_2') {
         const [bus, meter] = graph.controls;
@@ -324,7 +450,9 @@ test('fiche DSP : provenance des trois SynthDefs composites et identité du bina
         assert.deepEqual([bus.output, meter.output], [0, 1]);
       }
     }
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 import { projectTopology } from '../src/contract/signal-topology.js';
@@ -333,12 +461,26 @@ import { readTopologyPorts } from '../src/runtime/topology-ports.js';
 test('topologie : les ports et largeurs proviennent de la définition compilée', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-topology-test-'));
   try {
-    const tree = {nodes:[{kind:'synth', nodeId:123, synthDef:'test_routes'}, {kind:'synth',nodeId:124,synthDef:'test_input'},
-      {kind:'synth',nodeId:125,synthDef:'mx_variant_test_2'}, {kind:'synth',nodeId:126,synthDef:'unknown'}]};
-    const session = {sources:[{width:2, variants:{hp:{scope:'source',stage:'hp',model:'HPF',def:'mx_variant_test_{width}'}}}]};
-    const snapshot = await readTopologyPorts(tree, async code => {
-      const file = path.join(dir,'read.scd');
-      fs.writeFileSync(file, String.raw`var endpoint = NetAddr("127.0.0.1", NetAddr.langPort);
+    const tree = {
+      nodes: [
+        { kind: 'synth', nodeId: 123, synthDef: 'test_routes' },
+        { kind: 'synth', nodeId: 124, synthDef: 'test_input' },
+        { kind: 'synth', nodeId: 125, synthDef: 'mx_variant_test_2' },
+        { kind: 'synth', nodeId: 126, synthDef: 'unknown' },
+      ],
+    };
+    const session = {
+      sources: [
+        { width: 2, variants: { hp: { scope: 'source', stage: 'hp', model: 'HPF', def: 'mx_variant_test_{width}' } } },
+      ],
+    };
+    const snapshot = await readTopologyPorts(
+      tree,
+      async (code) => {
+        const file = path.join(dir, 'read.scd');
+        fs.writeFileSync(
+          file,
+          String.raw`var endpoint = NetAddr("127.0.0.1", NetAddr.langPort);
         SystemClock.sched(10, { 1.exit; nil });
         try {
         SynthDef(\test_routes,{ |bus=10| ReplaceOut.ar(6, In.ar(bus, 2)) }).asSynthDesc;
@@ -350,25 +492,50 @@ test('topologie : les ports et largeurs proviennent de la définition compilée'
         }.flatten)) }, '/s_get', endpoint);
         ~mxSources = Dictionary.new; ~mxOutputs = Dictionary.new; ~mxVstSlots = Dictionary.new;
         fork { try { ("MX-TOPOLOGY " ++ { ${code} }.value).postln } { |err| err.reportError }; 0.exit };
-        } { |err| err.reportError; 1.exit };`);
-      const result = await runSclang(file);
-      assert.match(result.output, /^MX-TOPOLOGY ok$/m, result.output.slice(-3500));
-      return 'ok';
-    }, session);
-    const input = snapshot.definitions.get('test_input').find(port => port.direction === 'reads');
-    const model = projectTopology({rootId:0, nodes:[{kind:'synth',nodeId:124,parentId:0,order:0,
-      synthDef:'test_input',controls:snapshot.controls.get(124)}]}, snapshot.definitions,new Map(),8);
-    assert.deepEqual(model.nodes[0].reads.map(port => port.first).sort((a,b) => a-b), [16,17,20,21], JSON.stringify(input));
-    assert.deepEqual(snapshot.controls.get(123), {bus:17});
-    assert.deepEqual(snapshot.controls.get(125), {bus:17,enabled:1});
+        } { |err| err.reportError; 1.exit };`,
+        );
+        const result = await runSclang(file);
+        assert.match(result.output, /^MX-TOPOLOGY ok$/m, result.output.slice(-3500));
+        return 'ok';
+      },
+      session,
+    );
+    const input = snapshot.definitions.get('test_input').find((port) => port.direction === 'reads');
+    const model = projectTopology(
+      {
+        rootId: 0,
+        nodes: [
+          {
+            kind: 'synth',
+            nodeId: 124,
+            parentId: 0,
+            order: 0,
+            synthDef: 'test_input',
+            controls: snapshot.controls.get(124),
+          },
+        ],
+      },
+      snapshot.definitions,
+      new Map(),
+      8,
+    );
+    assert.deepEqual(
+      model.nodes[0].reads.map((port) => port.first).sort((a, b) => a - b),
+      [16, 17, 20, 21],
+      JSON.stringify(input),
+    );
+    assert.deepEqual(snapshot.controls.get(123), { bus: 17 });
+    assert.deepEqual(snapshot.controls.get(125), { bus: 17, enabled: 1 });
     assert.deepEqual(snapshot.definitions.get('mx_variant_test_2'), [
-      {direction:'reads',address:'bus',width:2,type:'In'},
-      {direction:'writes',address:'bus',width:2,type:'ReplaceOut'},
+      { direction: 'reads', address: 'bus', width: 2, type: 'In' },
+      { direction: 'writes', address: 'bus', width: 2, type: 'ReplaceOut' },
     ]);
     assert.equal(snapshot.definitions.has('unknown'), false);
     assert.deepEqual(snapshot.definitions.get('test_routes'), [
-      {direction:'reads',address:'bus',width:2,type:'In'},
-      {direction:'writes',address:6,width:2,type:'ReplaceOut'},
+      { direction: 'reads', address: 'bus', width: 2, type: 'In' },
+      { direction: 'writes', address: 6, width: 2, type: 'ReplaceOut' },
     ]);
-  } finally { fs.rmSync(dir, {recursive:true,force:true}); }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

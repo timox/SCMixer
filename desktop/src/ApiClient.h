@@ -21,7 +21,8 @@
 //   les 2 s.
 // - Aucune donnée n'est conservée ici : réponses et événements sont transmis tels quels (noms de champs du
 //   contrat), StateStore les applique.
-class ApiClient : public QObject {
+class ApiClient : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(bool connected READ isConnected NOTIFY connectedChanged)
     Q_PROPERTY(QUrl baseUrl READ baseUrl CONSTANT)
@@ -31,14 +32,16 @@ public:
 
     ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel *channel, QObject *parent = nullptr);
 
-    struct Result {
+    struct Result
+    {
         QVariant body;
         QString code;
         QString message;
     };
     enum class Format { Json, Text };
     using Callback = std::function<void(const Result &)>;
-    void request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body = {}, Format format = Format::Json);
+    void request(const ApiRoutes::Operation &route, QObject *owner, Callback callback, const QVariantMap &body = {},
+                 Format format = Format::Json);
 
     void command(const ApiRoutes::Operation &route, QObject *owner, QJSValue done, const QVariantMap &fields = {});
 
@@ -62,11 +65,13 @@ signals:
     void externalReceived(const QUrl &url, const QVariant &body, const QString &error);
 
 private:
-    struct Pending {
+    struct Pending
+    {
         Callback callback;
         Format format = Format::Json;
     };
-    void send(const QString &method, const QString &path, const QVariantMap *body, Callback callback, Format format = Format::Json);
+    void send(const QString &method, const QString &path, const QVariantMap *body, Callback callback,
+              Format format = Format::Json);
     void finish(const Pending &request, const HttpReply &reply);
     void readParameters();
     quint64 m_parameterRead = 0;
@@ -81,7 +86,8 @@ private:
     quint64 m_nextRequestId = 0;
     QHash<quint64, Pending> m_requests;
     QTimer m_reconnect;
-    struct StageBatch {
+    struct StageBatch
+    {
         QVariantMap fields;
         QList<Callback> listeners;
     };

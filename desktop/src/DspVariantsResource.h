@@ -2,7 +2,8 @@
 
 #include "ApiClient.h"
 
-class DspVariantsResource : public QObject {
+class DspVariantsResource : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
     Q_PROPERTY(bool pending READ pending NOTIFY pendingChanged)
@@ -25,6 +26,7 @@ signals:
     void connectedChanged();
     void completed(QString action, QVariantMap entry);
     void failed(QString message);
+
 private:
     void send(QString action, ApiRoutes::Operation route, QVariantMap fields = {}, QString id = {});
     ApiClient *m_api;

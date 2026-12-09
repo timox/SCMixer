@@ -4,15 +4,27 @@ import { stageResponse } from './curve-response.js';
 import { route } from '../async-route.js';
 import { ApiError } from '../../contract/errors.js';
 import {
-  addSource, patchSource, removeSource, setSourceStage, setSourceBand, resetSourceStage, resetSourceBand, resetSource, parse,
+  addSource,
+  patchSource,
+  removeSource,
+  setSourceStage,
+  setSourceBand,
+  resetSourceStage,
+  resetSourceBand,
+  resetSource,
+  parse,
 } from '../../session/session-model.js';
 import {
-  addSourceCode, replaceSourceCode, removeSourceCode, setSourceStageCode, setSourceBandCode, resetMoogCode, sourceProcessingCode,
+  addSourceCode,
+  replaceSourceCode,
+  removeSourceCode,
+  setSourceStageCode,
+  setSourceBandCode,
+  resetMoogCode,
+  sourceProcessingCode,
 } from '../../sc/commands.js';
 import { describeSources, sameInputRouting } from '../../session/source-inputs.js';
 import { sourceGraph } from '../../contract/chains.js';
-
-
 
 const find = (session, id) => {
   const source = session.sources.find((s) => s.id === id);
@@ -25,7 +37,9 @@ const known = (list, value, what) => {
 };
 
 const SourcePreview = z.strictObject({
-  sourceId: z.string().optional(), name: SourcePatch.shape.name, inputs: SourcePatch.shape.inputs.unwrap(),
+  sourceId: z.string().optional(),
+  name: SourcePatch.shape.name,
+  inputs: SourcePatch.shape.inputs.unwrap(),
 });
 const VizRequest = z.strictObject({ enabled: z.boolean() });
 
@@ -36,71 +50,101 @@ export function sourcePayload(engine, source) {
 }
 
 export function registerSourceRoutes(api, engine) {
-  const sourceOf = (session, id) => sourcePayload(engine, find({ sources: describeSources(session.sources, engine.cachedInputDevice()) }, id));
-  api.get('/sources', route(async (req, res) => {
-    const device = await engine.inputDevice();
-    res.json(describeSources(engine.session().sources, device).map(source => sourcePayload(engine, source)));
-  }));
-  api.post('/sources/preview', route(async (req, res) => {
-    const {sourceId, ...draft} = parse(SourcePreview, req.body, 'Aperçu de source');
-    const device = await engine.inputDevice();
-    const current = engine.session();
-    const next = sourceId === undefined ? addSource(current, draft, device.inputChannelCount).session
-      : patchSource(current, sourceId, draft, device.inputChannelCount);
-    const id = sourceId ?? next.sources.at(-1).id;
-    const source = describeSources(next.sources, device).find(s => s.id === id);
-    res.json({ source: sourcePayload(engine, source) });
-  }));
+  const sourceOf = (session, id) =>
+    sourcePayload(engine, find({ sources: describeSources(session.sources, engine.cachedInputDevice()) }, id));
+  api.get(
+    '/sources',
+    route(async (req, res) => {
+      const device = await engine.inputDevice();
+      res.json(describeSources(engine.session().sources, device).map((source) => sourcePayload(engine, source)));
+    }),
+  );
+  api.post(
+    '/sources/preview',
+    route(async (req, res) => {
+      const { sourceId, ...draft } = parse(SourcePreview, req.body, 'Aperçu de source');
+      const device = await engine.inputDevice();
+      const current = engine.session();
+      const next =
+        sourceId === undefined
+          ? addSource(current, draft, device.inputChannelCount).session
+          : patchSource(current, sourceId, draft, device.inputChannelCount);
+      const id = sourceId ?? next.sources.at(-1).id;
+      const source = describeSources(next.sources, device).find((s) => s.id === id);
+      res.json({ source: sourcePayload(engine, source) });
+    }),
+  );
 
-  api.post('/sources', route(async (req, res) => {
-    const device = await engine.inputDevice();
-    let created;
-    const session = await engine.configureSources((current, { meterIdFor }) => {
-      const result = addSource(current, req.body, device.inputChannelCount);
-      created = result.source;
-      return { session: result.session, code: addSourceCode(created, meterIdFor(created.id)) };
-    });
-    res.status(201).json(sourceOf(session, created.id));
-  }));
+  api.post(
+    '/sources',
+    route(async (req, res) => {
+      const device = await engine.inputDevice();
+      let created;
+      const session = await engine.configureSources((current, { meterIdFor }) => {
+        const result = addSource(current, req.body, device.inputChannelCount);
+        created = result.source;
+        return { session: result.session, code: addSourceCode(created, meterIdFor(created.id)) };
+      });
+      res.status(201).json(sourceOf(session, created.id));
+    }),
+  );
 
-  api.get('/sources/:id', route((req, res) => res.json(sourceOf(engine.session(), req.params.id))));
-  api.put('/sources/:id/viz', route(async (req, res) => {
-    const { enabled } = parse(VizRequest, req.body, 'Télémétrie de source');
-    await engine.setSourceViz(req.params.id, enabled);
-    res.json(sourceOf(engine.session(), req.params.id));
-  }));
+  api.get(
+    '/sources/:id',
+    route((req, res) => res.json(sourceOf(engine.session(), req.params.id))),
+  );
+  api.put(
+    '/sources/:id/viz',
+    route(async (req, res) => {
+      const { enabled } = parse(VizRequest, req.body, 'Télémétrie de source');
+      await engine.setSourceViz(req.params.id, enabled);
+      res.json(sourceOf(engine.session(), req.params.id));
+    }),
+  );
 
-  api.get('/sources/:id/processing-graph/response', route((req, res) => {
-    const source = find(engine.session(), req.params.id);
-    res.json(stageResponse(req.query, 'source', source.processing, source.variants, engine));
-  }));
+  api.get(
+    '/sources/:id/processing-graph/response',
+    route((req, res) => {
+      const source = find(engine.session(), req.params.id);
+      res.json(stageResponse(req.query, 'source', source.processing, source.variants, engine));
+    }),
+  );
 
-  api.get('/sources/:id/processing-graph', route(async (req, res) => {
-    const { session, definitions } = await engine.processingSnapshot({ sourceId: req.params.id });
-    res.json(sourceGraph(find(session, req.params.id), definitions, session));
-  }));
+  api.get(
+    '/sources/:id/processing-graph',
+    route(async (req, res) => {
+      const { session, definitions } = await engine.processingSnapshot({ sourceId: req.params.id });
+      res.json(sourceGraph(find(session, req.params.id), definitions, session));
+    }),
+  );
 
-  api.patch('/sources/:id', route(async (req, res) => {
-    const { id } = req.params;
-    const device = await engine.inputDevice();
-    const session = await engine.configureSources((current, { meterIdFor }) => {
-      const before = find(current, id);
-      const next = patchSource(current, id, req.body, device.inputChannelCount);
-      const after = find(next, id);
-      const moved = !sameInputRouting(before, after);
-      // ~mxReplaceSource construit d'abord les SynthDefs de la nouvelle largeur (jusqu'à environ 9 s pour 256, l'ancienne chaîne reste audible),
-      // puis fait descendre l'ancienne chaîne et monter la nouvelle dans un seul bundle.
-      const code = moved ? replaceSourceCode(after, meterIdFor(id)) : null;
-      return { session: next, code };
-    });
-    res.json(sourceOf(session, id));
-  }));
+  api.patch(
+    '/sources/:id',
+    route(async (req, res) => {
+      const { id } = req.params;
+      const device = await engine.inputDevice();
+      const session = await engine.configureSources((current, { meterIdFor }) => {
+        const before = find(current, id);
+        const next = patchSource(current, id, req.body, device.inputChannelCount);
+        const after = find(next, id);
+        const moved = !sameInputRouting(before, after);
+        // ~mxReplaceSource construit d'abord les SynthDefs de la nouvelle largeur (jusqu'à environ 9 s pour 256, l'ancienne chaîne reste audible),
+        // puis fait descendre l'ancienne chaîne et monter la nouvelle dans un seul bundle.
+        const code = moved ? replaceSourceCode(after, meterIdFor(id)) : null;
+        return { session: next, code };
+      });
+      res.json(sourceOf(session, id));
+    }),
+  );
 
-  api.delete('/sources/:id', route(async (req, res) => {
-    const { id } = req.params;
-    await engine.configureSources((current) => ({ session: removeSource(current, id), code: removeSourceCode(id) }));
-    res.status(204).end();
-  }));
+  api.delete(
+    '/sources/:id',
+    route(async (req, res) => {
+      const { id } = req.params;
+      await engine.configureSources((current) => ({ session: removeSource(current, id), code: removeSourceCode(id) }));
+      res.status(204).end();
+    }),
+  );
 
   // Routes littérales avant la route à paramètre `:stage`.
   const editBand = route(async (req, res) => {
@@ -114,45 +158,57 @@ export function registerSourceRoutes(api, engine) {
   });
   api.route('/sources/:id/processing/bandCompressor/:band').put(editBand).patch(editBand);
 
-  api.post('/sources/:id/processing/reset', route(async (req, res) => {
-    const { id } = req.params;
-    const session = await engine.mutate((current) => {
-      const next = resetSource(current, id);
-      return { session: next, code: sourceProcessingCode(id, find(next, id).processing) };
-    });
-    res.json(sourceOf(session, id));
-  }));
+  api.post(
+    '/sources/:id/processing/reset',
+    route(async (req, res) => {
+      const { id } = req.params;
+      const session = await engine.mutate((current) => {
+        const next = resetSource(current, id);
+        return { session: next, code: sourceProcessingCode(id, find(next, id).processing) };
+      });
+      res.json(sourceOf(session, id));
+    }),
+  );
 
-  api.post('/sources/:id/processing/bandCompressor/:band/reset', route(async (req, res) => {
-    const { id, band } = req.params;
-    known(BAND_GROUPS, band, 'Bande');
-    const session = await engine.mutate((current) => {
-      const next = resetSourceBand(current, id, band);
-      return { session: next, code: setSourceBandCode(id, band, find(next, id).processing.bandCompressor[band]) };
-    });
-    res.json(sourceOf(session, id));
-  }));
+  api.post(
+    '/sources/:id/processing/bandCompressor/:band/reset',
+    route(async (req, res) => {
+      const { id, band } = req.params;
+      known(BAND_GROUPS, band, 'Bande');
+      const session = await engine.mutate((current) => {
+        const next = resetSourceBand(current, id, band);
+        return { session: next, code: setSourceBandCode(id, band, find(next, id).processing.bandCompressor[band]) };
+      });
+      res.json(sourceOf(session, id));
+    }),
+  );
 
-  api.post('/sources/:id/processing/lp/reset-state', route(async (req, res) => {
-    const { id } = req.params;
-    const session = await engine.mutate((current) => {
-      if (find(current, id).processing.lp.model !== 'MoogFF') {
-        throw new ApiError('VALIDATION', 400, 'La réinitialisation d\'état ne concerne que le modèle MoogFF.');
-      }
-      return { session: current, code: resetMoogCode(id) };
-    });
-    res.json(sourceOf(session, id));
-  }));
+  api.post(
+    '/sources/:id/processing/lp/reset-state',
+    route(async (req, res) => {
+      const { id } = req.params;
+      const session = await engine.mutate((current) => {
+        if (find(current, id).processing.lp.model !== 'MoogFF') {
+          throw new ApiError('VALIDATION', 400, "La réinitialisation d'état ne concerne que le modèle MoogFF.");
+        }
+        return { session: current, code: resetMoogCode(id) };
+      });
+      res.json(sourceOf(session, id));
+    }),
+  );
 
-  api.post('/sources/:id/processing/:stage/reset', route(async (req, res) => {
-    const { id, stage } = req.params;
-    known(SOURCE_STAGES, stage, 'Étage de source');
-    const session = await engine.mutate((current) => {
-      const next = resetSourceStage(current, id, stage);
-      return { session: next, code: setSourceStageCode(id, stage, find(next, id).processing[stage]) };
-    });
-    res.json(sourceOf(session, id));
-  }));
+  api.post(
+    '/sources/:id/processing/:stage/reset',
+    route(async (req, res) => {
+      const { id, stage } = req.params;
+      known(SOURCE_STAGES, stage, 'Étage de source');
+      const session = await engine.mutate((current) => {
+        const next = resetSourceStage(current, id, stage);
+        return { session: next, code: setSourceStageCode(id, stage, find(next, id).processing[stage]) };
+      });
+      res.json(sourceOf(session, id));
+    }),
+  );
 
   const editStage = route(async (req, res) => {
     const { id, stage } = req.params;

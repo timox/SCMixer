@@ -2,7 +2,8 @@
 
 #include "ApiClient.h"
 
-class ScGraphResource : public QObject {
+class ScGraphResource : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(QVariantMap snapshot READ snapshot NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)

@@ -1,6 +1,8 @@
 #include "Presets.h"
 
-Presets::Presets(ApiClient *client, QObject *parent) : QObject(parent), m_client(client)
+Presets::Presets(ApiClient *client, QObject *parent)
+    : QObject(parent)
+    , m_client(client)
 {
     connect(client, &ApiClient::connectedChanged, this, [this] {
         if (m_client->isConnected()) {
@@ -44,19 +46,28 @@ quint64 Presets::save(const QString &name)
     return request;
 }
 
-void Presets::load(const QString &id) { mutate(ApiRoutes::postPresetsByIdApply(id)); }
-void Presets::remove(const QString &id) { mutate(ApiRoutes::deletePresetsById(id)); }
+void Presets::load(const QString &id)
+{
+    mutate(ApiRoutes::postPresetsByIdApply(id));
+}
+void Presets::remove(const QString &id)
+{
+    mutate(ApiRoutes::deletePresetsById(id));
+}
 
 void Presets::mutate(const ApiRoutes::Operation &route, const QVariantMap &body, quint64 request)
 {
     setError({});
-    m_client->request(route, this, [this, request, name = body.value("name").toString()](const auto &result) {
-        if (!result.code.isEmpty()) {
-            setError(result.message);
-            return;
-        }
-        if (request)
-            emit saved(request, name);
-        refresh();
-    }, body);
+    m_client->request(
+        route, this,
+        [this, request, name = body.value("name").toString()](const auto &result) {
+            if (!result.code.isEmpty()) {
+                setError(result.message);
+                return;
+            }
+            if (request)
+                emit saved(request, name);
+            refresh();
+        },
+        body);
 }

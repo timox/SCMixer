@@ -4,7 +4,8 @@
 #include "ApiClient.h"
 #include "SourceListModel.h"
 
-class ProcessingTarget : public QObject {
+class ProcessingTarget : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(QString targetId READ id CONSTANT)
     Q_PROPERTY(QString scope READ scope CONSTANT)
@@ -20,7 +21,8 @@ public:
     QVariantList graph() const { return m_graph; }
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void readCurve(const QString &stage, int points, QObject *owner, QJSValue done);
-    Q_INVOKABLE void readCurvePreview(const QString &stage, int points, const QVariantMap &overrides, QObject *owner, QJSValue done);
+    Q_INVOKABLE void readCurvePreview(const QString &stage, int points, const QVariantMap &overrides, QObject *owner,
+                                      QJSValue done);
     Q_INVOKABLE void readResponse(int points, const QVariantMap &overrides, QObject *owner, QJSValue done);
     Q_INVOKABLE void setFields(const QString &stage, const QVariantMap &fields);
     Q_INVOKABLE void setField(const QString &stage, const QString &key, const QVariant &value);
@@ -49,22 +51,32 @@ private:
     std::optional<QVariant> m_nextValue;
 };
 
-class ProcessingResources : public QObject {
+class ProcessingResources : public QObject
+{
     Q_OBJECT
 public:
     ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent = nullptr);
     Q_INVOKABLE void readLanes(QObject *owner, QJSValue done);
-    Q_INVOKABLE void setDestinations(const QString &lane, const QVariantList &destinations, qint64 revision, QObject *owner, QJSValue done);
+    Q_INVOKABLE void setDestinations(const QString &lane, const QVariantList &destinations, qint64 revision,
+                                     QObject *owner, QJSValue done);
     Q_INVOKABLE void readLaneLimits(QObject *owner, QJSValue done);
-    Q_INVOKABLE void editLaneStep(const QString &lane, const QString &step, QVariantMap edit, qint64 revision, QObject *owner, QJSValue done);
-    Q_INVOKABLE void insertLaneStep(const QString &lane, QVariantMap insertion, qint64 revision, QObject *owner, QJSValue done);
-    Q_INVOKABLE void removeLaneStep(const QString &lane, const QString &step, qint64 revision, QObject *owner, QJSValue done);
-    Q_INVOKABLE void editLaneCut(const QString &lane, const QString &step, bool add, double hz, qint64 revision, QObject *owner, QJSValue done);
-    Q_INVOKABLE void undoLane(const QString &lane, const QString &token, qint64 revision, QObject *owner, QJSValue done);
-    Q_INVOKABLE void monitorLane(const QString &lane, QVariantMap fields, qint64 revision, QObject *owner, QJSValue done);
-    Q_INVOKABLE void createBus(const QString &name, int width, const QVariantList &destinations, QObject *owner, QJSValue done);
+    Q_INVOKABLE void editLaneStep(const QString &lane, const QString &step, QVariantMap edit, qint64 revision,
+                                  QObject *owner, QJSValue done);
+    Q_INVOKABLE void insertLaneStep(const QString &lane, QVariantMap insertion, qint64 revision, QObject *owner,
+                                    QJSValue done);
+    Q_INVOKABLE void removeLaneStep(const QString &lane, const QString &step, qint64 revision, QObject *owner,
+                                    QJSValue done);
+    Q_INVOKABLE void editLaneCut(const QString &lane, const QString &step, bool add, double hz, qint64 revision,
+                                 QObject *owner, QJSValue done);
+    Q_INVOKABLE void undoLane(const QString &lane, const QString &token, qint64 revision, QObject *owner,
+                              QJSValue done);
+    Q_INVOKABLE void monitorLane(const QString &lane, QVariantMap fields, qint64 revision, QObject *owner,
+                                 QJSValue done);
+    Q_INVOKABLE void createBus(const QString &name, int width, const QVariantList &destinations, QObject *owner,
+                               QJSValue done);
     Q_INVOKABLE void removeBus(const QString &lane, qint64 revision, QObject *owner, QJSValue done);
-    Q_INVOKABLE void moveStep(const QString &lane, const QString &step, const QString &after, qint64 revision, QObject *owner, QJSValue done);
+    Q_INVOKABLE void moveStep(const QString &lane, const QString &step, const QString &after, qint64 revision,
+                              QObject *owner, QJSValue done);
     Q_INVOKABLE QObject *source(const QString &id);
     Q_INVOKABLE QObject *output(const QString &id);
 

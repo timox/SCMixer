@@ -5,7 +5,7 @@ import { MAX_CHANNELS, MAX_VARIANT_FORMULA_LENGTH } from '../contract/schemas.js
 import { SYNTHDEF_CATALOG } from '../contract/synthdef-catalog.js';
 
 const formulaRegion = /(^[ \t]*\/\/ formula:begin\r?\n)([\s\S]+?)(^[ \t]*\/\/ formula:end[ \t]*$)/m;
-const tokenPattern = /\s+|[\\~][A-Za-z][A-Za-z0-9_]*|[A-Za-z][A-Za-z0-9_]*|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[().,\[\]+*/-]/gy;
+const tokenPattern = /\s+|[\\~][A-Za-z][A-Za-z0-9_]*|[A-Za-z][A-Za-z0-9_]*|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[().,[\]+*/-]/gy;
 
 // Classes de traitement de signal. Les classes de routage, d'écriture et de télémétrie
 // restent dans la SynthDef hôte. Seul le nombre d'arguments obligatoires est précisé ici.

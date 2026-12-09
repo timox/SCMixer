@@ -2,7 +2,9 @@
 #include <utility>
 
 Benches::Benches(ApiClient *client, StateStore *store, QObject *parent)
-    : QObject(parent), m_client(client), m_store(store)
+    : QObject(parent)
+    , m_client(client)
+    , m_store(store)
 {
     connect(client, &ApiClient::connectedChanged, this, &Benches::syncAvailability);
     connect(store, &StateStore::engineChanged, this, &Benches::syncAvailability);
@@ -116,20 +118,23 @@ void Benches::sendEq(const ApiRoutes::Operation &route, const QVariantMap &body)
 {
     m_eqBusy = true;
     dismissError();
-    m_client->request(route, this, [this, gen = m_generation](const auto &result) {
-        if (gen != m_generation)
-            return;
-        m_eqBusy = false;
-        if (result.code.isEmpty())
-            m_eq = result.body.toMap();
-        else
-            m_error = result.message;
-        if (std::exchange(m_stopPending, false) && m_eq.value("running").toBool())
-            stopEq();
-        else if (!m_edits.isEmpty() && m_eq.value("running").toBool())
-            sendChanges();
-        else
-            m_edits.clear();
-        emit changed();
-    }, body);
+    m_client->request(
+        route, this,
+        [this, gen = m_generation](const auto &result) {
+            if (gen != m_generation)
+                return;
+            m_eqBusy = false;
+            if (result.code.isEmpty())
+                m_eq = result.body.toMap();
+            else
+                m_error = result.message;
+            if (std::exchange(m_stopPending, false) && m_eq.value("running").toBool())
+                stopEq();
+            else if (!m_edits.isEmpty() && m_eq.value("running").toBool())
+                sendChanges();
+            else
+                m_edits.clear();
+            emit changed();
+        },
+        body);
 }

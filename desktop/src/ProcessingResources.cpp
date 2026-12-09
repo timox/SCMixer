@@ -4,7 +4,10 @@
 #include <QUrlQuery>
 
 ProcessingTarget::ProcessingTarget(ApiClient *client, QString id, bool source, QObject *parent)
-    : QObject(parent), m_client(client), m_id(std::move(id)), m_source(source)
+    : QObject(parent)
+    , m_client(client)
+    , m_id(std::move(id))
+    , m_source(source)
 {
     connect(client, &ApiClient::connectedChanged, this, &ProcessingTarget::connectedChanged);
     connect(client, &ApiClient::eventReceived, this, [this](const QString &type, const QJsonObject &data) {
@@ -44,34 +47,39 @@ void ProcessingTarget::refresh()
 
 void ProcessingTarget::readCurve(const QString &stage, int points, QObject *owner, QJSValue done)
 {
-    readCurvePreview(stage,points,{},owner,std::move(done));
+    readCurvePreview(stage, points, {}, owner, std::move(done));
 }
 
-void ProcessingTarget::readCurvePreview(const QString &stage, int points, const QVariantMap &overrides, QObject *owner, QJSValue done)
+void ProcessingTarget::readCurvePreview(const QString &stage, int points, const QVariantMap &overrides, QObject *owner,
+                                        QJSValue done)
 {
     if (!owner || !done.isCallable())
         return;
     const bool preview = !overrides.isEmpty();
-    auto route = m_source
-        ? (preview ? ApiRoutes::postSourcesByIdProcessingGraphResponsePreview(m_id) : ApiRoutes::getSourcesByIdProcessingGraphResponse(m_id))
-        : (preview ? ApiRoutes::postOutputsByOutputProcessingGraphResponsePreview(m_id) : ApiRoutes::getOutputsByOutputProcessingGraphResponse(m_id));
+    auto route = m_source ? (preview ? ApiRoutes::postSourcesByIdProcessingGraphResponsePreview(m_id)
+                                     : ApiRoutes::getSourcesByIdProcessingGraphResponse(m_id))
+                          : (preview ? ApiRoutes::postOutputsByOutputProcessingGraphResponsePreview(m_id)
+                                     : ApiRoutes::getOutputsByOutputProcessingGraphResponse(m_id));
     QVariantMap body;
     if (preview) {
-        body = {{"stage",stage},{"points",points},{"overrides",overrides}};
+        body = {{"stage", stage}, {"points", points}, {"overrides", overrides}};
     } else {
         QUrlQuery query;
         if (!stage.isEmpty())
-            query.addQueryItem("stage",stage);
-        query.addQueryItem("points",QString::number(points));
+            query.addQueryItem("stage", stage);
+        query.addQueryItem("points", QString::number(points));
         route.path += "?" + query.toString(QUrl::FullyEncoded);
     }
-    m_client->request(route, owner, [owner, done = std::move(done)](const ApiClient::Result &result) {
-        if (auto *engine = qmlEngine(owner)) {
-            const auto response = result.body.toMap();
-            done.call({engine->toScriptValue(response.value("points").toList()),result.message,
-                       engine->toScriptValue(response.value("markers").toList())});
-        }
-    },body);
+    m_client->request(
+        route, owner,
+        [owner, done = std::move(done)](const ApiClient::Result &result) {
+            if (auto *engine = qmlEngine(owner)) {
+                const auto response = result.body.toMap();
+                done.call({engine->toScriptValue(response.value("points").toList()), result.message,
+                           engine->toScriptValue(response.value("markers").toList())});
+            }
+        },
+        body);
 }
 
 void ProcessingTarget::readResponse(int points, const QVariantMap &overrides, QObject *owner, QJSValue done)
@@ -87,10 +95,13 @@ void ProcessingTarget::readResponse(int points, const QVariantMap &overrides, QO
         body = {{"points", points}, {"overrides", overrides}};
     else
         route.path += "?points=" + QString::number(points);
-    m_client->request(route, owner, [owner, done = std::move(done)](const ApiClient::Result &result) {
-        if (auto *engine = qmlEngine(owner))
-            done.call({engine->toScriptValue(result.body.toMap()), result.message});
-    }, body);
+    m_client->request(
+        route, owner,
+        [owner, done = std::move(done)](const ApiClient::Result &result) {
+            if (auto *engine = qmlEngine(owner))
+                done.call({engine->toScriptValue(result.body.toMap()), result.message});
+        },
+        body);
 }
 
 void ProcessingTarget::setFields(const QString &stage, const QVariantMap &fields)
@@ -101,7 +112,7 @@ void ProcessingTarget::setFields(const QString &stage, const QVariantMap &fields
     const auto route = m_source && stage.startsWith(prefix)
         ? ApiRoutes::patchSourcesByIdProcessingBandCompressorByBand(m_id, stage.sliced(prefix.size()))
         : m_source ? ApiRoutes::patchSourcesByIdProcessingByStage(m_id, stage)
-                                : ApiRoutes::patchOutputsByOutputByStage(m_id, stage);
+                   : ApiRoutes::patchOutputsByOutputByStage(m_id, stage);
     m_client->patchStage(route, fields, this, [this, stage](const ApiClient::Result &result) {
         if (!result.code.isEmpty())
             emit failed(stage, result.message);
@@ -126,7 +137,7 @@ void ProcessingTarget::resetStage(const QString &stage)
     const auto route = m_source && stage.startsWith(prefix)
         ? ApiRoutes::postSourcesByIdProcessingBandCompressorByBandReset(m_id, stage.sliced(prefix.size()))
         : m_source ? ApiRoutes::postSourcesByIdProcessingByStageReset(m_id, stage)
-                                : ApiRoutes::postOutputsByOutputByStageReset(m_id, stage);
+                   : ApiRoutes::postOutputsByOutputByStageReset(m_id, stage);
     m_client->request(route, this, [this, stage](const ApiClient::Result &result) {
         if (!result.code.isEmpty())
             emit failed(stage, result.message);
@@ -137,18 +148,20 @@ void ProcessingTarget::resetLowPassState()
 {
     if (!m_source || !m_client->isConnected())
         return;
-    m_client->request(ApiRoutes::postSourcesByIdProcessingLpResetState(m_id), this, [this](const ApiClient::Result &result) {
-        if (!result.code.isEmpty())
-            emit failed("lp", result.message);
-    });
+    m_client->request(ApiRoutes::postSourcesByIdProcessingLpResetState(m_id), this,
+                      [this](const ApiClient::Result &result) {
+                          if (!result.code.isEmpty())
+                              emit failed("lp", result.message);
+                      });
 }
 
 void ProcessingTarget::reset()
 {
-    const auto route = m_source ? ApiRoutes::postSourcesByIdProcessingReset(m_id)
-                                : ApiRoutes::postOutputsByOutputReset(m_id);
+    const auto route
+        = m_source ? ApiRoutes::postSourcesByIdProcessingReset(m_id) : ApiRoutes::postOutputsByOutputReset(m_id);
     m_client->request(route, this, [this](const ApiClient::Result &result) {
-        if (!result.code.isEmpty()) emit failed({}, result.message);
+        if (!result.code.isEmpty())
+            emit failed({}, result.message);
     });
 }
 
@@ -166,18 +179,22 @@ void ProcessingTarget::setFirstChannel(int channel)
 
 void ProcessingTarget::putLatest(ApiRoutes::Operation route, QString field, QVariant value, QString stage)
 {
-    if (!m_client->isConnected()) return;
+    if (!m_client->isConnected())
+        return;
     if (m_putPending) {
         m_nextValue = value;
         return;
     }
     m_putPending = true;
-    m_client->request(route, this, [this, route, field, stage](const ApiClient::Result &result) {
-        if (!result.code.isEmpty()) emit failed(stage, result.message);
-        m_putPending = false;
-        if (const auto next = std::exchange(m_nextValue, {}))
-            putLatest(route, field, *next, stage);
-    }, {{field, value}});
+    m_client->request(route, this,
+                      [this, route, field, stage](const ApiClient::Result &result) {
+                          if (!result.code.isEmpty())
+                              emit failed(stage, result.message);
+                          m_putPending = false;
+                          if (const auto next = std::exchange(m_nextValue, {}))
+                              putLatest(route, field, *next, stage);
+                      },
+                      {{field, value}});
 }
 
 void ProcessingTarget::copyMasterToCue()
@@ -211,72 +228,80 @@ void ProcessingResources::readLaneLimits(QObject *owner, QJSValue done)
 void ProcessingResources::editLaneStep(const QString &lane, const QString &step, QVariantMap edit, qint64 revision,
                                        QObject *owner, QJSValue done)
 {
-    edit.insert("revision",revision);
-    m_client->request(ApiRoutes::patchLanesByIdStepsByStepId(lane,step), owner, laneReply(owner,std::move(done)), edit);
+    edit.insert("revision", revision);
+    m_client->request(ApiRoutes::patchLanesByIdStepsByStepId(lane, step), owner, laneReply(owner, std::move(done)),
+                      edit);
 }
 
-void ProcessingResources::insertLaneStep(const QString &lane, QVariantMap insertion, qint64 revision, QObject *owner, QJSValue done)
+void ProcessingResources::insertLaneStep(const QString &lane, QVariantMap insertion, qint64 revision, QObject *owner,
+                                         QJSValue done)
 {
-    insertion.insert("revision",revision);
-    m_client->request(ApiRoutes::postLanesByIdSteps(lane), owner, laneReply(owner,std::move(done)), insertion);
+    insertion.insert("revision", revision);
+    m_client->request(ApiRoutes::postLanesByIdSteps(lane), owner, laneReply(owner, std::move(done)), insertion);
 }
 
-void ProcessingResources::removeLaneStep(const QString &lane, const QString &step, qint64 revision, QObject *owner, QJSValue done)
+void ProcessingResources::removeLaneStep(const QString &lane, const QString &step, qint64 revision, QObject *owner,
+                                         QJSValue done)
 {
-    auto route = ApiRoutes::deleteLanesByIdStepsByStepId(lane,step);
+    auto route = ApiRoutes::deleteLanesByIdStepsByStepId(lane, step);
     route.path += "?revision=" + QString::number(revision);
-    m_client->request(route,owner,laneReply(owner,std::move(done)));
+    m_client->request(route, owner, laneReply(owner, std::move(done)));
 }
 
 void ProcessingResources::editLaneCut(const QString &lane, const QString &step, bool add, double hz, qint64 revision,
-                                     QObject *owner, QJSValue done)
+                                      QObject *owner, QJSValue done)
 {
-    const auto route = add ? ApiRoutes::postLanesByIdStepsByStepIdCuts(lane,step)
-                           : ApiRoutes::deleteLanesByIdStepsByStepIdCuts(lane,step);
-    m_client->request(route,owner,laneReply(owner,std::move(done)),{{"hz",hz},{"revision",revision}});
+    const auto route = add ? ApiRoutes::postLanesByIdStepsByStepIdCuts(lane, step)
+                           : ApiRoutes::deleteLanesByIdStepsByStepIdCuts(lane, step);
+    m_client->request(route, owner, laneReply(owner, std::move(done)), {{"hz", hz}, {"revision", revision}});
 }
 
-void ProcessingResources::undoLane(const QString &lane, const QString &token, qint64 revision, QObject *owner, QJSValue done)
+void ProcessingResources::undoLane(const QString &lane, const QString &token, qint64 revision, QObject *owner,
+                                   QJSValue done)
 {
-    m_client->request(ApiRoutes::postLanesByIdUndo(lane),owner,laneReply(owner,std::move(done)),
-                      {{"token",token},{"revision",revision}});
+    m_client->request(ApiRoutes::postLanesByIdUndo(lane), owner, laneReply(owner, std::move(done)),
+                      {{"token", token}, {"revision", revision}});
 }
 
-void ProcessingResources::monitorLane(const QString &lane, QVariantMap fields, qint64 revision, QObject *owner, QJSValue done)
+void ProcessingResources::monitorLane(const QString &lane, QVariantMap fields, qint64 revision, QObject *owner,
+                                      QJSValue done)
 {
-    fields.insert("revision",revision);
-    m_client->request(ApiRoutes::patchLanesByIdMonitor(lane),owner,laneReply(owner,std::move(done)),fields);
+    fields.insert("revision", revision);
+    m_client->request(ApiRoutes::patchLanesByIdMonitor(lane), owner, laneReply(owner, std::move(done)), fields);
 }
 
-void ProcessingResources::createBus(const QString &name, int width, const QVariantList &destinations, QObject *owner, QJSValue done)
+void ProcessingResources::createBus(const QString &name, int width, const QVariantList &destinations, QObject *owner,
+                                    QJSValue done)
 {
-    m_client->request(ApiRoutes::postLanes(),owner,laneReply(owner,std::move(done)),
-                      {{"name",name},{"width",width},{"destinations",destinations}});
+    m_client->request(ApiRoutes::postLanes(), owner, laneReply(owner, std::move(done)),
+                      {{"name", name}, {"width", width}, {"destinations", destinations}});
 }
 
 void ProcessingResources::removeBus(const QString &lane, qint64 revision, QObject *owner, QJSValue done)
 {
     auto route = ApiRoutes::deleteLanesById(lane);
     route.path += "?revision=" + QString::number(revision);
-    m_client->request(route,owner,laneReply(owner,std::move(done)));
+    m_client->request(route, owner, laneReply(owner, std::move(done)));
 }
 
-void ProcessingResources::setDestinations(const QString &lane, const QVariantList &destinations,
-                                         qint64 revision, QObject *owner, QJSValue done)
+void ProcessingResources::setDestinations(const QString &lane, const QVariantList &destinations, qint64 revision,
+                                          QObject *owner, QJSValue done)
 {
     m_client->request(ApiRoutes::putLanesByIdDestinations(lane), owner, laneReply(owner, std::move(done)),
-                      {{"destinations",destinations},{"revision",revision}});
+                      {{"destinations", destinations}, {"revision", revision}});
 }
 
-void ProcessingResources::moveStep(const QString &lane, const QString &step, const QString &after,
-                                   qint64 revision, QObject *owner, QJSValue done)
+void ProcessingResources::moveStep(const QString &lane, const QString &step, const QString &after, qint64 revision,
+                                   QObject *owner, QJSValue done)
 {
     m_client->request(ApiRoutes::patchLanesByIdStepsByStepId(lane, step), owner, laneReply(owner, std::move(done)),
                       {{"after", after}, {"revision", revision}});
 }
 
 ProcessingResources::ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent)
-    : QObject(parent), m_client(client), m_sources(sources)
+    : QObject(parent)
+    , m_client(client)
+    , m_sources(sources)
 {
     connect(sources, &SourceListModel::rowsRemoved, this, [this] {
         for (auto it = m_sourceTargets.begin(); it != m_sourceTargets.end();) {

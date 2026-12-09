@@ -1,5 +1,7 @@
 # Refonte graphique de l'interface Qt de SCMixer
 
+> **Mise à jour du 8 décembre 2026.** La direction graphique cible (fonds étagés, IBM Plex, couleurs par sens, barre unique) est validée. Elle **amende** les étapes A (palette), B (barre), C et D (console, traitements) de ce document : lire d'abord [`direction-cible-agent.md`](direction-cible-agent.md). Les règles, prérequis, hors-périmètre et la validation de fin ci-dessous restent valables. La décision « Police » est tranchée : IBM Plex Sans et Mono embarquées.
+
 Consigne pour un agent de code qui travaille dans `timox/SCMixer`, **après** la restructuration décrite dans `restructuration-gui-agent.md` et son complément `restructuration-graphe-audio-agent.md` (lot 7). Référence d'analyse : commit `0bfcde7`.
 
 ## Ta mission

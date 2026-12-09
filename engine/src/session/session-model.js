@@ -1,7 +1,16 @@
 import {
-  Session, SourceCreate, SourcePatch, SourceProcessing, CompBand, Crossover, Output,
-  SOURCE_STAGES, OUTPUT_STAGES, BAND_GROUPS,
-  defaultSourceProcessing, defaultOutput,
+  Session,
+  SourceCreate,
+  SourcePatch,
+  SourceProcessing,
+  CompBand,
+  Crossover,
+  Output,
+  SOURCE_STAGES,
+  OUTPUT_STAGES,
+  BAND_GROUPS,
+  defaultSourceProcessing,
+  defaultOutput,
 } from '../contract/schemas.js';
 import { ApiError, codes } from '../contract/errors.js';
 import { assignInputs, contiguousInputs, migrateSourceInputs, checkSourceInputs } from './source-inputs.js';
@@ -76,9 +85,14 @@ function withSource(session, i, source) {
 
 export function addSource(session, input, capacity) {
   const data = parse(SourceCreate, input, 'Source');
-  const source = assignInputs({
-    id: 'src-' + session.nextSourceSeq, ...(data.name && { name: data.name }), processing: defaultSourceProcessing(),
-  }, data.inputs ?? contiguousInputs(data.firstChannel, data.width));
+  const source = assignInputs(
+    {
+      id: 'src-' + session.nextSourceSeq,
+      ...(data.name && { name: data.name }),
+      processing: defaultSourceProcessing(),
+    },
+    data.inputs ?? contiguousInputs(data.firstChannel, data.width),
+  );
   checkSourceInputs([...session.sources, source], capacity);
   const next = clone(session);
   next.sources.push(source);
@@ -98,8 +112,9 @@ export function patchSource(session, id, patch, capacity) {
   }
   if (data.inputs) source = assignInputs(source, data.inputs);
   else if (data.firstChannel !== undefined || data.width !== undefined) {
-    const entries = contiguousInputs(data.firstChannel ?? source.firstChannel, data.width ?? source.width)
-      .map((input, index) => ({...source.inputs[index], ...input}));
+    const entries = contiguousInputs(data.firstChannel ?? source.firstChannel, data.width ?? source.width).map(
+      (input, index) => ({ ...source.inputs[index], ...input }),
+    );
     source = assignInputs(source, entries);
   }
   const sources = session.sources.map((s, k) => (k === i ? source : s));
@@ -125,7 +140,11 @@ function stageValue(current, value, partial) {
 export function setSourceStage(session, id, stage, value, partial = false) {
   const i = indexOfSource(session, id);
   if (!SOURCE_STAGES.includes(stage)) throw fail('VALIDATION', `Étage de source inconnu : ${stage}.`);
-  const data = parse(SourceProcessing.shape[stage], stageValue(session.sources[i].processing[stage], value, partial), `Étage ${stage}`);
+  const data = parse(
+    SourceProcessing.shape[stage],
+    stageValue(session.sources[i].processing[stage], value, partial),
+    `Étage ${stage}`,
+  );
   const source = clone(session.sources[i]);
   source.processing[stage] = data;
   clearIncompatibleVariant(source, stage, data);
@@ -135,7 +154,11 @@ export function setSourceStage(session, id, stage, value, partial = false) {
 export function setSourceBand(session, id, band, value, partial = false) {
   const i = indexOfSource(session, id);
   if (!BAND_GROUPS.includes(band)) throw fail('VALIDATION', `Bande inconnue : ${band}.`);
-  const data = parse(band === 'crossover' ? Crossover : CompBand, stageValue(session.sources[i].processing.bandCompressor[band], value, partial), `Bande ${band}`);
+  const data = parse(
+    band === 'crossover' ? Crossover : CompBand,
+    stageValue(session.sources[i].processing.bandCompressor[band], value, partial),
+    `Bande ${band}`,
+  );
   const source = clone(session.sources[i]);
   source.processing.bandCompressor[band] = data;
   return withSource(session, i, source);
@@ -182,9 +205,8 @@ export function setOutputStage(session, output, stage, value, partial = false) {
 export function selectProcessingVariant(session, id, variant) {
   const { scope, stage, native } = variant;
   const settings = native ? variant.settings : { ...variant.settings, inserted: true };
-  const next = scope === 'source'
-    ? setSourceStage(session, id, stage, settings)
-    : setOutputStage(session, id, stage, settings);
+  const next =
+    scope === 'source' ? setSourceStage(session, id, stage, settings) : setOutputStage(session, id, stage, settings);
   const target = scope === 'source' ? next.sources[indexOfSource(next, id)] : next.outputs[id];
   if (native) clearVariant(target, stage);
   else target.variants = { ...target.variants, [stage]: clone(variant) };
@@ -246,7 +268,7 @@ export function replaceSessionContent(session, content) {
   const ids = new Set(sources.map((s) => s.id));
   if (ids.size !== sources.length) throw fail('VALIDATION', 'Identifiants de source en double.');
   for (const source of sources) {
-    const previous = session.sources.find(s => s.id === source.id);
+    const previous = session.sources.find((s) => s.id === source.id);
     source.nextInputSeq = Math.max(source.nextInputSeq, previous?.nextInputSeq ?? 1);
   }
   checkSourceInputs(sources);
@@ -256,7 +278,7 @@ export function replaceSessionContent(session, content) {
     sources: clone(sources),
     outputs: clone(outputs),
     outputChannels: parse(shape.outputChannels, content?.outputChannels, 'Canaux de sortie'),
-    ...(content?.lanes !== undefined && {lanes:parse(shape.lanes,content.lanes,'Couloirs')}),
+    ...(content?.lanes !== undefined && { lanes: parse(shape.lanes, content.lanes, 'Couloirs') }),
   };
   // Le preset fournit son routage complet. Seules les révisions viennent de la session en cours.
   return synchronizeLanes(incoming, { sources, lanes: session.lanes });

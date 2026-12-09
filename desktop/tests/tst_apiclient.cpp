@@ -8,7 +8,8 @@
 
 #include "FakeApiTransport.h"
 
-class TestApiClient : public QObject {
+class TestApiClient : public QObject
+{
     Q_OBJECT
 
 private slots:
@@ -19,7 +20,9 @@ private slots:
         ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
         const auto route = ApiRoutes::patchSourcesByIdProcessingByStage("src-1", "eq");
         QList<QString> replies;
-        auto receive = [&](const ApiClient::Result &result) { replies.append(result.code); };
+        auto receive = [&](const ApiClient::Result &result) {
+            replies.append(result.code);
+        };
         api.patchStage(route, {{"low", 1}}, this, receive);
         api.patchStage(route, {{"mid", 2}}, this, receive);
         {
@@ -54,13 +57,14 @@ private slots:
         api.request(route, this, [&](const auto &r) { replies.append(r.code); });
         transport.reply(1, 409, R"({"error":{"code":"BUSY"}})");
         transport.reply(0, 200, R"({"key":"first"})");
-        QCOMPARE(replies, QStringList({"BUSY","first"}));
+        QCOMPARE(replies, QStringList({"BUSY", "first"}));
 
         {
             QObject transient;
             api.request(ApiRoutes::getSourcesById("a/b %"), &transient, [&](const auto &) { QFAIL("Vue détruite"); });
         }
-        QCOMPARE(transport.requests.last().url.toEncoded(), QByteArray("http://127.0.0.1:3100/api/sources/a%2Fb%20%25"));
+        QCOMPARE(transport.requests.last().url.toEncoded(),
+                 QByteArray("http://127.0.0.1:3100/api/sources/a%2Fb%20%25"));
         transport.reply(2, 200, "{}");
         api.request(route, this, [&](const auto &r) { replies.append(r.code); });
         emit channel.disconnected();
@@ -75,8 +79,11 @@ private slots:
         FakeChannel channel;
         ApiClient api(QUrl("http://127.0.0.1:3100"), &transport, &channel);
         ApiClient::Result last;
-        auto receive = [&last](const auto &result) { last = result; };
-        api.request(ApiRoutes::patchOutputsByOutputByStage("master", "compressor"), this, receive, {{"model","FaustRMS"}});
+        auto receive = [&last](const auto &result) {
+            last = result;
+        };
+        api.request(ApiRoutes::patchOutputsByOutputByStage("master", "compressor"), this, receive,
+                    {{"model", "FaustRMS"}});
         transport.reply(0, 409, R"({"error":{"code":"MODEL_UNAVAILABLE","message":"Modèle indisponible."}})");
         QCOMPARE(last.code, "MODEL_UNAVAILABLE");
         QCOMPARE(last.message, "Modèle indisponible.");
@@ -150,7 +157,9 @@ private slots:
         QCOMPARE(transport.requests.size(), 2);
         emit channel.textReceived(R"({"type":"stateChanged","data":{"outputs":{"master":{"mix":{"volume":1}}}}})");
         emit channel.textReceived(R"({"type":"stateChanged","data":{"outputs":{"master":{"mix":{"volume":0.2}}}}})");
-        auto volume = [&store]() { return store.master().value("mix").toMap().value("volume").toDouble(); };
+        auto volume = [&store]() {
+            return store.master().value("mix").toMap().value("volume").toDouble();
+        };
         transport.reply(0, 200, R"({"outputs":{"master":{"mix":{"volume":1}}}})");
         QCOMPARE(volume(), 0.2);
         transport.reply(1, 200, R"({"catalogue":true})");
@@ -193,7 +202,6 @@ private slots:
         QCOMPARE(events[0][0].toString(), QString("sourceMeter"));
         QCOMPARE(events[0][1].toJsonObject().value("peakDb").toDouble(), -6.0);
     }
-
 };
 
 QTEST_GUILESS_MAIN(TestApiClient)

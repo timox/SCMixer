@@ -3,7 +3,8 @@
 #include "ApiClient.h"
 #include "StateStore.h"
 
-class Analyzer : public QObject {
+class Analyzer : public QObject
+{
     Q_OBJECT
     Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)
     Q_PROPERTY(QVariantMap spectrum READ spectrum NOTIFY spectrumChanged)

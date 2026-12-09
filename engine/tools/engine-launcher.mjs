@@ -31,7 +31,10 @@ function defaultDeps(env) {
     spawn: nodeSpawn,
     fetch: globalThis.fetch,
     kill: (pid) => process.kill(pid),
-    sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+    sleep: (ms) =>
+      new Promise((resolve) => {
+        setTimeout(resolve, ms);
+      }),
   };
 }
 
@@ -50,20 +53,27 @@ function context(deps) {
 /** Entrées « service » avec l'état du processus : running (même PID et même commande), reassigned, gone. */
 async function classify(ctx, deps) {
   const processes = await deps.listProcesses();
-  return ctx.registry.entries().filter((e) => e.role === ROLE).map((entry) => {
-    const proc = processes.find((p) => p.pid === entry.pid);
-    let state = 'gone';
-    if (proc) state = proc.command === entry.command ? 'running' : 'reassigned';
-    return { entry, state };
-  });
+  return ctx.registry
+    .entries()
+    .filter((e) => e.role === ROLE)
+    .map((entry) => {
+      const proc = processes.find((p) => p.pid === entry.pid);
+      let state = 'gone';
+      if (proc) state = proc.command === entry.command ? 'running' : 'reassigned';
+      return { entry, state };
+    });
 }
 
 async function engineStatus(ctx, deps, timeoutMs = 2000, expectedPid) {
   try {
     const res = await deps.fetch(`${ctx.base}/api/engine`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return null;
-    if (expectedPid && (res.headers?.get('X-SCMixer-Service') !== serviceIdentity ||
-        res.headers?.get('X-SCMixer-Pid') !== String(expectedPid))) return null;
+    if (
+      expectedPid &&
+      (res.headers?.get('X-SCMixer-Service') !== serviceIdentity ||
+        res.headers?.get('X-SCMixer-Pid') !== String(expectedPid))
+    )
+      return null;
     return (await res.json()).status ?? null;
   } catch {
     return null;
@@ -80,8 +90,10 @@ export async function start(args, deps) {
   const entries = await classify(ctx, deps);
   const alive = entries.find((e) => e.state === 'running');
   if (alive) {
-    if (!await engineStatus(ctx, deps, 2000, alive.entry.pid)) {
-      deps.log("Le moteur inscrit ne correspond pas à cette installation ou ne répond pas. Fermez SCMixer et relancez son installateur.");
+    if (!(await engineStatus(ctx, deps, 2000, alive.entry.pid))) {
+      deps.log(
+        'Le moteur inscrit ne correspond pas à cette installation ou ne répond pas. Fermez SCMixer et relancez son installateur.',
+      );
       return 1;
     }
     deps.log(`Le service est déjà démarré (PID ${alive.entry.pid}).`);
@@ -89,14 +101,18 @@ export async function start(args, deps) {
   }
   for (const { entry, state } of entries) {
     ctx.registry.remove(entry.pid);
-    if (state === 'reassigned') deps.log(`PID ${entry.pid} réattribué à un autre programme ; non arrêté, retiré du registre.`);
+    if (state === 'reassigned')
+      deps.log(`PID ${entry.pid} réattribué à un autre programme ; non arrêté, retiré du registre.`);
   }
 
   const out = fs.openSync(ctx.logFile, 'a');
   let child;
   try {
     child = deps.spawn(process.execPath, ['src/main.js', ...args], {
-      cwd: ENGINE_DIR, detached: true, windowsHide: true, stdio: ['ignore', out, out],
+      cwd: ENGINE_DIR,
+      detached: true,
+      windowsHide: true,
+      stdio: ['ignore', out, out],
     });
   } finally {
     fs.closeSync(out);
@@ -155,14 +171,19 @@ export async function stop(deps) {
     }
     // Arrêt propre de SuperCollider d'abord (le service n'exécute pas son propre arrêt quand Windows le termine).
     try {
-      const response = await deps.fetch(`${ctx.base}/api/engine/stop`, { method: 'POST', signal: AbortSignal.timeout(STOP_TIMEOUT_MS) });
+      const response = await deps.fetch(`${ctx.base}/api/engine/stop`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(STOP_TIMEOUT_MS),
+      });
       if (response.ok === false) {
         const body = await response.json().catch(() => ({}));
         deps.log(body.error?.message ?? `Arrêt refusé (HTTP ${response.status}).`);
         code = 1;
         continue;
       }
-    } catch { /* moteur déjà arrêté ou service muet : l'arrêt du processus suit */ }
+    } catch {
+      /* moteur déjà arrêté ou service muet : l'arrêt du processus suit */
+    }
     try {
       deps.kill(entry.pid);
     } catch (e) {
@@ -199,8 +220,13 @@ export async function run(argv, deps = defaultDeps(process.env)) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  run(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => {
-    console.error(e.message);
-    process.exitCode = 1;
-  });
+  run(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (e) => {
+      console.error(e.message);
+      process.exitCode = 1;
+    },
+  );
 }

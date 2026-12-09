@@ -3,7 +3,8 @@
 #include <QAbstractListModel>
 #include "ApiClient.h"
 
-class EngineLog : public QAbstractListModel {
+class EngineLog : public QAbstractListModel
+{
     Q_OBJECT
     Q_PROPERTY(QString lastActionError READ lastActionError NOTIFY lastActionErrorChanged)
     Q_PROPERTY(QString error READ error NOTIFY statusChanged)

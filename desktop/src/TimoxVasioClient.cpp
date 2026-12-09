@@ -9,13 +9,12 @@
 namespace {
 // Versions du contrat api-v1.json acceptées (enum apiVersion de definitions.state).
 const QStringList kApiVersions{QStringLiteral("1.0"), QStringLiteral("1.1")};
-}
+} // namespace
 
 TimoxVasioClient::TimoxVasioClient(HttpTransport *transport, QObject *parent)
     : QObject(parent)
     , m_transport(transport)
-{
-}
+{ }
 
 void TimoxVasioClient::fail(const QString &message)
 {
@@ -50,15 +49,19 @@ void TimoxVasioClient::applyState(const QJsonObject &state)
         return;
     }
     QString scsynthPid;
-    for (const QJsonValue &clientValue : state.value(QStringLiteral("virtualDrivers")).toObject().value(QStringLiteral("clients")).toArray()) {
+    for (const QJsonValue &clientValue :
+         state.value(QStringLiteral("virtualDrivers")).toObject().value(QStringLiteral("clients")).toArray()) {
         const QJsonObject client = clientValue.toObject();
-        if (client.value(QStringLiteral("processName")).toString().compare(QStringLiteral("scsynth.exe"), Qt::CaseInsensitive) == 0) {
+        if (client.value(QStringLiteral("processName"))
+                .toString()
+                .compare(QStringLiteral("scsynth.exe"), Qt::CaseInsensitive)
+            == 0) {
             scsynthPid = QString::number(client.value(QStringLiteral("pid")).toInt());
             break;
         }
     }
     const QString owner = scsynthPid.isEmpty() ? QStringLiteral("(?:app:scsynth\\.exe|\\d+)")
-                                                : QStringLiteral("(?:app:scsynth\\.exe|%1)").arg(scsynthPid);
+                                               : QStringLiteral("(?:app:scsynth\\.exe|%1)").arg(scsynthPid);
     const QRegularExpression endpoint(QStringLiteral("^virtual:TimoxVasio:%1:(input|output):(\\d+)$").arg(owner),
                                       QRegularExpression::CaseInsensitiveOption);
     const QRegularExpression scsynthOutput(QStringLiteral("^virtual:TimoxVasio:%1:output:\\d+$").arg(owner),
@@ -77,23 +80,23 @@ void TimoxVasioClient::applyState(const QJsonObject &state)
     }
     const QJsonArray configuredRoutes = state.value(QStringLiteral("configuredRoutes")).toArray();
     const QJsonArray routes = configuredRoutes.isEmpty() && !state.contains(QStringLiteral("configuredRoutes"))
-                                  ? state.value(QStringLiteral("routes")).toArray()
-                                  : configuredRoutes;
+        ? state.value(QStringLiteral("routes")).toArray()
+        : configuredRoutes;
     for (const QJsonValue &v : routes) {
         const QJsonObject route = v.toObject();
         const QString from = route.value(QStringLiteral("sourceEndpointId")).toString();
         const QString to = route.value(QStringLiteral("destinationEndpointId")).toString();
         const QVariantMap info{{QStringLiteral("gainDb"), route.value(QStringLiteral("gainDb")).toDouble()},
                                {QStringLiteral("mute"), route.value(QStringLiteral("mute")).toBool()}};
-        if (const auto m = endpoint.match(to); m.hasMatch() && m.captured(1) == QStringLiteral("input")
-            && !scsynthOutput.match(from).hasMatch()) {
+        if (const auto m = endpoint.match(to);
+            m.hasMatch() && m.captured(1) == QStringLiteral("input") && !scsynthOutput.match(from).hasMatch()) {
             QVariantMap entry = info;
             entry.insert(QStringLiteral("endpointId"), from);
             entry.insert(QStringLiteral("active"), activeRoutes.contains(from + QChar(0x1f) + to));
             feeds[m.captured(2).toInt()].append(entry);
         }
-        if (const auto m = endpoint.match(from); m.hasMatch() && m.captured(1) == QStringLiteral("output")
-            && !scsynthInput.match(to).hasMatch()) {
+        if (const auto m = endpoint.match(from);
+            m.hasMatch() && m.captured(1) == QStringLiteral("output") && !scsynthInput.match(to).hasMatch()) {
             QVariantMap entry = info;
             entry.insert(QStringLiteral("endpointId"), to);
             entry.insert(QStringLiteral("active"), activeRoutes.contains(from + QChar(0x1f) + to));
@@ -105,7 +108,8 @@ void TimoxVasioClient::applyState(const QJsonObject &state)
         m_inputs.append(QVariantMap{{QStringLiteral("channel"), it.key()}, {QStringLiteral("sources"), it.value()}});
     m_outputs.clear();
     for (int channel = 1; channel <= OutputChannels; ++channel)
-        m_outputs.append(QVariantMap{{QStringLiteral("channel"), channel}, {QStringLiteral("destinations"), destinations.value(channel)}});
+        m_outputs.append(QVariantMap{{QStringLiteral("channel"), channel},
+                                     {QStringLiteral("destinations"), destinations.value(channel)}});
     m_error.clear();
     emit changed();
 }

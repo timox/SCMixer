@@ -10,14 +10,28 @@ import { ProcessRegistry } from '../src/runtime/process-registry.js';
 const EXE = 'C:\\Program Files\\TimoxVasio\\resources\\backend\\TimoxVirtualAsioEngine.exe';
 const body = (engine = {}, apiVersion = '1.1') => ({
   apiVersion,
-  engine: { state: 'running', physicalDriverId: 'drv', sampleRate: 48000, bufferFrames: 2048, lastError: null, ...engine },
+  engine: {
+    state: 'running',
+    physicalDriverId: 'drv',
+    sampleRate: 48000,
+    bufferFrames: 2048,
+    lastError: null,
+    ...engine,
+  },
 });
 const notReady = (re) => (e) => e.code === 'TIMOXVASIO_NOT_READY' && e.status === 409 && re.test(e.message);
 
 /** Hôte simulé : état modifiable, joignable ou non selon l'URL. */
 function world({ reachable = () => true, state = body(), hosts = [], startFlipsTo = 'running' } = {}) {
   const w = {
-    reachable, state, hosts, urls: [], spawns: [], wsCommands: [], wsUrls: [], killed: [],
+    reachable,
+    state,
+    hosts,
+    urls: [],
+    spawns: [],
+    wsCommands: [],
+    wsUrls: [],
+    killed: [],
     fetchImpl: async (url, opts) => {
       assert.ok(opts.signal);
       w.urls.push(url);
@@ -42,7 +56,16 @@ function world({ reachable = () => true, state = body(), hosts = [], startFlipsT
         setImmediate(() => {
           this.emit('message', Buffer.from(JSON.stringify({ event: 'engine.status', payload: {} })));
           if (w.wsFail) {
-            this.emit('message', Buffer.from(JSON.stringify({ id: msg.id, success: false, error: { code: w.failureCode || 'AUDIO_ENGINE_UNAVAILABLE', message: 'indisponible' } })));
+            this.emit(
+              'message',
+              Buffer.from(
+                JSON.stringify({
+                  id: msg.id,
+                  success: false,
+                  error: { code: w.failureCode || 'AUDIO_ENGINE_UNAVAILABLE', message: 'indisponible' },
+                }),
+              ),
+            );
             return;
           }
           if (startFlipsTo) w.state = body({ state: startFlipsTo });
@@ -58,99 +81,164 @@ function world({ reachable = () => true, state = body(), hosts = [], startFlipsT
       child.pid = 9100;
       child.stdout = new EventEmitter();
       child.stderr = new EventEmitter();
-      child.kill = () => { w.killed.push(child.pid); };
+      child.kill = () => {
+        w.killed.push(child.pid);
+      };
       child.unref = () => {};
       w.spawns.push({ exe, args, opts, child });
-      if (w.apiReadyPort) setImmediate(() => child.stdout.emit('data', Buffer.from(`{"event":"api.ready","port":${w.apiReadyPort}}\n`)));
+      if (w.apiReadyPort)
+        setImmediate(() => child.stdout.emit('data', Buffer.from(`{"event":"api.ready","port":${w.apiReadyPort}}\n`)));
       return child;
     },
   };
   return w;
 }
 
-const mk = (w, extra = {}) => new TimoxVasioClient({
-  apiUrl: 'http://127.0.0.1:52525/', fetchImpl: w.fetchImpl, WebSocketImpl: w.WebSocketImpl, spawnImpl: w.spawnImpl,
-  listHostProcesses: w.listHostProcesses, engineExe: EXE, existsImpl: w.existsImpl,
-  timeouts: { read: 50, ready: 60, command: 200, running: 150, reconfiguring: 100, poll: 5 }, ...extra,
-});
-const tmpRegistry = () => new ProcessRegistry({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'mx-tv-')), listProcesses: async () => [] });
-
-test('publication des entrées : attend les canaux alloués et des callbacks actifs après acquittement', { timeout: 2000 }, async () => {
-  const w = world({ startFlipsTo: null });
-  const states = [
-    { channels: [13, 14], callbacks: 1 },
-    { channels: [13, 14], callbacks: 2 },
-    { channels: [9, 10, 13, 14], callbacks: 3 },
-  ];
-  let readingsBeforeAttachment = 0;
-  const mixer = mk(w, {
-    fetchImpl: async () => {
-      if (!w.wsCommands.length && readingsBeforeAttachment++ === 0) {
-        return { ok: true, json: async () => body({ state: 'stopped' }) };
-      }
-      const { channels, callbacks } = w.wsCommands.length ? states.shift() : { channels: [], callbacks: 0 };
-      return { ok: true, json: async () => ({
-        ...body(),
-        clientRoutings: w.wsCommands.map((command) => command.payload),
-        virtualDrivers: [{ id: 'TimoxVasio', clients: [{
-          pid: 42, inputChannels: channels, activity: { state: 'running', callbackCount: callbacks },
-        }] }],
-      }) };
-    },
+const mk = (w, extra = {}) =>
+  new TimoxVasioClient({
+    apiUrl: 'http://127.0.0.1:52525/',
+    fetchImpl: w.fetchImpl,
+    WebSocketImpl: w.WebSocketImpl,
+    spawnImpl: w.spawnImpl,
+    listHostProcesses: w.listHostProcesses,
+    engineExe: EXE,
+    existsImpl: w.existsImpl,
+    timeouts: { read: 50, ready: 60, command: 200, running: 150, reconfiguring: 100, poll: 5 },
+    ...extra,
   });
-  try {
-    const sources = [{ id: 'src-1', name: 'Renoise', firstChannel: 13, width: 4, inputs: [
-      { id: 'src-1.in1', first: 13, width: 2, name: 'Batterie' }, { id: 'src-1.in2', first: 9, width: 2 },
-    ] }, { id: 'src-2', name: 'Enregistreur', firstChannel: 13, width: 2 }];
-    const session = { sources, outputChannels: { master: 5, cue: 1 } };
-    await mixer.publishInputs(session, 42);
-    assert.equal(readingsBeforeAttachment, 2);
-    assert.equal(states.length, 0);
-    assert.equal(w.wsCommands[0].command, 'client.routing.publish');
-    assert.deepEqual(w.wsCommands[0].payload.sources.map(s => [s.id, s.name, s.inputChannels]), [
-      ['src-1.in1', 'Renoise · Batterie', [13, 14]], ['src-1.in2', 'Renoise · Entrées 9–10', [9, 10]],
-      ['src-2.in1', 'Enregistreur', [13, 14]],
-    ]);
-    assert.deepEqual(w.wsCommands[0].payload.outputs.map((output) => output.outputChannels), [[5, 6], [1, 2]]);
-    assert.deepEqual(w.wsCommands[0].payload.routes, []);
-    sources[1].inputs = [{id:'src-2.in1',first:13,width:2,name:'Retour'}];
-    sources[0].inputs[0].name = 'Basse';
-    states.push(...[4,5,6].map(callbacks => ({ channels: [9,10,13,14], callbacks })));
-    await mixer.publishInputs(session, 42);
-    assert.equal(w.wsCommands[1].payload.sources[0].id, 'src-1.in1');
-    assert.equal(w.wsCommands[1].payload.sources[0].name, 'Renoise · Basse');
-    assert.equal(w.wsCommands[1].payload.sources[2].name, 'Enregistreur · Retour');
-    assert.equal(w.wsCommands[1].payload.revision, w.wsCommands[0].payload.revision + 1);
-  } finally {
+const tmpRegistry = () =>
+  new ProcessRegistry({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'mx-tv-')), listProcesses: async () => [] });
+
+test(
+  'publication des entrées : attend les canaux alloués et des callbacks actifs après acquittement',
+  { timeout: 2000 },
+  async () => {
+    const w = world({ startFlipsTo: null });
+    const states = [
+      { channels: [13, 14], callbacks: 1 },
+      { channels: [13, 14], callbacks: 2 },
+      { channels: [9, 10, 13, 14], callbacks: 3 },
+    ];
+    let readingsBeforeAttachment = 0;
+    const mixer = mk(w, {
+      fetchImpl: async () => {
+        if (!w.wsCommands.length && readingsBeforeAttachment++ === 0) {
+          return { ok: true, json: async () => body({ state: 'stopped' }) };
+        }
+        const { channels, callbacks } = w.wsCommands.length ? states.shift() : { channels: [], callbacks: 0 };
+        return {
+          ok: true,
+          json: async () => ({
+            ...body(),
+            clientRoutings: w.wsCommands.map((command) => command.payload),
+            virtualDrivers: [
+              {
+                id: 'TimoxVasio',
+                clients: [
+                  {
+                    pid: 42,
+                    inputChannels: channels,
+                    activity: { state: 'running', callbackCount: callbacks },
+                  },
+                ],
+              },
+            ],
+          }),
+        };
+      },
+    });
+    try {
+      const sources = [
+        {
+          id: 'src-1',
+          name: 'Renoise',
+          firstChannel: 13,
+          width: 4,
+          inputs: [
+            { id: 'src-1.in1', first: 13, width: 2, name: 'Batterie' },
+            { id: 'src-1.in2', first: 9, width: 2 },
+          ],
+        },
+        { id: 'src-2', name: 'Enregistreur', firstChannel: 13, width: 2 },
+      ];
+      const session = { sources, outputChannels: { master: 5, cue: 1 } };
+      await mixer.publishInputs(session, 42);
+      assert.equal(readingsBeforeAttachment, 2);
+      assert.equal(states.length, 0);
+      assert.equal(w.wsCommands[0].command, 'client.routing.publish');
+      assert.deepEqual(
+        w.wsCommands[0].payload.sources.map((s) => [s.id, s.name, s.inputChannels]),
+        [
+          ['src-1.in1', 'Renoise · Batterie', [13, 14]],
+          ['src-1.in2', 'Renoise · Entrées 9–10', [9, 10]],
+          ['src-2.in1', 'Enregistreur', [13, 14]],
+        ],
+      );
+      assert.deepEqual(
+        w.wsCommands[0].payload.outputs.map((output) => output.outputChannels),
+        [
+          [5, 6],
+          [1, 2],
+        ],
+      );
+      assert.deepEqual(w.wsCommands[0].payload.routes, []);
+      sources[1].inputs = [{ id: 'src-2.in1', first: 13, width: 2, name: 'Retour' }];
+      sources[0].inputs[0].name = 'Basse';
+      states.push(...[4, 5, 6].map((callbacks) => ({ channels: [9, 10, 13, 14], callbacks })));
+      await mixer.publishInputs(session, 42);
+      assert.equal(w.wsCommands[1].payload.sources[0].id, 'src-1.in1');
+      assert.equal(w.wsCommands[1].payload.sources[0].name, 'Renoise · Basse');
+      assert.equal(w.wsCommands[1].payload.sources[2].name, 'Enregistreur · Retour');
+      assert.equal(w.wsCommands[1].payload.revision, w.wsCommands[0].payload.revision + 1);
+    } finally {
+      mixer.clearRouting();
+    }
+  },
+);
+
+test(
+  'publication des entrées : clearRouting interrompt la vérification après acquittement',
+  { timeout: 2000 },
+  async () => {
+    const w = world({ startFlipsTo: null });
+    let polled;
+    const firstPoll = new Promise((resolve) => {
+      polled = resolve;
+    });
+    const mixer = mk(w, {
+      fetchImpl: async () => {
+        if (w.wsCommands.length) polled();
+        return {
+          ok: true,
+          json: async () => ({
+            ...body(),
+            virtualDrivers: [{ id: 'TimoxVasio', clients: [{ pid: 42 }] }],
+          }),
+        };
+      },
+    });
+    const publishing = mixer.publishInputs(
+      { sources: [{ id: 'src-1', firstChannel: 1, width: 1 }], outputChannels: { master: 1, cue: 3 } },
+      42,
+    );
+    const cancelled = assert.rejects(publishing, notReady(/annulée/));
+    await firstPoll;
     mixer.clearRouting();
-  }
-});
-
-test('publication des entrées : clearRouting interrompt la vérification après acquittement', { timeout: 2000 }, async () => {
-  const w = world({ startFlipsTo: null });
-  let polled;
-  const firstPoll = new Promise((resolve) => { polled = resolve; });
-  const mixer = mk(w, {
-    fetchImpl: async () => {
-      if (w.wsCommands.length) polled();
-      return { ok: true, json: async () => ({
-        ...body(), virtualDrivers: [{ id: 'TimoxVasio', clients: [{ pid: 42 }] }],
-      }) };
-    },
-  });
-  const publishing = mixer.publishInputs({ sources: [{ id: 'src-1', firstChannel: 1, width: 1 }], outputChannels: { master: 1, cue: 3 } }, 42);
-  const cancelled = assert.rejects(publishing, notReady(/annulée/));
-  await firstPoll;
-  mixer.clearRouting();
-  await cancelled;
-});
+    await cancelled;
+  },
+);
 
 test('hôte présent et running : horloge et informations, aucune commande, aucun lancement', async () => {
   const w = world({ hosts: [{ pid: 4242, name: 'TimoxVirtualAsioEngine.exe', command: `"${EXE}"` }] });
   const res = await mk(w).prepare();
   assert.deepEqual(res.audioClock, { sampleRate: 48000, bufferFrames: 2048 });
   assert.deepEqual(res.info, {
-    apiUrl: 'http://127.0.0.1:52525', apiVersion: '1.1', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running',
+    apiUrl: 'http://127.0.0.1:52525',
+    apiVersion: '1.1',
+    hostPid: 4242,
+    launchedByEngine: false,
+    physicalDriverId: 'drv',
+    state: 'running',
   });
   assert.deepEqual(w.urls, ['http://127.0.0.1:52525/api/v1/state']);
   assert.equal(w.spawns.length, 0);
@@ -158,32 +246,54 @@ test('hôte présent et running : horloge et informations, aucune commande, aucu
 });
 
 test('paires : capacité et applications proviennent des routes configurées du client scsynth', async () => {
-  const route = (app, target, ch) => ({ sourceEndpointId: 'virtual:TimoxVasio:' + app + ':output:1',
-    destinationEndpointId: 'virtual:TimoxVasio:' + target + ':input:' + ch });
-  const w = world({state: { ...body(), virtualDrivers: [{ id: 'TimoxVasio', channelsPerDirection: 32,
-    clients:[{ pid:12, processName:'Renoise.exe' }] }], configuredRoutes: [
-    route('12', '42', 9), route('app:mixxx.exe', 'app:scsynth.exe', 13),
-    route('app:Autre.exe', '85', 9), route('app:mixxx.exe', '42', 6), route('12', '42', 6),
-  ] }});
+  const route = (app, target, ch) => ({
+    sourceEndpointId: 'virtual:TimoxVasio:' + app + ':output:1',
+    destinationEndpointId: 'virtual:TimoxVasio:' + target + ':input:' + ch,
+  });
+  const w = world({
+    state: {
+      ...body(),
+      virtualDrivers: [
+        { id: 'TimoxVasio', channelsPerDirection: 32, clients: [{ pid: 12, processName: 'Renoise.exe' }] },
+      ],
+      configuredRoutes: [
+        route('12', '42', 9),
+        route('app:mixxx.exe', 'app:scsynth.exe', 13),
+        route('app:Autre.exe', '85', 9),
+        route('app:mixxx.exe', '42', 6),
+        route('12', '42', 6),
+      ],
+    },
+  });
   const mixer = mk(w);
-  assert.deepEqual(await mixer.inputDevice(42), { inputChannelCount:32, pairAlignment:'any',
-    applicationByChannel:{9:'Renoise', 13:'mixxx'} });
+  assert.deepEqual(await mixer.inputDevice(42), {
+    inputChannelCount: 32,
+    pairAlignment: 'any',
+    applicationByChannel: { 9: 'Renoise', 13: 'mixxx' },
+  });
   w.reachable = () => false;
   assert.equal((await mixer.inputDevice(42)).inputChannelCount, null);
 });
 
 test('refus INVALID_CLIENT_ROUTING journalisé et transmis au demandeur', async () => {
-  const w = world({state:{...body(), virtualDrivers:[{id:'TimoxVasio', clients:[{pid:42}]}]}});
+  const w = world({ state: { ...body(), virtualDrivers: [{ id: 'TimoxVasio', clients: [{ pid: 42 }] }] } });
   w.wsFail = true;
   w.failureCode = 'INVALID_CLIENT_ROUTING';
   const mixer = mk(w);
   const errors = [];
-  mixer.on('routingError', msg => errors.push(msg));
+  mixer.on('routingError', (msg) => errors.push(msg));
   try {
-    await assert.rejects(mixer.publishInputs({sources:[{id:'src-2', firstChannel:3, width:2}],
-      outputChannels:{master:1, cue:3}}, 42), /INVALID_CLIENT_ROUTING/);
+    await assert.rejects(
+      mixer.publishInputs(
+        { sources: [{ id: 'src-2', firstChannel: 3, width: 2 }], outputChannels: { master: 1, cue: 3 } },
+        42,
+      ),
+      /INVALID_CLIENT_ROUTING/,
+    );
     assert.match(errors[0], /INVALID_CLIENT_ROUTING/);
-  } finally { mixer.clearRouting(); }
+  } finally {
+    mixer.clearRouting();
+  }
 });
 
 test('apiVersion 1.0 refusée, 1.1 exigée', async () => {
@@ -215,7 +325,10 @@ test('hôte absent : lancé sans argument, port lu dans api.ready, enregistré, 
 
 test('hôte absent et exécutable introuvable : refus sans lancement', async () => {
   const w = world({ reachable: () => false });
-  await assert.rejects(mk(w, { existsImpl: () => false }).prepare(), notReady(/introuvable.*TimoxVirtualAsioEngine\.exe/));
+  await assert.rejects(
+    mk(w, { existsImpl: () => false }).prepare(),
+    notReady(/introuvable.*TimoxVirtualAsioEngine\.exe/),
+  );
   assert.equal(w.spawns.length, 0);
 });
 
@@ -236,12 +349,22 @@ test('api.ready absent dans le délai : refus et seul le processus lancé est te
 
 test('hôte lancé qui sort avant api.ready : refus avec la cause', async () => {
   const w = world({ reachable: () => false, hosts: [] });
-  const spawnImpl = (...a) => { const c = w.spawnImpl(...a); setImmediate(() => { c.stderr.emit('data', Buffer.from('port occupé')); c.emit('exit', 1); }); return c; };
+  const spawnImpl = (...a) => {
+    const c = w.spawnImpl(...a);
+    setImmediate(() => {
+      c.stderr.emit('data', Buffer.from('port occupé'));
+      c.emit('exit', 1);
+    });
+    return c;
+  };
   await assert.rejects(mk(w, { spawnImpl }).prepare(), notReady(/code 1.*port occupé/s));
 });
 
 test('transport arrêté avec pilote : engine.start envoyé une fois sur vasio.api.v1, puis running', async () => {
-  const w = world({ state: body({ state: 'stopped', sampleRate: null, bufferFrames: null }), hosts: [{ pid: 4242, name: 'x', command: EXE }] });
+  const w = world({
+    state: body({ state: 'stopped', sampleRate: null, bufferFrames: null }),
+    hosts: [{ pid: 4242, name: 'x', command: EXE }],
+  });
   const res = await mk(w).prepare();
   assert.equal(w.wsCommands.length, 1);
   assert.equal(w.wsCommands[0].command, 'engine.start');
@@ -270,14 +393,24 @@ test('engine.start refusé par TimoxVasio : code et message repris', async () =>
 
 test('aucun pilote physique : refus nommant Timox VASIO Control, sans commande', async () => {
   const w = world({ state: body({ state: 'stopped', physicalDriverId: null, sampleRate: null, bufferFrames: null }) });
-  await assert.rejects(mk(w).prepare(), notReady(/aucun pilote physique configuré dans TimoxVasio — choisissez le périphérique maître dans Timox VASIO Control/));
+  await assert.rejects(
+    mk(w).prepare(),
+    notReady(
+      /aucun pilote physique configuré dans TimoxVasio — choisissez le périphérique maître dans Timox VASIO Control/,
+    ),
+  );
   assert.equal(w.wsCommands.length, 0);
 });
 
 test('état error : refus avec lastError ; reconfiguring : attente puis relecture', async () => {
-  await assert.rejects(mk(world({ state: body({ state: 'error', lastError: 'PHYSICAL_DRIVER_OPEN_FAILED' }) })).prepare(), notReady(/PHYSICAL_DRIVER_OPEN_FAILED/));
+  await assert.rejects(
+    mk(world({ state: body({ state: 'error', lastError: 'PHYSICAL_DRIVER_OPEN_FAILED' }) })).prepare(),
+    notReady(/PHYSICAL_DRIVER_OPEN_FAILED/),
+  );
   const w = world({ state: body({ state: 'reconfiguring' }) });
-  setTimeout(() => { w.state = body(); }, 30);
+  setTimeout(() => {
+    w.state = body();
+  }, 30);
   const res = await mk(w).prepare();
   assert.equal(res.info.state, 'running');
   assert.equal(w.wsCommands.length, 0);
@@ -288,8 +421,22 @@ test('horloge invalide, statut HTTP, corps illisible', async () => {
   await assert.rejects(mk(world({ state: body({ sampleRate: null }) })).prepare(), notReady(/sampleRate/));
   await assert.rejects(mk(world({ state: body({ bufferFrames: 12.5 }) })).prepare(), notReady(/bufferFrames/));
   const w = world();
-  await assert.rejects(mk(w, { fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}) }) }).prepare(), notReady(/HTTP 500/));
-  await assert.rejects(mk(w, { fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('x'); } }) }).prepare(), notReady(/illisible/));
+  await assert.rejects(
+    mk(w, { fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}) }) }).prepare(),
+    notReady(/HTTP 500/),
+  );
+  await assert.rejects(
+    mk(w, {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new SyntaxError('x');
+        },
+      }),
+    }).prepare(),
+    notReady(/illisible/),
+  );
 });
 
 test('hôte lancé par le moteur, retrouvé au démarrage suivant : launchedByEngine true, pas de nouveau lancement', async () => {

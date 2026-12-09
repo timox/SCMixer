@@ -13,12 +13,15 @@ test('assertModelsAvailable', () => {
   outputs.cue.compressor.model = 'FaustRMS';
   assert.doesNotThrow(() => assertModelsAvailable(outputs, { Compander: true, FaustRMS: false }));
   outputs.cue.compressor.inserted = true;
-  assert.throws(() => assertModelsAvailable(outputs, { Compander: true, CompanderD: true, FaustRMS: false }),
-    (e) => e.code === 'MODEL_UNAVAILABLE' && e.status === 409);
+  assert.throws(
+    () => assertModelsAvailable(outputs, { Compander: true, CompanderD: true, FaustRMS: false }),
+    (e) => e.code === 'MODEL_UNAVAILABLE' && e.status === 409,
+  );
 });
 
 test('compresseur FaustRMS indisponible : 409 et état inchangé', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const before = (await h.call('GET', '/api/state')).body.outputs;
   const r = await h.call('PUT', '/api/outputs/master/compressor', COMP);
   assert.equal(r.status, 409);
@@ -27,7 +30,8 @@ test('compresseur FaustRMS indisponible : 409 et état inchangé', async (t) => 
 });
 
 test('compresseur CompanderD disponible : 200 et Output confirmé', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const r = await h.call('PUT', '/api/outputs/master/compressor', { ...COMP, model: 'CompanderD' });
   assert.equal(r.status, 200);
   assert.equal(r.body.compressor.model, 'CompanderD');
@@ -35,19 +39,25 @@ test('compresseur CompanderD disponible : 200 et Output confirmé', async (t) =>
 });
 
 test('étage de sortie : validation, sortie inconnue, moteur arrêté', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   assert.equal((await h.call('PUT', '/api/outputs/master/limiter', LIMITER({ ceilingDb: -1, x: 1 }))).status, 400);
   assert.equal((await h.call('PUT', '/api/outputs/master/nope', {})).status, 404);
   assert.equal((await h.call('PUT', '/api/outputs/aux/limiter', LIMITER({ ceilingDb: -1 }))).status, 404);
   const ok = await h.call('PUT', '/api/outputs/cue/limiter', LIMITER({ ceilingDb: -3 }));
   assert.equal(ok.status, 200);
   assert.deepEqual(ok.body.limiter, LIMITER({ ceilingDb: -3 }));
-  const g = await startHarness({ running: false }); t.after(() => g.close());
-  assert.equal((await g.call('PUT', '/api/outputs/cue/limiter', LIMITER({ ceilingDb: -3 }))).body.error.code, 'ENGINE_NOT_RUNNING');
+  const g = await startHarness({ running: false });
+  t.after(() => g.close());
+  assert.equal(
+    (await g.call('PUT', '/api/outputs/cue/limiter', LIMITER({ ceilingDb: -3 }))).body.error.code,
+    'ENGINE_NOT_RUNNING',
+  );
 });
 
 test('POST cue/copy-master', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('PUT', '/api/outputs/master/limiter', LIMITER({ ceilingDb: -6 }));
   const r = await h.call('POST', '/api/outputs/cue/copy-master');
   assert.equal(r.status, 200);
@@ -57,13 +67,18 @@ test('POST cue/copy-master', async (t) => {
 
 test('processing-graph : étages ordonnés, modèle demandé et chargé', async (t) => {
   let observed = [];
-  const h = await startHarness({ lang: {
-    reply: (code) => code.includes('~mxProcessingModelSnapshot') ? JSON.stringify(observed) : undefined,
-  } });
+  const h = await startHarness({
+    lang: {
+      reply: (code) => (code.includes('~mxProcessingModelSnapshot') ? JSON.stringify(observed) : undefined),
+    },
+  });
   t.after(() => h.close());
   const r = await h.call('GET', '/api/outputs/master/processing-graph');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.map((s) => s.stage), ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper', 'compressor', 'limiter']);
+  assert.deepEqual(
+    r.body.map((s) => s.stage),
+    ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper', 'compressor', 'limiter'],
+  );
   const comp = r.body.find((s) => s.stage === 'compressor');
   assert.equal(comp.requestedModel, 'Compander');
   assert.equal(comp.loadedModel, null);
@@ -76,7 +91,8 @@ test('processing-graph : étages ordonnés, modèle demandé et chargé', async 
 });
 
 test('modèle stocké indisponible : PUT eq réussit, PUT compressor FaustRMS refusé', async (t) => {
-  const h = await startHarness({ lang: { faustRMS: true } }); t.after(() => h.close());
+  const h = await startHarness({ lang: { faustRMS: true } });
+  t.after(() => h.close());
   assert.equal((await h.call('PUT', '/api/outputs/master/compressor', { ...COMP, inserted: false })).status, 200);
   h.lang.faustRMS = false;
   await h.call('POST', '/api/engine/restart');
@@ -87,7 +103,8 @@ test('modèle stocké indisponible : PUT eq réussit, PUT compressor FaustRMS re
 });
 
 test('anciens champs refusés (400 VALIDATION) : ceilingDb du clipper, ratio, makeupDb, champs incomplets', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const d = defaultOutput();
   const rejected = async (stage, body) => {
     const r = await h.call('PUT', `/api/outputs/master/${stage}`, body);
@@ -107,11 +124,15 @@ test('anciens champs refusés (400 VALIDATION) : ceilingDb du clipper, ratio, ma
   const ok = await h.call('PUT', '/api/outputs/master/clipper', { ...d.clipper, enabled: true, lo: -0.5, hi: 0.5 });
   assert.equal(ok.status, 200);
   assert.deepEqual(ok.body.clipper, { ...d.clipper, enabled: true, lo: -0.5, hi: 0.5 });
-  assert.match(h.langs[0].commands().at(-1), /~mxSetOutputStage\.\(\\master, \\clipper, \(clipperEnabled: 1, clipperLo: -0.5, clipperHi: 0.5, clipperControlLag: 0\)\)/);
+  assert.match(
+    h.langs[0].commands().at(-1),
+    /~mxSetOutputStage\.\(\\master, \\clipper, \(clipperEnabled: 1, clipperLo: -0.5, clipperHi: 0.5, clipperControlLag: 0\)\)/,
+  );
 });
 
-test('RAZ d\'un étage de sortie et de toute la sortie, volume compris', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+test("RAZ d'un étage de sortie et de toute la sortie, volume compris", async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
   const D = defaultOutput();
   await h.call('PUT', '/api/outputs/master/limiter', { ...D.limiter, ceilingDb: -6 });
   await h.call('PUT', '/api/outputs/master/mix', { ...D.mix, volume: 0.2 });
@@ -123,7 +144,15 @@ test('RAZ d\'un étage de sortie et de toute la sortie, volume compris', async (
   const all = await h.call('POST', '/api/outputs/master/reset');
   assert.equal(all.status, 200);
   assert.deepEqual(all.body, D);
-  assert.equal((h.langs[0].commands().at(-1).match(/~mxSetOutputStage/g) ?? []).length, 7);
+  assert.equal(
+    (
+      h.langs[0]
+        .commands()
+        .at(-1)
+        .match(/~mxSetOutputStage/g) ?? []
+    ).length,
+    7,
+  );
   assert.equal((await h.call('POST', '/api/outputs/side/reset')).status, 404);
   assert.equal((await h.call('POST', '/api/outputs/master/nope/reset')).status, 404);
 });

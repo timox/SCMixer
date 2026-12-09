@@ -69,7 +69,10 @@ export function catalogCalls(functions) {
       if (!signature) throw new Error(`Signature DSP inconnue : ${callee}`);
       const doc = callee === 'MixetteFaustRMS.ar' ? null : callee.split('.')[0];
       calls.set(`${callee}/${width || ''}`, {
-        name: callee, arguments: signature, doc, ...(width ? { width } : {}),
+        name: callee,
+        arguments: signature,
+        doc,
+        ...(width ? { width } : {}),
       });
     }
   }

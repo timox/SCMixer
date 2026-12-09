@@ -57,7 +57,7 @@ export class PresetStore {
     } catch (e) {
       throw invalid(e.message);
     }
-    return {...r.data,content:synchronizeLanes(r.data.content)};
+    return { ...r.data, content: synchronizeLanes(r.data.content) };
   }
 
   list() {
@@ -81,7 +81,9 @@ export class PresetStore {
     try {
       const n = JSON.parse(fs.readFileSync(this.seqFile, 'utf8')).nextPresetSeq;
       if (Number.isInteger(n) && n >= 1) return n;
-    } catch { /* message ci-dessous */ }
+    } catch {
+      /* message ci-dessous */
+    }
     throw new Error(`Compteur de presets illisible : ${this.seqFile}`);
   }
 
@@ -99,7 +101,12 @@ export class PresetStore {
     const fmt = (r) => r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; ');
     const parsed = PresetCreate.safeParse({ name });
     if (!parsed.success) throw fail('VALIDATION', `Preset invalide (${fmt(parsed)})`);
-    const content = PresetFile.shape.content.safeParse({ lanes:session?.lanes, sources: session?.sources, outputs: session?.outputs, outputChannels: session?.outputChannels });
+    const content = PresetFile.shape.content.safeParse({
+      lanes: session?.lanes,
+      sources: session?.sources,
+      outputs: session?.outputs,
+      outputChannels: session?.outputChannels,
+    });
     if (!content.success) throw fail('VALIDATION', `Contenu de preset invalide (${fmt(content)})`);
     if (new Set(content.data.sources.map((s) => s.id)).size !== content.data.sources.length) {
       throw fail('VALIDATION', 'Contenu de preset invalide (identifiants de source en double)');

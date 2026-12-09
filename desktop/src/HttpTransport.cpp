@@ -6,8 +6,7 @@
 
 NetworkTransport::NetworkTransport(QObject *owner)
     : m_manager(new QNetworkAccessManager(owner))
-{
-}
+{ }
 
 void NetworkTransport::send(const QString &method, const QUrl &url, const QByteArray &body, Callback done)
 {

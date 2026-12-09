@@ -14,7 +14,8 @@
 
 class WaveformView;
 
-struct WaveformFrame {
+struct WaveformFrame
+{
     quint16 sourceIndex;
     quint8 tap;
     QVector<float> extrema;
@@ -22,7 +23,8 @@ struct WaveformFrame {
     static std::optional<WaveformFrame> decode(QByteArrayView bytes);
 };
 
-class WaveformStream : public QObject {
+class WaveformStream : public QObject
+{
     Q_OBJECT
 
 public:
@@ -42,7 +44,8 @@ private:
     QWebSocket m_socket;
 };
 
-class WaveformView : public QQuickItem {
+class WaveformView : public QQuickItem
+{
     Q_OBJECT
     Q_PROPERTY(QString sourceId READ sourceId WRITE setSourceId NOTIFY sourceIdChanged)
     Q_PROPERTY(int sourceIndex READ sourceIndex WRITE setSourceIndex NOTIFY sourceIndexChanged)

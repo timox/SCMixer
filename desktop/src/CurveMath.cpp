@@ -1,6 +1,7 @@
 #include "CurveMath.h"
 
-CurveMath::CurveMath(QObject *parent) : QObject(parent)
+CurveMath::CurveMath(QObject *parent)
+    : QObject(parent)
 {
     const auto module = m_engine.importModule(":/scmixer/transfer-response.mjs");
     m_evaluate = module.property("evaluateTransfer");

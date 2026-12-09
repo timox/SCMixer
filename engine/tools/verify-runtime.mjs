@@ -40,7 +40,11 @@ function expectEqual(actual, expected, what) {
 }
 
 /** Groupes portés par une SynthDef à plusieurs groupes : leurs contrôles sont préfixés. */
-const prefixedGroups = new Set(Object.values(SOURCE_SYNTH_GROUPS).filter((g) => g.length > 1).flat());
+const prefixedGroups = new Set(
+  Object.values(SOURCE_SYNTH_GROUPS)
+    .filter((g) => g.length > 1)
+    .flat(),
+);
 
 /** Un réglage par étage, valeur distincte par source (indice i) : [chemin, groupe, champ, valeur]. */
 function sourceChanges(i) {
@@ -87,7 +91,11 @@ async function main() {
   let next = Math.max(0, ...initial.sources.map((s) => s.firstChannel + s.width - 1)) + 1;
   const created = [];
   for (const width of WIDTHS) {
-    const source = await call('POST', '/api/sources', { name: `Vérification largeur ${width}`, firstChannel: next, width });
+    const source = await call('POST', '/api/sources', {
+      name: `Vérification largeur ${width}`,
+      firstChannel: next,
+      width,
+    });
     created.push(source);
     next += width;
   }
@@ -101,7 +109,11 @@ async function main() {
       const current = (await call('GET', `/api/sources/${source.id}`)).processing;
       const stage = route.startsWith('bandCompressor/') ? current.bandCompressor[group] : current[route];
       await call('PUT', `/api/sources/${source.id}/processing/${route}`, { ...stage, [field]: value });
-      expectations.push({ what: `${source.id} ${route}.${field}`, name: controlName(prefixedGroups.has(group), group, field), value });
+      expectations.push({
+        what: `${source.id} ${route}.${field}`,
+        name: controlName(prefixedGroups.has(group), group, field),
+        value,
+      });
     }
   }
   for (const [o, output] of ['master', 'cue'].entries()) {
@@ -118,13 +130,17 @@ async function main() {
     const [scope, rest] = e.what.split(' ');
     const [path, field] = rest.split('.');
     const fromApi = scope.startsWith('src-')
-      ? (() => { const p = current.sources.find((s) => s.id === scope).processing; return path.startsWith('bandCompressor/') ? p.bandCompressor[path.split('/')[1]][field] : p[path][field]; })()
+      ? (() => {
+          const p = current.sources.find((s) => s.id === scope).processing;
+          return path.startsWith('bandCompressor/') ? p.bandCompressor[path.split('/')[1]][field] : p[path][field];
+        })()
       : current.outputs[scope][path][field];
     if (Math.abs(fromApi - e.value) > TOLERANCE) throw new Divergence(`${e.what} : API ${fromApi}, envoyé ${e.value}`);
   }
   const synths = controlsOf(await call('GET', '/api/engine/node-tree?controls=true'));
   for (const e of expectations) {
-    if (!findControl(synths, e.name, e.value)) throw new Divergence(`${e.what} : contrôle ${e.name} = ${e.value} absent de scsynth`);
+    if (!findControl(synths, e.name, e.value))
+      throw new Divergence(`${e.what} : contrôle ${e.name} = ${e.value} absent de scsynth`);
   }
   log(`Concordance API ↔ scsynth : ${expectations.length} contrôles vérifiés sur ${synths.length} Synths.`);
 
@@ -135,7 +151,8 @@ async function main() {
   expectEqual(snapshot(await state()), before, 'session après redémarrage');
   const synthsAfter = controlsOf(await call('GET', '/api/engine/node-tree?controls=true'));
   for (const e of expectations) {
-    if (!findControl(synthsAfter, e.name, e.value)) throw new Divergence(`après redémarrage, ${e.what} : contrôle ${e.name} absent de scsynth`);
+    if (!findControl(synthsAfter, e.name, e.value))
+      throw new Divergence(`après redémarrage, ${e.what} : contrôle ${e.name} absent de scsynth`);
   }
   log(`Redémarrage : session et contrôles identiques (scsynth PID ${engine.scsynthPid}).`);
 

@@ -11,12 +11,33 @@ function windowsObserver({ scsynthPid, hostExecutable }, failed) {
     throw new Error('PID scsynth ou chemin de l’auxiliaire VST invalide.');
   }
   const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
-  const child = spawn(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', monitorScript,
-    '-ServerPid', String(scsynthPid), '-HostExecutable', path.normalize(hostExecutable)], { windowsHide: true });
-  const ready = Promise.withResolvers(), requests = new Map(), closed = Promise.withResolvers();
-  let nextId = 0, ended = false, deliberate = false, stderr = '';
+  const child = spawn(
+    exe,
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      monitorScript,
+      '-ServerPid',
+      String(scsynthPid),
+      '-HostExecutable',
+      path.normalize(hostExecutable),
+    ],
+    { windowsHide: true },
+  );
+  const ready = Promise.withResolvers(),
+    requests = new Map(),
+    closed = Promise.withResolvers();
+  let nextId = 0,
+    ended = false,
+    deliberate = false,
+    stderr = '';
   child.stderr.setEncoding('utf8');
-  child.stderr.on('data', data => { stderr = (stderr + data).slice(-2000); });
+  child.stderr.on('data', (data) => {
+    stderr = (stderr + data).slice(-2000);
+  });
   function end(reason) {
     if (ended) return;
     ended = true;
@@ -26,14 +47,29 @@ function windowsObserver({ scsynthPid, hostExecutable }, failed) {
     requests.clear();
     if (!deliberate) failed(reason);
   }
-  child.once('error', error => end(error.message));
-  child.stdin.on('error', error => end(error.message));
-  child.once('close', () => { end(stderr.trim() || 'Observateur VST arrêté.'); closed.resolve(); });
-  createInterface({ input: child.stdout }).on('line', line => {
+  child.once('error', (error) => end(error.message));
+  child.stdin.on('error', (error) => end(error.message));
+  child.once('close', () => {
+    end(stderr.trim() || 'Observateur VST arrêté.');
+    closed.resolve();
+  });
+  createInterface({ input: child.stdout }).on('line', (line) => {
     let reply;
-    try { reply = JSON.parse(line); } catch { end('Réponse de l’observateur VST illisible.'); child.stdin.end(); return; }
-    if (reply.event === 'ready') { ready.resolve(); return; }
-    if (reply.event) { end(reply.reason || 'Le processus isolé du plug-in est arrêté.'); return; }
+    try {
+      reply = JSON.parse(line);
+    } catch {
+      end('Réponse de l’observateur VST illisible.');
+      child.stdin.end();
+      return;
+    }
+    if (reply.event === 'ready') {
+      ready.resolve();
+      return;
+    }
+    if (reply.event) {
+      end(reply.reason || 'Le processus isolé du plug-in est arrêté.');
+      return;
+    }
     const waiter = requests.get(reply.id);
     if (!waiter) return;
     requests.delete(reply.id);
@@ -46,7 +82,8 @@ function windowsObserver({ scsynthPid, hostExecutable }, failed) {
     ready: ready.promise,
     command(command) {
       if (ended) return Promise.reject(new Error('Observateur VST arrêté.'));
-      const id = ++nextId, waiter = Promise.withResolvers();
+      const id = ++nextId,
+        waiter = Promise.withResolvers();
       requests.set(id, { ...waiter, command });
       child.stdin.write(JSON.stringify({ id, command }) + '\n');
       return waiter.promise;
@@ -64,7 +101,10 @@ export class VstHostSupervisor extends EventEmitter {
   #entries = new Map();
   #queue = Promise.resolve();
   #stopped = false;
-  constructor({ observer = windowsObserver } = {}) { super(); this.observer = observer; }
+  constructor({ observer = windowsObserver } = {}) {
+    super();
+    this.observer = observer;
+  }
 
   #state(entry, status, reason) {
     entry.status = status;
@@ -80,7 +120,7 @@ export class VstHostSupervisor extends EventEmitter {
     const task = this.#queue.then(async () => {
       if (entry.status !== 'opening' || this.#stopped) throw new Error('Ouverture annulée.');
       try {
-        entry.watcher = this.observer({ scsynthPid, hostExecutable }, reason => {
+        entry.watcher = this.observer({ scsynthPid, hostExecutable }, (reason) => {
           if (this.#entries.get(instanceId) === entry && !['failed', 'closed', 'ejected'].includes(entry.status)) {
             this.#state(entry, 'failed', reason);
           }
@@ -122,6 +162,6 @@ export class VstHostSupervisor extends EventEmitter {
 
   async dispose() {
     this.#stopped = true;
-    await Promise.all([...this.#entries.keys()].map(id => this.close(id)));
+    await Promise.all([...this.#entries.keys()].map((id) => this.close(id)));
   }
 }

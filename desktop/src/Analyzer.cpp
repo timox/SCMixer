@@ -1,14 +1,22 @@
 #include "Analyzer.h"
 
 Analyzer::Analyzer(ApiClient *client, StateStore *store, QObject *parent)
-    : QObject(parent), m_client(client), m_store(store)
+    : QObject(parent)
+    , m_client(client)
+    , m_store(store)
 {
     connect(store, &StateStore::analyzerChanged, this, &Analyzer::stateChanged);
     connect(store, &StateStore::masterSpectrumChanged, this, &Analyzer::spectrumChanged);
 }
 
-void Analyzer::start() { setRunning(true); }
-void Analyzer::stop() { setRunning(false); }
+void Analyzer::start()
+{
+    setRunning(true);
+}
+void Analyzer::stop()
+{
+    setRunning(false);
+}
 
 void Analyzer::dismissError()
 {

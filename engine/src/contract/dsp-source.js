@@ -56,14 +56,16 @@ function registerGraphRanges(contents, file) {
   if (open) throw new Error(`${file} : région de provenance DSP sans fin (${open.id}).`);
 }
 
-export const graphSourceRange = id => graphRanges.get(id) ?? null;
+export const graphSourceRange = (id) => graphRanges.get(id) ?? null;
 
 const locations = new Map();
-const files = new Map([sourceFile, outputFile, vstFile, laneFile, matrixFile].map(file => {
-  const contents = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
-  registerGraphRanges(contents, file);
-  return [file, readDspRegions(contents, file, locations)];
-}));
+const files = new Map(
+  [sourceFile, outputFile, vstFile, laneFile, matrixFile].map((file) => {
+    const contents = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+    registerGraphRanges(contents, file);
+    return [file, readDspRegions(contents, file, locations)];
+  }),
+);
 
 function sc(source, ...ids) {
   const blocks = ids.map((id) => {
@@ -71,7 +73,7 @@ function sc(source, ...ids) {
     if (!code) throw new Error(`Extrait DSP introuvable dans ${source} : ${id}.`);
     return code;
   });
-  return { source, code: blocks.join('\n\n'), sourceRanges: ids.map(id => locations.get(id)) };
+  return { source, code: blocks.join('\n\n'), sourceRanges: ids.map((id) => locations.get(id)) };
 }
 
 export const SOURCE_SNIPPETS = {
@@ -86,8 +88,13 @@ export const SOURCE_SNIPPETS = {
   crossover: sc(sourceFile, 'mxLR4Bands', 'mx_dyn_{width}'),
 };
 
-export const VST_SNIPPETS = Object.fromEntries([...files.get(vstFile).keys()].map(name => [name, sc(vstFile, name)]));
-export const LANE_SNIPPETS = {...Object.fromEntries([laneFile,matrixFile].flatMap(file => [...files.get(file).keys()].map(name => [name,sc(file,name)]))),mx_output_writer:sc(outputFile,'mx_output_writer')};
+export const VST_SNIPPETS = Object.fromEntries([...files.get(vstFile).keys()].map((name) => [name, sc(vstFile, name)]));
+export const LANE_SNIPPETS = {
+  ...Object.fromEntries(
+    [laneFile, matrixFile].flatMap((file) => [...files.get(file).keys()].map((name) => [name, sc(file, name)])),
+  ),
+  mx_output_writer: sc(outputFile, 'mx_output_writer'),
+};
 
 const outputBase = sc(outputFile, 'mxOutputDef');
 export const OUTPUT_SNIPPETS = {
@@ -95,7 +102,7 @@ export const OUTPUT_SNIPPETS = {
   eq: SOURCE_SNIPPETS.eq,
   infraHpf: outputBase,
   sideHpf: outputBase,
-  clipper: sc(outputFile,'mxMeasuredGain','mxOutputDef'),
+  clipper: sc(outputFile, 'mxMeasuredGain', 'mxOutputDef'),
 };
 
 export function modelSnippet(catalog, model) {

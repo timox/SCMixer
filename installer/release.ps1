@@ -40,6 +40,8 @@ if ((Out git @('tag', '--list', $tag)) -ne '') { throw "L'étiquette $tag existe
 
 Write-Host '== Tests du moteur'
 Run npm @('ci', '--no-audit', '--no-fund') (Join-Path $root 'engine')
+Run npm @('run', 'lint') (Join-Path $root 'engine')
+Run npm @('run', 'format:check') (Join-Path $root 'engine')
 Run npm @('test') (Join-Path $root 'engine')
 Write-Host "== Tests de l'interface"
 $env:PATH = "C:\Qt\6.12.0\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;C:\Qt\Tools\CMake_64\bin;C:\Qt\Tools\Ninja;$env:PATH"
