@@ -27,7 +27,7 @@ Item {
     }
     function refresh() {
         if (vasio && engine.timoxVasio)
-            vasio.refresh(engine.timoxVasio.apiUrl);
+            vasio.refresh(engine.timoxVasio.apiUrl, engine.scsynthPid || -1);
         if (physical)
             physical.refresh();
     }

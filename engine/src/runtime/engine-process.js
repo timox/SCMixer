@@ -642,15 +642,8 @@ export class EngineProcess extends EventEmitter {
       const { audioClock: clock, info } = await this.#timoxVasio.prepare();
       this.#tvInfo = info;
       this.#audioClock = { sampleRate: clock.sampleRate, bufferFrames: clock.bufferFrames };
-      // scsynth n'ouvre que les entrées lues par la session ; TimoxVasio en reçoit le nombre avant son attachement.
+      // scsynth requests only the session inputs; TimoxVasio's explicit process profile controls availability.
       this.#bootInputs = this.#fixedInputs ?? inputChannelsNeeded(this.#session);
-      if (this.#timoxVasio.declareScsynthChannels) {
-        try {
-          await this.#timoxVasio.declareScsynthChannels(this.#bootInputs, computeServerOptions().numOutputBusChannels);
-        } catch (error) {
-          this.#journalAppend('timoxVasio', 'Profil de canaux de scsynth non déclaré : ' + error.message);
-        }
-      }
       if (info.state === 'stopped') {
         this.#journalAppend(
           'timoxVasio',

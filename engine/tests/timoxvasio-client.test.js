@@ -13,7 +13,7 @@ import {
 import { ProcessRegistry } from '../src/runtime/process-registry.js';
 
 const EXE = 'C:\\Program Files\\TimoxVasio\\resources\\backend\\TimoxVirtualAsioEngine.exe';
-const body = (engine = {}, apiVersion = '1.1') => ({
+const body = (engine = {}, apiVersion = '2.0') => ({
   apiVersion,
   engine: {
     state: 'running',
@@ -239,7 +239,7 @@ test('hôte présent et running : horloge et informations, aucune commande, aucu
   assert.deepEqual(res.audioClock, { sampleRate: 48000, bufferFrames: 2048 });
   assert.deepEqual(res.info, {
     apiUrl: 'http://127.0.0.1:52525',
-    apiVersion: '1.1',
+    apiVersion: '2.0',
     hostPid: 4242,
     launchedByEngine: false,
     physicalDriverId: 'drv',
@@ -259,13 +259,21 @@ test('paires : capacité et applications proviennent des routes configurées du 
     state: {
       ...body(),
       virtualDrivers: [
-        { id: 'TimoxVasio', channelsPerDirection: 32, clients: [{ pid: 12, processName: 'Renoise.exe' }] },
+        {
+          id: 'TimoxVasio',
+          channelsPerDirection: 32,
+          clients: [
+            { pid: 12, processName: 'Renoise.exe', processStart: '11' },
+            { pid: 13, processName: 'mixxx.exe', processStart: '22' },
+            { pid: 42, processName: 'scsynth.exe', processStart: '33' },
+          ],
+        },
       ],
       configuredRoutes: [
         route('12', '42', 9),
-        route('app:mixxx.exe', 'app:scsynth.exe', 13),
+        route('13@22', '42@33', 13),
         route('app:Autre.exe', '85', 9),
-        route('app:mixxx.exe', '42', 6),
+        route('13@22', '42@33', 6),
         route('12', '42', 6),
       ],
     },
@@ -301,10 +309,10 @@ test('refus INVALID_CLIENT_ROUTING journalisé et transmis au demandeur', async 
   }
 });
 
-test('apiVersion 1.0 refusée, 1.1 exigée', async () => {
-  await assert.rejects(mk(world({ state: body({}, '1.0') })).prepare(), notReady(/apiVersion « 1\.0 ».*« 1\.1 »/));
-  await assert.rejects(mk(world({ state: body({}, '2.0') })).prepare(), notReady(/apiVersion/));
-  await assert.rejects(mk(world({ state: { apiVersion: '1.1' } })).prepare(), notReady(/engine/));
+test('API 2.0 exigée, API 1.0 et 1.1 refusées', async () => {
+  await assert.rejects(mk(world({ state: body({}, '1.0') })).prepare(), notReady(/apiVersion « 1\.0 ».*« 2\.0 »/));
+  await assert.rejects(mk(world({ state: body({}, '1.1') })).prepare(), notReady(/apiVersion/));
+  await assert.rejects(mk(world({ state: { apiVersion: '2.0' } })).prepare(), notReady(/engine/));
 });
 
 test('hôte absent : lancé sans argument, port lu dans api.ready, enregistré, API relue sur ce port', async () => {
@@ -478,8 +486,14 @@ const routedState = (routes = [], extra = {}) => ({
     {
       id: 'TimoxVasio',
       clients: [
-        { pid: 4242, processName: 'scsynth.exe', inputChannels: [1, 2], outputChannels: [1, 2, 3, 4] },
-        { pid: 515, processName: 'Reaper.exe', inputChannels: [], outputChannels: [1, 2, 3, 4] },
+        {
+          pid: 4242,
+          processStart: '111',
+          processName: 'scsynth.exe',
+          inputChannels: [1, 2],
+          outputChannels: [1, 2, 3, 4],
+        },
+        { pid: 515, processStart: '222', processName: 'Reaper.exe', inputChannels: [], outputChannels: [1, 2, 3, 4] },
         { pid: 516, processName: 'idle.exe', inputChannels: [], outputChannels: [] },
       ],
     },
@@ -540,7 +554,7 @@ test('routes de sortie : remplace les siennes, garde celles des autres, signale 
   // Routes déjà en place (TimoxVasio les a enregistrées sous l'identifiant stable de scsynth) : rien à appliquer.
   const stable = plan.routes.slice(1).map((r) => ({
     ...r,
-    sourceEndpointId: r.sourceEndpointId.replace('4242', 'app:scsynth.exe'),
+    sourceEndpointId: r.sourceEndpointId.replace('4242', '4242@111'),
   }));
   assert.equal(
     plannedRoutes(routedState([foreign, ...stable]), outSession('physical:rme:output:3'), 4242).changed,
@@ -588,14 +602,7 @@ test('routes de sortie : configuration.apply avec la révision attendue, relectu
     ],
   );
   const payload = w.wsCommands[1].payload;
-  assert.deepEqual(Object.keys(payload).sort(), [
-    'bufferFrames',
-    'expectedConfigurationRevision',
-    'physicalDriverId',
-    'routes',
-    'sampleRate',
-  ]);
-  assert.equal(payload.physicalDriverId, 'rme');
+  assert.deepEqual(Object.keys(payload).sort(), ['expectedConfigurationRevision', 'routes']);
   assert.deepEqual(payload.routes[0], foreign);
   assert.equal(payload.routes.length, 3);
 });
@@ -647,14 +654,14 @@ test("source alimentée : route de l'application vers scsynth, gardée puis atte
   // Reaper fermé : TimoxVasio a converti les routes en identifiants stables, SCMixer les garde telles quelles.
   const stored = plan.routes.slice(1).map((r) => ({
     ...r,
-    sourceEndpointId: r.sourceEndpointId.replace('515', 'app:reaper.exe'),
-    destinationEndpointId: r.destinationEndpointId.replace('4242', 'app:scsynth.exe'),
+    sourceEndpointId: r.sourceEndpointId.replace('515', '515@222'),
+    destinationEndpointId: r.destinationEndpointId.replace('4242', '4242@111'),
   }));
   const gone = routedState([foreign, ...stored]);
   gone.virtualDrivers[0].clients = gone.virtualDrivers[0].clients.filter((c) => c.pid !== 515);
   const kept = plannedRoutes(gone, session, 4242);
-  assert.equal(kept.changed, false);
-  assert.deepEqual(kept.status.feeds, { 'src-1.in1': 'routed' });
+  assert.equal(kept.changed, true);
+  assert.deepEqual(kept.status.feeds, { 'src-1.in1': 'waiting' });
   // Sans route enregistrée, l'entrée attend son application ; une source retirée retire ses routes.
   const waiting = plannedRoutes({ ...gone, configuredRoutes: [foreign] }, session, 4242);
   assert.deepEqual(waiting.status.feeds, { 'src-1.in1': 'waiting' });
@@ -663,31 +670,33 @@ test("source alimentée : route de l'application vers scsynth, gardée puis atte
   ]);
 });
 
-test('profil de scsynth : remplace le sien, garde les autres, rien si déjà à jour', async () => {
-  const requests = [];
-  let profiles = [
-    { processName: 'reaper.exe', inputChannels: 8, outputChannels: 16 },
-    { processName: 'SCSYNTH.EXE', inputChannels: 256, outputChannels: 8 },
-  ];
-  const fetchImpl = async (url, init) => {
-    assert.equal(url, 'http://127.0.0.1:52525/api/v1/application-profiles');
-    requests.push([init.method, init.body && JSON.parse(init.body)]);
-    if (init.method === 'PUT') profiles = JSON.parse(init.body).profiles;
-    return { ok: true, status: 200, json: async () => ({ profiles, restartRequiredClients: [] }) };
+test('API 2.0 : aucun ancien profil par exécutable ni défaut global modifié', async () => {
+  const w = world();
+  assert.equal((await mk(w).prepare()).info.apiVersion, '2.0');
+  assert.deepEqual(w.urls, ['http://127.0.0.1:52525/api/v1/state']);
+  assert.deepEqual(w.wsCommands, []);
+});
+
+test('horloge idle configurée acceptée sans démarrage forcé', async () => {
+  const w = world({ state: body({ state: 'idle' }) });
+  assert.equal((await mk(w).prepare()).info.state, 'idle');
+  assert.deepEqual(w.wsCommands, []);
+});
+
+test('deux instances de la même application ne sont pas choisies arbitrairement', () => {
+  const state = routedState([]);
+  const clients = state.virtualDrivers[0].clients;
+  clients.push({ ...clients.find((c) => c.pid === 515), pid: 516, processStart: '333' });
+  const session = {
+    ...outSession(null),
+    sources: [
+      {
+        id: 'src-1',
+        inputs: [{ id: 'src-1.in1', first: 1, width: 2, feed: { application: 'reaper.exe', channel: 3 } }],
+      },
+    ],
   };
-  const client = mk(world(), { fetchImpl });
-  assert.equal(await client.declareScsynthChannels(6, 8), true);
-  assert.deepEqual(requests.at(-1), [
-    'PUT',
-    {
-      profiles: [
-        { processName: 'reaper.exe', inputChannels: 8, outputChannels: 16 },
-        { processName: 'scsynth.exe', inputChannels: 6, outputChannels: 8 },
-      ],
-    },
-  ]);
-  assert.equal(await client.declareScsynthChannels(6, 8), false);
-  assert.equal(requests.at(-1)[0], 'GET');
-  const failing = mk(world(), { fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({}) }) });
-  await assert.rejects(failing.declareScsynthChannels(6, 8), notReady(/HTTP 400/));
+  const plan = plannedRoutes(state, session, 4242);
+  assert.equal(plan.status.feeds['src-1.in1'], 'waiting');
+  assert.deepEqual(plan.routes, []);
 });

@@ -19,7 +19,7 @@
     "outputLatencyMs": null,
     "timoxVasio": {
       "apiUrl": "http://127.0.0.1:52525",
-      "apiVersion": "1.1",
+      "apiVersion": "2.0",
       "hostPid": 4242,
       "launchedByEngine": false,
       "physicalDriverId": "drv",

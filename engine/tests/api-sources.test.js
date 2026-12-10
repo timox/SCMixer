@@ -439,7 +439,7 @@ test('source alimentée par une application : liste des applications, routes à 
   assert.deepEqual(applied.at(-1), []);
 });
 
-test('source au-delà des entrées ouvertes : enregistrée, moteur redémarré avec ces entrées et profil déclaré', async (t) => {
+test('source au-delà des entrées ouvertes : redémarrage avec les entrées nécessaires, sans ancien profil API 1.1', async (t) => {
   const declared = [];
   const timoxVasio = {
     ...fakeTimoxVasio(),
@@ -447,7 +447,7 @@ test('source au-delà des entrées ouvertes : enregistrée, moteur redémarré a
   };
   const h = await startHarness({ engineOptions: { timoxVasio, fixedInputChannels: null } });
   t.after(() => h.close());
-  assert.deepEqual(declared, [[2, 8]]);
+  assert.deepEqual(declared, []);
   assert.equal(h.engine.state().openInputChannels, 2);
   const created = await h.call('POST', '/api/sources', { inputs: [{ first: 5, width: 2 }] });
   assert.equal(created.status, 201);
@@ -457,7 +457,7 @@ test('source au-delà des entrées ouvertes : enregistrée, moteur redémarré a
   assert.equal(h.langs.length, 2);
   assert.equal(h.engine.state().status, 'running');
   assert.equal(h.engine.state().openInputChannels, 6);
-  assert.deepEqual(declared.at(-1), [6, 8]);
+  assert.deepEqual(declared, []);
   assert.deepEqual(
     h.engine.session().sources.map((s) => s.inputs.map((i) => i.first)),
     [[5]],
