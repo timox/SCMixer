@@ -7,7 +7,7 @@
 #include "HttpTransport.h"
 
 // Lecture seule du routage configuré TimoxVasio (GET <apiUrl>/api/v1/state). Seules les routes
-// qui touchent les extrémités de scsynth (virtual:TimoxVasio:app:scsynth.exe:input/output:<n>) sont
+// qui touchent les extrémités de scsynth (virtual:TimoxVasio:<pid>[@<processStart>]:input/output:<n>) sont
 // retenues. Aucune route n'est créée ni modifiée ici. Exposé à QML sous le nom `Vasio`.
 class TimoxVasioClient : public QObject
 {
@@ -28,8 +28,8 @@ public:
     QString error() const { return m_error; }
 
     // apiUrl vient de GET /api/engine (timoxVasio.apiUrl) ; fonctionne aussi moteur SCMixer arrêté.
-    Q_INVOKABLE void refresh(const QString &apiUrl);
-    void applyState(const QJsonObject &state);
+    Q_INVOKABLE void refresh(const QString &apiUrl, int processId = 0);
+    void applyState(const QJsonObject &state, int processId = 0);
 
 signals:
     void changed();

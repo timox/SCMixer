@@ -159,7 +159,7 @@ test("start exécute applySessionCode avant d'émettre running", async () => {
   assert.deepEqual(state.models, { Compander: true, CompanderD: true, FaustRMS: false });
   assert.deepEqual(state.timoxVasio, {
     apiUrl: 'http://127.0.0.1:52525',
-    apiVersion: '1.1',
+    apiVersion: '2.0',
     hostPid: 4242,
     launchedByEngine: false,
     physicalDriverId: 'drv',
@@ -731,7 +731,7 @@ test('horloge relue à chaque démarrage', async () => {
         audioClock: { ...clock },
         info: {
           apiUrl: 'http://x',
-          apiVersion: '1.1',
+          apiVersion: '2.0',
           hostPid: null,
           launchedByEngine: false,
           physicalDriverId: 'd',

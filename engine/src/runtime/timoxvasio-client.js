@@ -8,7 +8,7 @@ import { listProcessesWindows } from './process-registry.js';
 import { describeSources } from '../session/source-inputs.js';
 
 /** Version de l'API TimoxVasio visée (GET /api/v1/state, champ apiVersion). Aucune autre version n'est acceptée. */
-export const TIMOXVASIO_API_VERSION = '1.1';
+export const TIMOXVASIO_API_VERSION = '2.0';
 export const DEFAULT_TIMOXVASIO_URL = 'http://127.0.0.1:52525';
 export const DEFAULT_TIMOXVASIO_ENGINE_EXE =
   'C:\\Program Files\\TimoxVasio\\resources\\backend\\TimoxVirtualAsioEngine.exe';
@@ -42,17 +42,21 @@ function describeDevice(body, scsynthPid) {
   const driver = body?.virtualDrivers?.find((d) => d.id === 'TimoxVasio');
   const configured = new Map();
   for (const route of body?.configuredRoutes ?? []) {
-    const to = /^virtual:TimoxVasio:(app:scsynth\.exe|\d+):input:(\d+)$/i.exec(route.destinationEndpointId);
-    if (!to || (/^\d+$/.test(to[1]) && Number(to[1]) !== scsynthPid)) continue;
-    const from = /^virtual:TimoxVasio:(?:app:(.+)|(\d+)):output:\d+$/i.exec(route.sourceEndpointId);
+    const to = /^virtual:TimoxVasio:(\d+)(?:@(\d+))?:input:(\d+)$/i.exec(route.destinationEndpointId);
+    if (
+      !to ||
+      Number(to[1]) !== scsynthPid ||
+      (to[2] && driver?.clients?.find((c) => c.pid === scsynthPid)?.processStart !== to[2])
+    )
+      continue;
+    const from = /^virtual:TimoxVasio:(\d+)(?:@(\d+))?:output:\d+$/i.exec(route.sourceEndpointId);
     if (!from) continue;
-    const name = (from[1] || driver?.clients?.find((c) => c.pid === Number(from[2]))?.processName)?.replace(
-      /\.exe$/i,
-      '',
-    );
+    const name = driver?.clients
+      ?.find((c) => c.pid === Number(from[1]) && (!from[2] || c.processStart === from[2]))
+      ?.processName?.replace(/\.exe$/i, '');
     if (!name) continue;
-    if (!configured.has(to[2])) configured.set(to[2], new Set());
-    configured.get(to[2]).add(name);
+    if (!configured.has(to[3])) configured.set(to[3], new Set());
+    configured.get(to[3]).add(name);
   }
   const applicationByChannel = Object.fromEntries(
     [...configured].filter(([, names]) => names.size === 1).map(([channel, names]) => [channel, [...names][0]]),
@@ -106,25 +110,22 @@ export function feedingApplications(state) {
 }
 
 /**
- * Forme comparable d'une extrémité TimoxVasio : l'identifiant d'un client présent (PID) et son identifiant stable
- * (app:<exécutable>) désignent le même port.
+ * Compare live and stored ports using PID and process creation time; executable names never identify a port.
  */
 function endpointKey(id, clients) {
-  const pid = /^virtual:TimoxVasio:(\d+):(input|output):(\d+)$/i.exec(id);
-  if (pid) {
-    const client = clients.find((c) => c.pid === Number(pid[1]));
-    if (client) return `app:${client.processName.toLowerCase()}:${pid[2]}:${pid[3]}`;
-  }
-  const app = /^virtual:TimoxVasio:app:(.+):(input|output):(\d+)$/i.exec(id);
-  return app ? `app:${app[1].toLowerCase()}:${app[2]}:${app[3]}` : id;
+  const port = /^virtual:TimoxVasio:(\d+)(?:@(\d+))?:(input|output):(\d+)$/i.exec(id);
+  if (!port) return id;
+  const client = clients.find((c) => c.pid === Number(port[1]));
+  const start = port[2] || client?.processStart;
+  return start ? `virtual:TimoxVasio:${port[1]}@${start}:${port[3]}:${port[4]}` : id;
 }
 
 /**
  * Routes que SCMixer possède dans la configuration TimoxVasio :
  *  - sorties Master et Cue de scsynth vers la paire physique choisie (OUTPUT_ROUTE_PREFIX) ;
  *  - sorties d'une application vers les entrées de scsynth d'une source alimentée (FEED_ROUTE_PREFIX).
- * Les routes des autres applications sont conservées telles quelles. Une application absente garde la route déjà
- * enregistrée (TimoxVasio la réactive à son retour) ; sans route enregistrée, la source attend (« waiting »).
+ * Les routes des autres applications sont conservées. Une application absente ou ambiguë laisse la source
+ * en attente ; les connexions de ses anciennes instances ne sont pas réutilisées.
  * @returns {{ routes: object[], changed: boolean,
  *   status: { master: string, cue: string, feeds: Record<string, 'routed'|'waiting'> } }}
  */
@@ -162,7 +163,10 @@ export function plannedRoutes(state, session, processId) {
   for (const source of session.sources ?? []) {
     for (const input of source.inputs ?? []) {
       if (!input.feed) continue;
-      const client = clients.find((c) => String(c.processName).toLowerCase() === input.feed.application.toLowerCase());
+      const candidates = clients.filter(
+        (c) => String(c.processName).toLowerCase() === input.feed.application.toLowerCase(),
+      );
+      const client = candidates.length === 1 ? candidates[0] : null;
       const ready = Array.from({ length: input.width }, (_, i) => input.feed.channel + i).every((channel) =>
         client?.outputChannels?.includes(channel),
       );
@@ -178,20 +182,7 @@ export function plannedRoutes(state, session, processId) {
         );
         continue;
       }
-      // Application absente : la route enregistrée (identifiant stable) est gardée si elle vise encore ce canal.
-      const stored = ids.map((id, i) =>
-        ours.find(
-          (r) =>
-            r.id === id &&
-            endpointKey(r.sourceEndpointId, clients) ===
-              `app:${input.feed.application.toLowerCase()}:output:${input.feed.channel + i}` &&
-            endpointKey(r.destinationEndpointId, clients) === `app:scsynth.exe:input:${input.first + i}`,
-        ),
-      );
-      if (stored.every(Boolean)) {
-        status.feeds[input.id] = 'routed';
-        wanted.push(...stored);
-      } else status.feeds[input.id] = 'waiting';
+      status.feeds[input.id] = 'waiting';
     }
   }
   const key = (r) =>
@@ -214,7 +205,7 @@ export function plannedRoutes(state, session, processId) {
  *  1. lecture de GET /api/v1/state sur l'URL configurée ; si elle est injoignable, recherche d'un processus hôte :
  *     présent (API injoignable) -> refus, aucun second hôte, aucun arrêt ; absent -> lancement de l'hôte
  *     (sans argument, stdout/stderr séparés) et lecture du port dans l'événement JSON `api.ready` ;
- *  2. apiVersion exactement « 1.1 » ;
+ *  2. apiVersion exactement « 2.0 » ;
  *  3. avec un pilote physique arrêté, engine.start autorise son démarrage à l'attachement du client ;
  *  4. lecture de l'horloge audio (sampleRate, bufferFrames) avant le lancement de scsynth.
  *
@@ -316,44 +307,6 @@ export class TimoxVasioClient extends EventEmitter {
     await this.#waitForInputs(payload);
   }
 
-  /**
-   * Déclare à TimoxVasio le nombre de canaux ASIO de scsynth (profil d'application de scsynth.exe), avant son
-   * lancement : TimoxVasio n'en alloue pas davantage. Les profils des autres applications sont renvoyés tels quels
-   * (PUT remplace la liste entière) ; rien n'est envoyé si le profil est déjà à jour.
-   */
-  async declareScsynthChannels(inputChannels, outputChannels) {
-    const url = `${this.#url}/api/v1/application-profiles`;
-    const call = async (init) => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.#t.read);
-      try {
-        const res = await this.#fetch(url, { ...init, signal: controller.signal });
-        if (!res.ok) throw notReady(`TimoxVasio a répondu HTTP ${res.status} (${url}).`);
-        return await res.json();
-      } catch (e) {
-        if (e instanceof ApiError) throw e;
-        throw notReady(`Profils d'application TimoxVasio illisibles (${url}) : ${e?.cause?.code ?? e?.message ?? e}.`);
-      } finally {
-        clearTimeout(timer);
-      }
-    };
-    const current = (await call({ method: 'GET' }))?.profiles ?? [];
-    const own = current.find((p) => /^scsynth\.exe$/i.test(p.processName));
-    if (own?.inputChannels === inputChannels && own?.outputChannels === outputChannels) return false;
-    const profiles = [
-      ...current
-        .filter((p) => p !== own)
-        .map(({ processName, inputChannels: i, outputChannels: o }) => ({
-          processName,
-          inputChannels: i,
-          outputChannels: o,
-        })),
-      { processName: 'scsynth.exe', inputChannels, outputChannels },
-    ];
-    await call({ method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ profiles }) });
-    return true;
-  }
-
   /** Applications clientes de TimoxVasio pouvant alimenter une source (lecture de GET /api/v1/state). */
   async applications() {
     const body = await this.#readState();
@@ -381,13 +334,10 @@ export class TimoxVasioClient extends EventEmitter {
     for (let attempt = 1; ; attempt++) {
       const body = await this.#readState();
       if (body.unreachable) throw notReady(`TimoxVasio injoignable (${this.#url}) : ${body.unreachable}.`);
-      const engine = this.#checkBody(body);
+      this.#checkBody(body);
       const plan = plannedRoutes(body, session, processId);
       if (!plan.changed) return plan.status;
       const reply = await this.#command('configuration.apply', {
-        physicalDriverId: engine.physicalDriverId,
-        sampleRate: engine.sampleRate,
-        bufferFrames: engine.bufferFrames,
         routes: plan.routes,
         ...(Number.isInteger(body.configurationRevision) && {
           expectedConfigurationRevision: body.configurationRevision,
@@ -852,7 +802,7 @@ export class TimoxVasioClient extends EventEmitter {
       if (engine.state === 'error')
         throw notReady(`TimoxVasio est en erreur après engine.start : ${engine.lastError ?? 'cause non renseignée'}.`);
     }
-    if (engine.state !== 'running' && engine.state !== 'stopped') {
+    if (engine.state !== 'running' && engine.state !== 'stopped' && engine.state !== 'idle') {
       throw notReady(`TimoxVasio n'est pas prêt : état « ${engine.state} ».`);
     }
     if (!positiveInt(engine.sampleRate)) {

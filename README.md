@@ -66,3 +66,7 @@ Prérequis : Node.js, SuperCollider 3.14.1 dans `C:\Program Files\SuperCollider-
 ## Licences
 
 SuperCollider est distribué sous licence GPL version 3 (`COPYING`, copié dans le dossier `supercollider` de l'installation) ; ses sources sont publiées par le projet SuperCollider (étiquette `Version-3.14.1` de github.com/supercollider/supercollider). Qt est utilisé sous licence LGPL version 3.
+
+## État de la livraison
+
+Voir [l’état de référence SCMixer](docs/ETAT-SCMIXER.md) : version publiée, compatibilité TimoxVasio API 2.0, contrôles effectués et points restant à valider. Le [workflow manuel](docs/workflows.md) construit un installeur téléchargeable dans les artefacts GitHub et peut créer une release en brouillon.

@@ -1,7 +1,7 @@
-name: Release
+name: Installeur Windows (manuel)
 
-# Lancée à la main (Actions › Release › Run workflow) depuis main : assemble l'installateur avec la version
-# saisie, crée l'étiquette vX.Y.Z et publie le setup en release GitHub. Les tests restent ceux de ci.yml.
+# Lancement manuel : compile la branche choisie, dépose le Setup et ses sommes SHA-256 en artefact.
+# Une release en brouillon est facultative ; aucune publication automatique. Les tests restent ceux de ci.yml.
 # Qt vient de MSYS2 (aqtinstall ne lit pas encore le dépôt Qt 6.12) ; ses DLL sont embarquées (-DependencyDir).
 # Une PR qui modifie l'installateur ou ce fichier fait un essai à blanc : setup en artefact, ni étiquette ni release.
 on:
@@ -10,6 +10,10 @@ on:
       version:
         description: Version X.Y.Z
         required: true
+      draft_release:
+        description: Créer une release GitHub en brouillon avec les livrables
+        type: boolean
+        default: false
       prerelease:
         description: Préversion (alpha)
         type: boolean
@@ -21,6 +25,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -34,13 +42,13 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
-          if ('${{ github.ref }}' -ne 'refs/heads/main') { throw 'La release se fait depuis main.' }
+          if ('${{ github.ref_type }}' -ne 'branch') { throw "Choisir une branche pour construire un installeur." }
           if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Version invalide : $env:VERSION (attendu X.Y.Z)." }
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Étiquette inexistante
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release
         shell: pwsh
         run: if (git tag --list "v$env:VERSION") { throw "L'étiquette v$env:VERSION existe déjà." }
       - uses: actions/setup-node@v4
@@ -111,28 +119,33 @@ jobs:
           ./installer/build-installer.ps1 -Version $env:VERSION -SkipBuild -DependencyDir $env:UCRT_BIN `
             -BuildDir "$env:GITHUB_WORKSPACE\desktop\build\release-ci" -DistDir "$env:GITHUB_WORKSPACE\installer\dist" `
             -QtDir $env:QT_DIR -QtTools 'C:\qt-tools\Tools' -ScDir $env:SC_DIR
-      - name: Setup (essai à blanc)
-        if: github.event_name != 'workflow_dispatch'
+      - name: Empreintes des livrables
+        shell: pwsh
+        run: |
+          $setup = "installer/dist/SCMixer-$env:VERSION-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "Installateur absent : $setup" }
+          $sum = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $PWD 'installer/dist/SHA256SUMS.txt'), "$sum  SCMixer-$env:VERSION-Setup.exe`n")
+      - name: Livrables Windows
         uses: actions/upload-artifact@v4
         with:
-          name: SCMixer-setup-essai
-          path: installer/dist/*.exe
-          retention-days: 7
-      - name: Étiquette et release GitHub
-        if: github.event_name == 'workflow_dispatch'
+          name: SCMixer-${{ env.VERSION }}-${{ github.sha }}
+          path: |
+            installer/dist/*.exe
+            installer/dist/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Créer la release en brouillon
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v$env:VERSION"
-          $setup = "installer\dist\SCMixer-$env:VERSION-Setup.exe"
-          if (-not (Test-Path $setup)) { throw "Installateur absent : $setup" }
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git tag -a $tag -m "SCMixer $env:VERSION"
-          git push origin $tag
-          $notes = "SCMixer $env:VERSION. Prérequis : Node.js 22 ou plus récent, pilote ASIO TimoxVasio. SuperCollider 3.14.1 est embarqué (GPL v3)."
-          $ghArgs = @('release', 'create', $tag, $setup, '--title', "SCMixer $env:VERSION", '--notes', $notes)
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "La release $tag existe déjà." }
+          $notes = "SCMixer $env:VERSION, construit depuis ${{ github.sha }}. Prérequis : Node.js 22 ou plus récent et TimoxVasio 1.3.5 (API 2.0). SuperCollider 3.14.1 est embarqué. Vérifier SHA256SUMS.txt."
+          $ghArgs = @('release', 'create', $tag, '--draft', '--target', '${{ github.sha }}', '--title', "SCMixer $env:VERSION", '--notes', $notes)
           if ('${{ inputs.prerelease }}' -eq 'true') { $ghArgs += '--prerelease' }
+          $ghArgs += @((Get-ChildItem installer/dist -File | Where-Object { $_.Extension -eq '.exe' -or $_.Name -eq 'SHA256SUMS.txt' }).FullName)
           gh @ghArgs
           if ($LASTEXITCODE -ne 0) { throw 'gh release create a échoué.' }

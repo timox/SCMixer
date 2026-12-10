@@ -70,32 +70,14 @@ clang-format -i <fichiers C++ modifiés>
 
 Hors Windows, `npm test` échoue sur les tests qui appellent sclang ou `reg.exe` : ces échecs sont attendus.
 
-## Release (`release.yml`)
+## Installeur Windows (`release.yml`)
 
-### Lancer une release
+Dans **Actions > Installeur Windows (manuel) > Run workflow**, choisir la branche et une version `X.Y.Z` (obligatoire). `draft_release` crée une release en brouillon avec les mêmes fichiers ; `prerelease` la marque comme préversion. Sans `draft_release`, seuls les artefacts sont créés. Une version ou une release existante n’est jamais remplacée.
 
-Actions › Release › Run workflow, sur `main` :
+Le workflow conserve la compilation Qt/MSYS2 et l’assemblage Qt Installer Framework existants. Il embarque SuperCollider 3.14.1 et produit `SCMixer-X.Y.Z-Setup.exe` et `SHA256SUMS.txt`. Télécharger l’archive `SCMixer-X.Y.Z-<sha>` dans **Summary > Artifacts** du run réussi. La publication d’un brouillon reste une action manuelle.
 
-| Champ | Effet |
-|---|---|
-| Version | `X.Y.Z`, obligatoire. L'étiquette `vX.Y.Z` ne doit pas exister. |
-| Préversion (alpha) | Coche la release comme préversion sur GitHub. |
+Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workflow de release ou l’installateur lance aussi un assemblage à blanc en version `0.0.0`, sans release. `installer/build-installer.ps1` et `installer/release.ps1` restent disponibles pour le travail local.
 
-Le workflow refuse de partir d'une autre branche que `main`, une version mal formée ou une étiquette existante. Il ne relance pas les tests : ceux de la CI sur la PR suffisent.
+### Compatibilité TimoxVasio
 
-### Étapes
-
-1. Installation de Node 22 et de Qt 6 (MSYS2 UCRT64). SuperCollider 3.14.1 vient du cache, ou est téléchargé.
-2. Installation de Qt Installer Framework par aqtinstall.
-3. Compilation de l'interface en Release (`scmixer` seul).
-4. Préparation des outils attendus par `installer/build-installer.ps1` : `windeployqt`, `D3Dcompiler_47.dll` et le runtime MinGW de MSYS2.
-5. Assemblage : `build-installer.ps1 -SkipBuild` produit `installer/dist/SCMixer-X.Y.Z-Setup.exe`, avec les DLL de MSYS2 embarquées. Le script écrit `qt.conf` à côté de `scmixer.exe`, pour que Qt cherche ses modules QML dans `qml\`. Il vérifie les fichiers indispensables, puis lance `scmixer.exe --check-qml`, qui charge l'interface déployée sans moteur. Un échec arrête la release.
-6. Création de l'étiquette `vX.Y.Z`, poussée sur GitHub, puis release GitHub avec le setup en pièce jointe (`gh release create`).
-
-### Essai à blanc
-
-Une PR qui modifie `installer/**` ou `release.yml` lance le même workflow avec la version `0.0.0`. Le setup est déposé en artefact (`SCMixer-setup-essai`, conservé 7 jours), sans étiquette ni release.
-
-### Construire en local
-
-`installer/release.ps1` et `installer/build-installer.ps1` font le même travail sur un poste Windows équipé : Qt 6.12 MinGW, Qt Installer Framework, Node.js et SuperCollider 3.14.1. Voir `installer/README.md`.
+SCMixer exige désormais l’API **2.0** (TimoxVasio **1.3.5**). Il conserve l’ouverture des seules entrées nécessaires introduite par la PR #43. L’ancien `/api/v1/application-profiles` n’existe plus : SCMixer ne modifie aucun défaut global ni profil par nom d’exécutable. Les nombres annoncés par TimoxVasio et un éventuel profil explicitement associé au processus doivent permettre les canaux utilisés par la session. Les routes configurées désignent un PID et son `processStart` ; une connexion d’une instance terminée n’est jamais réutilisée par son seul nom.

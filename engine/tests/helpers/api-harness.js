@@ -12,7 +12,7 @@ import { createServer } from '../../src/api/server.js';
 /** Horloge TimoxVasio simulée : aucun appel réseau. */
 export const fakeInfo = {
   apiUrl: 'http://127.0.0.1:52525',
-  apiVersion: '1.1',
+  apiVersion: '2.0',
   hostPid: 4242,
   launchedByEngine: false,
   physicalDriverId: 'drv',
