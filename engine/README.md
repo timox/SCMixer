@@ -1,6 +1,15 @@
 # Moteur de SCMixer
 
-Service local qui pilote un moteur SuperCollider à sources génériques : de 1 à 256 canaux d'entrée répartis entre des sources de largeur libre, une chaîne de traitement par source, et deux bus stéréo Master/Cue affectables à une paire parmi les sorties 1/2, 3/4, 5/6 ou 7/8. SCMixer est conçu pour fonctionner avec TimoxVasio : celui-ci fournit le pilote ASIO virtuel, son API locale et le routage vers les sorties physiques. Le service SCMixer expose son état par HTTP et WebSocket sur `127.0.0.1`, contrat décrit dans `openapi.yaml`.
+LE moteur SCMixer  pilote un moteur SuperCollider. On y défini des inputs que l'on configure par source : une application qui éméet sur deux canaux en stéréo est une source potentielle dotée de 2 inputs.
+Les outputs sont regroupées d la m^me façon, en fonctions des possibilités dont ont dispose ; et le plus généralement d'une sortie de carte son
+LEs termes source/pare/input/output sont confus. Il faut comprendre que l'on parle ici de canaux asio dont l'usage est le fait de processus ou de matériel. Une entrée stéréo constitue 2 caaux ASIO, c'est une des certitudes sur la quelle on peut se reposer.
+
+SCmixer gère donc des canaux ASIO et les "sources" ou les "Sorties" sont une matérialisation des canaux sonores ASIO.
+SCmixer repose en effet sur timoxvAsio qui est un pilote ASIO virtuel. son utilisation nécessite donc que l'on détache les canaux qui véhiculent les signaux sonores de leur matérialité.
+
+Instrument midi/application ->virtualisation->canaux ASIO IN/OUT --rematérialistion-> Haut parleurs, tabl d mixage, etc.
+
+SCMixer est conçu pour fonctionner avec TimoxVasio : celui-ci fournit le pilote ASIO virtuel, son API locale et le routage vers les sorties physiques. Le service SCMixer expose son état par HTTP et WebSocket sur `127.0.0.1`, contrat décrit dans `openapi.yaml`.
 
 ## Architecture
 
