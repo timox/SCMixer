@@ -21,6 +21,10 @@ flowchart LR
 
 L'API est le seul point de passage entre l'interface et le moteur : l'interface ne lit aucun fichier du moteur et n'affiche que l'état confirmé par l'API.
 
+## Références graphiques et maquettes
+
+[Projets d’inspiration : SIDbase, ZestBay, études et maquettes](docs/design/projets-inspiration.md).
+
 ## Traitements des sources
 
 Dans **Traitements**, les étages **Passe-haut** et **Passe-bas** d’une source proposent les modèles simples SuperCollider `HPF` et `LPF`. Leur réglage est la fréquence de coupure. Dans **Égaliseur → Bandes supplémentaires**, la forme **Passe-bande (BPF)** conserve la région autour de la fréquence centrale et atténue les deux extrémités du spectre. Sa largeur se règle en octaves. Les bandes supplémentaires traitent le signal en série.
