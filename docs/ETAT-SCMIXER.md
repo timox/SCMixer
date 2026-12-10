@@ -2,7 +2,7 @@
 
 ## Référence publiée
 
-La préversion **0.2.2** et `origin/main` pointent sur `edd99ab5a03e7aadcca28aa3c11de2e4379bd318`. Son workflow d’installeur a réussi. Cette version publiée vise encore l’API TimoxVasio 1.1 ; elle ne constitue pas une version validée avec TimoxVasio 1.3.5 / API 2.0.
+Au début de cette remise à plat, la préversion **0.2.2** et `origin/main` pointaient sur `edd99ab5a03e7aadcca28aa3c11de2e4379bd318`. Son workflow d’installeur a réussi. Cette version publiée vise encore l’API TimoxVasio 1.1 ; elle ne constitue pas une version validée avec TimoxVasio 1.3.5 / API 2.0.
 
 ## Correction candidate API 2.0
 
@@ -22,8 +22,9 @@ Le client Node et la vue Qt exigent l’API 2.0. La vue Routage cible le PID du 
 
 ## Vérifications locales
 
-- Suite complète moteur/installateur : **486 réussis, 3 sautés**, aucun échec (489 tests avant le dernier test ajouté).
+- Suite complète moteur/installateur : **487 réussis, 3 sautés**, aucun échec (490 tests).
 - Après les derniers ajustements : **64 tests ciblés réussis**, puis revalidation du routage sans écriture de l’horloge.
+- Lecture réelle de TimoxVasio : API 2.0, 48000 Hz / 512 échantillons, inventaire des applications et des paires physiques lu sans modification.
 - Gardes statiques de l’interface : **22 réussies**.
 - Test Qt `tst_timoxvasio` : réussi avec Qt 6.12 / MinGW, sur le code de cette branche.
 - Prettier, ESLint, clang-format 18, routes Qt générées et syntaxe YAML/PowerShell du workflow : vérifiés.
