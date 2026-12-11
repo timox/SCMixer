@@ -20,16 +20,18 @@ New-Item -ItemType Directory -Force (Split-Path $session -Parent)|Out-Null
 [IO.File]::WriteAllText($session,'{"qualification":"preserve-session"}')
 function RunInstaller([string]$Exe,[string[]]$Arguments,[string]$Label,[bool]$AllowCancelled=$false){
  $info=[Diagnostics.ProcessStartInfo]::new($Exe)
- $info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden
+ $info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.WindowStyle=[Diagnostics.ProcessWindowStyle]::Normal
  $info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true
  $info.Environment['LOCALAPPDATA']=$data
  foreach($arg in $Arguments){$info.ArgumentList.Add($arg)}
  $process=[Diagnostics.Process]::Start($info)
  $stdout=$process.StandardOutput.ReadToEndAsync();$stderr=$process.StandardError.ReadToEndAsync()
  try {
-  if(!$process.WaitForExit(240000)){$process.Kill($true);throw "Délai : $Label"}
+  $timedOut=!$process.WaitForExit(120000)
+  if($timedOut){$process.Kill($true);$process.WaitForExit()}
   $log=$stdout.GetAwaiter().GetResult()+$stderr.GetAwaiter().GetResult()
   [IO.File]::WriteAllText((Join-Path $work "$Label.log"),$log)
+  if($timedOut){throw "Délai : $Label. Journal : $log"}
   if(!$AllowCancelled -and $process.ExitCode -ne 0){throw "Échec $Label ($($process.ExitCode)) : $log"}
   return $log
  }finally{if(!$process.HasExited){$process.Kill($true);$process.WaitForExit()};$process.Dispose()}
@@ -46,11 +48,13 @@ $rootJson=ConvertTo-Json $root -Compress
 $driver=@"
 var originalTargetPage=Controller.prototype.TargetDirectoryPageCallback;
 Controller.prototype.IntroductionPageCallback=function() {
+ console.log("MX-REPAIR-INTRO installer="+installer.isInstaller()+" cli="+installer.isCommandLineInstance());
  installer.autoAcceptMessageBoxes();
  installer.setMessageBoxAutomaticAnswer("scmixer.repair.confirm",QMessageBox.Yes);
- gui.clickButton(buttons.NextButton);
+ gui.clickButton(buttons.NextButton,1000);
 };
 Controller.prototype.TargetDirectoryPageCallback=function() {
+ console.log("MX-REPAIR-TARGET");
  var root=$rootJson;
  gui.pageWidgetByObjectName("TargetDirectoryPage").TargetDirectoryLineEdit.text=root;
  originalTargetPage.call(this);

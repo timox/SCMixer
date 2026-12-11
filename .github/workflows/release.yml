@@ -136,6 +136,15 @@ jobs:
           if (-not (Test-Path $setup)) { throw "Installateur absent : $setup" }
           $sum = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
           [IO.File]::WriteAllText((Join-Path $PWD 'installer/dist/SHA256SUMS.txt'), "$sum  SCMixer-$env:VERSION-Setup.exe`n")
+      - name: Livrables Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: SCMixer-${{ env.VERSION }}-${{ github.sha }}
+          path: |
+            installer/dist/*.exe
+            installer/dist/SHA256SUMS.txt
+            installer/dist/repair-report.json
+          if-no-files-found: error
       - name: Qualifier la réparation à version identique (installation isolée)
         shell: pwsh
         run: |
@@ -148,15 +157,6 @@ jobs:
           name: SCMixer-repair-${{ github.sha }}
           path: ${{ runner.temp }}/SCMixer-repair-*/*.log
           if-no-files-found: ignore
-      - name: Livrables Windows
-        uses: actions/upload-artifact@v4
-        with:
-          name: SCMixer-${{ env.VERSION }}-${{ github.sha }}
-          path: |
-            installer/dist/*.exe
-            installer/dist/SHA256SUMS.txt
-            installer/dist/repair-report.json
-          if-no-files-found: error
       - name: Créer la release en brouillon
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release
         shell: pwsh
