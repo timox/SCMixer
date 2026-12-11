@@ -316,7 +316,7 @@ private slots:
         const QVariantList curve = math.crossoverResponse(crossover, kSampleRate, 128);
         QCOMPARE(curve.size(), 128);
         for (const QVariant &p : curve)
-            QVERIFY2(std::abs(p.toMap().value("sum").toDouble()) < 1.0, qPrintable(p.toMap().value("hz").toString()));
+            QVERIFY2(std::abs(p.toMap().value("sum").toDouble()) < 1e-6, qPrintable(p.toMap().value("hz").toString()));
         QVariantMap cells = crossover;
         cells["lowLp1Mul"] = 0.5;
         const double half = math.crossoverResponse(cells, kSampleRate, 2).first().toMap().value("low").toDouble();

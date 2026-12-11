@@ -173,6 +173,15 @@ Item {
             compare(fakeApi.calls[fakeApi.calls.length - 1].path, "/api/outputs/cue/copy-master");
         }
 
+        function test_clipperPulseTargetsOnlyItsOutputAndExpires() {
+            const master = child(tab, "clip-indicator-master")
+            const cue = child(tab, "clip-indicator-cue")
+            testBridge.applyEvent("outputClip", { output: "cue" })
+            compare(cue.lit, true)
+            compare(master.lit, false)
+            tryCompare(cue, "lit", false, 1500)
+        }
+
         function test_outputMeterUpdatesCueRight() {
             testBridge.applyEvent("outputMeter", { output: "cue", channel: "right", peakDb: -3, rmsDb: -9 });
             compare(child(child(tab, "output-strip-cue"), "meter-right").rmsDb, -9);

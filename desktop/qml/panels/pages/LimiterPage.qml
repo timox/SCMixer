@@ -9,6 +9,8 @@ import "../../controls/Theme.js" as Theme
 // kind "clipper" : en amplitude, axes bornés par les plages de lo et hi publiées par le catalogue.
 Item {
     id: page
+    property var store: null
+    property string output: ""
     property var client: null
     property var curves: null
     property var descriptors: ({ fields: [] })
@@ -72,18 +74,22 @@ Item {
                             : [{ value: page.value.lo, label: "bas " + Number(page.value.lo).toFixed(2) }, { value: page.value.hi, label: "haut " + Number(page.value.hi).toFixed(2) }]
             }
         }
-        StageControls {
-            id: controls
-            objectName: "stage-controls"
-            Layout.preferredWidth: 440
+        ColumnLayout {
             Layout.alignment: Qt.AlignTop
-            client: page.client
-            title: page.descriptors.label || ""
-            path: page.path
-            value: page.value
-            descriptors: page.descriptors
-            docs: page.docs
-            appliedVariant: page.appliedVariant
+            ClipIndicator { visible: !page.limiter; store: page.store; output: page.output }
+            StageControls {
+                id: controls
+                objectName: "stage-controls"
+                Layout.preferredWidth: 440
+                Layout.alignment: Qt.AlignTop
+                client: page.client
+                title: page.descriptors.label || ""
+                path: page.path
+                value: page.value
+                descriptors: page.descriptors
+                docs: page.docs
+                appliedVariant: page.appliedVariant
+            }
         }
     }
 }

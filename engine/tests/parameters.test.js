@@ -66,7 +66,7 @@ const WIRING = {
   in: ['bus', 'firstChannel', 'meterId'],
   eq: ['bus'], eqdirect: ['bus'], pitch: ['bus'], dyn: ['bus'],
   mix: ['bus', 'out', 'cueOut', 'fadeGate', 'fadeSeconds'],
-  output: ['in', 'out'],
+  output: ['in', 'out', 'meterId'],
   writer: ['in', 'out', 'meterId'],
 };
 

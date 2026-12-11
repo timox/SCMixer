@@ -7,7 +7,7 @@ import path from 'node:path';
 import { EngineProcess } from '../src/runtime/engine-process.js';
 import { ProcessRegistry } from '../src/runtime/process-registry.js';
 import { SessionStore } from '../src/session/session-store.js';
-import { addSource, setOutputStage } from '../src/session/session-model.js';
+import { addSource, patchSource, setSourceStage, setOutputStage } from '../src/session/session-model.js';
 import { ApiError } from '../src/contract/errors.js';
 import { defaultOutput } from '../src/contract/schemas.js';
 import { fakeTimoxVasio } from './helpers/api-harness.js';
@@ -128,6 +128,51 @@ for (const phase of ['démarrage', 'ajout de source']) {
   });
 }
 
+test('publication après mutation : noms et faders sont confirmés et enregistrés avant notification', async () => {
+  const refreshes=[];
+  let activated=0;
+  let fixture;
+  const timoxVasio={...fakeTimoxVasio(),publishInputs:async()=>{activated++;},updateRouting:(session,pid)=>{
+    assert.deepEqual(fixture.engine.session(),session);
+    assert.deepEqual(fixture.store.load(),session);
+    assert.equal(pid,fixture.engine.state().scsynthPid);
+    refreshes.push(structuredClone(session));
+  }};
+  fixture=setup({session:sessionWithSource(),timoxVasio});
+  try {
+    await fixture.engine.start();
+    await fixture.engine.mutate(session=>({session:patchSource(session,'src-1',{name:'Deck A'}),code:'RENAME'}));
+    await fixture.engine.mutate(session=>({session:setSourceStage(session,'src-1','mix',{volume:0.3},true),code:'FADER'}));
+    assert.equal(refreshes.length,2);
+    assert.equal(refreshes[0].sources[0].name,'Deck A');
+    assert.equal(refreshes[1].sources[0].processing.mix.volume,0.3);
+    assert.equal(activated,1,'une modification de niveau ne relance pas l’attente des buffers');
+  } finally { await fixture.engine.stop(); }
+});
+
+test('publication après refus DSP : la session précédente reste la référence', async () => {
+  const refreshes=[];
+  const timoxVasio={...fakeTimoxVasio(),publishInputs:async()=>{},updateRouting:session=>refreshes.push(session)};
+  const {engine}=setup({session:sessionWithSource(),timoxVasio,lang:{failWhen:code=>code.includes('BOOM')}});
+  try {
+    await engine.start();
+    await assert.rejects(engine.mutate(session=>({session:patchSource(session,'src-1',{name:'Refusé'}),code:'BOOM'})));
+    assert.equal(refreshes.length,0);
+    assert.equal(engine.session().sources[0].name,'Entrée');
+  } finally { await engine.stop(); }
+});
+
+test('un refus de publication ne transforme pas une mutation audio confirmée en échec', async () => {
+  const timoxVasio={...fakeTimoxVasio(),publishInputs:async()=>{},updateRouting:()=>{throw new Error('API hors ligne');}};
+  const {engine}=setup({session:sessionWithSource(),timoxVasio});
+  try {
+    await engine.start();
+    await engine.mutate(session=>({session:patchSource(session,'src-1',{name:'Confirmé'}),code:'RENAME'}));
+    assert.equal(engine.session().sources[0].name,'Confirmé');
+    assert.equal(engine.state().status,'running');
+  } finally { await engine.stop(); }
+});
+
 test('mutate avant start : ENGINE_NOT_RUNNING', async () => {
   const { engine } = setup();
   await assert.rejects(engine.mutate((s) => ({ session: s, code: 'x' })), (e) => e.code === 'ENGINE_NOT_RUNNING' && e.status === 409);
@@ -142,7 +187,7 @@ test('start exécute applySessionCode avant d\'émettre running', async () => {
   assert.equal(state.status, 'running');
   assert.equal(state.scsynthPid, 7003);
   assert.deepEqual(state.models, { Compander: true, CompanderD: true, FaustRMS: false });
-  assert.deepEqual(state.timoxVasio, { apiUrl: 'http://127.0.0.1:52525', apiVersion: '1.1', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running' });
+  assert.deepEqual(state.timoxVasio, { apiUrl: 'http://127.0.0.1:52525', apiVersion: '2.0', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running' });
   const cmds = langs[0].commands();
   assert.equal(cmds.length, 1);
   assert.match(cmds[0], /~mxAddSource\.\(\"src-1", 0, 1, 2,/);
@@ -608,7 +653,7 @@ test('horloge TimoxVasio : jetons de démarrage et EngineState.audioClock', asyn
 
 test('horloge relue à chaque démarrage', async () => {
   let clock = { sampleRate: 48000, bufferFrames: 256 };
-  const { engine, langs } = setup({ timoxVasio: { apiUrl: 'http://x', prepare: async () => ({ audioClock: { ...clock }, info: { apiUrl: 'http://x', apiVersion: '1.1', hostPid: null, launchedByEngine: false, physicalDriverId: 'd', state: 'running' } }) } });
+  const { engine, langs } = setup({ timoxVasio: { apiUrl: 'http://x', prepare: async () => ({ audioClock: { ...clock }, info: { apiUrl: 'http://x', apiVersion: '2.0', hostPid: null, launchedByEngine: false, physicalDriverId: 'd', state: 'running' } }) } });
   await engine.start();
   await engine.stop();
   clock = { sampleRate: 44100, bufferFrames: 128 };

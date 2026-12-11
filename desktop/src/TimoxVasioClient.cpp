@@ -8,7 +8,7 @@
 
 namespace {
 // Versions du contrat api-v1.json acceptées (enum apiVersion de definitions.state).
-const QStringList kApiVersions{QStringLiteral("1.0"), QStringLiteral("1.1")};
+const QStringList kApiVersions{QStringLiteral("2.0")};
 }
 
 TimoxVasioClient::TimoxVasioClient(HttpTransport *transport, QObject *parent)
@@ -25,11 +25,11 @@ void TimoxVasioClient::fail(const QString &message)
     emit changed();
 }
 
-void TimoxVasioClient::refresh(const QString &apiUrl)
+void TimoxVasioClient::refresh(const QString &apiUrl, int processId)
 {
     QUrl url(apiUrl);
     url.setPath(QStringLiteral("/api/v1/state"));
-    m_transport->send(QStringLiteral("GET"), url, QByteArray(), [this, url](const HttpReply &reply) {
+    m_transport->send(QStringLiteral("GET"), url, QByteArray(), [this, url, processId](const HttpReply &reply) {
         if (reply.status == 0) {
             fail(QStringLiteral("TimoxVasio injoignable (%1) : %2").arg(url.toString(), reply.networkError));
             return;
@@ -38,33 +38,47 @@ void TimoxVasioClient::refresh(const QString &apiUrl)
             fail(QStringLiteral("TimoxVasio a répondu %1.").arg(reply.status));
             return;
         }
-        applyState(QJsonDocument::fromJson(reply.body).object());
+        applyState(QJsonDocument::fromJson(reply.body).object(), processId);
     });
 }
 
-void TimoxVasioClient::applyState(const QJsonObject &state)
+void TimoxVasioClient::applyState(const QJsonObject &state, int processId)
 {
     const QString version = state.value(QStringLiteral("apiVersion")).toString();
     if (!kApiVersions.contains(version)) {
         fail(QStringLiteral("Version d'API TimoxVasio non prise en charge : %1.").arg(version));
         return;
     }
-    QString scsynthPid;
-    for (const QJsonValue &clientValue : state.value(QStringLiteral("virtualDrivers")).toObject().value(QStringLiteral("clients")).toArray()) {
-        const QJsonObject client = clientValue.toObject();
-        if (client.value(QStringLiteral("processName")).toString().compare(QStringLiteral("scsynth.exe"), Qt::CaseInsensitive) == 0) {
-            scsynthPid = QString::number(client.value(QStringLiteral("pid")).toInt());
-            break;
+    QString scsynthPid, scsynthStart;
+    QMap<QString, QString> processStarts;
+    for (const QJsonValue &driver : state.value(QStringLiteral("virtualDrivers")).toArray()) {
+        if (driver.toObject().value(QStringLiteral("id")).toString() != QStringLiteral("TimoxVasio")) continue;
+        for (const QJsonValue &clientValue : driver.toObject().value(QStringLiteral("clients")).toArray()) {
+            const QJsonObject client = clientValue.toObject();
+            const int pid = client.value(QStringLiteral("pid")).toInt();
+            const QString start = client.value(QStringLiteral("processStart")).toString();
+            processStarts.insert(QString::number(pid), start);
+            if (client.value(QStringLiteral("processName")).toString().compare(QStringLiteral("scsynth.exe"), Qt::CaseInsensitive) != 0
+                || (processId && pid != processId) || start.isEmpty()) continue;
+            if (!scsynthPid.isEmpty()) {
+                fail(QStringLiteral("Plusieurs processus scsynth : préciser le PID de SCMixer."));
+                return;
+            }
+            scsynthPid = QString::number(pid);
+            scsynthStart = start;
         }
     }
-    const QString owner = scsynthPid.isEmpty() ? QStringLiteral("(?:app:scsynth\\.exe|\\d+)")
-                                                : QStringLiteral("(?:app:scsynth\\.exe|%1)").arg(scsynthPid);
-    const QRegularExpression endpoint(QStringLiteral("^virtual:TimoxVasio:%1:(input|output):(\\d+)$").arg(owner),
-                                      QRegularExpression::CaseInsensitiveOption);
-    const QRegularExpression scsynthOutput(QStringLiteral("^virtual:TimoxVasio:%1:output:\\d+$").arg(owner),
-                                           QRegularExpression::CaseInsensitiveOption);
-    const QRegularExpression scsynthInput(QStringLiteral("^virtual:TimoxVasio:%1:input:\\d+$").arg(owner),
-                                          QRegularExpression::CaseInsensitiveOption);
+    const QString owner = scsynthPid.isEmpty() ? QStringLiteral("(?!)")
+        : QStringLiteral("%1(?:@%2)?").arg(scsynthPid, QRegularExpression::escape(scsynthStart));
+    const QRegularExpression endpoint(QStringLiteral("^virtual:TimoxVasio:%1:(input|output):(\\d+)$").arg(owner));
+    const QRegularExpression scsynthOutput(QStringLiteral("^virtual:TimoxVasio:%1:output:\\d+$").arg(owner));
+    const QRegularExpression scsynthInput(QStringLiteral("^virtual:TimoxVasio:%1:input:\\d+$").arg(owner));
+    const QRegularExpression storedPort(QStringLiteral("^virtual:TimoxVasio:(\\d+)@(\\d+):(input|output):(\\d+)$"));
+    const auto liveEndpoint = [&](const QString &id) {
+        const auto match = storedPort.match(id);
+        if (!match.hasMatch() || processStarts.value(match.captured(1)) != match.captured(2)) return id;
+        return QStringLiteral("virtual:TimoxVasio:%1:%2:%3").arg(match.captured(1), match.captured(3), match.captured(4));
+    };
     QMap<int, QVariantList> feeds;
     QMap<int, QVariantList> destinations;
     QSet<QString> activeRoutes;
@@ -73,7 +87,7 @@ void TimoxVasioClient::applyState(const QJsonObject &state)
         const QString from = route.value(QStringLiteral("sourceEndpointId")).toString();
         const QString to = route.value(QStringLiteral("destinationEndpointId")).toString();
         if (endpoint.match(to).hasMatch() || endpoint.match(from).hasMatch())
-            activeRoutes.insert(from + QChar(0x1f) + to);
+            activeRoutes.insert(liveEndpoint(from) + QChar(0x1f) + liveEndpoint(to));
     }
     const QJsonArray configuredRoutes = state.value(QStringLiteral("configuredRoutes")).toArray();
     const QJsonArray routes = configuredRoutes.isEmpty() && !state.contains(QStringLiteral("configuredRoutes"))
@@ -89,14 +103,14 @@ void TimoxVasioClient::applyState(const QJsonObject &state)
             && !scsynthOutput.match(from).hasMatch()) {
             QVariantMap entry = info;
             entry.insert(QStringLiteral("endpointId"), from);
-            entry.insert(QStringLiteral("active"), activeRoutes.contains(from + QChar(0x1f) + to));
+            entry.insert(QStringLiteral("active"), activeRoutes.contains(liveEndpoint(from) + QChar(0x1f) + liveEndpoint(to)));
             feeds[m.captured(2).toInt()].append(entry);
         }
         if (const auto m = endpoint.match(from); m.hasMatch() && m.captured(1) == QStringLiteral("output")
             && !scsynthInput.match(to).hasMatch()) {
             QVariantMap entry = info;
             entry.insert(QStringLiteral("endpointId"), to);
-            entry.insert(QStringLiteral("active"), activeRoutes.contains(from + QChar(0x1f) + to));
+            entry.insert(QStringLiteral("active"), activeRoutes.contains(liveEndpoint(from) + QChar(0x1f) + liveEndpoint(to)));
             destinations[m.captured(2).toInt()].append(entry);
         }
     }

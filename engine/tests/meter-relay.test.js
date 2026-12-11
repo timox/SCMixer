@@ -69,3 +69,12 @@ test('engineRuntimeChanged : champs mappés, lastFail vide devient null, âge de
   assert.equal(relay().handle({ address: '/mx/runtime', args: args.slice(0, 11) }), null);
   assert.equal(relay().handle({ address: '/mx/runtime', args: [1, 2] }), null);
 });
+
+test('écrêtage effectif sur chaque sortie, y compris un seul canal', () => {
+  const pulse = (id, left, right) => relay().handle({ address: '/mx/output-clip', args: [100, id, left, 0, right, 0] });
+  assert.deepEqual(pulse(0, 0.1, 0), { type: 'outputClip', data: { output: 'master' } });
+  assert.deepEqual(pulse(1, 0, 0.1), { type: 'outputClip', data: { output: 'cue' } });
+  assert.equal(pulse(0, 0, 0), null);
+  assert.equal(pulse(2, 1, 1), null);
+  assert.equal(pulse(0, NaN, 0), null);
+});

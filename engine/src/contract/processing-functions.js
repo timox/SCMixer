@@ -13,6 +13,10 @@ const enabled = direct('enabled', 'enabled', 'Active le traitement ou laisse pas
 const unity = argument('mul', 'fixed', '1 par défaut, le niveau de la bande est conservé après le filtre.');
 const zero = argument('add', 'fixed', '0 par défaut, le filtre n’ajoute pas de décalage.');
 
+const lr4Phase = fn('BAllPass.ar', audio,
+  direct('freq', 'midHighFreq', 'Aligne la phase du grave sur le raccord médium/aigu pour obtenir une somme plate à gains unitaires.'),
+  fixed('rq', '√2 correspond à l’inverse du Q Butterworth.', 'Valeur déduite du raccord Linkwitz–Riley du quatrième ordre.'), unity, zero);
+
 function eqFunctions(extraBands) {
   const bands = [['low', 'BLowShelf.ar', 'rs', 'Rs'], ['mid', 'BPeakEQ.ar', 'rq', 'Rq'], ['high', 'BHiShelf.ar', 'rs', 'Rs']];
   return [
@@ -21,6 +25,7 @@ function eqFunctions(extraBands) {
       direct(shape, `${band}${suffix}`, 'Change la pente du plateau ou la largeur de la cloche.'),
       derived('db', [band, 'rangeDb'], 'Gain de la bande en dB, calculé par (2 × valeur − 1) × rangeDb.'),
       gain(`${band}Mul`), offset(`${band}Add`))),
+    lr4Phase,
     group('LPF.ar / HPF.ar en mode solo ou coupure', ['LPF.ar', 'HPF.ar'], audio,
       derived('freq', ['lowMidFreq', 'midHighFreq'], 'Règle les deux frontières du signal réparti entre les bandes.'),
       fixed('Nombre de cellules', 'Deux filtres identiques par cascade déterminent la pente de séparation.', 'Deux cellules choisies pour cette répartition.'),
@@ -105,7 +110,9 @@ export function fixedStageImplementations(extraBands, cascades) {
         direct('level', 'level', 'Ajuste le niveau après le mélange.'))]),
       mix: stage('mx_mix_{width}', 'Distribution stéréo et Cue', sourceMixFunctions()),
       bandCompressor: stage('mx_dyn_{width}', '~mxBandCompress', linkedCompression),
-      crossover: stage('mx_dyn_{width}', 'Répartiteur du compresseur multibande', crossoverFunctions(cascades)),
+      crossover: stage('mx_dyn_{width}', 'Répartiteur du compresseur multibande', [...crossoverFunctions(cascades),
+        group('HPF.ar × 2 · entrée de la branche aiguë', ['HPF.ar'], audio,
+          direct('freq', 'lowMidFreq', 'Le passe-haut du premier raccord alimente aussi la branche aiguë.'), unity, zero), lr4Phase]),
     },
     output: {
       eq: stage(output, '~mxEqChain', eq),
@@ -114,7 +121,12 @@ export function fixedStageImplementations(extraBands, cascades) {
       sideHpf: stage(output, 'Passe-haut latéral', [fn('HPF.ar', signal('in', 'Composante latérale calculée par (gauche − droite) / 2.'),
         direct('freq', 'hz', 'Déplace la coupure de la composante latérale et peut recentrer les basses.'), gain(), offset(), enabled)]),
       clipper: stage(output, 'Écrêtage', [fn('Clip.ar', audio,
-        direct('lo', 'lo', 'Borne la valeur minimale des échantillons.'), direct('hi', 'hi', 'Borne leur valeur maximale.'), enabled)]),
+        direct('lo', 'lo', 'Borne la valeur minimale des échantillons.'), direct('hi', 'hi', 'Borne leur valeur maximale.'), enabled),
+        fn('SendPeakRMS.kr', signal('sig', 'Différence appliquée par Clip sur les deux canaux. Une crête non nulle déclenche le voyant.'),
+          fixed('replyRate', '10 mesures par seconde.', 'Cadence des vumètres de sortie.'),
+          fixed('peakLag', '0 seconde, crête de la fenêtre courante.', 'Le maintien visuel est géré par Qt.'),
+          fixed('cmdName', '/mx/output-clip', 'Adresse de télémétrie interne.'),
+          argument('replyID', 'derived', 'Identifiant de sortie, 0 pour Master et 1 pour Cue.'))]),
     },
   };
 }

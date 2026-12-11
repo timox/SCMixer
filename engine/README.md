@@ -136,3 +136,11 @@ engine.cmd stop
 - Résultat : `VERIFY OK`. Service PID 11304 ; scsynth PID 22700 puis 7096 après le redémarrage du moteur. Sources de largeurs 1, 2 et 5 ; 38 contrôles retrouvés sur scsynth (`node-tree?controls=true`) ; session et contrôles identiques après redémarrage ; preset appliqué égal à l'instantané. Après `engine.cmd stop`, aucun processus inscrit ne restait actif.
 - Défauts trouvés par les deux premiers essais et corrigés : une commande sclang de plus de 8 Ko était tronquée (restauration de trois sources), puis la valeur renvoyée par le chargement du fichier faisait échouer supercolliderjs et arrêtait le service (`src/runtime/command-queue.js`).
 - Non couvert : l'écoute réelle à travers TimoxVasio et la sortie analogique.
+
+## Console et TimoxVasio
+
+Pour mixer N entrées stéréo, créer N sources de largeur 2 dans la Console et affecter leurs paires de canaux. Chaque tranche conserve ses réglages et ses vumètres ; Master et Cue restent les bus existants de SCMixer.
+
+SCMixer publie les noms, canaux, niveaux, coupures et liens internes de chaque tranche dans TimoxVasio. Les changements de nom ou de niveau sont publiés après confirmation du moteur. Le départ Cue existant est post-fader et post-mute. Les effets et la balance restent traités par SCMixer ; les coefficients publiés décrivent les réglages de niveau, pas toute la réponse DSP.
+
+TimoxVasio conserve la gestion des connexions externes. Cette intégration ne modifie aucun traitement ni réglage de gain par défaut. TimoxVasio 1.3.9 accepte jusqu'à 128 tranches stéréo (256 canaux).

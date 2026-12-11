@@ -1,14 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { TimoxVasioClient } from '../src/runtime/timoxvasio-client.js';
+import { TimoxVasioClient, timoxRoutingPayload } from '../src/runtime/timoxvasio-client.js';
+import { emptySession, addSource } from '../src/session/session-model.js';
+import { defaultSourceProcessing } from '../src/contract/schemas.js';
 import { ProcessRegistry } from '../src/runtime/process-registry.js';
 
 const EXE = 'C:\\Program Files\\TimoxVasio\\resources\\backend\\TimoxVirtualAsioEngine.exe';
-const body = (engine = {}, apiVersion = '1.1') => ({
+const sourceSession = (sources) => sources.reduce((session, source) => addSource(session, source).session, emptySession());
+
+test('publication : chaque tranche nommée conserve ses canaux et ses départs Master/Cue', () => {
+  const session = sourceSession([{name:'Deck A', firstChannel:1, width:2}, {name:'Deck B', firstChannel:5, width:2}]);
+  session.sources[0].processing.input.gain = 0.5;
+  session.sources[0].processing.mix.volume = 0.4;
+  session.sources[0].processing.mix.cue = 0.7;
+  session.sources[1].processing.mix.mute = true;
+  session.outputs.master.mix.volume = 0.8;
+  const result = timoxRoutingPayload(session, 42, '4200');
+  assert.equal(result.displayName, 'SCMixer');
+  assert.equal(result.processStart, '4200');
+  assert.deepEqual(result.sources.map(s=>({id:s.id,name:s.name,inputChannels:s.inputChannels,gain:s.gain,mute:s.mute})), [
+    {id:'src-1',name:'Deck A',inputChannels:[1,2],gain:0.2,mute:false},
+    {id:'src-2',name:'Deck B',inputChannels:[5,6],gain:1,mute:true},
+  ]);
+  assert.deepEqual(result.outputs.map(s=>[s.id,s.outputChannels,s.gain]), [['master',[1,2],0.8],['cue',[3,4],1]]);
+  assert.deepEqual(result.routes, [
+    {sourceId:'src-1',outputId:'master',gain:1}, {sourceId:'src-1',outputId:'cue',gain:0.7},
+    {sourceId:'src-2',outputId:'master',gain:1}, {sourceId:'src-2',outputId:'cue',gain:0},
+  ]);
+  assert.equal('cables' in result, false);
+});
+
+test('publication : N tranches stéréo couvrent les 256 canaux sans plafond à quatre', () => {
+  const session = emptySession();
+  session.sources = Array.from({length:128}, (_,i)=>({id:`src-${i+1}`,name:`Entrée ${i+1}`,firstChannel:2*i+1,width:2,processing:defaultSourceProcessing()}));
+  const result = timoxRoutingPayload(session,42);
+  assert.equal(result.sources.length,128);
+  assert.deepEqual(result.sources[127].inputChannels,[255,256]);
+  assert.equal(result.routes.length,256);
+});
+const body = (engine = {}, apiVersion = '2.0') => ({
   apiVersion,
   engine: { state: 'running', physicalDriverId: 'drv', sampleRate: 48000, bufferFrames: 2048, lastError: null, ...engine },
 });
@@ -17,7 +51,7 @@ const notReady = (re) => (e) => e.code === 'TIMOXVASIO_NOT_READY' && e.status ==
 /** Hôte simulé : état modifiable, joignable ou non selon l'URL. */
 function world({ reachable = () => true, state = body(), hosts = [], startFlipsTo = 'running' } = {}) {
   const w = {
-    reachable, state, hosts, urls: [], spawns: [], wsCommands: [], wsUrls: [], killed: [],
+    reachable, state, hosts, urls: [], spawns: [], wsCommands: [], wsUrls: [], wsSockets: [], killed: [],
     fetchImpl: async (url, opts) => {
       assert.ok(opts.signal);
       w.urls.push(url);
@@ -31,6 +65,7 @@ function world({ reachable = () => true, state = body(), hosts = [], startFlipsT
       constructor(url, protocol) {
         super();
         w.wsUrls.push([url, protocol]);
+        w.wsSockets.push(this);
         setImmediate(() => {
           this.readyState = this.constructor.OPEN;
           this.emit('open');
@@ -75,6 +110,50 @@ const mk = (w, extra = {}) => new TimoxVasioClient({
 });
 const tmpRegistry = () => new ProcessRegistry({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'mx-tv-')), listProcesses: async () => [] });
 
+test('publication actualisée : noms et niveaux confirmés sans attendre de callbacks ni republier à vide', async () => {
+  const w = world({startFlipsTo:null});
+  const mixer = mk(w);
+  const session = sourceSession([{name:'Deck A',firstChannel:1,width:2}]);
+  try {
+    mixer.updateRouting(session,42);
+    session.sources[0].name='Voix';
+    session.sources[0].processing.mix.volume=0.25;
+    mixer.updateRouting(session,42);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(w.wsCommands.length,1);
+    assert.equal(w.wsCommands[0].payload.sources[0].name,'Voix');
+    assert.equal(w.wsCommands[0].payload.sources[0].gain,0.25);
+    mixer.updateRouting(structuredClone(session),42);
+    assert.equal(w.wsCommands.length,1);
+    session.outputs.master.mix.volume=0.5;
+    mixer.updateRouting(session,42);
+    assert.equal(w.wsCommands.length,2);
+    assert.equal(w.wsCommands[1].payload.outputs[0].gain,0.5);
+    assert.equal(w.urls.length,0);
+    assert.ok(w.wsCommands.every(command=>command.command==='client.routing.publish'));
+  } finally { mixer.clearRouting(); }
+});
+
+test('publication actualisée : refus signalé et reconnexion avec la dernière description', async () => {
+  const w=world({startFlipsTo:null});
+  const mixer=mk(w);
+  const session=sourceSession([{name:'Deck A',firstChannel:1,width:2}]);
+  try {
+    w.wsFail=true;
+    const refused=once(mixer,'routingError');
+    mixer.updateRouting(session,42);
+    assert.match((await refused)[0],/Publication du routage.*refusée/);
+    w.wsFail=false;
+    w.wsSockets[0].emit('close');
+    session.sources[0].name='Deck B';
+    mixer.updateRouting(session,42);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(w.wsSockets.length,2);
+    assert.equal(w.wsCommands.at(-1).payload.sources[0].name,'Deck B');
+    assert.ok(w.wsCommands.at(-1).payload.revision>w.wsCommands[0].payload.revision);
+  } finally { mixer.clearRouting(); }
+});
+
 test('publication des entrées : attend les canaux alloués et des callbacks actifs après acquittement', { timeout: 2000 }, async () => {
   const w = world({ startFlipsTo: null });
   const states = [
@@ -99,13 +178,15 @@ test('publication des entrées : attend les canaux alloués et des callbacks act
     },
   });
   try {
-    await mixer.publishInputs({ sources: [{ firstChannel: 2, width: 1 }], outputChannels: { master: 5, cue: 1 } }, 42);
+    await mixer.publishInputs({ ...sourceSession([{name:'Micro',firstChannel:2,width:1}]), outputChannels: { master: 5, cue: 1 } }, 42);
     assert.equal(readingsBeforeAttachment, 2);
     assert.equal(states.length, 0);
     assert.equal(w.wsCommands[0].command, 'client.routing.publish');
-    assert.deepEqual(w.wsCommands[0].payload.sources[0].inputChannels, [1, 2]);
+    assert.deepEqual(w.wsCommands[0].payload.sources[0].inputChannels, [2]);
     assert.deepEqual(w.wsCommands[0].payload.outputs.map((output) => output.outputChannels), [[5, 6], [1, 2]]);
-    assert.deepEqual(w.wsCommands[0].payload.routes, []);
+    assert.deepEqual(w.wsCommands[0].payload.routes, [
+      {sourceId:'src-1',outputId:'master',gain:1}, {sourceId:'src-1',outputId:'cue',gain:0},
+    ]);
   } finally {
     mixer.clearRouting();
   }
@@ -123,7 +204,7 @@ test('publication des entrées : clearRouting interrompt la vérification après
       }) };
     },
   });
-  const publishing = mixer.publishInputs({ sources: [{ firstChannel: 1, width: 1 }], outputChannels: { master: 1, cue: 3 } }, 42);
+  const publishing = mixer.publishInputs(sourceSession([{name:'Micro',firstChannel:1,width:1}]), 42);
   const cancelled = assert.rejects(publishing, notReady(/annulée/));
   await firstPoll;
   mixer.clearRouting();
@@ -135,17 +216,17 @@ test('hôte présent et running : horloge et informations, aucune commande, aucu
   const res = await mk(w).prepare();
   assert.deepEqual(res.audioClock, { sampleRate: 48000, bufferFrames: 2048 });
   assert.deepEqual(res.info, {
-    apiUrl: 'http://127.0.0.1:52525', apiVersion: '1.1', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running',
+    apiUrl: 'http://127.0.0.1:52525', apiVersion: '2.0', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running',
   });
   assert.deepEqual(w.urls, ['http://127.0.0.1:52525/api/v1/state']);
   assert.equal(w.spawns.length, 0);
   assert.equal(w.wsCommands.length, 0);
 });
 
-test('apiVersion 1.0 refusée, 1.1 exigée', async () => {
-  await assert.rejects(mk(world({ state: body({}, '1.0') })).prepare(), notReady(/apiVersion « 1\.0 ».*« 1\.1 »/));
-  await assert.rejects(mk(world({ state: body({}, '2.0') })).prepare(), notReady(/apiVersion/));
-  await assert.rejects(mk(world({ state: { apiVersion: '1.1' } })).prepare(), notReady(/engine/));
+test('API 2.0 exigée ; API 1.0 et 1.1 refusées', async () => {
+  await assert.rejects(mk(world({ state: body({}, '1.0') })).prepare(), notReady(/apiVersion « 1\.0 ».*« 2\.0 »/));
+  await assert.rejects(mk(world({ state: body({}, '1.1') })).prepare(), notReady(/apiVersion/));
+  await assert.rejects(mk(world({ state: { apiVersion: '2.0' } })).prepare(), notReady(/engine/));
 });
 
 test('hôte absent : lancé sans argument, port lu dans api.ready, enregistré, API relue sur ce port', async () => {
@@ -258,4 +339,12 @@ test('hôte lancé par le moteur, retrouvé au démarrage suivant : launchedByEn
   // Un hôte de même PID mais de commande différente n'est pas réputé nôtre.
   const w2 = world({ hosts: [{ pid: 9100, name: 'TimoxVirtualAsioEngine.exe', command: 'autre.exe' }] });
   assert.equal((await mk(w2, { registry }).prepare()).info.launchedByEngine, false);
+});
+
+test('horloge idle configurée : scsynth peut démarrer sans forcer engine.start', async () => {
+  const w = world({ state: body({ state: 'idle' }) });
+  const res = await mk(w).prepare();
+  assert.deepEqual(res.audioClock, { sampleRate: 48000, bufferFrames: 2048 });
+  assert.equal(res.info.state, 'idle');
+  assert.equal(w.wsCommands.length, 0);
 });

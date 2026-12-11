@@ -37,6 +37,7 @@ server.options.numOutputBusChannels = 8;
 server.waitForBoot({
   try {
     var result, cells, rms, busTop, synthsBefore, state, probe, readLevels, sequence = 0;
+    var input, output, base, sender, receiver, peaks, readClip;
     var w, alpha, halfSpan, middle, testFreqs;
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     ~mxInit.(server, 0);
@@ -115,7 +116,11 @@ server.waitForBoot({
     };
     rms = readLevels.([]);
     check.(rms.every { |v| v.ampdb.abs < 0.15 }, "référence EQ non neutre " ++ rms);
-    rms = readLevels.([\band1Enabled, 1, \band1BandPass, 1, \band1Freq, 1000, \band1Bandwidth, 1]);
+    // Les trois solos forcent le trajet réparti, y compris avec deux raccords proches.
+    rms = readLevels.([\lowSolo, 1, \midSolo, 1, \highSolo, 1, \lowMidFreq, 800, \midHighFreq, 1200]);
+    ("MX-LR4 " ++ testFreqs ++ " Hz (dB) " ++ rms.ampdb).postln;
+    check.(rms.every { |v| v.ampdb.abs < 0.1 }, "somme LR4 non neutre " ++ rms.ampdb);
+    rms = readLevels.([\lowSolo, 0, \midSolo, 0, \highSolo, 0, \band1Enabled, 1, \band1BandPass, 1, \band1Freq, 1000, \band1Bandwidth, 1]);
     ("MX-BPF " ++ testFreqs ++ " Hz (dB) " ++ rms.ampdb).postln;
     check.(rms[0] < 0.1 and: { rms[1].ampdb.abs < 0.15 } and: { rms[2] < 0.1 }, "réponse BPF incorrecte " ++ rms);
     check.(rms.drop(3).every { |v| (v.ampdb + 3.0103).abs < 0.15 }, "largeur BPF incorrecte " ++ rms);
@@ -129,6 +134,38 @@ server.waitForBoot({
     probe.free;
     server.sync;
 
+    // Étage réel sur deux bus privés, une impulsion d’un seul échantillon par canal.
+    input = Bus.audio(server, 2);
+    output = Bus.audio(server, 2);
+    SynthDef(\mxTestClipPulse, { |bus, left, right|
+      Out.ar(bus, Impulse.ar(0) * [left, right]);
+
+    }).send(server);
+    server.sync;
+    base = Synth.tail(server, \mx_output_base, [\in, input.index, \out, output.index, \meterId, 17,
+      \clipperLo, -0.5, \clipperHi, 0.75]);
+    server.sync;
+    receiver = OSCFunc({ |msg|
+      if(msg[1] == base.nodeID and: { msg[2] == 17 }) {
+        peaks = peaks.max([msg[3], msg[5]]);
+      };
+    }, '/mx/output-clip', server.addr);
+    readClip = { |enabled, left, right|
+      base.set(\clipperEnabled, enabled);
+      server.sync;
+      0.2.wait;
+      peaks = [0, 0];
+      sender = Synth.before(base, \mxTestClipPulse, [\bus, input.index, \left, left, \right, right]);
+      0.3.wait;
+      sender.free;
+      peaks
+    };
+    peaks = [0, 0];
+    check.(readClip.(0, -1, 1).maxItem == 0, "voyant en contournement");
+    check.(readClip.(1, -0.4, 0.7).maxItem == 0, "voyant sous les seuils");
+    check.((readClip.(1, -1, 0) - [0.5, 0]).abs.maxItem < 0.0001, "impulsion négative gauche");
+    check.((readClip.(1, 0, 1) - [0, 0.25]).abs.maxItem < 0.0001, "impulsion positive droite");
+    receiver.free; base.free; input.free; output.free;
     finish.("MX-TEST-OK");
   } { |error|
     fail.(error.errorString);

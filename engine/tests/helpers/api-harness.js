@@ -10,7 +10,7 @@ import { ProcessingVariantStore } from '../../src/session/processing-variant-sto
 import { createServer } from '../../src/api/server.js';
 
 /** Horloge TimoxVasio simulée : aucun appel réseau. */
-export const fakeInfo = { apiUrl: 'http://127.0.0.1:52525', apiVersion: '1.1', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running' };
+export const fakeInfo = { apiUrl: 'http://127.0.0.1:52525', apiVersion: '2.0', hostPid: 4242, launchedByEngine: false, physicalDriverId: 'drv', state: 'running' };
 export const fakeTimoxVasio = (clock = { sampleRate: 48000, bufferFrames: 2048 }) => ({
   apiUrl: fakeInfo.apiUrl, prepare: async () => ({ audioClock: { ...clock }, info: { ...fakeInfo } }),
 });

@@ -43,3 +43,7 @@ Tester un crash depuis un autre onglet, puis une confirmation de reprise retard�
 - **Poste Windows** — tester l’éditeur natif de Fuse Compressor, la propagation d’une modification dans les deux sens, le rappel de la session et la fermeture lors du retrait. Contrôler le retour du focus, la lecture avec Narrateur, le panneau en colonne de 355 px et le déplacement entre deux écrans à échelles différentes. Ces essais restent à réaliser.
 
 [Règles de l’interface SCMixer](../audits/interface-onglets/regles-pour-les-agents.md) · [Audit et plan de non-régression](../audits/interface-onglets/README.md)
+
+## À reprendre lors de la refonte Ardoise
+
+Prévoir un emplacement distinct pour les inserts VST3 et pour l’égaliseur dans l’interface. Le choix de l’emplacement précis reste ouvert. Cette consigne concerne la présentation des traitements ; leur ordre dans la chaîne audio relève du routage.

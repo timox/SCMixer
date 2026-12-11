@@ -1,4 +1,5 @@
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QtTest>
@@ -45,7 +46,7 @@ private slots:
         const QVariantList inputs = client.inputs();
         QCOMPARE(inputs.size(), 3);
         QCOMPARE(inputs[0].toMap().value("channel").toInt(), 1);
-        QCOMPARE(endpoints(inputs, "sources"), QStringList{"virtual:TimoxVasio:app:mixxx.exe:output:1"});
+        QCOMPARE(endpoints(inputs, "sources"), QStringList{"virtual:TimoxVasio:8001@22:output:1"});
         QCOMPARE(inputs[2].toMap().value("sources").toList().first().toMap().value("gainDb").toDouble(), -6.0);
 
         const QVariantList outputs = client.outputs();
@@ -68,6 +69,43 @@ private slots:
         QVERIFY(client.error().isEmpty());
         QCOMPARE(client.inputs().size(), 3);
         QCOMPARE(client.outputs().size(), TimoxVasioClient::OutputChannels);
+    }
+
+    void storedIdentityMatchesLiveRouteButNotAnEarlierProcess()
+    {
+        TimoxVasioClient client(nullptr);
+        QJsonObject state = fixture();
+        QJsonObject active = state.value("configuredRoutes").toArray().first().toObject();
+        active.insert("sourceEndpointId", "virtual:TimoxVasio:8001:output:1");
+        active.insert("destinationEndpointId", "virtual:TimoxVasio:7003:input:1");
+        state.insert("routes", QJsonArray{active});
+        auto configured = state.value("configuredRoutes").toArray();
+        QJsonObject stale = active;
+        stale.insert("destinationEndpointId", "virtual:TimoxVasio:7003@old:input:9");
+        configured.append(stale);
+        state.insert("configuredRoutes", configured);
+        client.applyState(state);
+        QCOMPARE(client.inputs().size(), 3);
+        QVERIFY(client.inputs().first().toMap().value("sources").toList().first().toMap().value("active").toBool());
+        state.insert("virtualDrivers", QJsonArray{});
+        client.applyState(state);
+        QVERIFY(client.inputs().isEmpty());
+        QVERIFY(endpoints(client.outputs(), "destinations").isEmpty());
+    }
+
+    void refreshUsesTheScmixerProcessId()
+    {
+        FakeTransport transport;
+        TimoxVasioClient client(&transport);
+        transport.next = HttpReply{200, QJsonDocument(fixture()).toJson(), QString()};
+        client.refresh(QStringLiteral("http://127.0.0.1:52525"), 9999);
+        QVERIFY(client.inputs().isEmpty());
+        client.refresh(QStringLiteral("http://127.0.0.1:52525"), 7003);
+        QCOMPARE(client.inputs().size(), 3);
+        auto old = fixture();
+        old.insert("apiVersion", "1.1");
+        client.applyState(old);
+        QVERIFY(client.error().contains(QStringLiteral("1.1")));
     }
 
     void unreachableSetsError()

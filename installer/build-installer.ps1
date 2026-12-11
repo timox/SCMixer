@@ -39,10 +39,6 @@ function Run($exe, [string[]]$arguments, $where = $null) {
 $binarycreator = Get-ChildItem (Join-Path $QtTools 'QtInstallerFramework') -Recurse -Filter binarycreator.exe -ErrorAction SilentlyContinue |
     Sort-Object FullName -Descending | Select-Object -First 1
 if (-not $binarycreator) { throw "Qt Installer Framework introuvable sous $QtTools\QtInstallerFramework (l'installer avec C:\Qt\MaintenanceTool.exe)." }
-$repogen = Join-Path $binarycreator.DirectoryName 'repogen.exe'
-$archivegen = Join-Path $binarycreator.DirectoryName 'archivegen.exe'
-Need $repogen 'repogen'
-Need $archivegen 'archivegen'
 Need (Join-Path $ScDir 'sclang.exe') 'sclang'
 Need (Join-Path $ScDir 'scsynth.exe') 'scsynth'
 Need (Join-Path $QtDir 'bin\windeployqt.exe') 'windeployqt'
@@ -51,10 +47,7 @@ $null = Get-Command node, npm
 $env:PATH = "$QtDir\bin;$QtTools\mingw1310_64\bin;$QtTools\CMake_64\bin;$QtTools\Ninja;$env:PATH"
 
 $setup = Join-Path $dist "SCMixer-$Version-Setup.exe"
-$silent = Join-Path $dist "SCMixer-$Version-Silent.cmd"
-$updateArchive = Join-Path $dist "SCMixer-$Version-UpdateRepo.zip"
-$updateRepo = Join-Path $stage "SCMixer-$Version-UpdateRepo"
-if ((Test-Path $setup) -or (Test-Path $silent) -or (Test-Path $updateArchive)) { throw "Un artefact de cette version existe déjà ; aucun ne sera écrasé : $setup" }
+if (Test-Path $setup) { throw "Installateur déjà présent : $setup" }
 $probe = [IO.File]::ReadAllText((Join-Path $here 'installed-version.ps1')).Replace('@VERSION@', $Version)
 $encodedProbe = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))
 try {
@@ -121,99 +114,9 @@ try {
     foreach ($dir in 'SCClassLibrary', 'plugins', 'platforms', 'styles', 'imageformats', 'iconengines', 'tls', 'networkinformation') {
         Copy-Item (Join-Path $ScDir $dir) $scData -Recurse
     }
-    Step 'binarycreator'
-    Run $binarycreator.FullName @('--offline-only', '-c', (Join-Path $stage 'config\config.xml'), '-p', $packages, $setup)
-    $size = (Get-Item $setup).Length / 1MB
-    Write-Host ("Installateur : {0} ({1:N1} Mo)" -f $setup, $size)
-    Step 'Dépôt local de mise à jour'
-    Run $repogen @('--include', 'fr.scmixer.desktop,fr.scmixer.engine,fr.scmixer.supercollider', '-p', $packages, $updateRepo)
-    Run $archivegen @('--format', 'zip', $updateArchive, $updateRepo)
-    $repoSize = (Get-Item $updateArchive).Length / 1MB
-    Write-Host ("Dépôt de mise à jour : {0} ({1:N1} Mo)" -f $updateArchive, $repoSize)
-    $silentScript = @"
-@echo off
-setlocal EnableExtensions EnableDelayedExpansion
-set "INSTALL_ROOT=%~1"
-if not defined INSTALL_ROOT set "INSTALL_ROOT=%ProgramFiles%\SCMixer"
-set "SETUP=%~dp0SCMixer-$Version-Setup.exe"
-set "UPDATE_REPO=%~dp0SCMixer-$Version-UpdateRepo.zip"
-if not exist "%SETUP%" (
-  echo Setup introuvable : "%SETUP%" 1>&2
-  exit /b 2
-)
-if exist "%INSTALL_ROOT%\Desinstaller-SCMixer.exe" (
-  powershell.exe -NoProfile -NonInteractive -EncodedCommand $encodedProbe <nul
-  if not errorlevel 1 (
-    echo SCMixer $Version est deja a jour.
-    exit /b 0
-  )
-)
-tasklist /FI "IMAGENAME eq scmixer.exe" /NH | findstr /I /C:"scmixer.exe" >nul
-if not errorlevel 1 (
-  echo SCMixer est ouvert. Fermer scmixer.exe avant l'installation. 1>&2
-  exit /b 3
-)
-node -e "process.exit(parseInt(process.versions.node, 10) >= 22 ? 0 : 1)" >nul 2>&1
-if errorlevel 1 (
-  echo Node.js 22 ou plus recent est requis. 1>&2
-  exit /b 2
-)
-reg query "HKLM\SOFTWARE\ASIO\TimoxVasio" >nul 2>&1
-if errorlevel 1 (
-  echo Le pilote ASIO TimoxVasio est requis. 1>&2
-  exit /b 2
-)
-set "INSTALL_LOG=%TEMP%\SCMixer-$Version-install.log"
-set "UPDATE_LOG=%TEMP%\SCMixer-$Version-update.log"
-if exist "%INSTALL_ROOT%\Desinstaller-SCMixer.exe" (
-  if not exist "%UPDATE_REPO%" (
-    echo Depot de mise a jour introuvable : "%UPDATE_REPO%" 1>&2
-    exit /b 2
-  )
-  where tar.exe >nul 2>&1
-  if errorlevel 1 (
-    echo tar.exe est requis pour extraire le depot local. Aucune modification n'a ete effectuee. 1>&2
-    exit /b 2
-  )
-  set "UPDATE_TEMP=%TEMP%\SCMixer-$Version-%RANDOM%-%RANDOM%"
-  mkdir "!UPDATE_TEMP!\repo" >nul 2>&1
-  if errorlevel 1 (
-    echo Impossible de preparer le depot temporaire : "!UPDATE_TEMP!" 1>&2
-    exit /b 2
-  )
-  tar.exe -xf "%UPDATE_REPO%" -C "!UPDATE_TEMP!\repo" >nul 2>&1
-  if errorlevel 1 (
-    echo Impossible d'extraire le depot de mise a jour. 1>&2
-    rmdir /S /Q "!UPDATE_TEMP!" >nul 2>&1
-    exit /b 2
-  )
-  set "REPO_PATH=!UPDATE_TEMP!\repo\SCMixer-$Version-UpdateRepo"
-  if not exist "!REPO_PATH!\Updates.xml" (
-    echo Le depot extrait est invalide. 1>&2
-    rmdir /S /Q "!UPDATE_TEMP!" >nul 2>&1
-    exit /b 2
-  )
-  set "REPO_URI=file:///!REPO_PATH:\=/!"
-  "%INSTALL_ROOT%\Desinstaller-SCMixer.exe" --verbose --add-temp-repository "!REPO_URI!" --accept-licenses --default-answer --confirm-command update fr.scmixer.desktop fr.scmixer.engine >"%UPDATE_LOG%" 2>&1
-  if errorlevel 1 (
-    set "RESULT=!errorlevel!"
-    echo La mise a jour de SCMixer a echoue. Code !RESULT!. Installation precedente conservee. Journal : "%UPDATE_LOG%" 1>&2
-    rmdir /S /Q "!UPDATE_TEMP!" >nul 2>&1
-    exit /b !RESULT!
-  )
-  rmdir /S /Q "!UPDATE_TEMP!" >nul 2>&1
-  exit /b 0
-)
-"%SETUP%" --verbose --root "%INSTALL_ROOT%" --accept-licenses --default-answer --confirm-command install >"%INSTALL_LOG%" 2>&1
-if errorlevel 1 (
-  echo L'installation de SCMixer a echoue. Code !errorlevel!. Journal : "%INSTALL_LOG%" 1>&2
-  exit /b !errorlevel!
-)
-exit /b 0
-"@
-    [IO.File]::WriteAllText($silent, $silentScript, (New-Object Text.UTF8Encoding $false))
-    Write-Host "Commande sans interface : $silent"
-    Write-Host "Dépôt local de mise à jour : $updateArchive"
+    Step 'Installateur autonome'
+    Run $binarycreator.FullName @('--offline-only', '-c', (Join-Path $stage 'config/config.xml'), '-p', $packages, $setup)
+    Write-Host "Installateur autonome : $setup"
 } finally {
     if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 }

@@ -49,6 +49,25 @@
 ~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\max) } { sig } };
 // dsp:end mxLinkedControl
 
+// dsp:begin mxLR4Bands
+~mxLR4Bands = { |sig, lowMid, midHigh, controls|
+  var pair = { |filter, input, freq, id|
+    2.do { |i|
+      var key = id ++ (i + 1);
+      input = if(controls.isNil) { filter.ar(input, freq) } {
+        filter.ar(input, freq, controls.((key ++ "Mul").asSymbol, 1), controls.((key ++ "Add").asSymbol, 0))
+      };
+    };
+    input
+  };
+  var low = pair.(LPF, sig, lowMid, "lowLp");
+  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);
+  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, "midHp") };
+  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.
+  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, "midLp"), pair.(HPF, upper, midHigh, "highHp")]
+};
+// dsp:end mxLR4Bands
+
 // Chaîne EQ trois bandes (plateau grave, cloche, plateau aigu) commune aux sources et aux sorties.
 ~mxEqExtraBands = (1..3).collect { |i| ("band" ++ i).asSymbol };
 // dsp:begin mxEqChain
@@ -73,11 +92,12 @@
       BLowShelf.ar(sig, lg.(\lowFreq, lowFreq), lg.(\lowRs, 0.5), lowDb, lg.(\lowMul, 1), lg.(\lowAdd, 0)),
       lg.(\midFreq, 1000), lg.(\midRq, 0.7), midDb, lg.(\midMul, 1), lg.(\midAdd, 0)),
     lg.(\highFreq, 8000), lg.(\highRs, 0.5), highDb, lg.(\highMul, 1), lg.(\highAdd, 0));
-  var lowBand = BLowShelf.ar(LPF.ar(LPF.ar(sig, lowMidFreq), lowMidFreq),
+  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);
+  var lowBand = BLowShelf.ar(bands[0],
     lg.(\lowFreq, lowFreq), lg.(\lowRs, 0.5), lowDb, lg.(\lowMul, 1), lg.(\lowAdd, 0));
-  var midBand = BPeakEQ.ar(LPF.ar(LPF.ar(HPF.ar(HPF.ar(sig, lowMidFreq), lowMidFreq), midHighFreq), midHighFreq),
+  var midBand = BPeakEQ.ar(bands[1],
     lg.(\midFreq, 1000), lg.(\midRq, 0.7), midDb, lg.(\midMul, 1), lg.(\midAdd, 0));
-  var highBand = BHiShelf.ar(HPF.ar(HPF.ar(sig, midHighFreq), midHighFreq),
+  var highBand = BHiShelf.ar(bands[2],
     lg.(\highFreq, 8000), lg.(\highRs, 0.5), highDb, lg.(\highMul, 1), lg.(\highAdd, 0));
   var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);
   var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);
@@ -255,17 +275,7 @@
       var cl = { |field, default| ~mxLg.(\crossover, field, default) };
       var lowMid = cl.(\lowMidFreq, 250);
       var midHigh = cl.(\midHighFreq, 4000);
-      var cascade = { |filter, in, freq, id|
-        2.do { |i|
-          in = filter.ar(in, freq, cl.((id ++ (i + 1) ++ "Mul").asSymbol, 1), cl.((id ++ (i + 1) ++ "Add").asSymbol, 0));
-        };
-        in
-      };
-      var bands = [
-        cascade.(LPF, sig, lowMid, "lowLp"),
-        cascade.(LPF, cascade.(HPF, sig, lowMid, "midHp"), midHigh, "midLp"),
-        cascade.(HPF, sig, midHigh, "highHp")
-      ];
+      var bands = ~mxLR4Bands.(sig, lowMid, midHigh, cl);
       var results = [\low, \mid, \high].collect { |group, index|
         ~mxBandCompress.(bands[index], linked.(bands[index], w), group)
       };

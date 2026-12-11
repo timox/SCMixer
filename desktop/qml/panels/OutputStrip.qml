@@ -30,7 +30,10 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 8
         spacing: 6
-        Text { text: strip.output === "master" ? "Master" : "Cue"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
+        RowLayout {
+            Text { text: strip.output === "master" ? "Master" : "Cue"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.bold: true }
+            ClipIndicator { store: strip.store; output: strip.output }
+        }
         ComboBox {
             objectName: "output-channel-pair-" + strip.output
             Layout.fillWidth: true

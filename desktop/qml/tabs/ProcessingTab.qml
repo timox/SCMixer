@@ -23,6 +23,7 @@ Item {
     property string notice: ""
     property bool showOverview: true
     property bool showSignalGraph: false
+    property var graphPaneSizes: null
     property var source: null
     property var sourceMeter: ({ peakDb: -120, rmsDb: -120 })
     property alias workspace: workspace
@@ -205,6 +206,9 @@ Item {
             active: tab.showSignalGraph && tab.visible
             visible: active
             sourceComponent: SignalGraphView {
+                initialPaneSizes: tab.graphPaneSizes
+                onPaneSizesChanged: sizes => { tab.graphPaneSizes = sizes }
+                store: tab.store
                 client: tab.client
                 running: tab.store?.engine.status === "running" && tab.client?.connected === true
                 onBackRequested: {

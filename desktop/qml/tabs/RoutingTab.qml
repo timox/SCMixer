@@ -16,7 +16,7 @@ Item {
     readonly property var sources: store ? store.sources : null
     function refresh() {
         if (vasio && engine.timoxVasio)
-            vasio.refresh(engine.timoxVasio.apiUrl);
+            vasio.refresh(engine.timoxVasio.apiUrl, engine.scsynthPid || -1);
     }
     function feedsOf(channel) {
         var list = vasio ? vasio.inputs : [];

@@ -48,7 +48,7 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 Télécharger `SCMixer-<version>-Setup.exe` depuis la page [Releases](https://github.com/timox/SCMixer/releases). Prérequis vérifiés par l'installateur :
 
 - Node.js 22 ou plus récent dans le `PATH` ;
-- le pilote ASIO TimoxVasio enregistré (`HKLM\SOFTWARE\ASIO\TimoxVasio`).
+- TimoxVasio **1.3.5 ou plus récent**, avec contrat API **2.0**, une horloge maître configurée et le pilote ASIO TimoxVasio enregistré (`HKLM\SOFTWARE\ASIO\TimoxVasio`).
 
 SuperCollider 3.14.1 est embarqué. Les raccourcis ouvrent directement `scmixer.exe` (interface Qt), qui démarre le service Node.js fourni avec SCMixer. Les sources et leurs réglages sont restaurés au démarrage; sessions, presets et journaux restent dans `%LOCALAPPDATA%\SCMixer`, y compris après désinstallation.
 

@@ -57,6 +57,8 @@ void StateStore::applyEvent(const QString &type, const QJsonObject &data)
     } else if (type == QStringLiteral("sourceMeter")) {
         m_sources.setMeter(data.value(QStringLiteral("sourceId")).toString(), data.value(QStringLiteral("peakDb")).toDouble(),
                            data.value(QStringLiteral("rmsDb")).toDouble());
+    } else if (type == QStringLiteral("outputClip")) {
+        emit outputClipped(data.value(QStringLiteral("output")).toString());
     } else if (type == QStringLiteral("outputMeter")) {
         const QString output = data.value(QStringLiteral("output")).toString();
         const QString channel = data.value(QStringLiteral("channel")).toString();

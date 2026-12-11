@@ -13,6 +13,11 @@ CommandePanneau {
     property var docs: []
     property string apiBase: ""
     property var client: null
+    property bool openOnGraph: false
+    property string graphName: {
+        const pattern = appliedVariant?.def || implementation?.synthDef || implementation?.def || "";
+        return pattern.includes("{width}") ? (context.width ? pattern.replace("{width}", String(context.width)) : "") : pattern;
+    }
     property var appliedVariant: null
     property string noteScope: ""
     readonly property var variantContext: noteScope.match(/^\/api\/(sources|outputs)\/([^/]+)\/(?:processing\/)?(.+)$/)
@@ -70,6 +75,7 @@ CommandePanneau {
     readonly property bool available: !!implementation
     readonly property string implementationKey: implementation ? implementation.id || implementation.name : ""
     objectName: "toggle-dsp-implementation"
+    onGraphNameChanged: if (popup?.visible) popup.close()
     onNoteScopeChanged: if (popup && popup.visible) popup.close()
     onImplementationKeyChanged: if (popup && popup.visible) popup.close()
     onClicked: openSheet()
@@ -254,9 +260,7 @@ CommandePanneau {
                         text: {
                             var info = view.implementation || {};
                             var name = info.name || info.ugen || "";
-                            var def = info.synthDef || info.def || "";
-                            if (view.context.width > 0)
-                                def = def.replace("{width}", String(view.context.width));
+                            var def = view.graphName || info.synthDef || info.def || "";
                             return name + "  ·  " + def;
                         }
                         font.bold: true
@@ -268,9 +272,9 @@ CommandePanneau {
                         id: sections
                         implicitWidth: 0
                         spacing: 0
-                        readonly property real tabWidth: availableWidth / (view.hasVariants ? 5 : 4)
+                        readonly property real tabWidth: availableWidth / (view.hasVariants ? 6 : 5)
                         property bool variantsVisited: false
-                        Component.onCompleted: if (view.copyRequested) currentIndex = 3
+                        Component.onCompleted: { if (view.copyRequested) currentIndex = 3; else if (view.openOnGraph && view.graphName) currentIndex = 5 }
                         Layout.fillWidth: true
                         onCurrentIndexChanged: if (currentIndex === 3) variantsVisited = true
                         TabButton { objectName: "dsp-parameters-tab"; width: sections.tabWidth; text: qsTr("Paramètres") }
@@ -283,6 +287,8 @@ CommandePanneau {
                             text: qsTr("Variantes")
                         }
                         TabButton { objectName: "dsp-help-tab"; width: sections.tabWidth; text: qsTr("Aide"); enabled: view.localDocs.length > 0 }
+                        TabButton { objectName: "dsp-graph-tab"; width: sections.tabWidth; text: qsTr("Graphe"); enabled: !!view.client && !!view.graphName }
+
                     }
                     StackLayout {
                         Layout.fillWidth: true
@@ -512,6 +518,10 @@ CommandePanneau {
                                     onLinkActivated: function(link) { help.loadClass(String(link).split("/").pop()) }
                                 }
                             }
+                        }
+                        Loader {
+                            active: sections.currentIndex === 5
+                            sourceComponent: DspGraph { client: view.client; synthDef: view.graphName }
                         }
                     }
                 }
