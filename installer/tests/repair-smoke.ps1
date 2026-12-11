@@ -60,7 +60,7 @@ Controller.prototype.TargetDirectoryPageCallback=function() {
  originalTargetPage.call(this);
  if(installer.fileExists(root+"/Desinstaller-SCMixer.exe")) throw new Error("Réparation : retrait non confirmé");
  console.log("MX-REPAIR-PURGE-OK");
- gui.rejectWithoutPrompt();
+ gui.clickButton(buttons.CancelButton,1000);
 };
 "@
 [IO.File]::WriteAllText($repair,$source+"`n"+$driver)
