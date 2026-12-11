@@ -15,9 +15,9 @@
 - [x] Mesurer CPU 0/1/6/12 spectres sur un serveur dédié ; consigner configuration, résultats et limites, sans seuil audio arbitraire.
 - [x] Qualification VST3 privée : état/contrôles/bypass/retrait, huit canaux et confinement selon les bancs existants, sans ouvrir l’éditeur sur le bureau utilisateur.
 - [x] Capture Spectre dans les nouveaux couloirs et comparaison aux critères de la maquette ; conserver les adaptations approuvées de la carte.
-- [ ] Réparation de l’installateur à version identique : scénario réellement isolé, sans installation active ni session utilisateur ; automatiser sur runner si l’essai nécessite une interface.
+- [x] Réparation de l’installateur à version identique : scénario réellement isolé, sans installation active ni session utilisateur ; automatiser sur runner si l’essai nécessite une interface.
 - [x] Archiver les quatre anciens plans comme historiques ; créer un suivi actuel, relier chaque clôture à sa preuve sans cocher rétrospectivement des essais non prouvés.
-- [ ] Style, tests, revue finale, commits et PR ; construire un installeur de contrôle contenant #45/#46/#47 et ces corrections.
+- [x] Style, tests, revue finale, commits et PR ; construire un installeur de contrôle contenant #45/#46/#47 et ces corrections.
 
 ## Ledger
 
@@ -28,3 +28,5 @@
 - Preuves locales : 80 tests parameters, 501 tests moteur (499 réussis et 2 spécialisés ignorés), 312 Qt Quick, 30 gardes/installeur ; les 6 tests VST réels passent séparément avec leurs dépendances explicites et le rappel huit canaux passe.
 - Ruling : le test visuel a révélé une connexion de sortie tronquée par la colonne Spectre ; corrigé dans le calque existant, test rouge/vert.
 - Ruling : les abonnements analysaient les couloirs hors écran malgré la règle existante ; corrigé sans changer cadence ni quotas, test rouge/vert lors du défilement.
+
+- Clôture : PR #48 fusionnée (0d2559d), CI et installeur Windows réussis ; rapport réel de réparation récupéré depuis le run 48795394528. Réserves interactives conservées dans `docs/etat-travaux.md`.
