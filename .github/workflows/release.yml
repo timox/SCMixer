@@ -143,7 +143,6 @@ jobs:
           path: |
             installer/dist/*.exe
             installer/dist/SHA256SUMS.txt
-            installer/dist/repair-report.json
           if-no-files-found: error
       - name: Qualifier la réparation à version identique (installation isolée)
         shell: pwsh
@@ -155,7 +154,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SCMixer-repair-${{ github.sha }}
-          path: ${{ runner.temp }}/SCMixer-repair-*/*.log
+          path: |
+            ${{ runner.temp }}/SCMixer-repair-*/*.log
+            installer/dist/repair-report.json
           if-no-files-found: ignore
       - name: Créer la release en brouillon
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release

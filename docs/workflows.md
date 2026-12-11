@@ -3,7 +3,7 @@
 Deux workflows sont définis dans `.github/workflows/` :
 
 - `ci.yml` vérifie les PR ;
-- `release.yml` construit l'installateur Windows et le publie.
+- `release.yml` construit et qualifie l’installateur Windows ; une release en brouillon est facultative.
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,8 @@ flowchart LR
     CI --> MERGE["fusion dans main"]
     MERGE -- "touche desktop/" --> WARM["CI : compilation Qt seule<br/>(remplit le cache)"]
     MERGE --> DISPATCH["Actions › Release › Run workflow<br/>(version X.Y.Z)"]
-    DISPATCH --> REL["étiquette vX.Y.Z<br/>+ release GitHub avec le setup"]
+    DISPATCH --> CHECK["Setup + empreintes + réparation isolée"]
+    CHECK -- "draft_release activé" --> REL["étiquette vX.Y.Z<br/>+ release en brouillon"]
 ```
 
 ## CI (`ci.yml`)
@@ -81,3 +82,5 @@ Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workfl
 ### Compatibilité TimoxVasio
 
 SCMixer exige désormais l’API **2.0** (TimoxVasio **1.3.5**). Il conserve l’ouverture des seules entrées nécessaires introduite par la PR #43. L’ancien `/api/v1/application-profiles` n’existe plus : SCMixer ne modifie aucun défaut global ni profil par nom d’exécutable. Les nombres annoncés par TimoxVasio et un éventuel profil explicitement associé au processus doivent permettre les canaux utilisés par la session. Les routes configurées désignent un PID et son `processStart` ; une connexion d’une instance terminée n’est jamais réutilisée par son seul nom.
+
+La distribution embarque aussi VSTPlugin 0.6.2, obtenu depuis l’archive officielle avec une empreinte SHA-256 imposée. Avant de créer le brouillon, le runner installe puis répare la même version dans un dossier temporaire : fichier altéré restauré, session conservée et extension VST présente. Les journaux et `repair-report.json` sont dans l’artefact `SCMixer-repair-<sha>`. Le Setup est conservé séparément, même si cette qualification échoue.
