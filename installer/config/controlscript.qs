@@ -111,6 +111,14 @@ function repairInstallation(directory, maintenance, version, refresh)
     }
     var result = installer.execute(maintenance, ["--default-answer", "--accept-licenses", "--confirm-command", "purge"],
                                    "", "UTF-8", "UTF-8");
+    // Sous Windows, IFW termine le retrait de son propre exécutable après la sortie du processus.
+    if (result.length === 2 && result[1] === 0) {
+        var removed = installer.execute("node", ["-e",
+            "const fs=require('node:fs');const until=Date.now()+10000;while(fs.existsSync(process.argv[1])&&Date.now()<until)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,100);process.exit(fs.existsSync(process.argv[1])?1:0)",
+            directory + "/Desinstaller-SCMixer.exe"], "", "UTF-8", "UTF-8");
+        if (removed.length !== 2 || removed[1] !== 0)
+            result = ["L’outil de maintenance est encore présent après le retrait.", 1];
+    }
     if (result.length !== 2 || result[1] !== 0 || installer.fileExists(directory + "/Desinstaller-SCMixer.exe")) {
         var detail = result.length ? "Code retour : " + result[1] + "\n\n" + result[0] : "Impossible de démarrer l’outil de maintenance.";
         QMessageBox.critical("scmixer.repair.failed", title, "Le retrait de l’installation en place n’a pas abouti.\n\n" + detail);

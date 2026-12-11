@@ -81,6 +81,16 @@ jobs:
           $zip = "$env:RUNNER_TEMP\sc.zip"
           Invoke-WebRequest "https://github.com/supercollider/supercollider/releases/download/Version-$env:SC_VERSION/SuperCollider-$env:SC_VERSION-win64.zip" -OutFile $zip
           Expand-Archive $zip -DestinationPath C:\sc
+      - name: Cache VSTPlugin qualifié
+        uses: actions/cache@v4
+        with:
+          path: C:\vstplugin
+          key: vstplugin-0.6.2-win64-778767c62f6d
+      - name: Vérifier et préparer VSTPlugin
+        shell: pwsh
+        run: |
+          $extension = ./installer/fetch-vst-extension.ps1 -Destination 'C:\vstplugin\VSTPlugin'
+          "VST_EXTENSION=$extension" | Out-File $env:GITHUB_ENV -Append
       - name: Qt Installer Framework (aqtinstall)
         shell: pwsh
         run: |
@@ -118,7 +128,7 @@ jobs:
         run: |
           ./installer/build-installer.ps1 -Version $env:VERSION -SkipBuild -DependencyDir $env:UCRT_BIN `
             -BuildDir "$env:GITHUB_WORKSPACE\desktop\build\release-ci" -DistDir "$env:GITHUB_WORKSPACE\installer\dist" `
-            -QtDir $env:QT_DIR -QtTools 'C:\qt-tools\Tools' -ScDir $env:SC_DIR
+            -QtDir $env:QT_DIR -QtTools 'C:\qt-tools\Tools' -ScDir $env:SC_DIR -VstExtension $env:VST_EXTENSION
       - name: Empreintes des livrables
         shell: pwsh
         run: |
@@ -134,6 +144,20 @@ jobs:
             installer/dist/*.exe
             installer/dist/SHA256SUMS.txt
           if-no-files-found: error
+      - name: Qualifier la réparation à version identique (installation isolée)
+        shell: pwsh
+        run: |
+          ./installer/tests/repair-smoke.ps1 -Setup "installer/dist/SCMixer-$env:VERSION-Setup.exe" `
+            -Version $env:VERSION -Report "$env:GITHUB_WORKSPACE/installer/dist/repair-report.json"
+      - name: Journaux de qualification de la réparation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SCMixer-repair-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/SCMixer-repair-*/*.log
+            installer/dist/repair-report.json
+          if-no-files-found: ignore
       - name: Créer la release en brouillon
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release
         shell: pwsh
@@ -143,7 +167,7 @@ jobs:
           $tag = "v$env:VERSION"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) { throw "La release $tag existe déjà." }
-          $notes = "SCMixer $env:VERSION, construit depuis ${{ github.sha }}. Prérequis : Node.js 22 ou plus récent et TimoxVasio 1.3.5 (API 2.0). SuperCollider 3.14.1 est embarqué. Vérifier SHA256SUMS.txt."
+          $notes = "SCMixer $env:VERSION, construit depuis ${{ github.sha }}. Prérequis : Node.js 22 ou plus récent et TimoxVasio 1.3.5 (API 2.0). SuperCollider 3.14.1 et VSTPlugin 0.6.2 sont embarqués. Vérifier SHA256SUMS.txt."
           $ghArgs = @('release', 'create', $tag, '--draft', '--target', '${{ github.sha }}', '--title', "SCMixer $env:VERSION", '--notes', $notes)
           if ('${{ inputs.prerelease }}' -eq 'true') { $ghArgs += '--prerelease' }
           $ghArgs += @((Get-ChildItem installer/dist -File | Where-Object { $_.Extension -eq '.exe' -or $_.Name -eq 'SHA256SUMS.txt' }).FullName)

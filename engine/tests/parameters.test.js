@@ -87,6 +87,12 @@ const defs = async () => {
       negatives.set(name, byDef.get(name));
       byDef.delete(name);
     }
+    for (const [, width, filters, values, rate] of out.matchAll(/^MX-SPECTRUM (\d+) (\d+) (\d+) ([\d.]+)/gm))
+      entry('mx_laneSpectrum_' + width).spectrum = {
+        filters: Number(filters),
+        values: Number(values),
+        rate: Number(rate),
+      };
     return byDef;
   });
   return introspection;
@@ -306,6 +312,7 @@ test("aucune constante figée en position d'argument d'un UGen audité", async (
     (c.ugen === 'Lag' && c.index === 1 && c.value === 0.01 && /^mx_(eq_|output_(base|eq))/.test(name)) || // anti-clic du sélecteur Mute/Solo
     (c.ugen === 'DelayN' && c.index === 1) || // maxdelaytime de CompanderD : borne du contrat (attackMs)
     (c.ugen === 'Pan2' && c.index === 2) || // level interne de Splay (largeur >= 3), vérifié ci-dessous
+    (c.ugen === 'LPF' && c.index === 1 && c.value === 8 && /^mx_laneSpectrum_\d+$/.test(name)) || // lissage RMS de mesure documenté, hors chemin audio
     (c.ugen === 'Clip' && c.index >= 1 && /^mx_(hp|lp|mix_)/.test(name)); // bornage 0..1 du domaine de linexp (hp, lp) et de levelComp de Splay (mix) ; jamais en sortie
   for (const [name, def] of await defs()) {
     const offenders = def.consts.filter((c) => !domainConstants(c, name));
@@ -316,8 +323,13 @@ test("aucune constante figée en position d'argument d'un UGen audité", async (
 });
 
 test("aucun multiplicateur ni décalage caché appliqué à la sortie d'un filtre, Compander, PitchShift ou lecture (MulAdd, BinaryOpUGen)", async () => {
-  for (const [name, def] of await defs())
-    assert.deepEqual(def.hidden, [], `${name} : constante numérique combinée à la sortie d'un UGen à mul/add`);
+  for (const [name, def] of await defs()) {
+    // La puissance RMS est bornée à zéro avant sqrt : 31 enveloppes de mesure, sans écriture audio.
+    const expected = /^mx_laneSpectrum_\d+$/.test(name)
+      ? Array.from({ length: 31 }, () => ({ op: 'BinaryOpUGen/max', index: 1, value: 0 }))
+      : [];
+    assert.deepEqual(def.hidden, expected, `${name} : constante numérique combinée à la sortie d'un UGen à mul/add`);
+  }
 });
 
 test('aucune constante numérique sur le chemin audio entre traitement et sortie (Select, Sum, XFade, Mix)', async () => {
@@ -497,4 +509,19 @@ test('graphe compilé : plage native et lien de réglage d’une copie appliqué
   assert.deepEqual(copied[0].setting, { scope: 'source', stage: 'hp', field: 'freq' });
   assert.deepEqual(stage.sourceRanges, []);
   assert.deepEqual(stage.nodeRange, native.nodeRange);
+});
+
+test('spectre de couloir : SynthDefs introspectées en mono, stéréo et trois canaux', async () => {
+  const compiled = await defs();
+  for (const width of [1, 2, 3]) {
+    const def = compiled.get('mx_laneSpectrum_' + width);
+    assert.ok(def, 'SynthDef de spectre absente pour ' + width + ' canaux');
+    assert.deepEqual([...def.controls.keys()], ['bus']);
+    assert.equal(def.controls.get('bus').value, 0);
+    assert.deepEqual(def.spectrum, { filters: 62, values: 31, rate: 15 });
+    assert.deepEqual(
+      def.consts,
+      Array.from({ length: 31 }, () => ({ ugen: 'LPF', index: 1, value: 8 })),
+    );
+  }
 });

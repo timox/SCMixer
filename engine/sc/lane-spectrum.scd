@@ -4,19 +4,24 @@
 ~mxLaneSpectrumSynths = List.new;
 ~mxLaneSpectrumTargets = Dictionary.new;
 
+~mxLaneSpectrumDef = { |width, bands, rate|
+  var name = ~mxDefName.(\laneSpectrum, width);
+  // dsp:begin mx_laneSpectrum_{width}
+  SynthDef(name, { |bus|
+    var mid = Mix(In.ar(bus, width)) / width;
+    var values = bands.collect { |hz|
+      var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);
+      A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)
+    };
+    SendReply.kr(Impulse.kr(rate), '/mx/lane-spectrum', values);
+  });
+  // dsp:end mx_laneSpectrum_{width}
+};
+
 ~mxLaneSpectrumEnsure = { |server, width, bands, rate|
   var name = ~mxDefName.(\laneSpectrum, width);
   if(~mxLaneSpectrumDefs.includes(name).not) {
-    // dsp:begin mx_laneSpectrum_{width}
-    SynthDef(name, { |bus|
-      var mid = Mix(In.ar(bus, width)) / width;
-      var values = bands.collect { |hz|
-        var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);
-        A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)
-      };
-      SendReply.kr(Impulse.kr(rate), '/mx/lane-spectrum', values);
-    }).add;
-    // dsp:end mx_laneSpectrum_{width}
+    ~mxLaneSpectrumDef.(width, bands, rate).add;
     ~mxSync.(server);
     if(~mxSynthDefLoaded.(server, name, ~mxSynthDefTimeout).not) {
       Error("Analyse de couloir non chargée : " ++ name).throw;
