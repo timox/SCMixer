@@ -467,3 +467,26 @@ test('source au-delà des entrées ouvertes : redémarrage avec les entrées né
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(h.langs.length, 2);
 });
+
+test('suppression : retire la source et ses bandes de la session persistée', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const created = await h.call('POST', '/api/sources', NEW);
+  const sourceId = created.body.id;
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.sourceId === sourceId);
+  const split = await h.call('POST', '/api/lanes/' + lane.id + '/steps', {
+    type: 'splitter',
+    bands: 2,
+    cuts: [1000],
+    after: lane.steps.find((s) => s.stage === 'eq').id,
+    revision: lane.revision,
+  });
+  assert.equal(split.status, 200, JSON.stringify(split.body));
+  const deleted = await h.call('DELETE', '/api/sources/' + sourceId);
+  assert.equal(deleted.status, 204, JSON.stringify(deleted.body));
+  assert.deepEqual((await h.call('GET', '/api/state')).body.sources, []);
+  assert.ok(!(await h.call('GET', '/api/lanes')).body.some((l) => l.kind === 'source' || l.kind === 'band'));
+  assert.deepEqual(h.store.load().sources, []);
+  await h.engine.restart();
+  assert.deepEqual((await h.call('GET', '/api/state')).body.sources, []);
+});

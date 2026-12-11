@@ -308,6 +308,7 @@ int main(int argc, char *argv[])
     DspLibrary dspLibrary(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "DspLibrary", &dspLibrary);
     Sources sources(&api, &app);
+    QObject::connect(&sources, &Sources::stateConfirmed, &store, &StateStore::applyState);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Sources", &sources);
     Presets presets(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Presets", &presets);
