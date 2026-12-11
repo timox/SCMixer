@@ -215,12 +215,14 @@ ColumnLayout {
                     }
                     Styled.TextField {
                         id: cuts
+                        objectName: "lane-cuts-" + entry.offer.type
                         visible: entry.offer.type === "splitter"
-                        placeholderText: qsTr("Coupures en Hz, séparées par des espaces")
+                        placeholderText: qsTr("Coupures en Hz : 180, 3200 (ou espaces)")
                         Accessible.name: placeholderText
                     }
                     ActionButton {
-                        readonly property var hz: cuts.text.trim() ? cuts.text.trim().split(/\s+/).map(Number) : []
+                        objectName: "lane-confirm-" + entry.offer.type
+                        readonly property var hz: cuts.text.trim() ? cuts.text.trim().split(/\s*[,;]\s*|\s+/).map(Number) : []
                         text: qsTr("Insérer")
                         enabled: entry.allowed && anchor.currentIndex >= 0 && hz.every((v, i) => Number.isFinite(v) && v > (i ? hz[i - 1] : entry.targetRow?.owner.fromHz || 0) && (!entry.targetRow?.depth || v < entry.targetRow.owner.toHz)) && (!hz.length || hz.length < library.controller.limits.maxBands)
                         onClicked: {

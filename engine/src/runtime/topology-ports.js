@@ -111,7 +111,7 @@ protect {
     out[\nodes].keysValuesDo { |stage,node| identify.(node, "output", key, stage) };
     identify.(out[\writer], "output", key, "writer")
   };
-  ~mxVstSlots.keysValuesDo { |key, slot|
+  (~mxVstSlots ? Dictionary.new).keysValuesDo { |key, slot|
     identify.(slot[\fx], "source", slot[\sourceId], "vst", key);
     identify.(slot[\selector], "source", slot[\sourceId], "vstReturn", key)
   };

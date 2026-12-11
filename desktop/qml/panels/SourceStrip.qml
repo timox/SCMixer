@@ -36,6 +36,7 @@ Rectangle {
     objectName: "strip-" + sourceId
     implicitWidth: Theme.sourceStripWidth
     implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
+    readonly property real minimumContentHeight: contentLayout.Layout.minimumHeight + 2 * contentLayout.anchors.margins
     color: Theme.bgSurface
     radius: Theme.radiusCard
     border.color: Theme.borderStrong
@@ -91,7 +92,7 @@ Rectangle {
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
         StripLevels {
             dspView: mixSheet
-            Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 90; Layout.preferredHeight: 125
+            Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 125
             faderName: "fader-volume"
             descriptor: strip.d(strip.mixStage,"volume")
             value: strip.processing[strip.mixStage]

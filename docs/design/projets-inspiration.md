@@ -63,3 +63,33 @@ Ces maquettes sont conservées dans le tag v0.2.3. Leur présence ne prouve pas 
 Comparer chaque écart à une capture en notant la version, la vue et les options actives. Dans Traitements, Couloirs est une vue distincte de la vue d’ensemble et sa colonne Spectre est facultative. Vérifier ces sélections avant de conclure à une suppression. L’audit visuel de la version installée reste à faire.
 
 Pour toute nouvelle référence, conserver son URL, sa révision étudiée, ses maquettes et le statut des éléments retenus. Cette page ne valide pas automatiquement une modification de l’interface.
+
+
+## Catalogue complet des maquettes conservées
+
+Les 18 planches historiques ci-dessous complètent les quatre maquettes de la direction cible et la proposition Spectre. Les noms suivent ceux des fichiers pour retrouver sans ambiguïté chaque variante.
+
+| Planche | Image | Source HTML |
+|---|---|---|
+| graphbadge-v2-planche | [PNG](../../assets/design-system/maquettes/graphbadge-v2-planche.png) | [HTML](../../assets/design-system/maquettes/graphbadge-v2-planche.html) |
+| maquette-1-console | [PNG](../../assets/design-system/maquettes/maquette-1-console.png) | [HTML](../../assets/design-system/maquettes/maquette-1-console.html) |
+| maquette-10-couloirs | [PNG](../../assets/design-system/maquettes/maquette-10-couloirs.png) | [HTML](../../assets/design-system/maquettes/maquette-10-couloirs.html) |
+| maquette-2-chaine | [PNG](../../assets/design-system/maquettes/maquette-2-chaine.png) | [HTML](../../assets/design-system/maquettes/maquette-2-chaine.html) |
+| maquette-3-master | [PNG](../../assets/design-system/maquettes/maquette-3-master.png) | [HTML](../../assets/design-system/maquettes/maquette-3-master.html) |
+| maquette-4-graphe-audio | [PNG](../../assets/design-system/maquettes/maquette-4-graphe-audio.png) | [HTML](../../assets/design-system/maquettes/maquette-4-graphe-audio.html) |
+| maquette-4bis-graphe-niveau-groupes | [PNG](../../assets/design-system/maquettes/maquette-4bis-graphe-niveau-groupes.png) | [HTML](../../assets/design-system/maquettes/maquette-4bis-graphe-niveau-groupes.html) |
+| maquette-4ter-graphe-niveau-noeuds | [PNG](../../assets/design-system/maquettes/maquette-4ter-graphe-niveau-noeuds.png) | [HTML](../../assets/design-system/maquettes/maquette-4ter-graphe-niveau-noeuds.html) |
+| maquette-5-effets-vst3 | [PNG](../../assets/design-system/maquettes/maquette-5-effets-vst3.png) | [HTML](../../assets/design-system/maquettes/maquette-5-effets-vst3.html) |
+| maquette-5bis-incidents-vst3 | [PNG](../../assets/design-system/maquettes/maquette-5bis-incidents-vst3.png) | [HTML](../../assets/design-system/maquettes/maquette-5bis-incidents-vst3.html) |
+| maquette-6-source-paires | [PNG](../../assets/design-system/maquettes/maquette-6-source-paires.png) | [HTML](../../assets/design-system/maquettes/maquette-6-source-paires.html) |
+| maquette-7-diagnostic-moteur-journal | [PNG](../../assets/design-system/maquettes/maquette-7-diagnostic-moteur-journal.png) | [HTML](../../assets/design-system/maquettes/maquette-7-diagnostic-moteur-journal.html) |
+| maquette-7bis-diagnostic-api | [PNG](../../assets/design-system/maquettes/maquette-7bis-diagnostic-api.png) | [HTML](../../assets/design-system/maquettes/maquette-7bis-diagnostic-api.html) |
+| maquette-8-dictionnaire-dsp | [PNG](../../assets/design-system/maquettes/maquette-8-dictionnaire-dsp.png) | [HTML](../../assets/design-system/maquettes/maquette-8-dictionnaire-dsp.html) |
+| maquette-8bis-fiche-dsp-aide | [PNG](../../assets/design-system/maquettes/maquette-8bis-fiche-dsp-aide.png) | [HTML](../../assets/design-system/maquettes/maquette-8bis-fiche-dsp-aide.html) |
+| maquette-8quater-fiche-dsp-graphe | [PNG](../../assets/design-system/maquettes/maquette-8quater-fiche-dsp-graphe.png) | [HTML](../../assets/design-system/maquettes/maquette-8quater-fiche-dsp-graphe.html) |
+| maquette-8ter-fiche-dsp-variantes | [PNG](../../assets/design-system/maquettes/maquette-8ter-fiche-dsp-variantes.png) | [HTML](../../assets/design-system/maquettes/maquette-8ter-fiche-dsp-variantes.html) |
+| maquette-9-mesures | [PNG](../../assets/design-system/maquettes/maquette-9-mesures.png) | [HTML](../../assets/design-system/maquettes/maquette-9-mesures.html) |
+
+Autres archives : [rendus du design system](../../assets/design-system/rendus/), [composants et leurs aperçus](../../assets/design-system/design-system/components/), [maquettes des espaces](../maquettes/espaces/README.md), [ancienne maquette Qt](../maquettes/qt-desktop/Maquette.qml), [maquette du graphe VST3](../vst3/maquette-graphe.md).
+
+[Vérification de la refonte et correctifs du 11 décembre](verification-refonte-2026-12-11.md).

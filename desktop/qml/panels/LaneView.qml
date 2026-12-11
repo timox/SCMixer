@@ -20,7 +20,8 @@ ColumnLayout {
     property bool libraryOpen: false
     property bool inspectorOpen: false
     property string focusedLane: ""
-    readonly property var detailRows: rows.filter(r => r.root.id === focusedLane)
+    property bool allLanes: true
+    readonly property var detailRows: allLanes ? rows : rows.filter(r => r.root.id === focusedLane)
     readonly property bool inDetail: detailRows.length > 0
     property bool destinationsOpen: true
     property var lanes: []
@@ -114,6 +115,7 @@ ColumnLayout {
     function revealLane(id) {
         const root = rows.find(r => !r.depth && r.lane.id === id);
         if (!root) return;
+        allLanes = false;
         focusedLane = id;
         if (selectedLane !== id || !currentStep)
             select(root, root.steps[0]);
@@ -124,7 +126,13 @@ ColumnLayout {
         if (!inDetail && lanes.length)
             revealLane(selectedLane || lanes[0].id);
     }
+    function showAllLanes() {
+        allLanes = true;
+        focusedLane = "";
+        navigationFocus.restart();
+    }
     function showOverview() {
+        allLanes = false;
         focusedLane = "";
         navigationFocus.restart();
     }
@@ -433,15 +441,21 @@ ColumnLayout {
         ActionButton {
             id: back
             objectName: "lane-back"
-            text: view.inDetail ? qsTr("Vue d’ensemble") : qsTr("Retour")
+            text: view.inDetail ? qsTr("Liste des couloirs") : qsTr("Retour")
             onClicked: view.inDetail ? view.showOverview() : view.backRequested()
         }
         Label {
-            text: view.inDetail ? view.detailRows[0].title : qsTr("Couloirs")
+            text: view.allLanes ? qsTr("Tous les couloirs") : view.inDetail ? view.detailRows[0].title : qsTr("Couloirs")
             elide: Text.ElideRight
             color: Theme.textPrimary
             font.weight: Font.DemiBold
             Layout.fillWidth: true
+        }
+        ActionButton {
+            objectName: "lane-show-all"
+            text: qsTr("Tous les couloirs")
+            visible: !view.allLanes && view.lanes.length > 0
+            onClicked: view.showAllLanes()
         }
         ActionButton {
             text: qsTr("Nouveau couloir…")

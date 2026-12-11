@@ -189,6 +189,7 @@ Item {
         function init() {
             testBridge.reset();
             tab.show(stateFixture.sources[0].id);
+            waitForPolish(tab); waitForRendering(tab);
             fakeApi.calls = [];
             tab.notice = "";
             tryVerify(function () { return tab.workspace.chain.length > 0; });
@@ -196,13 +197,40 @@ Item {
 
         function cleanup() { tab.workspace.page = "input"; }
 
+        function test_laneAllChainsFromMockup() {
+            const step = id => ({id,stage:"eq",type:"processing",model:"eq"})
+            targets.laneData = [
+                {id:"global-a",kind:"source",name:"Source A",revision:1,steps:[step("eq-a")]},
+                {id:"global-b",kind:"bus",name:"Bus B",revision:1,steps:[step("eq-b")]}
+            ]
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!child(tab,"lane-view"))
+            const view = child(tab,"lane-view")
+            tryCompare(view,"allLanes",true)
+            tryCompare(view,"inDetail",true)
+            compare(view.detailRows.length,2)
+            tryVerify(() => !!child(view,"lane-step-eq-a") && child(view,"lane-step-eq-a").visible)
+            tryVerify(() => !!child(view,"lane-step-eq-b") && child(view,"lane-step-eq-b").visible)
+            mouseClick(child(view,"lane-back"))
+            tryVerify(() => child(view,"lanes-overview").visible)
+            waitForPolish(view); waitForRendering(view)
+            mouseClick(child(view,"open-lane-global-a"))
+            tryCompare(view,"focusedLane","global-a")
+            compare(view.detailRows.length,1)
+            mouseClick(child(view,"lane-show-all"))
+            tryCompare(view,"allLanes",true)
+            compare(view.detailRows.length,2)
+            tab.showLanes=false
+        }
         function test_lanePanelsReopenAndKeepSelection() {
             const step = {id:"read-eq",stage:"eq",type:"processing",model:"eq"}
             targets.laneData = [{id:"read-lane",kind:"source",name:"Source A",revision:1,steps:[step]}]
             mouseClick(child(tab, "pick-lanes"))
             const view = child(tab, "lane-view")
             tryVerify(() => view.rows.length === 1)
+            view.showOverview()
             verify(child(view,"lanes-overview").visible)
+            view.showOverview()
             mouseClick(child(view,"open-lane-read-lane"))
             tryCompare(view,"focusedLane","read-lane")
             compare(view.selectedStep,step.id)
@@ -233,8 +261,10 @@ Item {
             targets.laneData = [{id:"long", kind:"source", name:"Long",steps,revision:1},
                                 {id:"other",kind:"bus",name:"Autre",steps:[],revision:1}]
             mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!child(tab,"lane-view"))
             const view = child(tab,"lane-view")
             tryVerify(() => !!child(view,"open-lane-other"))
+            view.showOverview()
             mouseClick(child(view,"open-lane-long"))
             tryCompare(view,"focusedLane","long")
             compare(view.detailRows.length,1)
@@ -257,6 +287,7 @@ Item {
             mouseClick(child(view,"lane-back"))
             tryVerify(() => child(view,"lanes-overview").visible)
             waitForPolish(view); waitForRendering(view)
+            view.showOverview()
             mouseClick(child(view,"open-lane-long"))
             tryCompare(view,"focusedLane","long")
             compare(view.selectedStep,"zoom-15")
@@ -273,6 +304,7 @@ Item {
             mouseClick(child(tab, "pick-lanes"))
             const view = findChild(tab, "lane-view")
             tryVerify(() => view && view.editable && view.lanes.length === 1)
+            view.showOverview()
             mouseClick(child(view,"open-lane-l1"))
             view.inspectorOpen=false
             tryVerify(() => !!findChild(view, "lane-step-s4"))
@@ -321,6 +353,39 @@ Item {
             tab.showLanes = false
         }
 
+        function test_splitterCutSeparators_data() {
+            return [
+                {tag:"commas",text:"180, 3200",valid:true},
+                {tag:"spaces",text:"180 3200",valid:true},
+                {tag:"semicolons",text:"180;3200",valid:true},
+                {tag:"unordered",text:"3200,180",valid:false},
+                {tag:"missing",text:"180,,3200",valid:false},
+                {tag:"unfinished",text:"180,",valid:false}
+            ]
+        }
+        function test_splitterCutSeparators(data) {
+            targets.laneData = [{id:"cuts-bus",kind:"bus",name:"Bus",width:2,revision:1,steps:[],
+                library:[{type:"splitter",label:"Répartiteur",after:[null]}]}]
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!child(tab,"lane-view"))
+            const view = child(tab,"lane-view")
+            tryVerify(() => view.editable && view.rows.length === 1)
+            view.libraryOpen = true
+            tryVerify(() => !!child(view,"lane-library-splitter"))
+            waitForPolish(view); waitForRendering(view)
+            mouseClick(child(view,"lane-library-splitter"))
+            const field = findChild(root.Window.window.contentItem,"lane-cuts-splitter")
+            const insert = findChild(root.Window.window.contentItem,"lane-confirm-splitter")
+            verify(field); verify(insert)
+            field.text = data.text
+            tryCompare(insert,"enabled",data.valid)
+            if (data.valid) {
+                mouseClick(insert)
+                compare(targets.change.body.cuts,[180,3200])
+                compare(targets.change.body.bands,3)
+            }
+            tab.showLanes=false
+        }
         function test_laneInsertionCutsAndConfirmedUndo() {
             const offers=[{type:"splitter",label:"Répartiteur",after:[null]},
                           {type:"processing",stage:"eq",label:"Égaliseur",after:[null]},
@@ -333,6 +398,7 @@ Item {
                 const view=child(tab,"lane-view")
                 tryVerify(()=>view.editable && view.rows.length===1)
                 waitForPolish(view); waitForRendering(view)
+                view.showOverview()
                 mouseClick(child(view,"open-lane-bus"))
                 view.libraryOpen=true
                 view.inspectorOpen=false
@@ -406,6 +472,7 @@ Item {
             try {
                 const view=child(tab,"lane-view")
                 tryVerify(()=>view.editable && view.lanes.length===3)
+                view.showOverview()
                 mouseClick(child(view,"open-lane-sp-bus"))
                 view.inspectorOpen=false
                 tryVerify(()=>view.inDetail)
@@ -448,6 +515,7 @@ Item {
                 const view=child(tab,"lane-view")
                 tryVerify(()=>view.editable && view.rows.length===1)
                 waitForPolish(view); waitForRendering(view)
+                view.showOverview()
                 mouseClick(child(view,"open-lane-card-lane"))
                 tryVerify(()=>!!child(view,"lane-step-c2"))
                 verify(!view.inspectorOpen)
@@ -481,6 +549,7 @@ Item {
                 tryVerify(() => !!child(tab,"open-lane-cue-lane"))
                 const view=child(tab,"lane-view")
                 waitForPolish(view); waitForRendering(view)
+                view.showOverview()
                 mouseClick(child(view,"open-lane-cue-lane"))
                 tryCompare(child(tab,"lane-view"),"focusedLane","cue-lane")
                 tryVerify(() => !!child(tab,"lane-copy-master-cue-lane"))

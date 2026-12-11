@@ -29,8 +29,8 @@ Item {
     property string sourceId: ""
     property string output: "master"
     property string notice: ""
-    property bool showOverview: true
-    property bool showLanes: false
+    property bool showOverview: false
+    property bool showLanes: true
     property bool showSignalGraph: false
     property var source: null
     property alias workspace: workspace

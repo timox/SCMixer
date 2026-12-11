@@ -129,7 +129,58 @@ FenetrePanneaux {
         onglet = index
         appliquerDisposition()
     }
-    onClosing: {
+    property bool quitRequested: false
+    property bool stopForQuitPending: false
+    property bool quitConfirmed: false
+    property string quitError: ""
+    function finishQuit() {
+        if (!quitRequested || stopForQuitPending) return
+        const status = store?.engine?.status
+        if (["starting", "restoring", "stopping"].includes(status)) return
+        if (status === "stopped") {
+            quitConfirmed = true
+            close()
+            return
+        }
+        stopForQuitPending = true
+        engineCommands.stop(win, (ok, error) => {
+            stopForQuitPending = false
+            if (ok) {
+                quitConfirmed = true
+                close()
+            } else {
+                quitRequested = false
+                quitError = error || qsTr("L’arrêt de SuperCollider n’a pas été confirmé.")
+                quitErrorDialog.open()
+            }
+        })
+    }
+    Connections {
+        target: win.store
+        function onEngineChanged() {
+            if (win.quitRequested) Qt.callLater(win.finishQuit)
+        }
+    }
+    Styled.Dialog {
+        id: quitErrorDialog
+        objectName: "quit-error"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("Arrêt de SuperCollider impossible")
+        help: qsTr("SCMixer reste ouvert. Corrigez le problème puis réessayez de quitter.")
+        contentItem: Label {
+            text: win.quitError
+            color: Theme.textPrimary
+            wrapMode: Text.Wrap
+        }
+    }
+    onClosing: event => {
+        if (engineCommands && !quitConfirmed && store?.engine?.status !== "stopped") {
+            event.accepted = false
+            quitRequested = true
+            finishQuit()
+            return
+        }
         if (personnel) {
             dispositions.set(onglets[onglet], lireDisposition())
             enregistrerEspaces()
@@ -663,7 +714,7 @@ FenetrePanneaux {
                     ScrollBar.vertical: Styled.ScrollBar {}
                     ScrollBar.horizontal: Styled.ScrollBar {}
                     contentWidth: Math.max(width, outputRow.implicitWidth)
-                    contentHeight: Math.max(height, outputRow.implicitHeight)
+                    contentHeight: Math.max(height, outputRow.Layout.minimumHeight)
                     RowLayout {
                         id: outputRow
                         width: outputScroll.contentWidth
@@ -678,6 +729,7 @@ FenetrePanneaux {
                                 resource: win.processingResources?.output(modelData) || null
                                 store: win.store
                                 enabled: win.client.connected
+                                Layout.minimumHeight: minimumContentHeight
                                 output: modelData
                                 onProcessingRequested: stage => win.afficherTraitements(modelData, true, stage)
                                 onRoutingRequested: win.ouvrir(routingPane)

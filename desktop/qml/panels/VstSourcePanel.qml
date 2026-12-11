@@ -51,14 +51,7 @@ ColumnLayout {
 
     Connections {
         target: panel.sources
-        function onRowsInserted() { panel.sync() }
-        function onRowsRemoved() { panel.sync() }
-        function onModelReset() { panel.sync() }
-        function onRowsMoved() { panel.sync() }
-        function onDataChanged(first, last) {
-            if (panel.visible && selector.currentIndex >= first.row && selector.currentIndex <= last.row)
-                Qt.callLater(panel.sync)
-        }
+        function onConfigurationChanged() { panel.sync() }
     }
     RowLayout {
         Layout.fillWidth: true
