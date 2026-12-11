@@ -48,7 +48,7 @@ Fichiers : desktop/qml/panels/LaneView.qml, LaneRow.qml, LaneLibrary.qml, LanePr
 
 - [x] Style, tests moteur, contrôles Node et tests Qt appropriés.
 - [x] Captures de la carte avec une chaîne longue et un split ; comparer aux exigences de conteneur, pas uniquement au nombre de tests.
-- [ ] Commits séparés du lot de correctifs 4d638ba, puis branche poussée et PR avec preuves.
+- [x] Commits séparés du lot de correctifs 4d638ba, puis branche poussée et PR avec preuves : [PR #45](https://github.com/timox/SCMixer/pull/45), moteur 24cd88e, interface 0a19a6b.
 - [x] Ne pas annoncer la carte livrée tant que les nœuds audio indépendants et les parcours souris ne sont pas validés.
 
 ## Ledger
