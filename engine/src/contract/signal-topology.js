@@ -1,10 +1,15 @@
 /** Sélecteurs du chemin DSP relevés par /s_get ; un contrôle mappé ou absent reste indéterminé. */
 export function processingActive(stage, definition, controls = {}, insert, returnBypass) {
   const flag = (value, active) => (value === 0 || value === 1 ? value === active : undefined);
+  if (definition?.startsWith('mx_output_')) {
+    if (['reader', 'mix'].includes(stage)) return true;
+    if (stage === 'eq') return flag(controls.eqBypass, 0);
+    if (['infraHpf', 'sideHpf', 'clipper'].includes(stage)) return flag(controls[stage + 'Enabled'], 1);
+  }
   switch (stage) {
     case 'input':
     case 'inputGain':
-    case 'base':
+    case 'reader':
       return true; // Prise d'entrée et traitement de sortie composites sans bypass global.
     case 'eq':
       if (/^mx_eqdirect_\d+$/.test(definition)) return false;

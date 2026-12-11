@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { emptySession, addSource, setSourceStage, setOutputStage } from '../src/session/session-model.js';
 import { reorderLane } from '../src/session/session-lanes.js';
 import { lanePlan, planDiff, eqKind } from '../src/sc/lane-plan.js';
+import { library } from '../src/session/lane-steps.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
 
 const source = () => addSource(emptySession(), { name: 'A', firstChannel: 1, width: 2 }).session;
@@ -46,13 +47,19 @@ test('ordre déplacé : gain d’entrée avant le premier étage fixe non dépla
   assert.deepEqual(defs(moved).slice(0, 5), ['in', 'inputCompressor', 'inputGain', 'eqdirect', 'smoothing']);
 });
 
-test('sortie : une SynthDef de base pour cinq étages, compresseur et limiteur insérés', () => {
+test('sortie : un nœud indépendant par traitement, compresseur et limiteur insérés', () => {
   let s = source();
-  assert.deepEqual(defs(s, 'master'), ['mx_output_base']);
-  assert.deepEqual(Object.keys(plan(s, 'master')[0].values), ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper']);
+  const base = ['mx_output_infraHpf', 'mx_output_sideHpf', 'mx_output_eq', 'mx_output_mix', 'mx_output_clipper'];
+  assert.deepEqual(defs(s, 'master'), base);
+  assert.deepEqual(
+    plan(s, 'master').map((n) => n.key),
+    ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper'],
+  );
+  for (const n of plan(s, 'master'))
+    assert.deepEqual(n.values, laneOf(s, 'master').steps.find((step) => step.stage === n.key).settings);
   s = setOutputStage(s, 'master', 'compressor', { inserted: true, model: 'CompanderD' }, true);
   s = setOutputStage(s, 'master', 'limiter', { inserted: true, enabled: true }, true);
-  assert.deepEqual(defs(s, 'master'), ['mx_output_base', 'mx_output_companderD', 'mx_output_limiter']);
+  assert.deepEqual(defs(s, 'master'), [...base, 'mx_output_companderD', 'mx_output_limiter']);
 });
 
 test('deux compresseurs en série : deux nœuds distincts', () => {
@@ -157,4 +164,14 @@ test('diff : appliquer les opérations à une liste reproduit toujours le plan c
       JSON.stringify(order),
     );
   }
+});
+
+test('sortie : chaque frontiere de traitement est une insertion, avant et apres volume', () => {
+  const session = source();
+  const lane = laneOf(session, 'master');
+  const offer = library(session.lanes, lane).find((entry) => entry.type === 'splitter');
+  assert.deepEqual(offer.after, [
+    null,
+    ...lane.steps.filter((step) => step.settings?.inserted !== false).map((step) => step.id),
+  ]);
 });

@@ -20,17 +20,17 @@ test('dimensionnement par défaut (256 sources, largeur 256, 48 kHz) : valeurs �
     numOutputBusChannels: 8,
     numAudioBusChannels: 1024, // besoin 528 (260 + 12 + 256), puissance de deux suivante
     numWireBufs: 2048, // besoin mesuré 1284 (mx_dyn_256), marge 25 % = 1605, puissance de deux suivante
-    maxNodes: 8192, // besoin 11 x 256 + 14 = 2830, marge 50 % = 4245, puissance de deux suivante
+    maxNodes: 8192, // besoin 11 x 256 + 24 = 2840, marge 50 % = 4260, puissance de deux suivante
     memSize: 163840, // Ko : 106 576 060 octets de besoin (dont une sonde transitoire de largeur 256 ; Synths mis à l'échelle des UGens de 8b-2) x 1,5, arrondi au multiple de 8192 Ko
     blockSize: 64,
   });
 });
 
-test("les besoins sont ceux de l'audit : bus 528, interconnexions 1284, nœuds 2830", () => {
+test("les besoins sont ceux de l'audit : bus 528, interconnexions 1284, nœuds 2840", () => {
   const needs = serverNeeds({ maxSourceWidth: 256, maxSources: 256 });
   assert.equal(needs.audioBuses, 528);
   assert.equal(needs.wireBufs, 1284);
-  assert.equal(needs.nodes, 2830);
+  assert.equal(needs.nodes, 2840);
   assert.equal(needs.firstPrivateBus, 264);
 });
 

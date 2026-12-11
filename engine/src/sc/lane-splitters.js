@@ -5,7 +5,6 @@ import { buildVariant } from './variant-code.js';
 import { toScEvent } from './commands.js';
 
 const stages = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
-const baseOutput = ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper'];
 // Contrôles lus à la création du UGen (PitchShift, Limiter) : un changement impose de reconstruire.
 const CREATION_ARGS = new Set(['windowSize', 'limiterDurMs']);
 
@@ -138,15 +137,7 @@ function plan(lane, session) {
     const after = root.slice(i + 1).filter((s) => s.type === 'processing' && !s.custom);
     if (lane.kind === 'source' && (!before.some((s) => s.stage === 'input') || !after.some((s) => s.stage === 'mix')))
       throw Error('L’étape doit être située entre la prise et le mixage de source.');
-    if (
-      lane.kind === 'output' &&
-      before.some((s) => baseOutput.includes(s.stage)) &&
-      after.some((s) => baseOutput.includes(s.stage))
-    )
-      throw Error('Insertion impossible à l’intérieur de la SynthDef de sortie.');
-    const anchors = after.map((s) =>
-      lane.kind === 'output' && baseOutput.includes(s.stage) ? 'base' : s.stage === 'bandCompressor' ? 'dyn' : s.stage,
-    );
+    const anchors = after.map((s) => (s.stage === 'bandCompressor' ? 'dyn' : s.stage));
     const ops = [];
     compile([step], 0, ops);
     blocks.push({ anchors, ops });

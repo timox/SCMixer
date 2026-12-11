@@ -201,7 +201,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
           measuredNode = if(kind == \limiter) {
             Synth.tail(group,\mx_output_limiter,[\bus,privateBus.index,\limiterEnabled,1,\limiterCeilingDb,-6])
           } {
-            Synth.tail(group,\mx_output_base,[\in,privateBus.index,\out,privateBus.index,\clipperEnabled,1,\clipperLo,(-6).dbamp.neg,\clipperHi,(-6).dbamp])
+            Synth.tail(group,\mx_output_clipper,[\in,privateBus.index,\out,privateBus.index,\clipperEnabled,1,\clipperLo,(-6).dbamp.neg,\clipperHi,(-6).dbamp])
           };
           listener = OSCFunc({ |message| gain = message[3] },'/mx/gain-reduction',server.addr,argTemplate:[measuredNode.nodeID]);
           0.4.wait; listener.free; measuredNode.free; server.sync;
@@ -244,12 +244,12 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         ~mxSource.("src-1")[\nodes][\hp].set(\enabled, 1); server.sync;
         capture.("variant");
         capture.("outputFlat", true);
-        capture.("outputEqBypass", true, (base:(eqBypass:1,eqLowSolo:1,eqMidMute:1,sideHpfEnabled:1,sideHpfHz:800)));
-        ${eqFixtures.map((ref, i) => `capture.("outputEq${i}", true, (base: ${toScEvent(outputControls('eq', ref.args[0]))}));`).join(' ')}
-        capture.("outputInfra", true, (base: (infraHpfEnabled: 1, infraHpfHz: 120, infraHpfMul: 0.9)));
-        capture.("outputSide", true, (base: (sideHpfEnabled: 1, sideHpfHz: 800)));
-        if(getControl.(~mxOutputs[\master][\nodes][\base], \sideHpfEnabled) != 0) { Error("live Side changed").throw };
-        base = ~mxOutputs[\master][\nodes][\base];
+        capture.("outputEqBypass", true, (eq:(eqBypass:1,eqLowSolo:1,eqMidMute:1),sideHpf:(sideHpfEnabled:1,sideHpfHz:800)));
+        ${eqFixtures.map((ref, i) => `capture.("outputEq${i}", true, (eq: ${toScEvent(outputControls('eq', ref.args[0]))}));`).join(' ')}
+        capture.("outputInfra", true, (infraHpf: (infraHpfEnabled: 1, infraHpfHz: 120, infraHpfMul: 0.9)));
+        capture.("outputSide", true, (sideHpf: (sideHpfEnabled: 1, sideHpfHz: 800)));
+        if(getControl.(~mxOutputs[\master][\nodes][\sideHpf], \sideHpfEnabled) != 0) { Error("live Side changed").throw };
+        base = ~mxOutputs[\master][\nodes][\eq];
         [\eqLowSolo, \eqMidSolo, \eqHighSolo].do { |solo|
           base.set(solo, 1); server.sync;
           if(getControl.(base, solo) != 1) { Error("solo absent: " ++ solo).throw };
@@ -270,7 +270,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
           var request = ${scPath(dir)} +/+ ("request" ++ i), output = i.odd;
           while { File.exists(request).not } { 0.005.wait };
           capture.("live" ++ i,output,if(output) {
-            (base:(sideHpfEnabled:1,sideHpfHz:400 + (i*40)))
+            (sideHpf:(sideHpfEnabled:1,sideHpfHz:400 + (i*40)))
           } { (hp:(freq:0.2 + (i/20))) });
           File.use(request ++ ".done","w",{})
         };

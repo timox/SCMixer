@@ -108,11 +108,10 @@ function sourcePlan(lane, options) {
   return [...nodes, ...pending];
 }
 
-/** Nœuds d'un couloir de sortie : une SynthDef de base porte cinq étages, puis compresseur et limiteur insérés. */
+/** Sorties : un noeud par traitement. */
 function outputPlan(lane, options) {
   const variantDef = (step, base) => (options.variants ? (step.variant?.def ?? base) : base);
   const nodes = [];
-  let base = null;
   for (const step of lane.steps) {
     if (step.type !== 'processing') {
       nodes.push(opaque(step));
@@ -123,11 +122,7 @@ function outputPlan(lane, options) {
       continue;
     }
     if (OUTPUT_BASE.includes(step.stage)) {
-      if (!base) {
-        base = node(lane.id + '/base', 'mx_output_base', {}, {}, 'base');
-        nodes.push(base);
-      }
-      base.values[step.stage] = step.settings;
+      nodes.push(node(step.id, 'mx_output_' + step.stage, step.settings, {}, step.stage));
       continue;
     }
     const values = step.settings;

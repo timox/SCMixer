@@ -301,7 +301,6 @@ export const SOURCE_BUS_FUNCTIONS = [
 export function fixedStageImplementations(extraBands, cascades) {
   const stage = (synthDef, name, functions) => ({ name, synthDef, functions: [...functions, LAG_FUNCTION] });
   const entry = 'mx_in_{width}';
-  const output = 'mx_output_base';
   const eq = eqFunctions(extraBands);
   return {
     source: {
@@ -368,11 +367,11 @@ export function fixedStageImplementations(extraBands, cascades) {
       ]),
     },
     output: {
-      eq: stage(output, '~mxEqChain', eq),
-      mix: stage(output, 'Volume de sortie', [
+      eq: stage('mx_output_eq', '~mxEqChain', eq),
+      mix: stage('mx_output_mix', 'Volume de sortie', [
         fn('Multiplication du signal', direct('volume', 'volume', 'Change le niveau avant le compresseur final.')),
       ]),
-      infraHpf: stage(output, 'Passe-haut de sortie', [
+      infraHpf: stage('mx_output_infraHpf', 'Passe-haut de sortie', [
         fn(
           'HPF.ar',
           audio,
@@ -382,7 +381,7 @@ export function fixedStageImplementations(extraBands, cascades) {
           enabled,
         ),
       ]),
-      sideHpf: stage(output, 'Passe-haut latéral', [
+      sideHpf: stage('mx_output_sideHpf', 'Passe-haut latéral', [
         fn(
           'HPF.ar',
           signal('in', 'Composante latérale calculée par (gauche − droite) / 2.'),
@@ -392,7 +391,7 @@ export function fixedStageImplementations(extraBands, cascades) {
           enabled,
         ),
       ]),
-      clipper: stage(output, 'Écrêtage', [
+      clipper: stage('mx_output_clipper', 'Écrêtage', [
         fn(
           'Clip.ar',
           audio,
@@ -618,6 +617,18 @@ export const INTERNAL_SYNTH_DEFS = {
         ['levelDb', 'mute'],
         'Signal multiplié par le gain linéaire de cet envoi (10 puissance dB/20), ou zéro en sourdine. Out additionne les liaisons qui rejoignent le même canal.',
       ),
+    ),
+  ],
+  mx_output_reader: [
+    fn(
+      'In.ar',
+      signal('bus', 'Somme des sources alimentees vers Master ou Cue.'),
+      fixed('numChannels', 'Largeur de Master et Cue.', '2 canaux.'),
+    ),
+    fn(
+      'ReplaceOut.ar',
+      signal('bus', 'Bus prive du couloir de sortie avant le premier traitement.'),
+      signal('channelsArray', 'Signal stereo lu sans modification.'),
     ),
   ],
   mx_output_writer: [

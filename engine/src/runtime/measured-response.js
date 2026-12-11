@@ -43,7 +43,7 @@ export function responseSettings(session, target, output, overrides) {
   for (const stage of changed) {
     const value = settings[stage];
     if (['bandCompressor', 'compressor', 'limiter', 'inputCompressor', 'clipper'].includes(stage)) continue;
-    const slot = output ? 'base' : stage;
+    const slot = stage;
     const changes = (preview[slot] ??= {});
     const fields = output ? outputControls(stage, value) : sourceControls(stage, value);
     for (const [name, val] of Object.entries(fields))

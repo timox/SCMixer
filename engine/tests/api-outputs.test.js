@@ -129,7 +129,7 @@ test('anciens champs refusés (400 VALIDATION) : ceilingDb du clipper, ratio, ma
   assert.deepEqual(ok.body.clipper, { ...d.clipper, enabled: true, lo: -0.5, hi: 0.5 });
   assert.match(
     h.langs[0].commands().at(-1),
-    /~mxOutputApply\.\(\\master, \[\(op: \\set, key: \\base, controls: \(clipperEnabled: 1, clipperLo: -0\.5, clipperHi: 0\.5, /,
+    /~mxOutputApply\.\(\\master, \[\(op: \\set, key: \\clipper, controls: \(clipperEnabled: 1, clipperLo: -0\.5, clipperHi: 0\.5\)/,
   );
 });
 
@@ -150,7 +150,7 @@ test("RAZ d'un étage de sortie et de toute la sortie, volume compris", async (t
   // Seul le volume restait à rétablir : un réglage de la base.
   assert.match(
     h.langs[0].commands().at(-1),
-    /~mxOutputApply\.\(\\master, \[\(op: \\set, key: \\base, controls: \(mixVolume: 1, mixControlLag: 0\)\)\]/,
+    /~mxOutputApply\.\(\\master, \[\(op: \\set, key: \\mix, controls: \(mixVolume: 1\)\)\]/,
   );
   assert.equal((await h.call('POST', '/api/outputs/side/reset')).status, 404);
   assert.equal((await h.call('POST', '/api/outputs/master/nope/reset')).status, 404);

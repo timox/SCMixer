@@ -76,7 +76,7 @@ protect {
     };
     defs[name].do { |row| collectNames.(row[1]) };
     if(desc.notNil) {
-      #[enabled, bypass, blend, mute, lowBypass, midBypass, highBypass, compressorBypass, limiterEnabled].do { |field|
+      #[enabled, bypass, blend, mute, lowBypass, midBypass, highBypass, compressorBypass, limiterEnabled, eqBypass, infraHpfEnabled, sideHpfEnabled, clipperEnabled].do { |field|
         if(desc.controlDict.includesKey(field)) { names.add(field.asString) }
       }
     };
@@ -108,6 +108,7 @@ protect {
     src[\nodes].keysValuesDo { |stage,node| identify.(node, "source", key, stage) }
   };
   ~mxOutputs.keysValuesDo { |key, out|
+    identify.(out[\reader], "output", key, "reader");
     out[\nodes].keysValuesDo { |stage,node| identify.(node, "output", key, stage) };
     identify.(out[\writer], "output", key, "writer")
   };

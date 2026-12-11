@@ -142,7 +142,7 @@ server.waitForBoot({
 
     }).send(server);
     server.sync;
-    base = Synth.tail(server, \mx_output_base, [\in, input.index, \out, output.index, \meterId, 17,
+    base = Synth.tail(server, \mx_output_clipper, [\in, input.index, \out, output.index, \meterId, 17,
       \clipperLo, -0.5, \clipperHi, 0.75]);
     server.sync;
     receiver = OSCFunc({ |msg|

@@ -27,16 +27,11 @@ export function library(lanes, lane) {
     .filter(
       (s) =>
         s.type !== 'splitter' &&
-        s.stage !== 'mix' &&
-        (band ||
-          lane.kind !== 'output' ||
-          s.custom ||
-          s.type === 'sum' ||
-          ['clipper', 'compressor', 'limiter'].includes(s.stage)) &&
+        (s.stage !== 'mix' || lane.kind === 'output') &&
         (s.custom || s.settings?.inserted !== false),
     )
     .map((s) => s.id);
-  if (band || lane.kind === 'bus') after.unshift(null);
+  if (band || lane.kind === 'bus' || lane.kind === 'output') after.unshift(null);
   if (!after.length) return [];
   const entries = stages.map((stage) => ({ type: 'processing', stage, label: labels[stage], after }));
   entries.push({ type: 'vst3', label: 'Effet VST3', after });
@@ -73,7 +68,7 @@ export function customMoveTargets(lanes, lane, step) {
   const remaining = steps.filter((s) => !moved.includes(s));
   return (library(lanes, lane)[0]?.after ?? []).filter((id) => {
     const index = remaining.findIndex((s) => s.id === id);
-    if (index < 0 || !id) return false;
+    if (id !== null && index < 0) return false;
     const order = [...remaining.slice(0, index + 1), ...moved, ...remaining.slice(index + 1)];
     return order.every(
       (s, j) => s.type !== 'selector' || s.pointB === 'entry' || order.slice(0, j).some((p) => p.id === s.pointB),

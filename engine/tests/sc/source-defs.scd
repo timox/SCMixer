@@ -76,17 +76,17 @@ outStage = { |stage, pairs| with.(~mxFixture[\outputs][stage], pairs ? []) };
 setOut = { |output, stage, values|
   var state = ~mxOutputs[output], present = { |k| state[\nodes][k].notNil }, keys, def, after;
   if([\compressor, \limiter].includes(stage).not) {
-    ~mxOutputApply.(output, [(op: \set, key: \base, controls: values)],
-      [\base] ++ [\compressor, \limiter].select(present));
+    ~mxOutputApply.(output, [(op: \set, key: stage, controls: values)],
+      ~mxOutputChainStages ++ [\compressor, \limiter].select(present));
   } {
     if(values[\inserted] == 1) {
       def = if(stage == \compressor) { ~mxCompressorDefs[values[\model] ?? { state[\model] }] } { \mx_output_limiter };
-      after = if(stage == \limiter and: { present.(\compressor) }) { \compressor } { \base };
+      after = if(stage == \limiter and: { present.(\compressor) }) { \compressor } { \clipper };
       keys = [\compressor, \limiter].select { |k| k == stage or: { present.(k) } };
-      ~mxOutputApply.(output, [(op: \ensure, key: stage, def: def, controls: values, after: after)], [\base] ++ keys);
+      ~mxOutputApply.(output, [(op: \ensure, key: stage, def: def, controls: values, after: after)], ~mxOutputChainStages ++ keys);
     } {
       keys = [\compressor, \limiter].select { |k| k != stage and: { present.(k) } };
-      ~mxOutputApply.(output, [(op: \keep, keys: keys)], [\base] ++ keys);
+      ~mxOutputApply.(output, [(op: \keep, keys: ~mxOutputChainStages ++ keys)], ~mxOutputChainStages ++ keys);
     };
   };
   true
@@ -195,7 +195,7 @@ server.waitForBoot({
     // Sorties : un processeur et un écrivain par sortie.
     outputTree = query.(~mxOutputGroup.nodeID);
     outputDefs = outputTree[\children].collect { |c| c[\def] }.asArray.sort;
-    check.(outputDefs == ["mx_output_base", "mx_output_base", "mx_output_writer", "mx_output_writer"],
+    check.(outputDefs == ["mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer","mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer"].sort,
       "sorties inattendues " ++ outputDefs);
     // Plan de couloir des sorties : opérations calculées par le moteur, appliquées par ~mxOutputApply.
     ~mxFixture[\outputOps].do { |step, i|
@@ -248,10 +248,10 @@ server.waitForBoot({
       check.(lane[0] == ~mxSources["src-2"][\group].nodeID, "groupe de src-2 incorrect");
       check.(lane[2] == 2 and: { lane[1] == ~mxSources["src-2"][\bus].index }, "bus de src-2 incorrect");
       check.(lane[5].collect { |row| row[2] } == neutral.collect { |kind| ~mxDefName.(kind, 2).asString }, "ordre des SynthDefs du bus");
-      check.(output[5].collect { |row| row[1] } == ["base", "writer"], "sortie Cue ambiguë dans le groupe partagé");
+      check.(output[5].collect { |row| row[1] } == ["reader","infraHpf","sideHpf","eq","mix","clipper","writer"], "sortie Cue ambiguë dans le groupe partagé");
       check.(lane[5].last[3] == lane[1] and: { lane[5].last[4] == [~mxMasterBus.index, ~mxCueBus.index] }, "ports réels du mix");
       check.(output[5][0][3] == ~mxCueBus.index and: { output[5][0][4] == [output[1]] }, "ports du traitement Cue");
-      check.(output[5][1][3] == output[1], "bus en entrée de l’écrivain Cue");
+      check.(output[5].last[3] == output[1], "bus en entrée de l’écrivain Cue");
       ~mxSetOutputChannels.(\cue, 5);
       check.(~mxSignalLane.("cue", true).interpret[4] == 5, "réaffectation Cue confirmée");
       ~mxOutputs[\cue][\writer].set(\out, 6);
@@ -427,7 +427,7 @@ server.waitForBoot({
     setOut.(\cue, \compressor, outStage.(\compressor, [\inserted, 1, \model, \FaustRMS, \compressorBypass, 0]));
     1.wait;
     outputDefs = query.(~mxOutputGroup.nodeID)[\children].collect { |c| c[\def] }.asArray.sort;
-    check.(outputDefs == ["mx_output_base", "mx_output_base", "mx_output_companderD", "mx_output_faustRMS", "mx_output_writer", "mx_output_writer"],
+    check.(outputDefs == (["mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer","mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer"] ++ ["mx_output_companderD","mx_output_faustRMS"]).sort,
       "bascule de compresseur inattendue " ++ outputDefs);
     // Une attaque de 100 ms après la création du Synth reste valide pour CompanderD.
     setOut.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorAttackMs, 100, \compressorBypass, 0]));
@@ -437,11 +437,11 @@ server.waitForBoot({
     setOut.(\cue, \clipper, outStage.(\clipper, [\clipperEnabled, 1, \clipperLo, -0.8, \clipperHi, 0.9]));
     setOut.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterEnabled, 1, \limiterCeilingDb, -2]));
     server.sync;
-    node = ~mxOutputs[\cue][\nodes][\base];
+    node = ~mxOutputs[\cue][\nodes][\eq];
     check.((getControl.(node, \eqLowFreq) - 150).abs < 1e-6, "eqLowFreq de sortie");
-    check.((getControl.(node, \clipperLo) + 0.8).abs < 1e-6, "clipperLo");
+    check.((getControl.(~mxOutputs[\cue][\nodes][\clipper], \clipperLo) + 0.8).abs < 1e-6, "clipperLo");
     check.((getControl.(~mxOutputs[\cue][\nodes][\limiter], \limiterCeilingDb) + 2).abs < 1e-6, "limiterCeilingDb");
-    check.(getControl.(node, \infraHpfHz) == 30, "infraHpfHz");
+    check.(getControl.(~mxOutputs[\cue][\nodes][\infraHpf], \infraHpfHz) == 30, "infraHpfHz");
     // Le contrôle initialisé du limiteur change par remplacement du seul insert.
     oldPitch = ~mxOutputs[\cue][\nodes][\limiter].nodeID;
     setOut.(\cue, \limiter, outStage.(\limiter, [\inserted, 1, \limiterEnabled, 1, \limiterCeilingDb, -2, \limiterDurMs, 30]));

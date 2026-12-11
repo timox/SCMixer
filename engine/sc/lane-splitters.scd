@@ -97,9 +97,7 @@
     };
     plan[\blocks].do { |block|
       var target = block[\anchors].collect { |stage| (owner[\nodes] ? ()) [stage.asSymbol] }.detect(_.notNil) ?? { owner[\writer] };
-      var root = if((scope == "output") and: { target === owner[\nodes][\base] }) {
-        if(id == "master") { ~mxMasterBus } { ~mxCueBus }
-      } { owner[\bus] };
+      var root = owner[\bus];
       var busAt = { |index| if(index == 0) { root } { program[\buses][index-1] } };
       if(target.isNil) { Error("Ancre audio de couloir absente").throw };
       block[\ops].do { |op|

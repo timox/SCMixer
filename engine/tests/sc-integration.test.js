@@ -606,3 +606,53 @@ for (const vstAvailable of [false, true])
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+test(
+  'sorties separees : split avant volume, deux bandes et somme obligatoire dans scsynth',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    const { addLaneStep } = await import('../src/session/lane-steps.js');
+    const { laneSplitterCode } = await import('../src/sc/lane-splitters.js');
+    const session = emptySession();
+    const lane = session.lanes.find((l) => l.outputId === 'master');
+    const eq = lane.steps.find((step) => step.stage === 'eq');
+    addLaneStep(session, lane, { type: 'splitter', after: eq.id, bands: 2, cuts: [1000] }, 24000);
+    const split = lane.steps.find((step) => step.type === 'splitter');
+    assert.equal(split.bands.length, 2);
+    assert.equal(lane.steps.filter((step) => step.type === 'sum').length, 1);
+    const band = session.lanes.find((l) => l.id === split.bands[0].laneId);
+    addLaneStep(session, band, { type: 'processing', stage: 'eq' }, 24000);
+    let source = testEngineSource(computeServerOptions({ sampleRate: 48000 }));
+    source += String.raw`
+fork {
+  var tries = 0, passed = false, rows, ids;
+  ("MX-TEST-SCSYNTH-PID " ++ s.pid).postln;
+  try {
+    while { ~mxBootState == 0 and: { tries < 400 } } { 0.1.wait; tries = tries + 1 };
+    if(~mxBootState != 1) { Error("boot failed").throw };
+    ${outputConvergeCode(session, 'master')};
+    ${laneSplitterCode(session, null, true)};
+    ids = ~mxOutputs[\master][\nodes].values.collect(_.nodeID);
+    if(ids.size != 5 or: { ids.asSet.size != 5 }) { Error("stages not independent").throw };
+    rows = ~mxSignalLane.("master",true).interpret[5];
+    ("MX-SEPARATED-ORDER " ++ rows.collect { |row| row[1] }.asCompileString).postln;
+    passed = true;
+  } { |error| error.reportError };
+  s.quit; 0.5.wait;
+  if(passed) { 0.exit } { 1.exit };
+};
+`;
+    const result = await runEngineSource(source);
+    assert.equal(result.timedOut, false, result.output.slice(-4000));
+    assert.equal(result.code, 0, result.output.slice(-4000));
+    const order = JSON.parse(/MX-SEPARATED-ORDER (.*)/.exec(result.output)?.[1] ?? 'null');
+    assert.ok(order, result.output.slice(-4000));
+    assert.equal(order[0], 'reader');
+    assert.equal(order.filter((stage) => stage === 'laneSplit').length, 1);
+    assert.equal(order.filter((stage) => stage === 'laneSum').length, 1);
+    assert.ok(order.indexOf('eq') < order.indexOf('laneSplit'));
+    assert.ok(order.indexOf('laneSplit') < order.indexOf('laneSum'));
+    assert.ok(order.indexOf('laneSum') < order.indexOf('mix'));
+    assert.ok(order.indexOf('mix') < order.indexOf('clipper'));
+  },
+);

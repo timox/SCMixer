@@ -299,10 +299,7 @@ test('RAZ globale : traitements de toutes les sources et des sorties, volumes co
   const code = h.langs[0].commands().at(-1);
   assert.match(code, /~mxSourceApply\.\("src-1", \[\(op: \\set, key: \\mix, /);
   assert.match(code, /~mxSourceApply\.\("src-2", \[\(op: \\set, key: \\dyn, controls: \([^)]*lowBypass: 1/);
-  assert.match(
-    code,
-    /~mxOutputApply\.\(\\master, \[\(op: \\set, key: \\base, controls: \(mixVolume: 1, mixControlLag: 0\)\)\]/,
-  );
+  assert.match(code, /~mxOutputApply\.\(\\master, \[\(op: \\set, key: \\mix, controls: \(mixVolume: 1\)\)\]/);
   assert.deepEqual(
     r.body.sources.map((s) => [s.id, s.name, s.firstChannel, s.width]),
     [
@@ -363,7 +360,7 @@ test('signal-graph : bus et ordre lus au serveur, vide après arrêt', async (t)
           sum,
           cue ? 3 : 1,
           [
-            [base, 'base', 'mx_output_base', sum, [bus]],
+            [base, 'reader', 'mx_output_reader', sum, [bus]],
             [base + 1, 'writer', 'mx_output_writer', bus, []],
           ],
         ]);
@@ -389,7 +386,7 @@ test('signal-graph : bus et ordre lus au serveur, vide après arrêt', async (t)
   assert.deepEqual(
     body.groups[3].lanes.map((l) => [l.id, l.width, l.nodes[0].synthDef]),
     [
-      ['266', 2, 'mx_output_base'],
+      ['266', 2, 'mx_output_reader'],
       ['270', 2, 'mx_output_writer'],
     ],
   );
