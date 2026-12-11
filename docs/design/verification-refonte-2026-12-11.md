@@ -73,3 +73,20 @@ La suite Qt complète du second lot, exécutée avec SCMIXER_TEST_FONTS pointant
 Le contrôle C++ des ressources passe également, dont la sérialisation de after:null lors d’un déplacement en tête de sortie.
 
 Après correction de revue : suite moteur complète 498 cas, 496 réussis, 2 ignorés, aucun échec.
+
+
+## Suivi : panneaux communs et zoom
+
+La bibliothèque et l’inspecteur reprennent Zone et Panneau de l’ancienne présentation : séparateurs redimensionnables, repli, onglets latéraux et détachement. Le modèle d’arbre n’est pas réintroduit. La carte centrale reçoit le zoom − / + / 100 % et Ctrl + molette ; son échelle ne change ni les positions logiques ni l’ordre audio. Les transformations de coordonnées restent prises en charge par mapToItem/mapFromItem pour les dépôts.
+
+Préalables : branche fix/canvas-zoom-panels issue de main 1353157 ; thème généré et direction cible existants. Réutiliser les panneaux communs est la demande explicite de l’utilisateur, confirmée par sa capture de l’ancien écran. Aucun nouveau choix de routage ou limite audio.
+
+Diagnostic de l’installation consultée le 11 décembre : components.xml et engine/release.txt annoncent encore 0.2.3 ; scmixer.exe lancé vient de Program Files/SCMixer et date du 10 décembre à 23:54. Cette installation précède la PR #45 et la prérelease 0.2.4. L’API du moteur actif publie également src-1, nom renoise : ce nom n’est pas uniquement une copie périmée du panneau. Aucune source du poste n’a été supprimée durant le diagnostic.
+
+Le test de sélection VST couvre maintenant aussi la suppression de la source sélectionnée avec une autre source restante, à panneau masqué. Le test souris des panneaux couvre séparateurs, repli, détachement, zoom par boutons et Ctrl-molette, sans mutation audio.
+
+![Panneaux communs autour de la carte](../images/scmixer-couloirs-panneaux.png)
+
+Validation du suivi : 311 tests Qt Quick réussis, 22 gardes Node réussies et compilation Windows réussie. La revue indépendante n’a relevé aucun défaut important ; le test Ctrl-molette a ensuite reproduit une interception par le viewport, corrigée en plaçant son gestionnaire sur la carte elle-même.
+
+Avant push du suivi : suite moteur complète 498 cas, 496 réussis et 2 ignorés, aucun échec.

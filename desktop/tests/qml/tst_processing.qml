@@ -278,6 +278,48 @@ Rectangle {
             tab.showLanes=false
         }
 
+        function test_mapZoomAndExistingPanels() {
+            targets.laneData=[{id:"zoom-panel",kind:"bus",name:"Bus",width:2,revision:1,
+                steps:[{id:"zoom-card",stage:"eq",type:"processing",model:"eq"}]}]
+            targets.change=null
+            const moves=targets.moveCount
+            mouseClick(child(tab,"pick-lanes"))
+            const view=child(tab,"lane-view")
+            view.libraryOpen=true; view.inspectorOpen=true
+            waitForPolish(view); waitForRendering(view)
+            const left=child(view,"lane-library-panel"), right=child(view,"lane-inspector-panel")
+            const panes=child(view,"lane-panes"), card=child(view,"lane-step-zoom-card")
+            const x=card.x, y=card.y, width=left.width
+            mouseDrag(panes,left.x+left.width+4,panes.height/2,80,0)
+            tryVerify(()=>left.width>width+30)
+            const rightWidth=right.width
+            mouseDrag(panes,right.x-4,panes.height/2,-60,0)
+            tryVerify(()=>right.width>rightWidth+20)
+            mouseClick(child(view,"lane-zoom-out"))
+            verify(view.zoom<1)
+            compare(card.x,x); compare(card.y,y)
+            compare(targets.change,null); compare(targets.moveCount,moves)
+            mouseClick(child(view,"lane-zoom-reset")); compare(view.zoom,1)
+            const map=child(view,"lane-map")
+            mouseWheel(map,map.width/2,map.height/2,0,120,Qt.NoButton,Qt.ControlModifier)
+            tryVerify(()=>view.zoom>1)
+            mouseClick(child(view,"lane-zoom-reset")); compare(view.zoom,1)
+            mouseClick(child(view,"lane-zoom-in")); verify(view.zoom>1)
+            left.ouvert=false
+            tryCompare(view,"libraryOpen",false)
+            mouseClick(child(view,"lane-library-drawer"))
+            tryCompare(left,"ouvert",true)
+            left.flottant=true; tryCompare(left.fenetreFlottante,"visible",true)
+            left.flottant=false
+            root.Window.window.requestActivate()
+            view.forceActiveFocus()
+            compare(targets.change,null); compare(targets.moveCount,moves)
+            view.zoomAt(1)
+            waitForPolish(view); waitForRendering(view)
+            verify(testBridge.captureMeasures(root.Window.window,"couloirs-panneaux-zoom"))
+            tab.showLanes=false
+        }
+
         function test_libraryOnlyAcceptsExplicitConnection() {
             const offer={type:"processing",stage:"eq",label:"Égaliseur",after:["slot-eq"]}
             const lane={id:"slot-owner",kind:"bus",width:2,name:"Bus",revision:1,
