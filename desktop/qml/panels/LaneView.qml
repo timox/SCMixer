@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
+import "../espace"
 import "LanePresentation.js" as Presentation
 import "../controls/Contract.js" as Contract
 
@@ -18,8 +19,8 @@ ColumnLayout {
     required property var parameters
     signal backRequested
     signal stageSelected(var lane, var step)
-    property bool libraryOpen: false
-    property bool inspectorOpen: false
+    property alias libraryOpen: libraryPanel.ouvert
+    property alias inspectorOpen: inspectorPanel.ouvert
     property string focusedLane: ""
     property bool allLanes: true
     readonly property var detailRows: allLanes ? rows : rows.filter(r => r.root.id === focusedLane)
@@ -103,6 +104,14 @@ ColumnLayout {
     readonly property var currentRow: rows.find(row => row.owner.id === selectedOwner) || detailRows[0] || rows[0]
     readonly property var currentStep: currentRow?.steps.find(s => s.id === selectedStep)
     property alias canvasViewport: list
+    property real zoom: 1
+    function zoomAt(value, anchor = Qt.point(canvasPan.width/2,canvasPan.height/2)) {
+        const x=(canvasPan.contentX+anchor.x)/zoom
+        const y=(list.contentY+anchor.y/zoom)
+        zoom=Math.max(Theme.graphZoomMin,Math.min(Theme.graphZoomMax,value))
+        canvasPan.contentX=Math.max(0,Math.min(canvasPan.contentWidth-canvasPan.width,x*zoom-anchor.x))
+        list.contentY=Math.max(0,Math.min(list.contentHeight-list.height,y-anchor.y/zoom))
+    }
     property int wireRevision: 0
     property var libraryDragOffer: null
     property var movingStep: null
@@ -518,6 +527,29 @@ ColumnLayout {
             onClicked: newBus.open()
         }
         ActionButton {
+            objectName: "lane-zoom-out"
+            text: "−"
+            Accessible.name: qsTr("Réduire le zoom de la carte")
+            visible: view.inDetail
+            enabled: view.zoom > Theme.graphZoomMin
+            onClicked: view.zoomAt(view.zoom / 1.2)
+        }
+        ActionButton {
+            objectName: "lane-zoom-reset"
+            text: Math.round(view.zoom*100)+" %"
+            Accessible.name: qsTr("Rétablir le zoom à 100 %")
+            visible: view.inDetail
+            onClicked: view.zoomAt(1)
+        }
+        ActionButton {
+            objectName: "lane-zoom-in"
+            text: "+"
+            Accessible.name: qsTr("Agrandir la carte")
+            visible: view.inDetail
+            enabled: view.zoom < Theme.graphZoomMax
+            onClicked: view.zoomAt(view.zoom * 1.2)
+        }
+        ActionButton {
             text: qsTr("Annuler")
             objectName: "lane-undo"
             enabled: view.editable && !!view.undo
@@ -700,182 +732,247 @@ ColumnLayout {
             }
         }
     }
-    GridLayout {
+    component DrawerButton: ActionButton {
+        required property string title
+        required property bool expanded
+        property bool rightSide: false
+        Layout.fillHeight: true
+        Layout.preferredWidth: Theme.graphDrawerWidth
+        Accessible.name: title
+        Accessible.expanded: expanded
+        contentItem: Label {
+            text: (parent.expanded ? "▾  " : "▸  ")+parent.title
+            rotation: parent.rightSide ? 90 : -90
+            color: Theme.textSecondary
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+    RowLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         visible: view.inDetail
-        columns: view.width < 850 ? 1 : 1 + Number(view.libraryOpen) + Number(view.inspectorOpen)
-        Rectangle {
-            visible: view.libraryOpen
-            color: Theme.bgPanel
-            radius: Theme.radiusCard
-            Layout.fillHeight: view.width >= 850
-            Layout.fillWidth: view.width < 850
-            Layout.preferredHeight: view.width >= 850 ? -1 : Math.min(196, view.height / 4)
-            Layout.preferredWidth: view.width >= 850 ? 192 : view.width
-            LaneLibrary {
-                anchors.fill: parent
-                anchors.margins: 8
-                controller: view
-            }
+        spacing: Theme.graphControlGap
+        DrawerButton {
+            objectName: "lane-library-drawer"
+            title: qsTr("Bibliothèque")
+            expanded: view.libraryOpen
+            onClicked: view.libraryOpen=!view.libraryOpen
         }
-        ListView {
-            id: list
-            objectName: "lane-scroll"
+        Zone {
+            id: lanePanes
+            objectName: "lane-panes"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            spacing: 8
-            header: RowLayout {
-                width: list.width
-                visible: width >= 420
-                height: visible ? 24 : 0
-                spacing: 6
-                Label {
-                    Layout.preferredWidth: 176
-                    text: qsTr("Couloir")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSmall
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Chaîne · ordre d’exécution →")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSmall
-                }
-                Label {
-                    visible: view.spectrumOpen
-                    Layout.preferredWidth: Theme.laneSpectrumWidth
-                    text: qsTr("Spectre")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSmall
-                }
-                Label {
-                    visible: view.destinationsOpen
-                    Layout.preferredWidth: 96
-                    text: qsTr("Sortie")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSmall
+            orientation: view.width < 850 ? Qt.Vertical : Qt.Horizontal
+            Panneau {
+                id: libraryPanel
+                objectName: "lane-library-panel"
+                titre: qsTr("Bibliothèque")
+                ouvert: false
+                echangeable: false
+                SplitView.minimumWidth: Math.min(140,lanePanes.width/4)
+                SplitView.preferredWidth: 216
+                SplitView.maximumWidth: Math.max(SplitView.minimumWidth,lanePanes.width/2)
+                SplitView.preferredHeight: Math.min(196,lanePanes.height/3)
+                LaneLibrary {
+                    anchors.fill: parent
+                    anchors.margins: Theme.graphControlGap
+                    controller: view
                 }
             }
-            model: view.canvasRows
-            ScrollBar.vertical: ScrollBar {}
-            // Canevas des couloirs : fond bgCanvas et grille pointillée (maquette 02-couloirs).
-            Canvas {
-                parent: list
-                anchors.fill: parent
-                z: -1
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-                onPaint: {
-                    const ctx = getContext("2d");
-                    ctx.fillStyle = Theme.bgCanvas;
-                    ctx.fillRect(0, 0, width, height);
-                    ctx.fillStyle = Theme.gridDot;
-                    for (let x = Theme.gridStep / 2; x < width; x += Theme.gridStep)
-                        for (let y = Theme.gridStep / 2; y < height; y += Theme.gridStep)
-                            ctx.fillRect(x, y, 1, 1);
+            Flickable {
+                id: canvasPan
+                objectName: "lane-map"
+                SplitView.fillWidth: true
+                SplitView.fillHeight: true
+                SplitView.minimumWidth: Math.min(240,lanePanes.width/3)
+                SplitView.minimumHeight: Math.min(180,lanePanes.height/3)
+                clip: true
+                contentWidth: list.width*view.zoom
+                contentHeight: height
+                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.horizontal: Styled.ScrollBar {}
+                ListView {
+                    id: list
+                    objectName: "lane-scroll"
+                    width: Math.max(900,canvasPan.width)
+                    height: canvasPan.height/view.zoom
+                    scale: view.zoom
+                    transformOrigin: Item.TopLeft
+                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        WheelHandler {
+                            target: null
+                            acceptedModifiers: Qt.ControlModifier
+                            onWheel: event => {
+                                view.zoomAt(view.zoom*Math.pow(1.2,event.angleDelta.y/120),canvasPan.mapFromItem(null,point.scenePosition))
+                                event.accepted=true
+                            }
+                        }
+                    clip: true
+                    spacing: 8
+                    header: RowLayout {
+                        width: list.width
+                        visible: width >= 420
+                        height: visible ? 24 : 0
+                        spacing: 6
+                        Label {
+                            Layout.preferredWidth: 176
+                            text: qsTr("Couloir")
+                            color: Theme.textSecondary
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Chaîne · ordre d’exécution →")
+                            color: Theme.textSecondary
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        Label {
+                            visible: view.spectrumOpen
+                            Layout.preferredWidth: Theme.laneSpectrumWidth
+                            text: qsTr("Spectre")
+                            color: Theme.textSecondary
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        Label {
+                            visible: view.destinationsOpen
+                            Layout.preferredWidth: 96
+                            text: qsTr("Sortie")
+                            color: Theme.textSecondary
+                            font.pixelSize: Theme.fontSmall
+                        }
+                    }
+                    model: view.canvasRows
+                    ScrollBar.vertical: ScrollBar {}
+                    // Canevas des couloirs : fond bgCanvas et grille pointillée (maquette 02-couloirs).
+                    Canvas {
+                        parent: list
+                        anchors.fill: parent
+                        z: -1
+                        onWidthChanged: requestPaint()
+                        onHeightChanged: requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.fillStyle = Theme.bgCanvas;
+                            ctx.fillRect(0, 0, width, height);
+                            ctx.fillStyle = Theme.gridDot;
+                            for (let x = Theme.gridStep / 2; x < width; x += Theme.gridStep)
+                                for (let y = Theme.gridStep / 2; y < height; y += Theme.gridStep)
+                                    ctx.fillRect(x, y, 1, 1);
+                        }
+                    }
+                    HintBubble {
+                        parent: list
+                        z: 2
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: Theme.space4
+                        visible: list.width >= implicitWidth + 2 * Theme.space4
+                        items: [{keys: [qsTr("Glisser")], text: qsTr("depuis la bibliothèque pour insérer")},
+                            {keys: [qsTr("Glisser la carte")], text: qsTr("pour la placer · icône pour changer l’ordre")},
+                            {keys: [qsTr("Clic droit")], text: qsTr("sur une carte pour la fiche DSP")}]
+                    }
+                    LaneCanvasLinks {
+                        id: canvasLinks
+                        parent: list.contentItem
+                        z: 2
+                        controller: view
+                        viewport: list
+                    }
+                    delegate: LaneRow {
+                        required property var modelData
+                        required property int index
+                        controller: view
+                        row: modelData
+                        width: list.width
+                        sectionTitle: !row.depth && row.lane.kind !== view.canvasRows[index - 1]?.lane.kind ? ({
+                                source: qsTr("Sources"),
+                                bus: qsTr("Bus"),
+                                output: qsTr("Sorties")
+                            })[row.lane.kind] || "" : ""
+                    }
                 }
             }
-            HintBubble {
-                parent: list
-                z: 2
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: Theme.space4
-                visible: list.width >= implicitWidth + 2 * Theme.space4
-                items: [{keys: [qsTr("Glisser")], text: qsTr("depuis la bibliothèque pour insérer")},
-                    {keys: [qsTr("Glisser la carte")], text: qsTr("pour la placer · icône pour changer l’ordre")},
-                    {keys: [qsTr("Clic droit")], text: qsTr("sur une carte pour la fiche DSP")}]
-            }
-            LaneCanvasLinks {
-                id: canvasLinks
-                parent: list.contentItem
-                z: 2
-                controller: view
-                viewport: list
-            }
-            delegate: LaneRow {
-                required property var modelData
-                required property int index
-                controller: view
-                row: modelData
-                width: list.width
-                sectionTitle: !row.depth && row.lane.kind !== view.canvasRows[index - 1]?.lane.kind ? ({
-                        source: qsTr("Sources"),
-                        bus: qsTr("Bus"),
-                        output: qsTr("Sorties")
-                    })[row.lane.kind] || "" : ""
+            Panneau {
+                id: inspectorPanel
+                objectName: "lane-inspector-panel"
+                titre: qsTr("Inspecteur")
+                ouvert: false
+                echangeable: false
+                SplitView.minimumWidth: Math.min(160,lanePanes.width/4)
+                SplitView.preferredWidth: Math.min(360,lanePanes.width*0.3)
+                SplitView.maximumWidth: Math.max(SplitView.minimumWidth,lanePanes.width/2)
+                SplitView.preferredHeight: Math.min(196,lanePanes.height/3)
+                ScrollView {
+                    id: inspectorScroll
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    clip: true
+                    contentWidth: availableWidth
+                    Column {
+                        width: inspectorScroll.availableWidth
+                        spacing: 8
+                        Label {
+                            objectName: "lane-inspector-title"
+                            width: parent.width
+                            text: view.currentStep ? view.title(view.currentRow.lane,view.currentStep) : qsTr("Aucune étape sélectionnée")
+                            color: Theme.textPrimary
+                            font.pixelSize: Theme.fontTitle
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            width: parent.width
+                            visible: !!view.currentStep
+                            text: view.currentRow?.title + " · " + qsTr("Étape %1 sur %2")
+                                .arg(view.stopIndex + 1).arg(view.stops.length)
+                            color: Theme.textSecondary
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            width: parent.width
+                            text: [view.currentStep?.plugin?.path,
+                                   view.currentStep?.bypass ? qsTr("Inactif") : "",view.currentStep?.reason].filter(Boolean).join("\n")
+                            visible: text.length > 0
+                            color: Theme.textPrimary
+                            wrapMode: Text.WrapAnywhere
+                        }
+                        ActionButton {
+                            text: qsTr("Réglages et fiche DSP")
+                            visible: view.settingsAvailable(view.currentRow,view.currentStep)
+                            onClicked: view.stageSelected(view.currentRow.lane,view.currentStep)
+                        }
+                        Row {
+                            spacing: 5
+                            ActionButton {
+                                text: qsTr("Précédente")
+                                enabled: view.stopIndex > 0
+                                onClicked: view.advance(-1)
+                            }
+                            ActionButton {
+                                objectName: "lane-next-step"
+                                text: qsTr("Suivante")
+                                enabled: view.stopIndex < view.stops.length - 1
+                                onClicked: view.advance(1)
+                            }
+                        }
+                        Loader {
+                            width: parent.width
+                            active: view.inDetail && !!view.currentStep
+                            sourceComponent: LaneStepInspector { controller: view }
+                        }
+                    }
+                }
             }
         }
-        Rectangle {
-            visible: view.inspectorOpen
-            Layout.fillWidth: view.width < 850
-            Layout.fillHeight: view.width >= 850
-            Layout.preferredWidth: view.width >= 850 ? Math.min(360,view.width * 0.30) : -1
-            Layout.preferredHeight: view.width >= 850 ? -1 : Math.min(170,view.height / 3)
-            radius: Theme.radiusCard
-            color: Theme.bgRaised
-            ScrollView {
-                id: inspectorScroll
-                anchors.fill: parent
-                anchors.margins: 10
-                clip: true
-                contentWidth: availableWidth
-                Column {
-                    width: inspectorScroll.availableWidth
-                    spacing: 8
-                    Label { text: qsTr("Inspecteur"); color: Theme.textStrong; font.weight: Font.DemiBold }
-                    Label {
-                        objectName: "lane-inspector-title"
-                        width: parent.width
-                        text: view.currentStep ? view.title(view.currentRow.lane,view.currentStep) : qsTr("Aucune étape sélectionnée")
-                        color: Theme.textPrimary
-                        font.pixelSize: Theme.fontTitle
-                        wrapMode: Text.Wrap
-                    }
-                    Label {
-                        width: parent.width
-                        visible: !!view.currentStep
-                        text: view.currentRow?.title + " · " + qsTr("Étape %1 sur %2")
-                            .arg(view.stopIndex + 1).arg(view.stops.length)
-                        color: Theme.textSecondary
-                        wrapMode: Text.Wrap
-                    }
-                    Label {
-                        width: parent.width
-                        text: [view.currentStep?.plugin?.path,
-                               view.currentStep?.bypass ? qsTr("Inactif") : "",view.currentStep?.reason].filter(Boolean).join("\n")
-                        visible: text.length > 0
-                        color: Theme.textPrimary
-                        wrapMode: Text.WrapAnywhere
-                    }
-                    ActionButton {
-                        text: qsTr("Réglages et fiche DSP")
-                        visible: view.settingsAvailable(view.currentRow,view.currentStep)
-                        onClicked: view.stageSelected(view.currentRow.lane,view.currentStep)
-                    }
-                    Row {
-                        spacing: 5
-                        ActionButton {
-                            text: qsTr("Précédente")
-                            enabled: view.stopIndex > 0
-                            onClicked: view.advance(-1)
-                        }
-                        ActionButton {
-                            objectName: "lane-next-step"
-                            text: qsTr("Suivante")
-                            enabled: view.stopIndex < view.stops.length - 1
-                            onClicked: view.advance(1)
-                        }
-                    }
-                    Loader {
-                        width: parent.width
-                        active: view.inDetail && !!view.currentStep
-                        sourceComponent: LaneStepInspector { controller: view }
-                    }
-                }
-            }
+        DrawerButton {
+            objectName: "lane-inspector-drawer"
+            title: qsTr("Inspecteur")
+            expanded: view.inspectorOpen
+            rightSide: true
+            onClicked: view.inspectorOpen=!view.inspectorOpen
         }
     }
 }

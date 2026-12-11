@@ -35,11 +35,6 @@ ColumnLayout {
     }
     spacing: 4
     Label {
-        text: qsTr("Bibliothèque")
-        color: Theme.textStrong
-        font.weight: Font.DemiBold
-    }
-    Label {
         Layout.fillWidth: true
         text: library.row?.title || ""
         elide: Text.ElideRight

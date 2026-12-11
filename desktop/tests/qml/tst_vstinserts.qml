@@ -86,6 +86,10 @@ Item {
             wait(50)
             testBridge.applyState(Object.assign({}, stateFixture, {sources:[Object.assign({}, oldSource, {name:"Nom actuel"})]}))
             tryCompare(panel, "sourceName", "Nom actuel")
+            testBridge.applyState(Object.assign({}, stateFixture, {sources:[{id:"src-new",name:"Source restante",width:2,inserts:[]}]}))
+            tryCompare(panel,"sourceId","src-new")
+            compare(panel.sourceName,"Source restante")
+
             testBridge.applyState(Object.assign({}, stateFixture, {sources:[]}))
             tryCompare(panel, "sourceId", "")
             compare(panel.sourceName, "")
