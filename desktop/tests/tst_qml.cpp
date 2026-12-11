@@ -1,6 +1,8 @@
+#include <QCoreApplication>
 #include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFont>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <memory>
@@ -130,6 +132,7 @@ class Setup : public QObject
 public slots:
     void qmlEngineAvailable(QQmlEngine *engine)
     {
+        QCoreApplication::setOrganizationName(QStringLiteral("SCMixerTests"));
         auto *store = new StateStore(engine);
         auto *bridge = new TestBridge(store);
         bridge->setParent(engine);

@@ -1,10 +1,12 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtTest
+import SCMixer.Theme
 import "../../qml/tabs"
 import "../../qml/panels/LanePresentation.js" as LanePresentation
 
-Item {
+Rectangle {
+    color: Theme.bgCanvas
     id: root
     width: 1800
     height: 900
@@ -157,7 +159,6 @@ Item {
         dspLibrary: compiled
         overviewResource: overviewDoc
         processingResources: targets
-        signalTopology: topology
         id: tab
         anchors.fill: parent
         client: fakeApi
@@ -196,6 +197,113 @@ Item {
         }
 
         function cleanup() { tab.workspace.page = "input"; }
+
+
+
+        function test_nestedCanvasKeepsParentOutsideChildren() {
+            const row = {owner:{id:"root"},steps:[{id:"split",type:"splitter",bands:[{laneId:"low"},{laneId:"high"}]},{id:"sum",type:"sum",splitterId:"split"}]}
+            const rows = [row,{owner:{id:"low"},steps:[{id:"eq",type:"processing"}]},{owner:{id:"high"},steps:[]}]
+            const card = {width:200,height:132,gap:24,chrome:220,padding:8}
+            const scene = LanePresentation.scene(row,rows,1000,card)
+            compare(scene.bands.length,2)
+            for (const box of scene.bands) {
+                verify(box.x >= 0 && box.x+box.width <= 1000)
+                verify(box.y >= 0 && box.y+box.height <= scene.height)
+                for (const point of Object.values(scene.nodes)) verify(!LanePresentation.intersects(point,card,box))
+            }
+        }
+
+        function test_freeCardGeometryStaysInsideOwner() {
+            const frame = {width:800,height:400}, card = {width:200,height:140,gap:24}
+            compare(LanePresentation.cardPosition(0,frame,card,{x:-20,y:900}),{x:0,y:260})
+            compare(LanePresentation.cardPosition(1,frame,card,null),{x:224,y:0})
+            compare(LanePresentation.cardPosition(3,frame,card,null),{x:0,y:164})
+        }
+        function test_splitConnectionsFollowEachBandAndSum() {
+            const lanes = [
+                {id:"root",kind:"bus",steps:[
+                    {id:"before",type:"processing"},
+                    {id:"split",type:"splitter",bands:[{laneId:"low"},{laneId:"high"}]},
+                    {id:"sum",type:"sum",splitterId:"split"},
+                    {id:"plugin",type:"vst3"}
+                ]},
+                {id:"low",kind:"band",steps:[{id:"low-eq",type:"processing"}]},
+                {id:"high",kind:"band",steps:[]}
+            ]
+            const edges = LanePresentation.connections(lanes)
+            compare(edges.filter(e => e.to.id === "sum").length,2)
+            verify(!edges.some(e => e.from.id === "split" && e.to.id === "sum"))
+            for (const id of ["low","high"]) {
+                verify(edges.some(e => e.from.id === "split" && e.to.owner === id && e.to.id === "#entry"))
+                verify(edges.some(e => e.from.owner === id && e.from.id === "#exit" && e.to.id === "sum"))
+            }
+            verify(edges.some(e => e.from.id === "sum" && e.to.id === "plugin"))
+            for (const edge of edges.filter(e => !e.structural)) {
+                compare(edge.from.owner,edge.owner)
+                compare(edge.to.owner,edge.owner)
+            }
+        }
+
+
+        function test_freeCardMovesOnlyInsideItsBand() {
+            const step = {id:"free-eq",stage:"eq",type:"processing",custom:true,model:"eq"}
+            const split = {id:"free-split",type:"splitter",bands:[{laneId:"free-low",fromHz:0,toHz:1000},{laneId:"free-high",fromHz:1000,toHz:24000}]}
+            targets.laneData = [
+                {id:"free-root",kind:"bus",name:"Bus test",width:2,revision:1,steps:[split,{id:"free-sum",type:"sum",splitterId:split.id}]},
+                {id:"free-low",kind:"band",splitterId:split.id,parentLaneId:"free-root",width:2,revision:1,steps:[step]},
+                {id:"free-high",kind:"band",splitterId:split.id,parentLaneId:"free-root",width:2,revision:1,steps:[]}
+            ]
+            targets.change = null
+            const count = targets.moveCount
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!child(tab,"lane-view"))
+            const view = child(tab,"lane-view")
+            tryVerify(() => !!child(view,"lane-step-free-eq"))
+            waitForPolish(view); waitForRendering(view)
+            tryVerify(() => child(view,"lane-step-free-eq") instanceof Item)
+            const card = child(view,"lane-step-free-eq")
+            const x = card.x, y = card.y
+            mouseDrag(card,card.width/2,card.height/2,60,30)
+            tryVerify(() => card.x !== x || card.y !== y)
+            compare(targets.moveCount,count)
+            compare(targets.change,null)
+            mouseDrag(card,card.width/2,card.height/2,10000,-10000)
+            verify(card.x >= 0 && card.x+card.width <= card.bounds.width+0.1)
+            verify(card.y >= 0 && card.y+card.height <= card.bounds.height+0.1)
+            compare(targets.moveCount,count)
+            compare(targets.change,null)
+            compare(view.lanes.find(l => l.id === "free-low").steps[0].id,step.id)
+            compare(view.lanes.find(l => l.id === "free-root").steps[0].id,split.id)
+            verify(testBridge.captureMeasures(root.Window.window,"couloirs-libres"))
+            tab.showLanes=false
+        }
+
+        function test_libraryOnlyAcceptsExplicitConnection() {
+            const offer={type:"processing",stage:"eq",label:"Égaliseur",after:["slot-eq"]}
+            const lane={id:"slot-owner",kind:"bus",width:2,name:"Bus",revision:1,
+                steps:[{id:"slot-eq",stage:"eq",type:"processing",model:"eq"}],library:[offer]}
+            targets.laneData=[lane]; targets.change=null
+            mouseClick(child(tab,"pick-lanes"))
+            const view=child(tab,"lane-view")
+            view.libraryOpen=true; view.inspectorOpen=false
+            waitForPolish(view); waitForRendering(view)
+            const tile=child(view,"lane-library-eq"), card=child(view,"lane-step-slot-eq")
+            const invalid=tile.mapFromItem(card,card.width/2,card.height/2)
+            mouseDrag(tile,tile.width/2,tile.height/2,invalid.x-tile.width/2,invalid.y-tile.height/2)
+            compare(targets.change,null)
+            mousePress(tile,tile.width/2,tile.height/2)
+            mouseMove(tile,tile.width/2+20,tile.height/2,20)
+            const slot=child(view,"lane-slot-slot-owner-slot-eq")
+            tryVerify(()=>slot && slot.visible)
+            const valid=tile.mapFromItem(slot,slot.width/2,slot.height/2)
+            mouseMove(tile,valid.x,valid.y,20)
+            mouseRelease(tile,valid.x,valid.y)
+            tryVerify(()=>!!targets.change)
+            compare(targets.change.body,{type:"processing",stage:"eq",after:"slot-eq"})
+            compare(view.lanes[0].steps.length,1)
+            targets.change.done(null,"Refus de test")
+            tab.showLanes=false
+        }
 
         function test_laneAllChainsFromMockup() {
             const step = id => ({id,stage:"eq",type:"processing",model:"eq"})
@@ -276,7 +384,10 @@ Item {
                 mouseClick(next)
                 compare(view.selectedStep,steps[i].id)
             }
-            verify(view.scrollByLane.long > 0)
+            const selectedCard = child(view,"lane-step-zoom-15")
+            const selectedPoint = selectedCard.mapToItem(view.canvasViewport,0,0)
+            verify(selectedPoint.y >= -1 && selectedPoint.y+selectedCard.height <= view.canvasViewport.height+1)
+            verify(selectedCard.y > child(view,"lane-step-zoom-0").y)
             verify(!next.enabled)
             const last = child(view,"lane-step-zoom-15")
             last.forceActiveFocus()
@@ -308,7 +419,7 @@ Item {
             mouseClick(child(view,"open-lane-l1"))
             view.inspectorOpen=false
             tryVerify(() => !!findChild(view, "lane-step-s4"))
-            const a = findChild(view, "lane-step-s1"), b = findChild(view, "lane-step-s3")
+            const a = findChild(view, "lane-reorder-s1"), b = findChild(view, "lane-step-s3")
             waitForPolish(view)
             waitForRendering(view)
             const terminal = findChild(view, "lane-step-s4")
@@ -316,8 +427,14 @@ Item {
             const invalid = a.mapFromItem(terminal, terminal.width / 2, terminal.height / 2).x - a.width / 2
             mouseDrag(a, a.width / 2, a.height / 2, invalid, 0)
             compare(targets.moveCount, previousCount)
-            const dx = a.mapFromItem(b, b.width / 2, b.height / 2).x - a.width / 2
-            mouseDrag(a, a.width / 2, a.height / 2, dx, 0)
+            mousePress(a,a.width/2,a.height/2)
+            mouseMove(a,a.width+Qt.styleHints.startDragDistance,a.height/2)
+            tryVerify(() => !!view.movingStep)
+            const slot = child(view,"lane-slot-l1-s3")
+            verify(slot && slot.visible)
+            const hit = a.mapFromItem(slot,slot.width/2,slot.height/2)
+            mouseMove(a,hit.x,hit.y)
+            mouseRelease(a,hit.x,hit.y)
             tryVerify(() => targets.moveRequest !== null)
             compare(targets.moveCount, previousCount + 1)
             compare(targets.moveRequest.after, "s3")
@@ -602,157 +719,8 @@ Item {
                 {kind:"lane",laneId:"a",levelDb:-3,mute:true,channelMap:map})
         }
 
-        function test_graphBusFromInspectorAndProcessingIndicators() {
-            const snapshot = clone(topologyFixture)
-            const active = snapshot.nodes.find(n=>n.id === "mixxx/1")
-            const bypassed = snapshot.nodes.find(n=>n.id === "mixxx/2")
-            active.hints.processingActive = true
-            bypassed.hints.processingActive = false
-            topology.snapshot = snapshot
-            mouseClick(child(tab, "pick-signal-graph"))
-            try {
-                const graph = child(tab, "signal-graph-view")
-                graph.pick(active.id)
-                const map = child(graph, "graph-map-pane")
-                verify(child(map, "route-active-" + active.id).visible)
-                verify(!child(map, "route-active-" + bypassed.id).visible)
-                verify(child(map, "route-port-" + bypassed.id).opacity < child(map, "route-port-" + active.id).opacity)
-                const inspector = child(graph, "graph-inspector-pane")
-                const bus = inspector.sections[0].rows[0].id
-                child(inspector, "graph-Bus lus-" + bus).clicked()
-                compare(graph.selectedId, bus)
-                verify(child(map, "route-bus-" + bus).highlighted)
-                verify(map.paths.accent.length > 0)
-                verify(map.endpoints.has(active.id))
-            } finally { tab.showSignalGraph = false }
-        }
 
-        function test_graphVstLinkKeepsStageAndRequestsDedicatedView() {
-            const snapshot = clone(topologyFixture)
-            const selected = snapshot.nodes.find(n => n.id === "mixxx/1")
-            selected.hints.settingsLink = {scope:"insert",target:"src-1",stage:"vst",instanceId:"delay-one"}
-            topology.snapshot = snapshot
-            let destination = null
-            function receive(source, instance) { destination = [source, instance] }
-            tab.insertRequested.connect(receive)
-            try {
-                mouseClick(child(tab, "pick-signal-graph"))
-                const graph = child(tab,"signal-graph-view")
-                graph.pick(selected.id)
-                const stage = tab.workspace.page
-                child(tab,"graph-settings-" + selected.id).clicked()
-                compare(destination, ["src-1","delay-one"])
-                compare(tab.workspace.page, stage)
-            } finally { tab.insertRequested.disconnect(receive); tab.showSignalGraph = false }
-        }
 
-        function test_serverTreePreservesParentAndOrder() {
-            const snapshot = clone(topologyFixture)
-            const selected = snapshot.nodes.find(n => n.id === "mixxx/1")
-            const source = stateFixture.sources.find(s => s.width === 2)
-            selected.synthDef = "mx_in_2"
-            selected.hints.sheets = [{scope:"source",target:source.id,stage:"input"}]
-            topology.snapshot = snapshot
-            const reads = topology.reads
-            mouseClick(child(tab, "pick-signal-graph"))
-            const graph = child(tab, "signal-graph-view"), inspector = child(tab,"graph-inspector-pane")
-            tryCompare(topology,"reads",reads + 1)
-            waitForPolish(graph)
-            waitForRendering(graph)
-            tryCompare(graph,"drawerOpen",true)
-            const tree = child(tab,"graph-tree-pane")
-            compare(tree.rows.filter(r=>r.entry.item.parent === "mixxx").map(r=>r.entry.item.id).join(","),snapshot.groups.find(g=>g.id === "mixxx").children.join(","))
-            const beforeFold = tree.rows.filter(row => row.entry.item.parent === "mixxx")
-            verify(beforeFold.every(row => row.branches.length === 4))
-            verify(beforeFold[0].branches[3])
-            const buses = graph.modelIndex.busesByGroup.get("mixxx")
-            const last = tree.rows.find(row => row.entry.item.id === buses[buses.length - 1])
-            verify(last && !last.branches[3])
-            graph.fold("mixxx")
-            verify(!tree.rows.some(row => row.entry.item.id === selected.id))
-            graph.fold("mixxx")
-            tree.reveal(selected.id)
-            tryVerify(() => !!findChild(tree,"sc-tree-node-" + selected.id))
-            waitForRendering(tree)
-            tree.reveal(selected.id)
-            waitForRendering(tree)
-            const clicked = findChild(tree,"sc-tree-node-" + selected.id)
-            mouseClick(clicked)
-            compare(inspector.selectedId,selected.id)
-            verify(clicked.chosen)
-            compare(clicked.Accessible.selected, true)
-            const parentIndex = tree.rows.findIndex(row => row.entry.item.id === selected.parent)
-            tryVerify(() => {
-                const parentRow = tree.itemAtIndex(parentIndex)
-                return parentRow && parentRow.mapToItem(tree,0,0).y >= -1
-                    && clicked.mapToItem(tree,0,clicked.height).y <= tree.height + 1
-            })
-            compare(graph.trail.map(e=>e.item.id).join("/"),"root/session/sources/mixxx/mixxx/1")
-            mouseClick(child(tab,"graph-drawer-toggle"))
-            for (const link of selected.hints.sheets) verify(!!child(inspector,"graph-sheet-" + link.stage))
-            const graphPath = "/api/synthdefs/mx_in_2/graph"
-            verify(!fakeApi.calls.some(call=>call.path === graphPath))
-            child(inspector,"graph-sheet-input").clicked()
-            tryVerify(()=>fakeApi.calls.some(call=>call.method === "GET" && call.path === graphPath))
-            const sheet = child(inspector,"toggle-dsp-implementation")
-            tryVerify(()=>sheet.popup && sheet.popup.visible)
-            sheet.popup.close()
-            tryVerify(()=>!sheet.popup.visible)
-            waitForRendering(graph)
-            mouseClick(child(graph,"graph-crumb-mixxx"))
-            compare(inspector.selectedId,"mixxx")
-            graph.fold("mixxx")
-            verify(graph.folded["mixxx"])
-            compare(topology.reads,reads + 1)
-            mouseClick(child(tab,"signal-graph-back"))
-        }
-        function test_graphPanesResizeDetachAndKeepSharedSelection() {
-            topology.snapshot = topologyFixture
-            mouseClick(child(tab, "pick-signal-graph"))
-            const graph = child(tab, "signal-graph-view")
-            const split = child(graph, "graph-split")
-            const tree = child(graph, "graph-tree-panel"), inspector = child(graph, "graph-inspector-panel")
-            const treeView = child(tree, "graph-tree-pane"), inspectorView = child(inspector, "graph-inspector-pane")
-            graph.pick("mixxx/1")
-            waitForPolish(split)
-            for (const pane of [tree, inspector]) {
-                const before = pane.width, left = pane === tree
-                const edge = pane.mapToItem(split, left ? pane.width : 0, pane.height / 2)
-                mouseDrag(split, edge.x + (left ? 4 : -4), edge.y, left ? 40 : -40, 0)
-                tryVerify(() => pane.width > before + 20)
-            }
-            mouseClick(child(tree, "detachButton"))
-            tryVerify(() => tree.fenetreFlottante.visible && inspector.visible)
-            mouseClick(child(inspector, "detachButton"))
-            tryVerify(() => inspector.fenetreFlottante.visible && tree.fenetreFlottante.visible)
-            compare(treeView.Window.window, tree.fenetreFlottante)
-            compare(inspectorView.Window.window, inspector.fenetreFlottante)
-            tryVerify(() => inspectorView.width > inspector.fenetreFlottante.width * 0.9 && treeView.width > tree.fenetreFlottante.width * 0.9)
-            const treeWidth = treeView.width, inspectorWidth = inspectorView.width
-            tree.fenetreFlottante.width += 75
-            tryVerify(() => treeView.width >= treeWidth + 70)
-            compare(inspectorView.width, inspectorWidth)
-            treeView.picked("audio/264/2")
-            tryCompare(inspectorView, "selectedId", "audio/264/2")
-            mouseClick(child(graph, "signal-graph-back"))
-            tryVerify(() => !tab.showSignalGraph && tree.fenetreFlottante.visible && inspector.fenetreFlottante.visible)
-            mouseClick(child(tab, "pick-signal-graph"))
-            compare(child(tab, "signal-graph-view"), graph)
-            tree.fenetreFlottante.close()
-            tryVerify(() => tree.visible && !tree.fenetreFlottante.visible && inspector.fenetreFlottante.visible)
-            inspector.fenetreFlottante.close()
-            tryVerify(() => inspector.visible && inspectorView.Window.window === graph.Window.window)
-            compare(graph.selectedId, "audio/264/2")
-            mouseClick(child(inspector, "detachButton"))
-            mouseClick(child(graph, "signal-graph-back"))
-            inspector.fenetreFlottante.close()
-            tryVerify(() => !child(tab, "signal-graph-view"))
-            mouseClick(child(tab, "pick-signal-graph"))
-            const reopened = child(tab, "signal-graph-view")
-            tryCompare(reopened, "selectedId", "audio/264/2")
-            mouseClick(child(reopened, "signal-graph-back"))
-            compare(puts().length + patches().length, 0)
-        }
         function test_processingRailAndSheetResize() {
             const rail = child(tab, "processing-target-rail"), split = child(tab, "processing-target-split")
             const original = rail.width
@@ -774,185 +742,6 @@ Item {
             rail.SplitView.preferredWidth = original
         }
 
-        function test_graphSidePanelsReserveSpaceAndMapPans() {
-            topology.snapshot = topologyFixture
-            mouseClick(child(tab, "pick-signal-graph"))
-            const graph = child(tab, "signal-graph-view"), map = child(graph,"graph-map-pane")
-            const treeToggle = child(graph,"graph-drawer-toggle"), inspectorToggle = child(graph,"graph-inspector-toggle")
-            const oldWidth = root.width
-            root.width = 1000
-            graph.drawerOpen = false
-            graph.inspectorOpen = true
-            try {
-                waitForRendering(graph)
-                const withInspector = map.width
-                mouseClick(inspectorToggle)
-                tryVerify(() => map.width > withInspector)
-                const fullWidth = map.width, left = map.mapToItem(graph,0,0).x
-                mouseClick(treeToggle)
-                const tree = child(graph,"graph-tree-pane")
-                tryVerify(() => map.width < fullWidth && map.mapToItem(graph,0,0).x > left)
-                verify(tree.mapToItem(graph,tree.width,0).x <= map.mapToItem(graph,0,0).x)
-                mouseClick(inspectorToggle)
-                const inspector = child(graph,"graph-inspector-pane")
-                tryVerify(() => map.mapToItem(graph,map.width,0).x <= inspector.mapToItem(graph,0,0).x)
-                graph.detailLevel = 2
-                waitForRendering(graph)
-                verify(map.contentWidth > map.width)
-                map.contentX = 0
-                const selection = graph.selectedId
-                mouseDrag(map, map.width / 2, map.height / 2, -100, 0, Qt.MiddleButton)
-                tryVerify(() => map.contentX > 0)
-                compare(graph.selectedId, selection)
-                map.cancelFlick()
-                const offset = map.contentX
-                const geometry = () => JSON.stringify(map.diagram.tiles.map(t => [t.id,t.x,t.y,t.w,t.h]))
-                const tiles = geometry(), rails = JSON.stringify(map.paths)
-                verify(map.diagram.tiles.length > 0 && map.diagram.strokes.length > 0)
-                for (let i = 0; i < 5; ++i) {
-                    const snapshot = clone(topology.snapshot)
-                    snapshot.capturedAt = new Date(Date.UTC(2026,11,5,12,0,i)).toISOString()
-                    topology.snapshot = snapshot
-                    waitForPolish(graph)
-                    compare(graph.selectedId, selection)
-                    compare(map.contentX, offset)
-                    compare(geometry(), tiles)
-                    compare(JSON.stringify(map.paths), rails)
-                }
-            } finally {
-                graph.drawerOpen = false
-                graph.inspectorOpen = true
-                root.width = oldWidth
-                tab.showSignalGraph = false
-            }
-        }
-        function test_graphMoveRequiresPreviewAndConfirmation() {
-            topology.snapshot = Object.assign({},topologyFixture,{moveSupported:true})
-            topology.status = "running"; topology.moves = []
-            tab.showSignalGraph = true
-            const graph = child(tab,"signal-graph-view"), move = child(graph,"graph-move-panel")
-            tryVerify(() => graph.canMoveBlocks)
-            const block = "mixxx/1", anchor = "mixxx/2"
-            const target = {kind:"future-kind",anchor,label:"Après le filtre"}
-            const inverse = {block,target:{kind:"before",anchor,label:"Ordre initial"}}
-            const preview = {order:[anchor,block],consequences:[{code:"futur",severity:"warning",text:"Avertissement du moteur"}],inverse}
-            try {
-                graph.pick(block)
-                compare(topology.moves.length,0)
-                const request = () => topology.moves[topology.moves.length-1]
-                keyClick(Qt.Key_Right,Qt.ControlModifier | Qt.ShiftModifier)
-                tryVerify(() => request()?.step === "targets")
-                request().done({targets:[target]},"","")
-                compare(request().step,"preview"); compare(request().fields.target,target)
-                request().done(preview,"",""); compare(move.warnings,1)
-                keyClick(Qt.Key_Return); tryCompare(move,"phase","confirm")
-                compare(topology.moves.length,2)
-                keyClick(Qt.Key_Return)
-                compare(request().step,"apply"); compare(move.phase,"pending")
-                compare(graph.snapshot.revision,topologyFixture.revision)
-                topology.snapshot = Object.assign({},topology.snapshot,{revision:"suivante"})
-                request().done({topology:topology.snapshot,inverse},"","")
-                compare(move.phase,"done"); move.undo()
-                compare(request().fields.target,inverse.target); compare(request().fields.revision,"suivante")
-                request().done(preview,"",""); compare(move.phase,"confirm")
-                keyClick(Qt.Key_Escape); compare(move.phase,"")
-                move.begin(block,1); request().done({targets:[target]},"","")
-                request().done({consequences:[{severity:"blocking",text:"Bloqué"}]},"","")
-                move.confirm(); compare(move.phase,"")
-                move.begin(block,1); const late = request()
-                fakeApi.connected = false; late.done({targets:[target]},"",""); compare(move.phase,"")
-                fakeApi.connected = true
-                move.begin(block,1); const reads = topology.reads
-                request().done({},"Conflit","LANE_CHANGED"); compare(move.phase,"error"); compare(topology.reads,reads+1)
-                move.clear()
-                const source = child(graph,"route-port-"+block), destination = child(graph,"route-port-"+anchor)
-                graph.pick(block); waitForPolish(graph)
-                mouseMove(source,source.width-2,source.height/2)
-                const handle = child(source,"graph-move-handle-"+block)
-                tryCompare(handle,"visible",true)
-                mousePress(handle,handle.width/2,handle.height/2)
-                compare(request().step,"targets")
-                request().done({targets:[{kind:"after",anchor,label:"Après"}]},"","")
-                mouseMove(destination,destination.width-2,destination.height/2)
-                tryVerify(() => request().step === "preview")
-                request().done(preview,"","")
-                mouseRelease(destination,destination.width-2,destination.height/2)
-                tryCompare(move,"phase","confirm"); compare(request().step,"preview")
-            } finally { fakeApi.connected = true; tab.showSignalGraph = false; topology.snapshot = topologyFixture }
-        }
-        function test_signalGraphReadOnlyAndFailure() {
-            topology.snapshot = topologyFixture
-            topology.status = "running"
-            const previousReads = topology.reads, beforeSource = tab.sourceId, beforePage = tab.workspace.page
-            mouseClick(child(tab,"pick-signal-graph"))
-            const graph = child(tab,"signal-graph-view")
-            tryCompare(topology,"reads",previousReads + 1)
-            graph.pick("mixxx/1")
-            const published = child(tab,"graph-inspector-pane")
-            compare(child(published,"graph-section-Bus lus").text,"Bus lus")
-            compare(child(published,"graph-section-Bus écrits").text,"Bus écrits")
-            compare(published.sections[0].rows[0].label,"Bus 274–281 · 8 canaux")
-            graph.pick("audio/264/2")
-            verify(published.sections[0].rows.some(row => row.label.includes("mixxx")))
-            compare(published.sections[0].rows[0].label,"1. vlc")
-            verify(published.sections[0].rows[0].detail.includes("Groupe #1028 · rang 6/6"))
-            compare(published.sections[1].rows[0].label,"1. Master")
-            const masterNode = topologyFixture.nodes.find(n=>n.id === "outputs/0")
-            verify(published.sections[1].rows[0].detail.includes("écrit " + masterNode.writes[0].first + "–"))
-            compare(published.busSummary,"Stéréo · 4 écrivains · 1 lecteur")
-            compare(published.settingsLinks.length,0)
-            const withLink = clone(topologyFixture), settingsLink = {scope:"output",target:"master",stage:"eq"}
-            withLink.nodes.find(n=>n.id === masterNode.id).hints.settingsLink = settingsLink
-            topology.snapshot = withLink
-            compare(published.settingsLinks.length,1)
-            compare(published.settingsLinks[0].link,settingsLink)
-            verify(!!child(published,"graph-settings-outputs/0"))
-            graph.pick("mixxx/1")
-            mouseClick(child(tab,"graph-level-0"))
-            compare(graph.detailLevel,0)
-            tryCompare(child(tab,"graph-legend"),"passages",0)
-            mouseClick(child(tab,"graph-level-2"))
-            verify(graph.circuitsActive)
-            mouseClick(child(tab,"route-active-circuits"))
-            verify(!graph.circuitsActive)
-            mouseClick(child(tab,"route-active-circuits"))
-            verify(graph.circuitsActive)
-            verify(!graph.canMoveBlocks)
-            const reboot = clone(topology.snapshot)
-            reboot.revision = "suivante"
-            reboot.nodes.find(n=>n.id === graph.selectedId).nodeId = 9876
-            topology.snapshot = reboot
-            compare(graph.selectedId,"mixxx/1")
-            tryVerify(()=>child(tab,"graph-crumb-mixxx/1").text.includes("9876"))
-            fakeApi.connected = false
-            tryVerify(()=>graph.statusLabel.includes("Déconnecté") && graph.statusLabel.includes("dernier relevé"))
-            compare(graph.selectedId,"mixxx/1")
-            fakeApi.connected = true
-            topology.status = "stale"
-            tryVerify(()=>graph.statusLabel.includes("ancien"))
-            topology.status = "running"
-            const oldWidth = root.width
-            root.width = 355
-            try {
-                const list = child(graph,"graph-bus-list"), inspector = child(graph,"graph-inspector-pane")
-                tryCompare(graph,"compact",true)
-                waitForRendering(graph)
-                tryVerify(()=>child(graph,"graph-map-pane").visible && !list.visible)
-                mouseClick(child(graph,"graph-compact-bus-list"))
-                tryVerify(()=>list.visible && list.count === reboot.buses.length)
-                compare(list.model.map(b=>b.first).join(","),reboot.buses.map(b=>b.first).sort((a,b)=>a-b).join(","))
-                verify(inspector.mapToItem(graph,0,0).y >= list.mapToItem(graph,0,list.height).y)
-                mouseClick(findChild(list,"graph-bus-audio/0/2"))
-                compare(inspector.selectedId,"audio/0/2")
-            } finally { root.width = oldWidth }
-            const n = topology.reads
-            mouseClick(child(tab,"signal-graph-refresh"))
-            compare(topology.reads,n+1)
-            mouseClick(child(tab,"signal-graph-back"))
-            compare(tab.sourceId,beforeSource)
-            compare(tab.workspace.page,beforePage)
-            verify(fakeApi.calls.every(c=>c.method === "GET"))
-        }
 
         function test_overviewShowsConfirmedFilterStateAndOpensMaster() {
             var state = clone(stateFixture);

@@ -174,6 +174,8 @@ qt_add_qml_module(scmixer
         qml/panels/StagePageRegistry.qml
         qml/panels/ProcessingWorkspace.qml
         qml/panels/LanePresentation.js
+        qml/panels/LaneCanvasLinks.qml
+        qml/panels/LaneTreatmentCard.qml
         qml/panels/LaneRow.qml
         qml/panels/LaneSpectrum.qml
         qml/panels/LaneStepInspector.qml
@@ -193,9 +195,7 @@ qt_add_qml_module(scmixer
         qml/panels/GraphRails.qml
         qml/panels/GraphMovePanel.qml
         qml/controls/DspGraph.qml
-        qml/panels/SignalGraphTree.qml
         qml/panels/SignalRoutingMap.qml
-        qml/panels/SignalGraphView.qml
         qml/tabs/VstCatalogTab.qml
         qml/tabs/VstCatalogRows.js
         qml/tabs/VstIncidentList.qml
@@ -215,7 +215,6 @@ qt_add_qml_module(scmixer
         qml/controls/ConfirmButton.qml
         qml/tabs/PresetsTab.qml
         qml/tabs/EngineTab.qml
-        qml/panels/NodeTree.qml
         qml/panels/BenchPanel.qml
         qml/tabs/RoutingTab.qml
         qml/tabs/LogTab.qml

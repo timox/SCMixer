@@ -296,11 +296,11 @@ void ProcessingResources::setDestinations(const QString &lane, const QVariantLis
                       {{"destinations", destinations}, {"revision", revision}});
 }
 
-void ProcessingResources::moveStep(const QString &lane, const QString &step, const QString &after, qint64 revision,
+void ProcessingResources::moveStep(const QString &lane, const QString &step, const QVariant &after, qint64 revision,
                                    QObject *owner, QJSValue done)
 {
     m_client->request(ApiRoutes::patchLanesByIdStepsByStepId(lane, step), owner, laneReply(owner, std::move(done)),
-                      {{"after", after}, {"revision", revision}});
+                      {{"after", QJsonValue::fromVariant(after)}, {"revision", revision}});
 }
 
 ProcessingResources::ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent)

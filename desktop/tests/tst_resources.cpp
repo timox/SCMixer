@@ -448,6 +448,8 @@ private slots:
         };
         resources.insertLaneStep("b", {{"type", "processing"}, {"stage", "hp"}}, 8, &owner, done);
         verifyRequest("POST", "/api/lanes/b/steps", {{"type", "processing"}, {"stage", "hp"}, {"revision", 8}});
+        resources.moveStep("b", "eq", QVariant(), 8, &owner, done);
+        verifyRequest("PATCH", "/api/lanes/b/steps/eq", {{"after", QJsonValue::Null}, {"revision", 8}});
         resources.editLaneCut("l", "s", false, 480, 8, &owner, done);
         verifyRequest("DELETE", "/api/lanes/l/steps/s/cuts", {{"hz", 480}, {"revision", 8}});
         resources.monitorLane("b", {{"solo", true}}, 8, &owner, done);

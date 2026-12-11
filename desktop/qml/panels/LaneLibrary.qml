@@ -128,6 +128,7 @@ ColumnLayout {
                     preventStealing: true
                     property point start
                     property bool dragging: false
+                    onDraggingChanged: library.controller.libraryDragOffer = dragging ? entry.offer : null
                     onPressed: mouse => {
                         start = Qt.point(mouse.x, mouse.y);
                         tile.forceActiveFocus();

@@ -14,8 +14,6 @@ import SCMixer.Theme
 
 FenetrePanneaux {
     id: win
-    property var signalTopology: null
-    property var nodeTree: null
     property var analyzerResource: null
     property var recordingResource: null
     property var processingResources: null
@@ -346,7 +344,7 @@ FenetrePanneaux {
                 return win.store.sources.count === 1 ? qsTr("1 source") : qsTr("%1 sources").arg(win.store.sources.count)
             if (win.espaceMesures) return win.masterOverview ? "Master" : measures.target?.label || ""
             const ws = traitements?.workspace
-            if (win.familleCourante !== Theme.traitements.label || !ws || traitements.showOverview || traitements.showSignalGraph || traitements.showLanes) return ""
+            if (win.familleCourante !== Theme.traitements.label || !ws || traitements.showOverview || traitements.showLanes) return ""
             const target = ws.isSource ? [ws.source?.displayName || ws.source?.name,ws.target].filter(Boolean).join(" · ") : ws.target
             const stage = ws.chain.find(entry => entry.stage === (ws.pickedStage || ws.selectedStage))
             return [target,stage?.label].filter(Boolean).join(" › ")
@@ -523,7 +521,6 @@ FenetrePanneaux {
                     id: traitements
                     overviewResource: win.overviewResource
                     processingResources: win.processingResources
-                    signalTopology: win.signalTopology
                     objectName: "processing"
                     anchors.fill: parent
                     client: win.client
@@ -677,8 +674,8 @@ FenetrePanneaux {
                 ouvert: false
                 EngineTab {
                     onJournalRequested: message => { win.ouvrir(logPane); diagnosticJournal.showMessage(message) }
-                    onGraphRequested: { win.ouvrir(processingPane); traitements.showSignalGraph = true }
-                    notifications: win.engineLog; commands: win.engineCommands; nodeTree: win.nodeTree; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
+                    onLanesRequested: { win.ouvrir(processingPane); traitements.showLanes = true }
+                    notifications: win.engineLog; commands: win.engineCommands; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
             }
             Panneau {
                 id: apiPane

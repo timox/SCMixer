@@ -53,3 +53,23 @@ Ces changements ne sont pas encore installés sur le poste. Les tests utilisent 
 - Suite Qt Quick complète : 299 réussites et 7 échecs. Les mêmes 7 échecs se reproduisent sur une archive inchangée de origin/main avec le même banc Qt : deux cas de barre d’enregistrement étroite, deux de Diagnostic étroit, deux de paires de source et un de liste noire VST. Ils ne sont pas déclarés corrigés par ce lot.
 
 Le placement libre, la représentation des branches et la séparation des nœuds Master font l’objet de la suite du travail ; la vue globale seule ne les réalise pas.
+
+## Deuxième lot : couloirs et nœuds indépendants
+
+La carte remplace le parcours d’arbre. Les cartes ordinaires sont déplaçables visuellement dans leur propriétaire ; les bandes sont des conteneurs imbriqués. Leurs ports d’entrée et de sortie relient explicitement répartiteur, branches et somme. Les positions sont locales à l’interface et ne changent pas les plans audio. Les insertions et changements d’ordre utilisent les points autorisés publiés par le moteur, pour SC comme VST3.
+
+Les sorties utilisent un lecteur, cinq traitements indépendants et un écrivain ; les formules existantes sont conservées. Les dictionnaires, ports compilés, sondes de réponse et estimations de ressources suivent cette séparation. Un test scsynth vérifie l’ordre réel avec un split avant volume, deux bandes et leur somme ; les rendus NRT vérifient les réponses mesurées.
+
+Validation : moteur 497 cas, 495 réussis et 2 ignorés ; Traitements 63 réussis ; gardes interface 22 réussis ; formatage et lint réussis. Une régression supplémentaire vérifie le déplacement natif en tête de sortie et son annulation (12 tests API de couloirs réussis). La revue indépendante a identifié ce défaut avant livraison ; il est corrigé.
+
+La compilation Qt Windows réussit. La capture hors écran contrôle les cadres de bandes et les connexions ; aucune installation ni modification de la session audio active n’a été effectuée. La validation audio interactive avec les VST3 installés reste à faire.
+
+
+La suite Qt complète du second lot, exécutée avec SCMIXER_TEST_FONTS pointant vers desktop/resources/fonts, passe : 309 cas, aucun échec. Les sept défauts observés lors du premier passage sans les polices réelles ne se reproduisent pas avec ce banc correctement configuré ; ils ne sont donc pas comptés comme défauts résiduels du produit. Le test supplémentaire de dépôt bibliothèque sur connexion passe aussi, avec refus du dépôt au centre d’une carte.
+
+
+![Carte de test avec deux bandes et somme](../images/scmixer-couloirs-libres.png)
+
+Le contrôle C++ des ressources passe également, dont la sérialisation de after:null lors d’un déplacement en tête de sortie.
+
+Après correction de revue : suite moteur complète 498 cas, 496 réussis, 2 ignorés, aucun échec.
