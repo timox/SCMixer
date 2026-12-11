@@ -32,7 +32,7 @@ Archive officielle VSTPlugin 0.6.2 retéléchargée et SHA-256 vérifié : 77876
 
 ## Installeur
 
-Le workflow embarque désormais VSTPlugin, vérifie ses fichiers et lance une qualification de réparation isolée. Le test utilise le vrai contrôleur de réparation et l’outil de maintenance, mais pas de pilote ASIO : le prérequis matériel est sauté uniquement dans le contrôleur externe de test. L’installation active de l’utilisateur n’est pas utilisée. Résultat du runner encore à compléter ; aucun succès n’est présumé.
+Le workflow embarque désormais VSTPlugin, vérifie ses fichiers et lance une qualification de réparation isolée. Le test utilise le vrai contrôleur de réparation et l’outil de maintenance, mais pas de pilote ASIO : le prérequis matériel est sauté uniquement dans le contrôleur externe de test. L’installation active de l’utilisateur n’est pas utilisée. Qualification réussie sur le [runner Windows du workflow #48795394528](https://github.com/timox/SCMixer/actions/runs/48795394528), le 11 décembre 2026 à 13:58 UTC. Le rapport réel confirme `firstInstall`, `sameVersionRepair`, `fileRestored`, `sessionPreserved` et `vstExtensionInstalled`. Le Setup de contrôle porte la version 0.0.0. Le test a aussi révélé et fait corriger l’attente du retrait différé de l’exécutable de maintenance Windows.
 
 
 Références de l’automatisation d’installateur : [contrôleur Qt IFW](https://doc.qt.io/qtinstallerframework/noninteractive.html), [commandes CLI](https://doc.qt.io/qtinstallerframework/ifw-use-cases-cli.html). Le pilote externe du test avance l’introduction, renseigne le dossier puis appelle le vrai TargetDirectoryPageCallback ; celui-ci exécute la sonde de version, offerUpdate et repairInstallation.

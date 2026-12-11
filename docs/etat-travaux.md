@@ -1,6 +1,6 @@
 # État vérifié des travaux SCMixer
 
-Suivi actif au 11 décembre 2026, base main 326f18b. Les quatre plans de novembre sont archivés comme historiques : leurs 135 cases non cochées ne désignent pas 135 fonctions absentes.
+Suivi actif au 11 décembre 2026, base main 0d2559d (PR #48 fusionnée). Les quatre plans de novembre sont archivés comme historiques : leurs 135 cases non cochées ne désignent pas 135 fonctions absentes.
 
 | Travail | État et preuve |
 |---|---|
@@ -13,11 +13,29 @@ Suivi actif au 11 décembre 2026, base main 326f18b. Les quatre plans de novembr
 | Spectre : validation visuelle | Capture du nouveau modèle avec deux bandes, couleurs, plage et hachure ; connexion de sortie désormais non coupée par la colonne Spectre. |
 | VST3 : distribution | Archive officielle 0.6.2 vérifiée, intégration par défaut au build local et au workflow ; licence et fichiers copiés vérifiés. |
 | VST3 : essais audio | Six tests réels de sonde/supervision passent ; rappel de paramètres et matrice huit canaux qualifiés. Les éditeurs natifs sur le bureau utilisateur ne sont pas exercés. |
-| Réparation à version identique | Automatisation intégrée au workflow, exécution réelle sur le runner encore en attente. Ne pas déclarer cette qualification terminée avant son rapport. |
-| Nouvelle livraison | Installeur de contrôle à construire par la PR ; aucune nouvelle release publiée à ce stade. |
+| Réparation à version identique | Qualifiée sur runner Windows : installation, purge à version identique, réinstallation, fichier restauré, session conservée et VSTPlugin présent. [Workflow réussi](https://github.com/timox/SCMixer/actions/runs/48795394528), rapport `repair-report.json` dans les artefacts. |
+| Nouvelle livraison | Installeur de contrôle 0.0.0 construit et qualifié par #48 ; sa version de test ne constitue pas une release utilisateur. |
 
 ## Réserves encore applicables
 
-- Attendre la qualification de réparation et le packaging complets sur runner Windows.
+- Essai interactif de l’application installée et des éditeurs natifs VST3 sur un poste audio : non réalisé par ce banc ; les tests audio automatisés et la qualification d’installeur ont réussi.
 - Les mesures CPU décrivent le poste et le pilote du banc, pas un engagement de latence ou d’xruns ASIO.
 - La compatibilité de tous les plug-ins commerciaux et de leurs éditeurs n’est pas garantie par deux modules de qualification.
+
+## Recoupement des PR fusionnées
+
+Audit des 47 PR présentes (#1 à #48, sans #2), de leurs commentaires et des discussions de revue au 11 décembre 2026 : aucune discussion de revue non résolue. Les descriptions historiques ne sont pas un suivi actuel.
+
+| Mention historique | Verdict actuel |
+|---|---|
+| #16 : plan de couloir « non branché », suite 2b | Branché par #18, sorties #21, réglages #22 et bandes #23 ; fin du lot #26. |
+| #18/#21 : anciens auxiliaires à retirer | Retraits #19/#26 ; les traitements de sortie sont ensuite séparés par #45. |
+| #33 : lots de graphe suivants | #34 clôt explicitement cette étape ; le parcours arbre est ensuite abandonné par #45, conformément au choix utilisateur. |
+| #35 : trois cases non cochées (introspection, CPU, capture) | Toutes couvertes par #48 et le rapport de qualification ; les chiffres CPU restent propres au banc déclaré. |
+| #38 : assistant graphique non exercé | Désormais exercé sur runner dans le workflow réussi cité ci-dessus ; réparation réelle et conservation de session confirmées. |
+| #11/#23/#28–#30/#33/#35 : tests locaux indisponibles ou en échec | CI Windows de #48 réussie, ainsi que 312 tests Qt Quick locaux ; ce ne sont plus des validations en attente. |
+| #13 : Setup MSYS2 non installé | Installation et réparation isolées réussies sur runner dans #48 ; utilisation interactive du poste audio encore distincte. |
+| #45/#48 : essais interactifs VST3 | Audio, rappel, huit canaux, gel/crash et reprise testés ; éditeurs natifs et parcours interactif sur installation utilisateur toujours non qualifiés. |
+| #7/#12 | PR temporaires fermées sans fusion ; remplacées par les workflows actuels, aucun lot produit à récupérer. |
+
+Preuves détaillées : [rapport](audits/qualification-restes-2026-12-11.md). Une ancienne réserve n’est considérée clôturée que dans le périmètre réellement vérifié.
