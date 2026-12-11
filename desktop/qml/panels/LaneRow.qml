@@ -24,6 +24,12 @@ Column {
     readonly property var step: controller.selectedOwner === row.owner.id ? controller.currentStep : null
     readonly property var feeders: row.depth || lane.kind === "source" ? [] : controller.lanes.filter(l => l.destinations?.some(d => d.laneId === lane.id))
     spacing: 4
+    function spectrumOnScreen(viewport) {
+        if (!spectrum.visible || spectrum.width<=0 || spectrum.height<=0) return false
+        const first=spectrum.mapToItem(viewport,0,0)
+        const last=spectrum.mapToItem(viewport,spectrum.width,spectrum.height)
+        return last.x>0 && last.y>0 && first.x<viewport.width && first.y<viewport.height
+    }
     function accepts(source, after) {
         return controller.editable && !!source?.offer && !source.offer.reason && controller.matchingOffer(row, source.offer)?.after?.includes(after);
     }
@@ -285,10 +291,11 @@ Column {
                 }
                 LaneCanvasLinks {
                     id: ownLinks
-                    parent: laneRow.row.depth && laneRow.parent ? laneRow.parent.parent : strip
+                    objectName: "lane-flow-"+laneRow.row.owner.id
+                    parent: laneRow.row.depth && laneRow.parent ? laneRow.parent.parent : laneRow.parent
                     z: -0.5
-                    width: parent.width
-                    height: parent.height
+                    width: parent?.width || 0
+                    height: parent?.height || 0
                     controller: laneRow.controller
                     viewport: laneRow.controller.canvasViewport
                     ownerRow: laneRow
@@ -377,6 +384,7 @@ Column {
             }
 
             LaneSpectrum {
+                id: spectrum
                 objectName: "lane-spectrum-" + laneRow.row.owner.id
                 parent: laneRow.row.depth ? headerContents : rowGrid
                 visible: laneRow.controller.spectrumOpen === true

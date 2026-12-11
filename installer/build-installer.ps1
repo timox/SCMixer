@@ -153,12 +153,21 @@ try {
         Copy-Item (Join-Path $engine $item) $engineData -Recurse
     }
     [IO.File]::WriteAllText((Join-Path $engineData 'release.txt'), $Version)
+    if (!$VstExtension) {
+        $VstExtension = & (Join-Path $here 'fetch-vst-extension.ps1') -Destination (Join-Path $stage 'VSTPlugin')
+    }
     if ($VstExtension) {
-        foreach ($file in 'classes/VSTPlugin.sc', 'plugins/VSTPlugin.scx', 'plugins/host.exe', 'LICENSE.txt') {
+        foreach ($file in 'classes/VSTPlugin.sc', 'classes/VSTPluginController.sc', 'plugins/VSTPlugin.scx', 'plugins/host.exe', 'LICENSE.txt') {
             Need (Join-Path $VstExtension $file) 'Extension VSTPlugin'
         }
         New-Item -ItemType Directory -Force (Join-Path $engineData 'vendor') | Out-Null
         Copy-Item -LiteralPath $VstExtension -Destination (Join-Path $engineData 'vendor/VSTPlugin') -Recurse
+        foreach ($file in Get-ChildItem -LiteralPath $VstExtension -Recurse -File) {
+            $relative = $file.FullName.Substring((Resolve-Path -LiteralPath $VstExtension).Path.TrimEnd('\','/').Length + 1)
+            $copy = Join-Path (Join-Path $engineData 'vendor/VSTPlugin') $relative
+            if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne
+                (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash) { throw "Copie VSTPlugin différente : $relative" }
+        }
     }
     $helpClasses = Join-Path $ScDir 'HelpSource\Classes'
     Need $helpClasses 'Aide locale SuperCollider'

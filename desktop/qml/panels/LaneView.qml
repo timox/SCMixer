@@ -75,9 +75,19 @@ ColumnLayout {
     property var spectrumBandsHz: []
     property string spectrumSent: "[]"
     property string spectrumError: ""
-    readonly property var spectrumWanted: spectrumOpen && visible && inDetail && running && connected && !!resources?.setLaneSpectrum
-        ? detailRows.map(r => r.owner.id) : []
-    onSpectrumWantedChanged: sendSpectrum()
+    readonly property var spectrumWanted: {
+        if (!(spectrumOpen && visible && inDetail && running && connected && resources?.setLaneSpectrum)) return []
+        const geometry=wireRevision+list.contentY+canvasPan.contentX+zoom+list.width+list.height
+        return detailRows.filter(row => {
+            const index=canvasRows.findIndex(root => root.owner.id===row.root.id)
+            return list.itemAtIndex(index)?.findRow(row.owner.id)?.spectrumOnScreen(canvasPan) === true
+        }).map(row => row.owner.id)
+    }
+    onSpectrumWantedChanged: {
+        if (!spectrumWanted.length) { spectrumUpdate.stop(); sendSpectrum() }
+        else spectrumUpdate.restart()
+    }
+    Timer { id:spectrumUpdate; interval:100; onTriggered:view.sendSpectrum() }
     function sendSpectrum() {
         const ids = spectrumWanted, key = JSON.stringify(ids);
         if (key === spectrumSent || !connected || !resources?.setLaneSpectrum)

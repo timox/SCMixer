@@ -621,6 +621,23 @@ Rectangle {
         }
 
         // Colonne Spectre : couloirs affichés envoyés au moteur, plage et couleur de bande, hachure d'un couloir muet.
+        function test_spectrumOnlySubscribesVisibleLanes() {
+            targets.laneData=Array.from({length:12},(_,i)=>({id:"visible-spectrum-"+i,kind:"bus",name:"Bus "+i,width:2,revision:1,steps:[]}))
+            targets.spectrumRequests=[]
+            mouseClick(child(tab,"pick-lanes"))
+            const view=child(tab,"lane-view")
+            waitForPolish(view);waitForRendering(view)
+            mouseClick(child(view,"lane-toggle-spectrum"))
+            tryVerify(()=>targets.spectrumRequests.length>0)
+            tryVerify(()=>view.spectrumWanted.length>0 && view.spectrumWanted.length<12)
+            verify(!view.spectrumWanted.includes("visible-spectrum-11"))
+            const list=child(view,"lane-scroll")
+            list.positionViewAtIndex(11,ListView.Contain)
+            tryVerify(()=>view.spectrumWanted.includes("visible-spectrum-11"))
+            verify(!view.spectrumWanted.includes("visible-spectrum-0"))
+            tab.showLanes=false
+        }
+
         function test_laneSpectrumColumn() {
             const split={id:"split",type:"splitter",bands:[{laneId:"sp-low",fromHz:0,toHz:180},{laneId:"sp-high",fromHz:180,toHz:20000}]}
             const lane={id:"sp-bus",kind:"bus",width:2,name:"Bus S",revision:1,steps:[split,{id:"sum",type:"sum",splitterId:"split"}],destinations:[]}
@@ -653,6 +670,13 @@ Rectangle {
                 verify(low.measured)
                 compare(low.bandsHz.length,31)
                 verify(!high.measured)
+                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-bus",bands:Array.from({length:31},(_,i)=>-55+25*Math.exp(-Math.pow((i-16)/5,2)))})
+                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-high",bands:Array(31).fill(-40)})
+                waitForPolish(view);waitForRendering(view)
+                const flow=child(view,"lane-flow-sp-bus")
+                const destination=flow.endpoint({owner:"sp-bus",id:"#exit",side:"in"})
+                verify(destination.x<=flow.width,"Connexion de sortie hors du calque visible")
+                verify(testBridge.captureMeasures(root.Window.window,"couloirs-spectre"))
                 mouseClick(toggle)
                 tryVerify(()=>targets.spectrumRequests.length===2)
                 compare(targets.spectrumRequests[1],[])

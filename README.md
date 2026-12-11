@@ -82,3 +82,5 @@ SuperCollider est distribué sous licence GPL version 3 (`COPYING`, copié dans 
 ## État de la livraison
 
 Voir [l’état de référence SCMixer](docs/ETAT-SCMIXER.md) : version publiée, compatibilité TimoxVasio API 2.0, contrôles effectués et points restant à valider. Le [workflow manuel](docs/workflows.md) construit un installeur téléchargeable dans les artefacts GitHub et peut créer une release en brouillon.
+
+État des validations et travaux : [suivi vérifié](docs/etat-travaux.md).
