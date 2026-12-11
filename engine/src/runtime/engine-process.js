@@ -335,12 +335,21 @@ export class EngineProcess extends EventEmitter {
         const previous = this.#session;
         this.#commitSession(session);
         // Les routes vers les entrées de scsynth attendent que TimoxVasio ait activé ces entrées.
-        const published = portsChanged
+        const activateInputs =
+          portsChanged && !isDeepStrictEqual(expectedInputChannels(previous), expectedInputChannels(session));
+        const published = activateInputs
           ? this.#publishTimoxInputs(session).catch((error) => {
               if (this.#ctx === ctx && this.#session === session)
                 this.#journalAppend('timoxVasio', 'Activation des entrées en attente : ' + error.message);
             })
           : null;
+        if (!activateInputs) {
+          try {
+            this.#timoxVasio.updateRouting?.(session, this.#scsynthPid);
+          } catch (error) {
+            this.#journalAppend('timoxVasio', error.message);
+          }
+        }
         if (routingChanged(previous, session)) this.#applyRoutes(ctx, published);
       },
     });

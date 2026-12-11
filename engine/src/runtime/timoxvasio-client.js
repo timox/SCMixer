@@ -32,10 +32,37 @@ export function reportedInputs(session, device) {
         : source.displayName + ' · ' + input.displayName
       ).slice(0, 128),
       inputChannels: Array.from({ length: input.width }, (_, i) => input.first + i),
-      gain: 1,
-      mute: false,
+      gain: (source.processing?.input?.gain ?? 1) * (source.processing?.mix?.volume ?? 1),
+      mute: source.processing?.mix?.mute ?? false,
     })),
   );
+}
+
+/** Projection déclarative ; SCMixer conserve le traitement DSP. */
+export function timoxRoutingPayload(session, processId, processStart, device) {
+  const sources = reportedInputs(session, device);
+  const strips = new Map(
+    session.sources.flatMap((source) => describeSources([source], device)[0].inputs.map((input) => [input.id, source])),
+  );
+  return {
+    clientId: 'scmixer',
+    processId,
+    processName: 'scsynth.exe',
+    displayName: 'SCMixer',
+    ...(processStart ? { processStart } : {}),
+    sources,
+    outputs: ['master', 'cue'].map((id) => ({
+      id,
+      name: id === 'master' ? 'Master' : 'Cue',
+      outputChannels: [session.outputChannels[id], session.outputChannels[id] + 1],
+      gain: session.outputs?.[id]?.mix.volume ?? 1,
+    })),
+    // Les départs Master et Cue sont post-fader et post-mute.
+    routes: sources.flatMap(({ id }) => [
+      { sourceId: id, outputId: 'master', gain: 1 },
+      { sourceId: id, outputId: 'cue', gain: strips.get(id).processing?.mix?.cue ?? 0 },
+    ]),
+  };
 }
 
 function describeDevice(body, scsynthPid) {
@@ -289,22 +316,27 @@ export class TimoxVasioClient extends EventEmitter {
       this.clearRouting();
       return;
     }
-    const payload = {
-      clientId: 'scmixer',
-      processId,
-      processName: 'scsynth.exe',
-      sources,
-      outputs: ['master', 'cue'].map((id) => ({
-        id,
-        name: id === 'master' ? 'Master' : 'Cue',
-        outputChannels: [session.outputChannels[id], session.outputChannels[id] + 1],
-        gain: 1,
-      })),
-      routes: [],
-    };
+    const processStart = this.#routingPayload?.processId === processId ? this.#routingPayload.processStart : undefined;
+    const payload = timoxRoutingPayload(session, processId, processStart, this.#inputDevice);
     this.#rejectRoutingWaiters(new Error('Déclaration remplacée par une configuration plus récente.'));
     this.#routingPayload = payload;
     await this.#waitForInputs(payload);
+  }
+
+  /** Actualisation après persistance et acquittement DSP, sans attendre les callbacks audio. */
+  updateRouting(session, processId) {
+    if (!positiveInt(processId)) return;
+    if (!session.sources.length) {
+      this.clearRouting();
+      return;
+    }
+    const processStart = this.#routingPayload?.processId === processId ? this.#routingPayload.processStart : undefined;
+    const payload = timoxRoutingPayload(session, processId, processStart, this.#inputDevice);
+    if (JSON.stringify(payload) === JSON.stringify(this.#routingPayload)) return;
+    this.#routingPayload = payload;
+    const connected = this.#routingSocket?.readyState === this.#WebSocket.OPEN;
+    this.#connectRouting();
+    if (connected) this.#sendRouting();
   }
 
   /** Applications clientes de TimoxVasio pouvant alimenter une source (lecture de GET /api/v1/state). */
@@ -394,6 +426,7 @@ export class TimoxVasioClient extends EventEmitter {
       } else this.#sendRouting();
     });
     socket.on('message', (data) => {
+      if (this.#routingSocket !== socket) return;
       let message;
       try {
         message = JSON.parse(String(data));
@@ -401,15 +434,17 @@ export class TimoxVasioClient extends EventEmitter {
         return;
       }
       const pending = this.#routingPending.get(message.id);
-      if (!pending) return;
-      clearTimeout(pending.timer);
-      this.#routingPending.delete(message.id);
-      if (message.success === true) pending.resolve();
+      if (!pending && !(typeof message.id === 'string' && message.id.startsWith('scmixer-inputs-'))) return;
+      if (pending) {
+        clearTimeout(pending.timer);
+        this.#routingPending.delete(message.id);
+      }
+      if (message.success === true) pending?.resolve();
       else {
         const error = new Error(
           `Déclaration des entrées TimoxVasio refusée : ${message.error?.code ?? 'erreur'} — ${message.error?.message ?? 'sans message'}`,
         );
-        pending.reject(error);
+        pending?.reject(error);
         this.emit('routingError', error.message);
       }
     });
@@ -506,6 +541,7 @@ export class TimoxVasioClient extends EventEmitter {
         ?.find((driver) => driver.id === 'TimoxVasio')
         ?.clients?.find((entry) => entry.pid === processId);
       if (!published && client) {
+        if (client.processStart) payload.processStart = client.processStart;
         this.#connectRouting();
         await this.#publishRoutingAndWait();
         published = true;

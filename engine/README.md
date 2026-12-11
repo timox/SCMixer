@@ -145,3 +145,7 @@ engine.cmd stop
 - Résultat : `VERIFY OK`. Service PID 11304 ; scsynth PID 22700 puis 7096 après le redémarrage du moteur. Sources de largeurs 1, 2 et 5 ; 38 contrôles retrouvés sur scsynth (`node-tree?controls=true`) ; session et contrôles identiques après redémarrage ; preset appliqué égal à l'instantané. Après `engine.cmd stop`, aucun processus inscrit ne restait actif.
 - Défauts trouvés par les deux premiers essais et corrigés : une commande sclang de plus de 8 Ko était tronquée (restauration de trois sources), puis la valeur renvoyée par le chargement du fichier faisait échouer supercolliderjs et arrêtait le service (`src/runtime/command-queue.js`).
 - Non couvert : l'écoute réelle à travers TimoxVasio et la sortie analogique.
+
+## Publication des tranches dans TimoxVasio
+
+Les noms, canaux, niveaux et mutes des paires d'entrée sont publiés avec les routes Master/Cue. Les changements de nom et de niveau suivent les mutations confirmées, sans nouvelle attente des buffers audio. Le mixer conserve les entrées multiples et les affectations du moteur existant. Voir [le fonctionnement de l'intégration](../docs/timoxvasio-console-publication.md).

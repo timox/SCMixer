@@ -359,10 +359,13 @@ test(
   { timeout: 5000 },
   async (t) => {
     const reports = [];
+    let activations = 0;
     let activate;
     const timoxVasio = {
       ...fakeTimoxVasio(),
+      updateRouting: (session) => reports.push(session),
       publishInputs: (session) => {
+        activations++;
         reports.push(session);
         return new Promise((resolve) => {
           activate = resolve;
@@ -388,8 +391,11 @@ test(
     assert.deepEqual(reports.at(-1), h.store.load());
     activate();
     while (h.engine.state().status !== 'running') await new Promise((resolve) => setImmediate(resolve));
+    const beforeLive = activations;
+    // La nouvelle source partage les canaux déjà actifs : seule la déclaration change.
     const live = await create();
     assert.equal(live.status, 201);
+    assert.equal(activations, beforeLive);
     assert.equal(h.engine.state().status, 'running');
     assert.deepEqual(reports.at(-1), h.store.load());
   },

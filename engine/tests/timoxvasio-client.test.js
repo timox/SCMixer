@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   TimoxVasioClient,
+  timoxRoutingPayload,
   feedingApplications,
   physicalOutputPairs,
   plannedRoutes,
@@ -142,6 +143,7 @@ test(
                 clients: [
                   {
                     pid: 42,
+                    processStart: '777',
                     inputChannels: channels,
                     activity: { state: 'running', callbackCount: callbacks },
                   },
@@ -171,6 +173,7 @@ test(
       assert.equal(readingsBeforeAttachment, 2);
       assert.equal(states.length, 0);
       assert.equal(w.wsCommands[0].command, 'client.routing.publish');
+      assert.equal(w.wsCommands[0].payload.processStart, '777');
       assert.deepEqual(
         w.wsCommands[0].payload.sources.map((s) => [s.id, s.name, s.inputChannels]),
         [
@@ -186,7 +189,7 @@ test(
           [1, 2],
         ],
       );
-      assert.deepEqual(w.wsCommands[0].payload.routes, []);
+      assert.equal(w.wsCommands[0].payload.routes.length, 6);
       sources[1].inputs = [{ id: 'src-2.in1', first: 13, width: 2, name: 'Retour' }];
       sources[0].inputs[0].name = 'Basse';
       states.push(...[4, 5, 6].map((callbacks) => ({ channels: [9, 10, 13, 14], callbacks })));
@@ -699,4 +702,98 @@ test('deux instances de la même application ne sont pas choisies arbitrairement
   const plan = plannedRoutes(state, session, 4242);
   assert.equal(plan.status.feeds['src-1.in1'], 'waiting');
   assert.deepEqual(plan.routes, []);
+});
+
+const publicationSession = (count = 1) => ({
+  sources: Array.from({ length: count }, (_, i) => ({
+    id: `src-${i + 1}`,
+    name: `Strip ${i + 1}`,
+    firstChannel: 2 * i + 1,
+    width: 2,
+    processing: { input: { gain: 2 }, mix: { volume: 0.25, mute: true, cue: 0.3 } },
+    inputs: [{ id: `src-${i + 1}.in1`, first: 2 * i + 1, width: 2 }],
+  })),
+  outputChannels: { master: 1, cue: 3 },
+  outputs: { master: { mix: { volume: 0.8 } }, cue: { mix: { volume: 0.6 } } },
+});
+
+test('publication mirrors owning strip controls for each input and preserves 128 disjoint stereo pairs', () => {
+  const session = publicationSession(128);
+  const payload = timoxRoutingPayload(session, 42, '123');
+  assert.equal(payload.sources.length, 128);
+  assert.equal(payload.routes.length, 256);
+  assert.equal(payload.processStart, '123');
+  assert.equal(payload.displayName, 'SCMixer');
+  assert.deepEqual(payload.sources[127], {
+    id: 'src-128.in1',
+    name: 'Strip 128',
+    inputChannels: [255, 256],
+    gain: 0.5,
+    mute: true,
+  });
+  assert.deepEqual(
+    payload.outputs.map(({ gain }) => gain),
+    [0.8, 0.6],
+  );
+  assert.deepEqual(payload.routes.slice(-2), [
+    { sourceId: 'src-128.in1', outputId: 'master', gain: 1 },
+    { sourceId: 'src-128.in1', outputId: 'cue', gain: 0.3 },
+  ]);
+  session.sources[0].inputs.push({ id: 'src-1.in2', first: 50, width: 1, name: 'Extra' });
+  const multiple = timoxRoutingPayload(session, 42);
+  assert.deepEqual(multiple.sources[1], {
+    id: 'src-1.in2',
+    name: 'Strip 1 · Extra',
+    inputChannels: [50],
+    gain: 0.5,
+    mute: true,
+  });
+  assert.deepEqual(multiple.routes[3], { sourceId: 'src-1.in2', outputId: 'cue', gain: 0.3 });
+});
+
+test('declarative updates coalesce before connection, skip unchanged controls and report asynchronous refusal', async () => {
+  const w = world({ startFlipsTo: null });
+  const mixer = mk(w);
+  const errors = [];
+  mixer.on('routingError', (error) => errors.push(error));
+  const session = publicationSession();
+  mixer.updateRouting(session, 42);
+  session.sources[0].processing.mix.volume = 0.4;
+  mixer.updateRouting(session, 42);
+  await new Promise(setImmediate);
+  assert.equal(w.wsCommands.length, 1);
+  assert.equal(w.wsCommands[0].payload.sources[0].gain, 0.8);
+  mixer.updateRouting(session, 42);
+  assert.equal(w.wsCommands.length, 1);
+  w.wsFail = true;
+  session.sources[0].name = 'Renamed';
+  mixer.updateRouting(session, 42);
+  await new Promise(setImmediate);
+  assert.match(errors[0], /AUDIO_ENGINE_UNAVAILABLE/);
+  assert.equal(w.urls.length, 0);
+  mixer.clearRouting();
+});
+
+test('reconnection republishes the latest declarative controls', async () => {
+  const w = world({ startFlipsTo: null });
+  const sockets = [];
+  class Socket extends w.WebSocketImpl {
+    constructor(...args) {
+      super(...args);
+      sockets.push(this);
+    }
+  }
+  const mixer = mk(w, { WebSocketImpl: Socket });
+  const session = publicationSession();
+  mixer.updateRouting(session, 42);
+  await new Promise(setImmediate);
+  sockets[0].readyState = 3;
+  sockets[0].emit('close');
+  session.sources[0].processing.mix.cue = 0.7;
+  mixer.updateRouting(session, 42);
+  await new Promise(setImmediate);
+  assert.equal(w.wsCommands.length, 2);
+  assert.equal(w.wsCommands[1].payload.routes[1].gain, 0.7);
+  assert.ok(w.wsCommands[1].payload.revision > w.wsCommands[0].payload.revision);
+  mixer.clearRouting();
 });

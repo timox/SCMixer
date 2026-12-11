@@ -7,7 +7,7 @@ import path from 'node:path';
 import { EngineProcess } from '../src/runtime/engine-process.js';
 import { ProcessRegistry } from '../src/runtime/process-registry.js';
 import { SessionStore } from '../src/session/session-store.js';
-import { addSource, setOutputStage } from '../src/session/session-model.js';
+import { addSource, setOutputStage, setSourceStage } from '../src/session/session-model.js';
 import { ApiError } from '../src/contract/errors.js';
 import { defaultOutput } from '../src/contract/schemas.js';
 import { fakeTimoxVasio } from './helpers/api-harness.js';
@@ -768,4 +768,45 @@ test('TimoxVasio non prêt : start refusé, aucun sclang lancé, état stopped',
   const state = engine.state();
   assert.equal(state.status, 'stopped');
   assert.equal(state.audioClock, null);
+});
+
+test('persisted DSP controls and names refresh metadata without activation; refused DSP does not publish', async () => {
+  const updates = [];
+  let reject = false;
+  const { engine, store } = setup({
+    session: sessionWithSource(),
+    lang: { failWhen: () => reject },
+    timoxVasio: {
+      ...fakeTimoxVasio(),
+      updateRouting: (session, pid) => {
+        assert.deepEqual(store.load(), session);
+        updates.push({ session: structuredClone(session), pid });
+      },
+    },
+  });
+  await engine.start();
+  try {
+    await engine.mutate((session) => {
+      return { session: setSourceStage(session, session.sources[0].id, 'mix', { volume: 0.4 }, true), code: '1' };
+    });
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0].pid, 7003);
+    await engine.mutate((session) => {
+      session.sources[0].name = 'Renamed';
+      return { session, code: '' };
+    });
+    assert.equal(updates.length, 2);
+    assert.equal(updates[1].session.sources[0].name, 'Renamed');
+    reject = true;
+    await assert.rejects(
+      engine.mutate((session) => {
+        return { session: setSourceStage(session, session.sources[0].id, 'mix', { volume: 0.1 }, true), code: '1' };
+      }),
+    );
+    assert.equal(updates.length, 2);
+    assert.equal(store.load().sources[0].processing.mix.volume, 0.4);
+  } finally {
+    reject = false;
+    await engine.stop();
+  }
 });
