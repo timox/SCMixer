@@ -11,7 +11,7 @@ const staging = 'C:/Temp/Timo #1/SCMixer-update-test';
 const repo = `${staging}/update`;
 const setup = "D:/Livraison/SCMixer-0.1.26-Setup.exe";
 
-function scenario({ reply = 1, missingArchive = false, running = false, updateStatus = 0, current = false, purgeStatus = 0 } = {}) {
+function scenario({ reply = 1, missingArchive = false, running = false, updateStatus = 0, current = false, purgeStatus = 0, removalStatus = 0 } = {}) {
     const calls = [];
     const installer = {
         value: key => ({ ProductVersion: '0.1.26', InstallerFilePath: setup })[key],
@@ -29,6 +29,10 @@ function scenario({ reply = 1, missingArchive = false, running = false, updateSt
             if (program === 'node' && args[1].includes('spawnSync')) {
                 assert.equal(args[2], directory);
                 return ['', current ? 0 : 1];
+            }
+            if (program === 'node' && args[1].includes('Atomics.wait')) {
+                assert.equal(args[2], maintenance);
+                return ['', removalStatus];
             }
             calls.push([program, ...args]);
             if (program === 'node' && args[1].includes('mkdtempSync')) return [staging, 0];
@@ -100,6 +104,12 @@ test('réparer retire l’installation en place puis laisse l’assistant réins
     const failed = scenario({ current: true, purgeStatus: 1 });
     assert.equal(failed.at(-1)[0], 'scmixer.repair.failed');
     assert.ok(failed.at(-1)[1].includes('Code retour : 1'));
+});
+
+test('réparer refuse de continuer si Windows conserve l’outil de maintenance', () => {
+    const calls = scenario({ current: true, removalStatus: 1 });
+    assert.equal(calls.at(-1)[0], 'scmixer.repair.failed');
+    assert.ok(!calls.some(call => call[0] === 'refresh'));
 });
 
 test('installation complète sans sélection de composants', () => {
