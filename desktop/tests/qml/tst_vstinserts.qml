@@ -77,6 +77,21 @@ Item {
             api.ack = null
             inventory.document = {effects: [{name:"Delay", path: root.path}], blacklist: []}
         }
+        function test_source_updates_while_panel_hidden() {
+            const oldSource = {id:"src-live", name:"Ancien nom", width:2, inserts:[]}
+            testBridge.applyState(Object.assign({}, stateFixture, {sources:[oldSource]}))
+            const panel = createTemporaryObject(sourcePanel, root)
+            compare(panel.sourceName, "Ancien nom")
+            panel.visible = false
+            wait(50)
+            testBridge.applyState(Object.assign({}, stateFixture, {sources:[Object.assign({}, oldSource, {name:"Nom actuel"})]}))
+            tryCompare(panel, "sourceName", "Nom actuel")
+            testBridge.applyState(Object.assign({}, stateFixture, {sources:[]}))
+            tryCompare(panel, "sourceId", "")
+            compare(panel.sourceName, "")
+            compare(panel.source, null)
+            testBridge.reset()
+        }
         function test_source_choices_show_ids() {
             const panel = createTemporaryObject(sourcePanel, root)
             verify(panel)

@@ -90,3 +90,73 @@ function parsePairs(text, sourceWidth, targetWidth) {
 function formatPairs(pairs) {
     return (pairs || []).map(p=>p.from+"→"+p.to).join(", ")
 }
+
+function intersects(point,card,box) {
+    return point.x < box.x+box.width && point.x+card.width > box.x && point.y < box.y+box.height && point.y+card.height > box.y
+}
+function cardPosition(index,frame,card,stored,fallback,obstacles = []) {
+    const left=card.leftPad || 0
+    const columns = Math.max(1,Math.floor((frame.width-left+card.gap)/(card.width+card.gap)))
+    const initial = fallback || {x:left+(index%columns)*(card.width+card.gap),y:Math.floor(index/columns)*(card.height+card.gap)}
+    const clamp = p => ({x:Math.max(left,Math.min(p.x,frame.width-card.width)),y:Math.max(0,Math.min(p.y,frame.height-card.height))})
+    const point = clamp(Number.isFinite(stored?.x) && Number.isFinite(stored?.y) ? stored : initial)
+    return obstacles.some(box => intersects(point,card,box)) ? clamp(initial) : point
+}
+function scene(row,allRows,width,card) {
+    const left=card.leftPad || 0
+    const columns = Math.max(1,Math.floor((width-left+card.gap)/(card.width+card.gap)))
+    const nodes = {}, bands = []
+    let x = 0, y = 0, column = 0
+    for (const step of row.steps) {
+        if (column === columns) { column=0; y+=card.height+card.gap }
+        x=left+column*(card.width+card.gap)
+        nodes[step.id]={x,y}
+        column++
+        if (step.type !== "splitter") continue
+        y+=card.height+card.gap
+        column=0
+        const children = (step.bands || []).map(band => allRows.find(r => r.owner.id === band.laneId)).filter(Boolean)
+        const across = Math.max(1,Math.min(children.length,Math.floor((width+card.gap)/(card.width+card.chrome+left+card.gap))))
+        const boxWidth=(width-card.gap*(across-1))/across
+        let bandY=y, tallest=0
+        children.forEach((child,i) => {
+            if (i && i%across === 0) { bandY+=tallest+card.gap; tallest=0 }
+            const inner=scene(child,allRows,Math.max(card.width+left,boxWidth-card.chrome),card)
+            const height=Math.max(inner.height,card.height+2*card.gap)+2*card.padding
+            bands.push({owner:child.owner.id,x:(i%across)*(boxWidth+card.gap),y:bandY,width:boxWidth,height})
+            tallest=Math.max(tallest,height)
+        })
+        if (children.length) y=bandY+tallest+card.gap
+    }
+    return {nodes,bands,height:Math.max(card.height,y+(column ? card.height : 0))}
+}
+
+function connections(lanes) {
+    const edges = [], byId = new Map(lanes.map(lane => [lane.id,lane]))
+    function port(owner,id,side) { return {owner,id,side} }
+    function link(from,to,owner,after,structural = false) { edges.push({from,to,owner,after,structural}) }
+    function visit(lane) {
+        let previous = port(lane.id,"#entry","out")
+        for (let i=0;i<lane.steps.length;i++) {
+            const step = lane.steps[i]
+            link(previous,port(lane.id,step.id,"in"),lane.id,previous.id === "#entry" ? null : previous.id)
+            if (step.type === "splitter") {
+                const end = lane.steps.findIndex(s => s.type === "sum" && s.splitterId === step.id)
+                if (end < i) return
+                const sum = lane.steps[end]
+                for (const band of step.bands || []) {
+                    const child = byId.get(band.laneId)
+                    if (!child) continue
+                    link(port(lane.id,step.id,"branch-out"),port(child.id,"#entry","branch-in"),child.id,null,true)
+                    visit(child)
+                    link(port(child.id,"#exit","branch-out"),port(lane.id,sum.id,"branch-in"),child.id,null,true)
+                }
+                previous = port(lane.id,sum.id,"out")
+                i = end
+            } else previous = port(lane.id,step.id,"out")
+        }
+        link(previous,port(lane.id,"#exit","in"),lane.id,previous.id === "#entry" ? null : previous.id)
+    }
+    for (const lane of lanes.filter(lane => lane.kind !== "band")) visit(lane)
+    return edges
+}

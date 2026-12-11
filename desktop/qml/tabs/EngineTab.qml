@@ -7,16 +7,15 @@ import "../panels"
 import SCMixer.Theme
 
 // Onglet Moteur : cycle de vie, horloge audio (lue sur TimoxVasio, non réglable ici), indicateurs
-// d'exécution, arbre des nœuds et bancs de mesure.
+// d'exécution et bancs de mesure.
 Item {
     id: tab
-    property var nodeTree: null
     property var benches: null
     property var commands: null
     property var store: null
     property var notifications: null
     signal journalRequested(string message)
-    signal graphRequested()
+    signal lanesRequested()
     readonly property string lastError: engine.error || notifications?.lastActionError || ""
 
     readonly property var engine: store ? store.engine : ({})
@@ -195,8 +194,7 @@ Item {
 
                 Item { Layout.fillHeight: true }
                 RowLayout {
-                    ActionButton { label: qsTr("Arbre des nœuds"); onClicked: tree.visible = !tree.visible }
-                    ActionButton { label: qsTr("Graphe audio"); onClicked: tab.graphRequested() }
+                    ActionButton { label: qsTr("Couloirs"); onClicked: tab.lanesRequested() }
                 }
                 SectionButton {
                     id: benchHeader
@@ -213,16 +211,6 @@ Item {
                 }
             }
 
-            NodeTree {
-                id: tree
-                visible: false
-                Layout.minimumWidth: 0
-                Layout.preferredHeight: 240
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                resource: tab.nodeTree
-                enabled: tab.status === "running"
-            }
         }
     }
 }

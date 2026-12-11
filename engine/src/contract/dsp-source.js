@@ -97,6 +97,7 @@ export const LANE_SNIPPETS = {
     ),
   ),
   mx_output_writer: sc(outputFile, 'mx_output_writer'),
+  mx_output_reader: sc(outputFile, 'mx_output_reader'),
 };
 
 const outputBase = sc(outputFile, 'mxOutputDef');

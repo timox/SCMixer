@@ -252,7 +252,7 @@ test('déplacer les deux traitements, restaurer au démarrage et annuler par ide
   const path = '/api/lanes/' + lane.id + '/steps/';
   const move = (stage, after) => h.call('PATCH', path + byStage[stage], { after });
   assert.ok(lane.moveTargets[byStage.smoothing].includes(byStage.eq));
-  assert.deepEqual(lane.moveTargets[byStage.eq], []);
+  assert.ok(lane.moveTargets[byStage.eq].includes(byStage.input));
   assert.ok(!lane.moveTargets[byStage.smoothing].includes(byStage.mix));
   const first = await move('smoothing', byStage.eq);
   const stale = await h.call('PATCH', path + byStage.smoothing, { after: byStage.input, revision: lane.revision });
@@ -427,4 +427,22 @@ test('bus multicanaux, matrice explicite et cycle refusé avant mutation', async
   assert.deepEqual(recalled.body.lane.destinations, removed.body.lane.destinations);
   assert.equal((await h.call('DELETE', '/api/lanes/' + b.id + '?revision=' + recalled.body.lane.revision)).status, 200);
   assert.equal((await h.call('DELETE', route(a.id))).status, 200);
+});
+
+test('sortie : déplacer un traitement natif en tête puis annuler', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'output');
+  const step = lane.steps.find((s) => s.stage === 'eq');
+  assert.ok(lane.moveTargets[step.id].includes(null));
+  const path = '/api/lanes/' + lane.id + '/steps/' + step.id;
+  const moved = await h.call('PATCH', path, { after: null, revision: lane.revision });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.equal(moved.body.lane.steps[0].id, step.id);
+  const restored = await h.call('PATCH', path, moved.body.inverse);
+  assert.equal(restored.status, 200);
+  assert.deepEqual(
+    restored.body.lane.steps.map((s) => s.id),
+    lane.steps.map((s) => s.id),
+  );
 });

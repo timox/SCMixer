@@ -379,7 +379,7 @@ export function registerLaneRoutes(api, engine, variants) {
       const version = { revision: z.number().int().positive().optional() };
       const edit = parse(
         z.union([
-          z.strictObject({ ...version, after: z.string().min(1) }),
+          z.strictObject({ ...version, after: z.string().min(1).nullable() }),
           z.strictObject({ ...version, bypass: z.boolean() }),
           z.strictObject({
             ...version,
@@ -392,10 +392,14 @@ export function registerLaneRoutes(api, engine, variants) {
       const { after, revision } = edit;
       const initial = findLane(engine.session(), req.params.id);
       const selected = locateStep(initial, req.params.stepId).step;
-      if (selected.custom || ['splitter', 'selector'].includes(selected.type) || (selected.type === 'vst3' && after)) {
+      if (
+        selected.custom ||
+        ['splitter', 'selector'].includes(selected.type) ||
+        (selected.type === 'vst3' && after !== undefined)
+      ) {
         return change(req, res, revision ?? initial.revision, (lane, next) => {
           const { step, steps, index } = locateStep(lane, selected.id);
-          if (after) {
+          if (after !== undefined) {
             const end = step.type === 'splitter' ? 2 : 1;
             if (!customMoveTargets(next.lanes, lane, step).includes(after))
               throw new ApiError('VALIDATION', 400, 'Position incompatible.');
@@ -419,7 +423,7 @@ export function registerLaneRoutes(api, engine, variants) {
             409,
             'Le couloir a changé. Reprendre le déplacement dans son nouvel ordre.',
           );
-        if (!after) {
+        if (after === undefined) {
           if (step.type === 'vst3' && 'bypass' in edit) {
             const owner = lane.kind === 'band' ? lane.id : (lane.sourceId ?? lane.outputId ?? lane.id);
             const record = engine.vstInserts(owner).find((r) => r.instanceId === step.id);
@@ -450,7 +454,7 @@ export function registerLaneRoutes(api, engine, variants) {
         }
         if (!moveTargets(lane, step).includes(after))
           throw new ApiError('VALIDATION', 400, 'Déplacement incompatible avec le chemin du signal.');
-        inverse = { after: lane.steps[lane.steps.indexOf(step) - 1].id };
+        inverse = { after: lane.steps[lane.steps.indexOf(step) - 1]?.id ?? null };
         return { session: reorderLane(current, lane, step, after) };
       });
       res.json({ lane: laneView(findLane(session, req.params.id), session, engine), inverse });

@@ -25,7 +25,7 @@ const SIGNAL_STAGE_LABELS = {
   inputGain: 'Gain et mesure d’entrée',
   dyn: STAGE_LABELS.source.bandCompressor,
   mix: 'Mix vers Master et Cue',
-  base: 'Traitements de sortie',
+  reader: 'Entrée du couloir de sortie',
   writer: 'Sortie matérielle',
   vst: 'Plugin VST3',
   vstReturn: 'Direct / effet',
@@ -246,8 +246,8 @@ export class Measurements {
             ? ['input']
             : stage === 'dyn'
               ? ['bandCompressor']
-              : stage === 'base'
-                ? ['eq', 'infraHpf', 'sideHpf', 'clipper', 'mix']
+              : stage === 'reader'
+                ? []
                 : ['writer', 'vst', 'vstReturn'].includes(stage)
                   ? []
                   : [stage];
@@ -316,7 +316,7 @@ export class Measurements {
         const inserts = this.#host.vstInserts(id);
         for (const [nodeId, stage, synthDef, inputBus, outputBuses, instanceId, dryBus] of rows) {
           const insert = instanceId && inserts.find((item) => item.instanceId === instanceId);
-          let lane = output && stage === 'base' ? lanes[0] : privateLane;
+          let lane = output && stage === 'reader' ? lanes[0] : privateLane;
           if (stage === 'vst') {
             lane = {
               id: String(outputBuses[0]),
@@ -334,7 +334,7 @@ export class Measurements {
           lane.nodes.push({ id: to, stage, label, kind: stage === 'vst' ? 'vst3' : 'native', synthDef });
           for (const read of new Set([inputBus, dryBus])) {
             if (!Number.isInteger(read) || read < 0) continue;
-            if (output && stage === 'base') {
+            if (output && stage === 'reader') {
               for (const { from, buses } of sends) {
                 if (buses.includes(read)) connections.push({ from, to, busId: String(read) });
               }

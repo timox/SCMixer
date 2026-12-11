@@ -14,9 +14,21 @@ import { defaultSourceProcessing, defaultOutput, SourceProcessing, Output } from
 const OUTPUTS = ['master', 'cue'];
 
 export function moveTargets(lane, step) {
-  if (lane.kind !== 'source' || step.type !== 'processing' || !['smoothing', 'inputCompressor'].includes(step.stage))
-    return [];
-  return lane.steps.filter((s) => s !== step && s.type === 'processing' && s.stage !== 'mix').map((s) => s.id);
+  if (step.type !== 'processing' || (lane.kind === 'source' && ['input', 'mix'].includes(step.stage))) return [];
+  const remaining = lane.steps.filter((s) => s !== step);
+  const anchors = remaining
+    .filter(
+      (s) => s.type !== 'splitter' && (s.stage !== 'mix' || lane.kind === 'output') && s.settings?.inserted !== false,
+    )
+    .map((s) => s.id);
+  if (lane.kind === 'output') anchors.unshift(null);
+  return anchors.filter((id) => {
+    const index = remaining.findIndex((s) => s.id === id);
+    const order = [...remaining.slice(0, index + 1), step, ...remaining.slice(index + 1)];
+    return order.every(
+      (s, j) => s.type !== 'selector' || s.pointB === 'entry' || order.slice(0, j).some((p) => p.id === s.pointB),
+    );
+  });
 }
 
 export function reorderLane(current, lane, step, after) {

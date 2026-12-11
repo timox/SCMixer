@@ -19,7 +19,6 @@ Item {
     property var dspLibrary: null
     property var overviewResource: null
     property var processingResources: null
-    property var signalTopology: null
     property var client: null
     property var store: null
     property var curves: null
@@ -29,19 +28,18 @@ Item {
     property string sourceId: ""
     property string output: "master"
     property string notice: ""
-    property bool showOverview: true
-    property bool showLanes: false
-    property bool showSignalGraph: false
+    property bool showOverview: false
+    property bool showLanes: true
     property var source: null
     property alias workspace: workspace
 
     readonly property var sources: store ? store.sources : null
 
     function settings(s) { return JSON.stringify([s.id, s.name, s.displayName, s.inputs, s.width, s.processing, s.variants, s.vizEnabled, s.vizIndex]); }
-    function show(id) { notice = ""; showLanes = false; showSignalGraph = false; showOverview = false; scope = "source"; sourceId = id; refresh(); }
+    function show(id) { notice = ""; showLanes = false; showOverview = false; scope = "source"; sourceId = id; refresh(); }
     // Action principale « Ajouter un traitement » : couloirs et bibliothèque d'insertion.
     function addProcessing() { showLanes = true; laneLoader.item?.openLibrary(); }
-    function showOutput(name) { notice = ""; showLanes = false; showSignalGraph = false; showOverview = false; scope = "output"; output = name; }
+    function showOutput(name) { notice = ""; showLanes = false; showOverview = false; scope = "output"; output = name; }
     function refresh() {
         if (!sources || sources.count === 0) {
             if (sourceId !== "")
@@ -114,7 +112,7 @@ Item {
         anchors.margins: 10
 
         Rectangle {
-            visible: !tab.showSignalGraph && !tab.showLanes
+            visible: !tab.showLanes
             objectName: "processing-target-rail"
             SplitView.minimumWidth: Math.min(110, processingSplit.width / 3)
             SplitView.preferredWidth: 180
@@ -137,13 +135,6 @@ Item {
                     Layout.fillWidth: true
                     text: qsTr("Couloirs")
                     onClicked: tab.showLanes = true
-                }
-                ActionButton {
-                    id: graphButton
-                    objectName: "pick-signal-graph"
-                    Layout.fillWidth: true
-                    text: qsTr("Graphe audio")
-                    onClicked: tab.showSignalGraph = true
                 }
                 SectionLabel { text: qsTr("Sources"); leftPadding: Theme.space1 }
                 ListView {
@@ -196,7 +187,7 @@ Item {
         }
 
         ColumnLayout {
-            visible: !tab.showSignalGraph && !tab.showLanes
+            visible: !tab.showLanes
             SplitView.fillWidth: true
             spacing: 6
             ProcessingOverview {
@@ -257,35 +248,6 @@ Item {
                     if (lane.kind === "source") tab.show(lane.sourceId)
                     else if (lane.kind === "output") tab.showOutput(lane.outputId)
                     workspace.pick(step.stage)
-                }
-            }
-        }
-        Loader {
-            SplitView.fillWidth: true
-            id: graphLoader
-            property bool hasSatellite: false
-            property string lastSelection: ""
-            active: (tab.showSignalGraph && tab.visible) || hasSatellite
-            visible: tab.showSignalGraph
-            sourceComponent: SignalGraphView {
-                selectionKey: graphLoader.lastSelection
-                onSelectionKeyChanged: graphLoader.lastSelection = selectionKey
-                onDetachedPanelsChanged: graphLoader.hasSatellite = detachedPanels
-                dspLibrary: tab.dspLibrary
-                topology: tab.signalTopology
-                onSettingsRequested: link => {
-                    if (link.scope === "insert") { tab.insertRequested(link.target, link.instanceId); return }
-                    if (link.scope === "source") tab.show(link.target)
-                    else if (link.scope === "output") tab.showOutput(link.target)
-                    else return
-                    workspace.pick(link.stage)
-                }
-                store: tab.store
-                client: tab.client
-                running: tab.store?.engine.status === "running" && tab.client?.connected === true
-                onBackRequested: {
-                    tab.showSignalGraph = false;
-                    graphButton.forceActiveFocus();
                 }
             }
         }

@@ -229,13 +229,18 @@ for (const width of [1, 2, 3]) {
   }
 }
 
-test('SynthDef mx_output_base : contrôles et défauts du contrat', async () => {
-  const groups = OUTPUT_GROUPS.filter((group) => !Object.hasOwn(SYNTHDEF_CATALOG.output, group));
-  const list = groups.flatMap((group) =>
-    Object.entries(outputControls(group, outputDefaults[group])).map(([key, value]) => [key, num(value)]),
-  );
-  checkControls((await defs()).get('mx_output_base'), list, WIRING.output, 'mx_output_base');
-});
+for (const group of OUTPUT_GROUPS.filter((group) => !Object.hasOwn(SYNTHDEF_CATALOG.output, group))) {
+  const name = 'mx_output_' + group;
+  test('SynthDef independante ' + name + ' : controles et defauts du contrat', async () => {
+    const list = Object.entries(outputControls(group, outputDefaults[group])).map(([key, value]) => [key, num(value)]);
+    checkControls(
+      (await defs()).get(name),
+      list,
+      group === 'clipper' ? WIRING.output : WIRING.output.filter((key) => key !== 'meterId'),
+      name,
+    );
+  });
+}
 
 for (const { slot, structural, models } of Object.values(SYNTHDEF_CATALOG.output)) {
   for (const model of models) {
@@ -298,7 +303,7 @@ test("aucune constante figée en position d'argument d'un UGen audité", async (
     (c.ugen === 'LinExp' && (c.index === 1 || c.index === 2)) || // domaine 0..1 du contrat
     (c.ugen === 'VarLag' && c.index >= 2) || // curvature, warp, start : EXCLUSIONS (rampe linéaire fixe, fixée à la construction)
     (c.ugen === 'VarLag' && c.index === 1 && c.value === 0.02 && /^mx_laneSelect_\d+$/.test(name)) || // fondu A/B de 20 ms du contrat Couloirs
-    (c.ugen === 'Lag' && c.index === 1 && c.value === 0.01 && /^mx_(eq_|output_base)/.test(name)) || // anti-clic du sélecteur Mute/Solo
+    (c.ugen === 'Lag' && c.index === 1 && c.value === 0.01 && /^mx_(eq_|output_(base|eq))/.test(name)) || // anti-clic du sélecteur Mute/Solo
     (c.ugen === 'DelayN' && c.index === 1) || // maxdelaytime de CompanderD : borne du contrat (attackMs)
     (c.ugen === 'Pan2' && c.index === 2) || // level interne de Splay (largeur >= 3), vérifié ci-dessous
     (c.ugen === 'Clip' && c.index >= 1 && /^mx_(hp|lp|mix_)/.test(name)); // bornage 0..1 du domaine de linexp (hp, lp) et de levelComp de Splay (mix) ; jamais en sortie
@@ -319,9 +324,10 @@ test('aucune constante numérique sur le chemin audio entre traitement et sortie
   // Seule exception : matrice mid/side des sorties, facteur 0.5 sur (L + R) et (L - R), sans paramètre (structure).
   const msMatrix = (p) => p.op === 'BinaryOpUGen/*' && p.value === 0.5;
   for (const [name, def] of await defs()) {
-    const offenders = def.path.filter((p) => !(name === 'mx_output_base' && msMatrix(p)));
+    const offenders = def.path.filter((p) => !(['mx_output_base', 'mx_output_sideHpf'].includes(name) && msMatrix(p)));
     assert.deepEqual(offenders, [], `${name} : constante numérique après traitement`);
-    if (name === 'mx_output_base') assert.equal(def.path.filter(msMatrix).length, 2, `${name} : matrice mid/side`);
+    if (['mx_output_base', 'mx_output_sideHpf'].includes(name))
+      assert.equal(def.path.filter(msMatrix).length, 2, `${name} : matrice mid/side`);
   }
 });
 

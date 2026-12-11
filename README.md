@@ -15,11 +15,23 @@ flowchart LR
 | Dossier | Rôle |
 |---|---|
 | `engine/` | Service moteur (Node.js) : API HTTP et WebSocket, contrat `engine/openapi.yaml`, graphe SuperCollider `engine/sc/`. Voir `engine/README.md`. |
-| `desktop/` | Interface Qt 6.12 (QML et C++) : console, traitements avec graphes, presets, routage, moteur, journal. Voir `desktop/README.md`. |
+| `desktop/` | Interface Qt 6.12 (QML et C++) : console, traitements en couloirs, presets, routage, moteur, journal. Voir `desktop/README.md`. |
 | `installer/` | Installateur Qt Installer Framework (interface, service, SuperCollider embarqué) et script de release. Voir `installer/README.md`. |
 | `docs/` | Spécification, plans de réalisation et maquettes. |
 
 L'API est le seul point de passage entre l'interface et le moteur : l'interface ne lit aucun fichier du moteur et n'affiche que l'état confirmé par l'API.
+
+## Références graphiques et maquettes
+
+[Projets d’inspiration : SIDbase, ZestBay, études et maquettes](docs/design/projets-inspiration.md).
+
+## Carte des traitements
+
+La vue **Traitements** utilise les couloirs ; le parcours d’arbre est abandonné. Glisser le corps d’une carte change sa position visuelle dans son couloir. Glisser son icône vers un point **+** change l’ordre audio ; Alt et les flèches gauche/droite restent disponibles. Depuis la bibliothèque, déposer un traitement sur un point **+** autorisé ; un dépôt ailleurs ne modifie pas la chaîne.
+
+Un répartiteur ouvre un sous-couloir par bande. Chaque bande possède ses traitements SC ou VST3 ; les branches rejoignent obligatoirement une somme avant la suite du couloir parent. Le placement graphique ne change ni les bus ni l’ordre d’exécution SC. Les traitements de sortie sont des nœuds indépendants : les insertions ne sont plus limitées à l’après-écrêteur.
+
+Voir les [règles SC et vérifications](docs/plans/2026-12-11-couloirs-carte-traitements.md) et les [références graphiques et maquettes](docs/design/projets-inspiration.md).
 
 ## Traitements des sources
 

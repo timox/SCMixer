@@ -30,6 +30,7 @@ Rectangle {
     objectName: "output-strip-" + output
     implicitWidth: Theme.outputStripWidth
     implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
+    readonly property real minimumContentHeight: contentLayout.Layout.minimumHeight + 2 * contentLayout.anchors.margins
     color: Theme.bgSurface
     radius: Theme.radiusCard
     border.color: Theme.borderStrong

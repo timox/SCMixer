@@ -14,8 +14,6 @@ import SCMixer.Theme
 
 FenetrePanneaux {
     id: win
-    property var signalTopology: null
-    property var nodeTree: null
     property var analyzerResource: null
     property var recordingResource: null
     property var processingResources: null
@@ -129,7 +127,58 @@ FenetrePanneaux {
         onglet = index
         appliquerDisposition()
     }
-    onClosing: {
+    property bool quitRequested: false
+    property bool stopForQuitPending: false
+    property bool quitConfirmed: false
+    property string quitError: ""
+    function finishQuit() {
+        if (!quitRequested || stopForQuitPending) return
+        const status = store?.engine?.status
+        if (["starting", "restoring", "stopping"].includes(status)) return
+        if (status === "stopped") {
+            quitConfirmed = true
+            close()
+            return
+        }
+        stopForQuitPending = true
+        engineCommands.stop(win, (ok, error) => {
+            stopForQuitPending = false
+            if (ok) {
+                quitConfirmed = true
+                close()
+            } else {
+                quitRequested = false
+                quitError = error || qsTr("L’arrêt de SuperCollider n’a pas été confirmé.")
+                quitErrorDialog.open()
+            }
+        })
+    }
+    Connections {
+        target: win.store
+        function onEngineChanged() {
+            if (win.quitRequested) Qt.callLater(win.finishQuit)
+        }
+    }
+    Styled.Dialog {
+        id: quitErrorDialog
+        objectName: "quit-error"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("Arrêt de SuperCollider impossible")
+        help: qsTr("SCMixer reste ouvert. Corrigez le problème puis réessayez de quitter.")
+        contentItem: Label {
+            text: win.quitError
+            color: Theme.textPrimary
+            wrapMode: Text.Wrap
+        }
+    }
+    onClosing: event => {
+        if (engineCommands && !quitConfirmed && store?.engine?.status !== "stopped") {
+            event.accepted = false
+            quitRequested = true
+            finishQuit()
+            return
+        }
         if (personnel) {
             dispositions.set(onglets[onglet], lireDisposition())
             enregistrerEspaces()
@@ -295,7 +344,7 @@ FenetrePanneaux {
                 return win.store.sources.count === 1 ? qsTr("1 source") : qsTr("%1 sources").arg(win.store.sources.count)
             if (win.espaceMesures) return win.masterOverview ? "Master" : measures.target?.label || ""
             const ws = traitements?.workspace
-            if (win.familleCourante !== Theme.traitements.label || !ws || traitements.showOverview || traitements.showSignalGraph || traitements.showLanes) return ""
+            if (win.familleCourante !== Theme.traitements.label || !ws || traitements.showOverview || traitements.showLanes) return ""
             const target = ws.isSource ? [ws.source?.displayName || ws.source?.name,ws.target].filter(Boolean).join(" · ") : ws.target
             const stage = ws.chain.find(entry => entry.stage === (ws.pickedStage || ws.selectedStage))
             return [target,stage?.label].filter(Boolean).join(" › ")
@@ -472,7 +521,6 @@ FenetrePanneaux {
                     id: traitements
                     overviewResource: win.overviewResource
                     processingResources: win.processingResources
-                    signalTopology: win.signalTopology
                     objectName: "processing"
                     anchors.fill: parent
                     client: win.client
@@ -626,8 +674,8 @@ FenetrePanneaux {
                 ouvert: false
                 EngineTab {
                     onJournalRequested: message => { win.ouvrir(logPane); diagnosticJournal.showMessage(message) }
-                    onGraphRequested: { win.ouvrir(processingPane); traitements.showSignalGraph = true }
-                    notifications: win.engineLog; commands: win.engineCommands; nodeTree: win.nodeTree; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
+                    onLanesRequested: { win.ouvrir(processingPane); traitements.showLanes = true }
+                    notifications: win.engineLog; commands: win.engineCommands; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
             }
             Panneau {
                 id: apiPane
@@ -663,7 +711,7 @@ FenetrePanneaux {
                     ScrollBar.vertical: Styled.ScrollBar {}
                     ScrollBar.horizontal: Styled.ScrollBar {}
                     contentWidth: Math.max(width, outputRow.implicitWidth)
-                    contentHeight: Math.max(height, outputRow.implicitHeight)
+                    contentHeight: Math.max(height, outputRow.Layout.minimumHeight)
                     RowLayout {
                         id: outputRow
                         width: outputScroll.contentWidth
@@ -678,6 +726,7 @@ FenetrePanneaux {
                                 resource: win.processingResources?.output(modelData) || null
                                 store: win.store
                                 enabled: win.client.connected
+                                Layout.minimumHeight: minimumContentHeight
                                 output: modelData
                                 onProcessingRequested: stage => win.afficherTraitements(modelData, true, stage)
                                 onRoutingRequested: win.ouvrir(routingPane)

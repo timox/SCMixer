@@ -514,7 +514,6 @@ export function laneVstOrderCode(session, previous) {
 
 /** Réglages d'un nœud fixe de sortie -> noms de contrôles (préfixés par l'étage). */
 function outputNodeControls(key, values) {
-  if (key === 'base') return Object.assign({}, ...Object.entries(values).map(([stage, v]) => outputControls(stage, v)));
   return outputControls(key, values);
 }
 

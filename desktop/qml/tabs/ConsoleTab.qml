@@ -82,14 +82,14 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.AutoFlickIfNeeded
             readonly property bool needsWidth: strips.implicitWidth > width
-            readonly property bool needsHeight: strips.implicitHeight > height
+            readonly property bool needsHeight: strips.Layout.minimumHeight > height
             // Une barre peut prendre l'espace nécessaire à l'autre axe.
-            readonly property real scrollGutter: needsHeight || (needsWidth && strips.implicitHeight + horizontalBar.implicitHeight > height)
+            readonly property real scrollGutter: needsHeight || (needsWidth && strips.Layout.minimumHeight + horizontalBar.implicitHeight > height)
                 ? verticalBar.implicitWidth : 0
             readonly property real bottomGutter: needsWidth || (needsHeight && strips.implicitWidth + verticalBar.implicitWidth > width)
                 ? horizontalBar.implicitHeight : 0
             contentWidth: Math.max(width, strips.implicitWidth + scrollGutter)
-            contentHeight: Math.max(height, strips.implicitHeight + bottomGutter)
+            contentHeight: Math.max(height, strips.Layout.minimumHeight + bottomGutter)
 
             ScrollBar.vertical: Styled.ScrollBar {
                 id: verticalBar
@@ -112,6 +112,14 @@ Item {
                     Layout.fillHeight: true
                     Layout.minimumWidth: currentItem ? currentItem.implicitWidth : 0
                     Layout.preferredHeight: tallestSource + 12
+                    Layout.minimumHeight: minimumSourceHeight + 12
+                    readonly property real minimumSourceHeight: {
+                        var highest = 0;
+                        for (var item of contentItem.children)
+                            if (item instanceof SourceStrip)
+                                highest = Math.max(highest, item.minimumContentHeight);
+                        return highest;
+                    }
                     readonly property real tallestSource: {
                         var highest = 0;
                         for (var item of contentItem.children)
@@ -140,7 +148,7 @@ Item {
                         // Les tranches se partagent la largeur, bornée (audit V-01).
                         width: Math.max(Theme.sourceStripWidth, Math.min(Theme.sourceStripMaxWidth,
                                (stripList.width - stripList.spacing * (stripList.count - 1)) / Math.max(1, stripList.count)))
-                        height: Math.max(implicitHeight, viewport.height - viewport.bottomGutter - 12)
+                        height: Math.max(minimumContentHeight, viewport.height - viewport.bottomGutter - 12)
                         client: tab.client
                         parameters: tab.store ? tab.store.parameters : ({})
                         resource: tab.processingResources?.source(model.sourceId) || null
@@ -162,7 +170,8 @@ Item {
                         dspLibrary: tab.dspLibrary
                         required property string modelData
                         Layout.fillHeight: true
-                        Layout.maximumHeight: Math.max(implicitHeight, viewport.height - viewport.bottomGutter - 12)
+                        Layout.minimumHeight: minimumContentHeight
+                        Layout.maximumHeight: Math.max(minimumContentHeight, viewport.height - viewport.bottomGutter - 12)
                         Layout.alignment: Qt.AlignTop
                         Layout.bottomMargin: 12
                         resource: tab.processingResources?.output(modelData) || null

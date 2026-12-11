@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtCore
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import SCMixer.Style as Styled
@@ -20,7 +21,8 @@ ColumnLayout {
     property bool libraryOpen: false
     property bool inspectorOpen: false
     property string focusedLane: ""
-    readonly property var detailRows: rows.filter(r => r.root.id === focusedLane)
+    property bool allLanes: true
+    readonly property var detailRows: allLanes ? rows : rows.filter(r => r.root.id === focusedLane)
     readonly property bool inDetail: detailRows.length > 0
     property bool destinationsOpen: true
     property var lanes: []
@@ -100,20 +102,67 @@ ColumnLayout {
     readonly property var rows: Presentation.rows(lanes)
     readonly property var currentRow: rows.find(row => row.owner.id === selectedOwner) || detailRows[0] || rows[0]
     readonly property var currentStep: currentRow?.steps.find(s => s.id === selectedStep)
+    property alias canvasViewport: list
+    property int wireRevision: 0
+    property var libraryDragOffer: null
+    property var movingStep: null
+    readonly property var canvasRows: detailRows.filter(row => !row.depth)
+    readonly property real canvasHeight: Math.max(Theme.laneCardHeight,list.height / Math.max(1,canvasRows.length) - Theme.controlHeight)
+    readonly property var canvasConnections: Presentation.connections(lanes)
+    Settings {
+        id: canvasSettings
+        category: "LaneCanvas"
+        property string placements: "{}"
+    }
+    readonly property var cardPositions: {
+        try {
+            const parsed = JSON.parse(canvasSettings.placements)
+            return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : ({})
+        } catch (error) { return ({}) }
+    }
+    onCardPositionsChanged: ++wireRevision
+    function placeCard(row,id,point,bounds,card,obstacles = []) {
+        if (!row.steps.some(step => step.id === id)) return
+        const safe = Presentation.cardPosition(0,bounds,card,point)
+        if (obstacles.some(box => Presentation.intersects(safe,card,box))) return
+        const next = Object.assign({},cardPositions,{[row.owner.id + "/" + id]:safe})
+        canvasSettings.placements = JSON.stringify(next)
+    }
+    function acceptsConnection(edge) {
+        if (!editable) return false
+        const row = rows.find(row => row.owner.id === edge.owner)
+        if (!row) return false
+        if (movingStep)
+            return movingStep.owner === edge.owner && row.owner.moveTargets?.[movingStep.step.id]?.includes(edge.after)
+                && edge.after !== movingStep.step.id
+                && (row.steps[row.steps.findIndex(step => step.id === movingStep.step.id)-1]?.id ?? null) !== edge.after
+        const offer = libraryDragOffer && matchingOffer(row,libraryDragOffer)
+        return !!offer && !offer.reason && offer.after?.includes(edge.after)
+    }
     property var dropHint: null
     function matchingOffer(row, offer) {
         return row?.owner.library?.find(e => e.type === offer.type && e.stage === offer.stage && e.variantId === offer.variantId);
     }
-    function locateOffer(entry, pointer, x, y) {
-        const pos = pointer.mapToItem(list.contentItem, x, y);
-        const index = list.indexAt(pos.x, pos.y);
-        const item = list.itemAtIndex(index);
-        dropHint = item ? item.offerAt(entry, pointer, x, y) : null;
-        return dropHint;
+    function locateOffer(entry,pointer,x,y) {
+        let hit = null
+        {
+            const p = pointer.mapToItem(list.contentItem,x,y)
+            const item = list.itemAtIndex(list.indexAt(p.x,p.y))
+            hit = item?.offerAt(entry,pointer,x,y) || null
+        }
+        dropHint = hit
+        return hit
     }
+    function locateMove(pointer,x,y) {
+        const p=pointer.mapToItem(list.contentItem,x,y)
+        dropHint=list.itemAtIndex(list.indexAt(p.x,p.y))?.hitAt(pointer,x,y) || null
+        return dropHint
+    }
+
     function revealLane(id) {
         const root = rows.find(r => !r.depth && r.lane.id === id);
         if (!root) return;
+        allLanes = false;
         focusedLane = id;
         if (selectedLane !== id || !currentStep)
             select(root, root.steps[0]);
@@ -124,7 +173,13 @@ ColumnLayout {
         if (!inDetail && lanes.length)
             revealLane(selectedLane || lanes[0].id);
     }
+    function showAllLanes() {
+        allLanes = true;
+        focusedLane = "";
+        navigationFocus.restart();
+    }
     function showOverview() {
+        allLanes = false;
         focusedLane = "";
         navigationFocus.restart();
     }
@@ -144,12 +199,18 @@ ColumnLayout {
         }
     }
     function revealSelection(focusCard = false) {
-        const index = detailRows.findIndex(r => r.owner.id === selectedOwner);
-        if (index < 0) return;
-        list.positionViewAtIndex(index,ListView.Contain);
-        list.forceLayout();
-        list.itemAtIndex(index)?.revealStep(selectedStep,focusCard);
+        const row = rows.find(row => row.owner.id === selectedOwner)
+        const index = canvasRows.findIndex(r => r.root.id === row?.root.id)
+        if (index < 0) return
+        list.positionViewAtIndex(index,ListView.Contain)
+        list.forceLayout()
+        const item=list.itemAtIndex(index)?.findRow(selectedOwner)
+        item?.revealStep(selectedStep,focusCard)
+        const point=item?.port(selectedStep,"in",list.contentItem)
+        if (point && (point.y < list.contentY+Theme.laneCardHeight/2 || point.y > list.contentY+list.height-Theme.laneCardHeight/2))
+            list.contentY=Math.max(0,Math.min(list.contentHeight-list.height,point.y-list.height/2))
     }
+
     readonly property var stops: {
         const items = [];
         for (const row of detailRows)
@@ -298,7 +359,7 @@ ColumnLayout {
             monitor(rows.find(r => r.owner.id === u.step) || row, u.inverse, true);
         else if (u.kind === "destinations")
             setDestinations(row.lane, u.inverse, true);
-        else if (u.inverse.after)
+        else if (Object.prototype.hasOwnProperty.call(u.inverse, 'after'))
             move(row.lane, {
                 id: u.step
             }, u.inverse.after, true);
@@ -433,15 +494,21 @@ ColumnLayout {
         ActionButton {
             id: back
             objectName: "lane-back"
-            text: view.inDetail ? qsTr("Vue d’ensemble") : qsTr("Retour")
+            text: view.inDetail ? qsTr("Liste des couloirs") : qsTr("Retour")
             onClicked: view.inDetail ? view.showOverview() : view.backRequested()
         }
         Label {
-            text: view.inDetail ? view.detailRows[0].title : qsTr("Couloirs")
+            text: view.allLanes ? qsTr("Tous les couloirs") : view.inDetail ? view.detailRows[0].title : qsTr("Couloirs")
             elide: Text.ElideRight
             color: Theme.textPrimary
             font.weight: Font.DemiBold
             Layout.fillWidth: true
+        }
+        ActionButton {
+            objectName: "lane-show-all"
+            text: qsTr("Tous les couloirs")
+            visible: !view.allLanes && view.lanes.length > 0
+            onClicked: view.showAllLanes()
         }
         ActionButton {
             text: qsTr("Nouveau couloir…")
@@ -691,7 +758,7 @@ ColumnLayout {
                     font.pixelSize: Theme.fontSmall
                 }
             }
-            model: view.detailRows
+            model: view.canvasRows
             ScrollBar.vertical: ScrollBar {}
             // Canevas des couloirs : fond bgCanvas et grille pointillée (maquette 02-couloirs).
             Canvas {
@@ -718,8 +785,15 @@ ColumnLayout {
                 anchors.bottomMargin: Theme.space4
                 visible: list.width >= implicitWidth + 2 * Theme.space4
                 items: [{keys: [qsTr("Glisser")], text: qsTr("depuis la bibliothèque pour insérer")},
-                    {keys: [qsTr("Alt"), "←", "→"], text: qsTr("pour déplacer")},
+                    {keys: [qsTr("Glisser la carte")], text: qsTr("pour la placer · icône pour changer l’ordre")},
                     {keys: [qsTr("Clic droit")], text: qsTr("sur une carte pour la fiche DSP")}]
+            }
+            LaneCanvasLinks {
+                id: canvasLinks
+                parent: list.contentItem
+                z: 2
+                controller: view
+                viewport: list
             }
             delegate: LaneRow {
                 required property var modelData
@@ -727,7 +801,7 @@ ColumnLayout {
                 controller: view
                 row: modelData
                 width: list.width
-                sectionTitle: !row.depth && row.lane.kind !== view.detailRows[index - 1]?.lane.kind ? ({
+                sectionTitle: !row.depth && row.lane.kind !== view.canvasRows[index - 1]?.lane.kind ? ({
                         source: qsTr("Sources"),
                         bus: qsTr("Bus"),
                         output: qsTr("Sorties")

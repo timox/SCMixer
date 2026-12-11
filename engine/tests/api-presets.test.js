@@ -92,7 +92,7 @@ test("presets : création, liste, application qui restaure exactement l'instanta
   assert.match(code, new RegExp(`~mxReplaceSource\\.\\("${b.id}"`));
   assert.match(code, new RegExp(`~mxAddSource\\.\\("${a.id}"`));
   assert.ok(code.indexOf('~mxRemoveSource') < code.indexOf('~mxAddSource'), 'retrait avant ajout');
-  assert.match(code, /~mxOutputApply\.\(\\cue, \[\(op: \\ensure, key: \\base, /);
+  assert.match(code, /~mxOutputApply\.\(\\cue, \[\(op: \\ensure, key: \\infraHpf, /);
 
   // Les identifiants ne sont jamais réutilisés : la source suivante ne reprend pas celui de C.
   const d = (await h.call('POST', '/api/sources', { name: 'D', firstChannel: 20, width: 1 })).body;

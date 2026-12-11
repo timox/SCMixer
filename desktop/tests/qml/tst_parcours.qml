@@ -92,6 +92,54 @@ TestCase {
             essayer()
         } finally { panneau.flottant = false }
     }
+    QtObject {
+        id: quitCommands
+        property int calls: 0
+        property var ack: null
+        function stop(owner, done) { ++calls; ack = done }
+    }
+    function test_quitterAttendArretConfirme() {
+        quitCommands.calls = 0
+        fenetre.engineCommands = quitCommands
+        fenetre.close()
+        compare(fenetre.visible, true)
+        compare(quitCommands.calls, 1)
+        fenetre.close()
+        compare(quitCommands.calls, 1)
+        quitCommands.ack(true, "")
+        tryCompare(fenetre, "visible", false)
+    }
+    function test_quitterRefusGardeFenetre() {
+        quitCommands.calls = 0
+        fenetre.engineCommands = quitCommands
+        fenetre.close()
+        quitCommands.ack(false, "Arrêt refusé")
+        compare(fenetre.visible, true)
+        compare(fenetre.quitError, "Arrêt refusé")
+        const dialog = findChild(fenetre, "quit-error")
+        tryCompare(dialog, "opened", true)
+        dialog.close()
+        fenetre.close()
+        compare(quitCommands.calls, 2)
+        quitCommands.ack(true, "")
+        tryCompare(fenetre, "visible", false)
+    }
+    function test_quitterAttendTransition() {
+        const state = JSON.parse(JSON.stringify(stateFixture))
+        state.engine.status = "starting"
+        testBridge.applyState(state)
+        quitCommands.calls = 0
+        fenetre.engineCommands = quitCommands
+        fenetre.close()
+        compare(quitCommands.calls, 0)
+        compare(fenetre.visible, true)
+        state.engine.status = "running"
+        testBridge.applyState(state)
+        tryCompare(quitCommands, "calls", 1)
+        quitCommands.ack(true, "")
+        tryCompare(fenetre, "visible", false)
+    }
+
     function test_barreCommuneEtroite() {
         demarrerPriseSimulee()
         const barre = findChild(fenetre, "engine-bar")

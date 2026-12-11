@@ -77,7 +77,7 @@ public:
     Q_INVOKABLE void createBus(const QString &name, int width, const QVariantList &destinations, QObject *owner,
                                QJSValue done);
     Q_INVOKABLE void removeBus(const QString &lane, qint64 revision, QObject *owner, QJSValue done);
-    Q_INVOKABLE void moveStep(const QString &lane, const QString &step, const QString &after, qint64 revision,
+    Q_INVOKABLE void moveStep(const QString &lane, const QString &step, const QVariant &after, qint64 revision,
                               QObject *owner, QJSValue done);
     Q_INVOKABLE QObject *source(const QString &id);
     Q_INVOKABLE QObject *output(const QString &id);

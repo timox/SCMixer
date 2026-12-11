@@ -49,7 +49,7 @@ server.waitForBoot({
     raised = false;
     try {
       ~mxOutputApply.(\master, [(op: \ensure, key: \compressor, def: ~mxCompressorDefs[\FaustRMS],
-        controls: (inserted: 1, compressorThresholdDb: -20, compressorBypass: 0), after: \base)], [\base, \compressor])
+        controls: (inserted: 1, compressorThresholdDb: -20, compressorBypass: 0), after: \clipper)], ~mxOutputChainStages ++ [\compressor])
     } { |error| raised = error.errorString.find("indisponible").notNil };
     check.(~mxOutputs[\master][\nodes][\compressor].isNil, "compresseur indisponible présent dans le graphe");
     check.(raised, "insertion de FaustRMS indisponible acceptée");

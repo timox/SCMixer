@@ -67,12 +67,18 @@ test("étages à une seule SynthDef : champ seul ; étages de la SynthDef d'entr
   assert.match(code, /\bband1Freq: 1000\b/);
 });
 
-test('sorties : base à contrôles préfixés, compresseur et limiteur seulement insérés', () => {
+test('sorties : commandes par traitement et compresseur et limiteur seulement inseres', () => {
   let s = emptySession();
   const base = outputConvergeCode(s, 'master');
-  assert.match(base, /^~mxOutputApply\.\(\\master, \[\(op: \\ensure, key: \\base, def: \\mx_output_base, controls: \(/);
+  assert.match(
+    base,
+    /^~mxOutputApply\.\(\\master, \[\(op: \\ensure, key: \\infraHpf, def: \\mx_output_infraHpf, controls: \(/,
+  );
   assert.match(base, /\beqBand1Freq: 1000\b/);
-  assert.match(base, /\(op: \\keep, keys: \[\\base\]\)\], \[\\base\]\)$/);
+  assert.match(
+    base,
+    /\(op: \\keep, keys: \[\\infraHpf, \\sideHpf, \\eq, \\mix, \\clipper\]\)\], \[\\infraHpf, \\sideHpf, \\eq, \\mix, \\clipper\]\)$/,
+  );
   s = setOutputStage(s, 'cue', 'compressor', { inserted: true }, true);
   s = setOutputStage(s, 'cue', 'limiter', { inserted: true }, true);
   const cue = outputConvergeCode(s, 'cue');
@@ -86,8 +92,8 @@ test('sorties : base à contrôles préfixés, compresseur et limiteur seulement
   const mix = outputLaneCode(setOutputStage(s, 'cue', 'mix', { volume: 0.5 }, true), s);
   assert.equal(
     mix,
-    '~mxOutputApply.(\\cue, [(op: \\set, key: \\base, controls: (mixVolume: 0.5, mixControlLag: 0))], ' +
-      '[\\base, \\compressor, \\limiter])',
+    '~mxOutputApply.(\\cue, [(op: \\set, key: \\mix, controls: (mixVolume: 0.5))], ' +
+      '[\\infraHpf, \\sideHpf, \\eq, \\mix, \\clipper, \\compressor, \\limiter])',
   );
 });
 

@@ -1779,7 +1779,7 @@ components:
       type: object
       additionalProperties: false
       properties:
-        after: { type: string, minLength: 1 }
+        after: { type: [string, 'null'], minLength: 1 }
         bypass: { type: boolean }
         settings: { type: object, minProperties: 1 }
         revision: { type: integer, minimum: 1 }

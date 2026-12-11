@@ -19,7 +19,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true; Layout.fillHeight: true
-        Layout.minimumHeight: fader.implicitHeight
+        Layout.minimumHeight: Theme.controlHeight * 2
         spacing: 3
         Item {
             Layout.preferredWidth: 22; Layout.fillHeight: true

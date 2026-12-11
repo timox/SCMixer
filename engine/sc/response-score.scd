@@ -5,8 +5,8 @@
   var answer, cond = Condition(false), resp;
   var observed = Dictionary.new, commands = List.new, defs = Set.new;
   var width = if(output) { 2 } { owner[\width] };
-  var stages = if(output) { [\base] } { owner[\order].reject { |stage| [\inputCompressor, \dyn].includes(stage) } };
-  var live = owner[\nodes], bus = 4;
+  var stages = if(output) { [\reader] ++ ~mxOutputChainStages } { owner[\order].reject { |stage| [\inputCompressor, \dyn].includes(stage) } };
+  var live = if(output) { owner[\nodes].copy.put(\reader,owner[\reader]) } { owner[\nodes] }, bus = 4;
   var program = owner[\laneProgram], extra = Dictionary.new, busMap = Dictionary.new;
   var orderedIds = List.new, inserts = List.new;
   var parseNode, cursor = 2;
@@ -81,7 +81,11 @@
       if(stage == \input) {
         width.do { |i| vals[("inputChannel" ++ i).asSymbol] = 0 };
       };
-      if(stage == \base) { vals[\in] = 2; vals[\out] = 0; vals[\clipperEnabled] = 0 };
+      if(output and: { laneId.isNil }) {
+        vals[\in] = if(stage == \reader) { 2 } { 0 };
+        vals[\out] = 0;
+        if(stage == \clipper) { vals[\clipperEnabled] = 0 };
+      };
       if(stage == \mix) { vals[\out] = 0; vals[\cueOut] = bus + width; vals[\fadeSeconds] = 0 };
       if(kind == \pitch) { vals[\blend] = -1 };
       if(laneId.notNil) {

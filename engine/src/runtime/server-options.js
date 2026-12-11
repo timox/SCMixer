@@ -17,7 +17,7 @@ import { ATTACK_MS_MAX, LIMITER_DUR_MAX_MS, MAX_CHANNELS, PITCH_WINDOW_MAX_SECON
  *    mx_dyn_w = 5 w + 4 dès deux canaux (2 : 14, 3 : 19, 8 : 44, 64 : 324, 256 : 1284) ;
  *    pitch/eq/hp4/lp4/lpmoog 2 w + 1, in/mix environ w + 26 ; SynthDefs de sortie : maximum de 14.
  *  - nœuds : 1 groupe + 10 Synths par source = 11 ; moteur : root, groupe par défaut, 3 groupes,
- *    2 bases, 2 compresseurs, 2 limiteurs, 2 écrivains et 1 sonde = 14.
+ *    2 lecteurs, 10 traitements, 2 compresseurs, 2 limiteurs, 2 écrivains et 1 sonde = 24.
  *  - mémoire temps réel : tampons de lignes à retard des UGens (PitchShift, DelayN, Limiter) et
  *    structures des Synths, mesurés par saturation de memSize sur un scsynth de test.
  */
@@ -31,8 +31,9 @@ const NUM_OUTPUTS = 8;
 export const MIN_INPUT_CHANNELS = 2;
 const BLOCK_SIZE = 64; // défaut de ServerOptions.blockSize, non modifié : 64 images par bloc de contrôle
 const ENGINE_PRIVATE_BUSES = 8;
-// Hors sources : root/default/groups (5), base + compresseur + limiteur + writer pour Master/Cue (8), sonde (1).
-const ENGINE_NODES = 14;
+// Hors sources : root/default/groups (5), neuf noeuds independants pour Master et Cue (18), sonde (1).
+const OUTPUT_NODES = 9; // lecteur, cinq traitements, compresseur, limiteur, ecrivain
+const ENGINE_NODES = 5 + 2 * OUTPUT_NODES + 1;
 const NODES_PER_SOURCE = 11;
 
 /** Plancher : défauts de ServerOptions (maxNodes 1024, numWireBufs 64). */
@@ -63,7 +64,7 @@ export const SYNTHDEF_TIMEOUT_SECONDS = 5;
 const DELAYN_OVERHEAD = 1.28; // mesuré : 82 Ko pour 2 x 32 Ko de tampon
 const LIMITER_BYTES_PER_48K = 24 * 1024; // mesuré : 19,3 Ko pour deux canaux, dur = 0,01 s
 const LIMITER_MEASURED_DUR_MS = 10; // le tampon est proportionnel à dur (Limiter.schelp : tampon de retard de dur secondes)
-const OUTPUT_SYNTH_BYTES = 64 * 1024; // estimation par Synth de sortie (base ou insert)
+const OUTPUT_SYNTH_BYTES = 64 * 1024; // estimation par Synth de sortie (traitement ou routage)
 const FIXED_BYTES = 1024 * 1024;
 
 const pow2ceil = (n) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
@@ -90,9 +91,9 @@ function outputBytes(sampleRate) {
   // dur du contrat jusqu'à LIMITER_DUR_MAX_MS : dimensionné pour le maximum (le tampon est fixé à la création du Synth).
   const limiter =
     LIMITER_BYTES_PER_48K * Math.ceil(sampleRate / 48000) * Math.ceil(LIMITER_DUR_MAX_MS / LIMITER_MEASURED_DUR_MS);
-  // Deux sorties ; chacune peut porter un CompanderD, un Limiter et le Synth de base.
+  // Deux sorties ; tous leurs traitements et routages sont des noeuds distincts.
   const limiterReference = 2 * pow2ceil(Math.ceil((2 * LIMITER_DUR_MAX_MS * sampleRate) / 1000) + BLOCK_SIZE) * 4;
-  return 2 * (delay + limiter + limiterReference + 3 * OUTPUT_SYNTH_BYTES);
+  return 2 * (delay + limiter + limiterReference + OUTPUT_NODES * OUTPUT_SYNTH_BYTES);
 }
 
 /** Besoins bruts (sans marge) pour un dimensionnement donné. */

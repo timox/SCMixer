@@ -169,19 +169,22 @@
 };
 // dsp:end mxMeasuredGain
 // dsp:begin mxOutputDef
-~mxOutputDef = { |name|
+~mxOutputDef = { |name, only|
   ~mxFinalizeTrace.(SynthDef(name, {
     var in = \in.kr(0), out = \out.kr(0);
     var sig = In.ar(in, 2);
     var lg = { |group, field, default| ~mxLg.(group, field, default) };
     var mid, side, correction;
 
+    if(only.isNil or: { only == \infraHpf }) {
     // graph:begin outputInfra
     sig = ~mxTraceStage.(\infraHpf, \outputInfra, {
       sig + ((HPF.ar(sig, lg.(\infraHpf, \hz, 25), lg.(\infraHpf, \mul, 1), lg.(\infraHpf, \add, 0)) - sig)
         * lg.(\infraHpf, \enabled, 0))
     });
     // graph:end outputInfra
+    };
+    if(only.isNil or: { only == \sideHpf }) {
     // graph:begin outputSide
     sig = ~mxTraceStage.(\sideHpf, \outputSide, {
       mid = (sig[0] + sig[1]) * 0.5;
@@ -191,14 +194,20 @@
       [mid + side, mid - side]
     });
     // graph:end outputSide
+    };
+    if(only.isNil or: { only == \eq }) {
     // graph:begin outputEq
     sig = ~mxTraceStage.(\eq, \outputEq, { ~mxEqChain.(sig, \eq, 200) });
     // graph:end outputEq
+    };
 
     // Le volume précède le compresseur final.
+    if(only.isNil or: { only == \mix }) {
     // graph:begin outputVolume
     sig = ~mxTraceStage.(\mix, \outputVolume, { sig * lg.(\mix, \volume, 1) });
     // graph:end outputVolume
+    };
+    if(only.isNil or: { only == \clipper }) {
     // graph:begin outputClip
     sig = ~mxTraceStage.(\clipper, \outputClip, {
       correction = (Clip.ar(sig, lg.(\clipper, \lo, -1), lg.(\clipper, \hi, 1)) - sig) * lg.(\clipper, \enabled, 0);
@@ -209,11 +218,22 @@
       sig + correction
     });
     // graph:end outputClip
+    };
 
-    Out.ar(out, sig);
+    if(only.isNil) { Out.ar(out, sig) } { ReplaceOut.ar(out, sig) };
   }))
 };
 // dsp:end mxOutputDef
+
+~mxOutputChainStages = #[infraHpf, sideHpf, eq, mix, clipper];
+~mxOutputStageDefs = (infraHpf: \mx_output_infraHpf, sideHpf: \mx_output_sideHpf,
+  eq: \mx_output_eq, mix: \mx_output_mix, clipper: \mx_output_clipper);
+// dsp:begin mx_output_reader
+~mxOutputReaderDef = SynthDef(\mx_output_reader, { |in, out|
+  ReplaceOut.ar(out, In.ar(in, 2));
+});
+// dsp:end mx_output_reader
+
 
 // Les inserts lisent et réécrivent le bus stéréo fixe, dans l'ordre explicite des nœuds du groupe.
 // dsp:begin mxOutputCompressorDef
@@ -261,7 +281,7 @@
 // SynthDefs de sortie : la base fixe et un insert par variante de compresseur.
 ~mxBuildOutputDefs = { |faust|
   var defs = [
-    ~mxOutputDef.(\mx_output_base),
+    ~mxOutputReaderDef,
     ~mxOutputLimiterDef,
     // dsp:begin mx_output_compander
     ~mxOutputCompressorDef.(\mx_output_compander, { |sig, threshold, below, above, attack, release, mul, add|
@@ -293,7 +313,7 @@
     // dsp:end mx_output_faustRMS
     ];
   };
-  defs
+  defs ++ ~mxOutputChainStages.collect { |stage| ~mxOutputDef.(~mxOutputStageDefs[stage], stage) }
 };
 
 // Écrivain matériel unique ; la chaîne de traitement est calculée sur son bus fixe avant lui.
@@ -428,15 +448,16 @@
   ~mxOutputs = IdentityDictionary.new;
   [\master, \cue].do { |name, index|
     var bus = Bus.audio(server, 2);
-    var params = ~mxDefaults.(\mx_output_base);
-    params[\in] = if(name == \master) { ~mxMasterBus.index } { ~mxCueBus.index };
-    params[\out] = bus.index;
-    params[\meterId] = index;
-    ~mxOutputs[name] = (name: name, bus: bus, model: \Compander,
-      limiterDurMs: 10, nodes: IdentityDictionary.new);
-    ~mxOutputs[name][\nodes][\base] = Synth.tail(~mxOutputGroup, \mx_output_base, params.asKeyValuePairs);
-    ~mxOutputs[name][\writer] = Synth.tail(~mxOutputGroup, \mx_output_writer, [
-      \in, bus.index, \out, index * 2, \meterId, index * 2]);
+    var state = (name:name, bus:bus, model:\Compander, limiterDurMs:10, nodes:IdentityDictionary.new);
+    state[\reader] = Synth.tail(~mxOutputGroup, \mx_output_reader, [
+      \in, if(name == \master) { ~mxMasterBus.index } { ~mxCueBus.index }, \out, bus.index]);
+    ~mxOutputChainStages.do { |stage|
+      state[\nodes][stage] = Synth.tail(~mxOutputGroup, ~mxOutputStageDefs[stage],
+        [\in,bus.index,\out,bus.index,\meterId,index]);
+    };
+    state[\writer] = Synth.tail(~mxOutputGroup, \mx_output_writer, [
+      \in,bus.index,\out,index*2,\meterId,index*2]);
+    ~mxOutputs[name] = state;
   };
   server.sync;
   ~mxInitDone = true;
@@ -515,9 +536,11 @@
 ~mxSignalPorts = { |rows, writerChannel|
   var server = ~mxServer, condition = Condition(false), responders = List.new, pending = rows.size;
   var messages = rows.collect { |row|
-    var stage = row[1].asSymbol, names = switch(stage,
+    var stage = row[1].asSymbol;
+    var outputStage = ~mxOutputStageDefs.includesKey(stage) and: { row[2].asString.beginsWith("mx_output_") };
+    var names = if(outputStage) { [\in,\out] } { switch(stage,
       \mix, { [\bus, \out, \cueOut] },
-      \base, { [\in, \out] },
+      \reader, { [\in, \out] },
       \writer, { [\in, \out] },
       \laneSplit, { [\bus, \low, \high] },
       \laneSum, { [\left, \right, \bus] },
@@ -525,23 +548,23 @@
       \laneSelect, { [\bus,\left] },
       \vst, { [\inBus, \outBus] },
       \vstReturn, { [\wetBus, \bus] },
-      { [\bus] });
+      { [\bus] }) };
     responders.add(OSCFunc({ |reply|
       var pairs = reply.drop(2).clump(2);
       if(row[4].isNil and: { pairs.collect { |pair| pair[0].asSymbol } == names }) {
         var values = pairs.collect { |pair| if(pair[1].isNumber) { pair[1].asInteger } { -1 } };
         row[3] = if(stage == \input) { -1 } { values[0] };
-        row[4] = switch(stage,
+        row[4] = if(outputStage) { [values[1]] } { switch(stage,
           \mix, { [values[1], values[2]] },
           \laneSplit, { [values[1], values[2]] },
           \laneTap, { [values[1]] },
           \laneSelect, { row[6] = values[1]; [values[0]] },
           \laneSum, { row[6] = values[1]; [values[2]] },
-          \base, { [values[1]] },
+          \reader, { [values[1]] },
           \writer, { writerChannel.value(values[1] + 1); [] },
           \vst, { [values[1]] },
           \vstReturn, { row[6] = values[1]; [values[1]] },
-          { [values[0]] });
+          { [values[0]] }) };
         pending = pending - 1;
         if(pending == 0) { condition.test = true; condition.signal };
       };
@@ -564,9 +587,9 @@
   if(output) {
     state = ~mxOutputs[id.asSymbol];
     group = ~mxOutputGroup;
-    nodes = state[\nodes].copy.put(\writer, state[\writer]);
+    nodes = state[\nodes].copy.put(\reader,state[\reader]).put(\writer, state[\writer]);
     other = ~mxOutputs[if(id.asSymbol == \master) { \cue } { \master }];
-    otherOutputNodes = other[\nodes].values.asArray.add(other[\writer]).collect(_.nodeID);
+    otherOutputNodes = other[\nodes].values.asArray.add(other[\reader]).add(other[\writer]).collect(_.nodeID);
     if(other[\laneProgram].notNil) { otherOutputNodes = otherOutputNodes ++ other[\laneProgram][\nodes].collect(_.nodeID).asArray };
     sum = if(id.asSymbol == \master) { ~mxMasterBus.index } { ~mxCueBus.index };
   } {
@@ -590,7 +613,7 @@
     } { laneNode.notNil } {
       rows.add([entry[0],laneNode[\kind].asString,entry[2].asString,-1,nil,nil,-1]);
     } { stage.notNil } {
-      if([\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix, \base, \compressor, \limiter, \writer].includes(stage).not) {
+      if([\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix, \reader, \infraHpf, \sideHpf, \clipper, \compressor, \limiter, \writer].includes(stage).not) {
         Error("Ports audio non décrits pour l’étage " ++ stage).throw
       };
       rows.add([entry[0], stage.asString, entry[2].asString, -1, nil])
@@ -910,7 +933,7 @@
       \replace, { nodeOf.(key); ~mxSourceInstall.(source, key, op[\def], op[\controls], nil) },
       \create, {
         if(nodes[key].notNil) { Error("Nœud déjà présent dans " ++ id ++ " : " ++ key).throw };
-        ~mxSourceInstall.(source, key, op[\def], op[\controls], nodeOf.(op[\after]));
+        ~mxSourceInstall.(source, key, op[\def], op[\controls], anchorOf.(op[\after]));
       },
       \free, { nodeOf.(key).free; nodes.removeAt(key) },
       \move, {
@@ -986,14 +1009,15 @@
 // Installe le nœud `key` (création après `predecessor`, ou remplacement en place) avec la SynthDef `defName`.
 ~mxOutputInstall = { |state, key, defName, controls, predecessor|
   var model;
-  if(key == \base) { Error("La base de sortie n'est jamais recréée").throw };
   if(key == \compressor) {
     model = ~mxCompressorDefs.findKeyForValue(defName);
     if(model.isNil) { Error("SynthDef de compresseur inconnue : " ++ defName).throw };
     if(~mxModels[model] != true) { Error("Modèle de compresseur indisponible : " ++ model).throw };
   };
   state[\nodes][key] = ~mxInstallStage.(state[\nodes][key], predecessor, defName,
-    [\bus, state[\bus].index] ++ ~mxForDef.(defName, ~mxControls.(controls), true));
+    ~mxForDef.(defName, [\bus,state[\bus].index,\in,state[\bus].index,\out,state[\bus].index,
+      \meterId,if(state[\name] == \master) { 0 } { 1 }], false)
+      ++ ~mxForDef.(defName, ~mxControls.(controls), true));
   if(key == \compressor) { state[\model] = model };
   if(key == \limiter) { state[\limiterDurMs] = controls[\limiterDurMs] };
 };
@@ -1007,12 +1031,13 @@
     if(node.isNil) { Error("Nœud absent de la sortie " ++ output ++ " : " ++ key).throw };
     node
   };
-  anchorOf = { |key| if(key.isNil) { nil } { nodeOf.(key) } };
+  anchorOf = { |key| if(key.isNil) { state[\reader] } { nodeOf.(key) } };
   // SynthDef de base du nœud (une variante installée garde les contrôles de sa base).
-  baseDef = { |key| switch(key, \base, { \mx_output_base }, \compressor, { ~mxCompressorDefs[state[\model]] },
-    { \mx_output_limiter }) };
+  baseDef = { |key| switch(key,
+    \compressor, { ~mxCompressorDefs[state[\model]] },
+    \limiter, { \mx_output_limiter }, { ~mxOutputStageDefs[key] }) };
   set = { |key, controls|
-    var args = ~mxForDef.(baseDef.(key), ~mxControls.(controls), true, key != \base);
+    var args = ~mxForDef.(baseDef.(key), ~mxControls.(controls), true, true);
     if(args.notEmpty) { nodeOf.(key).set(*args) };
   };
   ops.do { |op|
@@ -1022,22 +1047,21 @@
       \replace, { nodeOf.(key); ~mxOutputInstall.(state, key, op[\def], op[\controls], nil) },
       \create, {
         if(nodes[key].notNil) { Error("Nœud déjà présent dans la sortie " ++ output ++ " : " ++ key).throw };
-        ~mxOutputInstall.(state, key, op[\def], op[\controls], nodeOf.(op[\after]));
+        ~mxOutputInstall.(state, key, op[\def], op[\controls], anchorOf.(op[\after]));
       },
       \free, { nodeOf.(key).free; nodes.removeAt(key) },
       \move, { ~mxServer.sendMsg('/n_after', nodeOf.(key).nodeID, anchorOf.(op[\after]).nodeID) },
       \ensure, {
         case
         { nodes[key].isNil } { ~mxOutputInstall.(state, key, op[\def], op[\controls], anchorOf.(op[\after])) }
-        { key != \base and: {
-          baseDef.(key) != op[\def]
-            or: { key == \limiter and: { op[\controls][\limiterDurMs] != state[\limiterDurMs] } } } } {
+        { baseDef.(key) != op[\def]
+            or: { key == \limiter and: { op[\controls][\limiterDurMs] != state[\limiterDurMs] } } } {
           ~mxOutputInstall.(state, key, op[\def], op[\controls], nil)
         }
         { set.(key, op[\controls]) };
       },
       \keep, {
-        [\compressor, \limiter].do { |k|
+        nodes.keys.copy.do { |k|
           if(nodes[k].notNil and: { op[\keys].includes(k).not }) { nodes[k].free; nodes.removeAt(k) }
         };
       },
@@ -1045,7 +1069,7 @@
     );
   };
   // Les nœuds de la sortie doivent se suivre dans l'ordre du plan, avant son écrivain.
-  expected = order.collect { |key| nodeOf.(key).nodeID } ++ [state[\writer].nodeID];
+  expected = [state[\reader].nodeID] ++ order.collect { |key| nodeOf.(key).nodeID } ++ [state[\writer].nodeID];
   actual = ~mxQueryStageGroup.(~mxOutputGroup, []).collect(_.first).select { |node| expected.includes(node) };
   if(actual != expected) { Error("Ordre des nœuds de sortie non confirmé dans scsynth : " ++ output).throw };
   true

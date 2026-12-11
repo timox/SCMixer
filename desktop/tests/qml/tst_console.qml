@@ -77,6 +77,19 @@ Item {
         function init() { testBridge.reset(); tab.list.positionViewAtBeginning(); fakeApi.calls = []; tab.notice = ""; tab.dialog.close(); }
         function cleanup() { root.width = 1400; root.height = 900; }
 
+        function test_faderShrinksWithoutVerticalScroll() {
+            root.height = 700
+            const source = strip("src-1")
+            const fader = child(source,"fader-volume")
+            const viewport = child(tab,"console-viewport")
+            waitForPolish(tab)
+            const tall = fader.height
+            root.height = 400
+            waitForPolish(tab)
+            tryVerify(() => fader.height < tall)
+            tryCompare(viewport,"contentHeight",viewport.height)
+            verify(fader.trackHeight > 0)
+        }
         function test_fourStereoPairsFitInsideStrip() {
             const state = clone(stateFixture);
             const first = state.sources[0];
