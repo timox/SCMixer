@@ -5,7 +5,11 @@ import { EqBench, COMPRESSOR_BENCH_SECONDS } from '../../contract/schemas.js';
 import { parse } from '../../session/session-model.js';
 import { toDb } from '../../runtime/meter-relay.js';
 import {
-  compressorBenchCode, eqBenchStartCode, eqBenchSetCode, EQ_BENCH_STOP_CODE, EQ_BENCH_STATE_CODE,
+  compressorBenchCode,
+  eqBenchStartCode,
+  eqBenchSetCode,
+  EQ_BENCH_STOP_CODE,
+  EQ_BENCH_STATE_CODE,
 } from '../../sc/commands.js';
 
 /** Cas du banc compresseur, dans l'ordre transmis à sclang : bandes compressées (les autres sont contournées). */
@@ -22,10 +26,11 @@ const EmptyBody = z.strictObject({});
 
 const REFUSALS = {
   BENCH_RUNNING: 'Le banc EQ est déjà démarré.',
-  BENCH_NOT_RUNNING: 'Le banc EQ n\'est pas démarré.',
+  BENCH_NOT_RUNNING: "Le banc EQ n'est pas démarré.",
 };
 
-const unexpected = (what, text) => new ApiError('SC_COMMAND_FAILED', 502, `Réponse inattendue de sclang (${what}) : ${text}`);
+const unexpected = (what, text) =>
+  new ApiError('SC_COMMAND_FAILED', 502, `Réponse inattendue de sclang (${what}) : ${text}`);
 
 /** Réponse de graph.scd : « stopped », « running|méthode|low|mid|high » ou « refused|CODE ». */
 function decodeEqBench(text) {
@@ -34,7 +39,8 @@ function decodeEqBench(text) {
   if (parts[0] === 'stopped' && parts.length === 1) return { ...STOPPED };
   if (parts[0] === 'running' && parts.length === 5) {
     const [low, mid, high] = parts.slice(2).map(Number);
-    if ([low, mid, high].every(Number.isFinite)) return { running: true, method: parts[1], parameters: { low, mid, high } };
+    if ([low, mid, high].every(Number.isFinite))
+      return { running: true, method: parts[1], parameters: { low, mid, high } };
   }
   throw unexpected('banc EQ', text);
 }
@@ -54,29 +60,44 @@ function decodeCompressorBench(text) {
 }
 
 export function registerBenchRoutes(api, engine) {
-  api.post('/benches/compressor/run', route(async (req, res) => {
-    parse(EmptyBody, req.body ?? {}, 'Corps');
-    const text = await engine.diagnostic(compressorBenchCode(COMPRESSOR_BENCH_SECONDS, COMPRESSOR_CASES));
-    res.json(decodeCompressorBench(text));
-  }));
+  api.post(
+    '/benches/compressor/run',
+    route(async (req, res) => {
+      parse(EmptyBody, req.body ?? {}, 'Corps');
+      const text = await engine.diagnostic(compressorBenchCode(COMPRESSOR_BENCH_SECONDS, COMPRESSOR_CASES));
+      res.json(decodeCompressorBench(text));
+    }),
+  );
 
-  api.get('/benches/eq', route(async (req, res) => {
-    if (engine.state().status !== 'running') return res.json({ ...STOPPED });
-    return res.json(decodeEqBench(await engine.diagnostic(EQ_BENCH_STATE_CODE)));
-  }));
+  api.get(
+    '/benches/eq',
+    route(async (req, res) => {
+      if (engine.state().status !== 'running') return res.json({ ...STOPPED });
+      return res.json(decodeEqBench(await engine.diagnostic(EQ_BENCH_STATE_CODE)));
+    }),
+  );
 
-  api.put('/benches/eq', route(async (req, res) => {
-    const bench = parse(EqBench, req.body, 'Banc EQ');
-    res.json(decodeEqBench(await engine.diagnostic(eqBenchSetCode(bench))));
-  }));
+  api.put(
+    '/benches/eq',
+    route(async (req, res) => {
+      const bench = parse(EqBench, req.body, 'Banc EQ');
+      res.json(decodeEqBench(await engine.diagnostic(eqBenchSetCode(bench))));
+    }),
+  );
 
-  api.post('/benches/eq/start', route(async (req, res) => {
-    const bench = parse(EqBench, req.body, 'Banc EQ');
-    res.json(decodeEqBench(await engine.diagnostic(eqBenchStartCode(bench))));
-  }));
+  api.post(
+    '/benches/eq/start',
+    route(async (req, res) => {
+      const bench = parse(EqBench, req.body, 'Banc EQ');
+      res.json(decodeEqBench(await engine.diagnostic(eqBenchStartCode(bench))));
+    }),
+  );
 
-  api.post('/benches/eq/stop', route(async (req, res) => {
-    parse(EmptyBody, req.body ?? {}, 'Corps');
-    res.json(decodeEqBench(await engine.diagnostic(EQ_BENCH_STOP_CODE)));
-  }));
+  api.post(
+    '/benches/eq/stop',
+    route(async (req, res) => {
+      parse(EmptyBody, req.body ?? {}, 'Corps');
+      res.json(decodeEqBench(await engine.diagnostic(EQ_BENCH_STOP_CODE)));
+    }),
+  );
 }

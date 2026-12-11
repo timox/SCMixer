@@ -14,7 +14,8 @@
 
 class WaveformView;
 
-struct WaveformFrame {
+struct WaveformFrame
+{
     quint16 sourceIndex;
     quint8 tap;
     QVector<float> extrema;
@@ -22,7 +23,8 @@ struct WaveformFrame {
     static std::optional<WaveformFrame> decode(QByteArrayView bytes);
 };
 
-class WaveformStream : public QObject {
+class WaveformStream : public QObject
+{
     Q_OBJECT
 
 public:
@@ -42,12 +44,15 @@ private:
     QWebSocket m_socket;
 };
 
-class WaveformView : public QQuickItem {
+class WaveformView : public QQuickItem
+{
     Q_OBJECT
     Q_PROPERTY(QString sourceId READ sourceId WRITE setSourceId NOTIFY sourceIdChanged)
     Q_PROPERTY(int sourceIndex READ sourceIndex WRITE setSourceIndex NOTIFY sourceIndexChanged)
     Q_PROPERTY(QColor preColor READ preColor WRITE setPreColor NOTIFY preColorChanged)
     Q_PROPERTY(QColor postColor READ postColor WRITE setPostColor NOTIFY postColorChanged)
+    Q_PROPERTY(qreal preStroke MEMBER m_preStroke NOTIFY strokeChanged)
+    Q_PROPERTY(qreal postStroke MEMBER m_postStroke NOTIFY strokeChanged)
     Q_PROPERTY(WaveformStream *stream READ stream WRITE setStream NOTIFY streamChanged)
     Q_PROPERTY(bool frozen READ frozen WRITE setFrozen NOTIFY frozenChanged)
     Q_PROPERTY(bool hasFrame READ hasFrame NOTIFY hasFrameChanged)
@@ -77,6 +82,7 @@ signals:
     void sourceIndexChanged();
     void preColorChanged();
     void postColorChanged();
+    void strokeChanged();
     void streamChanged();
     void frozenChanged();
     void hasFrameChanged();
@@ -96,6 +102,8 @@ private:
     int m_sourceIndex = -1;
     QColor m_preColor = Qt::gray;
     QColor m_postColor = Qt::cyan;
+    qreal m_preStroke = 3.0;
+    qreal m_postStroke = 2.0;
     QPointer<WaveformStream> m_stream;
     bool m_subscribed = false;
     std::array<QVector<float>, 2> m_extrema;

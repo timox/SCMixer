@@ -14,7 +14,8 @@ static QJsonObject fixture(const char *name)
     return QJsonDocument::fromJson(file.readAll()).object();
 }
 
-class TestStateStore : public QObject {
+class TestStateStore : public QObject
+{
     Q_OBJECT
 
 private slots:
@@ -53,6 +54,18 @@ private slots:
         QCOMPARE(changed.size(), 1);
     }
 
+    void pairLevelsUseStableInputId()
+    {
+        StateStore store;
+        store.applyState(fixture("state.json"));
+        const QJsonArray pairs{QJsonObject{{"inputId", "src-2.in1"}, {"peakDb", -9}, {"rmsDb", -15}}};
+        store.applyEvent("sourceMeter",
+                         QJsonObject{{"sourceId", "src-2"}, {"peakDb", -6}, {"rmsDb", -12}, {"inputs", pairs}});
+        const auto levels = store.meterModel("src-2")->levels();
+        QCOMPARE(levels.value("src-2.in1").toMap().value("rmsDb").toDouble(), -15.0);
+        QCOMPARE(levels.value("source").toMap().value("rmsDb").toDouble(), -12.0);
+    }
+
     void stateWithoutSourceRemovesRow()
     {
         StateStore store;
@@ -72,7 +85,7 @@ private slots:
         QCOMPARE(model->indexOf("src-3"), 1);
     }
 
-    void sourceResponseUpdatesOneRow()
+    void confirmedStateUpdatesOneRow()
     {
         StateStore store;
         QJsonObject state = fixture("state.json");
@@ -81,7 +94,11 @@ private slots:
         QSignalSpy changed(model, &QAbstractItemModel::dataChanged);
         QJsonObject source = state.value("sources").toArray().at(0).toObject();
         source.insert("name", "Renommée");
-        store.applySourceResponse(source);
+        source.insert("displayName", "Renommée");
+        auto sources = state.value("sources").toArray();
+        sources.replace(0, source);
+        state.insert("sources", sources);
+        store.applyEvent("stateChanged", state);
         QCOMPARE(changed.size(), 1);
         QCOMPARE(model->data(model->index(0), SourceListModel::NameRole).toString(), QString("Renommée"));
     }
@@ -91,7 +108,8 @@ private slots:
         StateStore store;
         store.applyState(fixture("state.json"));
         QSignalSpy meters(&store, &StateStore::outputMetersChanged);
-        store.applyEvent("outputMeter", QJsonObject{{"output", "cue"}, {"channel", "right"}, {"peakDb", -3}, {"rmsDb", -9}});
+        store.applyEvent("outputMeter",
+                         QJsonObject{{"output", "cue"}, {"channel", "right"}, {"peakDb", -3}, {"rmsDb", -9}});
         QCOMPARE(meters.size(), 1);
         QCOMPARE(store.outputMeters().value("cue").toMap().value("right").toMap().value("rmsDb").toDouble(), -9.0);
 

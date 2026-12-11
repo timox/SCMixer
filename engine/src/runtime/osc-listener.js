@@ -18,10 +18,17 @@ export function decodeOsc(buf) {
   const tags = readString(buf, offset);
   offset = tags.next;
   for (const tag of tags.value.slice(1)) {
-    if (tag === 'i') { args.push(buf.readInt32BE(offset)); offset += 4; }
-    else if (tag === 'f') { args.push(buf.readFloatBE(offset)); offset += 4; }
-    else if (tag === 's') { const s = readString(buf, offset); args.push(s.value); offset = s.next; }
-    else throw new Error(`Type OSC non pris en charge : ${tag}`);
+    if (tag === 'i') {
+      args.push(buf.readInt32BE(offset));
+      offset += 4;
+    } else if (tag === 'f') {
+      args.push(buf.readFloatBE(offset));
+      offset += 4;
+    } else if (tag === 's') {
+      const s = readString(buf, offset);
+      args.push(s.value);
+      offset = s.next;
+    } else throw new Error(`Type OSC non pris en charge : ${tag}`);
   }
   return { address: addr.value, args };
 }
@@ -35,11 +42,18 @@ export class OscListener extends EventEmitter {
     const socket = dgram.createSocket('udp4');
     await new Promise((resolve, reject) => {
       socket.once('error', reject);
-      socket.bind(0, '127.0.0.1', () => { socket.off('error', reject); resolve(); });
+      socket.bind(0, '127.0.0.1', () => {
+        socket.off('error', reject);
+        resolve();
+      });
     });
     socket.on('message', (buf) => {
       let message;
-      try { message = decodeOsc(buf); } catch { return; }
+      try {
+        message = decodeOsc(buf);
+      } catch {
+        return;
+      }
       this.emit('message', message);
     });
     socket.on('error', () => {});
@@ -49,7 +63,11 @@ export class OscListener extends EventEmitter {
 
   stop() {
     if (!this.#socket) return;
-    try { this.#socket.close(); } catch { /* déjà fermé */ }
+    try {
+      this.#socket.close();
+    } catch {
+      /* déjà fermé */
+    }
     this.#socket = null;
   }
 }

@@ -6,10 +6,11 @@
 ~mxVizEnsure = { |server, width|
   var name = ~mxVizDefName.(width);
   if(~mxVizDefs.includes(name).not) {
-    SynthDef(name, { |bus, buffer, phaseBus|
+    SynthDef(name, { |buffer, phaseBus|
+      var channels = Array.fill(width, { |i| ("bus" ++ i).asSymbol.ir(i) });
       var frames = BufFrames.kr(buffer);
       var head = Phasor.ar(0, 1, 0, frames);
-      BufWr.ar(Mix(In.ar(bus, width)) / width, buffer, head);
+      BufWr.ar(Mix(In.ar(channels, 1)) / width, buffer, head);
       // A2K prend le début du bloc, le curseur exporté pointe le prochain échantillon à écrire.
       ReplaceOut.kr(phaseBus, (A2K.kr(head) + BlockSize.ir) % frames);
     }).add;
@@ -24,12 +25,14 @@
 
 ~mxVizAttach = { |source, monitor|
   var server = ~mxServer, group = source[\group], def = ~mxVizDefName.(source[\width]);
-  var input = server.options.numOutputBusChannels + source[\firstChannel] - 1;
+  var input = server.options.numOutputBusChannels + source[\inputChannels] - 1;
+  var output = source[\bus].index + (0..(source[\width]-1));
+  var controls = { |buses| buses.collect { |b, i| [("bus" ++ i).asSymbol, b] }.flat };
   server.makeBundle(nil, {
     monitor[\nodes].do(_.free);
     monitor[\nodes] = [
-      Synth.before(group, def, [\bus, input, \buffer, monitor[\buffers][0], \phaseBus, monitor[\phaseBus].index]),
-      Synth.after(group, def, [\bus, source[\bus].index, \buffer, monitor[\buffers][1], \phaseBus, monitor[\phaseBus].index + 1])
+      Synth.before(group, def, controls.(input) ++ [\buffer, monitor[\buffers][0], \phaseBus, monitor[\phaseBus].index]),
+      Synth.after(group, def, controls.(output) ++ [\buffer, monitor[\buffers][1], \phaseBus, monitor[\phaseBus].index + 1])
     ];
   });
   source[\viz] = monitor;

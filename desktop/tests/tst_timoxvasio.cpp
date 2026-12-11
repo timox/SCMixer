@@ -15,7 +15,8 @@ QJsonObject fixture()
     return QJsonDocument::fromJson(file.readAll()).object();
 }
 
-class FakeTransport : public HttpTransport {
+class FakeTransport : public HttpTransport
+{
 public:
     QList<QUrl> urls;
     HttpReply next;
@@ -33,9 +34,10 @@ QStringList endpoints(const QVariantList &list, const char *key)
         out << v.toMap().value(QStringLiteral("endpointId")).toString();
     return out;
 }
-}
+} // namespace
 
-class TestTimoxVasio : public QObject {
+class TestTimoxVasio : public QObject
+{
     Q_OBJECT
 private slots:
     void keepsOnlyScsynthRoutes()
@@ -51,9 +53,9 @@ private slots:
 
         const QVariantList outputs = client.outputs();
         QCOMPARE(outputs.size(), TimoxVasioClient::OutputChannels);
-        QCOMPARE(endpoints(outputs, "destinations"), QStringList({
-            "physical:{C0E4A803-D72F-4B6E-89B1-903E90F1F71B}:output:1",
-            "physical:{C0E4A803-D72F-4B6E-89B1-903E90F1F71B}:output:5"}));
+        QCOMPARE(endpoints(outputs, "destinations"),
+                 QStringList({"physical:{C0E4A803-D72F-4B6E-89B1-903E90F1F71B}:output:1",
+                              "physical:{C0E4A803-D72F-4B6E-89B1-903E90F1F71B}:output:5"}));
         QVERIFY(outputs[2].toMap().value("destinations").toList().first().toMap().value("mute").toBool());
         QVERIFY(outputs[3].toMap().value("destinations").toList().isEmpty());
     }

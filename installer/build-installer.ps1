@@ -12,7 +12,14 @@
   et un setup déjà présent pour cette version n'est jamais écrasé.
 #>
 param(
-    [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+    [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$Version,
+    [switch]$Alpha,
+    # Réutilise scmixer.exe déjà compilé dans -BuildDir (CI : Qt MSYS2, sans le preset C:\Qt).
+    [switch]$SkipBuild,
+    # Qt hors C:\Qt (CI MSYS2) : embarque les DLL de ce dossier dont dépendent scmixer.exe, Qt et ses plug-ins.
+    [string]$DependencyDir,
+    [string]$BuildDir,
+    [string]$DistDir = (Join-Path $PSScriptRoot 'dist'),
     [string]$ScDir = 'C:\Program Files\SuperCollider-3.14.1',
     [string]$QtDir = 'C:\Qt\6.12.0\mingw_64',
     [string]$QtTools = 'C:\Qt\Tools',
@@ -23,7 +30,7 @@ $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $root = Split-Path $here -Parent
 $stage = Join-Path ([IO.Path]::GetTempPath()) ("SCMixer-installer-$Version-" + [guid]::NewGuid().ToString('N'))
-$dist = Join-Path $here 'dist'
+$dist = [IO.Path]::GetFullPath($DistDir)
 $packages = Join-Path $stage 'packages'
 
 function Step($text) { Write-Host "== $text" }
@@ -46,7 +53,8 @@ $null = Get-Command node, npm
 
 $env:PATH = "$QtDir\bin;$QtTools\mingw1310_64\bin;$QtTools\CMake_64\bin;$QtTools\Ninja;$env:PATH"
 
-$setup = Join-Path $dist "SCMixer-$Version-Setup.exe"
+$edition = if ($Alpha) { '-alpha' } else { '' }
+$setup = Join-Path $dist "SCMixer-$Version$edition-Setup.exe"
 if (Test-Path $setup) { throw "Installateur déjà présent : $setup" }
 $probe = [IO.File]::ReadAllText((Join-Path $here 'installed-version.ps1')).Replace('@VERSION@', $Version)
 $encodedProbe = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))
@@ -55,6 +63,12 @@ try {
     New-Item -ItemType Directory -Force $stage, $packages, $dist | Out-Null
     Copy-Item (Join-Path $here 'packages\*') $packages -Recurse
     Copy-Item (Join-Path $here 'config') (Join-Path $stage 'config') -Recurse
+    if ($Alpha) {
+        $configFile = Join-Path $stage 'config/config.xml'
+        $config = [xml][IO.File]::ReadAllText($configFile)
+        $config.Installer.Title = "SCMixer Alpha $Version"
+        $config.Save($configFile)
+    }
     $controller = Join-Path $stage 'config/controlscript.qs'
     [IO.File]::WriteAllText($controller, [IO.File]::ReadAllText($controller).Replace('@VERSION_PROBE@', $encodedProbe))
     $xmlFiles = @(Join-Path $stage 'config\config.xml') + @(Get-ChildItem $packages -Recurse -Filter package.xml | ForEach-Object FullName)
@@ -69,13 +83,39 @@ try {
     $scData = Join-Path $packages 'fr.scmixer.supercollider\data\supercollider'
     Step 'Interface : compilation Release et windeployqt'
     $desktop = Join-Path $root 'desktop'
-    Run 'cmake' @('--preset', 'release') $desktop
-    Run 'cmake' @('--build', '--preset', 'release', '--target', 'scmixer') $desktop
+    if (!$BuildDir) { $BuildDir = Join-Path $desktop 'build/release' }
+    $BuildDir = [IO.Path]::GetFullPath($BuildDir)
+    if (-not $SkipBuild) {
+        Run 'cmake' @('--preset', 'release', '-B', $BuildDir) $desktop
+        Run 'cmake' @('--build', $BuildDir, '--config', 'Release', '--target', 'scmixer') $desktop
+    }
+    Need (Join-Path $BuildDir 'scmixer.exe') 'scmixer.exe'
     $appDir = Join-Path $desktopData 'desktop'
     New-Item -ItemType Directory -Force $appDir | Out-Null
-    Copy-Item (Join-Path $desktop 'build\release\scmixer.exe') $appDir
+    Copy-Item (Join-Path $BuildDir 'scmixer.exe') $appDir
     Run 'windeployqt' @('--release', '--qmldir', (Join-Path $desktop 'qml'), '--no-translations', '--compiler-runtime',
                         (Join-Path $appDir 'scmixer.exe'))
+    # Chemins Qt relatifs à scmixer.exe. Sans ce fichier, un Qt de MSYS2 cherche ses modules QML dans
+    # <préfixe>\share\qt6\qml et ne trouve pas les greffons déployés dans qml\ (« module QtQuick.Controls plugin
+    # qtquickcontrols2plugin not found » au lancement de la 0.2.0). Valable aussi pour le Qt officiel.
+    [IO.File]::WriteAllText((Join-Path $appDir 'qt.conf'), "[Paths]`r`nPrefix = .`r`nPlugins = .`r`nQmlImports = qml`r`n")
+    foreach ($file in 'qt.conf', 'platforms\qwindows.dll', 'qml\QtQuick\qmldir', 'qml\QtQuick\Controls\qtquickcontrols2plugin.dll',
+                      'qml\QtQuick\Controls\Basic\qmldir', 'qml\QtQuick\Shapes\qmldir', 'qml\QtQuick\Layouts\qmldir') {
+        Need (Join-Path $appDir $file) "Déploiement Qt : $file"
+    }
+    # Essai réel : l'interface déployée charge sa QML (sans moteur). Le runtime MinGW du paquet est encore en
+    # .payload à ce stade, d'où le répertoire des outils ajouté au PATH le temps de l'essai.
+    $savedPath = $env:PATH
+    try {
+        $env:PATH = "$(Join-Path $QtTools 'mingw1310_64\bin');$env:PATH"
+        $env:SCMIXER_ENGINE_URL = 'http://127.0.0.1:9'
+        $check = & (Join-Path $appDir 'scmixer.exe') --check-qml 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "L'interface déployée ne charge pas sa QML :`n$check" }
+        Write-Host $check.Trim()
+    } finally {
+        $env:PATH = $savedPath
+        Remove-Item Env:SCMIXER_ENGINE_URL -ErrorAction SilentlyContinue
+    }
     $d3dDll = Join-Path $appDir 'D3Dcompiler_47.dll'
     Need $d3dDll 'Runtime Qt D3Dcompiler_47.dll'
     Move-Item $d3dDll "$d3dDll.payload" -Force
@@ -89,18 +129,45 @@ try {
             throw "Runtime MinGW $dll absent ou incomplet dans le paquet Desktop : $stagedDll"
         }
     }
+    if ($DependencyDir) {
+        $objdump = Join-Path $DependencyDir 'objdump.exe'
+        Need $objdump 'objdump'
+        $queue = [Collections.Generic.Queue[string]]::new()
+        Get-ChildItem $appDir -Recurse -Include *.exe, *.dll | ForEach-Object { $queue.Enqueue($_.FullName) }
+        while ($queue.Count -gt 0) {
+            $imports = & $objdump -p $queue.Dequeue() | Select-String 'DLL Name: (\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+            foreach ($name in $imports) {
+                $source = Join-Path $DependencyDir $name
+                $target = Join-Path $appDir $name
+                if ((Test-Path $source) -and -not (Test-Path $target) -and -not (Test-Path "$target.payload")) {
+                    Copy-Item $source $target
+                    $queue.Enqueue($target)
+                }
+            }
+        }
+    }
     Step 'Service moteur : sources et dépendances de production'
     $engine = Join-Path $root 'engine'
     New-Item -ItemType Directory -Force $engineData | Out-Null
     foreach ($item in 'src', 'sc', 'tools', 'package.json', 'package-lock.json', 'engine.cmd', 'openapi.yaml', 'README.md') {
         Copy-Item (Join-Path $engine $item) $engineData -Recurse
     }
+    [IO.File]::WriteAllText((Join-Path $engineData 'release.txt'), $Version)
+    if (!$VstExtension) {
+        $VstExtension = & (Join-Path $here 'fetch-vst-extension.ps1') -Destination (Join-Path $stage 'VSTPlugin')
+    }
     if ($VstExtension) {
-        foreach ($file in 'classes/VSTPlugin.sc', 'plugins/VSTPlugin.scx', 'plugins/host.exe', 'LICENSE.txt') {
+        foreach ($file in 'classes/VSTPlugin.sc', 'classes/VSTPluginController.sc', 'plugins/VSTPlugin.scx', 'plugins/host.exe', 'LICENSE.txt') {
             Need (Join-Path $VstExtension $file) 'Extension VSTPlugin'
         }
         New-Item -ItemType Directory -Force (Join-Path $engineData 'vendor') | Out-Null
         Copy-Item -LiteralPath $VstExtension -Destination (Join-Path $engineData 'vendor/VSTPlugin') -Recurse
+        foreach ($file in Get-ChildItem -LiteralPath $VstExtension -Recurse -File) {
+            $relative = $file.FullName.Substring((Resolve-Path -LiteralPath $VstExtension).Path.TrimEnd('\','/').Length + 1)
+            $copy = Join-Path (Join-Path $engineData 'vendor/VSTPlugin') $relative
+            if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne
+                (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash) { throw "Copie VSTPlugin différente : $relative" }
+        }
     }
     $helpClasses = Join-Path $ScDir 'HelpSource\Classes'
     Need $helpClasses 'Aide locale SuperCollider'
@@ -118,5 +185,10 @@ try {
     Run $binarycreator.FullName @('--offline-only', '-c', (Join-Path $stage 'config/config.xml'), '-p', $packages, $setup)
     Write-Host "Installateur autonome : $setup"
 } finally {
-    if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    if (Test-Path $stage) {
+        $resolvedStage = (Resolve-Path -LiteralPath $stage).Path
+        if ([IO.Path]::GetDirectoryName($resolvedStage) -ne [IO.Path]::GetTempPath().TrimEnd('\','/') -or
+            [IO.Path]::GetFileName($resolvedStage) -notmatch '^SCMixer-installer-[\d.]+-[a-f0-9]{32}$') { throw "Staging inattendu : $resolvedStage" }
+        Remove-Item -LiteralPath $resolvedStage -Recurse -Force
+    }
 }

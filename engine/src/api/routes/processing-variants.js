@@ -3,7 +3,6 @@ import { ApiError } from '../../contract/errors.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { VARIANT_STAGES, VariantFormula, VariantName, VariantNote } from '../../contract/schemas.js';
 import { variantDefName } from '../../contract/variant-identity.js';
-import { setOutputStageCode, setSourceStageCode } from '../../sc/commands.js';
 import { parse, selectProcessingVariant } from '../../session/session-model.js';
 import { route } from '../async-route.js';
 import { statePayload } from './engine.js';
@@ -33,71 +32,90 @@ function templateFromTarget(session, scope, stage, id, variants) {
   }
   const settings = scope === 'source' ? targetState.processing[stage] : targetState[stage];
   const active = targetState.variants?.[stage];
-  const native = variants.natives.find((entry) => entry.scope === scope && entry.stage === stage
-    && (settings.model === undefined || entry.model === settings.model));
+  const native = variants.natives.find(
+    (entry) =>
+      entry.scope === scope &&
+      entry.stage === stage &&
+      (settings.model === undefined || entry.model === settings.model),
+  );
   return { ...(active ?? native), settings };
 }
 
 function revision(entry, formula, variants) {
-  return entry.native ? variants.prepare(entry, { formula })
+  return entry.native
+    ? variants.prepare(entry, { formula })
     : { ...entry, formula, def: variantDefName(entry.id, entry.scope, formula) };
 }
 
 export function registerProcessingVariantRoutes(api, engine, variants) {
-  api.get('/processing-variants', route((req, res) => {
-    const { scope, stage } = parse(Selection, req.query, 'Catalogue de variantes');
-    checkStage(scope, stage);
-    res.json(variants.list(scope, stage));
-  }));
+  api.get(
+    '/processing-variants',
+    route((req, res) => {
+      const { scope, stage } = parse(Selection, req.query, 'Catalogue de variantes');
+      checkStage(scope, stage);
+      res.json(variants.list(scope, stage));
+    }),
+  );
 
-  api.post('/processing-variants', route(async (req, res) => {
-    const data = parse(Create, req.body, 'Copie de variante');
-    let template;
-    if ('variantId' in data) {
-      template = variants.get(data.variantId);
-    } else {
-      checkStage(data.scope, data.stage);
-      template = templateFromTarget(engine.session(), data.scope, data.stage, data.target, variants);
-    }
-    const draft = variants.prepare(template, data);
-    await engine.validateProcessingVariant(draft);
-    res.status(201).json(variants.add(draft, data.name));
-  }));
-
-  api.patch('/processing-variants/:id', route(async (req, res) => {
-    const entry = variants.editable(req.params.id);
-    const changes = parse(Edit, req.body, 'Modifications de la variante');
-    if (changes.formula !== undefined && changes.formula !== entry.formula) {
-      await engine.validateProcessingVariant(revision(entry, changes.formula, variants));
-    }
-    res.json(variants.update(entry.id, changes));
-  }));
-
-  api.post('/processing-variants/:id/validate', route(async (req, res) => {
-    const entry = variants.get(req.params.id);
-    const { formula } = parse(Validation, req.body, 'Validation de la formule');
-    await engine.validateProcessingVariant(revision(entry, formula, variants));
-    res.json({ valid: true });
-  }));
-
-  api.delete('/processing-variants/:id', route((req, res) => {
-    variants.remove(req.params.id);
-    res.status(204).end();
-  }));
-
-  api.post('/processing-variants/:id/apply', route(async (req, res) => {
-    const variant = variants.get(req.params.id);
-    const { target: id } = parse(Apply, req.body, 'Application de la variante');
-    const { scope, stage } = variant;
-    const session = await engine.mutate((current) => {
-      const next = selectProcessingVariant(current, id, variant);
-      if (scope === 'output') {
-        assertModelsAvailable({ [id]: next.outputs[id] }, engine.state().models);
-        return { session: next, code: setOutputStageCode(id, stage, next.outputs[id][stage]) };
+  api.post(
+    '/processing-variants',
+    route(async (req, res) => {
+      const data = parse(Create, req.body, 'Copie de variante');
+      let template;
+      if ('variantId' in data) {
+        template = variants.get(data.variantId);
+      } else {
+        checkStage(data.scope, data.stage);
+        template = templateFromTarget(engine.session(), data.scope, data.stage, data.target, variants);
       }
-      const { processing } = next.sources.find((source) => source.id === id);
-      return { session: next, code: setSourceStageCode(id, stage, processing[stage]) };
-    });
-    res.json(statePayload(engine, session));
-  }));
+      const draft = variants.prepare(template, data);
+      await engine.validateProcessingVariant(draft);
+      res.status(201).json(variants.add(draft, data.name));
+    }),
+  );
+
+  api.patch(
+    '/processing-variants/:id',
+    route(async (req, res) => {
+      const entry = variants.editable(req.params.id);
+      const changes = parse(Edit, req.body, 'Modifications de la variante');
+      if (changes.formula !== undefined && changes.formula !== entry.formula) {
+        await engine.validateProcessingVariant(revision(entry, changes.formula, variants));
+      }
+      res.json(variants.update(entry.id, changes));
+    }),
+  );
+
+  api.post(
+    '/processing-variants/:id/validate',
+    route(async (req, res) => {
+      const entry = variants.get(req.params.id);
+      const { formula } = parse(Validation, req.body, 'Validation de la formule');
+      await engine.validateProcessingVariant(revision(entry, formula, variants));
+      res.json({ valid: true });
+    }),
+  );
+
+  api.delete(
+    '/processing-variants/:id',
+    route((req, res) => {
+      variants.remove(req.params.id);
+      res.status(204).end();
+    }),
+  );
+
+  api.post(
+    '/processing-variants/:id/apply',
+    route(async (req, res) => {
+      const variant = variants.get(req.params.id);
+      const { target: id } = parse(Apply, req.body, 'Application de la variante');
+      // Les nœuds sont réglés par le plan de couloir et la variante installée par variantSessionCode.
+      const session = await engine.mutate((current) => {
+        const next = selectProcessingVariant(current, id, variant);
+        if (variant.scope === 'output') assertModelsAvailable({ [id]: next.outputs[id] }, engine.state().models);
+        return { session: next };
+      });
+      res.json(statePayload(engine, session));
+    }),
+  );
 }

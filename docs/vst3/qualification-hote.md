@@ -45,6 +45,27 @@ Ajouter `-ManualEject` pour contrôler l’éjection au clavier. L’invite appa
 
 ## Conditions pour une éjection ciblée
 
+Le 5 décembre, le banc `-RecallOnly -Parameter Gain` a rejoué les fonctions de sauvegarde et de rappel utilisées par SCMixer sur deux instances de kHs Gain. Le programme natif de 609 octets est enregistré avec les paramètres normalisés. Le rappel remet à jour les paramètres dont la valeur diffère du relevé. Gain est passé de 0,50 à 0,65, puis a été ramené à 0,50 avant le rappel. La valeur relue après rappel était 0,649999976. Le rapport d’amplitude est passé de 2,818381966 avant sauvegarde à 2,818382045 après rappel. L’hôte a accepté les deux canaux publiés par ce module et refusé une demande de huit canaux avec `VST3_LAYOUT`.
+
 Les deux ouvertures du banc sont sérialisées. Après confirmation de chaque contrôleur, le superviseur énumère uniquement les descendants du sclang qu’il a lancé. Il exige exactement un nouvel auxiliaire dont le chemin absolu correspond au `host.exe` privé. Il garde un handle Windows ouvert, vérifie le chemin de l’image et l’heure de création, et utilise ce même objet pour suspendre et terminer le processus. Un résultat ambigu fait échouer le test avant l’injection. Les seuils de temps ici bornent l’expérience.
 
 L’API documentée fournit un événement de crash et un mode sandbox. Elle n’expose pas dans les méthodes consultées un identifiant système contractuel permettant de retrouver le processus à partir d’une instance. En production, établir l’association entre l’identifiant d’instance, sa génération et un handle propriétaire dès le lancement, idéalement par une confirmation explicite du lanceur. Tester les ouvertures concurrentes, les sondes simultanées, le recyclage de PID et la destruction d’une source pendant le chargement. Le processus qui reçoit la commande d’éjection doit pouvoir agir même quand le graphe DSP attend. [Contrôleur VSTPlugin upstream](https://github.com/Spacechild1/vstplugin/blob/master/sc/HelpSource/Classes/VSTPluginController.schelp)
+
+## Qualification sur huit canaux
+
+Le 5 décembre 2026, le banc a chargé le module de test `SCMixer Eight` (SDK VST3 3.8.0) en mode sandbox dans un bus de huit canaux. La matrice du moteur a relié chaque canal d’une source privée à ce bus, puis à un second bus où scsynth a mesuré les huit sorties. Les huit valeurs distinctes permettent de détecter une permutation, une duplication ou une perte de canal. Le module applique un gain fixe de 0,5.
+
+| Position du trajet | Valeurs mesurées sur les canaux 1 à 8 |
+|---|---|
+| Direct, bypass et après retrait | 0,0625 · 0,125 · 0,1875 · 0,25 · 0,3125 · 0,375 · 0,4375 · 0,5 |
+| Insert actif, puis réactivé | 0,03125 · 0,0625 · 0,09375 · 0,125 · 0,15625 · 0,1875 · 0,21875 · 0,25 |
+
+Pour reproduire le test depuis la racine du dépôt avec un SDK Steinberg local, définir `VST3_SDK` dans l’environnement et reprendre les variables `$ext` et `$effect` du banc stéréo ci-dessus. La compilation produit le module dans le dossier du banc.
+
+```powershell
+$build = 'tmp/vst3-lab/eight-build'
+cmake -S engine/tests/vst3-eight -B $build "-DVST3_SDK=$env:VST3_SDK"
+cmake --build $build --config Release --target SCMixerEight
+./engine/tests/vst3-lab.ps1 -Extension $ext -Effect $effect -RecallOnly -Parameter Gain `
+    -EightChannelEffect "$build/VST3/Release/SCMixerEight.vst3"
+```

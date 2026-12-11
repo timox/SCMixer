@@ -25,7 +25,23 @@ const specRoutes = () => {
 test('openapi.yaml : OpenAPI 3.1 avec événements WebSocket', () => {
   assert.match(spec.openapi, /^3\.1/);
   const events = Object.keys(spec['x-websocket'].events).sort();
-  assert.deepEqual(events, ['analyzerChanged', 'engineLog', 'engineRuntimeChanged', 'engineStateChanged', 'masterSpectrum', 'outputClip', 'outputMeter', 'recordingChanged', 'sourceMeter', 'stateChanged']);
+  assert.deepEqual(events, [
+    'analyzerChanged',
+    'engineLog',
+    'engineRuntimeChanged',
+    'engineStateChanged',
+    'laneGainReduction',
+    'laneMeter',
+    'laneSpectrum',
+    'lanes.changed',
+    'masterSpectrum',
+    'outputClip',
+    'outputMeter',
+    'recordingChanged',
+    'response.changed',
+    'sourceMeter',
+    'stateChanged',
+  ]);
   assert.equal(spec['x-websocket'].path, '/api/ws');
 });
 
@@ -37,14 +53,19 @@ test('OpenAPI : les options de modèle suivent les modèles chargés au runtime'
 });
 
 test('routes Express et openapi.yaml concordent dans les deux sens', async (t) => {
-  const h = await startHarness({ running: false }); t.after(() => h.close());
-  const express = h.api.routes().map((r) => `${r.method} ${r.path.replace(/:(\w+)/g, '{$1}')}`).sort();
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
+  const express = h.api
+    .routes()
+    .map((r) => `${r.method} ${r.path.replace(/:(\w+)/g, '{$1}')}`)
+    .sort();
   assert.deepEqual(express, specRoutes());
   assert.equal(new Set(express).size, express.length);
 });
 
 test('anciens contrats : 404', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const old = await h.call('GET', '/api/objects/supercollider/processing/sources/0/volume');
   assert.equal(old.status, 404);
   assert.equal(old.body.error.code, 'NOT_FOUND');
@@ -52,10 +73,12 @@ test('anciens contrats : 404', async (t) => {
   assert.equal((await h.call('GET', '/api/decks/1')).status, 404);
 });
 
-test('aucun nom d\'application dans engine/src', () => {
+test("aucun nom d'application dans engine/src", () => {
   const banned = /\b(decks|Mixxx|Renoise|Ableton|SSL|Traktor|K3)\b/;
-  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (
-    e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+  const walk = (dir) =>
+    fs
+      .readdirSync(dir, { withFileTypes: true })
+      .flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
   const offenders = walk(path.join(root, 'src')).filter((f) => banned.test(fs.readFileSync(f, 'utf8')));
   assert.deepEqual(offenders, []);
 });
@@ -69,15 +92,18 @@ test('main.js : port occupé, sortie non nulle et message en français', async (
     env: { ...process.env, SCMIXER_ENGINE_PORT: String(port), SCMIXER_ENGINE_DATA_DIR: dataDir },
   });
   let stderr = '';
-  child.stderr.on('data', (d) => { stderr += d; });
+  child.stderr.on('data', (d) => {
+    stderr += d;
+  });
   const code = await new Promise((r) => child.on('exit', r));
   blocker.close();
   assert.notEqual(code, 0);
   assert.match(stderr, /déjà utilisé/);
 });
 
-test('ordre de la chaîne de sortie : openapi.yaml identique à la réponse de l\'API', async (t) => {
-  const h = await startHarness({ running: false }); t.after(() => h.close());
+test("ordre de la chaîne de sortie : openapi.yaml identique à la réponse de l'API", async (t) => {
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
   const served = (await h.call('GET', '/api/outputs/master/processing-graph')).body.map((s) => s.stage);
   assert.deepEqual(served, ['infraHpf', 'sideHpf', 'eq', 'mix', 'clipper', 'compressor', 'limiter']);
   assert.deepEqual(spec.components.schemas.GraphStage.properties.stage.enum, served);
@@ -86,7 +112,9 @@ test('ordre de la chaîne de sortie : openapi.yaml identique à la réponse de l
 });
 
 test('graphe de SynthDef : validation du nom, définition absente et moteur arrêté', async (t) => {
-  const h = await startHarness({ lang: { reply: code => code.includes('synthdef-graph.scd') ? 'missing' : undefined } });
+  const h = await startHarness({
+    lang: { reply: (code) => (code.includes('synthdef-graph.scd') ? 'missing' : undefined) },
+  });
   t.after(() => h.close());
   assert.equal((await h.call('GET', '/api/synthdefs/mx-a/graph')).status, 400);
   assert.equal((await h.call('GET', '/api/synthdefs/mx_absent/graph')).status, 404);

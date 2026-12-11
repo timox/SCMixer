@@ -1,37 +1,45 @@
 import QtQuick
-import "Theme.js" as Theme
+import SCMixer.Theme
 
-// Fader vertical : même comportement que le potentiomètre (RangeControl).
+// Fader vertical : même comportement que le potentiomètre (RangeControl). La saisie du gain est
+// dans StripLevels (champ « gain » sous le fader).
 RangeControl {
     id: fader
-    implicitWidth: 36
+    property var display: null
+    function toDisplayValue(amplitude) {
+        return display?.kind === "db" ? 20 * Math.log10(amplitude) : amplitude;
+    }
+    readonly property real convertedValue: toDisplayValue(displayedValue)
+    LevelAxis { id: axis }
+    readonly property alias levelAxis: axis
+    property alias trackTop: track.y
+    property alias trackHeight: track.height
+    customPosition: display?.kind === "db" ? (v => 1-axis.position(toDisplayValue(v))) : null
+    customValue: display?.kind === "db" ? (p => axis.amplitudeAt(1-p)) : null
+    formatter: v => display?.kind === "db" ? (v > 0 ? toDisplayValue(v).toLocaleString(Qt.locale(),"f",1) : "−∞") + " dB" : Theme.formatValue(v,unit,stepSize)
+    implicitWidth: 70
     implicitHeight: 160
-    dragRange: Math.max(40, height - 34)
+    dragRange: Math.max(40, track.height)
 
     Rectangle {
         id: track
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 7
-        width: 4
-        height: parent.height - 34
-        radius: 2
-        color: Theme.line
+        y: thumb.height / 2
+        width: Theme.sliderTrackHeight
+        height: parent.height - thumb.height
+        radius: Theme.radiusTag
+        color: Theme.meterTrack
     }
     Rectangle {
+        id: thumb
         anchors.horizontalCenter: parent.horizontalCenter
+        objectName: "fader-thumb"
         y: track.y + (1 - Math.max(0, Math.min(1, fader.position))) * track.height - height / 2
         width: 28
-        height: 14
-        radius: 3
-        color: Theme.panel2
-        border.color: fader.enabled ? Theme.accent : Theme.dim
-        Rectangle { anchors.centerIn: parent; width: 18; height: 2; color: Theme.text }
-    }
-    Text {
-        anchors.bottom: parent.bottom
-        anchors.horizontalCenter: parent.horizontalCenter
-        text: fader.valueText
-        color: fader.dragging ? Theme.accent : Theme.text
-        font.pixelSize: Theme.fontSmall
+        height: 16
+        radius: Theme.radiusSmall
+        color: Theme.bgRaised
+        border.color: Theme.controlBorder
+        Rectangle { anchors.centerIn: parent; width: 18; height: 2; color: fader.enabled ? Theme.accent : Theme.textSecondary }
     }
 }

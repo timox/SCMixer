@@ -1,0 +1,227 @@
+import { z } from 'zod';
+import { ProcessingVariantSnapshot } from './schemas.js';
+
+const id = z.string().min(1);
+export const LANE_LIMITS = Object.freeze({
+  minBands: 2,
+  maxBands: 6,
+  maxDepth: 2,
+  minDestinations: 1,
+  sumRequired: true,
+  cyclesAllowed: false,
+});
+const base = { id, bypass: z.boolean() };
+export const PHYSICAL_PAIRS = [1, 3, 5, 7];
+const channel = z.number().int().positive();
+const channelMap = z.array(z.strictObject({ from: channel, to: channel })).min(1);
+export const LaneDestination = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('lane'),
+    laneId: id,
+    levelDb: z.number(),
+    mute: z.boolean(),
+    channelMap: channelMap.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('physical'),
+    firstChannel: z.union(PHYSICAL_PAIRS.map((n) => z.literal(n))),
+    width: z.literal(2),
+    levelDb: z.number().optional(),
+    mute: z.boolean().optional(),
+  }),
+]);
+
+// Le répartiteur porte ses coupures et désigne un couloir de nature « band » par bande.
+const splitter = z.strictObject({
+  ...base,
+  type: z.literal('splitter'),
+  bands: z
+    .array(z.strictObject({ laneId: id, fromHz: z.number().min(0), toHz: z.number().positive() }))
+    .min(LANE_LIMITS.minBands)
+    .max(LANE_LIMITS.maxBands),
+});
+export const LaneStep = z.discriminatedUnion('type', [
+  z.strictObject({
+    ...base,
+    type: z.literal('processing'),
+    stage: id,
+    model: id,
+    variantId: id.optional(),
+    settings: z.record(z.string(), z.json()),
+    custom: z.literal(true).optional(),
+    scope: z.enum(['output', 'source']).optional(),
+    variant: z.lazy(() => ProcessingVariantSnapshot).optional(),
+  }),
+  z.strictObject({
+    ...base,
+    type: z.literal('vst3'),
+    plugin: z.strictObject({
+      classId: id,
+      path: id,
+      name: id,
+      state: z.base64().optional(),
+      parameters: z.array(z.number().min(0).max(1)).optional(),
+    }),
+  }),
+  splitter,
+  z.strictObject({ ...base, type: z.literal('sum'), splitterId: id }),
+  z.strictObject({ ...base, type: z.literal('selector'), pointB: id, selectedB: z.boolean().default(false) }),
+]);
+const common = {
+  id,
+  name: id,
+  revision: z.number().int().min(1),
+  steps: z.array(LaneStep),
+  solo: z.boolean().optional(),
+  mute: z.boolean().optional(),
+  destinations: z.array(LaneDestination).min(LANE_LIMITS.minDestinations),
+};
+export const Lane = z.discriminatedUnion('kind', [
+  z.strictObject({ ...common, kind: z.literal('source'), sourceId: id }),
+  z.strictObject({ ...common, kind: z.literal('bus'), width: channel }),
+  z.strictObject({ ...common, kind: z.literal('output'), outputId: z.enum(['master', 'cue']) }),
+  // Une bande ne sort que par le sommateur de son répartiteur : elle n'a pas de destination.
+  z.strictObject({ ...common, kind: z.literal('band'), splitterId: id, destinations: z.tuple([]) }),
+]);
+
+/** Couloir dont les étapes contiennent le répartiteur `splitterId`. */
+export function splitterOwner(lanes, splitterId) {
+  return lanes.find((l) => l.steps.some((s) => s.id === splitterId && s.type === 'splitter'));
+}
+/** Couloir de source, de bus ou de sortie qui porte le programme d'un couloir de bande. */
+export function rootLane(lanes, lane) {
+  for (let i = 0; lane?.kind === 'band' && i <= LANE_LIMITS.maxDepth; i++) lane = splitterOwner(lanes, lane.splitterId);
+  return lane?.kind === 'band' ? undefined : lane;
+}
+/** Niveau de découpage : 0 pour un couloir ordinaire, 1 pour une bande, 2 pour une bande de bande. */
+export function laneDepth(lanes, lane) {
+  let depth = 0;
+  for (; lane?.kind === 'band' && depth <= LANE_LIMITS.maxDepth; depth++) lane = splitterOwner(lanes, lane.splitterId);
+  return depth;
+}
+/** Intervalle de fréquences d'un couloir : celui de sa bande, ou tout le spectre. */
+export function laneRange(lanes, lane, nyquist) {
+  const band =
+    lane.kind === 'band' &&
+    splitterOwner(lanes, lane.splitterId)
+      ?.steps.find((s) => s.id === lane.splitterId)
+      .bands.find((b) => b.laneId === lane.id);
+  return [band?.fromHz ?? 0, Math.min(band?.toHz ?? nyquist, nyquist)];
+}
+/** Couloirs de bande d'un répartiteur, dans l'ordre des fréquences. */
+export function bandLanes(lanes, splitterStep) {
+  return splitterStep.bands.map((b) => lanes.find((l) => l.id === b.laneId));
+}
+
+export function reaches(lanes, id, target, seen = new Set()) {
+  if (id === target) return true;
+  if (seen.has(id)) return false;
+  seen.add(id);
+  return lanes
+    .find((l) => l.id === id)
+    ?.destinations.some((d) => d.kind === 'lane' && reaches(lanes, d.laneId, target, seen));
+}
+export function routingIssue(lanes, lane, rows, sourceWidth) {
+  if (lane.kind === 'band') return rows.length ? ['VALIDATION', 'Une bande ne sort que par son sommateur.'] : undefined;
+  if (!rows.length) return ['NO_DESTINATION', 'Conserver au moins une destination.'];
+  const used = new Set();
+  for (const row of rows) {
+    const key = row.laneId ?? row.firstChannel;
+    if (used.has(key) || !Number.isFinite(Math.fround(10 ** ((row.levelDb ?? 0) / 20))))
+      return ['VALIDATION', 'Choisir des destinations distinctes et un gain représentable.'];
+    used.add(key);
+    if (lane.kind === 'output' && row.kind === 'physical') continue;
+    const target = lanes.find((l) => l.id === row.laneId);
+    if (
+      lane.kind === 'output' ||
+      lane.kind === 'band' ||
+      row.kind !== 'lane' ||
+      !target ||
+      target.kind === 'source' ||
+      target.kind === 'band'
+    )
+      return ['VALIDATION', 'Destination incompatible.'];
+    if (reaches(lanes, target.id, lane.id)) return ['CYCLE', 'Créerait une boucle.'];
+    if (lane.kind === 'bus' || target.kind === 'bus') {
+      const pairs = new Set();
+      if (
+        !row.channelMap?.length ||
+        row.channelMap.some(({ from, to }) => {
+          const pair = from + '/' + to;
+          if (from > (lane.width ?? sourceWidth ?? Infinity) || to > (target.width ?? 2) || pairs.has(pair))
+            return true;
+          pairs.add(pair);
+          return false;
+        })
+      )
+        return ['VALIDATION', 'Affecter explicitement les canaux dans les largeurs disponibles, sans doublons.'];
+    } else if (row.channelMap) return ['VALIDATION', 'La matrice de canaux concerne les envois de bus.'];
+  }
+}
+
+export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
+  const identities = new Set(),
+    owners = new Set(),
+    claimed = new Map();
+  function unique(value, path) {
+    if (identities.has(value))
+      ctx.addIssue({ code: 'custom', path, message: 'Identifiant de couloir ou d’étape dupliqué.' });
+    identities.add(value);
+  }
+  function visitChain(lane, i) {
+    const steps = lane.steps,
+      path = [i, 'steps'];
+    let pending;
+    for (const [j, step] of steps.entries()) {
+      unique(step.id, [...path, j, 'id']);
+      if (
+        step.type === 'selector' &&
+        step.pointB !== 'entry' &&
+        !steps.slice(0, j).some((s) => s.id === step.pointB && s.type !== 'splitter')
+      )
+        ctx.addIssue({
+          code: 'custom',
+          path: [...path, j, 'pointB'],
+          message: 'Le point B doit précéder le sélecteur au même niveau.',
+        });
+      if (pending ? step.type !== 'sum' || step.splitterId !== pending : step.type === 'sum')
+        ctx.addIssue({
+          code: 'custom',
+          path: [...path, j],
+          message: 'Chaque répartiteur doit être suivi de sa propre somme.',
+        });
+      if (step.type === 'splitter') {
+        if (laneDepth(lanes, lane) >= LANE_LIMITS.maxDepth)
+          ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Deux niveaux de découpage au maximum.' });
+        step.bands.forEach((b, k) => {
+          const at = [...path, j, 'bands', k];
+          if (b.fromHz >= b.toHz) ctx.addIssue({ code: 'custom', path: at, message: 'Intervalle de bande invalide.' });
+          if (k && b.fromHz !== step.bands[k - 1].toHz)
+            ctx.addIssue({ code: 'custom', path: at, message: 'Les bandes doivent être contiguës.' });
+          const band = lanes.find((l) => l.id === b.laneId);
+          if (band?.kind !== 'band' || band.splitterId !== step.id || claimed.has(b.laneId))
+            ctx.addIssue({ code: 'custom', path: at, message: 'Couloir de bande introuvable ou partagé.' });
+          claimed.set(b.laneId, step.id);
+        });
+      }
+      pending = step.type === 'splitter' ? step.id : undefined;
+    }
+    if (pending) ctx.addIssue({ code: 'custom', path, message: 'Somme manquante après le répartiteur.' });
+  }
+  lanes.forEach((lane, i) => {
+    unique(lane.id, [i, 'id']);
+    if (lane.kind === 'source' || lane.kind === 'output') {
+      const owner = lane.kind + ':' + (lane.sourceId ?? lane.outputId);
+      if (owners.has(owner))
+        ctx.addIssue({ code: 'custom', path: [i], message: 'Couloir de source ou de sortie dupliqué.' });
+      owners.add(owner);
+    }
+    visitChain(lane, i);
+    const issue = routingIssue(lanes, lane, lane.destinations);
+    if (issue) ctx.addIssue({ code: 'custom', path: [i, 'destinations'], message: issue[1] });
+  });
+  lanes.forEach((lane, i) => {
+    if (lane.kind === 'band' && claimed.get(lane.id) !== lane.splitterId)
+      ctx.addIssue({ code: 'custom', path: [i, 'splitterId'], message: 'Bande sans répartiteur.' });
+  });
+});

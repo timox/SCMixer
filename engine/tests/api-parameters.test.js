@@ -6,7 +6,12 @@ import path from 'node:path';
 import { z } from 'zod';
 import { startHarness } from './helpers/api-harness.js';
 import {
-  SourceProcessing, Output, EqBench, defaultSourceProcessing, defaultOutput, defaultEqBench,
+  SourceProcessing,
+  Output,
+  EqBench,
+  defaultSourceProcessing,
+  defaultOutput,
+  defaultEqBench,
 } from '../src/contract/schemas.js';
 import { buildParameterCatalog } from '../src/contract/descriptors.js';
 
@@ -15,12 +20,25 @@ test('aide locale SuperCollider : lit la classe du moteur configuré et affiche 
   t.after(() => fs.rm(scDir, { recursive: true, force: true }));
   const classes = path.join(scDir, 'HelpSource', 'Classes');
   await fs.mkdir(classes, { recursive: true });
-  await fs.writeFile(path.join(classes, 'SOS.schelp'), 'class:: SOS\nargument:: a0\nCoefficient local\ncode::\n1 < 2\n::\n');
+  await fs.writeFile(
+    path.join(classes, 'SOS.schelp'),
+    'class:: SOS\nsummary:: Filtre\nmethod:: ar, kr\nargument:: a0\nCoefficient local\ncode::valeur:: du filtre.\nWARNING: borne\ncode::\n1 < 2\n::\n',
+  );
   const h = await startHarness({ running: false, engineOptions: { scDir } });
   t.after(() => h.close());
   const response = await fetch(h.base + '/api/supercollider/help/SOS');
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /text\/html/);
+  const structured = await fetch(h.base + '/api/supercollider/help/SOS?format=json');
+  assert.deepEqual(await structured.json(), {
+    title: 'SOS',
+    summary: 'Filtre',
+    description: '',
+    methods: ['ar', 'kr'],
+    arguments: [{ name: 'a0', text: 'Coefficient local valeur du filtre.' }],
+    warnings: ['borne'],
+    examples: ['1 < 2'],
+  });
   const html = await response.text();
   assert.match(html, /<h2>a0<\/h2>/);
   assert.match(html, /Coefficient local/);
@@ -47,11 +65,13 @@ function valueAt(obj, dotted) {
 function flatten(catalog) {
   const out = new Map();
   for (const [scope, stages] of Object.entries(catalog)) {
+    if (scope === 'sections') continue;
     for (const [stage, value] of Object.entries(stages)) {
       if (value.fields) {
         for (const field of value.fields) out.set(`${scope}:${stage}.${field.key}`, field);
       } else {
         for (const [band, stage2] of Object.entries(value)) {
+          if (band === 'ui') continue;
           for (const field of stage2.fields) out.set(`${scope}:${stage}.${band}.${field.key}`, field);
         }
       }
@@ -59,6 +79,36 @@ function flatten(catalog) {
   }
   return out;
 }
+
+test('les sections publiées pointent sur des étages réels et couvrent les familles du catalogue', () => {
+  const catalog = buildParameterCatalog();
+  const paths = catalog.sections.map(({ label, path }) => {
+    assert.ok(label);
+    const group = path.reduce((value, key) => value[key], catalog);
+    assert.ok(Object.values(group).some((stage) => Array.isArray(stage.fields)));
+    return path.join('.');
+  });
+  assert.equal(new Set(paths).size, paths.length);
+  assert.deepEqual(
+    new Set(paths),
+    new Set(['source', 'output', 'internalSynthDefs', 'bench', 'source.bandCompressor']),
+  );
+});
+
+test('les pages de la chaîne sont publiées par le catalogue', () => {
+  const { source, output } = buildParameterCatalog();
+  for (const descriptor of [...Object.values(source), ...Object.values(output)]) {
+    assert.ok(
+      ['compact', 'eq', 'filters', 'dynamics', 'multiband', 'highpass', 'limiter'].includes(descriptor.ui.page),
+    );
+  }
+  assert.equal(source.hp.ui.group, source.eq.ui.page);
+  assert.equal(source.lp.ui.group, source.eq.ui.page);
+  assert.equal(source.smoothing.ui.page, 'compact');
+  assert.equal(output.sideHpf.ui.graph, 'highPassResponse');
+  assert.equal(source.mix.ui.indicator, 'stereo');
+  assert.equal(output.mix.ui.indicator, undefined);
+});
 
 const SOURCE_PATHS = leaves(SourceProcessing).map((p) => `source:${p}`);
 const OUTPUT_PATHS = leaves(Output).map((p) => `output:${p}`);
@@ -117,15 +167,24 @@ test('chaque champ a un libellé et une description non vides ; les champs numé
   }
 });
 
-test('les champs en Hz sont en échelle logarithmique avec l\'unité Hz', () => {
+test("les champs en Hz sont en échelle logarithmique avec l'unité Hz", () => {
   const flat = flatten(buildParameterCatalog());
   const hzFields = [
-    'source:eq.lowFreq', 'source:eq.midFreq', 'source:eq.highFreq',
-    'source:hp.minHz', 'source:hp.maxHz', 'source:hp.floorHz',
-    'source:lp.minHz', 'source:lp.maxHz',
-    'output:eq.lowFreq', 'output:eq.midFreq', 'output:eq.highFreq',
-    'output:infraHpf.hz', 'output:sideHpf.hz',
-    'source:bandCompressor.crossover.lowMidFreq', 'source:bandCompressor.crossover.midHighFreq',
+    'source:eq.lowFreq',
+    'source:eq.midFreq',
+    'source:eq.highFreq',
+    'source:hp.minHz',
+    'source:hp.maxHz',
+    'source:hp.floorHz',
+    'source:lp.minHz',
+    'source:lp.maxHz',
+    'output:eq.lowFreq',
+    'output:eq.midFreq',
+    'output:eq.highFreq',
+    'output:infraHpf.hz',
+    'output:sideHpf.hz',
+    'source:bandCompressor.crossover.lowMidFreq',
+    'source:bandCompressor.crossover.midHighFreq',
   ];
   for (const key of hzFields) {
     const field = flat.get(key);
@@ -135,7 +194,7 @@ test('les champs en Hz sont en échelle logarithmique avec l\'unité Hz', () => 
   }
 });
 
-test('conditions d\'usage : panLevel pour la largeur 1, gain du MoogFF, floorHz pour RHPF', () => {
+test("conditions d'usage : panLevel pour la largeur 1, gain du MoogFF, floorHz pour RHPF", () => {
   const flat = flatten(buildParameterCatalog());
   assert.deepEqual(flat.get('source:mix.panLevel').appliesTo, { width: { min: 1, max: 1 } });
   assert.deepEqual(flat.get('source:lp.gain').appliesTo, { model: ['MoogFF'] });
@@ -163,24 +222,33 @@ test('les bandes paramétriques et le lissage passent par le catalogue et les sc
 });
 
 test('GET /api/parameters : options selon les modèles chargés', async (t) => {
-  const h = await startHarness({ running: false }); t.after(() => h.close());
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
   let r = await h.call('GET', '/api/parameters');
   assert.equal(r.status, 200);
   assert.equal(Object.keys(r.body.source).length, 9);
   assert.ok(r.body.source.bandCompressor.crossover.fields.length > 0);
   assert.deepEqual(r.body.output.compressor.fields.find((f) => f.key === 'model').options, ['Compander']);
-  assert.deepEqual(r.body.output.compressor.synthDefs.map((model) => model.id), ['Compander']);
+  assert.deepEqual(
+    r.body.output.compressor.synthDefs.map((model) => model.id),
+    ['Compander'],
+  );
   await h.call('POST', '/api/engine/start');
   r = await h.call('GET', '/api/parameters');
   assert.deepEqual(r.body.output.compressor.fields.find((f) => f.key === 'model').options, ['Compander', 'CompanderD']);
-  assert.deepEqual(r.body.output.compressor.synthDefs.map((model) => model.id), ['Compander', 'CompanderD']);
+  assert.deepEqual(
+    r.body.output.compressor.synthDefs.map((model) => model.id),
+    ['Compander', 'CompanderD'],
+  );
   assert.equal(flatten(r.body).size, SOURCE_PATHS.length + OUTPUT_PATHS.length + BENCH_PATHS.length);
 });
 
-test('étages : libellé non vide ; champ d\'état enabled (actif à true) ou bypass (actif à false)', () => {
+test("étages : libellé non vide ; champ d'état enabled (actif à true) ou bypass (actif à false)", () => {
   const catalog = buildParameterCatalog();
   const stages = [
-    ...Object.entries(catalog.source).flatMap(([name, v]) => (v.fields ? [[name, v]] : Object.entries(v))),
+    ...Object.entries(catalog.source).flatMap(([name, v]) =>
+      v.fields ? [[name, v]] : Object.entries(v).filter(([key]) => key !== 'ui'),
+    ),
     ...Object.entries(catalog.output),
   ];
   for (const [name, stage] of stages) {
@@ -197,17 +265,30 @@ test('étages : libellé non vide ; champ d\'état enabled (actif à true) ou by
 test('groupes : réglages principaux et avancés', () => {
   const flat = flatten(buildParameterCatalog());
   for (const [key, field] of flat) assert.ok(['main', 'advanced'].includes(field.group), key);
-  for (const key of ['source:hp.freq', 'source:eq.low', 'source:inputCompressor.thresholdDb', 'source:mix.volume',
-    'output:limiter.ceilingDb']) {
+  for (const key of [
+    'source:hp.freq',
+    'source:eq.low',
+    'source:inputCompressor.thresholdDb',
+    'source:mix.volume',
+    'output:limiter.ceilingDb',
+  ]) {
     assert.equal(flat.get(key).group, 'main', key);
   }
-  for (const key of ['source:hp.minHz', 'source:eq.lowMul', 'source:eq.controlLag', 'source:pitch.windowSize',
-    'source:pitch.mul', 'source:bandCompressor.crossover.lowLp1Mul', 'source:smoothing.controlLag', 'output:infraHpf.add']) {
+  for (const key of [
+    'source:hp.minHz',
+    'source:eq.lowMul',
+    'source:eq.controlLag',
+    'source:pitch.windowSize',
+    'source:pitch.mul',
+    'source:bandCompressor.crossover.lowLp1Mul',
+    'source:smoothing.controlLag',
+    'output:infraHpf.add',
+  ]) {
     assert.equal(flat.get(key).group, 'advanced', key);
   }
 });
 
-test('conversions publiées : fréquence des filtres en linexp, gains d\'EQ en bipolaire ; rien sur le banc EQ', () => {
+test("conversions publiées : fréquence des filtres en linexp, gains d'EQ en bipolaire ; rien sur le banc EQ", () => {
   const flat = flatten(buildParameterCatalog());
   const linexp = { kind: 'linexp', minField: 'minHz', maxField: 'maxHz', unit: 'Hz' };
   const bipolar = { kind: 'bipolar', rangeField: 'rangeDb', unit: 'dB' };
@@ -218,6 +299,14 @@ test('conversions publiées : fréquence des filtres en linexp, gains d\'EQ en b
     assert.deepEqual(flat.get(`output:eq.${band}`).display, bipolar);
     assert.equal(flat.get(`bench:eq.${band}`).display, undefined);
   }
-  assert.deepEqual(flat.get('source:mix.balance').display, { kind: 'bipolar', range: 100, unit: '%', format: 'balance' });
-  assert.equal([...flat.values()].filter((f) => f.display).length, 9);
+  assert.deepEqual(flat.get('source:mix.balance').display, {
+    kind: 'bipolar',
+    range: 100,
+    unit: '%',
+    format: 'balance',
+  });
+  for (const scope of ['source', 'output']) {
+    assert.deepEqual(flat.get(scope + ':mix.volume').display, { kind: 'db', unit: 'dB' });
+  }
+  assert.equal([...flat.values()].filter((f) => f.display).length, 11);
 });

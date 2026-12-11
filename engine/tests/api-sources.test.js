@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startHarness } from './helpers/api-harness.js';
+import { startHarness, fakeTimoxVasio } from './helpers/api-harness.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
 
 const D = defaultSourceProcessing();
@@ -8,62 +8,84 @@ const D = defaultSourceProcessing();
 const NEW = { name: 'A', firstChannel: 1, width: 2 };
 
 test('POST /api/sources : 201, src-1 et traitement par défaut', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const r = await h.call('POST', '/api/sources', NEW);
   assert.equal(r.status, 201);
   assert.equal(r.body.id, 'src-1');
   assert.equal(r.body.processing.mix.volume, 1);
   assert.equal(r.body.processing.hp.model, 'BHiPass');
   const list = await h.call('GET', '/api/sources');
-  assert.deepEqual(list.body.map((s) => s.id), ['src-1']);
+  assert.deepEqual(
+    list.body.map((s) => s.id),
+    ['src-1'],
+  );
   assert.equal((await h.call('GET', '/api/sources/src-1')).body.name, 'A');
 });
 
-test('création : champ inconnu 400, chevauchement 409, moteur arrêté 409', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+test('création : champ inconnu 400, partage signalé, création possible moteur arrêté', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
   const bad = await h.call('POST', '/api/sources', { ...NEW, extra: 1 });
   assert.equal(bad.status, 400);
   assert.equal(bad.body.error.code, 'VALIDATION');
   await h.call('POST', '/api/sources', NEW);
   const overlap = await h.call('POST', '/api/sources', { name: 'B', firstChannel: 2, width: 1 });
-  assert.equal(overlap.status, 409);
-  assert.equal(overlap.body.error.code, 'CHANNEL_OVERLAP');
-  const g = await startHarness({ running: false }); t.after(() => g.close());
+  assert.equal(overlap.status, 201);
+  assert.equal(overlap.body.warnings[0].code, 'INPUT_SHARED');
+  const g = await startHarness({ running: false });
+  t.after(() => g.close());
   const stopped = await g.call('POST', '/api/sources', NEW);
-  assert.equal(stopped.status, 409);
-  assert.equal(stopped.body.error.code, 'ENGINE_NOT_RUNNING');
+  assert.equal(stopped.status, 201);
+  assert.equal(g.store.load().sources[0].id, stopped.body.id);
 });
 
 test('JSON malformé : 400 VALIDATION', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const r = await h.call('POST', '/api/sources', '{"name":');
   assert.equal(r.status, 400);
   assert.equal(r.body.error.code, 'VALIDATION');
 });
 
 test('PUT processing/eq avec champ en trop : 400 VALIDATION', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
   const r = await h.call('PUT', '/api/sources/src-1/processing/eq', { low: 0.5, mid: 0.5, high: 0.5, extra: 1 });
   assert.equal(r.status, 400);
   assert.equal(r.body.error.code, 'VALIDATION');
 });
 
-test('PUT processing/hp RHPF : 200 et code sclang envoyé', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
-  await h.call('POST', '/api/sources', NEW);
-  const r = await h.call('PUT', '/api/sources/src-1/processing/hp', { ...D.hp, enabled: true, model: 'RHPF', freq: 0.3, q: 2 });
-  assert.equal(r.status, 200);
-  assert.equal(r.body.processing.hp.model, 'RHPF');
-  const last = h.langs[0].commands().at(-1);
-  assert.match(last, /~mxSetSourceStage\.\("src-1", \\hp, \(.*model: \\RHPF.*\)\)/);
-});
-
-test('HPF et LPF : changer de modèle conserve la résonance du modèle précédent', async t => {
+test('PUT processing/hp RHPF : 200 et nœud créé par le plan de couloir', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
-  for (const [stage, model] of [['hp', 'HPF'], ['lp', 'LPF']]) {
+  const r = await h.call('PUT', '/api/sources/src-1/processing/hp', {
+    ...D.hp,
+    inserted: true,
+    enabled: true,
+    model: 'RHPF',
+    freq: 0.3,
+    q: 2,
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.processing.hp.model, 'RHPF');
+  const last = h.langs[0].commands().at(-1);
+  assert.match(
+    last,
+    /~mxSourceApply\.\("src-1", \[\(op: \\create, key: \\hp, def: \\hpRHPF, controls: \(.*model: \\RHPF.*after: \\eq\)\]/,
+  );
+});
+
+test('HPF et LPF : changer de modèle conserve la résonance du modèle précédent', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.call('POST', '/api/sources', NEW);
+  for (const [stage, model] of [
+    ['hp', 'HPF'],
+    ['lp', 'LPF'],
+  ]) {
     const url = '/api/sources/src-1/processing/' + stage;
     await h.call('PATCH', url, { q: 4 });
     const simple = await h.call('PATCH', url, { model });
@@ -75,27 +97,44 @@ test('HPF et LPF : changer de modèle conserve la résonance du modèle précéd
 });
 
 test('PUT bandCompressor/{band} et étage inconnu', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
-  const band = { ...D.bandCompressor.mid, thresholdDb: -30, slopeAbove: 0.5, attackMs: 5, releaseMs: 50, mul: 1.2, bypass: false };
+  const band = {
+    ...D.bandCompressor.mid,
+    thresholdDb: -30,
+    slopeAbove: 0.5,
+    attackMs: 5,
+    releaseMs: 50,
+    mul: 1.2,
+    bypass: false,
+  };
   const r = await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/mid', band);
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.processing.bandCompressor.mid, band);
-  assert.match(h.langs[0].commands().at(-1), /band: \\mid/);
+  assert.match(h.langs[0].commands().at(-1), /\(op: \\set, key: \\dyn, controls: \([^)]*midThresholdDb: -30/);
   assert.equal((await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/top', band)).status, 404);
   assert.equal((await h.call('PUT', '/api/sources/src-1/processing/nope', {})).status, 404);
 });
 
 test('RAZ par étage : tout étage de source rétablit son défaut, étage inconnu 404', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
-  await h.call('PUT', '/api/sources/src-1/processing/lp', { ...D.lp, enabled: true, model: 'RLPF', freq: 0.2, q: 3 });
+  await h.call('PUT', '/api/sources/src-1/processing/lp', {
+    ...D.lp,
+    inserted: true,
+    enabled: true,
+    model: 'RLPF',
+    freq: 0.2,
+    q: 3,
+  });
   await h.call('PUT', '/api/sources/src-1/processing/eq', { ...D.eq, low: 0.2 });
   const r = await h.call('POST', '/api/sources/src-1/processing/lp/reset');
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.processing.lp, D.lp);
   assert.equal(r.body.processing.eq.low, 0.2);
-  assert.match(h.langs[0].commands().at(-1), /~mxSetSourceStage\.\("src-1", \\lp, /);
+  assert.match(h.langs[0].commands().at(-1), /~mxSourceApply\.\("src-1", \[\(op: \\free, key: \\lp\)\]/);
   for (const stage of ['mix', 'input', 'inputCompressor', 'eq', 'hp', 'pitch']) {
     const s = await h.call('POST', `/api/sources/src-1/processing/${stage}/reset`);
     assert.equal(s.status, 200, stage);
@@ -105,23 +144,32 @@ test('RAZ par étage : tout étage de source rétablit son défaut, étage incon
   assert.equal((await h.call('POST', '/api/sources/src-9/processing/eq/reset')).status, 404);
 });
 
-test('RAZ d\'une bande du multibande et de la répartition', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+test("RAZ d'une bande du multibande et de la répartition", async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
-  await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/mid', { ...D.bandCompressor.mid, thresholdDb: -30, bypass: false });
-  await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/crossover', { ...D.bandCompressor.crossover, lowMidFreq: 300 });
+  await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/mid', {
+    ...D.bandCompressor.mid,
+    thresholdDb: -30,
+    bypass: false,
+  });
+  await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/crossover', {
+    ...D.bandCompressor.crossover,
+    lowMidFreq: 300,
+  });
   const r = await h.call('POST', '/api/sources/src-1/processing/bandCompressor/mid/reset');
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.processing.bandCompressor.mid, D.bandCompressor.mid);
   assert.equal(r.body.processing.bandCompressor.crossover.lowMidFreq, 300);
-  assert.match(h.langs[0].commands().at(-1), /band: \\mid/);
+  assert.match(h.langs[0].commands().at(-1), /key: \\dyn, controls: \([^)]*midThresholdDb: -20/);
   const c = await h.call('POST', '/api/sources/src-1/processing/bandCompressor/crossover/reset');
   assert.deepEqual(c.body.processing.bandCompressor.crossover, D.bandCompressor.crossover);
   assert.equal((await h.call('POST', '/api/sources/src-1/processing/bandCompressor/top/reset')).status, 404);
 });
 
 test('RAZ de toute la source : chaîne complète, mix compris, nom et canaux gardés', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
   await h.call('PUT', '/api/sources/src-1/processing/mix', { ...D.mix, volume: 0.3, mute: true });
   await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/high', { ...D.bandCompressor.high, bypass: false });
@@ -129,14 +177,16 @@ test('RAZ de toute la source : chaîne complète, mix compris, nom et canaux gar
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.processing, D);
   assert.deepEqual([r.body.name, r.body.firstChannel, r.body.width], ['A', 1, 2]);
+  // Seuls les nœuds modifiés reçoivent une opération : le mixage et le multibande.
   const code = h.langs[0].commands().at(-1);
-  for (const stage of ['mix', 'input', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch']) assert.ok(code.includes(`"src-1", \\${stage}, `), stage);
-  for (const band of ['low', 'mid', 'high', 'crossover']) assert.ok(code.includes(`band: \\${band}`), band);
+  assert.match(code, /\(op: \\set, key: \\mix, controls: \(volume: 1, mute: 0\)\)/);
+  assert.match(code, /\(op: \\set, key: \\dyn, controls: \([^)]*highBypass: 1/);
   assert.equal((await h.call('POST', '/api/sources/src-9/processing/reset')).status, 404);
 });
 
 test('lp/reset-state : 400 sur BLowPass, ok sur MoogFF', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
   const bad = await h.call('POST', '/api/sources/src-1/processing/lp/reset-state');
   assert.equal(bad.status, 400);
@@ -148,8 +198,12 @@ test('lp/reset-state : 400 sur BLowPass, ok sur MoogFF', async (t) => {
 });
 
 test('PATCH : nom seul sans recréation, largeur recrée la source ; DELETE 204', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
-  await h.call('POST', '/api/sources', NEW);
+  // Source de largeur 4 enregistrée avant le démarrage : scsynth ouvre ses 4 entrées.
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
+  await h.call('POST', '/api/sources', { ...NEW, width: 4 });
+  await h.engine.start();
+  await h.call('PATCH', '/api/sources/src-1', { width: 2 });
   const n = h.langs[0].commands().length;
   const renamed = await h.call('PATCH', '/api/sources/src-1', { name: 'Z' });
   assert.equal(renamed.status, 200);
@@ -159,8 +213,17 @@ test('PATCH : nom seul sans recréation, largeur recrée la source ; DELETE 204'
   assert.equal(wide.body.width, 4);
   const code = h.langs[0].commands().at(-1);
   // Un seul appel : construction de la largeur, puis fondu enchaîné ancienne/nouvelle chaîne dans un seul bundle.
-  assert.match(code, /~mxReplaceSource\.\("src-1", 0, 1, 4,/);
+  assert.match(code, /~mxReplaceSource\.\("src-1", 0, \[1, 2, 3, 4\], 4,/);
   assert.doesNotMatch(code, /mxRemoveSource|mxAddSource/);
+  const regrouped = await h.call('PATCH', '/api/sources/src-1', {
+    inputs: [
+      { first: 1, width: 1 },
+      { first: 2, width: 2 },
+      { first: 4, width: 1 },
+    ],
+  });
+  assert.equal(regrouped.status, 200);
+  assert.match(h.langs[0].commands().at(-1), /~mxReplaceSource.*\[0, -1, 1, 0\]\)/);
   assert.equal((await h.call('PATCH', '/api/sources/src-1', {})).status, 400);
   const del = await h.call('DELETE', '/api/sources/src-1');
   assert.equal(del.status, 204);
@@ -168,7 +231,8 @@ test('PATCH : nom seul sans recréation, largeur recrée la source ; DELETE 204'
 });
 
 test('identifiant numérique ou inconnu : 404', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const eq = { low: 0.5, mid: 0.5, high: 0.5 };
   assert.equal((await h.call('PUT', '/api/sources/0/processing/eq', eq)).status, 404);
   assert.equal((await h.call('GET', '/api/sources/0')).status, 404);
@@ -176,7 +240,8 @@ test('identifiant numérique ou inconnu : 404', async (t) => {
 });
 
 test('dimensionnement dépassé : 409 ENGINE_RESTART_REQUIRED, source non créée', async (t) => {
-  const h = await startHarness({ engineOptions: { sizing: { maxSourceWidth: 2, maxSources: 1 } } }); t.after(() => h.close());
+  const h = await startHarness({ engineOptions: { sizing: { maxSourceWidth: 2, maxSources: 1 } } });
+  t.after(() => h.close());
   const wide = await h.call('POST', '/api/sources', { name: 'A', firstChannel: 1, width: 3 });
   assert.equal(wide.status, 409);
   assert.equal(wide.body.error.code, 'ENGINE_RESTART_REQUIRED');
@@ -187,11 +252,15 @@ test('dimensionnement dépassé : 409 ENGINE_RESTART_REQUIRED, source non créé
   const grow = await h.call('PATCH', '/api/sources/src-1', { width: 3 });
   assert.equal(grow.status, 409);
   assert.equal(grow.body.error.code, 'ENGINE_RESTART_REQUIRED');
-  assert.deepEqual((await h.call('GET', '/api/sources')).body.map((s) => [s.id, s.width]), [['src-1', 2]]);
+  assert.deepEqual(
+    (await h.call('GET', '/api/sources')).body.map((s) => [s.id, s.width]),
+    [['src-1', 2]],
+  );
 });
 
 test('anciens champs refusés (400 VALIDATION) : ratio, makeupDb, étages incomplets, contrôles hors plage', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
   const rejected = async (path, body) => {
     const r = await h.call('PUT', `/api/sources/src-1/processing/${path}`, body);
@@ -218,25 +287,212 @@ test('anciens champs refusés (400 VALIDATION) : ratio, makeupDb, étages incomp
 });
 
 test('PUT bandCompressor/crossover : filtres de répartition, noms de contrôles préfixés', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
   const crossover = { ...D.bandCompressor.crossover, lowMidFreq: 300, lowLp2Mul: 0.9, midHp1Add: 0.01 };
   const r = await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/crossover', crossover);
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.processing.bandCompressor.crossover, crossover);
   const code = h.langs[0].commands().at(-1);
-  assert.match(code, /~mxSetSourceStage\.\("src-1", \\bandCompressor, \(band: \\crossover, crossoverLowMidFreq: 300, /);
+  assert.match(code, /\(op: \\set, key: \\dyn, controls: \(crossoverLowMidFreq: 300, /);
   assert.match(code, /crossoverLowLp2Mul: 0\.9/);
   assert.match(code, /crossoverMidHp1Add: 0\.01/);
 });
 
 test('étage mis à jour : le code sclang porte les noms de contrôles du contrat (préfixe de groupe si la SynthDef en porte plusieurs)', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', NEW);
-  await h.call('PUT', '/api/sources/src-1/processing/inputCompressor', { ...D.inputCompressor, slopeBelow: 1.5, mul: 2, bypass: false });
-  assert.match(h.langs[0].commands().at(-1), /\\inputCompressor, \(inputCompressorThresholdDb: -20, inputCompressorSlopeBelow: 1\.5, inputCompressorSlopeAbove: 0\.25, /);
+  await h.call('PUT', '/api/sources/src-1/processing/inputCompressor', {
+    ...D.inputCompressor,
+    slopeBelow: 1.5,
+    mul: 2,
+    bypass: false,
+  });
+  assert.match(
+    h.langs[0].commands().at(-1),
+    /\(op: \\set, key: \\inputCompressor, controls: \(slopeBelow: 1\.5, mul: 2, bypass: 0\)\)/,
+  );
   await h.call('PUT', '/api/sources/src-1/processing/eq', { ...D.eq, lowFreq: 120, midRq: 0.9 });
-  assert.match(h.langs[0].commands().at(-1), /\\eq, \(low: 0\.5, mid: 0\.5, high: 0\.5, rangeDb: 12, .*\blowFreq: 120, lowRs: 0\.5, /);
+  assert.match(h.langs[0].commands().at(-1), /\(op: \\set, key: \\eq, controls: \(lowFreq: 120, midRq: 0\.9\)\)/);
   await h.call('PUT', '/api/sources/src-1/processing/pitch', { ...D.pitch, semitones: 5, blend: 1, windowSize: 0.1 });
-  assert.match(h.langs[0].commands().at(-1), /\\pitch, \(semitones: 5, blend: 1, level: 1, windowSize: 0\.1, /);
+  assert.match(
+    h.langs[0].commands().at(-1),
+    /\(op: \\replace, key: \\pitch, def: \\pitch, controls: \(semitones: 5, blend: 1, level: 1, windowSize: 0\.1, /,
+  );
+});
+test('prévisualiser publie les mêmes noms et avertissements que le stockage, sans créer de source', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.call('POST', '/api/sources', { name: 'Console', inputs: [{ first: 8, width: 2, name: 'Retour' }] });
+  const body = {
+    inputs: [
+      { first: 9, width: 2, name: 'Retour' },
+      { first: 3, width: 1 },
+    ],
+  };
+  const preview = await h.call('POST', '/api/sources/preview', body);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.body.source.defaultName, 'Source 1');
+  assert.equal(preview.body.source.inputs[1].displayName, 'Entrée 3');
+  assert.deepEqual(preview.body.source.inputs[0].sameNameAs, ['src-1.in1']);
+  assert.deepEqual(preview.body.source.inputs[0].sharedWith, ['src-1.in1']);
+  assert.equal((await h.call('GET', '/api/sources')).body.length, 1);
+  const created = await h.call('POST', '/api/sources', body);
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.body, preview.body.source);
+  const source = created.body;
+  const [a, b] = source.inputs.map(({ id, width, first, name }) => ({ id, width, first, name }));
+  const reversed = await h.call('PATCH', '/api/sources/' + source.id, { inputs: [b, a] });
+  assert.equal(reversed.status, 200);
+  assert.deepEqual(
+    reversed.body.inputs.map((i) => i.id),
+    [b.id, a.id],
+  );
+  assert.equal(reversed.body.firstChannel, 3);
+  assert.equal((await h.call('GET', '/api/state')).body.inputDevice.pairAlignment, 'any');
+});
+
+test(
+  'callbacks absents : créer, renommer et retirer, puis restaurer la dernière version',
+  { timeout: 5000 },
+  async (t) => {
+    const reports = [];
+    let activations = 0;
+    let activate;
+    const timoxVasio = {
+      ...fakeTimoxVasio(),
+      updateRouting: (session) => reports.push(session),
+      publishInputs: (session) => {
+        activations++;
+        reports.push(session);
+        return new Promise((resolve) => {
+          activate = resolve;
+        });
+      },
+    };
+    const h = await startHarness({ running: false, engineOptions: { timoxVasio } });
+    t.after(() => h.close());
+    const create = () => h.call('POST', '/api/sources', { inputs: [{ first: 5, width: 2 }] });
+    const first = await create();
+    assert.equal(first.status, 201);
+    const started = await h.call('POST', '/api/engine/start');
+    assert.equal(started.status, 202);
+    assert.equal(started.body.status, 'waitingTimox');
+    const second = await create();
+    assert.equal(second.status, 201);
+    const input = second.body.inputs[0];
+    const renamed = await h.call('PATCH', '/api/sources/' + second.body.id, {
+      inputs: [{ id: input.id, first: input.first, width: input.width, name: 'Batterie' }],
+    });
+    assert.equal(renamed.body.inputs[0].displayName, 'Batterie');
+    assert.equal((await h.call('DELETE', '/api/sources/' + first.body.id)).status, 204);
+    assert.deepEqual(reports.at(-1), h.store.load());
+    activate();
+    while (h.engine.state().status !== 'running') await new Promise((resolve) => setImmediate(resolve));
+    const beforeLive = activations;
+    // La nouvelle source partage les canaux déjà actifs : seule la déclaration change.
+    const live = await create();
+    assert.equal(live.status, 201);
+    assert.equal(activations, beforeLive);
+    assert.equal(h.engine.state().status, 'running');
+    assert.deepEqual(reports.at(-1), h.store.load());
+  },
+);
+
+test('source alimentée par une application : liste des applications, routes à la création et au retrait', async (t) => {
+  const applied = [];
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    applications: async () => [{ application: 'reaper.exe', pid: 515, outputChannels: [1, 2] }],
+    applyRoutes: async (session) => {
+      const feeds = session.sources.flatMap((s) => s.inputs.filter((i) => i.feed).map((i) => [i.id, i.feed]));
+      applied.push(feeds);
+      return {
+        master: 'unassigned',
+        cue: 'unassigned',
+        feeds: Object.fromEntries(feeds.map(([id]) => [id, 'routed'])),
+      };
+    },
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio } });
+  t.after(() => h.close());
+  assert.deepEqual((await h.call('GET', '/api/sources/applications')).body, [
+    { application: 'reaper.exe', pid: 515, outputChannels: [1, 2] },
+  ]);
+  const feed = { application: 'reaper.exe', channel: 1 };
+  assert.equal(
+    (
+      await h.call('POST', '/api/sources', {
+        inputs: [{ first: 1, width: 2, feed: { application: 'a/b', channel: 1 } }],
+      })
+    ).status,
+    400,
+  );
+  const created = await h.call('POST', '/api/sources', { inputs: [{ first: 1, width: 2, feed }] });
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.body.inputs[0].feed, feed);
+  assert.equal(created.body.displayName, 'reaper');
+  const wait = async (n) => {
+    const until = Date.now() + 1000;
+    while (applied.length < n && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 10));
+  };
+  await wait(2);
+  assert.deepEqual(applied.at(-1), [[created.body.inputs[0].id, feed]]);
+  assert.equal((await h.call('DELETE', `/api/sources/${created.body.id}`)).status, 204);
+  await wait(3);
+  assert.deepEqual(applied.at(-1), []);
+});
+
+test('source au-delà des entrées ouvertes : redémarrage avec les entrées nécessaires, sans ancien profil API 1.1', async (t) => {
+  const declared = [];
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    declareScsynthChannels: async (inputs, outputs) => declared.push([inputs, outputs]),
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio, fixedInputChannels: null } });
+  t.after(() => h.close());
+  assert.deepEqual(declared, []);
+  assert.equal(h.engine.state().openInputChannels, 2);
+  const created = await h.call('POST', '/api/sources', { inputs: [{ first: 5, width: 2 }] });
+  assert.equal(created.status, 201);
+  const until = Date.now() + 2000;
+  while ((h.engine.state().status !== 'running' || h.langs.length < 2) && Date.now() < until)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(h.langs.length, 2);
+  assert.equal(h.engine.state().status, 'running');
+  assert.equal(h.engine.state().openInputChannels, 6);
+  assert.deepEqual(declared, []);
+  assert.deepEqual(
+    h.engine.session().sources.map((s) => s.inputs.map((i) => i.first)),
+    [[5]],
+  );
+  // Une source dans les entrées déjà ouvertes ne redémarre pas le moteur.
+  assert.equal((await h.call('POST', '/api/sources', { inputs: [{ first: 1, width: 2 }] })).status, 201);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(h.langs.length, 2);
+});
+
+test('suppression : retire la source et ses bandes de la session persistée', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const created = await h.call('POST', '/api/sources', NEW);
+  const sourceId = created.body.id;
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.sourceId === sourceId);
+  const split = await h.call('POST', '/api/lanes/' + lane.id + '/steps', {
+    type: 'splitter',
+    bands: 2,
+    cuts: [1000],
+    after: lane.steps.find((s) => s.stage === 'eq').id,
+    revision: lane.revision,
+  });
+  assert.equal(split.status, 200, JSON.stringify(split.body));
+  const deleted = await h.call('DELETE', '/api/sources/' + sourceId);
+  assert.equal(deleted.status, 204, JSON.stringify(deleted.body));
+  assert.deepEqual((await h.call('GET', '/api/state')).body.sources, []);
+  assert.ok(!(await h.call('GET', '/api/lanes')).body.some((l) => l.kind === 'source' || l.kind === 'band'));
+  assert.deepEqual(h.store.load().sources, []);
+  await h.engine.restart();
+  assert.deepEqual((await h.call('GET', '/api/state')).body.sources, []);
 });

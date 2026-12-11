@@ -5,40 +5,224 @@ import { EventEmitter } from 'node:events';
 import WebSocket from 'ws';
 import { ApiError } from '../contract/errors.js';
 import { listProcessesWindows } from './process-registry.js';
+import { describeSources } from '../session/source-inputs.js';
 
 /** Version de l'API TimoxVasio visée (GET /api/v1/state, champ apiVersion). Aucune autre version n'est acceptée. */
 export const TIMOXVASIO_API_VERSION = '2.0';
 export const DEFAULT_TIMOXVASIO_URL = 'http://127.0.0.1:52525';
-export const DEFAULT_TIMOXVASIO_ENGINE_EXE = 'C:\\Program Files\\TimoxVasio\\resources\\backend\\TimoxVirtualAsioEngine.exe';
+export const DEFAULT_TIMOXVASIO_ENGINE_EXE =
+  'C:\\Program Files\\TimoxVasio\\resources\\backend\\TimoxVirtualAsioEngine.exe';
 export const HOST_ROLE = 'timoxvasio-host';
 
 const notReady = (message) => new ApiError('TIMOXVASIO_NOT_READY', 409, message);
 const positiveInt = (v) => Number.isInteger(v) && v > 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const normCommand = (c) => String(c ?? '').replaceAll('"', '').trim().toLowerCase();
+const normCommand = (c) =>
+  String(c ?? '')
+    .replaceAll('"', '')
+    .trim()
+    .toLowerCase();
 
-/** Projection des contrôles confirmés ; les traitements DSP restent exécutés par SCMixer. */
-export function timoxRoutingPayload(session, processId, processStart) {
+export function reportedInputs(session, device) {
+  return describeSources(session.sources, device).flatMap((source) =>
+    source.inputs.map((input) => ({
+      id: input.id,
+      name: (source.inputs.length === 1 && !input.name
+        ? source.displayName
+        : source.displayName + ' · ' + input.displayName
+      ).slice(0, 128),
+      inputChannels: Array.from({ length: input.width }, (_, i) => input.first + i),
+      gain: (source.processing?.input?.gain ?? 1) * (source.processing?.mix?.volume ?? 1),
+      mute: source.processing?.mix?.mute ?? false,
+    })),
+  );
+}
+
+/** Projection déclarative ; SCMixer conserve le traitement DSP. */
+export function timoxRoutingPayload(session, processId, processStart, device) {
+  const sources = reportedInputs(session, device);
+  const strips = new Map(
+    session.sources.flatMap((source) => describeSources([source], device)[0].inputs.map((input) => [input.id, source])),
+  );
   return {
-    clientId: 'scmixer', processId, processName: 'scsynth.exe', displayName: 'SCMixer',
+    clientId: 'scmixer',
+    processId,
+    processName: 'scsynth.exe',
+    displayName: 'SCMixer',
     ...(processStart ? { processStart } : {}),
-    sources: session.sources.map((source) => ({
-      id: source.id, name: source.name,
-      inputChannels: Array.from({ length: source.width }, (_, i) => source.firstChannel + i),
-      gain: source.processing.input.gain * source.processing.mix.volume,
-      mute: source.processing.mix.mute,
-    })),
+    sources,
     outputs: ['master', 'cue'].map((id) => ({
-      id, name: id === 'master' ? 'Master' : 'Cue',
+      id,
+      name: id === 'master' ? 'Master' : 'Cue',
       outputChannels: [session.outputChannels[id], session.outputChannels[id] + 1],
-      gain: session.outputs[id].mix.volume,
+      gain: session.outputs?.[id]?.mix.volume ?? 1,
     })),
-    // Cue est post-fader et post-mute dans mx_mix_<width>, comme Master.
-    routes: session.sources.flatMap((source) => [
-      { sourceId: source.id, outputId: 'master', gain: 1 },
-      { sourceId: source.id, outputId: 'cue', gain: source.processing.mix.cue },
+    // Les départs Master et Cue sont post-fader et post-mute.
+    routes: sources.flatMap(({ id }) => [
+      { sourceId: id, outputId: 'master', gain: 1 },
+      { sourceId: id, outputId: 'cue', gain: strips.get(id).processing?.mix?.cue ?? 0 },
     ]),
   };
+}
+
+function describeDevice(body, scsynthPid) {
+  const driver = body?.virtualDrivers?.find((d) => d.id === 'TimoxVasio');
+  const configured = new Map();
+  for (const route of body?.configuredRoutes ?? []) {
+    const to = /^virtual:TimoxVasio:(\d+)(?:@(\d+))?:input:(\d+)$/i.exec(route.destinationEndpointId);
+    if (
+      !to ||
+      Number(to[1]) !== scsynthPid ||
+      (to[2] && driver?.clients?.find((c) => c.pid === scsynthPid)?.processStart !== to[2])
+    )
+      continue;
+    const from = /^virtual:TimoxVasio:(\d+)(?:@(\d+))?:output:\d+$/i.exec(route.sourceEndpointId);
+    if (!from) continue;
+    const name = driver?.clients
+      ?.find((c) => c.pid === Number(from[1]) && (!from[2] || c.processStart === from[2]))
+      ?.processName?.replace(/\.exe$/i, '');
+    if (!name) continue;
+    if (!configured.has(to[3])) configured.set(to[3], new Set());
+    configured.get(to[3]).add(name);
+  }
+  const applicationByChannel = Object.fromEntries(
+    [...configured].filter(([, names]) => names.size === 1).map(([channel, names]) => [channel, [...names][0]]),
+  );
+  return {
+    inputChannelCount: positiveInt(driver?.channelsPerDirection) ? driver.channelsPerDirection : null,
+    pairAlignment: 'any',
+    applicationByChannel,
+  };
+}
+
+export const OUTPUT_ROUTE_PREFIX = 'scmixer-output-';
+
+/**
+ * Paires de sorties du pilote physique sélectionné dans TimoxVasio : canal impair et son voisin.
+ * Un pilote dont les capacités ne sont pas lues (capabilitiesKnown false) n'en propose aucune.
+ */
+export function physicalOutputPairs(state) {
+  const driverId = state?.engine?.physicalDriverId ?? null;
+  const driver = state?.physicalDrivers?.find((d) => d.id === driverId) ?? null;
+  const endpoints = new Map((driver?.outputEndpoints ?? []).map((e) => [e.channel, e]));
+  const pairs = [];
+  for (const [channel, left] of [...endpoints].sort(([a], [b]) => a - b)) {
+    const right = endpoints.get(channel + 1);
+    if (channel % 2 === 1 && right)
+      pairs.push({ endpointId: left.id, name: `${left.name} / ${right.name}`, channels: [channel, channel + 1] });
+  }
+  return { driverId, driverName: driver?.name ?? null, pairs };
+}
+
+export const FEED_ROUTE_PREFIX = 'scmixer-input-';
+const OWNED_PREFIXES = [OUTPUT_ROUTE_PREFIX, FEED_ROUTE_PREFIX];
+const owned = (route) => OWNED_PREFIXES.some((prefix) => route.id.startsWith(prefix));
+
+/** Clients ASIO de TimoxVasio (hors scsynth) qui ont alloué des sorties : applications pouvant alimenter une source. */
+export function feedingApplications(state) {
+  const driver = state?.virtualDrivers?.find((d) => d.id === 'TimoxVasio');
+  const byName = new Map();
+  for (const client of driver?.clients ?? []) {
+    const name = String(client.processName ?? '');
+    if (!name || /^scsynth\.exe$/i.test(name) || !client.outputChannels?.length) continue;
+    const key = name.toLowerCase();
+    if (!byName.has(key))
+      byName.set(key, {
+        application: name,
+        pid: client.pid,
+        outputChannels: [...client.outputChannels].sort((a, b) => a - b),
+      });
+  }
+  return [...byName.values()].sort((a, b) => a.application.localeCompare(b.application, 'fr'));
+}
+
+/**
+ * Compare live and stored ports using PID and process creation time; executable names never identify a port.
+ */
+function endpointKey(id, clients) {
+  const port = /^virtual:TimoxVasio:(\d+)(?:@(\d+))?:(input|output):(\d+)$/i.exec(id);
+  if (!port) return id;
+  const client = clients.find((c) => c.pid === Number(port[1]));
+  const start = port[2] || client?.processStart;
+  return start ? `virtual:TimoxVasio:${port[1]}@${start}:${port[3]}:${port[4]}` : id;
+}
+
+/**
+ * Routes que SCMixer possède dans la configuration TimoxVasio :
+ *  - sorties Master et Cue de scsynth vers la paire physique choisie (OUTPUT_ROUTE_PREFIX) ;
+ *  - sorties d'une application vers les entrées de scsynth d'une source alimentée (FEED_ROUTE_PREFIX).
+ * Les routes des autres applications sont conservées. Une application absente ou ambiguë laisse la source
+ * en attente ; les connexions de ses anciennes instances ne sont pas réutilisées.
+ * @returns {{ routes: object[], changed: boolean,
+ *   status: { master: string, cue: string, feeds: Record<string, 'routed'|'waiting'> } }}
+ */
+export function plannedRoutes(state, session, processId) {
+  const { pairs } = physicalOutputPairs(state);
+  const clients = state?.virtualDrivers?.find((d) => d.id === 'TimoxVasio')?.clients ?? [];
+  const configured = (state?.configuredRoutes ?? state?.routes ?? []).map(
+    ({ id, sourceEndpointId, destinationEndpointId, gainDb, mute }) => ({
+      id,
+      sourceEndpointId,
+      destinationEndpointId,
+      gainDb,
+      mute,
+    }),
+  );
+  const ours = configured.filter(owned);
+  const kept = configured.filter((r) => !owned(r));
+  const wanted = [];
+  const status = { feeds: {} };
+  const route = (id, sourceEndpointId, destinationEndpointId) =>
+    wanted.push({ id, sourceEndpointId, destinationEndpointId, gainDb: 0, mute: false });
+  for (const output of ['master', 'cue']) {
+    const destination = session.outputDestinations?.[output] ?? null;
+    const pair = destination && pairs.find((p) => p.endpointId === destination);
+    status[output] = !destination ? 'unassigned' : pair ? 'routed' : 'missing';
+    if (!pair) continue;
+    pair.channels.forEach((channel, side) =>
+      route(
+        `${OUTPUT_ROUTE_PREFIX}${output}-${side + 1}`,
+        `virtual:TimoxVasio:${processId}:output:${session.outputChannels[output] + side}`,
+        `physical:${state.engine.physicalDriverId}:output:${channel}`,
+      ),
+    );
+  }
+  for (const source of session.sources ?? []) {
+    for (const input of source.inputs ?? []) {
+      if (!input.feed) continue;
+      const candidates = clients.filter(
+        (c) => String(c.processName).toLowerCase() === input.feed.application.toLowerCase(),
+      );
+      const client = candidates.length === 1 ? candidates[0] : null;
+      const ready = Array.from({ length: input.width }, (_, i) => input.feed.channel + i).every((channel) =>
+        client?.outputChannels?.includes(channel),
+      );
+      const ids = Array.from({ length: input.width }, (_, i) => `${FEED_ROUTE_PREFIX}${input.id}-${i + 1}`);
+      if (ready) {
+        status.feeds[input.id] = 'routed';
+        ids.forEach((id, i) =>
+          route(
+            id,
+            `virtual:TimoxVasio:${client.pid}:output:${input.feed.channel + i}`,
+            `virtual:TimoxVasio:${processId}:input:${input.first + i}`,
+          ),
+        );
+        continue;
+      }
+      status.feeds[input.id] = 'waiting';
+    }
+  }
+  const key = (r) =>
+    [
+      r.id,
+      endpointKey(r.sourceEndpointId, clients),
+      endpointKey(r.destinationEndpointId, clients),
+      r.gainDb,
+      r.mute,
+    ].join('\u001f');
+  const current = new Set(ours.map(key));
+  const changed = ours.length !== wanted.length || wanted.some((w) => !current.has(key(w)));
+  return { routes: [...kept, ...wanted], changed, status };
 }
 
 /**
@@ -57,13 +241,33 @@ export function timoxRoutingPayload(session, processId, processStart) {
  * Le client déclare ses ports après attachement. TimoxVasio reste propriétaire du routage externe.
  */
 export class TimoxVasioClient extends EventEmitter {
-  #url; #fetch; #WebSocket; #spawn; #listHost; #exe; #exists; #registry; #t;
-  #routingSocket = null; #routingReconnect = null; #routingPayload = null; #routingRevision = 0;
-  #routingWaiter = null; #routingPending = new Map();
+  #url;
+  #fetch;
+  #WebSocket;
+  #spawn;
+  #listHost;
+  #exe;
+  #exists;
+  #registry;
+  #t;
+  #routingSocket = null;
+  #routingReconnect = null;
+  #routingPayload = null;
+  #routingRevision = 0;
+  #routingWaiter = null;
+  #routingPending = new Map();
+  #commandSeq = 0;
+  #inputDevice = describeDevice(null);
 
   constructor({
-    apiUrl = DEFAULT_TIMOXVASIO_URL, registry = null, fetchImpl = fetch, WebSocketImpl = WebSocket, spawnImpl = spawn,
-    listHostProcesses, engineExe = DEFAULT_TIMOXVASIO_ENGINE_EXE, existsImpl = fs.existsSync,
+    apiUrl = DEFAULT_TIMOXVASIO_URL,
+    registry = null,
+    fetchImpl = fetch,
+    WebSocketImpl = WebSocket,
+    spawnImpl = spawn,
+    listHostProcesses,
+    engineExe = DEFAULT_TIMOXVASIO_ENGINE_EXE,
+    existsImpl = fs.existsSync,
     timeouts = {},
   } = {}) {
     super();
@@ -75,32 +279,108 @@ export class TimoxVasioClient extends EventEmitter {
     this.#exe = engineExe;
     this.#exists = existsImpl;
     this.#listHost = listHostProcesses ?? (() => listProcessesWindows(path.win32.basename(engineExe)));
-    this.#t = { read: 2000, ready: 15_000, command: 10_000, running: 10_000, reconfiguring: 5000, poll: 250, ...timeouts };
+    this.#t = {
+      read: 2000,
+      ready: 15_000,
+      command: 10_000,
+      running: 10_000,
+      reconfiguring: 5000,
+      poll: 250,
+      ...timeouts,
+    };
   }
 
   /** URL effective de l'API TimoxVasio (celle configurée, ou celle annoncée par l'hôte lancé). */
-  get apiUrl() { return this.#url; }
+  get apiUrl() {
+    return this.#url;
+  }
+
+  cachedInputDevice() {
+    return this.#inputDevice;
+  }
+
+  async inputDevice(processId) {
+    try {
+      const body = await this.#readState();
+      this.#inputDevice = describeDevice(body.apiVersion === TIMOXVASIO_API_VERSION ? body : null, processId);
+    } catch {
+      this.#inputDevice = describeDevice(null);
+    }
+    return this.#inputDevice;
+  }
 
   async publishInputs(session, processId) {
     if (!positiveInt(processId)) throw notReady('PID scsynth invalide pour déclarer ses entrées TimoxVasio.');
-    if (!session.sources.length) { this.clearRouting(); return; }
+    const sources = reportedInputs(session, this.#inputDevice);
+    if (sources.length === 0) {
+      this.clearRouting();
+      return;
+    }
     const processStart = this.#routingPayload?.processId === processId ? this.#routingPayload.processStart : undefined;
-    const payload = timoxRoutingPayload(session, processId, processStart);
+    const payload = timoxRoutingPayload(session, processId, processStart, this.#inputDevice);
+    this.#rejectRoutingWaiters(new Error('Déclaration remplacée par une configuration plus récente.'));
     this.#routingPayload = payload;
     await this.#waitForInputs(payload);
   }
 
-  /** Mise à jour déclarative après acquittement DSP ; ne suspend ni l'audio ni la mutation. */
+  /** Actualisation après persistance et acquittement DSP, sans attendre les callbacks audio. */
   updateRouting(session, processId) {
     if (!positiveInt(processId)) return;
-    if (!session.sources.length) { this.clearRouting(); return; }
+    if (!session.sources.length) {
+      this.clearRouting();
+      return;
+    }
     const processStart = this.#routingPayload?.processId === processId ? this.#routingPayload.processStart : undefined;
-    const payload = timoxRoutingPayload(session, processId, processStart);
+    const payload = timoxRoutingPayload(session, processId, processStart, this.#inputDevice);
     if (JSON.stringify(payload) === JSON.stringify(this.#routingPayload)) return;
     this.#routingPayload = payload;
     const connected = this.#routingSocket?.readyState === this.#WebSocket.OPEN;
     this.#connectRouting();
     if (connected) this.#sendRouting();
+  }
+
+  /** Applications clientes de TimoxVasio pouvant alimenter une source (lecture de GET /api/v1/state). */
+  async applications() {
+    const body = await this.#readState();
+    if (body.unreachable) throw notReady(`TimoxVasio injoignable (${this.#url}) : ${body.unreachable}.`);
+    this.#checkBody(body);
+    return feedingApplications(body);
+  }
+
+  /** Paires de sorties physiques proposées pour Master et Cue (lecture de GET /api/v1/state). */
+  async physicalOutputs() {
+    const body = await this.#readState();
+    if (body.unreachable) throw notReady(`TimoxVasio injoignable (${this.#url}) : ${body.unreachable}.`);
+    this.#checkBody(body);
+    return physicalOutputPairs(body);
+  }
+
+  /**
+   * Crée, remplace ou retire les routes de SCMixer (Master/Cue, sources alimentées) par configuration.apply, sans toucher aux routes
+   * des autres applications, ni à l'horloge ni aux ponts WASAPI (champs omis, donc conservés par TimoxVasio).
+   * Une révision concurrente (CONFIGURATION_CONFLICT) fait relire l'état et recommencer, trois fois au plus.
+   * @returns {Promise<{ master: string, cue: string, feeds: Record<string, string> }>}
+   */
+  async applyRoutes(session, processId) {
+    if (!positiveInt(processId)) throw notReady('PID scsynth invalide pour router ses ports TimoxVasio.');
+    for (let attempt = 1; ; attempt++) {
+      const body = await this.#readState();
+      if (body.unreachable) throw notReady(`TimoxVasio injoignable (${this.#url}) : ${body.unreachable}.`);
+      this.#checkBody(body);
+      const plan = plannedRoutes(body, session, processId);
+      if (!plan.changed) return plan.status;
+      const reply = await this.#command('configuration.apply', {
+        routes: plan.routes,
+        ...(Number.isInteger(body.configurationRevision) && {
+          expectedConfigurationRevision: body.configurationRevision,
+        }),
+      });
+      if (reply.success === true) return plan.status;
+      if (reply.error?.code !== 'CONFIGURATION_CONFLICT' || attempt >= 3)
+        throw notReady(
+          `TimoxVasio a refusé les routes de SCMixer : ${reply.error?.code ?? 'erreur'} — ${reply.error?.message ?? 'sans message'}.`,
+        );
+    }
   }
 
   clearRouting() {
@@ -129,7 +409,9 @@ export class TimoxVasioClient extends EventEmitter {
     if (this.#routingSocket || !this.#routingPayload) return;
     const url = `${this.#url.replace(/^http/, 'ws')}/api/v1/ws`;
     let socket;
-    try { socket = new this.#WebSocket(url, 'vasio.api.v1'); } catch (error) {
+    try {
+      socket = new this.#WebSocket(url, 'vasio.api.v1');
+    } catch (error) {
       this.emit('routingError', `Connexion WebSocket TimoxVasio impossible (${url}) : ${error.message}`);
       this.#scheduleRoutingReconnect();
       return;
@@ -146,17 +428,22 @@ export class TimoxVasioClient extends EventEmitter {
     socket.on('message', (data) => {
       if (this.#routingSocket !== socket) return;
       let message;
-      try { message = JSON.parse(String(data)); } catch { return; }
+      try {
+        message = JSON.parse(String(data));
+      } catch {
+        return;
+      }
       const pending = this.#routingPending.get(message.id);
-      const routingReply = typeof message.id === 'string' && message.id.startsWith('scmixer-inputs-');
-      if (!pending && !routingReply) return;
+      if (!pending && !(typeof message.id === 'string' && message.id.startsWith('scmixer-inputs-'))) return;
       if (pending) {
         clearTimeout(pending.timer);
         this.#routingPending.delete(message.id);
       }
       if (message.success === true) pending?.resolve();
       else {
-        const error = new Error(`Publication du routage TimoxVasio refusée : ${message.error?.code ?? 'erreur'} — ${message.error?.message ?? 'sans message'}`);
+        const error = new Error(
+          `Déclaration des entrées TimoxVasio refusée : ${message.error?.code ?? 'erreur'} — ${message.error?.message ?? 'sans message'}`,
+        );
         pending?.reject(error);
         this.emit('routingError', error.message);
       }
@@ -194,16 +481,20 @@ export class TimoxVasioClient extends EventEmitter {
       }, this.#t.command);
       this.#routingPending.set(id, waiter);
     }
-    this.#routingSocket.send(JSON.stringify({
-      id, command: 'client.routing.publish',
-      payload: { ...this.#routingPayload, revision },
-    }));
+    this.#routingSocket.send(
+      JSON.stringify({
+        id,
+        command: 'client.routing.publish',
+        payload: { ...this.#routingPayload, revision },
+      }),
+    );
   }
 
   #publishRoutingAndWait() {
     return new Promise((resolve, reject) => {
       const waiter = {
-        resolve, reject,
+        resolve,
+        reject,
         timer: setTimeout(() => {
           if (this.#routingWaiter === waiter) this.#routingWaiter = null;
           reject(new Error(`WebSocket TimoxVasio non prêt pour déclarer les entrées en ${this.#t.command} ms.`));
@@ -226,14 +517,17 @@ export class TimoxVasioClient extends EventEmitter {
         body = await this.#readState();
       } catch (error) {
         if (this.#routingPayload !== payload) break;
-        if (lastProblem !== error.message) this.emit('routingError', `Activation TimoxVasio toujours attendue : ${error.message}`);
+        if (lastProblem !== error.message)
+          this.emit('routingError', `Activation TimoxVasio toujours attendue : ${error.message}`);
         lastProblem = error.message;
         await sleep(this.#t.poll);
         continue;
       }
       if (this.#routingPayload !== payload) break;
+      if (this.#routingPayload !== payload) break;
       if (body.unreachable) {
-        if (lastProblem !== body.unreachable) this.emit('routingError', `Activation TimoxVasio toujours attendue : API injoignable (${body.unreachable}).`);
+        if (lastProblem !== body.unreachable)
+          this.emit('routingError', `Activation TimoxVasio toujours attendue : API injoignable (${body.unreachable}).`);
         lastProblem = body.unreachable;
         await sleep(this.#t.poll);
         continue;
@@ -243,7 +537,9 @@ export class TimoxVasioClient extends EventEmitter {
       if (engine.state === 'error') {
         throw notReady(`TimoxVasio est en erreur : ${engine.lastError ?? 'cause non renseignée'}.`);
       }
-      const client = body.virtualDrivers?.find((driver) => driver.id === 'TimoxVasio')?.clients?.find((entry) => entry.pid === processId);
+      const client = body.virtualDrivers
+        ?.find((driver) => driver.id === 'TimoxVasio')
+        ?.clients?.find((entry) => entry.pid === processId);
       if (!published && client) {
         if (client.processStart) payload.processStart = client.processStart;
         this.#connectRouting();
@@ -251,13 +547,24 @@ export class TimoxVasioClient extends EventEmitter {
         published = true;
         continue;
       }
-      const report = body.clientRoutings?.find((entry) => entry.clientId === 'scmixer' && entry.processId === processId);
+      const report = body.clientRoutings?.find(
+        (entry) => entry.clientId === 'scmixer' && entry.processId === processId,
+      );
       const reported = new Set(report?.sources?.flatMap((source) => source.inputChannels) ?? []);
       const allocated = new Set(client?.inputChannels ?? []);
       const callbacks = client?.activity?.callbackCount;
-      const flowing = client?.activity?.state === 'running' && Number.isInteger(callbacks)
-        && previousCallbacks !== null && callbacks > previousCallbacks;
-      if (published && engine.state === 'running' && expected.every((channel) => reported.has(channel) && allocated.has(channel)) && flowing) return;
+      const flowing =
+        client?.activity?.state === 'running' &&
+        Number.isInteger(callbacks) &&
+        previousCallbacks !== null &&
+        callbacks > previousCallbacks;
+      if (
+        published &&
+        engine.state === 'running' &&
+        expected.every((channel) => reported.has(channel) && allocated.has(channel)) &&
+        flowing
+      )
+        return;
       previousCallbacks = callbacks ?? null;
       await sleep(this.#t.poll);
     }
@@ -289,9 +596,12 @@ export class TimoxVasioClient extends EventEmitter {
 
   #checkBody(body) {
     if (body?.apiVersion !== TIMOXVASIO_API_VERSION) {
-      throw notReady(`Version d'API TimoxVasio non prise en charge : apiVersion « ${body?.apiVersion} » (attendue « ${TIMOXVASIO_API_VERSION} »).`);
+      throw notReady(
+        `Version d'API TimoxVasio non prise en charge : apiVersion « ${body?.apiVersion} » (attendue « ${TIMOXVASIO_API_VERSION} »).`,
+      );
     }
-    if (body.engine === null || typeof body.engine !== 'object') throw notReady('Réponse de TimoxVasio sans champ engine.');
+    if (body.engine === null || typeof body.engine !== 'object')
+      throw notReady('Réponse de TimoxVasio sans champ engine.');
     return body.engine;
   }
 
@@ -299,21 +609,30 @@ export class TimoxVasioClient extends EventEmitter {
     try {
       return await this.#listHost();
     } catch (e) {
-      throw notReady(`Inventaire des processus impossible (${e?.message ?? e}) ; présence de l'hôte TimoxVasio indéterminée, aucun lancement.`);
+      throw notReady(
+        `Inventaire des processus impossible (${e?.message ?? e}) ; présence de l'hôte TimoxVasio indéterminée, aucun lancement.`,
+      );
     }
   }
 
   /** Lance l'hôte TimoxVasio et renvoie { port, pid, command } d'après l'événement JSON `api.ready`. */
   async #launchHost() {
     if (!this.#exists(this.#exe)) {
-      throw notReady(`Hôte TimoxVasio introuvable : ${this.#exe} (SCMIXER_TIMOXVASIO_ENGINE_EXE). Installer Timox VASIO ou démarrer l'hôte.`);
+      throw notReady(
+        `Hôte TimoxVasio introuvable : ${this.#exe} (SCMIXER_TIMOXVASIO_ENGINE_EXE). Installer Timox VASIO ou démarrer l'hôte.`,
+      );
     }
     const child = this.#spawn(this.#exe, [], {
-      cwd: path.win32.dirname(this.#exe), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: true,
+      cwd: path.win32.dirname(this.#exe),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      detached: true,
     });
     const pid = child.pid;
     const port = await new Promise((resolve, reject) => {
-      let out = ''; let err = ''; let done = false;
+      let out = '';
+      let err = '';
+      let done = false;
       let timer = null;
       const finish = (fn, value) => {
         if (done) return;
@@ -322,12 +641,32 @@ export class TimoxVasioClient extends EventEmitter {
         fn(value);
       };
       timer = setTimeout(() => {
-        try { child.kill(); } catch { /* déjà terminé */ }
-        finish(reject, notReady(`Événement api.ready non reçu en ${this.#t.ready} ms de l'hôte TimoxVasio lancé (PID ${pid}) ; ce processus lancé par le moteur est arrêté.${err ? ` stderr : ${err.trim()}` : ''}`));
+        try {
+          child.kill();
+        } catch {
+          /* déjà terminé */
+        }
+        finish(
+          reject,
+          notReady(
+            `Événement api.ready non reçu en ${this.#t.ready} ms de l'hôte TimoxVasio lancé (PID ${pid}) ; ce processus lancé par le moteur est arrêté.${err ? ` stderr : ${err.trim()}` : ''}`,
+          ),
+        );
       }, this.#t.ready);
-      child.once('error', (e) => finish(reject, notReady(`Lancement de l'hôte TimoxVasio impossible : ${e?.message ?? e}.`)));
-      child.once('exit', (code) => finish(reject, notReady(`L'hôte TimoxVasio s'est arrêté (code ${code}) avant api.ready.${err ? ` stderr : ${err.trim()}` : ''}`)));
-      child.stderr?.on('data', (d) => { err = (err + d).slice(-2000); });
+      child.once('error', (e) =>
+        finish(reject, notReady(`Lancement de l'hôte TimoxVasio impossible : ${e?.message ?? e}.`)),
+      );
+      child.once('exit', (code) =>
+        finish(
+          reject,
+          notReady(
+            `L'hôte TimoxVasio s'est arrêté (code ${code}) avant api.ready.${err ? ` stderr : ${err.trim()}` : ''}`,
+          ),
+        ),
+      );
+      child.stderr?.on('data', (d) => {
+        err = (err + d).slice(-2000);
+      });
       child.stdout?.on('data', (d) => {
         out += d;
         let nl;
@@ -335,7 +674,11 @@ export class TimoxVasioClient extends EventEmitter {
           const line = out.slice(0, nl).trim();
           out = out.slice(nl + 1);
           let msg;
-          try { msg = JSON.parse(line); } catch { continue; }
+          try {
+            msg = JSON.parse(line);
+          } catch {
+            continue;
+          }
           if (msg?.event === 'api.ready') {
             if (!Number.isInteger(msg.port) || msg.port < 1 || msg.port > 65535) {
               finish(reject, notReady(`Événement api.ready de TimoxVasio sans port valide : ${line}.`));
@@ -349,8 +692,10 @@ export class TimoxVasioClient extends EventEmitter {
     // L'hôte reste disponible pour les autres clients : le moteur ne le retient pas.
     child.stdout?.removeAllListeners?.('data');
     child.stderr?.removeAllListeners?.('data');
-    child.stdout?.resume?.(); child.stderr?.resume?.();
-    child.stdout?.unref?.(); child.stderr?.unref?.();
+    child.stdout?.resume?.();
+    child.stderr?.resume?.();
+    child.stdout?.unref?.();
+    child.stderr?.unref?.();
     child.unref?.();
     const command = `"${this.#exe}"`;
     this.#registry?.add({ role: HOST_ROLE, pid, command, ownedByEngine: true });
@@ -358,9 +703,21 @@ export class TimoxVasioClient extends EventEmitter {
   }
 
   /** engine.start sur le WebSocket vasio.api.v1 ; attend l'acquittement portant le même identifiant. */
-  #sendEngineStart() {
+  async #sendEngineStart() {
+    const reply = await this.#command('engine.start');
+    if (reply.success === true) return reply.result;
+    throw notReady(
+      `TimoxVasio a refusé engine.start : ${reply.error?.code ?? 'erreur'} — ${reply.error?.message ?? 'sans message'}.`,
+    );
+  }
+
+  /**
+   * Commande ponctuelle sur une connexion WebSocket vasio.api.v1 dédiée ; renvoie la réponse portant le même
+   * identifiant ({ success, result | error }). Une connexion ou un délai en échec lève TIMOXVASIO_NOT_READY.
+   */
+  #command(command, payload) {
     const wsUrl = `${this.#url.replace(/^http/, 'ws')}/api/v1/ws`;
-    const id = `mx-engine-start-${Date.now()}`;
+    const id = `mx-${command}-${Date.now()}-${++this.#commandSeq}`;
     return new Promise((resolve, reject) => {
       let ws;
       let done = false;
@@ -369,25 +726,36 @@ export class TimoxVasioClient extends EventEmitter {
         if (done) return;
         done = true;
         clearTimeout(timer);
-        try { ws?.close(); } catch { /* fermeture best effort */ }
+        try {
+          ws?.close();
+        } catch {
+          /* fermeture best effort */
+        }
         fn(value);
       };
-      timer = setTimeout(() => finish(reject, notReady(`TimoxVasio n'a pas acquitté engine.start en ${this.#t.command} ms.`)), this.#t.command);
+      timer = setTimeout(
+        () => finish(reject, notReady(`TimoxVasio n'a pas acquitté ${command} en ${this.#t.command} ms.`)),
+        this.#t.command,
+      );
       try {
         ws = new this.#WebSocket(wsUrl, 'vasio.api.v1');
       } catch (e) {
         finish(reject, notReady(`Connexion WebSocket TimoxVasio impossible (${wsUrl}) : ${e?.message ?? e}.`));
         return;
       }
-      ws.on('open', () => ws.send(JSON.stringify({ id, command: 'engine.start' })));
-      ws.on('error', (e) => finish(reject, notReady(`WebSocket TimoxVasio en erreur (${wsUrl}) : ${e?.message ?? e}.`)));
-      ws.on('close', () => finish(reject, notReady('WebSocket TimoxVasio fermé avant l\'acquittement de engine.start.')));
+      ws.on('open', () => ws.send(JSON.stringify({ id, command, ...(payload !== undefined && { payload }) })));
+      ws.on('error', (e) =>
+        finish(reject, notReady(`WebSocket TimoxVasio en erreur (${wsUrl}) : ${e?.message ?? e}.`)),
+      );
+      ws.on('close', () => finish(reject, notReady(`WebSocket TimoxVasio fermé avant l'acquittement de ${command}.`)));
       ws.on('message', (data) => {
         let msg;
-        try { msg = JSON.parse(String(data)); } catch { return; }
-        if (msg?.id !== id) return; // événements engine.status etc.
-        if (msg.success === true) finish(resolve, msg.result);
-        else finish(reject, notReady(`TimoxVasio a refusé engine.start : ${msg.error?.code ?? 'erreur'} — ${msg.error?.message ?? 'sans message'}.`));
+        try {
+          msg = JSON.parse(String(data));
+        } catch {
+          return;
+        }
+        if (msg?.id === id) finish(resolve, msg); // les événements (engine.status…) sont ignorés
       });
     });
   }
@@ -417,19 +785,26 @@ export class TimoxVasioClient extends EventEmitter {
       const existing = await this.#hostProcesses();
       if (existing.length > 0) {
         const pids = existing.map((p) => p.pid).join(', ');
-        throw notReady(`Un hôte TimoxVasio est actif (PID ${pids}) mais son API est injoignable sur ${this.#url} (${reason}) ; aucun second hôte n'est lancé et le processus existant n'est pas touché. Vérifier SCMIXER_TIMOXVASIO_URL ou l'état de l'hôte.`);
+        throw notReady(
+          `Un hôte TimoxVasio est actif (PID ${pids}) mais son API est injoignable sur ${this.#url} (${reason}) ; aucun second hôte n'est lancé et le processus existant n'est pas touché. Vérifier SCMIXER_TIMOXVASIO_URL ou l'état de l'hôte.`,
+        );
       }
       const host = await this.#launchHost();
       this.#url = `http://127.0.0.1:${host.port}`;
       hostPid = host.pid;
       launched = true;
       body = await this.#readState();
-      if (body.unreachable) throw notReady(`Hôte TimoxVasio lancé (PID ${host.pid}) mais son API est injoignable sur ${this.#url} : ${body.unreachable}.`);
+      if (body.unreachable)
+        throw notReady(
+          `Hôte TimoxVasio lancé (PID ${host.pid}) mais son API est injoignable sur ${this.#url} : ${body.unreachable}.`,
+        );
     } else {
       const existing = await this.#hostProcesses().catch(() => []);
       const live = existing[0] ?? null;
       hostPid = live?.pid ?? null;
-      const owned = this.#registry?.entries().find((e) => e.role === HOST_ROLE && e.ownedByEngine === true && e.pid === hostPid);
+      const owned = this.#registry
+        ?.entries()
+        .find((e) => e.role === HOST_ROLE && e.ownedByEngine === true && e.pid === hostPid);
       launched = Boolean(owned && live && normCommand(owned.command) === normCommand(live.command));
       // Entrées périmées : un hôte inscrit mais disparu n'est plus suivi.
       for (const e of this.#registry?.entries() ?? []) {
@@ -447,28 +822,45 @@ export class TimoxVasioClient extends EventEmitter {
     }
     if (engine.state === 'stopped') {
       if (!engine.physicalDriverId) {
-        throw notReady('aucun pilote physique configuré dans TimoxVasio — choisissez le périphérique maître dans Timox VASIO Control');
+        throw notReady(
+          'aucun pilote physique configuré dans TimoxVasio — choisissez le périphérique maître dans Timox VASIO Control',
+        );
       }
       await this.#sendEngineStart();
-      body = await this.#waitState((e) => e.state === 'running' || e.state === 'error'
-        || (e.state === 'stopped' && positiveInt(e.sampleRate) && positiveInt(e.bufferFrames)), this.#t.running);
+      body = await this.#waitState(
+        (e) =>
+          e.state === 'running' ||
+          e.state === 'error' ||
+          (e.state === 'stopped' && positiveInt(e.sampleRate) && positiveInt(e.bufferFrames)),
+        this.#t.running,
+      );
       engine = this.#checkBody(body);
-      if (engine.state === 'error') throw notReady(`TimoxVasio est en erreur après engine.start : ${engine.lastError ?? 'cause non renseignée'}.`);
+      if (engine.state === 'error')
+        throw notReady(`TimoxVasio est en erreur après engine.start : ${engine.lastError ?? 'cause non renseignée'}.`);
     }
     if (engine.state !== 'running' && engine.state !== 'stopped' && engine.state !== 'idle') {
       throw notReady(`TimoxVasio n'est pas prêt : état « ${engine.state} ».`);
     }
     if (!positiveInt(engine.sampleRate)) {
-      throw notReady(`TimoxVasio n'a pas de fréquence d'échantillonnage valide : sampleRate ${JSON.stringify(engine.sampleRate)}.`);
+      throw notReady(
+        `TimoxVasio n'a pas de fréquence d'échantillonnage valide : sampleRate ${JSON.stringify(engine.sampleRate)}.`,
+      );
     }
     if (!positiveInt(engine.bufferFrames)) {
-      throw notReady(`TimoxVasio n'a pas de taille de tampon valide : bufferFrames ${JSON.stringify(engine.bufferFrames)}.`);
+      throw notReady(
+        `TimoxVasio n'a pas de taille de tampon valide : bufferFrames ${JSON.stringify(engine.bufferFrames)}.`,
+      );
     }
+    this.#inputDevice = describeDevice(body);
     return {
       audioClock: { sampleRate: engine.sampleRate, bufferFrames: engine.bufferFrames },
       info: {
-        apiUrl: this.#url, apiVersion: body.apiVersion, hostPid, launchedByEngine: launched,
-        physicalDriverId: engine.physicalDriverId ?? null, state: engine.state,
+        apiUrl: this.#url,
+        apiVersion: body.apiVersion,
+        hostPid,
+        launchedByEngine: launched,
+        physicalDriverId: engine.physicalDriverId ?? null,
+        state: engine.state,
       },
     };
   }

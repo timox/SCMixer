@@ -1,0 +1,234 @@
+import { isDeepStrictEqual } from 'node:util';
+import { sourceControls, outputControls } from '../contract/controls.js';
+import { outputSynthDefEntry } from '../contract/synthdef-catalog.js';
+import { buildVariant } from './variant-code.js';
+import { toScEvent } from './commands.js';
+
+const stages = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
+// Contrôles lus à la création du UGen (PitchShift, Limiter) : un changement impose de reconstruire.
+const CREATION_ARGS = new Set(['windowSize', 'limiterDurMs']);
+
+function bandLane(lanes, band) {
+  const lane = lanes.find((l) => l.id === band.laneId);
+  if (!lane) throw Error('Couloir de bande inconnu : ' + band.laneId);
+  return lane;
+}
+function activeCuts(lanes, steps) {
+  return steps.flatMap((step) =>
+    step.type === 'splitter' && !step.bypass
+      ? [
+          ...step.bands.slice(1).map((b) => b.fromHz),
+          ...step.bands.flatMap((b) => activeCuts(lanes, bandLane(lanes, b).steps)),
+        ]
+      : [],
+  );
+}
+
+// Each split needs its band buses and an intermediate upper bus for every cut after the first.
+export function laneBandBusCount(lanes, steps) {
+  return steps.reduce(
+    (count, step) =>
+      count +
+      (step.type === 'splitter' && !step.bypass
+        ? 2 * step.bands.length -
+          2 +
+          step.bands.reduce((n, b) => n + laneBandBusCount(lanes, bandLane(lanes, b).steps), 0)
+        : Number(step.type === 'selector')),
+    0,
+  );
+}
+
+function plan(lane, session) {
+  const lanes = session.lanes;
+  const blocks = [];
+  let busCount = 0;
+  const memories = new Map();
+  function withTaps(chain, entry) {
+    const taps = new Map();
+    for (const step of chain.filter((s) => s.type === 'selector')) {
+      const source = step.pointB === 'entry' ? entry : step.pointB;
+      if (source && !chain.slice(0, chain.indexOf(step)).some((s) => s.id === source))
+        throw Error('Le point B doit précéder le sélecteur au même niveau.');
+      const bus = ++busCount;
+      memories.set(step.id, bus);
+      if (!taps.has(source)) taps.set(source, []);
+      taps.get(source).push({ type: 'tap', left: bus });
+    }
+    return [...(taps.get(null) ?? []), ...chain.flatMap((s) => [s, ...(taps.get(s.id) ?? [])])];
+  }
+  function compile(chain, bus, ops) {
+    for (const step of chain) {
+      if ((step.bypass && step.type !== 'selector') || step.type === 'sum' || step.type === 'vst3') continue;
+      if (step.type === 'tap') {
+        ops.push({ kind: 'laneTap', bus, left: step.left });
+      } else if (step.type === 'selector') {
+        ops.push({
+          kind: 'laneSelect',
+          id: step.id,
+          bus,
+          left: memories.get(step.id),
+          args: { selectedB: Number(!step.bypass && !!step.selectedB) },
+        });
+      } else if (step.type === 'splitter') {
+        const bands = step.bands.map((b) => bandLane(lanes, b));
+        const cuts = step.bands.slice(1).map((b) => b.fromHz);
+        const nested = bands.map((b) => activeCuts(lanes, b.steps));
+        const buses = bands.map(() => ++busCount);
+        let upper = bus;
+        cuts.forEach((hz, i) => {
+          const next = i === cuts.length - 1 ? buses[i + 1] : ++busCount;
+          ops.push({ kind: 'laneSplit', id: step.id, bus: upper, low: buses[i], high: next, hz });
+          upper = next;
+        });
+        bands.forEach((band, i) => {
+          const remaining = cuts.slice(i + 1).concat(nested.flatMap((values, j) => (i === j ? [] : values)));
+          remaining.forEach((hz) => ops.push({ kind: 'lanePhase', bus: buses[i], hz }));
+          compile(withTaps(band.steps, null), buses[i], ops);
+          ops.push({ kind: 'laneMeter', bus: buses[i], meter: band.id });
+        });
+        // Solo et sourdine des couloirs de bande : gains du sommateur.
+        const solos = bands.some((b) => b.solo);
+        const heard = (b) => Number(!b.mute && (!solos || !!b.solo));
+        const gated = solos || bands.some((b) => b.mute);
+        for (let i = 1; i < bands.length; i++)
+          ops.push({
+            kind: 'laneSum',
+            bus,
+            left: i === 1 ? buses[0] : bus,
+            right: buses[i],
+            ...(gated && { args: { leftGain: i === 1 ? heard(bands[0]) : 1, rightGain: heard(bands[i]) } }),
+            ...(i === 1 && { bands: bands.map((b, j) => [b.id, buses[j]]) }),
+          });
+      } else if (step.type === 'processing' && (stages.has(step.stage) || step.scope === 'output')) {
+        const { stage, settings } = step;
+        let kind = stage === 'bandCompressor' ? 'dyn' : stage;
+        if (stage === 'hp' || stage === 'lp') kind += settings.model;
+        let definition = step.scope === 'output' ? outputSynthDefEntry(stage, step.model)?.def : undefined;
+        if (step.scope === 'output' && !definition) throw Error('Modèle de sortie inconnu.');
+        if (step.variantId) {
+          const variant =
+            step.variant ??
+            session.variants?.find?.((v) => v.id === step.variantId) ??
+            session.sources.flatMap((s) => Object.values(s.variants ?? {})).find((v) => v.id === step.variantId);
+          if (!variant?.def) throw Error('Définition de variante inconnue : ' + step.variantId);
+          definition = variant.def;
+        }
+        const controls =
+          step.scope === 'output'
+            ? outputControls(stage, settings)
+            : stage === 'bandCompressor'
+              ? Object.assign({}, ...Object.entries(settings).map(([group, v]) => sourceControls(group, v)))
+              : sourceControls(stage, settings);
+        const args = Object.fromEntries(
+          Object.entries(controls).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean'),
+        );
+        ops.push({ kind, id: step.id, bus, args, ...(definition && { definition }) });
+      } else throw Error('Étape non prise en charge dans le couloir : ' + (step.stage ?? step.type));
+    }
+  }
+  const root = withTaps(
+    lane.steps,
+    lane.kind === 'source' ? lane.steps.find((s) => !s.custom && s.stage === 'input')?.id : null,
+  );
+  root.forEach((step, i) => {
+    if (!(['splitter', 'tap', 'selector'].includes(step.type) || (step.custom && step.type === 'processing'))) return;
+    if (step.bypass && step.type !== 'selector') return;
+    const before = root.slice(0, i).filter((s) => s.type === 'processing' && !s.custom);
+    const after = root.slice(i + 1).filter((s) => s.type === 'processing' && !s.custom);
+    if (lane.kind === 'source' && (!before.some((s) => s.stage === 'input') || !after.some((s) => s.stage === 'mix')))
+      throw Error('L’étape doit être située entre la prise et le mixage de source.');
+    const anchors = after.map((s) => (s.stage === 'bandCompressor' ? 'dyn' : s.stage));
+    const ops = [];
+    compile([step], 0, ops);
+    blocks.push({ anchors, ops });
+  });
+  if (lane.kind === 'bus') blocks.push({ anchors: [], ops: [{ kind: 'laneMeter', bus: 0, meter: lane.id }] });
+  return { blocks, busCount };
+}
+
+function sc(value) {
+  if (Array.isArray(value)) return '[' + value.map(sc).join(',') + ']';
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (value && typeof value === 'object')
+    return (
+      '(' +
+      Object.entries(value)
+        .map(([key, v]) => key + ': ' + (key === 'args' ? toScEvent(v) : sc(v)))
+        .join(',') +
+      ')'
+    );
+  throw Error('Valeur de couloir non représentable dans SuperCollider.');
+}
+
+/**
+ * Programmes de couloir (répartiteurs, sélecteurs, étapes insérées). Les couloirs de bande sont compilés dans
+ * le programme du couloir qui porte leur répartiteur. `only` limite le calcul à un couloir.
+ */
+export function laneSplitterCode(session, previous, force = false, only) {
+  const commands = [];
+  for (const lane of session.lanes ?? []) {
+    if (lane.kind === 'band' || (only && lane.id !== only)) continue;
+    const current = plan(lane, session),
+      prior = previous?.lanes?.find((l) => l.id === lane.id);
+    const old = prior && plan(prior, previous);
+    if (!current.blocks.length && !old?.blocks.length) continue;
+    if (
+      !force &&
+      old &&
+      (lane.kind !== 'source' ||
+        (isDeepStrictEqual(
+          session.sources.find((s) => s.id === lane.sourceId)?.inputs,
+          previous.sources.find((s) => s.id === lane.sourceId)?.inputs,
+        ) &&
+          session.sources.find((s) => s.id === lane.sourceId)?.width ===
+            previous.sources.find((s) => s.id === lane.sourceId)?.width))
+    ) {
+      if (isDeepStrictEqual(current, old)) continue;
+      // Structure identique, seuls des réglages changent : réglage des nœuds en place, sans reconstruire
+      // le programme du couloir (le choix A/B a sa commande confirmée).
+      const choices = [];
+      const settings = [];
+      const owner = [lane.kind, lane.sourceId ?? lane.outputId ?? lane.id];
+      const anchored = new Set();
+      for (const [i, block] of current.blocks.entries())
+        for (const [j, op] of block.ops.entries()) {
+          const previousOp = old.blocks[i]?.ops[j];
+          const anchor = op.id !== undefined && !anchored.has(op.id);
+          if (op.id !== undefined) anchored.add(op.id);
+          if (!previousOp || previousOp.id !== op.id || previousOp.kind !== op.kind) continue;
+          if (op.kind === 'laneSelect' && previousOp.args.selectedB !== op.args.selectedB) {
+            previousOp.args.selectedB = op.args.selectedB;
+            choices.push('~mxLaneChoice.(' + [...owner, op.id, op.args.selectedB].map(sc).join(', ') + ')');
+          } else if (anchor && op.args && !isDeepStrictEqual(previousOp.args, op.args)) {
+            const changed = Object.fromEntries(
+              Object.entries(op.args).filter(([key, value]) => previousOp.args?.[key] !== value),
+            );
+            // Arguments lus à la création du UGen : le nœud doit être recréé.
+            if (Object.keys(changed).some((key) => CREATION_ARGS.has(key))) continue;
+            previousOp.args = op.args;
+            settings.push('~mxLaneSet.(' + [...owner, op.id].map(sc).join(', ') + ', ' + toScEvent(changed) + ')');
+          }
+        }
+      if ((choices.length || settings.length) && isDeepStrictEqual(current, old)) {
+        commands.push(...choices, ...settings);
+        continue;
+      }
+    }
+    const width = lane.width ?? session.sources.find((s) => s.id === lane.sourceId)?.width ?? 2;
+    const definitions = new Map();
+    function collect(steps) {
+      for (const step of steps) {
+        if (step.variant) definitions.set(step.variant.def, step.variant);
+        if (step.type === 'splitter') for (const b of step.bands) collect(bandLane(session.lanes, b).steps);
+      }
+    }
+    collect(lane.steps);
+    for (const variant of definitions.values()) commands.push('(' + buildVariant(variant, width) + ').add');
+    if (definitions.size) commands.push('~mxSync.(~mxServer)');
+    commands.push(
+      '~mxLaneInstall.(' + [lane.kind, lane.sourceId ?? lane.outputId ?? lane.id, current].map(sc).join(', ') + ')',
+    );
+  }
+  return commands.join('; ');
+}

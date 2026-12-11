@@ -1,3 +1,5 @@
+> **Plan historique, archivé le 11 décembre 2026.** Les cases ci-dessous décrivent le plan initial ; elles ne constituent plus le backlog actif. Les fonctions sont présentes dans main et leurs preuves ainsi que les validations restantes sont réconciliées dans [l’état des travaux](../../etat-travaux.md). Les anciennes étapes de tests rouges et de manipulations manuelles ne sont pas cochées rétrospectivement sans preuve.
+
 # Enregistrement WAV de la sortie Master : plan d'implémentation
 
 > **Pour les agents :** sous-compétence requise : superpowers:subagent-driven-development (recommandée) ou superpowers:executing-plans, tâche par tâche. Les étapes utilisent des cases à cocher (`- [ ]`).

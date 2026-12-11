@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr" data-theme="ardoise"><head><meta charset="utf-8"><title>Maquette 7 bis · Diagnostic, API</title>
+<!-- Référence visuelle pour diagnostic-dictionnaire-dsp-agent.md. Tokens Ardoise intégrés ; données d'exemple. -->
+<style>:root,[data-theme="ardoise"]{--bg:#171e25;--panel:#212b35;--panel2:#303e4b;--line:#43525f;--text:#d3dee6;--dim:#a4b2be;--title:#c3d0db;--accent:#99c3cb;--onAccent:#101215;--sourceStrip:#26333e;--outputStrip:#293741;--meterBg:#0f1114;--meterLow:#2f7a4c;--ok:#6cc08b;--warn:#e0b354;--dynamics:var(--warn);--mute:#d9645a;--dangerBg:#3a1f1f;--cautionBg:#33301f;--dspHighlight:#ffc46b;--dspHighlightBg:#392e20;--bandLow:#d9845a;--bandMid:#6cc08b;--bandHigh:#5aa9e6;--preview:#ffffff;--familyMixage:#92b0bc;--familyTraitements:#afa4c2;--familyMesures:#94b2a5;--familySession:#bca78e;--familyDiagnostic:#a3adba;--codeComment:#8996a8;--codeString:#a3d8a4;--codeNumber:#efc889;--codeIdent:#79c4f8;--brandNavy:#0e1a2e;--brandNavy2:#162544;--brandBlue:#2563eb;--nodeSource:#c5edcd;--nodeSourceBg:#293e31;--nodeSourceLine:#7baa86;--nodeOutput:#f4d0e3;--nodeOutputBg:#44303e;--nodeOutputLine:#b68ba3;--nodeSynth:#c6e4ff;--nodeSynthBg:#28394c;--nodeSynthLine:#7999b5;--nodeVst:#e6d6ff;--nodeVstBg:#3d324c;--nodeVstLine:#a393b8;--nodeMerge:#ffd8ce;--nodeMergeBg:#493531;--nodeMergeLine:#b68d80;--nodeGroup:#bce9e5;--nodeGroupBg:#263f3e;--nodeGroupLine:#82aaa6;--nodeBus:#f6dda6;--nodeBusBg:#403726;--nodeBusLine:#bca16c;--space-1:2px;--space-2:4px;--space-3:6px;--space-4:8px;--space-5:10px;--space-6:12px;--space-7:16px;--chainArrow:22px;--radius-xs:2px;--radius-sm:3px;--radius-md:4px;--radius-lg:5px;--radius-xl:6px;--cellWidth:108px;--dialSize:52px;--cellWidthDense:96px;--dialSizeDense:44px;--chainBlockHeight:54px;--controlHeight:24px;--meterWidth:8px;--font-sans:"Segoe UI", system-ui, sans-serif;--font-mono:Consolas, "Cascadia Mono", ui-monospace, monospace;--font-brand:"Public Sans", Arial, sans-serif;}</style></head><body>
+<div class="app"><header class="top"><nav class="tabs"><span class="tab">Mixage</span><span class="tab">Traitements</span><span class="tab">Dictionnaire DSP</span><span class="tab">Mesures</span><span class="tab">Session</span><span class="tab on">Diagnostic</span><span class="tab">Effets VST3</span></nav>
+<div class="right"><span class="chip"><i class="dot ok"></i>Qt</span><span class="chip"><i class="dot ok"></i>API</span><span class="chip"><i class="dot w"></i>scsynth · attente TimoxVasio</span><button class="panic">PANIC</button></div></header><div class="sub"><div class="seg"><span>Moteur et journal</span><span class="on">API <em>75</em></span></div></div>
+<div class="body">
+ <section class="panel ops">
+  <div class="ph"><b>API SCMixer</b><span class="meta">OpenAPI 3.1 · 75 opérations</span><button class="btn" style="margin-left:auto">Actualiser</button></div>
+  <div class="tb"><div class="search"><svg width="14" height="14" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Filtrer par méthode, route ou résumé</span></div></div>
+  <div class="list"><div class="grp"><span class="caret">▾</span>Analyseur <small>3</small></div><div class="op sel"><span class="mt get">GET</span><span class="pt">/api/analyzer</span><span class="sm">État de l'analyseur de spectre de la sortie Master</span></div><div class="op"><span class="mt post">POST</span><span class="pt">/api/analyzer/start</span><span class="sm">Démarre l'analyse du spectre Master</span></div><div class="op"><span class="mt post">POST</span><span class="pt">/api/analyzer/stop</span><span class="sm">Arrête l'analyse du spectre Master</span></div><div class="grp"><span class="caret">▾</span>Bancs <small>5</small></div><div class="op"><span class="mt post">POST</span><span class="pt">/api/benches/compressor/run</span><span class="sm">Banc du compresseur trois bandes (3 s, signal interne, jamais vers Master ni Cue)</span></div><div class="op"><span class="mt get">GET</span><span class="pt">/api/benches/eq</span><span class="sm">État du banc EQ, relu dans sclang (arrêté si le moteur est arrêté)</span></div><div class="op"><span class="mt put">PUT</span><span class="pt">/api/benches/eq</span><span class="sm">Change la méthode ou les bandes du banc EQ démarré</span></div><div class="op"><span class="mt post">POST</span><span class="pt">/api/benches/eq/start</span><span class="sm">Démarre le banc EQ (bruit rose traité qui remplace Master sur les sorties 1/2)</span></div><div class="op"><span class="mt post">POST</span><span class="pt">/api/benches/eq/stop</span><span class="sm">Arrête le banc EQ et rend Master</span></div><div class="grp"><span class="caret">▾</span>Moteur <small>13</small></div><div class="op"><span class="mt get">GET</span><span class="pt">/api/engine</span><span class="sm">État du moteur</span></div><div class="op"><span class="mt get">GET</span><span class="pt">/api/engine/log</span><span class="sm">Journal du moteur (sclang, scsynth, repères du service)</span></div><div class="op"><span class="mt get">GET</span><span class="pt">/api/engine/node-tree</span><span class="sm">Arbre des nœuds du serveur (/g_queryTree)</span></div><div class="op"><span class="mt post">POST</span><span class="pt">/api/engine/restart</span><span class="sm">Arrête puis démarre le moteur</span></div><div class="moreops">9 autres opérations</div><div class="grp c"><span class="caret">▸</span>Sources <small>15</small></div><div class="grp c"><span class="caret">▸</span>Sorties <small>7</small></div></div>
+ </section>
+ <section class="panel fiche">
+  <div class="fh"><span class="mt get big">GET</span><span class="pt big">/api/analyzer</span><button class="btn" style="margin-left:auto">Copier la route</button></div>
+  <p class="sum">État de l'analyseur de spectre de la sortie Master</p>
+  <div class="tags"><span class="tg">Analyseur</span></div>
+  <div class="blk"><div class="cap">Paramètres</div><p class="empty">Aucun paramètre.</p></div>
+  <div class="blk"><div class="cap">Corps de la requête</div><p class="empty">Aucun corps.</p></div>
+  <div class="blk"><div class="cap">Réponses</div>
+   <div class="rt"><span class="code ok">200</span><span>État</span><span class="mono">application/json</span><a>Analyzer</a></div></div>
+  <div class="blk"><div class="cap">Schéma Analyzer</div><p class="empty">Ouvert dans le volet du schéma, avec ses champs, leurs types et leurs descriptions.</p></div>
+  <details class="raw"><summary>JSON brut de l'opération</summary></details>
+ </section>
+</div>
+<p class="note">Maquette statique, opérations reprises de la capture du 4 décembre 2026. Groupes, méthodes, résumés et schémas viennent du document OpenAPI servi par le moteur ; rien n'est codé dans l'interface.</p>
+</div><style>
+:root{--controlBorder:#7a8c9b;--muteText:#e8766b;--zoneSel:rgba(153,195,203,.13)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text)}
+.app{width:1280px;height:800px;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:16px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:2px}.tab{padding:6px 14px;font-size:14px;color:var(--dim);border-radius:var(--radius-md)}.tab.on{background:var(--accent);color:var(--bg)}
+.right{margin-left:auto;display:flex;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;font-size:12px;color:var(--dim);background:var(--panel);border-radius:12px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}.dot.ok{background:var(--ok)}.dot.w{background:var(--warn)}
+.panic{margin-left:8px;height:28px;padding:0 14px;background:transparent;color:var(--muteText);font:700 12px var(--font-sans);letter-spacing:.08em;border:2px solid var(--mute);border-radius:var(--radius-sm)}
+.sub{display:flex;align-items:center;gap:12px;padding:8px 10px 0}
+.seg{display:inline-flex;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);overflow:hidden}
+.seg span{padding:5px 12px;font-size:13px;color:var(--dim);display:inline-flex;gap:6px;align-items:center}.seg span.on{background:var(--panel2);color:var(--text);font-weight:600}
+.seg em{font-style:normal;font-size:11px;padding:0 6px;border-radius:8px;background:var(--bg);color:var(--dim)}
+.body{flex:1;display:flex;gap:10px;padding:10px;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);display:flex;flex-direction:column;min-height:0}
+.ph{display:flex;align-items:center;gap:12px;padding:10px 14px}.ph b{font-size:17px;font-weight:600;color:var(--title)}.caret,.det{color:var(--dim);font-size:13px}.det{margin-left:auto}
+.meta{font-size:12px;color:var(--dim)}
+.btn{height:26px;padding:0 10px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);white-space:nowrap}
+.btn:disabled{color:var(--dim);border-style:dashed}
+.tog{display:inline-flex;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
+.tog i{width:28px;height:14px;border-radius:7px;background:var(--line);position:relative}.tog i:after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.tog.on i{background:var(--ok)}.tog.on i:after{left:16px;background:var(--onAccent)}
+.search{flex:1;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font-size:13px;color:var(--dim)}
+.cap{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+.note{margin:0 10px 8px;font-size:11px;color:var(--dim)}
+</style><style>
+.ops{width:560px}.fiche{flex:1;min-width:0;padding:14px 18px;overflow:hidden}
+.ops .ph b{font-size:16px}
+.tb{display:flex;gap:10px;padding:0 14px 10px}
+.list{flex:1;overflow:hidden;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:8px;height:30px;padding:0 14px;font-size:12px;font-weight:600;color:var(--title);background:var(--bg);border-bottom:1px solid var(--line)}
+.grp small{font-weight:400;color:var(--dim);padding:0 6px;border-radius:8px;background:var(--panel2)}
+.op{display:grid;grid-template-columns:52px minmax(0,auto) 1fr;column-gap:10px;align-items:center;height:32px;padding:0 14px 0 28px;border-bottom:1px solid var(--line);font-size:12.5px}
+.op.sel{background:var(--zoneSel);box-shadow:inset 3px 0 0 var(--accent)}
+.mt{font:600 10.5px var(--font-mono);text-align:center;padding:2px 0;border-radius:4px;border:1px solid var(--controlBorder);color:var(--text)}
+.mt.get{color:var(--accent);border-color:var(--accent)}.mt.post{color:var(--ok);border-color:var(--ok)}.mt.put{color:var(--warn);border-color:var(--warn)}
+.pt{font:12px var(--font-mono);white-space:nowrap}.sm{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.moreops{padding:6px 14px 6px 90px;font-size:12px;color:var(--accent);border-bottom:1px solid var(--line)}
+.fh{display:flex;align-items:center;gap:10px}.mt.big{font-size:12px;padding:3px 8px}.pt.big{font-size:16px;color:var(--title)}
+.sum{font-size:14px;margin:10px 0 6px}
+.tags{margin-bottom:14px}.tg{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--panel2);color:var(--dim)}
+.blk{margin:0 0 10px;padding:10px 12px;background:var(--bg);border-radius:var(--radius-xl)}
+.empty{margin:0;font-size:12.5px;color:var(--dim)}
+.rt{display:grid;grid-template-columns:50px 1fr 160px auto;gap:10px;align-items:center;font-size:13px}
+.code{font:600 12px var(--font-mono)}.code.ok{color:var(--ok)}.mono{font:12px var(--font-mono);color:var(--dim)}.rt a{color:var(--accent)}
+.raw{font-size:12.5px;color:var(--dim);padding:8px 12px;border:1px dashed var(--controlBorder);border-radius:var(--radius-md)}
+</style>
+</body></html>

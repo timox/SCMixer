@@ -1,0 +1,40 @@
+{
+  "warmupSeconds": 2,
+  "intervalSeconds": 0.2,
+  "utc": "2026-12-11T11:15:36.4075300Z",
+  "processor": "12th Gen Intel(R) Core(TM) i7-1250U",
+  "results": [
+    {
+      "maximumPercent": 0.6104,
+      "lanes": 0,
+      "minimumPercent": 0.4435,
+      "peakPercent": 0.6237,
+      "averagePercent": 0.5409
+    },
+    {
+      "maximumPercent": 4.4481,
+      "lanes": 1,
+      "minimumPercent": 2.5677,
+      "peakPercent": 4.5526,
+      "averagePercent": 3.4686
+    },
+    {
+      "maximumPercent": 21.1236,
+      "lanes": 6,
+      "minimumPercent": 12.682,
+      "peakPercent": 22.2568,
+      "averagePercent": 16.885
+    },
+    {
+      "maximumPercent": 62.9084,
+      "lanes": 12,
+      "minimumPercent": 25.7009,
+      "peakPercent": 64.8498,
+      "averagePercent": 43.0603
+    }
+  ],
+  "sampleRate": 48000,
+  "blockSize": 64,
+  "driver": "MME Microsoft Sound Mapper, serveur dédié",
+  "samplesPerCase": 20
+}

@@ -5,14 +5,32 @@ import { MAX_CHANNELS, MAX_VARIANT_FORMULA_LENGTH } from '../contract/schemas.js
 import { SYNTHDEF_CATALOG } from '../contract/synthdef-catalog.js';
 
 const formulaRegion = /(^[ \t]*\/\/ formula:begin\r?\n)([\s\S]+?)(^[ \t]*\/\/ formula:end[ \t]*$)/m;
-const tokenPattern = /\s+|[\\~][A-Za-z][A-Za-z0-9_]*|[A-Za-z][A-Za-z0-9_]*|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[().,\[\]+*/-]/gy;
+const tokenPattern =
+  /\s+|[\\~][A-Za-z][A-Za-z0-9_]*|[A-Za-z][A-Za-z0-9_]*|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[().,[\]+*/-]/gy;
 
 // Classes de traitement de signal. Les classes de routage, d'écriture et de télémétrie
 // restent dans la SynthDef hôte. Seul le nombre d'arguments obligatoires est précisé ici.
 const ugens = Object.freeze({
-  BBandStop: 1, BHiPass: 1, BHiPass4: 1, BHiShelf: 1, BLowPass: 1, BLowPass4: 1,
-  BLowShelf: 1, BPeakEQ: 1, BPF: 1, Clip: 1, Compander: 2, DelayN: 3,
-  HPF: 1, Limiter: 3, LPF: 1, MixetteFaustRMS: 7, MoogFF: 1, RHPF: 1, RLPF: 1, SOS: 1,
+  BBandStop: 1,
+  BHiPass: 1,
+  BHiPass4: 1,
+  BHiShelf: 1,
+  BLowPass: 1,
+  BLowPass4: 1,
+  BLowShelf: 1,
+  BPeakEQ: 1,
+  BPF: 1,
+  Clip: 1,
+  Compander: 2,
+  DelayN: 3,
+  HPF: 1,
+  Limiter: 3,
+  LPF: 1,
+  MixetteFaustRMS: 7,
+  MoogFF: 1,
+  RHPF: 1,
+  RLPF: 1,
+  SOS: 1,
 });
 const methods = Object.freeze({ abs: 0, reciprocal: 0, dbamp: 0, squared: 0, min: 1, max: 1, clip: 2, madd: 2 });
 const binary = new Set(['+', '-', '*', '/']);
@@ -43,9 +61,14 @@ function variantTemplate(scope, stage, nativeModel) {
   const definition = modelDefinition(catalog, model);
   const region = formulaRegion.exec(definition);
   if (!region) return null;
-  const formula = region[2].trim().replace(/\r\n/g, '\n').replace(/\n[ \t]+/g, '\n  ');
+  const formula = region[2]
+    .trim()
+    .replace(/\r\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n  ');
   const nativeTokens = tokens(formula);
-  const variables = new Set(nativeTokens.filter((token, index) => /^(?:[a-z]|~)/.test(token) && nativeTokens[index - 1] !== '.'));
+  const variables = new Set(
+    nativeTokens.filter((token, index) => /^(?:[a-z]|~)/.test(token) && nativeTokens[index - 1] !== '.'),
+  );
   const symbols = new Set(nativeTokens.filter((token) => token.startsWith('\\')));
   return { definition, formula, variables, symbols };
 }
@@ -70,7 +93,9 @@ function validatedFormula(formula, template) {
   function take(expected) {
     const value = list[cursor++];
     if (!value || (expected && value !== expected)) {
-      throw invalid(`Formule DSP : ${expected || 'une expression'} attendu(e), ${value || 'fin de formule'} trouvé(e).`);
+      throw invalid(
+        `Formule DSP : ${expected || 'une expression'} attendu(e), ${value || 'fin de formule'} trouvé(e).`,
+      );
     }
     return value;
   }
@@ -90,7 +115,8 @@ function validatedFormula(formula, template) {
   function call(name, target = name) {
     const values = args();
     const signature = dspCallArguments(`${name}.ar`);
-    if (values.length < ugens[name] || values.length > signature.length) throw invalid(`Nombre d’arguments incorrect pour ${name}.ar.`);
+    if (values.length < ugens[name] || values.length > signature.length)
+      throw invalid(`Nombre d’arguments incorrect pour ${name}.ar.`);
     if (name === 'DelayN' && values[1] !== '~mxCompanderDMaxDelay') {
       throw invalid('DelayN.ar doit conserver la taille de tampon définie par SCMixer pour CompanderD.');
     }
@@ -140,7 +166,8 @@ function validatedFormula(formula, template) {
     if (!template.symbols.has(control) || control === '\\reset') throw invalid(`Contrôle DSP inconnu : ${control}.`);
     take(',');
     const fallback = expression();
-    if (!/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(fallback)) throw invalid('La valeur de repli d’un contrôle doit être numérique.');
+    if (!/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(fallback))
+      throw invalid('La valeur de repli d’un contrôle doit être numérique.');
     take(')');
     return `lg.(${control}, ${fallback})`;
   }
@@ -180,16 +207,23 @@ function validatedFormula(formula, template) {
 export function variantSynthDefCode({ scope, stage, nativeModel, defName, width, formula }) {
   const template = variantTemplate(scope, stage, nativeModel);
   if (!template) throw invalid('Ce modèle DSP ne propose pas de formule modifiable.');
-  if (typeof defName !== 'string' || !/^mx_[A-Za-z0-9_]{1,61}$/.test(defName)) throw invalid('Nom de variante DSP invalide.');
+  if (typeof defName !== 'string' || !/^mx_[A-Za-z0-9_]{1,61}$/.test(defName))
+    throw invalid('Nom de variante DSP invalide.');
   if (scope === 'output') width = 2;
   if (!Number.isInteger(width) || width < 1 || width > MAX_CHANNELS) throw invalid('Largeur de variante DSP invalide.');
 
   const edited = validatedFormula(formula, template);
   const wrapped = `{ var result = (${edited}); if(result.asArray.size != ${width}) { Error("Nombre de canaux incorrect dans la formule DSP").throw }; result }.value`;
-  const definition = template.definition.replace(formulaRegion, (_match, begin, _native, end) => `${begin}${wrapped}\n${end}`);
+  const definition = template.definition.replace(
+    formulaRegion,
+    (_match, begin, _native, end) => `${begin}${wrapped}\n${end}`,
+  );
   const name = `\\${defName}`;
   if (scope === 'source') {
     return definition.replace(/^pass\.\(name\.\(\\\w+\), w,/, `~mxPassDef.(${name}, ${width},`).replace(/,$/, '');
   }
-  return definition.replace(/^~mxOutputLimiterDef = /, '').replace(/^(SynthDef|~mxOutputCompressorDef\.)\(\\\w+,/, `$1(${name},`).replace(/[;,]$/, '');
+  return definition
+    .replace(/^~mxOutputLimiterDef = /, '')
+    .replace(/^(SynthDef|~mxOutputCompressorDef\.)\(\\\w+,/, `$1(${name},`)
+    .replace(/[;,]$/, '');
 }

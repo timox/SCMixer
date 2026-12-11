@@ -2,7 +2,9 @@
 param(
     [Parameter(Mandatory)][string]$Extension,
     [Parameter(Mandatory)][string]$Effect,
+    [string]$EightChannelEffect,
     [switch]$ManualEject,
+    [switch]$RecallOnly,
     [string]$Parameter = '',
     [ValidateRange(0.0,1.0)][double]$Value = 0.65,
     [string]$ScDir = 'C:\Program Files\SuperCollider-3.14.1'
@@ -29,9 +31,14 @@ foreach ($arg in '-a','--include-path',(Join-Path $ScDir 'SCClassLibrary'),'-u',
 $info.Environment['SCMIXER_VST_LAB'] = $lab.FullName
 $info.Environment['SCMIXER_VST_EXT'] = $ext
 $info.Environment['SCMIXER_VST_MANUAL'] = if ($ManualEject) { '1' } else { '0' }
+$info.Environment['SCMIXER_VST_RECALL_ONLY'] = if ($RecallOnly) { '1' } else { '0' }
 $info.Environment['SCMIXER_VST_PARAMETER'] = $Parameter
 $info.Environment['SCMIXER_VST_VALUE'] = $Value.ToString([Globalization.CultureInfo]::InvariantCulture)
 $info.Environment['SCMIXER_VST_EFFECT'] = $effectPath
+if ($EightChannelEffect) {
+    if (!$RecallOnly) { throw '-EightChannelEffect requiert -RecallOnly' }
+    $info.Environment['SCMIXER_VST_EIGHT'] = (Resolve-Path -LiteralPath $EightChannelEffect).Path
+} else { $info.Environment.Remove('SCMIXER_VST_EIGHT') | Out-Null }
 $info.Environment['SCMIXER_VST_SERVER_PORT'] = "$serverPort"
 # Ouvrir un handle stable avant toute injection de panne ; le PID peut être recyclé.
 Add-Type -Name VstFault -Namespace SCMixerLab -MemberDefinition @"
@@ -71,22 +78,27 @@ function New-HostHandle {
 try {
     foreach ($i in 0..1) {
         Wait-Stage "opened-$i"
-        $hosts += New-HostHandle
-        Write-Output "MX-VST-HOST instance=$i pid=$($hosts[$i].Id)"
+        if (!$RecallOnly) {
+            $hosts += New-HostHandle
+            Write-Output "MX-VST-HOST instance=$i pid=$($hosts[$i].Id)"
+        }
         Ack "opened-$i"
     }
-    Wait-Stage 'suspend'
-    if ($hosts[0].HasExited -or $hosts[1].HasExited) { throw 'Auxiliaire arrêté avant injection' }
-    if ([SCMixerLab.VstFault]::NtSuspendProcess($hosts[0].Handle) -ne 0) { throw 'Suspension refusée' }
-    Ack 'suspend'
-    Wait-Stage 'eject'
-    if ($ManualEject) {
-        $null = Read-Host "Instance 0 suspendue, PID $($hosts[0].Id). Entrée pour éjecter (dans les cinq minutes)"
+    if (!$RecallOnly) {
+        Wait-Stage 'suspend'
+        if ($hosts[0].HasExited -or $hosts[1].HasExited) { throw 'Auxiliaire arrêté avant injection' }
+        if ([SCMixerLab.VstFault]::NtSuspendProcess($hosts[0].Handle) -ne 0) { throw 'Suspension refusée' }
+        Ack 'suspend'
+        Wait-Stage 'eject'
+        if ($ManualEject) {
+            $null = Read-Host "Instance 0 suspendue, PID $($hosts[0].Id). Entrée pour éjecter (dans les cinq minutes)"
+        }
+        $hosts[0].Kill()
+        if (-not $hosts[0].WaitForExit(3000) -or $hosts[1].HasExited) { throw 'Éjection isolée non confirmée' }
+        Ack 'eject'
     }
-    $hosts[0].Kill()
-    if (-not $hosts[0].WaitForExit(3000) -or $hosts[1].HasExited) { throw 'Éjection isolée non confirmée' }
-    Ack 'eject'
-    if (-not $lang.WaitForExit(12000)) { throw 'Le banc ne termine pas' }
+    $finishTimeout = if ($RecallOnly) { 60000 } else { 12000 }
+    if (-not $lang.WaitForExit($finishTimeout)) { throw 'Le banc ne termine pas' }
 } finally {
     # Seul l’arbre créé par ce lancement est concerné, y compris si un auxiliaire est suspendu.
     if (-not $lang.HasExited) { $lang.Kill($true); $lang.WaitForExit() }

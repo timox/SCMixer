@@ -1,0 +1,59 @@
+(
+var s = Server(\laneMatrixLab,NetAddr("127.0.0.1","SCMIXER_MATRIX_PORT".getenv.asInteger));
+var finish = { |code| s.quit; SystemClock.sched(1,{ code.exit; nil }) };
+(thisProcess.nowExecutingPath.dirname.dirname.dirname +/+ "sc/graph.scd").load;
+s.options.device = "MME : Mappeur de sons Microsoft - Output";
+s.options.numInputBusChannels = 0; s.options.numOutputBusChannels = 2;
+Server.default = s;
+s.waitForBoot({
+  var source, main, cue, dummy, read, receiver, values;
+  var expect = { |wanted|
+    var deadline = Main.elapsedTime + 3;
+    values = nil;
+    while { (values.isNil or: { (values-wanted).abs.maxItem > 0.0001 }) and: { Main.elapsedTime < deadline } } { 0.02.wait };
+    if(values.isNil or: { (values-wanted).abs.maxItem > 0.0001 }) { Error("Expected " ++ wanted ++ ", got " ++ values).throw };
+    ("MX-MATRIX-MEASURE " ++ values).postln;
+  };
+  var meters = Dictionary.new, meterReply;
+  var buses = [["up",3],["down",4]];
+  var rows = [[\source,"src-1",2,\bus,"up",1,1],[\source,"src-1",0,\bus,"up",1,0.5],
+    [\bus,"up",1,\bus,"down",3,1],[\bus,"down",3,\output,"master",1,1],
+    [\bus,"down",3,\output,"cue",0,0.5],[\output,"master",1,\physical,"",0,0.25]];
+  try {
+    ~mxServer = s; ~mxSyncTimeout = 5; ~mxSynthDefTimeout = 3;
+    ~mxSources = Dictionary.new; ~mxLaneBuses = Dictionary.new; ~mxMatrixNodes = [];
+    ~mxSourcesGroup = Group.head(s.defaultGroup); ~mxBenchGroup = Group.after(~mxSourcesGroup);
+    ~mxOutputGroup = Group.after(~mxBenchGroup); ~mxMasterBus = Bus.audio(s,2); ~mxCueBus = Bus.audio(s,2);
+    ~mxMatrixSendDef.add; ~mxOutputWriterDef.add;
+    SynthDef(\mxMatrixTestSource,{ |out| Out.ar(out,DC.ar([0.1,0.2,0.3])) }).add;
+    SynthDef(\mxMatrixTestRead,{ |a,b,c|
+      SendReply.kr(Impulse.kr(30),'/matrix-test',A2K.kr(In.ar(a,2) ++ In.ar(b,2) ++ In.ar(c,2) ++ In.ar(0,1)));
+      ReplaceOut.ar(0,Silent.ar(2));
+    }).add; s.sync;
+    source = Bus.audio(s,3); dummy = Bus.audio(s,2); cue = Bus.audio(s,2);
+    ~mxSources["src-1"] = (bus:source,width:3);
+    Synth.tail(~mxSourcesGroup,\mxMatrixTestSource,[\out,source.index]);
+    ~mxOutputs = (master:(bus:~mxMasterBus,writer:Synth.tail(~mxOutputGroup,\mx_output_writer,[\in,~mxMasterBus.index,\out,dummy.index])),
+      cue:(bus:~mxCueBus,writer:Synth.tail(~mxOutputGroup,\mx_output_writer,[\in,~mxCueBus.index,\out,cue.index])));
+    rows = rows.collect { |e,i| e ++ [["src/send","src/send","up/send","down/master","down/cue","phys"][i],e[5]] };
+    meterReply = OSCFunc({ |msg|
+      var target = (~mxLaneMeterTargets ? ()) [msg[1]];
+      if(target.notNil) { meters[target] = msg[3] };
+    },'/mx/lane-meter',s.addr);
+    ~mxApplyMatrix.(buses,rows,[[\master,0],[\cue,1]]);
+    receiver = OSCFunc({ |msg| values = msg[3..] },'/matrix-test',s.addr);
+    read = Synth.tail(s.defaultGroup,\mxMatrixTestRead,[\a,~mxMasterBus.index,\b,cue.index,\c,dummy.index]);
+    expect.([0,0.35,0.175,0,0,0,0.0875]);
+    0.4.wait;
+    if((meters["src/send"] ? 0) < 0.3499 or: { (meters["phys"] ? 0) < 0.0874 }) { Error("Mesures post-gain absentes : " ++ meters).throw };
+    ("MX-MATRIX-METERS " ++ meters).postln;
+    rows[2][6] = 0; ~mxApplyMatrix.(buses,rows,[[\master,1],[\cue,1]]);
+    expect.(0!7);
+    rows[2][6] = 1; ~mxApplyMatrix.(buses,rows,[[\master,1],[\cue,1]]);
+    expect.([0,0.35,0.175,0,0,0.35,0.0875]);
+    ~mxApplyMatrix.([],[],[[\master,1],[\cue,1]]); expect.(0!7);
+    if(~mxLaneBuses.notEmpty) { Error("Bus non libérés").throw };
+    receiver.free; "MX-MATRIX-PASS".postln; finish.(0);
+  } { |err| err.reportError; finish.(1) };
+},onFailure:{ 2.exit });
+)

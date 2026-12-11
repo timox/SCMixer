@@ -12,8 +12,10 @@ test('extraits DSP : délimiteurs indépendants de l’indentation et de la fin 
       '  afterNestedBlock();',
       '\t\t// dsp:end mx_filter_{width}',
     ].join(newline);
-    assert.equal(readDspRegions(text, 'filters.scd').get('mx_filter_{width}'),
-      ['a {', '};', '  afterNestedBlock();'].join(newline));
+    assert.equal(
+      readDspRegions(text, 'filters.scd').get('mx_filter_{width}'),
+      ['a {', '};', '  afterNestedBlock();'].join(newline),
+    );
   }
 });
 
@@ -44,6 +46,8 @@ test('chaque modèle publie le code de sa région et des fonctions qui construis
       }
     }
   }
-  assert.throws(() => modelSnippet(SYNTHDEF_CATALOG.source.hp, { def: 'mx_missing_{width}' }),
-    /sc\/source-defs\.scd.*mx_missing_\{width\}/);
+  assert.throws(
+    () => modelSnippet(SYNTHDEF_CATALOG.source.hp, { def: 'mx_missing_{width}' }),
+    /sc\/source-defs\.scd.*mx_missing_\{width\}/,
+  );
 });

@@ -1,8 +1,12 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtTest
+import SCMixer.Theme
 import "../../qml/tabs"
+import "../../qml/panels/LanePresentation.js" as LanePresentation
 
-Item {
+Rectangle {
+    color: Theme.bgCanvas
     id: root
     width: 1800
     height: 900
@@ -39,7 +43,122 @@ Item {
         }
     }
 
+    QtObject {
+        id: topology
+        property var snapshot: ({})
+        property string status: "running"
+        property string error: ""
+        property int reads: 0
+        property var moves: []
+        function moveBlock(step,fields,owner,done) { moves = moves.concat([{step,fields,done}]) }
+        function refresh() { ++reads }
+    }
+
+    Component {
+        id: targetFactory
+        QtObject {
+            readonly property bool connected: fakeApi.connected
+            required property string scope
+            required property string targetId
+            readonly property string base: scope === "source" ? "/api/sources/" + targetId + "/processing/" : "/api/outputs/" + targetId + "/"
+            signal failed(string stage, string message)
+            property var graph: []
+            function refresh() {
+                const group = scope === "source" ? "sources" : "outputs";
+                graph = graphsFixture[group][targetId] || [];
+                fakeApi.calls.push({method:"GET", path:"/api/" + group + "/" + targetId + "/processing-graph"});
+            }
+            // Le transport de test fournit les points confirmés, indépendamment de l’aperçu Qt.
+            function readResponse(count, overrides, owner, done) {
+                done({revision: 1, method: "impulse", points: [{hz: 20, mid: -18}, {hz: 20000, mid: 0}],
+                      marks: [], stages: [], excluded: [], neutral: false}, "")
+            }
+            function readCurve(stage, count, owner, done) {
+                const ws = tab.workspace
+                if (stage === "eq") {
+                    done([{hz: 20, low: 2, mid: 0, high: 0, db: 2}], "",
+                         [{key: "low", hz: ws.processing.eq.lowFreq, db: 2}])
+                    return
+                }
+                if (stage === "filters") {
+                    const hp = ws.processing.hp
+                    const available = !hp?.enabled || !hp.inserted ||
+                        (!ws.variants.hp && ws.parameters.source.hp.synthDefs.some(model => model.id === hp.model))
+                    done([{hz: 20, hpDb: available ? -20 : null, lpDb: 0}], "",
+                         [{key: "hp", hz: 120}, {key: "lp", hz: 6400}])
+                    return
+                }
+                done([{hz: 20, db: 0, inDb: -60, outDb: -60}, {hz: 20000, db: 0, inDb: 0, outDb: 0}], "")
+            }
+            function readCurvePreview(stage, count, overrides, owner, done) {
+                readCurve(stage, count, owner, done)
+            }
+            function reset() { fakeApi.post(base + "reset", {}) }
+            function setVizEnabled(enabled) { fakeApi.put("/api/sources/" + targetId + "/viz", {enabled}) }
+            function copyMasterToCue() { fakeApi.post("/api/outputs/cue/copy-master", {}) }
+            function setEnabled(stage, on) { setFields(stage, {enabled:on}) }
+            function setField(stage, key, value) { setFields(stage, {[key]:value}) }
+            function setFields(stage, fields) { fakeApi.patchStage(base + stage, fields) }
+            function resetStage(stage) { fakeApi.post(base + stage + "/reset", {}) }
+            function resetLowPassState() { fakeApi.post(base + "lp/reset-state", {}) }
+        }
+    }
+    QtObject {
+        id: targets
+        property var laneData: []
+        property var moveRequest: null
+        property int moveCount: 0
+        property var change: null
+        function readLaneLimits(owner,done) { done({minBands:2,maxBands:6,maxDepth:2,minDestinations:1},"") }
+        function insertLaneStep(lane,body,revision,owner,done) { change={lane,body,revision,done} }
+        function undoLane(lane,token,revision,owner,done) { change={lane,token,revision,done} }
+        function setDestinations(lane,values,revision,owner,done) { change={lane,values,revision,done} }
+        function editLaneCut(lane,step,add,hz,revision,owner,done) { change={lane,step,add,hz,revision,done} }
+        function createBus(name,width,values,owner,done) { change={name,width,values,done} }
+        function removeBus(lane,revision,owner,done) { change={lane,revision,done} }
+        function monitorLane(lane,fields,revision,owner,done) { change={lane,fields,revision,done} }
+        function editLaneStep(lane,step,fields,revision,owner,done) { change={lane,step,fields,revision,done} }
+        function readLanes(owner, done) { done(root.clone(laneData), "") }
+        property var spectrumRequests: []
+        function setLaneSpectrum(ids, owner, done) {
+            spectrumRequests = spectrumRequests.concat([ids])
+            done({laneIds:ids, unplaced:[], bandsHz:Array.from({length:31}, (_, i) => 1000 * Math.pow(2, (i - 17) / 3)), rateHz:15}, "")
+        }
+        function moveStep(lane, step, after, revision, owner, done) {
+            ++moveCount
+            moveRequest = {lane, step, after, revision, done}
+        }
+        property var cache: new Map()
+        function get(scope, id) {
+            if (!cache.has(id)) cache.set(id, targetFactory.createObject(root, {scope:scope, targetId:id}))
+            return cache.get(id)
+        }
+        function source(id) { return get("source", id) }
+        function output(id) { return get("output", id) }
+    }
+    QtObject {
+        id: overviewDoc
+        property var document: ({})
+        property string error: ""
+        property bool loading: false
+        function refresh() { document = JSON.parse(JSON.stringify(fakeApi.overview)) }
+    }
+    QtObject {
+        id: compiled
+        function variants(scope, stage, owner) { return testBridge.variants(scope, stage, owner) }
+        function helpUrl(name) { return fakeApi.baseUrl + "/api/supercollider/help/" + name }
+        function help(name, owner) { return {document: {title:name}, loading:false, error:"", refresh:() => {}} }
+        property var document: ({})
+        property string error: ""
+        property bool loading: false
+        property string requested: ""
+        function graph(name, owner) { requested = name; return compiled }
+        function refresh() { fakeApi.get("/api/synthdefs/" + requested + "/graph") }
+    }
     ProcessingTab {
+        dspLibrary: compiled
+        overviewResource: overviewDoc
+        processingResources: targets
         id: tab
         anchors.fill: parent
         client: fakeApi
@@ -71,6 +190,7 @@ Item {
         function init() {
             testBridge.reset();
             tab.show(stateFixture.sources[0].id);
+            waitForPolish(tab); waitForRendering(tab);
             fakeApi.calls = [];
             tab.notice = "";
             tryVerify(function () { return tab.workspace.chain.length > 0; });
@@ -78,169 +198,616 @@ Item {
 
         function cleanup() { tab.workspace.page = "input"; }
 
-        function test_vstInsertionAndEjectionWhileOpening() {
-            const state = clone(stateFixture);
-            const source = state.sources.find(s => s.width === 2);
-            tab.show(source.id);
-            tab.workspace.showInserts("");
-            const toggle = child(tab, "source-inserts-toggle");
-            tryVerify(() => fakeApi.calls.some(call => call.path === "/api/plugins"));
-            const field = child(tab, "vst-plugin-path");
-            const add = child(tab, "vst-insert-add");
-            field.text = "C:/Program Files/Common Files/VST3/Test.vst3";
-            verify(!add.enabled);
-            fakeApi.responseReceived("GET", "/api/plugins", {available: true});
-            tryCompare(add, "enabled", true);
-            mouseClick(add);
-            const id = fakeApi.newInsertId();
-            const path = "/api/sources/" + source.id + "/inserts/" + id;
-            tryVerify(() => puts().some(c => c.path === path && c.body.pluginPath === field.text && c.body.beforeStage === "mix"));
-            verify(!child(tab, "vst-status-" + id));
-            source.inserts = [{instanceId: id, name: "Test", generation: 7, status: "opening"}];
-            testBridge.applyState(state);
-            tryVerify(() => child(tab, "vst-status-" + id)?.text.includes("Ouverture"));
-            waitForRendering(tab);
-            mouseClick(child(tab, "vst-eject-" + id));
-            verify(fakeApi.calls.some(c => c.method === "POST" && c.path === path + "/eject" && c.body.generation === 7));
-            verify(child(tab, "vst-status-" + id).text.includes("Ouverture"));
-            fakeApi.responseReceived("PUT", path, {});
-            fakeApi.responseReceived("POST", path + "/eject", {});
-            source.inserts[0].status = "ejected";
-            testBridge.applyState(state);
-            tryVerify(() => child(tab, "vst-status-" + id)?.text.includes("Éjecté"));
-            const remove = child(tab, "vst-remove-" + id);
-            mouseClick(remove);
-            verify(!fakeApi.calls.some(c => c.method === "DELETE"));
-            mouseClick(remove);
-            verify(fakeApi.calls.some(c => c.method === "DELETE" && c.path === path));
-            fakeApi.responseReceived("DELETE", path, {});
-            source.inserts = [];
-            testBridge.applyState(state);
-            tryVerify(() => !child(tab, "vst-status-" + id));
-            mouseClick(toggle);
+
+
+        function test_nestedCanvasKeepsParentOutsideChildren() {
+            const row = {owner:{id:"root"},steps:[{id:"split",type:"splitter",bands:[{laneId:"low"},{laneId:"high"}]},{id:"sum",type:"sum",splitterId:"split"}]}
+            const rows = [row,{owner:{id:"low"},steps:[{id:"eq",type:"processing"}]},{owner:{id:"high"},steps:[]}]
+            const card = {width:200,height:132,gap:24,chrome:220,padding:8}
+            const scene = LanePresentation.scene(row,rows,1000,card)
+            compare(scene.bands.length,2)
+            for (const box of scene.bands) {
+                verify(box.x >= 0 && box.x+box.width <= 1000)
+                verify(box.y >= 0 && box.y+box.height <= scene.height)
+                for (const point of Object.values(scene.nodes)) verify(!LanePresentation.intersects(point,card,box))
+            }
         }
 
-        function test_serverTreePreservesParentAndOrder() {
-            mouseClick(child(tab, "pick-signal-graph"));
-            const path = "/api/engine/node-tree";
-            tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === path));
-            fakeApi.responseReceived("GET", path, { rootId: 0, nodes: [
-                { nodeId: 8, parentId: 0, kind: "group" },
-                { nodeId: 5, parentId: 8, kind: "synth", synthDef: "mx_in_2" },
-                { nodeId: 3, parentId: 8, kind: "synth", synthDef: "mx_dyn_2" }
-            ] });
-            const source = stateFixture.sources.find(s => s.width === 2);
-            fakeApi.responseReceived("GET", "/api/signal-graph", { status: "running",
-                groups: [{id: source.id, label:source.name, groupId:8, lanes:[{id:"272", label:"Bus 272–273", width:2, nodes:[
-                    {id:"5",label:"Entrée",stage:"input",kind:"native",synthDef:"mx_in_2"},
-                    {id:"3",label:"Multibande",stage:"dyn",kind:"native",synthDef:"mx_dyn_2"}
-                ]}]}], connections: [{from:"5",to:"3",busId:"272"}] });
-            const split = child(tab, "signal-graph-split"), tree = child(tab, "graph-tree-pane");
-            const map = child(tab, "graph-map-pane"), inspector = child(tab, "graph-inspector-pane");
-            tryVerify(() => !!child(tab, "sc-tree-node-8"));
-            compare(split.orientation, Qt.Horizontal);
-            const left = tree.width, middle = map.width, right = inspector.width;
-            mouseDrag(split, left + split.epaisseur/2, split.height/2, 45, 0);
-            tryVerify(() => tree.width > left + 20 && map.width < middle - 20);
-            mouseDrag(split, inspector.x - split.epaisseur/2, split.height/2, -40, 0);
-            tryVerify(() => inspector.width > right + 20);
-            if (!child(tab, "sc-tree-node-5"))
-                mouseClick(child(tab, "fold-node-8"));
-            tryVerify(() => !!child(tab, "sc-tree-node-5"));
-            verify(child(tab, "sc-tree-node-5").y < child(tab, "sc-tree-node-3").y);
-            mouseClick(child(tab, "sc-tree-node-5"));
-            tryCompare(inspector,"selectionId","5");
-            tryVerify(() => !!child(inspector, "graph-sheet-input") && !!child(inspector, "graph-sheet-smoothing")
-                       && !!child(inspector, "graph-sheet-inputCompressor"));
-            const graphPath = "/api/synthdefs/mx_in_2/graph";
-            verify(!fakeApi.calls.some(call => call.path === graphPath));
-            const sheetLink=child(inspector,"graph-sheet-input");
-            waitForRendering(tab);
-            mouseClick(sheetLink);
-            tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === graphPath));
-            fakeApi.responseReceived("GET",graphPath,{synthDef:"mx_in_2",nodes:[
-                {id:0,name:"In",rate:"audio",inputs:[{value:272}]},
-                {id:1,name:"Out",rate:"audio",inputs:[{value:272},{node:0,output:0}]}
-            ]});
-            const sheet = child(inspector,"toggle-dsp-implementation");
-            tryVerify(() => sheet.popup && sheet.popup.visible);
-            const picker = findChild(sheet.popup.contentItem, "ugen-picker");
-            tryCompare(picker,"count",2);
-            sheet.popup.close();
-            mouseClick(child(tab,"sc-tree-node-8"));
-            tryCompare(inspector,"selectionKind","group");
-            verify(!!child(tab,"sc-tree-node-5"));
-            mouseClick(child(tab,"fold-node-8"));
-            tryVerify(() => !child(tab,"sc-tree-node-5"));
-            mouseClick(child(tab, "signal-graph-back"));
+        function test_freeCardGeometryStaysInsideOwner() {
+            const frame = {width:800,height:400}, card = {width:200,height:140,gap:24}
+            compare(LanePresentation.cardPosition(0,frame,card,{x:-20,y:900}),{x:0,y:260})
+            compare(LanePresentation.cardPosition(1,frame,card,null),{x:224,y:0})
+            compare(LanePresentation.cardPosition(3,frame,card,null),{x:0,y:164})
+        }
+        function test_splitConnectionsFollowEachBandAndSum() {
+            const lanes = [
+                {id:"root",kind:"bus",steps:[
+                    {id:"before",type:"processing"},
+                    {id:"split",type:"splitter",bands:[{laneId:"low"},{laneId:"high"}]},
+                    {id:"sum",type:"sum",splitterId:"split"},
+                    {id:"plugin",type:"vst3"}
+                ]},
+                {id:"low",kind:"band",steps:[{id:"low-eq",type:"processing"}]},
+                {id:"high",kind:"band",steps:[]}
+            ]
+            const edges = LanePresentation.connections(lanes)
+            compare(edges.filter(e => e.to.id === "sum").length,2)
+            verify(!edges.some(e => e.from.id === "split" && e.to.id === "sum"))
+            for (const id of ["low","high"]) {
+                verify(edges.some(e => e.from.id === "split" && e.to.owner === id && e.to.id === "#entry"))
+                verify(edges.some(e => e.from.owner === id && e.from.id === "#exit" && e.to.id === "sum"))
+            }
+            verify(edges.some(e => e.from.id === "sum" && e.to.id === "plugin"))
+            for (const edge of edges.filter(e => !e.structural)) {
+                compare(edge.from.owner,edge.owner)
+                compare(edge.to.owner,edge.owner)
+            }
         }
 
-        function test_signalGraphReadOnlyAndFailure() {
-            const path = "/api/signal-graph";
-            const body = { status: "running", groups: [{ id: "s", label: "Sources", lanes: [
-                { id: "p", label: "Mixxx", width: 8, nodes: [
-                    { id: "1", label: "Entrée", synthDef: "mx_in_8", kind: "native" },
-                    { id: "2", label: "Filtre", synthDef: "mx_vst_8", kind: "vst3" },
-                    { id: "3", label: "Mix", synthDef: "mx_mix_8", kind: "native" }
-                ] }
-            ] }, { id: "master", label: "Master", lanes: [
-                { id: "m0", label: "Somme Master", width: 2, nodes: [
-                    { id: "4", label: "Sortie", synthDef: "mx_output_base", kind: "native" }
-                ] }
-            ] }], connections: [
-                { from: "1", to: "2", busId: "p" }, { from: "1", to: "3", busId: "p" },
-                { from: "3", to: "4", busId: "m0" }
-            ] };
-            const source = tab.sourceId;
-            const previousPage = tab.workspace.page;
-            mouseClick(child(tab, "pick-signal-graph"));
-            tryCompare(tab, "showSignalGraph", true);
-            tryVerify(() => !!child(tab, "signal-graph-back"));
-            compare(testStore.engine.status, "running");
-            tryVerify(() => fakeApi.calls.some(call => call.method === "GET" && call.path === path));
-            fakeApi.responseReceived("GET", path, body);
-            tryVerify(() => !!child(tab, "route-s-master"));
-            const cable = child(tab, "route-s-master");
-            tryVerify(() => cable.visible && cable.x2 > cable.x1);
-            waitForRendering(tab);
-            mouseClick(child(tab, "route-port-s"));
-            tryCompare(cable, "highlighted", true);
-            mouseClick(child(tab, "zoom-bus-p"));
-            tryVerify(() => !!child(tab, "route-1-2") && !!child(tab, "route-1-3"));
-            verify(!child(tab, "route-2-3"));
-            verify(!child(tab, "route-3-4"));
-            verify(child(tab, "route-port-2").text.includes("mx_vst_8"));
-            root.width = 355;
+
+        function test_freeCardMovesOnlyInsideItsBand() {
+            const step = {id:"free-eq",stage:"eq",type:"processing",custom:true,model:"eq"}
+            const split = {id:"free-split",type:"splitter",bands:[{laneId:"free-low",fromHz:0,toHz:1000},{laneId:"free-high",fromHz:1000,toHz:24000}]}
+            targets.laneData = [
+                {id:"free-root",kind:"bus",name:"Bus test",width:2,revision:1,steps:[split,{id:"free-sum",type:"sum",splitterId:split.id}]},
+                {id:"free-low",kind:"band",splitterId:split.id,parentLaneId:"free-root",width:2,revision:1,steps:[step]},
+                {id:"free-high",kind:"band",splitterId:split.id,parentLaneId:"free-root",width:2,revision:1,steps:[]}
+            ]
+            targets.change = null
+            const count = targets.moveCount
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!child(tab,"lane-view"))
+            const view = child(tab,"lane-view")
+            tryVerify(() => !!child(view,"lane-step-free-eq"))
+            waitForPolish(view); waitForRendering(view)
+            tryVerify(() => child(view,"lane-step-free-eq") instanceof Item)
+            const card = child(view,"lane-step-free-eq")
+            const x = card.x, y = card.y
+            mouseDrag(card,card.width/2,card.height/2,60,30)
+            tryVerify(() => card.x !== x || card.y !== y)
+            compare(targets.moveCount,count)
+            compare(targets.change,null)
+            mouseDrag(card,card.width/2,card.height/2,10000,-10000)
+            verify(card.x >= 0 && card.x+card.width <= card.bounds.width+0.1)
+            verify(card.y >= 0 && card.y+card.height <= card.bounds.height+0.1)
+            compare(targets.moveCount,count)
+            compare(targets.change,null)
+            compare(view.lanes.find(l => l.id === "free-low").steps[0].id,step.id)
+            compare(view.lanes.find(l => l.id === "free-root").steps[0].id,split.id)
+            verify(testBridge.captureMeasures(root.Window.window,"couloirs-libres"))
+            tab.showLanes=false
+        }
+
+        function test_mapZoomAndExistingPanels() {
+            targets.laneData=[{id:"zoom-panel",kind:"bus",name:"Bus",width:2,revision:1,
+                steps:[{id:"zoom-card",stage:"eq",type:"processing",model:"eq"}]}]
+            targets.change=null
+            const moves=targets.moveCount
+            mouseClick(child(tab,"pick-lanes"))
+            const view=child(tab,"lane-view")
+            view.libraryOpen=true; view.inspectorOpen=true
+            waitForPolish(view); waitForRendering(view)
+            const left=child(view,"lane-library-panel"), right=child(view,"lane-inspector-panel")
+            const panes=child(view,"lane-panes"), card=child(view,"lane-step-zoom-card")
+            const x=card.x, y=card.y, width=left.width
+            mouseDrag(panes,left.x+left.width+4,panes.height/2,80,0)
+            tryVerify(()=>left.width>width+30)
+            const rightWidth=right.width
+            mouseDrag(panes,right.x-4,panes.height/2,-60,0)
+            tryVerify(()=>right.width>rightWidth+20)
+            mouseClick(child(view,"lane-zoom-out"))
+            verify(view.zoom<1)
+            compare(card.x,x); compare(card.y,y)
+            compare(targets.change,null); compare(targets.moveCount,moves)
+            mouseClick(child(view,"lane-zoom-reset")); compare(view.zoom,1)
+            const map=child(view,"lane-map")
+            mouseWheel(map,map.width/2,map.height/2,0,120,Qt.NoButton,Qt.ControlModifier)
+            tryVerify(()=>view.zoom>1)
+            mouseClick(child(view,"lane-zoom-reset")); compare(view.zoom,1)
+            mouseClick(child(view,"lane-zoom-in")); verify(view.zoom>1)
+            left.ouvert=false
+            tryCompare(view,"libraryOpen",false)
+            mouseClick(child(view,"lane-library-drawer"))
+            tryCompare(left,"ouvert",true)
+            left.flottant=true; tryCompare(left.fenetreFlottante,"visible",true)
+            left.flottant=false
+            root.Window.window.requestActivate()
+            view.forceActiveFocus()
+            compare(targets.change,null); compare(targets.moveCount,moves)
+            view.zoomAt(1)
+            waitForPolish(view); waitForRendering(view)
+            verify(testBridge.captureMeasures(root.Window.window,"couloirs-panneaux-zoom"))
+            tab.showLanes=false
+        }
+
+        function test_libraryOnlyAcceptsExplicitConnection() {
+            const offer={type:"processing",stage:"eq",label:"Égaliseur",after:["slot-eq"]}
+            const lane={id:"slot-owner",kind:"bus",width:2,name:"Bus",revision:1,
+                steps:[{id:"slot-eq",stage:"eq",type:"processing",model:"eq"}],library:[offer]}
+            targets.laneData=[lane]; targets.change=null
+            mouseClick(child(tab,"pick-lanes"))
+            const view=child(tab,"lane-view")
+            view.libraryOpen=true; view.inspectorOpen=false
+            waitForPolish(view); waitForRendering(view)
+            const tile=child(view,"lane-library-eq"), card=child(view,"lane-step-slot-eq")
+            const invalid=tile.mapFromItem(card,card.width/2,card.height/2)
+            mouseDrag(tile,tile.width/2,tile.height/2,invalid.x-tile.width/2,invalid.y-tile.height/2)
+            compare(targets.change,null)
+            mousePress(tile,tile.width/2,tile.height/2)
+            mouseMove(tile,tile.width/2+20,tile.height/2,20)
+            const slot=child(view,"lane-slot-slot-owner-slot-eq")
+            tryVerify(()=>slot && slot.visible)
+            const valid=tile.mapFromItem(slot,slot.width/2,slot.height/2)
+            mouseMove(tile,valid.x,valid.y,20)
+            mouseRelease(tile,valid.x,valid.y)
+            tryVerify(()=>!!targets.change)
+            compare(targets.change.body,{type:"processing",stage:"eq",after:"slot-eq"})
+            compare(view.lanes[0].steps.length,1)
+            targets.change.done(null,"Refus de test")
+            tab.showLanes=false
+        }
+
+        function test_laneAllChainsFromMockup() {
+            const step = id => ({id,stage:"eq",type:"processing",model:"eq"})
+            targets.laneData = [
+                {id:"global-a",kind:"source",name:"Source A",revision:1,steps:[step("eq-a")]},
+                {id:"global-b",kind:"bus",name:"Bus B",revision:1,steps:[step("eq-b")]}
+            ]
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!child(tab,"lane-view"))
+            const view = child(tab,"lane-view")
+            tryCompare(view,"allLanes",true)
+            tryCompare(view,"inDetail",true)
+            compare(view.detailRows.length,2)
+            tryVerify(() => !!child(view,"lane-step-eq-a") && child(view,"lane-step-eq-a").visible)
+            tryVerify(() => !!child(view,"lane-step-eq-b") && child(view,"lane-step-eq-b").visible)
+            mouseClick(child(view,"lane-back"))
+            tryVerify(() => child(view,"lanes-overview").visible)
+            waitForPolish(view); waitForRendering(view)
+            mouseClick(child(view,"open-lane-global-a"))
+            tryCompare(view,"focusedLane","global-a")
+            compare(view.detailRows.length,1)
+            mouseClick(child(view,"lane-show-all"))
+            tryCompare(view,"allLanes",true)
+            compare(view.detailRows.length,2)
+            tab.showLanes=false
+        }
+        function test_lanePanelsReopenAndKeepSelection() {
+            const step = {id:"read-eq",stage:"eq",type:"processing",model:"eq"}
+            targets.laneData = [{id:"read-lane",kind:"source",name:"Source A",revision:1,steps:[step]}]
+            mouseClick(child(tab, "pick-lanes"))
+            const view = child(tab, "lane-view")
+            tryVerify(() => view.rows.length === 1)
+            view.showOverview()
+            verify(child(view,"lanes-overview").visible)
+            view.showOverview()
+            mouseClick(child(view,"open-lane-read-lane"))
+            tryCompare(view,"focusedLane","read-lane")
+            compare(view.selectedStep,step.id)
+            view.libraryOpen = true
+            const library = child(view,"lane-toggle-library")
+            const destinations = child(view,"lane-toggle-destinations")
+            const list = child(view,"lane-scroll")
+            waitForPolish(view)
+            const width = list.width
+            mouseClick(library)
+            tryVerify(() => !view.libraryOpen && list.width > width)
+            destinations.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            tryCompare(view,"destinationsOpen",false)
+            mouseClick(library)
+            compare(view.libraryOpen,true)
+            mouseClick(destinations)
+            compare(view.destinationsOpen,true)
+            compare(view.selectedStep,step.id)
+            mouseClick(child(view,"lane-back"))
+            tryVerify(() => child(view,"lanes-overview").visible)
+            compare(view.selectedLane,"read-lane")
+            tab.workspace.page = "input"
+        }
+
+        function test_laneOverviewZoomAndScroll() {
+            const steps = Array.from({length:16}, (_,i) => ({id:"zoom-"+i,stage:"eq",type:"processing",model:"eq"}))
+            targets.laneData = [{id:"long", kind:"source", name:"Long",steps,revision:1},
+                                {id:"other",kind:"bus",name:"Autre",steps:[],revision:1}]
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!child(tab,"lane-view"))
+            const view = child(tab,"lane-view")
+            tryVerify(() => !!child(view,"open-lane-other"))
+            view.showOverview()
+            mouseClick(child(view,"open-lane-long"))
+            tryCompare(view,"focusedLane","long")
+            compare(view.detailRows.length,1)
+            view.inspectorOpen = true // replié par défaut (audit V-08)
+            waitForPolish(view); waitForRendering(view)
+            const next = child(view,"lane-next-step")
+            verify(next.visible && next.enabled)
+            for (let i=1;i<steps.length;i++) {
+                mouseClick(next)
+                compare(view.selectedStep,steps[i].id)
+            }
+            const selectedCard = child(view,"lane-step-zoom-15")
+            const selectedPoint = selectedCard.mapToItem(view.canvasViewport,0,0)
+            verify(selectedPoint.y >= -1 && selectedPoint.y+selectedCard.height <= view.canvasViewport.height+1)
+            verify(selectedCard.y > child(view,"lane-step-zoom-0").y)
+            verify(!next.enabled)
+            const last = child(view,"lane-step-zoom-15")
+            last.forceActiveFocus()
+            keyClick(Qt.Key_Left)
+            compare(view.selectedStep,"zoom-14")
+            keyClick(Qt.Key_Right)
+            compare(view.selectedStep,"zoom-15")
+            mouseClick(child(view,"lane-back"))
+            tryVerify(() => child(view,"lanes-overview").visible)
+            waitForPolish(view); waitForRendering(view)
+            view.showOverview()
+            mouseClick(child(view,"open-lane-long"))
+            tryCompare(view,"focusedLane","long")
+            compare(view.selectedStep,"zoom-15")
+            tab.showLanes=false
+        }
+
+        function test_laneDragKeyboardRefusalAndUndo() {
+            const steps = ["input","smoothing","inputCompressor","eq","mix"].map((stage, i) =>
+                ({id:"s" + i, stage, type:"processing", model:stage}))
+            const initial = {id:"l1", sourceId:stateFixture.sources[0].id, kind:"source", name:"Source A",
+                revision:10, steps, moveTargets:{s1:["s0","s2","s3"],s2:["s0","s1","s3"]}}
+            targets.laneData = [initial]
+            targets.moveRequest = null
+            mouseClick(child(tab, "pick-lanes"))
+            const view = findChild(tab, "lane-view")
+            tryVerify(() => view && view.editable && view.lanes.length === 1)
+            view.showOverview()
+            mouseClick(child(view,"open-lane-l1"))
+            view.inspectorOpen=false
+            tryVerify(() => !!findChild(view, "lane-step-s4"))
+            const a = findChild(view, "lane-reorder-s1"), b = findChild(view, "lane-step-s3")
+            waitForPolish(view)
+            waitForRendering(view)
+            const terminal = findChild(view, "lane-step-s4")
+            const previousCount = targets.moveCount
+            const invalid = a.mapFromItem(terminal, terminal.width / 2, terminal.height / 2).x - a.width / 2
+            mouseDrag(a, a.width / 2, a.height / 2, invalid, 0)
+            compare(targets.moveCount, previousCount)
+            mousePress(a,a.width/2,a.height/2)
+            mouseMove(a,a.width+Qt.styleHints.startDragDistance,a.height/2)
+            tryVerify(() => !!view.movingStep)
+            const slot = child(view,"lane-slot-l1-s3")
+            verify(slot && slot.visible)
+            const hit = a.mapFromItem(slot,slot.width/2,slot.height/2)
+            mouseMove(a,hit.x,hit.y)
+            mouseRelease(a,hit.x,hit.y)
+            tryVerify(() => targets.moveRequest !== null)
+            compare(targets.moveCount, previousCount + 1)
+            compare(targets.moveRequest.after, "s3")
+            compare(targets.moveRequest.step, "s1")
+            compare(targets.moveRequest.revision, 10)
+            compare(view.lanes[0].steps[1].id, "s1")
+            verify(!view.editable)
+            targets.moveRequest.done(null, "Refus audio")
+            compare(view.message, "Refus audio")
+            compare(view.lanes[0].revision, 10)
+            targets.moveRequest = null
+            findChild(view, "lane-step-s1").forceActiveFocus()
+            keyClick(Qt.Key_Right, Qt.AltModifier)
+            compare(targets.moveRequest.after, "s2")
+            const changed = Object.assign({}, initial, {revision:11, steps:[steps[0],steps[2],steps[1],steps[3],steps[4]]})
+            targets.laneData = [changed]
+            targets.moveRequest.done({lane:changed, inverse:{after:"s0"}}, "")
+            compare(view.lanes[0].steps[1].id, "s2")
+            mouseClick(findChild(view, "lane-undo"))
+            compare(targets.moveRequest.after, "s0")
+            compare(targets.moveRequest.revision, 11)
+            const restored = Object.assign({}, initial, {revision:12})
+            targets.laneData = [restored]
+            targets.moveRequest.done({lane:restored, inverse:{after:"s2"}}, "")
+            compare(view.lanes[0].steps[1].id, "s1")
+            verify(!findChild(view, "lane-undo").enabled)
+            findChild(view, "lane-step-s1").forceActiveFocus()
+            keyClick(Qt.Key_Right, Qt.AltModifier)
+            fakeApi.connected = false
+            targets.moveRequest.done({lane:initial, inverse:{after:"s2"}}, "")
+            compare(view.lanes.length, 0)
+            fakeApi.connected = true
+            tab.showLanes = false
+        }
+
+        function test_splitterCutSeparators_data() {
+            return [
+                {tag:"commas",text:"180, 3200",valid:true},
+                {tag:"spaces",text:"180 3200",valid:true},
+                {tag:"semicolons",text:"180;3200",valid:true},
+                {tag:"unordered",text:"3200,180",valid:false},
+                {tag:"missing",text:"180,,3200",valid:false},
+                {tag:"unfinished",text:"180,",valid:false}
+            ]
+        }
+        function test_splitterCutSeparators(data) {
+            targets.laneData = [{id:"cuts-bus",kind:"bus",name:"Bus",width:2,revision:1,steps:[],
+                library:[{type:"splitter",label:"Répartiteur",after:[null]}]}]
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!child(tab,"lane-view"))
+            const view = child(tab,"lane-view")
+            tryVerify(() => view.editable && view.rows.length === 1)
+            view.libraryOpen = true
+            tryVerify(() => !!child(view,"lane-library-splitter"))
+            waitForPolish(view); waitForRendering(view)
+            mouseClick(child(view,"lane-library-splitter"))
+            const field = findChild(root.Window.window.contentItem,"lane-cuts-splitter")
+            const insert = findChild(root.Window.window.contentItem,"lane-confirm-splitter")
+            verify(field); verify(insert)
+            field.text = data.text
+            tryCompare(insert,"enabled",data.valid)
+            if (data.valid) {
+                mouseClick(insert)
+                compare(targets.change.body.cuts,[180,3200])
+                compare(targets.change.body.bands,3)
+            }
+            tab.showLanes=false
+        }
+        function test_laneInsertionCutsAndConfirmedUndo() {
+            const offers=[{type:"splitter",label:"Répartiteur",after:[null]},
+                          {type:"processing",stage:"eq",label:"Égaliseur",after:[null]},
+                          {type:"processing",stage:"eq",variantId:"eq-copy",label:"Égaliseur personnel",after:[null]},
+                          {type:"selector",label:"Sélecteur A/B",after:["sum"],pointsAfter:{sum:["entry"]}}]
+            const lane={id:"bus",kind:"bus",width:2,name:"Bus A",revision:4,steps:[],library:offers,canSolo:true}
+            targets.laneData=[lane]; targets.change=null
+            mouseClick(child(tab,"pick-lanes"))
             try {
-                const edge = child(tab, "route-1-2");
-                tryVerify(() => edge.x2 > edge.x1 && edge.x2 <= tab.width);
-                waitForRendering(tab);
-                mouseClick(child(tab, "route-port-2"));
-                tryCompare(edge, "highlighted", true);
-            } finally { root.width = 1400; }
-            mouseClick(child(tab, "route-overview"));
-            tryVerify(() => !!child(tab, "route-s-master"));
-            mouseClick(child(tab, "route-port-master"));
-            mouseClick(child(tab, "zoom-bus-m0"));
-            tryVerify(() => !!child(tab, "route-3-4"));
-            mouseClick(child(tab, "signal-graph-refresh"));
-            fakeApi.responseReceived("GET", path, { status: "running", groups: body.groups, connections: [] });
-            tryVerify(() => !child(tab, "route-3-4"));
-            fakeApi.requestFailed("GET", path, "HOST_UNAVAILABLE", "Hôte indisponible");
-            tryCompare(child(tab, "graph-inspector-pane"), "selectionKind", "root");
-            verify(!child(tab, "route-port-master"));
-            mouseClick(child(tab, "signal-graph-refresh"));
-            fakeApi.responseReceived("GET", path, body);
-            tryVerify(() => !!child(tab, "route-port-s"));
-            fakeApi.connected = false;
-            tryVerify(() => !child(tab, "route-port-s"));
-            fakeApi.connected = true;
-            mouseClick(child(tab, "signal-graph-back"));
-            tryCompare(tab, "showSignalGraph", false);
-            compare(tab.sourceId, source);
-            compare(tab.workspace.page, previousPage);
-            verify(fakeApi.calls.every(call => call.method === "GET"));
+                const view=child(tab,"lane-view")
+                tryVerify(()=>view.editable && view.rows.length===1)
+                waitForPolish(view); waitForRendering(view)
+                view.showOverview()
+                mouseClick(child(view,"open-lane-bus"))
+                view.libraryOpen=true
+                view.inspectorOpen=false
+                tryVerify(()=>!!child(view,"lane-library-eq") && !!child(view,"lane-empty-bus"))
+                const tile=child(view,"lane-library-eq"), empty=child(view,"lane-empty-bus")
+                const p=tile.mapFromItem(empty,empty.width/2,empty.height/2)
+                mouseDrag(tile,tile.width/2,tile.height/2,p.x-tile.width/2,p.y-tile.height/2)
+                tryVerify(()=>!!targets.change)
+                compare(targets.change.body,{type:"processing",stage:"eq"})
+                verify(child(view,"lane-insertion-bus").visible)
+                compare(view.rows[0].steps.length,0)
+                verify(!("after" in targets.change.body))
+                targets.change.done(null,"Refus du moteur")
+                compare(view.rows[0].steps.length,0); compare(view.message,"Refus du moteur")
+                verify(child(view,"lane-insertion-bus").visible)
+                view.insert(view.rows[0],offers[0],null,[450])
+                compare(targets.change.body,{type:"splitter",bands:2,cuts:[450]})
+                const split={id:"split",type:"splitter",canEditCuts:true,bands:[
+                    {laneId:"low",fromHz:0,toHz:450},{laneId:"high",fromHz:450,toHz:24000}]}
+                // Chaque bande est un couloir de nature band, adressé par son propre identifiant et sa révision.
+                const band=(id)=>({id,kind:"band",splitterId:"split",parentLaneId:"bus",name:id,revision:1,width:2,steps:[],destinations:[],library:offers,canSolo:true,canMute:true,instrumented:{event:"laneMeter",target:id}})
+                const changed=Object.assign({},lane,{revision:5,steps:[split,{id:"sum",type:"sum",splitterId:"split"}]})
+                targets.laneData=[changed,band("low"),band("high")]
+                targets.change.done({lane:changed,inverse:{token:"history",revision:5}},"")
+                tryVerify(()=>view.rows.length===3)
+                compare(view.rows.map(r=>r.role),["","bandLow","bandHigh"])
+                compare(view.rows.map(r=>r.lane.id),["bus","low","high"])
+                compare(view.rows.map(r=>r.root.id),["bus","bus","bus"])
+                compare(child(tab,"lanes-overview").count,1)
+                verify(!child(view,"lane-insertion-bus").visible)
+                compare(view.rows[0].columns,[0,2])
+                compare(view.rows[1].firstColumn,1)
+                compare(view.rows[1].joinColumn,2)
+                view.reverse(); compare(targets.change.token,"history"); compare(targets.change.revision,5)
+                targets.change.done(null,"Annulation refusée"); compare(view.rows.length,3)
+                view.cut(view.rows[0],split,true,700); compare(targets.change.hz,700); verify(targets.change.add)
+                targets.change.done(null,"Coupure refusée")
+                view.insert(view.rows[1],offers[1],null)
+                compare(targets.change.lane,"low"); compare(targets.change.revision,1)
+                compare(targets.change.body,{type:"processing",stage:"eq"})
+                targets.change.done(null,"Refus")
+                view.insert(view.rows[1],offers[2],null)
+                compare(targets.change.body,{type:"processing",stage:"eq",variantId:"eq-copy"})
+                targets.change.done(null,"Refus")
+                view.monitor(view.rows[2],{mute:true},false)
+                compare(targets.change.lane,"high"); compare(targets.change.fields,{mute:true})
+                targets.change.done(null,"Refus")
+                targets.change=null
+                view.insert(view.rows[0],offers[3],"sum",null,"absent")
+                compare(targets.change,null)
+                view.insert(view.rows[0],offers[3],"sum",null,"entry")
+                compare(targets.change.body,{type:"selector",after:"sum",pointB:"entry"})
+                targets.change.done(null,"Refus")
+                view.monitor(view.rows[0],{solo:true},false); compare(targets.change.fields,{solo:true})
+                targets.change.done(null,"Refus")
+                fakeApi.eventReceived("laneMeter",{target:"low",channel:-1,peakDb:-36,rmsDb:-48})
+                compare(view.readings["low/-1"].peakDb,-36)
+                targets.laneData=[Object.assign({},changed,{revision:6}),band("low"),band("high")]; view.refresh()
+                verify(!view.undo)
+            } finally { tab.showLanes=false }
         }
+
+        // Colonne Spectre : couloirs affichés envoyés au moteur, plage et couleur de bande, hachure d'un couloir muet.
+        function test_spectrumOnlySubscribesVisibleLanes() {
+            targets.laneData=Array.from({length:12},(_,i)=>({id:"visible-spectrum-"+i,kind:"bus",name:"Bus "+i,width:2,revision:1,steps:[]}))
+            targets.spectrumRequests=[]
+            mouseClick(child(tab,"pick-lanes"))
+            const view=child(tab,"lane-view")
+            waitForPolish(view);waitForRendering(view)
+            mouseClick(child(view,"lane-toggle-spectrum"))
+            tryVerify(()=>targets.spectrumRequests.length>0)
+            tryVerify(()=>view.spectrumWanted.length>0 && view.spectrumWanted.length<12)
+            verify(!view.spectrumWanted.includes("visible-spectrum-11"))
+            const list=child(view,"lane-scroll")
+            list.positionViewAtIndex(11,ListView.Contain)
+            tryVerify(()=>view.spectrumWanted.includes("visible-spectrum-11"))
+            verify(!view.spectrumWanted.includes("visible-spectrum-0"))
+            tab.showLanes=false
+        }
+
+        function test_laneSpectrumColumn() {
+            const split={id:"split",type:"splitter",bands:[{laneId:"sp-low",fromHz:0,toHz:180},{laneId:"sp-high",fromHz:180,toHz:20000}]}
+            const lane={id:"sp-bus",kind:"bus",width:2,name:"Bus S",revision:1,steps:[split,{id:"sum",type:"sum",splitterId:"split"}],destinations:[]}
+            const band=(id,mute)=>({id,kind:"band",splitterId:"split",name:id,revision:1,width:2,steps:[],destinations:[],mute})
+            targets.laneData=[lane,band("sp-low",false),band("sp-high",true)]
+            targets.spectrumRequests=[]
+            mouseClick(child(tab,"pick-lanes"))
+            try {
+                const view=child(tab,"lane-view")
+                tryVerify(()=>view.editable && view.lanes.length===3)
+                view.showOverview()
+                mouseClick(child(view,"open-lane-sp-bus"))
+                view.inspectorOpen=false
+                tryVerify(()=>view.inDetail)
+                compare(targets.spectrumRequests.length,0)
+                const toggle=child(view,"lane-toggle-spectrum")
+                mouseClick(toggle)
+                tryVerify(()=>targets.spectrumRequests.length===1)
+                compare(targets.spectrumRequests[0],["sp-bus","sp-low","sp-high"])
+                compare(view.spectrumBandsHz.length,31)
+                tryVerify(()=>!!child(view,"lane-spectrum-sp-low") && child(view,"lane-spectrum-sp-low").visible)
+                const top=child(view,"lane-spectrum-sp-bus"), low=child(view,"lane-spectrum-sp-low"), high=child(view,"lane-spectrum-sp-high")
+                compare(low.range,{fromHz:0,toHz:180})
+                compare(top.range,null)
+                verify(String(low.barColor)!==String(top.barColor) && String(low.barColor)!==String(high.barColor))
+                verify(high.muted && !low.muted && !top.muted)
+                verify(!low.measured)
+                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-low",bands:Array(31).fill(-30)})
+                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-high",bands:"invalide"})
+                verify(low.measured)
+                compare(low.bandsHz.length,31)
+                verify(!high.measured)
+                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-bus",bands:Array.from({length:31},(_,i)=>-55+25*Math.exp(-Math.pow((i-16)/5,2)))})
+                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-high",bands:Array(31).fill(-40)})
+                waitForPolish(view);waitForRendering(view)
+                const flow=child(view,"lane-flow-sp-bus")
+                const destination=flow.endpoint({owner:"sp-bus",id:"#exit",side:"in"})
+                verify(destination.x<=flow.width,"Connexion de sortie hors du calque visible")
+                verify(testBridge.captureMeasures(root.Window.window,"couloirs-spectre"))
+                mouseClick(toggle)
+                tryVerify(()=>targets.spectrumRequests.length===2)
+                compare(targets.spectrumRequests[1],[])
+                compare(Object.keys(view.spectra).length,0)
+                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-low",bands:Array(31).fill(-30)})
+                compare(Object.keys(view.spectra).length,0)
+                verify(!low.visible)
+            } finally { tab.showLanes=false }
+        }
+
+        // Maquette 02-couloirs : en-tête, deux réglages clés, pied Actif / Contourner / Fiche ; aucun SynthDef affiché (G-05).
+        function test_laneCardsStateSettingsAndSheet() {
+            const lane={id:"card-lane",kind:"source",sourceId:stateFixture.sources[0].id,name:"Source A",width:2,revision:2,
+                steps:[{id:"c1",type:"processing",stage:"eq",model:"mx_eq_2",bypass:false,canBypass:true,settings:{low:0.75,mid:0.5,high:0.5,rangeDb:12}},
+                       {id:"c2",type:"processing",stage:"smoothing",model:"mx_smooth_2",bypass:true,canBypass:true,settings:{amount:0.5,controlLag:0.1}}]}
+            targets.laneData=[lane]; targets.change=null
+            mouseClick(child(tab,"pick-lanes"))
+            try {
+                const view=child(tab,"lane-view")
+                tryVerify(()=>view.editable && view.rows.length===1)
+                waitForPolish(view); waitForRendering(view)
+                view.showOverview()
+                mouseClick(child(view,"open-lane-card-lane"))
+                tryVerify(()=>!!child(view,"lane-step-c2"))
+                verify(!view.inspectorOpen)
+                const eq=child(view,"lane-step-c1"), smooth=child(view,"lane-step-c2")
+                compare(eq.rows.map(r=>r[0]),["Grave","Médium"])
+                verify(eq.rows[0][1].endsWith("dB"))
+                compare(eq.synthDef,"mx_eq_2")
+                function texts(item) {
+                    let all = item.visible && typeof item.text === "string" ? [item.text] : []
+                    for (let i=0;i<item.children.length;++i) all = all.concat(texts(item.children[i]))
+                    return all
+                }
+                verify(!texts(view).some(t=>t.includes("mx_")))
+                verify(smooth.contentItem.opacity < 1)
+                verify(child(view,"lane-state-c2").text.includes("Inactif"))
+                waitForPolish(view); waitForRendering(view)
+                mouseClick(child(view,"lane-card-bypass-c2"))
+                compare(targets.change.step,"c2"); compare(targets.change.fields,{bypass:false}); compare(targets.change.revision,2)
+                targets.change.done(null,"Refus")
+                mouseClick(child(view,"lane-step-c1"))
+                verify(view.inspectorOpen)
+                mouseClick(child(view,"lane-card-sheet-c1"))
+                tryCompare(tab.workspace,"pickedStage","eq")
+            } finally { tab.showLanes=false }
+        }
+
+        function test_laneCopyMasterToCue() {
+            targets.laneData=[{id:"cue-lane",kind:"output",outputId:"cue",name:"Cue",width:2,steps:[],revision:3}]
+            mouseClick(child(tab,"pick-lanes"))
+            try {
+                tryVerify(() => !!child(tab,"open-lane-cue-lane"))
+                const view=child(tab,"lane-view")
+                waitForPolish(view); waitForRendering(view)
+                view.showOverview()
+                mouseClick(child(view,"open-lane-cue-lane"))
+                tryCompare(child(tab,"lane-view"),"focusedLane","cue-lane")
+                tryVerify(() => !!child(tab,"lane-copy-master-cue-lane"))
+                const button=child(tab,"lane-copy-master-cue-lane")
+                verify(button.visible && button.enabled)
+                waitForPolish(view); waitForRendering(view)
+                mouseClick(child(view,"lane-copy-master-cue-lane"))
+                compare(fakeApi.calls[fakeApi.calls.length-1]?.path,"/api/outputs/cue/copy-master")
+            } finally { tab.showLanes=false }
+        }
+
+        function test_busDeletionCanRestoreTheAbsentIdentity() {
+            const bus={id:"stable-bus",kind:"bus",name:"Aux",width:4,revision:7,steps:[],canRemove:true}
+            targets.laneData=[bus]
+            mouseClick(child(tab,"pick-lanes"))
+            try {
+                const view=child(tab,"lane-view")
+                tryVerify(()=>view.rows.length===1)
+                view.mutate(view.rows[0],bus.id,"Retrait",done=>targets.removeBus(bus.id,bus.revision,view,done),"removedBus",false)
+                targets.laneData=[]
+                targets.change.done({lane:bus,inverse:{token:"restore-bus",revision:8}},"")
+                compare(view.rows.length,0); verify(view.undo)
+                view.reverse()
+                compare(targets.change.lane,"stable-bus"); compare(targets.change.token,"restore-bus"); compare(targets.change.revision,8)
+                targets.laneData=[Object.assign({},bus,{revision:9})]
+                targets.change.done({lane:targets.laneData[0]},"")
+                compare(view.rows[0].lane.id,bus.id); verify(!view.undo)
+            } finally { tab.showLanes=false }
+        }
+
+        function test_lanePresentationAndChannelMaps() {
+            // Corps de boucle dans une fonction : aucune fermeture ne reprend la variable de boucle (QV4-CLONEBLOCK).
+            function check(count) {
+                const band=(id,steps)=>({id,kind:"band",steps:steps||[]})
+                const bands=Array.from({length:count},(_,i)=>({laneId:"band"+i,fromHz:i*100,toHz:(i+1)*100}))
+                const lanes=bands.map(b=>band(b.laneId))
+                lanes[1].steps=[{type:"splitter",bands:[{laneId:"b1"},{laneId:"b2"}]}]
+                lanes.push(band("b1"),band("b2"))
+                const rows=LanePresentation.rows([{id:"lane",steps:[{type:"splitter",bands}]}].concat(lanes))
+                compare(rows.filter(r=>!r.depth).length,1)
+                verify(rows.every(r=>r.root.id==="lane"))
+                compare(rows.filter(r=>r.depth===1).map(r=>r.role),LanePresentation.bandRoles[count])
+                compare(rows.filter(r=>r.depth===2).map(r=>r.role),[LanePresentation.bandRoles[count][1],LanePresentation.bandRoles[count][1]])
+            }
+            for (let count=2;count<=6;++count) check(count)
+            const map=LanePresentation.parsePairs("2→1, 1→2",2,4)
+            compare(map,[{from:2,to:1},{from:1,to:2}]); compare(LanePresentation.formatPairs(map),"2→1, 1→2")
+            for (const bad of ["","2→3","0→1","1→1, 1→1","3→1"]) compare(LanePresentation.parsePairs(bad,2,2),null)
+            compare(LanePresentation.destination({kind:"lane",laneId:"a",width:6,allowed:true,levelDb:-3,mute:true,channelMap:map}),
+                {kind:"lane",laneId:"a",levelDb:-3,mute:true,channelMap:map})
+        }
+
+
+
+        function test_processingRailAndSheetResize() {
+            const rail = child(tab, "processing-target-rail"), split = child(tab, "processing-target-split")
+            const original = rail.width
+            let edge = rail.mapToItem(split, rail.width + 4, rail.height / 2)
+            mouseDrag(split, edge.x, edge.y, 36, 0)
+            tryVerify(() => rail.width > original + 20)
+            tab.workspace.page = "eq"
+            const origin = child(page(),"toggle-dsp-implementation")
+            tab.workspace.openSheet({origin, sheet:origin.sheet})
+            const editor = child(tab, "processing-editor-split"), sheet = child(tab, "processing-sheet")
+            waitForRendering(sheet)
+            const before = sheet.width
+            edge = sheet.mapToItem(editor, -4, sheet.height / 2)
+            mouseDrag(editor, edge.x, edge.y, -40, 0)
+            tryVerify(() => sheet.width > before + 20)
+            compare(tab.workspace.page, "eq")
+            compare(puts().length + patches().length, 0)
+            tab.workspace.closeSheet()
+            rail.SplitView.preferredWidth = original
+        }
+
 
         function test_overviewShowsConfirmedFilterStateAndOpensMaster() {
             var state = clone(stateFixture);
@@ -267,13 +834,14 @@ Item {
             mouseClick(child(tab, "overview-master-sideHpf"));
             compare(tab.output, "master");
             compare(tab.workspace.page, "sideHpf");
-            var toggle = child(page(), "param-enabled").editor;
+            // Lot 5 (V-18) : l'état de l'étape est l'interrupteur unique de l'en-tête de page.
+            var toggle = child(page(), "stage-activation");
             compare(toggle.checked, false);
-            compare(toggle.label, "Inactif");
+            compare(toggle.stateText, "Inactif");
             state.outputs.master.sideHpf.enabled = true;
             testBridge.applyState(state);
             compare(toggle.checked, true);
-            compare(toggle.label, "Actif");
+            compare(toggle.stateText, "Actif");
         }
 
         function test_firstSourceShownByDefault() {
@@ -284,23 +852,70 @@ Item {
         function test_chainFromApiInSignalOrder() {
             var chain = graphsFixture.sources[tab.sourceId];
             compare(tab.workspace.chain.length, chain.length);
-            for (var i = 0; i < chain.length; ++i)
-                verify(child(tab.workspace, "block-" + chain[i].stage) !== null, chain[i].stage);
+            const cards = tab.workspace.chainCards;
+            const stages = []
+            for (const card of cards) {
+                verify(child(tab.workspace,"block-"+card.stage) !== null);
+                stages.push(card.stage, ...(card.members || []).map(member => member.stage))
+            }
+            compare(stages, chain.map(entry => entry.stage));
             compare(tab.workspace.page, "input", "première page = premier étage");
         }
 
-        function test_hpAndLpBlocksOpenFiltersPage() {
-            mouseClick(child(tab.workspace, "block-lp"));
-            compare(tab.workspace.page, "filters");
-            mouseClick(child(tab.workspace, "block-hp"));
-            compare(tab.workspace.page, "filters");
-            verify(child(page(), "graph-filters") !== null, "graphe à côté des réglages");
+        function test_eqHandleAdjustsFrequencyAndGainTogether() {
+            tab.workspace.page = "eq";
+            const handle = child(page(),"graph-handle-mid");
+            tryVerify(() => handle.visible && handle.width > 0);
+            const before = page().value;
+            waitForRendering(handle);
+            mouseDrag(handle,9,9,20,-10);
+            compare(patches().length,1);
+            const fields = patches()[0].body;
+            compare(Object.keys(fields).sort(), ["mid","midFreq"]);
+            verify(fields.mid > before.mid && fields.midFreq > before.midFreq);
+        }
+
+        function test_sheetBesideEditorUsesSameContextAndEscReturnsFocus() {
+            tab.workspace.page = "eq";
+            const shortcut = child(page(),"toggle-dsp-implementation");
+            tab.workspace.openSheet({origin:shortcut, sheet:shortcut.sheet});
+            const pane = child(tab,"processing-sheet");
+            tryVerify(() => pane.visible);
+            verify(child(pane,"dsp-notes-tab") !== null);
+            waitForRendering(pane);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !pane.visible);
+            tryVerify(() => shortcut.activeFocus);
+            compare(patches().length,0);
+        }
+
+        function test_eqHpAndLpShareEditor() {
+            waitForRendering(tab.workspace);
+            waitForPolish(tab.workspace);
+            mouseClick(child(tab.workspace, "block-eq"));
+            const editor = page();
+            tab.workspace.pick("lp");
+            compare(page(), editor);
+            compare(tab.workspace.page, "eq");
+            tab.workspace.pick("hp");
+            compare(tab.workspace.page, "eq");
+            verify(child(page(), "graph-eq") !== null, "graphe à côté des réglages");
             verify(child(page(), "panel-hp") !== null);
             verify(child(page(), "panel-lp") !== null);
+            const graph = child(editor, "graph-eq");
+            const ws = tab.workspace;
+            const state = clone(stateFixture);
+            Object.assign(state.sources[0].processing.hp, {enabled:true, inserted:true, freq:0.5});
+            state.sources[0].processing.eq.low = 0.75;
+            testBridge.applyState(state);
+            tryVerify(() => graph.series.some(line => line.width > 2 && line.key === "mid"
+                                                 && line.points[0]?.mid === -18));
+            verify(graph.series.some(line => line.key === "low" && line.points[0]?.low === 2));
+            compare(puts().length + patches().length, 0);
         }
 
         function test_everyPageHasItsGraph() {
-            var expected = { inputCompressor: "graph-transfer", eq: "graph-eq", filters: "graph-filters",
+            var expected = { inputCompressor: "graph-transfer", eq: "graph-eq",
                              bandCompressor: "graph-crossover" };
             for (var p in expected) {
                 tab.workspace.page = p;
@@ -309,7 +924,8 @@ Item {
             tab.workspace.page = "mix";
             verify(child(page(), "indicator-stereo").visible);
             tab.workspace.page = "pitch";
-            verify(child(page(), "indicator-pitch").visible);
+            compare(child(page(), "indicator-pitch"), null);
+            verify(child(page(), "stage-controls").visible);
         }
 
         function test_smoothingShowsActualCodeAndControlMapping() {
@@ -354,9 +970,8 @@ Item {
             tryCompare(codeTab, "checked", true);
             var code = child(popupContent, "dsp-source-code");
             tryCompare(code, "visible", true);
-            verify(code.readOnly);
-            verify(code.text.includes("~mxSmoothWave"));
-            verify(code.text.includes("<span"));
+            verify(code.code.includes("~mxSmoothWave"));
+            verify(code.colored("~mxSmoothWave").includes("<span"));
             mouseClick(child(popupContent, "dsp-notes-tab"));
             var editor = child(popupContent, "dsp-note-editor");
             verify(editor.visible);
@@ -373,35 +988,29 @@ Item {
             compare(puts().length, 0);
         }
 
-        function test_filterSettingsFoldIndependently() {
-            tab.workspace.page = "filters";
+        function test_filterGroupsUseSectionLabels() {
+            tab.workspace.pick("hp");
             var hp = child(page(), "panel-hp");
             var lp = child(page(), "panel-lp");
-            var toggle = child(hp, "toggle-stage-controls");
-            var freq = hp.control("freq");
-            verify(freq.visible);
-            waitForPolish(toggle.parent);
-            mouseClick(toggle);
-            verify(!freq.visible);
+            // Page d'étape : groupes en SectionLabel (lot 3), sans bouton de repli.
+            verify(!child(hp, "toggle-stage-controls").visible);
+            verify(hp.control("freq").visible);
             verify(lp.control("freq").visible);
-            verify(child(page(), "graph-filters").visible);
+            verify(child(page(), "graph-eq").visible);
             compare(puts().length, 0);
-            waitForPolish(toggle.parent);
-            mouseClick(toggle);
-            verify(freq.visible);
         }
 
         function test_duplicateSymbolCopiesCurrentStage() {
-            tab.workspace.page = "filters";
+            tab.workspace.pick("hp");
             var panel = child(page(), "panel-hp");
             var button = child(panel, "duplicate-synthdef");
             verify(button.visible);
             waitForPolish(button.parent.parent);
             mouseClick(button);
             var path = "/api/processing-variants?scope=source&stage=hp";
-            tryVerify(function () { return fakeApi.calls.some(function (call) { return call.path === path; }); });
-            fakeApi.responseReceived("GET", path, []);
-            var call = fakeApi.calls[fakeApi.calls.length - 1];
+            tryVerify(() => testBridge.lastCall().path === path);
+            testBridge.reply(200, []);
+            var call = testBridge.lastCall();
             compare(call.method, "POST");
             compare(call.body.stage, "hp");
             compare(call.path, "/api/processing-variants");
@@ -409,7 +1018,7 @@ Item {
         }
 
         function test_dspVariantsFollowConfirmedReplies() {
-            tab.workspace.page = "filters";
+            tab.workspace.pick("hp");
             var parameters = clone(parametersFixture);
             parameters.source.hp.variants = true;
             testBridge.applyParameters(parameters);
@@ -428,27 +1037,25 @@ Item {
             mouseClick(tabButton);
             var collection = "/api/processing-variants";
             var listPath = collection + "?scope=source&stage=hp";
-            tryVerify(function () { return fakeApi.calls.some(function (call) {
-                return call.method === "GET" && call.path === listPath;
-            }); });
+            tryVerify(() => testBridge.lastCall().method === "GET" && testBridge.lastCall().path === listPath);
             var original = { id: "original", scope: "source", stage: "hp", name: "Original", note: "", formula: "in", native: true, model: "BHiPass4" };
-            fakeApi.responseReceived("GET", listPath, [original]);
+            testBridge.reply(200, [original]);
             var picker = child(content, "dsp-variant-picker");
             compare(child(content, "dsp-variant-apply").text, "Appliquer à " + stateFixture.sources[0].name);
             compare(picker.count, 1);
             verify(!child(content, "dsp-variant-delete").enabled);
             verify(!child(content, "dsp-variant-save").enabled);
             child(content, "dsp-variant-copy-native").clicked();
-            var call = fakeApi.calls[fakeApi.calls.length - 1];
+            var call = testBridge.lastCall();
             compare(call.method, "POST");
             compare(call.path, collection);
             compare(call.body.variantId, original.id);
             compare(picker.count, 1);
 
             var copy = { id: "variant-test", scope: "source", stage: "hp", name: "Copie", note: "", formula: "in", native: false, model: "BHiPass4" };
-            fakeApi.responseReceived("POST", collection, copy);
+            testBridge.reply(200, copy);
             compare(picker.count, 2);
-            compare(picker.currentValue, copy.id);
+            verify(picker.itemAt(1).checked);
             child(content, "dsp-variant-note").text = "Note qui accompagne la copie";
             var formula = child(content, "dsp-variant-formula");
             compare(formula.text, original.formula);
@@ -456,73 +1063,73 @@ Item {
             disclosure.popup.close();
             tryCompare(disclosure.popup, "visible", false);
             tryVerify(() => !child(content, "dsp-variants-tab"));
-            disclosure.openSheet();
+            disclosure.openDspSheet(false);
             tryCompare(disclosure.popup, "visible", true);
             const reopenedTab = child(content, "dsp-variants-tab");
             waitForPolish(reopenedTab);
             tryVerify(() => reopenedTab.mapToItem(content, 0, 0).x >= 2 * reopenedTab.width);
             mouseClick(reopenedTab);
             tryVerify(() => !!child(content, "dsp-variant-picker"));
-            fakeApi.responseReceived("GET", listPath, [original, copy]);
+            testBridge.reply(200, [original, copy]);
             picker = child(content, "dsp-variant-picker");
-            picker.activated(1);
+            picker.itemAt(1).clicked();
             formula = child(content, "dsp-variant-formula");
             compare(formula.text, "in * 0.5");
-            picker.activated(0);
+            picker.itemAt(0).clicked();
             compare(formula.text, original.formula);
-            picker.activated(1);
+            picker.itemAt(1).clicked();
             compare(formula.text, "in * 0.5");
             compare(child(content, "dsp-variant-note").text, "Note qui accompagne la copie");
             verify(!child(content, "dsp-variant-apply").enabled);
             child(content, "dsp-variant-validate").clicked();
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.path, collection + "/" + copy.id + "/validate");
             compare(call.body.formula, "in * 0.5");
-            fakeApi.responseReceived("POST", call.path, { valid: true });
+            testBridge.reply(200, { valid: true });
             compare(formula.text, "in * 0.5");
             child(content, "dsp-variant-save").clicked();
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.method, "PATCH");
             compare(call.path, collection + "/" + copy.id);
             compare(call.body.note, "Note qui accompagne la copie");
             compare(call.body.formula, "in * 0.5");
-            fakeApi.requestFailed("PATCH", call.path, "REFUSED", "Formule refusée");
+            testBridge.reply(400, {error:{code:"REFUSED", message:"Formule refusée"}});
             compare(formula.text, "in * 0.5");
             compare(child(content, "dsp-variant-error").text, "Formule refusée");
             child(content, "dsp-variant-save").clicked();
             copy = Object.assign({}, copy, { note: call.body.note, formula: call.body.formula });
-            fakeApi.responseReceived("PATCH", call.path, copy);
+            testBridge.reply(200, copy);
             child(content, "dsp-variant-reset-formula").clicked();
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.body.formula, original.formula);
             verify(call.body.note === undefined);
             compare(formula.text, copy.formula);
             copy = Object.assign({}, copy, { formula: original.formula });
-            fakeApi.responseReceived("PATCH", call.path, copy);
+            testBridge.reply(200, copy);
             compare(formula.text, original.formula);
             compare(child(content, "dsp-variant-note").text, copy.note);
 
             var checkedFrequency = panel.value.freq;
             child(content, "dsp-variant-apply").clicked();
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.path, collection + "/" + copy.id + "/apply");
             compare(call.body.target, stateFixture.sources[0].id);
             compare(panel.value.freq, checkedFrequency);
-            fakeApi.requestFailed("POST", call.path, "REFUSED", "Application refusée");
+            testBridge.reply(400, {error:{code:"REFUSED", message:"Application refusée"}});
             compare(child(content, "dsp-variant-error").text, "Application refusée");
 
             var deleteButton = child(content, "dsp-variant-delete");
             verify(deleteButton.enabled);
             deleteButton.toggled(true);
             deleteButton.toggled(true);
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.method, "DELETE");
             compare(call.path, collection + "/" + copy.id);
             compare(picker.count, 2);
-            fakeApi.responseReceived("DELETE", call.path, null);
+            testBridge.reply(200, null);
             compare(picker.count, 1);
             child(content, "dsp-variant-copy-current").clicked();
-            call = fakeApi.calls[fakeApi.calls.length - 1];
+            call = testBridge.lastCall();
             compare(call.path, collection);
             compare(call.body.scope, "source");
             compare(call.body.stage, "hp");
@@ -532,19 +1139,19 @@ Item {
         }
 
         function test_appliedFilterVariantSuppressesNativeCurves() {
-            tab.workspace.page = "filters";
+            tab.workspace.pick("hp");
             var state = clone(stateFixture);
             state.sources[0].processing.hp.enabled = true;
             state.sources[0].processing.hp.inserted = true;
             testBridge.applyState(state);
-            var filters = child(page(), "graph-filters");
-            verify(filters.series.some(function (line) { return line.key === "hpDb"; }));
+            var filters = child(page(), "graph-eq");
+            tryVerify(() => filters.series.some(function (line) { return line.key === "hpDb"; }));
             state.sources[0].variants = { hp: { id: "variant-test", name: "Filtre personnel",
                                                formula: "in * 0.5", formulaModified: true } };
             testBridge.applyState(state);
-            verify(!filters.series.some(function (line) { return line.key === "hpDb" || line.key === "db"; }));
-            verify(child(page(), "filters-response-notice").text.includes("Filtre personnel"));
-            compare(child(tab.workspace, "panel-chain-response").confirmed.mid.length, 0);
+            tryVerify(() => filters.series.length > 0 && !filters.series.some(function (line) { return line.key === "hpDb" || (line.key === "db" && line.points.length); }));
+            tryVerify(() => child(page(), "filters-response-notice").text.includes("Filtre personnel"));
+            tryVerify(() => child(tab.workspace, "panel-chain-response").points.length === 2);
             verify(child(child(page(), "panel-hp"), "active-dsp-variant").text.includes("Filtre personnel"));
         }
 
@@ -565,7 +1172,7 @@ Item {
             var panel = child(tab.workspace, "panel-chain-response");
             var toggle = child(panel, "button-chain-response");
             verify(toggle !== null);
-            verify(toggle.text.indexOf("Courbe des filtres") >= 0);
+            verify(toggle.text.includes("Réponse en fréquence"));
             verify(child(panel, "graph-chain-response").visible);
             mouseClick(toggle);
             verify(!child(panel, "graph-chain-response").visible);
@@ -638,6 +1245,46 @@ Item {
             tryCompare(loader, "item", null);
         }
 
+        function test_stagePageHeaderFilterAndSheetTab() {
+            tab.showOutput("master")
+            tryVerify(() => tab.workspace.chain.length > 0)
+            tab.workspace.page = "limiter"
+            compare(child(page(), "stage-title").text, "Limiteur")
+            verify(child(page(), "stage-context").text.startsWith("Master · étape "))
+            const count = child(page(), "stage-count"), filter = child(page(), "stage-filter")
+            const all = count.text
+            filter.text = "plafond"
+            compare(count.text, "1 réglage")
+            verify(child(page(), "stage-controls").control("ceilingDb") !== null)
+            compare(child(page(), "stage-controls").control("durMs"), null)
+            filter.text = ""
+            compare(count.text, all)
+            const tabs = child(page(), "stage-tabs")
+            verify(child(page(), "stage-tab-sheet").visible)
+            tabs.activated(1)
+            const sheet = child(page(), "stage-sheet")
+            tryVerify(() => sheet.item !== null)
+            tryVerify(() => child(sheet.item, "dsp-parameters-tab").checked)
+            tabs.activated(0)
+            tryCompare(sheet, "item", null)
+            compare(puts().length + patches().length, 0)
+        }
+
+        function test_eqGlobalBypassSourceAndOutput() {
+            for (const output of [false,true]) {
+                if (output) tab.showOutput("master")
+                tab.workspace.pick("eq")
+                compare(child(page(),"eq-common").control("bypass"), null, "état dans l'en-tête seulement (V-18)")
+                const control={editor: child(page(),"stage-activation")}
+                verify(control.editor && control.editor.checked)
+                control.editor.toggled(false)
+                const change=patches()[patches().length-1]
+                compare(change.path,output ? "/api/outputs/master/eq" : "/api/sources/"+stateFixture.sources[0].id+"/processing/eq")
+                compare(change.body,{bypass:true})
+                verify(control.editor.checked)
+            }
+        }
+
         function test_eqAddsEditsAndRemovesExtraNotch() {
             tab.workspace.page = "eq";
             var state = clone(stateFixture);
@@ -700,6 +1347,7 @@ Item {
             source.width = 8;
             source.processing.mix.balance = 0;
             source.processing.mix.center = 0.5;
+            source.processing.mix.useSplay = true;
             source.processing.mix.spread = 1;
             testBridge.applyState(state);
             tab.workspace.page = "mix";
@@ -725,12 +1373,13 @@ Item {
         function test_dragShowsPreviewThenConfirmedOnly() {
             tab.show("src-2");
             tryVerify(function () { return tab.workspace.chain.length > 0; });
-            tab.workspace.page = "filters";
+            tab.workspace.pick("hp");
             var lp = child(page(), "panel-lp");
-            var graph = child(page(), "graph-filters");
+            var graph = child(page(), "graph-eq");
+            tryVerify(() => graph.series.some(line => line.key === "lpDb"));
             var before = graph.series.length;
             lp.control("freq").previewChanged("freq", true, 0.3);
-            compare(graph.series.length, before + 1, "courbe d\x27aperçu ajoutée");
+            tryVerify(() => graph.series.length === before + 1, 1500, "courbe d’aperçu reçue");
             verify(graph.series[graph.series.length - 1].dashed);
             compare(patches().length, 0, "l\x27aperçu n\x27envoie rien");
             lp.control("freq").edited(0.3);
@@ -755,24 +1404,23 @@ Item {
             testBridge.applyParameters(parameters);
             testBridge.applyState(state);
             tab.show(source.id);
-            tab.workspace.page = "filters";
-            var filters = child(page(), "graph-filters");
+            tab.workspace.pick("hp");
+            var filters = child(page(), "graph-eq");
             var chain = child(tab.workspace, "graph-chain-response");
-            compare(filters.series.length, 3);
-            verify(chain.series.length > 0);
+            tryVerify(() => filters.series.some(line => line.key === "hpDb") && filters.series.some(line => line.key === "lpDb"));
+            tryVerify(() => chain.series.length > 0);
 
             source.processing.hp.model = "Unknown4";
             testBridge.applyState(state);
-            compare(filters.series.length, 1);
-            compare(filters.series[0].key, "lpDb");
+            tryVerify(() => !filters.series.some(line => line.key === "hpDb"));
+            tryVerify(() => filters.series.some(line => line.key === "lpDb"));
             verify(child(page(), "filters-response-notice").text.indexOf("Unknown4") >= 0);
-            compare(chain.series.length, 0);
-            verify(chain.emptyText.indexOf("Unknown4") >= 0);
+            verify(chain.series.length > 0, "La mesure du moteur reste visible pour un modèle inconnu du client.");
 
             source.processing.hp.inserted = false;
             testBridge.applyState(state);
-            compare(filters.series.length, 3);
-            verify(chain.series.length > 0);
+            tryVerify(() => filters.series.some(line => line.key === "hpDb") && filters.series.some(line => line.key === "lpDb"));
+            tryVerify(() => chain.series.length > 0);
         }
 
         function test_nativePassModelsUseCatalogKnobsAndSignatures() {
@@ -782,7 +1430,7 @@ Item {
             source.processing.lp.model = "LPF";
             testBridge.applyState(state);
             tab.show(source.id);
-            tab.workspace.page = "filters";
+            tab.workspace.pick("hp");
             for (const stage of ["hp", "lp"]) {
                 const controls = child(page(), "panel-" + stage);
                 verify(!!controls.control("freq"));
@@ -793,7 +1441,7 @@ Item {
                 verify(sheet.signatures.some(call => call.name === sheet.implementationKey + ".ar"
                     && call.arguments.length === 4));
             }
-            compare(child(page(), "graph-filters").series.length, 3);
+            tryVerify(() => child(page(), "graph-eq").series.some(line => line.key === "hpDb"));
         }
 
         function test_moogShowsGainNotQ() {
@@ -801,7 +1449,7 @@ Item {
             state.sources[1].processing.lp.model = "MoogFF";
             testBridge.applyState(state);
             tab.show("src-2");
-            tab.workspace.page = "filters";
+            tab.workspace.pick("hp");
             var lp = child(page(), "panel-lp");
             tryVerify(function () { return lp.control("gain") !== null; });
             compare(lp.control("q"), null);
@@ -815,7 +1463,38 @@ Item {
             tab.show("src-3");
             tab.workspace.page = "mix";
             controls = child(page(), "stage-controls");
-            verify(controls.control("spread") !== null, "largeur 5 : spread");
+            verify(controls.control("useSplay") !== null);
+            compare(controls.control("spread"), null);
+            const editor = controls.control("useSplay").editor;
+            const mix = page();
+            waitForRendering(mix);
+            const originalWidth = root.width;
+            root.width -= mix.width - 355;
+            try {
+                const indicator = child(mix, "indicator-stereo");
+                tryVerify(() => indicator.mapToItem(mix,0,0).y >= controls.mapToItem(mix,0,controls.height).y);
+                verify(indicator.mapToItem(mix,indicator.width,0).x <= mix.width);
+                compare(editor.Accessible.role, Accessible.CheckBox);
+                compare(editor.Accessible.name, controls.control("useSplay").descriptor.label);
+                editor.forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Space);
+                compare(patches().length, 1);
+                compare(patches()[0].body, {useSplay:true});
+                verify(!editor.checked);
+                compare(child(mix,"stereo-mode-label").text, "Sommation stéréo");
+                mix.dspTarget.failed("mix", "Changement refusé");
+                compare(controls.errorText, "Changement refusé");
+                verify(!editor.Accessible.checked);
+                mouseClick(editor);
+                compare(patches().length, 2);
+                compare(patches()[1].body, {useSplay:true});
+            } finally { root.width = originalWidth; }
+            const state = clone(stateFixture);
+            state.sources[2].processing.mix.useSplay = true;
+            testBridge.applyState(state);
+            tryVerify(() => controls.control("spread") !== null);
+            verify(editor.Accessible.checked);
+            compare(child(mix,"stereo-mode-label").text, "Spatialisation Splay");
             compare(controls.control("panLevel"), null);
         }
 
@@ -860,7 +1539,7 @@ Item {
             tab.showOutput("cue");
             tryVerify(function () { return tab.workspace.chain.length > 0; });
             tab.workspace.page = "limiter";
-            child(page(), "stage-controls").control("enabled").edited(true);
+            child(page(), "stage-activation").toggled(true);
             compare(patches().length, 1);
             compare(patches()[0].path, "/api/outputs/cue/limiter");
             var expected = { enabled: true, inserted: true };
@@ -874,18 +1553,18 @@ Item {
             testBridge.applyState(state);
             tab.showOutput("cue");
             tab.workspace.page = "compressor";
-            var editor = child(page(), "param-bypass").editor;
+            var editor = child(page(), "stage-activation");
             tryVerify(function () { return editor.width > 0; });
             compare(child(page(), "param-inserted"), null);
-            compare(editor.label, "Inactif");
+            compare(editor.stateText, "Inactif");
             mouseClick(editor);
             compare(patches().length, 1);
             compare(patches()[0].body.bypass, false);
             compare(patches()[0].body.inserted, true);
-            compare(editor.label, "Inactif", "état affiché avant confirmation");
+            compare(editor.stateText, "Inactif", "état affiché avant confirmation");
             Object.assign(state.outputs.cue.compressor, patches()[0].body);
             testBridge.applyState(state);
-            compare(editor.label, "Actif");
+            compare(editor.stateText, "Actif");
             mouseClick(editor);
             compare(patches().length, 2);
             compare(patches()[1].body.bypass, true);
@@ -917,7 +1596,7 @@ Item {
             child(child(page(), "eq-common"), "button-reset").clicked();
             tab.workspace.page = "bandCompressor";
             child(child(page(), "panel-crossover"), "button-reset").clicked();
-            tab.workspace.page = "filters";
+            tab.workspace.pick("hp");
             child(child(page(), "panel-lp"), "button-reset").clicked();
             tab.showOutput("master");
             tryVerify(function () { return tab.workspace.chain.length > 0; });
@@ -926,6 +1605,67 @@ Item {
             var base = "/api/sources/" + stateFixture.sources[0].id + "/processing/";
             compare(JSON.stringify(fakeApi.calls.filter(function (c) { return c.method === "POST"; }).map(function (c) { return c.path; })),
                     JSON.stringify([base + "eq/reset", base + "bandCompressor/crossover/reset", base + "lp/reset", "/api/outputs/master/limiter/reset"]));
+        }
+
+        function test_waitingForGraphKeepsTheSharedStage() {
+            tab.workspace.page = "mix";
+            const target = tab.workspace.dspTarget;
+            const saved = target.graph;
+            target.graph = [];
+            compare(page(), null);
+            target.graph = saved;
+            compare(tab.workspace.page, "mix");
+            verify(page());
+        }
+
+        function test_catalogPage_data() {
+            return [{ tag: "compacte", type: "compact" }, { tag: "type inconnu", type: "futurePage" }];
+        }
+
+        function test_catalogPage(data) {
+            const id = "nouvelEtage";
+            const catalog = clone(parametersFixture);
+            catalog.source[id] = Object.assign({}, catalog.source.input, {label: "Étage de test", ui: {page: data.type}});
+            const state = clone(stateFixture);
+            state.sources[0].processing[id] = {gain: 0.8};
+            testBridge.applyParameters(catalog);
+            testBridge.applyState(state);
+            const resource = tab.workspace.dspTarget;
+            const original = resource.graph;
+            try {
+                resource.graph = original.concat([{stage: id, label: "Étage de test", enabled: true}]);
+                tab.workspace.pick(id);
+                const controls = child(page(), "stage-controls");
+                compare(child(page(), "stage-title").text, "Étage de test");
+                const knob = controls.control("gain");
+                verify(knob !== null);
+                knob.edited(0.5);
+                compare(fakeApi.calls[fakeApi.calls.length - 1].path, resource.base + id);
+                compare(fakeApi.calls[fakeApi.calls.length - 1].body.gain, 0.5);
+                compare(controls.value.gain, 0.8);
+            } finally {
+                resource.graph = original;
+                testBridge.reset();
+            }
+        }
+
+        function test_chainBypassUsesConfirmedStage() {
+            const filter = child(tab, "block-eq");
+            compare(filter.stage.members.map(s=>s.stage),["hp","lp"]);
+            const input = child(tab, "block-input");
+            verify(filter.bypassable);
+            verify(!input.bypassable);
+            input.bypassToggled(true);
+            compare(patches().length, 0);
+            const before = filter.stage.enabled;
+            mouseClick(child(filter, "bypass-eq"));
+            compare(patches().length, 1);
+            compare(patches()[0].body.bypass, before);
+            compare(filter.stage.enabled, before);
+            const compressor = child(tab,"block-inputCompressor");
+            mouseClick(child(compressor,"bypass-inputCompressor"));
+            compare(patches().length,2);
+            compare(patches()[1].body,{bypass:compressor.stage.enabled});
         }
 
         function test_targetResetNeedsConfirmation() {

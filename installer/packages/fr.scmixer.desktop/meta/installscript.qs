@@ -19,6 +19,8 @@ Component.prototype.createOperations = function ()
         component.addOperation("Copy", payload, "@TargetDir@/desktop/" + runtimeFiles[i]);
         component.addOperation("Delete", payload);
     }
+    component.addOperation("Execute", "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                               "-File", "@TargetDir@/engine/tools/remove-legacy-alpha.ps1", "-InstallRoot", "@TargetDir@");
     component.addOperation("Execute", "cmd", "/c", "exit", "0",
                            "UNDOEXECUTE", "cmd", "/c", "@TargetDir@/engine/engine.cmd", "stop");
 };

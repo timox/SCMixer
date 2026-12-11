@@ -1,3 +1,4 @@
+import { registerLaneRoutes } from './routes/lanes.js';
 import { registerVstRoutes } from './routes/vst.js';
 import express from 'express';
 import fs from 'node:fs';
@@ -6,6 +7,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { parse as parseYaml } from 'yaml';
 import { ApiError } from '../contract/errors.js';
 import { registerEngineRoutes, statePayload } from './routes/engine.js';
+import { registerResponseRoutes } from './routes/measured-response.js';
 import { registerSourceRoutes } from './routes/sources.js';
 import { registerOutputRoutes } from './routes/outputs.js';
 import { registerParameterRoutes } from './routes/parameters.js';
@@ -30,6 +32,8 @@ export function createServer({ engine, presets, variants, scDir }) {
   const api = express.Router();
   api.use(express.json());
   registerEngineRoutes(api, engine);
+  registerLaneRoutes(api, engine, variants);
+  registerResponseRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerVstRoutes(api, engine);
   registerOutputRoutes(api, engine);
@@ -44,7 +48,7 @@ export function createServer({ engine, presets, variants, scDir }) {
 
   app.use((req, res, next) => next(notFound(req)));
   // Express reconnaît un gestionnaire d'erreurs à ses quatre paramètres.
-  app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  app.use((err, req, res, _next) => {
     let status;
     let body;
     if (err instanceof ApiError) {
@@ -62,8 +66,12 @@ export function createServer({ engine, presets, variants, scDir }) {
   });
 
   /** Routes enregistrées sous /api : [{ method, path }] (chemins complets, paramètres `:nom`). */
-  const routes = () => api.stack.filter((l) => l.route).flatMap((l) => (
-    Object.keys(l.route.methods).map((m) => ({ method: m.toUpperCase(), path: `/api${l.route.path}` }))));
+  const routes = () =>
+    api.stack
+      .filter((l) => l.route)
+      .flatMap((l) =>
+        Object.keys(l.route.methods).map((m) => ({ method: m.toUpperCase(), path: `/api${l.route.path}` })),
+      );
 
   function attachWebSocket(httpServer) {
     const wss = new WebSocketServer({ noServer: true });
@@ -71,10 +79,15 @@ export function createServer({ engine, presets, variants, scDir }) {
     const upgrade = (request, socket, head) => {
       const path = request.url?.split('?')[0];
       const target = path === '/api/ws' ? wss : path === '/api/ws/viz' ? viz : null;
-      if (!target) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
+      if (!target) {
+        socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+        return;
+      }
+      // Un navigateur envoie toujours Origin : une page web ouverte sur le poste ne doit lire ni l'état, ni le
+      // journal, ni la visualisation. Les clients natifs (interface Qt, outils) n'envoient pas d'Origin.
       const { origin, host } = request.headers;
       const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host ?? '');
-      if (target === viz && origin && (!localHost || origin !== `http://${host}`)) {
+      if (origin && (!localHost || origin !== `http://${host}`)) {
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
         return;
       }
@@ -82,7 +95,9 @@ export function createServer({ engine, presets, variants, scDir }) {
     };
     httpServer.on('upgrade', upgrade);
     const onViz = ({ index, tap, phase, args }) => {
-      const clients = [...viz.clients].filter((client) => client.readyState === WebSocket.OPEN && client.bufferedAmount === 0);
+      const clients = [...viz.clients].filter(
+        (client) => client.readyState === WebSocket.OPEN && client.bufferedAmount === 0,
+      );
       if (clients.length === 0) return;
       const frame = encodeVizFrame(index, tap, phase, args.slice(3));
       if (frame) for (const client of clients) client.send(frame, { binary: true });
@@ -94,6 +109,8 @@ export function createServer({ engine, presets, variants, scDir }) {
       for (const client of wss.clients) if (client.readyState === 1) client.send(text);
     };
     const handlers = {
+      'lanes.changed': (data) => send('lanes.changed', data),
+      'response.changed': (data) => send('response.changed', data),
       session: ({ session }) => send('stateChanged', statePayload(engine, session)),
       vstState: () => send('stateChanged', statePayload(engine)),
       vizState: () => send('stateChanged', statePayload(engine)),
@@ -108,7 +125,10 @@ export function createServer({ engine, presets, variants, scDir }) {
     const onAnalyzer = (state) => send('analyzerChanged', state);
     engine.analyzer.on('changed', onAnalyzer);
     wss.on('connection', (ws) => {
-      ws.on('error', (e) => { console.error('Erreur client WebSocket :', e.message); ws.terminate(); });
+      ws.on('error', (e) => {
+        console.error('Erreur client WebSocket :', e.message);
+        ws.terminate();
+      });
       ws.send(JSON.stringify({ type: 'stateChanged', data: statePayload(engine) }));
     });
     wss.on('error', (e) => console.error('Erreur serveur WebSocket :', e.message));

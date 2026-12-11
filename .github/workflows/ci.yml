@@ -1,0 +1,197 @@
+name: CI
+
+# Les tests tournent sur les PR (et à la demande). Après fusion dans main, seule la compilation Qt
+# tourne, sans tests, pour remplir le cache de compilation partagé avec les PR suivantes (un cache
+# créé dans une PR ne sert qu'à elle). Personne n'attend ce passage.
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'engine/openapi.yaml', 'engine/package-lock.json']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Détermine les blocs à lancer d'après les fichiers modifiés : le moteur (avec SuperCollider) et
+  # l'interface Qt ne tournent que si leurs fichiers changent. Le style tourne toujours (rapide).
+  changes:
+    name: Fichiers modifiés
+    runs-on: ubuntu-24.04
+    outputs:
+      engine: ${{ steps.filter.outputs.engine }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          all() { echo "engine=true" >> "$GITHUB_OUTPUT"; echo "desktop=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          # Lancement manuel, premier push d'une branche ou base introuvable : tout lancer.
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
+            || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then all; fi
+          files=$(git diff --name-only "$BASE" HEAD)
+          echo "$files"
+          # Le flux de CI lui-même : tout relancer.
+          if echo "$files" | grep -q '^\.github/workflows/ci\.yml$'; then all; fi
+          # npm test lance aussi les tests de l'installateur.
+          echo "engine=$(echo "$files" | grep -qE '^(engine|installer)/' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # Les tests Qt lisent le contrat OpenAPI et les données de test exportées par le moteur.
+          echo "desktop=$(echo "$files" | grep -qE '^(desktop/|engine/openapi\.yaml$|engine/package-lock\.json$|\.clang-format$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  style:
+    name: Style (ESLint, Prettier, clang-format)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: engine
+      - run: npm run lint
+        working-directory: engine
+      - run: npm run format:check
+        working-directory: engine
+      - name: clang-format 18 (desktop/src, desktop/tests)
+        run: |
+          sudo apt-get install -y clang-format-18 >/dev/null
+          find desktop/src desktop/tests -maxdepth 1 \( -name '*.cpp' -o -name '*.h' \) ! -name ApiRoutes.h \
+            | xargs clang-format-18 --dry-run --Werror
+      - name: Routes Qt générées à jour
+        run: node desktop/tools/gen-routes.mjs --check
+
+  engine:
+    name: Moteur (Windows, SuperCollider 3.14.1)
+    needs: changes
+    if: github.event_name != 'push' && needs.changes.outputs.engine == 'true'
+    runs-on: windows-latest
+    env:
+      SC_VERSION: 3.14.1
+      # Saute les tests qui exigent une horloge audio régulière (à lancer sur une vraie carte son).
+      SCMIXER_VIRTUAL_AUDIO: '1'
+    steps:
+      - uses: actions/checkout@v4
+      # Dossier temporaire sans nom court 8.3 (RUNNER~1) : les tests comparent des chemins exacts.
+      - name: Dossier temporaire sans nom court
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'tmp'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          "TEMP=$tmp" | Out-File $env:GITHUB_ENV -Append
+          "TMP=$tmp" | Out-File $env:GITHUB_ENV -Append
+      # scsynth a besoin d'un périphérique audio : le runner n'en a pas, ce module installe une carte virtuelle.
+      - uses: LABSN/sound-ci-helpers@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - name: Cache SuperCollider
+        id: sc-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\sc
+          key: supercollider-${{ env.SC_VERSION }}-win64
+      - name: Télécharger SuperCollider
+        if: steps.sc-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\sc.zip"
+          Invoke-WebRequest "https://github.com/supercollider/supercollider/releases/download/Version-$env:SC_VERSION/SuperCollider-$env:SC_VERSION-win64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath C:\sc
+      - name: Localiser sclang
+        shell: pwsh
+        run: |
+          $sclang = Get-ChildItem C:\sc -Recurse -Filter sclang.exe | Select-Object -First 1
+          if (-not $sclang) { throw 'sclang.exe introuvable dans l''archive SuperCollider.' }
+          "SCLANG_PATH=$($sclang.FullName)" | Out-File $env:GITHUB_ENV -Append
+          "SCSYNTH_PATH=$(Join-Path $sclang.DirectoryName 'scsynth.exe')" | Out-File $env:GITHUB_ENV -Append
+          Write-Host "sclang : $($sclang.FullName)"
+      - run: npm ci --no-audit --no-fund
+        working-directory: engine
+      - run: npm test
+        working-directory: engine
+
+  desktop:
+    name: Interface Qt (Windows, Qt 6 MinGW via MSYS2)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    # aqtinstall 3.3 ne sait pas encore lire le dépôt Qt 6.12 (dossiers séparés par compilateur) :
+    # les paquets Qt 6 de MSYS2 (UCRT64, GCC) servent à la CI ; la release reste construite avec C:\Qt.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      # ccache : seuls les fichiers modifiés depuis le dernier passage sur main sont recompilés.
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPRESS: '1'
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-declarative
+            mingw-w64-ucrt-x86_64-qt6-websockets
+            mingw-w64-ucrt-x86_64-qt6-shadertools
+            mingw-w64-ucrt-x86_64-ccache
+      - name: Cache de compilation
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-qt-${{ runner.os }}-${{ github.sha }}
+          restore-keys: ccache-qt-${{ runner.os }}-
+      - name: Dépendances du moteur (contrat OpenAPI lu par les tests)
+        shell: pwsh
+        working-directory: engine
+        run: npm ci --no-audit --no-fund
+      - name: Version de Qt
+        run: qmake6 -query QT_VERSION || pacman -Q mingw-w64-ucrt-x86_64-qt6-base
+      - name: Compiler
+        run: |
+          cmake -S desktop -B desktop/build/ci -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build desktop/build/ci
+          ccache --show-stats
+      - name: Tests
+        if: github.event_name != 'push'
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_CONTROLS_STYLE: Basic
+        run: |
+          export QT_QPA_FONTDIR="$(cygpath -m "$SYSTEMROOT")/Fonts"
+          ctest --test-dir desktop/build/ci --output-on-failure
+      # ctest ne rapporte rien de la sortie de tst_qml sur ce poste : en cas d'échec, relance avec un journal fichier.
+      - name: Détail des tests QML en échec
+        if: failure() && github.event_name != 'push'
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_CONTROLS_STYLE: Basic
+        working-directory: desktop/build/ci
+        run: |
+          export QT_QPA_FONTDIR="$(cygpath -m "$SYSTEMROOT")/Fonts"
+          ./tst_qml.exe -o tst_qml.txt,txt || true
+          grep -E -A3 "^(FAIL!|XPASS)" tst_qml.txt | head -120 || true
+          grep -E "^Totals" tst_qml.txt || true

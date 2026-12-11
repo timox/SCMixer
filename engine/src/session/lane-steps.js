@@ -1,0 +1,228 @@
+import { randomUUID } from 'node:crypto';
+import { ApiError } from '../contract/errors.js';
+import { LANE_LIMITS, laneDepth, laneRange } from '../contract/lanes.js';
+import { variantSettingsSchema, defaultSourceProcessing } from '../contract/schemas.js';
+import { parse } from './session-model.js';
+
+const stages = ['eq', 'hp', 'lp', 'smoothing', 'inputCompressor', 'pitch', 'bandCompressor'];
+const labels = {
+  eq: 'Égaliseur',
+  hp: 'Passe-haut',
+  lp: 'Passe-bas',
+  smoothing: 'Lissage',
+  inputCompressor: 'Compresseur d’entrée',
+  pitch: 'Transposition',
+  bandCompressor: 'Compresseur multibande',
+};
+const fail = (code, message) => {
+  throw new ApiError(code, code === 'VALIDATION' ? 400 : code === 'NOT_FOUND' ? 404 : 409, message);
+};
+const id = (kind) => kind + '-' + randomUUID();
+
+export function library(lanes, lane) {
+  const steps = lane.steps,
+    band = lane.kind === 'band',
+    depth = laneDepth(lanes, lane);
+  const after = steps
+    .filter(
+      (s) =>
+        s.type !== 'splitter' &&
+        (s.stage !== 'mix' || lane.kind === 'output') &&
+        (s.custom || s.settings?.inserted !== false),
+    )
+    .map((s) => s.id);
+  if (band || lane.kind === 'bus' || lane.kind === 'output') after.unshift(null);
+  if (!after.length) return [];
+  const entries = stages.map((stage) => ({ type: 'processing', stage, label: labels[stage], after }));
+  entries.push({ type: 'vst3', label: 'Effet VST3', after });
+  const pointsAfter = Object.fromEntries(
+    after.map((anchor) => {
+      const index = steps.findIndex((s) => s.id === anchor);
+      return [
+        anchor ?? '',
+        [
+          'entry',
+          ...steps
+            .slice(0, index + 1)
+            .filter((s) => after.includes(s.id))
+            .map((s) => s.id),
+        ],
+      ];
+    }),
+  );
+  entries.push({ type: 'selector', label: 'Sélecteur A/B', after, pointsAfter });
+  if (depth < LANE_LIMITS.maxDepth) entries.unshift({ type: 'splitter', label: 'Répartiteur de bandes', after });
+  return entries;
+}
+
+export function locateStep(lane, stepId) {
+  const index = lane.steps.findIndex((s) => s.id === stepId);
+  if (index < 0) fail('NOT_FOUND', 'Étape inconnue dans ce couloir.');
+  return { steps: lane.steps, index, step: lane.steps[index] };
+}
+
+export function customMoveTargets(lanes, lane, step) {
+  const steps = lane.steps;
+  const i = steps.indexOf(step);
+  const moved = steps.slice(i, i + (step.type === 'splitter' ? 2 : 1));
+  const remaining = steps.filter((s) => !moved.includes(s));
+  return (library(lanes, lane)[0]?.after ?? []).filter((id) => {
+    const index = remaining.findIndex((s) => s.id === id);
+    if (id !== null && index < 0) return false;
+    const order = [...remaining.slice(0, index + 1), ...moved, ...remaining.slice(index + 1)];
+    return order.every(
+      (s, j) => s.type !== 'selector' || s.pointB === 'entry' || order.slice(0, j).some((p) => p.id === s.pointB),
+    );
+  });
+}
+
+function newBandLane(splitterId) {
+  return { id: id('band'), kind: 'band', name: 'Bande', revision: 1, splitterId, steps: [], destinations: [] };
+}
+
+/** Insère une étape dans `lane` ; un répartiteur crée aussi ses couloirs de bande dans `session.lanes`. */
+export function addLaneStep(session, lane, request, nyquist, effect, variant) {
+  const chain = { steps: lane.steps };
+  if (request.type === 'splitter' && laneDepth(session.lanes, lane) >= LANE_LIMITS.maxDepth)
+    fail('MAX_DEPTH', 'Deux niveaux de découpage au maximum.');
+  const entry = library(session.lanes, lane).find(
+    (e) => e.type === request.type && (variant || e.stage === request.stage),
+  );
+  if (!entry?.after.includes(request.after ?? null)) fail('VALIDATION', 'Position incompatible avec cette étape.');
+  const position = request.after ? chain.steps.findIndex((s) => s.id === request.after) + 1 : 0;
+  if (request.type === 'selector') {
+    if (!entry.pointsAfter[request.after ?? ''].includes(request.pointB))
+      fail('VALIDATION', 'Choisir un point B antérieur au même niveau.');
+    const step = { id: id('step'), type: 'selector', pointB: request.pointB, selectedB: false, bypass: false };
+    chain.steps.splice(position, 0, step);
+    return step;
+  }
+  if (request.type === 'vst3') {
+    const step = {
+      id: randomUUID(),
+      type: 'vst3',
+      bypass: false,
+      plugin: { classId: effect.cid, path: effect.path, name: effect.name },
+    };
+    chain.steps.splice(position, 0, step);
+    return step;
+  }
+  if (request.type === 'processing') {
+    const stage = variant?.stage ?? entry.stage;
+    const settings = variant ? structuredClone(variant.settings) : defaultSourceProcessing()[stage];
+    if ('inserted' in settings) settings.inserted = true;
+    const step = {
+      id: id('step'),
+      type: 'processing',
+      custom: true,
+      stage,
+      model: variant?.model ?? settings.model ?? stage,
+      bypass: false,
+      settings,
+      ...(variant && { scope: variant.scope }),
+      ...(variant && !variant.native && { variantId: variant.id, variant }),
+    };
+    chain.steps.splice(position, 0, step);
+    return step;
+  }
+  const count = request.bands ?? 3;
+  if (count > LANE_LIMITS.maxBands) fail('MAX_BANDS', 'Six bandes au maximum.');
+  const [low, high] = laneRange(session.lanes, lane, nyquist);
+  let cuts =
+    request.cuts ??
+    (count === 2
+      ? [1000]
+      : count === 3
+        ? [120, 2500]
+        : Array.from({ length: count - 1 }, (_, i) => 80 * 100 ** (i / (count - 2))));
+  if (!request.cuts && lane.kind === 'band' && (cuts[0] <= low || cuts.at(-1) >= high))
+    fail('VALIDATION', 'Indiquer des fréquences de coupure à l’intérieur de la bande parente.');
+  if (cuts.length !== count - 1 || cuts.some((hz, i) => !(hz > (i ? cuts[i - 1] : low) && hz < high)))
+    fail('VALIDATION', 'Les coupures doivent être croissantes et à l’intérieur de la bande.');
+  const edges = [low, ...cuts, high];
+  const splitterId = id('step');
+  const created = edges.slice(1).map(() => newBandLane(splitterId));
+  const split = {
+    id: splitterId,
+    type: 'splitter',
+    bypass: false,
+    bands: created.map((band, i) => ({ laneId: band.id, fromHz: edges[i], toHz: edges[i + 1] })),
+  };
+  session.lanes.push(...created);
+  chain.steps.splice(position, 0, split, { id: id('step'), type: 'sum', splitterId: split.id, bypass: false });
+  return split;
+}
+
+/** Retire les couloirs de bande d'un répartiteur, et ceux de leurs propres répartiteurs. */
+function dropBands(session, splitter) {
+  for (const { laneId } of splitter.bands) {
+    const band = session.lanes.find((l) => l.id === laneId);
+    for (const step of band?.steps ?? []) if (step.type === 'splitter') dropBands(session, step);
+    session.lanes = session.lanes.filter((l) => l.id !== laneId);
+  }
+}
+
+export function removeLaneStep(session, lane, stepId) {
+  const { steps, index, step } = locateStep(lane, stepId);
+  if (step.type === 'sum') fail('SUM_REQUIRED', 'La somme appartient au répartiteur.');
+  if (!['vst3', 'splitter', 'selector'].includes(step.type) && !step.custom)
+    fail('VALIDATION', 'Cette étape appartient à la chaîne native.');
+  if (
+    steps.some(
+      (s) =>
+        s.type === 'selector' &&
+        (s.pointB === step.id || (step.type === 'splitter' && s.pointB === steps[index + 1].id)),
+    )
+  )
+    fail('VALIDATION', 'Choisir un autre point B avant de retirer cette étape.');
+  steps.splice(index, step.type === 'splitter' ? 2 : 1);
+  if (step.type === 'splitter') dropBands(session, step);
+}
+
+export function editCut(session, lane, stepId, hz, remove) {
+  const { step } = locateStep(lane, stepId);
+  if (step.type !== 'splitter') fail('VALIDATION', 'Sélectionner un répartiteur.');
+  const laneOf = (band) => session.lanes.find((l) => l.id === band.laneId);
+  if (remove) {
+    const index = step.bands.findIndex((b) => b.fromHz === hz);
+    if (index < 1 || step.bands.length <= LANE_LIMITS.minBands) fail('VALIDATION', 'Conserver au moins deux bandes.');
+    const right = step.bands[index],
+      left = step.bands[index - 1];
+    if (laneOf(right).steps.length)
+      fail('VALIDATION', 'Retirer les traitements de la bande supérieure avant de retirer sa coupure.');
+    left.toHz = right.toHz;
+    step.bands.splice(index, 1);
+    session.lanes = session.lanes.filter((l) => l.id !== right.laneId);
+  } else {
+    if (step.bands.length >= LANE_LIMITS.maxBands) fail('MAX_BANDS', 'Six bandes au maximum.');
+    const index = step.bands.findIndex((b) => hz > b.fromHz && hz < b.toHz);
+    if (index < 0) fail('VALIDATION', 'Choisir une fréquence à l’intérieur d’une bande.');
+    const left = step.bands[index];
+    if (laneOf(left).steps.some((s) => s.type === 'splitter'))
+      fail('VALIDATION', 'Modifier d’abord le découpage imbriqué.');
+    const band = newBandLane(step.id);
+    session.lanes.push(band);
+    step.bands.splice(index + 1, 0, { laneId: band.id, fromHz: hz, toHz: left.toHz });
+    left.toHz = hz;
+  }
+}
+
+export function editCustomStep(step, edit) {
+  if ('bypass' in edit) step.bypass = edit.bypass;
+  if (edit.settings) {
+    if (step.type === 'selector') {
+      if (Object.keys(edit.settings).length !== 1 || typeof edit.settings.selectedB !== 'boolean')
+        fail('VALIDATION', 'Choisir A ou B avec selectedB.');
+      step.selectedB = edit.settings.selectedB;
+      return;
+    }
+    if (step.variant && edit.settings.model !== undefined && edit.settings.model !== step.model)
+      fail('VALIDATION', 'Choisir une autre variante dans la bibliothèque pour changer de modèle.');
+    step.settings = parse(
+      variantSettingsSchema(step.scope ?? 'source', step.stage),
+      { ...step.settings, ...edit.settings },
+      'Réglages',
+    );
+    step.model = step.settings.model ?? step.model;
+  }
+}

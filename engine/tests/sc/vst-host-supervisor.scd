@@ -35,6 +35,11 @@ s.waitForBoot({
       try {
         reply.(idx, switch(op,
           "open", { ~mxVstOpen.("src-test", key, "SCMIXER_HOST_TEST_EFFECT".getenv) },
+          "controls", {
+            ~mxVstControls.("src-test", key, dir +/+ "parameters.json",
+              if(text.size > 2) { text[2].asInteger }, if(text.size > 3) { text[3].asFloat })
+          },
+          "editor", { ~mxVstEditor.("src-test", key, text[2] == "true") },
           "remove", { ~mxVstRemove.("src-test", key) },
           "forget", { ~mxVstForget.("src-test", key) },
           "status", {

@@ -35,8 +35,8 @@ TestCase {
             const l = [luminance(a), luminance(b)].sort((x, y) => x - y)
             return (l[1] + 0.05) / (l[0] + 0.05)
         }
-        findChild(w, "button-add").toggled(true)
-        for (const name of ["field-preset-name", "api-search", "field-name", "field-first", "field-width"]) {
+        findChild(w, "button-add").clicked()
+        for (const name of ["field-preset-name", "api-search", "field-name"]) {
             const field = findChild(w, name)
             verify(field)
             const background = field.background.color
@@ -50,15 +50,63 @@ TestCase {
         }
     }
 
+    function test_dispositionDesPanneauxVst() {
+        const w = createTemporaryObject(mixer, null)
+        w.choisir(w.onglets.indexOf("Effets VST3"))
+        w.width = 1280
+        w.height = 800
+        const catalog = findChild(w, "vst-catalog")
+        const source = findChild(w, "vst-source")
+        const origin = item => item.mapToItem(w.contentItem, 0, 0)
+        tryVerify(() => origin(source).x >= origin(catalog).x + catalog.width && source.width >= 400)
+        w.width = 355
+        tryVerify(() => origin(source).y >= origin(catalog).y + catalog.height
+                  && source.width >= 320 && catalog.width >= 320)
+    }
+
+    QtObject { id: library; signal sheetRequested(var payload) }
+
+    function test_contextualSheetOpensDictionaryWithConfirmedTarget() {
+        testBridge.reset()
+        const w = createTemporaryObject(mixer, null, {dspLibrary: library})
+        library.sheetRequested({
+            stageRef: {scope:"source",target:"src-1",stage:"smoothing",model:"",def:""},
+            descriptors: testStore.parameters.source.smoothing,
+            dspTarget: {scope:"source",targetId:"src-1"}, context: {width:2}, value:{}
+        })
+        tryCompare(w, "onglet", w.onglets.indexOf("Dictionnaire DSP"))
+        const workspace = findChild(w, "dictionary-workspace")
+        compare(workspace.selectedKey, "source.smoothing")
+        tryVerify(() => !!findChild(workspace, "dictionary-sheet"))
+        const sheet = findChild(workspace, "dictionary-sheet").sheet
+        compare(sheet.stageRef.target, "src-1")
+        compare(sheet.stageRef.scope, "source")
+        compare(sheet.stageRef.stage, "smoothing")
+    }
+
+    function test_diagnosticSubviews() {
+        testBridge.reset()
+        const w = createTemporaryObject(mixer, null)
+        w.choisir(w.onglets.indexOf("Diagnostic"))
+        const journal = findChild(w, "log")
+        const moteur = findChild(w, "engine")
+        const api = findChild(w, "api")
+        tryVerify(() => journal.visible && moteur.visible && !api.visible)
+        findChild(w, "diagnostic-api-view").clicked()
+        tryVerify(() => api.visible && !journal.visible && !moteur.visible)
+        verify(w.configurer("Tech", ["api", "log"], false))
+        tryVerify(() => api.visible && journal.visible)
+    }
+
     function test_navigationParFamille() {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)
-        compare(w.onglets.slice(0, 5), ["Mixage", "Traitements", "Mesures", "Session", "Diagnostic"])
+        compare(w.onglets.slice(0, 7), ["Mixage", "Traitements", "Dictionnaire DSP", "Mesures", "Session", "Diagnostic", "Effets VST3"])
         const sorties = findChild(w, "outputs")
         const wave = findChild(w, "wave")
         verify(sorties.visible && !wave.visible)
         sorties.flottant = true
-        w.choisir(2)
+        w.choisir(w.onglets.indexOf("Mesures"))
         tryVerify(() => wave.visible && sorties.fenetreFlottante.visible)
         const spectrumPane = findChild(w, "spectrum")
         tryVerify(() => wave.width > spectrumPane.width && findChild(w, "response").width > spectrumPane.width)
@@ -68,7 +116,7 @@ TestCase {
         tryVerify(() => sorties.visible && wave.visible)
         verify(!findChild(w, "console").visible)
         wave.ouvert = false
-        w.choisir(2)
+        w.choisir(w.onglets.indexOf("Mesures"))
         verify(wave.ouvert)
         w.choisir(w.onglets.indexOf("Studio"))
         verify(!wave.ouvert)
@@ -92,11 +140,11 @@ TestCase {
         compare(api.mutations.length, 0)
     }
 
-    function test_bordInferieurOndeSansVoisin() {
+    function test_hauteurOndeDansMesures() {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)
         w.afficherTraitements(stateFixture.sources[0].id, false)
-        w.choisir(2)
+        w.choisir(w.onglets.indexOf("Mesures"))
         findChild(w, "response").ouvert = false
         const wave = findChild(w, "wave")
         const bord = findChild(wave, "panel-bottom-resize")
@@ -106,7 +154,8 @@ TestCase {
         tryVerify(() => bouton.mapToItem(wave, 0, bouton.height).y <= wave.height - 4)
         const point = bord.mapToItem(w.contentItem, bord.width / 2, bord.height / 2)
         mouseDrag(w.contentItem, point.x, point.y, 0, 100)
-        tryVerify(() => wave.height >= debut + 80)
+        compare(debut, 250)
+        compare(wave.height, debut)
         compare(api.mutations.length, 0)
     }
 
@@ -130,7 +179,10 @@ TestCase {
             const dy = before > p.SplitView.minimumHeight + 70 ? -60 : 60
             const point = edge.mapToItem(w.contentItem, edge.width / 2, edge.height / 2)
             mouseDrag(w.contentItem, point.x, point.y, 0, dy)
-            tryVerify(() => (p.height - before) * Math.sign(dy) > 30, 3000, "Bord inférieur · " + p.objectName)
+            if (p.objectName === "wave" && w.espaceMesures)
+                compare(p.height, 250)
+            else
+                tryVerify(() => (p.height - before) * Math.sign(dy) > 30, 3000, "Bord inférieur · " + p.objectName)
             findChild(p, "detachButton").clicked()
             tryVerify(() => p.fenetreFlottante.visible, 3000, "Détachement · " + p.objectName)
             p.fenetreFlottante.close()
@@ -142,9 +194,8 @@ TestCase {
     function test_repliEtLimitesDesSorties() {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)
-        const processing = findChild(w, "processing")
-        const graph = findChild(processing.workspace, "panel-chain-response")
         const response = w.panneaux.find(p => p.titre.startsWith("Réponse"))
+        const graph = findChild(response, "measures-response")
         const outputs = w.panneaux.find(p => p.titre.startsWith("Sorties"))
         verify(w.configurer("Sorties et filtres", ["console", "outputs", "response"], false))
         w.ouvrir(response)
@@ -172,6 +223,211 @@ TestCase {
         verify(outputs.fenetreFlottante.minimumWidth >= outputs.SplitView.minimumWidth)
     }
 
+    function test_ciblesMesuresIndependantes() {
+        testBridge.reset()
+        const w = createTemporaryObject(mixer, null)
+        const processing = findChild(w, "processing")
+        const selector = findChild(w, "measures-target")
+        const response = findChild(w, "measures-response")
+        const follow = findChild(w, "measures-follow")
+        const master = selector.model.findIndex(entry => entry.id === "master")
+        verify(master >= 0)
+        verify(!follow.checked)
+        selector.activated(master)
+        processing.showOutput("cue")
+        tryCompare(selector, "currentText", "Master")
+        verify(!response.isSource)
+        follow.toggled(true)
+        tryCompare(selector, "currentText", "Cue")
+        follow.toggled(false)
+        tryCompare(selector, "currentText", "Master")
+        compare(api.mutations.length, 0)
+    }
+
+    QtObject {
+        id: measureTarget
+        readonly property bool connected: true
+        property int revision: 1
+        property bool neutral: false
+        property bool measured: true
+        property var graph: []
+        signal failed(string stage, string message)
+        signal responseChanged(int revision)
+        function refresh() {}
+        function readCurve(stage, count, owner, done) {
+            const descriptor = parametersFixture.output[stage]
+            const kind = descriptor?.ui?.graph
+            const value = testStore.master?.[stage]
+            if (!["compressorCurve","limiterCurve","clipperCurve"].includes(kind) || !value) { done([], ""); return }
+            const field = key => descriptor.fields.find(f => f.key === key)
+            let args = [value,48000,count]
+            if (kind === "compressorCurve") args = [value,field("thresholdDb").min,field("thresholdDb").max,count]
+            if (kind === "limiterCurve") args = [value,field("ceilingDb").min,field("ceilingDb").max + 12,count]
+            if (kind === "clipperCurve") args = [value,field("lo").min,field("hi").max,count]
+            done(testCurves.evaluate(kind,args),"")
+        }
+        function readResponse(count, overrides, owner, done) {
+            if (measured) { done(measuredBHiPassFixture, ""); return }
+            const draft = Object.keys(overrides).length > 0
+            const points = [{hz:20,mid:-23},{hz:40,mid:-11},{hz:80,mid:-3},{hz:160,mid:-0.4},
+                            {hz:500,mid:null},{hz:1500,mid:1},{hz:3000,mid:draft ? 14 : 4},{hz:6000,mid:0.4},{hz:20000,mid:0}]
+            done({revision, neutral, points: neutral ? points.map(p => ({hz:p.hz,mid:0})) : points,
+                stages:[{stage:"hp",label:"Passe-haut",summary:"80 Hz",neutral},{stage:"eq",label:"Égaliseur",summary:"3 bandes",neutral},{stage:"limiter",label:"Limiteur",summary:"",neutral:true}],
+                marks:neutral ? [] : [{hz:80,db:-3,kind:"cutoff"},{hz:3000,db:4,kind:"peak"}],
+                excluded:[{stage:"limiter",reason:"nonLinear"}]}, "")
+        }
+        function source(id) { return this }
+        function output(id) { return this }
+    }
+    QtObject {
+        id: measureAnalyzer
+        property var state: ({state:"stopped",bandsHz:[],rateHz:15})
+        property var spectrum: ({})
+        property bool pending: false
+        property string error: ""
+        signal started()
+    }
+    QtObject {
+        id: masterRecorder
+        property var state: ({state:"recording",file:"master.wav",recordedSeconds:61,sampleFormat:"int24"})
+        property string error: ""
+    }
+    function test_vueMaster() {
+        testBridge.reset()
+        measureTarget.graph = graphsFixture.outputs.master
+        const bands = stateFixture.analyzer.bandsHz
+        measureAnalyzer.state = {state:"running",bandsHz:bands,rateHz:15}
+        measureAnalyzer.spectrum = {mid:bands.map((hz,i) => -20 - 10*Math.abs(Math.sin(i/3)) - i)}
+        for (const output of ["master","cue"])
+            for (const channel of ["left","right"])
+                testBridge.applyEvent("outputMeter", {output,channel,peakDb:output === "master" ? -1.8 : -8.3,rmsDb:-17})
+        const w = createTemporaryObject(mixer, null, {width:1280,height:800,processingResources:measureTarget,
+            analyzerResource:measureAnalyzer,recordingResource:masterRecorder})
+        try {
+            w.captureMeasures()
+            findChild(w,"show-master-overview").clicked()
+            const pane = findChild(w,"master-overview")
+            tryVerify(() => pane.visible && !findChild(w,"wave").visible)
+            tryVerify(() => findChild(pane,"master-limiter-transfer")?.series[0].points.length > 0)
+            verify(findChild(pane,"master-limiter-transfer").series[1].points.length > 0)
+            for (const stage of graphsFixture.outputs.master)
+                verify(!!findChild(pane,"block-" + stage.stage),stage.stage)
+            compare(findChild(pane,"block-mix").gain, stateFixture.outputs.master.mix.volume)
+            verify(findChild(pane,"block-limiter").Accessible.name.includes("Inactif"))
+            for (const width of [1280,1440,355]) {
+                w.width = width
+                tryCompare(w,"width",width)
+                waitForPolish(w.contentItem)
+                const stop = findChild(pane,"master-stop-recording")
+                tryVerify(() => {
+                    const p = stop.mapToItem(w.contentItem,0,0)
+                    return stop.visible && p.x >= 0 && p.x + stop.width <= w.width
+                           && p.y >= 0 && p.y + stop.height <= w.height
+                }, 3000, "Arrêt de la prise à " + width + " px")
+                waitForRendering(stop)
+                verify(testBridge.captureMeasures(w,"master-3-" + width))
+            }
+            w.width=1280
+            findChild(pane,"block-limiter").picked()
+            compare(w.onglets[w.onglet],"Traitements")
+            compare(findChild(w,"processing").workspace.page,"limiter")
+        } finally {
+            measureTarget.graph = []
+            measureAnalyzer.state = {state:"stopped",bandsHz:[],rateHz:15}
+            measureAnalyzer.spectrum = ({})
+        }
+    }
+    function test_mesuresOndeSpectreEtReponse() {
+        testBridge.reset()
+        const state = JSON.parse(JSON.stringify(stateFixture))
+        state.sources[0].name = "vlc"
+        state.sources[0].displayName = "vlc"
+        state.engine.status = "stopped"
+        state.engine.scsynthPid = null
+        testBridge.applyState(state)
+        measureTarget.measured = true
+        measureTarget.revision = measuredBHiPassFixture.revision
+        measureTarget.neutral = false
+        measureAnalyzer.state = {state:"stopped",bandsHz:[],rateHz:15}
+        const w = createTemporaryObject(mixer, null, {width:1280,height:800,fichierEspaces:testDspNotesLocation + ".mesures.ini",processingResources:measureTarget,
+                    analyzerResource:measureAnalyzer,waveformStream:testBridge.openTestWave()})
+        w.captureMeasures()
+        const wave = findChild(w, "wave"), response = findChild(w, "measures-response")
+        const graph = findChild(response, "graph-chain-response"), spectrum = findChild(w, "spectrum")
+        tryCompare(wave, "height", 250)
+        compare(Math.round(spectrum.width), 420)
+        compare(response.points.length, 0)
+        compare(findChild(wave, "button-waveform").visible, false)
+        wait(80)
+        verify(testBridge.captureMeasures(w, "mesures-9-arret"))
+        state.engine.status = "running"
+        state.engine.scsynthPid = stateFixture.engine.scsynthPid
+        testBridge.applyState(state)
+        tryVerify(() => graph.series.length > 0)
+        compare(response.points.length, 256)
+        compare(graph.markers.length, 1)
+        mouseMove(graph, graph.xOf(80), graph.height / 2)
+        tryVerify(() => graph.nearest && Math.abs(graph.nearest.hz - 80) < 3)
+        mouseMove(graph, 0, 0)
+        verify(response.stageSummary.includes("80 Hz"))
+        verify(findChild(wave, "button-waveform").visible)
+        state.sources[0].vizEnabled = true
+        state.sources[0].vizIndex = 0
+        testBridge.applyState(state)
+        tryVerify(() => findChild(wave, "waveform-loader").item !== null, 3000, "Le flux de la source est chargé")
+        const freeze = findChild(wave, "wave-freeze")
+        let sent = false
+        tryVerify(() => { sent = sent || testBridge.sendTestWave(0); return sent }, 3000, "Le serveur de test reçoit la souscription")
+        tryCompare(freeze, "enabled", true)
+        freeze.clicked()
+        tryVerify(() => freeze.label.includes("Reprendre"))
+        freeze.clicked()
+        const bands = Array.from({length:31}, (_, i) => 20 * Math.pow(2, i / 3))
+        measureAnalyzer.state = {state:"running",bandsHz:bands,rateHz:15}
+        const values = bands.map((hz,i) => -18 - 14*Math.abs(Math.sin(i * 0.3)) - i)
+        measureAnalyzer.spectrum = {mid:values,side:values.map(v=>v-9)}
+        const analyzer = findChild(spectrum, "analyzer-panel")
+        tryVerify(() => analyzer.held.mid?.length === 31)
+        measureAnalyzer.spectrum = {mid:values.map(v=>v-4),side:values.map(v=>v-10)}
+        compare(analyzer.held.mid[0], values[0])
+        for (const output of ["master","cue"]) {
+            for (const channel of ["left","right"])
+                testBridge.applyEvent("outputMeter", {output,channel,peakDb:output === "master" ? -3.1 : -9.8,rmsDb:-18})
+        }
+        wait(100)
+        verify(testBridge.captureMeasures(w, "mesures-9-direct"))
+        measureTarget.measured = false
+        measureTarget.neutral = true
+        measureTarget.responseChanged(++measureTarget.revision)
+        tryVerify(() => response.neutral)
+        tryCompare(graph, "height", 140)
+        verify(graph.emptyText.includes("Chaîne neutre"))
+        measureTarget.neutral = false
+        measureTarget.responseChanged(++measureTarget.revision)
+        response.previewOverrides = {eq:{gain:4}}
+        tryVerify(() => response.hasPreview && graph.series.some(s => s.dashed))
+        compare(graph.topDb, 12)
+        verify(graph.series[0].points.some(p => p.hz === 500 && p.mid === null))
+        compare(response.db(null), "—")
+        findChild(response, "response-scale").index = 1
+        tryVerify(() => graph.clipped.some(p => p.db === 14))
+        response.previewOverrides = ({})
+        tryVerify(() => !response.hasPreview)
+        w.width = 355
+        tryCompare(w, "width", 355)
+        const scroll = findChild(w, "measures-scroll")
+        tryVerify(() => scroll.visible && scroll.contentHeight > scroll.height && scroll.contentWidth === scroll.width)
+        const origin = item => item.mapToItem(scroll.contentItem, 0, 0)
+        tryVerify(() => origin(spectrum).y >= origin(wave).y + wave.height
+                  && spectrum.width <= 355 && wave.width <= 355 && spectrum.width >= 320)
+        tryCompare(findChild(wave, "wave-freeze"), "enabled", true)
+        wait(80)
+        verify(testBridge.captureMeasures(w, "mesures-9-355"))
+        scroll.contentY = scroll.contentHeight - scroll.height
+        wait(80)
+        verify(testBridge.captureMeasures(w, "mesures-9-355-spectre"))
+    }
+
     function test_changerLaDispositionConserveLeTraitement() {
         testBridge.reset()
         const window = createTemporaryObject(mixer, null)
@@ -196,7 +452,7 @@ TestCase {
         compare(processing.workspace.target, source)
         compare(findChild(window, "processing"), processing)
         const wave = window.panneaux.find(p => p.titre.startsWith("Onde avant / après"))
-        const loader = findChild(processing.workspace, "waveform-loader")
+        const loader = findChild(wave, "waveform-loader")
         const state = JSON.parse(JSON.stringify(stateFixture))
         state.sources[0].vizEnabled = true
         state.sources[0].vizIndex = 0

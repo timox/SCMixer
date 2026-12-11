@@ -1,0 +1,112 @@
+<!-- @dsCard group="Propositions" page height=800 width=1280 subtitle="Maquette 8 ter · Fiche DSP, onglet Variantes : modifier l'implémentation dans une variante (traitement personnalisé), vérifier, appliquer" -->
+<div class="app"><header class="top"><nav class="tabs"><span class="tab">Mixage</span><span class="tab">Traitements</span><span class="tab on">Dictionnaire DSP</span><span class="tab">Mesures</span><span class="tab">Session</span><span class="tab">Diagnostic</span><span class="tab">Effets VST3</span></nav>
+<div class="right"><span class="chip"><i class="dot ok"></i>Qt</span><span class="chip"><i class="dot ok"></i>API</span><span class="chip"><i class="dot w"></i>scsynth · attente TimoxVasio</span><button class="panic">PANIC</button></div></header>
+<div class="body">
+ <section class="panel nav">
+  <div class="ph"><b>Étages DSP</b><span class="meta">56 étages</span></div>
+  <div class="tb"><div class="search"><svg width="14" height="14" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Filtrer : étage, réglage, fonction SC</span></div></div>
+  <div class="list"><div class="grp"><span class="caret">▾</span>Source</div><div class="stg"><span>Entrée</span><code>input</code></div><div class="stg"><span>Compresseur d'entrée</span><code>inputCompressor</code></div><div class="stg sel"><span>Passe-haut</span><code>hp</code></div><div class="stg"><span>Passe-bas</span><code>lp</code></div><div class="stg"><span>Égaliseur</span><code>eq</code></div><div class="more">5 autres étages</div><div class="grp"><span class="caret">▾</span>Multibande</div><div class="stg"><span>Répartition</span><code>crossover</code></div><div class="more">3 autres étages</div><div class="grp"><span class="caret">▾</span>Master et Cue</div><div class="stg"><span>Passe-haut latéral</span><code>sideHpf</code></div><div class="stg"><span>Égaliseur</span><code>eq</code></div><div class="stg"><span>Écrêteur</span><code>clipper</code></div><div class="more">3 autres étages</div><div class="grp"><span class="caret">▸</span>Bancs de mesure</div><div class="grp"><span class="caret">▸</span>Moteur</div></div>
+ </section>
+ <section class="panel card">
+  <div class="ch"><div><div class="crumb">Source · SynthDef <code>mx_source_hp_{width}</code></div><h1>Passe-haut <code>hp</code></h1></div><button class="btn">Détacher ↗</button></div>
+  <div class="ftabs"><span>Réglages et fonctions</span><span>Code</span><span class="on">Variantes <em>3</em></span><span>Notes <em>1</em></span><span>Aide</span><span>Graphe</span></div>
+  <div class="vwrap">
+   <div class="vlist">
+    <div class="vi"><span class="lock">🔒</span><div><b>Passe-haut d'origine</b><small>traitement d'origine · protégé</small></div></div>
+    <div class="vi sel"><span class="cp">⧉</span><div><b>Passe-haut raide</b><small>appliquée à vlc</small></div></div>
+    <div class="vi"><span class="cp">⧉</span><div><b>Passe-haut essai</b><small>non appliquée</small></div></div>
+    <button class="btn wide">Nouvelle variante de celle-ci</button>
+    <button class="btn wide">Nouvelle variante depuis vlc</button>
+   </div>
+   <div class="ved">
+    <div class="vf"><label>Nom</label><div class="inp">Passe-haut raide</div></div>
+    <div class="vf"><label>Note</label><div class="inp ta">Deux passes HPF en série pour une pente plus raide.</div></div>
+    <div class="vf"><label>Formule</label><div class="code ed"><div class="cl"><span class="no">1</span><span>HPF.ar(HPF.ar(in,&nbsp;freq),&nbsp;freq,&nbsp;mul,&nbsp;add)</span></div></div></div>
+    <div class="vok"><i class="dot ok"></i>Formule vérifiée par le moteur · modèle d'origine : Passe-haut d'origine · arguments : in, freq, mul, add</div>
+    <div class="vstale"><i class="dot w"></i>vlc applique encore l'état précédent de cette variante.<button class="btn">Réappliquer à vlc</button></div>
+    <div class="vacts"><button class="btn">Vérifier</button><button class="primary">Enregistrer</button><span class="sep" style="flex-basis:100%;height:0"></span><div class="combo2">Cible : <b>vlc · src-6</b> ▾</div><button class="btn">Appliquer</button><button class="btn danger" style="margin-left:auto">Supprimer…</button></div>
+   </div>
+  </div>
+ </section>
+ <aside class="panel side">
+  <div class="sh"><span class="cap" style="margin:0">Comparer à l'origine</span></div>
+  <div class="src">Passe-haut d'origine · lecture seule</div>
+  <div class="code"><div class="cl"><span class="no">1</span><span>HPF.ar(in,&nbsp;freq,&nbsp;mul,&nbsp;add)</span></div></div>
+  <p class="sp dim">Le traitement d'origine ne se modifie pas : on crée une variante, puis on la modifie.</p>
+  <div class="sh"><span class="cap" style="margin:0">Ce qu'il faut savoir</span></div>
+  <ul class="facts"><li>Créer une variante ne change aucune source.</li><li>« Appliquer » installe la SynthDef de la variante sur la cible choisie et en garde un instantané dans la session.</li><li>Une variante modifiée ne change pas les cibles déjà appliquées tant qu'on ne réapplique pas.</li><li>Supprimer une variante laisse intacts les presets et les cibles qui l'utilisent.</li></ul>
+ </aside>
+</div>
+<p class="note">Maquette statique, noms de variantes et formule d'exemple ; opérations de /api/processing-variants (lister, copier, modifier, valider, appliquer, supprimer). Étages, fonctions, arguments, réglages liés, défauts et lignes de code viennent du moteur ; l'interface ne connaît aucun étage.</p>
+</div><style>
+:root{--controlBorder:#7a8c9b;--muteText:#e8766b;--zoneSel:rgba(153,195,203,.13)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text)}
+.app{width:1280px;height:800px;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:16px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:2px}.tab{padding:6px 14px;font-size:14px;color:var(--dim);border-radius:var(--radius-md)}.tab.on{background:var(--accent);color:var(--bg)}
+.right{margin-left:auto;display:flex;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;font-size:12px;color:var(--dim);background:var(--panel);border-radius:12px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}.dot.ok{background:var(--ok)}.dot.w{background:var(--warn)}
+.panic{margin-left:8px;height:28px;padding:0 14px;background:transparent;color:var(--muteText);font:700 12px var(--font-sans);letter-spacing:.08em;border:2px solid var(--mute);border-radius:var(--radius-sm)}
+.sub{display:flex;align-items:center;gap:12px;padding:8px 10px 0}
+.seg{display:inline-flex;border:1px solid var(--controlBorder);border-radius:var(--radius-sm);overflow:hidden}
+.seg span{padding:5px 12px;font-size:13px;color:var(--dim);display:inline-flex;gap:6px;align-items:center}.seg span.on{background:var(--panel2);color:var(--text);font-weight:600}
+.seg em{font-style:normal;font-size:11px;padding:0 6px;border-radius:8px;background:var(--bg);color:var(--dim)}
+.body{flex:1;display:flex;gap:10px;padding:10px;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);display:flex;flex-direction:column;min-height:0}
+.ph{display:flex;align-items:center;gap:12px;padding:10px 14px}.ph b{font-size:17px;font-weight:600;color:var(--title)}.caret,.det{color:var(--dim);font-size:13px}.det{margin-left:auto}
+.meta{font-size:12px;color:var(--dim)}
+.btn{height:26px;padding:0 10px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);white-space:nowrap}
+.btn:disabled{color:var(--dim);border-style:dashed}
+.tog{display:inline-flex;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
+.tog i{width:28px;height:14px;border-radius:7px;background:var(--line);position:relative}.tog i:after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.tog.on i{background:var(--ok)}.tog.on i:after{left:16px;background:var(--onAccent)}
+.search{flex:1;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font-size:13px;color:var(--dim)}
+.cap{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+.note{margin:0 10px 8px;font-size:11px;color:var(--dim)}
+.vwrap{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px}.ved{min-width:0}.side{width:290px!important}
+.vlist{display:flex;flex-direction:column;gap:6px}
+.vi{display:flex;gap:10px;align-items:center;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-md);font-size:13px}.vi small{display:block;font-size:11.5px;color:var(--dim)}
+.vi.sel{background:var(--zoneSel);border-color:var(--accent)}.lock,.cp{width:18px;text-align:center;color:var(--dim)}
+.btn.wide{width:100%;margin-top:4px}
+.vf{display:grid;grid-template-columns:60px minmax(0,1fr);gap:10px;margin-bottom:10px;align-items:start}.vf label{font-size:12px;color:var(--dim);padding-top:7px}
+.inp{min-height:30px;padding:6px 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font-size:13px}.inp.ta{min-height:52px}
+.code.ed{margin:0;white-space:normal;border-color:var(--controlBorder);min-height:80px;color:var(--text)}
+.vok,.vstale{display:flex;gap:8px;align-items:center;font-size:12px;margin:0 0 8px 70px}.vok{color:var(--dim)}
+.vstale{padding:6px 8px;background:var(--cautionBg);border-radius:var(--radius-sm)}.vstale .btn{margin-left:auto}
+.vacts{display:flex;gap:6px;align-items:center;margin:10px 0 0 70px;flex-wrap:wrap;row-gap:8px}.sep{flex:1}
+.primary{height:26px;padding:0 12px;background:var(--accent);color:var(--onAccent);font:600 12px var(--font-sans);border:0;border-radius:var(--radius-sm)}
+.combo2{white-space:nowrap;height:26px;padding:0 10px;line-height:24px;font-size:12px;border:1px solid var(--controlBorder);border-radius:var(--radius-sm)}
+.btn.danger{color:var(--muteText);border-color:var(--muteText)}
+.facts{margin:0 14px;padding-left:16px;font-size:12px;line-height:1.5;color:var(--text)}.facts li{margin-bottom:6px}
+</style><style>
+.nav{width:300px}.card{flex:1;min-width:0;padding:16px 20px;overflow:hidden}.side{width:330px}
+.ph b{font-size:16px}.tb{display:flex;padding:0 14px 10px}
+.list{flex:1;overflow:hidden;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:8px;height:30px;padding:0 14px;font-size:12px;font-weight:600;color:var(--title);background:var(--bg);border-bottom:1px solid var(--line)}
+.stg{display:flex;align-items:center;justify-content:space-between;height:32px;padding:0 14px 0 30px;border-bottom:1px solid var(--line);font-size:13px}
+.stg code{font:11.5px var(--font-mono);color:var(--dim)}.stg.sel{background:var(--zoneSel);box-shadow:inset 3px 0 0 var(--accent)}
+.more{padding:6px 14px 6px 30px;font-size:12px;color:var(--accent);border-bottom:1px solid var(--line)}
+.ch{display:flex;align-items:flex-start;justify-content:space-between}
+.crumb{font-size:12px;color:var(--dim)}.crumb code{font:11.5px var(--font-mono)}
+h1{margin:2px 0 0;font-size:22px;font-weight:600;color:var(--title)}h1 code{font:14px var(--font-mono);color:var(--dim);margin-left:8px}
+.ftabs{display:flex;gap:18px;margin:14px 0 12px;border-bottom:1px solid var(--line)}
+.ftabs span{padding:6px 0;font-size:13px;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px}.ftabs .on{color:var(--text);font-weight:600;border-color:var(--accent)}
+.ftabs em{font-style:normal;font-size:10.5px;padding:0 5px;border-radius:8px;background:var(--panel2)}
+.fn{display:flex;gap:18px;margin-bottom:10px;font:12.5px var(--font-mono);color:var(--accent)}.fn .dim2{color:var(--dim)}
+.blk{margin:0 0 10px;padding:10px 12px;background:var(--bg);border-radius:var(--radius-xl)}
+.ar{display:grid;grid-template-columns:62px 1fr 110px 170px;column-gap:12px;align-items:center;padding:7px 0;font-size:12.5px;border-top:1px solid var(--line)}
+.ar.ah{font-size:11px;color:var(--dim);border-top:0;padding:0 0 4px}
+.an{font:600 12px var(--font-mono)}.ak{font-size:11.5px}.ak.r{color:var(--ok)}.ak.g{color:var(--dim)}
+.al code{font:11px var(--font-mono);color:var(--dim)}
+.fold{font-size:12.5px;display:flex;gap:6px;align-items:center}
+.dim{color:var(--dim)}
+.sh{display:flex;justify-content:space-between;align-items:center;margin:14px 14px 6px}.sh a{font-size:12px;color:var(--accent)}
+.saved{font-size:11px;color:var(--ok)}
+.src{margin:0 14px 6px;font:11px var(--font-mono);color:var(--dim)}
+.code{margin:0 14px 6px;padding:6px 0;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-md);font:11.5px/1.6 var(--font-mono);color:var(--dim)}
+.cl{display:grid;grid-template-columns:28px 1fr;padding-right:8px;white-space:nowrap;overflow:hidden}.cl .no{text-align:right;padding-right:8px;color:var(--line)}
+.cl.hi{background:var(--zoneSel);color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+.sp{margin:0 14px 6px;font-size:11.5px;line-height:1.45}
+.notes{margin:0 14px 4px;min-height:70px;padding:8px 10px;background:var(--bg);border:1px solid var(--controlBorder);border-radius:var(--radius-sm);font-size:13px}
+</style>

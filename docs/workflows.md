@@ -1,0 +1,86 @@
+# Workflows GitHub Actions
+
+Deux workflows sont définis dans `.github/workflows/` :
+
+- `ci.yml` vérifie les PR ;
+- `release.yml` construit et qualifie l’installateur Windows ; une release en brouillon est facultative.
+
+```mermaid
+flowchart LR
+    PR["PR ouverte ou mise à jour"] --> CI["CI : style, moteur, interface Qt<br/>(selon les fichiers modifiés)"]
+    PR -- "touche installer/ ou release.yml" --> DRY["Release : essai à blanc<br/>(setup en artefact)"]
+    CI --> MERGE["fusion dans main"]
+    MERGE -- "touche desktop/" --> WARM["CI : compilation Qt seule<br/>(remplit le cache)"]
+    MERGE --> DISPATCH["Actions › Release › Run workflow<br/>(version X.Y.Z)"]
+    DISPATCH --> CHECK["Setup + empreintes + réparation isolée"]
+    CHECK -- "draft_release activé" --> REL["étiquette vX.Y.Z<br/>+ release en brouillon"]
+```
+
+## CI (`ci.yml`)
+
+### Quand elle tourne
+
+| Événement | Ce qui tourne |
+|---|---|
+| PR ouverte ou mise à jour | Le style toujours. Le moteur et l'interface Qt seulement si leurs fichiers ont changé (voir plus bas). |
+| Lancement manuel (Actions › CI › Run workflow) | Tous les blocs. |
+| Fusion dans `main` qui touche `desktop/`, `engine/openapi.yaml` ou `engine/package-lock.json` | La compilation Qt seule, sans tests, pour remplir le cache de compilation partagé avec les PR suivantes. Personne n'a à l'attendre. |
+
+Un nouveau push sur une PR annule la CI encore en cours sur cette PR (`concurrency`).
+
+### Blocs
+
+| Bloc | Machine | Contenu | Durée habituelle |
+|---|---|---|---|
+| Fichiers modifiés | Ubuntu | Compare la PR à sa base et décide des blocs à lancer. | quelques secondes |
+| Style | Ubuntu | ESLint et Prettier (`engine/`), clang-format 18 (`desktop/src`, `desktop/tests`), routes Qt générées à jour (`gen-routes.mjs --check`). | ≈ 20 s |
+| Moteur | Windows | `npm test` dans `engine/`, avec SuperCollider 3.14.1 (mis en cache) et une carte son virtuelle. | ≈ 3 min |
+| Interface Qt | Windows, MSYS2 UCRT64 | Compilation de `desktop/` avec Qt 6 de MSYS2, puis `ctest` : tests C++, tests QML hors écran, gardes Node. | 7 à 10 min, moins avec le cache |
+
+### Choix du bloc selon les fichiers modifiés
+
+| Fichiers modifiés | Moteur | Interface Qt |
+|---|---|---|
+| `engine/**`, `installer/**` | oui | non |
+| `desktop/**`, `engine/openapi.yaml`, `engine/package-lock.json`, `.clang-format` | selon le reste | oui |
+| `.github/workflows/ci.yml` | oui | oui |
+| Documentation seule | non | non |
+
+Le moteur inclut `installer/` parce que `npm test` lance aussi les tests de l'installateur. L'interface inclut `openapi.yaml`, parce que les tests Qt lisent le contrat.
+
+### Caches
+
+- **SuperCollider** : l'archive Windows 3.14.1, réutilisée par le moteur et par la release.
+- **npm** : les dépendances du moteur.
+- **Paquets MSYS2** : mis en cache par l'action `setup-msys2`.
+- **Compilation Qt (ccache)** : seuls les fichiers modifiés depuis le dernier passage sur `main` sont recompilés. GitHub ne partage entre PR que les caches créés sur `main`, d'où la compilation seule après chaque fusion qui touche l'interface.
+
+### Tests sautés sur la machine virtuelle
+
+`SCMIXER_VIRTUAL_AUDIO=1` saute les tests qui exigent une horloge audio régulière, comme la visualisation en temps réel. Ils se lancent sur un poste avec une vraie carte son.
+
+### Avant de pousser
+
+La CI ne doit révéler que ce qui exige Windows, SuperCollider ou Qt 6.12. Avant chaque push, lancer ce qui tourne ailleurs (voir `AGENTS.md`) :
+
+```
+cd engine && npm run format && npm run lint && npm test
+node --test desktop/tests/*.mjs
+clang-format -i <fichiers C++ modifiés>
+```
+
+Hors Windows, `npm test` échoue sur les tests qui appellent sclang ou `reg.exe` : ces échecs sont attendus.
+
+## Installeur Windows (`release.yml`)
+
+Dans **Actions > Installeur Windows (manuel) > Run workflow**, choisir la branche et une version `X.Y.Z` (obligatoire). `draft_release` crée une release en brouillon avec les mêmes fichiers ; `prerelease` la marque comme préversion. Sans `draft_release`, seuls les artefacts sont créés. Une version ou une release existante n’est jamais remplacée.
+
+Le workflow conserve la compilation Qt/MSYS2 et l’assemblage Qt Installer Framework existants. Il embarque SuperCollider 3.14.1 et produit `SCMixer-X.Y.Z-Setup.exe` et `SHA256SUMS.txt`. Télécharger l’archive `SCMixer-X.Y.Z-<sha>` dans **Summary > Artifacts** du run réussi. La publication d’un brouillon reste une action manuelle.
+
+Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workflow de release ou l’installateur lance aussi un assemblage à blanc en version `0.0.0`, sans release. `installer/build-installer.ps1` et `installer/release.ps1` restent disponibles pour le travail local.
+
+### Compatibilité TimoxVasio
+
+SCMixer exige désormais l’API **2.0** (TimoxVasio **1.3.5**). Il conserve l’ouverture des seules entrées nécessaires introduite par la PR #43. L’ancien `/api/v1/application-profiles` n’existe plus : SCMixer ne modifie aucun défaut global ni profil par nom d’exécutable. Les nombres annoncés par TimoxVasio et un éventuel profil explicitement associé au processus doivent permettre les canaux utilisés par la session. Les routes configurées désignent un PID et son `processStart` ; une connexion d’une instance terminée n’est jamais réutilisée par son seul nom.
+
+La distribution embarque aussi VSTPlugin 0.6.2, obtenu depuis l’archive officielle avec une empreinte SHA-256 imposée. Avant de créer le brouillon, le runner installe puis répare la même version dans un dossier temporaire : fichier altéré restauré, session conservée et extension VST présente. Les journaux et `repair-report.json` sont dans l’artefact `SCMixer-repair-<sha>`. Le Setup est conservé séparément, même si cette qualification échoue.

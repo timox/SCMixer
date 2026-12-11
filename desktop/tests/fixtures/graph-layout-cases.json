@@ -1,0 +1,5 @@
+[
+  {"groups":1,"sharedBuses":1,"depth":1},
+  {"groups":4,"sharedBuses":2,"depth":3},
+  {"groups":20,"sharedBuses":3,"depth":5}
+]

@@ -1,0 +1,11 @@
+<!-- @dsCard group="Actions" height=90 subtitle="ActionButton.qml · bordure line, survol et focus accent" -->
+<div class="row">
+  <button>Arrêter</button><button class="hov">Redémarrer</button><button class="down">Traitements</button><button class="foc">Panic</button><button disabled>Démarrer</button>
+</div>
+<style>
+body{margin:0;background:var(--panel);font-family:var(--font-sans)}
+.row{display:flex;gap:8px;padding:24px 16px}
+button{height:24px;padding:0 9px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--line);border-radius:var(--radius-sm)}
+.hov{border-color:var(--accent)}.down{background:var(--panel2)}.foc{border:2px solid var(--accent)}
+button:disabled{opacity:.5}
+</style>

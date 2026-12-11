@@ -1,7 +1,164 @@
+import { ApiError } from '../contract/errors.js';
 import { isDeepStrictEqual } from 'node:util';
-import { SOURCE_STAGES, OUTPUT_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
+import { SOURCE_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
 import { sourceControls, outputControls } from '../contract/controls.js';
 import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
+import { LANE_SPECTRUM_BANDS_HZ, LANE_SPECTRUM_RATE_HZ } from '../contract/analyzer.js';
+import { inputChannels, inputGroups, sameInputRouting } from '../session/source-inputs.js';
+import { SOURCE_GRAPH_ORDER } from '../contract/chains.js';
+import { planDiff, sourceFixedPlan, outputFixedPlan } from './lane-plan.js';
+
+function laneSends(session, lane) {
+  const gain = (output) => {
+    const target = session.lanes.find((l) => l.outputId === output);
+    const send = lane.destinations.find((d) => d.laneId === target?.id);
+    return send && !send.mute ? Math.fround(10 ** (send.levelDb / 20)) : 0;
+  };
+  // Le départ Cue n'existe que comme destination du couloir : il est toujours transmis (cueOverride).
+  return [gain('master'), gain('cue')];
+}
+
+// A matrix edge copies one channel and Out adds all edges meeting the same target.
+function matrixCode(session, previous) {
+  const lanes = session.lanes ?? [];
+  const active = (rows) =>
+    rows?.some(
+      (l) =>
+        l.kind === 'bus' ||
+        (l.kind === 'output' && (l.destinations.length > 1 || l.destinations.some((d) => d.mute || d.levelDb))),
+    );
+  if (!active(lanes) && !active(previous?.lanes)) return '';
+  const byId = new Map(lanes.map((l) => [l.id, l]));
+  const ordered = [],
+    seen = new Set(),
+    visiting = new Set();
+  function visit(lane) {
+    if (visiting.has(lane.id)) throw new Error('Créerait une boucle.');
+    if (seen.has(lane.id)) return;
+    visiting.add(lane.id);
+    for (const dest of lane.destinations) {
+      const target = byId.get(dest.laneId);
+      if (target?.kind === 'bus') visit(target);
+    }
+    visiting.delete(lane.id);
+    seen.add(lane.id);
+    ordered.unshift(lane);
+  }
+  lanes.filter((l) => l.kind === 'bus').forEach(visit);
+  const buses = ordered.map((l) => '[' + JSON.stringify(l.id) + ',' + number(l.width) + ']');
+  const edges = [],
+    writers = [];
+  for (const lane of lanes) {
+    const id = lane.sourceId ?? lane.outputId ?? lane.id;
+    for (const [i, d] of lane.destinations.entries()) {
+      const meter = JSON.stringify(lane.id + '/destination/' + i);
+      const gain = d.mute ? 0 : Math.fround(10 ** ((d.levelDb ?? 0) / 20));
+      if (d.kind === 'physical') {
+        if (i === 0) writers.push('[' + oneOf(OUTPUTS, lane.outputId) + ',' + number(gain) + ']');
+        else
+          for (const k of [0, 1])
+            edges.push(
+              '[\\output,' +
+                JSON.stringify(id) +
+                ',' +
+                k +
+                ',\\physical,"",' +
+                (d.firstChannel - 1 + k) +
+                ',' +
+                number(gain) +
+                ',' +
+                meter +
+                ',' +
+                k +
+                ']',
+            );
+      } else if (lane.kind === 'bus' || byId.get(d.laneId)?.kind === 'bus') {
+        const target = byId.get(d.laneId);
+        const fromWidth = lane.width ?? session.sources.find((s) => s.id === lane.sourceId)?.width;
+        if (!d.channelMap?.length || d.channelMap.some((p) => p.from > fromWidth || p.to > (target.width ?? 2)))
+          throw new ApiError('VALIDATION', 400, 'La largeur du couloir ne permet pas cette affectation de canaux.');
+        for (const { from, to } of d.channelMap)
+          edges.push(
+            '[' +
+              [
+                oneOf(['source', 'bus'], lane.kind),
+                JSON.stringify(id),
+                number(from - 1),
+                oneOf(['bus', 'output'], target.kind),
+                JSON.stringify(target.outputId ?? target.id),
+                number(to - 1),
+                number(gain),
+                meter,
+                number(to - 1),
+              ].join(',') +
+              ']',
+          );
+      }
+    }
+  }
+  return '~mxApplyMatrix.([' + buses.join(',') + '],[' + edges.join(',') + '],[' + writers.join(',') + '])';
+}
+
+// Solo et sourdine des couloirs routés ; ceux des bandes passent par leur sommateur (lane-splitters).
+function monitorSends(session) {
+  const lanes = session?.lanes;
+  if (!lanes?.some((l) => l.kind !== 'band' && (l.solo || l.mute))) return session;
+  const solo = lanes.filter((l) => l.kind !== 'band' && l.solo).map((l) => l.id);
+  const ancestors = new Set(solo),
+    descendants = new Set(solo);
+  for (let i = 0; i < lanes.length; i++) {
+    let changed = false;
+    for (const lane of lanes)
+      for (const dest of lane.destinations) {
+        if (dest.kind !== 'lane') continue;
+        if (ancestors.has(dest.laneId) && !ancestors.has(lane.id)) {
+          ancestors.add(lane.id);
+          changed = true;
+        }
+        if (descendants.has(lane.id) && !descendants.has(dest.laneId)) {
+          descendants.add(dest.laneId);
+          changed = true;
+        }
+      }
+    if (!changed) break;
+  }
+  return {
+    ...session,
+    lanes: lanes.map((lane) => ({
+      ...lane,
+      destinations: lane.destinations.map((d) =>
+        lane.mute || (solo.length && !descendants.has(lane.id) && !ancestors.has(d.laneId)) ? { ...d, mute: true } : d,
+      ),
+    })),
+  };
+}
+
+export function laneSendCode(session, previous) {
+  session = monitorSends(session);
+  previous = monitorSends(previous);
+  const commands = [];
+  for (const lane of session.lanes ?? []) {
+    if (lane.kind !== 'source') continue;
+    const sends = laneSends(session, lane);
+    const old = previous?.lanes?.find((l) => l.sourceId === lane.sourceId);
+    if (old && isDeepStrictEqual(laneSends(previous, old), sends)) continue;
+    commands.push('~mxSetLaneSends.(' + [sourceId(lane.sourceId), ...sends.map(number)].join(', ') + ')');
+  }
+  const native = (session.lanes ?? []).flatMap((lane) => {
+    if (lane.kind === 'bus' || lane.kind === 'band') return [];
+    const key = (i) => JSON.stringify(lane.id + '/destination/' + i);
+    if (lane.kind === 'output') return ['[' + oneOf(OUTPUTS, lane.outputId) + ',[' + key(0) + ',' + key(0) + ']]'];
+    const targets = ['master', 'cue'].flatMap((output) => {
+      const id = session.lanes.find((l) => l.outputId === output)?.id;
+      const i = lane.destinations.findIndex((d) => d.laneId === id);
+      return Array(2).fill(i < 0 ? 'nil' : key(i));
+    });
+    return ['[' + sourceId(lane.sourceId) + ',[' + targets.join(',') + ']]'];
+  });
+  if (native.length) commands.push('~mxLinkNativeMeters.([' + native.join(',') + '])');
+  commands.push(matrixCode(session, previous));
+  return commands.filter(Boolean).join('; ');
+}
 
 const OUTPUTS = ['master', 'cue'];
 const SOURCE_ID = /^src-\d+$/;
@@ -50,7 +207,9 @@ function oneOf(list, value, label) {
 function processingEvent(processing) {
   const proc = {};
   for (const stage of SOURCE_STAGES) proc[stage] = sourceControls(stage, processing[stage]);
-  proc.bandCompressor = Object.fromEntries(BAND_GROUPS.map((group) => [group, sourceControls(group, processing.bandCompressor[group])]));
+  proc.bandCompressor = Object.fromEntries(
+    BAND_GROUPS.map((group) => [group, sourceControls(group, processing.bandCompressor[group])]),
+  );
   return proc;
 }
 
@@ -59,20 +218,26 @@ export function processingEventCode(processing) {
   return toScEvent(processingEvent(processing));
 }
 
-/** Event sclang d'un étage de sortie (noms de contrôles) : forme du paramètre `controls` de ~mxSetOutputStage. */
+/** Event sclang d'un étage de sortie (noms de contrôles) : forme des `controls` des opérations de ~mxOutputApply. */
 export function outputStageEventCode(stage, value) {
   return toScEvent(outputControls(stage, value));
 }
 
+function mixSides(source) {
+  return inputGroups(source)
+    .flatMap((group) => (group.length === 2 ? [-1, 1] : [0]))
+    .join(', ');
+}
+
 export function addSourceCode(source, meterId) {
   if (!Number.isInteger(meterId) || meterId < 0) throw new Error(`meterId invalide : ${meterId}`);
-  return `~mxAddSource.(${sourceId(source.id)}, ${meterId}, ${number(source.firstChannel)}, ${number(source.width)}, ${processingEventCode(source.processing)})`;
+  return `~mxAddSource.(${sourceId(source.id)}, ${meterId}, [${inputChannels(source).map(number).join(', ')}], ${number(source.width)}, ${processingEventCode(source.processing)}, [${mixSides(source)}])`;
 }
 
 /** Remplacement d'une source existante (déplacement) : construction de la largeur puis fondu enchaîné en un seul bundle. */
 export function replaceSourceCode(source, meterId) {
   if (!Number.isInteger(meterId) || meterId < 0) throw new Error(`meterId invalide : ${meterId}`);
-  return `~mxReplaceSource.(${sourceId(source.id)}, ${meterId}, ${number(source.firstChannel)}, ${number(source.width)}, ${processingEventCode(source.processing)})`;
+  return `~mxReplaceSource.(${sourceId(source.id)}, ${meterId}, [${inputChannels(source).map(number).join(', ')}], ${number(source.width)}, ${processingEventCode(source.processing)}, [${mixSides(source)}])`;
 }
 
 export function ensureWidthCode(width) {
@@ -86,36 +251,6 @@ export function removeSourceCode(id) {
 
 export function setSourceVizCode(id, enabled) {
   return `~mxSetViz.(${sourceId(id)}, ${enabled}, ${VIZ_FRAMES}, ${VIZ_RATE_HZ})`;
-}
-
-export function setSourceStageCode(id, stage, value) {
-  const symbol = oneOf(SOURCE_STAGES, stage, 'Étage de source');
-  return `~mxSetSourceStage.(${sourceId(id)}, ${symbol}, ${toScEvent(sourceControls(stage, value))})`;
-}
-
-export function setSourceBandCode(id, band, value) {
-  oneOf(BAND_GROUPS, band, 'Bande');
-  const event = toScEvent({ band, ...sourceControls(band, value) });
-  return `~mxSetSourceStage.(${sourceId(id)}, \\bandCompressor, ${event})`;
-}
-
-export function setOutputStageCode(output, stage, value) {
-  const symbols = `${oneOf(OUTPUTS, output, 'Sortie')}, ${oneOf(OUTPUT_STAGES, stage, 'Étage de sortie')}`;
-  const controls = outputControls(stage, value);
-  if (stage === 'compressor' || stage === 'limiter') controls.inserted = value.inserted;
-  return `~mxSetOutputStage.(${symbols}, ${toScEvent(controls)})`;
-}
-
-/** Tous les étages et toutes les bandes d'une source, en réglages de contrôles (aucune recréation de nœud). */
-export function sourceProcessingCode(id, processing) {
-  const stages = SOURCE_STAGES.map((stage) => setSourceStageCode(id, stage, processing[stage]));
-  const bands = BAND_GROUPS.map((band) => setSourceBandCode(id, band, processing.bandCompressor[band]));
-  return [...stages, ...bands].join('; ');
-}
-
-/** Tous les étages d'une sortie. */
-export function outputCode(output, value) {
-  return OUTPUT_STAGES.map((stage) => setOutputStageCode(output, stage, value[stage])).join('; ');
 }
 
 export function outputChannelsCode(output, firstChannel) {
@@ -133,12 +268,7 @@ export function applySessionCode(session, meterIds) {
     if (!meterIds.has(source.id)) throw new Error(`meterId manquant pour ${source.id}`);
     return addSourceCode(source, meterIds.get(source.id));
   });
-  for (const output of OUTPUTS) {
-    statements.push(outputChannelsCode(output, session.outputChannels[output]));
-    for (const stage of OUTPUT_STAGES) {
-      statements.push(setOutputStageCode(output, stage, session.outputs[output][stage]));
-    }
-  }
+  for (const output of OUTPUTS) statements.push(outputChannelsCode(output, session.outputChannels[output]));
   return statements.join('; ');
 }
 
@@ -147,7 +277,9 @@ export function applySessionCode(session, meterIds) {
  * (transmises à sclang en drapeaux de contournement 0/1). Renvoie « statut|peak,rms|… » (graph.scd).
  */
 export function compressorBenchCode(seconds, cases) {
-  const list = cases.map(({ compressed }) => `[${['low', 'mid', 'high'].map((b) => (compressed[b] ? 0 : 1)).join(', ')}]`);
+  const list = cases.map(
+    ({ compressed }) => `[${['low', 'mid', 'high'].map((b) => (compressed[b] ? 0 : 1)).join(', ')}]`,
+  );
   return `~mxCompressorBenchRun.(${number(seconds)}, [${list.join(', ')}])`;
 }
 
@@ -175,6 +307,28 @@ export function analyzerStartCode(bandsHz) {
 }
 export const ANALYZER_STOP_CODE = '~mxAnaStop.()';
 
+/** Propriétaire SuperCollider de la fin d'un couloir : source, bus de couloir, bande ou sortie. */
+function laneSpectrumOwner(lane) {
+  if (lane.kind === 'source') return lane.sourceId;
+  if (lane.kind === 'output') return lane.outputId;
+  return lane.id;
+}
+
+/**
+ * Remplace les nœuds d'analyse par ceux des couloirs `laneIds` encore présents dans la session.
+ * La réponse de sclang est « ok|id,… » (couloirs sans graphe) ou « failed|message ».
+ */
+export function laneSpectrumCode(session, laneIds, bandsHz = LANE_SPECTRUM_BANDS_HZ, rateHz = LANE_SPECTRUM_RATE_HZ) {
+  if (!Array.isArray(bandsHz) || bandsHz.length !== 31 || bandsHz.some((v) => !Number.isFinite(v) || v <= 0))
+    throw new Error('31 fréquences positives attendues');
+  if (!Number.isFinite(rateHz) || rateHz <= 0) throw new Error('Cadence positive attendue');
+  const entries = [...laneIds]
+    .map((id) => session.lanes.find((lane) => lane.id === id))
+    .filter(Boolean)
+    .map((lane) => `[${[lane.id, lane.kind, laneSpectrumOwner(lane)].map((v) => JSON.stringify(v)).join(',')}]`);
+  return `~mxLaneSpectrumSet.([${entries.join(',')}],[${bandsHz.map(number).join(',')}],${number(rateHz)})`;
+}
+
 /** Application d'un preset en un seul passage : retraits (fondu sortant), remplacements (fondu enchaîné), ajouts, puis sorties. */
 export function applyPresetCode(current, next, meterIdFor) {
   const kept = new Set(next.sources.map((s) => s.id));
@@ -184,10 +338,8 @@ export function applyPresetCode(current, next, meterIdFor) {
     const meterId = meterIdFor(source.id);
     statements.push(existing.has(source.id) ? replaceSourceCode(source, meterId) : addSourceCode(source, meterId));
   }
-  for (const output of OUTPUTS) {
-    statements.push(outputChannelsCode(output, next.outputChannels[output]));
-    for (const stage of OUTPUT_STAGES) statements.push(setOutputStageCode(output, stage, next.outputs[output][stage]));
-  }
+  // Les étages de sortie sont mis en conformité par outputLaneCode (session reconstruite).
+  for (const output of OUTPUTS) statements.push(outputChannelsCode(output, next.outputChannels[output]));
   return statements.join('; ');
 }
 
@@ -206,32 +358,20 @@ export function restoreSessionCode(previous, attempted, meterIds, viz) {
   for (const source of previous.sources) {
     const { id } = source;
     const other = attemptedSources.get(id);
-    if (!other || source.firstChannel !== other.firstChannel || source.width !== other.width) {
-      statements.push(`if(~mxSources.includesKey(${sourceId(id)})) { ${replaceSourceCode(source, meterIds.get(id))} } { ${addSourceCode(source, meterIds.get(id))} }`);
+    if (!other || !sameInputRouting(source, other)) {
+      statements.push(
+        `if(~mxSources.includesKey(${sourceId(id)})) { ${replaceSourceCode(source, meterIds.get(id))} } { ${addSourceCode(source, meterIds.get(id))} }`,
+      );
       if (viz?.has(id)) statements.push(setSourceVizCode(id, true));
-    } else {
-      for (const stage of SOURCE_STAGES) {
-        if (!isDeepStrictEqual(source.processing[stage], other.processing[stage])) {
-          statements.push(setSourceStageCode(id, stage, source.processing[stage]));
-        }
-      }
-      for (const band of BAND_GROUPS) {
-        const values = source.processing.bandCompressor[band];
-        if (!isDeepStrictEqual(values, other.processing.bandCompressor[band])) {
-          statements.push(setSourceBandCode(id, band, values));
-        }
-      }
     }
+    // Mise en conformité absolue : sclang a pu s'interrompre au milieu des opérations.
+    statements.push(sourceConvergeCode(previous, id));
   }
   for (const output of OUTPUTS) {
     if (previous.outputChannels[output] !== attempted.outputChannels[output]) {
       statements.push(outputChannelsCode(output, previous.outputChannels[output]));
     }
-    for (const stage of OUTPUT_STAGES) {
-      if (!isDeepStrictEqual(previous.outputs[output][stage], attempted.outputs[output][stage])) {
-        statements.push(setOutputStageCode(output, stage, previous.outputs[output][stage]));
-      }
-    }
+    statements.push(outputConvergeCode(previous, output));
   }
   return statements.join('; ');
 }
@@ -246,3 +386,161 @@ export function recStartCode(file, sampleFormat) {
 export const REC_PAUSE_CODE = '~mxRecPause.()';
 export const REC_RESUME_CODE = '~mxRecResume.()';
 export const REC_STOP_CODE = '~mxRecStop.()';
+
+// === Sources : opérations du plan de couloir (lot 2b du modèle couloir) ===
+
+const SC_SYMBOL = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+function symbol(value) {
+  if (typeof value !== 'string' || !SC_SYMBOL.test(value)) throw new Error(`Symbole invalide : ${value}`);
+  return `\\${value}`;
+}
+
+/** Réglages d'un nœud fixe de source -> noms de contrôles de sa SynthDef. */
+function nodeControls(key, values) {
+  if (key === 'input' || key === 'inputGain') return sourceControls('input', values);
+  if (key === 'dyn') return Object.assign({}, ...Object.entries(values).map(([group, v]) => sourceControls(group, v)));
+  return sourceControls(key, values);
+}
+
+function opEvent(fields) {
+  return (
+    '(' +
+    Object.entries(fields)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(', ') +
+    ')'
+  );
+}
+
+function sourceLaneOf(session, id) {
+  return session.lanes.find((l) => l.kind === 'source' && l.sourceId === id);
+}
+
+/** Code d'opérations du plan sur les nœuds fixes : `call` (~mxSourceApply ou ~mxOutputApply) et sa cible. */
+function applyCode(call, target, ops, plan) {
+  return `${call}.(${target}, [${ops.join(', ')}], [${plan.map((n) => symbol(n.key)).join(', ')}])`;
+}
+
+/** Opérations minimales (planDiff) entre deux plans de nœuds fixes ; liste vide si rien ne change. */
+function diffOps(before, after, controls) {
+  const keys = new Map([...before, ...after].map((n) => [n.id, n.key]));
+  return planDiff(before, after).map((o) =>
+    opEvent({
+      op: symbol(o.op),
+      key: symbol(keys.get(o.id)),
+      def: o.def && symbol(o.def),
+      controls: o.values && toScEvent(controls(keys.get(o.id), o.values)),
+      after: o.after === undefined ? undefined : o.after === null ? 'nil' : symbol(keys.get(o.after)),
+    }),
+  );
+}
+
+/** Mise en conformité absolue : chaque nœud du plan créé, remplacé ou réglé, les nœuds facultatifs absents retirés. */
+function convergeOps(plan, controls) {
+  const ops = plan.map((n, i) =>
+    opEvent({
+      op: '\\ensure',
+      key: symbol(n.key),
+      def: symbol(n.def),
+      controls: toScEvent(controls(n.key, n.values)),
+      after: i === 0 ? 'nil' : symbol(plan[i - 1].key),
+    }),
+  );
+  ops.push(opEvent({ op: '\\keep', keys: `[${plan.map((n) => symbol(n.key)).join(', ')}]` }));
+  return ops;
+}
+
+function sourceDiffCode(id, before, after) {
+  const ops = diffOps(before, after, nodeControls);
+  return ops.length ? applyCode('~mxSourceApply', sourceId(id), ops, after) : null;
+}
+
+/**
+ * Mise en conformité absolue des nœuds fixes d'une source avec son plan : chaque nœud est créé, remplacé
+ * ou réglé selon l'état réel de scsynth, les filtres absents du plan sont retirés, puis l'ordre est imposé.
+ * Sert après une création ou un remplacement de source et pour le rétablissement après un échec.
+ */
+export function sourceConvergeCode(session, id) {
+  const plan = sourceFixedPlan(sourceLaneOf(session, id));
+  return applyCode('~mxSourceApply', sourceId(id), convergeOps(plan, nodeControls), plan);
+}
+
+/**
+ * Code des nœuds fixes des sources pour passer de `previous` à `session`. Une source nouvelle, déplacée
+ * (entrées ou largeur) ou reconstruite par un preset (`rebuilt`) est mise en conformité après sa
+ * construction par le code de la route ; les autres reçoivent les opérations minimales du diff.
+ */
+export function sourceLaneCode(session, previous, rebuilt = false) {
+  const commands = [];
+  for (const source of session.sources) {
+    const old = previous?.sources.find((s) => s.id === source.id);
+    if (rebuilt || !old || !sameInputRouting(old, source)) {
+      commands.push(sourceConvergeCode(session, source.id));
+      continue;
+    }
+    const code = sourceDiffCode(
+      source.id,
+      sourceFixedPlan(sourceLaneOf(previous, source.id)),
+      sourceFixedPlan(sourceLaneOf(session, source.id)),
+    );
+    if (code) commands.push(code);
+  }
+  return commands.join('; ');
+}
+
+/** Ordre des inserts VST3 d'une source dont les étapes ont été réordonnées. */
+export function laneVstOrderCode(session, previous) {
+  const commands = [];
+  for (const lane of session.lanes ?? []) {
+    if (lane.kind !== 'source' || !lane.steps.some((s) => s.type === 'vst3')) continue;
+    const old = previous?.lanes?.find((l) => l.id === lane.id);
+    const order = (l) => l?.steps.map((s) => s.id);
+    if (old && isDeepStrictEqual(order(old), order(lane))) continue;
+    const blocks = lane.steps.flatMap((s) =>
+      s.type === 'processing' && !s.custom
+        ? [oneOf(SOURCE_GRAPH_ORDER, s.stage)]
+        : s.type === 'vst3'
+          ? [JSON.stringify(s.id)]
+          : [],
+    );
+    commands.push(`if(~mxVstOrder.notNil) { ~mxVstOrder.(${sourceId(lane.sourceId)}, [${blocks.join(', ')}]) }`);
+  }
+  return commands.join('; ');
+}
+
+// === Sorties : opérations du plan de couloir (lot 2c du modèle couloir) ===
+
+/** Réglages d'un nœud fixe de sortie -> noms de contrôles (préfixés par l'étage). */
+function outputNodeControls(key, values) {
+  return outputControls(key, values);
+}
+
+function outputLaneOf(session, output) {
+  return session.lanes.find((l) => l.kind === 'output' && l.outputId === output);
+}
+
+/** Mise en conformité absolue des nœuds d'une sortie (démarrage, preset, rétablissement). */
+export function outputConvergeCode(session, output) {
+  const plan = outputFixedPlan(outputLaneOf(session, output));
+  return applyCode('~mxOutputApply', oneOf(OUTPUTS, output, 'Sortie'), convergeOps(plan, outputNodeControls), plan);
+}
+
+/**
+ * Code des nœuds de Master et Cue pour passer de `previous` à `session` : opérations minimales du diff,
+ * ou mise en conformité si `previous` est absent ou si la session est reconstruite (`rebuilt`).
+ */
+export function outputLaneCode(session, previous, rebuilt = false) {
+  const commands = [];
+  for (const output of OUTPUTS) {
+    if (rebuilt || !previous) {
+      commands.push(outputConvergeCode(session, output));
+      continue;
+    }
+    const after = outputFixedPlan(outputLaneOf(session, output));
+    const ops = diffOps(outputFixedPlan(outputLaneOf(previous, output)), after, outputNodeControls);
+    if (ops.length) commands.push(applyCode('~mxOutputApply', oneOf(OUTPUTS, output, 'Sortie'), ops, after));
+  }
+  return commands.join('; ');
+}

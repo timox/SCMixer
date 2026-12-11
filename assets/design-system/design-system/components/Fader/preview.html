@@ -1,0 +1,17 @@
+<!-- @dsCard group="Réglages" height=220 subtitle="Fader.qml + Meter.qml · gain linéaire 0–n affiché brut" -->
+<div class="wrap">
+  <div class="strip"><div class="fader"><div class="track"></div><div class="cap" style="top:22%"><i></i></div></div><div class="val">1.00</div></div>
+  <div class="strip"><div class="fader"><div class="track"></div><div class="cap drag" style="top:48%"><i></i></div></div><div class="val acc">0.60</div></div>
+  <div class="strip off"><div class="fader"><div class="track"></div><div class="cap" style="top:70%"><i></i></div></div><div class="val">0.20</div></div>
+</div>
+<style>
+body{margin:0;background:var(--sourceStrip);font-family:var(--font-sans)}
+.wrap{display:flex;gap:40px;padding:16px 24px}
+.strip{display:flex;flex-direction:column;align-items:center}
+.fader{position:relative;width:36px;height:170px}
+.track{position:absolute;left:16px;top:0;width:4px;height:100%;background:var(--line);border-radius:var(--radius-xs)}
+.cap{position:absolute;left:4px;width:28px;height:14px;margin-top:-7px;background:var(--panel2);border:1px solid var(--accent);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center}
+.cap i{width:18px;height:2px;background:var(--text)}
+.off .cap{border-color:var(--dim)}
+.val{color:var(--text);font-size:12px;margin-top:6px}.val.acc{color:var(--accent)}
+</style>

@@ -17,7 +17,8 @@ async function sessionWithAB(h) {
 const snapshot = (state) => ({ sources: state.sources, outputs: state.outputs });
 
 test('formes EQ : validation du PUT et du PATCH fusionné, compatibilité des sessions et presets antérieurs', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const { a } = await sessionWithAB(h);
   for (const [url, eq] of [
     [`/api/sources/${a.id}/processing/eq`, a.processing.eq],
@@ -27,7 +28,10 @@ test('formes EQ : validation du PUT et du PATCH fusionné, compatibilité des se
     assert.equal((await h.call('PUT', url, { ...eq, ...both })).status, 400);
     assert.equal((await h.call('PATCH', url, { band1BandPass: true })).status, 200);
     assert.equal((await h.call('PATCH', url, { band1Notch: true })).status, 400);
-    assert.equal((await h.call('PATCH', url, { band1Notch: true, band1BandPass: false, band1Enabled: true })).status, 200);
+    assert.equal(
+      (await h.call('PATCH', url, { band1Notch: true, band1BandPass: false, band1Enabled: true })).status,
+      200,
+    );
   }
   const saved = snapshot((await h.call('GET', '/api/state')).body);
   const savedSession = h.store.load();
@@ -35,7 +39,9 @@ test('formes EQ : validation du PUT et du PATCH fusionné, compatibilité des se
   for (const file of [h.store.file, h.presets.fileOf(preset.id)]) {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
     const session = data.content ?? data;
-    for (const eq of [...session.sources.map(s => s.processing.eq), session.outputs.master.eq, session.outputs.cue.eq]) {
+    const eqs = session.lanes.flatMap((l) => l.steps.filter((st) => st.stage === 'eq' && !st.custom));
+    assert.equal(eqs.length, 4);
+    for (const { settings: eq } of eqs) {
       for (const band of ['band1', 'band2', 'band3']) delete eq[band + 'BandPass'];
     }
     fs.writeFileSync(file, JSON.stringify(data));
@@ -46,9 +52,11 @@ test('formes EQ : validation du PUT et du PATCH fusionné, compatibilité des se
   assert.deepEqual(snapshot(applied.body), saved);
 });
 
-test('presets : création, liste, application qui restaure exactement l\'instantané', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+test("presets : création, liste, application qui restaure exactement l'instantané", async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
   const { a, b } = await sessionWithAB(h);
+  await h.call('PATCH', `/api/sources/${b.id}/processing/mix`, { useSplay: true });
   const named = await h.call('PATCH', `/api/sources/${b.id}/processing/eq`, { band1Name: 'Résonance caisse' });
   assert.equal(named.body.processing.eq.band1Name, 'Résonance caisse');
   assert.doesNotMatch(h.langs[0].commands().at(-1), /band1Name|Résonance caisse/);
@@ -58,7 +66,10 @@ test('presets : création, liste, application qui restaure exactement l\'instant
   assert.equal(created.status, 201);
   assert.equal(created.body.id, 'preset-1');
   assert.equal(created.body.name, 'Deux sources');
-  assert.deepEqual((await h.call('GET', '/api/presets')).body.map((p) => p.id), ['preset-1']);
+  assert.deepEqual(
+    (await h.call('GET', '/api/presets')).body.map((p) => p.id),
+    ['preset-1'],
+  );
 
   // Divergence : suppression de A, ajout de C, changement de l'EQ de B et du limiteur de Cue.
   assert.equal((await h.call('DELETE', `/api/sources/${a.id}`)).status, 204);
@@ -66,6 +77,7 @@ test('presets : création, liste, application qui restaure exactement l\'instant
   await h.call('PUT', `/api/sources/${b.id}/processing/eq`, EQ(0.2));
   await h.call('PUT', '/api/outputs/cue/limiter', { enabled: false, ceilingDb: -1, durMs: 10, controlLag: 0 });
 
+  await h.call('PATCH', `/api/sources/${b.id}/processing/mix`, { useSplay: false });
   const before = h.langs[0].commands().length;
   const applied = await h.call('POST', '/api/presets/preset-1/apply');
   assert.equal(applied.status, 200);
@@ -80,7 +92,7 @@ test('presets : création, liste, application qui restaure exactement l\'instant
   assert.match(code, new RegExp(`~mxReplaceSource\\.\\("${b.id}"`));
   assert.match(code, new RegExp(`~mxAddSource\\.\\("${a.id}"`));
   assert.ok(code.indexOf('~mxRemoveSource') < code.indexOf('~mxAddSource'), 'retrait avant ajout');
-  assert.match(code, /~mxSetOutputStage\.\(\\cue, \\limiter/);
+  assert.match(code, /~mxOutputApply\.\(\\cue, \[\(op: \\ensure, key: \\infraHpf, /);
 
   // Les identifiants ne sont jamais réutilisés : la source suivante ne reprend pas celui de C.
   const d = (await h.call('POST', '/api/sources', { name: 'D', firstChannel: 20, width: 1 })).body;
@@ -88,13 +100,17 @@ test('presets : création, liste, application qui restaure exactement l\'instant
 });
 
 test('preset contenant un modèle indisponible : 409, session et fichier inchangés', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await sessionWithAB(h);
   await h.call('POST', '/api/presets', { name: 'P' });
   const file = h.presets.fileOf('preset-1');
   const preset = JSON.parse(fs.readFileSync(file, 'utf8'));
-  preset.content.outputs.master.compressor.model = 'FaustRMS';
-  preset.content.outputs.master.compressor.inserted = true;
+  const compressor = preset.content.lanes
+    .find((l) => l.outputId === 'master')
+    .steps.find((st) => st.stage === 'compressor').settings;
+  compressor.model = 'FaustRMS';
+  compressor.inserted = true;
   fs.writeFileSync(file, JSON.stringify(preset));
   const fileBefore = fs.readFileSync(file, 'utf8');
   const stateBefore = (await h.call('GET', '/api/state')).body;
@@ -109,7 +125,8 @@ test('preset contenant un modèle indisponible : 409, session et fichier inchang
 });
 
 test('presets : suppression, inconnu, nom invalide, moteur arrêté', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   assert.equal((await h.call('DELETE', '/api/presets/preset-9')).status, 404);
   assert.equal((await h.call('POST', '/api/presets/preset-9/apply')).status, 404);
   assert.equal((await h.call('POST', '/api/presets', { name: '' })).status, 400);

@@ -9,7 +9,8 @@
 // Lecture seule du routage configuré TimoxVasio (GET <apiUrl>/api/v1/state). Seules les routes
 // qui touchent les extrémités de scsynth (virtual:TimoxVasio:<pid>[@<processStart>]:input/output:<n>) sont
 // retenues. Aucune route n'est créée ni modifiée ici. Exposé à QML sous le nom `Vasio`.
-class TimoxVasioClient : public QObject {
+class TimoxVasioClient : public QObject
+{
     Q_OBJECT
     // [{ channel, sources: [{ endpointId, gainDb, mute }] }] : ce qui alimente chaque entrée de scsynth.
     Q_PROPERTY(QVariantList inputs READ inputs NOTIFY changed)

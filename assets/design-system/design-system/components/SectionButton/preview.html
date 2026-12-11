@@ -1,0 +1,12 @@
+<!-- @dsCard group="Structure" height=150 subtitle="SectionButton.qml · repli d'un groupe de réglages" -->
+<div class="col">
+  <div class="sb">▸ Gain et transposition</div>
+  <div class="sb open">▾ Égaliseur</div>
+  <div class="sb" style="color:var(--bandLow)">▾ Grave</div>
+</div>
+<style>
+body{margin:0;background:var(--sourceStrip);font-family:var(--font-sans)}
+.col{display:flex;flex-direction:column;gap:6px;padding:16px;width:200px}
+.sb{height:28px;display:flex;align-items:center;padding-left:8px;font-size:13px;color:var(--title);background:var(--panel);border-radius:var(--radius-sm)}
+.sb.open{background:var(--panel2)}
+</style>

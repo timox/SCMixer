@@ -1,3 +1,4 @@
+import { serviceIdentity } from '../src/runtime/service-identity.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,13 +33,23 @@ function fakeSystem({ processes = [], apiUp = true } = {}) {
     fetch: async (url, options = {}) => {
       sys.requests.push({ url, method: options.method ?? 'GET' });
       if (!apiUp) throw new Error('ECONNREFUSED');
-      return { ok: true, json: async () => ({ status: 'stopped' }) };
+      return {
+        ok: true,
+        headers: new Map([
+          ['X-SCMixer-Service', serviceIdentity],
+          ['X-SCMixer-Pid', String(sys.processes.find((p) => p.name === 'node.exe')?.pid)],
+        ]),
+        json: async () => ({ status: 'stopped' }),
+      };
     },
     kill: (pid) => {
       sys.killed.push(pid);
       sys.processes = sys.processes.filter((p) => p.pid !== pid);
     },
-    sleep: () => new Promise((resolve) => { setImmediate(resolve); }),
+    sleep: () =>
+      new Promise((resolve) => {
+        setImmediate(resolve);
+      }),
   };
   sys.registry = new ProcessRegistry({ dataDir, listProcesses: sys.deps.listProcesses });
   return sys;
@@ -53,7 +64,10 @@ test('start sans entrée : lance node src/main.js, inscrit le service, garde les
   assert.deepEqual(sys.spawned[0].args, ['src/main.js', '--sc-dir', 'C:\\SC']);
   assert.ok(sys.spawned[0].options.cwd.endsWith('engine'));
   const entries = sys.registry.entries();
-  assert.deepEqual(entries.find((e) => e.role === 'scsynth'), { ...entries.find((e) => e.role === 'scsynth'), pid: 42 });
+  assert.deepEqual(
+    entries.find((e) => e.role === 'scsynth'),
+    { ...entries.find((e) => e.role === 'scsynth'), pid: 42 },
+  );
   const service = entries.find((e) => e.role === 'service');
   assert.equal(service.pid, 5000);
   assert.equal(service.command, SERVICE_CMD);
@@ -74,11 +88,16 @@ test('start : API muette et processus disparu → code 1, entrée retirée', asy
     sys.spawned.push({ cmd, args, options });
     sys.processes.push({ pid: 6000, name: 'node.exe', command: SERVICE_CMD });
     // Le service s'arrête aussitôt (port occupé, par exemple) après avoir été relevé une fois.
-    setImmediate(() => { sys.processes = []; });
+    setImmediate(() => {
+      sys.processes = [];
+    });
     return { pid: 6000, unref() {} };
   };
   assert.equal(await run(['start'], sys.deps), 1);
-  assert.equal(sys.registry.entries().some((e) => e.role === 'service'), false);
+  assert.equal(
+    sys.registry.entries().some((e) => e.role === 'service'),
+    false,
+  );
 });
 
 test('stop : entrée vivante et de même commande → arrêt du moteur puis du PID, entrée retirée', async () => {
@@ -86,16 +105,23 @@ test('stop : entrée vivante et de même commande → arrêt du moteur puis du P
   sys.registry.add({ role: 'service', pid: 77, command: SERVICE_CMD });
   sys.registry.add({ role: 'scsynth', pid: 42, command: 'scsynth.exe' });
   assert.equal(await run(['stop'], sys.deps), 0);
-  assert.deepEqual(sys.requests.map((r) => `${r.method} ${r.url}`), ['POST http://127.0.0.1:3999/api/engine/stop']);
+  assert.deepEqual(
+    sys.requests.map((r) => `${r.method} ${r.url}`),
+    ['POST http://127.0.0.1:3999/api/engine/stop'],
+  );
   assert.deepEqual(sys.killed, [77]);
-  assert.deepEqual(sys.registry.entries().map((e) => e.role), ['scsynth']);
+  assert.deepEqual(
+    sys.registry.entries().map((e) => e.role),
+    ['scsynth'],
+  );
 });
 
 test('stop : un refus ENGINE_BUSY conserve le service et son registre', async () => {
   const sys = fakeSystem({ processes: [{ pid: 77, name: 'node.exe', command: SERVICE_CMD }] });
   sys.registry.add({ role: 'service', pid: 77, command: SERVICE_CMD });
   sys.deps.fetch = async () => ({
-    ok: false, status: 409,
+    ok: false,
+    status: 409,
     json: async () => ({ error: { code: 'ENGINE_BUSY', message: 'Restauration en cours' } }),
   });
   assert.equal(await run(['stop'], sys.deps), 1);
@@ -130,4 +156,13 @@ test('status, puis argument inconnu → code 2', async () => {
   assert.equal(await run(['restart'], sys.deps), 2);
   assert.equal(await run([], sys.deps), 2);
   assert.equal(sys.spawned.length, 0);
+});
+
+test('une ancienne API ne peut pas être réutilisée par une autre installation', async () => {
+  const sys = fakeSystem({ processes: [{ pid: 77, name: 'node.exe', command: SERVICE_CMD }] });
+  sys.registry.add({ role: 'service', pid: 77, command: SERVICE_CMD });
+  sys.deps.fetch = async () => ({ ok: true, headers: new Map(), json: async () => ({ status: 'running' }) });
+  assert.equal(await run(['start'], sys.deps), 1);
+  assert.deepEqual(sys.killed, []);
+  assert.deepEqual(sys.spawned, []);
 });

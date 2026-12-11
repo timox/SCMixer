@@ -16,7 +16,8 @@ function oscMessage(address, ...args) {
     if (typeof a === 'string') parts.push(oscString(a));
     else {
       const b = Buffer.alloc(4);
-      if (Number.isInteger(a)) b.writeInt32BE(a); else b.writeFloatBE(a);
+      if (Number.isInteger(a)) b.writeInt32BE(a);
+      else b.writeFloatBE(a);
       parts.push(b);
     }
   }
@@ -55,7 +56,12 @@ test('OscListener reçoit un message UDP sur un port choisi par le système', as
 test('run enveloppe le code, résout sur ack ok', async () => {
   const listener = new FakeListener();
   const sent = [];
-  const lang = { interpret: async (code) => { sent.push(code); setImmediate(() => listener.ack(reqIdOf(code), 'ok', 'payload')); } };
+  const lang = {
+    interpret: async (code) => {
+      sent.push(code);
+      setImmediate(() => listener.ack(reqIdOf(code), 'ok', 'payload'));
+    },
+  };
   const q = new CommandQueue({ lang, listener });
   const r = await q.run('~mxRemoveSource.(\\a)');
   assert.equal(r, 'payload');
@@ -65,15 +71,23 @@ test('run enveloppe le code, résout sur ack ok', async () => {
 
 test('erreur sclang devient ApiError SC_COMMAND_FAILED 502', async () => {
   const listener = new FakeListener();
-  const lang = { interpret: async (code) => { setImmediate(() => listener.ack(reqIdOf(code), 'error', 'boom')); } };
+  const lang = {
+    interpret: async (code) => {
+      setImmediate(() => listener.ack(reqIdOf(code), 'error', 'boom'));
+    },
+  };
   const q = new CommandQueue({ lang, listener });
   await assert.rejects(q.run('x'), (e) => e.code === 'SC_COMMAND_FAILED' && e.status === 502 && /boom/.test(e.message));
 });
 
-test('exécution strictement sérielle : la commande suivante attend l\'ack', async () => {
+test("exécution strictement sérielle : la commande suivante attend l'ack", async () => {
   const listener = new FakeListener();
   const sent = [];
-  const lang = { interpret: async (code) => { sent.push(code); } };
+  const lang = {
+    interpret: async (code) => {
+      sent.push(code);
+    },
+  };
   const q = new CommandQueue({ lang, listener });
   const a = q.run('A');
   const b = q.run('B');
@@ -88,10 +102,14 @@ test('exécution strictement sérielle : la commande suivante attend l\'ack', as
   await b;
 });
 
-test('un ack d\'un autre identifiant est ignoré ; la commande suivante part après une erreur', async () => {
+test("un ack d'un autre identifiant est ignoré ; la commande suivante part après une erreur", async () => {
   const listener = new FakeListener();
   const sent = [];
-  const lang = { interpret: async (code) => { sent.push(code); } };
+  const lang = {
+    interpret: async (code) => {
+      sent.push(code);
+    },
+  };
   const q = new CommandQueue({ lang, listener });
   const a = q.run('A');
   const b = q.run('B');
@@ -112,7 +130,14 @@ test('délai dépassé : SC_COMMAND_FAILED', async () => {
 
 test('échec de interpret : SC_COMMAND_FAILED ; dispose rejette les commandes en attente', async () => {
   const listener = new FakeListener();
-  const q1 = new CommandQueue({ lang: { interpret: async () => { throw new Error('syntaxe'); } }, listener });
+  const q1 = new CommandQueue({
+    lang: {
+      interpret: async () => {
+        throw new Error('syntaxe');
+      },
+    },
+    listener,
+  });
   await assert.rejects(q1.run('A'), (e) => e.code === 'SC_COMMAND_FAILED' && /syntaxe/.test(e.message));
   const q2 = new CommandQueue({ lang: { interpret: async () => {} }, listener });
   const p = q2.run('A');
@@ -126,7 +151,12 @@ test('échec de interpret : SC_COMMAND_FAILED ; dispose rejette les commandes en
 test('run avec result : la dernière expression est renvoyée dans le message', async () => {
   const listener = new FakeListener();
   let code;
-  const lang = { interpret: async (c) => { code = c; setImmediate(() => listener.ack(reqIdOf(c), 'ok', '[1,2]')); } };
+  const lang = {
+    interpret: async (c) => {
+      code = c;
+      setImmediate(() => listener.ack(reqIdOf(c), 'ok', '[1,2]'));
+    },
+  };
   const q = new CommandQueue({ lang, listener });
   assert.equal(await q.run('1+1', { result: true }), '[1,2]');
   assert.match(code, /\.asString\)/);
@@ -134,10 +164,25 @@ test('run avec result : la dernière expression est renvoyée dans le message', 
 
 test('throw synchrone de interpret : SC_COMMAND_FAILED ; la commande finit par un saut de ligne avant la fermeture', async () => {
   const listener = new FakeListener();
-  const q1 = new CommandQueue({ lang: { interpret: () => { throw new Error('sync'); } }, listener });
+  const q1 = new CommandQueue({
+    lang: {
+      interpret: () => {
+        throw new Error('sync');
+      },
+    },
+    listener,
+  });
   await assert.rejects(q1.run('A'), (e) => e.code === 'SC_COMMAND_FAILED' && /sync/.test(e.message));
   let code;
-  const q2 = new CommandQueue({ lang: { interpret: async (c) => { code = c; setImmediate(() => listener.ack(reqIdOf(c))); } }, listener });
+  const q2 = new CommandQueue({
+    lang: {
+      interpret: async (c) => {
+        code = c;
+        setImmediate(() => listener.ack(reqIdOf(c)));
+      },
+    },
+    listener,
+  });
   await q2.run('x // commentaire');
   assert.ok(code.includes('x // commentaire' + String.fromCharCode(10) + '}.value'));
 });
@@ -147,7 +192,11 @@ test('commande longue : passée à sclang par un fichier chargé, supprimé apr�
   const { MAX_INLINE_BYTES } = await import('../src/runtime/command-queue.js');
   const listener = new FakeListener();
   const sent = [];
-  const lang = { interpret: (code) => { sent.push(code); } };
+  const lang = {
+    interpret: (code) => {
+      sent.push(code);
+    },
+  };
   const queue = new CommandQueue({ lang, listener });
   const long = `~mxBig.(${'1, '.repeat(MAX_INLINE_BYTES)}1)`;
   const done = queue.run(long);

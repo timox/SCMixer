@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { WebSocket } from 'ws';
+import { startHarness } from './helpers/api-harness.js';
+import { ANALYZER_BANDS_HZ } from '../src/contract/analyzer.js';
+
+const spectrumCommands = (h) =>
+  h.langs
+    .at(-1)
+    .commands()
+    .filter((code) => code.includes('~mxLaneSpectrumSet.('));
+
+/** Prochain événement laneSpectrum du canal d'état, ou null après `ms`. */
+function nextSpectrum(ws, ms = 300) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      ws.off('message', onMessage);
+      resolve(null);
+    }, ms);
+    function onMessage(data) {
+      const event = JSON.parse(data);
+      if (event.type !== 'laneSpectrum') return;
+      clearTimeout(timer);
+      ws.off('message', onMessage);
+      resolve(event.data);
+    }
+    ws.on('message', onMessage);
+  });
+}
+
+test('spectre de couloir : ensemble demandé, relais filtré, reconstruction après mutation et arrêt', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  const lanes = (await h.call('GET', '/api/lanes')).body;
+  const source = lanes.find((l) => l.kind === 'source');
+  const master = lanes.find((l) => l.outputId === 'master');
+
+  const initial = await h.call('GET', '/api/lanes/spectrum');
+  assert.deepEqual(initial.body, { laneIds: [], unplaced: [], bandsHz: [...ANALYZER_BANDS_HZ], rateHz: 15 });
+  assert.equal((await h.call('PUT', '/api/lanes/spectrum', { laneIds: 'x' })).status, 400);
+  assert.equal((await h.call('PUT', '/api/lanes/spectrum', { laneIds: ['absent'] })).status, 404);
+  // Rien à arrêter : aucune commande envoyée à sclang.
+  assert.equal((await h.call('PUT', '/api/lanes/spectrum', { laneIds: [] })).status, 200);
+  assert.equal(spectrumCommands(h).length, 0);
+
+  const ws = new WebSocket(`ws://127.0.0.1:${h.port}/api/ws`);
+  t.after(() => ws.terminate());
+  await once(ws, 'message');
+  const values = Array(31).fill(0.01);
+  const relay = (laneId) =>
+    h.langs.at(-1).listener.emit('message', { address: '/mx/lane-spectrum', args: [laneId, ...values] });
+
+  const pending = nextSpectrum(ws);
+  relay(source.id);
+  assert.equal(await pending, null, 'aucun événement avant la demande');
+
+  const started = await h.call('PUT', '/api/lanes/spectrum', { laneIds: [source.id, master.id, source.id] });
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  assert.deepEqual(started.body.laneIds, [source.id, master.id]);
+  const [command] = spectrumCommands(h);
+  assert.ok(command.includes(`["${source.id}","source","${source.sourceId}"]`));
+  assert.ok(command.includes(`["${master.id}","output","master"]`));
+
+  const received = nextSpectrum(ws, 2000);
+  relay(source.id);
+  const event = await received;
+  assert.equal(event.laneId, source.id);
+  assert.equal(event.bands.length, 31);
+  assert.equal(event.bands[0], -40);
+  const ignored = nextSpectrum(ws);
+  relay('other-lane');
+  assert.equal(await ignored, null, 'un couloir non demandé est filtré');
+
+  // Une mutation des couloirs reconstruit les nœuds d'analyse dans la même commande.
+  const before = spectrumCommands(h).length;
+  const muted = await h.call('PATCH', `/api/lanes/${source.id}/monitor`, { revision: source.revision, mute: true });
+  assert.equal(muted.status, 200, JSON.stringify(muted.body));
+  const refreshed = spectrumCommands(h);
+  assert.equal(refreshed.length, before + 1);
+  assert.match(refreshed.at(-1), /~mxLaneSpectrumSet\.\(\[\[/);
+  assert.ok(refreshed.at(-1).includes(source.id));
+
+  const stopped = await h.call('PUT', '/api/lanes/spectrum', { laneIds: [] });
+  assert.deepEqual(stopped.body.laneIds, []);
+  assert.ok(spectrumCommands(h).at(-1).includes('~mxLaneSpectrumSet.([],['));
+  const after = nextSpectrum(ws);
+  relay(source.id);
+  assert.equal(await after, null, 'plus d’événement après l’arrêt');
+});
+
+test('spectre de couloir : couloirs sans graphe signalés, échec sclang en 502, moteur arrêté en 409', async (t) => {
+  let reply = 'ok|lane-x';
+  const h = await startHarness({
+    lang: { reply: (code) => (code.includes('~mxLaneSpectrumSet.(') ? reply : undefined) },
+  });
+  t.after(() => h.close());
+  const master = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
+  const placed = await h.call('PUT', '/api/lanes/spectrum', { laneIds: [master.id] });
+  assert.deepEqual(placed.body.unplaced, ['lane-x']);
+  reply = 'failed|Analyse de couloir non chargée';
+  const failed = await h.call('PUT', '/api/lanes/spectrum', { laneIds: [master.id] });
+  assert.equal(failed.status, 502);
+  assert.match(failed.body.error.message, /non chargée/);
+  assert.deepEqual((await h.call('GET', '/api/lanes/spectrum')).body.laneIds, []);
+  await h.engine.stop();
+  assert.equal((await h.call('PUT', '/api/lanes/spectrum', { laneIds: [master.id] })).status, 409);
+  assert.equal((await h.call('PUT', '/api/lanes/spectrum', { laneIds: [] })).status, 200);
+});

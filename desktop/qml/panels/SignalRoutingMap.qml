@@ -1,267 +1,526 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Layouts
 import QtQuick.Shapes
-import "../controls"
-import "../controls/Theme.js" as Theme
-import "GraphLayout.js" as GraphLayout
+import SCMixer.Style as Styled
+import SCMixer.Theme
+import SCMixer.Graph
+import "GraphNavigation.js" as Navigation
 
-ColumnLayout {
+Flickable {
     id: view
-    required property var groups
-    required property var links
-    property var client: null
-    property bool running: false
-    property var tree: null
-    property string selectionKind: "root"
-    property string selectionId: ""
-    signal navigate(string kind, string id)
-
-    property string lastBus: ""
-    readonly property string busId: selectionKind === "bus" ? selectionId :
-        selectionKind === "synth" && links.some(e => e.busId === lastBus && (e.from === selectionId || e.to === selectionId)) ? lastBus : ""
-    function inspectBus(id) {
-        lastBus = id;
-        navigate("bus", id);
-    }
-    function followSelection() {
-        if (selectionKind === "bus") lastBus = selectionId;
-        else if (!busId) lastBus = "";
-        if (selectionKind === "root") {
-            viewport.contentX = 0;
-            viewport.contentY = 0;
-            return;
+    property var snapshot: ({})
+    property string selectedId: ""
+    property int detailLevel: 1
+    property var folded: ({})
+    property var activity: ({})
+    property bool circuitsActive: false
+    property var movePanel: null
+    property bool draggingBlock: false
+    property point pointer: Qt.point(0,0)
+    function box(id) { return diagram.tiles.find(tile => tile.id === id) || diagram.frames.find(frame => frame.id === id) }
+    function aim() {
+        if (!draggingBlock || !movePanel || !["preview","choosing"].includes(movePanel.phase)) return
+        let closest = -1, distance = Infinity
+        for (const [i,target] of movePanel.targets.entries()) {
+            const rect = box(target.anchor)
+            if (!rect) continue
+            const dx = pointer.x - rect.x, dy = pointer.y - rect.y
+            if (dx < -metrics.padding || dx > rect.w + metrics.padding || dy < -metrics.padding || dy > rect.h + metrics.padding) continue
+            const d = target.kind === "before" ? Math.abs(dx) : target.kind === "after" ? Math.abs(dx - rect.w) : 0
+            if (d < distance) { distance = d; closest = i }
         }
-        const cell = diagram.cells.find(c => c.kind === selectionKind && c.id === selectionId);
-        if (!cell) return;
-        const x = sheet.cellX(cell) * zoom, y = sheet.cellY(cell) * zoom;
-        viewport.contentX = Math.max(0, Math.min(x - 8, Math.max(viewport.contentX, x + viewport.cardWidth * zoom - viewport.width + 8)));
-        viewport.contentY = Math.max(0, Math.min(y - 8, Math.max(viewport.contentY, y + viewport.cardHeight * zoom - viewport.height + 8)));
+        if (closest !== movePanel.index) movePanel.choose(closest,false)
     }
-    Timer { id: follow; interval: 0; onTriggered: view.followSelection() }
-    onSelectionKindChanged: follow.restart()
-    onSelectionIdChanged: follow.restart()
-    readonly property string scopeKind: busId ? "bus" : ["synth", "group"].includes(selectionKind) ? selectionKind : "root"
-    readonly property string scopeId: busId || (scopeKind === "root" ? "" : selectionId)
-    readonly property var diagram: GraphLayout.project(groups, links, tree, scopeKind, scopeId, busId)
-    readonly property var target: selectionKind === "target" ? groups.find(g => g.id === selectionId) : diagram.target
-    property var offsets: ({})
-    function positionKey(cell) { return JSON.stringify([scopeKind, scopeId, cell.kind, cell.id]); }
-    function moveCell(cell, dx, dy) {
-        const pos = offsets[positionKey(cell)] || Qt.point(0, 0);
-        const x = Math.max(16 - sheet.xAt(cell.column), pos.x + dx);
-        const y = Math.max(34 - sheet.yAt(cell.row), pos.y + dy);
-        offsets = Object.assign({}, offsets, { [positionKey(cell)]: Qt.point(x, y) });
+    Connections {
+        target: view.movePanel
+        function onTargetsChanged() { Qt.callLater(view.aim) }
+        function onAvailableChanged() { if (!view.movePanel.available) view.draggingBlock = false }
+    }
+    component MoveHandle: Item {
+        id: handle
+        required property string blockId
+        required property bool revealed
+        objectName: "graph-move-handle-" + blockId
+        visible: view.movePanel?.available === true && (revealed || mouse.containsMouse || mouse.pressed)
+        width: Theme.graphBadgeSizeSmall
+        height: parent.height
+        anchors.right: parent.right
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Déplacer %1").arg(view.nav.byId.get(blockId)?.label || blockId)
+        Accessible.onPressAction: view.movePanel.begin(blockId,1)
+        Rectangle { anchors.fill: parent; radius: Theme.radiusSmall; color: Theme.bgRaised }
+        Text { anchors.centerIn: parent; text: "⠿"; color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
+        MouseArea {
+            id: mouse
+            anchors.fill: parent; hoverEnabled: true; preventStealing: true
+            enabled: !view.movePanel?.busy && !view.movePanel?.denials[handle.blockId]
+            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            onPressed: event => {
+                view.picked(handle.blockId)
+                view.movePanel.begin(handle.blockId,0)
+                view.pointer = mapToItem(sheet,event.x,event.y)
+                view.draggingBlock = true
+            }
+            onPositionChanged: event => {
+                if (!pressed) return
+                view.pointer = mapToItem(sheet,event.x,event.y); view.aim()
+            }
+            onReleased: {
+                view.draggingBlock = false
+                if (view.movePanel.phase !== "error") view.movePanel.confirm()
+            }
+            onCanceled: { view.draggingBlock = false; if (!view.movePanel.busy) view.movePanel.clear() }
+        }
+        Styled.ToolTip.visible: reasonHover.hovered && !!view.movePanel?.denials[blockId]
+        Styled.ToolTip.text: view.movePanel?.denials[blockId] || ""
+        HoverHandler { id: reasonHover }
     }
     property real zoom: 1
-    spacing: 5
-
-    GraphActivity {
-        id: activity
-        client: view.client
-        active: activeFilter.checked && view.visible && view.running
+    signal picked(string id)
+    signal foldRequested(string id)
+    readonly property var nav: Navigation.index(snapshot)
+    FontMetrics { id: caption; font.family:Theme.fontSans; font.pixelSize: Theme.fontCaption }
+    FontMetrics { id: mono; font.family:Theme.fontMono; font.pixelSize:Theme.fontMonoNormal }
+    readonly property var metrics: ({
+        padding:Math.round(Theme.graphFramePadding*zoom), rowGap:Math.round(Theme.graphRowGap*zoom),
+        railGap:Math.round(Theme.graphRailGap*zoom), badge:Theme.graphBadgeSizeSmall,
+        nodeWidth:Math.round(Theme.graphNodeWidth*zoom), nodeHeight:Math.max(
+            detailLevel === 2 ? Math.ceil(2*mono.height+Theme.graphControlGap) : caption.height+Theme.graphFramePadding,
+            Math.round(Theme.graphNodeHeight*zoom)),
+        detailWidth:Math.round(Theme.graphDetailWidth*zoom), titleWidth:Theme.graphGroupTitleWidth,
+        viewportWidth:view.width, viewportHeight:view.height,
+        groupIdWidth:g=>caption.advanceWidth(qsTr("Groupe #%1").arg(g.nodeId)),
+        nodePortsWidth:n=>caption.advanceWidth(view.shortPorts(n)),
+        nodeTitleWidth:n=>caption.advanceWidth(nav.byId.get(n.id).label),
+        nodeDetailWidth:n=>Math.max(caption.advanceWidth(nav.byId.get(n.id).label),
+            ...view.detailLines(n).map(line=>mono.advanceWidth(line))),
+        groupTextWidth:g=>caption.advanceWidth(nav.byId.get(g.id).label),
+        busTextWidth:b=>caption.advanceWidth(b.hardwareOutput ? qsTr("Sortie %1").arg(Navigation.range(b)) : Navigation.range(b)),
+        rangeTextWidth:b=>caption.advanceWidth(Navigation.range(b).split(" · ")[0]),
+        countTextWidth:n=>mono.advanceWidth(qsTr("%1 nœuds, replié").arg(n))
+    })
+    readonly property var diagram: GraphLayout.project(snapshot,detailLevel,folded,metrics)
+    readonly property var selected: nav.byId.get(selectedId)
+    readonly property var trail: Navigation.path(nav, selectedId)
+    readonly property var nearGroup: trail.filter(e => e.category === "group").pop()
+    readonly property var endpoints: selected?.category === "bus"
+        ? new Set(selected.item.writers.concat(selected.item.readers)) : new Set()
+    readonly property var visibleKinds: [...new Set(diagram.tiles.map(t=>nav.byId.get(t.id).kind)
+        .concat(diagram.frames.some(f=>!f.root) ? ["group"] : [], diagram.labels.length ? ["bus"] : []))]
+    readonly property bool hasLane: !!paths.lane
+    property string hoverBus: ""
+    property Item focusedControl: null
+    readonly property var paths: {
+        const path = {normal:"",returnPath:"",silent:"",unknown:"",sound:"",accent:"",lane:""}
+        for (const stroke of diagram.strokes) {
+            const pickedBus = stroke.bus === selectedId
+            if (stroke.branch || pickedBus || stroke.bus === hoverBus) path.lane += stroke.path
+            if (pickedBus || stroke.bus === hoverBus) path.accent += stroke.path
+            let key = "normal"
+            if (circuitsActive) {
+                const state = activity[stroke.writer]
+                key = state === true ? "sound" : state === false ? "silent" : "unknown"
+            } else if (stroke.role === "return" || stroke.role === "feedback") key = "returnPath"
+            path[key] += stroke.path
+        }
+        return path
     }
-    onGroupsChanged: activity.clear()
-
-    Flow {
-        Layout.fillWidth: true
-        spacing: 4
-        ActionButton {
-            objectName: "route-overview"
-            enabled: view.selectionKind !== "root"
-            label: qsTr("Vue d’ensemble")
-            onClicked: view.navigate("root", "")
+    function busAt(x,y) {
+        const tolerance=Theme.graphPinSize/2
+        let hit="", distance=tolerance
+        for (const stroke of diagram.strokes) {
+            const p=stroke.points
+            for (let i=1;i<p.length;i++) {
+                const a=p[i-1], b=p[i]
+                const dx=x-Math.max(Math.min(a[0],b[0]), Math.min(x, Math.max(a[0],b[0])))
+                const dy=y-Math.max(Math.min(a[1],b[1]), Math.min(y, Math.max(a[1],b[1])))
+                const d=Math.hypot(dx,dy)
+                if (d<distance) { hit=stroke.bus; distance=d }
+            }
         }
-        ActionButton { label: "−"; Accessible.name: qsTr("Réduire le zoom"); enabled: view.zoom > 0.6; onClicked: view.zoom = Math.max(0.6, view.zoom - 0.2) }
-        ActionButton { label: "+"; Accessible.name: qsTr("Agrandir le zoom"); enabled: view.zoom < 1.8; onClicked: view.zoom = Math.min(1.8, view.zoom + 0.2) }
-        ActionButton {
-            objectName: "route-arrange"
-            visible: Object.keys(view.offsets).length > 0
-            label: qsTr("Réorganiser")
-            Accessible.name: qsTr("Rétablir la disposition automatique de la carte")
-            onClicked: view.offsets = ({})
+        return hit
+    }
+    function ports(items) { return (items || []).map(Navigation.range).join(", ") || "—" }
+    function shortPorts(node) {
+        function ranges(ports) { return (ports || []).map(Navigation.channelRange).join(", ") || "—" }
+        return "⇥ " + ranges(node.reads) + "   ⇤ " + ranges(node.writes)
+    }
+    function detailLines(node) {
+        return ["#" + node.nodeId + " " + node.synthDef, "⇥ " + ports(node.reads), "⇤ " + ports(node.writes)]
+    }
+    function revealSelection() {
+        if (!width || !height) return
+        const id=selectedId
+        const tile=diagram.tiles.find(t=>t.id===id)
+        const rect=tile || diagram.labels.find(l=>l.bus.id===id)
+                || diagram.frames.find(f=>f.id===id)
+        if (!rect) return
+        const margin=Theme.graphFramePadding
+        const rw=rect.w || rect.width || Theme.graphNodeWidth, rh=rect.h || Theme.graphNodeHeight
+        const owner=diagram.frames.find(f=>f.id===(tile?.parent || rect.owner))
+        function position(offset, start, extent, parentStart, viewport, total) {
+            const end = start + Math.min(viewport,extent) + margin
+            const first = parentStart !== undefined && end - parentStart + margin <= viewport ? parentStart : start
+            return Math.max(0, Math.min(total-viewport,first-margin,Math.max(offset,end-viewport)))
         }
-        CheckBox {
-            id: activeFilter
-            objectName: "route-active-circuits"
-            enabled: view.running
-            text: qsTr("Circuits actifs")
-            Accessible.description: qsTr("Signale les crêtes détectées aux points mesurés. Les autres liaisons restent fines.")
+        contentX=position(contentX,rect.x,rw,owner?.x,width,contentWidth)
+        contentY=position(contentY,rect.y,rh,owner?.y,height,contentHeight)
+    }
+    onSelectedIdChanged: Qt.callLater(revealSelection)
+    onWidthChanged: Qt.callLater(revealSelection)
+    onHeightChanged: Qt.callLater(revealSelection)
+    function zoomAt(value, anchor) {
+        const rx=(contentX+anchor.x)/contentWidth, ry=(contentY+anchor.y)/contentHeight
+        zoom=Math.min(Theme.graphZoomMax, Math.max(Theme.graphZoomMin,value))
+        contentX=Math.max(0, Math.min(contentWidth-width, rx*contentWidth-anchor.x))
+        contentY=Math.max(0, Math.min(contentHeight-height, ry*contentHeight-anchor.y))
+    }
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+    contentWidth: Math.max(width, diagram.width)
+    contentHeight: Math.max(height, diagram.height)
+    ScrollBar.horizontal: Styled.ScrollBar {}
+    ScrollBar.vertical: Styled.ScrollBar {}
+    WheelHandler {
+        acceptedModifiers: Qt.ControlModifier
+        target: null
+        onWheel: event => {
+            const anchor=view.mapFromItem(null,point.scenePosition)
+            view.zoomAt(view.zoom * Math.pow(targetScaleMultiplier,event.angleDelta.y / 120),anchor)
+            event.accepted=true
         }
     }
-    Flow {
-        Layout.fillWidth: true
-        visible: view.target?.lanes?.length > 0
-        spacing: 4
+    PinchHandler {
+        target: null
+        property real initialZoom: 1
+        onActiveChanged: if (active) initialZoom=view.zoom
+        onScaleChanged: if (active) view.zoomAt(initialZoom*activeScale,view.mapFromItem(null,centroid.scenePosition))
+    }
+
+    Rectangle {
+        id: sheet
+        width: view.contentWidth; height: view.contentHeight
+        color: Theme.bgCanvas
         Repeater {
-            model: view.target?.lanes || []
-            delegate: ActionButton {
+            model: view.diagram.frames
+            delegate: Rectangle {
                 required property var modelData
-                objectName: "zoom-bus-" + modelData.id
-                label: qsTr("Bus %1").arg(GraphLayout.busRange(modelData))
-                Accessible.name: qsTr("Ouvrir %1").arg(modelData.label)
-                enabled: view.selectionKind !== "bus" || view.selectionId !== modelData.id
-                onClicked: view.inspectBus(modelData.id)
+                objectName: "route-zone-" + modelData.id
+                z: 1; x: modelData.x; y: modelData.y; width: modelData.w; height: modelData.h
+                radius: Theme.radiusCard
+                color: Navigation.zone(view.nav.byId.get(modelData.id),view.trail,Theme)
             }
         }
-    }
-
-    Flickable {
-        id: viewport
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        clip: true
-        readonly property real gap: 48
-        readonly property real cardWidth: Math.max(88, Math.min(200,(width - 32 - gap) / 2))
-        readonly property real step: Math.max(cardWidth + gap, (width - 40 - cardWidth) / Math.max(1, view.diagram.columns - 1))
-        readonly property int cardHeight: 50
-        readonly property int rowHeight: 100
-        contentWidth: Math.max(width, sheet.width * view.zoom)
-        contentHeight: Math.max(height, sheet.height * view.zoom)
-        ScrollBar.horizontal: ScrollBar {}
-        ScrollBar.vertical: ScrollBar {}
-        boundsBehavior: Flickable.StopAtBounds
-
-        Item {
-            id: sheet
-            transformOrigin: Item.TopLeft
-            scale: view.zoom
-            width: Math.max(viewport.width, ...view.diagram.cells.map(c => cellX(c) + viewport.cardWidth + 18))
-            height: Math.max(viewport.height, ...view.diagram.cells.map(c => cellY(c) + viewport.cardHeight + 20))
-            function xAt(column) { return 16 + column * viewport.step }
-            function yAt(row) { return 34 + row * viewport.rowHeight }
-            function cellX(c) { return Math.max(16, xAt(c.column) + (view.offsets[view.positionKey(c)]?.x || 0)) }
-            function cellY(c) { return Math.max(34, yAt(c.row) + (view.offsets[view.positionKey(c)]?.y || 0)) }
-
-            Repeater {
-                model: view.diagram.frames
-                delegate: Rectangle {
-                    id: frame
-                    required property var modelData
-                    readonly property var members: view.diagram.cells.filter(c => String(c.g.groupId ?? c.g.id) === modelData.id)
-                    x: Math.min(...members.map(c => sheet.cellX(c))) - 8
-                    y: Math.min(...members.map(c => sheet.cellY(c))) - 28
-                    width: Math.max(...members.map(c => sheet.cellX(c))) + viewport.cardWidth + 8 - x
-                    height: Math.max(...members.map(c => sheet.cellY(c))) + viewport.cardHeight + 8 - y
-                    radius: 6
-                    color: Qt.rgba(0.45,0.68,0.64, view.selectionKind === "group" && view.selectionId === modelData.id ? 0.17 : 0.055)
-                    border.color: view.selectionKind === "group" && view.selectionId === modelData.id ? Theme.accent : Theme.line
-                    ToolButton {
-                        id: groupButton
-                        objectName: "route-group-" + frame.modelData.id
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        width: parent.width; height: 27
-                        enabled: frame.modelData.known
-                        text: (frame.modelData.known ? qsTr("Groupe #%1 · ").arg(frame.modelData.id) : "") + frame.modelData.labels.join(" / ")
-                        Accessible.name: text
-                        onClicked: view.navigate("group", frame.modelData.id)
-                        contentItem: RowLayout {
-                            spacing: 5
-                            GraphBadge { glyphRole: "group"; implicitWidth: 18; implicitHeight: 18 }
-                            Label { text: groupButton.text; color: Theme.dim; font.pixelSize: Theme.fontSmall; Layout.fillWidth: true; elide: Text.ElideRight }
-                        }
-                    }
+        Shape {
+            z: 1; anchors.fill: parent; preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeColor: Theme.busLane; fillColor: "transparent"
+                strokeWidth: Theme.graphFramePadding
+                PathSvg { path: view.paths.lane }
+            }
+        }
+        Repeater {
+            model: view.diagram.frames
+            delegate: Shape {
+                id: frame
+                required property var modelData
+                objectName: "route-frame-" + modelData.id
+                z: 2; visible: !modelData.root
+                x:modelData.x; y:modelData.y; width:modelData.w; height:modelData.h
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    readonly property bool closest: view.nearGroup?.item.id === frame.modelData.id
+                    strokeColor: closest ? Theme.accent : Theme.borderStrong; fillColor: "transparent"
+                    strokeWidth: closest ? Theme.graphFocusStroke : Theme.graphFrameStroke
+                    PathRectangle { width:frame.width; height:frame.height; radius: Theme.radiusCard }
                 }
             }
-
-            Repeater {
-                model: view.diagram.wires
-                delegate: Shape {
-                    id: cable
-                    required property var modelData
-                    objectName: "route-" + modelData.from + "-" + modelData.to
-                    readonly property bool highlighted: (view.selectionKind === "bus" && view.selectionId === modelData.bus)
-                        || (["target","synth"].includes(view.selectionKind) && [modelData.from,modelData.to].includes(view.selectionId))
-                    readonly property real x1: sheet.cellX(modelData.writer) + viewport.cardWidth
-                    readonly property real x2: sheet.cellX(modelData.reader)
-                    readonly property real y1: sheet.cellY(modelData.writer) + viewport.cardHeight / 2
-                    readonly property real y2: sheet.cellY(modelData.reader) + viewport.cardHeight / 2
-                    readonly property real midX: (x1 + x2) / 2
-                    readonly property real bend: y1 === y2 && modelData.reader.column - modelData.writer.column > 1 ? 46 : 0
-                    readonly property real markT: 0.88
-                    readonly property real otherT: 1 - markT
-                    readonly property string level: activity.levelFor(modelData.writer, true)
-                    z: highlighted || level === "sound" ? 1 : 0
-                    width: sheet.width; height: sheet.height
+        }
+        GraphRails { objectName: "route-signal-rails"; z: view.circuitsActive ? 4 : 3; anchors.fill: parent; paths: view.paths }
+        Shape {
+            objectName: "route-selection-outline"
+            z: view.circuitsActive ? 3 : 4; anchors.fill: parent; preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeColor: Theme.accent; strokeWidth: view.circuitsActive ? Theme.graphStrokeActive + Theme.graphStroke : Theme.graphStrokeActive; fillColor: "transparent"
+                PathSvg { path: view.paths.accent }
+            }
+        }
+        MouseArea {
+            z: 4; anchors.fill: parent
+            hoverEnabled: true
+            onPositionChanged: event=> { view.hoverBus=view.busAt(event.x,event.y) }
+            onExited: view.hoverBus=""
+            onClicked: event=> { const id=view.busAt(event.x,event.y); if (id) view.picked(id) }
+        }
+        Repeater {
+            model:view.diagram.frames.filter(f=>f.summaryCard)
+            delegate: Rectangle {
+                required property var modelData
+                z:5; x:modelData.x+border.width; y:modelData.y+border.width
+                width:modelData.w-border.width*2; height:modelData.h-border.width*2; radius:Theme.radiusCard
+                border.width:Theme.graphFrameStroke; border.color:Theme.controlBorder
+                color:Theme.bgSurface
+                Rectangle {
+                    anchors.fill:parent; radius:parent.radius
+                    color:Navigation.zone(view.nav.byId.get(modelData.id),view.trail,Theme)
+                }
+            }
+        }
+        Repeater {
+            model: view.diagram.tiles.filter(t => t.columnLabel)
+            delegate: Text {
+                required property var modelData
+                z: 5; x: modelData.x; y: modelData.columnLabelY; width: modelData.w
+                text: modelData.columnLabel
+                font.pixelSize: Theme.fontCaption
+                color: Theme.textSecondary
+                elide: Text.ElideRight
+            }
+        }
+        Repeater {
+            model: view.diagram.tiles
+            delegate: Rectangle {
+                id: tile
+                required property var modelData
+                objectName: "route-tile-" + modelData.id
+                z: 5; x:modelData.x; y:modelData.y; width:modelData.w; height:modelData.h
+                color: Theme.bgSurface; radius: Theme.radiusChip
+                border.width: chosen ? Theme.graphFocusStroke : (modelData.compact ? 0 : Theme.graphFrameStroke)
+                border.color: chosen ? Theme.accent : Theme.controlBorder
+                readonly property bool chosen: view.selectedId===modelData.id || view.endpoints.has(modelData.id)
+                Rectangle {
+                    anchors.fill: parent; anchors.margins:tile.border.width
+                    radius:tile.radius; color:Theme.selectionZone4; visible:tile.modelData.id===view.selectedId
+                }
+            }
+        }
+        Repeater {
+            model: view.diagram.tiles
+            delegate: GraphMapControl {
+                id: tileButton
+                required property var modelData
+                objectName: "route-port-" + modelData.id
+                readonly property var entry: view.nav.byId.get(modelData.id)
+                readonly property bool detailed: view.detailLevel===2 && !modelData.compact
+                readonly property var processingActive: modelData.node.hints?.processingActive
+                readonly property var signalPresent: view.circuitsActive ? view.activity[modelData.id] : undefined
+                readonly property string signalLabel: !view.circuitsActive ? "" : signalPresent === true ? qsTr("Signal détecté")
+                    : signalPresent === false ? qsTr("Silence mesuré") : qsTr("Non mesuré")
+                readonly property string portsText: qsTr("Bus lus : %1\nBus écrits : %2").arg(view.ports(modelData.node.reads)).arg(view.ports(modelData.node.writes))
+                z:6; x:modelData.x; y:modelData.y; width:modelData.w; height:modelData.h
+                kind:entry.kind; iconOnly:modelData.compact; badgeSize:iconOnly ? Theme.graphBadgeSizeSmall : Theme.graphBadgeSize
+                prominent:!!modelData.readerCard || signalPresent === true
+                leftPadding: iconOnly ? 0 : Theme.labelGap
+                rightPadding:leftPadding
+                ink: signalPresent === true ? Theme.ok : Theme.textPrimary; text:entry.label
+                detail:modelData.readerCard ? view.shortPorts(modelData.node)
+                    : detailed ? view.detailLines(modelData.node).join("\n") : ""
+                opacity: processingActive === false ? Theme.graphInactiveOpacity : 1
+                tooltip:entry.label + (processingActive === true ? qsTr(" · Actif") : processingActive === false ? qsTr(" · Inactif") : "")
+                    + (signalLabel ? "\n" + signalLabel : "")
+                    +"\n#"+modelData.node.nodeId+" "+modelData.node.synthDef+"\n"+portsText
+                Rectangle {
+                    objectName: "route-active-" + tileButton.modelData.id
+                    visible: tileButton.processingActive === true
+                    anchors.top:parent.top; anchors.right:parent.right
+                    anchors.margins:tileButton.iconOnly ? 0 : Theme.labelGap
+                    width:tileButton.iconOnly ? Theme.graphControlGap : Theme.graphPinSize
+                    height:width; radius:width/2; color:Theme.ok
+                }
+                Rectangle {
+                    objectName: "route-signal-" + tileButton.modelData.id
+                    visible: tileButton.signalPresent === true
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: tileButton.width - tileButton.leftPadding - tileButton.rightPadding
+                    height: Theme.graphStrokeActive
+                    color: Theme.ok
+                }
+                onClicked:view.picked(modelData.id)
+                MoveHandle { blockId: tileButton.modelData.id; revealed: tileHover.hovered || tileButton.visualFocus }
+                HoverHandler { id: tileHover }
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: if (view.movePanel?.available && !view.movePanel.busy) tileMenu.popup()
+                }
+                Menu {
+                    id: tileMenu
+                    MenuItem { text: qsTr("Déplacer…"); onTriggered: { view.picked(tileButton.modelData.id); view.movePanel.begin(tileButton.modelData.id,1) } }
+                }
+                onActiveFocusChanged: if (activeFocus) view.focusedControl=this
+            }
+        }
+        Repeater {
+            model:view.diagram.frames
+            delegate: Item {
+                id: title
+                required property var modelData
+                visible: !modelData.root
+                z:6; x:modelData.x+Theme.graphFramePadding/2; y:modelData.y
+                width:modelData.w-Theme.graphFramePadding; height:view.metrics.badge+view.metrics.padding
+                AbstractButton {
+                    id: expander
+                    objectName:"route-fold-"+title.modelData.id
+                    width:Theme.graphBadgeSize; height:Math.min(title.height,title.modelData.h)
+                    padding:0; text:title.modelData.folded ? "▸" : "▾"
+                    Accessible.name:qsTr("Replier ou déplier %1").arg(view.nav.byId.get(title.modelData.id).label)
+                    background:null
+                    contentItem:Text { text:expander.text; font.pixelSize:Theme.fontCaption; color:Theme.textSecondary; verticalAlignment:Text.AlignVCenter }
+                    onClicked:view.foldRequested(title.modelData.id)
+                    onActiveFocusChanged: if (activeFocus) view.focusedControl=this
+                }
+                GraphMapControl {
+                    objectName:"route-group-"+title.modelData.id
+                    x:expander.width; height:title.height; width:title.modelData.titleWidth-x-Theme.graphFramePadding/2
+                    kind:title.modelData.summaryCard ? title.modelData.role : "group"
+                    prominent:title.modelData.summaryCard
+                    badgeSize:title.modelData.summaryCard ? Theme.graphBadgeSize : Theme.graphBadgeSizeSmall
+                    ink:title.modelData.summaryCard ? Theme.textPrimary : Theme.textSecondary
+                    text:(title.modelData.summaryCard && title.modelData.group.hints?.label) || view.nav.byId.get(title.modelData.id).label
+                    tooltip:view.nav.byId.get(title.modelData.id).label
+                    MoveHandle { blockId: title.modelData.id; revealed: titleHover.hovered || parent.visualFocus }
+                    HoverHandler { id: titleHover }
+                    onClicked:view.picked(title.modelData.id)
+                    onActiveFocusChanged: if (activeFocus) view.focusedControl=this
+                }
+                Text {
+                    visible:title.modelData.summaryCard; x:Theme.graphFramePadding/2; y:title.height
+                    height:title.height; verticalAlignment:Text.AlignVCenter
+                    color:Theme.textSecondary; font.family:Theme.fontSans; font.pixelSize:Theme.fontCaption
+                    text:qsTr("Groupe #%1").arg(title.modelData.group.nodeId)
+                }
+                Text {
+                    visible:title.modelData.folded || !title.modelData.count && !title.modelData.group.children.length
+                    x:title.modelData.folded ? title.modelData.countX-title.x : Theme.graphFramePadding
+                    y:title.modelData.countY !== undefined ? title.modelData.countY-title.y
+                      : title.modelData.summaryCard ? title.height*2 - (title.height-Theme.graphBadgeSizeSmall)/2
+                      : title.modelData.folded ? 0 : title.height
+                    height:title.height; verticalAlignment:Text.AlignVCenter
+                    font.family:Theme.fontMono; font.pixelSize:Theme.fontMonoNormal; color:Theme.textSecondary
+                    text:title.modelData.count ? qsTr("%1 nœuds, replié").arg(title.modelData.count) : qsTr("vide")
+                }
+            }
+        }
+        Repeater {
+            model:view.diagram.labels
+            delegate: GraphMapControl {
+                id: busLabel
+                required property var modelData
+                objectName:"route-bus-"+modelData.bus.id
+                z:6; x:modelData.x; y:modelData.y; width:modelData.width; height:view.metrics.badge+view.metrics.padding
+                kind:"bus"; ink:Theme.catBus; centerContents:!!modelData.vertical
+                readonly property bool highlighted: view.selectedId===modelData.bus.id || view.hoverBus===modelData.bus.id
+                background: Rectangle {
+                    visible:busLabel.highlighted; radius:Theme.radiusChip
+                    color:Theme.bgRaised; border.color:Theme.accent
+                }
+                text:modelData.bus.hardwareOutput ? qsTr("Sortie %1").arg(Navigation.range(modelData.bus))
+                     : modelData.vertical ? Navigation.range(modelData.bus).split(" · ")[0] : Navigation.range(modelData.bus)
+                detail:modelData.bus.hints?.created ? qsTr("Bus créé") : ""
+                tooltip:qsTr("Bus %1").arg(Navigation.range(modelData.bus))
+                onHoveredChanged:{ if (hovered) view.hoverBus=modelData.bus.id; else if (view.hoverBus===modelData.bus.id) view.hoverBus="" }
+                onClicked:view.picked(modelData.bus.id)
+                onActiveFocusChanged: if (activeFocus) view.focusedControl=this
+            }
+        }
+        Repeater {
+            model:view.diagram.pins
+            delegate:Rectangle {
+                required property var modelData
+                z:6; width:Theme.graphPinSize; height:width; radius:width/2
+                x:modelData.x-width/2; y:modelData.y-height/2
+                color:view.selectedId===modelData.bus || view.hoverBus===modelData.bus ? Theme.accent : Theme.textSecondary
+                border.width:Theme.graphStroke; border.color:Theme.bgCanvas
+            }
+        }
+        Repeater {
+            model: view.movePanel?.targets || []
+            delegate: Rectangle {
+                required property var modelData
+                required property int index
+                readonly property var rect: view.box(modelData.anchor)
+                readonly property bool insertion: ["before","after"].includes(modelData.kind)
+                visible: !!rect && ["choosing","preview","confirm"].includes(view.movePanel.phase)
+                z: 7
+                x: (rect?.x || 0) + (modelData.kind === "after" ? rect?.w || 0 : 0)
+                y: rect?.y || 0
+                width: insertion ? Theme.graphDropBar : rect?.w || 0
+                height: rect?.h || 0
+                color: insertion ? Theme.accent : "transparent"
+                Shape {
+                    id: destinationFrame
+                    visible: !parent.insertion; anchors.fill: parent
                     ShapePath {
-                        strokeColor: cable.highlighted ? Theme.dspHighlight : cable.level === "sound" ? Theme.ok : Theme.dim
-                        strokeWidth: (cable.level === "sound" ? 4 : 1.35) / view.zoom
-                        fillColor: "transparent"
-                        startX: cable.x1; startY: cable.y1
-                        PathCubic {
-                            control1X: cable.midX; control1Y: cable.y1 + cable.bend
-                            control2X: cable.midX; control2Y: cable.y2 + cable.bend
-                            x: cable.x2; y: cable.y2
-                        }
-                    }
-                    ToolButton {
-                        objectName: "route-bus-" + cable.modelData.bus + "-" + cable.modelData.from + "-" + cable.modelData.to
-                        visible: cable.modelData.showBadge
-                        width: 26; height: 26
-                        x: Math.pow(cable.otherT,3)*cable.x1 + 3*cable.otherT*cable.markT*cable.midX + Math.pow(cable.markT,3)*cable.x2 - width/2
-                        y: cable.otherT*cable.otherT*(1+2*cable.markT)*cable.y1 + cable.markT*cable.markT*(3-2*cable.markT)*cable.y2
-                           + 3*cable.otherT*cable.markT*cable.bend - height/2
-                        padding: 2
-                        text: cable.modelData.busLabel
-                        Accessible.name: qsTr("Inspecter %1").arg(text)
-                        ToolTip.visible: hovered || visualFocus
-                        ToolTip.text: activity.active ? text + "\n" + activity.description(cable.level) : text
-                        contentItem: GraphBadge { glyphRole: "bus" }
-                        onClicked: view.inspectBus(cable.modelData.bus)
+                        strokeColor: Theme.accent; strokeStyle: ShapePath.DashLine
+                        fillColor: "transparent"; strokeWidth: Theme.graphDropBar
+                        PathRectangle { width: destinationFrame.width; height: destinationFrame.height }
                     }
                 }
+                opacity: index === view.movePanel.index ? 1 : Theme.graphInactiveOpacity
             }
-
-            Repeater {
-                model: view.diagram.cells
-                delegate: Button {
-                    id: tile
-                    required property var modelData
-                    objectName: "route-port-" + modelData.id
-                    z: 2
-                    x: sheet.cellX(modelData); y: sheet.cellY(modelData)
-                    DragHandler {
-                        target: null
-                        acceptedButtons: Qt.LeftButton
-                        cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                        onTranslationChanged: delta => {
-                            if (active) view.moveCell(tile.modelData, delta.x / view.zoom, delta.y / view.zoom)
-                        }
-                    }
-                    width: viewport.cardWidth; height: viewport.cardHeight
-                    readonly property bool selected: view.selectionKind === modelData.kind && view.selectionId === modelData.id
-                    readonly property string level: activity.levelFor(modelData, false)
-                    text: modelData.label + "\n" + modelData.detail
-                    Accessible.name: text
-                    Accessible.selected: selected
-                    ToolTip.visible: hovered || visualFocus
-                    ToolTip.text: activity.active ? text + "\n" + activity.description(level) : text
-                    onClicked: view.navigate(modelData.kind, modelData.id)
-                    background: Rectangle {
-                        radius: 5; color: Theme.panel2
-                        border.color: tile.visualFocus || tile.selected ? Theme.accent : tile.level === "sound" ? Theme.ok : Theme.line
-                    }
-                    contentItem: RowLayout {
-                        spacing: 5
-                        GraphBadge { glyphRole: tile.modelData.role }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-                            Label { text: tile.modelData.label; color: Theme.text; Layout.fillWidth: true; elide: Text.ElideRight }
-                            Label { text: tile.modelData.detail; color: Theme.dim; font.pixelSize: Theme.fontSmall; Layout.fillWidth: true; elide: Text.ElideRight }
-                        }
+        }
+        Shape {
+            z: 7; anchors.fill: parent
+            ShapePath {
+                strokeColor: Theme.signalPre; strokeStyle: ShapePath.DashLine
+                strokeWidth: Theme.graphDropBar; fillColor: "transparent"
+                PathSvg {
+                    path: (view.movePanel?.preview?.order || []).map(id => view.box(id)).filter(rect => rect)
+                        .map((rect,i) => (i ? "L" : "M") + (rect.x+rect.w/2) + " " + (rect.y+rect.h/2)).join(" ")
+                }
+            }
+        }
+        Rectangle {
+            id: originalBlock
+            readonly property var origin: view.box(view.movePanel?.block)
+            visible: !!origin && !!view.movePanel?.block
+            z: 7; x: origin?.x || 0; y: origin?.y || 0
+            width: origin?.w || 0; height: origin?.h || 0
+            color: "transparent"
+            Shape {
+                anchors.fill: parent
+                ShapePath {
+                    strokeColor: Theme.textSecondary; strokeStyle: ShapePath.DashLine
+                    fillColor: "transparent"; strokeWidth: Theme.graphFrameStroke
+                    PathRectangle { width: originalBlock.width; height: originalBlock.height }
+                }
+            }
+            Label { visible: view.movePanel?.busy === true; anchors.centerIn: parent; text: qsTr("Déplacement demandé…"); color: Theme.warn; background: Rectangle { color: Theme.bgRaised } }
+        }
+        Rectangle {
+            visible: view.draggingBlock; z: 8
+            x: view.pointer.x + Theme.graphControlGap; y: view.pointer.y + Theme.graphControlGap
+            width: ghost.implicitWidth + Theme.graphFramePadding * 2; height: Theme.graphNodeHeight
+            radius: Theme.radiusControl; color: Theme.bgRaised; border.color: Theme.accent
+            Label { id: ghost; anchors.centerIn: parent; text: view.movePanel?.blockLabel || ""; color: Theme.textPrimary }
+        }
+        Pane {
+            readonly property var anchorBox: view.box(view.movePanel?.target?.anchor)
+            visible: !!anchorBox && view.draggingBlock && view.movePanel?.phase === "preview"
+            z: 8; x: Math.max(view.contentX, Math.min(anchorBox?.x || 0, view.contentX + view.width - width))
+            y: Math.max(view.contentY, Math.min((anchorBox?.y || 0) + (anchorBox?.h || 0), view.contentY + view.height - height))
+            width: Math.min(view.width, Theme.sidePanelWidth)
+            padding: Theme.graphFramePadding
+            background: Rectangle { color: Theme.bgRaised; border.color: Theme.controlBorder; radius: Theme.radiusCard }
+            contentItem: Column {
+                Label { width: parent.width; text: view.movePanel?.phrase || ""; wrapMode: Text.Wrap; color: Theme.textPrimary }
+                Repeater {
+                    model: view.movePanel?.consequences || []
+                    delegate: Label {
+                        required property var modelData
+                        width: parent.width; wrapMode: Text.Wrap
+                        text: (modelData.severity === "warning" ? "● " : "") + (modelData.text || modelData.code)
+                        color: modelData.severity === "warning" ? Theme.warn : modelData.severity === "blocking" ? Theme.stateDangerText : Theme.textSecondary
                     }
                 }
             }
         }
-
-        Label {
-            x: 8; y: 8; width: Math.max(0, viewport.width - 16)
-            visible: view.busId !== "" && !view.diagram.wires.length
-            color: Theme.dim; wrapMode: Text.Wrap
-            text: qsTr("Aucune liaison confirmée sur ce bus.")
+        Rectangle {
+            z:7; visible:!!view.focusedControl?.visualFocus
+            readonly property point pos:view.focusedControl?.mapToItem(sheet,0,0) || Qt.point(0,0)
+            x:pos.x; y:pos.y; width:view.focusedControl?.width || 0; height:view.focusedControl?.height || 0
+            color:"transparent"; border.width:Theme.graphStroke; border.color:Theme.focusRing; radius:Theme.radiusControl
         }
     }
 }

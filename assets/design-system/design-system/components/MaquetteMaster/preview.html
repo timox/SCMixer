@@ -1,0 +1,123 @@
+<!-- @dsCard group="Propositions" page height=800 width=1280 subtitle="Maquette 3 · Master : chaîne, mesures et prise réunies" -->
+<div class="app">
+  <header class="top">
+    <nav class="tabs"><span class="tab">Mixage</span><span class="tab">Traitements</span><span class="tab on">Mesures</span><span class="tab">Session</span><span class="tab">Diagnostic</span></nav>
+    <span class="crumb">Sortie <b>Master</b> · sorties 1/2</span>
+    <div class="right"><span class="chip"><i class="dot ok"></i>API · scsynth</span><button class="panic">PANIC</button></div>
+  </header>
+  <div class="body">
+    <main class="main">
+      <section class="card flow">
+        <div class="h"><b>Chaîne Master</b><span class="dimt">les sept étages, leur modèle chargé et leur réponse ; un clic ouvre l'étage</span></div>
+        <div class="stages" id="stages"></div>
+      </section>
+      <section class="card spec">
+        <div class="h"><b>Analyseur Master</b><span class="leg"><i class="ln post"></i>spectre <i class="ln pre"></i>crête maintenue</span><span class="dimt">données de l'analyseur existant (Engine.masterSpectrum)</span></div>
+        <svg id="sp" viewBox="0 0 860 300" preserveAspectRatio="none" style="width:100%;height:262px"></svg>
+      </section>
+      <section class="row2">
+        <div class="card"><div class="h"><b>Écrêteur et limiteur</b><span class="leg"><i class="ln" style="border-color:var(--warn)"></i>limiteur <i class="ln pre" style="border-color:var(--text)"></i>écrêteur</span></div><svg id="gr" viewBox="0 0 420 110" preserveAspectRatio="none" style="width:100%;height:140px"></svg></div>
+        <div class="card"><div class="h"><b>Transfert du compresseur</b><span class="dimt">seuil −18 dB · ratio 3:1</span></div><svg id="tf" viewBox="0 0 420 110" preserveAspectRatio="none" style="width:100%;height:140px"></svg></div>
+      </section>
+    </main>
+    <aside class="side">
+      <section class="card loud">
+        <div class="h"><b>Sorties</b><span class="dimt">crête et RMS, en dBFS</span></div>
+        <div class="outs">
+          <div class="o"><span class="dimt">Master 1/2</span><div class="mm"><i class="m"><b style="height:78%"></b><u style="bottom:96%"></u></i><i class="m"><b style="height:77%"></b><u style="bottom:95%"></u></i></div></div>
+          <div class="o"><span class="dimt">Cue 3/4</span><div class="mm"><i class="m"><b style="height:72%"></b><u style="bottom:88%"></u></i><i class="m"><b style="height:72%"></b><u style="bottom:87%"></u></i></div></div>
+          <div class="grid">
+            <span>Crête G<b class="warnt">−1,8</b></span><span>Crête D<b>−2,3</b></span>
+            <span>RMS G<b>−12,0</b></span><span>RMS D<b>−12,5</b></span>
+          </div>
+        </div>
+      </section>
+      <section class="card rec">
+        <div class="h"><b>Prise</b><span class="state"><i class="recdot"></i>En cours</span></div>
+        <div class="time">00:12:43</div>
+        <div class="dimt">Master 1/2 · WAV · 48 kHz · 24 bits</div>
+        <div class="dimt">Documents\SCMixer\prise-2026-12-03-1301.wav</div>
+        <div class="disk"><span class="dimt">Disque</span><div class="db"><i style="width:34%"></i></div><span class="dimt">3 h 40 restantes</span></div>
+        <div class="acts"><button class="stop">■ Arrêter la prise</button><button class="btn">❚❚ Pause</button><button class="btn">Repère</button></div>
+      </section>
+      <section class="card narrow">
+        <div class="h"><b>Règle de colonne étroite</b></div>
+        <div class="dimt">À 355 px, l'état et « Arrêter » restent sur la première ligne ; format, chemin et disque passent dessous.</div>
+      </section>
+    </aside>
+  </div>
+  <p class="note">Maquette statique, données fictives. Tout ce qui est affiché existe déjà : graphe de traitement, analyseur Master, mesures de sortie, courbes de CurveMath, état d'enregistrement.</p>
+</div>
+<style>
+:root{--controlBorder:#7a8c9b;--muteText:#e8766b;--recActive:#d9645a;--signalPre:#a4b2be;--signalPost:#99c3cb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text)}
+.app{width:1280px;height:800px;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:18px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:2px}.tab{padding:6px 14px;font-size:14px;color:var(--dim);border-radius:var(--radius-md)}.tab.on{background:var(--accent);color:var(--bg)}
+.crumb{font-size:13px;color:var(--dim)}.crumb b{color:var(--text)}
+.right{margin-left:auto;display:flex;gap:10px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;font-size:12px;color:var(--dim);background:var(--panel);border-radius:12px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}.dot.ok{background:var(--ok)}
+.panic{height:28px;padding:0 14px;background:transparent;color:var(--muteText);font:700 12px var(--font-sans);letter-spacing:.08em;border:2px solid var(--mute);border-radius:var(--radius-sm)}
+.body{flex:1;display:flex;gap:10px;padding:10px;min-height:0}
+.main{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:10px}
+.h{display:flex;gap:14px;align-items:baseline;margin-bottom:8px}.h b{font-size:14px;font-weight:600;color:var(--title)}
+.dimt{color:var(--dim);font-size:12px}
+.stages{display:flex;gap:6px}
+.sg{flex:1;background:var(--bg);border-radius:var(--radius-xl);padding:8px;display:flex;flex-direction:column;gap:6px;border:1px solid transparent}
+.sg.off{opacity:1}.sg.off b{color:var(--dim)}
+.sg b{font-size:12px;font-weight:600}.sg small{font-size:11px;color:var(--dim)}
+.lv{height:6px;background:var(--meterBg);border-radius:2px;position:relative;overflow:hidden}.lv i{position:absolute;left:0;top:0;bottom:0;background:var(--ok)}
+.grb{height:6px;background:var(--meterBg);border-radius:2px;position:relative;overflow:hidden}.grb i{position:absolute;right:0;top:0;bottom:0;background:var(--warn)}
+.st{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim)}.led{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--dim);display:inline-block;box-sizing:border-box}.led.on{background:var(--ok);border-color:var(--ok)}.nums{display:flex;justify-content:space-between;font:11px var(--font-mono);color:var(--dim)}.nums .g{color:var(--warn)}
+.sg.sel{border-color:var(--accent);background:var(--panel2)}
+.leg{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim)}.ln{display:inline-block;width:18px;height:0;border-top:2px solid var(--signalPost)}.ln.pre{border-top:2px dashed var(--signalPre)}
+svg{display:block;background:var(--meterBg);border-radius:var(--radius-sm)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.side{width:330px;display:flex;flex-direction:column;gap:10px}
+.big{display:flex;align-items:baseline;gap:10px}.big span{font:600 40px var(--font-sans);letter-spacing:-.02em}.big small{color:var(--dim);font-size:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0;font-size:11px;color:var(--dim)}.grid b{display:block;font:15px var(--font-mono);color:var(--text)}.grid b.warnt{color:var(--warn)}
+.outs{display:flex;gap:14px;align-items:flex-end}.o{display:flex;flex-direction:column;gap:6px;align-items:center}.mm{display:flex;gap:3px}.m{position:relative;width:8px;height:120px;background:var(--meterBg);border-radius:2px;overflow:hidden;display:block}.m b{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(to top,var(--meterLow),var(--ok) 70%,var(--warn))}.m u{position:absolute;left:0;right:0;height:2px;background:var(--text)}.outs .grid{flex:1;margin:0}
+.tb{position:relative;height:8px;border-radius:4px;background:linear-gradient(to right,var(--panel2),var(--line))}
+.tb i{position:absolute;top:-3px;width:2px;height:14px;background:var(--text)}.tb b{position:absolute;top:-3px;width:2px;height:14px;background:var(--accent)}
+.rec{background:var(--dangerBg);border-color:var(--mute)}
+.state{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muteText);font-weight:700}
+.recdot{width:9px;height:9px;border-radius:50%;background:var(--recActive)}
+.time{font:600 30px var(--font-mono);margin:2px 0 4px}
+.rec .dimt{margin-bottom:4px}
+.disk{display:flex;align-items:center;gap:8px;margin:6px 0 10px}.db{flex:1;height:6px;background:var(--meterBg);border-radius:3px;overflow:hidden}.db i{display:block;height:100%;background:var(--dim)}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.stop{height:32px;padding:0 14px;background:var(--mute);color:var(--onAccent);font:700 13px var(--font-sans);border:0;border-radius:var(--radius-sm)}
+.btn{height:32px;padding:0 10px;background:transparent;color:var(--text);font:12px var(--font-sans);border:1px solid var(--controlBorder);border-radius:var(--radius-sm)}
+.narrow .dimt{line-height:1.45}
+.note{margin:0;padding:0 12px 8px;font-size:11px;color:var(--dim)}
+</style>
+<script>
+var S=[['Infra passe-haut','BHiPass · 25 Hz',1,'hp'],['Passe-haut latéral','sur S · 120 Hz',1,'hp'],['Égaliseur','3 bandes',1,'eq'],['Mix','volume 0 dB',1,'flat'],['Écrêteur','inactif',0,'clip'],['Compresseur','3:1 · −18 dB',1,'comp',1],['Limiteur','plafond −1 dB',1,'lim']];
+function icon(k){var p={flat:'M0 14 L60 14',comp:'M0 24 L34 10 L60 6',eq:'M0 14 C12 14 14 6 24 6 S36 22 44 18 L60 14',hp:'M0 24 C10 24 14 6 22 6 L60 6',clip:'M0 26 L30 6 L60 6',lim:'M0 26 L40 8 L60 8'}[k];return '<svg width="60" height="28" style="background:none"><path d="'+p+'" stroke="var(--accent)" stroke-width="1.6" fill="none"/></svg>';}
+document.getElementById('stages').innerHTML=S.map(function(s){return '<div class="sg'+(s[2]?'':' off')+(s[5]?' sel':'')+'"><b>'+s[0]+'</b><small>'+s[1]+'</small>'+icon(s[3])+'<span class="st"><i class="led'+(s[2]?' on':'')+'"></i>'+(s[2]?'Actif':'Inactif')+'</span></div>';}).join('');
+// spectre
+var W=860,H=300,g='';
+function X(hz){return 40+(W-50)*Math.log(hz/20)/Math.log(1000);}function Y(db){return 12+(H-38)*(-db)/90;}
+[20,50,100,200,500,1000,2000,5000,10000,20000].forEach(function(f){g+='<line x1="'+X(f)+'" x2="'+X(f)+'" y1="12" y2="'+(H-26)+'" stroke="var(--line)"/><text x="'+X(f)+'" y="'+(H-9)+'" fill="var(--dim)" font-size="11" text-anchor="middle">'+(f>=1000?f/1000+'k':f)+'</text>';});
+[0,-18,-36,-54,-72,-90].forEach(function(d){g+='<line x1="40" x2="'+(W-10)+'" y1="'+Y(d)+'" y2="'+Y(d)+'" stroke="var(--line)"/><text x="34" y="'+(Y(d)+4)+'" fill="var(--dim)" font-size="11" text-anchor="end">'+d+'</text>';});
+function spec(off,lowcut,noise){var d='';for(var i=0;i<=240;i++){var hz=20*Math.pow(1000,i/240),l=Math.log10(hz);var db=-22-6*(l-2)*(l-2)-4*(l-3.4)+off+Math.sin(i*1.7)*noise+Math.sin(i*.37)*2.5;if(lowcut&&hz<40)db-=(40-hz)*.9;d+=(i?'L':'M')+X(hz).toFixed(1)+' '+Y(Math.max(-90,db)).toFixed(1);}return d;}
+g+='<path d="'+spec(4,true,.4)+'" stroke="var(--signalPre)" stroke-width="1.5" stroke-dasharray="5 3" fill="none"/>';
+g+='<path d="'+spec(0,true,1.2)+'" stroke="var(--signalPost)" stroke-width="2" fill="none"/>';
+document.getElementById('sp').innerHTML=g;
+// écrêteur et limiteur
+var gr='',w=420,h=140;function GX(db){return 30+(db+30)/30*(w-40);}function GY(db){return 6+(-db)/30*(h-14);}
+[-30,-20,-10,0].forEach(function(d){gr+='<line x1="'+GX(d)+'" x2="'+GX(d)+'" y1="6" y2="'+(h-8)+'" stroke="var(--line)"/><line x1="30" x2="'+(w-10)+'" y1="'+GY(d)+'" y2="'+GY(d)+'" stroke="var(--line)"/><text x="24" y="'+(GY(d)+4)+'" fill="var(--dim)" font-size="10" text-anchor="end">'+d+'</text>';});
+gr+='<path d="M'+GX(-30)+' '+GY(-30)+' L'+GX(-4)+' '+GY(-4)+' C'+GX(-2)+' '+GY(-2)+' '+GX(-1.5)+' '+GY(-1.2)+' '+GX(0)+' '+GY(-1)+'" stroke="var(--warn)" stroke-width="2" fill="none"/>';
+gr+='<path d="M'+GX(-30)+' '+GY(-30)+' L'+GX(-2)+' '+GY(-2)+' L'+GX(0)+' '+GY(-2)+'" stroke="var(--text)" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>';
+document.getElementById('gr').innerHTML=gr;
+// transfert
+h=140;var tf='';function TX(db){return 30+(db+60)/60*(w-40);}function TY(db){return 6+(-db)/60*(h-14);}
+[-60,-40,-20,0].forEach(function(d){tf+='<line x1="'+TX(d)+'" x2="'+TX(d)+'" y1="6" y2="'+(h-8)+'" stroke="var(--line)"/><line x1="30" x2="'+(w-10)+'" y1="'+TY(d)+'" y2="'+TY(d)+'" stroke="var(--line)"/>';});
+tf+='<path d="M'+TX(-60)+' '+TY(-60)+' L'+TX(0)+' '+TY(0)+'" stroke="var(--line)" stroke-dasharray="3 3"/>';
+tf+='<path d="M'+TX(-60)+' '+TY(-60)+' L'+TX(-18)+' '+TY(-18)+' L'+TX(0)+' '+TY(-12)+'" stroke="var(--dynamics)" stroke-width="2" fill="none"/>';
+tf+='<circle cx="'+TX(-9)+'" cy="'+TY(-15)+'" r="4" fill="var(--text)"/><text x="'+(TX(-18)+4)+'" y="'+(h-12)+'" fill="var(--dim)" font-size="10">seuil</text>';
+document.getElementById('tf').innerHTML=tf;
+</script>

@@ -2,23 +2,26 @@ import QtQuick
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
-import "../../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "../../controls/Contract.js" as Contract
 
-// Étage sans courbe de fréquence : réglages à gauche, indicateur graphique à droite.
+// Étage sans courbe de fréquence (StagePage) : indicateur graphique à gauche s'il existe, réglages à droite.
 // indicator "none" : réglages seuls (les vumètres sont dans la gouttière de l'espace de travail) ;
-// "stereo" : position stéréo (balance, écartement pour 3 canaux et plus, niveau) ;
-// "pitch" : position sur la plage de transposition, rapport de hauteur, mélange direct / décalé.
+// "stereo" : position stéréo (balance, écartement en mode Splay, niveau).
 // Les positions sont calculées sur les bornes publiées par le catalogue.
 Item {
     id: page
+    property var dspLibrary: null
+    property var dspTarget: null
+    property string stage: ""
     property var client: null
     property var descriptors: ({ fields: [] })
-    property string path: ""
     property var value: ({})
     property var context: ({})
     property var docs: []
     property string indicator: "none"
+    property string stageContext: ""
+    property var store: null
 
     function field(key) {
         var list = descriptors && descriptors.fields ? descriptors.fields : [];
@@ -36,79 +39,64 @@ Item {
     }
     readonly property var shown: controls.dragging ? controls.preview : value
 
-    implicitHeight: compactLayout.implicitHeight
+    implicitHeight: body.implicitHeight
 
-    RowLayout {
-        id: compactLayout
+    StagePage {
+        id: body
         anchors.fill: parent
-        spacing: 12
+        title: page.descriptors.label || ""
+        context: page.stageContext
+        descriptors: page.descriptors
+        value: page.value
+        dspTarget: page.dspTarget
+        stage: page.stage
+        dsp: controls.dspView
+        store: page.store
+        sections: [controls]
+        hasGraph: page.indicator === "stereo"
         StageControls {
+            dspLibrary: page.dspLibrary
             id: controls
             objectName: "stage-controls"
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
             client: page.client
-            title: page.descriptors.label || ""
-            path: page.path
+            hideState: true
+            filter: body.filterText
+            dspTarget: page.dspTarget
+            stage: page.stage
             value: page.value
             descriptors: page.descriptors
             context: page.context
             docs: page.docs
         }
-        Rectangle {
-            visible: page.indicator !== "none"
-            Layout.preferredWidth: 420
-            Layout.preferredHeight: 200
-            Layout.alignment: Qt.AlignTop
-            color: Theme.panel; radius: 6; border.color: Theme.line
+        graph: Rectangle {
+            anchors.fill: parent
+            visible: page.indicator === "stereo"
+            color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
 
             StereoPosition {
+                id: stereo
                 objectName: "indicator-stereo"
                 visible: page.indicator === "stereo"
                 anchors.fill: parent
                 anchors.margins: 16
                 position: Math.max(0, page.norm("balance", page.value.balance))
                 previewPosition: controls.dragging ? page.norm("balance", controls.preview.balance) : -1
-                spread: page.context.width >= 3 ? page.norm("spread", page.shown.spread) : -1
-                spreadCenter: page.context.width >= 3 ? Math.max(0, page.norm("center", page.shown.center)) : 0.5
+                spread: page.context.width >= 2 && page.shown.useSplay ? page.norm("spread", page.shown.spread) : -1
+                spreadCenter: page.context.width >= 2 && page.shown.useSplay ? Math.max(0, page.norm("center", page.shown.center)) : 0.5
                 level: page.shown.mute ? 0 : Math.max(0, page.norm("volume", page.shown.volume))
                 active: !page.value.mute
             }
 
-            Column {
-                objectName: "indicator-pitch"
-                visible: page.indicator === "pitch"
-                anchors.fill: parent
-                anchors.margins: 16
-                spacing: 10
-                Text {
-                    text: "Rapport de hauteur ×" + Math.pow(2, Number(page.shown.semitones) / 12).toFixed(3)
-                    color: Theme.text
-                    font.pixelSize: Theme.fontTitle
-                }
-                Item {
-                    width: parent.width
-                    height: 28
-                    Rectangle { y: 10; width: parent.width; height: 8; radius: 3; color: Theme.meterBg }
-                    Rectangle { x: parent.width / 2 - 1; width: 2; height: parent.height; color: Theme.line }
-                    Rectangle {
-                        x: Math.max(0, page.norm("semitones", page.shown.semitones)) * parent.width - 4
-                        width: 8; height: parent.height; radius: 2
-                        color: controls.dragging ? Theme.preview : Theme.accent
-                    }
-                }
-                Text { text: "Mélange : direct ← → transposé"; color: Theme.dim; font.pixelSize: Theme.fontSmall }
-                Rectangle {
-                    width: parent.width
-                    height: 10
-                    radius: 3
-                    color: Theme.meterBg
-                    Rectangle {
-                        width: parent.width * Math.max(0, page.norm("blend", page.shown.blend))
-                        height: parent.height; radius: 3
-                        color: Theme.bandMid
-                    }
-                }
+            Text {
+                objectName: "stereo-mode-label"
+                visible: stereo.visible && page.context.width >= 2
+                anchors.left: stereo.left
+                anchors.right: stereo.right
+                anchors.bottom: stereo.bottom
+                text: page.value.useSplay ? qsTr("Spatialisation Splay") : qsTr("Sommation stéréo")
+                color: Theme.textPrimary
+                font.pixelSize: Theme.fontNormal
             }
         }
     }

@@ -1,35 +1,40 @@
 import QtQuick
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 // Vumètre : RMS en barre, crête en trait ; échelle -60..0 dBFS (valeurs publiées par l'API en dBFS).
 Rectangle {
     id: meter
-    property real peakDb: -120
-    property real rmsDb: -120
+    property var meterModel: null
+    property string channel: "source"
+    readonly property var reading: meterModel?.levels[channel]
+    readonly property real peakDb: reading?.peakDb ?? -120
+    readonly property real rmsDb: reading?.rmsDb ?? -120
+    readonly property real markerDb: reading?.heldPeakDb ?? peakDb
     readonly property real floorDb: -60
-    function level(db) { return Math.max(0, Math.min(1, (db - floorDb) / -floorDb)); }
+    LevelAxis { id: axis }
 
     implicitWidth: 8
     implicitHeight: 120
-    radius: 2
-    color: Theme.meterBg
+    radius: Theme.radiusTag
+    color: Theme.meterTrack
 
     Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
-        radius: 2
-        height: parent.height * meter.level(meter.rmsDb)
+        radius: Theme.radiusTag
+        objectName: "rms-bar"
+        height: axis.coordinate(meter.rmsDb, parent.height, 0)
         gradient: Gradient {
-            GradientStop { position: 0.0; color: meter.rmsDb > -3 ? Theme.mute : Theme.warn }
+            GradientStop { position: 0.0; color: meter.rmsDb > -3 ? Theme.meterClip : Theme.meterHot }
             GradientStop { position: 0.35; color: Theme.ok }
-            GradientStop { position: 1.0; color: "#2f7a4c" }
+            GradientStop { position: 1.0; color: Theme.meterLow }
         }
     }
     Rectangle {
         width: parent.width
         height: 2
-        y: parent.height * (1 - meter.level(meter.peakDb)) - 1
-        visible: meter.peakDb > meter.floorDb
-        color: meter.peakDb > -1 ? Theme.mute : Theme.text
+        y: axis.coordinate(meter.markerDb, 0, parent.height) - 1
+        visible: meter.markerDb > meter.floorDb
+        color: meter.markerDb > -1 ? Theme.meterClip : Theme.textPrimary
     }
 }

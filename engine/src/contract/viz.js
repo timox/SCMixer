@@ -8,8 +8,17 @@ const SAMPLES_PER_PAIR = VIZ_FRAMES / VIZ_PAIRS;
 
 /** Le curseur désigne le prochain échantillon à écrire, donc le plus ancien à lire. */
 export function encodeVizFrame(index, tap, phase, samples) {
-  if (!Number.isInteger(index) || index < 0 || index > VIZ_MAX_INDEX || (tap !== 0 && tap !== 1)
-      || !Number.isInteger(phase) || phase < 0 || phase >= VIZ_FRAMES || samples.length !== VIZ_FRAMES) return null;
+  if (
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index > VIZ_MAX_INDEX ||
+    (tap !== 0 && tap !== 1) ||
+    !Number.isInteger(phase) ||
+    phase < 0 ||
+    phase >= VIZ_FRAMES ||
+    samples.length !== VIZ_FRAMES
+  )
+    return null;
   const frame = Buffer.allocUnsafe(HEADER_BYTES + VIZ_PAIRS * 8);
   frame.writeUInt16LE(index, 0);
   frame[2] = tap;

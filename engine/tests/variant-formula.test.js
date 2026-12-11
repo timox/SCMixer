@@ -18,12 +18,25 @@ test('formule DSP : analyse syntaxique, appels et contrôles réservés', () => 
   const formula = 'BHiPass.ar(dry, cutoff * 2, lg.(\\q, 1).reciprocal)';
   assert.match(variantSynthDefCode({ ...spec, formula }), /BHiPass\.ar\(dry, cutoff \* 2/);
   for (const invalid of [
-    '', 'BHiPass.ar(dry, cutoff', 'BHiPass.ar(dry cutoff)', 'BHiPass.ar(dry,)',
-    'BHiPass.ar(dry); SynthDef.removeAll', 'BHiPass.ar(dry).perform', 'Out.ar(0, dry)',
-    'In.ar(0, 2)', 'dry + ~mxServer', 'lg.(\\bus, 0)', 'dry / 1e999',
-    'DelayN.ar(dry, 100, 1)', `${'('.repeat(70)}dry${')'.repeat(70)}`,
+    '',
+    'BHiPass.ar(dry, cutoff',
+    'BHiPass.ar(dry cutoff)',
+    'BHiPass.ar(dry,)',
+    'BHiPass.ar(dry); SynthDef.removeAll',
+    'BHiPass.ar(dry).perform',
+    'Out.ar(0, dry)',
+    'In.ar(0, 2)',
+    'dry + ~mxServer',
+    'lg.(\\bus, 0)',
+    'dry / 1e999',
+    'DelayN.ar(dry, 100, 1)',
+    `${'('.repeat(70)}dry${')'.repeat(70)}`,
   ]) {
-    assert.throws(() => variantSynthDefCode({ ...spec, formula: invalid }), { code: 'VALIDATION', status: 400 }, invalid);
+    assert.throws(
+      () => variantSynthDefCode({ ...spec, formula: invalid }),
+      { code: 'VALIDATION', status: 400 },
+      invalid,
+    );
   }
 });
 
@@ -66,10 +79,16 @@ try {
   const config = path.join(dir, 'sclang_conf.yaml');
   const file = path.join(dir, 'formulas.scd');
   try {
-    fs.writeFileSync(config, `includePaths:\n  - '${path.join(root, 'sc', 'plugins')}'\nexcludePaths: []\npostInlineWarnings: false\n`);
+    fs.writeFileSync(
+      config,
+      `includePaths:\n  - '${path.join(root, 'sc', 'plugins')}'\nexcludePaths: []\npostInlineWarnings: false\n`,
+    );
     fs.writeFileSync(file, script);
-    const result = spawnSync(sclang, ['-a', '--include-path', path.join(path.dirname(sclang), 'SCClassLibrary'),
-      '-u', '57154', '-l', config, file], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+    const result = spawnSync(
+      sclang,
+      ['-a', '--include-path', path.join(path.dirname(sclang), 'SCClassLibrary'), '-u', '57154', '-l', config, file],
+      { encoding: 'utf8', windowsHide: true, timeout: 30000 },
+    );
     assert.ifError(result.error);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`.slice(-7000));
     assert.match(result.stdout, /^MX-FORMULAS-OK$/m, result.stdout.slice(-7000));

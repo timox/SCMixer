@@ -9,10 +9,13 @@ function collect(ws) {
   ws.on('message', (raw) => messages.push(JSON.parse(String(raw))));
   return messages;
 }
-const until = async (fn) => { for (let i = 0; i < 100 && !fn(); i += 1) await new Promise((r) => setTimeout(r, 20)); };
+const until = async (fn) => {
+  for (let i = 0; i < 100 && !fn(); i += 1) await new Promise((r) => setTimeout(r, 20));
+};
 
 test('cycle de vie : start, stop, restart renvoient EngineState', async (t) => {
-  const h = await startHarness({ running: false }); t.after(() => h.close());
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
   assert.equal((await h.call('GET', '/api/engine')).body.status, 'stopped');
   const s = await h.call('POST', '/api/engine/start');
   assert.equal(s.status, 200);
@@ -22,16 +25,35 @@ test('cycle de vie : start, stop, restart renvoient EngineState', async (t) => {
 });
 
 test('GET /api/state', async (t) => {
-  const h = await startHarness({ running: false }); t.after(() => h.close());
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
   const { body } = await h.call('GET', '/api/state');
-  assert.deepEqual(Object.keys(body).sort(), ['analyzer', 'engine', 'outputChannels', 'outputs', 'recording', 'sources']);
+  assert.deepEqual(Object.keys(body).sort(), [
+    'analyzer',
+    'engine',
+    'inputDevice',
+    'outputChannels',
+    'outputDestinations',
+    'outputs',
+    'recording',
+    'sources',
+  ]);
   assert.equal(body.engine.status, 'stopped');
   assert.equal(body.engine.audioClock, null);
+  assert.deepEqual(body.engine.expectedInputChannels, []);
+  assert.equal(body.engine.inputLatencyMs, null);
+  assert.equal(body.engine.outputLatencyMs, null);
+  assert.deepEqual(body.inputDevice, { inputChannelCount: null, pairAlignment: 'any' });
 });
 
 test('synthèse des traitements : distingue les filtres de Master et de Cue après mutation', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', { name: 'Entrée', firstChannel: 9, width: 2 });
+  const engine = (await h.call('GET', '/api/engine')).body;
+  assert.deepEqual(engine.expectedInputChannels, [9, 10]);
+  assert.equal(engine.inputLatencyMs, null);
+  assert.equal(engine.outputLatencyMs, null);
   const config = { ...defaultOutput().sideHpf, enabled: true, hz: 423 };
   assert.equal((await h.call('PUT', '/api/outputs/master/sideHpf', config)).status, 200);
   const overview = async () => {
@@ -41,9 +63,14 @@ test('synthèse des traitements : distingue les filtres de Master et de Cue apr�
     return response.body.targets;
   };
   const targets = await overview();
-  assert.deepEqual(targets.map(({ id, firstChannel, width }) => [id, firstChannel, width]), [
-    ['master', 1, 2], ['cue', 3, 2], ['src-1', 9, 2],
-  ]);
+  assert.deepEqual(
+    targets.map(({ id, firstChannel, width }) => [id, firstChannel, width]),
+    [
+      ['master', 1, 2],
+      ['cue', 3, 2],
+      ['src-1', 9, 2],
+    ],
+  );
   assert.deepEqual(targets[0].stages, (await h.call('GET', '/api/outputs/master/processing-graph')).body);
   assert.equal(targets[0].stages.find(({ stage }) => stage === 'sideHpf').enabled, true);
   assert.equal(targets[1].stages.find(({ stage }) => stage === 'sideHpf').enabled, false);
@@ -53,7 +80,8 @@ test('synthèse des traitements : distingue les filtres de Master et de Cue apr�
 });
 
 test('le descripteur d’activation correspond à chaque étage et bande commandables', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', { name: 'Entrée', firstChannel: 1, width: 2 });
   const catalog = (await h.call('GET', '/api/parameters')).body;
   const state = (await h.call('GET', '/api/state')).body;
@@ -63,8 +91,13 @@ test('le descripteur d’activation correspond à chaque étage et bande command
     { id: source.id, base: sourceBase, descriptors: catalog.source, settings: source.processing },
     { id: 'master', base: '/api/outputs/master', descriptors: catalog.output, settings: state.outputs.master },
     { id: 'cue', base: '/api/outputs/cue', descriptors: catalog.output, settings: state.outputs.cue },
-    { id: source.id, base: `${sourceBase}/bandCompressor`, descriptors: catalog.source.bandCompressor,
-      settings: source.processing.bandCompressor, parentStage: 'bandCompressor' },
+    {
+      id: source.id,
+      base: `${sourceBase}/bandCompressor`,
+      descriptors: catalog.source.bandCompressor,
+      settings: source.processing.bandCompressor,
+      parentStage: 'bandCompressor',
+    },
   ];
   for (const family of families) {
     for (const [stage, descriptor] of Object.entries(family.descriptors)) {
@@ -81,12 +114,14 @@ test('le descripteur d’activation correspond à chaque étage et bande command
         const summary = target.stages.find((entry) => entry.stage === (family.parentStage ?? stage));
         assert.equal(summary.enabled, on, path);
       }
+      await h.call('PUT', family.base + '/' + stage, family.settings[stage]);
     }
   }
 });
 
 test('runtime null et node-tree', async (t) => {
-  const h = await startHarness({ running: false }); t.after(() => h.close());
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
   const rt = await h.call('GET', '/api/engine/runtime');
   assert.equal(rt.status, 200);
   assert.equal(rt.body, null);
@@ -106,26 +141,38 @@ test('runtime null et node-tree', async (t) => {
 });
 
 test('horloge audio imposée par TimoxVasio : lue dans /api/engine et /api/state', async (t) => {
-  const h = await startHarness({ running: false }); t.after(() => h.close());
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
   assert.equal((await h.call('GET', '/api/engine')).body.audioClock, null);
   const started = await h.call('POST', '/api/engine/start');
   assert.deepEqual(started.body.audioClock, { sampleRate: 48000, bufferFrames: 2048 });
-  assert.deepEqual((await h.call('GET', '/api/state')).body.engine.audioClock, { sampleRate: 48000, bufferFrames: 2048 });
+  assert.deepEqual((await h.call('GET', '/api/state')).body.engine.audioClock, {
+    sampleRate: 48000,
+    bufferFrames: 2048,
+  });
 });
 
 test('ancien contrat profil audio : GET et PUT /api/engine/audio-profile répondent 404', async (t) => {
-  const h = await startHarness({ running: false }); t.after(() => h.close());
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
   const get = await h.call('GET', '/api/engine/audio-profile');
   assert.equal(get.status, 404);
   assert.equal(get.body.error.code, 'NOT_FOUND');
-  assert.equal((await h.call('PUT', '/api/engine/audio-profile', { sampleRate: 48000, bufferFrames: 256 })).status, 404);
+  assert.equal(
+    (await h.call('PUT', '/api/engine/audio-profile', { sampleRate: 48000, bufferFrames: 256 })).status,
+    404,
+  );
 });
 
 test('WebSocket : stateChanged à la connexion et après mutation, engineStateChanged, meters', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const ws = new WebSocket(`ws://127.0.0.1:${h.port}/api/ws`);
   const messages = collect(ws);
-  await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+  await new Promise((resolve, reject) => {
+    ws.once('open', resolve);
+    ws.once('error', reject);
+  });
   await until(() => messages.length >= 1);
   assert.equal(messages[0].type, 'stateChanged');
   assert.equal(messages[0].data.engine.status, 'running');
@@ -142,8 +189,30 @@ test('WebSocket : stateChanged à la connexion et après mutation, engineStateCh
   ws.close();
 });
 
+test('WebSocket : une page web d’une autre origine est refusée, le client natif et la même origine passent', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const outcome = (path, headers) =>
+    new Promise((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${h.port}${path}`, { headers });
+      ws.once('open', () => {
+        ws.close();
+        resolve('open');
+      });
+      ws.once('unexpected-response', (_, response) => resolve(response.statusCode));
+      ws.once('error', () => {});
+    });
+  for (const path of ['/api/ws', '/api/ws/viz']) {
+    assert.equal(await outcome(path, { Origin: 'http://evil.example' }), 403);
+    assert.equal(await outcome(path, { Origin: 'http://localhost:1' }), 403);
+    assert.equal(await outcome(path, {}), 'open');
+    assert.equal(await outcome(path, { Origin: `http://127.0.0.1:${h.port}` }), 'open');
+  }
+});
+
 test('trame WebSocket invalide : le service survit et les autres clients reçoivent', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const bad = new WebSocket(`ws://127.0.0.1:${h.port}/api/ws`);
   const good = new WebSocket(`ws://127.0.0.1:${h.port}/api/ws`);
   const messages = collect(good);
@@ -158,9 +227,13 @@ test('trame WebSocket invalide : le service survit et les autres clients reçoiv
 });
 
 test('erreur interne : message générique sans détail', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
-  h.engine.runtime = () => { throw new Error('secret interne'); };
-  const orig = console.error; console.error = () => {};
+  const h = await startHarness();
+  t.after(() => h.close());
+  h.engine.runtime = () => {
+    throw new Error('secret interne');
+  };
+  const orig = console.error;
+  console.error = () => {};
   const r = await h.call('GET', '/api/engine/runtime');
   console.error = orig;
   assert.equal(r.status, 500);
@@ -169,53 +242,80 @@ test('erreur interne : message générique sans détail', async (t) => {
 });
 
 test('journal : lignes de sclang et repères du service, lecture après un numéro, événement engineLog', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const ws = new WebSocket(`ws://127.0.0.1:${h.port}/api/ws`);
   const messages = collect(ws);
-  await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+  await new Promise((resolve, reject) => {
+    ws.once('open', resolve);
+    ws.once('error', reject);
+  });
   const before = (await h.call('GET', '/api/engine/log')).body;
   assert.ok(before.lines.some((l) => l.stream === 'service' && l.text === 'moteur running'));
   assert.ok(before.lines.some((l) => l.stream === 'stdout' && l.text.startsWith('MX-SIZING ')));
   h.langs[0].output('stdout', 'ligne 1\r\nligne 2\n');
   h.langs[0].output('stderr', 'ERROR: x');
   const after = (await h.call('GET', `/api/engine/log?after=${before.lastSeq}`)).body;
-  assert.deepEqual(after.lines.map((l) => [l.seq, l.stream, l.text]), [
-    [before.lastSeq + 1, 'stdout', 'ligne 1'], [before.lastSeq + 2, 'stdout', 'ligne 2'], [before.lastSeq + 3, 'stderr', 'ERROR: x'],
-  ]);
+  assert.deepEqual(
+    after.lines.map((l) => [l.seq, l.stream, l.text]),
+    [
+      [before.lastSeq + 1, 'stdout', 'ligne 1'],
+      [before.lastSeq + 2, 'stdout', 'ligne 2'],
+      [before.lastSeq + 3, 'stderr', 'ERROR: x'],
+    ],
+  );
   assert.equal(after.lastSeq, before.lastSeq + 3);
   assert.match(after.lines[0].time, /^\d{4}-\d\d-\d\dT/);
   await until(() => messages.filter((m) => m.type === 'engineLog').length >= 3);
-  assert.deepEqual(messages.filter((m) => m.type === 'engineLog').map((m) => m.data.text), ['ligne 1', 'ligne 2', 'ERROR: x']);
+  assert.deepEqual(
+    messages.filter((m) => m.type === 'engineLog').map((m) => m.data.text),
+    ['ligne 1', 'ligne 2', 'ERROR: x'],
+  );
   await h.call('POST', '/api/engine/stop');
   const stopped = (await h.call('GET', `/api/engine/log?after=${after.lastSeq}`)).body;
-  assert.deepEqual(stopped.lines.map((l) => l.text), ['moteur stopping', 'moteur stopped']);
+  assert.deepEqual(
+    stopped.lines.map((l) => l.text),
+    ['moteur stopping', 'moteur stopped'],
+  );
   for (const bad of ['-1', 'x', '01']) assert.equal((await h.call('GET', `/api/engine/log?after=${bad}`)).status, 400);
   ws.close();
 });
 
 test('RAZ globale : traitements de toutes les sources et des sorties, volumes compris ; sources et canaux gardés', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   await h.call('POST', '/api/sources', { name: 'A', firstChannel: 1, width: 2 });
   await h.call('POST', '/api/sources', { name: 'B', firstChannel: 3, width: 1 });
   const src = (await h.call('GET', '/api/sources/src-1')).body;
   await h.call('PUT', '/api/sources/src-1/processing/mix', { ...src.processing.mix, volume: 0.2, mute: true });
-  await h.call('PUT', '/api/sources/src-2/processing/bandCompressor/low', { ...src.processing.bandCompressor.low, bypass: false });
+  await h.call('PUT', '/api/sources/src-2/processing/bandCompressor/low', {
+    ...src.processing.bandCompressor.low,
+    bypass: false,
+  });
   const master = (await h.call('GET', '/api/state')).body.outputs.master;
   await h.call('PUT', '/api/outputs/master/mix', { ...master.mix, volume: 0.1 });
   const r = await h.call('POST', '/api/processing/reset');
   assert.equal(r.status, 200);
   const code = h.langs[0].commands().at(-1);
-  assert.match(code, /~mxSetSourceStage\.\("src-1", \\mix, /);
-  assert.match(code, /~mxSetSourceStage\.\("src-2", \\bandCompressor, \(.*band: \\low/);
-  assert.match(code, /~mxSetOutputStage\.\(\\cue, \\compressor, /);
-  assert.deepEqual(r.body.sources.map((s) => [s.id, s.name, s.firstChannel, s.width]), [['src-1', 'A', 1, 2], ['src-2', 'B', 3, 1]]);
+  assert.match(code, /~mxSourceApply\.\("src-1", \[\(op: \\set, key: \\mix, /);
+  assert.match(code, /~mxSourceApply\.\("src-2", \[\(op: \\set, key: \\dyn, controls: \([^)]*lowBypass: 1/);
+  assert.match(code, /~mxOutputApply\.\(\\master, \[\(op: \\set, key: \\mix, controls: \(mixVolume: 1\)\)\]/);
+  assert.deepEqual(
+    r.body.sources.map((s) => [s.id, s.name, s.firstChannel, s.width]),
+    [
+      ['src-1', 'A', 1, 2],
+      ['src-2', 'B', 3, 1],
+    ],
+  );
   for (const s of r.body.sources) assert.deepEqual(s.processing, defaultSourceProcessing());
   assert.deepEqual(r.body.outputs, { master: defaultOutput(), cue: defaultOutput() });
-  const g = await startHarness({ running: false }); t.after(() => g.close());
+  const g = await startHarness({ running: false });
+  t.after(() => g.close());
   assert.equal((await g.call('POST', '/api/processing/reset')).status, 409);
 });
 test('panic suspend puis rétablit les sorties et conserve les paramètres', async (t) => {
-  const h = await startHarness(); t.after(() => h.close());
+  const h = await startHarness();
+  t.after(() => h.close());
   const session = h.engine.session();
   for (const enabled of [true, false]) {
     const r = await h.call('POST', '/api/processing/panic', { enabled });
@@ -228,21 +328,45 @@ test('panic suspend puis rétablit les sorties et conserve les paramètres', asy
 });
 test('signal-graph : bus et ordre lus au serveur, vide après arrêt', async (t) => {
   let unreadable = false;
-  const h = await startHarness({ lang: { reject: (code) => unreadable && code.includes('~mxSignalLane.("cue"') && 'Lecture Cue impossible', reply: (code) => {
-    if (!code.includes('~mxSignalLane')) return undefined;
-    if (code.includes('"src-1"') || code.includes('"src-2"')) {
-      const first = code.includes('"src-1"');
-      const index = first ? 40 : 50, bus = first ? 272 : 274;
-      return JSON.stringify([index, bus, 2, -1, first ? 1 : 3, [
-        [index + 1, 'input', 'mx_in_2', -1, [bus]],
-        [index + 2, 'mix', 'mx_mix_2', bus, [264, first ? 266 : 999]],
-      ]]);
-    }
-    const cue = code.includes('"cue"');
-    const base = cue ? 23 : 21, bus = cue ? 270 : 268, sum = cue ? 266 : 264;
-    return JSON.stringify([11, bus, 2, sum, cue ? 3 : 1,
-      [[base, 'base', 'mx_output_base', sum, [bus]], [base + 1, 'writer', 'mx_output_writer', bus, []]]]);
-  } } });
+  const h = await startHarness({
+    lang: {
+      reject: (code) => unreadable && code.includes('~mxSignalLane.("cue"') && 'Lecture Cue impossible',
+      reply: (code) => {
+        if (!code.includes('~mxSignalLane')) return undefined;
+        if (code.includes('"src-1"') || code.includes('"src-2"')) {
+          const first = code.includes('"src-1"');
+          const index = first ? 40 : 50,
+            bus = first ? 272 : 274;
+          return JSON.stringify([
+            index,
+            bus,
+            2,
+            -1,
+            first ? 1 : 3,
+            [
+              [index + 1, 'input', 'mx_in_2', -1, [bus]],
+              [index + 2, 'mix', 'mx_mix_2', bus, [264, first ? 266 : 999]],
+            ],
+          ]);
+        }
+        const cue = code.includes('"cue"');
+        const base = cue ? 23 : 21,
+          bus = cue ? 270 : 268,
+          sum = cue ? 266 : 264;
+        return JSON.stringify([
+          11,
+          bus,
+          2,
+          sum,
+          cue ? 3 : 1,
+          [
+            [base, 'reader', 'mx_output_reader', sum, [bus]],
+            [base + 1, 'writer', 'mx_output_writer', bus, []],
+          ],
+        ]);
+      },
+    },
+  });
   t.after(() => h.close());
   for (const firstChannel of [1, 3]) {
     assert.equal((await h.call('POST', '/api/sources', { name: 'Stéréo', firstChannel, width: 2 })).status, 201);
@@ -250,15 +374,34 @@ test('signal-graph : bus et ordre lus au serveur, vide après arrêt', async (t)
   const { body, status } = await h.call('GET', '/api/signal-graph');
   assert.equal(status, 200);
   assert.equal(body.status, 'running');
-  assert.deepEqual(body.groups.map(g => [g.id, g.groupId]), [['src-1', 40], ['src-2', 50], ['master', 11], ['cue', 11]]);
-  assert.deepEqual(body.groups[3].lanes.map(l => [l.id, l.width, l.nodes[0].synthDef]), [
-    ['266', 2, 'mx_output_base'], ['270', 2, 'mx_output_writer'],
-  ]);
-  assert.deepEqual(body.connections.map(({ from, to, busId }) => [from, to, busId]), [
-    ['41', '42', '272'], ['51', '52', '274'],
-    ['42', '21', '264'], ['52', '21', '264'], ['21', '22', '268'],
-    ['42', '23', '266'], ['23', '24', '270'],
-  ]);
+  assert.deepEqual(
+    body.groups.map((g) => [g.id, g.groupId]),
+    [
+      ['src-1', 40],
+      ['src-2', 50],
+      ['master', 11],
+      ['cue', 11],
+    ],
+  );
+  assert.deepEqual(
+    body.groups[3].lanes.map((l) => [l.id, l.width, l.nodes[0].synthDef]),
+    [
+      ['266', 2, 'mx_output_reader'],
+      ['270', 2, 'mx_output_writer'],
+    ],
+  );
+  assert.deepEqual(
+    body.connections.map(({ from, to, busId }) => [from, to, busId]),
+    [
+      ['41', '42', '272'],
+      ['51', '52', '274'],
+      ['42', '21', '264'],
+      ['52', '21', '264'],
+      ['21', '22', '268'],
+      ['42', '23', '266'],
+      ['23', '24', '270'],
+    ],
+  );
   unreadable = true;
   const unavailable = { status: 'unavailable', groups: [], connections: [] };
   assert.deepEqual((await h.call('GET', '/api/signal-graph')).body, unavailable);
@@ -266,23 +409,41 @@ test('signal-graph : bus et ordre lus au serveur, vide après arrêt', async (t)
   assert.deepEqual((await h.call('GET', '/api/signal-graph')).body, unavailable);
 });
 
-test('signal-graph : le retour VST reçoit le direct et la sortie privée de l’effet', async t => {
-  const h = await startHarness({ lang: { reply: code => {
-    if (!code.includes('~mxSignalLane')) return undefined;
-    if (code.includes('"src-1"')) return JSON.stringify([10, 300, 2, -1, 1, [
-      [41, 'input', 'mx_in_2', -1, [300]],
-      [42, 'vst', 'mx_vst3_2', 300, [302], 'instance', -1],
-      [43, 'vstReturn', 'mx_vst3_return_2', 302, [300], 'instance', 300],
-      [44, 'mix', 'mx_mix_2', 300, [264, 266]],
-    ]]);
-    return JSON.stringify([11, 268, 2, 264, 1, []]);
-  } } });
+test('signal-graph : le retour VST reçoit le direct et la sortie privée de l’effet', async (t) => {
+  const h = await startHarness({
+    lang: {
+      reply: (code) => {
+        if (!code.includes('~mxSignalLane')) return undefined;
+        if (code.includes('"src-1"'))
+          return JSON.stringify([
+            10,
+            300,
+            2,
+            -1,
+            1,
+            [
+              [41, 'input', 'mx_in_2', -1, [300]],
+              [42, 'vst', 'mx_vst3_2', 300, [302], 'instance', -1],
+              [43, 'vstReturn', 'mx_vst3_return_2', 302, [300], 'instance', 300],
+              [44, 'mix', 'mx_mix_2', 300, [264, 266]],
+            ],
+          ]);
+        return JSON.stringify([11, 268, 2, 264, 1, []]);
+      },
+    },
+  });
   t.after(() => h.close());
   await h.call('POST', '/api/sources', { name: 'Stéréo', firstChannel: 1, width: 2 });
   const { body } = await h.call('GET', '/api/signal-graph');
   assert.equal(body.groups[0].lanes[1].nodes[0].kind, 'vst3');
   assert.equal(body.groups[0].lanes[0].nodes[0].stage, 'input');
-  assert.deepEqual(body.connections.map(e => [e.from, e.to, e.busId]), [
-    ['41', '42', '300'], ['42', '43', '302'], ['41', '43', '300'], ['43', '44', '300'],
-  ]);
+  assert.deepEqual(
+    body.connections.map((e) => [e.from, e.to, e.busId]),
+    [
+      ['41', '42', '300'],
+      ['42', '43', '302'],
+      ['41', '43', '300'],
+      ['43', '44', '300'],
+    ],
+  );
 });

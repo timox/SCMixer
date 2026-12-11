@@ -1,41 +1,51 @@
+import SCMixer.Actions
 import QtQuick
+import SCMixer.Style as Styled
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 
-// Barre permanente en haut de la fenêtre : connexion à l'API, état du moteur (sclang + scsynth) et ses
-// commandes (POST /api/engine/start|stop|restart), remise à zéro de tous les traitements
-// (POST /api/processing/reset, à confirmer : volumes compris). L'état affiché est celui publié par l'API.
+// Barre d'outils unique (lot 4) : marque, navigation fournie par la fenêtre, action principale de
+// l'écran, prise en cours, PANIC, Tout réinitialiser, réglages. L'état du moteur est dans la barre d'état.
 Rectangle {
     id: bar
-    property var client: null
+    property var recordingResource: null
+    property var commands: null
     property var store: null
     property bool connected: false
-    property string baseUrl: ""
-    property string errorText: ""
+    property var notifications: null
     property string workspaceError: ""
+    property string primaryText: ""
+    property bool primaryEnabled: false
+    property var settingsMenu: null
+    default property alias navigation: navigationRow.data
 
     readonly property var engine: store ? store.engine : ({})
     readonly property string status: engine.status || ""
     readonly property bool canStart: status === "stopped" || status === "failed"
     readonly property bool running: status === "running"
-    readonly property string recordingState: store?.recording?.state || "stopped"
-    readonly property var statusLabels: ({ stopped: "arrêté", starting: "démarrage", waitingTimox: "attente TimoxVasio", restoring: "restauration", running: "en marche",
-                                           stopping: "arrêt en cours", failed: "en échec" })
 
-    function lifecycle(action) { errorText = ""; client.post("/api/engine/" + action); }
+    signal primaryTriggered()
+    signal inspectInsert(string sourceId, string instanceId)
 
+    function lifecycle(action) {
+        commands[action](bar, (ok, message) => { if (!ok) notifications?.reportError(message) });
+    }
     Connections {
-        target: bar.client
+        target: bar.commands
+        function onPanicFailed(message) { bar.notifications?.reportError(message) }
+    }
+    Connections {
+        target: bar.recordingResource
         ignoreUnknownSignals: true
-        function onRequestFailed(method, path, code, message) {
-            if (path.indexOf("/api/engine/") === 0 || path.indexOf("/api/processing/") === 0 || path === "/api/recording/stop")
-                bar.errorText = message;
-        }
+        function onStopFailed(message) { bar.notifications?.reportError(message) }
     }
 
-    signal inspectInsert(string sourceId, string instanceId)
-    implicitHeight: 36 + (alerts.visible ? alerts.implicitHeight + 4 : 0)
+    onWorkspaceErrorChanged: if (workspaceError) notifications?.reportError(workspaceError)
+
+    implicitHeight: Theme.toolbarHeight + (alerts.visible ? alerts.implicitHeight + Theme.space1 : 0)
+    color: Theme.bgPanel
+    Rectangle { y: Theme.toolbarHeight - 1; width: parent.width; height: 1; color: Theme.borderHairline }
     InsertFailureBanner {
         id: alerts
         anchors.left: parent.left
@@ -45,66 +55,86 @@ Rectangle {
         failures: bar.store?.insertFailures || []
         onInspect: (sourceId, instanceId) => bar.inspectInsert(sourceId, instanceId)
     }
-    color: !connected || status === "failed" ? "#3a1f1f" : (running ? Theme.bg : (status === "waitingTimox" ? "#33301f" : Theme.panel))
 
     RowLayout {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 36
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        spacing: 10
+        height: Theme.toolbarHeight
+        anchors.leftMargin: Theme.space4
+        anchors.rightMargin: Theme.space4
+        spacing: Theme.space2
 
-        Text {
-            objectName: "engine-status"
+        // Marque et navigation cèdent la place : les commandes de droite gardent leur largeur naturelle.
+        RowLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            elide: Text.ElideRight
-            color: Theme.text
-            font.pixelSize: Theme.fontNormal
-            text: !bar.connected
-                  ? "Qt : interface prête  |  Node/API : indisponible (" + bar.baseUrl + ")  |  SuperCollider : état inconnu"
-                  : "Qt : interface prête  |  Node/API : connecté  |  SuperCollider : "
-                    + (bar.statusLabels[bar.status] || "état inconnu")
-                    + (bar.engine.scsynthPid ? " (scsynth PID " + bar.engine.scsynthPid + ")" : "")
-        }
-        ActionButton { objectName: "bar-start"; label: "Démarrer"; enabled: bar.connected && bar.canStart; onClicked: bar.lifecycle("start") }
-        ActionButton { objectName: "bar-stop"; label: "Arrêter"; enabled: bar.connected && (bar.running || bar.status === "waitingTimox"); onClicked: bar.lifecycle("stop") }
-        ActionButton { objectName: "bar-restart"; label: "Redémarrer"; enabled: bar.connected && bar.running; onClicked: bar.lifecycle("restart") }
-        Text {
-            visible: text.length > 0
-            Layout.maximumWidth: Math.max(100, bar.width / 5)
-            elide: Text.ElideRight
-            text: bar.errorText || bar.workspaceError || (bar.status === "failed" ? bar.engine.error || "" : "")
-            color: Theme.mute
-            font.pixelSize: Theme.fontSmall
+            clip: true
+            spacing: Theme.space2
+            Rectangle {
+                implicitWidth: 22; implicitHeight: 22
+                radius: Theme.radiusSmall
+                color: Theme.accentFaint
+                border.color: Theme.accentRing
+                Text { anchors.centerIn: parent; text: "SC"; color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall }
+            }
+            Text {
+                Layout.rightMargin: Theme.space2
+                text: qsTr("SCMixer"); color: Theme.textStrong
+                font.weight: Font.DemiBold; font.family: Theme.fontSans; font.pixelSize: Theme.fontTitle
+            }
+            RowLayout {
+                id: navigationRow
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: Theme.space2
+            }
         }
         ActionButton {
-            objectName: "bar-recording-stop"
-            visible: bar.recordingState === "recording" || bar.recordingState === "paused"
-            label: bar.recordingState === "paused" ? "WAV en pause · Arrêter" : "REC Master · Arrêter"
-            enabled: bar.connected
-            onClicked: {
-                bar.errorText = ""
-                bar.client.post("/api/recording/stop")
-            }
+            objectName: "bar-primary-action"
+            visible: !!bar.primaryText
+            variant: "primary"
+            size: "standard"
+            text: "+ " + bar.primaryText
+            Accessible.name: bar.primaryText
+            enabled: bar.primaryEnabled
+            onClicked: bar.primaryTriggered()
+        }
+        RecordStatus {
+            recording: bar.store?.recording || ({})
+            connected: bar.connected
+            buttonName: "bar-recording-stop"
         }
         ActionButton {
             objectName: "bar-panic"
-            label: bar.engine.panic ? "Rétablir le son" : "Panic"
+            label: bar.engine.panic ? qsTr("Rétablir le son") : qsTr("PANIC")
+            implicitHeight: Theme.controlHeight; implicitWidth: Math.max(70, implicitContentWidth + 16)
+            contentItem: Text { text: parent.text; color: Theme.stateDangerText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+            background: Rectangle { radius: Theme.radiusControl; color: Theme.muteFaint; border.width: 2; border.color: parent.visualFocus ? Theme.focusRing : Theme.mute }
+            Styled.ToolTip.visible: hovered || visualFocus
+            Styled.ToolTip.text: qsTr("Panic · Ctrl+Échap")
             enabled: bar.connected && bar.running
-            onClicked: {
-                bar.errorText = ""
-                bar.client.post("/api/processing/panic", { enabled: !bar.engine.panic })
-            }
+            onClicked: GlobalActions.panic()
         }
         ConfirmButton {
             objectName: "bar-reset-all"
-            text: "Tout réinitialiser"
-            confirmText: "Confirmer : tous les traitements et volumes"
+            implicitHeight: Theme.controlHeight
+            text: qsTr("Tout réinitialiser")
+            confirmText: qsTr("Confirmer : tous les traitements et volumes")
             enabled: bar.connected && bar.running
-            onConfirmed: { bar.errorText = ""; bar.client.post("/api/processing/reset"); }
+            onConfirmed: bar.lifecycle("resetProcessing")
+        }
+        ActionButton {
+            id: settingsButton
+            objectName: "bar-settings"
+            visible: !!bar.settingsMenu
+            size: "standard"
+            implicitWidth: Theme.controlHeight
+            text: "⚙"
+            Accessible.name: qsTr("Réglages de l’affichage")
+            Styled.ToolTip.visible: hovered || visualFocus
+            Styled.ToolTip.text: Accessible.name
+            onClicked: bar.settingsMenu.popup(settingsButton, 0, settingsButton.height)
         }
     }
 }

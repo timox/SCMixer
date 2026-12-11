@@ -1,3 +1,5 @@
+> **Plan historique, archivé le 11 décembre 2026.** Les cases ci-dessous décrivent le plan initial ; elles ne constituent plus le backlog actif. Les fonctions sont présentes dans main et leurs preuves ainsi que les validations restantes sont réconciliées dans [l’état des travaux](../../etat-travaux.md). Les anciennes étapes de tests rouges et de manipulations manuelles ne sont pas cochées rétrospectivement sans preuve.
+
 # Interface native Qt du moteur SC — plan de réalisation
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

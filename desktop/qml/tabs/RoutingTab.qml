@@ -1,22 +1,43 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import "../controls/Contract.js" as Contract
+import SCMixer.Theme
 
-// Onglet Routage (lecture seule) : ce qui alimente les canaux de chaque source, et où vont Master et Cue,
-// d'après l'API TimoxVasio. Les routes se modifient dans l'interface TimoxVasio.
+// Onglet Routage : paire physique de Master et Cue (SCMixer crée ces routes dans TimoxVasio), puis, en lecture,
+// ce qui alimente les canaux de chaque source et où vont les sorties de scsynth d'après l'API TimoxVasio.
 Item {
     id: tab
     property var store: null
     property var vasio: null
+    property var physical: null
     property var expandedSources: ({})
 
     readonly property var engine: store ? store.engine : ({})
     readonly property var sources: store ? store.sources : null
+    function inputCaption(id) {
+        for (let i = 0; i < sources.count; ++i) {
+            const source = sources.get(i)
+            const input = source.inputs?.find(p => p.id === id)
+            if (input) return (source.displayName || source.name) + " · " + Contract.inputRange(input) + " · " + id
+        }
+        return id
+    }
     function refresh() {
         if (vasio && engine.timoxVasio)
             vasio.refresh(engine.timoxVasio.apiUrl, engine.scsynthPid || -1);
+        if (physical)
+            physical.refresh();
+    }
+    function routingNote(output) {
+        const routing = engine.routing || {};
+        if (routing[output] === "missing")
+            return qsTr("paire absente de TimoxVasio");
+        if (routing[output] === "routed")
+            return qsTr("routée");
+        return "";
     }
     function feedsOf(channel) {
         var list = vasio ? vasio.inputs : [];
@@ -52,12 +73,64 @@ Item {
         RowLayout {
             Toggle { label: "Actualiser"; onToggled: tab.refresh() }
             Text {
-                text: "Les routes se modifient dans l'interface TimoxVasio."
-                color: Theme.dim
+                text: qsTr("Les routes des sources se modifient dans l'interface TimoxVasio.")
+                color: Theme.textSecondary
                 font.pixelSize: Theme.fontSmall
             }
         }
         ErrorBanner { Layout.fillWidth: true; text: tab.vasio ? tab.vasio.error : "" }
+
+        SectionLabel {
+            text: tab.physical && tab.physical.driverName
+                  ? qsTr("Sorties physiques (%1)").arg(tab.physical.driverName)
+                  : qsTr("Sorties physiques")
+        }
+        ErrorBanner {
+            Layout.fillWidth: true
+            text: (tab.physical ? tab.physical.error : "") || (tab.engine.routing ? tab.engine.routing.error || "" : "")
+        }
+        Repeater {
+            model: ["master", "cue"]
+            delegate: RowLayout {
+                id: destinationRow
+                required property string modelData
+                readonly property var pairs: tab.physical ? tab.physical.pairs : []
+                readonly property string chosen: tab.store && tab.store.outputDestinations
+                                                 ? tab.store.outputDestinations[modelData] || "" : ""
+                // Une paire choisie mais absente reste affichée pour que le choix ne soit pas perdu en silence.
+                readonly property var choices: [{ endpointId: "", name: qsTr("Aucune") }]
+                    .concat(pairs)
+                    .concat(chosen && !pairs.some(p => p.endpointId === chosen)
+                            ? [{ endpointId: chosen, name: qsTr("%1 (absente)").arg(chosen) }] : [])
+                Layout.fillWidth: true
+                spacing: 8
+                Text {
+                    text: destinationRow.modelData === "master" ? qsTr("Master") : qsTr("Cue")
+                    color: Theme.textPrimary
+                    Layout.preferredWidth: 60
+                }
+                Styled.ComboBox {
+                    objectName: "destination-" + destinationRow.modelData
+                    Accessible.name: qsTr("Paire physique de %1").arg(destinationRow.modelData === "master" ? qsTr("Master") : qsTr("Cue"))
+                    Layout.preferredWidth: 320
+                    textRole: "name"
+                    valueRole: "endpointId"
+                    model: destinationRow.choices
+                    currentIndex: destinationRow.choices.findIndex(c => c.endpointId === destinationRow.chosen)
+                    onActivated: index => {
+                        const endpointId = destinationRow.choices[index].endpointId;
+                        if (tab.physical && endpointId !== destinationRow.chosen)
+                            tab.physical.choose(destinationRow.modelData, endpointId);
+                    }
+                }
+                Text {
+                    text: tab.routingNote(destinationRow.modelData)
+                    color: tab.engine.routing && tab.engine.routing[destinationRow.modelData] === "missing"
+                           ? Theme.warn : Theme.textSecondary
+                    font.pixelSize: Theme.fontSmall
+                }
+            }
+        }
 
         SectionButton {
             id: outputHeader
@@ -76,13 +149,13 @@ Item {
                     readonly property int cueFirst: tab.store && tab.store.outputChannels.cue ? tab.store.outputChannels.cue : 3
                     readonly property string bus: modelData === masterFirst ? "Master G" : modelData === masterFirst + 1 ? "Master D" : modelData === cueFirst ? "Cue G" : modelData === cueFirst + 1 ? "Cue D" : "Libre"
                     text: "Sortie " + modelData + " (" + bus + ") → " + tab.describe(tab.destinationsOf(modelData))
-                    color: Theme.text
+                    color: Theme.textPrimary
                     font.pixelSize: Theme.fontSmall
                 }
             }
         }
 
-        Text { text: "ENTRÉES DES SOURCES"; color: Theme.dim; font.pixelSize: 11; font.letterSpacing: 1 }
+        SectionLabel { text: qsTr("Entrées des sources") }
         ListView {
             id: sourceList
             Layout.fillWidth: true
@@ -90,7 +163,7 @@ Item {
             clip: true
             spacing: 6
             model: tab.sources
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Styled.ScrollBar {}
             delegate: Column {
                 id: sourceRow
                 required property var model
@@ -106,14 +179,41 @@ Item {
                         { [sourceRow.model.sourceId]: !expanded })
                 }
                 Repeater {
-                    model: sourceHeader.expanded ? sourceRow.model.width : 0
-                    delegate: Text {
-                        required property int index
-                        readonly property int channel: sourceRow.model.firstChannel + index
-                        objectName: "route-channel-" + channel
-                        text: "  canal " + channel + " ← " + tab.describe(tab.feedsOf(channel))
-                        color: Theme.dim
-                        font.pixelSize: Theme.fontSmall
+                    model: sourceHeader.expanded ? sourceRow.model.inputs : []
+                    delegate: Column {
+                        id: pair
+                        required property var modelData
+                        width: sourceRow.width
+                        readonly property var shared: modelData.sharedWith || []
+                        readonly property var duplicates: modelData.sameNameAs || []
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            color: pair.shared.length || pair.duplicates.length ? Theme.warn : Theme.textPrimary
+                            text: sourceRow.model.name + " · " + pair.modelData.displayName + " · " + Contract.inputRange(pair.modelData)
+                                  + (pair.modelData.feed ? qsTr(" · %1 %2").arg(pair.modelData.feed.application)
+                                        .arg(tab.engine.routing && tab.engine.routing.feeds && tab.engine.routing.feeds[pair.modelData.id] === "waiting"
+                                             ? qsTr("(en attente de l’application)") : "") : "")
+                                  + (pair.shared.length ? qsTr(" · partagée") : "")
+                                  + (pair.duplicates.length ? qsTr(" · nom en double") : "")
+                            HoverHandler { id: hover }
+                            Styled.ToolTip.visible: hover.hovered
+                            Styled.ToolTip.text: [pair.modelData.id, ...pair.shared, ...pair.duplicates]
+                                .map(id => tab.inputCaption(id)).join("\n")
+                        }
+                        Repeater {
+                            model: pair.modelData.width
+                            Text {
+                                required property int index
+                                readonly property int channel: pair.modelData.first + index
+                                objectName: "route-channel-" + channel
+                                width: pair.width
+                                wrapMode: Text.Wrap
+                                text: "  " + channel + " ← " + tab.describe(tab.feedsOf(channel))
+                                color: Theme.textSecondary
+                                font.pixelSize: Theme.fontSmall
+                            }
+                        }
                     }
                 }
             }

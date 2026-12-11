@@ -1,5 +1,5 @@
 import QtQuick
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 Text {
     id: lamp
@@ -8,8 +8,8 @@ Text {
     readonly property bool lit: hold.running
     objectName: "clip-indicator-" + output
     text: lit ? qsTr("● CLIP") : qsTr("○ Clip")
-    color: lit ? Theme.warn : Theme.dim
-    font.pixelSize: Theme.fontSmall
+    color: lit ? Theme.warn : Theme.textSecondary
+    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall
     Accessible.role: Accessible.StaticText
     Accessible.name: lit ? qsTr("Écrêtage détecté sur %1").arg(output) : qsTr("Aucun écrêtage récent sur %1").arg(output)
     onOutputChanged: hold.stop()

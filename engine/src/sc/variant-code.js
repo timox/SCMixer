@@ -17,7 +17,12 @@ export function buildVariant(variant, width) {
   const { scope, stage, model, def, formula } = variant;
   variantSlot(scope, stage);
   const defName = def.replace('{width}', width);
-  if (!/^mx_(?:output_)?variant_[a-z0-9_]{1,90}$/.test(defName) || !Number.isInteger(width) || width < 1 || width > 256) {
+  if (
+    !/^mx_(?:output_)?variant_[a-z0-9_]{1,90}$/.test(defName) ||
+    !Number.isInteger(width) ||
+    width < 1 ||
+    width > 256
+  ) {
     throw new ApiError('VALIDATION', 400, 'Nom de SynthDef ou largeur de variante invalide.');
   }
   return variantSynthDefCode({ scope, stage, nativeModel: model, defName, width, formula });
@@ -40,7 +45,9 @@ function reconcile(target, scope, id, width, before) {
     const desired = factory ? copy.def.replace('{width}', width) : nativeName;
     const state = scope === 'output' ? `~mxOutputs[\\${id}]` : `~mxSource.("${id}")`;
     const values = scope === 'output' ? outputControls(stage, settings) : sourceControls(stage, settings);
-    statements.push(`~mxApplyVariant.(${state}, \\${stage}, \\${nativeName}, \\${desired}, ${toScEvent(values)}, ${factory ? `{ ${factory} }` : 'nil'})`);
+    statements.push(
+      `~mxApplyVariant.(${state}, \\${stage}, \\${nativeName}, \\${desired}, ${toScEvent(values)}, ${factory ? `{ ${factory} }` : 'nil'})`,
+    );
   }
   return statements;
 }
@@ -49,8 +56,15 @@ export function variantSessionCode(session, previous) {
   const statements = [];
   for (const target of session.sources) {
     if (!/^src-\d+$/.test(target.id)) throw new Error('Identifiant de source invalide.');
-    statements.push(...reconcile(target, 'source', target.id, target.width,
-      previous?.sources.find((source) => source.id === target.id)?.variants));
+    statements.push(
+      ...reconcile(
+        target,
+        'source',
+        target.id,
+        target.width,
+        previous?.sources.find((source) => source.id === target.id)?.variants,
+      ),
+    );
   }
   for (const id of ['master', 'cue']) {
     statements.push(...reconcile(session.outputs[id], 'output', id, 2, previous?.outputs[id].variants));

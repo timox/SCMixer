@@ -86,13 +86,22 @@ export class CommandQueue {
     let timer;
     const ack = new Promise((resolve, reject) => {
       this.#pending = { id, resolve, reject };
-      timer = setTimeout(() => reject(fail(`Délai dépassé (${this.#timeoutMs} ms) sans acquittement de sclang`)), this.#timeoutMs);
+      timer = setTimeout(
+        () => reject(fail(`Délai dépassé (${this.#timeoutMs} ms) sans acquittement de sclang`)),
+        this.#timeoutMs,
+      );
     });
     ack.catch(() => {});
     try {
       let sent;
-      try { sent = Promise.resolve(this.#lang.interpret(text)); } catch (e) { sent = Promise.reject(e); }
-      sent.catch((e) => this.#pending?.id === id && this.#pending.reject(fail(`Envoi à sclang impossible : ${e?.message ?? e}`)));
+      try {
+        sent = Promise.resolve(this.#lang.interpret(text));
+      } catch (e) {
+        sent = Promise.reject(e);
+      }
+      sent.catch(
+        (e) => this.#pending?.id === id && this.#pending.reject(fail(`Envoi à sclang impossible : ${e?.message ?? e}`)),
+      );
       return await ack;
     } finally {
       clearTimeout(timer);

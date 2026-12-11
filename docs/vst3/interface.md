@@ -1,6 +1,16 @@
 # Plug-ins VST3 dans l’interface Qt
 
-## Deux parcours, une seule instance
+## Utiliser l’onglet Effets VST3
+
+Le catalogue et les inserts par source disposent de leurs propres panneaux dans **Effets VST3**. Le graphe permet de retrouver une instance précise dans cet onglet. Pour régler deux exemplaires du même effet indépendamment, sélectionner la source puis l’instance.
+
+Le catalogue recherche les modules `.vst3` dans les dossiers Windows commun et utilisateur, dans le dossier VST3 de l’application et dans les chemins locaux ajoutés. Une actualisation explicite lance la recherche. Le dernier inventaire est conservé. Un module placé sur liste noire est exclu des analyses suivantes et de toute nouvelle insertion.
+
+Le moteur lit la déclaration des classes du module et utilise une sonde isolée quand le manifeste manque. Seuls les effets identifiés sont proposés. Les instruments sont exclus. Un module à plusieurs classes audio est signalé, car l’ouverture actuelle par chemin ne garantit pas la sélection de la classe voulue. [Emplacements VST3 sous Windows](https://steinbergmedia.github.io/vst3_dev_portal/pages/Technical+Documentation/Locations+Format/Plugin+Locations.html)
+
+Les contrôles génériques reprennent les paramètres de l’instance, leur valeur normalisée de 0 à 1 et, si disponibles, la valeur formatée et l’unité du fabricant. **Actualiser** relit les réglages après une modification dans l’éditeur natif. Les actions d’ouverture et de fermeture de la fenêtre du fabricant sont disponibles lorsque l’effet fournit un éditeur.
+
+## Parcours envisagés pour les évolutions suivantes
 
 Depuis **Traitements → Renoise**, « Ajouter un plug-in… » ouvre le catalogue dans le contexte de la source. Le sélecteur montre le fabricant, le nom, les entrées/sorties compatibles et une position lisible, par exemple « Après Compresseur multibande, avant Mix ». L’utilisateur valide cette position. Le premier essai utilise une source stéréo et cet emplacement. Une source à huit canaux affiche la raison de son incompatibilité. La sélection seule laisse le son inchangé.
 
@@ -43,7 +53,3 @@ Tester un crash depuis un autre onglet, puis une confirmation de reprise retard�
 - **Poste Windows** — tester l’éditeur natif de Fuse Compressor, la propagation d’une modification dans les deux sens, le rappel de la session et la fermeture lors du retrait. Contrôler le retour du focus, la lecture avec Narrateur, le panneau en colonne de 355 px et le déplacement entre deux écrans à échelles différentes. Ces essais restent à réaliser.
 
 [Règles de l’interface SCMixer](../audits/interface-onglets/regles-pour-les-agents.md) · [Audit et plan de non-régression](../audits/interface-onglets/README.md)
-
-## À reprendre lors de la refonte Ardoise
-
-Prévoir un emplacement distinct pour les inserts VST3 et pour l’égaliseur dans l’interface. Le choix de l’emplacement précis reste ouvert. Cette consigne concerne la présentation des traitements ; leur ordre dans la chaîne audio relève du routage.

@@ -1,188 +1,193 @@
+import "../dsp"
 import QtQuick
+import SCMixer.Style as Styled
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
-import "../controls/Theme.js" as Theme
+import SCMixer.Theme
 import "../controls/Contract.js" as Contract
 
-// Tranche d'une source : réglages courants (mix, gain d'entrée, EQ, transposition) et vumètre.
+// Tranche source en carte (maquette 01-mixage) : en-tête (pastille, nom, canaux), méta-ligne des entrées,
+// mini-chaîne, fader et mètres, champs gain et crête, curseurs Pano et Cue, pied Coupure, Chaîne et Fiche.
 // Chaque contrôle envoie les champs modifiés à l'API ; l'affichage suit l'état confirmé.
 Rectangle {
     id: strip
+    property var dspLibrary: null
+    required property var resource
     property var client: null
     property var parameters: ({})
     property string sourceId: ""
     property string name: ""
-    property int firstChannel: 0
+    property var inputs: []
+    property var warnings: []
     property int channelCount: 0
     property var processing: ({})
-    property var expandedSections: ({})
-    property real peakDb: -120
-    property real rmsDb: -120
-    signal processingRequested()
+    property var meterModel: null
+    signal processingRequested(string stage)
     signal editRequested()
-    signal sectionToggled(string sectionId, bool expanded)
 
-    readonly property string base: "/api/sources/" + sourceId + "/processing/"
+    readonly property string mixStage: Contract.mixStage(parameters.source)
+
     function d(stage, key) { return Contract.field(parameters, "source", stage, key) || ({}); }
     function send(stage, key, v) {
-        if (client)
-            client.patchStage(base + stage, { [key]: v });
+        resource?.setField(stage, key, v);
     }
 
     objectName: "strip-" + sourceId
-    implicitWidth: 176
+    implicitWidth: Theme.sourceStripWidth
     implicitHeight: contentLayout.implicitHeight + 2 * contentLayout.anchors.margins
-    color: Theme.sourceStrip
-    radius: 6
-    border.color: Theme.line
+    readonly property real minimumContentHeight: contentLayout.Layout.minimumHeight + 2 * contentLayout.anchors.margins
+    color: Theme.bgSurface
+    radius: Theme.radiusCard
+    border.color: Theme.borderStrong
 
     ColumnLayout {
         id: contentLayout
         anchors.fill: parent
-        anchors.margins: 8
-        spacing: 6
-
-        Text {
-            Layout.fillWidth: true
-            topPadding: 4
-            bottomPadding: 4
-            text: strip.name
-            color: Theme.text
-            font.pixelSize: Theme.fontTitle
-            font.bold: true
-            elide: Text.ElideRight
-            MouseArea { anchors.fill: parent; onClicked: strip.editRequested() }
-        }
-        Text {
-            text: strip.sourceId + " · " + (strip.channelCount === 1 ? "canal " + strip.firstChannel
-                  : "canaux " + strip.firstChannel + "–" + (strip.firstChannel + strip.channelCount - 1))
-            color: Theme.dim
-            font.pixelSize: Theme.fontSmall
-        }
+        anchors.margins: Theme.space3
+        spacing: Theme.space2
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: volume.implicitHeight
-            spacing: 8
-            Fader {
-                id: volume
-                objectName: "fader-volume"
-                readonly property var desc: strip.d("mix", "volume")
-                Layout.fillHeight: true
-                enabled: desc.key === "volume"
-                from: desc.min !== undefined ? desc.min : 0
-                to: desc.max !== undefined ? desc.max : 1
-                defaultValue: desc["default"] !== undefined ? desc["default"] : 0
-                unit: desc.unit || ""
-                confirmedValue: strip.processing.mix ? strip.processing.mix.volume : 0
-                onMoved: function (v) { strip.send("mix", "volume", v) }
-            }
-            Meter {
-                objectName: "meter-source"
-                Layout.fillHeight: true
-                implicitWidth: 10
-                peakDb: strip.peakDb
-                rmsDb: strip.rmsDb
-            }
-            ColumnLayout {
-                Layout.alignment: Qt.AlignTop
-                spacing: 6
-                Toggle {
-                    objectName: "toggle-mute"
-                    label: strip.d("mix", "mute").label || "mute"
-                    onColor: Theme.mute
-                    checked: strip.processing.mix ? strip.processing.mix.mute === true : false
-                    onToggled: function (v) { strip.send("mix", "mute", v) }
+            spacing: Theme.space2
+            GraphBadge { kind: "input" }
+            Text {
+                Layout.fillWidth: true
+                text: strip.name
+                color: Theme.textStrong
+                font.pixelSize: Theme.fontTitle
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+                AbstractButton {
+                    anchors.fill: parent; Accessible.name: qsTr("Modifier la source %1").arg(strip.name)
+                    background: Rectangle { color: "transparent"; border.color: parent.visualFocus ? Theme.focusRing : "transparent" }
+                    onClicked: strip.editRequested()
                 }
-                Toggle {
-                    objectName: "button-processing"
-                    label: "Traitements"
-                    onToggled: strip.processingRequested()
+            }
+            Badge {
+                visible: strip.channelCount > 0
+                tone: "source"
+                text: qsTr("%1 ch").arg(strip.channelCount)
+                Accessible.name: strip.channelCount === 1 ? qsTr("1 canal") : qsTr("%1 canaux").arg(strip.channelCount)
+            }
+        }
+        // Méta-ligne (audit V-03) : première entrée et nombre d'entrées en plus ; liste complète et identifiant en infobulle.
+        Text {
+            Layout.fillWidth: true
+            text: (strip.warnings.length ? "● " : "")
+                  + (strip.inputs.length ? qsTr("Entrées %1").arg(Contract.inputRange(strip.inputs[0])) + (strip.inputs.length > 1 ? " + " + (strip.inputs.length - 1) : "") : "—")
+            elide: Text.ElideRight
+            color: strip.warnings.length ? Theme.warn : Theme.textMuted
+            HoverHandler { id: channelHover }
+            Styled.ToolTip.visible: channelHover.hovered
+            Styled.ToolTip.text: [strip.sourceId + " · " + Contract.inputSummary(strip.inputs, true), ...strip.warnings.map(w => w.text)].join("\n")
+            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
+        }
+
+        StripChainMap {
+            Layout.fillWidth: true
+            resource: strip.resource; settings: strip.processing
+            onPicked: stage => strip.processingRequested(stage)
+        }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
+        StripLevels {
+            dspView: mixSheet
+            Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 125
+            faderName: "fader-volume"
+            descriptor: strip.d(strip.mixStage,"volume")
+            value: strip.processing[strip.mixStage]
+            meterModel: strip.meterModel
+            peakDb: strip.meterModel?.levels.source?.peakDb
+            channels: strip.inputs.length ? strip.inputs : [{id:"source"}]
+            onMoved: v => strip.send(strip.mixStage,"volume",v)
+        }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 3
+            columnSpacing: Theme.space2
+            rowSpacing: Theme.space1
+            Repeater {
+                model: ["balance","cue"]
+                delegate: Text {
+                    required property string modelData
+                    required property int index
+                    Layout.row: index; Layout.column: 0
+                    visible: !!strip.d(strip.mixStage,modelData).key
+                    text: modelData === "balance" ? qsTr("Pano") : qsTr("Cue")
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontCaption
+                    Accessible.ignored: true
+                }
+            }
+            Repeater {
+                model: ["balance","cue"]
+                delegate: Styled.Slider {
+                    id: slider
+                    required property string modelData
+                    required property int index
+                    readonly property var desc: strip.d(strip.mixStage,modelData)
+                    readonly property real confirmed: strip.processing[strip.mixStage]?.[modelData] ?? 0
+                    Layout.row: index; Layout.column: 1
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    objectName: "strip-" + modelData
+                    visible: !!desc.key
+                    Accessible.name: desc.label || modelData
+                    Accessible.description: valueText.itemAt(index)?.text ?? ""
+                    from: desc.min ?? 0; to: desc.max ?? 1; stepSize: desc.step ?? 0
+                    value: confirmed
+                    hoverEnabled: true
+                    onHoveredChanged: mixSheet.highlightControl(modelData,hovered)
+                    Rectangle {
+                        anchors.fill: parent; color: "transparent"; radius: Theme.radiusSmall
+                        border.color: Theme.dspHighlight; visible: mixSheet.highlightedKeys.includes(slider.modelData)
+                    }
+                    onMoved: { strip.send(strip.mixStage, modelData, value); value = Qt.binding(() => confirmed) }
+                }
+            }
+            Repeater {
+                id: valueText
+                model: ["balance","cue"]
+                delegate: Text {
+                    required property string modelData
+                    required property int index
+                    readonly property real confirmed: strip.processing[strip.mixStage]?.[modelData] ?? 0
+                    readonly property int percent: Math.round((confirmed * 2 - 1) * 100)
+                    Layout.row: index; Layout.column: 2
+                    Layout.alignment: Qt.AlignRight
+                    visible: !!strip.d(strip.mixStage,modelData).key
+                    text: modelData === "cue" ? qsTr("%1 %").arg(Math.round(confirmed * 100))
+                        : percent < 0 ? qsTr("G %1 %").arg(-percent) : percent > 0 ? qsTr("D %1 %").arg(percent) : qsTr("Centre")
+                    color: Theme.textPrimary
+                    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
+                    Accessible.ignored: true
                 }
             }
         }
-
-        Repeater {
-            model: [
-                { key: "input", title: qsTr("Gain et transposition"), fields: [["input", "gain"], ["pitch", "semitones"]] },
-                { key: "eq", title: qsTr("Égaliseur"), fields: [["eq", "low"], ["eq", "mid"], ["eq", "high"]] },
-                { key: "mix", title: qsTr("Balance et Cue"), fields: [["mix", "balance"], ["mix", "cue"]] }
-            ]
-            delegate: ColumnLayout {
-                id: section
-                required property var modelData
-                Layout.fillWidth: true
-                spacing: 2
-                SectionButton {
-                    id: disclosure
-                    objectName: "toggle-knobs-" + section.modelData.key
-                    Layout.fillWidth: true
-                    title: section.modelData.title
-                    expanded: strip.expandedSections[section.modelData.key] === true
-                    onClicked: strip.sectionToggled(section.modelData.key, !expanded)
-                }
-                Loader {
-                    Layout.fillWidth: true
-                    active: disclosure.expanded
-                    visible: active
-                    sourceComponent: ColumnLayout {
-                        id: group
-                        spacing: 3
-                        readonly property var stages: section.modelData.fields.map(field => field[0])
-                            .filter((stage, index, stages) => stages.indexOf(stage) === index)
-                        Repeater {
-                            model: group.stages
-                            delegate: RowLayout {
-                                id: stageRow
-                                required property string modelData
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Flow {
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: Theme.cellWidthDense
-                                    Layout.minimumWidth: 0
-                                    spacing: 2
-                                    Repeater {
-                                        model: section.modelData.fields.filter(field => field[0] === stageRow.modelData)
-                                        delegate: Knob {
-                                            required property var modelData
-                                            readonly property var desc: strip.d(modelData[0], modelData[1])
-                                            objectName: "knob-" + modelData[0] + "-" + modelData[1]
-                                            enabled: desc.key === modelData[1]
-                                            dense: true
-                                            label: desc.label || modelData[1]
-                                            hint: desc.description || ""
-                                            dspHighlighted: fiche.highlightedKeys.includes(modelData[1])
-                                            descriptor: desc
-                                            stageValue: strip.processing[modelData[0]] || ({})
-                                            from: desc.min !== undefined ? desc.min : 0
-                                            to: desc.max !== undefined ? desc.max : 1
-                                            stepSize: desc.step || 0
-                                            defaultValue: desc["default"] !== undefined ? desc["default"] : 0
-                                            unit: desc.unit || ""
-                                            scale: desc.scale || "linear"
-                                            confirmedValue: stageValue[modelData[1]] ?? 0
-                                            onMoved: function (v) { strip.send(modelData[0], modelData[1], v) }
-                                            onHoveredChanged: fiche.highlightControl(modelData[1], hovered)
-                                        }
-                                    }
-                                }
-                                DspImplementation {
-                                    id: fiche
-                                    Layout.alignment: Qt.AlignTop
-                                    client: strip.client
-                                    descriptors: (strip.parameters.source || ({}))[stageRow.modelData] || ({})
-                                    value: strip.processing[stageRow.modelData] || ({})
-                                    context: ({ width: strip.channelCount, targetLabel: strip.name })
-                                    noteScope: strip.base + stageRow.modelData
-                                    apiBase: strip.client && strip.client.baseUrl ? String(strip.client.baseUrl) : ""
-                                    visible: available
-                                }
-                            }
-                        }
-                    }
-                }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
+        RowLayout {
+            Layout.fillWidth: true; spacing: Theme.space1
+            Toggle {
+                objectName: "toggle-mute"; label: qsTr("Coupure")
+                Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
+                onColor: Theme.mute
+                checked: !!strip.processing[strip.mixStage]?.mute
+                onToggled: v => strip.send(strip.mixStage,"mute",v)
+                border.color: mixSheet.highlightedKeys.includes("mute") ? Theme.dspHighlight : activeFocus ? Theme.focusRing : Theme.controlBorder
+                HoverHandler { onHoveredChanged: mixSheet.highlightControl("mute",hovered) }
+            }
+            ActionButton {
+                objectName: "button-processing"; label: qsTr("Chaîne")
+                variant: "subtle"
+                Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
+                Accessible.name: qsTr("Ouvrir la chaîne de traitements de %1").arg(strip.name)
+                onClicked: strip.processingRequested("")
+            }
+            DspSheetButton {
+                id: mixSheet
+                dspLibrary: strip.dspLibrary; descriptors: strip.parameters.source?.[strip.mixStage] || ({})
+                value: strip.processing[strip.mixStage] || ({}); stage: strip.mixStage
+                dspTarget: strip.resource; context: ({width:strip.channelCount,targetLabel:strip.name})
+                visible: available
             }
         }
     }

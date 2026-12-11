@@ -1,0 +1,153 @@
+// Construites à la demande : un raccord et une somme binaires se composent pour 2 à 6 bandes.
+~mxLaneDefs = { |width|
+  [
+    // dsp:begin mx_laneSplit_{width}
+    SynthDef(~mxDefName.(\laneSplit,width), { |bus,low,high,hz|
+      var input = In.ar(bus,width);
+      ReplaceOut.ar(low, LPF.ar(LPF.ar(input,hz),hz));
+      ReplaceOut.ar(high, HPF.ar(HPF.ar(input,hz),hz));
+    }),
+    // dsp:end mx_laneSplit_{width}
+    // dsp:begin mx_lanePhase_{width}
+    SynthDef(~mxDefName.(\lanePhase,width), { |bus,hz|
+      ReplaceOut.ar(bus,BAllPass.ar(In.ar(bus,width),hz,2.sqrt))
+    }),
+    // dsp:end mx_lanePhase_{width}
+    // dsp:begin mx_laneSum_{width}
+    SynthDef(~mxDefName.(\laneSum,width), { |bus,left,right,leftGain=1,rightGain=1|
+      ReplaceOut.ar(bus,(In.ar(left,width)*leftGain) + (In.ar(right,width)*rightGain))
+    }),
+    // dsp:end mx_laneSum_{width}
+    // dsp:begin mx_laneTap_{width}
+    SynthDef(~mxDefName.(\laneTap,width), { |bus,left|
+      ReplaceOut.ar(left,In.ar(bus,width))
+    }),
+    // dsp:end mx_laneTap_{width}
+    // dsp:begin mx_laneSelect_{width}
+    SynthDef(~mxDefName.(\laneSelect,width), { |bus,left,selectedB=0|
+      var a = In.ar(bus,width), b = In.ar(left,width);
+      ReplaceOut.ar(bus,a + ((b-a) * VarLag.kr(selectedB,0.02,warp:\linear)))
+    }),
+    // dsp:end mx_laneSelect_{width}
+    // dsp:begin mx_laneMeter_{width}
+    SynthDef(~mxDefName.(\laneMeter,width), { |bus|
+      SendPeakRMS.kr(In.ar(bus,width),10,0.25,'/mx/lane-meter',-1)
+    })
+    // dsp:end mx_laneMeter_{width}
+  ]
+};
+~mxLaneBands = Dictionary.new;
+~mxLaneChoice = { |scope,id,step,value|
+  var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
+  var node = owner[\laneProgram][\anchors][step], actual, cond = Condition(false);
+  var reply = OSCFunc({ |msg| actual = msg[3]; cond.test = true; cond.signal },
+    '/n_set',~mxServer.addr,argTemplate:[node.nodeID,\selectedB]).oneShot;
+  ~mxServer.sendBundle(nil,['/n_set',node.nodeID,\selectedB,value],['/s_get',node.nodeID,\selectedB]);
+  SystemClock.sched(~mxSynthDefTimeout,{ cond.test = true; cond.signal; nil });
+  cond.wait; reply.free;
+  if(actual != value) { Error("Choix A/B non confirmé").throw };
+};
+// Réglage en place d'une étape du programme de couloir (structure inchangée) : contrôles du premier nœud de l'étape.
+~mxLaneSet = { |scope,id,step,args|
+  var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
+  var node = owner[\laneProgram] !? { |program| program[\anchors][step] };
+  var pairs;
+  if(node.isNil) { Error("Étape de couloir absente : " ++ step).throw };
+  pairs = ~mxForDef.(node.defName.asSymbol, args.asKeyValuePairs, false, true);
+  if(pairs.notEmpty) { node.set(*pairs) };
+};
+~mxLaneMeterTargets = Dictionary.new;
+~mxLaneGainTargets = Dictionary.new;
+~mxLaneForget = { |program|
+  if(program.notNil) {
+    program[\bands].keysValuesDo { |id,record|
+      if(~mxLaneBands[id] === record) { ~mxLaneBands.removeAt(id) }
+    };
+    program[\buses].do(_.free);
+    program[\nodes].do { |n| ~mxLaneMeterTargets.removeAt(n.nodeID); ~mxLaneGainTargets.removeAt(n.nodeID) };
+  }
+};
+
+~mxLaneInstall = { |scope,id,plan|
+  var server = ~mxServer, owner = switch(scope.asSymbol,
+    \source,{ ~mxSource.(id) }, \output,{ ~mxOutputs[id.asSymbol] }, \bus,{ ~mxLaneBuses[id] });
+  var width = owner[\width] ? 2, group = owner[\group] ?? { ~mxOutputGroup };
+  var old = owner[\laneProgram], program = (buses:List.new,nodes:List.new,bands:Dictionary.new,info:Dictionary.new);
+  var anchors = Dictionary.new, builds = List.new, oldNodes = if(old.isNil) { [] } { old[\nodes] };
+  var query = { |messages| ~mxQueryStageGroup.(group,messages,scope != "bus") };
+  var tree, prepare = List.new, switched = false;
+  try {
+    if(plan[\blocks].notEmpty) {
+      ~mxEnsureWidth.(width);
+      if(~mxLaneLoadedWidths.isNil) { ~mxLaneLoadedWidths = Set.new };
+      if(~mxLaneLoadedWidths.includes(width).not) {
+        var defs = ~mxLaneDefs.(width);
+        defs.do(_.add);
+        ~mxSync.(server);
+        if(defs.any { |def| ~mxSynthDefLoaded.(server,def.name,~mxSynthDefTimeout).not }) {
+          Error("SynthDef de couloir absente dans scsynth").throw
+        };
+        ~mxLaneLoadedWidths.add(width);
+      }
+    };
+    plan[\busCount].do {
+      var allocated = Bus.audio(server,width);
+      if(allocated.isNil or: { allocated.index.isNil }) { Error("Plus de bus audio privés pour les bandes").throw };
+      program[\buses].add(allocated)
+    };
+    plan[\blocks].do { |block|
+      var target = block[\anchors].collect { |stage| (owner[\nodes] ? ()) [stage.asSymbol] }.detect(_.notNil) ?? { owner[\writer] };
+      var root = owner[\bus];
+      var busAt = { |index| if(index == 0) { root } { program[\buses][index-1] } };
+      if(target.isNil) { Error("Ancre audio de couloir absente").throw };
+      block[\ops].do { |op|
+        var kind = op[\kind].asSymbol, name = if(op[\definition].notNil) {
+          op[\definition].replace("{width}",width.asString).asSymbol
+        } { ~mxDefName.(kind,width) };
+        var node = Synth.basicNew(name,server), bus = busAt.(op[\bus]), io = [\bus,bus.index];
+        [\low,\high,\left,\right].do { |key| if(op[key].notNil) { io = io ++ [key,busAt.(op[key]).index] } };
+        if(op[\hz].notNil) {
+          if((op[\hz] <= 0) or: { op[\hz] >= (server.sampleRate / 2) }) { Error("Coupure hors du domaine de Nyquist").throw };
+          io = io ++ [\hz,op[\hz]]
+        };
+        if(op[\args].notNil) { io = io ++ ~mxForDef.(name,op[\args].asKeyValuePairs,false) };
+        if(op[\id].notNil and: { anchors[op[\id]].isNil }) { anchors[op[\id]] = node };
+        program[\nodes].add(node);
+        program[\info][node.nodeID] = (kind:kind,bus:bus.index,meter:op[\meter],step:op[\id]);
+        if(op[\meter].notNil) { anchors[op[\meter]] = node };
+        if(op[\bands].notNil) {
+          op[\bands].do { |pair| program[\bands][pair[0]] = (group:group,bus:busAt.(pair[1]),width:width,writer:anchors[pair[0]],anchors:anchors) }
+        };
+        prepare.add(node.newMsg(target,io,\addBefore)); prepare.add(node.runMsg(false));
+        builds.add([node,name,target])
+      }
+    };
+    // Les candidats sont suspendus jusqu'à confirmation de leur identité et de leur place.
+    tree = query.(prepare.asArray);
+    builds.do { |row|
+      var i = tree.detectIndex { |item| item[0] == row[0].nodeID };
+      var j = tree.detectIndex { |item| item[0] == row[2].nodeID };
+      if(i.isNil or: { j.isNil } or: { i >= j } or: { tree[i][2].asSymbol != row[1] }) {
+        Error("Nœud de couloir non confirmé : " ++ row[1]).throw
+      }
+    };
+    tree = query.(oldNodes.collect(_.runMsg(false)).asArray ++ program[\nodes].collect(_.runMsg(true)).asArray);
+    switched = true;
+    if(oldNodes.notEmpty) { query.(oldNodes.collect(_.freeMsg).asArray) };
+    ~mxLaneForget.(old);
+    owner[\laneProgram] = program;
+    program[\anchors] = anchors;
+    program[\bands].keysValuesDo { |key,value| ~mxLaneBands[key] = value };
+    program[\info].keysValuesDo { |node,info|
+      if(info[\meter].notNil) { ~mxLaneMeterTargets[node] = info[\meter] };
+      if([\dyn,\inputCompressor].includes(info[\kind])) { ~mxLaneGainTargets[node] = info[\step] };
+    };
+  } { |error|
+    if(switched.not) {
+      query.(program[\nodes].collect(_.freeMsg).asArray ++ oldNodes.collect(_.runMsg(true)).asArray);
+      ~mxLaneForget.(program)
+    };
+    error.throw;
+  };
+  true
+};

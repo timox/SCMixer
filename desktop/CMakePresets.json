@@ -47,6 +47,7 @@
       "environment": {
         "PATH": "C:/Qt/6.12.0/mingw_64/bin;C:/Qt/Tools/mingw1310_64/bin;$penv{PATH}",
         "QT_QPA_PLATFORM": "offscreen",
+        "QT_QPA_FONTDIR": "$penv{SystemRoot}/Fonts",
         "QT_QUICK_CONTROLS_STYLE": "Basic"
       }
     }

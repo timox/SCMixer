@@ -1,6 +1,7 @@
+import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
-import "Theme.js" as Theme
+import SCMixer.Theme
 
 // Choix d'un modèle parmi les options actuellement chargées par le moteur.
 Row {
@@ -17,7 +18,7 @@ Row {
     Text {
         anchors.verticalCenter: parent.verticalCenter
         text: selector.label
-        color: Theme.dim
+        color: Theme.textSecondary
         font.pixelSize: Theme.fontSmall
         visible: selector.label !== ""
     }
@@ -34,14 +35,14 @@ Row {
                 objectName: "option-" + modelData
                 width: optionText.implicitWidth + 16
                 height: 24
-                color: current ? Theme.accent : Theme.panel2
-                border.color: Theme.line
+                color: current ? Theme.accent : Theme.bgRaised
+                border.color: Theme.borderStrong
                 opacity: !selector.enabled ? 0.45 : 1
                 Text {
                     id: optionText
                     anchors.centerIn: parent
                     text: option.modelData
-                    color: option.current ? "#101215" : Theme.text
+                    color: option.current ? Theme.onAccent : Theme.textPrimary
                     font.pixelSize: Theme.fontSmall
                 }
                 MouseArea {
@@ -50,11 +51,11 @@ Row {
                     onClicked: if (!option.current) selector.selected(option.modelData)
                 }
                 HoverHandler { id: optionHover }
-                ToolTip.visible: optionHover.hovered && option.info.ugen !== undefined
-                ToolTip.text: option.info.ugen + " — SynthDef " + option.info.synthDef
+                Styled.ToolTip.visible: optionHover.hovered && option.info.ugen !== undefined
+                Styled.ToolTip.text: option.info.ugen + " — SynthDef " + option.info.synthDef
                               + "\n" + qsTr("Voir la correspondance des paramètres dans Fonction SuperCollider.")
                               + (option.info.availability ? "\n" + option.info.availability : "")
-                ToolTip.delay: 500
+                Styled.ToolTip.delay: 500
             }
         }
     }
@@ -62,7 +63,7 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         visible: selector.unavailable.indexOf(selector.confirmedValue) >= 0
         text: selector.confirmedValue + " indisponible (réglage enregistré)"
-        color: Theme.dim
+        color: Theme.textSecondary
         font.pixelSize: Theme.fontSmall
     }
 }

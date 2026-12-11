@@ -1,0 +1,112 @@
+// Test avec un serveur dédié et des sinusoïdes internes. Sorties matérielles inutilisées.
+(
+var root = thisProcess.nowExecutingPath.dirname.dirname.dirname;
+var server = Server(\mxLaneSpectrumTest, NetAddr("127.0.0.1", 57148));
+var receiver, received = Dictionary.new, finished = false, finish, check, waitFor;
+finish = { |verdict|
+  if(finished.not) {
+    finished = true;
+    verdict.postln;
+    receiver !? { receiver.free };
+    server.quit({ 0.exit }, { 1.exit });
+    AppClock.sched(2, { 0.exit; nil });
+  };
+};
+check = { |value, reason| if(value.not) { Error(reason).throw } };
+waitFor = { |predicate|
+  var remaining = 100;
+  while { predicate.value.not and: { remaining > 0 } } { 0.02.wait; remaining = remaining - 1 };
+};
+SystemClock.sched(18, { finish.("MX-TEST-FAIL délai"); nil });
+server.options.device = "MME : Mappeur de sons Microsoft - Output";
+server.options.numInputBusChannels = 0;
+server.options.numOutputBusChannels = 8;
+Server.default = server;
+~mxSynthDefTimeout = 5;
+(root +/+ "sc" +/+ "graph.scd").load;
+
+server.waitForBoot({
+  var input, bus, outBus, group, route, writer, reply, bands, db, peakOf, tree, query, nodes;
+  try {
+    ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
+    ~mxServer = server;
+    ~mxSources = Dictionary.new;
+    ~mxOutputs = IdentityDictionary.new;
+    ~mxLaneBuses = Dictionary.new;
+    ~mxLaneBands = Dictionary.new;
+    bands = Array.fill(31, { |i| 1000 * (2 ** ((i - 17) / 3)) });
+    input = Bus.audio(server, 2);
+    bus = Bus.audio(server, 2);
+    outBus = Bus.audio(server, 2);
+    SynthDef(\mxLaneSpectrumToneTest, { |bus, freq| Out.ar(bus, SinOsc.ar(freq, 0, 0.1) ! 2) }).add;
+    SynthDef(\mxLaneSpectrumRouteTest, { |input, bus| Out.ar(bus, In.ar(input, 2) * 2) }).add;
+    SynthDef(\mxLaneSpectrumSinkTest, { |bus| In.ar(bus, 2) }).add;
+    ~mxSync.(server);
+    // Source : la sinusoïde de 997 Hz est doublée dans le groupe ; la fin du couloir est après le groupe.
+    Synth.head(server.defaultGroup, \mxLaneSpectrumToneTest, [\bus, input.index, \freq, 997]);
+    group = Group.tail(server.defaultGroup);
+    route = Synth.head(group, \mxLaneSpectrumRouteTest, [\input, input.index, \bus, bus.index]);
+    ~mxSources["src-1"] = (group: group, bus: bus, width: 2);
+    // Sortie : 125 Hz sur le bus de sortie, lu avant le writer.
+    Synth.tail(server.defaultGroup, \mxLaneSpectrumToneTest, [\bus, outBus.index, \freq, 125]);
+    writer = Synth.tail(server.defaultGroup, \mxLaneSpectrumSinkTest, [\bus, outBus.index]);
+    ~mxOutputs[\cue] = (bus: outBus, writer: writer);
+    ~mxSync.(server);
+
+    query = {
+      var callback;
+      tree = nil;
+      callback = OSCFunc({ |msg| tree = msg }, '/g_queryTree.reply', server.addr).oneShot;
+      server.sendMsg('/g_queryTree', 0, 0);
+      waitFor.({ tree.notNil });
+      callback.free;
+      check.(tree.notNil, "arbre introuvable");
+    };
+    receiver = OSCFunc({ |msg| received[msg[1]] = msg[3..] }, '/mx/lane-spectrum', server.addr);
+    db = { |amp| if(amp > 0) { 20 * amp.log10 } { -120 } };
+    peakOf = { |values| values.maxIndex };
+
+    reply = ~mxLaneSpectrumSet.([["l-src", "source", "src-1"], ["l-out", "output", "cue"], ["l-bus", "bus", "absent"]], bands, 15);
+    check.(reply == "ok|l-bus", "réponse : " ++ reply);
+    check.(~mxLaneSpectrumTargets.size == 2, "deux nœuds d'analyse");
+    nodes = ~mxLaneSpectrumTargets.keys.asArray;
+    0.5.wait;
+    waitFor.({ nodes.every { |id| received[id].notNil } });
+    ~mxLaneSpectrumTargets.keysValuesDo { |id, lane|
+      var values = received[id];
+      check.(values.notNil and: { values.size == 31 }, "trame absente ou incomplète : " ++ lane);
+      if(lane == "l-src") {
+        check.(peakOf.(values) == 17, "bande de 1 kHz attendue pour la source : " ++ peakOf.(values));
+        // Mid après le groupe : amplitude 0,2, soit −17 dB RMS ; avant le groupe on lirait −23 dB.
+        check.(db.(values[17]).inclusivelyBetween(-19, -15), "niveau en fin de couloir : " ++ db.(values[17]));
+        check.(db.(values[17]) - db.(values[8]) > 20, "sélectivité de la bande de 1 kHz");
+      } {
+        check.(lane == "l-out", "couloir inconnu : " ++ lane);
+        check.(peakOf.(values) == 8, "bande de 125 Hz attendue pour la sortie : " ++ peakOf.(values));
+      };
+    };
+    query.value;
+    check.(nodes.every { |id| tree.includes(id) }, "nœuds d'analyse absents de l'arbre");
+
+    // Reconstruction : les anciens nœuds disparaissent, un seul couloir reste analysé.
+    reply = ~mxLaneSpectrumSet.([["l-out", "output", "cue"]], bands, 15);
+    check.(reply == "ok|", "réponse après reconstruction : " ++ reply);
+    query.value;
+    check.(nodes.every { |id| tree.includes(id).not }, "anciens nœuds restants");
+    check.(~mxLaneSpectrumTargets.values.asArray == ["l-out"], "cible après reconstruction");
+
+    // Ensemble vide : plus aucun nœud ni message.
+    nodes = ~mxLaneSpectrumTargets.keys.asArray;
+    reply = ~mxLaneSpectrumSet.([], bands, 15);
+    check.(reply == "ok|", "réponse à l'arrêt : " ++ reply);
+    query.value;
+    check.(nodes.every { |id| tree.includes(id).not }, "nœud restant après l'arrêt");
+    received.clear;
+    0.3.wait;
+    check.(received.isEmpty and: { ~mxLaneSpectrumTargets.isEmpty }, "messages après l'arrêt");
+    finish.("MX-TEST-OK");
+  } { |error|
+    finish.("MX-TEST-FAIL " ++ error.errorString);
+  };
+});
+)
