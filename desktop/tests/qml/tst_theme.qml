@@ -23,7 +23,8 @@ TestCase {
         compare(Theme.signalPre, Theme.textSecondary)
         compare(Theme.signalPost, Theme.accent)
         compare(Theme.recActive, Theme.mute)
-        compare(Theme.formatValue(1200, "Hz", 0), "1.20 kHz")
+        compare(Theme.formatValue(1200, "Hz", 0), "1,20 kHz")
+        compare(Theme.formatValue(-3.5, "dB", 0.1), "-3,50 dB")
         compare(Theme.formatBalance(0.5), "Centre")
     }
 }
