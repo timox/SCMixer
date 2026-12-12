@@ -220,6 +220,15 @@ void ProcessingResources::readLanes(QObject *owner, QJSValue done)
     m_client->request(ApiRoutes::getLanes(), owner, laneReply(owner, std::move(done)));
 }
 
+void ProcessingResources::readLane(const QString &lane, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::getLanesById(lane), owner,
+                      [owner, done = std::move(done)](const ApiClient::Result &result) {
+                          if (auto *engine = qmlEngine(owner))
+                              done.call({engine->toScriptValue(result.body), result.message, result.code});
+                      });
+}
+
 void ProcessingResources::readLaneLimits(QObject *owner, QJSValue done)
 {
     m_client->request(ApiRoutes::getLanesLimits(), owner, laneReply(owner, std::move(done)));

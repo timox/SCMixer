@@ -16,6 +16,10 @@ Button {
     required property var canvas
     required property var modelData
     required property int index
+    // Carte des couloirs : la position vient de LaneMap.js, la carte ne se déplace pas librement et
+    // n'affiche que son en-tête sous le zoom des en-têtes (Couloirs § 9.4).
+    property bool mapped: false
+    property bool headerOnly: false
     readonly property var lane: card.row.lane
     readonly property var anchorsAfter: card.row.owner.moveTargets?.[modelData.id] || []
     objectName: "lane-step-" + modelData.id
@@ -24,11 +28,11 @@ Button {
     readonly property var placement: Presentation.cardPosition(index,bounds,dimensions,card.controller?.cardPositions?.[card.row.owner.id + "/" + modelData.id],card.canvas?.scene?.nodes?.[modelData.id],(card.canvas?.scene?.bands || []))
     x: placement.x
     y: placement.y
-    onXChanged: if (card.controller) ++card.controller.wireRevision
-    onYChanged: if (card.controller) ++card.controller.wireRevision
-    Component.onCompleted: if (controller) ++controller.wireRevision
+    onXChanged: if (card.controller && !card.mapped) ++card.controller.wireRevision
+    onYChanged: if (card.controller && !card.mapped) ++card.controller.wireRevision
+    Component.onCompleted: if (controller && !mapped) ++controller.wireRevision
     width: card.canvas?.cardWidth || Theme.laneCardWidth
-    height: Theme.laneCardHeight
+    height: card.headerOnly ? Theme.laneMapNodeHeaderHeight : Theme.laneCardHeight
     padding: 0
     text: card.controller?.title(lane, modelData) || ""
     readonly property bool chosen: card.controller?.selectedStep === modelData.id
@@ -57,7 +61,8 @@ Button {
             result.splice(1, 1, [qsTr("Réduction"), gainText])
         return result.slice(0, 2)
     }
-    readonly property string stateText: alert || (bypassed ? qsTr("Inactif") : qsTr("Actif"))
+    // Vocabulaire du design system (Couloirs § 1 et § 9.2 bis) : une étape est active ou contournée.
+    readonly property string stateText: alert || (bypassed ? qsTr("Contournée") : qsTr("Actif"))
     readonly property bool sheetAvailable: card.controller?.settingsAvailable(card.row, modelData) === true
     function openSheet() {
         choose();
@@ -107,7 +112,7 @@ Button {
                 Keys.onSpacePressed: card.pick()
                 MouseArea {
                     anchors.fill: parent
-                    enabled: card.controller.editable && card.anchorsAfter.length > 0
+                    enabled: !card.mapped && card.controller.editable && card.anchorsAfter.length > 0
                     cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                     property point start
                     property bool dragging: false
@@ -151,8 +156,9 @@ Button {
                 tone: card.plugin ? "plugin" : "stage"
             }
         }
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
+        Rectangle { visible: !card.headerOnly; Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
         Column {
+            visible: !card.headerOnly
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.margins: Theme.space2
@@ -193,14 +199,15 @@ Button {
                 }
             }
         }
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
+        Rectangle { visible: !card.headerOnly; Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
         RowLayout {
             id: footer
+            visible: !card.headerOnly
             Layout.margins: Theme.space2
             spacing: Theme.space1
             Badge {
                 objectName: "lane-state-" + card.modelData.id
-                text: "● " + (card.bypassed ? qsTr("Inactif") : qsTr("Actif"))
+                text: "● " + (card.bypassed ? qsTr("Contournée") : qsTr("Actif"))
                 tone: card.bypassed ? "bypass" : "ok"
             }
             ActionButton {
@@ -212,8 +219,8 @@ Button {
                 rightPadding: Theme.space1
                 visible: card.modelData.canBypass === true
                 enabled: card.controller.editable
-                text: card.bypassed ? qsTr("Activer") : qsTr("Contourner")
-                Accessible.name: (card.bypassed ? qsTr("Activer %1") : qsTr("Contourner %1")).arg(card.text)
+                text: card.bypassed ? qsTr("Réactiver") : qsTr("Contourner")
+                Accessible.name: (card.bypassed ? qsTr("Réactiver %1") : qsTr("Contourner %1")).arg(card.text)
                 onClicked: card.controller.edit(card.row, card.modelData, {bypass: !card.bypassed}, false)
             }
             ActionButton {
@@ -276,7 +283,7 @@ Button {
         }
     }
     Repeater {
-        model: card.modelData.type === "splitter" ? ["in","branch-out"] : card.modelData.type === "sum" ? ["branch-in","out"] : ["in","out"]
+        model: card.mapped ? [] : card.modelData.type === "splitter" ? ["in","branch-out"] : card.modelData.type === "sum" ? ["branch-in","out"] : ["in","out"]
         delegate: Rectangle {
             required property string modelData
             x: modelData.startsWith("branch-") ? (card.width-width)/2 : modelData === "in" ? -width/2 : card.width-width/2
@@ -289,6 +296,7 @@ Button {
         }
     }
     MouseArea {
+        enabled: !card.mapped
         anchors.fill: parent
         anchors.bottomMargin: card.height - footer.y + Theme.space2
         preventStealing: true
