@@ -282,7 +282,7 @@ Item {
                 y: Theme.space1 + box.y * miniMap.ratio
                 width: Math.max(1, box.w * miniMap.ratio)
                 height: Math.max(1, box.h * miniMap.ratio)
-                radius: 1
+                radius: Theme.radiusHair
                 color: modelData === map.focusGroup ? Theme.accentFaint : Theme.borderStrong
                 border.color: modelData === map.focusGroup ? Theme.accent : "transparent"
             }
