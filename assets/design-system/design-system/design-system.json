@@ -328,7 +328,7 @@
     "by": "Johnny",
     "at": "2026-12-12T10:00:00Z",
     "via": "échange du 12 décembre 2026",
-    "note": "Vue Couloirs en carte de nœuds : section Couloirs § 9, maquettes CarteCouloirsEnsemble et CarteCouloirsDetail"
+    "note": "Vue Couloirs en carte de nœuds : section Couloirs § 9 (dont § 9.2 bis, affiché / masqué distinct de actif / contourné), maquettes CarteCouloirsEnsemble et CarteCouloirsDetail"
   },
   "layout": "files",
   "libraries": [],

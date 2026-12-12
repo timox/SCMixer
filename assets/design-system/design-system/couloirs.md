@@ -112,11 +112,31 @@ Les nœuds gardent le **graphisme actuel** des cartes de traitement : en-tête a
 |---|---|---|
 | Traitement | carré arrondi | — |
 | VST3 | carré arrondi, badge `VST3` en `catPlugin` | — |
-| Étape contournée | — | **Gélule** ambre en pointillé (`bypass`, fond `bypassFaint` opaque), nom en mono ; le lien qui la traverse est en pointillé. |
+| Étape contournée | — | **Gélule** ambre en pointillé (`bypass`, fond `bypassFaint` opaque), nom en mono ; le lien qui la traverse est en pointillé. Peut être **masquée** (§ 9.2 bis) ; le lien la traverse alors sans gélule. |
 | Répartiteur | `⑂` | Une **poignée de sortie numérotée par bande**, sur son bord bas, dans la couleur de la bande. |
 | Somme | `Σ` | Une **poignée d'entrée numérotée par bande**, sur son bord gauche. |
 | Sélecteur A/B | losange | — |
 | Sortie | — | Petit nœud « Sortie · canaux 1–2 ». |
+
+### 9.2 bis · Deux états distincts : actif ou contourné, affiché ou masqué
+
+Une étape a **deux états indépendants**. Ils ne se confondent jamais, ni dans les mots, ni dans les commandes, ni dans le code.
+
+| | **Actif / Contourné** | **Affiché / Masqué** |
+|---|---|---|
+| Ce que c'est | État **audio**, dans le moteur : le signal passe par l'étape ou la contourne. | Choix de **présentation** : l'étape apparaît ou non dans le couloir. |
+| Qui le porte | La session du moteur (`bypass`), annoncée par `lanes.changed`. | La vue (réglage d'affichage), jamais le moteur audio. |
+| Commandes | « Contourner » / « Réactiver » | « Masquer » / « Afficher » |
+| Effet sur le son | Oui. | **Aucun.** |
+
+Règles :
+
+- **Seule une étape contournée peut être masquée.** Une étape active est toujours affichée : l'affichage doit refléter ce qui traite le signal. La commande « Masquer » n'apparaît donc que sur une étape contournée.
+- **Une étape masquée qui redevient active réapparaît d'elle-même**, quelle que soit l'origine du changement (cette vue, un preset, l'API).
+- **Rien ne disparaît sans trace.** Un groupe qui contient des étapes masquées l'indique dans son en-tête par un compteur « *n* masquées », en mono, couleur `textMuted`. Un clic sur ce compteur les affiche le temps de la consultation.
+- La barre de la vue propose « Afficher les étapes masquées », qui les montre toutes, en gélule contournée avec une opacité réduite.
+- Masquer n'est **pas** supprimer : l'étape reste dans la chaîne, avec ses réglages, et se réactive sans perte.
+- Mots interdits pour l'un à la place de l'autre : « Inactif », « Désactivé », « Activer ». On dit **Contournée** ou **Masquée**, selon le cas.
 
 ### 9.3 · Liens
 

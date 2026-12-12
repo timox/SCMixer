@@ -25,6 +25,22 @@ Cette consigne **amende** `couloirs-agent.md` pour la présentation seulement. E
 5. **Le routage appartient à TimoxVasio** : les entrées d'un couloir sont lues, jamais éditées ici.
 6. Pas de push sur `main`, pas de merge. Une branche par lot, commits en français à l'impératif.
 
+## Principe · deux états à ne jamais confondre
+
+Décision de l'utilisateur du 12 décembre 2026, règles dans `design-system/couloirs.md` **§ 9.2 bis**. Une étape a deux états **indépendants** :
+
+| | **Actif / Contourné** | **Affiché / Masqué** |
+|---|---|---|
+| Nature | État **audio**, porté par le moteur (`bypass` de l'étape, annoncé par `lanes.changed`). | Choix de **présentation**, porté par la vue. Aucun effet sur le son. |
+| Commandes | « Contourner » / « Réactiver » | « Masquer » / « Afficher » |
+
+- **Un traitement contourné peut ne plus être affiché dans le couloir** (« Masquer »). Une étape **active ne peut pas être masquée** : la commande n'existe que sur une étape contournée.
+- Une étape masquée qui redevient active, quelle qu'en soit l'origine (cette vue, un preset, l'API), **réapparaît d'elle-même** à l'arrivée de l'événement.
+- Masquer n'est pas supprimer : l'étape reste dans la chaîne avec ses réglages.
+- **Rien ne disparaît sans trace** : compteur « *n* masquées » dans l'en-tête du groupe (clic = les montrer le temps de la consultation) ; « Afficher les étapes masquées » dans la barre de la vue.
+- **Dans le code, deux propriétés distinctes**, deux noms distincts (par exemple `bypassed` pour le moteur, `hidden` pour la vue). Jamais une seule propriété ni un seul booléen pour les deux. Un test le vérifie : masquer ne change pas `bypass` côté moteur ; contourner ne masque pas.
+- **Vocabulaire** : « Inactif », « Désactivé », « Activer » sont retirés (constat C3). On dit **Contournée** / **Réactiver** pour l'audio, **Masquée** / **Afficher** pour la présentation.
+
 ## Principe · la carte suit les événements du moteur
 
 Demande de l'utilisateur du 12 décembre 2026 : SCMixer suit une logique **pilotée par les événements** (consigne générale : `pilotage-evenements-agent.md`, dont ce chantier traite les écarts V2 et V3). Pour la carte :
@@ -51,6 +67,7 @@ Vérifie chaque constat ci-dessous dans le code de `main` et dans l'application 
 | C8 | Le répartiteur affiche une coupure à 10 Hz (bande Grave 0–10 Hz). Le moteur a pourtant 1 000 Hz par défaut pour 2 bandes (`engine/src/session/lane-steps.js`, l. 131–137). **À établir** : valeur saisie dans le champ « coupures » de `LaneLibrary.qml` (l. 213–221), erreur d'unité (kHz lu comme Hz) ou défaut côté client. | `LaneLibrary.qml`, `LaneView.qml` `insert()` l. 324–350, session enregistrée |
 | C9 | Environ 60 boutons sont visibles pour deux couloirs, et le badge « SC » se répète sur chaque carte. | capture |
 | C10 | La barre de la vue occupe deux rangées en plus du titre. | `LaneView.qml` |
+| C11 | Aucun état « masqué » n'existe aujourd'hui : une étape contournée est toujours dessinée (carte atténuée, fond opaque). Relève aussi tout endroit où « inactif » sert à la fois d'état audio et de libellé (Console, `StripChainMap`, `SignalRoutingMap`, `ParameterControl`, `MixerWindow`). | `LaneTreatmentCard.qml` l. 60 et 89 ; `grep -rn "Inactif" desktop/qml` |
 | E1 | Sur `lanes.changed`, la vue relit **tous** les couloirs (`refresh()` → `readLanes`) et compare les JSON entiers, alors que l'événement désigne un couloir et une révision. | `LaneView.qml` l. 41–58 et 466–470 |
 | E2 | Après chaque commande, la vue relit tout (`refresh()` dans le rappel de `mutate()`) **en plus** de la relecture déclenchée par l'événement : deux lectures pour un seul changement. | `LaneView.qml` l. 256–310 |
 | E3 | Les `Timer` de `StripChainMap.qml` (150 ms), `ProcessingOverview.qml` (120 ms) et `ProcessingWorkspace.qml` (150 ms) sont des anti-rebonds, pas des interrogations périodiques. À confirmer : qui les déclenche ? | ces trois fichiers |
@@ -81,6 +98,7 @@ La description se **met à jour par couloir** : une fonction applique un couloir
 - Passage à la ligne **permis** quand la largeur manque : le lien revient au début de la rangée suivante, en neutre.
 - Sous-groupes de bande : cadre pointillé, onglet sur le bord haut (pastille numérotée, nom, plage, M / S), disposés **côte à côte sous le répartiteur**, la somme en dessous.
 - Vocabulaire : « Contourner » / « Réactiver », état « Contournée » (corrige C3 si vérifié).
+- **Masquage** (§ 9.2 bis) : commande « Masquer » dans le menu contextuel d'une gélule contournée, lien qui traverse sans gélule, compteur « *n* masquées » dans l'en-tête, « Afficher les étapes masquées » dans la barre. Réapparition automatique quand l'étape redevient active. La mini-chaîne d'un groupe replié n'affiche pas les étapes masquées.
 
 ## Lot 3 · Échelle de 30 sources
 
@@ -104,6 +122,8 @@ Refais la mesure de l'étape 0 avec 30 sources et compare les deux. Retire le co
 - **Disposition automatique** des groupes et des nœuds : algorithme simple maison, ou bibliothèque de mise en page. À proposer, pas à trancher.
 - **C8** : si la coupure à 10 Hz vient d'un défaut ou d'une unité mal lue, la correction touche le client ou le moteur. Signale-la, avec la preuve, avant de corriger.
 - **C7** (dB et virgule) touche le formatage commun (`Theme.formatValue`), utilisé ailleurs que dans la carte. Signale l'étendue avant de le changer.
+- **Où garder l'état « masqué »** : dans les réglages locaux de la vue (propre à ce poste) ou dans la session (suit les presets et les autres postes, mais demande un champ côté moteur qui n'a aucun effet audio). Présente les deux à l'utilisateur ; ne choisis pas.
+- **Étendue hors de la carte** (C11) : la même distinction vaut partout où une étape est montrée (Console, mini-chaînes, carte des signaux). Liste ces endroits dans le rapport du lot 0 ; ce chantier ne corrige que la carte.
 - **Lecture d'un seul couloir.** Si l'API n'offre pas de lecture d'un seul couloir, la mise à jour ciblée demande une route moteur. Signale-le ; en attendant, relis tout mais n'applique que le couloir désigné.
 - **E4** : remplacer l'interrogation de TimoxVasio par des événements dépend de TimoxVasio. Ne touche pas à `timoxvasio-client.js` dans ce chantier.
 - **Le reste de l'application** relève de `pilotage-evenements-agent.md`. Ce chantier ne traite que la carte.
