@@ -6,7 +6,7 @@ Interface sombre et sobre, faite pour des sessions longues : des surfaces ardois
 
 ## Direction cible (8 décembre 2026)
 
-Une nouvelle direction est validée : fonds étagés, IBM Plex Sans et Mono, couleurs séparées par sens (catégorie, signal, état), barre d'outils unique, accent `#8fd3dc`. Ses valeurs sont dans le thème **`cible`** des jetons ; le thème `ardoise` reste celui du code actuel jusqu'à la mise en œuvre. Principes et règles : section **Direction cible**. Maquettes : groupe **Direction cible** (`CibleControles`, `CibleMixage`, `CibleCouloirs`, `CibleEtape`). La vue Couloirs devient une **carte de nœuds** (décision du 12 décembre 2026) : `CarteCouloirsEnsemble`, `CarteCouloirsDetail`, règles dans **Couloirs** § 9. Consigne pour l'agent de code : `assets/design-system/consignes-agents/direction-cible-agent.md` dans le dépôt.
+Une nouvelle direction est validée : fonds étagés, IBM Plex Sans et Mono, couleurs séparées par sens (catégorie, signal, état), barre d'outils unique, accent `#8fd3dc`. Ses valeurs sont dans le thème **`cible`** des jetons ; le thème `ardoise` reste celui du code actuel jusqu'à la mise en œuvre. Principes et règles : section **Direction cible**. Maquettes : groupe **Direction cible** (`CibleControles`, `CibleMixage`, `CibleCouloirs`, `CibleEtape`). La vue Couloirs devient une **carte de nœuds** (décision du 12 décembre 2026), puis, après essai, **une carte par couloir** : `CarteCouloirSignal`, `CarteCouloirBus`, `CarteMenusContextuels`, `CarteCouloirNeuf`, `CouloirsListe`, règles dans **Couloirs** § 10 (les anciennes `CarteCouloirsEnsemble` et `CarteCouloirsDetail` sont remplacées). Consigne pour l'agent de code : `assets/design-system/consignes-agents/direction-cible-agent.md` dans le dépôt.
 
 ## Principes
 
