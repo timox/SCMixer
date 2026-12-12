@@ -6,12 +6,15 @@ import SCMixer.Style as Styled
 import SCMixer.Theme
 
 // Étape contournée sur la carte (Couloirs § 9.2) : gélule ambre en pointillé, fond bypassFaint opaque,
-// nom en mono. Menu : « Réactiver » (commande moteur) et « Masquer » / « Afficher » (présentation seule).
+// nom en mono. Son menu (Couloirs § 10.6) est celui de la carte : LaneMapMenus.openStep.
 AbstractButton {
     id: pill
     required property var view
     required property var node
     required property var row
+    signal menuRequested(var item, point position)
+    signal dragMoved(point delta)
+    signal dragEnded(bool commit)
     readonly property var step: node.step
     readonly property bool chosen: view.selectedStep === step.id
     objectName: "lane-pill-" + step.id
@@ -21,9 +24,15 @@ AbstractButton {
     onClicked: if (row) view.select(row, step)
     TapHandler {
         acceptedButtons: Qt.RightButton
-        onTapped: menu.popup()
+        onTapped: eventPoint => pill.menuRequested(pill, eventPoint.position)
     }
-    Keys.onMenuPressed: menu.popup()
+    Keys.onMenuPressed: pill.menuRequested(pill, Qt.point(pill.width / 2, pill.height / 2))
+    DragHandler {
+        target: null
+        onActiveChanged: if (!active) pill.dragEnded(true)
+        onActiveTranslationChanged: if (active) pill.dragMoved(Qt.point(centroid.scenePosition.x - centroid.scenePressPosition.x,
+                                                                       centroid.scenePosition.y - centroid.scenePressPosition.y))
+    }
 
     background: Shape {
         preferredRendererType: Shape.CurveRenderer
@@ -46,20 +55,5 @@ AbstractButton {
         verticalAlignment: Text.AlignVCenter
         leftPadding: Theme.space2
         rightPadding: Theme.space2
-    }
-    Styled.Menu {
-        id: menu
-        objectName: "lane-pill-menu-" + pill.step.id
-        MenuItem {
-            objectName: "lane-pill-reactivate-" + pill.step.id
-            text: qsTr("Réactiver")
-            enabled: pill.view.editable && pill.step.canBypass !== false
-            onTriggered: pill.view.edit(pill.row, pill.step, {bypass: false})
-        }
-        MenuItem {
-            objectName: "lane-pill-hide-" + pill.step.id
-            text: pill.node.hidden ? qsTr("Afficher") : qsTr("Masquer")
-            onTriggered: pill.view.setHidden(pill.node.owner, pill.step, !pill.node.hidden)
-        }
     }
 }

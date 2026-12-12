@@ -16,10 +16,14 @@ Button {
     required property var canvas
     required property var modelData
     required property int index
-    // Carte des couloirs : la position vient de LaneMap.js, la carte ne se déplace pas librement et
-    // n'affiche que son en-tête sous le zoom des en-têtes (Couloirs § 9.4).
+    // Carte d'un couloir (Couloirs § 10) : la position vient de LaneMap.js et se règle en glissant la
+    // carte (dragMoved / dragEnded) ; le clic droit ouvre le menu de l'étape (menuRequested). headerOnly :
+    // cartes « Compactes », choisies dans l'en-tête de la carte, jamais par le zoom.
     property bool mapped: false
     property bool headerOnly: false
+    signal menuRequested(var item, point position)
+    signal dragMoved(point delta)
+    signal dragEnded(bool commit)
     readonly property var lane: card.row.lane
     readonly property var anchorsAfter: card.row.owner.moveTargets?.[modelData.id] || []
     objectName: "lane-step-" + modelData.id
@@ -255,7 +259,15 @@ Button {
     onClicked: pick()
     TapHandler {
         acceptedButtons: Qt.RightButton
-        onTapped: card.openSheet()
+        onTapped: eventPoint => card.mapped ? card.menuRequested(card, eventPoint.position) : card.openSheet()
+    }
+    Keys.onMenuPressed: if (card.mapped) card.menuRequested(card, Qt.point(card.width / 2, card.height / 2))
+    DragHandler {
+        enabled: card.mapped
+        target: null
+        onActiveChanged: if (!active) card.dragEnded(true)
+        onActiveTranslationChanged: if (active) card.dragMoved(Qt.point(centroid.scenePosition.x - centroid.scenePressPosition.x,
+                                                                       centroid.scenePosition.y - centroid.scenePressPosition.y))
     }
     onDoubleClicked: if (card.controller?.settingsAvailable(card.row, modelData) === true)
         card.controller.stageSelected(lane, modelData)

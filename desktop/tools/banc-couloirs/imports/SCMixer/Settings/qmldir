@@ -1,0 +1,3 @@
+module SCMixer.Settings
+singleton NotesStore 1.0 NotesStore.qml
+WorkspaceSettings 1.0 WorkspaceSettings.qml

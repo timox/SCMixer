@@ -8,38 +8,66 @@ import SCMixer.Theme
 import "../controls"
 import "LaneMap.js" as LaneMap
 
-// Canevas de la carte des couloirs (design system, Couloirs § 9) : on le déplace et on le zoome ; il porte
-// les groupes (LaneMapGroup), les envois du groupe désigné, le zoom en bas à gauche et la mini-carte en
-// bas à droite. Disposition calculée par LaneMap.js à partir du modèle tenu par LaneView.
+// Surface de la carte (design system, Couloirs § 10) : la carte d'un couloir, ou une carte d'enchaînement
+// qui pose plusieurs couloirs côte à côte. La surface n'a pas de taille imposée par la fenêtre : on la
+// parcourt (barres de défilement, glisser du fond) et on la zoome. Le zoom est seulement optique ; le
+// niveau de détail (« Complètes / Compactes ») se choisit dans l'en-tête et reste affiché.
 Item {
     id: map
     required property var view
     property real zoom: 1
-    property string hovered: ""
-    readonly property bool compact: zoom < Theme.laneMapZoomHeaders
-    readonly property bool folded: zoom < Theme.laneMapZoomCollapsed
+    readonly property alias menus: menus
     readonly property var metrics: ({
         nodeWidth: Theme.laneCardWidth, nodeHeight: Theme.laneCardHeight, nodeHeaderHeight: Theme.laneMapNodeHeaderHeight,
         pillWidth: Theme.laneMapPillWidth, pillHeight: Theme.laneMapPillHeight,
-        outputWidth: Theme.laneMapOutputWidth, outputHeight: Theme.laneMapOutputHeight,
+        outputWidth: Theme.laneMapPortalWidth, outputHeight: Theme.laneMapPortalHeight, ioGap: Theme.laneMapIoGap,
         nodeGap: Theme.laneCardGap, rowGap: Theme.laneMapRowGap, bandGap: Theme.laneMapBandGap,
         bandPadding: Theme.laneMapBandPadding, bandTabHeight: Theme.laneMapBandTabHeight,
         handleSpacing: Theme.laneMapHandleSpacing, handleInset: Theme.laneMapHandleInset,
-        linkRadius: Theme.laneMapLinkRadius, linkStub: Theme.laneMapLinkStub,
-        groupWidth: Theme.laneMapGroupWidth, groupGap: Theme.laneMapGroupGap, columnGap: Theme.laneMapColumnGap,
-        sideGap: Theme.laneMapSideGap, groupHeaderHeight: Theme.laneMapGroupHeaderHeight, miniHeight: Theme.laneMapMiniHeight,
-        miniPerRow: Theme.laneMapMiniPerRow, groupPadding: Theme.laneMapGroupPadding, summaryHeight: Theme.laneMapSummaryHeight,
-        maxColumns: Theme.laneMapMaxColumns, viewWidth: Math.max(1, pan.width / map.zoom - 2 * Theme.space4),
-        viewHeight: Math.max(1, pan.height / map.zoom - 2 * Theme.space4), compact: map.compact, collapseAll: map.folded
+        linkRadius: Theme.laneMapLinkRadius, linkStub: Theme.laneMapLinkStub, compact: map.view.compactCards
     })
-    readonly property var layout: LaneMap.layoutMap(view.mapModel, {
-        expanded: view.expandedGroups, selected: view.selectedRoot,
-        visible: group => LaneMap.matches(group, view.mapFilter, view.mapQuery)
-    }, metrics)
-    readonly property string focusGroup: hovered || view.selectedRoot
-    readonly property var sends: LaneMap.sendLinks(view.mapModel, layout, focusGroup, metrics)
+    readonly property var laneIds: view.chain ? view.chain.lanes.filter(id => view.lanes.some(l => l.id === id))
+                                              : view.currentLane && view.lanes.some(l => l.id === view.currentLane) ? [view.currentLane] : []
+    readonly property bool framed: !!view.chain
+    // Taille de chaque couloir, pour poser les cadres d'un enchaînement côte à côte par défaut.
+    readonly property var sizes: laneIds.map(id => {
+        const m = LaneMap.laneMap(view.lanes, id, view.mapOptions(id))
+        const l = m ? LaneMap.mapLayout(m, metrics, view.placementsFor(id)) : {width: 0, height: 0}
+        return {w: l.width + (framed ? 2 * Theme.laneMapGroupPadding : 0),
+                h: l.height + (framed ? Theme.laneMapGroupHeaderHeight + 2 * Theme.laneMapGroupPadding : 0)}
+    })
+    property var liveFrames: ({})
+    readonly property var frames: {
+        const result = {}
+        let x = 0
+        laneIds.forEach((id, i) => {
+            const saved = framed && view.chain ? view.chainFramesFor(view.chain.id)[id] : null
+            const live = liveFrames[id]
+            result[id] = live || (saved ? {x: saved.x, y: saved.y} : {x, y: 0})
+            x += (sizes[i]?.w ?? 0) + Theme.laneMapSideGap
+        })
+        return result
+    }
+    readonly property real worldWidth: laneIds.reduce((w, id, i) => Math.max(w, (frames[id]?.x ?? 0) + (sizes[i]?.w ?? 0)), 0)
+    readonly property real worldHeight: laneIds.reduce((h, id, i) => Math.max(h, (frames[id]?.y ?? 0) + (sizes[i]?.h ?? 0)), 0)
+    readonly property int hiddenTotal: laneIds.reduce((n, id) => n + (LaneMap.laneMap(view.lanes, id, view.mapOptions(id))?.hiddenCount || 0), 0)
     objectName: "lane-map-canvas"
     clip: true
+    // Enchaînement : un lien accent relie l'envoi d'un couloir à l'arrivée correspondante du suivant.
+    property int built: 0
+    readonly property var chainLinks: {
+        if (!framed || built < 0) return []
+        const result = []
+        for (let i = 0; i + 1 < laneIds.length; i++) {
+            const a = lanesRepeater.itemAt(i), b = lanesRepeater.itemAt(i + 1)
+            const from = a?.nodeBox(laneIds[i] + "#to#" + laneIds[i + 1]), to = b?.nodeBox(laneIds[i + 1] + "#from#" + laneIds[i])
+            if (!from || !to) continue
+            result.push({id: laneIds[i] + "→" + laneIds[i + 1],
+                         path: LaneMap.route({x: from.x + from.w, y: from.y + from.h / 2, side: "right"},
+                                            {x: to.x, y: to.y + to.h / 2, side: "left"}, metrics, Theme.laneMapSideGap / 2)})
+        }
+        return result
+    }
 
     function zoomAt(value, anchor) {
         const point = anchor || Qt.point(pan.width / 2, pan.height / 2)
@@ -49,178 +77,153 @@ Item {
         pan.contentX = Math.max(0, worldX * next - point.x)
         pan.contentY = Math.max(0, worldY * next - point.y)
     }
-    // La disposition dépend du zoom (colonnes à la largeur visible) : mesurer d'abord à 100 %.
+    // « Ajuster » : réduit seulement si la carte ne tient pas, jamais au-delà de 100 %.
     function fit() {
         if (pan.width <= 0 || pan.height <= 0) return
-        zoom = 1
-        zoom = LaneMap.fitZoom(layout.width + 2 * Theme.space4, layout.height + 2 * Theme.space4, pan.width, pan.height,
-                               Theme.laneMapZoomMin, 1)
+        zoom = LaneMap.fitZoom(worldWidth + 2 * Theme.space4, worldHeight + 2 * Theme.space4, pan.width, pan.height, Theme.laneMapZoomMin, 1)
         pan.contentX = 0
         pan.contentY = 0
     }
-    // Amène un groupe à l'écran (ouverture depuis la mini-chaîne, la recherche ou la liste).
-    function reveal(id) {
-        const box = layout.boxes[id]
-        if (!box) return
-        pan.contentX = Math.max(0, Math.min(pan.contentWidth - pan.width, (box.x + Theme.space4) * zoom - Theme.space4))
-        pan.contentY = Math.max(0, Math.min(pan.contentHeight - pan.height, (box.y + Theme.space4) * zoom - Theme.space4))
+    // Point d'insertion sous le pointeur pour un traitement glissé depuis la bibliothèque.
+    function offerAt(offer, pointer, px, py) {
+        const p = pointer.mapToItem(world, px, py)
+        for (let i = 0; i < lanesRepeater.count; i++) {
+            const hit = lanesRepeater.itemAt(i)?.offerAt(offer, p)
+            if (hit) return hit
+        }
+        return null
+    }
+    function moveFrame(id, delta) {
+        const base = frames[id]
+        if (!map.frameOrigin[id]) map.frameOrigin = Object.assign({}, map.frameOrigin, {[id]: {x: base.x, y: base.y}})
+        const o = map.frameOrigin[id]
+        liveFrames = Object.assign({}, liveFrames, {[id]: {x: Math.max(0, o.x + delta.x / zoom), y: Math.max(0, o.y + delta.y / zoom)}})
+    }
+    property var frameOrigin: ({})
+    function releaseFrame(id) {
+        if (liveFrames[id] && view.chain) view.saveChainFrame(view.chain.id, id, liveFrames[id])
+        const next = Object.assign({}, liveFrames), origins = Object.assign({}, frameOrigin)
+        delete next[id]
+        delete origins[id]
+        liveFrames = next
+        frameOrigin = origins
+    }
+    onLaneIdsChanged: {
+        pan.contentX = 0
+        pan.contentY = 0
     }
 
-    Rectangle { anchors.fill: parent; color: Theme.bgCanvas }
-    Canvas {
-        id: grid
-        anchors.fill: parent
-        readonly property real step: Theme.gridStep * map.zoom
-        readonly property real offsetX: -pan.contentX % step
-        readonly property real offsetY: -pan.contentY % step
-        onStepChanged: requestPaint()
-        onOffsetXChanged: requestPaint()
-        onOffsetYChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        onPaint: {
-            const ctx = getContext("2d")
-            ctx.clearRect(0, 0, width, height)
-            ctx.fillStyle = Theme.gridDot
-            for (let x = offsetX + step / 2; x < width; x += step)
-                for (let y = offsetY + step / 2; y < height; y += step)
-                    ctx.fillRect(x, y, 1, 1)
+    // ---- En-tête de la carte : nom, compte, M / S, étapes cachées, détail, zoom ------------------------
+    Rectangle {
+        id: header
+        objectName: "lane-map-header"
+        width: parent.width
+        height: Theme.toolbarHeight
+        color: Theme.bgSurface
+        border.color: Theme.borderStrong
+        readonly property var lane: map.view.lanes.find(l => l.id === map.view.currentLane) ?? null
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            enabled: !map.framed && !!header.lane
+            onTapped: eventPoint => map.menus.openLane(header.lane.id, header, eventPoint.position)
         }
-    }
-
-    Flickable {
-        id: pan
-        objectName: "lane-map-pan"
-        anchors.fill: parent
-        contentWidth: Math.max(width, (map.layout.width + 2 * Theme.space4) * map.zoom)
-        contentHeight: Math.max(height, (map.layout.height + 2 * Theme.space4) * map.zoom)
-        boundsBehavior: Flickable.StopAtBounds
-        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-        ScrollBar.horizontal: Styled.ScrollBar {}
-        ScrollBar.vertical: Styled.ScrollBar {}
-        WheelHandler {
-            target: null
-            acceptedModifiers: Qt.ControlModifier
-            onWheel: event => map.zoomAt(map.zoom * Math.pow(1.2, event.angleDelta.y / 120), pan.mapFromItem(null, point.scenePosition))
-        }
-        TapHandler { onTapped: map.view.clearSelection() }
-
-        Item {
-            id: world
-            objectName: "lane-map-world"
-            x: Theme.space4 * map.zoom
-            y: Theme.space4 * map.zoom
-            width: map.layout.width
-            height: map.layout.height
-            scale: map.zoom
-            transformOrigin: Item.TopLeft
-
-            // Envois du groupe sélectionné ou survolé (§ 9.4), sous les groupes.
-            Repeater {
-                model: map.sends
-                delegate: Shape {
-                    id: send
-                    required property var modelData
-                    objectName: "lane-send-" + modelData.id
-                    anchors.fill: parent
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeColor: Theme.accent
-                        strokeWidth: Theme.laneMapLinkWidthSelected
-                        strokeStyle: send.modelData.mute ? ShapePath.DashLine : ShapePath.SolidLine
-                        dashPattern: [3, 3]
-                        fillColor: "transparent"
-                        PathSvg { path: send.modelData.path }
-                    }
-                }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Theme.space3
+            anchors.rightMargin: Theme.space2
+            spacing: Theme.space2
+            Label {
+                objectName: "lane-map-title"
+                text: map.framed ? qsTr("Enchaînement") : header.lane?.name ?? qsTr("Aucun couloir")
+                color: Theme.textStrong
+                font.weight: Font.DemiBold
+                font.pixelSize: Theme.fontCaption
             }
-            Repeater {
-                model: Object.keys(map.layout.boxes)
-                delegate: LaneMapGroup {
-                    required property string modelData
-                    view: map.view
-                    map: map
-                    groupId: modelData
-                }
+            Label {
+                objectName: "lane-map-meta"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                elide: Text.ElideRight
+                text: map.framed ? map.laneIds.map(id => map.view.lanes.find(l => l.id === id)?.name).join(" → ")
+                                 : header.lane ? map.view.laneMeta(header.lane.id) : ""
+                color: Theme.textMuted
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.fontMonoSmall
             }
-            // Sorties physiques des sorties et des bus (maquette CarteCouloirsEnsemble).
-            Rectangle {
-                objectName: "lane-map-physical"
-                visible: !!map.layout.physical
-                x: map.layout.physical?.x ?? 0
-                y: map.layout.physical?.y ?? 0
-                width: map.layout.physical?.w ?? 0
-                height: map.layout.physical?.h ?? 0
-                radius: Theme.radiusCard
-                color: Theme.bgPanel
-                border.color: Theme.borderStrong
-                Column {
-                    x: Theme.laneMapGroupPadding
-                    width: parent.width - 2 * Theme.laneMapGroupPadding
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Theme.space1
+            Toggle {
+                objectName: "lane-map-mute"
+                visible: !map.framed && header.lane?.canMute === true
+                Layout.preferredWidth: Theme.laneMapGroupHeaderHeight - Theme.space2
+                hint: qsTr("Muet")
+                label: qsTr("M")
+                Accessible.name: qsTr("Muet")
+                checked: header.lane?.mute === true
+                enabled: map.view.editable
+                onColor: Theme.mute
+                onToggled: on => map.view.monitor(map.view.rowOf(header.lane.id), {mute: on}, false)
+            }
+            Toggle {
+                objectName: "lane-map-solo"
+                visible: !map.framed && header.lane?.canSolo === true
+                Layout.preferredWidth: Theme.laneMapGroupHeaderHeight - Theme.space2
+                hint: qsTr("Solo")
+                label: qsTr("S")
+                Accessible.name: qsTr("Solo")
+                checked: header.lane?.solo === true
+                enabled: map.view.editable
+                onToggled: on => map.view.monitor(map.view.rowOf(header.lane.id), {solo: on}, false)
+            }
+            // Rien ne disparaît sans trace (§ 10.4) : compte des étapes contournées cachées, « Afficher ».
+            AbstractButton {
+                id: hiddenPill
+                objectName: "lane-map-hidden"
+                visible: map.hiddenTotal > 0 || map.view.revealHidden
+                Layout.preferredHeight: Theme.controlHeight - Theme.space1
+                implicitWidth: hiddenRow.implicitWidth + 2 * Theme.space2
+                Accessible.name: hiddenLabel.text + " · " + hiddenAction.text
+                onClicked: map.view.revealHidden = !map.view.revealHidden
+                background: Rectangle {
+                    radius: height / 2
+                    color: hiddenPill.hovered ? Theme.bgHover : "transparent"
+                    border.color: Theme.bypass
+                }
+                contentItem: Row {
+                    id: hiddenRow
+                    spacing: Theme.space2
+                    leftPadding: Theme.space2
                     Text {
-                        text: qsTr("Sorties physiques")
-                        color: Theme.textStrong
-                        font.weight: Font.DemiBold
-                        font.pixelSize: Theme.fontCaption
-                    }
-                    Text {
-                        width: parent.width
-                        elide: Text.ElideRight
-                        text: (map.layout.physical?.lanes || []).map(id => map.view.mapModel.groups[id].name + " → "
-                                  + map.view.destinationsText(map.view.mapModel.groups[id].physical)).join(" · ")
-                        color: Theme.textMuted
+                        id: hiddenLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: map.view.revealHidden ? qsTr("étapes contournées affichées") : qsTr("%1 contournées masquées").arg(map.hiddenTotal)
+                        color: Theme.bypass
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.fontMonoTiny
                     }
+                    Rectangle { width: 1; height: hiddenRow.height - Theme.space2; color: Theme.borderStrong; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        id: hiddenAction
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: map.view.revealHidden ? qsTr("Cacher") : qsTr("Afficher")
+                        color: Theme.textPrimary
+                        font.pixelSize: Theme.fontSmall
+                    }
                 }
             }
-            // Groupes repliés qui ne tiennent pas dans la colonne de gauche.
-            Rectangle {
-                objectName: "lane-map-summary"
-                visible: !!map.layout.summary
-                x: map.layout.summary?.x ?? 0
-                y: map.layout.summary?.y ?? 0
-                width: map.layout.summary?.w ?? 0
-                height: map.layout.summary?.h ?? 0
-                radius: Theme.radiusCard
-                color: Theme.bgPanel
-                border.color: Theme.borderStrong
-                Text {
-                    anchors.centerIn: parent
-                    text: qsTr("+ %1 couloirs repliés").arg(map.layout.summary?.count ?? 0)
-                    color: Theme.textMuted
-                    font.family: Theme.fontMono
-                    font.pixelSize: Theme.fontMonoSmall
-                }
-                TapHandler { onTapped: map.view.collapseAll() }
+            Item { Layout.fillWidth: true }
+            Label {
+                text: qsTr("Cartes")
+                color: Theme.textMuted
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.fontMonoTiny
             }
-        }
-    }
-
-    Label {
-        anchors.centerIn: parent
-        visible: map.view.mapModel.order.length > 0 && Object.keys(map.layout.boxes).length === 0
-        text: qsTr("Aucun couloir ne correspond au filtre.")
-        color: Theme.textMuted
-    }
-
-    // Zoom, en bas à gauche : −, valeur, +, « Ajuster », « Tout replier ».
-    Rectangle {
-        id: zoomBar
-        anchors.left: parent.left
-        anchors.bottom: parent.bottom
-        anchors.margins: Theme.space3
-        width: zoomRow.implicitWidth + 2 * Theme.space1
-        height: zoomRow.implicitHeight + 2 * Theme.space1
-        radius: Theme.radiusCard
-        color: Theme.bgPanel
-        border.color: Theme.borderStrong
-        RowLayout {
-            id: zoomRow
-            anchors.centerIn: parent
-            spacing: Theme.space1
+            SegmentedControl {
+                objectName: "lane-map-detail"
+                model: [qsTr("Complètes"), qsTr("Compactes")]
+                segmentNames: ["lane-map-detail-full", "lane-map-detail-compact"]
+                accessibleName: qsTr("Détail des cartes")
+                currentIndex: map.view.compactCards ? 1 : 0
+                onActivated: index => map.view.compactCards = index === 1
+            }
             ActionButton {
                 objectName: "lane-map-zoom-out"
                 text: "−"
@@ -247,65 +250,129 @@ Item {
                 text: qsTr("Ajuster")
                 onClicked: map.fit()
             }
-            ActionButton {
-                objectName: "lane-map-collapse-all"
-                text: qsTr("Tout replier")
-                enabled: Object.keys(map.view.expandedGroups).length > 0
-                onClicked: map.view.collapseAll()
-            }
         }
     }
 
-    // Mini-carte, en bas à droite : groupes et cadre de la fenêtre ; un clic y déplace la vue.
-    Rectangle {
-        id: miniMap
-        objectName: "lane-map-minimap"
-        readonly property real ratio: Math.min((width - 2 * Theme.space1) / Math.max(1, map.layout.width),
-                                               (height - 2 * Theme.space1) / Math.max(1, map.layout.height))
+    Item {
+        id: surface
+        anchors.top: header.bottom
+        anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: Theme.space3
-        width: Theme.laneMapMiniMapWidth
-        height: Theme.laneMapMiniMapHeight
-        radius: Theme.radiusCard
-        color: Theme.bgPanel
-        border.color: Theme.borderStrong
-        visible: map.width > 3 * width
-        Accessible.role: Accessible.Graphic
-        Accessible.name: qsTr("Mini-carte des couloirs")
-        Repeater {
-            model: Object.keys(map.layout.boxes)
-            delegate: Rectangle {
-                required property string modelData
-                readonly property var box: map.layout.boxes[modelData]
-                x: Theme.space1 + box.x * miniMap.ratio
-                y: Theme.space1 + box.y * miniMap.ratio
-                width: Math.max(1, box.w * miniMap.ratio)
-                height: Math.max(1, box.h * miniMap.ratio)
-                radius: Theme.radiusHair
-                color: modelData === map.focusGroup ? Theme.accentFaint : Theme.borderStrong
-                border.color: modelData === map.focusGroup ? Theme.accent : "transparent"
-            }
-        }
-        Rectangle {
-            objectName: "lane-map-minimap-viewport"
-            x: Theme.space1 + Math.max(0, pan.contentX / map.zoom - Theme.space4) * miniMap.ratio
-            y: Theme.space1 + Math.max(0, pan.contentY / map.zoom - Theme.space4) * miniMap.ratio
-            width: Math.min(miniMap.width - x, pan.width / map.zoom * miniMap.ratio)
-            height: Math.min(miniMap.height - y, pan.height / map.zoom * miniMap.ratio)
-            color: "transparent"
-            border.color: Theme.accent
-            border.width: 1
-        }
-        MouseArea {
+        clip: true
+        Rectangle { anchors.fill: parent; color: Theme.bgCanvas }
+        Canvas {
+            id: grid
             anchors.fill: parent
-            onPressed: mouse => move(mouse)
-            onPositionChanged: mouse => move(mouse)
-            function move(mouse) {
-                const wx = (mouse.x - Theme.space1) / miniMap.ratio, wy = (mouse.y - Theme.space1) / miniMap.ratio
-                pan.contentX = Math.max(0, Math.min(pan.contentWidth - pan.width, (wx + Theme.space4) * map.zoom - pan.width / 2))
-                pan.contentY = Math.max(0, Math.min(pan.contentHeight - pan.height, (wy + Theme.space4) * map.zoom - pan.height / 2))
+            readonly property real step: Theme.gridStep * map.zoom
+            readonly property real offsetX: -pan.contentX % step
+            readonly property real offsetY: -pan.contentY % step
+            onStepChanged: requestPaint()
+            onOffsetXChanged: requestPaint()
+            onOffsetYChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                ctx.fillStyle = Theme.gridDot
+                for (let x = offsetX + step / 2; x < width; x += step)
+                    for (let y = offsetY + step / 2; y < height; y += step)
+                        ctx.fillRect(x, y, 1, 1)
             }
         }
+        Flickable {
+            id: pan
+            objectName: "lane-map-pan"
+            anchors.fill: parent
+            // Surface sans limite : au-delà du dernier bloc, de la place pour en déplacer un plus loin.
+            contentWidth: Math.max(width, (map.worldWidth + 2 * Theme.space4 + Theme.laneMapSurfaceMargin) * map.zoom)
+            contentHeight: Math.max(height, (map.worldHeight + 2 * Theme.space4 + Theme.laneMapSurfaceMargin) * map.zoom)
+            boundsBehavior: Flickable.StopAtBounds
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+            ScrollBar.horizontal: Styled.ScrollBar {}
+            ScrollBar.vertical: Styled.ScrollBar {}
+            WheelHandler {
+                target: null
+                acceptedModifiers: Qt.ControlModifier
+                onWheel: event => map.zoomAt(map.zoom * Math.pow(1.2, event.angleDelta.y / 120), pan.mapFromItem(null, point.scenePosition))
+            }
+            // Le fond : un clic efface la sélection, un clic droit ouvre le menu du fond, sauf si un bloc
+            // a déjà traité ce clic (les gestionnaires du fond reçoivent aussi les clics sur les blocs).
+            TapHandler { onTapped: Qt.callLater(() => { if (!map.menus.recent(map.view.lastPick)) map.view.clearSelection() }) }
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: eventPoint => map.menus.openBackground(pan, eventPoint.position)
+            }
+            Item {
+                id: world
+                objectName: "lane-map-world"
+                x: Theme.space4 * map.zoom
+                y: Theme.space4 * map.zoom
+                width: map.worldWidth
+                height: map.worldHeight
+                scale: map.zoom
+                transformOrigin: Item.TopLeft
+                Repeater {
+                    model: map.chainLinks
+                    delegate: Shape {
+                        id: chainLink
+                        required property var modelData
+                        objectName: "lane-chain-link-" + modelData.id
+                        anchors.fill: parent
+                        z: 1
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: Theme.accent
+                            strokeWidth: Theme.laneMapLinkWidthSelected
+                            fillColor: "transparent"
+                            PathSvg { path: chainLink.modelData.path }
+                        }
+                    }
+                }
+                Repeater {
+                    id: lanesRepeater
+                    model: map.laneIds
+                    onItemAdded: ++map.built
+                    onItemRemoved: ++map.built
+                    delegate: LaneMapLane {
+                        required property string modelData
+                        view: map.view
+                        canvas: map
+                        laneId: modelData
+                        framed: map.framed
+                        x: map.frames[modelData]?.x ?? 0
+                        y: map.frames[modelData]?.y ?? 0
+                        onFrameMoved: delta => map.moveFrame(modelData, delta)
+                        onFrameReleased: map.releaseFrame(modelData)
+                    }
+                }
+            }
+        }
+        Label {
+            anchors.centerIn: parent
+            visible: map.laneIds.length === 0
+            text: map.view.lanes.length ? qsTr("Choisir un couloir dans la barre.") : qsTr("Aucun couloir.")
+            color: Theme.textMuted
+        }
+        // Le premier clic droit est annoncé une fois par session (§ 10.6).
+        HintBubble {
+            objectName: "lane-map-hint"
+            z: 2
+            visible: !map.menus.seen && surface.width >= implicitWidth + 2 * Theme.space4
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Theme.space4
+            items: [{keys: [qsTr("Clic droit")], text: qsTr("actions sur l’élément")},
+                    {keys: [qsTr("+")], text: qsTr("sur un lien pour insérer")},
+                    {keys: [qsTr("Glisser")], text: qsTr("un bloc pour le placer")}]
+        }
+    }
+    LaneMapMenus {
+        id: menus
+        view: map.view
+        canvas: map
+        property bool seen: false
+        onUsed: seen = true
     }
 }
