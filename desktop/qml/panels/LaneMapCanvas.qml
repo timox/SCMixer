@@ -26,7 +26,8 @@ Item {
         handleSpacing: Theme.laneMapHandleSpacing, handleInset: Theme.laneMapHandleInset,
         linkRadius: Theme.laneMapLinkRadius, linkStub: Theme.laneMapLinkStub, compact: map.view.compactCards
     })
-    readonly property var laneIds: view.chain ? view.chain.lanes.filter(id => view.lanes.some(l => l.id === id))
+    // Hors présentation Cartes, aucune carte n'est construite : ses objets ne doublent pas ceux des rangées.
+    readonly property var laneIds: !view.mapMode ? [] : view.chain ? view.chain.lanes.filter(id => view.lanes.some(l => l.id === id))
                                               : view.currentLane && view.lanes.some(l => l.id === view.currentLane) ? [view.currentLane] : []
     readonly property bool framed: !!view.chain
     // Taille de chaque couloir, pour poser les cadres d'un enchaînement côte à côte par défaut.
@@ -69,8 +70,10 @@ Item {
         return result
     }
 
+    // La molette zoome autour du pointeur. Les boutons gardent le coin haut-gauche de la vue : − puis +
+    // ramène exactement la même vue (un point d'ancrage central serait rogné en bord de surface).
     function zoomAt(value, anchor) {
-        const point = anchor || Qt.point(pan.width / 2, pan.height / 2)
+        const point = anchor || Qt.point(0, 0)
         const next = Math.max(Theme.laneMapZoomMin, Math.min(Theme.graphZoomMax, value))
         const worldX = (pan.contentX + point.x) / zoom, worldY = (pan.contentY + point.y) / zoom
         zoom = next

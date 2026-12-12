@@ -73,7 +73,7 @@ Rectangle {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Styled.ScrollBar {}
-            model: table.entries
+            model: table.view.tableMode ? table.entries : []
             delegate: Rectangle {
                 id: line
                 required property var modelData
@@ -86,15 +86,22 @@ Rectangle {
                 color: !lane ? Theme.bgInset : lane.id === table.view.currentLane ? Theme.accentFaint : rowHover.hovered ? Theme.bgHover : "transparent"
                 Rectangle { width: parent.width; height: 1; color: Theme.borderHairline }
                 HoverHandler { id: rowHover }
-                TapHandler {
+                // MouseArea plutôt que TapHandler : le double-clic suit l'événement du système (réglage de
+                // l'utilisateur, événements synthétiques) au lieu d'être déduit de l'écart entre deux clics.
+                MouseArea {
+                    anchors.fill: parent
                     enabled: !!line.lane
-                    onTapped: table.view.selectLaneOnly(line.lane.id)
-                    onDoubleTapped: table.view.openLane(line.lane.id)
-                }
-                TapHandler {
-                    acceptedButtons: Qt.RightButton
-                    enabled: !!line.lane
-                    onTapped: table.view.menuHost?.openLane(line.lane.id, line)
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton)
+                            table.view.menuHost?.openLane(line.lane.id, line, Qt.point(mouse.x, mouse.y))
+                        else
+                            table.view.selectLaneOnly(line.lane.id)
+                    }
+                    onDoubleClicked: mouse => {
+                        if (mouse.button === Qt.LeftButton)
+                            table.view.openLane(line.lane.id)
+                    }
                 }
                 Text {
                     visible: !line.lane
