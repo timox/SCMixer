@@ -2,6 +2,8 @@
 
 Référence visuelle : **maquette 10** (`MaquetteCouloirs`, `maquettes/maquette-10-couloirs.html` / `.png`).
 **Définitions qui font foi** : section **Couloirs** du design system (`design-system/couloirs.md`). Vocabulaire, limites, couleurs de bande, états de carte et règles de mutation y sont figés : tu ne les réinterprètes pas ; un cas non couvert se signale à l'utilisateur.
+> **12 décembre 2026** : la présentation de la vue est remplacée par la carte de nœuds. Suivre `carte-couloirs-agent.md` et `design-system/couloirs.md` § 9 pour tout ce qui s'affiche ; les lots moteur ci-dessous restent valables.
+
 Cadre : `systeme-de-design-scmixer.md` ; règle des mutations reprise de `deplacement-blocs-agent.md`.
 
 ## Le besoin
