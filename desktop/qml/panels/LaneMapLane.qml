@@ -1,0 +1,421 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import QtQuick.Shapes
+import SCMixer.Style as Styled
+import SCMixer.Theme
+import "../controls"
+import "LaneMap.js" as LaneMap
+
+// Carte d'un couloir (design system, Couloirs § 10) : nœuds placés librement, sous-groupes de bande,
+// liens neutres, renvois à gauche (source, couloirs qui arrivent) et à droite (envois, sorties).
+// Dans une carte d'enchaînement (framed), le couloir garde la même disposition dans un cadre titré.
+// Toutes les valeurs viennent de Theme ; la disposition vient de LaneMap.js (mapLayout).
+Item {
+    id: laneItem
+    required property var view
+    required property var canvas
+    required property string laneId
+    property bool framed: false
+    signal frameMoved(point delta)
+    signal frameReleased()
+    readonly property var metrics: canvas.metrics
+    readonly property var map: LaneMap.laneMap(view.lanes, laneId, view.mapOptions(laneId))
+    readonly property var lane: map?.lane ?? null
+    property var live: ({})
+    property var dragOrigin: ({})
+    readonly property var layout: map ? LaneMap.mapLayout(map, metrics, Object.assign({}, view.placementsFor(laneId), live))
+                                      : ({positions: {}, frames: {}, width: 0, height: 0})
+    readonly property var links: map ? LaneMap.mapLinks(map, layout, metrics) : []
+    readonly property real chrome: framed ? Theme.laneMapGroupHeaderHeight + Theme.laneMapGroupPadding : 0
+    readonly property real pad: framed ? Theme.laneMapGroupPadding : 0
+    property string hoveredPortal: ""
+    objectName: "lane-map-lane-" + laneId
+    visible: !!map
+    width: layout.width + 2 * pad
+    height: layout.height + chrome + pad
+
+    // Boîte d'un nœud en coordonnées de la surface (liens entre les cadres d'un enchaînement).
+    function nodeBox(id) {
+        const p = layout.positions[id]
+        return p ? {x: x + pad + p.x, y: y + chrome + p.y, w: p.w, h: p.h} : null
+    }
+    // Dépôt depuis la bibliothèque (glisser une tuile sur un lien) : le point d'insertion le plus proche
+    // du pointeur, s'il accepte ce traitement. point : coordonnées de la surface.
+    function offerAt(offer, point) {
+        if (!map) return null
+        for (const link of LaneMap.insertionLinks(map, links)) {
+            const mx = x + pad + link.mid.x, my = y + chrome + link.mid.y
+            if (Math.abs(point.x - mx) > Theme.controlHeight || Math.abs(point.y - my) > Theme.controlHeight) continue
+            const choice = LaneMap.insertionChoices(view.lanes, link, view.mapOptions(laneId)).library
+                .find(c => c.entry.type === offer.type && c.entry.stage === offer.stage && c.entry.variantId === offer.variantId)
+            if (choice && !choice.reason) return {owner: link.owner, after: choice.after ?? null, link: link.id}
+        }
+        return null
+    }
+    function moveNode(id, delta) {
+        if (!dragOrigin[id]) {
+            const p = layout.positions[id]
+            if (!p) return
+            dragOrigin = Object.assign({}, dragOrigin, {[id]: {x: p.x, y: p.y}})
+        }
+        const o = dragOrigin[id]
+        live = Object.assign({}, live, {[id]: {x: Math.max(0, o.x + delta.x / canvas.zoom), y: Math.max(0, o.y + delta.y / canvas.zoom)}})
+    }
+    function releaseNode(id) {
+        const p = live[id]
+        if (p) view.savePlacement(laneId, id, p)
+        const next = Object.assign({}, live), origins = Object.assign({}, dragOrigin)
+        delete next[id]
+        delete origins[id]
+        live = next
+        dragOrigin = origins
+    }
+
+    // ---- Cadre d'enchaînement : titre, compte, « Ouvrir la carte ↗ » ; on le déplace par son titre ----
+    Rectangle {
+        visible: laneItem.framed
+        anchors.fill: parent
+        radius: Theme.radiusCard
+        color: Theme.bgPanel
+        border.color: Theme.borderStrong
+    }
+    Item {
+        id: frameHeader
+        visible: laneItem.framed
+        width: parent.width
+        height: Theme.laneMapGroupHeaderHeight
+        DragHandler {
+            target: null
+            onActiveChanged: if (!active) laneItem.frameReleased()
+            onActiveTranslationChanged: if (active) laneItem.frameMoved(Qt.point(centroid.scenePosition.x - centroid.scenePressPosition.x,
+                                                                                   centroid.scenePosition.y - centroid.scenePressPosition.y))
+        }
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: eventPoint => laneItem.canvas.menus.openLane(laneItem.laneId, frameHeader, eventPoint.position)
+        }
+        RowLayout {
+            x: Theme.laneMapGroupPadding
+            width: parent.width - 2 * Theme.laneMapGroupPadding
+            height: parent.height
+            spacing: Theme.space2
+            Label {
+                text: laneItem.map?.name ?? ""
+                color: Theme.textStrong
+                font.weight: Font.DemiBold
+                font.pixelSize: Theme.fontCaption
+            }
+            Label {
+                Layout.fillWidth: true
+                text: laneItem.view.laneMeta(laneItem.laneId)
+                color: Theme.textMuted
+                elide: Text.ElideRight
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.fontMonoSmall
+            }
+            ActionButton {
+                objectName: "lane-frame-open-" + laneItem.laneId
+                variant: "subtle"
+                text: qsTr("Ouvrir la carte ↗")
+                onClicked: laneItem.view.openLane(laneItem.laneId)
+            }
+        }
+        Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: Theme.borderHairline }
+    }
+
+    Item {
+        id: body
+        x: laneItem.pad
+        y: laneItem.chrome
+        width: laneItem.layout.width
+        height: laneItem.layout.height
+
+        // Sous-groupes de bande : cadre pointillé sur fond bgCanvas, onglet numéroté sur le bord haut.
+        Repeater {
+            model: laneItem.map?.bands ?? []
+            delegate: Item {
+                id: bandFrame
+                required property var modelData
+                readonly property var frame: laneItem.layout.frames[modelData.id] || ({x: 0, y: 0, w: 0, h: 0})
+                readonly property color bandColor: Theme[modelData.role] || Theme.textSecondary
+                readonly property var row: laneItem.view.rowOf(modelData.id)
+                objectName: "lane-band-" + modelData.id
+                x: frame.x
+                y: frame.y
+                width: frame.w
+                height: frame.h
+                Shape {
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: Theme.borderStrong
+                        strokeWidth: 1
+                        strokeStyle: ShapePath.DashLine
+                        dashPattern: [3, 3]
+                        fillColor: Theme.bgCanvas
+                        PathRectangle { x: 0.5; y: 0.5; width: bandFrame.width - 1; height: bandFrame.height - 1; radius: Theme.radiusCard }
+                    }
+                }
+                Rectangle {
+                    id: tab
+                    x: Theme.space3
+                    y: -height / 2
+                    height: Theme.laneMapBandTabHeight
+                    width: tabRow.implicitWidth + Theme.space2
+                    radius: Theme.radiusTag
+                    color: Theme.bgPanel
+                    border.color: Theme.borderStrong
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: eventPoint => laneItem.canvas.menus.openBand(bandFrame.modelData, bandFrame.row, tab, eventPoint.position)
+                    }
+                    Row {
+                        id: tabRow
+                        x: Theme.space1
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Theme.space1
+                        Rectangle {
+                            width: Theme.laneMapHandleSize
+                            height: width
+                            radius: Theme.radiusTag
+                            color: bandFrame.bandColor
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text {
+                                anchors.centerIn: parent
+                                text: bandFrame.modelData.number
+                                color: Theme.bgCanvas
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.fontMonoTiny
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                        Text {
+                            text: laneItem.view.bandName(bandFrame.modelData)
+                            color: Theme.textPrimary
+                            font.pixelSize: Theme.fontSmall
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: laneItem.view.bandRange(bandFrame.modelData)
+                            color: Theme.textMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fontMonoTiny
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Repeater {
+                            model: [{key: "mute", text: qsTr("M"), allowed: bandFrame.modelData.canMute, on: bandFrame.modelData.mute},
+                                    {key: "solo", text: qsTr("S"), allowed: bandFrame.modelData.canSolo, on: bandFrame.modelData.solo}]
+                            delegate: AbstractButton {
+                                id: bandSwitch
+                                required property var modelData
+                                visible: modelData.allowed === true
+                                objectName: "lane-band-" + modelData.key + "-" + bandFrame.modelData.id
+                                enabled: laneItem.view.editable
+                                Accessible.name: modelData.key === "mute" ? qsTr("Muet") : qsTr("Solo")
+                                height: tabRow.height
+                                onClicked: laneItem.view.monitor(bandFrame.row, {[modelData.key]: !modelData.on}, false)
+                                contentItem: Text {
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: bandSwitch.modelData.text
+                                    color: bandSwitch.modelData.on ? (bandSwitch.modelData.key === "mute" ? Theme.mute : Theme.accent) : Theme.textMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.fontMonoTiny
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Liens : fins et neutres, coudes arrondis, pointillés à travers une étape contournée ou vers un
+        // envoi muet ; accent pour le lien de l'étape sélectionnée et celui du renvoi survolé. Sous les nœuds.
+        Repeater {
+            model: laneItem.links
+            delegate: Shape {
+                id: link
+                required property var modelData
+                readonly property bool lit: (laneItem.view.selectedStep !== "" && (modelData.target === laneItem.view.selectedStep))
+                                            || (laneItem.hoveredPortal !== "" && (modelData.target === laneItem.hoveredPortal || modelData.source === laneItem.hoveredPortal))
+                objectName: "lane-link-" + modelData.id
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: link.lit ? Theme.accent : Theme.textDisabled
+                    strokeWidth: link.lit ? Theme.laneMapLinkWidthSelected : Theme.laneMapLinkWidth
+                    strokeStyle: link.modelData.kind === "chain" ? ShapePath.SolidLine : ShapePath.DashLine
+                    dashPattern: [3, 3]
+                    fillColor: "transparent"
+                    PathSvg { path: link.modelData.path }
+                }
+            }
+        }
+
+        // Point d'insertion et trace des étapes cachées, au milieu de chaque lien de la chaîne (§ 10.4, 10.5) :
+        // pastille ambre « n » quand le lien traverse des étapes cachées ; « + » au survol. Clic ou clic droit :
+        // menu « Insérer ici ».
+        Repeater {
+            model: laneItem.map ? LaneMap.insertionLinks(laneItem.map, laneItem.links) : []
+            delegate: Item {
+                id: spot
+                required property var modelData
+                readonly property int hiddenHere: modelData.skipped.length
+                objectName: "lane-spot-" + modelData.id
+                x: modelData.mid.x - width / 2
+                y: modelData.mid.y - height / 2
+                width: Theme.controlHeight
+                height: Theme.controlHeight
+                z: 3
+                HoverHandler { id: spotHover }
+                TapHandler {
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onTapped: eventPoint => laneItem.canvas.menus.openLink(spot.modelData, spot, eventPoint.position)
+                }
+                Rectangle {
+                    objectName: "lane-hidden-" + spot.modelData.id
+                    visible: spot.hiddenHere > 0 && !spotHover.hovered && !spot.target
+                    anchors.centerIn: parent
+                    height: Theme.laneMapHandleSize + Theme.space1
+                    width: Math.max(height, hiddenCount.implicitWidth + Theme.space2)
+                    radius: height / 2
+                    color: Theme.bgCanvas
+                    border.color: Theme.bypass
+                    Text {
+                        id: hiddenCount
+                        anchors.centerIn: parent
+                        text: spot.hiddenHere
+                        color: Theme.bypass
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fontMonoTiny
+                    }
+                }
+                readonly property bool target: laneItem.view.dropHint?.link === modelData.id
+                Rectangle {
+                    objectName: "lane-plus-" + spot.modelData.id
+                    visible: (spotHover.hovered || spot.target) && laneItem.view.editable
+                    color: spot.target ? Theme.accentFaint : Theme.bgCanvas
+                    anchors.centerIn: parent
+                    width: Theme.laneMapHandleSize + Theme.space1
+                    height: width
+                    radius: width / 2
+                    border.color: Theme.accent
+                    border.width: Theme.focusRingWidth
+                    Text {
+                        anchors.centerIn: parent
+                        text: "+"
+                        color: Theme.accent
+                        font.pixelSize: Theme.fontCaption
+                    }
+                }
+                ToolTip.visible: spotHover.hovered
+                ToolTip.text: spot.hiddenHere > 0 ? qsTr("%1 étapes cachées ici · clic : insérer ou les afficher").arg(spot.hiddenHere)
+                                                  : qsTr("Clic : insérer une étape ici")
+            }
+        }
+
+        // Nœuds.
+        Repeater {
+            model: laneItem.map?.nodes ?? []
+            delegate: Item {
+                id: node
+                required property var modelData
+                readonly property var place: laneItem.layout.positions[modelData.id] || ({x: 0, y: 0, w: 0, h: 0})
+                readonly property var row: laneItem.view.rowOf(modelData.owner)
+                readonly property bool io: LaneMap.isIo(modelData)
+                objectName: "lane-node-" + modelData.id
+                x: place.x
+                y: place.y
+                width: place.w
+                height: place.h
+                z: 2
+                Loader {
+                    anchors.fill: parent
+                    sourceComponent: node.io ? portalNode : node.modelData.kind === "bypassed" ? pillNode : cardNode
+                }
+                Component {
+                    id: cardNode
+                    LaneTreatmentCard {
+                        controller: laneItem.view
+                        row: node.row
+                        canvas: null
+                        modelData: node.modelData.step
+                        index: node.row ? node.row.steps.findIndex(s => s.id === node.modelData.id) : -1
+                        mapped: true
+                        headerOnly: laneItem.view.compactCards
+                        x: 0
+                        y: 0
+                        width: node.width
+                        onMenuRequested: (item, position) => laneItem.canvas.menus.openStep(node.modelData, node.row, item, position)
+                        onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
+                        onDragEnded: laneItem.releaseNode(node.modelData.id)
+                    }
+                }
+                Component {
+                    id: pillNode
+                    LaneMapPill {
+                        view: laneItem.view
+                        node: node.modelData
+                        row: node.row
+                        onMenuRequested: (item, position) => laneItem.canvas.menus.openStep(node.modelData, node.row, item, position)
+                        onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
+                        onDragEnded: laneItem.releaseNode(node.modelData.id)
+                    }
+                }
+                Component {
+                    id: portalNode
+                    LaneMapPortal {
+                        view: laneItem.view
+                        node: node.modelData
+                        lane: laneItem.lane
+                        lit: laneItem.hoveredPortal === node.modelData.id
+                        onHoveredChanged: laneItem.hoveredPortal = hovered ? node.modelData.id : (laneItem.hoveredPortal === node.modelData.id ? "" : laneItem.hoveredPortal)
+                        onMenuRequested: (item, position) => laneItem.canvas.menus.openPortal(node.modelData, laneItem.laneId, item, position)
+                        onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
+                        onDragEnded: laneItem.releaseNode(node.modelData.id)
+                    }
+                }
+                // Poignées d'entrée et de sortie (cercles creux).
+                Repeater {
+                    model: (node.modelData.kind === "sum" || ["source", "arrival", "entry"].includes(node.modelData.kind) ? [] : ["in"])
+                        .concat(node.modelData.kind === "splitter" || ["send", "physical"].includes(node.modelData.kind) ? [] : ["out"])
+                    delegate: Rectangle {
+                        required property string modelData
+                        width: Theme.laneMapPortSize
+                        height: width
+                        radius: width / 2
+                        x: (modelData === "in" ? 0 : node.width) - width / 2
+                        y: (node.io ? node.height : Math.min(node.height, Theme.laneMapNodeHeaderHeight)) / 2 - height / 2
+                        color: Theme.bgCanvas
+                        border.color: Theme.textDisabled
+                        border.width: Theme.laneMapLinkWidth
+                    }
+                }
+                // Poignées numérotées : bord bas du répartiteur, bord gauche de la somme, couleur de la bande.
+                Repeater {
+                    model: node.modelData.bandHandles || []
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property var point: LaneMap.handlePoint(node.modelData, {x: 0, y: 0, w: node.width, h: node.height}, modelData.handle, laneItem.metrics)
+                        objectName: "lane-handle-" + node.modelData.id + "-" + modelData.number
+                        width: Theme.laneMapHandleSize
+                        height: width
+                        radius: Theme.radiusTag
+                        x: point.x - width / 2
+                        y: point.y - height / 2
+                        color: Theme[modelData.role] || Theme.textSecondary
+                        Text {
+                            anchors.centerIn: parent
+                            text: parent.modelData.number
+                            color: Theme.bgCanvas
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fontMonoTiny
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

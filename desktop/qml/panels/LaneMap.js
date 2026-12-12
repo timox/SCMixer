@@ -1,8 +1,8 @@
 .pragma library
-// Modèle de la carte des couloirs (design system, Couloirs § 9) : groupes (couloirs racine), sous-groupes
-// (bandes), nœuds typés et liens, sur le modèle de React Flow ({id, parentId}, poignées nommées,
-// liens {source, sourceHandle, target, targetHandle}). Aucune dépendance à QML : testé sous Node
-// (desktop/tests/lane-map.test.mjs).
+// Modèle des cartes de couloir (design system, Couloirs § 9.2, 9.3 et § 10) : une carte par couloir,
+// sous-groupes (bandes), nœuds typés et liens, sur le modèle de React Flow ({id, parentId}, poignées
+// nommées, liens {source, sourceHandle, target, targetHandle}). Aucune dépendance à QML : testé sous
+// Node (desktop/tests/lane-map.test.mjs).
 //
 // Deux états d'une étape, jamais confondus (§ 9.2 bis) :
 // - bypassed : état audio, lu dans le moteur (step.bypass) ;
@@ -18,10 +18,20 @@ const kindOrder = {source: 0, bus: 1, output: 2}
 
 function hiddenKey(ownerId, stepId) { return ownerId + "/" + stepId }
 
-// Une étape n'est masquée que si la vue l'a demandé ET que le moteur la dit contournée : une étape
-// redevenue active réapparaît d'elle-même.
-function isHidden(hidden, ownerId, step) {
-    return step?.bypass === true && hidden?.[hiddenKey(ownerId, step.id)] === true
+// Étape fixe : étape de traitement de la chaîne du moteur, pas une copie ajoutée par l'utilisateur.
+function isFixed(step) {
+    return step?.type === "processing" && !step.custom
+}
+
+// Une étape n'est cachée que si le moteur la dit contournée (une étape active est toujours affichée, et
+// une étape redevenue active réapparaît d'elle-même) ET que la vue l'a demandé : masquage explicite, ou
+// règle par défaut « Cacher les étapes contournées » pour une étape fixe que l'on n'a pas fait apparaître
+// (Couloirs § 10.4). hidden et shown sont des réglages locaux {"couloir/étape": true}.
+function isHidden(hidden, ownerId, step, opts) {
+    if (step?.bypass !== true) return false
+    const key = hiddenKey(ownerId, step.id)
+    if (hidden?.[key] === true) return true
+    return opts?.hideBypassedFixed === true && isFixed(step) && opts?.shown?.[key] !== true
 }
 
 function nodeKind(step) {
@@ -82,28 +92,9 @@ function relatedLanes(previous, lane) {
     return before === after ? [] : Array.from(ids)
 }
 
-// Une étape « ajoutée » par l'utilisateur (au-delà de la chaîne fixe) : sert au filtre « Avec traitements ».
+// Une étape « ajoutée » par l'utilisateur (au-delà de la chaîne fixe).
 function isTreatment(step) {
     return step.canRemove === true || ["splitter", "vst3", "selector"].includes(step.type)
-}
-
-// Mini-chaîne d'un groupe replié (§ 9.1) : un élément par étape affichée, le répartiteur en « ⑂ n »
-// suivi des pastilles de bande, puis « Σ ».
-function miniChain(lane, byId, hidden, label) {
-    const items = []
-    for (const step of lane.steps || []) {
-        if (isHidden(hidden, lane.id, step)) continue
-        if (step.type === "sum") { items.push({kind: "sum", text: "Σ", step: step.id}); continue }
-        if (step.type === "splitter") {
-            const bands = step.bands || []
-            items.push({kind: "splitter", text: "⑂ " + bands.length, step: step.id})
-            bands.forEach((band, i) => items.push({kind: "band", text: String(i + 1), role: bandRoles[bands.length]?.[i] || "",
-                                                    band: band.laneId}))
-            continue
-        }
-        items.push({kind: nodeKind(step), text: label(lane, step), step: step.id})
-    }
-    return items
 }
 
 // Somme qui ferme le répartiteur splitterId, cherchée après la position from (boucle sans fermeture :
@@ -119,26 +110,30 @@ function describeGroup(lanes, lane, opts) {
     const byId = new Map(lanes.map(l => [l.id, l]))
     const hidden = opts?.hidden || {}
     const showHidden = opts?.showHidden === true || opts?.reveal?.[lane.id] === true
-    const label = opts?.label || ((l, s) => s.stage || s.type)
     const nodes = [], bands = [], edges = []
+    let currentOwner = lane.id
     let hiddenCount = 0, bypassedCount = 0, activeCount = 0, treatments = 0
-    function link(source, sourceHandle, target, targetHandle, kind) {
-        edges.push({id: source + ":" + sourceHandle + "→" + target + ":" + targetHandle, source, sourceHandle, target, targetHandle, kind})
+    function link(source, sourceHandle, target, targetHandle, kind, skipped) {
+        edges.push({id: source + ":" + sourceHandle + "→" + target + ":" + targetHandle, source, sourceHandle, target, targetHandle, kind,
+                    skipped: skipped || [], owner: currentOwner})
     }
     // Parcourt la chaîne d'un couloir (racine ou bande) ; rend le dernier point de sortie {node, handle, through}.
     function visit(owner, parentBand, depth, from) {
         let previous = from
         const steps = owner.steps || []
+        const outerOwner = currentOwner
+        currentOwner = owner.id
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i]
             if (step.bypass === true) ++bypassedCount
             else ++activeCount
             if (isTreatment(step)) ++treatments
-            const masked = isHidden(hidden, owner.id, step)
+            const masked = isHidden(hidden, owner.id, step, opts)
             if (masked) ++hiddenCount
             if (masked && !showHidden) {
-                // Le lien traverse l'étape masquée sans gélule, en pointillé (passage dans une étape contournée).
-                if (previous) previous = Object.assign({}, previous, {through: true})
+                // Le lien traverse l'étape cachée sans gélule, en pointillé, et compte ce qu'il traverse
+                // (pastille ambre, § 10.4).
+                if (previous) previous = Object.assign({}, previous, {through: true, skipped: (previous.skipped || []).concat([step.id])})
                 continue
             }
             const kind = nodeKind(step)
@@ -147,7 +142,7 @@ function describeGroup(lanes, lane, opts) {
             nodes.push(node)
             if (previous)
                 link(previous.node, previous.handle, node.id, "in",
-                     previous.through || previous.bypassed || kind === "bypassed" ? "bypass" : "chain")
+                     previous.through || previous.bypassed || kind === "bypassed" ? "bypass" : "chain", previous.skipped)
             previous = {node: node.id, handle: "out", bypassed: kind === "bypassed"}
             if (step.type !== "splitter") continue
             const sumIndex = sumAfter(steps, i, step.id)
@@ -164,19 +159,24 @@ function describeGroup(lanes, lane, opts) {
                              canSolo: child?.canSolo === true || band.canSolo === true, canMute: child?.canMute === true}
                 bands.push(sub)
                 const end = child ? visit(child, band.laneId, depth + 1, {node: step.id, handle}) : {node: step.id, handle}
-                exits.push({end, handle})
+                exits.push({end, handle, band: band.laneId})
             })
             if (sum) {
                 const sumNode = {id: sum.id, kind: "sum", step: sum, owner: owner.id, band: parentBand, depth,
                                  hidden: false, bypassed: sum.bypass === true,
                                  bandHandles: node.bandHandles.map(h => Object.assign({}, h))}
                 nodes.push(sumNode)
-                for (const exit of exits)
-                    link(exit.end.node, exit.end.handle, sum.id, exit.handle, exit.end.through || exit.end.bypassed ? "bypass" : "chain")
+                for (const exit of exits) {
+                    // Le lien qui rejoint la somme ferme la chaîne de la bande : il appartient au couloir de la bande.
+                    currentOwner = exit.band
+                    link(exit.end.node, exit.end.handle, sum.id, exit.handle, exit.end.through || exit.end.bypassed ? "bypass" : "chain", exit.end.skipped)
+                }
+                currentOwner = owner.id
                 previous = {node: sum.id, handle: "out", bypassed: false}
                 i = sumIndex
             }
         }
+        currentOwner = outerOwner
         return previous
     }
     const entry = {node: lane.id, handle: "entry"}
@@ -184,70 +184,16 @@ function describeGroup(lanes, lane, opts) {
     const output = {id: lane.id + "#out", kind: "output", step: null, owner: lane.id, band: null, depth: 0,
                     hidden: false, bypassed: false, destinations: lane.destinations || []}
     nodes.push(output)
-    link(last.node, last.handle, output.id, "in", last.through || last.bypassed ? "bypass" : "chain")
+    link(last.node, last.handle, output.id, "in", last.through || last.bypassed ? "bypass" : "chain", last.skipped)
     const senders = lanes.filter(l => l.kind !== "band" && (l.destinations || []).some(d => d.kind === "lane" && d.laneId === lane.id))
     return {
         id: lane.id, lane, kind: lane.kind, name: lane.name || lane.id, nodes, bands, edges,
-        mini: miniChain(lane, byId, showHidden ? {} : hidden, label),
         hiddenCount, bypassedCount, activeCount, treatments,
         senders: senders.map(l => l.id),
         sends: (lane.destinations || []).filter(d => d.kind === "lane").map(d => ({target: d.laneId, mute: d.mute === true})),
         physical: (lane.destinations || []).filter(d => d.kind === "physical"),
         muted: lane.mute === true, solo: lane.solo === true
     }
-}
-
-function roots(lanes) {
-    return lanes.filter(l => l.kind !== "band")
-        .map((l, i) => ({l, i}))
-        .sort((a, b) => (kindOrder[a.l.kind] ?? 3) - (kindOrder[b.l.kind] ?? 3) || a.i - b.i)
-        .map(e => e.l)
-}
-
-function describe(lanes, opts) {
-    const groups = {}
-    const order = []
-    for (const lane of roots(lanes)) {
-        groups[lane.id] = describeGroup(lanes, lane, opts)
-        order.push(lane.id)
-    }
-    return {order, groups}
-}
-
-// Mise à jour ciblée : seuls les groupes cités sont recalculés, les autres gardent le même objet
-// (la vue ne les redessine pas). Rend le nouveau modèle et la liste des groupes touchés.
-function update(previous, lanes, touched, opts) {
-    const order = roots(lanes).map(l => l.id)
-    const groups = {}
-    const changed = []
-    const wanted = new Set(touched)
-    // Un changement d'envois modifie le compteur « n envois » du groupe de destination.
-    for (const id of touched) {
-        const lane = lanes.find(l => l.id === id)
-        for (const d of [...(previous?.groups?.[id]?.sends || []), ...((lane?.destinations || []).filter(d => d.kind === "lane").map(d => ({target: d.laneId})))])
-            wanted.add(d.target)
-    }
-    for (const id of order) {
-        const old = previous?.groups?.[id]
-        if (old && !wanted.has(id)) { groups[id] = old; continue }
-        groups[id] = describeGroup(lanes, lanes.find(l => l.id === id), opts)
-        changed.push(id)
-    }
-    const sameOrder = previous && previous.order.length === order.length && previous.order.every((id, i) => id === order[i])
-    return {model: {order: sameOrder ? previous.order : order, groups}, touched: changed}
-}
-
-// Filtres de la barre (§ 9.4) : compte et appartenance.
-function matches(group, filter, query) {
-    if (filter === "treatments" && group.treatments === 0) return false
-    if (filter === "monitor" && !group.muted && !group.solo) return false
-    const q = (query || "").trim().toLowerCase()
-    return !q || group.name.toLowerCase().includes(q) || group.id.toLowerCase().includes(q)
-}
-function counts(model) {
-    const all = model.order.map(id => model.groups[id])
-    return {all: all.length, treatments: all.filter(g => g.treatments > 0).length,
-            monitor: all.filter(g => g.muted || g.solo).length}
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -325,8 +271,8 @@ function handlePoint(node, box, handle, m) {
     return {x: box.x, y: box.y + m.handleInset + (n - 1) * m.handleSpacing, side: "left"}
 }
 
-// Tracé orthogonal à coudes arrondis (chemin SVG) entre deux poignées.
-function route(a, b, m, laneGap) {
+// Tracé orthogonal à coudes arrondis entre deux poignées : points du tracé, puis chemin SVG.
+function routePoints(a, b, m, laneGap) {
     const r = m.linkRadius
     const pts = [[a.x, a.y]]
     const gap = laneGap ?? m.rowGap / 2
@@ -341,13 +287,31 @@ function route(a, b, m, laneGap) {
         const midX = (a.x + b.x) / 2
         pts.push([midX, a.y]); pts.push([midX, b.y])
     } else {
-        // retour à la ligne : sort à droite, descend entre les rangées, revient au début de la rangée suivante
+        // retour en arrière : sort à droite, passe entre les rangées, revient par la gauche de la cible
         const down = b.y > a.y ? Math.min(b.y - gap, a.y + Math.max(gap, (b.y - a.y) / 2)) : a.y + gap
         pts.push([a.x + m.linkStub, a.y]); pts.push([a.x + m.linkStub, down])
         pts.push([b.x - m.linkStub, down]); pts.push([b.x - m.linkStub, b.y])
     }
     pts.push([b.x, b.y])
-    return svgRounded(pts, r)
+    return pts
+}
+function route(a, b, m, laneGap) {
+    return svgRounded(routePoints(a, b, m, laneGap), m.linkRadius)
+}
+// Point au milieu d'un tracé (en longueur) : point d'insertion « + » et pastille des étapes cachées.
+function midPoint(pts) {
+    let total = 0
+    for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+    let rest = total / 2
+    for (let i = 1; i < pts.length; i++) {
+        const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+        if (rest <= l && l > 0) {
+            const k = rest / l
+            return {x: pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, y: pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k}
+        }
+        rest -= l
+    }
+    return {x: pts[0][0], y: pts[0][1]}
 }
 
 function svgRounded(pts, r) {
@@ -365,127 +329,226 @@ function svgRounded(pts, r) {
     return d + " L " + end[0] + " " + end[1]
 }
 
-// Liens d'un groupe ouvert avec leur tracé.
-function groupLinks(group, layout, m, entry) {
-    const nodes = new Map(group.nodes.map(n => [n.id, n]))
-    const result = []
-    for (const edge of group.edges) {
-        const tb = layout.positions[edge.target]
-        let a
-        if (edge.source === group.id) a = entry
-        else {
-            const sb = layout.positions[edge.source]
-            if (!sb) continue
-            a = handlePoint(nodes.get(edge.source), sb, edge.sourceHandle, m)
-        }
-        if (!tb || !a) continue
-        const b = handlePoint(nodes.get(edge.target), tb, edge.targetHandle, m)
-        result.push(Object.assign({}, edge, {path: route(a, b, m), from: a, to: b}))
-    }
-    return result
-}
-
-// ---------------------------------------------------------------------------------------------------
-// Disposition de la carte (§ 9.1, ordre) : sources en colonnes, bus et sorties dans une colonne à droite.
-// Avec un groupe ouvert, les groupes repliés forment une colonne à gauche et les groupes ouverts
-// occupent le reste de la largeur.
-function layoutMap(model, opts, m) {
-    const ids = Array.from(model.order).filter(id => opts.visible ? opts.visible(model.groups[id]) : true)
-    const open = ids.filter(id => opts.expanded?.[id] && !m.collapseAll)
-    const boxes = {}, bodies = {}
-    // Groupe replié : en-tête, filet, mini-chaîne entre deux marges.
-    const collapsedHeight = g => m.groupHeaderHeight + m.miniHeight * Math.max(1, Math.ceil(g.mini.length / m.miniPerRow)) + 2 * m.groupPadding
-    let width = 0, height = 0, summary = null
-    if (!open.length) {
-        const sources = ids.filter(id => model.groups[id].kind === "source")
-        const side = ids.filter(id => model.groups[id].kind !== "source")
-        // Rangées remplies de gauche à droite (maquette CarteCouloirsEnsemble : vlc, mixxx, src-2…).
-        const fit = Math.floor((m.viewWidth - m.groupWidth - m.sideGap + m.columnGap) / (m.groupWidth + m.columnGap))
-        const columns = Math.max(1, Math.min(m.maxColumns || 3, fit, sources.length || 1))
-        // Les colonnes de sources se partagent la largeur laissée par la colonne de droite (maquette à 60 %).
-        const columnWidth = Math.max(m.groupWidth, (m.viewWidth - m.groupWidth - m.sideGap - (columns - 1) * m.columnGap) / columns)
-        const rowHeights = []
-        sources.forEach((id, i) => { const r = Math.floor(i / columns); rowHeights[r] = Math.max(rowHeights[r] || 0, collapsedHeight(model.groups[id])) })
-        sources.forEach((id, i) => {
-            const c = i % columns, r = Math.floor(i / columns)
-            let y = 0
-            for (let k = 0; k < r; k++) y += rowHeights[k] + m.groupGap
-            boxes[id] = {x: c * (columnWidth + m.columnGap), y, w: columnWidth, h: collapsedHeight(model.groups[id])}
-        })
-        const sideX = sources.length ? columns * (columnWidth + m.columnGap) - m.columnGap + m.sideGap : 0
-        let y = 0
-        for (const id of side) {
-            boxes[id] = {x: sideX, y, w: m.groupWidth, h: collapsedHeight(model.groups[id])}
-            y += boxes[id].h + m.groupGap
-        }
-        // Carte « Sorties physiques » sous la colonne de droite (maquette CarteCouloirsEnsemble).
-        const outputs = side.filter(id => model.groups[id].physical.length > 0)
-        const physical = outputs.length ? {x: sideX, y: y + m.groupGap, w: m.groupWidth, h: m.summaryHeight + m.miniHeight, lanes: outputs} : null
-        for (const id in boxes) { width = Math.max(width, boxes[id].x + boxes[id].w); height = Math.max(height, boxes[id].y + boxes[id].h) }
-        if (physical) { width = Math.max(width, physical.x + physical.w); height = Math.max(height, physical.y + physical.h) }
-        return {boxes, bodies, width, height, summary, sideX, physical}
-    }
-    // Colonne gauche : la sélection, puis les couloirs qui alimentent un groupe ouvert, puis les autres,
-    // tant que la hauteur le permet ; le reste se résume en « + n couloirs repliés ».
-    const closed = ids.filter(id => !open.includes(id))
-    const feeders = new Set(open.reduce((all, id) => all.concat(model.groups[id].senders), []))
-    const ranked = closed.slice().sort((a, b) => (b === opts.selected) - (a === opts.selected)
-                                                 || feeders.has(b) - feeders.has(a) || closed.indexOf(a) - closed.indexOf(b))
-    let y = 0
-    const shown = []
-    for (const id of ranked) {
-        const h = collapsedHeight(model.groups[id])
-        if (shown.length && y + h + m.summaryHeight + m.groupGap > m.viewHeight) break
-        boxes[id] = {x: 0, y, w: m.groupWidth, h}
-        shown.push(id)
-        y += h + m.groupGap
-    }
-    if (shown.length < ranked.length) {
-        summary = {x: 0, y, w: m.groupWidth, h: m.summaryHeight, count: ranked.length - shown.length}
-        y += m.summaryHeight + m.groupGap
-    }
-    const left = m.groupWidth + m.sideGap
-    const available = Math.max(m.nodeWidth + 2 * m.groupPadding, m.viewWidth - left)
-    let oy = 0
-    for (const id of open) {
-        const body = layoutGroup(model.groups[id], available - 2 * m.groupPadding, m)
-        bodies[id] = body
-        const h = m.groupHeaderHeight + body.height + 2 * m.groupPadding
-        boxes[id] = {x: left, y: oy, w: available, h, open: true}
-        oy += h + m.groupGap
-    }
-    width = left + available
-    height = Math.max(y, oy)
-    return {boxes, bodies, width, height, summary, sideX: left, physical: null}
-}
-
-// Envois tracés pour le seul groupe sélectionné ou survolé (§ 9.4).
-function sendLinks(model, layout, focusId, m) {
-    const group = model.groups[focusId]
-    const from = layout.boxes[focusId]
-    if (!group || !from) return []
-    const result = []
-    const a = {x: from.x + from.w, y: from.y + m.groupHeaderHeight / 2, side: "right"}
-    for (const send of group.sends) {
-        const to = layout.boxes[send.target]
-        if (!to) continue
-        const b = {x: to.x, y: to.y + m.groupHeaderHeight / 2, side: "left"}
-        result.push({id: focusId + "→" + send.target, source: focusId, target: send.target, mute: send.mute,
-                     path: route(a, b, m, m.columnGap / 2)})
-    }
-    // Envois reçus : tracés depuis chaque groupe qui alimente le groupe désigné.
-    for (const sender of group.senders) {
-        const box = layout.boxes[sender]
-        if (!box) continue
-        const s = {x: box.x + box.w, y: box.y + m.groupHeaderHeight / 2, side: "right"}
-        const b = {x: from.x, y: from.y + m.groupHeaderHeight / 2, side: "left"}
-        result.push({id: sender + "→" + focusId, source: sender, target: focusId, mute: false, path: route(s, b, m, m.columnGap / 2)})
-    }
-    return result
-}
-
 // Zoom qui fait tenir toute la carte dans la fenêtre.
 function fitZoom(contentWidth, contentHeight, viewWidth, viewHeight, min, max) {
     if (!(contentWidth > 0 && contentHeight > 0)) return 1
     return Math.max(min, Math.min(max, Math.min(viewWidth / contentWidth, viewHeight / contentHeight)))
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Une carte par couloir (Couloirs § 10). La carte d'un couloir reprend la description du groupe
+// (nœuds, bandes, liens) et remplace son nœud « Sortie » par des renvois :
+// - à gauche, la source (couloir de source) ou les couloirs qui arrivent (bus, sortie), un renvoi chacun ;
+// - à droite, un renvoi par couloir de destination, et les sorties physiques.
+const ioKinds = ["source", "arrival", "entry", "send", "physical"]
+function isIo(node) { return ioKinds.includes(node?.kind) }
+
+function laneMap(lanes, laneId, opts) {
+    const lane = lanes.find(l => l.id === laneId)
+    if (!lane || lane.kind === "band") return null
+    const g = describeGroup(lanes, lane, opts)
+    const outId = lane.id + "#out"
+    const outEdge = g.edges.find(e => e.target === outId)
+    const entryEdges = g.edges.filter(e => e.source === lane.id)
+    const edges = g.edges.filter(e => e !== outEdge && e.source !== lane.id)
+    const byId = new Map(lanes.map(l => [l.id, l]))
+    const inputs = []
+    if (lane.kind === "source")
+        inputs.push({id: lane.id + "#src", kind: "source", owner: lane.id, name: lane.name || lane.id})
+    else
+        for (const sender of lanes.filter(l => l.kind !== "band"))
+            for (const d of sender.destinations || [])
+                if (d.kind === "lane" && d.laneId === lane.id)
+                    inputs.push({id: lane.id + "#from#" + sender.id, kind: "arrival", owner: lane.id, lane: sender.id, senderKind: sender.kind,
+                                 name: sender.name || sender.id, mute: d.mute === true, levelDb: d.levelDb ?? 0})
+    if (!inputs.length)
+        inputs.push({id: lane.id + "#entry", kind: "entry", owner: lane.id, name: lane.name || lane.id})
+    // Les renvois se raccordent en trait plein (pointillé si l'envoi est muet) ; la pastille des étapes
+    // cachées reste sur un seul lien.
+    const direct = outEdge && outEdge.source === lane.id
+    if (!direct)
+        inputs.forEach((input, i) => {
+            for (const e of entryEdges)
+                edges.push(Object.assign({}, e, {id: input.id + ":out→" + e.target + ":" + e.targetHandle, source: input.id, sourceHandle: "out",
+                                                 kind: input.mute ? "mute" : "chain", skipped: i === 0 ? e.skipped : []}))
+        })
+    const outputs = []
+    for (const d of lane.destinations || []) {
+        if (d.kind === "lane")
+            outputs.push({id: lane.id + "#to#" + d.laneId, kind: "send", owner: lane.id, target: d.laneId,
+                          name: byId.get(d.laneId)?.name || d.laneId, targetKind: byId.get(d.laneId)?.kind || "",
+                          mute: d.mute === true, levelDb: d.levelDb ?? 0})
+    }
+    const physical = (lane.destinations || []).filter(d => d.kind === "physical")
+    if (physical.length || !outputs.length)
+        outputs.push({id: lane.id + "#phys", kind: "physical", owner: lane.id, destinations: physical})
+    if (outEdge)
+        outputs.forEach((o, i) => {
+            // Couloir sans étape (bus vide) : chaque arrivée rejoint directement chaque envoi.
+            for (const input of direct ? inputs : [null]) {
+                const source = input ? input.id : outEdge.source, sourceHandle = input ? "out" : outEdge.sourceHandle
+                edges.push(Object.assign({}, outEdge, {id: source + ":" + sourceHandle + "→" + o.id + ":in", source, sourceHandle,
+                    target: o.id, targetHandle: "in", kind: o.mute || input?.mute ? "mute" : "chain",
+                    skipped: i === 0 && (!input || input === inputs[0]) ? outEdge.skipped : []}))
+            }
+        })
+    const nodes = g.nodes.filter(n => n.id !== outId).concat(inputs, outputs)
+    return {id: lane.id, lane, kind: lane.kind, name: g.name, nodes, bands: g.bands, edges, inputs, outputs,
+            hiddenCount: g.hiddenCount, muted: g.muted, solo: g.solo}
+}
+
+// Disposition d'une carte : par défaut la chaîne de gauche à droite sans retour à la ligne (la carte n'a
+// pas de largeur imposée), les entrées en colonne à gauche, les renvois en colonne à droite ; puis les
+// positions enregistrées (saved : {idDuNœud: {x, y}}). Indépendante du zoom et de la fenêtre.
+// Rend {positions, frames, width, height}.
+function mapLayout(map, m, saved) {
+    const chain = {id: map.id, nodes: map.nodes.filter(n => !isIo(n)), bands: map.bands}
+    const body = layoutGroup(chain, Number.MAX_SAFE_INTEGER, m)
+    const positions = {}
+    const io = {w: m.outputWidth, h: m.outputHeight}
+    // Les renvois sont centrés sur la poignée d'entrée de la première rangée (milieu de l'en-tête des cartes).
+    const top = m.nodeHeaderHeight / 2 - io.h / 2
+    const dx = io.w + 2 * m.nodeGap
+    for (const id in body.positions) {
+        const p = body.positions[id]
+        positions[id] = {x: p.x + dx, y: p.y, w: p.w, h: p.h}
+    }
+    map.inputs.forEach((n, i) => { positions[n.id] = {x: 0, y: top + i * (io.h + m.ioGap), w: io.w, h: io.h} })
+    const right = body.width + dx + 2 * m.nodeGap
+    map.outputs.forEach((n, i) => { positions[n.id] = {x: right, y: top + i * (io.h + m.ioGap), w: io.w, h: io.h} })
+    // Rien au-dessus de l'origine : la colonne d'entrées peut déborder vers le haut.
+    let minY = 0
+    for (const id in positions) minY = Math.min(minY, positions[id].y)
+    for (const id in positions) positions[id].y -= minY
+    const defaults = {}
+    for (const id in positions) defaults[id] = Object.assign({}, positions[id])
+    for (const id in saved || {}) {
+        const p = saved[id]
+        if (positions[id] && Number.isFinite(p?.x) && Number.isFinite(p?.y))
+            positions[id] = Object.assign({}, positions[id], {x: Math.max(0, p.x), y: Math.max(0, p.y)})
+    }
+    // Cadres de bande : ils épousent leurs nœuds et leurs sous-bandes, des plus profondes aux moins profondes.
+    // Une bande vide suit son répartiteur.
+    const frames = {}
+    const bands = map.bands.slice().sort((a, b) => b.depth - a.depth)
+    for (const band of bands) {
+        const boxes = map.nodes.filter(n => n.band === band.id && positions[n.id]).map(n => positions[n.id])
+            .concat(map.bands.filter(b => b.parent === band.id && frames[b.id]).map(b => frames[b.id]))
+        const base = body.frames[band.id]
+        if (!boxes.length) {
+            const split = positions[band.splitter], origin = defaults[band.splitter]
+            frames[band.id] = base && split && origin ? {x: base.x + dx + split.x - origin.x, y: base.y - minY + split.y - origin.y, w: base.w, h: base.h}
+                                                      : {x: 0, y: 0, w: 0, h: 0}
+            continue
+        }
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+        for (const b of boxes) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h) }
+        const w = Math.max(x1 - x0, m.nodeWidth)
+        frames[band.id] = {x: x0 - m.bandPadding, y: y0 - m.bandPadding - m.bandTabHeight / 2, w: w + 2 * m.bandPadding,
+                           h: y1 - y0 + 2 * m.bandPadding + m.bandTabHeight / 2}
+    }
+    let width = 0, height = 0
+    for (const id in positions) { width = Math.max(width, positions[id].x + positions[id].w); height = Math.max(height, positions[id].y + positions[id].h) }
+    for (const id in frames) { width = Math.max(width, frames[id].x + frames[id].w); height = Math.max(height, frames[id].y + frames[id].h) }
+    return {positions, frames, width, height, defaults}
+}
+
+// Poignée d'un nœud de la carte : les renvois ont leurs poignées au milieu de leur hauteur.
+function portPoint(node, box, handle, m) {
+    if (isIo(node)) return handle === "in" ? {x: box.x, y: box.y + box.h / 2, side: "left"} : {x: box.x + box.w, y: box.y + box.h / 2, side: "right"}
+    return handlePoint(node, box, handle, m)
+}
+
+// Liens d'une carte avec leur tracé et leur point milieu.
+function mapLinks(map, layout, m) {
+    const nodes = new Map(map.nodes.map(n => [n.id, n]))
+    const result = []
+    for (const edge of map.edges) {
+        const sb = layout.positions[edge.source], tb = layout.positions[edge.target]
+        if (!sb || !tb) continue
+        const a = portPoint(nodes.get(edge.source), sb, edge.sourceHandle, m)
+        const b = portPoint(nodes.get(edge.target), tb, edge.targetHandle, m)
+        const pts = routePoints(a, b, m)
+        result.push(Object.assign({}, edge, {path: svgRounded(pts, m.linkRadius), from: a, to: b, mid: midPoint(pts)}))
+    }
+    return result
+}
+
+// Choix du menu « Insérer ici » d'un lien (Couloirs § 10.5), pour le couloir qui porte le lien :
+// - here : étapes cachées que le lien traverse (on peut les faire apparaître) ;
+// - elsewhere : autres étapes cachées de ce couloir, avec l'étape affichée qu'elles précèdent ;
+// - library : traitements insérables, avec la position « after » choisie dans l'intervalle du lien
+//   (la plus tardive acceptée par le moteur), ou la raison qui l'empêche.
+function insertionChoices(lanes, edge, opts) {
+    const owner = lanes.find(l => l.id === edge.owner)
+    if (!owner) return {here: [], elsewhere: [], library: []}
+    const steps = owner.steps || []
+    const from = steps.findIndex(s => s.id === edge.source)
+    let to = steps.findIndex(s => s.id === edge.target)
+    if (to < 0) to = steps.length
+    const skipped = new Set(edge.skipped || [])
+    const here = steps.filter(s => skipped.has(s.id))
+    const elsewhere = []
+    steps.forEach((s, i) => {
+        if (skipped.has(s.id) || !isHidden(opts?.hidden, owner.id, s, opts)) return
+        const next = steps.slice(i + 1).find(n => !isHidden(opts?.hidden, owner.id, n, opts))
+        elsewhere.push({step: s, before: next?.id ?? null})
+    })
+    const candidates = [from >= 0 ? steps[from].id : null].concat(steps.slice(from + 1, to).map(s => s.id))
+    const library = (owner.library || []).map(entry => {
+        const allowed = entry.after || []
+        let after
+        for (const c of candidates) if (allowed.includes(c)) after = c
+        return {entry, after, reason: entry.reason || (after === undefined ? "notHere" : "")}
+    })
+    return {owner: owner.id, here, elsewhere, library}
+}
+
+// Compte d'étapes d'un couloir (bandes comprises), hors répartiteurs et sommes : « n actives · n contournées ».
+function stepCounts(lanes, laneId) {
+    const byId = new Map(lanes.map(l => [l.id, l]))
+    let active = 0, bypassed = 0, guard = 0
+    function visit(lane) {
+        if (!lane || guard++ > 64) return
+        for (const s of lane.steps || []) {
+            if (s.type === "splitter") (s.bands || []).forEach(b => visit(byId.get(b.laneId)))
+            if (s.type === "splitter" || s.type === "sum") continue
+            if (s.bypass === true) ++bypassed
+            else ++active
+        }
+    }
+    visit(byId.get(laneId))
+    return {active, bypassed}
+}
+
+// Enchaînement par défaut à partir d'un couloir : on suit les envois non muets, un bus d'abord, puis
+// Master, jusqu'à une sortie. through force le premier saut (« Ouvrir l'enchaînement jusqu'à … »).
+function chainFrom(lanes, laneId, through) {
+    const byId = new Map(lanes.map(l => [l.id, l]))
+    const path = [laneId]
+    let current = byId.get(laneId)
+    if (through && byId.has(through) && through !== laneId) { path.push(through); current = byId.get(through) }
+    const rank = l => l?.kind === "bus" ? 0 : l?.outputId === "master" ? 1 : l?.kind === "output" ? 2 : 3
+    while (current && current.kind !== "output" && path.length < 8) {
+        const next = (current.destinations || []).filter(d => d.kind === "lane" && !d.mute && byId.has(d.laneId) && !path.includes(d.laneId))
+            .map(d => byId.get(d.laneId)).sort((a, b) => rank(a) - rank(b))[0]
+        if (!next) break
+        path.push(next.id)
+        current = next
+    }
+    return path
+}
+
+// Liens qui portent un point d'insertion : la chaîne du couloir, plus le premier lien vers les envois (fin
+// de chaîne) et, pour un bus ou une sortie, le premier lien depuis les arrivées (début de chaîne). Les
+// liens dupliqués vers les autres renvois n'en portent pas.
+function insertionLinks(map, links) {
+    const nodes = new Map(map.nodes.map(n => [n.id, n]))
+    return links.filter(l => {
+        const s = nodes.get(l.source), t = nodes.get(l.target)
+        if (isIo(s) && isIo(t)) return s.id === map.inputs[0]?.id && t.id === map.outputs[0]?.id
+        if (isIo(t)) return t.id === map.outputs[0]?.id
+        if (isIo(s)) return map.kind !== "source" && s.id === map.inputs[0]?.id
+        return true
+    })
 }

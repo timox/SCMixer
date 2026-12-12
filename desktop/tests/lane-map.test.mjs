@@ -1,23 +1,25 @@
-// Modèle de la carte des couloirs (desktop/qml/panels/LaneMap.js) : groupes, sous-groupes, nœuds,
-// liens, mise à jour ciblée par couloir et disposition. Le module QML est chargé sans Qt.
+// Modèle des cartes de couloir (desktop/qml/panels/LaneMap.js, design system Couloirs § 9.2, 9.3 et § 10) :
+// une carte par couloir, renvois, étapes contournées cachées par défaut, disposition libre indépendante
+// du zoom, points d'insertion, enchaînements. Le module QML est chargé sans Qt.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 const source = await readFile(new URL('../qml/panels/LaneMap.js', import.meta.url), 'utf8');
-const exported = ['hiddenKey', 'isHidden', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes', 'describe',
-    'describeGroup', 'update', 'matches', 'counts', 'layoutGroup', 'groupLinks', 'layoutMap', 'sendLinks', 'route', 'fitZoom'];
+const exported = ['hiddenKey', 'isHidden', 'isFixed', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes',
+    'describeGroup', 'layoutGroup', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
+    'stepCounts', 'chainFrom', 'isIo'];
 const Map_ = new Function(source.replace(/^\.pragma library\s*/, '') + '\nreturn {' + exported.join(',') + '}')();
 
-const metrics = {nodeWidth: 200, nodeHeight: 132, nodeHeaderHeight: 34, pillWidth: 112, pillHeight: 24, outputWidth: 132,
-    outputHeight: 48, nodeGap: 24, rowGap: 40, bandGap: 24, bandPadding: 12, bandTabHeight: 20, handleSpacing: 18, handleInset: 14,
-    linkRadius: 6, linkStub: 12, groupWidth: 300, groupGap: 16, columnGap: 16, sideGap: 48, groupHeaderHeight: 34, miniHeight: 20,
-    miniPerRow: 12, groupPadding: 12, summaryHeight: 40, viewWidth: 1400, viewHeight: 800, maxColumns: 3};
+const metrics = {nodeWidth: 200, nodeHeight: 132, nodeHeaderHeight: 34, pillWidth: 112, pillHeight: 24, outputWidth: 168,
+    outputHeight: 52, ioGap: 12, nodeGap: 24, rowGap: 40, bandGap: 24, bandPadding: 12, bandTabHeight: 20, handleSpacing: 18,
+    handleInset: 14, linkRadius: 6, linkStub: 12};
 
 const step = (id, extra = {}) => ({id, type: 'processing', stage: id, bypass: false, ...extra});
+const fixedOff = (id) => step(id, {bypass: true, canBypass: true});
 const source_ = (id, steps = [step(id + '-in'), step(id + '-mix')], extra = {}) =>
     ({id, kind: 'source', name: id, revision: 1, steps, destinations: [{kind: 'lane', laneId: 'master'}], ...extra});
-const master = (steps = [step('m-eq')]) => ({id: 'master', kind: 'output', name: 'Master', revision: 1, steps,
+const master = (steps = [step('m-eq')]) => ({id: 'master', kind: 'output', outputId: 'master', name: 'Master', revision: 1, steps,
     destinations: [{kind: 'physical', firstChannel: 1, width: 2}]});
 const band = (id, parent, extra = {}) => ({id, kind: 'band', parentLaneId: parent, revision: 1, steps: [], destinations: [], ...extra});
 function split(owner, count, bandSteps = {}) {
@@ -25,173 +27,156 @@ function split(owner, count, bandSteps = {}) {
     const lanes = bands.map((b) => band(b.laneId, owner, {steps: bandSteps[b.laneId] || []}));
     return {steps: [{id: owner + '-split', type: 'splitter', bands}, {id: owner + '-sum', type: 'sum', splitterId: owner + '-split'}], lanes};
 }
+// Source comme dans le moteur : 9 étapes fixes, Entrée, Égaliseur et Mix actifs, les autres contournées.
+const engineSource = (id, extra = []) => source_(id, [step(id + '-input'), fixedOff(id + '-smoothing'), fixedOff(id + '-inputCompressor'),
+    step(id + '-eq'), ...extra, fixedOff(id + '-hp'), fixedOff(id + '-lp'), fixedOff(id + '-pitch'), fixedOff(id + '-bandCompressor'), step(id + '-mix')]);
+const defaults = {hideBypassedFixed: true};
 
-test('une source sans traitement ajouté : chaîne simple vers la sortie', () => {
-    const model = Map_.describe([source_('a'), master()]);
-    assert.deepEqual(model.order, ['a', 'master']);
-    const g = model.groups.a;
-    assert.deepEqual(g.nodes.map((n) => n.kind), ['treatment', 'treatment', 'output']);
-    assert.deepEqual(g.edges.map((e) => [e.source, e.target, e.kind]),
-        [['a', 'a-in', 'chain'], ['a-in', 'a-mix', 'chain'], ['a-mix', 'a#out', 'chain']]);
-    assert.equal(g.treatments, 0);
-    assert.deepEqual(model.groups.master.senders, ['a']);
+test('une carte par couloir : la source à gauche, les envois à droite', () => {
+    const map = Map_.laneMap([source_('a'), master()], 'a', {});
+    assert.deepEqual(map.inputs.map((n) => n.kind), ['source']);
+    assert.deepEqual(map.outputs.map((n) => [n.kind, n.target]), [['send', 'master']]);
+    assert.deepEqual(map.edges.map((e) => [e.source, e.target, e.kind]),
+        [['a-in', 'a-mix', 'chain'], ['a#src', 'a-in', 'chain'], ['a-mix', 'a#to#master', 'chain']]);
+    assert.equal(Map_.laneMap([source_('a'), master()], 'zz', {}), null);
 });
 
-test('deux et trois bandes : sous-groupes, poignées numérotées, somme', () => {
-    for (const count of [2, 3]) {
-        const s = split('a', count, {'a-b1': [step('eq1')]});
-        const model = Map_.describe([source_('a', [step('in'), ...s.steps, step('mix')]), ...s.lanes, master()]);
-        const g = model.groups.a;
-        assert.equal(g.bands.length, count);
-        assert.deepEqual(g.bands.map((b) => b.number), Array.from({length: count}, (_, i) => i + 1));
-        assert.equal(g.bands[0].role, 'bandLow');
-        assert.equal(g.bands.at(-1).role, 'bandHigh');
-        const splitter = g.nodes.find((n) => n.kind === 'splitter');
-        assert.deepEqual(splitter.bandHandles.map((h) => h.handle), g.bands.map((b) => 'band-' + b.number));
-        const sum = g.nodes.find((n) => n.kind === 'sum');
-        assert.equal(sum.bandHandles.length, count);
-        // Bande 1 : répartiteur → eq1 → somme ; les autres : répartiteur → somme directement.
-        assert.ok(g.edges.some((e) => e.source === 'a-split' && e.sourceHandle === 'band-1' && e.target === 'eq1'));
-        assert.ok(g.edges.some((e) => e.source === 'eq1' && e.target === 'a-sum' && e.targetHandle === 'band-1'));
-        assert.ok(g.edges.some((e) => e.source === 'a-split' && e.sourceHandle === 'band-2' && e.target === 'a-sum' && e.targetHandle === 'band-2'));
-        assert.equal(g.nodes.find((n) => n.id === 'eq1').band, 'a-b1');
-        assert.deepEqual(g.mini.map((i) => i.text).slice(1, 3 + count), ['⑂ ' + count, ...Array.from({length: count}, (_, i) => String(i + 1)), 'Σ']);
-    }
+test('un couloir neuf montre ce qui traite le signal : les étapes fixes contournées sont cachées', () => {
+    const lanes = [engineSource('k'), master()];
+    const shown = Map_.laneMap(lanes, 'k', defaults);
+    assert.deepEqual(shown.nodes.filter((n) => !Map_.isIo(n)).map((n) => n.id), ['k-input', 'k-eq', 'k-mix']);
+    assert.equal(shown.hiddenCount, 6);
+    const links = shown.edges.filter((e) => e.skipped.length);
+    assert.deepEqual(links.map((e) => [e.source, e.target, e.skipped.length]), [['k-input', 'k-eq', 2], ['k-eq', 'k-mix', 4]]);
+    // Option décochée : toutes les étapes reviennent, en gélule.
+    const all = Map_.laneMap(lanes, 'k', {});
+    assert.equal(all.nodes.filter((n) => n.kind === 'bypassed').length, 6);
+    // Une étape ajoutée par l'utilisateur n'est pas cachée par défaut, même contournée.
+    const custom = Map_.laneMap([engineSource('k', [step('k-comp', {custom: true, bypass: true})]), master()], 'k', defaults);
+    assert.equal(custom.nodes.find((n) => n.id === 'k-comp').kind, 'bypassed');
 });
 
-test('redécoupage de niveau 2 : la sous-bande garde la couleur de la bande parente', () => {
-    const outer = split('a', 2);
-    const inner = split('a-b1', 2);
-    outer.lanes[0].steps = inner.steps;
-    const lanes = [source_('a', outer.steps), ...outer.lanes, ...inner.lanes, master()];
-    const g = Map_.describe(lanes).groups.a;
-    assert.equal(g.bands.length, 4);
-    assert.equal(Map_.rootId(lanes, 'a-b1-b2'), 'a');
-    assert.ok(g.edges.some((e) => e.source === 'a-b1-sum' && e.target === 'a-sum' && e.targetHandle === 'band-1'));
+test('contourné et masqué restent distincts : montrer, masquer, réapparaître', () => {
+    const lanes = [engineSource('k'), master()];
+    const shownHp = Map_.laneMap(lanes, 'k', {...defaults, shown: {[Map_.hiddenKey('k', 'k-hp')]: true}});
+    assert.equal(shownHp.nodes.find((n) => n.id === 'k-hp').kind, 'bypassed');
+    assert.equal(shownHp.hiddenCount, 5);
+    const hiddenEq = Map_.laneMap(lanes, 'k', {...defaults, hidden: {[Map_.hiddenKey('k', 'k-eq')]: true}});
+    assert.ok(hiddenEq.nodes.some((n) => n.id === 'k-eq'), 'une étape active ne se cache jamais');
+    assert.equal(Map_.isHidden({}, 'k', step('x', {bypass: false}), defaults), false);
+    assert.equal(Map_.isFixed(step('x')), true);
+    assert.equal(Map_.isFixed(step('x', {custom: true})), false);
+    assert.equal(Map_.isFixed({id: 's', type: 'splitter'}), false);
+    // « Afficher les étapes cachées » les montre en gélule, marquées comme cachées.
+    const revealed = Map_.laneMap(lanes, 'k', {...defaults, showHidden: true});
+    assert.equal(revealed.nodes.filter((n) => n.hidden).length, 6);
 });
 
-test('sélecteur A/B et couloir de bus', () => {
-    const bus = {id: 'bus', kind: 'bus', name: 'Bus voix', revision: 1, steps: [{id: 'sel', type: 'selector'}],
-        destinations: [{kind: 'lane', laneId: 'master'}]};
-    const a = source_('a', [step('in')], {destinations: [{kind: 'lane', laneId: 'bus'}]});
-    const model = Map_.describe([master(), bus, a]);
-    assert.deepEqual(model.order, ['a', 'bus', 'master']);
-    assert.equal(model.groups.bus.nodes[0].kind, 'selector');
-    assert.deepEqual(model.groups.bus.senders, ['a']);
-    assert.equal(model.groups.bus.treatments, 1);
+test('bus : les couloirs qui arrivent sont des renvois nommés, un bus vide relie arrivées et envoi', () => {
+    const bus = {id: 'bus', kind: 'bus', name: 'Bus batterie', revision: 1, steps: [], destinations: [{kind: 'lane', laneId: 'master'}]};
+    const lanes = [source_('a', undefined, {destinations: [{kind: 'lane', laneId: 'bus'}]}),
+        source_('b', undefined, {destinations: [{kind: 'lane', laneId: 'bus', mute: true}]}), bus, master()];
+    const map = Map_.laneMap(lanes, 'bus', defaults);
+    assert.deepEqual(map.inputs.map((n) => [n.kind, n.lane, n.mute]), [['arrival', 'a', false], ['arrival', 'b', true]]);
+    assert.deepEqual(map.edges.map((e) => [e.source, e.target, e.kind]), [['bus#from#a', 'bus#to#master', 'chain'], ['bus#from#b', 'bus#to#master', 'mute']]);
+    const links = Map_.mapLinks(map, Map_.mapLayout(map, metrics), metrics);
+    assert.equal(Map_.insertionLinks(map, links).length, 1, 'un seul point d’insertion pour le bus vide');
+    const out = Map_.laneMap(lanes, 'master', defaults);
+    assert.deepEqual(out.inputs.map((n) => [n.lane, n.senderKind]), [['bus', 'bus']]);
+    assert.deepEqual(out.outputs.map((n) => n.kind), ['physical']);
 });
 
-test('contourné et masqué sont deux états distincts', () => {
-    const lane = source_('a', [step('in'), step('hp', {bypass: true, canBypass: true}), step('mix')]);
-    const shown = Map_.describe([lane, master()]).groups.a;
-    assert.equal(shown.nodes[1].kind, 'bypassed');
-    assert.equal(shown.nodes[1].hidden, false);
-    assert.deepEqual(shown.edges.slice(1, 3).map((e) => e.kind), ['bypass', 'bypass']);
-    const hidden = {[Map_.hiddenKey('a', 'hp')]: true};
-    const masked = Map_.describe([lane, master()], {hidden}).groups.a;
-    assert.deepEqual(masked.nodes.map((n) => n.id), ['in', 'mix', 'a#out']);
-    assert.equal(masked.hiddenCount, 1);
-    assert.deepEqual(masked.edges.map((e) => [e.source, e.target, e.kind]).slice(1),
-        [['in', 'mix', 'bypass'], ['mix', 'a#out', 'chain']]);
-    assert.ok(!masked.mini.some((i) => i.step === 'hp'));
-    // L'étape redevenue active réapparaît : le masquage n'est effectif que sur une étape contournée.
-    const active = Object.assign({}, lane, {steps: [step('in'), step('hp', {bypass: false}), step('mix')]});
-    const back = Map_.describe([active, master()], {hidden}).groups.a;
-    assert.equal(back.hiddenCount, 0);
-    assert.equal(back.nodes[1].kind, 'treatment');
-    // « Afficher les étapes masquées » les montre en gélule.
-    const revealed = Map_.describe([lane, master()], {hidden, showHidden: true}).groups.a;
-    assert.equal(revealed.nodes[1].kind, 'bypassed');
-    assert.equal(revealed.nodes[1].hidden, true);
-    assert.equal(revealed.nodes[1].bypassed, true);
+test('disposition : de gauche à droite, indépendante de la fenêtre, positions enregistrées', () => {
+    const lanes = [engineSource('k'), master()];
+    const map = Map_.laneMap(lanes, 'k', defaults);
+    const layout = Map_.mapLayout(map, metrics);
+    const p = layout.positions;
+    assert.equal(p['k#src'].x, 0);
+    assert.ok(p['k-input'].x > p['k#src'].x + metrics.outputWidth);
+    assert.ok(p['k-eq'].x > p['k-input'].x && p['k-mix'].x > p['k-eq'].x);
+    assert.equal(p['k-input'].y, p['k-mix'].y, 'pas de retour à la ligne');
+    assert.ok(p['k#to#master'].x > p['k-mix'].x + metrics.nodeWidth);
+    // Une position enregistrée remplace la position par défaut et suit un lanes.changed.
+    const moved = Map_.mapLayout(map, metrics, {'k-eq': {x: 900, y: 400}});
+    assert.deepEqual([moved.positions['k-eq'].x, moved.positions['k-eq'].y], [900, 400]);
+    const again = Map_.mapLayout(Map_.laneMap([Object.assign({}, lanes[0], {revision: 2}), master()], 'k', defaults), metrics, {'k-eq': {x: 900, y: 400}});
+    assert.equal(again.positions['k-eq'].x, 900);
+    assert.ok(moved.height >= 400 + metrics.nodeHeight);
+    // Rien au-dessus ni à gauche de l'origine.
+    const clamped = Map_.mapLayout(map, metrics, {'k-eq': {x: -50, y: -20}});
+    assert.deepEqual([clamped.positions['k-eq'].x, clamped.positions['k-eq'].y], [0, 0]);
 });
 
-test('mise à jour ciblée : révision connue ignorée, autres groupes intacts', () => {
+test('répartiteur à 3 bandes : cadres qui épousent leurs nœuds, poignées numérotées, liens arrondis', () => {
+    const s = split('m', 3, {'m-b1': [step('lo')]});
+    const lanes = [master([step('m-eq'), ...s.steps, step('m-vol')]), ...s.lanes];
+    const map = Map_.laneMap(lanes, 'master', defaults);
+    assert.equal(map.bands.length, 3);
+    const layout = Map_.mapLayout(map, metrics);
+    const f = layout.frames;
+    assert.ok(f['m-b1'].y > layout.positions['m-split'].y);
+    assert.ok(layout.positions.lo.x >= f['m-b1'].x && layout.positions.lo.y >= f['m-b1'].y);
+    // Le nœud d'une bande déplacé : son cadre le suit ; une bande vide suit son répartiteur.
+    const moved = Map_.mapLayout(map, metrics, {lo: {x: 1000, y: 600}, 'm-split': {x: 50, y: 300}});
+    assert.ok(moved.frames['m-b1'].x <= 1000 && moved.frames['m-b1'].x + moved.frames['m-b1'].w >= 1000 + metrics.nodeWidth);
+    assert.notEqual(moved.frames['m-b2'].y, f['m-b2'].y);
+    const links = Map_.mapLinks(map, layout, metrics);
+    assert.ok(links.every((l) => l.path.startsWith('M ') && Number.isFinite(l.mid.x)));
+    assert.ok(links.find((l) => l.sourceHandle === 'band-2').path.includes('Q'), 'coudes arrondis');
+    // Le lien qui rejoint la somme appartient au couloir de la bande (insertion en fin de bande).
+    assert.equal(links.find((l) => l.source === 'lo').owner, 'm-b1');
+    assert.equal(links.find((l) => l.sourceHandle === 'band-2').owner, 'm-b2');
+});
+
+test('« Insérer ici » : étapes cachées traversées, cachées ailleurs, bibliothèque à la bonne place', () => {
+    const lane = engineSource('k');
+    lane.library = [{type: 'processing', stage: 'compressor', label: 'Compresseur', after: ['k-input', 'k-eq', 'k-hp', 'k-lp', 'k-pitch']},
+        {type: 'processing', stage: 'limiter', label: 'Limiteur', after: ['k-input'], reason: ''},
+        {type: 'vst3', label: 'VST3', after: ['k-eq'], reason: 'Aucun effet prêt'}];
+    const lanes = [lane, master()];
+    const map = Map_.laneMap(lanes, 'k', defaults);
+    const link = Map_.mapLinks(map, Map_.mapLayout(map, metrics), metrics).find((l) => l.source === 'k-eq' && l.target === 'k-mix');
+    const choices = Map_.insertionChoices(lanes, link, defaults);
+    assert.deepEqual(choices.here.map((s) => s.id), ['k-hp', 'k-lp', 'k-pitch', 'k-bandCompressor']);
+    assert.deepEqual(choices.elsewhere.map((c) => [c.step.id, c.before]), [['k-smoothing', 'k-eq'], ['k-inputCompressor', 'k-eq']]);
+    const lib = Object.fromEntries(choices.library.map((c) => [c.entry.label, [c.after, c.reason]]));
+    assert.deepEqual(lib.Compresseur, ['k-pitch', ''], 'le plus tard possible avant la cible');
+    assert.deepEqual(lib.Limiteur, [undefined, 'notHere']);
+    assert.deepEqual(lib.VST3, ['k-eq', 'Aucun effet prêt']);
+});
+
+test('compte des étapes et enchaînement par défaut', () => {
+    const s = split('m', 2, {'m-b1': [step('lo', {bypass: true})]});
+    const bus = {id: 'bus', kind: 'bus', name: 'Bus', revision: 1, steps: [step('b-comp')], destinations: [{kind: 'lane', laneId: 'master'}]};
+    const cue = {id: 'cue', kind: 'output', outputId: 'cue', name: 'Cue', revision: 1, steps: [], destinations: []};
+    const a = engineSource('a');
+    a.destinations = [{kind: 'lane', laneId: 'cue'}, {kind: 'lane', laneId: 'master', mute: true}, {kind: 'lane', laneId: 'bus'}];
+    const lanes = [a, bus, master([step('m-eq'), ...s.steps]), ...s.lanes, cue];
+    assert.deepEqual(Map_.stepCounts(lanes, 'a'), {active: 3, bypassed: 6});
+    assert.deepEqual(Map_.stepCounts(lanes, 'master'), {active: 1, bypassed: 1});
+    assert.deepEqual(Map_.chainFrom(lanes, 'a'), ['a', 'bus', 'master'], 'un bus d’abord, puis Master');
+    assert.deepEqual(Map_.chainFrom(lanes, 'a', 'cue'), ['a', 'cue']);
+});
+
+test('mise à jour par couloir : révision connue ignorée, couloir retiré, destinations relues', () => {
     const lanes = [source_('a'), source_('b'), master()];
-    const model = Map_.describe(lanes);
-    const same = Map_.mergeLane(lanes, lanes[0]);
-    assert.equal(same.changed, false);
-    const older = Map_.mergeLane(lanes, Object.assign({}, lanes[0], {revision: 0, name: 'x'}));
-    assert.equal(older.changed, false);
+    assert.equal(Map_.mergeLane(lanes, lanes[0]).changed, false);
+    assert.equal(Map_.mergeLane(lanes, Object.assign({}, lanes[0], {revision: 0, name: 'x'})).changed, false);
     const renamed = Map_.mergeLane(lanes, Object.assign({}, lanes[0], {revision: 2, steps: [step('a-in')]}));
     assert.equal(renamed.changed, true);
-    assert.equal(renamed.root, 'a');
-    const next = Map_.update(model, renamed.lanes, [renamed.root]);
-    assert.ok(next.touched.includes('a'));
-    assert.ok(!next.touched.includes('b'));
-    assert.equal(next.model.groups.b, model.groups.b);
-    assert.equal(next.model.order, model.order);
-    assert.equal(next.model.groups.a.nodes.length, 2);
-});
-
-test('suppression d’un couloir de bande : son sous-groupe disparaît', () => {
-    const s = split('a', 3);
-    let lanes = [source_('a', s.steps), ...s.lanes, master()];
-    const model = Map_.describe(lanes);
-    const shortened = Object.assign({}, lanes[0], {revision: 2, steps: [s.steps[0], s.steps[1]].map((x) => x.type === 'splitter'
-        ? Object.assign({}, x, {bands: x.bands.slice(0, 2)}) : x)});
-    lanes = Map_.removeLane(lanes, 'a-b3').lanes;
-    const merged = Map_.mergeLane(lanes, shortened);
-    const next = Map_.update(model, merged.lanes, [merged.root]);
-    assert.equal(next.model.groups.a.bands.length, 2);
-    assert.ok(!next.model.groups.a.bands.some((b) => b.id === 'a-b3'));
-});
-
-test('un nouveau couloir de bus se range avec les bus, une destination changée fait relire la cible', () => {
-    const lanes = [source_('a'), master()];
+    assert.equal(renamed.lanes[1], lanes[1]);
     const bus = {id: 'bus', kind: 'bus', name: 'Bus', revision: 1, steps: [], destinations: [{kind: 'lane', laneId: 'master'}]};
-    const merged = Map_.mergeLane(lanes, bus);
-    assert.deepEqual(merged.lanes.map((l) => l.id), ['a', 'bus', 'master']);
+    assert.deepEqual(Map_.mergeLane(lanes, bus).lanes.map((l) => l.id), ['a', 'b', 'bus', 'master']);
     const moved = Object.assign({}, lanes[0], {revision: 2, destinations: [{kind: 'lane', laneId: 'bus'}]});
     assert.deepEqual(Map_.relatedLanes(lanes[0], moved).sort(), ['bus', 'master']);
-    assert.deepEqual(Map_.relatedLanes(lanes[0], Object.assign({}, lanes[0], {revision: 2})), []);
+    assert.deepEqual(Map_.removeLane(lanes, 'b').lanes.map((l) => l.id), ['a', 'master']);
+    const s = split('a', 2);
+    const nested = [source_('a', s.steps), ...s.lanes, master()];
+    assert.equal(Map_.rootId(nested, 'a-b2'), 'a');
 });
 
-test('30 sources : filtres, disposition en trois colonnes et colonne de droite', () => {
-    const lanes = Array.from({length: 30}, (_, i) => source_('s' + i, i % 3 ? [step('s' + i + '-in')]
-        : [step('s' + i + '-in'), step('s' + i + '-vst', {type: 'vst3', canRemove: true})], {mute: i === 4, solo: i === 7}));
-    lanes.push({id: 'bus', kind: 'bus', name: 'Bus voix', revision: 1, steps: [], destinations: [{kind: 'lane', laneId: 'master'}]});
-    lanes.push(master(), {id: 'cue', kind: 'output', name: 'Cue', revision: 1, steps: [], destinations: []});
-    const model = Map_.describe(lanes);
-    assert.deepEqual(Map_.counts(model), {all: 33, treatments: 10, monitor: 2});
-    assert.equal(model.order.filter((id) => Map_.matches(model.groups[id], 'treatments', '')).length, 10);
-    assert.deepEqual(model.order.filter((id) => Map_.matches(model.groups[id], 'all', 's2')), ['s2', 's20', 's21', 's22', 's23', 's24', 's25', 's26', 's27', 's28', 's29']);
-    assert.equal(model.groups.master.senders.length, 31, '30 sources et le bus');
-    const layout = Map_.layoutMap(model, {}, metrics);
-    assert.equal(layout.boxes.s0.y, layout.boxes.s1.y);
-    assert.equal(layout.boxes.s3.x, layout.boxes.s0.x);
-    assert.ok(layout.boxes.s3.y > layout.boxes.s0.y);
-    assert.ok(layout.boxes.bus.x > layout.boxes.s2.x + metrics.groupWidth);
-    assert.ok(layout.boxes.master.y > layout.boxes.bus.y);
-    // Envois : seulement ceux du groupe désigné.
-    assert.equal(Map_.sendLinks(model, layout, 's1', metrics).length, 1);
-    assert.equal(Map_.sendLinks(model, layout, 'master', metrics).length, 31);
-});
-
-test('groupe ouvert : passage à la ligne, sous-groupes sous le répartiteur, somme en dessous', () => {
-    const s = split('m', 2, {'m-b1': [step('lo')], 'm-b2': [step('hi')]});
-    const steps = [step('a'), step('b', {bypass: true}), step('c'), ...s.steps, step('d'), step('e'), step('f'), step('g')];
-    const lanes = [Object.assign(master(steps)), ...s.lanes];
-    const model = Map_.describe(lanes);
-    const layout = Map_.layoutMap(model, {expanded: {master: true}}, metrics);
-    const body = layout.bodies.master;
-    const p = body.positions;
-    assert.ok(p.b.h < p.a.h, 'la gélule est plus basse qu’une carte');
-    assert.ok(p['m-split'].y === p.a.y);
-    assert.ok(body.frames['m-b1'].y > p['m-split'].y + p['m-split'].h);
-    assert.equal(body.frames['m-b1'].y, body.frames['m-b2'].y);
-    assert.ok(body.frames['m-b2'].x > body.frames['m-b1'].x);
-    assert.ok(p['m-sum'].y > body.frames['m-b1'].y + body.frames['m-b1'].h);
-    assert.ok(p.lo.y > body.frames['m-b1'].y && p.lo.x >= body.frames['m-b1'].x);
-    const rows = new Set(Object.values(p).map((b) => b.y));
-    assert.ok(rows.size >= 4, 'la chaîne passe à la ligne');
-    const links = Map_.groupLinks(model.groups.master, body, metrics, {x: 0, y: 0, side: 'right'});
-    assert.ok(links.every((l) => l.path.startsWith('M ')));
-    assert.ok(links.find((l) => l.sourceHandle === 'band-2').path.includes('Q'), 'coudes arrondis');
-});
-
-test('ajuster le zoom', () => {
-    assert.equal(Map_.fitZoom(2000, 1000, 1000, 1000, 0.3, 1.8), 0.5);
-    assert.equal(Map_.fitZoom(10000, 1000, 1000, 1000, 0.3, 1.8), 0.3);
-    assert.equal(Map_.fitZoom(100, 100, 1000, 1000, 0.3, 1.8), 1.8);
+test('ajuster le zoom : seulement réduire ce qui ne tient pas', () => {
+    assert.equal(Map_.fitZoom(2000, 1000, 1000, 1000, 0.3, 1), 0.5);
+    assert.equal(Map_.fitZoom(10000, 1000, 1000, 1000, 0.3, 1), 0.3);
+    assert.equal(Map_.fitZoom(100, 100, 1000, 1000, 0.3, 1), 1);
 });

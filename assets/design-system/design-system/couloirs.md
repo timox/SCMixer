@@ -216,3 +216,11 @@ Le premier clic droit de la session est annoncé une fois par l'astuce « Clic d
 
 - « **Masquer de la liste** » retire un couloir (Cue, Talkback, une source inutilisée) du sélecteur et des propositions d'enchaînement. Aucun effet sur le son ; le couloir reste accessible par la Liste.
 - La présentation **Liste** est un **tableau** : une ligne par couloir, colonnes Couloir, Type, Entrées, Étapes (« *n* actives · *n* contournées »), Destinations, M / S, Dans la liste. Pas de graphe, pas de glisser-déposer de cartes. Double-clic : ouvrir la carte.
+- **Transition (13 décembre 2026)** : l'application garde une troisième présentation, « **Rangées** », l'ancienne vue d'édition en rangées. Elle seule porte encore la colonne Spectre et l'éditeur de destinations en ligne. Elle disparaît quand ces deux fonctions auront leur place sur la carte.
+
+### 10.8 · Mise en œuvre (13 décembre 2026)
+
+- **Fait** : tout ce qui précède, sauf les actions de la liste ci-dessous. On insère aussi en glissant une tuile de la bibliothèque sur un lien. Le glisser d'une carte la place sur la surface sans changer l'ordre audio ; l'ordre se change par le menu « Déplacer ▸ après … ».
+- **Pas fait**, faute de commande dans le moteur ou de sens sur une carte par couloir : « Remplacer par », « Dupliquer vers un autre couloir », « Renommer », « Isoler », « Niveau d'envoi… » et « Fiche DSP de l'envoi ». « Régler les envois… » ouvre l'éditeur de destinations.
+- Le menu du fond ajoute « Rétablir l'affichage par défaut des étapes » : il oublie les étapes montrées ou cachées une à une.
+- Rapport : `docs/design/couloirs-carte-2026-12-12/proposition-b/rapport-mise-en-oeuvre.md`.

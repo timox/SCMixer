@@ -1,0 +1,5 @@
+[{"wait":1800,"shot":"carte"},
+ {"click":[600,170,"right"],"wait":600,"shot":"menu-etape"},
+ {"click":[700,700],"wait":300},
+ {"js":"view.openLane('lane-master')","wait":900,"shot":"master"},
+ {"js":"view.presentation='list'","wait":800,"shot":"liste"}]

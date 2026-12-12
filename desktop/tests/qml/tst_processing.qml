@@ -191,11 +191,11 @@ Rectangle {
     }
 
     function clone(v) { return JSON.parse(JSON.stringify(v)); }
-    // Vue des couloirs en présentation « Liste » : les tests historiques portent sur les rangées.
+    // Vue des couloirs en présentation « Rangées » : les tests historiques portent sur les rangées d'édition.
     function laneView() {
         const view = child(tab, "lane-view")
-        if (view && view.mapMode)
-            view.mapMode = false
+        if (view && !view.rowsMode)
+            view.presentation = "rows"
         return view
     }
     function child(item, name) {
@@ -797,14 +797,14 @@ Rectangle {
             } finally { tab.showLanes=false }
         }
 
-        // Carte des couloirs (Couloirs § 9) : groupes repliés, ouverture, sous-groupes de bande, gélule
-        // contournée, masquage sans commande moteur.
+        // Cartes des couloirs (Couloirs § 10) : une carte par couloir, renvois, étapes contournées cachées par
+        // défaut, masquage sans commande moteur, placement libre, zoom optique, menus, liste, enchaînement.
         function mapLanes() {
             const split={id:"map-split",type:"splitter",bands:[{laneId:"map-low",fromHz:0,toHz:250},{laneId:"map-high",fromHz:250,toHz:24000}]}
             return [
                 {id:"map-src",kind:"source",name:"vlc",width:2,revision:1,canMute:true,canSolo:true,
                     steps:[{id:"map-in",stage:"input",type:"processing",model:"input"}],destinations:[{kind:"lane",laneId:"map-master"}]},
-                {id:"map-master",kind:"output",name:"Master",width:2,revision:1,canMute:true,
+                {id:"map-master",kind:"output",outputId:"master",name:"Master",width:2,revision:1,canMute:true,
                     steps:[{id:"map-eq",stage:"eq",type:"processing",model:"eq",canBypass:true},
                            {id:"map-hp",stage:"hp",type:"processing",model:"hp",bypass:true,canBypass:true},
                            split,{id:"map-sum",type:"sum",splitterId:split.id}],
@@ -815,103 +815,145 @@ Rectangle {
             ]
         }
         function inMap(view, name) { return child(child(view, "lane-map-canvas"), name) }
-        function mapView() {
+        function mapView(lane) {
             mouseClick(child(tab,"pick-lanes"))
             tryVerify(() => !!child(tab,"lane-view"))
             const view=child(tab,"lane-view")
-            view.mapMode=true
-            view.collapseAll()
-            view.mapFilter="all"; view.mapQuery=""; view.showHidden=false
-            view.setHidden("map-master",{id:"map-hp",bypass:true},false)
-            tryVerify(() => view.mapModel.order.length===2)
+            view.presentation="map"
+            view.hideBypassed=true
+            view.compactCards=false
+            view.clearStepChoices()
+            view.closeChain()
+            view.resetPlacements("map-master")
+            tryVerify(() => view.lanes.length===4)
+            view.openLane(lane || "map-master")
             return view
         }
 
-        function test_laneMapGroupsBandsAndHiding() {
+        function test_laneMapOneLanePerMap() {
             targets.laneData=mapLanes(); targets.change=null
-            const view=mapView()
+            const view=mapView("map-master")
             try {
                 waitForPolish(view); waitForRendering(view)
-                tryVerify(() => !!inMap(view,"lane-group-map-src") && !!inMap(view,"lane-group-map-master"))
-                // Ordre : sources puis sorties ; groupes repliés avec mini-chaîne.
-                compare(view.mapModel.order,["map-src","map-master"])
-                compare(view.mapModel.groups["map-master"].mini.map(i=>i.text).slice(2),["⑂ 2","1","2","Σ"])
-                compare(inMap(view,"lane-group-subtitle-map-master").text,"2 canaux · 1 envoi")
-                verify(!inMap(view,"lane-band-map-low"))
-                mouseClick(inMap(view,"lane-group-toggle-map-master"))
-                tryVerify(() => !!inMap(view,"lane-band-map-low") && !!inMap(view,"lane-band-map-high"))
+                // Une carte par couloir : Master seul, ses bandes, ses renvois.
+                tryVerify(() => !!inMap(view,"lane-map-lane-map-master"))
+                verify(!inMap(view,"lane-map-lane-map-src"))
+                compare(inMap(view,"lane-map-title").text,"Master")
+                verify(!!inMap(view,"lane-band-map-low") && !!inMap(view,"lane-band-map-high"))
                 verify(!!inMap(view,"lane-handle-map-split-1") && !!inMap(view,"lane-handle-map-split-2"))
                 verify(!!inMap(view,"lane-handle-map-sum-2"))
                 verify(!!inMap(view,"lane-step-map-comp"))
-                verify(!!inMap(view,"lane-pill-map-hp"))
-                verify(!!inMap(view,"lane-output-map-master"))
-                // Masquer n'envoie aucune commande au moteur ; l'étape reste contournée dans le moteur.
+                verify(!!inMap(view,"lane-portal-map-master#from#map-src"))
+                verify(!!inMap(view,"lane-portal-map-master#phys"))
+                // L'étape fixe contournée est cachée par défaut, avec sa trace sur le lien et dans l'en-tête.
+                verify(!inMap(view,"lane-pill-map-hp"))
+                verify(inMap(view,"lane-map-hidden").visible)
+                verify(!!inMap(view,"lane-hidden-map-eq:out→map-split:in"))
+                // La faire apparaître n'envoie aucune commande au moteur ; elle reste contournée.
+                view.showStep("map-master",view.lanes[1].steps[1],false)
+                tryVerify(() => !!inMap(view,"lane-pill-map-hp"))
+                compare(targets.change,null)
                 view.setHidden("map-master",view.lanes[1].steps[1],true)
                 tryVerify(() => !inMap(view,"lane-pill-map-hp"))
                 compare(targets.change,null)
-                compare(view.mapModel.groups["map-master"].hiddenCount,1)
-                verify(inMap(view,"lane-group-hidden-map-master").visible)
-                // Une étape active ne se masque pas.
-                view.setHidden("map-master",view.lanes[1].steps[0],false)
+                verify(view.hiddenSteps["map-master/map-hp"])
+                // Une étape active ne se cache pas.
                 view.setHidden("map-master",view.lanes[1].steps[0],true)
                 verify(!view.hiddenSteps["map-master/map-eq"])
-                // Le compteur montre les étapes masquées le temps de la consultation.
-                mouseClick(inMap(view,"lane-group-hidden-map-master"))
+                // « Afficher » montre les étapes cachées, atténuées, le temps de la consultation.
+                mouseClick(inMap(view,"lane-map-hidden"))
                 tryVerify(() => !!inMap(view,"lane-pill-map-hp"))
                 verify(inMap(view,"lane-pill-map-hp").opacity < 1)
-                view.toggleReveal("map-master")
+                mouseClick(inMap(view,"lane-map-hidden"))
                 tryVerify(() => !inMap(view,"lane-pill-map-hp"))
-                // Contourner une étape ne la masque pas : seule la commande moteur part.
+                // Contourner une étape ne la cache pas : seule la commande moteur part.
                 waitForPolish(view); waitForRendering(view)
-                const bypass=inMap(view,"lane-card-bypass-map-eq")
-                mouseClick(bypass)
+                mouseClick(inMap(view,"lane-card-bypass-map-eq"))
                 compare(targets.change.step,"map-eq"); compare(targets.change.fields,{bypass:true})
                 verify(!view.hiddenSteps["map-master/map-eq"])
-                // Réactivée ailleurs (preset, API), l'étape masquée réapparaît et son masquage est oublié.
+                // Réactivée ailleurs (preset, API), l'étape cachée réapparaît et son masquage est oublié.
                 const lanes=mapLanes()
                 lanes[1]=Object.assign({},lanes[1],{revision:2,steps:lanes[1].steps.map(s=>s.id==="map-hp"?Object.assign({},s,{bypass:false}):s)})
                 targets.laneData=lanes
                 fakeApi.eventReceived("lanes.changed",{laneId:"map-master",revision:2})
                 tryVerify(() => !!inMap(view,"lane-step-map-hp"))
                 verify(!view.hiddenSteps["map-master/map-hp"])
+                // Placement libre : la position est gardée ; le zoom ne change pas la disposition.
+                view.savePlacement("map-master","map-eq",{x:900,y:300})
+                tryCompare(inMap(view,"lane-node-map-eq"),"x",900)
+                mouseClick(inMap(view,"lane-map-zoom-out"))
+                compare(inMap(view,"lane-node-map-eq").x,900)
+                mouseClick(inMap(view,"lane-map-zoom-reset"))
+                view.resetPlacements("map-master")
+                tryVerify(() => inMap(view,"lane-node-map-eq").x !== 900)
+                // Menu contextuel d'une étape.
+                mouseClick(inMap(view,"lane-step-map-eq"),10,10,Qt.RightButton)
+                tryVerify(() => view.menuHost.stepMenu.opened)
+                view.menuHost.stepMenu.close()
+                // Le renvoi d'un couloir qui arrive ouvre sa carte.
+                mouseClick(inMap(view,"lane-portal-map-master#from#map-src"))
+                tryCompare(view,"currentLane","map-src")
+                tryVerify(() => !!inMap(view,"lane-map-lane-map-src") && !inMap(view,"lane-map-lane-map-master"))
             } finally {
-                view.collapseAll(); targets.change=null; tab.showLanes=false
+                targets.change=null; tab.showLanes=false
             }
         }
 
         function test_laneChangedReadsOnlyThatLane() {
             targets.laneData=mapLanes(); targets.change=null
-            const view=mapView()
+            const view=mapView("map-master")
             try {
                 const reads=targets.laneReads, singles=targets.singleReads
-                const source=view.mapModel.groups["map-src"]
                 // Révision déjà connue : rien n'est relu.
                 fakeApi.eventReceived("lanes.changed",{laneId:"map-master",revision:1})
                 wait(20)
                 compare(targets.singleReads,singles)
-                // Nouvelle révision : ce couloir seul est relu, les autres groupes restent les mêmes objets.
+                // Nouvelle révision : ce couloir seul est relu, les autres restent les mêmes objets.
+                const source=view.lanes[0]
                 const lanes=mapLanes()
                 lanes[1]=Object.assign({},lanes[1],{revision:3,mute:true})
                 targets.laneData=lanes
                 fakeApi.eventReceived("lanes.changed",{laneId:"map-master",revision:3})
-                tryVerify(() => view.mapModel.groups["map-master"].muted)
+                tryVerify(() => view.lanes[1].mute === true)
                 compare(targets.singleReads,singles+1)
                 compare(targets.laneReads,reads)
-                verify(view.mapModel.groups["map-src"]===source)
-                compare(view.mapCounts.monitor,1)
-                // Filtres et recherche.
-                view.mapFilter="monitor"
-                tryVerify(() => !inMap(view,"lane-group-map-src") && !!inMap(view,"lane-group-map-master"))
-                view.mapFilter="all"; view.mapQuery="vlc"
-                tryVerify(() => !!inMap(view,"lane-group-map-src") && !inMap(view,"lane-group-map-master"))
-                view.mapQuery=""
+                verify(view.lanes[0]===source)
+                tryVerify(() => inMap(view,"lane-map-mute").checked)
+                // Masquer de la liste : le couloir quitte le sélecteur, sans commande moteur.
+                view.setListHidden("map-src",true)
+                verify(!view.listedLanes.some(l => l.id==="map-src"))
+                compare(targets.change,null)
+                view.setListHidden("map-src",false)
                 // Couloir retiré : l'événement le désigne, la relecture répond « inconnu ».
                 targets.laneData=lanes.filter(l => l.id!=="map-src")
                 fakeApi.eventReceived("lanes.changed",{laneId:"map-src",revision:2})
                 tryVerify(() => !view.lanes.some(l => l.id==="map-src"))
                 compare(targets.laneReads,reads)
             } finally {
-                view.mapQuery=""; view.mapFilter="all"; tab.showLanes=false
+                tab.showLanes=false
+            }
+        }
+
+        function test_laneListAndChain() {
+            targets.laneData=mapLanes(); targets.change=null
+            const view=mapView("map-src")
+            try {
+                // La Liste est un tableau ; double-clic : ouvrir la carte.
+                view.presentation="list"
+                tryVerify(() => child(view,"lane-list-table").visible)
+                tryVerify(() => !!child(view,"lane-list-map-master"))
+                mouseDoubleClickSequence(child(view,"lane-list-map-master"))
+                tryCompare(view,"presentation","map")
+                compare(view.currentLane,"map-master")
+                // Enchaînement : la source et Master côte à côte, reliés.
+                view.openChainFrom("map-src")
+                tryVerify(() => !!inMap(view,"lane-map-lane-map-src") && !!inMap(view,"lane-map-lane-map-master"))
+                verify(!!inMap(view,"lane-chain-link-map-src→map-master"))
+                compare(view.chain.lanes,["map-src","map-master"])
+                view.closeChain()
+                tryVerify(() => !inMap(view,"lane-map-lane-map-src"))
+            } finally {
+                view.removeChain(view.chains[0]?.id ?? ""); tab.showLanes=false
             }
         }
 
