@@ -1,5 +1,7 @@
 # Couloirs
 
+> **12 décembre 2026 · la vue devient une carte de nœuds.** La section 9 fait foi pour la présentation (groupes, nœuds, liens, bandes, échelle de 30 sources). Elle remplace les § 3 (disposition), § 4 (carte d'étape de 126 px) et § 6 (rails colorés). Les § 1, 2, 5, 7 et 8 (vocabulaire, limites, couleurs de bande, mutations, données lues) restent valables.
+
 Définitions figées de la vue **Traitements › Couloirs** (maquette 10, `MaquetteCouloirs`). Cette section fait foi pour le vocabulaire, les limites et les règles d'affichage ; `couloirs-agent.md` s'y réfère. Décisions de l'utilisateur des 4 et 5 décembre 2026 (dont, le 5 : VST3 multicanal, inserts enregistrés dans la session, Master et Cue en couloirs) ; les points marqués *figé ici* sont des choix du design system, à rouvrir seulement par l'utilisateur.
 
 ## 1 · Vocabulaire
@@ -88,3 +90,49 @@ Règle du graphe audio, appliquée telle quelle : **aperçu** (barre d'insertion
 ## 8 · Ce que la vue lit chez le moteur
 
 Couloirs, étapes (avec identifiants et types), bandes et plages, destinations et niveaux, états d'étape, mesures (vumètres par couloir et par bande, réduction de gain des étapes dynamiques), indice `instrumented` pour l'état des rails. La vue ne déduit aucune de ces informations ; un manque s'affiche comme tel.
+
+## 9 · Carte des couloirs (décision du 12 décembre 2026)
+
+Maquettes : `CarteCouloirsEnsemble` (30 sources, zoom 60 %) et `CarteCouloirsDetail` (Master ouvert, zoom 100 %). La vue se lit comme une **carte** : un canevas qu'on déplace et qu'on zoome, avec des **groupes** (couloirs), des **sous-groupes** (bandes) et des **nœuds de types différents**, à la manière de React Flow.
+
+### 9.1 · Groupes
+
+| Élément | Rendu |
+|---|---|
+| **Groupe replié** (un couloir) | Cadre `radiusCard`, contour `line`. En-tête : chevron, nom, entrées ou « *n* envois » en mono, vumètre, M / S. Dessous : la **mini-chaîne** de la Console (vert actif, ambre contourné, violet VST3, `⑂ n` puis les pastilles de bande, `Σ`). Une poignée de sortie à droite. |
+| **Groupe ouvert** | Même en-tête, puis les nœuds du couloir. La chaîne **peut passer à la ligne** quand la largeur manque : le lien revient au début de la rangée suivante. |
+| **Ordre** | Sources, puis bus, puis sorties (Master, Cue). Sur la vue d'ensemble : sources en colonnes, bus et sorties dans une colonne à droite. |
+| **Sous-groupe de bande** | Cadre en pointillé `line`, fond `bgCanvas`. Onglet posé sur le bord haut : **pastille numérotée** dans la couleur de la bande (§ 5), nom, plage en mono, M / S. Contient les nœuds de la bande. |
+
+### 9.2 · Nœuds
+
+Les nœuds gardent le **graphisme actuel** des cartes de traitement : en-tête avec icône, nom et badge (`SC`, `VST3`), deux réglages clés en mono, pied « ● Actif · Contourner · Fiche ». L'icône d'en-tête dit le type :
+
+| Type | Icône | Particularité |
+|---|---|---|
+| Traitement | carré arrondi | — |
+| VST3 | carré arrondi, badge `VST3` en `catPlugin` | — |
+| Étape contournée | — | **Gélule** ambre en pointillé (`bypass`, fond `bypassFaint` opaque), nom en mono ; le lien qui la traverse est en pointillé. |
+| Répartiteur | `⑂` | Une **poignée de sortie numérotée par bande**, sur son bord bas, dans la couleur de la bande. |
+| Somme | `Σ` | Une **poignée d'entrée numérotée par bande**, sur son bord gauche. |
+| Sélecteur A/B | losange | — |
+| Sortie | — | Petit nœud « Sortie · canaux 1–2 ». |
+
+### 9.3 · Liens
+
+- **Fins et neutres** : 1,5 px `textDisabled`, coudes arrondis. Plus de grands traits de couleur.
+- **Sélection** : seul le lien sélectionné ou survolé passe en `accent`, 2 px.
+- **Couleur de bande** : réservée aux **pastilles numérotées** (poignées du répartiteur et de la somme, onglet du sous-groupe, mini-chaîne). Le lien lui-même reste neutre.
+- Un lien passe **sous** les nœuds et les gélules, jamais par-dessus.
+
+### 9.4 · Échelle (30 sources et plus)
+
+- Couloirs **repliés par défaut** ; « Tout replier » dans les commandes de zoom.
+- **Envois** (couloir → Master, Cue, bus) **tracés seulement pour le groupe sélectionné ou survolé**. Les autres se résument au compteur « *n* envois » du groupe de destination.
+- **Recherche et filtres** dans la barre : « Tous », « Avec traitements », « Muets / solo », avec leur compte.
+- **Mini-carte** en bas à droite, **zoom** (−, valeur, +, « Ajuster ») en bas à gauche.
+- **Zoom sémantique** : en dessous de 70 %, un groupe ouvert montre ses nœuds sans les réglages (en-tête seul) ; en dessous de 50 %, il se replie visuellement.
+
+### 9.5 · Barre de la vue
+
+Une seule rangée : titre, bascule « Carte / Liste », recherche, filtres, puis « Bibliothèque », « Inspecteur », « Annuler ». La bascule « Liste » donne les mêmes couloirs en lignes repliées (variante accordéon), pour qui préfère une liste.
