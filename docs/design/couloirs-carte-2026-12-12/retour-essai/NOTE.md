@@ -18,10 +18,10 @@ L'utilisateur a précisé ensuite ce qu'il attend :
 - **Aucune taille imposée par l'écran.** La carte actuelle donne l'impression de vouloir tout faire tenir dans la fenêtre. Elle doit être une surface sans limite de taille, qu'on parcourt et qu'on zoome.
 - **Le placement libre des blocs d'un couloir.** On doit pouvoir déplacer chaque bloc sur la carte, et la carte garde ce placement.
 - **Choisir quels couloirs afficher**, sans réduire la taille d'un couloir pour le faire tenir.
-- **Trois sortes de cartes : source, couloir de traitement, sortie.** Chacune a sa propre carte, sans limite de taille. Une carte séparée réunit à la demande les enchaînements choisis, par exemple une source, son traitement et la sortie qu'elle alimente.
+- **Une carte par couloir, sans limite de taille** : le couloir d'une source (la source et son traitement), chaque bus, chaque sortie. Une carte séparée réunit à la demande les enchaînements choisis, par exemple une source, le bus qu'elle alimente et la sortie.
 - **La liste des couloirs ne sert qu'en tant que liste.** Elle n'a pas à devenir une vue graphique ; le graphe appartient aux cartes.
 
-Pour le modèle : dans le moteur, le couloir d'une source contient déjà sa chaîne de traitement (Entrée → … → Mix) et ses envois. Master, Cue et chaque bus sont des couloirs à part. Séparer « source » et « traitement » en deux cartes est donc un choix de présentation, qui ne change pas le moteur.
+Pour le modèle : dans le moteur, le couloir d'une source contient déjà sa chaîne de traitement (Entrée → … → Mix) et ses envois. Master, Cue et chaque bus sont des couloirs à part. L'utilisateur confirme que ce découpage lui convient : la source et son traitement restent un seul couloir, donc une seule carte.
 
 ### Menu contextuel
 
