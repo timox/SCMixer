@@ -308,5 +308,9 @@ test("conversions publiées : fréquence des filtres en linexp, gains d'EQ en bi
   for (const scope of ['source', 'output']) {
     assert.deepEqual(flat.get(scope + ':mix.volume').display, { kind: 'db', unit: 'dB' });
   }
-  assert.equal([...flat.values()].filter((f) => f.display).length, 11);
+  // Gain d'entrée : amplitude multipliée au signal, lue en décibels (carte des couloirs, 12 décembre 2026).
+  const inputGains = [...flat.entries()].filter(([key]) => key.endsWith(':input.gain'));
+  assert.ok(inputGains.length > 0);
+  for (const [, field] of inputGains) assert.deepEqual(field.display, { kind: 'db', unit: 'dB' });
+  assert.equal([...flat.values()].filter((f) => f.display).length, 11 + inputGains.length);
 });

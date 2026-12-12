@@ -457,7 +457,7 @@ Column {
                                 font.pixelSize: Theme.fontSmall
                             }
                             ToolTip.visible: hovered
-                            ToolTip.text: reading ? reading.peakDb.toFixed(1) + " dBFS" : qsTr("Non mesuré")
+                            ToolTip.text: reading ? Theme.formatValue(reading.peakDb, "dBFS", 0.1) : qsTr("Non mesuré")
                             onClicked: if (modelData.kind === "lane")
                                 laneRow.controller.revealLane(modelData.laneId)
                         }

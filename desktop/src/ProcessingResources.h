@@ -57,6 +57,9 @@ class ProcessingResources : public QObject
 public:
     ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent = nullptr);
     Q_INVOKABLE void readLanes(QObject *owner, QJSValue done);
+    // Un seul couloir (GET /api/lanes/:id), pour appliquer l'événement lanes.changed qui le désigne :
+    // done(couloir, message, code) ; code NOT_FOUND quand le couloir a été retiré.
+    Q_INVOKABLE void readLane(const QString &lane, QObject *owner, QJSValue done);
     Q_INVOKABLE void setDestinations(const QString &lane, const QVariantList &destinations, qint64 revision,
                                      QObject *owner, QJSValue done);
     Q_INVOKABLE void readLaneLimits(QObject *owner, QJSValue done);

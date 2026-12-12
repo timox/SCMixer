@@ -218,6 +218,38 @@ QtObject {
     readonly property int laneCardWidth: 200
     readonly property int laneCardHeight: 132
     readonly property int laneCardGap: 24
+    readonly property int laneMapGroupWidth: 300
+    readonly property int laneMapGroupGap: 14
+    readonly property int laneMapColumnGap: 16
+    readonly property int laneMapSideGap: 48
+    readonly property int laneMapGroupHeaderHeight: 34
+    readonly property int laneMapGroupPadding: 10
+    readonly property int laneMapMiniHeight: 22
+    readonly property int laneMapMiniPerRow: 9
+    readonly property int laneMapSummaryHeight: 38
+    readonly property int laneMapMaxColumns: 3
+    readonly property int laneMapNodeHeaderHeight: 34
+    readonly property int laneMapPillWidth: 150
+    readonly property int laneMapPillHeight: 28
+    readonly property int laneMapOutputWidth: 132
+    readonly property int laneMapOutputHeight: 46
+    readonly property int laneMapRowGap: 40
+    readonly property int laneMapBandGap: 24
+    readonly property int laneMapBandPadding: 12
+    readonly property int laneMapBandTabHeight: 20
+    readonly property int laneMapHandleSize: 14
+    readonly property int laneMapHandleSpacing: 30
+    readonly property int laneMapHandleInset: 16
+    readonly property int laneMapPortSize: 8
+    readonly property int laneMapLinkRadius: 6
+    readonly property int laneMapLinkStub: 12
+    readonly property real laneMapLinkWidth: 1.5
+    readonly property int laneMapLinkWidthSelected: 2
+    readonly property real laneMapZoomMin: 0.3
+    readonly property real laneMapZoomHeaders: 0.7
+    readonly property real laneMapZoomCollapsed: 0.5
+    readonly property int laneMapMiniMapWidth: 190
+    readonly property int laneMapMiniMapHeight: 120
     readonly property int gridStep: 24
     readonly property real bypassedOpacity: 0.55
     readonly property int laneIndent: 12

@@ -8,6 +8,7 @@ import SCMixer.Theme
 import "../controls"
 import "../espace"
 import "LanePresentation.js" as Presentation
+import "LaneMap.js" as LaneMap
 import "../controls/Contract.js" as Contract
 
 ColumnLayout {
@@ -50,11 +51,72 @@ ColumnLayout {
                 return;
             if (JSON.stringify(lanes) !== JSON.stringify(data))
                 lanes = data;
-            if (undo) {
-                const lane = lanes.find(l => l.id === undo.lane);
-                if (undo.kind === "removedBus" ? !!lane : (!lane || lane.revision !== undo.revision || (undo.kind === "createdBus" && !lane.canRemove)))
-                    undo = null;
+            forgetActiveHidden(null);
+            rebuildMap();
+            checkUndo();
+        });
+    }
+    function checkUndo() {
+        if (!undo)
+            return;
+        const lane = lanes.find(l => l.id === undo.lane);
+        if (undo.kind === "removedBus" ? !!lane : (!lane || lane.revision !== undo.revision || (undo.kind === "createdBus" && !lane.canRemove)))
+            undo = null;
+    }
+    // Pilotage par les événements (consigne pilotage-evenements-agent.md) : lanes.changed désigne un couloir
+    // et sa révision. Seul ce couloir est relu (GET /api/lanes/:id), une révision connue est ignorée,
+    // et la carte ne redessine que le groupe touché. Les événements rapprochés sont regroupés.
+    property var laneQueue: ({})
+    function laneChanged(laneId, revision) {
+        if (!laneId)
+            return;
+        const known = lanes.find(l => l.id === laneId);
+        if (known && Number.isFinite(revision) && known.revision >= revision)
+            return;
+        laneQueue[laneId] = true;
+        laneFlush.restart();
+    }
+    Timer {
+        id: laneFlush
+        interval: 0
+        onTriggered: {
+            const ids = Object.keys(view.laneQueue);
+            view.laneQueue = ({});
+            if (!view.resources?.readLane) {
+                view.refresh();
+                return;
             }
+            for (const id of ids)
+                view.readOne(id, 0);
+        }
+    }
+    function readOne(laneId, depth) {
+        const connection = epoch;
+        resources.readLane(laneId, view, (data, error, code) => {
+            if (connection !== epoch || !connected)
+                return;
+            const previous = lanes.find(l => l.id === laneId);
+            let result;
+            if (code === "NOT_FOUND")
+                result = LaneMap.removeLane(lanes, laneId);
+            else if (error) {
+                readError = error;
+                return;
+            } else
+                result = LaneMap.mergeLane(lanes, data);
+            readError = "";
+            if (!result.changed)
+                return;
+            lanes = result.lanes;
+            // Une étape masquée redevenue active réapparaît : son masquage est oublié.
+            forgetActiveHidden(lanes.find(l => l.id === laneId) || null);
+            mapModel = LaneMap.update(mapModel, lanes, [result.root], mapOptions()).model;
+            checkUndo();
+            // Les champs calculés des destinations (envois reçus, suppression possible) dépendent de ce couloir.
+            if (depth === 0)
+                for (const related of LaneMap.relatedLanes(previous, code === "NOT_FOUND" ? null : data))
+                    if (related !== laneId && lanes.some(l => l.id === related))
+                        readOne(related, 1);
         });
     }
     property var vstCatalog: null
@@ -128,6 +190,143 @@ ColumnLayout {
     readonly property var canvasRows: detailRows.filter(row => !row.depth)
     readonly property real canvasHeight: Math.max(Theme.laneCardHeight,list.height / Math.max(1,canvasRows.length) - Theme.controlHeight)
     readonly property var canvasConnections: Presentation.connections(lanes)
+
+    // ---- Carte des couloirs (design system, Couloirs § 9) -------------------------------------------
+    // mapMode : présentation choisie (« Carte » ou « Liste »), gardée dans les réglages de la vue.
+    // hidden : étapes masquées, choix de présentation local à ce poste (décision du 12 décembre 2026) ;
+    // sans effet sur le son et distinct de l'état audio « contourné » (step.bypass), lu dans le moteur.
+    Settings {
+        id: mapSettings
+        category: "LaneMap"
+        property bool mapMode: true
+        property string expanded: "{}"
+        property string hidden: "{}"
+    }
+    property alias mapMode: mapSettings.mapMode
+    function readJson(text) {
+        try {
+            const parsed = JSON.parse(text);
+            return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : ({});
+        } catch (error) {
+            return ({});
+        }
+    }
+    readonly property var expandedGroups: readJson(mapSettings.expanded)
+    readonly property var hiddenSteps: readJson(mapSettings.hidden)
+    property bool showHidden: false
+    readonly property int hiddenTotal: mapModel.order.reduce((n, id) => n + (mapModel.groups[id]?.hiddenCount || 0), 0)
+    property var revealHidden: ({})
+    property string mapFilter: "all"
+    property string mapQuery: ""
+    property var mapModel: ({order: [], groups: {}})
+    readonly property var mapCounts: LaneMap.counts(mapModel)
+    readonly property var stageInitials: ({input: "E", smoothing: "L", inputCompressor: "Comp", eq: "Ég", hp: "PH", lp: "PB",
+        pitch: "Tr", bandCompressor: "MB", mix: "Mix", infraHpf: "PHi", sideHpf: "PHl", clipper: "Écr", compressor: "Comp", limiter: "Lim"})
+    function shortLabel(lane, step) {
+        if (step.type === "vst3")
+            return step.plugin?.name || qsTr("VST3");
+        if (step.type === "selector")
+            return qsTr("A/B");
+        const base = stageInitials[step.stage] || title(lane, step).slice(0, 3);
+        return step.custom ? base + "*" : base;
+    }
+    function mapOptions() {
+        return {hidden: hiddenSteps, showHidden: showHidden, reveal: revealHidden, label: (lane, step) => shortLabel(lane, step)};
+    }
+    function rebuildMap() {
+        mapModel = LaneMap.describe(lanes, mapOptions());
+    }
+    onHiddenStepsChanged: rebuildMap()
+    onShowHiddenChanged: rebuildMap()
+    onRevealHiddenChanged: rebuildMap()
+    onParametersChanged: rebuildMap()
+    function setExpanded(id, open) {
+        const next = Object.assign({}, expandedGroups);
+        if (open)
+            next[id] = true;
+        else
+            delete next[id];
+        mapSettings.expanded = JSON.stringify(next);
+    }
+    function collapseAll() {
+        mapSettings.expanded = "{}";
+        revealHidden = ({});
+    }
+    // « Masquer » n'existe que sur une étape contournée ; « Afficher » la rend visible. Aucune commande moteur.
+    function setHidden(owner, step, hide) {
+        if (hide && step?.bypass !== true)
+            return;
+        const key = LaneMap.hiddenKey(owner, step.id);
+        const next = Object.assign({}, hiddenSteps);
+        if (hide)
+            next[key] = true;
+        else
+            delete next[key];
+        mapSettings.hidden = JSON.stringify(next);
+    }
+    // Le masquage d'une étape redevenue active, ou retirée de son couloir, est oublié. Seuls les couloirs
+    // lus sont examinés : un couloir absent (moteur déconnecté) garde ses choix.
+    function forgetActiveHidden(lane) {
+        const next = Object.assign({}, hiddenSteps);
+        let changed = false;
+        for (const key of Object.keys(next)) {
+            const slash = key.indexOf("/");
+            const owner = lanes.find(l => l.id === key.slice(0, slash));
+            if (!owner || (lane && owner.id !== lane.id))
+                continue;
+            const step = (owner.steps || []).find(s => s.id === key.slice(slash + 1));
+            if (step?.bypass !== true) {
+                delete next[key];
+                changed = true;
+            }
+        }
+        if (changed)
+            mapSettings.hidden = JSON.stringify(next);
+    }
+    function toggleReveal(id) {
+        const next = Object.assign({}, revealHidden);
+        if (next[id])
+            delete next[id];
+        else
+            next[id] = true;
+        revealHidden = next;
+    }
+    // Ligne de la présentation (Presentation.rows) d'un couloir donné : cible des commandes existantes.
+    function rowOf(ownerId) {
+        return rows.find(r => r.owner.id === ownerId) || null;
+    }
+    readonly property string selectedRoot: selectedOwner && lanes.some(l => l.id === selectedOwner) ? LaneMap.rootId(lanes, selectedOwner) : ""
+    function clearSelection() {
+        selectedLane = "";
+        selectedOwner = "";
+        selectedStep = "";
+    }
+    function selectGroup(id) {
+        const row = rowOf(id);
+        if (row)
+            select(row, null);
+    }
+    function selectStep(groupId, stepId) {
+        const row = rows.find(r => r.steps.some(s => s.id === stepId));
+        if (row)
+            select(row, row.steps.find(s => s.id === stepId));
+    }
+    readonly property var bandNames: ({bandLow: qsTr("Grave"), bandLowMid: qsTr("Bas-médium"), bandMid: qsTr("Médium"),
+        bandHighMid: qsTr("Haut-médium"), bandHigh: qsTr("Aigu"), bandAir: qsTr("Air")})
+    function bandName(band) {
+        return band.depth > 1 ? qsTr("Bande %1").arg(band.number) : bandNames[band.role] || qsTr("Bande %1").arg(band.number);
+    }
+    function bandRange(band) {
+        if (band.fromHz === null || band.toHz === null)
+            return qsTr("Plage inconnue");
+        return Theme.formatValue(band.fromHz, "Hz", 1) + " – " + Theme.formatValue(band.toHz, "Hz", 1);
+    }
+    function destinationsText(destinations) {
+        const list = (destinations || []).map(d => d.kind === "physical"
+            ? (d.width === 1 ? qsTr("canal %1").arg(d.firstChannel) : qsTr("canaux %1–%2").arg(d.firstChannel).arg(d.firstChannel + d.width - 1))
+            : Presentation.destinationName(d, lanes));
+        return list.length ? list.join(" · ") : qsTr("aucune destination");
+    }
     Settings {
         id: canvasSettings
         category: "LaneCanvas"
@@ -267,14 +466,13 @@ ColumnLayout {
             pending = "";
             message = error || "";
             refused = error ? key : "";
+            // La réponse ne modifie pas l'affichage : la carte change à l'arrivée de lanes.changed. Elle sert
+            // seulement à afficher un refus et à préparer l'annulation.
             if (!error) {
                 insertion = null;
-                ++readId;
                 const created = key === "new-bus" && reply?.kind === "bus" ? reply : null;
                 const updated = reply?.lane || created;
-                const current = lanes.find(l => l.id === updated?.id);
                 if (inverseKind === "removedBus" && reply?.inverse?.token) {
-                    lanes = lanes.filter(l => l.id !== key);
                     undo = reversing ? null : {
                         lane: key,
                         step: key,
@@ -282,11 +480,7 @@ ColumnLayout {
                         revision: reply.inverse.revision,
                         inverse: reply.inverse
                     };
-                } else if (updated && (!current || current.revision <= updated.revision)) {
-                    if (current)
-                        lanes = lanes.map(l => l.id === updated.id ? updated : l);
-                    else if (created)
-                        lanes = lanes.concat([created]);
+                } else if (updated) {
                     undo = created ? {
                         lane: created.id,
                         revision: created.revision,
@@ -305,7 +499,6 @@ ColumnLayout {
                 } else
                     undo = null;
             }
-            refresh();
         });
     }
     function move(lane, step, after, reversing) {
@@ -443,6 +636,8 @@ ColumnLayout {
         insertion = null;
         undo = null;
         lanes = [];
+        mapModel = ({order: [], groups: {}});
+        laneQueue = ({});
         message = "";
         readError = "";
         limits = {};
@@ -464,9 +659,8 @@ ColumnLayout {
         target: view.client
         function onEventReceived(type, data) {
             if (type === "lanes.changed") {
-                view.readings = ({});
-                view.reductions = ({});
-                view.refresh();
+                view.laneChanged(data?.laneId, Number(data?.revision));
+                return;
             }
             if (type === "laneGainReduction" && view.connected && view.running && Number.isFinite(data?.reductionDb))
                 view.reductions = Object.assign({}, view.reductions, {
@@ -510,28 +704,74 @@ ColumnLayout {
     }
 
     RowLayout {
+        // La barre tient dans la largeur de la vue : sa largeur propre ne l'élargit pas.
+        Layout.fillWidth: true
+        Layout.preferredWidth: 0
+        clip: true
         ActionButton {
             id: back
             objectName: "lane-back"
-            text: view.inDetail ? qsTr("Liste des couloirs") : qsTr("Retour")
-            onClicked: view.inDetail ? view.showOverview() : view.backRequested()
+            text: view.inDetail && !view.mapMode ? qsTr("Liste des couloirs") : qsTr("Retour")
+            onClicked: view.inDetail && !view.mapMode ? view.showOverview() : view.backRequested()
         }
         Label {
-            text: view.allLanes ? qsTr("Tous les couloirs") : view.inDetail ? view.detailRows[0].title : qsTr("Couloirs")
+            text: view.mapMode ? qsTr("Couloirs") : view.allLanes ? qsTr("Tous les couloirs") : view.inDetail ? view.detailRows[0].title : qsTr("Couloirs")
             elide: Text.ElideRight
             color: Theme.textPrimary
             font.weight: Font.DemiBold
-            Layout.fillWidth: true
+            Layout.fillWidth: !view.mapMode
         }
+        // Barre de la carte (§ 9.5) : bascule Carte / Liste, recherche, filtres avec leur compte.
+        SegmentedControl {
+            objectName: "lane-mode"
+            model: [qsTr("Carte"), qsTr("Liste")]
+            segmentNames: ["lane-mode-map", "lane-mode-list"]
+            accessibleName: qsTr("Présentation des couloirs")
+            currentIndex: view.mapMode ? 0 : 1
+            onActivated: index => view.mapMode = index === 0
+        }
+        Styled.TextField {
+            objectName: "lane-map-search"
+            visible: view.mapMode
+            Layout.fillWidth: true
+            Layout.minimumWidth: Theme.laneCardWidth / 2
+            Layout.maximumWidth: Theme.laneMapGroupWidth
+            placeholderText: qsTr("Filtrer les couloirs")
+            Accessible.name: placeholderText
+            text: view.mapQuery
+            onTextEdited: view.mapQuery = text
+        }
+        SegmentedControl {
+            objectName: "lane-map-filter"
+            visible: view.mapMode
+            readonly property var keys: ["all", "treatments", "monitor"]
+            model: [qsTr("Tous %1").arg(view.mapCounts.all), qsTr("Avec traitements %1").arg(view.mapCounts.treatments),
+                    qsTr("Muets / solo %1").arg(view.mapCounts.monitor)]
+            segmentNames: ["lane-map-filter-all", "lane-map-filter-treatments", "lane-map-filter-monitor"]
+            accessibleName: qsTr("Filtre des couloirs")
+            currentIndex: keys.indexOf(view.mapFilter)
+            onActivated: index => view.mapFilter = keys[index]
+        }
+        ActionButton {
+            objectName: "lane-map-show-hidden"
+            visible: view.mapMode && view.hiddenTotal > 0
+            text: qsTr("Afficher les étapes masquées")
+            checkable: true
+            checked: view.showHidden
+            Accessible.checkable: true
+            Accessible.checked: checked
+            onClicked: view.showHidden = checked
+        }
+        Item { visible: view.mapMode; Layout.fillWidth: true }
         ActionButton {
             objectName: "lane-show-all"
             text: qsTr("Tous les couloirs")
-            visible: !view.allLanes && view.lanes.length > 0
+            visible: !view.mapMode && !view.allLanes && view.lanes.length > 0
             onClicked: view.showAllLanes()
         }
         ActionButton {
             text: qsTr("Nouveau couloir…")
-            visible: !view.inDetail
+            visible: !view.inDetail || view.mapMode
             objectName: "lane-new-bus"
             enabled: view.editable && !!view.resources?.createBus && view.busTargets.length > 0
             onClicked: newBus.open()
@@ -540,7 +780,7 @@ ColumnLayout {
             objectName: "lane-zoom-out"
             text: "−"
             Accessible.name: qsTr("Réduire le zoom de la carte")
-            visible: view.inDetail
+            visible: view.inDetail && !view.mapMode
             enabled: view.zoom > Theme.graphZoomMin
             onClicked: view.zoomAt(view.zoom / 1.2)
         }
@@ -548,16 +788,36 @@ ColumnLayout {
             objectName: "lane-zoom-reset"
             text: Math.round(view.zoom*100)+" %"
             Accessible.name: qsTr("Rétablir le zoom à 100 %")
-            visible: view.inDetail
+            visible: view.inDetail && !view.mapMode
             onClicked: view.zoomAt(1)
         }
         ActionButton {
             objectName: "lane-zoom-in"
             text: "+"
             Accessible.name: qsTr("Agrandir la carte")
-            visible: view.inDetail
+            visible: view.inDetail && !view.mapMode
             enabled: view.zoom < Theme.graphZoomMax
             onClicked: view.zoomAt(view.zoom * 1.2)
+        }
+        ActionButton {
+            objectName: "lane-map-library"
+            visible: view.mapMode
+            text: qsTr("Bibliothèque")
+            checkable: true
+            checked: view.libraryOpen
+            Accessible.checkable: true
+            Accessible.checked: checked
+            onClicked: view.libraryOpen = checked
+        }
+        ActionButton {
+            objectName: "lane-map-inspector"
+            visible: view.mapMode
+            text: qsTr("Inspecteur")
+            checkable: true
+            checked: view.inspectorOpen
+            Accessible.checkable: true
+            Accessible.checked: checked
+            onClicked: view.inspectorOpen = checked
         }
         ActionButton {
             text: qsTr("Annuler")
@@ -567,7 +827,7 @@ ColumnLayout {
         }
     }
     Flow {
-        visible: view.inDetail
+        visible: view.inDetail && !view.mapMode
         Layout.fillWidth: true
         spacing: 6
         ActionButton {
@@ -689,7 +949,7 @@ ColumnLayout {
     ListView {
         id: overview
         objectName: "lanes-overview"
-        visible: !view.inDetail
+        visible: !view.inDetail && !view.mapMode
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
@@ -761,7 +1021,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        visible: view.inDetail
+        visible: view.inDetail || view.mapMode
         spacing: Theme.graphControlGap
         DrawerButton {
             objectName: "lane-library-drawer"
@@ -791,9 +1051,19 @@ ColumnLayout {
                     controller: view
                 }
             }
+            LaneMapCanvas {
+                id: laneMapCanvas
+                visible: view.mapMode
+                view: view
+                SplitView.fillWidth: true
+                SplitView.fillHeight: true
+                SplitView.minimumWidth: Math.min(240,lanePanes.width/3)
+                SplitView.minimumHeight: Math.min(180,lanePanes.height/3)
+            }
             Flickable {
                 id: canvasPan
                 objectName: "lane-map"
+                visible: !view.mapMode
                 SplitView.fillWidth: true
                 SplitView.fillHeight: true
                 SplitView.minimumWidth: Math.min(240,lanePanes.width/3)
@@ -944,7 +1214,7 @@ ColumnLayout {
                         Label {
                             width: parent.width
                             text: [view.currentStep?.plugin?.path,
-                                   view.currentStep?.bypass ? qsTr("Inactif") : "",view.currentStep?.reason].filter(Boolean).join("\n")
+                                   view.currentStep?.bypass ? qsTr("Contournée") : "",view.currentStep?.reason].filter(Boolean).join("\n")
                             visible: text.length > 0
                             color: Theme.textPrimary
                             wrapMode: Text.WrapAnywhere

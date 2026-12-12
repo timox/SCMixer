@@ -1,5 +1,7 @@
 # Consigne agent · Vue Couloirs en carte de nœuds
 
+> **Remplacée pour l'organisation de la vue** le 12 décembre 2026, après essai : suivre `carte-couloirs-b-agent.md` (une carte par couloir, Couloirs § 10). Les règles sur les nœuds, les liens, les deux états et le pilotage par événements restent valables.
+
 Décision de l'utilisateur du 12 décembre 2026 : la vue **Traitements › Couloirs** devient une **carte** (canevas déplaçable et zoomable) faite de **groupes**, de **sous-groupes** et de **nœuds typés**, à la manière de React Flow.
 
 **Définitions qui font foi** : `design-system/couloirs.md`, **§ 9** (nouveau). Les § 3, 4 et 6 (disposition en lignes, carte de 126 px, rails colorés) sont **remplacés**. Les § 1, 2, 5, 7 et 8 (vocabulaire, limites, couleurs de bande, mutations, données lues) restent valables.

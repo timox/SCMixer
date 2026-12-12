@@ -110,15 +110,39 @@ Rectangle {
         property int moveCount: 0
         property var change: null
         function readLaneLimits(owner,done) { done({minBands:2,maxBands:6,maxDepth:2,minDestinations:1},"") }
-        function insertLaneStep(lane,body,revision,owner,done) { change={lane,body,revision,done} }
-        function undoLane(lane,token,revision,owner,done) { change={lane,token,revision,done} }
-        function setDestinations(lane,values,revision,owner,done) { change={lane,values,revision,done} }
-        function editLaneCut(lane,step,add,hz,revision,owner,done) { change={lane,step,add,hz,revision,done} }
-        function createBus(name,width,values,owner,done) { change={name,width,values,done} }
-        function removeBus(lane,revision,owner,done) { change={lane,revision,done} }
-        function monitorLane(lane,fields,revision,owner,done) { change={lane,fields,revision,done} }
-        function editLaneStep(lane,step,fields,revision,owner,done) { change={lane,step,fields,revision,done} }
-        function readLanes(owner, done) { done(root.clone(laneData), "") }
+        function insertLaneStep(lane,body,revision,owner,done) { change={lane,body,revision,done:committing(done)} }
+        function undoLane(lane,token,revision,owner,done) { change={lane,token,revision,done:committing(done)} }
+        function setDestinations(lane,values,revision,owner,done) { change={lane,values,revision,done:committing(done)} }
+        function editLaneCut(lane,step,add,hz,revision,owner,done) { change={lane,step,add,hz,revision,done:committing(done)} }
+        function createBus(name,width,values,owner,done) { change={name,width,values,done:committing(done)} }
+        function removeBus(lane,revision,owner,done) { change={lane,revision,done:committing(done)} }
+        function monitorLane(lane,fields,revision,owner,done) { change={lane,fields,revision,done:committing(done)} }
+        function editLaneStep(lane,step,fields,revision,owner,done) { change={lane,step,fields,revision,done:committing(done)} }
+        property int laneReads: 0
+        property int singleReads: 0
+        property var served: ({})
+        function readLanes(owner, done) {
+            ++laneReads
+            for (const lane of laneData) served[lane.id] = true
+            done(root.clone(laneData), "")
+        }
+        function readLane(id, owner, done) {
+            ++singleReads
+            const lane = laneData.find(l => l.id === id)
+            if (!lane) { done(null, "Couloir inconnu", "NOT_FOUND"); return }
+            served[id] = true
+            done(root.clone(lane), "", "")
+        }
+        // Comme le moteur (engine-process.js, #commitSession) : après une commande acceptée, lanes.changed
+        // pour chaque couloir servi ou présent ; un couloir retiré est annoncé avec une révision inconnue.
+        function announce() {
+            const ids = new Set(Object.keys(served).concat(laneData.map(l => l.id)))
+            for (const id of ids) {
+                const lane = laneData.find(l => l.id === id)
+                fakeApi.eventReceived("lanes.changed", {laneId: id, revision: lane ? lane.revision : 1e9})
+            }
+        }
+        function committing(done) { return (reply, error) => { done(reply, error); if (!error) announce() } }
         property var spectrumRequests: []
         function setLaneSpectrum(ids, owner, done) {
             spectrumRequests = spectrumRequests.concat([ids])
@@ -126,7 +150,7 @@ Rectangle {
         }
         function moveStep(lane, step, after, revision, owner, done) {
             ++moveCount
-            moveRequest = {lane, step, after, revision, done}
+            moveRequest = {lane, step, after, revision, done: committing(done)}
         }
         property var cache: new Map()
         function get(scope, id) {
@@ -167,6 +191,13 @@ Rectangle {
     }
 
     function clone(v) { return JSON.parse(JSON.stringify(v)); }
+    // Vue des couloirs en présentation « Liste » : les tests historiques portent sur les rangées.
+    function laneView() {
+        const view = child(tab, "lane-view")
+        if (view && view.mapMode)
+            view.mapMode = false
+        return view
+    }
     function child(item, name) {
         if (!item)
             return null;
@@ -256,8 +287,8 @@ Rectangle {
             targets.change = null
             const count = targets.moveCount
             mouseClick(child(tab,"pick-lanes"))
-            tryVerify(() => !!child(tab,"lane-view"))
-            const view = child(tab,"lane-view")
+            tryVerify(() => !!laneView())
+            const view = laneView()
             tryVerify(() => !!child(view,"lane-step-free-eq"))
             waitForPolish(view); waitForRendering(view)
             tryVerify(() => child(view,"lane-step-free-eq") instanceof Item)
@@ -284,7 +315,7 @@ Rectangle {
             targets.change=null
             const moves=targets.moveCount
             mouseClick(child(tab,"pick-lanes"))
-            const view=child(tab,"lane-view")
+            const view=laneView()
             view.libraryOpen=true; view.inspectorOpen=true
             waitForPolish(view); waitForRendering(view)
             const left=child(view,"lane-library-panel"), right=child(view,"lane-inspector-panel")
@@ -326,7 +357,7 @@ Rectangle {
                 steps:[{id:"slot-eq",stage:"eq",type:"processing",model:"eq"}],library:[offer]}
             targets.laneData=[lane]; targets.change=null
             mouseClick(child(tab,"pick-lanes"))
-            const view=child(tab,"lane-view")
+            const view=laneView()
             view.libraryOpen=true; view.inspectorOpen=false
             waitForPolish(view); waitForRendering(view)
             const tile=child(view,"lane-library-eq"), card=child(view,"lane-step-slot-eq")
@@ -354,8 +385,8 @@ Rectangle {
                 {id:"global-b",kind:"bus",name:"Bus B",revision:1,steps:[step("eq-b")]}
             ]
             mouseClick(child(tab,"pick-lanes"))
-            tryVerify(() => !!child(tab,"lane-view"))
-            const view = child(tab,"lane-view")
+            tryVerify(() => !!laneView())
+            const view = laneView()
             tryCompare(view,"allLanes",true)
             tryCompare(view,"inDetail",true)
             compare(view.detailRows.length,2)
@@ -376,7 +407,7 @@ Rectangle {
             const step = {id:"read-eq",stage:"eq",type:"processing",model:"eq"}
             targets.laneData = [{id:"read-lane",kind:"source",name:"Source A",revision:1,steps:[step]}]
             mouseClick(child(tab, "pick-lanes"))
-            const view = child(tab, "lane-view")
+            const view = laneView()
             tryVerify(() => view.rows.length === 1)
             view.showOverview()
             verify(child(view,"lanes-overview").visible)
@@ -411,10 +442,10 @@ Rectangle {
             targets.laneData = [{id:"long", kind:"source", name:"Long",steps,revision:1},
                                 {id:"other",kind:"bus",name:"Autre",steps:[],revision:1}]
             mouseClick(child(tab,"pick-lanes"))
-            tryVerify(() => !!child(tab,"lane-view"))
-            const view = child(tab,"lane-view")
-            tryVerify(() => !!child(view,"open-lane-other"))
+            tryVerify(() => !!laneView())
+            const view = laneView()
             view.showOverview()
+            tryVerify(() => !!child(view,"open-lane-other"))
             mouseClick(child(view,"open-lane-long"))
             tryCompare(view,"focusedLane","long")
             compare(view.detailRows.length,1)
@@ -494,14 +525,15 @@ Rectangle {
             const changed = Object.assign({}, initial, {revision:11, steps:[steps[0],steps[2],steps[1],steps[3],steps[4]]})
             targets.laneData = [changed]
             targets.moveRequest.done({lane:changed, inverse:{after:"s0"}}, "")
-            compare(view.lanes[0].steps[1].id, "s2")
+            // La réponse ne modifie pas la vue : le couloir change à l'arrivée de lanes.changed.
+            tryVerify(() => view.lanes[0].steps[1].id === "s2")
             mouseClick(findChild(view, "lane-undo"))
             compare(targets.moveRequest.after, "s0")
             compare(targets.moveRequest.revision, 11)
             const restored = Object.assign({}, initial, {revision:12})
             targets.laneData = [restored]
             targets.moveRequest.done({lane:restored, inverse:{after:"s2"}}, "")
-            compare(view.lanes[0].steps[1].id, "s1")
+            tryVerify(() => view.lanes[0].steps[1].id === "s1")
             verify(!findChild(view, "lane-undo").enabled)
             findChild(view, "lane-step-s1").forceActiveFocus()
             keyClick(Qt.Key_Right, Qt.AltModifier)
@@ -526,8 +558,8 @@ Rectangle {
             targets.laneData = [{id:"cuts-bus",kind:"bus",name:"Bus",width:2,revision:1,steps:[],
                 library:[{type:"splitter",label:"Répartiteur",after:[null]}]}]
             mouseClick(child(tab,"pick-lanes"))
-            tryVerify(() => !!child(tab,"lane-view"))
-            const view = child(tab,"lane-view")
+            tryVerify(() => !!laneView())
+            const view = laneView()
             tryVerify(() => view.editable && view.rows.length === 1)
             view.libraryOpen = true
             tryVerify(() => !!child(view,"lane-library-splitter"))
@@ -554,7 +586,7 @@ Rectangle {
             targets.laneData=[lane]; targets.change=null
             mouseClick(child(tab,"pick-lanes"))
             try {
-                const view=child(tab,"lane-view")
+                const view=laneView()
                 tryVerify(()=>view.editable && view.rows.length===1)
                 waitForPolish(view); waitForRendering(view)
                 view.showOverview()
@@ -625,7 +657,7 @@ Rectangle {
             targets.laneData=Array.from({length:12},(_,i)=>({id:"visible-spectrum-"+i,kind:"bus",name:"Bus "+i,width:2,revision:1,steps:[]}))
             targets.spectrumRequests=[]
             mouseClick(child(tab,"pick-lanes"))
-            const view=child(tab,"lane-view")
+            const view=laneView()
             waitForPolish(view);waitForRendering(view)
             mouseClick(child(view,"lane-toggle-spectrum"))
             tryVerify(()=>targets.spectrumRequests.length>0)
@@ -646,7 +678,7 @@ Rectangle {
             targets.spectrumRequests=[]
             mouseClick(child(tab,"pick-lanes"))
             try {
-                const view=child(tab,"lane-view")
+                const view=laneView()
                 tryVerify(()=>view.editable && view.lanes.length===3)
                 view.showOverview()
                 mouseClick(child(view,"open-lane-sp-bus"))
@@ -695,7 +727,7 @@ Rectangle {
             targets.laneData=[lane]; targets.change=null
             mouseClick(child(tab,"pick-lanes"))
             try {
-                const view=child(tab,"lane-view")
+                const view=laneView()
                 tryVerify(()=>view.editable && view.rows.length===1)
                 waitForPolish(view); waitForRendering(view)
                 view.showOverview()
@@ -713,7 +745,7 @@ Rectangle {
                 }
                 verify(!texts(view).some(t=>t.includes("mx_")))
                 verify(smooth.contentItem.opacity < 1)
-                verify(child(view,"lane-state-c2").text.includes("Inactif"))
+                verify(child(view,"lane-state-c2").text.includes("Contournée"))
                 waitForPolish(view); waitForRendering(view)
                 mouseClick(child(view,"lane-card-bypass-c2"))
                 compare(targets.change.step,"c2"); compare(targets.change.fields,{bypass:false}); compare(targets.change.revision,2)
@@ -729,12 +761,14 @@ Rectangle {
             targets.laneData=[{id:"cue-lane",kind:"output",outputId:"cue",name:"Cue",width:2,steps:[],revision:3}]
             mouseClick(child(tab,"pick-lanes"))
             try {
+                tryVerify(() => !!laneView())
+                const view=laneView()
+                view.showOverview()
                 tryVerify(() => !!child(tab,"open-lane-cue-lane"))
-                const view=child(tab,"lane-view")
                 waitForPolish(view); waitForRendering(view)
                 view.showOverview()
                 mouseClick(child(view,"open-lane-cue-lane"))
-                tryCompare(child(tab,"lane-view"),"focusedLane","cue-lane")
+                tryCompare(laneView(),"focusedLane","cue-lane")
                 tryVerify(() => !!child(tab,"lane-copy-master-cue-lane"))
                 const button=child(tab,"lane-copy-master-cue-lane")
                 verify(button.visible && button.enabled)
@@ -749,18 +783,136 @@ Rectangle {
             targets.laneData=[bus]
             mouseClick(child(tab,"pick-lanes"))
             try {
-                const view=child(tab,"lane-view")
+                const view=laneView()
                 tryVerify(()=>view.rows.length===1)
                 view.mutate(view.rows[0],bus.id,"Retrait",done=>targets.removeBus(bus.id,bus.revision,view,done),"removedBus",false)
                 targets.laneData=[]
                 targets.change.done({lane:bus,inverse:{token:"restore-bus",revision:8}},"")
-                compare(view.rows.length,0); verify(view.undo)
+                tryVerify(()=>view.rows.length===0); verify(view.undo)
                 view.reverse()
                 compare(targets.change.lane,"stable-bus"); compare(targets.change.token,"restore-bus"); compare(targets.change.revision,8)
                 targets.laneData=[Object.assign({},bus,{revision:9})]
                 targets.change.done({lane:targets.laneData[0]},"")
-                compare(view.rows[0].lane.id,bus.id); verify(!view.undo)
+                tryVerify(()=>view.rows.length===1); compare(view.rows[0].lane.id,bus.id); verify(!view.undo)
             } finally { tab.showLanes=false }
+        }
+
+        // Carte des couloirs (Couloirs § 9) : groupes repliés, ouverture, sous-groupes de bande, gélule
+        // contournée, masquage sans commande moteur.
+        function mapLanes() {
+            const split={id:"map-split",type:"splitter",bands:[{laneId:"map-low",fromHz:0,toHz:250},{laneId:"map-high",fromHz:250,toHz:24000}]}
+            return [
+                {id:"map-src",kind:"source",name:"vlc",width:2,revision:1,canMute:true,canSolo:true,
+                    steps:[{id:"map-in",stage:"input",type:"processing",model:"input"}],destinations:[{kind:"lane",laneId:"map-master"}]},
+                {id:"map-master",kind:"output",name:"Master",width:2,revision:1,canMute:true,
+                    steps:[{id:"map-eq",stage:"eq",type:"processing",model:"eq",canBypass:true},
+                           {id:"map-hp",stage:"hp",type:"processing",model:"hp",bypass:true,canBypass:true},
+                           split,{id:"map-sum",type:"sum",splitterId:split.id}],
+                    destinations:[{kind:"physical",firstChannel:1,width:2}]},
+                {id:"map-low",kind:"band",parentLaneId:"map-master",splitterId:split.id,width:2,revision:1,canMute:true,canSolo:true,
+                    steps:[{id:"map-comp",stage:"compressor",type:"processing",model:"compressor",custom:true,canRemove:true}]},
+                {id:"map-high",kind:"band",parentLaneId:"map-master",splitterId:split.id,width:2,revision:1,steps:[]}
+            ]
+        }
+        function inMap(view, name) { return child(child(view, "lane-map-canvas"), name) }
+        function mapView() {
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!child(tab,"lane-view"))
+            const view=child(tab,"lane-view")
+            view.mapMode=true
+            view.collapseAll()
+            view.mapFilter="all"; view.mapQuery=""; view.showHidden=false
+            view.setHidden("map-master",{id:"map-hp",bypass:true},false)
+            tryVerify(() => view.mapModel.order.length===2)
+            return view
+        }
+
+        function test_laneMapGroupsBandsAndHiding() {
+            targets.laneData=mapLanes(); targets.change=null
+            const view=mapView()
+            try {
+                waitForPolish(view); waitForRendering(view)
+                tryVerify(() => !!inMap(view,"lane-group-map-src") && !!inMap(view,"lane-group-map-master"))
+                // Ordre : sources puis sorties ; groupes repliés avec mini-chaîne.
+                compare(view.mapModel.order,["map-src","map-master"])
+                compare(view.mapModel.groups["map-master"].mini.map(i=>i.text).slice(2),["⑂ 2","1","2","Σ"])
+                compare(inMap(view,"lane-group-subtitle-map-master").text,"2 canaux · 1 envoi")
+                verify(!inMap(view,"lane-band-map-low"))
+                mouseClick(inMap(view,"lane-group-toggle-map-master"))
+                tryVerify(() => !!inMap(view,"lane-band-map-low") && !!inMap(view,"lane-band-map-high"))
+                verify(!!inMap(view,"lane-handle-map-split-1") && !!inMap(view,"lane-handle-map-split-2"))
+                verify(!!inMap(view,"lane-handle-map-sum-2"))
+                verify(!!inMap(view,"lane-step-map-comp"))
+                verify(!!inMap(view,"lane-pill-map-hp"))
+                verify(!!inMap(view,"lane-output-map-master"))
+                // Masquer n'envoie aucune commande au moteur ; l'étape reste contournée dans le moteur.
+                view.setHidden("map-master",view.lanes[1].steps[1],true)
+                tryVerify(() => !inMap(view,"lane-pill-map-hp"))
+                compare(targets.change,null)
+                compare(view.mapModel.groups["map-master"].hiddenCount,1)
+                verify(inMap(view,"lane-group-hidden-map-master").visible)
+                // Une étape active ne se masque pas.
+                view.setHidden("map-master",view.lanes[1].steps[0],false)
+                view.setHidden("map-master",view.lanes[1].steps[0],true)
+                verify(!view.hiddenSteps["map-master/map-eq"])
+                // Le compteur montre les étapes masquées le temps de la consultation.
+                mouseClick(inMap(view,"lane-group-hidden-map-master"))
+                tryVerify(() => !!inMap(view,"lane-pill-map-hp"))
+                verify(inMap(view,"lane-pill-map-hp").opacity < 1)
+                view.toggleReveal("map-master")
+                tryVerify(() => !inMap(view,"lane-pill-map-hp"))
+                // Contourner une étape ne la masque pas : seule la commande moteur part.
+                waitForPolish(view); waitForRendering(view)
+                const bypass=inMap(view,"lane-card-bypass-map-eq")
+                mouseClick(bypass)
+                compare(targets.change.step,"map-eq"); compare(targets.change.fields,{bypass:true})
+                verify(!view.hiddenSteps["map-master/map-eq"])
+                // Réactivée ailleurs (preset, API), l'étape masquée réapparaît et son masquage est oublié.
+                const lanes=mapLanes()
+                lanes[1]=Object.assign({},lanes[1],{revision:2,steps:lanes[1].steps.map(s=>s.id==="map-hp"?Object.assign({},s,{bypass:false}):s)})
+                targets.laneData=lanes
+                fakeApi.eventReceived("lanes.changed",{laneId:"map-master",revision:2})
+                tryVerify(() => !!inMap(view,"lane-step-map-hp"))
+                verify(!view.hiddenSteps["map-master/map-hp"])
+            } finally {
+                view.collapseAll(); targets.change=null; tab.showLanes=false
+            }
+        }
+
+        function test_laneChangedReadsOnlyThatLane() {
+            targets.laneData=mapLanes(); targets.change=null
+            const view=mapView()
+            try {
+                const reads=targets.laneReads, singles=targets.singleReads
+                const source=view.mapModel.groups["map-src"]
+                // Révision déjà connue : rien n'est relu.
+                fakeApi.eventReceived("lanes.changed",{laneId:"map-master",revision:1})
+                wait(20)
+                compare(targets.singleReads,singles)
+                // Nouvelle révision : ce couloir seul est relu, les autres groupes restent les mêmes objets.
+                const lanes=mapLanes()
+                lanes[1]=Object.assign({},lanes[1],{revision:3,mute:true})
+                targets.laneData=lanes
+                fakeApi.eventReceived("lanes.changed",{laneId:"map-master",revision:3})
+                tryVerify(() => view.mapModel.groups["map-master"].muted)
+                compare(targets.singleReads,singles+1)
+                compare(targets.laneReads,reads)
+                verify(view.mapModel.groups["map-src"]===source)
+                compare(view.mapCounts.monitor,1)
+                // Filtres et recherche.
+                view.mapFilter="monitor"
+                tryVerify(() => !inMap(view,"lane-group-map-src") && !!inMap(view,"lane-group-map-master"))
+                view.mapFilter="all"; view.mapQuery="vlc"
+                tryVerify(() => !!inMap(view,"lane-group-map-src") && !inMap(view,"lane-group-map-master"))
+                view.mapQuery=""
+                // Couloir retiré : l'événement le désigne, la relecture répond « inconnu ».
+                targets.laneData=lanes.filter(l => l.id!=="map-src")
+                fakeApi.eventReceived("lanes.changed",{laneId:"map-src",revision:2})
+                tryVerify(() => !view.lanes.some(l => l.id==="map-src"))
+                compare(targets.laneReads,reads)
+            } finally {
+                view.mapQuery=""; view.mapFilter="all"; tab.showLanes=false
+            }
         }
 
         function test_lanePresentationAndChannelMaps() {

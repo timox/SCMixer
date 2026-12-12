@@ -173,6 +173,10 @@ qt_add_qml_module(scmixer
         qml/panels/pages/CompactPage.qml
         qml/panels/StagePageRegistry.qml
         qml/panels/ProcessingWorkspace.qml
+        qml/panels/LaneMap.js
+        qml/panels/LaneMapCanvas.qml
+        qml/panels/LaneMapGroup.qml
+        qml/panels/LaneMapPill.qml
         qml/panels/LanePresentation.js
         qml/panels/LaneCanvasLinks.qml
         qml/panels/LaneTreatmentCard.qml
