@@ -10,7 +10,7 @@ Référence : dépôt timox/SCMixer, `main@b8114b4`. Thème Ardoise. Cette archi
 
 Point d'entrée humain : `consignes-agents/systeme-de-design-scmixer.md`. Point d'entrée agent : `consignes-agents/scmixer-instructions-consolidees.md`.
 
-**12 décembre 2026 · vue Couloirs en carte de nœuds.** Maquettes `CarteCouloirsEnsemble` et `CarteCouloirsDetail` (rendus dans `rendus/`), règles dans `design-system/couloirs.md` § 9 (remplace les § 3, 4 et 6), planche commentée dans `docs/design/couloirs-carte-2026-12-12/`. Consigne : `consignes-agents/carte-couloirs-agent.md`, qui amende `couloirs-agent.md` pour la présentation et pose la mise à jour pilotée par les événements.
+**12 décembre 2026 · vue Couloirs en carte de nœuds.** Maquettes `CarteCouloirsEnsemble` et `CarteCouloirsDetail` (rendus dans `rendus/`), règles dans `design-system/couloirs.md` § 9 (remplace les § 3, 4 et 6), planche commentée dans `docs/design/couloirs-carte-2026-12-12/`. Consigne : `consignes-agents/carte-couloirs-agent.md`, qui amende `couloirs-agent.md` pour la présentation et pose la mise à jour pilotée par les événements. Pour toute l'application : `consignes-agents/pilotage-evenements-agent.md`.
 
 **8 décembre 2026 · direction graphique cible validée.** Audit, direction inspirée de ZestBay, maquettes et jetons cibles : `docs/design/direction-cible-2026-12-08/`. Consigne pour l'agent de code : `consignes-agents/direction-cible-agent.md` (amende `refonte-graphique-agent.md`). Accent retenu : `#8fd3dc`. Polices : IBM Plex Sans et Mono (OFL). Le dossier `design-system/` est synchronisé avec le design system publié (8 décembre) : thème `cible` dans `tokens.json`, section `direction-cible.md`, maquettes `CibleControles`, `CibleMixage`, `CibleCouloirs`, `CibleEtape` (rendus PNG dans `rendus/`), polices dans `design-system/fonts/`. Le thème `ardoise` reste celui du code actuel.
 
@@ -27,6 +27,7 @@ Point d'entrée humain : `consignes-agents/systeme-de-design-scmixer.md`. Point 
 | Carte des entrées canal par canal (maquette 6 révisée) | 6 | `carte-entrees-agent.md` |
 | Vue Couloirs pour le mastering multipiste ; définitions figées dans la section Couloirs du design system (`design-system/couloirs.md`) | 10 | `couloirs-agent.md` |
 | Vue Couloirs en **carte de nœuds** (groupes, sous-groupes de bandes, nœuds typés, liens neutres, 30 sources), mise à jour pilotée par les événements du moteur ; règles dans `design-system/couloirs.md` § 9 | CarteCouloirsEnsemble, CarteCouloirsDetail | `carte-couloirs-agent.md` |
+| SCMixer **piloté par les événements** dans toute l'application : inventaire des écarts (état complet à chaque changement, relectures après commande, données sans événement, interrogations périodiques), catalogue des événements, lots | — | `pilotage-evenements-agent.md` |
 | Sources par paires : décisions confirmées (identifiant `src-10.in3`, « Entrées 13–14 », nom de l'application reliée dans TimoxVasio) | 6 | `sources-paires-agent.md` |
 | Référence d'utilisation : CodeView, MonoLine, fiche DSP, groupe d'incidents, texte technique, bouton indisponible, graphe d'une SynthDef | — | `systeme-de-design-scmixer.md` |
 

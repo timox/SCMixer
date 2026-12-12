@@ -27,7 +27,7 @@ Cette consigne **amende** `couloirs-agent.md` pour la présentation seulement. E
 
 ## Principe · la carte suit les événements du moteur
 
-Demande de l'utilisateur du 12 décembre 2026 : SCMixer suit une logique **pilotée par les événements**. Pour la carte :
+Demande de l'utilisateur du 12 décembre 2026 : SCMixer suit une logique **pilotée par les événements** (consigne générale : `pilotage-evenements-agent.md`, dont ce chantier traite les écarts V2 et V3). Pour la carte :
 
 - **Le moteur est la seule source de vérité.** La carte se met à jour sur les événements reçus (`lanes.changed`, `laneMeter`, `laneGainReduction`, `laneSpectrum`, `sourceMeter`, `outputMeter`), pas sur la réponse d'une commande ni sur un minuteur.
 - **Une commande ne redessine rien par elle-même.** Après un `POST` / `PATCH`, la vue attend l'événement qui confirme le changement. La réponse sert seulement à afficher un refus et à préparer l'annulation.
@@ -106,7 +106,7 @@ Refais la mesure de l'étape 0 avec 30 sources et compare les deux. Retire le co
 - **C7** (dB et virgule) touche le formatage commun (`Theme.formatValue`), utilisé ailleurs que dans la carte. Signale l'étendue avant de le changer.
 - **Lecture d'un seul couloir.** Si l'API n'offre pas de lecture d'un seul couloir, la mise à jour ciblée demande une route moteur. Signale-le ; en attendant, relis tout mais n'applique que le couloir désigné.
 - **E4** : remplacer l'interrogation de TimoxVasio par des événements dépend de TimoxVasio. Ne touche pas à `timoxvasio-client.js` dans ce chantier.
-- **Le reste de l'application** (Console, Mesures, Effets VST3…) : la logique pilotée par les événements vaut pour toute l'application, mais ce chantier ne traite que la carte. Le rapport du lot 0 liste les autres endroits qui relisent après une commande ou interrogent périodiquement, sans les modifier.
+- **Le reste de l'application** relève de `pilotage-evenements-agent.md`. Ce chantier ne traite que la carte.
 
 ## Rapport attendu
 
