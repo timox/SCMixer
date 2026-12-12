@@ -49,7 +49,10 @@ Item {
         pan.contentX = Math.max(0, worldX * next - point.x)
         pan.contentY = Math.max(0, worldY * next - point.y)
     }
+    // La disposition dépend du zoom (colonnes à la largeur visible) : mesurer d'abord à 100 %.
     function fit() {
+        if (pan.width <= 0 || pan.height <= 0) return
+        zoom = 1
         zoom = LaneMap.fitZoom(layout.width + 2 * Theme.space4, layout.height + 2 * Theme.space4, pan.width, pan.height,
                                Theme.laneMapZoomMin, 1)
         pan.contentX = 0
