@@ -1,5 +1,7 @@
 # CarteCouloirsDetail
 
+> **Remplacée** le 12 décembre 2026 après essai : voir Couloirs § 10 et `CarteCouloirSignal`. Gardée pour mémoire ; les nœuds, liens et bandes qu'elle montre restent valables (§ 9.2, 9.2 bis, 9.3).
+
 Couloir Master ouvert dans la carte, au zoom de 100 % (décision du 12 décembre 2026). Les règles sont dans la section Couloirs, § 9.
 
 - **Le groupe Master contient des nœuds de types différents** : étapes contournées en gélules ambre, traitements au graphisme actuel, répartiteur `⑂`, somme `Σ`, sélecteurs A/B (losange), sortie.

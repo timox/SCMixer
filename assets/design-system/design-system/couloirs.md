@@ -1,5 +1,7 @@
 # Couloirs
 
+> **12 décembre 2026, après essai · une carte par couloir.** La section 10 fait foi pour l'organisation : une carte par couloir, navigation par sélecteur et par les envois, enchaînements composés à la demande, zoom optique seul, étapes fixes contournées cachées par défaut, menus au clic droit. Elle remplace les § 9.1 (groupes sur une carte commune), 9.4 (échelle) et 9.5 (barre). Les § 9.2, 9.2 bis et 9.3 (nœuds, deux états, liens) restent valables.
+>
 > **12 décembre 2026 · la vue devient une carte de nœuds.** La section 9 fait foi pour la présentation (groupes, nœuds, liens, bandes, échelle de 30 sources). Elle remplace les § 3 (disposition), § 4 (carte d'étape de 126 px) et § 6 (rails colorés). Les § 1, 2, 5, 7 et 8 (vocabulaire, limites, couleurs de bande, mutations, données lues) restent valables.
 
 Définitions figées de la vue **Traitements › Couloirs** (maquette 10, `MaquetteCouloirs`). Cette section fait foi pour le vocabulaire, les limites et les règles d'affichage ; `couloirs-agent.md` s'y réfère. Décisions de l'utilisateur des 4 et 5 décembre 2026 (dont, le 5 : VST3 multicanal, inserts enregistrés dans la session, Master et Cue en couloirs) ; les points marqués *figé ici* sont des choix du design system, à rouvrir seulement par l'utilisateur.
@@ -156,3 +158,61 @@ Règles :
 ### 9.5 · Barre de la vue
 
 Une seule rangée : titre, bascule « Carte / Liste », recherche, filtres, puis « Bibliothèque », « Inspecteur », « Annuler ». La bascule « Liste » donne les mêmes couloirs en lignes repliées (variante accordéon), pour qui préfère une liste.
+
+## 10 · Une carte par couloir (décision du 12 décembre 2026, après essai)
+
+L'essai de la carte commune (§ 9) a montré trois défauts : on se perd entre les niveaux de zoom, on ne peut pas choisir ce qui s'affiche, et chaque source montre neuf étapes fixes presque toutes contournées. L'utilisateur a retenu la **proposition B**. Maquettes : `CarteCouloirSignal`, `CarteCouloirBus`, `CarteMenusContextuels`, `CarteCouloirNeuf`, `CouloirsListe`.
+
+### 10.1 · Cartes
+
+- **Une carte par couloir** : le couloir d'une source (la source et sa chaîne de traitement), chaque bus, chaque sortie. La source et son traitement restent **un seul couloir**, donc une seule carte.
+- **La carte prend toute la largeur.** Pas de navigateur permanent ; les volets Bibliothèque et Inspecteur restent sur les côtés.
+- **Surface sans limite de taille** : on la parcourt avec les barres de défilement et le glisser du fond. Rien n'est réduit ni réorganisé pour tenir dans la fenêtre.
+- **Placement libre** : chaque bloc se déplace à la souris ; la carte garde la position, par couloir. Un bloc jamais placé prend une position par défaut (chaîne de gauche à droite). « Ranger automatiquement » (menu du fond) remet les positions par défaut.
+- **Une carte d'enchaînement** réunit à la demande plusieurs couloirs (par exemple une source, le bus qu'elle alimente et la sortie). Chaque couloir y garde son cadre et sa taille. Elle s'ouvre par « Ouvrir l'enchaînement jusqu'à … » sur un envoi, et elle s'enregistre (« Gérer les enchaînements… »).
+
+### 10.2 · Navigation
+
+- **Sélecteur de couloir** dans la barre de la vue : « Couloir : *nom* ▾ », avec ◂ ▸ pour le précédent et le suivant. La liste déroulante range les couloirs par **Sources / Bus / Sorties**, avec le nombre d'étapes actives ou de couloirs reçus, et se termine par « Masquer de cette liste… » et « Gérer les enchaînements… ».
+- **On suit le signal** : chaque envoi est un **renvoi** (nœud nommé avec ↗) vers la carte de sa destination. Sur la carte d'un bus ou d'une sortie, les couloirs qui arrivent sont des **renvois rangés en colonne**, chacun nommé et cliquable : pas de peigne de fils sur un même port.
+- **Sélection et survol** : la sélection garde son lien en `accent` ; le survol éclaire seulement le lien survolé, sans effacer celui de la sélection.
+- Sous-titre d'un bus ou d'une sortie : « reçoit *n* » (couloirs qui arrivent), jamais « *n* envois ».
+
+### 10.3 · Zoom et détail
+
+- **Le zoom est optique seulement** : « − · valeur · + · Ajuster » dans l'en-tête de la carte, Ctrl + molette autour du pointeur. Il agrandit ou réduit ce qui est déjà disposé ; il ne change ni la disposition, ni le contenu des blocs, ni le repli.
+- **Le niveau de détail se choisit explicitement** dans l'en-tête : « Cartes : **Complètes** / **Compactes** » (compacte = en-tête du bloc et sa valeur clé). Le choix reste visible.
+- **Aucun palier automatique** lié au zoom (les seuils « en-têtes » et « replié » du § 9.4 sont supprimés).
+
+### 10.4 · Étapes fixes contournées
+
+- Les **étapes fixes contournées sont cachées par défaut**, sans rien changer au son (§ 9.2 bis : masquer n'est pas contourner). Une étape active est toujours affichée.
+- **Trace** : un compteur dans l'en-tête (« *n* contournées masquées · Afficher ») et, sur le lien, une **pastille ambre** en pointillé portant le nombre d'étapes cachées à cet endroit.
+- « Cacher les étapes contournées » (menu du fond, coché par défaut) et « Masquer toutes les contournées de ce couloir » (menu d'une étape contournée) règlent cela d'un coup.
+- **Un couloir neuf** montre donc ce qui traite le signal : la source, Entrée, les étapes actives par défaut, Mix et ses destinations.
+
+### 10.5 · Insérer ou faire apparaître une étape
+
+- Au survol d'un lien, un **« + »** apparaît. Clic (ou clic droit sur le lien) : menu « Insérer ici ».
+- Section « **Étapes fixes contournées, à leur place** » : une étape fixe garde sa place dans la chaîne du moteur. Les étapes qui tombent à cet endroit sont proposées avec « Afficher (reste contourné) » ou « Afficher et réactiver » ; les autres sont grisées avec leur place (« avant Égaliseur »).
+- Section « **Depuis la bibliothèque** » : traitements insérables à cet endroit, puis « Rechercher dans la bibliothèque… ».
+
+### 10.6 · Menus contextuels
+
+Chaque objet de la carte a son menu au clic droit. L'action la plus courante est en tête ; une action impossible est grisée avec sa raison.
+
+| Objet | Actions |
+|---|---|
+| Étape active | Réglages… (double-clic) · Fiche DSP · Contourner · Insérer avant ▸ · Insérer après ▸ · Remplacer par ▸ · Dupliquer vers un autre couloir ▸ · Retirer (grisé pour une étape fixe : « se contourne ») |
+| Étape contournée affichée | Réactiver · Masquer · Masquer toutes les contournées de ce couloir · Réglages… · Fiche DSP |
+| Lien | Insérer ici ▸ · Afficher les étapes masquées ici · Aller à l'origine · Aller à la destination |
+| Couloir (en-tête, ligne de liste, entrée du sélecteur) | Ouvrir la carte · Ouvrir dans un enchaînement ▸ · Isoler · Muet · Solo · Renommer… · Masquer de la liste · Supprimer le bus (bus seulement) |
+| Envoi ou renvoi | Aller à « destination » · Ouvrir l'enchaînement jusqu'à … · Niveau d'envoi… · Couper l'envoi · Fiche DSP de l'envoi |
+| Fond de carte | Ajouter une étape ici ▸ · Cacher les étapes contournées (coché) · Cartes complètes / compactes · Ranger automatiquement · Ajuster à la fenêtre · Zoom 100 % |
+
+Le premier clic droit de la session est annoncé une fois par l'astuce « Clic droit : actions ».
+
+### 10.7 · Choisir ce qui s'affiche et Liste
+
+- « **Masquer de la liste** » retire un couloir (Cue, Talkback, une source inutilisée) du sélecteur et des propositions d'enchaînement. Aucun effet sur le son ; le couloir reste accessible par la Liste.
+- La présentation **Liste** est un **tableau** : une ligne par couloir, colonnes Couloir, Type, Entrées, Étapes (« *n* actives · *n* contournées »), Destinations, M / S, Dans la liste. Pas de graphe, pas de glisser-déposer de cartes. Double-clic : ouvrir la carte.
