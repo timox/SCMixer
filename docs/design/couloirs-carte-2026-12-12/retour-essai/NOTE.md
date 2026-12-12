@@ -19,6 +19,10 @@ L'utilisateur a précisé ensuite ce qu'il attend :
 - **Le placement libre des blocs d'un couloir.** On doit pouvoir déplacer chaque bloc sur la carte, et la carte garde ce placement.
 - **Choisir quels couloirs afficher**, sans réduire la taille d'un couloir pour le faire tenir.
 - **Une carte par couloir, sans limite de taille** : le couloir d'une source (la source et son traitement), chaque bus, chaque sortie. Une carte séparée réunit à la demande les enchaînements choisis, par exemple une source, le bus qu'elle alimente et la sortie.
+- **Un menu contextuel** (clic droit) sur les éléments de la carte.
+- **Ne pas afficher une étape contournée**, directement, sans passer par la gélule une à une.
+- **Idéalement, partir d'un couloir vide.** Un nouveau couloir ne montre que l'entrée et la sortie, et l'utilisateur y ajoute les traitements dont il a besoin. Aujourd'hui, chaque source arrive avec neuf étapes fixes (Entrée, Lissage, Compresseur d'entrée, Égaliseur, Passe-haut, Passe-bas, Transposition, Compresseur multibande, Mix), presque toutes contournées. Ce sont elles qui remplissent les mini-chaînes et les couloirs ouverts (captures 01 et 08).
+  - Note pour la mise en œuvre : ces étapes fixes viennent du moteur. Les cacher tant qu'elles sont contournées relève de l'affichage. Les retirer vraiment du couloir touche au graphe SuperCollider et demande une décision séparée.
 - **La liste des couloirs ne sert qu'en tant que liste.** Elle n'a pas à devenir une vue graphique ; le graphe appartient aux cartes.
 
 Pour le modèle : dans le moteur, le couloir d'une source contient déjà sa chaîne de traitement (Entrée → … → Mix) et ses envois. Master, Cue et chaque bus sont des couloirs à part. L'utilisateur confirme que ce découpage lui convient : la source et son traitement restent un seul couloir, donc une seule carte.
