@@ -97,6 +97,7 @@ export class VstRack {
       if (position < 0) throw new ApiError('NOT_FOUND', 404, 'Étape de destination VST3 inconnue.');
       if (!saved && lane.steps[position].stage === 'input')
         throw new ApiError('VALIDATION', 400, 'Le signal de la source est disponible après son entrée.');
+      if (!saved) await rack.checkLayout?.(pluginPath, source.width ?? 2);
       const missing = saved && rack.list(sourceId).find((r) => r.instanceId === instanceId && r.status === 'missing');
       if (missing) await rack.remove(sourceId, instanceId);
       let opened;

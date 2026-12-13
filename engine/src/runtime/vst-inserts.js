@@ -7,6 +7,27 @@ import { ApiError } from '../contract/errors.js';
 const invalid = (message) => new ApiError('VALIDATION', 400, message);
 
 let nextGeneration = randomInt(1, 0x40000000);
+// « VST3_LAYOUT : largeur demandée 4, entrées [2], sorties [2] » (vst-host.scd) → disposition.
+export function parseVstLayout(message) {
+  const m = /largeur demand\S+ (\d+), entr\S+ \[([\d, ]*)\], sorties \[([\d, ]*)\]/.exec(message);
+  if (!m) return null;
+  const list = (text) =>
+    text
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean)
+      .map(Number)
+      .filter(Number.isInteger);
+  return { width: Number(m[1]), inputs: list(m[2]), outputs: list(m[3]) };
+}
+export function vstLayoutFits(layout, width) {
+  return layout.inputs[0] === width && layout.outputs[0] === width;
+}
+export function vstLayoutProblem(name, layout, width) {
+  const io = (list) => (list.length ? list.join(' + ') : 'aucune');
+  return `${name} : entrées ${io(layout.inputs)}, sorties ${io(layout.outputs)} canaux ; cette source en a ${width}. Choisissez un effet de même largeur.`;
+}
+
 export class VstInserts {
   constructor({ supervisor, scsynthPid, hostExecutable, run, changed, log, catalog }) {
     this.records = new Map();
@@ -65,6 +86,14 @@ export class VstInserts {
     this.publish(record, error.code === 'NOT_FOUND' ? 'missing' : 'failed', error.message);
   }
 
+  /** Refus avant toute ouverture quand la disposition de l'effet est connue et ne convient pas. */
+  async checkLayout(pluginPath, width) {
+    const effect = await this.catalog.describe(pluginPath);
+    const layout = this.catalog.layoutOf?.(effect.path);
+    if (layout && !vstLayoutFits(layout, width))
+      throw new ApiError('VST3_LAYOUT', 409, vstLayoutProblem(effect.name, layout, width));
+  }
+
   async open(sourceId, instanceId, pluginPath, saved, anchor, replaceMissing = false) {
     const revision = this.catalog.policySignal;
     const effect = await this.catalog.describe(pluginPath);
@@ -108,7 +137,13 @@ export class VstInserts {
         this.publish(record, 'failed', error.message);
         this.recoverInBackground(record);
       }
-      if (error.message.includes('VST3_LAYOUT')) throw new ApiError('VST3_LAYOUT', 409, error.message);
+      if (error.message.includes('VST3_LAYOUT')) {
+        const layout = parseVstLayout(error.message);
+        if (!layout) throw new ApiError('VST3_LAYOUT', 409, error.message);
+        const { width, ...io } = layout;
+        this.catalog.learnLayout?.(resolved, io);
+        throw new ApiError('VST3_LAYOUT', 409, vstLayoutProblem(effect.name, io, width));
+      }
       throw new ApiError('SC_COMMAND_FAILED', 502, `Ouverture VST3 : ${error.message}`);
     } finally {
       this.opening.delete(record);

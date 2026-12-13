@@ -2066,6 +2066,13 @@ components:
               name: {type: string}
               vendor: {type: string}
               path: {type: string}
+              layout:
+                type: object
+                description: Canaux des bus d'entrée et de sortie, appris au premier refus de SuperCollider (VST3_LAYOUT). Le premier bus doit avoir la largeur de la source.
+                required: [inputs, outputs]
+                properties:
+                  inputs: {type: array, items: {type: integer, minimum: 0}}
+                  outputs: {type: array, items: {type: integer, minimum: 0}}
         issues:
           type: array
           items:
