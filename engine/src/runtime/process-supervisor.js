@@ -74,6 +74,8 @@ export class ProcessSupervisor {
    */
   watch(pid, intervalMs, active, onDead) {
     if (!intervalMs) return null;
+    // V13 : surveillance périodique légitime. scsynth est lancé par sclang, pas par Node : il n'est pas
+    // notre processus enfant et aucun événement de fin n'est disponible (seul sclang a son 'exit').
     const timer = setInterval(() => {
       if (active() && !this.#isAlive(pid)) onDead();
     }, intervalMs);
