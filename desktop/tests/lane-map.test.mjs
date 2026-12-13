@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';
 const source = await readFile(new URL('../qml/panels/LaneMap.js', import.meta.url), 'utf8');
 const exported = ['hiddenKey', 'isHidden', 'isFixed', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes',
     'describeGroup', 'layoutGroup', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
-    'stepCounts', 'chainFrom', 'isIo', 'isAbsent', 'linkSides', 'snapPort'];
+    'stepCounts', 'chainFrom', 'isIo', 'isAbsent', 'linkSides', 'snapPort', 'arrangeLayout'];
 const Map_ = new Function(source.replace(/^\.pragma library\s*/, '') + '\nreturn {' + exported.join(',') + '}')();
 
 const metrics = {nodeWidth: 200, nodeHeight: 132, nodeHeaderHeight: 34, pillWidth: 112, pillHeight: 24, outputWidth: 168,
@@ -161,6 +161,31 @@ test('points d’attache : poignées de bande automatiques et côtés choisis à
     const dropped = Map_.mapLinks(map, placed, metrics).find((l) => l.key === intoSum.key);
     const box = placed.positions[intoSum.target];
     assert.deepEqual([dropped.to.x, dropped.to.y, dropped.to.side], [box.x + 0.25 * box.w, box.y, 'top']);
+});
+
+test('rangement automatique : bandes parallèles entre répartiteur et somme, aucun chevauchement', () => {
+    const s = split('m', 3, {'m-b1': [step('lo'), step('lo2')], 'm-b2': [step('mid')]});
+    const lanes = [master([step('m-eq'), ...s.steps, step('m-vol')]), ...s.lanes];
+    const map = Map_.laneMap(lanes, 'master', defaults);
+    const placed = Map_.arrangeLayout(map, metrics);
+    const layout = Map_.mapLayout(map, metrics, placed);
+    const p = layout.positions;
+    const sum = map.nodes.find((n) => n.kind === 'sum').id;
+    assert.equal(p[sum].y, p['m-split'].y, 'somme sur la ligne de la chaîne');
+    assert.ok(p.lo.y > p['m-split'].y && p.mid.y > p.lo.y, 'une ligne par bande, dans l’ordre');
+    assert.ok(p.lo2.x > p.lo.x && p[sum].x > p.lo2.x && p['m-vol'].x > p[sum].x, 'de gauche à droite');
+    const boxes = Object.values(p);
+    for (let i = 0; i < boxes.length; i++)
+        for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i], b = boxes[j];
+            assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'blocs disjoints');
+        }
+    // Les liens de bande arrivent à la somme par le bas, sans détour par la gauche.
+    const intoSum = Map_.mapLinks(map, layout, metrics).filter((l) => l.target === sum);
+    const fromBands = intoSum.filter((l) => l.source !== 'm-split');
+    assert.ok(fromBands.length === 2 && fromBands.every((l) => l.to.side === 'bottom'));
+    // Bande vide : le répartiteur rejoint la somme sur sa ligne.
+    assert.equal(intoSum.find((l) => l.source === 'm-split').to.side, 'left');
 });
 
 test('répartiteur à 3 bandes : cadres qui épousent leurs nœuds, poignées numérotées, liens arrondis', () => {

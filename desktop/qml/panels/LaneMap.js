@@ -517,6 +517,67 @@ function portPoint(node, box, handle, m) {
     return handlePoint(node, box, handle, m)
 }
 
+// « Ranger automatiquement » : disposition en colonnes et en lignes, sans limite de taille.
+// Colonne = plus long chemin depuis les entrées ; ligne = 0 pour la chaîne principale, une ligne par bande
+// (bandes imbriquées sous leur parent) ; blocs d'une même case empilés. Les écarts laissent la place aux
+// cadres de bande et aux liens : la chaîne reste droite, les bandes sont parallèles entre leur répartiteur
+// et leur somme, et aucun lien ne passe sous un bloc. Rend {nœud: {x, y}}.
+function arrangeLayout(map, m) {
+    const ids = map.nodes.map(n => n.id)
+    const preds = new Map(ids.map(id => [id, []]))
+    for (const e of map.edges) if (preds.has(e.target) && preds.has(e.source)) preds.get(e.target).push(e.source)
+    const layer = new Map()
+    const depthOf = (id, seen) => {
+        if (layer.has(id)) return layer.get(id)
+        if (seen.has(id)) return 0
+        seen.add(id)
+        const l = preds.get(id).reduce((a, p) => Math.max(a, depthOf(p, seen) + 1), 0)
+        layer.set(id, l)
+        return l
+    }
+    for (const id of ids) depthOf(id, new Set())
+    // Les sorties ferment la dernière colonne.
+    const last = Math.max(0, ...[...layer.values()])
+    for (const n of map.outputs) layer.set(n.id, Math.max(layer.get(n.id) ?? 0, last))
+    // Lignes : bandes dans l'ordre, chaque bande suivie de ses bandes imbriquées.
+    const children = {}
+    for (const b of map.bands) (children[b.parent ?? ""] = children[b.parent ?? ""] || []).push(b)
+    const rowOf = {"": 0}
+    let next = 1
+    const walk = parent => { for (const b of children[parent] || []) { rowOf[b.id] = next++; walk(b.id) } }
+    walk("")
+    for (const b of map.bands) if (rowOf[b.id] === undefined) rowOf[b.id] = next++
+    const cells = new Map()
+    for (const n of map.nodes) {
+        const key = layer.get(n.id) + "/" + (rowOf[n.band ?? ""] ?? 0)
+        if (!cells.has(key)) cells.set(key, [])
+        cells.get(key).push(n)
+    }
+    const colW = [], rowH = []
+    for (const [key, list] of cells) {
+        const [c, r] = key.split("/").map(Number)
+        const sizes = list.map(n => isIo(n) ? {w: m.outputWidth, h: m.outputHeight} : nodeSize(n, m))
+        colW[c] = Math.max(colW[c] || 0, ...sizes.map(s => s.w))
+        rowH[r] = Math.max(rowH[r] || 0, sizes.reduce((a, s) => a + s.h, 0) + (list.length - 1) * m.ioGap)
+    }
+    const colGap = 3 * m.nodeGap + 2 * m.bandPadding
+    const rowGap = 2 * m.rowGap + m.bandTabHeight + 2 * m.bandPadding
+    const colX = [], rowY = []
+    for (let c = 0, x = 0; c < colW.length; c++) { colX[c] = x; x += (colW[c] || 0) + (colW[c] ? colGap : 0) }
+    for (let r = 0, y = 0; r < rowH.length; r++) { rowY[r] = y; y += (rowH[r] || 0) + (rowH[r] ? rowGap : 0) }
+    const result = {}
+    for (const [key, list] of cells) {
+        const [c, r] = key.split("/").map(Number)
+        let y = rowY[r] + (r > 0 ? m.bandTabHeight / 2 + m.bandPadding : 0)
+        for (const n of list) {
+            const size = isIo(n) ? {w: m.outputWidth, h: m.outputHeight} : nodeSize(n, m)
+            result[n.id] = {x: colX[c], y}
+            y += size.h + m.ioGap
+        }
+    }
+    return result
+}
+
 // Côtés d'un lien sortie → entrée selon la position relative des deux blocs, recalculés à chaque
 // affichage (jamais enregistrés) : cible à droite, en dessous, au-dessus ou à gauche. Les poignées
 // de bande (répartiteur, somme) restent fixes : leur ordre porte le numéro de la bande.
