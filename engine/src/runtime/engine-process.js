@@ -264,6 +264,7 @@ export class EngineProcess extends EventEmitter {
       dataDir,
       defaultDirectories: vstDirectory ? [vstDirectory] : undefined,
       probe: vstProbe,
+      onChange: (data) => this.emit('vstCatalog.changed', data),
     });
     this.#vstSupervisorFactory = vstSupervisorFactory;
     this.#vstExtensionResolver = vstExtensionResolver;

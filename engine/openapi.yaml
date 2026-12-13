@@ -1691,6 +1691,26 @@ x-websocket:
         properties:
           id: { type: string, enum: [master, cue] }
           revision: { type: integer, minimum: 0 }
+    presets.changed:
+      description: Un preset a été créé ou supprimé (removed). Relire GET /api/presets.
+      data:
+        type: object
+        additionalProperties: false
+        required: [id, revision]
+        properties:
+          id: { type: string, minLength: 1 }
+          revision: { type: integer, minimum: 1 }
+          removed: { type: boolean, const: true }
+    vstCatalog.changed:
+      description: Réglage du catalogue VST3, début ou fin d'une analyse. Relire GET /api/plugins/catalog.
+      data:
+        type: object
+        additionalProperties: false
+        required: [id, revision, scanning]
+        properties:
+          id: { type: string, const: catalog }
+          revision: { type: integer, minimum: 1 }
+          scanning: { type: boolean }
     engineStateChanged:
       description: À chaque changement d'état du moteur.
       data: { $ref: '#/components/schemas/EngineState' }

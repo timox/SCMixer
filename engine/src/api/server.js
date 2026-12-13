@@ -113,6 +113,8 @@ export function createServer({ engine, presets, variants, scDir }) {
       'response.changed': (data) => send('response.changed', data),
       'sources.changed': (data) => send('sources.changed', data),
       'outputs.changed': (data) => send('outputs.changed', data),
+      'presets.changed': (data) => send('presets.changed', data),
+      'vstCatalog.changed': (data) => send('vstCatalog.changed', data),
       session: ({ session }) => send('stateChanged', statePayload(engine, session)),
       vstState: () => send('stateChanged', statePayload(engine)),
       vizState: () => send('stateChanged', statePayload(engine)),

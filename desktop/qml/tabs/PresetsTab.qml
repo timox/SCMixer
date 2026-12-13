@@ -31,7 +31,6 @@ Item {
             Styled.TextField { id: nameField; objectName: "field-preset-name"; Layout.preferredWidth: 320 }
             Toggle { objectName: "button-save"; label: "Enregistrer la session"; onToggled: tab.pendingSave = tab.resource.save(nameField.text) }
             Item { Layout.fillWidth: true }
-            Toggle { label: "Actualiser"; onToggled: tab.resource.refresh() }
         }
         Text {
             text: "Un preset est un instantané complet : sources, réglages, Master et Cue. L'appliquer remplace toute la session."

@@ -38,11 +38,13 @@ test('openapi.yaml : OpenAPI 3.1 avec événements WebSocket', () => {
     'outputClip',
     'outputMeter',
     'outputs.changed',
+    'presets.changed',
     'recordingChanged',
     'response.changed',
     'sourceMeter',
     'sources.changed',
     'stateChanged',
+    'vstCatalog.changed',
   ]);
   assert.equal(spec['x-websocket'].path, '/api/ws');
 });

@@ -11,6 +11,10 @@ import { statePayload } from './engine.js';
  * (canaux à la lecture du fichier, modèles disponibles ici) avant tout code sclang.
  */
 export function registerPresetRoutes(api, engine, presets) {
+  // Pilotage par les événements : chaque création ou suppression s'annonce par presets.changed.
+  let revision = 0;
+  const changed = (id, removed) =>
+    engine.emit('presets.changed', removed ? { id, revision: ++revision, removed } : { id, revision: ++revision });
   api.get(
     '/presets',
     route((req, res) => res.json(presets.list())),
@@ -21,6 +25,7 @@ export function registerPresetRoutes(api, engine, presets) {
     route(async (req, res) => {
       const { name } = parse(PresetCreate, req.body, 'Preset');
       const { id, createdAt } = presets.create(name, await engine.presetSession());
+      changed(id);
       res.status(201).json({ id, name, createdAt });
     }),
   );
@@ -29,6 +34,7 @@ export function registerPresetRoutes(api, engine, presets) {
     '/presets/:id',
     route((req, res) => {
       presets.remove(req.params.id);
+      changed(req.params.id, true);
       res.status(204).end();
     }),
   );
