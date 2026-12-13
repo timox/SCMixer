@@ -81,7 +81,7 @@ export class VstRack {
     return anchor?.stage ?? anchor?.id ?? lane.writer ?? 'mix';
   }
 
-  open(sourceId, instanceId, pluginPath, beforeStep) {
+  open(sourceId, instanceId, pluginPath, beforeStep, firstChannel) {
     return this.#host.serialize(async () => {
       this.#host.assertMutable();
       const source = this.#host.session().sources.find(({ id }) => id === sourceId);
@@ -97,6 +97,10 @@ export class VstRack {
       if (position < 0) throw new ApiError('NOT_FOUND', 404, 'Étape de destination VST3 inconnue.');
       if (!saved && lane.steps[position].stage === 'input')
         throw new ApiError('VALIDATION', 400, 'Le signal de la source est disponible après son entrée.');
+      const first = saved?.firstChannel ?? firstChannel ?? 1;
+      if (first > (source.width ?? 2))
+        throw new ApiError('VALIDATION', 400, `Canal ${first} absent : la source a ${source.width ?? 2} canaux.`);
+      if (!saved) await rack.checkLayout?.(pluginPath, source.width ?? 2, first);
       const missing = saved && rack.list(sourceId).find((r) => r.instanceId === instanceId && r.status === 'missing');
       if (missing) await rack.remove(sourceId, instanceId);
       let opened;
@@ -108,6 +112,7 @@ export class VstRack {
           missing ? saved : undefined,
           this.#anchor(lane, position + (saved ? 1 : 0), rack),
           Boolean(missing),
+          first,
         );
         if (opened.created) {
           const record = opened.record;
@@ -118,6 +123,7 @@ export class VstRack {
           const step = {
             id: instanceId,
             type: 'vst3',
+            ...(first !== 1 && { firstChannel: first }),
             bypass: record.bypass,
             plugin: { classId: record.classId, path: record.pluginPath, name: record.name, ...program },
           };
@@ -176,6 +182,8 @@ export class VstRack {
             step.plugin.path,
             step,
             this.#anchor(lane, lane.steps.indexOf(step) + 1, rack),
+            false,
+            step.firstChannel ?? 1,
           );
           if (step.id === strictId)
             Object.assign(step.plugin, await rack.saveProgram(lane.sourceId, step.id, record.generation));

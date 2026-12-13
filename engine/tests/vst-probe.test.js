@@ -35,3 +35,17 @@ test(
     assert.ok(classes.some((c) => c['Sub Categories'].includes('Fx') && /^[0-9A-F]{32}$/.test(c.CID)));
   },
 );
+
+test('VST3_LAYOUT : disposition lue dans le refus de SuperCollider, message de largeur', async () => {
+  const { parseVstLayout, vstLayoutFits, vstLayoutProblem } = await import('../src/runtime/vst-inserts.js');
+  const layout = parseVstLayout('ERROR: VST3_LAYOUT : largeur demandée 4, entrées [2], sorties [2]');
+  assert.deepEqual(layout, { width: 4, inputs: [2], outputs: [2] });
+  // Effet stéréo sur une source à 4 canaux : canaux 1-2, 2-3 ou 3-4, pas au-delà.
+  assert.equal(vstLayoutFits(layout, 4), true);
+  assert.equal(vstLayoutFits(layout, 4, 3), true);
+  assert.equal(vstLayoutFits(layout, 4, 4), false);
+  assert.equal(vstLayoutFits(layout, 1), false);
+  assert.equal(vstLayoutFits({ inputs: [2], outputs: [1] }, 4), false, 'entrées et sorties différentes');
+  assert.equal(parseVstLayout('ERROR: VST3_LAYOUT : largeur demandée 2, entrées [], sorties [2]').inputs.length, 0);
+  assert.match(vstLayoutProblem('Telos', layout, 4), /^Telos : entrées 2, sorties 2 canaux ; cette source en a 4\./);
+});

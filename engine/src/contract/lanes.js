@@ -58,6 +58,8 @@ export const LaneStep = z.discriminatedUnion('type', [
   z.strictObject({
     ...base,
     type: z.literal('vst3'),
+    // Premier canal de la source envoyé à l'effet (1 par défaut) ; les autres canaux passent tels quels.
+    firstChannel: z.number().int().min(1).max(64).optional(),
     plugin: z.strictObject({
       classId: id,
       path: id,

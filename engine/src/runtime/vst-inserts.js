@@ -7,6 +7,29 @@ import { ApiError } from '../contract/errors.js';
 const invalid = (message) => new ApiError('VALIDATION', 400, message);
 
 let nextGeneration = randomInt(1, 0x40000000);
+// « VST3_LAYOUT : largeur demandée 4, entrées [2], sorties [2] » (vst-host.scd) → disposition.
+export function parseVstLayout(message) {
+  const m = /largeur demand\S+ (\d+), entr\S+ \[([\d, ]*)\], sorties \[([\d, ]*)\]/.exec(message);
+  if (!m) return null;
+  const list = (text) =>
+    text
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean)
+      .map(Number)
+      .filter(Number.isInteger);
+  return { width: Number(m[1]), inputs: list(m[2]), outputs: list(m[3]) };
+}
+// L'effet traite les canaux first..first+n-1 de la source (n = son bus principal, entrées = sorties).
+export function vstLayoutFits(layout, width, first = 1) {
+  const n = layout.inputs[0];
+  return Number.isInteger(n) && n > 0 && layout.outputs[0] === n && first - 1 + n <= width;
+}
+export function vstLayoutProblem(name, layout, width) {
+  const io = (list) => (list.length ? list.join(' + ') : 'aucune');
+  return `${name} : entrées ${io(layout.inputs)}, sorties ${io(layout.outputs)} canaux ; cette source en a ${width}. Choisissez des canaux de la source dans sa largeur, ou un autre effet.`;
+}
+
 export class VstInserts {
   constructor({ supervisor, scsynthPid, hostExecutable, run, changed, log, catalog }) {
     this.records = new Map();
@@ -65,7 +88,15 @@ export class VstInserts {
     this.publish(record, error.code === 'NOT_FOUND' ? 'missing' : 'failed', error.message);
   }
 
-  async open(sourceId, instanceId, pluginPath, saved, anchor, replaceMissing = false) {
+  /** Refus avant toute ouverture quand la disposition de l'effet est connue et ne convient pas. */
+  async checkLayout(pluginPath, width, first = 1) {
+    const effect = await this.catalog.describe(pluginPath);
+    const layout = this.catalog.layoutOf?.(effect.path);
+    if (layout && !vstLayoutFits(layout, width, first))
+      throw new ApiError('VST3_LAYOUT', 409, vstLayoutProblem(effect.name, layout, width));
+  }
+
+  async open(sourceId, instanceId, pluginPath, saved, anchor, replaceMissing = false, firstChannel = 1) {
     const revision = this.catalog.policySignal;
     const effect = await this.catalog.describe(pluginPath);
     const sameClass = saved?.plugin.classId === effect.cid;
@@ -93,12 +124,26 @@ export class VstInserts {
       status: null,
       reason: null,
       directConfirmed: false,
+      firstChannel,
+      pluginWidth: this.catalog.layoutOf?.(resolved)?.inputs[0],
     };
     this.records.set(instanceId, record);
     this.opening.add(record);
     this.publish(record, 'opening');
     try {
-      await this.attach(record, revision, sameClass ? saved.plugin : undefined, anchor);
+      try {
+        await this.attach(record, revision, sameClass ? saved.plugin : undefined, anchor);
+      } catch (error) {
+        // Effet plus étroit que la source : disposition apprise, puis réouverture sur les canaux choisis.
+        const layout = error.message.includes('VST3_LAYOUT') ? parseVstLayout(error.message) : null;
+        if (!layout || record.pluginWidth !== undefined) throw error;
+        const { width, ...io } = layout;
+        this.catalog.learnLayout?.(resolved, io);
+        if (!vstLayoutFits(io, width, firstChannel) || record.status !== 'opening') throw error;
+        record.pluginWidth = io.inputs[0];
+        record.generation = nextGeneration++;
+        await this.attach(record, revision, sameClass ? saved.plugin : undefined, anchor);
+      }
       if (this.closed || !['opening', 'unresponsive'].includes(record.status))
         throw new Error('Ouverture interrompue.');
       if (record.status === 'opening') this.publish(record, 'active');
@@ -108,7 +153,13 @@ export class VstInserts {
         this.publish(record, 'failed', error.message);
         this.recoverInBackground(record);
       }
-      if (error.message.includes('VST3_LAYOUT')) throw new ApiError('VST3_LAYOUT', 409, error.message);
+      if (error.message.includes('VST3_LAYOUT')) {
+        const layout = parseVstLayout(error.message);
+        if (!layout) throw new ApiError('VST3_LAYOUT', 409, error.message);
+        const { width, ...io } = layout;
+        this.catalog.learnLayout?.(resolved, io);
+        throw new ApiError('VST3_LAYOUT', 409, vstLayoutProblem(effect.name, io, width));
+      }
       throw new ApiError('SC_COMMAND_FAILED', 502, `Ouverture VST3 : ${error.message}`);
     } finally {
       this.opening.delete(record);
@@ -131,7 +182,7 @@ export class VstInserts {
         this.openCommands.add(record);
         const run = (file) =>
           this.run(
-            `~mxVstOpen.(${args},${file ? JSON.stringify(file) : 'nil'},${record.bypass},${anchor ? JSON.stringify(anchor) : 'nil'})`,
+            `~mxVstOpen.(${args},${file ? JSON.stringify(file) : 'nil'},${record.bypass},${anchor ? JSON.stringify(anchor) : 'nil'},${(record.firstChannel ?? 1) - 1},${record.pluginWidth ?? 'nil'})`,
           );
         const reply =
           program?.state === undefined

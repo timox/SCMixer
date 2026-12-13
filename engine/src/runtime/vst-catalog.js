@@ -124,6 +124,9 @@ const cachedCatalog = z.object({
       name: z.string().min(1),
       vendor: z.string(),
       path: z.string(),
+      layout: z
+        .object({ inputs: z.array(z.number().int().min(0)), outputs: z.array(z.number().int().min(0)) })
+        .optional(),
     }),
   ),
   issues: z.array(
@@ -215,6 +218,20 @@ export class VstCatalog {
     } catch (error) {
       this.issues.push(this.issue(this.cacheFile, new Error('Inventaire non enregistré : ' + error.message)));
     }
+  }
+
+  /** Disposition d'entrées et sorties connue d'un effet ({ inputs, outputs }, canaux par bus), sinon null. */
+  layoutOf(location) {
+    return this.effects.find((effect) => key(effect.path) === key(location))?.layout ?? null;
+  }
+
+  /** Disposition apprise d'un refus de SuperCollider : publiée dans le catalogue et gardée dans l'inventaire. */
+  learnLayout(location, layout) {
+    const effect = this.effects.find((entry) => key(entry.path) === key(location));
+    if (!effect || JSON.stringify(effect.layout) === JSON.stringify(layout)) return;
+    effect.layout = layout;
+    this.saveCache();
+    this.changed();
   }
 
   snapshot() {
@@ -351,6 +368,11 @@ export class VstCatalog {
     };
     for (const file of targets || roots) await visit(file);
     if (signal.aborted) return;
+    // Fusionner après la collecte pour inclure les dispositions apprises pendant l’analyse.
+    for (const previous of this.effects) {
+      const current = found.get(previous.cid);
+      if (previous.layout && current && key(current.path) === key(previous.path)) current.layout = previous.layout;
+    }
     this.effects = [...found.values()].sort((a, b) => a.name.localeCompare(b.name) || a.cid.localeCompare(b.cid));
     if (!targets) this.scannedAt = new Date().toISOString();
     this.issues = issues;

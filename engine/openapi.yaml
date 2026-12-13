@@ -381,6 +381,7 @@ paths:
                 pluginPath: { type: string, description: Chemin absolu du fichier ou bundle .vst3 }
                 beforeStage: { const: mix }
                 beforeStep: { type: string, minLength: 1, description: Identifiant de l’étape de source à précéder. La destination par défaut est le mix. }
+                firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal de la source traité par l’effet quand il est plus étroit que la source (1 par défaut). }
       responses:
         '200': { $ref: '#/components/responses/VstInsert' }
         '201': { $ref: '#/components/responses/VstInsert' }
@@ -2012,6 +2013,7 @@ components:
           required: [stage, model, settings]
         - properties:
             type: { const: vst3 }
+            firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal de la source traité par l’effet (1 par défaut) ; les canaux hors de l’effet passent tels quels. }
             plugin:
               type: object
               additionalProperties: false
@@ -2066,6 +2068,13 @@ components:
               name: {type: string}
               vendor: {type: string}
               path: {type: string}
+              layout:
+                type: object
+                description: Canaux des bus d'entrée et de sortie, appris au premier refus de SuperCollider (VST3_LAYOUT). Le premier bus doit avoir la largeur de la source.
+                required: [inputs, outputs]
+                properties:
+                  inputs: {type: array, items: {type: integer, minimum: 0}}
+                  outputs: {type: array, items: {type: integer, minimum: 0}}
         issues:
           type: array
           items:

@@ -7,6 +7,7 @@ const insert = z.strictObject({
   pluginPath: z.string().min(1),
   beforeStage: z.literal('mix'),
   beforeStep: z.string().min(1).optional(),
+  firstChannel: z.number().int().min(1).max(64).optional(),
 });
 const generation = z.strictObject({ generation: z.number().int().positive().safe() });
 const instance = z.string().uuid();
@@ -110,7 +111,13 @@ export function registerVstRoutes(api, engine) {
     route(async (req, res) => {
       const { id, instanceId } = req.params;
       const body = parse(insert, req.body, 'Insert VST3');
-      const { created, record } = await engine.openVst(id, instanceId, body.pluginPath, body.beforeStep);
+      const { created, record } = await engine.openVst(
+        id,
+        instanceId,
+        body.pluginPath,
+        body.beforeStep,
+        body.firstChannel,
+      );
       res.status(created ? 201 : 200).json(record);
     }),
   );
