@@ -1472,12 +1472,15 @@ Rectangle {
                 tab.workspace.pick("eq")
                 compare(child(page(),"eq-common").control("bypass"), null, "état dans l'en-tête seulement (V-18)")
                 const control={editor: child(page(),"stage-activation")}
-                verify(control.editor && control.editor.checked)
-                control.editor.toggled(false)
+                verify(control.editor)
+                // Source neuve (couloir vide) : l'égaliseur est absent ; l'activer l'insère dans le graphe.
+                // Master : l'égaliseur est présent et actif ; le désactiver le contourne.
+                compare(control.editor.checked, output)
+                control.editor.toggled(!output)
                 const change=patches()[patches().length-1]
                 compare(change.path,output ? "/api/outputs/master/eq" : "/api/sources/"+stateFixture.sources[0].id+"/processing/eq")
-                compare(change.body,{bypass:true})
-                verify(control.editor.checked)
+                compare(change.body,output ? {bypass:true} : {bypass:false, inserted:true})
+                compare(control.editor.checked, output, "l'état affiché reste celui confirmé par l'API")
             }
         }
 
