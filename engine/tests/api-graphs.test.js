@@ -137,7 +137,15 @@ test('source : étages ordonnés, libellés du catalogue, ordre identique à ope
     const covered = [
       ...new Set([...args.flatMap(({ controls }) => controls), ...Object.keys(stage.implementation?.controls || {})]),
     ];
-    assert.deepEqual(covered.sort(), stage.fields.map(({ key }) => key).sort(), stage.label);
+    // inserted est structurel (présence du nœud) : ni contrôle ni argument d'une fonction DSP.
+    assert.deepEqual(
+      covered.filter((key) => key !== 'inserted').sort(),
+      stage.fields
+        .map(({ key }) => key)
+        .filter((key) => key !== 'inserted')
+        .sort(),
+      stage.label,
+    );
     for (const implementation of [stage.implementation, ...(stage.synthDefs || [])].filter(Boolean)) {
       assert.ok(implementation.calls.length > 0, stage.label);
       for (const call of implementation.calls) {
@@ -158,7 +166,9 @@ test('source : états selon les réglages (défauts puis modifications)', async 
     Object.fromEntries(
       (await h.call('GET', `/api/sources/${id}/processing-graph`)).body.map((s) => [s.stage, s.enabled]),
     );
+  // Réglages d'une source aux étages présents (withSource), filtres exceptés.
   const d = defaultSourceProcessing();
+  for (const stage of ['smoothing', 'inputCompressor', 'eq', 'pitch', 'bandCompressor']) d[stage].inserted = true;
   assert.deepEqual(await enabled(), {
     input: true,
     smoothing: false,

@@ -297,7 +297,10 @@ test('RAZ globale : traitements de toutes les sources et des sorties, volumes co
   const r = await h.call('POST', '/api/processing/reset');
   assert.equal(r.status, 200);
   const code = h.langs[0].commands().at(-1);
-  assert.match(code, /~mxSourceApply\.\("src-1", \[\(op: \\set, key: \\mix, /);
+  assert.match(
+    code,
+    /~mxSourceApply\.\("src-1", \[[^\]]*\(op: \\set, key: \\mix, controls: \(volume: 1, mute: 0\)\)\]/,
+  );
   // Une source remise à zéro redevient une source neuve : ses étages facultatifs quittent scsynth.
   assert.match(code, /~mxSourceApply\.\("src-2", \[\(op: \\free, key: \\smoothing\)/);
   assert.match(code, /\(op: \\free, key: \\dyn\)/);
