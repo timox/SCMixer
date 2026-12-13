@@ -61,3 +61,25 @@ test('catalogue des événements : les abonnés existent et citent l’événeme
     }
   }
 });
+
+test('sources.changed et outputs.changed : un objet modifié s’annonce avec { id, revision }', async (t) => {
+  const { startHarness } = await import('./helpers/api-harness.js');
+  const h = await startHarness();
+  t.after(() => h.close());
+  const events = [];
+  for (const name of ['sources.changed', 'outputs.changed']) h.engine.on(name, (data) => events.push({ name, data }));
+  const created = await h.call('POST', '/api/sources', { name: 'A', firstChannel: 1, width: 2 });
+  assert.equal(created.status, 201);
+  const id = created.body.id;
+  const first = events.find((e) => e.name === 'sources.changed' && e.data.id === id);
+  assert.ok(first && Number.isInteger(first.data.revision));
+  assert.equal(
+    events.some((e) => e.name === 'outputs.changed'),
+    false,
+  );
+  events.length = 0;
+  assert.equal((await h.call('DELETE', '/api/sources/' + id)).status < 300, true);
+  const gone = events.find((e) => e.name === 'sources.changed' && e.data.id === id);
+  assert.equal(gone.data.removed, true);
+  assert.ok(gone.data.revision > first.data.revision);
+});

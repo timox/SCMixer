@@ -1672,6 +1672,25 @@ x-websocket:
         type: object
         required: [target, revision]
         properties: { target: { type: string }, revision: { type: integer } }
+    sources.changed:
+      description: Une source a été créée, modifiée ou supprimée (removed). La révision est la génération de session ; le même changement suit dans stateChanged.
+      data:
+        type: object
+        additionalProperties: false
+        required: [id, revision]
+        properties:
+          id: { type: string, minLength: 1 }
+          revision: { type: integer, minimum: 0 }
+          removed: { type: boolean, const: true }
+    outputs.changed:
+      description: Une sortie (master, cue) a changé. La révision est la génération de session ; le même changement suit dans stateChanged.
+      data:
+        type: object
+        additionalProperties: false
+        required: [id, revision]
+        properties:
+          id: { type: string, enum: [master, cue] }
+          revision: { type: integer, minimum: 0 }
     engineStateChanged:
       description: À chaque changement d'état du moteur.
       data: { $ref: '#/components/schemas/EngineState' }

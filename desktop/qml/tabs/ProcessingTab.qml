@@ -63,10 +63,9 @@ Item {
     Component.onCompleted: refresh()
     Connections {
         target: tab.sources
-        function onRowsInserted() { tab.refresh() }
-        function onRowsRemoved() { tab.refresh() }
+        // Configuration seulement : les mesures (peakDb, rmsDb) ne relancent pas la vue (V10).
+        function onConfigurationChanged() { tab.refresh() }
         function onModelReset() { tab.refresh() }
-        function onDataChanged() { tab.refresh() }
     }
 
     component RailItem: Rectangle {

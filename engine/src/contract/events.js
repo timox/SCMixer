@@ -34,6 +34,20 @@ export const EVENT_CATALOG = Object.freeze({
     emitter: 'engine/src/runtime/measurements.js',
     subscribers: ['ProcessingResources.cpp'],
   },
+  'sources.changed': {
+    kind: 'object',
+    id: 'id',
+    revision: 'revision',
+    emitter: 'engine/src/runtime/engine-process.js',
+    subscribers: [],
+  },
+  'outputs.changed': {
+    kind: 'object',
+    id: 'id',
+    revision: 'revision',
+    emitter: 'engine/src/runtime/engine-process.js',
+    subscribers: [],
+  },
   engineStateChanged: {
     kind: 'status',
     id: null,

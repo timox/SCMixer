@@ -38,16 +38,27 @@ void StateStore::applyState(const QJsonObject &state)
         m_inputDevice = device;
         emit inputDeviceChanged();
     }
-    m_engine = state.value(QStringLiteral("engine")).toObject().toVariantMap();
-    if (m_engine.value(QStringLiteral("status")).toString() != QStringLiteral("running"))
-        clearMeters();
-    emit engineChanged();
+    // Pilotage par les événements : un instantané ne réannonce que ce qui a changé (V1). Sinon chaque
+    // changement de session relançait les abonnés de engineChanged (relecture du routage, V7).
+    const auto engine = state.value(QStringLiteral("engine")).toObject().toVariantMap();
+    if (engine != m_engine) {
+        m_engine = engine;
+        if (m_engine.value(QStringLiteral("status")).toString() != QStringLiteral("running"))
+            clearMeters();
+        emit engineChanged();
+    }
     const QJsonObject outputs = state.value(QStringLiteral("outputs")).toObject();
-    m_master = outputs.value(QStringLiteral("master")).toObject().toVariantMap();
-    m_cue = outputs.value(QStringLiteral("cue")).toObject().toVariantMap();
-    m_outputChannels = state.value(QStringLiteral("outputChannels")).toObject().toVariantMap();
-    m_outputDestinations = state.value(QStringLiteral("outputDestinations")).toObject().toVariantMap();
-    emit outputsChanged();
+    const auto master = outputs.value(QStringLiteral("master")).toObject().toVariantMap();
+    const auto cue = outputs.value(QStringLiteral("cue")).toObject().toVariantMap();
+    const auto channels = state.value(QStringLiteral("outputChannels")).toObject().toVariantMap();
+    const auto destinations = state.value(QStringLiteral("outputDestinations")).toObject().toVariantMap();
+    if (master != m_master || cue != m_cue || channels != m_outputChannels || destinations != m_outputDestinations) {
+        m_master = master;
+        m_cue = cue;
+        m_outputChannels = channels;
+        m_outputDestinations = destinations;
+        emit outputsChanged();
+    }
     m_sources.setSources(state.value(QStringLiteral("sources")).toArray());
     for (auto it = m_meterModels.begin(); it != m_meterModels.end();) {
         if (it.key() != "master" && it.key() != "cue" && m_sources.indexOf(it.key()) < 0) {
@@ -58,13 +69,19 @@ void StateStore::applyState(const QJsonObject &state)
         }
     }
     updateInsertFailures();
-    m_recording = state.value(QStringLiteral("recording")).toObject().toVariantMap();
-    emit recordingChanged();
-    m_analyzer = state.value(QStringLiteral("analyzer")).toObject().toVariantMap();
-    emit analyzerChanged();
-    if (m_analyzer.value(QStringLiteral("state")).toString() != QStringLiteral("running")) {
-        m_masterSpectrum.clear();
-        emit masterSpectrumChanged();
+    const auto recording = state.value(QStringLiteral("recording")).toObject().toVariantMap();
+    if (recording != m_recording) {
+        m_recording = recording;
+        emit recordingChanged();
+    }
+    const auto analyzer = state.value(QStringLiteral("analyzer")).toObject().toVariantMap();
+    if (analyzer != m_analyzer) {
+        m_analyzer = analyzer;
+        emit analyzerChanged();
+        if (m_analyzer.value(QStringLiteral("state")).toString() != QStringLiteral("running")) {
+            m_masterSpectrum.clear();
+            emit masterSpectrumChanged();
+        }
     }
 }
 
