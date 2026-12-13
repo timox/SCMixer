@@ -1,6 +1,22 @@
 # SCMixer
 
-Console de mixage pour Windows qui utilise SuperCollider pour les traitements et TimoxVasio pour l’audio et le routage.
+**SCMixer est une console de mixage pour Windows.** Elle permet de régler le volume et les effets de plusieurs sources séparément, puis de choisir ce que le public entend et ce que vous écoutez au casque.
+
+### Exemple · préparer le prochain morceau au casque
+
+Pendant que Mixxx diffuse un morceau dans la salle, vous voulez écouter une boucle créée dans Renoise avant de l’ajouter au mix. **TimoxVasio** amène les deux sons sur des entrées séparées. Dans **SCMixer**, envoyez la boucle uniquement vers la préécoute (Cue), puis vers le mix principal (Master) quand vous êtes prêt.
+
+```mermaid
+flowchart LR
+    A["Mixxx · morceau"] --> T["TimoxVasio"]
+    B["Renoise · boucle"] --> T
+    T -->|Morceau| M["SCMixer · Master"]
+    T -->|Boucle| C["SCMixer · Cue"]
+    M --> S["Enceintes"]
+    C --> H["Casque"]
+```
+
+Ce montage nécessite deux sorties indépendantes pour les enceintes et le casque. Pour traiter une piste directement dans Renoise, vous pouvez aussi utiliser les effets **SC-VST**.
 
 ## [SCMixer 0.2.7](https://github.com/timox/SCMixer/releases/tag/v0.2.7)
 
