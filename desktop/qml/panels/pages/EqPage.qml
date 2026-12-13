@@ -217,7 +217,7 @@ Item {
                         const list = marks.map(mark => {
                             const column = page.columns.find(c => c.band === mark.key);
                             const name = column ? (page.field(mark.key)?.label || mark.key) : page.bandName(mark.key);
-                            const gain = Number.isFinite(mark.db) ? ", " + (mark.db >= 0 ? "+" : "") + mark.db.toFixed(1) + " dB" : "";
+                            const gain = Number.isFinite(mark.db) ? ", " + (mark.db >= 0 ? "+" : "") + Theme.decimal(mark.db, 1) + " dB" : "";
                             return {hz: mark.hz, label: name + " " + Theme.formatValue(mark.hz, "Hz", 0) + gain,
                                     color: column?.color || Theme.warn};
                         });

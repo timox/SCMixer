@@ -40,8 +40,8 @@ Rectangle {
             model: bench.compressorResult.cases || []
             delegate: Text {
                 required property var modelData
-                text: "Cas « " + modelData.case + " » : crête " + (modelData.peakDb === null ? "—" : modelData.peakDb.toFixed(1) + " dBFS")
-                      + ", RMS " + (modelData.rmsDb === null ? "—" : modelData.rmsDb.toFixed(1) + " dBFS")
+                text: "Cas « " + modelData.case + " » : crête " + (modelData.peakDb === null ? "—" : Theme.decimal(modelData.peakDb, 1) + " dBFS")
+                      + ", RMS " + (modelData.rmsDb === null ? "—" : Theme.decimal(modelData.rmsDb, 1) + " dBFS")
                 color: Theme.textPrimary
                 font.pixelSize: Theme.fontSmall
             }

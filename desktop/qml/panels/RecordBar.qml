@@ -29,7 +29,7 @@ Rectangle {
         var parts = ["Enregistrement Master : " + (stateLabels[recState] || recState)];
         if (recording.file) {
             parts.push(status.duration(recording.recordedSeconds));
-            parts.push((recording.bytes / 1000000).toFixed(1) + " Mo");
+            parts.push(Theme.decimal(recording.bytes / 1000000, 1) + " Mo");
             parts.push(String(recording.file).split(/[\\/]/).pop());
         }
         if (recording.stopReason === "error")
