@@ -99,7 +99,9 @@ ColumnLayout {
     function insertEffect(path) {
         if (path !== selectedPath) chooseEffect(path)
         if (problemFor(path, browsed)) return false
-        resource.insertOnChannels(sourceId, path, selectedPosition?.beforeStep ?? "", firstChannel, panel, begin("add"))
+        if (firstChannel > 1) resource.insertOnChannels(sourceId, path, selectedPosition?.beforeStep ?? "", firstChannel, panel, begin("add"))
+        else if (selectedPosition) resource.addBefore(sourceId,path,selectedPosition.beforeStep,panel,begin("add"))
+        else resource.add(sourceId,path,panel,begin("add"))
         return true
     }
     function open(instanceId) { focusInstance = instanceId || "" }
