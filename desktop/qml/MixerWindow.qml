@@ -127,12 +127,17 @@ FenetrePanneaux {
         onglet = index
         appliquerDisposition()
     }
+    property bool ownsService: true
     property bool quitRequested: false
     property bool stopForQuitPending: false
     property bool quitConfirmed: false
     property string quitError: ""
     function finishQuit() {
         if (!quitRequested || stopForQuitPending) return
+        if (!ownsService) {
+            close()
+            return
+        }
         const status = store?.engine?.status
         if (["starting", "restoring", "stopping"].includes(status)) return
         if (status === "stopped") {
@@ -223,7 +228,9 @@ FenetrePanneaux {
             spacing: Theme.space2
             Label {
                 Layout.maximumWidth: Theme.laneMapMenuWidth * 2
-                text: qsTr("La session en cours est conservée et rechargée au prochain démarrage. SuperCollider puis le moteur seront arrêtés.")
+                text: win.ownsService
+                    ? qsTr("La session en cours est conservée et rechargée au prochain démarrage. SuperCollider puis le moteur seront arrêtés.")
+                    : qsTr("Seule la fenêtre sera fermée. Le moteur et SuperCollider resteront dans leur état actuel.")
                 color: Theme.textSecondary
                 wrapMode: Text.Wrap
             }
@@ -243,7 +250,7 @@ FenetrePanneaux {
         }
     }
     onClosing: event => {
-        if (engineCommands && !quitConfirmed && store?.engine?.status !== "stopped") {
+        if (ownsService && engineCommands && !quitConfirmed && store?.engine?.status !== "stopped") {
             event.accepted = false
             quitRequested = true
             finishQuit()

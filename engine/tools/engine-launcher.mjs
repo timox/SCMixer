@@ -85,7 +85,7 @@ function logTail(file) {
   return fs.readFileSync(file, 'utf8').trimEnd().split(/\r?\n/).slice(-LOG_TAIL_LINES).join('\n');
 }
 
-export async function start(args, deps) {
+export async function start(args, deps, desktop = false) {
   const ctx = context(deps);
   const entries = await classify(ctx, deps);
   const alive = entries.find((e) => e.state === 'running');
@@ -96,12 +96,12 @@ export async function start(args, deps) {
       );
       return 1;
     }
-    deps.log(`Le service est déjà démarré (PID ${alive.entry.pid}).`);
+    deps.log(desktop ? '0' : `Le service est déjà démarré (PID ${alive.entry.pid}).`);
     return 0;
   }
   for (const { entry, state } of entries) {
     ctx.registry.remove(entry.pid);
-    if (state === 'reassigned')
+    if (!desktop && state === 'reassigned')
       deps.log(`PID ${entry.pid} réattribué à un autre programme ; non arrêté, retiré du registre.`);
   }
 
@@ -138,7 +138,7 @@ export async function start(args, deps) {
 
   for (let waited = 0; waited <= START_TIMEOUT_MS; waited += 250) {
     if (await engineStatus(ctx, deps, 2000, pid)) {
-      deps.log(`Service démarré (PID ${pid}) : ${ctx.base}. Journal : ${ctx.logFile}.`);
+      deps.log(desktop ? String(pid) : `Service démarré (PID ${pid}) : ${ctx.base}. Journal : ${ctx.logFile}.`);
       return 0;
     }
     if (!(await deps.listProcesses()).some((p) => p.pid === pid)) break;
@@ -150,7 +150,7 @@ export async function start(args, deps) {
   return 1;
 }
 
-export async function stop(deps) {
+export async function stop(deps, expectedPid) {
   const ctx = context(deps);
   const entries = await classify(ctx, deps);
   if (entries.length === 0) {
@@ -159,6 +159,7 @@ export async function stop(deps) {
   }
   let code = 0;
   for (const { entry, state } of entries) {
+    if (expectedPid !== undefined && entry.pid !== expectedPid) continue;
     if (state === 'gone') {
       ctx.registry.remove(entry.pid);
       deps.log(`PID ${entry.pid} déjà arrêté ; retiré du registre.`);
@@ -212,6 +213,9 @@ export async function status(deps) {
 
 export async function run(argv, deps = defaultDeps(process.env)) {
   const [command, ...args] = argv;
+  // L'interface reçoit le PID créé ou 0 si elle réutilise un service existant.
+  if (command === 'desktop-start') return start(args, deps, true);
+  if (command === 'desktop-stop' && args.length === 1 && /^[1-9]\d*$/.test(args[0])) return stop(deps, Number(args[0]));
   if (command === 'start') return start(args, deps);
   if (command === 'stop' && args.length === 0) return stop(deps);
   if (command === 'status' && args.length === 0) return status(deps);

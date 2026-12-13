@@ -137,6 +137,18 @@ TestCase {
         quitCommands.ack(true, "")
         tryCompare(fenetre, "visible", false)
     }
+    function test_serviceExterne_data() {
+        return [{tag: "menu", menu: true}, {tag: "fenêtre", menu: false}]
+    }
+    function test_serviceExterne(data) {
+        quitCommands.calls = 0
+        fenetre.engineCommands = quitCommands
+        fenetre.ownsService = false
+        if (data.menu) fenetre.confirmQuit()
+        else fenetre.close()
+        compare(quitCommands.calls, 0)
+        tryCompare(fenetre, "visible", false)
+    }
     function test_quitterAttendArretConfirme() {
         quitCommands.calls = 0
         fenetre.engineCommands = quitCommands
