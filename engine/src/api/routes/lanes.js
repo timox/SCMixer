@@ -123,6 +123,11 @@ function presentLane(lane, session, engine, variants) {
       step.status = state?.status ?? 'unavailable';
       step.canBypass = state?.status === 'active';
       if (state?.reason) step.reason = state.reason;
+      else if (!state)
+        step.reason =
+          engine.state().status === 'running'
+            ? 'Aucune instance de cet effet n’est ouverte dans le moteur (voir le journal, catégorie service).'
+            : 'Moteur arrêté : l’effet sera ouvert au démarrage.';
     }
     if (step.type === 'splitter') {
       step.canEditCuts = true;

@@ -17,12 +17,11 @@ Item {
     required property var view
     property real zoom: 1
     readonly property alias menus: menus
-    // « Ranger automatiquement » : la carte du couloir est rangée à la largeur visible (plusieurs rangées).
+    // « Ranger automatiquement » : colonnes et lignes sans limite de taille (LaneMap.arrangeLayout).
     function arrange(laneId) {
         const m = LaneMap.laneMap(view.lanes, laneId, view.mapOptions(laneId))
         if (!m) return
-        const width = (pan.width / Math.max(zoom, Theme.laneMapZoomMin)) - 2 * Theme.space4 - (framed ? 2 * Theme.laneMapGroupPadding : 0)
-        view.arrangePlacements(laneId, LaneMap.mapLayout(m, metrics, {}, width).positions)
+        view.arrangePlacements(laneId, LaneMap.arrangeLayout(m, metrics))
     }
     readonly property var metrics: ({
         nodeWidth: Theme.laneCardWidth, nodeHeight: Theme.laneCardHeight, nodeHeaderHeight: Theme.laneMapNodeHeaderHeight,

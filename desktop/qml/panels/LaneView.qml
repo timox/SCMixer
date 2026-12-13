@@ -325,6 +325,19 @@ ColumnLayout {
         next[laneId] = own;
         mapSettings.placements = JSON.stringify(next);
     }
+    // Côté d'attache choisi à la main pour un bout de lien (end : "from" ou "to") ; side vide : automatique.
+    function savePortSide(laneId, key, end, side, at) {
+        const next = Object.assign({}, placements);
+        const own = Object.assign({}, next[laneId]);
+        const ports = Object.assign({}, own["#ports"]);
+        const entry = Object.assign({}, ports[key]);
+        if (side) entry[end] = side; else delete entry[end];
+        if (side && Number.isFinite(at)) entry[end + "At"] = at; else delete entry[end + "At"];
+        if (Object.keys(entry).length) ports[key] = entry; else delete ports[key];
+        own["#ports"] = ports;
+        next[laneId] = own;
+        mapSettings.placements = JSON.stringify(next);
+    }
     function resetPlacements(laneId) {
         const next = Object.assign({}, placements);
         delete next[laneId];

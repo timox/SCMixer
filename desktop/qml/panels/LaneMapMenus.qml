@@ -83,8 +83,14 @@ Item {
         if (row && node?.step) view.select(row, node.step)
         show(stepMenu, item, position)
     }
-    function openLink(value, item, position) {
+    property string linkLane: ""
+    readonly property var linkPorts: (view.placementsFor(linkLane)["#ports"] || {})[link?.key ?? ""] || ({})
+    readonly property var portSides: [{side: "", label: qsTr("Automatique")}, {side: "right", label: qsTr("Droite")},
+                                      {side: "bottom", label: qsTr("Bas")}, {side: "top", label: qsTr("Haut")},
+                                      {side: "left", label: qsTr("Gauche")}]
+    function openLink(value, item, position, laneId) {
         link = value
+        linkLane = laneId ?? view.currentLane
         show(linkMenu, item, position)
     }
     function openPortal(node, ownerLane, item, position) {
@@ -427,6 +433,44 @@ Item {
         LaneMapMenuItem {
             text: qsTr("Rechercher dans la bibliothèque…")
             onTriggered: menus.view.libraryOpen = true
+        }
+        MenuSeparator {}
+        // Points d'attache : côté choisi à la main pour chaque bout du lien (enregistré avec les positions).
+        LaneMapMenu {
+            id: fromSideMenu
+            objectName: "lane-menu-link-from"
+            title: qsTr("Départ du lien")
+            Instantiator {
+                model: menus.portSides
+                delegate: LaneMapMenuItem {
+                    required property var modelData
+                    objectName: "lane-menu-link-from-" + (modelData.side || "auto")
+                    text: modelData.label
+                    checkable: true
+                    checked: (menus.linkPorts.from || "") === modelData.side
+                    onTriggered: menus.view.savePortSide(menus.linkLane, menus.link.key, "from", modelData.side)
+                }
+                onObjectAdded: (index, object) => fromSideMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => fromSideMenu.removeItem(object)
+            }
+        }
+        LaneMapMenu {
+            id: toSideMenu
+            objectName: "lane-menu-link-to"
+            title: qsTr("Arrivée du lien")
+            Instantiator {
+                model: menus.portSides
+                delegate: LaneMapMenuItem {
+                    required property var modelData
+                    objectName: "lane-menu-link-to-" + (modelData.side || "auto")
+                    text: modelData.label
+                    checkable: true
+                    checked: (menus.linkPorts.to || "") === modelData.side
+                    onTriggered: menus.view.savePortSide(menus.linkLane, menus.link.key, "to", modelData.side)
+                }
+                onObjectAdded: (index, object) => toSideMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => toSideMenu.removeItem(object)
+            }
         }
     }
 

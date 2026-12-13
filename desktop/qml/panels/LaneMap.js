@@ -313,6 +313,24 @@ function routePoints(a, b, m, laneGap) {
         pts.push([midX, a.y]); pts.push([midX, b.y]); pts.push([b.x, b.y])
         return pts
     }
+    if (!(a.side === "bottom" && b.side === "left") && !(a.side === "right" && b.side === "left")) {
+        // Autres couples (côtés choisis à la main ou poignées de bande) : amorces dans le sens de chaque
+        // côté, puis raccord orthogonal entre les amorces.
+        const dir = {left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1]}
+        const da = dir[a.side] || dir.right, db = dir[b.side] || dir.left
+        const p = [a.x + da[0] * m.linkStub, a.y + da[1] * m.linkStub]
+        const q = [b.x + db[0] * m.linkStub, b.y + db[1] * m.linkStub]
+        pts.push(p)
+        if (da[0] !== 0) {
+            const mx = db[0] !== 0 ? (p[0] + q[0]) / 2 : q[0]
+            pts.push([mx, p[1]]); pts.push([mx, q[1]])
+        } else {
+            const my = db[1] !== 0 ? (p[1] + q[1]) / 2 : q[1]
+            pts.push([p[0], my]); pts.push([q[0], my])
+        }
+        pts.push(q); pts.push([b.x, b.y])
+        return pts
+    }
     if (a.side === "bottom") {
         const midY = b.y - Math.max(r * 2, Math.min(gap, (b.y - a.y) / 2))
         pts.push([a.x, Math.max(a.y + r, midY)])
@@ -490,13 +508,74 @@ function mapLayout(map, m, saved, arrangeWidth) {
     let width = 0, height = 0
     for (const id in positions) { width = Math.max(width, positions[id].x + positions[id].w); height = Math.max(height, positions[id].y + positions[id].h) }
     for (const id in frames) { width = Math.max(width, frames[id].x + frames[id].w); height = Math.max(height, frames[id].y + frames[id].h) }
-    return {positions, frames, width, height, defaults}
+    return {positions, frames, width, height, defaults, ports: (saved || {})["#ports"] || {}}
 }
 
 // Poignée d'un nœud de la carte : les renvois ont leurs poignées au milieu de leur hauteur.
 function portPoint(node, box, handle, m) {
     if (isIo(node)) return handle === "in" ? {x: box.x, y: box.y + box.h / 2, side: "left"} : {x: box.x + box.w, y: box.y + box.h / 2, side: "right"}
     return handlePoint(node, box, handle, m)
+}
+
+// « Ranger automatiquement » : disposition en colonnes et en lignes, sans limite de taille.
+// Colonne = plus long chemin depuis les entrées ; ligne = 0 pour la chaîne principale, une ligne par bande
+// (bandes imbriquées sous leur parent) ; blocs d'une même case empilés. Les écarts laissent la place aux
+// cadres de bande et aux liens : la chaîne reste droite, les bandes sont parallèles entre leur répartiteur
+// et leur somme, et aucun lien ne passe sous un bloc. Rend {nœud: {x, y}}.
+function arrangeLayout(map, m) {
+    const ids = map.nodes.map(n => n.id)
+    const preds = new Map(ids.map(id => [id, []]))
+    for (const e of map.edges) if (preds.has(e.target) && preds.has(e.source)) preds.get(e.target).push(e.source)
+    const layer = new Map()
+    const depthOf = (id, seen) => {
+        if (layer.has(id)) return layer.get(id)
+        if (seen.has(id)) return 0
+        seen.add(id)
+        const l = preds.get(id).reduce((a, p) => Math.max(a, depthOf(p, seen) + 1), 0)
+        layer.set(id, l)
+        return l
+    }
+    for (const id of ids) depthOf(id, new Set())
+    // Les sorties ferment la dernière colonne.
+    const last = Math.max(0, ...[...layer.values()])
+    for (const n of map.outputs) layer.set(n.id, Math.max(layer.get(n.id) ?? 0, last))
+    // Lignes : bandes dans l'ordre, chaque bande suivie de ses bandes imbriquées.
+    const children = {}
+    for (const b of map.bands) (children[b.parent ?? ""] = children[b.parent ?? ""] || []).push(b)
+    const rowOf = {"": 0}
+    let next = 1
+    const walk = parent => { for (const b of children[parent] || []) { rowOf[b.id] = next++; walk(b.id) } }
+    walk("")
+    for (const b of map.bands) if (rowOf[b.id] === undefined) rowOf[b.id] = next++
+    const cells = new Map()
+    for (const n of map.nodes) {
+        const key = layer.get(n.id) + "/" + (rowOf[n.band ?? ""] ?? 0)
+        if (!cells.has(key)) cells.set(key, [])
+        cells.get(key).push(n)
+    }
+    const colW = [], rowH = []
+    for (const [key, list] of cells) {
+        const [c, r] = key.split("/").map(Number)
+        const sizes = list.map(n => isIo(n) ? {w: m.outputWidth, h: m.outputHeight} : nodeSize(n, m))
+        colW[c] = Math.max(colW[c] || 0, ...sizes.map(s => s.w))
+        rowH[r] = Math.max(rowH[r] || 0, sizes.reduce((a, s) => a + s.h, 0) + (list.length - 1) * m.ioGap)
+    }
+    const colGap = 3 * m.nodeGap + 2 * m.bandPadding
+    const rowGap = 2 * m.rowGap + m.bandTabHeight + 2 * m.bandPadding
+    const colX = [], rowY = []
+    for (let c = 0, x = 0; c < colW.length; c++) { colX[c] = x; x += (colW[c] || 0) + (colW[c] ? colGap : 0) }
+    for (let r = 0, y = 0; r < rowH.length; r++) { rowY[r] = y; y += (rowH[r] || 0) + (rowH[r] ? rowGap : 0) }
+    const result = {}
+    for (const [key, list] of cells) {
+        const [c, r] = key.split("/").map(Number)
+        let y = rowY[r] + (r > 0 ? m.bandTabHeight / 2 + m.bandPadding : 0)
+        for (const n of list) {
+            const size = isIo(n) ? {w: m.outputWidth, h: m.outputHeight} : nodeSize(n, m)
+            result[n.id] = {x: colX[c], y}
+            y += size.h + m.ioGap
+        }
+    }
+    return result
 }
 
 // Côtés d'un lien sortie → entrée selon la position relative des deux blocs, recalculés à chaque
@@ -510,6 +589,45 @@ function linkSides(sb, tb, m) {
     if (tb.x + tb.w <= sb.x - clear) return ["left", "right"]
     return ["right", "left"]
 }
+// Poignée sur un côté donné : entrée/sortie au milieu du côté (en-tête pour les côtés gauche et droit),
+// poignées de bande réparties le long du côté dans l'ordre des bandes.
+function endPoint(node, box, handle, side, m, at) {
+    // Position choisie à la main le long du côté (fraction 0..1, posée par glisser).
+    if (Number.isFinite(at)) {
+        const t = Math.max(0, Math.min(1, at))
+        if (side === "left" || side === "right") return {x: side === "left" ? box.x : box.x + box.w, y: box.y + t * box.h, side}
+        return {x: box.x + t * box.w, y: side === "top" ? box.y : box.y + box.h, side}
+    }
+    if (handle === "in" || handle === "out") return sidePoint(node, box, side, m)
+    const n = Number(String(handle).replace("band-", ""))
+    const count = node.bandHandles?.length || 1
+    if (side === "left" || side === "right")
+        return {x: side === "left" ? box.x : box.x + box.w, y: box.y + m.handleInset + (n - 1) * m.handleSpacing, side}
+    const step = Math.min(2 * m.handleSpacing, (box.w - 2 * m.handleInset) / Math.max(1, count - 1))
+    return {x: box.x + box.w - m.handleInset - (count - n) * step, y: side === "top" ? box.y : box.y + box.h, side}
+}
+// Côtés automatiques d'un lien : entrée/sortie selon la position des blocs (linkSides) ; poignées de bande :
+// répartiteur par le bas (par le haut si la cible est au-dessus), somme par la gauche (par le haut si la bande
+// arrive d'au-dessus, par le bas si elle arrive d'en dessous).
+function autoSides(edge, sb, tb, m) {
+    const clear = 2 * m.linkStub
+    const plain = linkSides(sb, tb, m)
+    const from = edge.sourceHandle === "out" ? plain[0] : (tb.y + tb.h <= sb.y - clear ? "top" : "bottom")
+    let to = plain[1]
+    if (edge.targetHandle !== "in")
+        to = sb.y + sb.h <= tb.y - clear ? "top" : sb.y >= tb.y + tb.h + clear ? "bottom" : "left"
+    return [from, to]
+}
+// Point d'attache lâché en (x, y) dans un bloc de taille (w, h) : côté le plus proche et position calée
+// sur le quart, le milieu ou les trois quarts du côté.
+function snapPort(x, y, w, h) {
+    const d = {left: x, right: w - x, top: y, bottom: h - y}
+    const side = Object.keys(d).reduce((a, b) => d[b] < d[a] ? b : a)
+    const raw = side === "left" || side === "right" ? y / Math.max(1, h) : x / Math.max(1, w)
+    const at = Math.max(1, Math.min(3, Math.round(raw * 4))) / 4
+    return {side, at}
+}
+function linkKey(edge) { return edge.source + ":" + edge.sourceHandle + ">" + edge.target + ":" + edge.targetHandle }
 function sidePoint(node, box, side, m) {
     const midY = isIo(node) ? box.y + box.h / 2 : box.y + Math.min(box.h, m.nodeHeaderHeight) / 2
     if (side === "left") return {x: box.x, y: midY, side}
@@ -524,17 +642,14 @@ function mapLinks(map, layout, m) {
     for (const edge of map.edges) {
         const sb = layout.positions[edge.source], tb = layout.positions[edge.target]
         if (!sb || !tb) continue
-        let a, b
-        if (edge.sourceHandle === "out" && edge.targetHandle === "in") {
-            const sides = linkSides(sb, tb, m)
-            a = sidePoint(nodes.get(edge.source), sb, sides[0], m)
-            b = sidePoint(nodes.get(edge.target), tb, sides[1], m)
-        } else {
-            a = portPoint(nodes.get(edge.source), sb, edge.sourceHandle, m)
-            b = portPoint(nodes.get(edge.target), tb, edge.targetHandle, m)
-        }
+        // Côtés choisis à la main (menu du lien), sinon automatiques.
+        const chosen = layout.ports?.[linkKey(edge)] || {}
+        const auto = autoSides(edge, sb, tb, m)
+        const src = nodes.get(edge.source), tgt = nodes.get(edge.target)
+        const a = endPoint(src, sb, edge.sourceHandle, chosen.from || auto[0], m, chosen.from ? chosen.fromAt : undefined)
+        const b = endPoint(tgt, tb, edge.targetHandle, chosen.to || auto[1], m, chosen.to ? chosen.toAt : undefined)
         const pts = routePoints(a, b, m)
-        result.push(Object.assign({}, edge, {path: svgRounded(pts, m.linkRadius), from: a, to: b, mid: midPoint(pts)}))
+        result.push(Object.assign({}, edge, {key: linkKey(edge), path: svgRounded(pts, m.linkRadius), from: a, to: b, mid: midPoint(pts)}))
     }
     return result
 }

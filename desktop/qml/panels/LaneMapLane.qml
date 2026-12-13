@@ -30,11 +30,21 @@ Item {
     readonly property var links: map ? LaneMap.mapLinks(map, layout, metrics) : []
     // Position d'une poignée d'entrée ou de sortie dans son bloc : celle du lien qui y aboutit (côté choisi
     // selon la position des blocs), sinon la place par défaut.
+    // Point d'attache glissé puis lâché sur le bord du bloc : côté et position enregistrés pour son lien.
+    function dropPort(nodeItem, nodeId, handle, scenePoint) {
+        const link = laneItem.links.find(l => (l.source === nodeId && l.sourceHandle === handle)
+                                             || (l.target === nodeId && l.targetHandle === handle))
+        if (!link) return
+        const p = nodeItem.mapFromItem(null, scenePoint.x, scenePoint.y)
+        const snap = LaneMap.snapPort(p.x, p.y, nodeItem.width, nodeItem.height)
+        const end = link.source === nodeId && link.sourceHandle === handle ? "from" : "to"
+        laneItem.view.savePortSide(laneItem.laneId, link.key, end, snap.side, snap.at)
+    }
     function portOffset(nodeId, handle) {
         const box = laneItem.layout?.positions?.[nodeId]
-        const link = laneItem.links.find(l => handle === "out" ? l.source === nodeId && l.sourceHandle === "out"
-                                                      : l.target === nodeId && l.targetHandle === "in")
-        const p = box && link ? (handle === "out" ? link.from : link.to) : null
+        const link = laneItem.links.find(l => (l.source === nodeId && l.sourceHandle === handle)
+                                             || (l.target === nodeId && l.targetHandle === handle))
+        const p = box && link ? (link.source === nodeId && link.sourceHandle === handle ? link.from : link.to) : null
         return p ? {x: p.x - box.x, y: p.y - box.y} : null
     }
     readonly property real chrome: framed ? Theme.laneMapGroupHeaderHeight + Theme.laneMapGroupPadding : 0
@@ -280,7 +290,7 @@ Item {
                 HoverHandler { id: spotHover }
                 TapHandler {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onTapped: eventPoint => laneItem.canvas.menus.openLink(spot.modelData, spot, eventPoint.position)
+                    onTapped: eventPoint => laneItem.canvas.menus.openLink(spot.modelData, spot, eventPoint.position, laneItem.laneId)
                 }
                 Rectangle {
                     objectName: "lane-hidden-" + spot.modelData.id
@@ -402,6 +412,13 @@ Item {
                     delegate: Rectangle {
                         required property string modelData
                         readonly property var at: laneItem.portOffset(node.modelData.id, modelData)
+                        objectName: "lane-port-" + node.modelData.id + "-" + modelData
+                        HoverHandler { cursorShape: Qt.SizeAllCursor }
+                        DragHandler {
+                            target: null
+                            enabled: !!parent.at
+                            onActiveChanged: if (!active) laneItem.dropPort(node, node.modelData.id, parent.modelData, centroid.scenePosition)
+                        }
                         width: Theme.laneMapPortSize
                         height: width
                         radius: width / 2
@@ -417,8 +434,13 @@ Item {
                     model: node.modelData.bandHandles || []
                     delegate: Rectangle {
                         required property var modelData
-                        readonly property var point: LaneMap.handlePoint(node.modelData, {x: 0, y: 0, w: node.width, h: node.height}, modelData.handle, laneItem.metrics)
+                        readonly property var point: laneItem.portOffset(node.modelData.id, modelData.handle) ?? LaneMap.handlePoint(node.modelData, {x: 0, y: 0, w: node.width, h: node.height}, modelData.handle, laneItem.metrics)
                         objectName: "lane-handle-" + node.modelData.id + "-" + modelData.number
+                        HoverHandler { cursorShape: Qt.SizeAllCursor }
+                        DragHandler {
+                            target: null
+                            onActiveChanged: if (!active) laneItem.dropPort(node, node.modelData.id, parent.modelData.handle, centroid.scenePosition)
+                        }
                         width: Theme.laneMapHandleSize
                         height: width
                         radius: Theme.radiusTag
