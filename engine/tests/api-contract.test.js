@@ -27,6 +27,7 @@ test('openapi.yaml : OpenAPI 3.1 avec événements WebSocket', () => {
   const events = Object.keys(spec['x-websocket'].events).sort();
   assert.deepEqual(events, [
     'analyzerChanged',
+    'dspVariants.changed',
     'engineLog',
     'engineRuntimeChanged',
     'engineStateChanged',

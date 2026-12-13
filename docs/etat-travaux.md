@@ -23,8 +23,7 @@ Suivi actif au 13 décembre 2026, base main après la PR #67 (mise à jour des P
 - Essai interactif de l’application installée et des éditeurs natifs VST3 sur un poste audio : non réalisé par ce banc ; les tests audio automatisés et la qualification d’installeur ont réussi.
 - Les mesures CPU décrivent le poste et le pilote du banc, pas un engagement de latence ou d’xruns ASIO.
 - Essai sur vrai moteur à 30 sources : à faire sur le poste Windows (pas de banc Linux, choix utilisateur).
-- V11 : un changement fait dans l'interface TimoxVasio ne s'annonce pas tant que TimoxVasio ne publie pas d'événements de configuration ; V9 (variantes DSP) non traité.
-- Virgule décimale encore à appliquer dans 8 vues (MasterOverview, ResponsePanel, EqPage, LimiterPage, CompressorView, BenchPanel, RecordBar, EngineTab).
+- V11 : un changement fait dans l'interface TimoxVasio ne s'annonce pas tant que TimoxVasio ne publie pas d'événements de configuration.
 - La compatibilité de tous les plug-ins commerciaux et de leurs éditeurs n’est pas garantie par deux modules de qualification.
 
 ## Recoupement des PR fusionnées

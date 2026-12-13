@@ -1739,6 +1739,17 @@ x-websocket:
         properties:
           id: { type: string, const: routing }
           revision: { type: integer, minimum: 1 }
+    dspVariants.changed:
+      description: Une variante DSP a été copiée, modifiée ou supprimée (removed). id = « portée.étage » ; relire GET /api/processing-variants.
+      data:
+        type: object
+        additionalProperties: false
+        required: [id, revision, variantId]
+        properties:
+          id: { type: string, pattern: '^(source|output)\.[A-Za-z]+$' }
+          revision: { type: integer, minimum: 1 }
+          variantId: { type: string, minLength: 1 }
+          removed: { type: boolean, const: true }
     engineStateChanged:
       description: À chaque changement d'état du moteur.
       data: { $ref: '#/components/schemas/EngineState' }

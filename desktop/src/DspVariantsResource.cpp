@@ -8,6 +8,13 @@ DspVariantsResource::DspVariantsResource(ApiClient *api, QString scope, QString 
     , m_stage(stage)
 {
     connect(api, &ApiClient::connectedChanged, this, &DspVariantsResource::connectedChanged);
+    // V9 : la bibliothèque de l'étage suit dspVariants.changed (autre fiche, autre client). Pendant une
+    // commande de cette fiche, sa réponse fait foi.
+    connect(api, &ApiClient::eventReceived, this, [this](const QString &type, const QJsonObject &data) {
+        if (type == QStringLiteral("dspVariants.changed") && !m_pending
+            && data.value(QStringLiteral("id")).toString() == m_scope + QLatin1Char('.') + m_stage)
+            refresh();
+    });
 }
 
 void DspVariantsResource::refresh()
