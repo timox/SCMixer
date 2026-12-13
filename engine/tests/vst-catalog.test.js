@@ -249,3 +249,19 @@ test('cache illisible : récupération par scan ; politique illisible : chargeme
   broken.configure({ directories: [], blacklist: [] });
   assert.equal(await broken.resolve(local), await fs.realpath(local));
 });
+
+test('une nouvelle analyse conserve les canaux appris uniquement pour la même classe au même emplacement', async (t) => {
+  const { root, options, catalog } = await setup(t);
+  const location = await makeBundle(root, 'Delay', [effect()]);
+  await catalog.scan();
+  const stereo = { inputs: [2], outputs: [2] };
+  catalog.learnLayout(location, stereo);
+  await catalog.scan();
+  assert.deepEqual(catalog.layoutOf(location), stereo);
+  assert.deepEqual(new VstCatalog(options).layoutOf(location), stereo);
+
+  await fs.rm(location, { recursive: true });
+  await makeBundle(root, 'Delay', [{ ...effect(), CID: 'F'.repeat(32) }]);
+  await catalog.scan();
+  assert.equal(catalog.layoutOf(location), null);
+});

@@ -368,6 +368,11 @@ export class VstCatalog {
     };
     for (const file of targets || roots) await visit(file);
     if (signal.aborted) return;
+    // Fusionner après la collecte pour inclure les dispositions apprises pendant l’analyse.
+    for (const previous of this.effects) {
+      const current = found.get(previous.cid);
+      if (previous.layout && current && key(current.path) === key(previous.path)) current.layout = previous.layout;
+    }
     this.effects = [...found.values()].sort((a, b) => a.name.localeCompare(b.name) || a.cid.localeCompare(b.cid));
     if (!targets) this.scannedAt = new Date().toISOString();
     this.issues = issues;
