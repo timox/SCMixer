@@ -530,6 +530,8 @@ Item {
             enabled: menus.view.editable && ["bus", "source"].includes(menus.laneObject?.kind)
             note: ["bus", "source"].includes(menus.laneObject?.kind) ? "" : qsTr("nom fixe")
             onTriggered: { nameField.text = menus.laneObject.name || ""; renameDialog.open() }
+        }
+        LaneMapMenuItem {
             objectName: "lane-menu-copy-master"
             visible: menus.laneObject?.kind === "output" && menus.laneObject?.outputId === "cue"
             text: qsTr("Copier les réglages de Master")
