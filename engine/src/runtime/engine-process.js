@@ -1148,8 +1148,8 @@ export class EngineProcess extends EventEmitter {
   vstInserts(sourceId) {
     return this.#vst.inserts(sourceId);
   }
-  openVst(sourceId, instanceId, pluginPath, beforeStep) {
-    return this.#vst.open(sourceId, instanceId, pluginPath, beforeStep);
+  openVst(sourceId, instanceId, pluginPath, beforeStep, firstChannel) {
+    return this.#vst.open(sourceId, instanceId, pluginPath, beforeStep, firstChannel);
   }
   presetSession() {
     return this.#vst.presetSession();

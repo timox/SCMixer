@@ -54,6 +54,18 @@ public:
         m_client->command(route, owner, done,
                           {{"pluginPath", plugin}, {"beforeStage", beforeStage()}, {"beforeStep", step}});
     }
+    // Insertion avec le premier canal de la source envoyé à l'effet (1 : défaut) ; step vide : avant le mix.
+    Q_INVOKABLE void insertOnChannels(const QString &source, const QString &plugin, const QString &step,
+                                      int firstChannel, QObject *owner, QJSValue done)
+    {
+        QVariantMap body{{"pluginPath", plugin}, {"beforeStage", beforeStage()}};
+        if (!step.isEmpty())
+            body.insert("beforeStep", step);
+        if (firstChannel > 1)
+            body.insert("firstChannel", firstChannel);
+        m_client->command(ApiRoutes::putSourcesByIdInsertsByInstanceId(source, m_client->newInsertId()), owner, done,
+                          body);
+    }
     Q_INVOKABLE void eject(const QString &source, const QString &instance, qint64 generation, QObject *owner,
                            QJSValue done)
     {

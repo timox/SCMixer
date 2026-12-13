@@ -23,6 +23,18 @@ ColumnLayout {
     property var graph: []
     property string focusInstance: ""
     property string selectedPath: ""
+    // Premier canal de la source envoyé à l'effet quand il est plus étroit que la source.
+    property int firstChannel: 1
+    readonly property int effectWidth: selectedEffect?.layout?.inputs?.[0] ?? 0
+    readonly property var channelChoices: {
+        const width = source?.width || 2
+        const n = effectWidth
+        if (!n || n >= width) return []
+        const list = []
+        for (let first = 1; first - 1 + n <= width; ++first)
+            list.push({first, label: n === 1 ? qsTr("Canal %1").arg(first) : qsTr("Canaux %1 à %2").arg(first).arg(first + n - 1)})
+        return list
+    }
     property bool browsed: false
     property int revision: 0
     property var pending: ({})
@@ -68,21 +80,26 @@ ColumnLayout {
         const effect = (catalog.effects || []).find(e => e.path === path)
         if (effect && effect.status && effect.status !== "ready") return qsTr("Cet effet n’est pas prêt.")
         const width = source?.width || 2
-        if (effect?.layout && !(effect.layout.inputs?.[0] === width && effect.layout.outputs?.[0] === width))
-            return qsTr("Effet à %1 entrées et %2 sorties : cette source a %3 canaux.").arg(effect.layout.inputs?.[0] ?? 0).arg(effect.layout.outputs?.[0] ?? 0).arg(width)
+        const n = effect?.layout?.inputs?.[0]
+        if (n !== undefined && (n !== effect.layout.outputs?.[0] || n < 1))
+            return qsTr("Effet à %1 entrées et %2 sorties : entrées et sorties doivent avoir la même largeur.").arg(n).arg(effect.layout.outputs?.[0] ?? 0)
+        if (n !== undefined && n > width)
+            return qsTr("Effet à %1 canaux : cette source n’en a que %2.").arg(n).arg(width)
+        if (n !== undefined && firstChannel - 1 + n > width)
+            return qsTr("Canaux %1 à %2 hors de la source (%3 canaux).").arg(firstChannel).arg(firstChannel - 1 + n).arg(width)
         if (!effect && !fromBrowser) return qsTr("Cet effet ne figure plus dans le catalogue.")
         return ""
     }
     function chooseEffect(path, fromBrowser = false) {
         selectedPath = path || ""
+        firstChannel = 1
         browsed = fromBrowser
         errorText = ""
     }
     function insertEffect(path) {
         if (path !== selectedPath) chooseEffect(path)
         if (problemFor(path, browsed)) return false
-        if (selectedPosition) resource.addBefore(sourceId,path,selectedPosition.beforeStep,panel,begin("add"))
-        else resource.add(sourceId,path,panel,begin("add"))
+        resource.insertOnChannels(sourceId, path, selectedPosition?.beforeStep ?? "", firstChannel, panel, begin("add"))
         return true
     }
     function open(instanceId) { focusInstance = instanceId || "" }
@@ -302,6 +319,24 @@ ColumnLayout {
                 enabled: panel.libraryChoices.length > 0
                 Accessible.name: qsTr("Effet VST3 du catalogue")
                 onActivated: index => panel.chooseEffect(panel.libraryChoices[index].path)
+            }
+            RowLayout {
+                visible: panel.channelChoices.length > 0
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Canaux de la source traités")
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontSmall
+                }
+                Styled.ComboBox {
+                    objectName: "vst-insert-channels"
+                    Layout.fillWidth: true
+                    model: panel.channelChoices
+                    textRole: "label"
+                    currentIndex: panel.channelChoices.findIndex(c => c.first === panel.firstChannel)
+                    Accessible.name: qsTr("Canaux de la source envoyés à l’effet")
+                    onActivated: index => panel.firstChannel = panel.channelChoices[index].first
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
