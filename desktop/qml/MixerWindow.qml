@@ -172,6 +172,76 @@ FenetrePanneaux {
             wrapMode: Text.Wrap
         }
     }
+    // « Quitter » : la session courante est déjà conservée par le moteur (rechargée au démarrage) ; on peut
+    // en plus l'enregistrer comme preset. Puis arrêt de SuperCollider, fermeture de l'interface, et arrêt du
+    // service Node par main.cpp quand c'est l'interface qui l'a lancé.
+    function askQuit() {
+        quitPresetName.text = qsTr("Fermeture du %1").arg(new Date().toLocaleString(Qt.locale("fr_FR"), "d MMMM yyyy HH:mm"))
+        quitSavePreset.checked = false
+        quitDialog.open()
+    }
+    property var quitPresetTicket: 0
+    function confirmQuit() {
+        if (quitSavePreset.checked && presetsResource && quitPresetName.text.trim()) {
+            quitPresetTicket = presetsResource.save(quitPresetName.text.trim())
+            if (quitPresetTicket) return
+        }
+        quitRequested = true
+        finishQuit()
+    }
+    Connections {
+        target: win.presetsResource
+        ignoreUnknownSignals: true
+        function onSaved(request, name) {
+            if (!win.quitPresetTicket || request !== win.quitPresetTicket) return
+            win.quitPresetTicket = 0
+            win.quitRequested = true
+            win.finishQuit()
+        }
+        function onErrorChanged() {
+            if (!win.quitPresetTicket || !win.presetsResource.error) return
+            win.quitPresetTicket = 0
+            win.quitError = qsTr("Preset non enregistré : %1").arg(win.presetsResource.error)
+            quitErrorDialog.open()
+        }
+    }
+    Shortcut {
+        sequence: StandardKey.Quit
+        context: Qt.ApplicationShortcut
+        autoRepeat: false
+        onActivated: win.askQuit()
+    }
+    Styled.Dialog {
+        id: quitDialog
+        objectName: "quit-dialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("Quitter SCMixer")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: win.confirmQuit()
+        ColumnLayout {
+            spacing: Theme.space2
+            Label {
+                Layout.maximumWidth: Theme.laneMapMenuWidth * 2
+                text: qsTr("La session en cours est conservée et rechargée au prochain démarrage. SuperCollider puis le moteur seront arrêtés.")
+                color: Theme.textSecondary
+                wrapMode: Text.Wrap
+            }
+            Styled.CheckBox {
+                id: quitSavePreset
+                objectName: "quit-save-preset"
+                text: qsTr("Enregistrer aussi comme preset")
+                enabled: !!win.presetsResource
+            }
+            Styled.TextField {
+                id: quitPresetName
+                objectName: "quit-preset-name"
+                Layout.fillWidth: true
+                enabled: quitSavePreset.checked
+                Accessible.name: qsTr("Nom du preset")
+            }
+        }
+    }
     onClosing: event => {
         if (engineCommands && !quitConfirmed && store?.engine?.status !== "stopped") {
             event.accepted = false

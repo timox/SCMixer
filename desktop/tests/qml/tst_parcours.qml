@@ -98,6 +98,45 @@ TestCase {
         property var ack: null
         function stop(owner, done) { ++calls; ack = done }
     }
+    QtObject {
+        id: quitPresets
+        property string error: ""
+        property var names: []
+        signal saved(var request, string name)
+        function save(name) { names = names.concat([name]); return 7 }
+    }
+    // Menu « Quitter » : preset enregistré d'abord, puis arrêt de SuperCollider, puis fermeture.
+    function test_quitterParLeMenuAvecPreset() {
+        quitCommands.calls = 0
+        quitPresets.names = []
+        fenetre.engineCommands = quitCommands
+        fenetre.presetsResource = quitPresets
+        fenetre.askQuit()
+        const dialog = findChild(fenetre, "quit-dialog")
+        tryCompare(dialog, "opened", true)
+        verify(findChild(fenetre, "quit-preset-name").text.indexOf("Fermeture du") === 0)
+        findChild(fenetre, "quit-save-preset").checked = true
+        dialog.accept()
+        compare(quitPresets.names.length, 1)
+        compare(quitCommands.calls, 0)
+        compare(fenetre.visible, true)
+        quitPresets.saved(7, quitPresets.names[0])
+        compare(quitCommands.calls, 1)
+        quitCommands.ack(true, "")
+        tryCompare(fenetre, "visible", false)
+    }
+    function test_quitterParLeMenuSansPreset() {
+        quitCommands.calls = 0
+        fenetre.engineCommands = quitCommands
+        verify(findChild(fenetre, "app-quit"))
+        fenetre.askQuit()
+        const dialog = findChild(fenetre, "quit-dialog")
+        tryCompare(dialog, "opened", true)
+        dialog.accept()
+        compare(quitCommands.calls, 1)
+        quitCommands.ack(true, "")
+        tryCompare(fenetre, "visible", false)
+    }
     function test_quitterAttendArretConfirme() {
         quitCommands.calls = 0
         fenetre.engineCommands = quitCommands
