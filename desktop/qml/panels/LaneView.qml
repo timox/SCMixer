@@ -466,6 +466,37 @@ ColumnLayout {
         if (!row || !step?.canRemove) return;
         mutate(row, step.id, qsTr("Retrait demandé…"), done => resources.removeLaneStep(row.lane.id, step.id, row.lane.revision, view, done), "structural", false);
     }
+    // « Remplacer par » : entrée de la bibliothèque à la place d'une étape ajoutée (une révision).
+    function replaceStep(row, step, entry) {
+        if (!row || !step || !entry) return;
+        const body = {type: entry.type};
+        if (entry.stage) body.stage = entry.stage;
+        if (entry.variantId) body.variantId = entry.variantId;
+        mutate(row, step.id, qsTr("Remplacement demandé…"), done => resources.replaceLaneStep(row.lane.id, step.id, body, row.lane.revision, view, done), "structural", false);
+    }
+    // « Dupliquer vers un autre couloir » : le type est instancié en fin de couloir, avec les réglages copiés.
+    function duplicateTo(laneId, step, entry, after) {
+        const row = rowOf(laneId);
+        if (!row || !step || !entry) return;
+        const body = {type: entry.type, after: after ?? undefined};
+        if (entry.stage) body.stage = entry.stage;
+        if (entry.variantId) body.variantId = entry.variantId;
+        if (entry.type === "processing" && step.settings) body.settings = step.settings;
+        if (entry.type === "vst3") body.pluginPath = step.plugin?.path;
+        if (body.after === undefined) delete body.after;
+        mutate(row, "dup-" + step.id, qsTr("Copie demandée…"), done => resources.insertLaneStep(laneId, body, row.lane.revision, view, done), "structural", false);
+    }
+    function renameLane(laneId, name) {
+        const lane = lanes.find(l => l.id === laneId);
+        if (!lane || !name.trim()) return;
+        mutate(rowOf(laneId), laneId, qsTr("Renommage demandé…"), done => resources.renameLane(laneId, name.trim(), lane.revision, view, done), "rename", false);
+    }
+    // « Niveau d'envoi… » : niveau en dB d'une destination de couloir.
+    function setSendLevel(laneId, target, levelDb) {
+        const lane = lanes.find(l => l.id === laneId);
+        if (!lane || !Number.isFinite(levelDb)) return;
+        setDestinations(lane, (lane.destinations || []).map(d => d.kind === "lane" && d.laneId === target ? Object.assign({}, d, {levelDb}) : d), false);
+    }
     function removeBus(lane) {
         if (!lane?.canRemove) return;
         mutate(rowOf(lane.id), lane.id, qsTr("Retrait demandé…"), done => resources.removeBus(lane.id, lane.revision, view, done), "removedBus", false);

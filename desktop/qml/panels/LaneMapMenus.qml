@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
+import "../dsp"
 import "LaneMap.js" as LaneMap
 
 // Menus contextuels de la carte des couloirs (design system, Couloirs § 10.6), un par objet : étape,
@@ -199,6 +200,44 @@ Item {
                 onObjectRemoved: (index, object) => moveMenu.removeItem(object)
             }
         }
+        LaneMapMenu {
+            id: replaceMenu
+            title: qsTr("Remplacer par")
+            enabled: menus.view.editable && (menus.step?.custom === true || menus.step?.type === "vst3")
+            Instantiator {
+                model: replaceMenu.enabled ? menus.libraryAt(menus.stepOwner, menus.previousOf(menus.stepOwner, menus.step.id))
+                    .filter(c => c.entry.type === "processing" && !(c.entry.stage === menus.step.stage && c.entry.variantId === menus.step.variantId)) : []
+                delegate: LaneMapMenuItem {
+                    required property var modelData
+                    text: modelData.entry.label || modelData.entry.stage
+                    onTriggered: menus.view.replaceStep(menus.stepRow, menus.step, modelData.entry)
+                }
+                onObjectAdded: (index, object) => replaceMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => replaceMenu.removeItem(object)
+            }
+        }
+        LaneMapMenu {
+            id: duplicateMenu
+            objectName: "lane-menu-duplicate"
+            title: qsTr("Dupliquer vers un autre couloir")
+            enabled: menus.view.editable && duplicateMenu.targets.length > 0
+            // Couloirs dont la bibliothèque accepte ce type ; insertion à la dernière place acceptée.
+            readonly property var targets: !menus.step ? [] : menus.view.lanes.filter(l => l.id !== menus.stepOwner?.id).flatMap(l => {
+                const entry = (l.library || []).find(e => menus.step.type === "vst3" ? e.type === "vst3"
+                    : e.type === "processing" && e.stage === menus.step.stage && (e.variantId ?? "") === (menus.step.variantId ?? ""))
+                return entry && (entry.after || []).length ? [{lane: l, entry, after: entry.after[entry.after.length - 1]}] : []
+            })
+            Instantiator {
+                model: duplicateMenu.targets
+                delegate: LaneMapMenuItem {
+                    required property var modelData
+                    text: modelData.lane.name || modelData.lane.id
+                    onTriggered: menus.view.duplicateTo(modelData.lane.id, menus.step, modelData.entry, modelData.after)
+                }
+                onObjectAdded: (index, object) => duplicateMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => duplicateMenu.removeItem(object)
+            }
+        }
         MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-remove"
@@ -208,6 +247,45 @@ Item {
             note: menus.step?.canRemove === true ? "" : ["input", "mix"].includes(menus.step?.stage) ? qsTr("toujours présente") : qsTr("étape fixe : se contourne")
             onTriggered: removeDialog.open()
         }
+    }
+    Styled.Dialog {
+        id: renameDialog
+        objectName: "lane-rename-dialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("Renommer le couloir")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        Styled.TextField {
+            id: nameField
+            objectName: "lane-rename-field"
+            width: Theme.laneMapMenuWidth
+            Accessible.name: qsTr("Nom du couloir")
+        }
+        onAccepted: menus.view.renameLane(menus.laneId, nameField.text)
+    }
+    Styled.Dialog {
+        id: levelDialog
+        objectName: "lane-send-level-dialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("Niveau d’envoi (dB)")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        Styled.TextField {
+            id: levelField
+            objectName: "lane-send-level-field"
+            width: Theme.laneMapMenuWidth
+            Accessible.name: qsTr("Niveau d’envoi en dB")
+        }
+        onAccepted: menus.view.setSendLevel(menus.portalLane, menus.portal.target, Number(levelField.text.trim().replace(",", ".")))
+    }
+    DspSheetButton {
+        id: sendSheet
+        visible: false
+        stage: "mx_lane_send"
+        descriptors: menus.view.parameters?.internalSynthDefs?.[stage] || ({})
+        dspLibrary: menus.view.dspLibrary
+        dspTarget: ({scope: "synthdef", targetId: ""})
+        context: ({width: 1, targetLabel: menus.portal?.name ?? ""})
     }
     Styled.Dialog {
         id: removeDialog
@@ -385,6 +463,21 @@ Item {
             onTriggered: menus.view.toggleSend(menus.portalLane, menus.portal.target)
         }
         LaneMapMenuItem {
+            objectName: "lane-menu-send-level"
+            visible: menus.portal?.kind === "send"
+            text: qsTr("Niveau d’envoi…")
+            detail: menus.portal ? Theme.formatValue(menus.portal.levelDb ?? 0, "dB", 0.1) : ""
+            enabled: menus.view.editable
+            onTriggered: { levelField.text = Theme.formatValue(menus.portal.levelDb ?? 0, "", 0.1); levelDialog.open() }
+        }
+        LaneMapMenuItem {
+            objectName: "lane-menu-send-sheet"
+            visible: menus.portal?.kind === "send"
+            text: qsTr("Fiche DSP de l’envoi")
+            enabled: !!sendSheet.descriptors?.implementation
+            onTriggered: sendSheet.openDetached()
+        }
+        LaneMapMenuItem {
             text: menus.portal?.kind === "arrival" ? qsTr("Régler les envois de %1…").arg(menus.portal?.name ?? "") : qsTr("Régler les envois…")
             enabled: menus.view.editable
             onTriggered: menus.view.editDestinations(menus.portal.kind === "arrival" ? menus.portal.lane : menus.portalLane)
@@ -430,6 +523,13 @@ Item {
             enabled: menus.view.editable && menus.laneObject?.canSolo === true
             detail: qsTr("S")
             onTriggered: menus.view.monitor(menus.view.rowOf(menus.laneId), {solo: !menus.laneObject.solo}, false)
+        }
+        LaneMapMenuItem {
+            objectName: "lane-menu-rename"
+            text: qsTr("Renommer…")
+            enabled: menus.view.editable && ["bus", "source"].includes(menus.laneObject?.kind)
+            note: ["bus", "source"].includes(menus.laneObject?.kind) ? "" : qsTr("nom fixe")
+            onTriggered: { nameField.text = menus.laneObject.name || ""; renameDialog.open() }
         }
         LaneMapMenuItem {
             text: qsTr("Régler les envois…")
