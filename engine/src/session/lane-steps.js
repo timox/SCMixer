@@ -109,7 +109,19 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
   }
   if (request.type === 'processing') {
     const stage = variant?.stage ?? entry.stage;
-    const settings = variant ? structuredClone(variant.settings) : defaultSourceProcessing()[stage];
+    let settings = variant ? structuredClone(variant.settings) : defaultSourceProcessing()[stage];
+    // Copie d'une étape (« Dupliquer vers un autre couloir ») : le type est instancié, puis reçoit les réglages
+    // de l'étape copiée tels qu'au moment de la copie. Le modèle d'une variante reste celui de la variante.
+    if (request.settings) {
+      const { inserted, ...copied } = request.settings;
+      if (variant && copied.model !== undefined && copied.model !== variant.model)
+        fail('VALIDATION', 'Le modèle copié diffère de celui de la variante.');
+      settings = parse(
+        variantSettingsSchema(variant?.scope ?? 'source', stage),
+        { ...settings, ...copied },
+        'Réglages',
+      );
+    }
     if ('inserted' in settings) settings.inserted = true;
     const step = {
       id: id('step'),
@@ -228,4 +240,17 @@ export function editCustomStep(step, edit) {
     );
     step.model = step.settings.model ?? step.model;
   }
+}
+
+/**
+ * Remplace une étape ajoutée (copie de traitement, VST3) par une autre de la bibliothèque, à la même place,
+ * en une seule révision : retrait puis insertion après l'étape qui la précédait.
+ */
+export function replaceLaneStep(session, lane, stepId, request, nyquist, effect, variant) {
+  const { steps, index, step } = locateStep(lane, stepId);
+  if (!(step.custom || step.type === 'vst3'))
+    fail('VALIDATION', 'Une étape fixe ne se remplace pas : la contourner ou la retirer.');
+  const after = steps[index - 1]?.id ?? null;
+  removeLaneStep(session, lane, stepId);
+  return addLaneStep(session, lane, { ...request, after: after ?? undefined }, nyquist, effect, variant);
 }

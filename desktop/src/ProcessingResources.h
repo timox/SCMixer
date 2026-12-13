@@ -71,6 +71,12 @@ public:
                                     QJSValue done);
     Q_INVOKABLE void removeLaneStep(const QString &lane, const QString &step, qint64 revision, QObject *owner,
                                     QJSValue done);
+    // « Remplacer par » : nouvelle étape de la bibliothèque à la place d'une étape ajoutée, en une révision.
+    Q_INVOKABLE void replaceLaneStep(const QString &lane, const QString &step, QVariantMap replacement, qint64 revision,
+                                     QObject *owner, QJSValue done);
+    // « Renommer… » : bus (nom du couloir) ou source (nom de la source).
+    Q_INVOKABLE void renameLane(const QString &lane, const QString &name, qint64 revision, QObject *owner,
+                                QJSValue done);
     Q_INVOKABLE void editLaneCut(const QString &lane, const QString &step, bool add, double hz, qint64 revision,
                                  QObject *owner, QJSValue done);
     Q_INVOKABLE void undoLane(const QString &lane, const QString &token, qint64 revision, QObject *owner,

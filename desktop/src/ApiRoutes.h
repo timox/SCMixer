@@ -201,6 +201,11 @@ inline Operation postLanesByIdSteps(const QString &id)
     return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps")};
 }
 
+inline Operation postLanesByIdStepsByStepIdReplace(const QString &id, const QString &stepId)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/replace")};
+}
+
 inline Operation patchLanesByIdMonitor(const QString &id)
 {
     return {QStringLiteral("PATCH"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/monitor")};
@@ -239,6 +244,11 @@ inline Operation putLanesByIdDestinations(const QString &id)
 inline Operation deleteLanesById(const QString &id)
 {
     return {QStringLiteral("DELETE"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
+}
+
+inline Operation patchLanesById(const QString &id)
+{
+    return {QStringLiteral("PATCH"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
 inline Operation getLanesById(const QString &id)

@@ -9,6 +9,7 @@ import {
   editCut,
   editCustomStep,
   customMoveTargets,
+  replaceLaneStep,
 } from '../../session/lane-steps.js';
 import {
   reaches,
@@ -27,6 +28,7 @@ import {
   setSourceBand,
   setSourcePresence,
   OPTIONAL_SOURCE_STAGES,
+  patchSource,
 } from '../../session/session-model.js';
 import { outputChannelsCode } from '../../sc/commands.js';
 import { assertModelsAvailable } from '../../contract/models.js';
@@ -208,6 +210,8 @@ export function registerLaneRoutes(api, engine, variants) {
       type: z.literal('processing'),
       stage: z.string(),
       variantId: z.string().optional(),
+      // Réglages de l'étape copiée (« Dupliquer vers un autre couloir ») ; validés par le schéma de l'étage.
+      settings: z.record(z.string(), z.json()).optional(),
     }),
     z.strictObject({ ...placement, type: z.literal('selector'), pointB: z.string().min(1) }),
     z.strictObject({ ...placement, type: z.literal('vst3'), pluginPath: z.string().min(1) }),
@@ -254,6 +258,58 @@ export function registerLaneRoutes(api, engine, variants) {
           );
         return addLaneStep(next, lane, data, engine.state().audioClock.sampleRate / 2, effect, variant);
       });
+    }),
+  );
+  // « Remplacer par » : nouvelle étape de la bibliothèque à la place d'une étape ajoutée, en une révision.
+  api.post(
+    '/lanes/:id/steps/:stepId/replace',
+    route(async (req, res) => {
+      const data = parse(insert, req.body, 'Remplacement');
+      if (!['processing', 'vst3'].includes(data.type) || data.after !== undefined)
+        throw new ApiError('VALIDATION', 400, 'Remplacer par un traitement ou un VST3, sans position.');
+      let effect;
+      if (data.type === 'vst3') {
+        const { host, origin } = req.headers;
+        if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host ?? '') || (origin && origin !== 'http://' + host))
+          throw new ApiError('VALIDATION', 400, 'Commande VST3 locale attendue.');
+        effect = await engine.vstCatalog.describe(data.pluginPath);
+      }
+      const variant = data.variantId ? variants.get(data.variantId) : undefined;
+      await change(req, res, data.revision, (lane, next) => {
+        if (variant && variant.stage !== data.stage)
+          throw new ApiError('VALIDATION', 400, 'Cette variante est incompatible avec cet étage.');
+        return replaceLaneStep(
+          next,
+          lane,
+          req.params.stepId,
+          data,
+          engine.state().audioClock.sampleRate / 2,
+          effect,
+          variant,
+        );
+      });
+    }),
+  );
+  // Renommer un couloir : le nom d'un bus est celui du couloir, celui d'une source est le nom de la source.
+  // Sorties et bandes ont un nom fixe.
+  api.patch(
+    '/lanes/:id',
+    route(async (req, res) => {
+      const { name, revision } = parse(
+        z.strictObject({ name: z.string().trim().min(1).max(64), revision: z.number().int().positive() }),
+        req.body,
+        'Nom du couloir',
+      );
+      const session = await engine.mutate((current) => {
+        const lane = findLane(current, req.params.id);
+        if (lane.revision !== revision) throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé.');
+        if (lane.kind === 'source') return { session: patchSource(current, lane.sourceId, { name }) };
+        if (lane.kind !== 'bus') throw new ApiError('VALIDATION', 400, 'Le nom de ce couloir est fixe.');
+        const next = structuredClone(current);
+        findLane(next, lane.id).name = name;
+        return { session: materialize(next, current) };
+      });
+      res.json({ lane: laneView(findLane(session, req.params.id), session, engine) });
     }),
   );
   api.delete(

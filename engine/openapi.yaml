@@ -719,6 +719,24 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
+  /api/lanes/{id}/steps/{stepId}/replace:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: stepId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Couloirs]
+      summary: Remplacer une étape ajoutée par une autre de la bibliothèque, à la même place
+      description: >
+        Une seule révision : l’étape (copie de traitement ou VST3) est retirée et la nouvelle est insérée après l’étape
+        qui la précédait. Une étape fixe ne se remplace pas (400). Le corps est celui de l’insertion, sans position.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LaneInsert' } } }
+      responses:
+        '200': { description: Couloir confirmé, content: { application/json: { schema: { $ref: '#/components/schemas/LaneStructuralReply' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/monitor:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -864,6 +882,32 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }
+    patch:
+      tags: [Couloirs]
+      summary: Renommer un couloir
+      description: >
+        Le nom d’un bus est celui du couloir ; celui d’une source est le nom de la source. Les sorties et les bandes
+        ont un nom fixe (400). La révision doit être celle du couloir confirmé (409 sinon).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, revision]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+                revision: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Couloir renommé
+          content:
+            application/json:
+              schema: { type: object, required: [lane], properties: { lane: { $ref: '#/components/schemas/Lane' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
     get:
       tags: [Couloirs]
       summary: Couloir et révision confirmés
@@ -1756,6 +1800,9 @@ components:
         after: { type: string }
         bands: { type: integer, minimum: 2, maximum: 6, description: Nombre de bandes ; le répartiteur crée un couloir de nature band par bande. }
         cuts: { type: array, items: { type: number, exclusiveMinimum: 0 } }
+        settings:
+          type: object
+          description: "Traitement seulement : réglages d’une étape copiée (« Dupliquer vers un autre couloir »). Le type est instancié puis reçoit ces réglages, validés par le schéma de l’étage ; le modèle d’une variante ne change pas."
       oneOf:
         - { properties: { type: { const: processing } }, required: [stage], not: { anyOf: [{required: [bands]}, {required: [cuts]}] } }
         - { properties: { type: { const: splitter } }, not: { required: [stage] } }
