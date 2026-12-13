@@ -248,24 +248,25 @@ int main(int argc, char *argv[])
     const QString engineDir = installRoot.filePath(QStringLiteral("engine"));
     const QString scDir = installRoot.filePath(QStringLiteral("supercollider"));
     // Service lancé par l'interface : il est arrêté à la sortie, aucun processus Node ne reste actif.
-    bool managedService = false;
+    qint64 managedPid = 0;
     if (!checking && envUrl.isEmpty()
         && QFileInfo::exists(QDir(engineDir).filePath(QStringLiteral("tools/engine-launcher.mjs")))
         && QFileInfo::exists(QDir(scDir).filePath(QStringLiteral("sclang.exe")))) {
         QProcess process;
         process.setProgram(QStringLiteral("node"));
-        process.setArguments(
-            {QStringLiteral("tools/engine-launcher.mjs"), QStringLiteral("start"), QStringLiteral("--sc-dir"), scDir});
+        process.setArguments({QStringLiteral("tools/engine-launcher.mjs"), QStringLiteral("desktop-start"),
+                              QStringLiteral("--sc-dir"), scDir});
         process.setWorkingDirectory(engineDir);
 #ifdef Q_OS_WIN
         process.setCreateProcessArgumentsModifier(
             [](QProcess::CreateProcessArguments *args) { args->flags |= CREATE_NO_WINDOW; });
 #endif
-        process.setProcessChannelMode(QProcess::MergedChannels);
+        process.setProcessChannelMode(QProcess::SeparateChannels);
         process.start();
         if (!process.waitForFinished(45000) || process.exitStatus() != QProcess::NormalExit
             || process.exitCode() != 0) {
-            const QString detail = QString::fromUtf8(process.readAll()).trimmed();
+            const QString detail
+                = QString::fromUtf8(process.readAllStandardOutput() + process.readAllStandardError()).trimmed();
             const QString message = detail.isEmpty() ? process.errorString() : detail;
             startupLog(message);
 #ifdef Q_OS_WIN
@@ -273,7 +274,8 @@ int main(int argc, char *argv[])
 #endif
             return 1;
         }
-        managedService = true;
+        // Un service réutilisé reste sous la responsabilité de son lanceur.
+        managedPid = process.readAllStandardOutput().trimmed().toLongLong();
     } else {
         startupLog(QStringLiteral("Installation : fichiers du moteur Node ou de SuperCollider introuvables"));
     }
@@ -390,6 +392,7 @@ int main(int argc, char *argv[])
     } else {
         startupLog(QStringLiteral("Qt/QML : thème introuvable, police système conservée"));
     }
+    engine.setInitialProperties({{QStringLiteral("ownsService"), managedPid > 0}});
     engine.loadFromModule("SCMixer.Desktop", "Main");
     if (engine.rootObjects().isEmpty()) {
         const QString message = QStringLiteral("Qt/QML : le module SCMixer.Desktop/Main ne s'est pas chargé.");
@@ -414,11 +417,12 @@ int main(int argc, char *argv[])
     if (parser.isSet(capture))
         captureTabs(&engine, &api, &store, &processing, parser.value(capture));
     const int code = app.exec();
-    if (managedService) {
+    if (managedPid > 0) {
         // Arrêt du service par son lanceur : SuperCollider d'abord (POST /api/engine/stop), puis Node.
         QProcess stop;
         stop.setProgram(QStringLiteral("node"));
-        stop.setArguments({QStringLiteral("tools/engine-launcher.mjs"), QStringLiteral("stop")});
+        stop.setArguments(
+            {QStringLiteral("tools/engine-launcher.mjs"), QStringLiteral("desktop-stop"), QString::number(managedPid)});
         stop.setWorkingDirectory(engineDir);
 #ifdef Q_OS_WIN
         stop.setCreateProcessArgumentsModifier(

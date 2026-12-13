@@ -166,3 +166,20 @@ test('une ancienne API ne peut pas être réutilisée par une autre installation
   assert.deepEqual(sys.killed, []);
   assert.deepEqual(sys.spawned, []);
 });
+
+test('interface : seul le lancement initial reçoit le PID à arrêter', async () => {
+  const sys = fakeSystem();
+  assert.equal(await run(['desktop-start', '--sc-dir', 'SC'], sys.deps), 0);
+  assert.deepEqual(sys.lines, ['5000']);
+  assert.deepEqual(sys.spawned[0].args, ['src/main.js', '--sc-dir', 'SC']);
+  sys.lines.length = 0;
+  assert.equal(await run(['desktop-start'], sys.deps), 0);
+  assert.deepEqual(sys.lines, ['0']);
+  assert.equal(sys.spawned.length, 1);
+  assert.equal(await run(['desktop-stop', '0'], sys.deps), 2);
+  assert.equal(await run(['desktop-stop', '4999'], sys.deps), 0);
+  assert.deepEqual(sys.killed, []);
+  assert.ok(!sys.requests.some((r) => r.method === 'POST'));
+  assert.equal(await run(['desktop-stop', '5000'], sys.deps), 0);
+  assert.deepEqual(sys.killed, [5000]);
+});
