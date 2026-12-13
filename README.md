@@ -1,6 +1,20 @@
 # SCMixer
 
-Console de mixage multi-source sur SuperCollider pour Windows, conçue pour fonctionner avec **TimoxVasio**. Le moteur s'appuie sur son pilote ASIO virtuel et son API locale pour l'audio et le routage ; TimoxVasio doit être installé et son moteur audio configuré. SCMixer affiche les routes TimoxVasio et gère ses sources ainsi que ses bus logiques Master/Cue.
+Console de mixage pour Windows qui utilise SuperCollider pour les traitements et TimoxVasio pour l’audio et le routage.
+
+## [SCMixer 0.2.7](https://github.com/timox/SCMixer/releases/tag/v0.2.7)
+
+- **VST3** — Appliquez un effet stéréo aux canaux 3 et 4 d’une source à quatre canaux, par exemple. Le catalogue conserve les entrées et sorties détectées et signale la fin de chaque analyse.
+- **Quitter** (Ctrl+Q) — Vous pouvez enregistrer un preset avant de fermer la console. Fermer SCMixer laisse tourner un service lancé séparément.
+
+### Versions compatibles
+
+| Composant | Version et rôle |
+|---|---|
+| [TimoxVasio 1.3.10](https://github.com/timox/TimoxVasio/releases/tag/v1.3.10) | **Requis.** Utilisez la version 1.3.10. SCMixer 0.2.7 prend en charge TimoxVasio à partir de la version 1.3.5 avec l’API 2.0. |
+| [SC-VST 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4) | **Facultatif.** Pour le routage entre applications, **TimoxVasio SC FX** requiert TimoxVasio 1.3.5 ou supérieur avec l’API 2.0 et le transport v10. **Timox SC FX Direct** fonctionne sans TimoxVasio. |
+
+Les deux effets SC-VST nécessitent une installation séparée de SuperCollider 3.14.1 x64. Si vous avez TimoxVasio 1.3.10, inutile de réinstaller la 1.3.5 proposée par SC FX.
 
 ```mermaid
 flowchart LR
@@ -37,7 +51,7 @@ Voir les [règles SC et vérifications](docs/plans/2026-12-11-couloirs-carte-tra
 
 Dans **Traitements**, les étages **Passe-haut** et **Passe-bas** d’une source proposent les modèles simples SuperCollider `HPF` et `LPF`. Leur réglage est la fréquence de coupure. Dans **Égaliseur → Bandes supplémentaires**, la forme **Passe-bande (BPF)** conserve la région autour de la fréquence centrale et atténue les deux extrémités du spectre. Sa largeur se règle en octaves. Les bandes supplémentaires traitent le signal en série.
 
-Le panneau **Inserts VST3** d’une source stéréo charge un effet avant Mix lorsque l’extension VSTPlugin est disponible. L’alerte identifie l’instance en panne et le retour au direct confirmé. Les inserts sont temporaires. [Installation de l’extension et essais de confinement](docs/vst3/qualification-hote.md)
+Dans **Ajouter un insert**, sélectionnez un effet dans la bibliothèque VST3 et choisissez les canaux de la source à traiter. Les autres canaux restent inchangés. [Détails sur l’extension VSTPlugin](docs/vst3/qualification-hote.md).
 
 ## Captures d’écran
 
@@ -57,12 +71,10 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 
 ## Installation
 
-Télécharger `SCMixer-<version>-Setup.exe` depuis la page [Releases](https://github.com/timox/SCMixer/releases). Prérequis vérifiés par l'installateur :
+1. Installez **Node.js 22 ou plus récent** dans le `PATH` et **TimoxVasio** avec son pilote ASIO. Configurez le moteur audio de TimoxVasio.
+2. Exécutez [SCMixer-0.2.7-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.7/SCMixer-0.2.7-Setup.exe). L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
 
-- Node.js 22 ou plus récent dans le `PATH` ;
-- le pilote ASIO TimoxVasio enregistré (`HKLM\SOFTWARE\ASIO\TimoxVasio`).
-
-SuperCollider 3.14.1 est embarqué. Les raccourcis ouvrent directement `scmixer.exe` (interface Qt), qui démarre le service Node.js fourni avec SCMixer. Les sources et leurs réglages sont restaurés au démarrage; sessions, presets et journaux restent dans `%LOCALAPPDATA%\SCMixer`, y compris après désinstallation.
+Les sessions, presets et journaux restent dans `%LOCALAPPDATA%\SCMixer`, y compris après désinstallation.
 
 ## Développement
 
@@ -81,6 +93,6 @@ SuperCollider est distribué sous licence GPL version 3 (`COPYING`, copié dans 
 
 ## État de la livraison
 
-Voir [l’état de référence SCMixer](docs/ETAT-SCMIXER.md) : version publiée, compatibilité TimoxVasio API 2.0, contrôles effectués et points restant à valider. Le [workflow manuel](docs/workflows.md) construit un installeur téléchargeable dans les artefacts GitHub et peut créer une release en brouillon.
+Consultez [l’historique de la migration vers l’API 2.0](docs/ETAT-SCMIXER.md). Le [workflow manuel](docs/workflows.md) construit un installeur téléchargeable dans les artefacts GitHub et peut créer une release en brouillon.
 
 État des validations et travaux : [suivi vérifié](docs/etat-travaux.md).
