@@ -61,11 +61,10 @@ Control {
     onConnectedChanged: Qt.callLater(refresh)
     onVisibleChanged: Qt.callLater(refresh)
     Component.onCompleted: Qt.callLater(refresh)
-    Timer {
-        interval: 800
-        repeat: true
-        running: panel.visible && panel.connected && panel.doc.scanning === true
-        onTriggered: panel.refresh()
+    // Pilotage par les événements : le catalogue suit vstCatalog.changed (réglage, début et fin d'analyse).
+    Connections {
+        target: panel.client
+        function onEventReceived(type, data) { if (type === "vstCatalog.changed") panel.refresh() }
     }
     Shortcut {
         sequences: [StandardKey.Find]

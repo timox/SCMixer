@@ -838,6 +838,9 @@ private slots:
         transport.reply(oldRead + 1, 201, R"({"id":"p1"})");
         QCOMPARE(saved.size(), 1);
         QCOMPARE(saved.first().first().toULongLong(), ticket);
+        // La liste suit presets.changed, pas la réponse de la commande.
+        QCOMPARE(transport.requests.size(), oldRead + 2);
+        emit channel.textReceived(R"({"type":"presets.changed","data":{"id":"p1","revision":1}})");
         transport.reply(oldRead + 2, 200, R"([{"id":"p1"}])");
         transport.reply(oldRead, 200, "[]");
         QCOMPARE(presets.list().size(), 1);
@@ -848,6 +851,7 @@ private slots:
         presets.remove("p1");
         QCOMPARE(transport.requests.last().method, QString("DELETE"));
         transport.reply(oldRead + 4, 204, {});
+        emit channel.textReceived(R"({"type":"presets.changed","data":{"id":"p1","revision":2,"removed":true}})");
         transport.reply(oldRead + 5, 200, "[]");
         QVERIFY(presets.list().isEmpty());
     }

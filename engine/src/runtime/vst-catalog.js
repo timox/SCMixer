@@ -140,7 +140,10 @@ const cachedCatalog = z.object({
 });
 
 export class VstCatalog {
-  constructor({ dataDir, defaultDirectories = defaultVstDirectories(), probe = probeVst3 } = {}) {
+  constructor({ dataDir, defaultDirectories = defaultVstDirectories(), probe = probeVst3, onChange = () => {} } = {}) {
+    // Pilotage par les événements : réglage, début et fin d'analyse s'annoncent (vstCatalog.changed).
+    this.revision = 0;
+    this.onChange = onChange;
     this.file = dataDir && path.join(dataDir, 'vst-catalog.json');
     this.cacheFile = dataDir && path.join(dataDir, 'vst-catalog-cache.json');
     this.defaultDirectories = normalizeList(defaultDirectories, false);
@@ -244,7 +247,13 @@ export class VstCatalog {
     if (rootsChanged) this.scannedAt = null;
     this.policyError = '';
     this.saveCache();
+    this.changed();
     return this.snapshot();
+  }
+
+  changed() {
+    this.revision += 1;
+    this.onChange({ id: 'catalog', revision: this.revision, scanning: Boolean(this.pending) });
   }
 
   blocked(location) {
@@ -293,9 +302,12 @@ export class VstCatalog {
     this.targeted = Boolean(targets);
     this.pending = this.collect(signal, targets)
       .finally(() => {
-        if (!signal.aborted) this.pending = null;
+        if (signal.aborted) return;
+        this.pending = null;
+        this.changed();
       })
       .then(() => this.snapshot());
+    this.changed();
     return this.pending;
   }
 

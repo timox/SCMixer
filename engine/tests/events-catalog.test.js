@@ -83,3 +83,20 @@ test('sources.changed et outputs.changed : un objet modifié s’annonce avec { 
   assert.equal(gone.data.removed, true);
   assert.ok(gone.data.revision > first.data.revision);
 });
+
+test('presets.changed et vstCatalog.changed : création, suppression et réglage s’annoncent', async (t) => {
+  const { startHarness } = await import('./helpers/api-harness.js');
+  const h = await startHarness();
+  t.after(() => h.close());
+  const events = [];
+  for (const name of ['presets.changed', 'vstCatalog.changed'])
+    h.engine.on(name, (data) => events.push({ name, data }));
+  const created = await h.call('POST', '/api/presets', { name: 'P' });
+  assert.equal(created.status, 201);
+  assert.deepEqual(events.at(-1), { name: 'presets.changed', data: { id: created.body.id, revision: 1 } });
+  await h.call('DELETE', '/api/presets/' + created.body.id);
+  assert.deepEqual(events.at(-1).data, { id: created.body.id, revision: 2, removed: true });
+  h.engine.vstCatalog.configure({ directories: [], blacklist: [] });
+  assert.equal(events.at(-1).name, 'vstCatalog.changed');
+  assert.equal(events.at(-1).data.scanning, false);
+});

@@ -13,6 +13,11 @@ Presets::Presets(ApiClient *client, QObject *parent)
             emit listChanged();
         }
     });
+    // Pilotage par les événements : la liste suit presets.changed, quelle que soit l'origine du changement.
+    connect(client, &ApiClient::eventReceived, this, [this](const QString &type, const QJsonObject &) {
+        if (type == QStringLiteral("presets.changed"))
+            refresh();
+    });
 }
 
 void Presets::setError(const QString &message)
@@ -67,7 +72,6 @@ void Presets::mutate(const ApiRoutes::Operation &route, const QVariantMap &body,
             }
             if (request)
                 emit saved(request, name);
-            refresh();
         },
         body);
 }
