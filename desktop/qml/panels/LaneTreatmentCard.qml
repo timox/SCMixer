@@ -19,7 +19,8 @@ Button {
     // Carte d'un couloir (Couloirs § 10) : la position vient de LaneMap.js et se règle en glissant la
     // carte (dragMoved / dragEnded) ; le clic droit ouvre le menu de l'étape (menuRequested). headerOnly :
     // cartes « Compactes », choisies dans l'en-tête de la carte, jamais par le zoom.
-    property bool mapped: false
+    // Toujours sur une carte de couloir depuis le retrait de la présentation Rangées.
+    property bool mapped: true
     property bool headerOnly: false
     signal menuRequested(var item, point position)
     signal dragMoved(point delta)
@@ -27,14 +28,6 @@ Button {
     readonly property var lane: card.row.lane
     readonly property var anchorsAfter: card.row.owner.moveTargets?.[modelData.id] || []
     objectName: "lane-step-" + modelData.id
-    readonly property var dimensions: card.canvas?.sceneCard || ({width:Theme.laneCardWidth,height:Theme.laneCardHeight,gap:Theme.laneCardGap})
-    readonly property var bounds: ({width:card.canvas?.cardAreaWidth || Theme.laneCardWidth,height:card.canvas?.height || Theme.laneCardHeight})
-    readonly property var placement: Presentation.cardPosition(index,bounds,dimensions,card.controller?.cardPositions?.[card.row.owner.id + "/" + modelData.id],card.canvas?.scene?.nodes?.[modelData.id],(card.canvas?.scene?.bands || []))
-    x: placement.x
-    y: placement.y
-    onXChanged: if (card.controller && !card.mapped) ++card.controller.wireRevision
-    onYChanged: if (card.controller && !card.mapped) ++card.controller.wireRevision
-    Component.onCompleted: if (controller && !mapped) ++controller.wireRevision
     width: card.canvas?.cardWidth || Theme.laneCardWidth
     height: card.headerOnly ? Theme.laneMapNodeHeaderHeight : Theme.laneCardHeight
     padding: 0
@@ -111,40 +104,9 @@ Button {
                 Accessible.name: qsTr("Déplacer %1 dans la chaîne").arg(card.text)
                 HoverHandler { id: moveHover }
                 ToolTip.visible: moveHover.hovered
-                ToolTip.text: qsTr("Glisser vers un emplacement + pour changer l’ordre du traitement")
+                ToolTip.text: qsTr("Alt + flèche ou menu « Déplacer » pour changer l’ordre du traitement")
                 Keys.onReturnPressed: card.pick()
                 Keys.onSpacePressed: card.pick()
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: !card.mapped && card.controller.editable && card.anchorsAfter.length > 0
-                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                    property point start
-                    property bool dragging: false
-                    onPressed: mouse => {
-                        start = Qt.point(mouse.x,mouse.y)
-                        card.choose()
-                        card.forceActiveFocus()
-                    }
-                    onPositionChanged: mouse => {
-                        if (!pressed || (!dragging && Math.hypot(mouse.x-start.x,mouse.y-start.y) < Qt.styleHints.startDragDistance)) return
-                        dragging = true
-                        card.controller.movingStep = {owner:card.row.owner.id,step:card.modelData}
-                        card.controller.locateMove(this,mouse.x,mouse.y)
-                    }
-                    onReleased: mouse => {
-                        const hit = dragging ? card.controller.locateMove(this,mouse.x,mouse.y) : null
-                        dragging = false
-                        card.controller.movingStep = null
-                        card.controller.dropHint = null
-                        if (hit) card.controller.move(card.lane,card.modelData,hit.after,false)
-                        else if (containsMouse) card.pick()
-                    }
-                    onCanceled: {
-                        dragging = false
-                        card.controller.movingStep = null
-                        card.controller.dropHint = null
-                    }
-                }
             }
             Label {
                 Layout.fillWidth: true
@@ -259,11 +221,10 @@ Button {
     onClicked: pick()
     TapHandler {
         acceptedButtons: Qt.RightButton
-        onTapped: eventPoint => card.mapped ? card.menuRequested(card, eventPoint.position) : card.openSheet()
+        onTapped: eventPoint => card.menuRequested(card, eventPoint.position)
     }
-    Keys.onMenuPressed: if (card.mapped) card.menuRequested(card, Qt.point(card.width / 2, card.height / 2))
+    Keys.onMenuPressed: card.menuRequested(card, Qt.point(card.width / 2, card.height / 2))
     DragHandler {
-        enabled: card.mapped
         target: null
         onActiveChanged: if (!active) card.dragEnded(true)
         onActiveTranslationChanged: if (active) card.dragMoved(Qt.point(centroid.scenePosition.x - centroid.scenePressPosition.x,
@@ -272,13 +233,6 @@ Button {
     onDoubleClicked: if (card.controller?.settingsAvailable(card.row, modelData) === true)
         card.controller.stageSelected(lane, modelData)
     Keys.onPressed: event => {
-        if (event.modifiers & Qt.ControlModifier && [Qt.Key_Left,Qt.Key_Right,Qt.Key_Up,Qt.Key_Down].includes(event.key)) {
-            const dx = event.key === Qt.Key_Left ? -Theme.gridStep : event.key === Qt.Key_Right ? Theme.gridStep : 0
-            const dy = event.key === Qt.Key_Up ? -Theme.gridStep : event.key === Qt.Key_Down ? Theme.gridStep : 0
-            card.controller.placeCard(card.row,modelData.id,{x:x+dx,y:y+dy},bounds,dimensions,(card.canvas?.scene?.bands || []))
-            event.accepted = true
-            return
-        }
         if (event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
             choose();
             card.controller.advance(event.key === Qt.Key_Left ? -1 : 1,true);
@@ -292,54 +246,6 @@ Button {
         if (after && anchorsAfter.includes(after)) {
             event.accepted = true;
             card.controller.move(lane, modelData, after, false);
-        }
-    }
-    Repeater {
-        model: card.mapped ? [] : card.modelData.type === "splitter" ? ["in","branch-out"] : card.modelData.type === "sum" ? ["branch-in","out"] : ["in","out"]
-        delegate: Rectangle {
-            required property string modelData
-            x: modelData.startsWith("branch-") ? (card.width-width)/2 : modelData === "in" ? -width/2 : card.width-width/2
-            y: modelData === "branch-in" ? -height/2 : modelData === "branch-out" ? card.height-height/2 : (card.height-height)/2
-            width: Theme.graphPinSize
-            height: width
-            radius: width/2
-            color: Theme.sigAudio
-            border.color: Theme.bgCanvas
-        }
-    }
-    MouseArea {
-        enabled: !card.mapped
-        anchors.fill: parent
-        anchors.bottomMargin: card.height - footer.y + Theme.space2
-        preventStealing: true
-        property point startPointer
-        property point startCard
-        property bool dragging: false
-        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-        onPressed: mouse => {
-            dragging = false
-            card.choose()
-            card.forceActiveFocus()
-            startPointer = mapToItem(card.canvas.contentItem,mouse.x,mouse.y)
-            startCard = Qt.point(card.x,card.y)
-        }
-        onPositionChanged: mouse => {
-            if (!pressed) return
-            const p = mapToItem(card.canvas.contentItem,mouse.x,mouse.y)
-            if (!dragging && Math.hypot(p.x-startPointer.x,p.y-startPointer.y) < Qt.styleHints.startDragDistance) return
-            dragging = true
-            card.controller.placeCard(card.row,card.modelData.id,
-                {x:startCard.x+p.x-startPointer.x,y:startCard.y+p.y-startPointer.y},card.bounds,card.dimensions,(card.canvas?.scene?.bands || []))
-        }
-        onReleased: mouse => {
-            if (!dragging && containsMouse) card.pick()
-            dragging = false
-        }
-        onDoubleClicked: if (card.controller.settingsAvailable(card.row,card.modelData))
-            card.controller.stageSelected(card.lane,card.modelData)
-        onCanceled: {
-            if (dragging) card.controller.placeCard(card.row,card.modelData.id,startCard,card.bounds,card.dimensions,(card.canvas?.scene?.bands || []))
-            dragging = false
         }
     }
 }
