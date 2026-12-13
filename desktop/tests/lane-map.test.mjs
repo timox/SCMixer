@@ -202,3 +202,27 @@ test('couloir vide : les étages absents du moteur ne sont ni dessinés ni compt
     assert.equal(Map_.isAbsent(absent('x')), true);
     assert.equal(Map_.isAbsent(fixedOff('x')), false);
 });
+
+test('mesure du spectre : un nœud traversé après l’étape, « Mesurer le spectre ici » sur le lien', () => {
+    const lane = source_('s', [step('s-input'), step('s-eq'), step('s-mix')]);
+    const plain = Map_.laneMap([lane, master()], 's', defaults);
+    const link = plain.edges.find((e) => e.source === 's-eq');
+    const choices = Map_.insertionChoices([lane, master()], link, defaults);
+    assert.equal(choices.spectrumPoint, 's@s-eq');
+    const map = Map_.laneMap([lane, master()], 's', {...defaults, spectrumPoints: {'s@s-eq': true}});
+    const probe = map.nodes.find((n) => n.kind === 'spectrum');
+    assert.deepEqual([probe.id, probe.after, probe.owner], ['s@s-eq', 's-eq', 's']);
+    assert.ok(map.edges.some((e) => e.source === 's-eq' && e.target === 's@s-eq'));
+    assert.ok(map.edges.some((e) => e.source === 's@s-eq' && e.target === 's-mix'));
+    // Depuis la mesure, le lien ne propose pas une seconde mesure ; l'entrée d'une bande (sortie du répartiteur)
+    // n'est pas une étape : la mesure se pose après une étape de la bande.
+    const fromProbe = map.edges.find((e) => e.source === 's@s-eq');
+    assert.equal(Map_.insertionChoices([lane, master()], fromProbe, defaults).spectrumPoint, null);
+    const {steps, lanes} = split('b', 2);
+    const bus = {id: 'b', kind: 'bus', name: 'Bus', revision: 1, steps, destinations: [{kind: 'lane', laneId: 'master'}]};
+    const bandMap = Map_.laneMap([bus, ...lanes, master()], 'b', defaults);
+    const fromSplit = bandMap.edges.find((e) => e.source === 'b-split');
+    const blocked = Map_.insertionChoices([bus, ...lanes, master()], fromSplit, defaults);
+    assert.equal(blocked.spectrumPoint, null);
+    assert.equal(blocked.spectrumReason, 'afterStep');
+});

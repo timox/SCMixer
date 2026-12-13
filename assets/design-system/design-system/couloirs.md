@@ -218,6 +218,11 @@ Le premier clic droit de la session est annoncé une fois par l'astuce « Clic d
 - La présentation **Liste** est un **tableau** : une ligne par couloir, colonnes Couloir, Type, Entrées, Étapes (« *n* actives · *n* contournées »), Destinations, M / S, Dans la liste. Pas de graphe, pas de glisser-déposer de cartes. Double-clic : ouvrir la carte.
 - **Transition (13 décembre 2026)** : l'application garde une troisième présentation, « **Rangées** », l'ancienne vue d'édition en rangées. Elle seule porte encore la colonne Spectre et l'éditeur de destinations en ligne. Elle disparaît quand ces deux fonctions auront leur place sur la carte.
 
+### 10.7 bis · Couloir vide et mesure du spectre (13 décembre 2026)
+
+- **Couloir vide** : une source neuve n'a que l'Entrée et le Mix dans le moteur. Un étage fixe absent (`inserted` false) n'est ni dessiné ni compté ; « Insérer ici » le propose à sa place fixe, « Retirer l'étape » le sort du graphe.
+- **Spectre à la demande** : « Mesurer le spectre ici » sur un lien pose une carte *Spectre* juste après l'étape d'où part le lien (point « couloir@étape »). Elle mesure le mid en tiers d'octave et n'a aucun effet sur le son. Clic droit : « Retirer la mesure ». Les points sont un réglage local de la vue ; seuls ceux des couloirs affichés sont mesurés. Pas de mesure juste à la sortie d'un répartiteur : la poser après une étape de la bande.
+
 ### 10.8 · Mise en œuvre (13 décembre 2026)
 
 - **Fait** : tout ce qui précède, sauf les actions de la liste ci-dessous. On insère aussi en glissant une tuile de la bibliothèque sur un lien. Le glisser d'une carte la place sur la surface sans changer l'ordre audio ; l'ordre se change par le menu « Déplacer ▸ après … ».

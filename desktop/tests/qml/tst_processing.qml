@@ -146,7 +146,7 @@ Rectangle {
         property var spectrumRequests: []
         function setLaneSpectrum(ids, owner, done) {
             spectrumRequests = spectrumRequests.concat([ids])
-            done({laneIds:ids, unplaced:[], bandsHz:Array.from({length:31}, (_, i) => 1000 * Math.pow(2, (i - 17) / 3)), rateHz:15}, "")
+            done({points:ids, unplaced:[], bandsHz:Array.from({length:31}, (_, i) => 1000 * Math.pow(2, (i - 17) / 3)), rateHz:15}, "")
         }
         function moveStep(lane, step, after, revision, owner, done) {
             ++moveCount
@@ -897,6 +897,35 @@ Rectangle {
                 tryCompare(view,"currentLane","map-src")
                 tryVerify(() => !!inMap(view,"lane-map-lane-map-src") && !inMap(view,"lane-map-lane-map-master"))
             } finally {
+                targets.change=null; tab.showLanes=false
+            }
+        }
+
+        // Spectre posé sur un lien (13 décembre 2026) : nœud traversé sur la carte, points des couloirs affichés
+        // envoyés au moteur, mesure reçue par l'événement laneSpectrum ; aucune commande audio.
+        function test_laneMapSpectrumPoint() {
+            targets.laneData=mapLanes(); targets.change=null; targets.spectrumRequests=[]
+            const view=mapView("map-master")
+            const points=["map-master@map-eq","map-low@map-comp"]
+            try {
+                points.forEach(p => view.setSpectrumPoint(p, true))
+                waitForPolish(view); waitForRendering(view)
+                tryVerify(() => !!inMap(view,"lane-spectrum-point-map-master@map-eq"))
+                verify(!!inMap(view,"lane-spectrum-point-map-low@map-comp"))
+                tryVerify(() => JSON.stringify(targets.spectrumRequests[targets.spectrumRequests.length-1])===JSON.stringify(["map-low@map-comp","map-master@map-eq"]))
+                compare(targets.change,null)
+                fakeApi.eventReceived("laneSpectrum",{laneId:"map-master",after:"map-eq",point:"map-master@map-eq",bands:Array(31).fill(-30)})
+                tryVerify(() => inMap(view,"lane-spectrum-point-map-master@map-eq").bands.length===31)
+                // Carte d'un autre couloir : ses points ne sont plus mesurés.
+                view.openLane("map-src")
+                tryVerify(() => targets.spectrumRequests[targets.spectrumRequests.length-1].length===0)
+                view.openLane("map-master")
+                tryVerify(() => targets.spectrumRequests[targets.spectrumRequests.length-1].length===2)
+                view.setSpectrumPoint("map-master@map-eq", false)
+                tryVerify(() => !inMap(view,"lane-spectrum-point-map-master@map-eq"))
+                tryVerify(() => JSON.stringify(targets.spectrumRequests[targets.spectrumRequests.length-1])===JSON.stringify(["map-low@map-comp"]))
+            } finally {
+                points.forEach(p => view.setSpectrumPoint(p, false))
                 targets.change=null; tab.showLanes=false
             }
         }

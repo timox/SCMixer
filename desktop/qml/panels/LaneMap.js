@@ -123,6 +123,18 @@ function describeGroup(lanes, lane, opts) {
         edges.push({id: source + ":" + sourceHandle + "→" + target + ":" + targetHandle, source, sourceHandle, target, targetHandle, kind,
                     skipped: skipped || [], absent: absent || [], owner: currentOwner})
     }
+    // Mesure du spectre posée après une étape (point « couloir@étape », réglage local de la vue) : un nœud de
+    // la carte, traversé par le signal sans le modifier. Rend le nouveau point de sortie, ou previous.
+    function probeAfter(owner, step, parentBand, depth, previous) {
+        const point = owner.id + "@" + step.id
+        if (!opts?.spectrumPoints?.[point] || !previous) return previous
+        const probe = {id: point, kind: "spectrum", point, after: step.id, step: null, owner: owner.id, band: parentBand, depth,
+                       hidden: false, bypassed: false}
+        nodes.push(probe)
+        link(previous.node, previous.handle, probe.id, "in", previous.through || previous.bypassed ? "bypass" : "chain",
+             previous.skipped, previous.absent)
+        return {node: probe.id, handle: "out", bypassed: false}
+    }
     // Parcourt la chaîne d'un couloir (racine ou bande) ; rend le dernier point de sortie {node, handle, through}.
     function visit(owner, parentBand, depth, from) {
         let previous = from
@@ -155,7 +167,10 @@ function describeGroup(lanes, lane, opts) {
                 link(previous.node, previous.handle, node.id, "in",
                      previous.through || previous.bypassed || kind === "bypassed" ? "bypass" : "chain", previous.skipped, previous.absent)
             previous = {node: node.id, handle: "out", bypassed: kind === "bypassed"}
-            if (step.type !== "splitter") continue
+            if (step.type !== "splitter") {
+                previous = probeAfter(owner, step, parentBand, depth, previous)
+                continue
+            }
             const sumIndex = sumAfter(steps, i, step.id)
             const sum = steps[sumIndex]
             const count = (step.bands || []).length
@@ -183,7 +198,7 @@ function describeGroup(lanes, lane, opts) {
                     link(exit.end.node, exit.end.handle, sum.id, exit.handle, exit.end.through || exit.end.bypassed ? "bypass" : "chain", exit.end.skipped, exit.end.absent)
                 }
                 currentOwner = owner.id
-                previous = {node: sum.id, handle: "out", bypassed: false}
+                previous = probeAfter(owner, sum, parentBand, depth, {node: sum.id, handle: "out", bypassed: false})
                 i = sumIndex
             }
         }
@@ -493,7 +508,7 @@ function mapLinks(map, layout, m) {
 //   (la plus tardive acceptée par le moteur), ou la raison qui l'empêche.
 function insertionChoices(lanes, edge, opts) {
     const owner = lanes.find(l => l.id === edge.owner)
-    if (!owner) return {here: [], elsewhere: [], insertHere: [], insertElsewhere: [], library: []}
+    if (!owner) return {here: [], elsewhere: [], insertHere: [], insertElsewhere: [], library: [], spectrumPoint: null, spectrumReason: "afterStep"}
     const steps = owner.steps || []
     const from = steps.findIndex(s => s.id === edge.source)
     let to = steps.findIndex(s => s.id === edge.target)
@@ -517,7 +532,11 @@ function insertionChoices(lanes, edge, opts) {
         for (const c of candidates) if (allowed.includes(c)) after = c
         return {entry, after, reason: entry.reason || (after === undefined ? "notHere" : "")}
     })
-    return {owner: owner.id, here, elsewhere, insertHere, insertElsewhere, library}
+    // Mesure du spectre ici : juste après l'étape d'où part le lien (pas après un répartiteur ni une mesure).
+    const after = steps.find(s => s.id === edge.source)
+    const spectrumPoint = after && after.type !== "splitter" && !isAbsent(after) ? owner.id + "@" + after.id : null
+    return {owner: owner.id, here, elsewhere, insertHere, insertElsewhere, library, spectrumPoint,
+            spectrumReason: spectrumPoint ? "" : (after?.type === "splitter" ? "inBand" : "afterStep")}
 }
 
 // Compte d'étapes d'un couloir (bandes comprises), hors répartiteurs et sommes : « n actives · n contournées ».
