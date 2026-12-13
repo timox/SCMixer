@@ -34,6 +34,35 @@ private slots:
         QCOMPARE(store.master().value("mix").toMap().value("volume").toDouble(), 1.0);
     }
 
+    // Pilotage par les événements (V1, V7) : un instantané identique ne réannonce rien ; une sortie
+    // modifiée n'annonce que les sorties.
+    void identicalSnapshotAnnouncesNothing()
+    {
+        StateStore store;
+        const QJsonObject state = fixture("state.json");
+        store.applyState(state);
+        QSignalSpy engine(&store, &StateStore::engineChanged);
+        QSignalSpy outputs(&store, &StateStore::outputsChanged);
+        QSignalSpy recording(&store, &StateStore::recordingChanged);
+        QSignalSpy configuration(store.sources(), &SourceListModel::configurationChanged);
+        store.applyState(state);
+        QCOMPARE(engine.size(), 0);
+        QCOMPARE(outputs.size(), 0);
+        QCOMPARE(recording.size(), 0);
+        QCOMPARE(configuration.size(), 0);
+
+        QJsonObject changed = state;
+        QJsonObject allOutputs = changed.value("outputs").toObject();
+        QJsonObject master = allOutputs.value("master").toObject();
+        master.insert("solo", !master.value("solo").toBool());
+        allOutputs.insert("master", master);
+        changed.insert("outputs", allOutputs);
+        store.applyState(changed);
+        QCOMPARE(outputs.size(), 1);
+        QCOMPARE(engine.size(), 0);
+        QCOMPARE(configuration.size(), 0);
+    }
+
     void meterUpdatesOnlyMeterRoles()
     {
         StateStore store;

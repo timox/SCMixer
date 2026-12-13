@@ -28,6 +28,11 @@ Item {
     Connections {
         target: overview.store
         function onEngineChanged() { overview.scheduleRefresh() }
+        function onOutputsChanged() { overview.scheduleRefresh() }
+    }
+    Connections {
+        target: overview.store?.sources ?? null
+        function onConfigurationChanged() { overview.scheduleRefresh() }
     }
 
     ColumnLayout {

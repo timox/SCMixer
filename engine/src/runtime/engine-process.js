@@ -570,6 +570,13 @@ export class EngineProcess extends EventEmitter {
       );
     });
     for (const target of updated) this.#measurements.invalidate(target);
+    // Un objet modifié s'annonce par <objet>.changed { id, revision } ; la révision est la génération de session.
+    const revision = this.#generation;
+    for (const id of updated) {
+      const kind = Object.hasOwn(session.outputs, id) ? 'outputs.changed' : 'sources.changed';
+      const removed = kind === 'sources.changed' && !session.sources.some((s) => s.id === id);
+      this.emit(kind, removed ? { id, revision, removed } : { id, revision });
+    }
     const removed = new Map(previous.lanes.map((lane) => [lane.id, lane.revision]));
     for (const lane of session.lanes) {
       if (removed.get(lane.id) !== lane.revision) {

@@ -111,6 +111,8 @@ export function createServer({ engine, presets, variants, scDir }) {
     const handlers = {
       'lanes.changed': (data) => send('lanes.changed', data),
       'response.changed': (data) => send('response.changed', data),
+      'sources.changed': (data) => send('sources.changed', data),
+      'outputs.changed': (data) => send('outputs.changed', data),
       session: ({ session }) => send('stateChanged', statePayload(engine, session)),
       vstState: () => send('stateChanged', statePayload(engine)),
       vizState: () => send('stateChanged', statePayload(engine)),

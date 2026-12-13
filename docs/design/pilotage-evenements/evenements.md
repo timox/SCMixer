@@ -15,6 +15,8 @@ Source de vérité : `engine/src/contract/events.js`. Les charges détaillées s
 | `stateChanged` | instantané | — | `server.js` (session, vstState, vizState, connexion) | ApiClient, StateStore, Sources, ScGraphResource |
 | `lanes.changed` | objet | `laneId` · `revision` | `engine-process.js` | LaneView.qml |
 | `response.changed` | objet | `target` · `revision` | `measurements.js` | ProcessingResources |
+| `sources.changed` | objet | `id` · `revision` (génération de session), `removed` à la suppression | `engine-process.js` | — (le magasin Qt suit `stateChanged`, ligne par ligne) |
+| `outputs.changed` | objet | `id` · `revision` (génération de session) | `engine-process.js` | — |
 | `engineStateChanged` | statut | — | `engine-process.js` | ApiClient, StateStore, ScGraphResource |
 | `engineRuntimeChanged` | statut, ~1 Hz | — | `meter-relay.js` | StateStore |
 | `recordingChanged` | statut | — | `recorder.js` | StateStore |
@@ -32,8 +34,6 @@ Source de vérité : `engine/src/contract/events.js`. Les charges détaillées s
 
 | Événement | Charge | Remplace |
 |---|---|---|
-| `sources.changed` | `{ id, revision }` | partie sources de `stateChanged` (V1) |
-| `outputs.changed` | `{ id, revision }` | partie sorties de `stateChanged` (V1) |
 | `presets.changed` | `{ id, revision }` | relecture de la liste et bouton « Actualiser » (V4, V6) |
 | `vstCatalog.changed` | `{ id: "catalog", revision, scanning }` | minuteur de 800 ms (V8) |
 | `routing.changed` | `{ id: "routing", revision }` | interrogation de TimoxVasio par l'interface (V7) : le moteur lit le routage |
