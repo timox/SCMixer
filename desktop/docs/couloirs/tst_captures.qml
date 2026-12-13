@@ -45,14 +45,12 @@ Rectangle {
             compare(view.readings[output.id+"/-1"].channels[1].peakDb,-14)
             compare(view.readings[source.id+"/-1"].channels[0].peakDb,-12)
             waitForPolish(view); waitForRendering(view)
-            view.showOverview()
+            view.presentation = "map"
             waitForPolish(view); waitForRendering(view)
             if (data.w === 1440 || data.w === 355) {
-                mouseClick(findChild(view,"open-lane-" + source.id))
-                tryCompare(view,"focusedLane",source.id)
-                view.select(view.detailRows.find(r => r.depth && r.steps.length),
-                            view.detailRows.find(r => r.depth && r.steps.length).steps[0])
-                view.revealSelection()
+                view.openLane(source.id)
+                view.select(view.rows.find(r => r.depth && r.steps.length),
+                            view.rows.find(r => r.depth && r.steps.length).steps[0])
                 waitForPolish(view); waitForRendering(view)
                 compare(view.currentStep.stage,"hp")
             }

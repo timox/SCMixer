@@ -22,11 +22,6 @@ ColumnLayout {
     signal stageSelected(var lane, var step)
     property alias libraryOpen: libraryPanel.ouvert
     property alias inspectorOpen: inspectorPanel.ouvert
-    property string focusedLane: ""
-    property bool allLanes: true
-    readonly property var detailRows: allLanes ? rows : rows.filter(r => r.root.id === focusedLane)
-    readonly property bool inDetail: detailRows.length > 0
-    property bool destinationsOpen: true
     property var lanes: []
     property var insertion: null
     property string pending: ""
@@ -126,34 +121,23 @@ ColumnLayout {
     property string selectedOwner: ""
     property string selectedStep: ""
     property string refused: ""
-    property var scrollByLane: ({})
     property var readings: ({})
     property var reductions: ({})
-    // Colonne Spectre : couloirs affichés envoyés au moteur, spectres reçus par l'événement laneSpectrum.
-    property bool spectrumOpen: false
+    // Spectre : points posés sur les cartes affichées, envoyés au moteur ; mesures reçues par laneSpectrum.
     property var spectra: ({})
     property var spectrumBandsHz: []
     property string spectrumSent: "[]"
     property string spectrumError: ""
-    // Points mesurés : fins de couloir de la colonne Spectre (Rangées) et mesures posées sur les cartes
-    // affichées (« couloir@étape », couloirs racines affichés et leurs bandes, étape présente dans le moteur).
+    // Points mesurés : mesures posées sur les cartes affichées (« couloir@étape », couloirs racines affichés
+    // et leurs bandes, étape présente dans le moteur).
     readonly property var displayedLanes: !mapMode ? [] : chain ? chain.lanes : currentLane ? [currentLane] : []
     readonly property var spectrumWanted: {
         if (!(visible && running && connected && resources?.setLaneSpectrum)) return []
-        let rowsWanted = []
-        if (spectrumOpen && inDetail) {
-            const geometry=wireRevision+list.contentY+canvasPan.contentX+zoom+list.width+list.height
-            rowsWanted = detailRows.filter(row => {
-                const index=canvasRows.findIndex(root => root.owner.id===row.root.id)
-                return list.itemAtIndex(index)?.findRow(row.owner.id)?.spectrumOnScreen(canvasPan) === true
-            }).map(row => row.owner.id)
-        }
-        const mapWanted = Object.keys(spectrumPoints).filter(point => {
+        return Object.keys(spectrumPoints).filter(point => {
             const at = point.indexOf("@"), lane = lanes.find(l => l.id === point.slice(0, at))
             return at > 0 && !!lane && displayedLanes.includes(LaneMap.rootId(lanes, lane.id))
                 && (lane.steps || []).some(st => st.id === point.slice(at + 1) && st.type !== "splitter" && !LaneMap.isAbsent(st))
         }).sort()
-        return rowsWanted.concat(mapWanted)
     }
     onSpectrumWantedChanged: {
         if (!spectrumWanted.length) { spectrumUpdate.stop(); sendSpectrum() }
@@ -183,27 +167,12 @@ ColumnLayout {
         reductions = ({});
     }
     readonly property var rows: Presentation.rows(lanes)
-    readonly property var currentRow: rows.find(row => row.owner.id === selectedOwner) || detailRows[0] || rows[0]
+    readonly property var currentRow: rows.find(row => row.owner.id === selectedOwner) || rows[0]
     readonly property var currentStep: currentRow?.steps.find(s => s.id === selectedStep)
-    property alias canvasViewport: list
-    property real zoom: 1
-    function zoomAt(value, anchor = Qt.point(canvasPan.width/2,canvasPan.height/2)) {
-        const x=(canvasPan.contentX+anchor.x)/zoom
-        const y=(list.contentY+anchor.y/zoom)
-        zoom=Math.max(Theme.graphZoomMin,Math.min(Theme.graphZoomMax,value))
-        canvasPan.contentX=Math.max(0,Math.min(canvasPan.contentWidth-canvasPan.width,x*zoom-anchor.x))
-        list.contentY=Math.max(0,Math.min(list.contentHeight-list.height,y-anchor.y/zoom))
-    }
-    property int wireRevision: 0
-    property var libraryDragOffer: null
-    property var movingStep: null
-    readonly property var canvasRows: detailRows.filter(row => !row.depth)
-    readonly property real canvasHeight: Math.max(Theme.laneCardHeight,list.height / Math.max(1,canvasRows.length) - Theme.controlHeight)
-    readonly property var canvasConnections: Presentation.connections(lanes)
 
     // ---- Cartes des couloirs (design system, Couloirs § 10) -------------------------------------------
     // Réglages locaux de la vue, sans effet sur le son :
-    // - presentation : « map » (une carte par couloir), « list » (tableau) ou « rows » (rangées d'édition) ;
+    // - presentation : « map » (une carte par couloir) ou « list » (tableau) ;
     // - hidden / shown : étapes contournées cachées ou montrées explicitement {"couloir/étape": true},
     //   distinctes de l'état audio « contourné » (step.bypass), lu dans le moteur (§ 9.2 bis) ;
     // - hideBypassed : « Cacher les étapes contournées » (étapes fixes), coché par défaut (§ 10.4) ;
@@ -229,9 +198,9 @@ ColumnLayout {
         property string spectrumPoints: "{}"
     }
     property alias presentation: mapSettings.presentation
-    readonly property bool mapMode: presentation === "map"
+    // Une ancienne valeur « rows » (présentation Rangées retirée) ouvre les cartes.
     readonly property bool tableMode: presentation === "list"
-    readonly property bool rowsMode: !mapMode && !tableMode
+    readonly property bool mapMode: !tableMode
     property alias compactCards: mapSettings.compactCards
     property alias hideBypassed: mapSettings.hideBypassed
     property bool revealHidden: false
@@ -566,126 +535,32 @@ ColumnLayout {
             : Presentation.destinationName(d, lanes));
         return list.length ? list.join(" · ") : qsTr("aucune destination");
     }
-    Settings {
-        id: canvasSettings
-        category: "LaneCanvas"
-        property string placements: "{}"
-    }
-    readonly property var cardPositions: {
-        try {
-            const parsed = JSON.parse(canvasSettings.placements)
-            return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : ({})
-        } catch (error) { return ({}) }
-    }
-    onCardPositionsChanged: ++wireRevision
-    function placeCard(row,id,point,bounds,card,obstacles = []) {
-        if (!row.steps.some(step => step.id === id)) return
-        const safe = Presentation.cardPosition(0,bounds,card,point)
-        if (obstacles.some(box => Presentation.intersects(safe,card,box))) return
-        const next = Object.assign({},cardPositions,{[row.owner.id + "/" + id]:safe})
-        canvasSettings.placements = JSON.stringify(next)
-    }
-    function acceptsConnection(edge) {
-        if (!editable) return false
-        const row = rows.find(row => row.owner.id === edge.owner)
-        if (!row) return false
-        if (movingStep)
-            return movingStep.owner === edge.owner && row.owner.moveTargets?.[movingStep.step.id]?.includes(edge.after)
-                && edge.after !== movingStep.step.id
-                && (row.steps[row.steps.findIndex(step => step.id === movingStep.step.id)-1]?.id ?? null) !== edge.after
-        const offer = libraryDragOffer && matchingOffer(row,libraryDragOffer)
-        return !!offer && !offer.reason && offer.after?.includes(edge.after)
-    }
+    // Glisser une tuile de la bibliothèque sur un lien de la carte (§ 10.5).
+    property var libraryDragOffer: null
     property var dropHint: null
     function matchingOffer(row, offer) {
         return row?.owner.library?.find(e => e.type === offer.type && e.stage === offer.stage && e.variantId === offer.variantId);
     }
-    function locateOffer(entry,pointer,x,y) {
-        let hit = null
-        if (mapMode) {
-            dropHint = laneMapCanvas.offerAt(entry.offer, pointer, x, y)
-            return dropHint
-        }
-        {
-            const p = pointer.mapToItem(list.contentItem,x,y)
-            const item = list.itemAtIndex(list.indexAt(p.x,p.y))
-            hit = item?.offerAt(entry,pointer,x,y) || null
-        }
-        dropHint = hit
-        return hit
-    }
-    function locateMove(pointer,x,y) {
-        const p=pointer.mapToItem(list.contentItem,x,y)
-        dropHint=list.itemAtIndex(list.indexAt(p.x,p.y))?.hitAt(pointer,x,y) || null
-        return dropHint
-    }
-
-    function revealLane(id) {
-        const root = rows.find(r => !r.depth && r.lane.id === id);
-        if (!root) return;
-        allLanes = false;
-        focusedLane = id;
-        if (selectedLane !== id || !currentStep)
-            select(root, root.steps[0]);
-        navigationFocus.restart();
+    function locateOffer(entry, pointer, x, y) {
+        dropHint = mapMode ? laneMapCanvas.offerAt(entry.offer, pointer, x, y) : null;
+        return dropHint;
     }
     function openLibrary() {
         libraryOpen = true;
-        if (!inDetail && lanes.length)
-            revealLane(selectedLane || lanes[0].id);
     }
-    function showAllLanes() {
-        allLanes = true;
-        focusedLane = "";
-        navigationFocus.restart();
-    }
-    function showOverview() {
-        allLanes = false;
-        focusedLane = "";
-        navigationFocus.restart();
-    }
-    Timer {
-        id: navigationFocus
-        interval: 0
-        onTriggered: {
-            if (view.inDetail) {
-                view.revealSelection();
-                back.forceActiveFocus();
-            } else {
-                overview.currentIndex = view.lanes.findIndex(lane => lane.id === view.selectedLane);
-                if (overview.currentIndex >= 0)
-                    overview.positionViewAtIndex(overview.currentIndex, ListView.Contain);
-                overview.currentItem?.forceActiveFocus();
-            }
-        }
-    }
-    function revealSelection(focusCard = false) {
-        const row = rows.find(row => row.owner.id === selectedOwner)
-        const index = canvasRows.findIndex(r => r.root.id === row?.root.id)
-        if (index < 0) return
-        list.positionViewAtIndex(index,ListView.Contain)
-        list.forceLayout()
-        const item=list.itemAtIndex(index)?.findRow(selectedOwner)
-        item?.revealStep(selectedStep,focusCard)
-        const point=item?.port(selectedStep,"in",list.contentItem)
-        if (point && (point.y < list.contentY+Theme.laneCardHeight/2 || point.y > list.contentY+list.height-Theme.laneCardHeight/2))
-            list.contentY=Math.max(0,Math.min(list.contentHeight-list.height,point.y-list.height/2))
-    }
-
+    // Étapes de tous les couloirs dans l'ordre d'exécution : « Précédente » / « Suivante » de l'inspecteur.
     readonly property var stops: {
         const items = [];
-        for (const row of detailRows)
+        for (const row of rows)
             row.steps.forEach((step,i) => items.push({row,step,column:row.columns[i]}));
         return items.sort((a,b) => a.column - b.column);
     }
     readonly property int stopIndex: stops.findIndex(item => item.row.owner.id === selectedOwner && item.step.id === selectedStep)
-    function advance(offset, focusCard = false) {
+    function advance(offset) {
         const next = stops[stopIndex + offset];
-        if (!next) return;
-        select(next.row,next.step);
-        revealSelection(focusCard);
+        if (next)
+            select(next.row,next.step);
     }
-    onLanesChanged: if (focusedLane && !lanes.some(l => l.id === focusedLane)) showOverview()
     function settingsAvailable(row, step) {
         return !!row?.lane && !!step && !step.custom && !row.depth && (row.lane.kind === "source" || row.lane.kind === "output")
                && !!step.stage && row.lane.steps?.find(s => !s.custom && s.stage === step.stage)?.id === step.id;
@@ -957,24 +832,23 @@ ColumnLayout {
         ActionButton {
             id: back
             objectName: "lane-back"
-            text: view.inDetail && view.rowsMode ? qsTr("Liste des couloirs") : qsTr("Retour")
-            onClicked: view.inDetail && view.rowsMode ? view.showOverview() : view.backRequested()
+            text: qsTr("Retour")
+            onClicked: view.backRequested()
         }
         Label {
-            text: !view.rowsMode ? qsTr("Couloirs") : view.allLanes ? qsTr("Tous les couloirs") : view.inDetail ? view.detailRows[0].title : qsTr("Couloirs")
+            text: qsTr("Couloirs")
             elide: Text.ElideRight
             color: Theme.textPrimary
             font.weight: Font.DemiBold
-            Layout.fillWidth: view.rowsMode
         }
-        // Présentation (§ 10.7) : une carte par couloir, la liste en tableau, ou les rangées d'édition.
+        // Présentation (§ 10.7) : une carte par couloir ou la liste en tableau.
         SegmentedControl {
             objectName: "lane-mode"
-            model: [qsTr("Cartes"), qsTr("Liste"), qsTr("Rangées")]
-            segmentNames: ["lane-mode-map", "lane-mode-list", "lane-mode-rows"]
+            model: [qsTr("Cartes"), qsTr("Liste")]
+            segmentNames: ["lane-mode-map", "lane-mode-list"]
             accessibleName: qsTr("Présentation des couloirs")
-            currentIndex: view.mapMode ? 0 : view.tableMode ? 1 : 2
-            onActivated: index => view.presentation = ["map", "list", "rows"][index]
+            currentIndex: view.mapMode ? 0 : 1
+            onActivated: index => view.presentation = ["map", "list"][index]
         }
         // Navigation (§ 10.2) : sélecteur de couloir et couloir précédent / suivant.
         LaneSelector {
@@ -1003,46 +877,15 @@ ColumnLayout {
             text: qsTr("Fermer l’enchaînement")
             onClicked: view.closeChain()
         }
-        Item { visible: !view.rowsMode; Layout.fillWidth: true }
-        ActionButton {
-            objectName: "lane-show-all"
-            text: qsTr("Tous les couloirs")
-            visible: view.rowsMode && !view.allLanes && view.lanes.length > 0
-            onClicked: view.showAllLanes()
-        }
+        Item { Layout.fillWidth: true }
         ActionButton {
             text: qsTr("Nouveau couloir…")
-            visible: !view.inDetail || !view.rowsMode
             objectName: "lane-new-bus"
             enabled: view.editable && !!view.resources?.createBus && view.busTargets.length > 0
             onClicked: newBus.open()
         }
         ActionButton {
-            objectName: "lane-zoom-out"
-            text: "−"
-            Accessible.name: qsTr("Réduire le zoom de la carte")
-            visible: view.inDetail && view.rowsMode
-            enabled: view.zoom > Theme.graphZoomMin
-            onClicked: view.zoomAt(view.zoom / 1.2)
-        }
-        ActionButton {
-            objectName: "lane-zoom-reset"
-            text: Math.round(view.zoom*100)+" %"
-            Accessible.name: qsTr("Rétablir le zoom à 100 %")
-            visible: view.inDetail && view.rowsMode
-            onClicked: view.zoomAt(1)
-        }
-        ActionButton {
-            objectName: "lane-zoom-in"
-            text: "+"
-            Accessible.name: qsTr("Agrandir la carte")
-            visible: view.inDetail && view.rowsMode
-            enabled: view.zoom < Theme.graphZoomMax
-            onClicked: view.zoomAt(view.zoom * 1.2)
-        }
-        ActionButton {
             objectName: "lane-map-library"
-            visible: !view.rowsMode
             text: qsTr("Bibliothèque")
             checkable: true
             checked: view.libraryOpen
@@ -1052,7 +895,6 @@ ColumnLayout {
         }
         ActionButton {
             objectName: "lane-map-inspector"
-            visible: !view.rowsMode
             text: qsTr("Inspecteur")
             checkable: true
             checked: view.inspectorOpen
@@ -1065,49 +907,6 @@ ColumnLayout {
             objectName: "lane-undo"
             enabled: view.editable && !!view.undo
             onClicked: view.reverse()
-        }
-    }
-    Flow {
-        visible: view.inDetail && view.rowsMode
-        Layout.fillWidth: true
-        spacing: 6
-        ActionButton {
-            objectName: "lane-toggle-library"
-            text: qsTr("Bibliothèque")
-            checkable: true
-            checked: view.libraryOpen
-            Accessible.name: checked ? qsTr("Replier la bibliothèque") : qsTr("Afficher la bibliothèque")
-            Accessible.checkable: true
-            Accessible.checked: checked
-            onClicked: view.libraryOpen = checked
-        }
-        ActionButton {
-            objectName: "lane-toggle-destinations"
-            text: qsTr("Destinations")
-            checkable: true
-            checked: view.destinationsOpen
-            Accessible.name: checked ? qsTr("Replier les destinations") : qsTr("Afficher les destinations")
-            Accessible.checkable: true
-            Accessible.checked: checked
-            onClicked: view.destinationsOpen = checked
-        }
-        ActionButton {
-            objectName: "lane-toggle-spectrum"
-            text: qsTr("Spectre")
-            checkable: true
-            checked: view.spectrumOpen
-            Accessible.name: checked ? qsTr("Masquer la colonne Spectre") : qsTr("Afficher la colonne Spectre")
-            Accessible.checkable: true
-            Accessible.checked: checked
-            onClicked: view.spectrumOpen = checked
-        }
-        ActionButton {
-            text: qsTr("Inspecteur")
-            checkable: true
-            checked: view.inspectorOpen
-            Accessible.checkable: true
-            Accessible.checked: checked
-            onClicked: view.inspectorOpen = checked
         }
     }
     Label {
@@ -1238,62 +1037,6 @@ ColumnLayout {
             busName.forceActiveFocus();
         }
     }
-    ListView {
-        id: overview
-        objectName: "lanes-overview"
-        visible: !view.inDetail && view.rowsMode
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        clip: true
-        spacing: 5
-        model: view.lanes.filter(l => l.kind !== "band")
-        ScrollBar.vertical: ScrollBar {}
-        delegate: Button {
-            id: entry
-            required property var modelData
-            required property int index
-            objectName: "open-lane-" + modelData.id
-            width: overview.width
-            readonly property int stepCount: view.rows.filter(r => r.root.id === modelData.id).reduce((n,r) => n + r.steps.length, 0)
-            height: 50
-            padding: 10
-            Accessible.name: qsTr("Ouvrir le couloir %1").arg(modelData.name)
-            onClicked: view.revealLane(modelData.id)
-            background: Rectangle {
-                radius: Theme.radiusCard
-                color: entry.hovered || view.selectedLane === entry.modelData.id ? Theme.bgRaised : Theme.bgPanel
-                border.color: entry.visualFocus ? Theme.focusRing : Theme.borderStrong
-            }
-            contentItem: RowLayout {
-                spacing: 12
-                Label {
-                    Layout.fillWidth: true
-                    text: entry.modelData.name
-                    color: Theme.textStrong
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-                Label {
-                    visible: overview.width >= 580
-                    text: ({source:qsTr("Source"),bus:qsTr("Bus"),output:qsTr("Sortie")})[entry.modelData.kind] || ""
-                    color: Theme.textSecondary
-                    Layout.preferredWidth: 65
-                }
-                Label {
-                    text: entry.stepCount + (entry.stepCount === 1 ? qsTr(" étape") : qsTr(" étapes"))
-                    color: Theme.textSecondary
-                }
-                Label {
-                    visible: overview.width >= 580
-                    Layout.preferredWidth: Math.min(300,overview.width / 4)
-                    text: (entry.modelData.destinations || []).map(d => Presentation.destinationName(d,view.lanes)).join(" · ")
-                    color: Theme.textPrimary
-                    elide: Text.ElideRight
-                }
-                Label { text: "›"; color: Theme.focusRing; font.pixelSize: Theme.fontTitle }
-            }
-        }
-    }
     component DrawerButton: ActionButton {
         required property string title
         required property bool expanded
@@ -1313,7 +1056,6 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        visible: view.inDetail || !view.rowsMode
         spacing: Theme.graphControlGap
         DrawerButton {
             objectName: "lane-library-drawer"
@@ -1360,122 +1102,6 @@ ColumnLayout {
                 SplitView.fillHeight: true
                 SplitView.minimumWidth: Math.min(240,lanePanes.width/3)
                 SplitView.minimumHeight: Math.min(180,lanePanes.height/3)
-            }
-            Flickable {
-                id: canvasPan
-                objectName: "lane-map"
-                visible: view.rowsMode
-                SplitView.fillWidth: true
-                SplitView.fillHeight: true
-                SplitView.minimumWidth: Math.min(240,lanePanes.width/3)
-                SplitView.minimumHeight: Math.min(180,lanePanes.height/3)
-                clip: true
-                contentWidth: list.width*view.zoom
-                contentHeight: height
-                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                flickableDirection: Flickable.HorizontalFlick
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.horizontal: Styled.ScrollBar {}
-                ListView {
-                    id: list
-                    objectName: "lane-scroll"
-                    width: Math.max(900,canvasPan.width)
-                    height: canvasPan.height/view.zoom
-                    scale: view.zoom
-                    transformOrigin: Item.TopLeft
-                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                        WheelHandler {
-                            target: null
-                            acceptedModifiers: Qt.ControlModifier
-                            onWheel: event => {
-                                view.zoomAt(view.zoom*Math.pow(1.2,event.angleDelta.y/120),canvasPan.mapFromItem(null,point.scenePosition))
-                                event.accepted=true
-                            }
-                        }
-                    clip: true
-                    spacing: 8
-                    header: RowLayout {
-                        width: list.width
-                        visible: width >= 420
-                        height: visible ? 24 : 0
-                        spacing: 6
-                        Label {
-                            Layout.preferredWidth: 176
-                            text: qsTr("Couloir")
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSmall
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Chaîne · ordre d’exécution →")
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSmall
-                        }
-                        Label {
-                            visible: view.spectrumOpen
-                            Layout.preferredWidth: Theme.laneSpectrumWidth
-                            text: qsTr("Spectre")
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSmall
-                        }
-                        Label {
-                            visible: view.destinationsOpen
-                            Layout.preferredWidth: 96
-                            text: qsTr("Sortie")
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSmall
-                        }
-                    }
-                    model: view.canvasRows
-                    ScrollBar.vertical: ScrollBar {}
-                    // Canevas des couloirs : fond bgCanvas et grille pointillée (maquette 02-couloirs).
-                    Canvas {
-                        parent: list
-                        anchors.fill: parent
-                        z: -1
-                        onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
-                        onPaint: {
-                            const ctx = getContext("2d");
-                            ctx.fillStyle = Theme.bgCanvas;
-                            ctx.fillRect(0, 0, width, height);
-                            ctx.fillStyle = Theme.gridDot;
-                            for (let x = Theme.gridStep / 2; x < width; x += Theme.gridStep)
-                                for (let y = Theme.gridStep / 2; y < height; y += Theme.gridStep)
-                                    ctx.fillRect(x, y, 1, 1);
-                        }
-                    }
-                    HintBubble {
-                        parent: list
-                        z: 2
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: Theme.space4
-                        visible: list.width >= implicitWidth + 2 * Theme.space4
-                        items: [{keys: [qsTr("Glisser")], text: qsTr("depuis la bibliothèque pour insérer")},
-                            {keys: [qsTr("Glisser la carte")], text: qsTr("pour la placer · icône pour changer l’ordre")},
-                            {keys: [qsTr("Clic droit")], text: qsTr("sur une carte pour la fiche DSP")}]
-                    }
-                    LaneCanvasLinks {
-                        id: canvasLinks
-                        parent: list.contentItem
-                        z: 2
-                        controller: view
-                        viewport: list
-                    }
-                    delegate: LaneRow {
-                        required property var modelData
-                        required property int index
-                        controller: view
-                        row: modelData
-                        width: list.width
-                        sectionTitle: !row.depth && row.lane.kind !== view.canvasRows[index - 1]?.lane.kind ? ({
-                                source: qsTr("Sources"),
-                                bus: qsTr("Bus"),
-                                output: qsTr("Sorties")
-                            })[row.lane.kind] || "" : ""
-                    }
-                }
             }
             Panneau {
                 id: inspectorPanel
@@ -1541,7 +1167,7 @@ ColumnLayout {
                         }
                         Loader {
                             width: parent.width
-                            active: view.inDetail && !!view.currentStep
+                            active: !!view.currentStep
                             sourceComponent: LaneStepInspector { controller: view }
                         }
                     }
