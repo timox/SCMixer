@@ -206,10 +206,15 @@ function oneOf(list, value, label) {
 /** Traitement complet -> Event de contrôles par étage (noms de contrôles : src/contract/controls.js). */
 function processingEvent(processing) {
   const proc = {};
-  for (const stage of SOURCE_STAGES) proc[stage] = sourceControls(stage, processing[stage]);
-  proc.bandCompressor = Object.fromEntries(
-    BAND_GROUPS.map((group) => [group, sourceControls(group, processing.bandCompressor[group])]),
-  );
+  // La présence (inserted) n'est pas un contrôle, mais ~mxCreateSource la lit pour ne créer que les étages
+  // présents (couloir vide) : elle accompagne les contrôles de chaque étage qui la porte.
+  const presence = (value) => ('inserted' in (value ?? {}) ? { inserted: value.inserted } : {});
+  for (const stage of SOURCE_STAGES)
+    proc[stage] = { ...presence(processing[stage]), ...sourceControls(stage, processing[stage]) };
+  proc.bandCompressor = {
+    ...presence(processing.bandCompressor),
+    ...Object.fromEntries(BAND_GROUPS.map((group) => [group, sourceControls(group, processing.bandCompressor[group])])),
+  };
   return proc;
 }
 

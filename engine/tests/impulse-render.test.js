@@ -10,7 +10,13 @@ import { fileURLToPath } from 'node:url';
 import { outputControls } from '../src/contract/controls.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
 import { processingEventCode, sourceLaneCode, toScEvent } from '../src/sc/commands.js';
-import { emptySession, addSource, setSourceStage } from '../src/session/session-model.js';
+import {
+  emptySession,
+  addSource,
+  setSourceStage,
+  setSourcePresence,
+  OPTIONAL_SOURCE_STAGES,
+} from '../src/session/session-model.js';
 import { variantSessionCode, nativeVariantFormula } from '../src/sc/variant-code.js';
 import { laneSplitterCode } from '../src/sc/lane-splitters.js';
 import { renderImpulse } from '../src/runtime/impulse-render.js';
@@ -29,10 +35,15 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
   t.after(() => renderImpulse.dispose());
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mx-nrt-test-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  // Étages fixes présents (chaîne d'avant le couloir vide), filtres exceptés : la réponse les traverse.
+  const fixed = OPTIONAL_SOURCE_STAGES.filter((stage) => !['hp', 'lp'].includes(stage));
   const proc = defaultSourceProcessing();
+  for (const stage of fixed) proc[stage].inserted = true;
   Object.assign(proc.hp, { inserted: true, model: 'BHiPass', q: Math.SQRT1_2, freq: Math.log(4) / Math.log(1000) });
   // Réglages appliqués par le plan de couloir (opérations calculées par le moteur, comme en service).
-  const base = setSourceStage(addSource(emptySession(), { firstChannel: 1, width: 1 }).session, 'src-1', 'hp', proc.hp);
+  const created = addSource(emptySession(), { firstChannel: 1, width: 1 }).session;
+  const withStages = fixed.reduce((s, stage) => setSourcePresence(s, 'src-1', stage, true), created);
+  const base = setSourceStage(withStages, 'src-1', 'hp', proc.hp);
   let active = setSourceStage(base, 'src-1', 'hp', { enabled: true }, true);
   active = setSourceStage(active, 'src-1', 'lp', { enabled: true, inserted: true, freq: 0.6 }, true);
   active = setSourceStage(active, 'src-1', 'eq', { lowMul: 0.5 }, true);

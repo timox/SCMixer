@@ -115,7 +115,10 @@ test('remove et reset moog', () => {
 test('addSourceCode imbrique le traitement complet sans le nom', () => {
   const code = addSourceCode(source('src-1', 'Secret'), 4);
   assert.match(code, /^~mxAddSource\.\("src-1", 4, \[1, 2\], 2, \(mix: \(/);
-  assert.match(code, /bandCompressor: \(low: \(lowThresholdDb: -20/);
+  // La présence de chaque étage facultatif accompagne ses contrôles : une source neuve n'en a aucun.
+  assert.match(code, /bandCompressor: \(inserted: 0, low: \(lowThresholdDb: -20/);
+  assert.match(code, /eq: \(inserted: 0, bypass: 0, /);
+  assert.match(code, /hp: \(inserted: 0, enabled: 0, /);
   assert.match(code, /crossover: \(crossoverLowMidFreq: 250, crossoverMidHighFreq: 4000, /);
   assert.doesNotMatch(code, /ratio|makeupDb|ceilingDb/);
   assert.ok(!code.includes('Secret'));
