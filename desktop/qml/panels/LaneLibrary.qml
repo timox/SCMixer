@@ -213,14 +213,16 @@ ColumnLayout {
                         id: cuts
                         objectName: "lane-cuts-" + entry.offer.type
                         visible: entry.offer.type === "splitter"
-                        placeholderText: qsTr("Coupures en Hz : 180, 3200 (ou espaces)")
+                        placeholderText: qsTr("Coupures en Hz : 180 ; 1,5k (ou espaces)")
                         Accessible.name: placeholderText
                     }
                     ActionButton {
                         objectName: "lane-confirm-" + entry.offer.type
-                        readonly property var hz: cuts.text.trim() ? cuts.text.trim().split(/\s*[,;]\s*|\s+/).map(Number) : []
+                        // Virgule décimale, « ; » ou espace entre coupures, suffixe k ; plancher publié par le moteur.
+                        readonly property var hz: Theme.parseCuts(cuts.text)
+                        readonly property real floor: library.controller.limits.minCutHz ?? 20
                         text: qsTr("Insérer")
-                        enabled: entry.allowed && anchor.currentIndex >= 0 && hz.every((v, i) => Number.isFinite(v) && v > (i ? hz[i - 1] : entry.targetRow?.owner.fromHz || 0) && (!entry.targetRow?.depth || v < entry.targetRow.owner.toHz)) && (!hz.length || hz.length < library.controller.limits.maxBands)
+                        enabled: entry.allowed && anchor.currentIndex >= 0 && hz.every((v, i) => Number.isFinite(v) && v >= floor && v > (i ? hz[i - 1] : entry.targetRow?.owner.fromHz || 0) && (!entry.targetRow?.depth || v < entry.targetRow.owner.toHz)) && (!hz.length || hz.length < library.controller.limits.maxBands)
                         onClicked: {
                             library.controller.insert(entry.targetRow, entry.offer, entry.targetOffer.after[anchor.currentIndex], hz, point.points[point.currentIndex]);
                             placement.close();

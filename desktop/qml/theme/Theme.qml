@@ -267,4 +267,6 @@ QtObject {
 
     function formatValue(value, unit, step) { return Format.formatValue(value, unit, step) }
     function formatBalance(value) { return Format.formatBalance(value) }
+    function parseHz(text) { return Format.parseHz(text) }
+    function parseCuts(text) { return Format.parseCuts(text) }
 }

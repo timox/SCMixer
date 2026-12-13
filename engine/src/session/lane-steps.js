@@ -137,6 +137,8 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
         : Array.from({ length: count - 1 }, (_, i) => 80 * 100 ** (i / (count - 2))));
   if (!request.cuts && lane.kind === 'band' && (cuts[0] <= low || cuts.at(-1) >= high))
     fail('VALIDATION', 'Indiquer des fréquences de coupure à l’intérieur de la bande parente.');
+  if (cuts.some((hz) => hz < LANE_LIMITS.minCutHz))
+    fail('VALIDATION', `Coupure minimale : ${LANE_LIMITS.minCutHz} Hz.`);
   if (cuts.length !== count - 1 || cuts.some((hz, i) => !(hz > (i ? cuts[i - 1] : low) && hz < high)))
     fail('VALIDATION', 'Les coupures doivent être croissantes et à l’intérieur de la bande.');
   const edges = [low, ...cuts, high];
@@ -195,6 +197,7 @@ export function editCut(session, lane, stepId, hz, remove) {
     session.lanes = session.lanes.filter((l) => l.id !== right.laneId);
   } else {
     if (step.bands.length >= LANE_LIMITS.maxBands) fail('MAX_BANDS', 'Six bandes au maximum.');
+    if (hz < LANE_LIMITS.minCutHz) fail('VALIDATION', `Coupure minimale : ${LANE_LIMITS.minCutHz} Hz.`);
     const index = step.bands.findIndex((b) => hz > b.fromHz && hz < b.toHz);
     if (index < 0) fail('VALIDATION', 'Choisir une fréquence à l’intérieur d’une bande.');
     const left = step.bands[index];

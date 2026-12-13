@@ -107,7 +107,7 @@ function presentLane(lane, session, engine, variants) {
     }
     if (step.type === 'splitter') {
       step.canEditCuts = true;
-      step.cutLimits = { min: step.bands[0].fromHz, max: step.bands.at(-1).toHz };
+      step.cutLimits = { min: Math.max(step.bands[0].fromHz, LANE_LIMITS.minCutHz), max: step.bands.at(-1).toHz };
     }
   }
   const destinationTargets =
