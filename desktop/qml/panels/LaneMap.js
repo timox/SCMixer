@@ -302,6 +302,17 @@ function routePoints(a, b, m, laneGap) {
     const r = m.linkRadius
     const pts = [[a.x, a.y]]
     const gap = laneGap ?? m.rowGap / 2
+    // Côtés choisis selon la position des blocs (linkSides) : coude au milieu de l'écart.
+    if ((a.side === "bottom" && b.side === "top") || (a.side === "top" && b.side === "bottom")) {
+        const midY = (a.y + b.y) / 2
+        pts.push([a.x, midY]); pts.push([b.x, midY]); pts.push([b.x, b.y])
+        return pts
+    }
+    if (a.side === "left" && b.side === "right") {
+        const midX = (a.x + b.x) / 2
+        pts.push([midX, a.y]); pts.push([midX, b.y]); pts.push([b.x, b.y])
+        return pts
+    }
     if (a.side === "bottom") {
         const midY = b.y - Math.max(r * 2, Math.min(gap, (b.y - a.y) / 2))
         pts.push([a.x, Math.max(a.y + r, midY)])
@@ -428,11 +439,13 @@ function laneMap(lanes, laneId, opts) {
 // pas de largeur imposée), les entrées en colonne à gauche, les renvois en colonne à droite ; puis les
 // positions enregistrées (saved : {idDuNœud: {x, y}}). Indépendante du zoom et de la fenêtre.
 // Rend {positions, frames, width, height}.
-function mapLayout(map, m, saved) {
+// arrangeWidth : largeur de rangement (« Ranger automatiquement ») ; sans elle, une seule rangée.
+function mapLayout(map, m, saved, arrangeWidth) {
     const chain = {id: map.id, nodes: map.nodes.filter(n => !isIo(n)), bands: map.bands}
-    const body = layoutGroup(chain, Number.MAX_SAFE_INTEGER, m)
-    const positions = {}
     const io = {w: m.outputWidth, h: m.outputHeight}
+    const ioColumns = 2 * (io.w + 2 * m.nodeGap)
+    const body = layoutGroup(chain, arrangeWidth > 0 ? Math.max(m.nodeWidth, arrangeWidth - ioColumns) : Number.MAX_SAFE_INTEGER, m)
+    const positions = {}
     // Les renvois sont centrés sur la poignée d'entrée de la première rangée (milieu de l'en-tête des cartes).
     const top = m.nodeHeaderHeight / 2 - io.h / 2
     const dx = io.w + 2 * m.nodeGap
@@ -486,6 +499,24 @@ function portPoint(node, box, handle, m) {
     return handlePoint(node, box, handle, m)
 }
 
+// Côtés d'un lien sortie → entrée selon la position relative des deux blocs, recalculés à chaque
+// affichage (jamais enregistrés) : cible à droite, en dessous, au-dessus ou à gauche. Les poignées
+// de bande (répartiteur, somme) restent fixes : leur ordre porte le numéro de la bande.
+function linkSides(sb, tb, m) {
+    const clear = 2 * m.linkStub
+    if (tb.x >= sb.x + sb.w + clear) return ["right", "left"]
+    if (tb.y >= sb.y + sb.h + clear) return ["bottom", "top"]
+    if (tb.y + tb.h <= sb.y - clear) return ["top", "bottom"]
+    if (tb.x + tb.w <= sb.x - clear) return ["left", "right"]
+    return ["right", "left"]
+}
+function sidePoint(node, box, side, m) {
+    const midY = isIo(node) ? box.y + box.h / 2 : box.y + Math.min(box.h, m.nodeHeaderHeight) / 2
+    if (side === "left") return {x: box.x, y: midY, side}
+    if (side === "right") return {x: box.x + box.w, y: midY, side}
+    return {x: box.x + box.w / 2, y: side === "top" ? box.y : box.y + box.h, side}
+}
+
 // Liens d'une carte avec leur tracé et leur point milieu.
 function mapLinks(map, layout, m) {
     const nodes = new Map(map.nodes.map(n => [n.id, n]))
@@ -493,8 +524,15 @@ function mapLinks(map, layout, m) {
     for (const edge of map.edges) {
         const sb = layout.positions[edge.source], tb = layout.positions[edge.target]
         if (!sb || !tb) continue
-        const a = portPoint(nodes.get(edge.source), sb, edge.sourceHandle, m)
-        const b = portPoint(nodes.get(edge.target), tb, edge.targetHandle, m)
+        let a, b
+        if (edge.sourceHandle === "out" && edge.targetHandle === "in") {
+            const sides = linkSides(sb, tb, m)
+            a = sidePoint(nodes.get(edge.source), sb, sides[0], m)
+            b = sidePoint(nodes.get(edge.target), tb, sides[1], m)
+        } else {
+            a = portPoint(nodes.get(edge.source), sb, edge.sourceHandle, m)
+            b = portPoint(nodes.get(edge.target), tb, edge.targetHandle, m)
+        }
         const pts = routePoints(a, b, m)
         result.push(Object.assign({}, edge, {path: svgRounded(pts, m.linkRadius), from: a, to: b, mid: midPoint(pts)}))
     }

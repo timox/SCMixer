@@ -316,6 +316,15 @@ ColumnLayout {
         next[laneId] = Object.assign({}, next[laneId], {[nodeId]: {x: Math.round(point.x), y: Math.round(point.y)}});
         mapSettings.placements = JSON.stringify(next);
     }
+    // « Ranger automatiquement » : positions recalculées à la largeur visible, enregistrées comme placements.
+    function arrangePlacements(laneId, positions) {
+        const next = Object.assign({}, placements);
+        const own = {};
+        for (const id in positions)
+            own[id] = {x: Math.round(positions[id].x), y: Math.round(positions[id].y)};
+        next[laneId] = own;
+        mapSettings.placements = JSON.stringify(next);
+    }
     function resetPlacements(laneId) {
         const next = Object.assign({}, placements);
         delete next[laneId];
