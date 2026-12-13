@@ -546,9 +546,9 @@ private slots:
         resources.undoLane("l", "token", 9, &owner, done);
         verifyRequest("POST", "/api/lanes/l/undo", {{"token", "token"}, {"revision", 9}});
         resources.setLaneSpectrum({"b", "low"}, &owner, done);
-        verifyRequest("PUT", "/api/lanes/spectrum", {{"laneIds", QJsonArray{"b", "low"}}});
+        verifyRequest("PUT", "/api/lanes/spectrum", {{"points", QJsonArray{"b", "low"}}});
         resources.setLaneSpectrum({}, &owner, done);
-        verifyRequest("PUT", "/api/lanes/spectrum", {{"laneIds", QJsonArray{}}});
+        verifyRequest("PUT", "/api/lanes/spectrum", {{"points", QJsonArray{}}});
         const QVariantList map{QVariantMap{{"from", 3}, {"to", 1}}};
         const QVariantList destinations{
             QVariantMap{{"kind", "lane"}, {"laneId", "master"}, {"channelMap", map}, {"levelDb", -6}, {"mute", false}}};

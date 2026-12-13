@@ -181,6 +181,7 @@ qt_add_qml_module(scmixer
         qml/panels/LaneMapMenuTitle.qml
         qml/panels/LaneMapMenus.qml
         qml/panels/LaneMapPill.qml
+        qml/panels/LaneMapSpectrum.qml
         qml/panels/LaneMapPortal.qml
         qml/panels/LaneListTable.qml
         qml/panels/LaneSelector.qml

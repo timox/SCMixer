@@ -332,7 +332,8 @@ Item {
                 z: 2
                 Loader {
                     anchors.fill: parent
-                    sourceComponent: node.io ? portalNode : node.modelData.kind === "bypassed" ? pillNode : cardNode
+                    sourceComponent: node.io ? portalNode : node.modelData.kind === "bypassed" ? pillNode
+                                     : node.modelData.kind === "spectrum" ? spectrumNode : cardNode
                 }
                 Component {
                     id: cardNode
@@ -359,6 +360,15 @@ Item {
                         node: node.modelData
                         row: node.row
                         onMenuRequested: (item, position) => laneItem.canvas.menus.openStep(node.modelData, node.row, item, position)
+                        onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
+                        onDragEnded: laneItem.releaseNode(node.modelData.id)
+                    }
+                }
+                Component {
+                    id: spectrumNode
+                    LaneMapSpectrum {
+                        view: laneItem.view
+                        node: node.modelData
                         onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
                         onDragEnded: laneItem.releaseNode(node.modelData.id)
                     }

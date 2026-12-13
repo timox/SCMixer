@@ -135,13 +135,25 @@ ColumnLayout {
     property var spectrumBandsHz: []
     property string spectrumSent: "[]"
     property string spectrumError: ""
+    // Points mesurés : fins de couloir de la colonne Spectre (Rangées) et mesures posées sur les cartes
+    // affichées (« couloir@étape », couloirs racines affichés et leurs bandes, étape présente dans le moteur).
+    readonly property var displayedLanes: !mapMode ? [] : chain ? chain.lanes : currentLane ? [currentLane] : []
     readonly property var spectrumWanted: {
-        if (!(spectrumOpen && visible && inDetail && running && connected && resources?.setLaneSpectrum)) return []
-        const geometry=wireRevision+list.contentY+canvasPan.contentX+zoom+list.width+list.height
-        return detailRows.filter(row => {
-            const index=canvasRows.findIndex(root => root.owner.id===row.root.id)
-            return list.itemAtIndex(index)?.findRow(row.owner.id)?.spectrumOnScreen(canvasPan) === true
-        }).map(row => row.owner.id)
+        if (!(visible && running && connected && resources?.setLaneSpectrum)) return []
+        let rowsWanted = []
+        if (spectrumOpen && inDetail) {
+            const geometry=wireRevision+list.contentY+canvasPan.contentX+zoom+list.width+list.height
+            rowsWanted = detailRows.filter(row => {
+                const index=canvasRows.findIndex(root => root.owner.id===row.root.id)
+                return list.itemAtIndex(index)?.findRow(row.owner.id)?.spectrumOnScreen(canvasPan) === true
+            }).map(row => row.owner.id)
+        }
+        const mapWanted = Object.keys(spectrumPoints).filter(point => {
+            const at = point.indexOf("@"), lane = lanes.find(l => l.id === point.slice(0, at))
+            return at > 0 && !!lane && displayedLanes.includes(LaneMap.rootId(lanes, lane.id))
+                && (lane.steps || []).some(st => st.id === point.slice(at + 1) && st.type !== "splitter" && !LaneMap.isAbsent(st))
+        }).sort()
+        return rowsWanted.concat(mapWanted)
     }
     onSpectrumWantedChanged: {
         if (!spectrumWanted.length) { spectrumUpdate.stop(); sendSpectrum() }
@@ -212,6 +224,9 @@ ColumnLayout {
         property string listHidden: "{}"
         property string currentLane: ""
         property string chainId: ""
+        // Mesures du spectre posées sur la carte : {"couloir@étape": true}. Présentation seule : le moteur
+        // ne mesure que les points des couloirs affichés.
+        property string spectrumPoints: "{}"
     }
     property alias presentation: mapSettings.presentation
     readonly property bool mapMode: presentation === "map"
@@ -249,7 +264,17 @@ ColumnLayout {
         ? mapSettings.currentLane : (listedLanes[0]?.id ?? "")
     property var menuHost: laneMapCanvas.menus
     function mapOptions(laneId) {
-        return {hidden: hiddenSteps, shown: shownSteps, hideBypassedFixed: hideBypassed, showHidden: revealHidden};
+        return {hidden: hiddenSteps, shown: shownSteps, hideBypassedFixed: hideBypassed, showHidden: revealHidden,
+                spectrumPoints: spectrumPoints};
+    }
+    readonly property var spectrumPoints: readJson(mapSettings.spectrumPoints)
+    function setSpectrumPoint(point, on) {
+        const next = Object.assign({}, spectrumPoints);
+        if (on)
+            next[point] = true;
+        else
+            delete next[point];
+        mapSettings.spectrumPoints = JSON.stringify(next);
     }
     function openLane(id) {
         if (!lanes.some(l => l.id === id))
@@ -859,8 +884,10 @@ ColumnLayout {
             if (type === "laneSpectrum") {
                 // Les bandes arrivent en séquence Qt (QVariantList) : Array.isArray ne les reconnaît pas.
                 const bands = typeof data?.bands === "object" && data.bands !== null ? Array.from(data.bands) : [];
-                if (view.connected && view.running && view.spectrumOpen && bands.length > 0 && bands.every(Number.isFinite))
-                    view.spectra = Object.assign({}, view.spectra, {[data.laneId]: bands});
+                // Clé : le point mesuré (« couloir » en fin de couloir, « couloir@étape » sur la carte).
+                const point = data?.point || data?.laneId;
+                if (view.connected && view.running && view.spectrumWanted.includes(point) && bands.length > 0 && bands.every(Number.isFinite))
+                    view.spectra = Object.assign({}, view.spectra, {[point]: bands});
                 return;
             }
             if (!view.connected || !view.running || !Number.isFinite(data?.peakDb)) return;

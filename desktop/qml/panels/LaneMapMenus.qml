@@ -26,7 +26,7 @@ Item {
     readonly property var step: stepNode?.step ?? null
     readonly property var stepOwner: view.lanes.find(l => l.id === stepNode?.owner) ?? null
     property var link: null
-    readonly property var choices: link ? LaneMap.insertionChoices(view.lanes, link, view.mapOptions(link.owner)) : ({here: [], elsewhere: [], insertHere: [], insertElsewhere: [], library: []})
+    readonly property var choices: link ? LaneMap.insertionChoices(view.lanes, link, view.mapOptions(link.owner)) : ({here: [], elsewhere: [], insertHere: [], insertElsewhere: [], library: [], spectrumPoint: null, spectrumReason: ""})
     property var portal: null
     property string portalLane: ""
     property string laneId: ""
@@ -319,6 +319,15 @@ Item {
             }
         }
         MenuSeparator {}
+        // Mesure du spectre juste après l'étape d'où part ce lien : aucun effet sur le son.
+        LaneMapMenuItem {
+            objectName: "lane-menu-spectrum-here"
+            text: qsTr("Mesurer le spectre ici")
+            enabled: !!menus.choices.spectrumPoint && menus.view.spectrumPoints[menus.choices.spectrumPoint] !== true
+            note: !menus.choices.spectrumPoint ? (menus.choices.spectrumReason === "inBand" ? qsTr("dans une bande") : qsTr("après une étape"))
+                  : menus.view.spectrumPoints[menus.choices.spectrumPoint] === true ? qsTr("déjà mesuré") : qsTr("sans effet sur le son")
+            onTriggered: menus.view.setSpectrumPoint(menus.choices.spectrumPoint, true)
+        }
         LaneMapMenu {
             id: libraryMenu
             objectName: "lane-menu-library"
