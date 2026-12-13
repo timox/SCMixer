@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join, basename } from 'node:path';
+import YAML from 'yaml';
+import { EVENT_CATALOG, eventConventionProblem } from '../src/contract/events.js';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (p) => readFileSync(join(root, p), 'utf8');
+const names = Object.keys(EVENT_CATALOG).sort();
+
+test('catalogue des événements : chaque send() de server.js y figure', () => {
+  const server = read('src/api/server.js');
+  const sent = new Set([...server.matchAll(/send\('([^']+)'/g)].map((m) => m[1]));
+  assert.ok(sent.size > 0);
+  for (const name of sent) assert.ok(EVENT_CATALOG[name], `${name} absent du catalogue`);
+  // send(event.type, …) relaie les mesures : leurs types viennent du relais.
+  const relay = read('src/runtime/meter-relay.js');
+  for (const [, name] of relay.matchAll(/type: '([A-Za-z.]+)'/g))
+    assert.ok(EVENT_CATALOG[name], `${name} absent du catalogue`);
+});
+
+test('catalogue des événements : identique aux événements de l’OpenAPI', () => {
+  const spec = YAML.parse(read('openapi.yaml'));
+  assert.deepEqual(Object.keys(spec['x-websocket'].events).sort(), names);
+});
+
+test('catalogue des événements : conventions et champs de charge', () => {
+  const spec = YAML.parse(read('openapi.yaml'));
+  for (const name of names) {
+    const entry = EVENT_CATALOG[name];
+    assert.equal(eventConventionProblem(name, entry), null);
+    const data = spec['x-websocket'].events[name].data;
+    const required = data.required ?? [];
+    if (entry.kind === 'object') {
+      assert.ok(required.includes(entry.id), `${name} : ${entry.id} requis`);
+      assert.ok(required.includes(entry.revision), `${name} : ${entry.revision} requis`);
+    }
+  }
+  assert.match(
+    eventConventionProblem('presetsChanged', { kind: 'object', id: 'id', revision: 'r' }),
+    /<objet>\.changed/,
+  );
+});
+
+test('catalogue des événements : les abonnés existent et citent l’événement', () => {
+  const files = new Map();
+  const walk = (dir) => {
+    for (const f of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, f.name);
+      if (f.isDirectory()) walk(p);
+      else if (/\.(cpp|qml)$/.test(f.name)) files.set(basename(p), p);
+    }
+  };
+  for (const dir of ['../desktop/src', '../desktop/qml']) if (existsSync(join(root, dir))) walk(join(root, dir));
+  for (const name of names) {
+    for (const sub of EVENT_CATALOG[name].subscribers) {
+      assert.ok(files.has(sub), `${name} : abonné ${sub} introuvable`);
+      assert.ok(readFileSync(files.get(sub), 'utf8').includes(`"${name}"`), `${name} non cité dans ${sub}`);
+    }
+  }
+});
