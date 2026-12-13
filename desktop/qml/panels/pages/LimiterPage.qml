@@ -88,8 +88,8 @@ Item {
                     return list;
                 }
                 thresholds: page.appliedVariant ? [] : page.limiter
-                            ? [{ value: page.value.ceilingDb, label: "plafond " + Number(page.value.ceilingDb).toFixed(1) + " dB (courbe statique)" }]
-                            : [{ value: page.value.lo, label: "bas " + Number(page.value.lo).toFixed(2) }, { value: page.value.hi, label: "haut " + Number(page.value.hi).toFixed(2) }]
+                            ? [{ value: page.value.ceilingDb, label: "plafond " + Theme.decimal(page.value.ceilingDb, 1) + " dB (courbe statique)" }]
+                            : [{ value: page.value.lo, label: "bas " + Theme.decimal(page.value.lo, 2) }, { value: page.value.hi, label: "haut " + Theme.decimal(page.value.hi, 2) }]
             }
         }
         ClipIndicator { visible: !page.limiter; store: page.store; output: page.output }

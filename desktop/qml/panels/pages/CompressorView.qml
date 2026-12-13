@@ -87,7 +87,7 @@ Item {
             thresholds: {
                 if (view.appliedVariant)
                     return [];
-                var list = [{ value: view.value.thresholdDb, label: "seuil " + Number(view.value.thresholdDb).toFixed(1) + " dB", color: Theme.textPrimary }];
+                var list = [{ value: view.value.thresholdDb, label: "seuil " + Theme.decimal(view.value.thresholdDb, 1) + " dB", color: Theme.textPrimary }];
                 if (controls.dragging && controls.preview.thresholdDb !== view.value.thresholdDb)
                     list.push({ value: controls.preview.thresholdDb, label: "aperçu", color: Theme.preview });
                 return list;

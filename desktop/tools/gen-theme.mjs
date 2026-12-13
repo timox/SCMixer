@@ -48,6 +48,7 @@ for (const family of ['color', 'type', 'spacing', 'radius', 'size', 'glyph']) {
 lines.push('', '    function graphBadgeKind(kind) {',
     '        return Object.prototype.hasOwnProperty.call(graphBadgeKinds, kind) ? kind : "synth"',
     '    }', '', '    function formatValue(value, unit, step) { return Format.formatValue(value, unit, step) }',
+    '    function decimal(value, digits) { return Format.decimal(value, digits) }',
     '    function formatBalance(value) { return Format.formatBalance(value) }',
     '    function parseHz(text) { return Format.parseHz(text) }',
     '    function parseCuts(text) { return Format.parseCuts(text) }', '}', '');

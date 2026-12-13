@@ -26,7 +26,7 @@ Flickable {
         const value = settings[stage.stage] || {}
         if (stage.variantName) return stage.variantName
         if (Number.isFinite(value.hz)) return Theme.formatValue(value.hz, "Hz", 1)
-        if (Number.isFinite(value.volume)) return (value.volume > 0 ? (20*Math.log10(value.volume)).toFixed(1) : "−∞") + " dB"
+        if (Number.isFinite(value.volume)) return (value.volume > 0 ? Theme.decimal(20*Math.log10(value.volume), 1) : "−∞") + " dB"
         if (Number.isFinite(value.ceilingDb)) return qsTr("Plafond %1 dB").arg(value.ceilingDb)
         if (Number.isFinite(value.thresholdDb)) return qsTr("Seuil %1 dB").arg(value.thresholdDb)
         const extraBands = store?.parameters?.output?.[stage.stage]?.extraBands

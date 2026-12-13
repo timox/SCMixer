@@ -43,7 +43,7 @@ Item {
     function runtimeLine(label, value, unit) {
         if (value === undefined || value === null)
             return "";
-        var text = typeof value === "number" && !Number.isInteger(value) ? value.toFixed(1) : value;
+        var text = typeof value === "number" && !Number.isInteger(value) ? Theme.decimal(value, 1) : value;
         return label + " : " + text + (unit ? " " + unit : "");
     }
 

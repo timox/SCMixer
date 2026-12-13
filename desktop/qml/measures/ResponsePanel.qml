@@ -88,8 +88,8 @@ Item {
             }
         }
     }
-    function db(value) { return Number.isFinite(value) ? (value > 0 ? "+" : "") + Number(value.toFixed(1)) + " dB" : "—" }
-    function hz(value) { return value >= 1000 ? Number((value / 1000).toFixed(2)) + " kHz" : Math.round(value) + " Hz" }
+    function db(value) { return Number.isFinite(value) ? (value > 0 ? "+" : "") + Theme.decimal(value, 1) + " dB" : "—" }
+    function hz(value) { return value >= 1000 ? Theme.decimal(value / 1000, 2) + " kHz" : Math.round(value) + " Hz" }
     ColumnLayout {
         anchors.fill: parent
         spacing: Theme.graphControlGap
