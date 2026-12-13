@@ -432,6 +432,13 @@ Item {
             onTriggered: menus.view.monitor(menus.view.rowOf(menus.laneId), {solo: !menus.laneObject.solo}, false)
         }
         LaneMapMenuItem {
+            objectName: "lane-menu-copy-master"
+            visible: menus.laneObject?.kind === "output" && menus.laneObject?.outputId === "cue"
+            text: qsTr("Copier les réglages de Master")
+            enabled: menus.view.editable && !!menus.view.resources?.output
+            onTriggered: menus.view.resources.output(menus.laneObject.outputId).copyMasterToCue()
+        }
+        LaneMapMenuItem {
             text: qsTr("Régler les envois…")
             enabled: menus.view.editable
             onTriggered: menus.view.editDestinations(menus.laneId)

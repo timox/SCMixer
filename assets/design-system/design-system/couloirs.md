@@ -216,7 +216,7 @@ Le premier clic droit de la session est annoncé une fois par l'astuce « Clic d
 
 - « **Masquer de la liste** » retire un couloir (Cue, Talkback, une source inutilisée) du sélecteur et des propositions d'enchaînement. Aucun effet sur le son ; le couloir reste accessible par la Liste.
 - La présentation **Liste** est un **tableau** : une ligne par couloir, colonnes Couloir, Type, Entrées, Étapes (« *n* actives · *n* contournées »), Destinations, M / S, Dans la liste. Pas de graphe, pas de glisser-déposer de cartes. Double-clic : ouvrir la carte.
-- **Transition (13 décembre 2026)** : l'application garde une troisième présentation, « **Rangées** », l'ancienne vue d'édition en rangées. Elle seule porte encore la colonne Spectre et l'éditeur de destinations en ligne. Elle disparaît quand ces deux fonctions auront leur place sur la carte.
+- **Rangées retirées (13 décembre 2026)** : l'ancienne présentation « Rangées » n'existe plus. Sa colonne Spectre est remplacée par la mesure posée sur un lien (§ 10.7 bis), son éditeur de destinations par « Régler les envois… » (menu du couloir ou du renvoi), son bouton « Copier Master » par « Copier les réglages de Master » (menu du couloir Cue), son glisser d'ordre par « Déplacer ▸ » et Alt + flèche sur une carte.
 
 ### 10.7 bis · Couloir vide et mesure du spectre (13 décembre 2026)
 

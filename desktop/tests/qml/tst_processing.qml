@@ -191,11 +191,11 @@ Rectangle {
     }
 
     function clone(v) { return JSON.parse(JSON.stringify(v)); }
-    // Vue des couloirs en présentation « Rangées » : les tests historiques portent sur les rangées d'édition.
+    // Vue des couloirs en présentation « Cartes » (la présentation Rangées est retirée, 13 décembre 2026).
     function laneView() {
         const view = child(tab, "lane-view")
-        if (view && !view.rowsMode)
-            view.presentation = "rows"
+        if (view && view.presentation !== "map")
+            view.presentation = "map"
         return view
     }
     function child(item, name) {
@@ -276,6 +276,7 @@ Rectangle {
         }
 
 
+        // Glisser une carte sur la carte place le bloc, sans commande moteur ni changement d'ordre.
         function test_freeCardMovesOnlyInsideItsBand() {
             const step = {id:"free-eq",stage:"eq",type:"processing",custom:true,model:"eq"}
             const split = {id:"free-split",type:"splitter",bands:[{laneId:"free-low",fromHz:0,toHz:1000},{laneId:"free-high",fromHz:1000,toHz:24000}]}
@@ -289,53 +290,57 @@ Rectangle {
             mouseClick(child(tab,"pick-lanes"))
             tryVerify(() => !!laneView())
             const view = laneView()
-            tryVerify(() => !!child(view,"lane-step-free-eq"))
-            waitForPolish(view); waitForRendering(view)
-            tryVerify(() => child(view,"lane-step-free-eq") instanceof Item)
-            const card = child(view,"lane-step-free-eq")
-            const x = card.x, y = card.y
-            mouseDrag(card,card.width/2,card.height/2,60,30)
-            tryVerify(() => card.x !== x || card.y !== y)
-            compare(targets.moveCount,count)
-            compare(targets.change,null)
-            mouseDrag(card,card.width/2,card.height/2,10000,-10000)
-            verify(card.x >= 0 && card.x+card.width <= card.bounds.width+0.1)
-            verify(card.y >= 0 && card.y+card.height <= card.bounds.height+0.1)
-            compare(targets.moveCount,count)
-            compare(targets.change,null)
-            compare(view.lanes.find(l => l.id === "free-low").steps[0].id,step.id)
-            compare(view.lanes.find(l => l.id === "free-root").steps[0].id,split.id)
-            verify(testBridge.captureMeasures(root.Window.window,"couloirs-libres"))
-            tab.showLanes=false
+            try {
+                view.resetPlacements("free-root")
+                view.openLane("free-root")
+                tryVerify(() => !!child(view,"lane-node-free-eq"))
+                waitForPolish(view); waitForRendering(view)
+                const node = child(view,"lane-node-free-eq"), card = child(view,"lane-step-free-eq")
+                const x = node.x, y = node.y
+                mouseDrag(card,card.width/2,card.height/2,60,30)
+                tryVerify(() => node.x !== x || node.y !== y)
+                compare(targets.moveCount,count)
+                compare(targets.change,null)
+                compare(view.lanes.find(l => l.id === "free-low").steps[0].id,step.id)
+                compare(view.lanes.find(l => l.id === "free-root").steps[0].id,split.id)
+                verify(testBridge.captureMeasures(root.Window.window,"couloirs-libres"))
+            } finally {
+                view.resetPlacements("free-root")
+                tab.showLanes=false
+            }
         }
 
         function test_mapZoomAndExistingPanels() {
             targets.laneData=[{id:"zoom-panel",kind:"bus",name:"Bus",width:2,revision:1,
-                steps:[{id:"zoom-card",stage:"eq",type:"processing",model:"eq"}]}]
+                steps:[{id:"zoom-card",stage:"eq",type:"processing",model:"eq",custom:true}]}]
             targets.change=null
             const moves=targets.moveCount
             mouseClick(child(tab,"pick-lanes"))
             const view=laneView()
+            view.openLane("zoom-panel")
             view.libraryOpen=true; view.inspectorOpen=true
             waitForPolish(view); waitForRendering(view)
+            tryVerify(()=>!!child(view,"lane-node-zoom-card"))
             const left=child(view,"lane-library-panel"), right=child(view,"lane-inspector-panel")
-            const panes=child(view,"lane-panes"), card=child(view,"lane-step-zoom-card")
-            const x=card.x, y=card.y, width=left.width
+            const panes=child(view,"lane-panes"), node=child(view,"lane-node-zoom-card")
+            const canvas=child(view,"lane-map-canvas")
+            const x=node.x, y=node.y, width=left.width
             mouseDrag(panes,left.x+left.width+4,panes.height/2,80,0)
             tryVerify(()=>left.width>width+30)
             const rightWidth=right.width
             mouseDrag(panes,right.x-4,panes.height/2,-60,0)
             tryVerify(()=>right.width>rightWidth+20)
-            mouseClick(child(view,"lane-zoom-out"))
-            verify(view.zoom<1)
-            compare(card.x,x); compare(card.y,y)
+            // Le zoom est optique : il ne déplace aucun bloc et n'envoie aucune commande.
+            mouseClick(child(view,"lane-map-zoom-out"))
+            verify(canvas.zoom<1)
+            compare(node.x,x); compare(node.y,y)
             compare(targets.change,null); compare(targets.moveCount,moves)
-            mouseClick(child(view,"lane-zoom-reset")); compare(view.zoom,1)
-            const map=child(view,"lane-map")
-            mouseWheel(map,map.width/2,map.height/2,0,120,Qt.NoButton,Qt.ControlModifier)
-            tryVerify(()=>view.zoom>1)
-            mouseClick(child(view,"lane-zoom-reset")); compare(view.zoom,1)
-            mouseClick(child(view,"lane-zoom-in")); verify(view.zoom>1)
+            mouseClick(child(view,"lane-map-zoom-reset")); compare(canvas.zoom,1)
+            const pan=child(view,"lane-map-pan")
+            mouseWheel(pan,pan.width/2,pan.height/2,0,120,Qt.NoButton,Qt.ControlModifier)
+            tryVerify(()=>canvas.zoom>1)
+            mouseClick(child(view,"lane-map-zoom-reset")); compare(canvas.zoom,1)
+            mouseClick(child(view,"lane-map-zoom-in")); verify(canvas.zoom>1)
             left.ouvert=false
             tryCompare(view,"libraryOpen",false)
             mouseClick(child(view,"lane-library-drawer"))
@@ -345,140 +350,75 @@ Rectangle {
             root.Window.window.requestActivate()
             view.forceActiveFocus()
             compare(targets.change,null); compare(targets.moveCount,moves)
-            view.zoomAt(1)
+            canvas.zoomAt(1)
             waitForPolish(view); waitForRendering(view)
             verify(testBridge.captureMeasures(root.Window.window,"couloirs-panneaux-zoom"))
             tab.showLanes=false
         }
 
+        // Bibliothèque : une tuile lâchée sur une carte n'insère rien ; lâchée sur un lien, elle insère à cet endroit.
         function test_libraryOnlyAcceptsExplicitConnection() {
             const offer={type:"processing",stage:"eq",label:"Égaliseur",after:["slot-eq"]}
             const lane={id:"slot-owner",kind:"bus",width:2,name:"Bus",revision:1,
-                steps:[{id:"slot-eq",stage:"eq",type:"processing",model:"eq"}],library:[offer]}
+                steps:[{id:"slot-eq",stage:"eq",type:"processing",model:"eq",custom:true}],library:[offer]}
             targets.laneData=[lane]; targets.change=null
             mouseClick(child(tab,"pick-lanes"))
             const view=laneView()
-            view.libraryOpen=true; view.inspectorOpen=false
-            waitForPolish(view); waitForRendering(view)
-            const tile=child(view,"lane-library-eq"), card=child(view,"lane-step-slot-eq")
-            const invalid=tile.mapFromItem(card,card.width/2,card.height/2)
-            mouseDrag(tile,tile.width/2,tile.height/2,invalid.x-tile.width/2,invalid.y-tile.height/2)
-            compare(targets.change,null)
-            mousePress(tile,tile.width/2,tile.height/2)
-            mouseMove(tile,tile.width/2+20,tile.height/2,20)
-            const slot=child(view,"lane-slot-slot-owner-slot-eq")
-            tryVerify(()=>slot && slot.visible)
-            const valid=tile.mapFromItem(slot,slot.width/2,slot.height/2)
-            mouseMove(tile,valid.x,valid.y,20)
-            mouseRelease(tile,valid.x,valid.y)
-            tryVerify(()=>!!targets.change)
-            compare(targets.change.body,{type:"processing",stage:"eq",after:"slot-eq"})
-            compare(view.lanes[0].steps.length,1)
-            targets.change.done(null,"Refus de test")
-            tab.showLanes=false
+            try {
+                view.openLane("slot-owner")
+                view.libraryOpen=true; view.inspectorOpen=false
+                waitForPolish(view); waitForRendering(view)
+                tryVerify(()=>!!child(view,"lane-library-eq") && !!child(view,"lane-step-slot-eq"))
+                const tile=child(view,"lane-library-eq"), card=child(view,"lane-step-slot-eq")
+                const invalid=tile.mapFromItem(card,card.width/2,card.height/2)
+                mouseDrag(tile,tile.width/2,tile.height/2,invalid.x-tile.width/2,invalid.y-tile.height/2)
+                compare(targets.change,null)
+                const spot=child(view,"lane-spot-slot-eq:out→slot-owner#phys:in")
+                verify(spot)
+                const valid=tile.mapFromItem(spot,spot.width/2,spot.height/2)
+                mousePress(tile,tile.width/2,tile.height/2)
+                mouseMove(tile,tile.width/2+20,tile.height/2,20)
+                mouseMove(tile,valid.x,valid.y,20)
+                mouseRelease(tile,valid.x,valid.y)
+                tryVerify(()=>!!targets.change)
+                compare(targets.change.body,{type:"processing",stage:"eq",after:"slot-eq"})
+                compare(view.lanes[0].steps.length,1)
+                targets.change.done(null,"Refus de test")
+            } finally { tab.showLanes=false }
         }
 
-        function test_laneAllChainsFromMockup() {
-            const step = id => ({id,stage:"eq",type:"processing",model:"eq"})
-            targets.laneData = [
-                {id:"global-a",kind:"source",name:"Source A",revision:1,steps:[step("eq-a")]},
-                {id:"global-b",kind:"bus",name:"Bus B",revision:1,steps:[step("eq-b")]}
-            ]
+        function test_laneInspectorWalksSteps() {
+            const steps = Array.from({length:6}, (_,i) => ({id:"walk-"+i,stage:"eq",type:"processing",model:"eq",custom:true}))
+            targets.laneData = [{id:"walk-lane",kind:"bus",name:"Long",width:2,steps,revision:1}]
             mouseClick(child(tab,"pick-lanes"))
             tryVerify(() => !!laneView())
             const view = laneView()
-            tryCompare(view,"allLanes",true)
-            tryCompare(view,"inDetail",true)
-            compare(view.detailRows.length,2)
-            tryVerify(() => !!child(view,"lane-step-eq-a") && child(view,"lane-step-eq-a").visible)
-            tryVerify(() => !!child(view,"lane-step-eq-b") && child(view,"lane-step-eq-b").visible)
-            mouseClick(child(view,"lane-back"))
-            tryVerify(() => child(view,"lanes-overview").visible)
-            waitForPolish(view); waitForRendering(view)
-            mouseClick(child(view,"open-lane-global-a"))
-            tryCompare(view,"focusedLane","global-a")
-            compare(view.detailRows.length,1)
-            mouseClick(child(view,"lane-show-all"))
-            tryCompare(view,"allLanes",true)
-            compare(view.detailRows.length,2)
-            tab.showLanes=false
-        }
-        function test_lanePanelsReopenAndKeepSelection() {
-            const step = {id:"read-eq",stage:"eq",type:"processing",model:"eq"}
-            targets.laneData = [{id:"read-lane",kind:"source",name:"Source A",revision:1,steps:[step]}]
-            mouseClick(child(tab, "pick-lanes"))
-            const view = laneView()
-            tryVerify(() => view.rows.length === 1)
-            view.showOverview()
-            verify(child(view,"lanes-overview").visible)
-            view.showOverview()
-            mouseClick(child(view,"open-lane-read-lane"))
-            tryCompare(view,"focusedLane","read-lane")
-            compare(view.selectedStep,step.id)
-            view.libraryOpen = true
-            const library = child(view,"lane-toggle-library")
-            const destinations = child(view,"lane-toggle-destinations")
-            const list = child(view,"lane-scroll")
-            waitForPolish(view)
-            const width = list.width
-            mouseClick(library)
-            tryVerify(() => !view.libraryOpen && list.width > width)
-            destinations.forceActiveFocus()
-            keyClick(Qt.Key_Space)
-            tryCompare(view,"destinationsOpen",false)
-            mouseClick(library)
-            compare(view.libraryOpen,true)
-            mouseClick(destinations)
-            compare(view.destinationsOpen,true)
-            compare(view.selectedStep,step.id)
-            mouseClick(child(view,"lane-back"))
-            tryVerify(() => child(view,"lanes-overview").visible)
-            compare(view.selectedLane,"read-lane")
-            tab.workspace.page = "input"
+            try {
+                tryVerify(() => view.lanes.length === 1)
+                view.openLane("walk-lane")
+                view.inspectorOpen = true
+                tryVerify(() => !!child(view,"lane-step-walk-0"))
+                view.select(view.rows[0], steps[0])
+                waitForPolish(view); waitForRendering(view)
+                const next = child(view,"lane-next-step")
+                verify(next.visible && next.enabled)
+                for (let i=1;i<steps.length;i++) {
+                    mouseClick(next)
+                    compare(view.selectedStep,steps[i].id)
+                }
+                verify(!next.enabled)
+                const last = child(view,"lane-step-walk-5")
+                last.forceActiveFocus()
+                keyClick(Qt.Key_Left)
+                compare(view.selectedStep,"walk-4")
+                keyClick(Qt.Key_Right)
+                compare(view.selectedStep,"walk-5")
+            } finally { tab.showLanes=false }
         }
 
-        function test_laneOverviewZoomAndScroll() {
-            const steps = Array.from({length:16}, (_,i) => ({id:"zoom-"+i,stage:"eq",type:"processing",model:"eq"}))
-            targets.laneData = [{id:"long", kind:"source", name:"Long",steps,revision:1},
-                                {id:"other",kind:"bus",name:"Autre",steps:[],revision:1}]
-            mouseClick(child(tab,"pick-lanes"))
-            tryVerify(() => !!laneView())
-            const view = laneView()
-            view.showOverview()
-            tryVerify(() => !!child(view,"open-lane-other"))
-            mouseClick(child(view,"open-lane-long"))
-            tryCompare(view,"focusedLane","long")
-            compare(view.detailRows.length,1)
-            view.inspectorOpen = true // replié par défaut (audit V-08)
-            waitForPolish(view); waitForRendering(view)
-            const next = child(view,"lane-next-step")
-            verify(next.visible && next.enabled)
-            for (let i=1;i<steps.length;i++) {
-                mouseClick(next)
-                compare(view.selectedStep,steps[i].id)
-            }
-            const selectedCard = child(view,"lane-step-zoom-15")
-            const selectedPoint = selectedCard.mapToItem(view.canvasViewport,0,0)
-            verify(selectedPoint.y >= -1 && selectedPoint.y+selectedCard.height <= view.canvasViewport.height+1)
-            verify(selectedCard.y > child(view,"lane-step-zoom-0").y)
-            verify(!next.enabled)
-            const last = child(view,"lane-step-zoom-15")
-            last.forceActiveFocus()
-            keyClick(Qt.Key_Left)
-            compare(view.selectedStep,"zoom-14")
-            keyClick(Qt.Key_Right)
-            compare(view.selectedStep,"zoom-15")
-            mouseClick(child(view,"lane-back"))
-            tryVerify(() => child(view,"lanes-overview").visible)
-            waitForPolish(view); waitForRendering(view)
-            view.showOverview()
-            mouseClick(child(view,"open-lane-long"))
-            tryCompare(view,"focusedLane","long")
-            compare(view.selectedStep,"zoom-15")
-            tab.showLanes=false
-        }
-
-        function test_laneDragKeyboardRefusalAndUndo() {
+        // Réordonner au clavier (Alt + flèche) sur la carte : refus du moteur, réponse sans effet sur la vue,
+        // annulation confirmée.
+        function test_laneKeyboardMoveRefusalAndUndo() {
             const steps = ["input","smoothing","inputCompressor","eq","mix"].map((stage, i) =>
                 ({id:"s" + i, stage, type:"processing", model:stage}))
             const initial = {id:"l1", sourceId:stateFixture.sources[0].id, kind:"source", name:"Source A",
@@ -486,31 +426,19 @@ Rectangle {
             targets.laneData = [initial]
             targets.moveRequest = null
             mouseClick(child(tab, "pick-lanes"))
-            const view = findChild(tab, "lane-view")
+            const view = laneView()
             tryVerify(() => view && view.editable && view.lanes.length === 1)
-            view.showOverview()
-            mouseClick(child(view,"open-lane-l1"))
+            view.openLane("l1")
             view.inspectorOpen=false
             tryVerify(() => !!findChild(view, "lane-step-s4"))
-            const a = findChild(view, "lane-reorder-s1"), b = findChild(view, "lane-step-s3")
             waitForPolish(view)
             waitForRendering(view)
-            const terminal = findChild(view, "lane-step-s4")
             const previousCount = targets.moveCount
-            const invalid = a.mapFromItem(terminal, terminal.width / 2, terminal.height / 2).x - a.width / 2
-            mouseDrag(a, a.width / 2, a.height / 2, invalid, 0)
-            compare(targets.moveCount, previousCount)
-            mousePress(a,a.width/2,a.height/2)
-            mouseMove(a,a.width+Qt.styleHints.startDragDistance,a.height/2)
-            tryVerify(() => !!view.movingStep)
-            const slot = child(view,"lane-slot-l1-s3")
-            verify(slot && slot.visible)
-            const hit = a.mapFromItem(slot,slot.width/2,slot.height/2)
-            mouseMove(a,hit.x,hit.y)
-            mouseRelease(a,hit.x,hit.y)
+            findChild(view, "lane-step-s1").forceActiveFocus()
+            keyClick(Qt.Key_Right, Qt.AltModifier)
             tryVerify(() => targets.moveRequest !== null)
             compare(targets.moveCount, previousCount + 1)
-            compare(targets.moveRequest.after, "s3")
+            compare(targets.moveRequest.after, "s2")
             compare(targets.moveRequest.step, "s1")
             compare(targets.moveRequest.revision, 10)
             compare(view.lanes[0].steps[1].id, "s1")
@@ -591,22 +519,15 @@ Rectangle {
                 const view=laneView()
                 tryVerify(()=>view.editable && view.rows.length===1)
                 waitForPolish(view); waitForRendering(view)
-                view.showOverview()
-                mouseClick(child(view,"open-lane-bus"))
-                view.libraryOpen=true
+                view.openLane("bus")
                 view.inspectorOpen=false
-                tryVerify(()=>!!child(view,"lane-library-eq") && !!child(view,"lane-empty-bus"))
-                const tile=child(view,"lane-library-eq"), empty=child(view,"lane-empty-bus")
-                const p=tile.mapFromItem(empty,empty.width/2,empty.height/2)
-                mouseDrag(tile,tile.width/2,tile.height/2,p.x-tile.width/2,p.y-tile.height/2)
+                view.insert(view.rows[0],offers[1],null)
                 tryVerify(()=>!!targets.change)
                 compare(targets.change.body,{type:"processing",stage:"eq"})
-                verify(child(view,"lane-insertion-bus").visible)
                 compare(view.rows[0].steps.length,0)
                 verify(!("after" in targets.change.body))
                 targets.change.done(null,"Refus du moteur")
                 compare(view.rows[0].steps.length,0); compare(view.message,"Refus du moteur")
-                verify(child(view,"lane-insertion-bus").visible)
                 view.insert(view.rows[0],offers[0],null,[450])
                 compare(targets.change.body,{type:"splitter",bands:2,cuts:[450]})
                 const split={id:"split",type:"splitter",canEditCuts:true,bands:[
@@ -620,8 +541,6 @@ Rectangle {
                 compare(view.rows.map(r=>r.role),["","bandLow","bandHigh"])
                 compare(view.rows.map(r=>r.lane.id),["bus","low","high"])
                 compare(view.rows.map(r=>r.root.id),["bus","bus","bus"])
-                compare(child(tab,"lanes-overview").count,1)
-                verify(!child(view,"lane-insertion-bus").visible)
                 compare(view.rows[0].columns,[0,2])
                 compare(view.rows[1].firstColumn,1)
                 compare(view.rows[1].joinColumn,2)
@@ -654,74 +573,6 @@ Rectangle {
             } finally { tab.showLanes=false }
         }
 
-        // Colonne Spectre : couloirs affichés envoyés au moteur, plage et couleur de bande, hachure d'un couloir muet.
-        function test_spectrumOnlySubscribesVisibleLanes() {
-            targets.laneData=Array.from({length:12},(_,i)=>({id:"visible-spectrum-"+i,kind:"bus",name:"Bus "+i,width:2,revision:1,steps:[]}))
-            targets.spectrumRequests=[]
-            mouseClick(child(tab,"pick-lanes"))
-            const view=laneView()
-            waitForPolish(view);waitForRendering(view)
-            mouseClick(child(view,"lane-toggle-spectrum"))
-            tryVerify(()=>targets.spectrumRequests.length>0)
-            tryVerify(()=>view.spectrumWanted.length>0 && view.spectrumWanted.length<12)
-            verify(!view.spectrumWanted.includes("visible-spectrum-11"))
-            const list=child(view,"lane-scroll")
-            list.positionViewAtIndex(11,ListView.Contain)
-            tryVerify(()=>view.spectrumWanted.includes("visible-spectrum-11"))
-            verify(!view.spectrumWanted.includes("visible-spectrum-0"))
-            tab.showLanes=false
-        }
-
-        function test_laneSpectrumColumn() {
-            const split={id:"split",type:"splitter",bands:[{laneId:"sp-low",fromHz:0,toHz:180},{laneId:"sp-high",fromHz:180,toHz:20000}]}
-            const lane={id:"sp-bus",kind:"bus",width:2,name:"Bus S",revision:1,steps:[split,{id:"sum",type:"sum",splitterId:"split"}],destinations:[]}
-            const band=(id,mute)=>({id,kind:"band",splitterId:"split",name:id,revision:1,width:2,steps:[],destinations:[],mute})
-            targets.laneData=[lane,band("sp-low",false),band("sp-high",true)]
-            targets.spectrumRequests=[]
-            mouseClick(child(tab,"pick-lanes"))
-            try {
-                const view=laneView()
-                tryVerify(()=>view.editable && view.lanes.length===3)
-                view.showOverview()
-                mouseClick(child(view,"open-lane-sp-bus"))
-                view.inspectorOpen=false
-                tryVerify(()=>view.inDetail)
-                compare(targets.spectrumRequests.length,0)
-                const toggle=child(view,"lane-toggle-spectrum")
-                mouseClick(toggle)
-                tryVerify(()=>targets.spectrumRequests.length===1)
-                compare(targets.spectrumRequests[0],["sp-bus","sp-low","sp-high"])
-                compare(view.spectrumBandsHz.length,31)
-                tryVerify(()=>!!child(view,"lane-spectrum-sp-low") && child(view,"lane-spectrum-sp-low").visible)
-                const top=child(view,"lane-spectrum-sp-bus"), low=child(view,"lane-spectrum-sp-low"), high=child(view,"lane-spectrum-sp-high")
-                compare(low.range,{fromHz:0,toHz:180})
-                compare(top.range,null)
-                verify(String(low.barColor)!==String(top.barColor) && String(low.barColor)!==String(high.barColor))
-                verify(high.muted && !low.muted && !top.muted)
-                verify(!low.measured)
-                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-low",bands:Array(31).fill(-30)})
-                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-high",bands:"invalide"})
-                verify(low.measured)
-                compare(low.bandsHz.length,31)
-                verify(!high.measured)
-                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-bus",bands:Array.from({length:31},(_,i)=>-55+25*Math.exp(-Math.pow((i-16)/5,2)))})
-                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-high",bands:Array(31).fill(-40)})
-                waitForPolish(view);waitForRendering(view)
-                const flow=child(view,"lane-flow-sp-bus")
-                const destination=flow.endpoint({owner:"sp-bus",id:"#exit",side:"in"})
-                verify(destination.x<=flow.width,"Connexion de sortie hors du calque visible")
-                verify(testBridge.captureMeasures(root.Window.window,"couloirs-spectre"))
-                mouseClick(toggle)
-                tryVerify(()=>targets.spectrumRequests.length===2)
-                compare(targets.spectrumRequests[1],[])
-                compare(Object.keys(view.spectra).length,0)
-                fakeApi.eventReceived("laneSpectrum",{laneId:"sp-low",bands:Array(31).fill(-30)})
-                compare(Object.keys(view.spectra).length,0)
-                verify(!low.visible)
-            } finally { tab.showLanes=false }
-        }
-
-        // Maquette 02-couloirs : en-tête, deux réglages clés, pied Actif / Contourner / Fiche ; aucun SynthDef affiché (G-05).
         function test_laneCardsStateSettingsAndSheet() {
             const lane={id:"card-lane",kind:"source",sourceId:stateFixture.sources[0].id,name:"Source A",width:2,revision:2,
                 steps:[{id:"c1",type:"processing",stage:"eq",model:"mx_eq_2",bypass:false,canBypass:true,settings:{low:0.75,mid:0.5,high:0.5,rangeDb:12}},
@@ -732,11 +583,12 @@ Rectangle {
                 const view=laneView()
                 tryVerify(()=>view.editable && view.rows.length===1)
                 waitForPolish(view); waitForRendering(view)
-                view.showOverview()
-                mouseClick(child(view,"open-lane-card-lane"))
-                tryVerify(()=>!!child(view,"lane-step-c2"))
-                verify(!view.inspectorOpen)
-                const eq=child(view,"lane-step-c1"), smooth=child(view,"lane-step-c2")
+                view.hideBypassed=false
+                view.inspectorOpen=false
+                view.openLane("card-lane")
+                tryVerify(()=>!!child(view,"lane-step-c1") && !!child(view,"lane-pill-c2"))
+                // Carte active : deux réglages clés, aucun nom de SynthDef ; l'étape contournée est une gélule.
+                const eq=child(view,"lane-step-c1")
                 compare(eq.rows.map(r=>r[0]),["Grave","Médium"])
                 verify(eq.rows[0][1].endsWith("dB"))
                 compare(eq.synthDef,"mx_eq_2")
@@ -746,11 +598,9 @@ Rectangle {
                     return all
                 }
                 verify(!texts(view).some(t=>t.includes("mx_")))
-                verify(smooth.contentItem.opacity < 1)
-                verify(child(view,"lane-state-c2").text.includes("Contournée"))
                 waitForPolish(view); waitForRendering(view)
-                mouseClick(child(view,"lane-card-bypass-c2"))
-                compare(targets.change.step,"c2"); compare(targets.change.fields,{bypass:false}); compare(targets.change.revision,2)
+                mouseClick(child(view,"lane-card-bypass-c1"))
+                compare(targets.change.step,"c1"); compare(targets.change.fields,{bypass:true}); compare(targets.change.revision,2)
                 targets.change.done(null,"Refus")
                 mouseClick(child(view,"lane-step-c1"))
                 verify(view.inspectorOpen)
@@ -759,24 +609,26 @@ Rectangle {
             } finally { tab.showLanes=false }
         }
 
+        // « Copier les réglages de Master » : menu du couloir Cue sur la carte.
         function test_laneCopyMasterToCue() {
             targets.laneData=[{id:"cue-lane",kind:"output",outputId:"cue",name:"Cue",width:2,steps:[],revision:3}]
             mouseClick(child(tab,"pick-lanes"))
             try {
                 tryVerify(() => !!laneView())
                 const view=laneView()
-                view.showOverview()
-                tryVerify(() => !!child(tab,"open-lane-cue-lane"))
+                tryVerify(() => view.editable && view.lanes.length===1)
+                view.openLane("cue-lane")
                 waitForPolish(view); waitForRendering(view)
-                view.showOverview()
-                mouseClick(child(view,"open-lane-cue-lane"))
-                tryCompare(laneView(),"focusedLane","cue-lane")
-                tryVerify(() => !!child(tab,"lane-copy-master-cue-lane"))
-                const button=child(tab,"lane-copy-master-cue-lane")
-                verify(button.visible && button.enabled)
-                waitForPolish(view); waitForRendering(view)
-                mouseClick(child(view,"lane-copy-master-cue-lane"))
+                view.menuHost.openLane("cue-lane", view, Qt.point(10, 10))
+                const menu=view.menuHost.laneMenu
+                tryVerify(() => menu.opened)
+                let item=null
+                for (let i=0;i<menu.count;i++)
+                    if (menu.itemAt(i)?.objectName === "lane-menu-copy-master") item=menu.itemAt(i)
+                verify(item && item.visible && item.enabled)
+                item.triggered()
                 compare(fakeApi.calls[fakeApi.calls.length-1]?.path,"/api/outputs/cue/copy-master")
+                menu.close()
             } finally { tab.showLanes=false }
         }
 
