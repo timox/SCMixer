@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 #include <QObject>
+#include <QUrl>
 #include <QVariantList>
 
 #include "HttpTransport.h"
@@ -29,6 +30,8 @@ public:
 
     // apiUrl vient de GET /api/engine (timoxVasio.apiUrl) ; fonctionne aussi moteur SCMixer arrêté.
     Q_INVOKABLE void refresh(const QString &apiUrl, int processId = 0);
+    // Pilotage par les événements (V7) : le routage est lu par le moteur (GET /api/routing), pas dans TimoxVasio.
+    Q_INVOKABLE void refreshFromEngine(const QUrl &engineUrl);
     void applyState(const QJsonObject &state, int processId = 0);
 
 signals:

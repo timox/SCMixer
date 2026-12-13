@@ -62,6 +62,13 @@ export const EVENT_CATALOG = Object.freeze({
     emitter: 'engine/src/runtime/vst-catalog.js',
     subscribers: ['VstCatalogTab.qml'],
   },
+  'routing.changed': {
+    kind: 'object',
+    id: 'id',
+    revision: 'revision',
+    emitter: 'engine/src/runtime/engine-process.js',
+    subscribers: ['RoutingTab.qml'],
+  },
   engineStateChanged: {
     kind: 'status',
     id: null,

@@ -19,6 +19,7 @@ Source de vérité : `engine/src/contract/events.js`. Les charges détaillées s
 | `outputs.changed` | objet | `id` · `revision` (génération de session) | `engine-process.js` | — |
 | `presets.changed` | objet | `id` · `revision`, `removed` à la suppression | `routes/presets.js` | Presets |
 | `vstCatalog.changed` | objet | `id` (`catalog`) · `revision`, `scanning` | `vst-catalog.js` | VstCatalogTab.qml |
+| `routing.changed` | objet | `id` (`routing`) · `revision` | `engine-process.js` | RoutingTab.qml (relit `GET /api/routing`) |
 | `engineStateChanged` | statut | — | `engine-process.js` | ApiClient, StateStore, ScGraphResource |
 | `engineRuntimeChanged` | statut, ~1 Hz | — | `meter-relay.js` | StateStore |
 | `recordingChanged` | statut | — | `recorder.js` | StateStore |
@@ -36,4 +37,3 @@ Source de vérité : `engine/src/contract/events.js`. Les charges détaillées s
 
 | Événement | Charge | Remplace |
 |---|---|---|
-| `routing.changed` | `{ id: "routing", revision }` | interrogation de TimoxVasio par l'interface (V7) : le moteur lit le routage |

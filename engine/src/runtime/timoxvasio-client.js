@@ -347,6 +347,14 @@ export class TimoxVasioClient extends EventEmitter {
     return feedingApplications(body);
   }
 
+  /** État brut de TimoxVasio (GET /api/v1/state), pour l'onglet Routage, lu par le moteur. */
+  async routingState() {
+    const body = await this.#readState();
+    if (body.unreachable) throw notReady(`TimoxVasio injoignable (${this.#url}) : ${body.unreachable}.`);
+    this.#checkBody(body);
+    return body;
+  }
+
   /** Paires de sorties physiques proposées pour Master et Cue (lecture de GET /api/v1/state). */
   async physicalOutputs() {
     const body = await this.#readState();

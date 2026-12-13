@@ -42,6 +42,10 @@ async function startResponse(engine, action, res) {
 
 export function registerEngineRoutes(api, engine) {
   api.get(
+    '/routing',
+    route(async (req, res) => res.json(await engine.routing())),
+  );
+  api.get(
     '/state',
     route(async (req, res) => {
       await engine.inputDevice();

@@ -12,6 +12,7 @@ Item {
     id: tab
     property var store: null
     property var vasio: null
+    property var client: null
     property var physical: null
     property var expandedSources: ({})
 
@@ -26,8 +27,8 @@ Item {
         return id
     }
     function refresh() {
-        if (vasio && engine.timoxVasio)
-            vasio.refresh(engine.timoxVasio.apiUrl, engine.scsynthPid || -1);
+        if (vasio && client)
+            vasio.refreshFromEngine(client.baseUrl);
         if (physical)
             physical.refresh();
     }
@@ -60,10 +61,10 @@ Item {
     }
 
     onVisibleChanged: if (visible) refresh()
+    // Pilotage par les événements (V7) : le moteur lit TimoxVasio et annonce routing.changed.
     Connections {
-        target: tab.store
-        ignoreUnknownSignals: true
-        function onEngineChanged() { if (tab.visible) tab.refresh() }
+        target: tab.client
+        function onEventReceived(type, data) { if (type === "routing.changed" && tab.visible) tab.refresh() }
     }
 
     ColumnLayout {
@@ -71,7 +72,6 @@ Item {
         anchors.margins: 10
         spacing: 8
         RowLayout {
-            Toggle { label: "Actualiser"; onToggled: tab.refresh() }
             Text {
                 text: qsTr("Les routes des sources se modifient dans l'interface TimoxVasio.")
                 color: Theme.textSecondary

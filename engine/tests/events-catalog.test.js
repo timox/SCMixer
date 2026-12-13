@@ -100,3 +100,15 @@ test('presets.changed et vstCatalog.changed : création, suppression et réglage
   assert.equal(events.at(-1).name, 'vstCatalog.changed');
   assert.equal(events.at(-1).data.scanning, false);
 });
+
+test('GET /api/routing : le moteur lit le routage ou répond une erreur du contrat', async (t) => {
+  const { startHarness } = await import('./helpers/api-harness.js');
+  const h = await startHarness();
+  t.after(() => h.close());
+  const res = await h.call('GET', '/api/routing');
+  if (res.status === 200) assert.ok('state' in res.body && 'processId' in res.body);
+  else {
+    assert.equal(res.status, 503);
+    assert.equal(res.body.error.code, 'ENGINE_NOT_READY');
+  }
+});

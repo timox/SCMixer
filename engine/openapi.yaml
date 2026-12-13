@@ -148,6 +148,25 @@ paths:
               schema: { $ref: '#/components/schemas/EngineState' }
         '200': { $ref: '#/components/responses/EngineState' }
         '409': { $ref: '#/components/responses/Error' }
+  /api/routing:
+    get:
+      tags: [Moteur]
+      summary: Routage lu dans TimoxVasio par le moteur (onglet Routage)
+      description: >
+        État brut de TimoxVasio (GET /api/v1/state de son API) et PID de scsynth. L'interface ne s'adresse pas
+        à TimoxVasio : elle relit ce point à l'affichage et à chaque routing.changed.
+      responses:
+        '200':
+          description: Routage
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [processId, state]
+                properties:
+                  processId: { type: [integer, 'null'] }
+                  state: { type: object }
+        '503': { $ref: '#/components/responses/Error' }
   /api/engine/log:
     get:
       tags: [Moteur]
@@ -1711,6 +1730,15 @@ x-websocket:
           id: { type: string, const: catalog }
           revision: { type: integer, minimum: 1 }
           scanning: { type: boolean }
+    routing.changed:
+      description: SCMixer a modifié le routage dans TimoxVasio (routes Master, Cue, entrées). Relire GET /api/routing.
+      data:
+        type: object
+        additionalProperties: false
+        required: [id, revision]
+        properties:
+          id: { type: string, const: routing }
+          revision: { type: integer, minimum: 1 }
     engineStateChanged:
       description: À chaque changement d'état du moteur.
       data: { $ref: '#/components/schemas/EngineState' }
