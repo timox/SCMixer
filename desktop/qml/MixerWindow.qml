@@ -568,7 +568,7 @@ FenetrePanneaux {
                 famille: Theme.mixage
                 titre: "Routage"
                 ouvert: false
-                RoutingTab { anchors.fill: parent; store: win.store; vasio: win.vasio; physical: win.physicalOutputs; enabled: win.client.connected }
+                RoutingTab { anchors.fill: parent; store: win.store; client: win.client; vasio: win.vasio; physical: win.physicalOutputs; enabled: win.client.connected }
             }
             Panneau {
                 id: wavePane

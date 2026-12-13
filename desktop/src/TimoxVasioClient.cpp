@@ -41,6 +41,27 @@ void TimoxVasioClient::refresh(const QString &apiUrl, int processId)
     });
 }
 
+void TimoxVasioClient::refreshFromEngine(const QUrl &engineUrl)
+{
+    QUrl url(engineUrl);
+    url.setPath(QStringLiteral("/api/routing"));
+    m_transport->send(QStringLiteral("GET"), url, QByteArray(), [this](const HttpReply &reply) {
+        const QJsonObject body = QJsonDocument::fromJson(reply.body).object();
+        if (reply.status == 0) {
+            fail(QStringLiteral("Moteur SCMixer injoignable : %1").arg(reply.networkError));
+            return;
+        }
+        if (reply.status >= 400) {
+            fail(body.value(QStringLiteral("error"))
+                     .toObject()
+                     .value(QStringLiteral("message"))
+                     .toString(QStringLiteral("Routage indisponible (%1).").arg(reply.status)));
+            return;
+        }
+        applyState(body.value(QStringLiteral("state")).toObject(), body.value(QStringLiteral("processId")).toInt());
+    });
+}
+
 void TimoxVasioClient::applyState(const QJsonObject &state, int processId)
 {
     const QString version = state.value(QStringLiteral("apiVersion")).toString();

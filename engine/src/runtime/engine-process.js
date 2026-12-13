@@ -349,6 +349,7 @@ export class EngineProcess extends EventEmitter {
         if (!activateInputs) {
           try {
             this.#timoxVasio.updateRouting?.(session, this.#scsynthPid);
+            this.#routingChanged();
           } catch (error) {
             this.#journalAppend('timoxVasio', error.message);
           }
@@ -491,6 +492,7 @@ export class EngineProcess extends EventEmitter {
         this.#journalAppend('timoxVasio', 'Routes TimoxVasio : ' + error.message);
       }
       this.emit('state', this.state());
+      this.#routingChanged();
     });
     this.#routingRun = run;
     return run;
@@ -498,6 +500,20 @@ export class EngineProcess extends EventEmitter {
 
   async inputDevice() {
     return this.#timoxVasio.inputDevice?.(this.#scsynthPid) ?? this.cachedInputDevice();
+  }
+
+  /** Routage lu dans TimoxVasio par le moteur (V7) : l'interface ne s'adresse plus à TimoxVasio. */
+  async routing() {
+    if (!this.#timoxVasio.routingState) throw new ApiError('ENGINE_NOT_READY', 503, 'Routage TimoxVasio indisponible.');
+    return { processId: this.#scsynthPid ?? null, state: await this.#timoxVasio.routingState() };
+  }
+
+  #routingRevision = 0;
+  // Annonce un changement du routage fait par SCMixer. Un changement fait dans l'interface TimoxVasio
+  // ne s'annoncera qu'avec les événements de TimoxVasio (V11).
+  #routingChanged() {
+    this.#routingRevision += 1;
+    this.emit('routing.changed', { id: 'routing', revision: this.#routingRevision });
   }
 
   vizIndex(id) {
@@ -518,6 +534,7 @@ export class EngineProcess extends EventEmitter {
     );
     await this.#timoxVasio.publishInputs(session, this.#scsynthPid);
     this.#tvInfo = { ...this.#tvInfo, state: 'running' };
+    this.#routingChanged();
     this.#journalAppend(
       'timoxVasio',
       `configuration appliquée : entrées ${channels} actives, canaux ASIO et callbacks confirmés`,

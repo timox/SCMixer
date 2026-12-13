@@ -46,6 +46,11 @@ inline Operation postEngineRestart()
     return {QStringLiteral("POST"), QStringLiteral("/api/engine/restart")};
 }
 
+inline Operation getRouting()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/routing")};
+}
+
 inline Operation getEngineLog()
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/engine/log")};

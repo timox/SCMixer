@@ -110,6 +110,26 @@ private slots:
         QVERIFY(client.error().contains(QStringLiteral("1.1")));
     }
 
+    // V7 : l'onglet Routage lit le routage par le moteur (GET /api/routing), pas dans TimoxVasio.
+    void refreshFromEngineReadsTheEngineRouting()
+    {
+        FakeTransport transport;
+        TimoxVasioClient client(&transport);
+        const QJsonObject body{{"processId", 7003}, {"state", fixture()}};
+        transport.next = HttpReply{200, QJsonDocument(body).toJson(), QString()};
+        client.refreshFromEngine(QUrl(QStringLiteral("http://127.0.0.1:8080")));
+        QCOMPARE(transport.urls.last().toString(), QString("http://127.0.0.1:8080/api/routing"));
+        QCOMPARE(client.inputs().size(), 3);
+        QCOMPARE(client.error(), QString());
+
+        const QJsonObject refused{
+            {"error", QJsonObject{{"code", "ENGINE_NOT_READY"}, {"message", "TimoxVasio injoignable"}}}};
+        transport.next = HttpReply{503, QJsonDocument(refused).toJson(), QString()};
+        client.refreshFromEngine(QUrl(QStringLiteral("http://127.0.0.1:8080")));
+        QCOMPARE(client.error(), QString("TimoxVasio injoignable"));
+        QVERIFY(client.inputs().isEmpty());
+    }
+
     void unreachableSetsError()
     {
         FakeTransport transport;
