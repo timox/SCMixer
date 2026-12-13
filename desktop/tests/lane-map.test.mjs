@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';
 const source = await readFile(new URL('../qml/panels/LaneMap.js', import.meta.url), 'utf8');
 const exported = ['hiddenKey', 'isHidden', 'isFixed', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes',
     'describeGroup', 'layoutGroup', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
-    'stepCounts', 'chainFrom', 'isIo'];
+    'stepCounts', 'chainFrom', 'isIo', 'isAbsent'];
 const Map_ = new Function(source.replace(/^\.pragma library\s*/, '') + '\nreturn {' + exported.join(',') + '}')();
 
 const metrics = {nodeWidth: 200, nodeHeight: 132, nodeHeaderHeight: 34, pillWidth: 112, pillHeight: 24, outputWidth: 168,
@@ -179,4 +179,26 @@ test('ajuster le zoom : seulement réduire ce qui ne tient pas', () => {
     assert.equal(Map_.fitZoom(2000, 1000, 1000, 1000, 0.3, 1), 0.5);
     assert.equal(Map_.fitZoom(10000, 1000, 1000, 1000, 0.3, 1), 0.3);
     assert.equal(Map_.fitZoom(100, 100, 1000, 1000, 0.3, 1), 1);
+});
+
+test('couloir vide : les étages absents du moteur ne sont ni dessinés ni comptés, « Insérer ici » les propose', () => {
+    const absent = (id) => step(id, {bypass: true, canBypass: true, inserted: false});
+    const lane = source_('v', [step('v-input'), absent('v-smoothing'), absent('v-eq'), fixedOff('v-pitch'), step('v-mix')]);
+    const map = Map_.laneMap([lane, master()], 'v', defaults);
+    // L'étape contournée mais présente (pitch) reste une étape cachée ; les absentes ne sont ni nœuds ni étapes cachées.
+    assert.deepEqual(map.nodes.filter((n) => n.step).map((n) => n.id), ['v-input', 'v-mix']);
+    assert.equal(map.hiddenCount, 1);
+    const link = map.edges.find((e) => e.source === 'v-input');
+    assert.deepEqual(link.skipped, ['v-pitch']);
+    assert.deepEqual(link.absent, ['v-smoothing', 'v-eq']);
+    const choices = Map_.insertionChoices([lane, master()], link, defaults);
+    assert.deepEqual(choices.insertHere.map((s) => s.id), ['v-smoothing', 'v-eq']);
+    assert.deepEqual(choices.insertElsewhere, []);
+    assert.deepEqual(choices.elsewhere, []);
+    assert.deepEqual(Map_.stepCounts([lane], 'v'), {active: 2, bypassed: 1});
+    // Même révélées, les étapes absentes restent hors de la carte.
+    const shown = Map_.laneMap([lane, master()], 'v', {...defaults, showHidden: true});
+    assert.ok(!shown.nodes.some((n) => n.id === 'v-eq'));
+    assert.equal(Map_.isAbsent(absent('x')), true);
+    assert.equal(Map_.isAbsent(fixedOff('x')), false);
 });

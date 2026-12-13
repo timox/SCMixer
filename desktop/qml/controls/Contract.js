@@ -97,6 +97,9 @@ function played(descriptor, stageValue, v) {
     // db : amplitude en décibels, 20 log10(v), zéro à moins l'infini (audit G-04).
     if (d.kind === "db")
         return { value: v > 0 ? 20 * Math.log10(v) : -Infinity, unit: d.unit };
+    // crossfade : XFade2, -1 (direct seul) à 1 (traité seul), lu en pourcentage de signal traité.
+    if (d.kind === "crossfade")
+        return { value: (v + 1) * 50, unit: d.unit };
     return null;
 }
 
@@ -112,6 +115,8 @@ function stored(descriptor, stageValue, v) {
     }
     if (d && d.kind === "db")
         return v === -Infinity ? 0 : Math.pow(10, v / 20);
+    if (d && d.kind === "crossfade")
+        return v / 50 - 1;
     return v;
 }
 

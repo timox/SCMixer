@@ -33,8 +33,11 @@ test("délai maximal de CompanderD : graph.scd = plage d'attaque du contrat = co
   assert.equal(DELAYN_MAX_SECONDS, ATTACK_MS_MAX / 1000);
   assert.equal(scNumber('graph.scd', 'mxCompanderDMaxDelay'), ATTACK_MS_MAX / 1000);
   const band = { ...defaultSourceProcessing().inputCompressor, attackMs: ATTACK_MS_MAX };
-  assert.doesNotThrow(() => CompBand.parse(band));
-  assert.throws(() => CompBand.parse({ ...band, attackMs: ATTACK_MS_MAX + 1 }));
+  // Le compresseur d'entrée porte aussi sa présence (inserted) ; CompBand décrit le seul compresseur.
+  const { inserted, ...compressor } = band;
+  assert.equal(inserted, false);
+  assert.doesNotThrow(() => CompBand.parse(compressor));
+  assert.throws(() => CompBand.parse({ ...compressor, attackMs: ATTACK_MS_MAX + 1 }));
 });
 
 test('fenêtre de PitchShift : source-defs.scd = borne du contrat = constante de dimensionnement (mémoire) ; défaut du contrat = maximum', () => {

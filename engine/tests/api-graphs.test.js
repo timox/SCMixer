@@ -16,7 +16,8 @@ const names = (stage) => stage.docs.map((d) => d.name);
 async function withSource(t, width) {
   const h = await startHarness();
   t.after(() => h.close());
-  const created = await h.call('POST', '/api/sources', { name: 'Essai', firstChannel: 1, width });
+  // Étages fixes présents, comme avant le couloir vide : ces tests portent sur les états et les graphes.
+  const created = await h.sourceWithStages({ name: 'Essai', firstChannel: 1, width });
   assert.equal(created.status, 201);
   return { h, id: created.body.id };
 }
@@ -38,7 +39,7 @@ test('chaque champ publié pour la GUI accepte son PATCH indépendant sur source
     const url = '/api/sources/' + id + '/processing/' + stage;
     if (stage === 'bandCompressor') {
       for (const [band, sub] of Object.entries(descriptor)) {
-        if (band === 'ui') continue;
+        if (['ui', 'fields', 'label'].includes(band)) continue;
         await check(url + '/' + band, sub, source.processing[stage][band], (s) => s.processing[stage][band]);
       }
     } else {
@@ -69,7 +70,11 @@ test('source : étages ordonnés, libellés du catalogue, ordre identique à ope
   const smoothing = catalog.source.smoothing;
   assert.deepEqual(
     Object.keys(smoothing.implementation.controls).sort(),
-    smoothing.fields.map((field) => field.key).sort(),
+    // inserted est structurel (présence du nœud), ce n'est pas un contrôle de la SynthDef.
+    smoothing.fields
+      .map((field) => field.key)
+      .filter((key) => key !== 'inserted')
+      .sort(),
   );
   const sourceDefs = fs.readFileSync(new URL('../sc/source-defs.scd', import.meta.url), 'utf8');
   assert.ok(smoothing.implementation.code.startsWith('~mxSmoothWave = {'));
@@ -132,7 +137,15 @@ test('source : étages ordonnés, libellés du catalogue, ordre identique à ope
     const covered = [
       ...new Set([...args.flatMap(({ controls }) => controls), ...Object.keys(stage.implementation?.controls || {})]),
     ];
-    assert.deepEqual(covered.sort(), stage.fields.map(({ key }) => key).sort(), stage.label);
+    // inserted est structurel (présence du nœud) : ni contrôle ni argument d'une fonction DSP.
+    assert.deepEqual(
+      covered.filter((key) => key !== 'inserted').sort(),
+      stage.fields
+        .map(({ key }) => key)
+        .filter((key) => key !== 'inserted')
+        .sort(),
+      stage.label,
+    );
     for (const implementation of [stage.implementation, ...(stage.synthDefs || [])].filter(Boolean)) {
       assert.ok(implementation.calls.length > 0, stage.label);
       for (const call of implementation.calls) {
@@ -153,7 +166,9 @@ test('source : états selon les réglages (défauts puis modifications)', async 
     Object.fromEntries(
       (await h.call('GET', `/api/sources/${id}/processing-graph`)).body.map((s) => [s.stage, s.enabled]),
     );
+  // Réglages d'une source aux étages présents (withSource), filtres exceptés.
   const d = defaultSourceProcessing();
+  for (const stage of ['smoothing', 'inputCompressor', 'eq', 'pitch', 'bandCompressor']) d[stage].inserted = true;
   assert.deepEqual(await enabled(), {
     input: true,
     smoothing: false,

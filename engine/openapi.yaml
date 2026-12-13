@@ -2959,7 +2959,7 @@ components:
       properties:
         mix: { $ref: '#/components/schemas/SourceMix' }
         input: { $ref: '#/components/schemas/SourceInput' }
-        inputCompressor: { $ref: '#/components/schemas/CompBand' }
+        inputCompressor: { $ref: '#/components/schemas/SourceInputCompressor' }
         smoothing: { $ref: '#/components/schemas/SourceSmoothing' }
         eq: { $ref: '#/components/schemas/SourceEq' }
         hp: { $ref: '#/components/schemas/Hp' }
@@ -2970,8 +2970,9 @@ components:
       type: object
       description: "Compresseur trois bandes : trois compresseurs Compander (low, mid, high) et les filtres de répartition LR4 (crossover). Les trois bandes et la répartition sont portées par une seule SynthDef (mx_dyn_<largeur>) ; contrôles préfixés par le groupe (lowThresholdDb, midBypass, crossoverLowMidFreq...)."
       additionalProperties: false
-      required: [low, mid, high, crossover]
+      required: [inserted, low, mid, high, crossover]
       properties:
+        inserted: { type: boolean, default: false, description: "Présence de l’étage dans scsynth : false = aucun nœud (couloir vide, défaut d’une source neuve), true = nœud inséré à sa place fixe. Les réglages restent mémorisés lorsqu’il est retiré. Absent d’une session enregistrée avant le couloir vide : true." }
         low: { $ref: '#/components/schemas/CompBand' }
         mid: { $ref: '#/components/schemas/CompBand' }
         high: { $ref: '#/components/schemas/CompBand' }
@@ -3098,12 +3099,29 @@ components:
         add: { type: number, minimum: -1, maximum: 1, default: 0, description: "Compander.add : valeur ajoutée à la sortie de l'UGen (Compander.schelp)." }
         bypass: { type: boolean, default: true, description: "Select.which : true = signal non compressé (la bande ou le compresseur est contourné)." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
+    SourceInputCompressor:
+      type: object
+      description: "Compresseur d’entrée d’une source : les champs de CompBand, plus sa présence dans scsynth (inserted). Contrôles : champ seul (SynthDef mx_inputCompressor_<largeur>). Arguments de Compander.schelp : thresh, slopeBelow, slopeAbove, clampTime, relaxTime, mul, add. Le signal de contrôle est le maximum des valeurs absolues des canaux (compression liée) : il porte le signal, ce n'est pas un paramètre."
+      additionalProperties: false
+      required: [inserted, thresholdDb, slopeBelow, slopeAbove, attackMs, releaseMs, mul, add, bypass, controlLag]
+      properties:
+        inserted: { type: boolean, default: false, description: "Présence de l’étage dans scsynth : false = aucun nœud (couloir vide, défaut d’une source neuve), true = nœud inséré à sa place fixe. Les réglages restent mémorisés lorsqu’il est retiré. Absent d’une session enregistrée avant le couloir vide : true." }
+        thresholdDb: { type: number, minimum: -80, maximum: 0, default: -20, description: "Seuil en dB : Compander.thresh = dbamp(thresholdDb) (Compander.schelp : thresh)." }
+        slopeBelow: { type: number, minimum: 0.05, maximum: 10, default: 1, description: "Compander.slopeBelow : pente sous le seuil (1 = inchangé ; supérieure à 1 = expanseur ou porte)." }
+        slopeAbove: { type: number, minimum: 0.05, maximum: 10, default: 0.25, description: "Compander.slopeAbove : pente au-dessus du seuil (inférieure à 1 = compression, 0.25 = 4:1 ; supérieure à 1 = expansion). Remplace l'ancien ratio (slopeAbove = 1 / ratio)." }
+        attackMs: { type: number, minimum: 1, maximum: 100, default: 10, description: "Compander.clampTime = attackMs / 1000 (Compander.schelp : clampTime)." }
+        releaseMs: { type: number, minimum: 10, maximum: 1000, default: 100, description: "Compander.relaxTime = releaseMs / 1000 (Compander.schelp : relaxTime)." }
+        mul: { type: number, minimum: 0, maximum: 16, default: 1, description: "Compander.mul : multiplicateur de sortie de l'UGen. Remplace l'ancien makeupDb (mul = dbamp(makeupDb)), appliqué dans l'UGen et non plus par un étage de gain séparé." }
+        add: { type: number, minimum: -1, maximum: 1, default: 0, description: "Compander.add : valeur ajoutée à la sortie de l'UGen (Compander.schelp)." }
+        bypass: { type: boolean, default: true, description: "Select.which : true = signal non compressé (la bande ou le compresseur est contourné)." }
+        controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
     SourceSmoothing:
       type: object
       description: "Lissage de Savitzky–Golay sur cinq échantillons, avant le compresseur d’entrée. L’activation ajoute deux échantillons de délai."
       additionalProperties: false
-      required: [enabled, amount, controlLag]
+      required: [inserted, enabled, amount, controlLag]
       properties:
+        inserted: { type: boolean, default: false, description: "Présence de l’étage dans scsynth : false = aucun nœud (couloir vide, défaut d’une source neuve), true = nœud inséré à sa place fixe. Les réglages restent mémorisés lorsqu’il est retiré. Absent d’une session enregistrée avant le couloir vide : true." }
         enabled: { type: boolean, default: false, description: "Active le lissage de la forme d’onde." }
         amount: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "Proportion de signal lissé." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Lissage des changements de réglage, en secondes." }
@@ -3116,8 +3134,9 @@ components:
           - { required: [band2Notch, band2BandPass], properties: { band2Notch: { enum: [true] }, band2BandPass: { enum: [true] } } }
           - { required: [band3Notch, band3BandPass], properties: { band3Notch: { enum: [true] }, band3BandPass: { enum: [true] } } }
       additionalProperties: false
-      required: [bypass, low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
+      required: [inserted, bypass, low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
       properties:
+        inserted: { type: boolean, default: false, description: "Présence de l’étage dans scsynth : false = aucun nœud (couloir vide, défaut d’une source neuve), true = nœud inséré à sa place fixe. Les réglages restent mémorisés lorsqu’il est retiré. Absent d’une session enregistrée avant le couloir vide : true." }
         bypass: { type: boolean, default: false, description: "Contourne les bandes en conservant leurs réglages. Les passe-haut et passe-bas intégrés de source retrouvent leur activation individuelle à la reprise." }
         low: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BLowShelf.db en position 0..1 : db = (low × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         mid: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BPeakEQ.db en position 0..1 : db = (mid × 2 - 1) × rangeDb (0.5 = 0 dB)." }
@@ -3203,8 +3222,9 @@ components:
       type: object
       description: "Transposition PitchShift suivie d'un XFade2 entre signal direct et signal transposé. windowSize est le seul champ fixé à la création du UGen."
       additionalProperties: false
-      required: [semitones, blend, level, windowSize, pitchDispersion, timeDispersion, mul, add, controlLag]
+      required: [inserted, semitones, blend, level, windowSize, pitchDispersion, timeDispersion, mul, add, controlLag]
       properties:
+        inserted: { type: boolean, default: false, description: "Présence de l’étage dans scsynth : false = aucun nœud (couloir vide, défaut d’une source neuve), true = nœud inséré à sa place fixe. Les réglages restent mémorisés lorsqu’il est retiré. Absent d’une session enregistrée avant le couloir vide : true." }
         semitones: { type: integer, minimum: -12, maximum: 12, default: 0, description: "Transposition entière en demi-tons : pitchRatio = midiratio(semitones), soit 0.5 à 2 pour -12..12 (PitchShift.schelp : pitchRatio entre 0 et 4)." }
         blend: { type: number, minimum: -1, maximum: 1, default: -1, description: "XFade2.pan : -1 = signal direct sans PitchShift (défaut), 1 = signal transposé ; valeurs intermédiaires = mélange. Remplace la sélection automatique « semitones différent de 0 »." }
         level: { type: number, minimum: 0, maximum: 2, default: 1, description: "XFade2.level (XFade2.schelp : « A control rate level input »)." }

@@ -459,7 +459,8 @@ test('openapi.yaml : chaque champ des schémas est documenté avec plage et déf
   const checks = [
     ['SourceInput', SourceProcessing.shape.input, sourceDefaults.input],
     ['SourceSmoothing', SourceProcessing.shape.smoothing.unwrap(), sourceDefaults.smoothing],
-    ['CompBand', SourceProcessing.shape.inputCompressor, sourceDefaults.inputCompressor],
+    ['SourceInputCompressor', SourceProcessing.shape.inputCompressor, sourceDefaults.inputCompressor],
+    ['CompBand', SourceProcessing.shape.bandCompressor.shape.low, sourceDefaults.bandCompressor.low],
     ['SourceEq', SourceProcessing.shape.eq, sourceDefaults.eq],
     ['Hp', SourceProcessing.shape.hp, sourceDefaults.hp],
     ['Lp', SourceProcessing.shape.lp, sourceDefaults.lp],

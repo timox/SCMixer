@@ -1,18 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptySession, addSource, setSourceStage, setOutputStage } from '../src/session/session-model.js';
+import {
+  emptySession,
+  addSource,
+  setSourceStage,
+  setOutputStage,
+  setSourcePresence,
+  OPTIONAL_SOURCE_STAGES,
+} from '../src/session/session-model.js';
 import { reorderLane } from '../src/session/session-lanes.js';
 import { lanePlan, planDiff, eqKind } from '../src/sc/lane-plan.js';
 import { library } from '../src/session/lane-steps.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
 
 const source = () => addSource(emptySession(), { name: 'A', firstChannel: 1, width: 2 }).session;
+// Source dont les étages fixes sont tous présents (chaîne d'avant le couloir vide), filtres exceptés.
+const full = () =>
+  OPTIONAL_SOURCE_STAGES.filter((stage) => !['hp', 'lp'].includes(stage)).reduce(
+    (s, stage) => setSourcePresence(s, 'src-1', stage, true),
+    source(),
+  );
 const laneOf = (session, id = 'src-1') => session.lanes.find((l) => l.sourceId === id || l.outputId === id);
 const defs = (session, id) => lanePlan(laneOf(session, id)).map((n) => n.def);
 const plan = (session, id) => lanePlan(laneOf(session, id));
 
-test('source par défaut : même chaîne que ~mxCreateSource (filtres retirés, EQ neutre en direct)', () => {
-  assert.deepEqual(defs(source()), [
+test('couloir vide : une source neuve n’a que la lecture, le gain d’entrée et le mix', () => {
+  assert.deepEqual(defs(source()), ['in', 'inputGain', 'mix']);
+  assert.deepEqual(
+    laneOf(source())
+      .steps.filter((s) => s.stage !== 'input' && s.stage !== 'mix')
+      .map((s) => [s.stage, s.bypass, s.settings.inserted]),
+    OPTIONAL_SOURCE_STAGES.map((stage) => [stage, true, false]),
+  );
+});
+
+test('étages présents : même chaîne que ~mxCreateSource (filtres retirés, EQ neutre en direct)', () => {
+  assert.deepEqual(defs(full()), [
     'in',
     'smoothing',
     'inputCompressor',
@@ -32,7 +55,7 @@ test('EQ : direct seulement si toutes les valeurs sont neutres', () => {
 });
 
 test('filtres insérés à leur place ; contournement de l’EQ coupé sur les filtres', () => {
-  let s = setSourceStage(source(), 'src-1', 'hp', { inserted: true, enabled: true, model: 'RHPF' }, true);
+  let s = setSourceStage(full(), 'src-1', 'hp', { inserted: true, enabled: true, model: 'RHPF' }, true);
   s = setSourceStage(s, 'src-1', 'lp', { inserted: true, enabled: true }, true);
   s = setSourceStage(s, 'src-1', 'eq', { bypass: true, low: 0.7 }, true);
   assert.deepEqual(defs(s).slice(4, 7), ['eq', 'hpRHPF', 'lpBLowPass']);
@@ -40,7 +63,7 @@ test('filtres insérés à leur place ; contournement de l’EQ coupé sur les f
 });
 
 test('ordre déplacé : gain d’entrée avant le premier étage fixe non déplaçable (règle de l’ancien ~mxOrderSource)', () => {
-  const s = source();
+  const s = full();
   const lane = laneOf(s);
   const step = (stage) => lane.steps.find((x) => x.stage === stage);
   const moved = reorderLane(s, lane, step('smoothing'), step('eq').id);
@@ -48,7 +71,7 @@ test('ordre déplacé : gain d’entrée avant le premier étage fixe non dépla
 });
 
 test('sortie : un nœud indépendant par traitement, compresseur et limiteur insérés', () => {
-  let s = source();
+  let s = full();
   const base = ['mx_output_infraHpf', 'mx_output_sideHpf', 'mx_output_eq', 'mx_output_mix', 'mx_output_clipper'];
   assert.deepEqual(defs(s, 'master'), base);
   assert.deepEqual(
@@ -63,7 +86,7 @@ test('sortie : un nœud indépendant par traitement, compresseur et limiteur ins
 });
 
 test('deux compresseurs en série : deux nœuds distincts', () => {
-  const s = structuredClone(source());
+  const s = structuredClone(full());
   const lane = laneOf(s);
   const at = lane.steps.findIndex((x) => x.stage === 'bandCompressor');
   lane.steps.splice(at + 1, 0, {
@@ -73,7 +96,7 @@ test('deux compresseurs en série : deux nœuds distincts', () => {
     stage: 'bandCompressor',
     model: 'bandCompressor',
     bypass: false,
-    settings: defaultSourceProcessing().bandCompressor,
+    settings: { ...defaultSourceProcessing().bandCompressor, inserted: true },
   });
   const nodes = plan(s).filter((n) => n.def === 'dyn');
   assert.deepEqual(
@@ -84,12 +107,12 @@ test('deux compresseurs en série : deux nœuds distincts', () => {
 });
 
 test('diff : plan identique → aucune opération', () => {
-  const p = plan(source());
+  const p = plan(full());
   assert.deepEqual(planDiff(p, p), []);
 });
 
 test('diff : réglage simple → un seul « set » avec les champs modifiés', () => {
-  const s = source();
+  const s = full();
   const next = setSourceStage(s, 'src-1', 'pitch', { blend: 0.2 }, true);
   const ops = planDiff(plan(s), plan(next));
   assert.equal(ops.length, 1);
@@ -98,7 +121,7 @@ test('diff : réglage simple → un seul « set » avec les champs modifiés', (
 });
 
 test('diff : changement de SynthDef ou d’argument fixé → remplacement à la même place', () => {
-  const s = source();
+  const s = full();
   const eq = planDiff(plan(s), plan(setSourceStage(s, 'src-1', 'eq', { low: 0.7 }, true)));
   assert.deepEqual(
     eq.map((o) => [o.op, o.def]),
@@ -112,7 +135,7 @@ test('diff : changement de SynthDef ou d’argument fixé → remplacement à la
 });
 
 test('diff : insertion et retrait d’un filtre', () => {
-  const s = source();
+  const s = full();
   const inserted = setSourceStage(s, 'src-1', 'hp', { inserted: true }, true);
   const add = planDiff(plan(s), plan(inserted));
   assert.equal(add.length, 1);
@@ -124,7 +147,7 @@ test('diff : insertion et retrait d’un filtre', () => {
 });
 
 test('diff : réordonner ne déplace que le nœud concerné, sans le recréer', () => {
-  const s = source();
+  const s = full();
   const lane = laneOf(s);
   const step = (stage) => lane.steps.find((x) => x.stage === stage);
   const moved = reorderLane(s, lane, step('smoothing'), step('eq').id);
@@ -167,7 +190,7 @@ test('diff : appliquer les opérations à une liste reproduit toujours le plan c
 });
 
 test('sortie : chaque frontiere de traitement est une insertion, avant et apres volume', () => {
-  const session = source();
+  const session = full();
   const lane = laneOf(session, 'master');
   const offer = library(session.lanes, lane).find((entry) => entry.type === 'splitter');
   assert.deepEqual(offer.after, [

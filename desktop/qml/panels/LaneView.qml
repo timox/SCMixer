@@ -360,6 +360,12 @@ ColumnLayout {
             if (row) edit(row, step, {bypass: false}, false);
         }
     }
+    // Étage fixe absent du moteur (couloir vide) : l'insérer le crée dans scsynth, actif (commande moteur).
+    function insertStage(owner, step) {
+        const row = rowOf(owner);
+        if (row && step && LaneMap.isAbsent(step))
+            edit(row, step, {bypass: false}, false);
+    }
     // « Masquer toutes les contournées de ce couloir » : toutes ses étapes contournées, bandes comprises.
     function hideAllBypassed(rootLane) {
         const hidden = Object.assign({}, hiddenSteps), shown = Object.assign({}, shownSteps);

@@ -82,7 +82,7 @@ test('synthèse des traitements : distingue les filtres de Master et de Cue apr�
 test('le descripteur d’activation correspond à chaque étage et bande commandables', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', { name: 'Entrée', firstChannel: 1, width: 2 });
+  await h.sourceWithStages({ name: 'Entrée', firstChannel: 1, width: 2 });
   const catalog = (await h.call('GET', '/api/parameters')).body;
   const state = (await h.call('GET', '/api/state')).body;
   const source = state.sources[0];
@@ -101,7 +101,7 @@ test('le descripteur d’activation correspond à chaque étage et bande command
   ];
   for (const family of families) {
     for (const [stage, descriptor] of Object.entries(family.descriptors)) {
-      if (!descriptor.state) continue;
+      if (!descriptor?.state) continue;
       const { field, active } = descriptor.state;
       for (const on of [true, false]) {
         const settings = { ...family.settings[stage], [field]: on ? active : !active };
@@ -284,8 +284,8 @@ test('journal : lignes de sclang et repères du service, lecture après un numé
 test('RAZ globale : traitements de toutes les sources et des sorties, volumes compris ; sources et canaux gardés', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', { name: 'A', firstChannel: 1, width: 2 });
-  await h.call('POST', '/api/sources', { name: 'B', firstChannel: 3, width: 1 });
+  await h.sourceWithStages({ name: 'A', firstChannel: 1, width: 2 });
+  await h.sourceWithStages({ name: 'B', firstChannel: 3, width: 1 });
   const src = (await h.call('GET', '/api/sources/src-1')).body;
   await h.call('PUT', '/api/sources/src-1/processing/mix', { ...src.processing.mix, volume: 0.2, mute: true });
   await h.call('PUT', '/api/sources/src-2/processing/bandCompressor/low', {
@@ -297,8 +297,13 @@ test('RAZ globale : traitements de toutes les sources et des sorties, volumes co
   const r = await h.call('POST', '/api/processing/reset');
   assert.equal(r.status, 200);
   const code = h.langs[0].commands().at(-1);
-  assert.match(code, /~mxSourceApply\.\("src-1", \[\(op: \\set, key: \\mix, /);
-  assert.match(code, /~mxSourceApply\.\("src-2", \[\(op: \\set, key: \\dyn, controls: \([^)]*lowBypass: 1/);
+  assert.match(
+    code,
+    /~mxSourceApply\.\("src-1", \[[^\]]*\(op: \\set, key: \\mix, controls: \(volume: 1, mute: 0\)\)\]/,
+  );
+  // Une source remise à zéro redevient une source neuve : ses étages facultatifs quittent scsynth.
+  assert.match(code, /~mxSourceApply\.\("src-2", \[\(op: \\free, key: \\smoothing\)/);
+  assert.match(code, /\(op: \\free, key: \\dyn\)/);
   assert.match(code, /~mxOutputApply\.\(\\master, \[\(op: \\set, key: \\mix, controls: \(mixVolume: 1\)\)\]/);
   assert.deepEqual(
     r.body.sources.map((s) => [s.id, s.name, s.firstChannel, s.width]),

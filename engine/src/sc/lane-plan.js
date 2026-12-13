@@ -38,10 +38,19 @@ function node(id, def, values, fixed = {}, key) {
   return { id, def, values, fixed, ...(key && { key }) };
 }
 
+/** Étages facultatifs d'une source : absents de scsynth quand `inserted` vaut false (couloir vide). */
+const SOURCE_OPTIONAL = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
+
+/** L'égaliseur contourné coupe aussi les filtres, à condition d'être présent dans la chaîne. */
+export function eqBypassesFilters(eq) {
+  return !!eq && eq.inserted !== false && eq.bypass === true;
+}
+
 function sourceStageNodes(step, eqSettings, options) {
   const values = step.settings;
   const def = (base) => (options.variants ? (step.variant?.def ?? base) : base);
   const key = (name) => (step.custom ? undefined : name);
+  if (SOURCE_OPTIONAL.has(step.stage) && values.inserted === false) return [];
   switch (step.stage) {
     case 'input': {
       const { gain, controlLag, ...read } = values;
@@ -59,7 +68,7 @@ function sourceStageNodes(step, eqSettings, options) {
         node(
           step.id,
           def(step.stage + values.model),
-          eqSettings?.bypass ? { ...values, enabled: false } : values,
+          eqBypassesFilters(eqSettings) ? { ...values, enabled: false } : values,
           {},
           key(step.stage),
         ),

@@ -33,7 +33,8 @@ function flatten(prefixed, group, object) {
   const out = {};
   for (const [field, value] of Object.entries(object)) {
     if (group === 'eq' && field.endsWith('Name')) continue;
-    if (prefixed && field === 'inserted') continue;
+    // Champ structurel : décide de la présence du nœud, ce n'est pas un contrôle de SynthDef.
+    if (field === 'inserted') continue;
     out[field === 'model' ? 'model' : controlName(prefixed, group, field)] = value;
   }
   return out;
@@ -50,4 +51,14 @@ export function sourceControls(group, object) {
 export function outputControls(stage, object) {
   if (!OUTPUT_GROUPS.includes(stage)) throw new Error(`Étage de sortie inconnu : ${stage}`);
   return flatten(true, stage, object);
+}
+
+/** Contrôles de la SynthDef du multibande : un objet par groupe ; `inserted` (présence) n'est pas un groupe. */
+export function bandCompressorControls(settings) {
+  return Object.assign(
+    {},
+    ...Object.entries(settings)
+      .filter(([group]) => group !== 'inserted')
+      .map(([group, v]) => sourceControls(group, v)),
+  );
 }

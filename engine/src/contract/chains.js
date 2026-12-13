@@ -1,4 +1,5 @@
 import { stageActivation, STAGE_LABELS } from './descriptors.js';
+import { eqBypassesFilters } from '../sc/lane-plan.js';
 import { outputSynthDefEntry, synthDefEntry, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
 
 /**
@@ -99,6 +100,7 @@ export function sourceStageOrder(session, sourceId) {
 }
 
 function sourceEnabled(stage, settings) {
+  if (settings?.inserted === false) return false;
   switch (stage) {
     // blend = -1 : chemin direct seul (XFade2), la transposition n'agit pas.
     case 'pitch':
@@ -133,8 +135,9 @@ export function sourceGraph(source, definitions, session) {
         settings.inserted !== false &&
         steps && { beforeStep: steps.find((s) => s.stage === stage)?.id }),
       label: STAGE_LABELS.source[stage],
-      enabled: sourceEnabled(stage, settings) && !(['hp', 'lp'].includes(stage) && source.processing.eq.bypass),
-      inserted: stage === 'hp' || stage === 'lp' ? settings.inserted : null,
+      enabled:
+        sourceEnabled(stage, settings) && !(['hp', 'lp'].includes(stage) && eqBypassesFilters(source.processing.eq)),
+      inserted: stage === 'input' || stage === 'mix' ? null : settings.inserted !== false,
       requestedModel,
       loadedModel: confirmedModel('source', source.id, stage, definitions, source.width, variant),
       ...(variant && { variantName: variant.name }),

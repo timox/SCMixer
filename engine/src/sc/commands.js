@@ -1,7 +1,7 @@
 import { ApiError } from '../contract/errors.js';
 import { isDeepStrictEqual } from 'node:util';
 import { SOURCE_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
-import { sourceControls, outputControls } from '../contract/controls.js';
+import { sourceControls, outputControls, bandCompressorControls } from '../contract/controls.js';
 import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
 import { LANE_SPECTRUM_BANDS_HZ, LANE_SPECTRUM_RATE_HZ } from '../contract/analyzer.js';
 import { inputChannels, inputGroups, sameInputRouting } from '../session/source-inputs.js';
@@ -206,10 +206,15 @@ function oneOf(list, value, label) {
 /** Traitement complet -> Event de contrôles par étage (noms de contrôles : src/contract/controls.js). */
 function processingEvent(processing) {
   const proc = {};
-  for (const stage of SOURCE_STAGES) proc[stage] = sourceControls(stage, processing[stage]);
-  proc.bandCompressor = Object.fromEntries(
-    BAND_GROUPS.map((group) => [group, sourceControls(group, processing.bandCompressor[group])]),
-  );
+  // La présence (inserted) n'est pas un contrôle, mais ~mxCreateSource la lit pour ne créer que les étages
+  // présents (couloir vide) : elle accompagne les contrôles de chaque étage qui la porte.
+  const presence = (value) => ('inserted' in (value ?? {}) ? { inserted: value.inserted } : {});
+  for (const stage of SOURCE_STAGES)
+    proc[stage] = { ...presence(processing[stage]), ...sourceControls(stage, processing[stage]) };
+  proc.bandCompressor = {
+    ...presence(processing.bandCompressor),
+    ...Object.fromEntries(BAND_GROUPS.map((group) => [group, sourceControls(group, processing.bandCompressor[group])])),
+  };
   return proc;
 }
 
@@ -399,7 +404,7 @@ function symbol(value) {
 /** Réglages d'un nœud fixe de source -> noms de contrôles de sa SynthDef. */
 function nodeControls(key, values) {
   if (key === 'input' || key === 'inputGain') return sourceControls('input', values);
-  if (key === 'dyn') return Object.assign({}, ...Object.entries(values).map(([group, v]) => sourceControls(group, v)));
+  if (key === 'dyn') return bandCompressorControls(values);
   return sourceControls(key, values);
 }
 

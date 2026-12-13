@@ -25,6 +25,13 @@ import { catalogCalls } from './dsp-calls.js';
  */
 
 /** Table : [libellé] ou [libellé, unité]. Une unité en Hz donne une échelle logarithmique. */
+/** Présence d'un étage facultatif de source dans scsynth (couloir vide). */
+const PRESENT = [
+  'Insérer dans la chaîne',
+  undefined,
+  'Ajoute ou retire cet étage du graphe audio. Retiré, il n’a aucun nœud dans scsynth ; ses réglages restent mémorisés. Une source neuve n’a que l’entrée et le mix.',
+];
+
 const COMP = {
   thresholdDb: [
     'Seuil',
@@ -161,13 +168,14 @@ const SOURCE_META = {
     add: ["Décalage d'entrée"],
     controlLag: ['Lissage', 's'],
   },
-  inputCompressor: COMP,
+  inputCompressor: { inserted: PRESENT, ...COMP },
   smoothing: {
+    inserted: PRESENT,
     enabled: ['Activé'],
     amount: ['Intensité', undefined, 'Mélange entre le signal et le lissage polynomial de Savitzky–Golay.'],
     controlLag: ['Lissage des réglages', 's'],
   },
-  eq: EQ,
+  eq: { inserted: PRESENT, ...EQ },
   hp: {
     inserted: [
       'Insérer dans la chaîne',
@@ -231,6 +239,7 @@ const SOURCE_META = {
     ],
   },
   pitch: {
+    inserted: PRESENT,
     semitones: ['Transposition', 'demi-tons'],
     blend: ['Mélange'],
     level: ['Niveau'],
@@ -242,6 +251,7 @@ const SOURCE_META = {
     controlLag: ['Lissage', 's'],
   },
   bandCompressor: {
+    inserted: PRESENT,
     low: COMP,
     mid: COMP,
     high: COMP,
@@ -398,6 +408,10 @@ const DISPLAY = {
   // Gain d'entrée : amplitude multipliée au signal (sc/source-defs.scd, sig * gain), lue en décibels.
   'input.gain': { kind: 'db', unit: 'dB' },
   'mix.volume': { kind: 'db', unit: 'dB' },
+  // Transposition (sc/source-defs.scd, XFade2.ar(sig, shifted, blend, level)) : level multiplie l'amplitude,
+  // blend va de -1 (signal direct seul) à 1 (signal transposé seul), lu en pourcentage de signal transposé.
+  'pitch.level': { kind: 'db', unit: 'dB' },
+  'pitch.blend': { kind: 'crossfade', unit: '%' },
   'mix.balance': { kind: 'bipolar', range: 100, unit: '%', format: 'balance' },
 };
 
@@ -630,8 +644,21 @@ function buildCatalog() {
         SYNTHDEF_CATALOG.source.lp,
       ),
       pitch: stage(src.pitch, SOURCE_META.pitch, srcDefaults.pitch, 'pitch', STAGE_LABELS.source.pitch),
-      bandCompressor: Object.fromEntries(
-        bandNames.map((band) => [
+      // Bandes et répartition, plus la présence de l'étage (champ `inserted` de l'étage lui-même).
+      bandCompressor: Object.fromEntries([
+        ['label', STAGE_LABELS.source.bandCompressor],
+        [
+          'fields',
+          [
+            describe(
+              src.bandCompressor.shape.inserted,
+              SOURCE_META.bandCompressor.inserted,
+              srcDefaults.bandCompressor.inserted,
+              'bandCompressor.inserted',
+            ),
+          ],
+        ],
+        ...bandNames.map((band) => [
           band,
           stage(
             src.bandCompressor.shape[band],
@@ -641,7 +668,7 @@ function buildCatalog() {
             STAGE_LABELS.band[band],
           ),
         ]),
-      ),
+      ]),
     },
     output: Object.fromEntries(
       Object.keys(out).map((name) => [

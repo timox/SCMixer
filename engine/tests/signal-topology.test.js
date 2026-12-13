@@ -116,7 +116,8 @@ test('graphe : cibles, aperçu sans mutation, application, conflit et annulation
     },
   });
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  // Étages fixes présents : le test déplace le lissage, le compresseur d'entrée et l'égaliseur.
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
   sourceId = h.engine.session().sources[0].id;
   const topology = (await h.call('GET', '/api/signal-topology')).body;
   const base = { revision: topology.revision, block: topology.nodes[1].id };

@@ -86,20 +86,25 @@ const eqShape = () => ({
   controlLag: controlLag(),
   ...eqExtraShape,
 });
-const Eq = z
-  .strictObject(eqShape())
-  .refine((v) => v.lowMidFreq < v.midHighFreq, { message: 'lowMidFreq doit être inférieur à midHighFreq' })
-  .superRefine((eq, ctx) => {
-    for (const band of EQ_EXTRA_BANDS) {
-      if (eq[band + 'Notch'] && eq[band + 'BandPass'])
-        ctx.addIssue({
-          code: 'custom',
-          path: [band + 'BandPass'],
-          message: 'Choisir une seule forme par bande : coupe-bande ou passe-bande.',
-        });
-    }
-  });
-const SourceEq = Eq;
+// `inserted` (étages de source seulement) : présence du nœud dans scsynth. Absent d'une session enregistrée
+// avant le couloir vide, il vaut true (nœud existant) ; une source neuve le met à false (couloir vide).
+const PRESENCE = { inserted: z.boolean().default(true) };
+const eqSchema = (extra = {}) =>
+  z
+    .strictObject({ ...extra, ...eqShape() })
+    .refine((v) => v.lowMidFreq < v.midHighFreq, { message: 'lowMidFreq doit être inférieur à midHighFreq' })
+    .superRefine((eq, ctx) => {
+      for (const band of EQ_EXTRA_BANDS) {
+        if (eq[band + 'Notch'] && eq[band + 'BandPass'])
+          ctx.addIssue({
+            code: 'custom',
+            path: [band + 'BandPass'],
+            message: 'Choisir une seule forme par bande : coupe-bande ou passe-bande.',
+          });
+      }
+    });
+const Eq = eqSchema();
+const SourceEq = eqSchema(PRESENCE);
 const OutputEq = Eq;
 
 const hzOrder = (schema) => schema.refine((v) => v.minHz < v.maxHz, { message: 'minHz doit être inférieur à maxHz' });
@@ -115,7 +120,7 @@ export const Crossover = z
   .strictObject(crossoverShape)
   .refine((v) => v.lowMidFreq < v.midHighFreq, { message: 'lowMidFreq doit être inférieur à midHighFreq' });
 
-const DEFAULT_SMOOTHING = { enabled: false, amount: 0.5, controlLag: 0 };
+const DEFAULT_SMOOTHING = { inserted: false, enabled: false, amount: 0.5, controlLag: 0 };
 export const SourceProcessing = z.strictObject({
   mix: z.strictObject({
     volume: unit(),
@@ -132,9 +137,10 @@ export const SourceProcessing = z.strictObject({
     controlLag: controlLag(),
   }),
   input: z.strictObject({ gain: unit(), mul: mul(), add: add(), controlLag: controlLag() }),
-  inputCompressor: CompBand,
+  inputCompressor: CompBand.extend(PRESENCE),
   smoothing: z
     .strictObject({
+      ...PRESENCE,
       enabled: z.boolean(),
       amount: unit(),
       controlLag: controlLag(),
@@ -175,6 +181,7 @@ export const SourceProcessing = z.strictObject({
   ),
   pitch: z
     .strictObject({
+      ...PRESENCE,
       semitones: z.number().int().min(-12).max(12),
       blend: range(-1, 1),
       level: level(),
@@ -188,7 +195,13 @@ export const SourceProcessing = z.strictObject({
     .refine((v) => v.timeDispersion <= v.windowSize, {
       message: 'timeDispersion ne peut pas dépasser windowSize (PitchShift.schelp)',
     }),
-  bandCompressor: z.strictObject({ low: CompBand, mid: CompBand, high: CompBand, crossover: Crossover }),
+  bandCompressor: z.strictObject({
+    ...PRESENCE,
+    low: CompBand,
+    mid: CompBand,
+    high: CompBand,
+    crossover: Crossover,
+  }),
 });
 
 const channel = z.number().int().min(1).max(MAX_CHANNELS);
@@ -470,9 +483,10 @@ export function defaultSourceProcessing() {
       controlLag: 0,
     },
     input: { gain: 1, mul: 1, add: 0, controlLag: 0 },
-    inputCompressor: defaultCompBand(),
+    // Couloir vide : aucun étage entre l'entrée et le mix n'est présent dans scsynth à la création.
+    inputCompressor: { inserted: false, ...defaultCompBand() },
     smoothing: { ...DEFAULT_SMOOTHING },
-    eq: defaultEq(80),
+    eq: { inserted: false, ...defaultEq(80) },
     hp: {
       inserted: false,
       enabled: false,
@@ -500,6 +514,7 @@ export function defaultSourceProcessing() {
       controlLag: 0,
     },
     pitch: {
+      inserted: false,
       semitones: 0,
       blend: -1,
       level: 1,
@@ -511,6 +526,7 @@ export function defaultSourceProcessing() {
       controlLag: 0,
     },
     bandCompressor: {
+      inserted: false,
       low: defaultCompBand(),
       mid: defaultCompBand(),
       high: defaultCompBand(),

@@ -167,7 +167,7 @@ test('inserts de session : rappel du programme, plugin manquant, isolement, gén
     lang: { reply: vstReply },
   });
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', { name: 'Stéréo', firstChannel: 1, width: 2 });
+  await h.sourceWithStages({ name: 'Stéréo', firstChannel: 1, width: 2 });
   await h.call('POST', '/api/sources', { name: 'Huit canaux', firstChannel: 3, width: 8 });
   const wide = '/api/sources/src-2/inserts/' + randomUUID();
   const incompatible = '/api/sources/src-2/inserts/' + randomUUID();

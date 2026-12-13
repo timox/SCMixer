@@ -17,10 +17,20 @@ import {
   addSource as addSourceTo,
   setSourceStage,
   setOutputStage,
+  setSourcePresence,
+  OPTIONAL_SOURCE_STAGES,
 } from '../src/session/session-model.js';
 import { defaultSourceProcessing, defaultOutput } from '../src/contract/schemas.js';
 import { laneSpectrumCode } from '../src/sc/commands.js';
 import { ANALYZER_BANDS_HZ } from '../src/contract/analyzer.js';
+
+// Source dont les étages fixes sont présents (filtres exceptés), comme avant le couloir vide.
+const withStages = (session) =>
+  OPTIONAL_SOURCE_STAGES.filter((stage) => !['hp', 'lp'].includes(stage)).reduce(
+    (s, stage) => setSourcePresence(s, 'src-1', stage, true),
+    session,
+  );
+const fullSource = () => withStages(addSourceTo(emptySession(), { name: 'A', firstChannel: 1, width: 2 }).session);
 
 const source = (id, name) => ({ id, name, firstChannel: 1, width: 2, processing: defaultSourceProcessing() });
 
@@ -47,7 +57,7 @@ test('nombres non finis et valeurs inconnues lèvent', () => {
 });
 
 test('multibande : une SynthDef, contrôles préfixés par le groupe', () => {
-  const { session } = addSourceTo(emptySession(), { name: 'A', firstChannel: 1, width: 2 });
+  const session = fullSource();
   const code = sourceLaneCode(session, emptySession());
   assert.match(
     code,
@@ -57,7 +67,7 @@ test('multibande : une SynthDef, contrôles préfixés par le groupe', () => {
 });
 
 test("étages à une seule SynthDef : champ seul ; étages de la SynthDef d'entrée et de sortie : préfixés", () => {
-  const { session } = addSourceTo(emptySession(), { name: 'A', firstChannel: 1, width: 2 });
+  const session = fullSource();
   const code = sourceLaneCode(session, emptySession());
   assert.match(code, /key: \\inputCompressor, def: \\inputCompressor, controls: \(thresholdDb: -20, slopeBelow: 1, /);
   assert.match(code, /key: \\input, def: \\in, controls: \(mul: 1, add: 0, controlLag: 0\)/);
@@ -105,7 +115,10 @@ test('remove et reset moog', () => {
 test('addSourceCode imbrique le traitement complet sans le nom', () => {
   const code = addSourceCode(source('src-1', 'Secret'), 4);
   assert.match(code, /^~mxAddSource\.\("src-1", 4, \[1, 2\], 2, \(mix: \(/);
-  assert.match(code, /bandCompressor: \(low: \(lowThresholdDb: -20/);
+  // La présence de chaque étage facultatif accompagne ses contrôles : une source neuve n'en a aucun.
+  assert.match(code, /bandCompressor: \(inserted: 0, low: \(lowThresholdDb: -20/);
+  assert.match(code, /eq: \(inserted: 0, bypass: 0, /);
+  assert.match(code, /hp: \(inserted: 0, enabled: 0, /);
   assert.match(code, /crossover: \(crossoverLowMidFreq: 250, crossoverMidHighFreq: 4000, /);
   assert.doesNotMatch(code, /ratio|makeupDb|ceilingDb/);
   assert.ok(!code.includes('Secret'));
@@ -170,8 +183,26 @@ test('ensureWidthCode : largeur entière de 1 à 256 uniquement', () => {
   assert.throws(() => ensureWidthCode(1.5));
 });
 
-test('sourceLaneCode : opérations minimales pour une source en place, mise en conformité sinon', () => {
+test('couloir vide : la source neuve ne garde que lecture, gain et mix ; insérer crée, retirer libère', () => {
   const { session: s } = addSourceTo(emptySession(), { name: 'A', firstChannel: 1, width: 2 });
+  const created = sourceLaneCode(s, emptySession());
+  assert.match(created, /\(op: \\keep, keys: \[\\input, \\inputGain, \\mix\]\)\], \[\\input, \\inputGain, \\mix\]\)$/);
+  const withEq = setSourcePresence(s, 'src-1', 'eq', true);
+  const inserted = sourceLaneCode(withEq, s);
+  assert.match(
+    inserted,
+    /^~mxSourceApply\.\("src-1", \[\(op: \\create, key: \\eq, def: \\eqdirect, controls: \(bypass: 0, /,
+  );
+  assert.match(inserted, /after: \\inputGain\)\], \[\\input, \\inputGain, \\eq, \\mix\]\)$/);
+  assert.doesNotMatch(inserted, /inserted/);
+  assert.equal(
+    sourceLaneCode(s, withEq),
+    '~mxSourceApply.("src-1", [(op: \\free, key: \\eq)], [\\input, \\inputGain, \\mix])',
+  );
+});
+
+test('sourceLaneCode : opérations minimales pour une source en place, mise en conformité sinon', () => {
+  const s = fullSource();
   assert.equal(sourceLaneCode(s, s), '');
   const changed = setSourceStage(s, 'src-1', 'pitch', { blend: 0.25 }, true);
   assert.equal(
