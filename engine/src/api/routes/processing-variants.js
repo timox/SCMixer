@@ -48,6 +48,16 @@ function revision(entry, formula, variants) {
 }
 
 export function registerProcessingVariantRoutes(api, engine, variants) {
+  // V9 : la bibliothèque d'un étage change aussi depuis une autre fiche ou l'API ; chaque copie,
+  // modification ou suppression s'annonce par dspVariants.changed { id: "<portée>.<étage>", revision, variantId }.
+  let eventRevision = 0;
+  const changed = (entry, removed) =>
+    engine.emit('dspVariants.changed', {
+      id: `${entry.scope}.${entry.stage}`,
+      revision: ++eventRevision,
+      variantId: entry.id,
+      ...(removed && { removed }),
+    });
   api.get(
     '/processing-variants',
     route((req, res) => {
@@ -70,7 +80,9 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
       }
       const draft = variants.prepare(template, data);
       await engine.validateProcessingVariant(draft);
-      res.status(201).json(variants.add(draft, data.name));
+      const created = variants.add(draft, data.name);
+      changed(created);
+      res.status(201).json(created);
     }),
   );
 
@@ -82,7 +94,9 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
       if (changes.formula !== undefined && changes.formula !== entry.formula) {
         await engine.validateProcessingVariant(revision(entry, changes.formula, variants));
       }
-      res.json(variants.update(entry.id, changes));
+      const updated = variants.update(entry.id, changes);
+      changed(updated);
+      res.json(updated);
     }),
   );
 
@@ -99,7 +113,9 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
   api.delete(
     '/processing-variants/:id',
     route((req, res) => {
+      const entry = variants.get(req.params.id);
       variants.remove(req.params.id);
+      changed(entry, true);
       res.status(204).end();
     }),
   );

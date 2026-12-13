@@ -89,6 +89,30 @@ private slots:
         QVERIFY(a->entries().isEmpty());
     }
 
+    // V9 : une fiche relit la bibliothèque de son étage quand une autre fiche ou l'API la modifie.
+    void variantsFollowTheirStageEvents()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        DspLibrary library(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QObject owner;
+        auto *resource = qobject_cast<DspVariantsResource *>(library.variants("source", "hp", &owner));
+        QVERIFY(resource);
+        const int request = transport.requests.size();
+        emit channel.textReceived(
+            R"({"type":"dspVariants.changed","data":{"id":"source.lp","revision":1,"variantId":"v1"}})");
+        QCOMPARE(transport.requests.size(), request);
+        emit channel.textReceived(
+            R"({"type":"dspVariants.changed","data":{"id":"source.hp","revision":2,"variantId":"v2"}})");
+        QCOMPARE(transport.requests.size(), request + 1);
+        QVERIFY(transport.requests.last().url.toString().contains("stage=hp"));
+        transport.reply(request, 200, R"([{"id":"v2","scope":"source","stage":"hp"}])");
+        QCOMPARE(resource->entries().size(), 1);
+    }
+
     void appliesVariantToTheExplicitTarget()
     {
         FakeTransport transport;

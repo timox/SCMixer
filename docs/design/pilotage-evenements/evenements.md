@@ -20,6 +20,7 @@ Source de vérité : `engine/src/contract/events.js`. Les charges détaillées s
 | `presets.changed` | objet | `id` · `revision`, `removed` à la suppression | `routes/presets.js` | Presets |
 | `vstCatalog.changed` | objet | `id` (`catalog`) · `revision`, `scanning` | `vst-catalog.js` | VstCatalogTab.qml |
 | `routing.changed` | objet | `id` (`routing`) · `revision` | `engine-process.js` | RoutingTab.qml (relit `GET /api/routing`) |
+| `dspVariants.changed` | objet | `id` (`portée.étage`) · `revision`, `variantId`, `removed` | `routes/processing-variants.js` | DspVariantsResource |
 | `engineStateChanged` | statut | — | `engine-process.js` | ApiClient, StateStore, ScGraphResource |
 | `engineRuntimeChanged` | statut, ~1 Hz | — | `meter-relay.js` | StateStore |
 | `recordingChanged` | statut | — | `recorder.js` | StateStore |

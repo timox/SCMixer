@@ -112,3 +112,20 @@ test('GET /api/routing : le moteur lit le routage ou répond une erreur du contr
     assert.equal(res.body.error.code, 'ENGINE_NOT_READY');
   }
 });
+
+test('dspVariants.changed : copie, modification et suppression d’une variante s’annoncent', async (t) => {
+  const { startHarness } = await import('./helpers/api-harness.js');
+  const h = await startHarness();
+  t.after(() => h.close());
+  const events = [];
+  h.engine.on('dspVariants.changed', (data) => events.push(data));
+  const natives = await h.call('GET', '/api/processing-variants?scope=source&stage=hp');
+  assert.equal(natives.status, 200);
+  const created = await h.call('POST', '/api/processing-variants', { variantId: natives.body[0].id, name: 'Copie' });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.deepEqual(events.at(-1), { id: 'source.hp', revision: 1, variantId: created.body.id });
+  assert.equal((await h.call('PATCH', '/api/processing-variants/' + created.body.id, { note: 'n' })).status, 200);
+  assert.equal(events.at(-1).revision, 2);
+  assert.equal((await h.call('DELETE', '/api/processing-variants/' + created.body.id)).status, 204);
+  assert.deepEqual(events.at(-1), { id: 'source.hp', revision: 3, variantId: created.body.id, removed: true });
+});

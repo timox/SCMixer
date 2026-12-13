@@ -69,6 +69,13 @@ export const EVENT_CATALOG = Object.freeze({
     emitter: 'engine/src/runtime/engine-process.js',
     subscribers: ['RoutingTab.qml'],
   },
+  'dspVariants.changed': {
+    kind: 'object',
+    id: 'id',
+    revision: 'revision',
+    emitter: 'engine/src/api/routes/processing-variants.js',
+    subscribers: ['DspVariantsResource.cpp'],
+  },
   engineStateChanged: {
     kind: 'status',
     id: null,
