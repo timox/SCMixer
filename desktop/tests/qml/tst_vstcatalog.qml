@@ -14,6 +14,7 @@ Item {
     QtObject {
         id: api
         property bool connected: true
+        signal eventReceived(string type, var data)
     }
     QtObject {
         id: library
@@ -22,7 +23,8 @@ Item {
         property string error: ""
         property var saved: null
         property int exclusions: 0
-        function refresh() {}
+        property int refreshes: 0
+        function refresh() { ++refreshes }
         function save(dirs, blocked) { saved = blocked }
         function exclude(files) { ++exclusions; saved = files }
         function rescan(files) { saved = files }
@@ -44,10 +46,25 @@ Item {
         name: "CatalogueEffets"
         when: windowShown
         function init() {
+            library.loading = false
             library.saved = null
             library.exclusions = 0
             library.document = { directories:["D:/Audio/Nested"], defaultDirectories:["D:/Audio"],
                 blacklist:[], effects:view.fixtures, issues:[] }
+        }
+        function test_finAnalysePendantLecture() {
+            const panel = createTemporaryObject(catalogue, view)
+            verify(panel.visible)
+            library.loading = true
+            const before = library.refreshes
+            api.eventReceived("presets.changed", {})
+            compare(library.refreshes, before)
+            // ApiDocument regroupe les demandes en attente pendant la lecture courante.
+            api.eventReceived("vstCatalog.changed", {id: "catalog", revision: 2, scanning: false})
+            compare(library.refreshes, before + 1)
+            panel.visible = false
+            api.eventReceived("vstCatalog.changed", {id: "catalog", revision: 3})
+            compare(library.refreshes, before + 1)
         }
         function test_incidentsGroupedExclusionAndDetail() {
             const issues = Array.from({length:8}, (_, i) => ({id:"id"+i, file:"D:/Audio/Dossier/"+i+".vst3",

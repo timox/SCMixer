@@ -45,7 +45,8 @@ Control {
 
     function effectCount(count) { return count === 1 ? qsTr("1 effet") : qsTr("%1 effets").arg(count) }
     function refresh() {
-        if (visible && connected && catalog && !catalog.loading) catalog.refresh()
+        // ApiDocument mémorise une demande reçue pendant une lecture en cours.
+        if (visible && connected && catalog) catalog.refresh()
     }
     function appendPath(path) {
         const value = path.trim()
