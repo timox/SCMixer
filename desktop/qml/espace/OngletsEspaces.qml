@@ -16,6 +16,23 @@ RowLayout {
     spacing: Theme.space2
 
     ActionButton {
+        id: appButton
+        objectName: "app-menu-button"
+        size: "standard"
+        text: qsTr("SCMixer ▾")
+        Accessible.name: qsTr("Menu de l’application")
+        onClicked: appMenu.popup(appButton, 0, appButton.height)
+        Styled.Menu {
+            id: appMenu
+            objectName: "app-menu"
+            MenuItem {
+                objectName: "app-quit"
+                text: qsTr("Quitter…  Ctrl+Q")
+                onTriggered: bar.mixer.askQuit()
+            }
+        }
+    }
+    ActionButton {
         id: selecteur
         objectName: "workspace-selector"
         size: "standard"

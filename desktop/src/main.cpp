@@ -247,6 +247,8 @@ int main(int argc, char *argv[])
     const QDir installRoot(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("..")));
     const QString engineDir = installRoot.filePath(QStringLiteral("engine"));
     const QString scDir = installRoot.filePath(QStringLiteral("supercollider"));
+    // Service lancé par l'interface : il est arrêté à la sortie, aucun processus Node ne reste actif.
+    bool managedService = false;
     if (!checking && envUrl.isEmpty()
         && QFileInfo::exists(QDir(engineDir).filePath(QStringLiteral("tools/engine-launcher.mjs")))
         && QFileInfo::exists(QDir(scDir).filePath(QStringLiteral("sclang.exe")))) {
@@ -271,6 +273,7 @@ int main(int argc, char *argv[])
 #endif
             return 1;
         }
+        managedService = true;
     } else {
         startupLog(QStringLiteral("Installation : fichiers du moteur Node ou de SuperCollider introuvables"));
     }
@@ -410,5 +413,22 @@ int main(int argc, char *argv[])
     api.start();
     if (parser.isSet(capture))
         captureTabs(&engine, &api, &store, &processing, parser.value(capture));
-    return app.exec();
+    const int code = app.exec();
+    if (managedService) {
+        // Arrêt du service par son lanceur : SuperCollider d'abord (POST /api/engine/stop), puis Node.
+        QProcess stop;
+        stop.setProgram(QStringLiteral("node"));
+        stop.setArguments({QStringLiteral("tools/engine-launcher.mjs"), QStringLiteral("stop")});
+        stop.setWorkingDirectory(engineDir);
+#ifdef Q_OS_WIN
+        stop.setCreateProcessArgumentsModifier(
+            [](QProcess::CreateProcessArguments *args) { args->flags |= CREATE_NO_WINDOW; });
+#endif
+        stop.setProcessChannelMode(QProcess::MergedChannels);
+        stop.start();
+        if (!stop.waitForFinished(20000) || stop.exitStatus() != QProcess::NormalExit || stop.exitCode() != 0)
+            startupLog(QStringLiteral("Arrêt du service du moteur : ") + QString::fromUtf8(stop.readAll()).trimmed()
+                       + stop.errorString());
+    }
+    return code;
 }
