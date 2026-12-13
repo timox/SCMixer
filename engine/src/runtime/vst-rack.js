@@ -193,6 +193,10 @@ export class VstRack {
               await rack.remove(lane.sourceId, step.id);
             throw error;
           }
+          this.#host.journal(
+            'service',
+            `Insert VST3 « ${step.plugin.name} » (couloir ${lane.sourceId}, étape ${step.id}) non ouvert : ${error.message}`,
+          );
           rack.unavailable(lane.sourceId, step, error);
         }
       }
