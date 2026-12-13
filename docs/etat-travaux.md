@@ -1,6 +1,6 @@
 # État vérifié des travaux SCMixer
 
-Suivi actif au 11 décembre 2026, base main 0d2559d (PR #48 fusionnée). Les quatre plans de novembre sont archivés comme historiques : leurs 135 cases non cochées ne désignent pas 135 fonctions absentes.
+Suivi actif au 13 décembre 2026, base main après la PR #67 (mise à jour des PR #49 à #67 ci-dessous ; l'état au 11 décembre, base 0d2559d, PR #48, est conservé). Les quatre plans de novembre sont archivés comme historiques : leurs 135 cases non cochées ne désignent pas 135 fonctions absentes.
 
 | Travail | État et preuve |
 |---|---|
@@ -14,12 +14,17 @@ Suivi actif au 11 décembre 2026, base main 0d2559d (PR #48 fusionnée). Les qua
 | VST3 : distribution | Archive officielle 0.6.2 vérifiée, intégration par défaut au build local et au workflow ; licence et fichiers copiés vérifiés. |
 | VST3 : essais audio | Six tests réels de sonde/supervision passent ; rappel de paramètres et matrice huit canaux qualifiés. Les éditeurs natifs sur le bureau utilisateur ne sont pas exercés. |
 | Réparation à version identique | Qualifiée sur runner Windows : installation, purge à version identique, réinstallation, fichier restauré, session conservée et VSTPlugin présent. [Workflow réussi](https://github.com/timox/SCMixer/actions/runs/48795394528), rapport `repair-report.json` dans les artefacts. |
+| Restes des PR #51 à #56 | Répartiteur (virgule décimale, coupures dès 20 Hz) #58 ; couloir vide côté moteur (étages présents à la demande, égaliseur absent par défaut) #59/#60 ; Spectre posable sur n'importe quel lien #61 ; présentation Rangées retirée, carte et liste seules #62 ; Remplacer, Dupliquer, Renommer, niveau et fiche DSP d'envoi #63. |
+| Pilotage par les événements | Lots 1 à 4 fusionnés ou en cours : catalogue et conventions `<objet>.changed` #64 ; mises à jour ciblées (V1, V10) #65 ; presets et catalogue VST3 sans relecture ni minuteur #66 ; routage lu par le moteur #67 ; enregistrement (V12) et surveillance de scsynth (V13) dans la PR du lot 4. Catalogue : [evenements.md](design/pilotage-evenements/evenements.md). |
 | Nouvelle livraison | Installeur de contrôle 0.0.0 construit et qualifié par #48 ; sa version de test ne constitue pas une release utilisateur. |
 
 ## Réserves encore applicables
 
 - Essai interactif de l’application installée et des éditeurs natifs VST3 sur un poste audio : non réalisé par ce banc ; les tests audio automatisés et la qualification d’installeur ont réussi.
 - Les mesures CPU décrivent le poste et le pilote du banc, pas un engagement de latence ou d’xruns ASIO.
+- Essai sur vrai moteur à 30 sources : à faire sur le poste Windows (pas de banc Linux, choix utilisateur).
+- V11 : un changement fait dans l'interface TimoxVasio ne s'annonce pas tant que TimoxVasio ne publie pas d'événements de configuration ; V9 (variantes DSP) non traité.
+- Virgule décimale encore à appliquer dans 8 vues (MasterOverview, ResponsePanel, EqPage, LimiterPage, CompressorView, BenchPanel, RecordBar, EngineTab).
 - La compatibilité de tous les plug-ins commerciaux et de leurs éditeurs n’est pas garantie par deux modules de qualification.
 
 ## Recoupement des PR fusionnées

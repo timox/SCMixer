@@ -168,10 +168,21 @@ export class Recorder extends EventEmitter {
         await this.#close('sizeLimit', null);
       } else if (this.#freeBytes(this.#dir) < RECORDING_MIN_FREE_BYTES) {
         await this.#close('error', DISK_FULL);
-      } else {
+      } else if (this.#shownChanged()) {
         this.#changed();
       }
     });
+  }
+
+  // V12 : la vérification de taille et d'espace disque reste périodique (ressource extérieure), mais
+  // recordingChanged ne part que si un champ affiché change (état, durée à la seconde, Mo à 0,1 près).
+  #shown = '';
+  #shownChanged() {
+    const s = this.state();
+    const shown = `${s.state}|${Math.floor(s.recordedSeconds)}|${Math.round(s.bytes / 1e5)}`;
+    if (shown === this.#shown) return false;
+    this.#shown = shown;
+    return true;
   }
 
   async #close(reason, error, run = this.#run) {
