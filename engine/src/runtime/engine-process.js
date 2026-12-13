@@ -45,6 +45,7 @@ import {
   computeServerOptions,
 } from './server-options.js';
 import { DEFAULT_TIMOXVASIO_ENGINE_EXE, DEFAULT_TIMOXVASIO_URL, TimoxVasioClient } from './timoxvasio-client.js';
+import { spectrumPointProblem } from '../contract/lanes.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SC_DIR = path.resolve(here, '..', '..', 'sc');
@@ -328,8 +329,9 @@ export class EngineProcess extends EventEmitter {
         const alive = new Set(session.sources.map((s) => s.id));
         for (const id of [...meterIds.keys()]) if (!alive.has(id)) meterIds.delete(id);
         for (const id of ctx.viz?.keys() ?? []) if (!alive.has(id)) ctx.viz.delete(id);
-        for (const id of ctx.laneSpectrum ?? [])
-          if (!session.lanes.some((lane) => lane.id === id)) ctx.laneSpectrum.delete(id);
+        // Un point dont le couloir ou l'étape a disparu (ou n'est plus mesurable) sort de l'ensemble.
+        for (const point of ctx.laneSpectrum ?? [])
+          if (spectrumPointProblem(session.lanes, point)) ctx.laneSpectrum.delete(point);
         this.#meterIds = meterIds;
         this.#nextMeterId = nextMeterId;
         const previous = this.#session;
@@ -752,7 +754,7 @@ export class EngineProcess extends EventEmitter {
           event.data = { target, band, reductionDb };
         }
         if (event.type === 'masterSpectrum' && this.analyzer.state().state !== 'running') return;
-        if (event.type === 'laneSpectrum' && !ctx.laneSpectrum?.has(event.data.laneId)) return;
+        if (event.type === 'laneSpectrum' && !ctx.laneSpectrum?.has(event.data.point)) return;
         this.emit('meter', event);
       }
     });
@@ -1175,23 +1177,27 @@ export class EngineProcess extends EventEmitter {
     });
   }
 
-  /** Couloirs analysés par la colonne Spectre ; vide tant que le moteur ne tourne pas. */
+  /** Points mesurés par le Spectre (« couloir » ou « couloir@étape ») ; vide tant que le moteur ne tourne pas. */
   laneSpectrumState() {
     const ctx = this.#status === 'running' ? this.#ctx : null;
     return {
-      laneIds: [...(ctx?.laneSpectrum ?? [])],
+      points: [...(ctx?.laneSpectrum ?? [])],
       unplaced: [...(ctx?.laneSpectrumUnplaced ?? [])],
       bandsHz: [...LANE_SPECTRUM_BANDS_HZ],
       rateHz: LANE_SPECTRUM_RATE_HZ,
     };
   }
 
-  /** Remplace l'ensemble des couloirs analysés. Un ensemble vide arrête toute analyse. */
-  setLaneSpectrum(laneIds) {
+  /** Remplace l'ensemble des points mesurés. Un ensemble vide arrête toute analyse. */
+  setLaneSpectrum(points) {
     return this.#serializeMutation(async () => {
-      const unknown = laneIds.find((id) => !this.#session.lanes.some((lane) => lane.id === id));
-      if (unknown) throw new ApiError('NOT_FOUND', 404, `Couloir inconnu : ${unknown}.`);
-      const wanted = new Set(laneIds);
+      for (const point of points) {
+        const problem = spectrumPointProblem(this.#session.lanes, point);
+        if (!problem) continue;
+        const unknown = problem.startsWith('Couloir inconnu');
+        throw new ApiError(unknown ? 'NOT_FOUND' : 'VALIDATION', unknown ? 404 : 400, problem);
+      }
+      const wanted = new Set(points);
       const ctx = this.#ctx;
       const active = this.#status === 'running' ? ctx?.laneSpectrum : undefined;
       if (!wanted.size && !active?.size) return this.laneSpectrumState();

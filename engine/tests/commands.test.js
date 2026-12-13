@@ -226,11 +226,33 @@ test('laneSpectrumCode : propriétaire SuperCollider de chaque sorte de couloir,
     ],
   };
   const code = laneSpectrumCode(session, new Set(['l-src', 'l-bus', 'l-band', 'l-out', 'absent']));
-  assert.ok(code.startsWith('~mxLaneSpectrumSet.([["l-src","source","src-1"],["l-bus","bus","l-bus"],'));
-  assert.ok(code.includes('["l-band","band","l-band"],["l-out","output","cue"]],['));
+  assert.ok(code.startsWith('~mxLaneSpectrumSet.([["l-src","source","src-1",nil],["l-bus","bus","l-bus",nil],'));
+  assert.ok(code.includes('["l-band","band","l-band",nil],["l-out","output","cue",nil]],['));
   assert.ok(!code.includes('absent'));
   assert.ok(code.endsWith(`[${ANALYZER_BANDS_HZ.join(',')}],15)`));
   assert.equal(laneSpectrumCode(session, new Set()), `~mxLaneSpectrumSet.([],[${ANALYZER_BANDS_HZ.join(',')}],15)`);
+  // Points après une étape : nœud fixe (symbole), étape de programme dans une bande (cherchée dans la racine).
+  const withSteps = {
+    lanes: [
+      {
+        id: 'l-src',
+        kind: 'source',
+        sourceId: 'src-1',
+        steps: [
+          { id: 's-in', type: 'processing', stage: 'input' },
+          { id: 's-dyn', type: 'processing', stage: 'bandCompressor' },
+          { id: 'split-1', type: 'splitter', bands: [{ laneId: 'l-band' }] },
+          { id: 's-sum', type: 'sum', splitterId: 'split-1' },
+        ],
+      },
+      { id: 'l-band', kind: 'band', splitterId: 'split-1', steps: [{ id: 'c-1', type: 'processing', custom: true }] },
+    ],
+  };
+  const points = laneSpectrumCode(withSteps, new Set(['l-src@s-in', 'l-src@s-dyn', 'l-band@c-1', 'l-src@inconnue']));
+  assert.ok(points.includes('["l-src@s-in","source","src-1",\\inputGain]'));
+  assert.ok(points.includes('["l-src@s-dyn","source","src-1",\\dyn]'));
+  assert.ok(points.includes('["l-band@c-1","source","src-1","c-1"]'));
+  assert.ok(!points.includes('inconnue'));
   assert.throws(() => laneSpectrumCode(session, new Set(), [100]), /31 fréquences/);
   assert.throws(() => laneSpectrumCode(session, new Set(), ANALYZER_BANDS_HZ, 0), /Cadence/);
 });

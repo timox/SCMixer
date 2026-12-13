@@ -405,13 +405,14 @@ export function registerLaneRoutes(api, engine, variants) {
     res.json(session.lanes.map((lane) => laneView(lane, session, engine)));
   });
   api.get('/lanes/limits', (req, res) => res.json(LANE_LIMITS));
-  // Colonne Spectre : l'interface envoie les couloirs visibles, le moteur démarre et arrête les analyses.
+  // Spectre : l'interface envoie les points de mesure visibles, le moteur démarre et arrête les analyses.
   api.get('/lanes/spectrum', (req, res) => res.json(engine.laneSpectrumState()));
   api.put(
     '/lanes/spectrum',
     route(async (req, res) => {
-      const { laneIds } = parse(z.strictObject({ laneIds: z.array(z.string().min(1)) }), req.body, 'Spectre');
-      res.json(await engine.setLaneSpectrum([...new Set(laneIds)]));
+      // Points : « couloir » (fin du couloir) ou « couloir@étape » (juste après l'étape).
+      const { points } = parse(z.strictObject({ points: z.array(z.string().min(1)) }), req.body, 'Spectre');
+      res.json(await engine.setLaneSpectrum([...new Set(points)]));
     }),
   );
   api.get('/lanes/:id', (req, res) => {

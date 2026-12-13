@@ -664,10 +664,11 @@ paths:
   /api/lanes/spectrum:
     get:
       tags: [Couloirs]
-      summary: Couloirs analysés par la colonne Spectre
+      summary: Points de mesure du Spectre
       description: >
-        Ensemble des couloirs dont le moteur mesure le spectre en tiers d’octave (événement laneSpectrum).
-        Vide tant que le moteur ne tourne pas ; un redémarrage du moteur vide l’ensemble.
+        Ensemble des points dont le moteur mesure le spectre en tiers d’octave (événement laneSpectrum). Un point
+        est « couloir » (fin du couloir, avant ses envois) ou « couloir@étape » (juste après cette étape). La
+        mesure n’a aucun effet sur le son. Vide tant que le moteur ne tourne pas ; un redémarrage le vide.
       responses:
         '200':
           description: État de l’analyse
@@ -676,11 +677,13 @@ paths:
               schema: { $ref: '#/components/schemas/LaneSpectrumState' }
     put:
       tags: [Couloirs]
-      summary: Remplacer l’ensemble des couloirs analysés
+      summary: Remplacer l’ensemble des points mesurés
       description: >
-        Le moteur démarre et arrête les nœuds d’analyse par différence, en fin de couloir avant ses envois.
-        Un ensemble vide arrête toute analyse et réussit même moteur arrêté. Après chaque mutation des
-        couloirs, les nœuds sont reconstruits dans la même commande ; un couloir supprimé sort de l’ensemble.
+        Le moteur remplace les nœuds d’analyse : en fin de couloir avant ses envois, ou juste après l’étape
+        désignée (dernier nœud de l’étape, sur son bus, bandes comprises). Un ensemble vide arrête toute analyse
+        et réussit même moteur arrêté. Après chaque mutation des couloirs, les nœuds sont reconstruits dans la
+        même commande ; un point dont le couloir ou l’étape disparaît sort de l’ensemble. Refusés (400) : un
+        point après un répartiteur (le poser dans une bande) ou après une étape absente du moteur.
       requestBody:
         required: true
         content:
@@ -688,9 +691,9 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [laneIds]
+              required: [points]
               properties:
-                laneIds: { type: array, items: { type: string, minLength: 1 } }
+                points: { type: array, items: { type: string, minLength: 1 }, description: "« couloir » ou « couloir@étape »." }
       responses:
         '200':
           description: Ensemble appliqué
@@ -2464,9 +2467,11 @@ components:
         side: { type: array, minItems: 31, maxItems: 31, items: { type: number, minimum: -120, maximum: 0 } }
     LaneSpectrum:
       type: object
-      required: [laneId, bands]
+      required: [laneId, after, point, bands]
       properties:
         laneId: { type: string }
+        after: { type: [string, 'null'], description: "Étape après laquelle le signal est mesuré ; null : fin du couloir." }
+        point: { type: string, description: "Point de mesure : « couloir » ou « couloir@étape »." }
         bands:
           type: array
           minItems: 31
@@ -2475,12 +2480,12 @@ components:
           items: { type: number, minimum: -120 }
     LaneSpectrumState:
       type: object
-      required: [laneIds, unplaced, bandsHz, rateHz]
+      required: [points, unplaced, bandsHz, rateHz]
       properties:
-        laneIds: { type: array, items: { type: string } }
+        points: { type: array, items: { type: string } }
         unplaced:
           type: array
-          description: Couloirs demandés dont le graphe SuperCollider n’offre pas encore de point de mesure.
+          description: Points demandés que le graphe SuperCollider ne peut pas encore placer (étape contournée sans nœud, graphe en construction).
           items: { type: string }
         bandsHz: { type: array, minItems: 31, maxItems: 31, items: { type: number, exclusiveMinimum: 0 } }
         rateHz: { type: number, exclusiveMinimum: 0 }

@@ -703,7 +703,7 @@ export const INTERNAL_SYNTH_DEFS = {
       ['In.ar', 'Mix.new'],
       signal(
         'bus',
-        'Bus du couloir en fin de couloir, avant ses envois : bus privé de la source, du couloir de bus ou de la bande, ou bus de sortie avant le writer de Master et Cue. Les canaux sont moyennés en un mid.',
+        'Bus du point de mesure : en fin de couloir, avant ses envois (bus privé de la source, du couloir de bus ou de la bande, ou bus de sortie avant le writer de Master et Cue), ou juste après une étape, sur le bus de cette étape. Le nœud lit le bus sans l’écrire. Les canaux sont moyennés en un mid.',
       ),
       fixed('numChannels', 'Largeur du couloir.', 'Fixée à la compilation : une SynthDef par largeur.'),
     ),
@@ -729,7 +729,7 @@ export const INTERNAL_SYNTH_DEFS = {
       fixed(
         'rate',
         'Contrôle la cadence de mise à jour de la colonne Spectre.',
-        '15 messages par seconde, comme l’analyseur Master. Sclang remplace le nœud par l’identifiant du couloir avant de relayer /mx/lane-spectrum.',
+        '15 messages par seconde, comme l’analyseur Master. Sclang remplace le nœud par le point de mesure (« couloir » ou « couloir@étape ») avant de relayer /mx/lane-spectrum.',
       ),
     ),
   ],

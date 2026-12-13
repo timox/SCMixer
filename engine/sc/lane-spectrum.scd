@@ -1,4 +1,5 @@
-// Spectre des couloirs à la demande : un nœud par couloir analysé, placé en fin de couloir, avant ses envois.
+// Spectre des couloirs à la demande : un nœud par point de mesure, en fin de couloir (avant ses envois) ou
+// juste après une étape. Le nœud lit le bus sans l'écrire : aucun effet sur le son.
 // Sans couloir demandé, aucun nœud ni message. Le moteur reconstruit l'ensemble après chaque mutation.
 ~mxLaneSpectrumDefs = Set.new;
 ~mxLaneSpectrumSynths = List.new;
@@ -31,6 +32,33 @@
   name
 };
 
+// Point de mesure après une étape (`anchor`) : symbole = nœud fixe de la source ou de la sortie ; chaîne =
+// étape d'un programme de couloir (dernier nœud de cette étape, sur son propre bus, bandes comprises).
+// Rend [action, cible, bus, largeur], ou nil si l'étape n'a pas de nœud (contournée, absente).
+~mxLaneSpectrumAfter = { |kind, owner, anchor|
+  var state = switch(kind.asSymbol,
+    \source, { (~mxSources ? ()) [owner] },
+    \output, { (~mxOutputs ? ()) [owner.asSymbol] },
+    \bus, { (~mxLaneBuses ? ()) [owner] },
+    { nil });
+  var width = if(kind.asSymbol == \output) { 2 } { state !? { state[\width] } };
+  if(state.isNil) { nil } {
+    if(anchor.isKindOf(Symbol)) {
+      var node = (state[\nodes] ? ()) [anchor];
+      node !? { [\addAfter, node, state[\bus], width] }
+    } {
+      var program = state[\laneProgram], found;
+      program !? {
+        program[\nodes].do { |node|
+          var info = program[\info][node.nodeID];
+          if(info.notNil and: { info[\step] == anchor }) { found = [node, info[\bus]] };
+        };
+      };
+      found !? { [\addAfter, found[0], Bus(\audio, found[1], width, ~mxServer), width] }
+    }
+  }
+};
+
 // Fin d'un couloir : [action, cible, bus, largeur], ou nil si le couloir n'a pas encore de graphe.
 ~mxLaneSpectrumPlace = { |kind, owner|
   switch(kind.asSymbol,
@@ -53,14 +81,17 @@
     { nil });
 };
 
-// entries : [[laneId, kind, ownerId], …]. Remplace tous les nœuds d'analyse en un seul bundle.
+// entries : [[point, kind, ownerId, ancre], …] ; ancre nil = fin du couloir. Remplace tous les nœuds d'analyse
+// en un seul bundle. Le point (« couloir » ou « couloir@étape ») devient l'identifiant relayé.
 // Ne lève jamais d'erreur : une analyse manquée ne doit pas annuler une mutation audio.
 // Réponse « ok|id,id » avec les couloirs non placés, ou « failed|message ».
 ~mxLaneSpectrumSet = { |entries, bands, rate|
   var server = ~mxServer, created = List.new, targets = Dictionary.new, messages = List.new, skipped = List.new;
   try {
     entries.do { |entry|
-      var place = ~mxLaneSpectrumPlace.(entry[1], entry[2]);
+      var place = if(entry[3].isNil) { ~mxLaneSpectrumPlace.(entry[1], entry[2]) } {
+        ~mxLaneSpectrumAfter.(entry[1], entry[2], entry[3])
+      };
       if(place.isNil or: { place[1].isNil } or: { place[2].isNil }) { skipped.add(entry[0]) } {
         var node = Synth.basicNew(~mxLaneSpectrumEnsure.(server, place[3], bands, rate), server);
         messages.add(node.newMsg(place[1], [\bus, place[2].index], place[0]));

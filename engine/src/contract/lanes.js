@@ -228,3 +228,28 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
       ctx.addIssue({ code: 'custom', path: [i, 'splitterId'], message: 'Bande sans répartiteur.' });
   });
 });
+
+/**
+ * Point de mesure du spectre (colonne Spectre posée sur un lien) : « couloir » mesure la fin du couloir,
+ * avant ses envois ; « couloir@étape » mesure le signal juste après cette étape. La mesure n'a aucun effet
+ * sur le son : un nœud lit le bus, sans l'écrire.
+ */
+export function parseSpectrumPoint(point) {
+  const at = point.indexOf('@');
+  return at < 0 ? { laneId: point, after: null } : { laneId: point.slice(0, at), after: point.slice(at + 1) };
+}
+
+/** Raison pour laquelle un point ne peut pas être mesuré dans `lanes`, ou null s'il est valide. */
+export function spectrumPointProblem(lanes, point) {
+  const { laneId, after } = parseSpectrumPoint(point);
+  const lane = lanes.find((l) => l.id === laneId);
+  if (!lane) return `Couloir inconnu : ${laneId}.`;
+  if (after === null) return null;
+  const step = lane.steps.find((s) => s.id === after);
+  if (!step) return `Étape inconnue dans ce couloir : ${after}.`;
+  // Après un répartiteur, le signal est dans plusieurs bandes : la mesure se pose dans une bande.
+  if (step.type === 'splitter') return 'Poser la mesure dans une bande, après le répartiteur.';
+  if (step.type === 'processing' && !step.custom && step.settings?.inserted === false)
+    return 'Étape absente du moteur : l’insérer avant de la mesurer.';
+  return null;
+}

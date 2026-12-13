@@ -7,6 +7,7 @@ import { LANE_SPECTRUM_BANDS_HZ, LANE_SPECTRUM_RATE_HZ } from '../contract/analy
 import { inputChannels, inputGroups, sameInputRouting } from '../session/source-inputs.js';
 import { SOURCE_GRAPH_ORDER } from '../contract/chains.js';
 import { planDiff, sourceFixedPlan, outputFixedPlan } from './lane-plan.js';
+import { parseSpectrumPoint, rootLane } from '../contract/lanes.js';
 
 function laneSends(session, lane) {
   const gain = (output) => {
@@ -327,10 +328,21 @@ export function laneSpectrumCode(session, laneIds, bandsHz = LANE_SPECTRUM_BANDS
   if (!Array.isArray(bandsHz) || bandsHz.length !== 31 || bandsHz.some((v) => !Number.isFinite(v) || v <= 0))
     throw new Error('31 fréquences positives attendues');
   if (!Number.isFinite(rateHz) || rateHz <= 0) throw new Error('Cadence positive attendue');
-  const entries = [...laneIds]
-    .map((id) => session.lanes.find((lane) => lane.id === id))
-    .filter(Boolean)
-    .map((lane) => `[${[lane.id, lane.kind, laneSpectrumOwner(lane)].map((v) => JSON.stringify(v)).join(',')}]`);
+  // Chaque entrée : [point, nature, propriétaire, ancre]. Ancre nil : fin du couloir ; symbole : nœud fixe d'une
+  // source ou d'une sortie ; chaîne : étape d'un programme de couloir, cherchée dans le couloir racine.
+  const entries = [...laneIds].flatMap((point) => {
+    const { laneId, after } = parseSpectrumPoint(point);
+    const lane = session.lanes.find((l) => l.id === laneId);
+    const step = after === null ? null : lane?.steps.find((s) => s.id === after);
+    if (!lane || (after !== null && !step)) return [];
+    if (!step) return [`[${[point, lane.kind, laneSpectrumOwner(lane)].map((v) => JSON.stringify(v)).join(',')},nil]`];
+    const root = rootLane(session.lanes, lane) ?? lane;
+    const fixed = step.type === 'processing' && !step.custom && (root.kind === 'source' || root.kind === 'output');
+    const anchor = fixed
+      ? symbol(step.stage === 'bandCompressor' ? 'dyn' : step.stage === 'input' ? 'inputGain' : step.stage)
+      : JSON.stringify(step.id);
+    return [`[${[point, root.kind, laneSpectrumOwner(root)].map((v) => JSON.stringify(v)).join(',')},${anchor}]`];
+  });
   return `~mxLaneSpectrumSet.([${entries.join(',')}],[${bandsHz.map(number).join(',')}],${number(rateHz)})`;
 }
 

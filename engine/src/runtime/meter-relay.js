@@ -1,3 +1,5 @@
+import { parseSpectrumPoint } from '../contract/lanes.js';
+
 const FLOOR_DB = -120;
 const OUTPUTS = [
   ['master', 'left'],
@@ -159,11 +161,11 @@ export class MeterRelay {
     };
   }
 
-  /** args : [laneId, 31 amplitudes] ; sclang a déjà converti le nœud d'analyse en couloir. */
+  /** args : [point, 31 amplitudes] ; sclang a déjà converti le nœud d'analyse en point (« couloir[@étape] »). */
   #laneSpectrum(args) {
-    const [laneId, ...values] = args;
-    if (typeof laneId !== 'string' || !laneId || values.length !== 31 || !values.every(Number.isFinite)) return null;
-    return { type: 'laneSpectrum', data: { laneId, bands: values.map(toDb) } };
+    const [point, ...values] = args;
+    if (typeof point !== 'string' || !point || values.length !== 31 || !values.every(Number.isFinite)) return null;
+    return { type: 'laneSpectrum', data: { ...parseSpectrumPoint(point), point, bands: values.map(toDb) } };
   }
 
   #spectrum(args) {
