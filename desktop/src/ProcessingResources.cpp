@@ -277,6 +277,21 @@ void ProcessingResources::undoLane(const QString &lane, const QString &token, qi
                       {{"token", token}, {"revision", revision}});
 }
 
+void ProcessingResources::replaceLaneStep(const QString &lane, const QString &step, QVariantMap replacement,
+                                          qint64 revision, QObject *owner, QJSValue done)
+{
+    replacement.insert("revision", revision);
+    m_client->request(ApiRoutes::postLanesByIdStepsByStepIdReplace(lane, step), owner,
+                      laneReply(owner, std::move(done)), replacement);
+}
+
+void ProcessingResources::renameLane(const QString &lane, const QString &name, qint64 revision, QObject *owner,
+                                     QJSValue done)
+{
+    m_client->request(ApiRoutes::patchLanesById(lane), owner, laneReply(owner, std::move(done)),
+                      {{"name", name}, {"revision", revision}});
+}
+
 void ProcessingResources::monitorLane(const QString &lane, QVariantMap fields, qint64 revision, QObject *owner,
                                       QJSValue done)
 {

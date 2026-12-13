@@ -511,3 +511,90 @@ test('couloir vide : source neuve sans étage facultatif ; réactiver insère, r
   const input = lane.steps.find((s) => s.stage === 'input');
   assert.equal((await h.call('DELETE', `${path}/steps/${input.id}?revision=${back.body.lane.revision}`)).status, 400);
 });
+
+test('remplacer, dupliquer avec ses réglages et renommer un couloir', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.call('POST', '/api/sources', { name: 'Kick', firstChannel: 1, width: 2 });
+  let lanes = (await h.call('GET', '/api/lanes')).body;
+  const source = lanes.find((l) => l.kind === 'source');
+  const master = lanes.find((l) => l.outputId === 'master');
+  const input = source.steps.find((s) => s.stage === 'input');
+  // Copie d'un compresseur d'entrée dans la source, puis remplacement par un égaliseur à la même place.
+  const placed = await h.call('POST', `/api/lanes/${source.id}/steps`, {
+    type: 'processing',
+    stage: 'inputCompressor',
+    after: input.id,
+    revision: source.revision,
+  });
+  assert.equal(placed.status, 200, JSON.stringify(placed.body));
+  const copy = placed.body.lane.steps.find((s) => s.custom);
+  const index = placed.body.lane.steps.indexOf(copy);
+  const replaced = await h.call('POST', `/api/lanes/${source.id}/steps/${copy.id}/replace`, {
+    type: 'processing',
+    stage: 'eq',
+    revision: placed.body.lane.revision,
+  });
+  assert.equal(replaced.status, 200, JSON.stringify(replaced.body));
+  const eq = replaced.body.lane.steps[index];
+  assert.equal(eq.stage, 'eq');
+  assert.ok(eq.custom);
+  assert.ok(!replaced.body.lane.steps.some((s) => s.id === copy.id));
+  // Une étape fixe ne se remplace pas.
+  const fixed = await h.call('POST', `/api/lanes/${source.id}/steps/${input.id}/replace`, {
+    type: 'processing',
+    stage: 'eq',
+    revision: replaced.body.lane.revision,
+  });
+  assert.equal(fixed.status, 400);
+  // Dupliquer vers Master : même type, réglages de l'étape copiée.
+  const lowFreq = 150;
+  const duplicated = await h.call('POST', `/api/lanes/${master.id}/steps`, {
+    type: 'processing',
+    stage: 'eq',
+    settings: { ...eq.settings, lowFreq },
+    revision: master.revision,
+  });
+  assert.equal(duplicated.status, 200, JSON.stringify(duplicated.body));
+  const twin = duplicated.body.lane.steps.find((s) => s.custom && s.stage === 'eq');
+  assert.equal(twin.settings.lowFreq, lowFreq);
+  assert.equal(twin.settings.inserted, true);
+  // Renommer : un bus, une source ; une sortie a un nom fixe.
+  const bus = await h.call('POST', '/api/lanes', {
+    name: 'Bus A',
+    width: 2,
+    destinations: [
+      {
+        kind: 'lane',
+        laneId: master.id,
+        levelDb: 0,
+        mute: false,
+        channelMap: [
+          { from: 1, to: 1 },
+          { from: 2, to: 2 },
+        ],
+      },
+    ],
+  });
+  assert.equal(bus.status, 201, JSON.stringify(bus.body));
+  const renamedBus = await h.call('PATCH', `/api/lanes/${bus.body.id}`, {
+    name: 'Batterie',
+    revision: bus.body.revision,
+  });
+  assert.equal(renamedBus.status, 200, JSON.stringify(renamedBus.body));
+  assert.equal(renamedBus.body.lane.name, 'Batterie');
+  lanes = (await h.call('GET', '/api/lanes')).body;
+  const current = lanes.find((l) => l.id === source.id);
+  const renamedSource = await h.call('PATCH', `/api/lanes/${source.id}`, {
+    name: 'Grosse caisse',
+    revision: current.revision,
+  });
+  assert.equal(renamedSource.status, 200, JSON.stringify(renamedSource.body));
+  assert.equal(renamedSource.body.lane.name, 'Grosse caisse');
+  assert.equal((await h.call('GET', '/api/state')).body.sources[0].name, 'Grosse caisse');
+  const masterNow = (await h.call('GET', `/api/lanes/${master.id}`)).body;
+  assert.equal(
+    (await h.call('PATCH', `/api/lanes/${master.id}`, { name: 'X', revision: masterNow.revision })).status,
+    400,
+  );
+});

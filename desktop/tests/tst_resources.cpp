@@ -541,6 +541,11 @@ private slots:
         verifyRequest("PATCH", "/api/lanes/b/steps/eq", {{"after", QJsonValue::Null}, {"revision", 8}});
         resources.editLaneCut("l", "s", false, 480, 8, &owner, done);
         verifyRequest("DELETE", "/api/lanes/l/steps/s/cuts", {{"hz", 480}, {"revision", 8}});
+        resources.replaceLaneStep("l", "s", {{"type", "processing"}, {"stage", "eq"}}, 4, &owner, done);
+        verifyRequest("POST", "/api/lanes/l/steps/s/replace",
+                      {{"type", "processing"}, {"stage", "eq"}, {"revision", 4}});
+        resources.renameLane("b", "Batterie", 5, &owner, done);
+        verifyRequest("PATCH", "/api/lanes/b", {{"name", "Batterie"}, {"revision", 5}});
         resources.monitorLane("b", {{"solo", true}}, 8, &owner, done);
         verifyRequest("PATCH", "/api/lanes/b/monitor", {{"solo", true}, {"revision", 8}});
         resources.undoLane("l", "token", 9, &owner, done);
