@@ -14,7 +14,7 @@
       7,
       8
     ],
-    "openInputChannels": 8,
+    "openInputChannels": 256,
     "inputLatencyMs": null,
     "outputLatencyMs": null,
     "timoxVasio": {
@@ -71,6 +71,7 @@
           "controlLag": 0
         },
         "inputCompressor": {
+          "inserted": false,
           "thresholdDb": -20,
           "slopeBelow": 1,
           "slopeAbove": 0.25,
@@ -82,11 +83,13 @@
           "controlLag": 0
         },
         "smoothing": {
+          "inserted": false,
           "enabled": false,
           "amount": 0.5,
           "controlLag": 0
         },
         "eq": {
+          "inserted": false,
           "bypass": false,
           "low": 0.5,
           "mid": 0.5,
@@ -162,6 +165,7 @@
           "controlLag": 0
         },
         "pitch": {
+          "inserted": false,
           "semitones": 0,
           "blend": -1,
           "level": 1,
@@ -173,6 +177,7 @@
           "controlLag": 0
         },
         "bandCompressor": {
+          "inserted": false,
           "low": {
             "thresholdDb": -20,
             "slopeBelow": 1,
@@ -273,6 +278,7 @@
           "controlLag": 0
         },
         "inputCompressor": {
+          "inserted": false,
           "thresholdDb": -20,
           "slopeBelow": 1,
           "slopeAbove": 0.25,
@@ -284,11 +290,13 @@
           "controlLag": 0
         },
         "smoothing": {
+          "inserted": false,
           "enabled": false,
           "amount": 0.5,
           "controlLag": 0
         },
         "eq": {
+          "inserted": false,
           "bypass": false,
           "low": 0.5,
           "mid": 0.5,
@@ -364,6 +372,7 @@
           "controlLag": 0
         },
         "pitch": {
+          "inserted": false,
           "semitones": 0,
           "blend": -1,
           "level": 1,
@@ -375,6 +384,7 @@
           "controlLag": 0
         },
         "bandCompressor": {
+          "inserted": false,
           "low": {
             "thresholdDb": -20,
             "slopeBelow": 1,
@@ -475,6 +485,7 @@
           "controlLag": 0
         },
         "inputCompressor": {
+          "inserted": false,
           "thresholdDb": -20,
           "slopeBelow": 1,
           "slopeAbove": 0.25,
@@ -486,11 +497,13 @@
           "controlLag": 0
         },
         "smoothing": {
+          "inserted": false,
           "enabled": false,
           "amount": 0.5,
           "controlLag": 0
         },
         "eq": {
+          "inserted": false,
           "bypass": false,
           "low": 0.5,
           "mid": 0.5,
@@ -566,6 +579,7 @@
           "controlLag": 0
         },
         "pitch": {
+          "inserted": false,
           "semitones": 0,
           "blend": -1,
           "level": 1,
@@ -577,6 +591,7 @@
           "controlLag": 0
         },
         "bandCompressor": {
+          "inserted": false,
           "low": {
             "thresholdDb": -20,
             "slopeBelow": 1,
@@ -891,10 +906,10 @@
       39.37253280921478,
       49.60628287400625,
       62.5,
-      78.74506561842958,
+      78.74506561842959,
       99.21256574801247,
       125,
-      157.49013123685916,
+      157.49013123685918,
       198.42513149602493,
       250,
       314.9802624737183,
@@ -909,10 +924,10 @@
       2519.8420997897465,
       3174.8021039363994,
       4000,
-      5039.684199579493,
+      5039.684199579494,
       6349.604207872798,
       8000,
-      10079.368399158986,
+      10079.368399158988,
       12699.208415745596,
       16000,
       20158.73679831797

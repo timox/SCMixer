@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { rootLane, splitterOwner } from '../contract/lanes.js';
 import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
 import { defaultSourceProcessing, defaultOutput, SourceProcessing, Output } from '../contract/schemas.js';
+import { eqBypassesFilters } from '../sc/lane-plan.js';
 
 /*
  * Les couloirs (`session.lanes`) sont la seule source de vérité des traitements. Les vues historiques
@@ -120,7 +121,7 @@ function fixedView(session, lane, scope) {
 function deriveFixedStep(step, stage, scope, view) {
   const settings = view.settings[stage];
   const bypass =
-    (scope === 'source' && ['hp', 'lp'].includes(stage) && view.settings.eq.bypass) ||
+    (scope === 'source' && ['hp', 'lp'].includes(stage) && eqBypassesFilters(view.settings.eq)) ||
     settings.inserted === false ||
     settings.enabled === false ||
     settings.bypass === true ||

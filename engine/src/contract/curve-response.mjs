@@ -191,7 +191,7 @@ function eqResponse(eq, rate, points) {
       row[key] = db(magnitude(value));
       total = multiply(total, value);
     }
-    row.db = eq.bypass ? 0 : db(magnitude(total));
+    row.db = eq.bypass || eq.inserted === false ? 0 : db(magnitude(total));
     return row;
   });
 }
@@ -211,7 +211,8 @@ export function filterPair(stages, processing, variants, rate, count) {
     const value = processing[key];
     const model = descriptor.synthDefs?.find((entry) => entry.id === value?.model);
     pair[slot] = Object.assign({}, value, {
-      enabled: value?.enabled && !processing.eq?.bypass,
+      // L'égaliseur ne coupe les filtres que s'il est présent dans la chaîne (couloir vide).
+      enabled: value?.enabled && !(processing.eq?.bypass && processing.eq?.inserted !== false),
       response: variants?.[key] ? null : model?.response,
     });
   }
@@ -234,6 +235,8 @@ function chainResponse(stages, processing, variants, source, rate, count) {
   function apply(kind, side) {
     for (const [key, descriptor] of items) {
       if (descriptor.ui?.graph !== kind || (descriptor.ui.signal === 'side') !== side) continue;
+      // Étage absent de scsynth (couloir vide) : aucune contribution à la réponse.
+      if (processing[key]?.inserted === false) continue;
       const target = side ? 'sideDb' : 'db';
       if (variants?.[key]) {
         for (const row of rows) delete row[target];

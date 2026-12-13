@@ -26,7 +26,7 @@ Item {
     readonly property var step: stepNode?.step ?? null
     readonly property var stepOwner: view.lanes.find(l => l.id === stepNode?.owner) ?? null
     property var link: null
-    readonly property var choices: link ? LaneMap.insertionChoices(view.lanes, link, view.mapOptions(link.owner)) : ({here: [], elsewhere: [], library: []})
+    readonly property var choices: link ? LaneMap.insertionChoices(view.lanes, link, view.mapOptions(link.owner)) : ({here: [], elsewhere: [], insertHere: [], insertElsewhere: [], library: []})
     property var portal: null
     property string portalLane: ""
     property string laneId: ""
@@ -34,6 +34,13 @@ Item {
     property var band: null
     property var bandRow: null
 
+    // Rang d'un élément dans un menu (les Instantiator insèrent leurs entrées après un titre donné).
+    function indexIn(menu, item) {
+        for (let i = 0; i < menu.count; ++i)
+            if (menu.itemAt(i) === item)
+                return i;
+        return menu.count - 1;
+    }
     function title(stepValue, ownerId) {
         const owner = view.lanes.find(l => l.id === ownerId)
         return owner ? view.title(owner, stepValue) : stepValue?.stage || ""
@@ -198,7 +205,7 @@ Item {
             text: qsTr("Retirer l’étape…")
             danger: true
             enabled: menus.view.editable && menus.step?.canRemove === true
-            note: menus.step?.canRemove === true ? "" : qsTr("étape fixe : se contourne")
+            note: menus.step?.canRemove === true ? "" : ["input", "mix"].includes(menus.step?.stage) ? qsTr("toujours présente") : qsTr("étape fixe : se contourne")
             onTriggered: removeDialog.open()
         }
     }
@@ -228,7 +235,45 @@ Item {
     LaneMapMenu {
         id: linkMenu
         objectName: "lane-menu-link"
-        LaneMapMenuTitle { text: menus.choices.here.length ? qsTr("Étapes cachées ici") : qsTr("Insérer ici") }
+        // Étages de la chaîne absents du moteur (couloir vide) : les insérer les crée dans scsynth.
+        LaneMapMenuTitle {
+            visible: menus.choices.insertHere.length > 0
+            text: qsTr("Insérer ici")
+        }
+        Instantiator {
+            model: menus.choices.insertHere
+            delegate: LaneMapMenuItem {
+                required property var modelData
+                objectName: "lane-menu-insert-" + modelData.id
+                text: menus.title(modelData, menus.choices.owner)
+                enabled: menus.view.editable
+                onTriggered: menus.view.insertStage(menus.choices.owner, modelData)
+            }
+            onObjectAdded: (index, object) => linkMenu.insertItem(index + 1, object)
+            onObjectRemoved: (index, object) => linkMenu.removeItem(object)
+        }
+        LaneMapMenu {
+            id: absentMenu
+            title: qsTr("Étages de la chaîne, à leur place")
+            enabled: menus.view.editable && menus.choices.insertElsewhere.length > 0
+            visible: menus.choices.insertElsewhere.length > 0
+            Instantiator {
+                model: menus.choices.insertElsewhere
+                delegate: LaneMapMenuItem {
+                    required property var modelData
+                    objectName: "lane-menu-insert-" + modelData.id
+                    text: menus.title(modelData, menus.choices.owner)
+                    onTriggered: menus.view.insertStage(menus.choices.owner, modelData)
+                }
+                onObjectAdded: (index, object) => absentMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => absentMenu.removeItem(object)
+            }
+        }
+        LaneMapMenuTitle {
+            id: hiddenTitle
+            visible: menus.choices.here.length > 0 || menus.choices.insertHere.length === 0
+            text: menus.choices.here.length ? qsTr("Étapes cachées ici") : qsTr("Insérer ici")
+        }
         Instantiator {
             model: menus.choices.here
             delegate: LaneMapMenu {
@@ -247,7 +292,7 @@ Item {
                     onTriggered: menus.view.showStep(menus.choices.owner, hiddenStep.modelData, true)
                 }
             }
-            onObjectAdded: (index, object) => linkMenu.insertMenu(index + 1, object)
+            onObjectAdded: (index, object) => linkMenu.insertMenu(menus.indexIn(linkMenu, hiddenTitle) + 1 + index, object)
             onObjectRemoved: (index, object) => linkMenu.removeMenu(object)
         }
         LaneMapMenuItem {

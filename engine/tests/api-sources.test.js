@@ -6,6 +6,13 @@ import { defaultSourceProcessing } from '../src/contract/schemas.js';
 const D = defaultSourceProcessing();
 
 const NEW = { name: 'A', firstChannel: 1, width: 2 };
+// Réglages d'une source dont les étages fixes sont présents (h.sourceWithStages), filtres exceptés.
+const DS = Object.fromEntries(
+  Object.entries(D).map(([stage, v]) => [
+    stage,
+    'inserted' in v && !['hp', 'lp'].includes(stage) ? { ...v, inserted: true } : v,
+  ]),
+);
 
 test('POST /api/sources : 201, src-1 et traitement par défaut', async (t) => {
   const h = await startHarness();
@@ -60,9 +67,9 @@ test('PUT processing/eq avec champ en trop : 400 VALIDATION', async (t) => {
 test('PUT processing/hp RHPF : 200 et nœud créé par le plan de couloir', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', NEW);
+  await h.sourceWithStages(NEW);
   const r = await h.call('PUT', '/api/sources/src-1/processing/hp', {
-    ...D.hp,
+    ...DS.hp,
     inserted: true,
     enabled: true,
     model: 'RHPF',
@@ -99,9 +106,9 @@ test('HPF et LPF : changer de modèle conserve la résonance du modèle précéd
 test('PUT bandCompressor/{band} et étage inconnu', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', NEW);
+  await h.sourceWithStages(NEW);
   const band = {
-    ...D.bandCompressor.mid,
+    ...DS.bandCompressor.mid,
     thresholdDb: -30,
     slopeAbove: 0.5,
     attackMs: 5,
@@ -120,25 +127,29 @@ test('PUT bandCompressor/{band} et étage inconnu', async (t) => {
 test('RAZ par étage : tout étage de source rétablit son défaut, étage inconnu 404', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', NEW);
+  await h.sourceWithStages(NEW);
   await h.call('PUT', '/api/sources/src-1/processing/lp', {
-    ...D.lp,
+    ...DS.lp,
     inserted: true,
     enabled: true,
     model: 'RLPF',
     freq: 0.2,
     q: 3,
   });
-  await h.call('PUT', '/api/sources/src-1/processing/eq', { ...D.eq, low: 0.2 });
+  await h.call('PUT', '/api/sources/src-1/processing/eq', { ...DS.eq, low: 0.2 });
   const r = await h.call('POST', '/api/sources/src-1/processing/lp/reset');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.processing.lp, D.lp);
+  // La remise à zéro garde la présence de l'étage : le filtre reste inséré, son modèle redevient BLowPass.
+  assert.deepEqual(r.body.processing.lp, { ...DS.lp, inserted: true });
   assert.equal(r.body.processing.eq.low, 0.2);
-  assert.match(h.langs[0].commands().at(-1), /~mxSourceApply\.\("src-1", \[\(op: \\free, key: \\lp\)\]/);
+  assert.match(
+    h.langs[0].commands().at(-1),
+    /~mxSourceApply\.\("src-1", \[\(op: \\replace, key: \\lp, def: \\lpBLowPass/,
+  );
   for (const stage of ['mix', 'input', 'inputCompressor', 'eq', 'hp', 'pitch']) {
     const s = await h.call('POST', `/api/sources/src-1/processing/${stage}/reset`);
     assert.equal(s.status, 200, stage);
-    assert.deepEqual(s.body.processing[stage], D[stage]);
+    assert.deepEqual(s.body.processing[stage], DS[stage]);
   }
   assert.equal((await h.call('POST', '/api/sources/src-1/processing/nope/reset')).status, 404);
   assert.equal((await h.call('POST', '/api/sources/src-9/processing/eq/reset')).status, 404);
@@ -147,40 +158,44 @@ test('RAZ par étage : tout étage de source rétablit son défaut, étage incon
 test("RAZ d'une bande du multibande et de la répartition", async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', NEW);
+  await h.sourceWithStages(NEW);
   await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/mid', {
-    ...D.bandCompressor.mid,
+    ...DS.bandCompressor.mid,
     thresholdDb: -30,
     bypass: false,
   });
   await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/crossover', {
-    ...D.bandCompressor.crossover,
+    ...DS.bandCompressor.crossover,
     lowMidFreq: 300,
   });
   const r = await h.call('POST', '/api/sources/src-1/processing/bandCompressor/mid/reset');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.processing.bandCompressor.mid, D.bandCompressor.mid);
+  assert.deepEqual(r.body.processing.bandCompressor.mid, DS.bandCompressor.mid);
   assert.equal(r.body.processing.bandCompressor.crossover.lowMidFreq, 300);
   assert.match(h.langs[0].commands().at(-1), /key: \\dyn, controls: \([^)]*midThresholdDb: -20/);
   const c = await h.call('POST', '/api/sources/src-1/processing/bandCompressor/crossover/reset');
-  assert.deepEqual(c.body.processing.bandCompressor.crossover, D.bandCompressor.crossover);
+  assert.deepEqual(c.body.processing.bandCompressor.crossover, DS.bandCompressor.crossover);
   assert.equal((await h.call('POST', '/api/sources/src-1/processing/bandCompressor/top/reset')).status, 404);
 });
 
 test('RAZ de toute la source : chaîne complète, mix compris, nom et canaux gardés', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', NEW);
-  await h.call('PUT', '/api/sources/src-1/processing/mix', { ...D.mix, volume: 0.3, mute: true });
-  await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/high', { ...D.bandCompressor.high, bypass: false });
+  await h.sourceWithStages(NEW);
+  await h.call('PUT', '/api/sources/src-1/processing/mix', { ...DS.mix, volume: 0.3, mute: true });
+  await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/high', {
+    ...DS.bandCompressor.high,
+    bypass: false,
+  });
   const r = await h.call('POST', '/api/sources/src-1/processing/reset');
   assert.equal(r.status, 200);
+  // Toute la source revient à une source neuve : couloir vide, étages facultatifs retirés de scsynth.
   assert.deepEqual(r.body.processing, D);
   assert.deepEqual([r.body.name, r.body.firstChannel, r.body.width], ['A', 1, 2]);
-  // Seuls les nœuds modifiés reçoivent une opération : le mixage et le multibande.
+  // Seuls les nœuds touchés reçoivent une opération : réglage du mix, retrait des étages facultatifs.
   const code = h.langs[0].commands().at(-1);
   assert.match(code, /\(op: \\set, key: \\mix, controls: \(volume: 1, mute: 0\)\)/);
-  assert.match(code, /\(op: \\set, key: \\dyn, controls: \([^)]*highBypass: 1/);
+  assert.match(code, /\(op: \\free, key: \\dyn\)/);
   assert.equal((await h.call('POST', '/api/sources/src-9/processing/reset')).status, 404);
 });
 
@@ -289,8 +304,8 @@ test('anciens champs refusés (400 VALIDATION) : ratio, makeupDb, étages incomp
 test('PUT bandCompressor/crossover : filtres de répartition, noms de contrôles préfixés', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', NEW);
-  const crossover = { ...D.bandCompressor.crossover, lowMidFreq: 300, lowLp2Mul: 0.9, midHp1Add: 0.01 };
+  await h.sourceWithStages(NEW);
+  const crossover = { ...DS.bandCompressor.crossover, lowMidFreq: 300, lowLp2Mul: 0.9, midHp1Add: 0.01 };
   const r = await h.call('PUT', '/api/sources/src-1/processing/bandCompressor/crossover', crossover);
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.processing.bandCompressor.crossover, crossover);
@@ -303,9 +318,9 @@ test('PUT bandCompressor/crossover : filtres de répartition, noms de contrôles
 test('étage mis à jour : le code sclang porte les noms de contrôles du contrat (préfixe de groupe si la SynthDef en porte plusieurs)', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', NEW);
+  await h.sourceWithStages(NEW);
   await h.call('PUT', '/api/sources/src-1/processing/inputCompressor', {
-    ...D.inputCompressor,
+    ...DS.inputCompressor,
     slopeBelow: 1.5,
     mul: 2,
     bypass: false,
@@ -314,9 +329,9 @@ test('étage mis à jour : le code sclang porte les noms de contrôles du contra
     h.langs[0].commands().at(-1),
     /\(op: \\set, key: \\inputCompressor, controls: \(slopeBelow: 1\.5, mul: 2, bypass: 0\)\)/,
   );
-  await h.call('PUT', '/api/sources/src-1/processing/eq', { ...D.eq, lowFreq: 120, midRq: 0.9 });
+  await h.call('PUT', '/api/sources/src-1/processing/eq', { ...DS.eq, lowFreq: 120, midRq: 0.9 });
   assert.match(h.langs[0].commands().at(-1), /\(op: \\set, key: \\eq, controls: \(lowFreq: 120, midRq: 0\.9\)\)/);
-  await h.call('PUT', '/api/sources/src-1/processing/pitch', { ...D.pitch, semitones: 5, blend: 1, windowSize: 0.1 });
+  await h.call('PUT', '/api/sources/src-1/processing/pitch', { ...DS.pitch, semitones: 5, blend: 1, windowSize: 0.1 });
   assert.match(
     h.langs[0].commands().at(-1),
     /\(op: \\replace, key: \\pitch, def: \\pitch, controls: \(semitones: 5, blend: 1, level: 1, windowSize: 0\.1, /,
@@ -477,7 +492,7 @@ test('source au-delà des entrées ouvertes : redémarrage avec les entrées né
 test('suppression : retire la source et ses bandes de la session persistée', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  const created = await h.call('POST', '/api/sources', NEW);
+  const created = await h.sourceWithStages(NEW);
   const sourceId = created.body.id;
   const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.sourceId === sourceId);
   const split = await h.call('POST', '/api/lanes/' + lane.id + '/steps', {

@@ -67,11 +67,11 @@ function flatten(catalog) {
   for (const [scope, stages] of Object.entries(catalog)) {
     if (scope === 'sections') continue;
     for (const [stage, value] of Object.entries(stages)) {
-      if (value.fields) {
-        for (const field of value.fields) out.set(`${scope}:${stage}.${field.key}`, field);
-      } else {
+      for (const field of value.fields ?? []) out.set(`${scope}:${stage}.${field.key}`, field);
+      // Multibande : ses propres champs (présence) et ses groupes (bandes, répartition).
+      if (!value.fields || stage === 'bandCompressor') {
         for (const [band, stage2] of Object.entries(value)) {
-          if (band === 'ui') continue;
+          if (['ui', 'fields', 'label'].includes(band)) continue;
           for (const field of stage2.fields) out.set(`${scope}:${stage}.${band}.${field.key}`, field);
         }
       }
@@ -247,7 +247,9 @@ test("étages : libellé non vide ; champ d'état enabled (actif à true) ou byp
   const catalog = buildParameterCatalog();
   const stages = [
     ...Object.entries(catalog.source).flatMap(([name, v]) =>
-      v.fields ? [[name, v]] : Object.entries(v).filter(([key]) => key !== 'ui'),
+      name !== 'bandCompressor'
+        ? [[name, v]]
+        : [[name, v], ...Object.entries(v).filter(([key]) => !['ui', 'fields', 'label'].includes(key))],
     ),
     ...Object.entries(catalog.output),
   ];
@@ -312,5 +314,8 @@ test("conversions publiées : fréquence des filtres en linexp, gains d'EQ en bi
   const inputGains = [...flat.entries()].filter(([key]) => key.endsWith(':input.gain'));
   assert.ok(inputGains.length > 0);
   for (const [, field] of inputGains) assert.deepEqual(field.display, { kind: 'db', unit: 'dB' });
-  assert.equal([...flat.values()].filter((f) => f.display).length, 11 + inputGains.length);
+  // Transposition : niveau en dB, mélange en pourcentage de signal transposé (XFade2).
+  assert.deepEqual(flat.get('source:pitch.level').display, { kind: 'db', unit: 'dB' });
+  assert.deepEqual(flat.get('source:pitch.blend').display, { kind: 'crossfade', unit: '%' });
+  assert.equal([...flat.values()].filter((f) => f.display).length, 13 + inputGains.length);
 });

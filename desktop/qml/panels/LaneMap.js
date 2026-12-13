@@ -23,6 +23,12 @@ function isFixed(step) {
     return step?.type === "processing" && !step.custom
 }
 
+// Étape fixe absente du moteur (couloir vide, `inserted` false) : elle n'a aucun nœud dans scsynth. Ni
+// active ni contournée, elle n'est jamais dessinée ni comptée ; « Insérer ici » la met à sa place fixe.
+function isAbsent(step) {
+    return isFixed(step) && step.inserted === false
+}
+
 // Une étape n'est cachée que si le moteur la dit contournée (une étape active est toujours affichée, et
 // une étape redevenue active réapparaît d'elle-même) ET que la vue l'a demandé : masquage explicite, ou
 // règle par défaut « Cacher les étapes contournées » pour une étape fixe que l'on n'a pas fait apparaître
@@ -113,9 +119,9 @@ function describeGroup(lanes, lane, opts) {
     const nodes = [], bands = [], edges = []
     let currentOwner = lane.id
     let hiddenCount = 0, bypassedCount = 0, activeCount = 0, treatments = 0
-    function link(source, sourceHandle, target, targetHandle, kind, skipped) {
+    function link(source, sourceHandle, target, targetHandle, kind, skipped, absent) {
         edges.push({id: source + ":" + sourceHandle + "→" + target + ":" + targetHandle, source, sourceHandle, target, targetHandle, kind,
-                    skipped: skipped || [], owner: currentOwner})
+                    skipped: skipped || [], absent: absent || [], owner: currentOwner})
     }
     // Parcourt la chaîne d'un couloir (racine ou bande) ; rend le dernier point de sortie {node, handle, through}.
     function visit(owner, parentBand, depth, from) {
@@ -125,6 +131,11 @@ function describeGroup(lanes, lane, opts) {
         currentOwner = owner.id
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i]
+            if (isAbsent(step)) {
+                // Le lien passe sans rien signaler ; il retient l'étage absent pour « Insérer ici ».
+                if (previous) previous = Object.assign({}, previous, {absent: (previous.absent || []).concat([step.id])})
+                continue
+            }
             if (step.bypass === true) ++bypassedCount
             else ++activeCount
             if (isTreatment(step)) ++treatments
@@ -142,7 +153,7 @@ function describeGroup(lanes, lane, opts) {
             nodes.push(node)
             if (previous)
                 link(previous.node, previous.handle, node.id, "in",
-                     previous.through || previous.bypassed || kind === "bypassed" ? "bypass" : "chain", previous.skipped)
+                     previous.through || previous.bypassed || kind === "bypassed" ? "bypass" : "chain", previous.skipped, previous.absent)
             previous = {node: node.id, handle: "out", bypassed: kind === "bypassed"}
             if (step.type !== "splitter") continue
             const sumIndex = sumAfter(steps, i, step.id)
@@ -169,7 +180,7 @@ function describeGroup(lanes, lane, opts) {
                 for (const exit of exits) {
                     // Le lien qui rejoint la somme ferme la chaîne de la bande : il appartient au couloir de la bande.
                     currentOwner = exit.band
-                    link(exit.end.node, exit.end.handle, sum.id, exit.handle, exit.end.through || exit.end.bypassed ? "bypass" : "chain", exit.end.skipped)
+                    link(exit.end.node, exit.end.handle, sum.id, exit.handle, exit.end.through || exit.end.bypassed ? "bypass" : "chain", exit.end.skipped, exit.end.absent)
                 }
                 currentOwner = owner.id
                 previous = {node: sum.id, handle: "out", bypassed: false}
@@ -184,7 +195,7 @@ function describeGroup(lanes, lane, opts) {
     const output = {id: lane.id + "#out", kind: "output", step: null, owner: lane.id, band: null, depth: 0,
                     hidden: false, bypassed: false, destinations: lane.destinations || []}
     nodes.push(output)
-    link(last.node, last.handle, output.id, "in", last.through || last.bypassed ? "bypass" : "chain", last.skipped)
+    link(last.node, last.handle, output.id, "in", last.through || last.bypassed ? "bypass" : "chain", last.skipped, last.absent)
     const senders = lanes.filter(l => l.kind !== "band" && (l.destinations || []).some(d => d.kind === "lane" && d.laneId === lane.id))
     return {
         id: lane.id, lane, kind: lane.kind, name: lane.name || lane.id, nodes, bands, edges,
@@ -370,7 +381,7 @@ function laneMap(lanes, laneId, opts) {
         inputs.forEach((input, i) => {
             for (const e of entryEdges)
                 edges.push(Object.assign({}, e, {id: input.id + ":out→" + e.target + ":" + e.targetHandle, source: input.id, sourceHandle: "out",
-                                                 kind: input.mute ? "mute" : "chain", skipped: i === 0 ? e.skipped : []}))
+                                                 kind: input.mute ? "mute" : "chain", skipped: i === 0 ? e.skipped : [], absent: i === 0 ? e.absent : []}))
         })
     const outputs = []
     for (const d of lane.destinations || []) {
@@ -389,7 +400,8 @@ function laneMap(lanes, laneId, opts) {
                 const source = input ? input.id : outEdge.source, sourceHandle = input ? "out" : outEdge.sourceHandle
                 edges.push(Object.assign({}, outEdge, {id: source + ":" + sourceHandle + "→" + o.id + ":in", source, sourceHandle,
                     target: o.id, targetHandle: "in", kind: o.mute || input?.mute ? "mute" : "chain",
-                    skipped: i === 0 && (!input || input === inputs[0]) ? outEdge.skipped : []}))
+                    skipped: i === 0 && (!input || input === inputs[0]) ? outEdge.skipped : [],
+                    absent: i === 0 && (!input || input === inputs[0]) ? outEdge.absent : []}))
             }
         })
     const nodes = g.nodes.filter(n => n.id !== outId).concat(inputs, outputs)
@@ -481,17 +493,21 @@ function mapLinks(map, layout, m) {
 //   (la plus tardive acceptée par le moteur), ou la raison qui l'empêche.
 function insertionChoices(lanes, edge, opts) {
     const owner = lanes.find(l => l.id === edge.owner)
-    if (!owner) return {here: [], elsewhere: [], library: []}
+    if (!owner) return {here: [], elsewhere: [], insertHere: [], insertElsewhere: [], library: []}
     const steps = owner.steps || []
     const from = steps.findIndex(s => s.id === edge.source)
     let to = steps.findIndex(s => s.id === edge.target)
     if (to < 0) to = steps.length
     const skipped = new Set(edge.skipped || [])
     const here = steps.filter(s => skipped.has(s.id))
+    // Étages absents : ceux que ce lien traverse s'insèrent ici, les autres à leur place fixe.
+    const absentIds = new Set(edge.absent || [])
+    const insertHere = steps.filter(s => absentIds.has(s.id))
+    const insertElsewhere = steps.filter(s => isAbsent(s) && !absentIds.has(s.id))
     const elsewhere = []
     steps.forEach((s, i) => {
-        if (skipped.has(s.id) || !isHidden(opts?.hidden, owner.id, s, opts)) return
-        const next = steps.slice(i + 1).find(n => !isHidden(opts?.hidden, owner.id, n, opts))
+        if (skipped.has(s.id) || isAbsent(s) || !isHidden(opts?.hidden, owner.id, s, opts)) return
+        const next = steps.slice(i + 1).find(n => !isAbsent(n) && !isHidden(opts?.hidden, owner.id, n, opts))
         elsewhere.push({step: s, before: next?.id ?? null})
     })
     const candidates = [from >= 0 ? steps[from].id : null].concat(steps.slice(from + 1, to).map(s => s.id))
@@ -501,7 +517,7 @@ function insertionChoices(lanes, edge, opts) {
         for (const c of candidates) if (allowed.includes(c)) after = c
         return {entry, after, reason: entry.reason || (after === undefined ? "notHere" : "")}
     })
-    return {owner: owner.id, here, elsewhere, library}
+    return {owner: owner.id, here, elsewhere, insertHere, insertElsewhere, library}
 }
 
 // Compte d'étapes d'un couloir (bandes comprises), hors répartiteurs et sommes : « n actives · n contournées ».
@@ -512,7 +528,7 @@ function stepCounts(lanes, laneId) {
         if (!lane || guard++ > 64) return
         for (const s of lane.steps || []) {
             if (s.type === "splitter") (s.bands || []).forEach(b => visit(byId.get(b.laneId)))
-            if (s.type === "splitter" || s.type === "sum") continue
+            if (s.type === "splitter" || s.type === "sum" || isAbsent(s)) continue
             if (s.bypass === true) ++bypassed
             else ++active
         }

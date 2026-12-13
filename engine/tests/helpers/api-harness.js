@@ -137,7 +137,24 @@ export async function startHarness({ running = true, lang = {}, engineOptions = 
     const text = await res.text();
     return { status: res.status, body: text ? JSON.parse(text) : undefined };
   };
+  // Source dont les étages fixes sont présents dans scsynth, comme avant le couloir vide (filtres exceptés).
+  async function sourceWithStages(body) {
+    const created = await call('POST', '/api/sources', body);
+    if (created.status >= 300) return created;
+    const id = created.body.id ?? created.body.source?.id;
+    for (const stage of ['smoothing', 'inputCompressor', 'eq', 'pitch', 'bandCompressor']) {
+      const lane = (await call('GET', '/api/lanes')).body.find((l) => l.kind === 'source' && l.sourceId === id);
+      const step = lane.steps.find((s) => s.stage === stage && !s.custom);
+      const r = await call('PATCH', `/api/lanes/${lane.id}/steps/${step.id}`, {
+        revision: lane.revision,
+        settings: { inserted: true },
+      });
+      if (r.status !== 200) throw new Error(`insertion de ${stage} : ${r.status} ${JSON.stringify(r.body)}`);
+    }
+    return created;
+  }
   return {
+    sourceWithStages,
     engine,
     lang,
     store,

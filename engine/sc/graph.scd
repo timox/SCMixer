@@ -628,6 +628,18 @@
 
 // === SOURCES ===
 
+// Couloir vide : un étage facultatif de source est absent de scsynth quand `inserted` vaut 0. Un étage sans
+// ce champ (appel ancien) est présent. Le passe-haut et le passe-bas gardent leur règle : présents si 1.
+~mxSourceOptional = [\smoothing, \inputCompressor, \eq, \hp, \lp, \pitch, \dyn];
+~mxStagePresent = { |proc, stage|
+  var values = proc[if(stage == \dyn) { \bandCompressor } { stage }] ? ();
+  if([\hp, \lp].includes(stage)) { values[\inserted] == 1 } { values[\inserted] != 0 }
+};
+// L'égaliseur contourné coupe aussi les filtres, seulement s'il est présent.
+~mxEffectiveEqBypass = { |proc|
+  if(~mxStagePresent.(proc, \eq)) { proc[\eq][\bypass] ? 0 } { 0 }
+};
+
 ~mxSource = { |id|
   var source = ~mxSources[id];
   if(source.isNil) { Error("Source inconnue : " ++ id).throw };
@@ -715,8 +727,8 @@
       smoothing: ~mxForDef.(~mxDefName.(\smoothing, width), ~mxControls.(proc[\smoothing] ? ()), true),
       inputCompressor: ~mxForDef.(~mxDefName.(\inputCompressor, width), ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
       eq: if(kinds[\eq] == \eq) { ~mxForDef.(~mxDefName.(\eq, width), ~mxControls.(proc[\eq]), true) } { [] },
-      hp: if(proc[\hp][\inserted] == 1) { ~mxForDef.(~mxDefName.(kinds[\hp], width), ~mxControls.(~mxEqFilterValues.(proc[\eq][\bypass], proc[\hp])), false) } { [] },
-      lp: if(proc[\lp][\inserted] == 1) { ~mxForDef.(~mxDefName.(kinds[\lp], width), ~mxControls.(~mxEqFilterValues.(proc[\eq][\bypass], proc[\lp])), false) } { [] },
+      hp: if(~mxStagePresent.(proc, \hp)) { ~mxForDef.(~mxDefName.(kinds[\hp], width), ~mxControls.(~mxEqFilterValues.(~mxEffectiveEqBypass.(proc), proc[\hp])), false) } { [] },
+      lp: if(~mxStagePresent.(proc, \lp)) { ~mxForDef.(~mxDefName.(kinds[\lp], width), ~mxControls.(~mxEqFilterValues.(~mxEffectiveEqBypass.(proc), proc[\lp])), false) } { [] },
       pitch: ~mxForDef.(~mxDefName.(\pitch, width), ~mxControls.(~mxStageValues.(proc, \pitch)), true),
       dyn: ~mxForDef.(~mxDefName.(\dyn, width), ~mxBandGroups.collect { |g|
         ~mxControls.(~mxStageValues.(bands, g)) }.flatten, true),
@@ -736,15 +748,18 @@
       // Guides/Order-of-execution : la nouvelle chaîne reste dans le groupe des sources (avant les sorties), juste après l'ancienne.
       group = if(old.notNil) { Group.after(old[\group]) } { Group.tail(~mxSourcesGroup) };
       nodes[\input] = Synth.tail(group, ~mxDefName.(kinds[\input], width), [\bus, bus.index] ++ channels.collect { |n, i| [("inputChannel" ++ i).asSymbol, n-1] }.flat ++ args[\input]);
+      // Seuls les étages présents sont créés : une source neuve n'a que la lecture, le gain d'entrée et le mix.
       [\smoothing, \inputCompressor, \inputGain].do { |stage|
-        nodes[stage] = Synth.tail(group, ~mxDefName.(stage, width), [\bus, bus.index] ++ args[stage]
-          ++ if(stage == \inputGain) { [\meterId, meterId] } { [] });
+        if(stage == \inputGain or: { ~mxStagePresent.(proc, stage) }) {
+          nodes[stage] = Synth.tail(group, ~mxDefName.(stage, width), [\bus, bus.index] ++ args[stage]
+            ++ if(stage == \inputGain) { [\meterId, meterId] } { [] });
+        };
       };
-      nodes[\eq] = Synth.tail(group, ~mxDefName.(kinds[\eq], width), [\bus, bus.index] ++ args[\eq]);
-      if(proc[\hp][\inserted] == 1) { nodes[\hp] = Synth.tail(group, ~mxDefName.(kinds[\hp], width), [\bus, bus.index] ++ args[\hp]) };
-      if(proc[\lp][\inserted] == 1) { nodes[\lp] = Synth.tail(group, ~mxDefName.(kinds[\lp], width), [\bus, bus.index] ++ args[\lp]) };
-      nodes[\pitch] = Synth.tail(group, ~mxDefName.(\pitch, width), [\bus, bus.index] ++ args[\pitch]);
-      nodes[\dyn] = Synth.tail(group, ~mxDefName.(\dyn, width), [\bus, bus.index] ++ args[\dyn]);
+      if(~mxStagePresent.(proc, \eq)) { nodes[\eq] = Synth.tail(group, ~mxDefName.(kinds[\eq], width), [\bus, bus.index] ++ args[\eq]) };
+      if(~mxStagePresent.(proc, \hp)) { nodes[\hp] = Synth.tail(group, ~mxDefName.(kinds[\hp], width), [\bus, bus.index] ++ args[\hp]) };
+      if(~mxStagePresent.(proc, \lp)) { nodes[\lp] = Synth.tail(group, ~mxDefName.(kinds[\lp], width), [\bus, bus.index] ++ args[\lp]) };
+      if(~mxStagePresent.(proc, \pitch)) { nodes[\pitch] = Synth.tail(group, ~mxDefName.(\pitch, width), [\bus, bus.index] ++ args[\pitch]) };
+      if(~mxStagePresent.(proc, \dyn)) { nodes[\dyn] = Synth.tail(group, ~mxDefName.(\dyn, width), [\bus, bus.index] ++ args[\dyn]) };
       nodes[\mix] = Synth.tail(group, ~mxDefName.(\mix, width), [\bus, bus.index,
         \out, ~mxMasterBus.index, \cueOut, ~mxCueBus.index] ++ args[\mix]
         ++ if(width > 1) { sides.collect { |side,i| [("pairSide" ++ i).asSymbol, side] }.flat } { [] }
@@ -753,7 +768,7 @@
 
     source = (id: id, meterId: meterId, inputChannels: channels, width: width,
       group: group, bus: bus, nodes: nodes, kinds: kinds,
-      eqBypass: proc[\eq][\bypass] ? 0, filterEnabled: (hp: proc[\hp][\enabled], lp: proc[\lp][\enabled]),
+      eqBypass: ~mxEffectiveEqBypass.(proc), filterEnabled: (hp: proc[\hp][\enabled], lp: proc[\lp][\enabled]),
       order: [\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix],
       pitchWindow: proc[\pitch][\windowSize]);
     ~mxSources[id] = source;
@@ -935,7 +950,7 @@
         if(nodes[key].notNil) { Error("Nœud déjà présent dans " ++ id ++ " : " ++ key).throw };
         ~mxSourceInstall.(source, key, op[\def], op[\controls], anchorOf.(op[\after]));
       },
-      \free, { nodeOf.(key).free; nodes.removeAt(key) },
+      \free, { nodeOf.(key).free; nodes.removeAt(key); if(key == \eq) { source[\eqBypass] = 0 } },
       \move, {
         var anchor = anchorOf.(op[\after]), node = nodeOf.(key);
         if(anchor.isNil) { ~mxServer.sendMsg('/g_head', source[\group].nodeID, node.nodeID) } {
@@ -953,7 +968,10 @@
       },
       \keep, {
         nodes.keys.copy.do { |k|
-          if([\hp, \lp].includes(k) and: { op[\keys].includes(k).not }) { nodes[k].free; nodes.removeAt(k) }
+          if(~mxSourceOptional.includes(k) and: { op[\keys].includes(k).not }) {
+            nodes[k].free; nodes.removeAt(k);
+            if(k == \eq) { source[\eqBypass] = 0 };
+          }
         };
       },
       { Error("Opération de source inconnue : " ++ op[\op]).throw }

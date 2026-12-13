@@ -204,11 +204,26 @@ export function setSourceBand(session, id, band, value, partial = false) {
   return edit(session, (draft) => setFixedStage(draft, 'source', id, 'bandCompressor', { ...current, [band]: data }));
 }
 
-/** Remise aux valeurs par défaut d'un étage de source (tout étage de SOURCE_STAGES). */
+/** Étages d'une source qui peuvent être absents de scsynth (couloir vide : seuls l'entrée et le mix restent). */
+export const OPTIONAL_SOURCE_STAGES = ['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor'];
+
+/** Insère (true) ou retire (false) un étage facultatif ; ses réglages restent mémorisés. */
+export function setSourcePresence(session, id, stage, inserted) {
+  const i = indexOfSource(session, id);
+  if (!OPTIONAL_SOURCE_STAGES.includes(stage)) throw fail('VALIDATION', `Étage toujours présent : ${stage}.`);
+  if (typeof inserted !== 'boolean') throw fail('VALIDATION', 'inserted doit être un booléen.');
+  const current = session.sources[i].processing[stage];
+  return edit(session, (draft) => setFixedStage(draft, 'source', id, stage, { ...current, inserted }));
+}
+
+/** Remise aux valeurs par défaut d'un étage de source (tout étage de SOURCE_STAGES) ; sa présence est conservée. */
 export function resetSourceStage(session, id, stage) {
-  indexOfSource(session, id);
+  const i = indexOfSource(session, id);
   if (!SOURCE_STAGES.includes(stage)) throw fail('VALIDATION', `Étage de source inconnu : ${stage}.`);
-  return edit(session, (draft) => setFixedStage(draft, 'source', id, stage, defaultSourceProcessing()[stage], null));
+  const value = defaultSourceProcessing()[stage];
+  const inserted = session.sources[i].processing[stage]?.inserted;
+  if (inserted !== undefined && 'inserted' in value) value.inserted = inserted;
+  return edit(session, (draft) => setFixedStage(draft, 'source', id, stage, value, null));
 }
 
 /** Remise aux valeurs par défaut d'une bande (ou de la répartition) du compresseur multibande. */

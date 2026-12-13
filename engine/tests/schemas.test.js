@@ -37,7 +37,11 @@ test('defaultSourceProcessing reproduit les défauts du contrat', () => {
     controlLag: 0,
   });
   // Son actuel : compresseur 4:1 (slopeAbove = 1 / 4), makeup 0 dB (mul = 1), pente basse 1, aucun lissage.
+  // Couloir vide : aucun étage facultatif n'est présent dans scsynth à la création d'une source.
+  for (const stage of ['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor'])
+    assert.equal(p[stage].inserted, false, stage);
   assert.deepEqual(p.inputCompressor, {
+    inserted: false,
     thresholdDb: -20,
     slopeBelow: 1,
     slopeAbove: 0.25,
@@ -56,7 +60,7 @@ test('defaultSourceProcessing reproduit les défauts du contrat', () => {
   assert.equal(p.lp.model, 'BLowPass');
   assert.equal(p.lp.gain, 2);
   assert.deepEqual(SourceProcessing.parse(p), p);
-  assert.deepEqual(Object.keys(p.bandCompressor), [...BANDS, 'crossover']);
+  assert.deepEqual(Object.keys(p.bandCompressor), ['inserted', ...BANDS, 'crossover']);
 });
 test('defaultOutput reproduit les défauts', () => {
   const o = defaultOutput();

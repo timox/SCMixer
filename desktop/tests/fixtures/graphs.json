@@ -21,10 +21,9 @@
       },
       {
         "stage": "smoothing",
-        "beforeStep": "step-lane-src-1-smoothing",
         "label": "Lissage de l’onde",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -44,10 +43,9 @@
       },
       {
         "stage": "inputCompressor",
-        "beforeStep": "step-lane-src-1-inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -63,10 +61,9 @@
       },
       {
         "stage": "eq",
-        "beforeStep": "step-lane-src-1-eq",
         "label": "Égaliseur",
-        "enabled": true,
-        "inserted": null,
+        "enabled": false,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -138,10 +135,9 @@
       },
       {
         "stage": "pitch",
-        "beforeStep": "step-lane-src-1-pitch",
         "label": "Transposition",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -161,10 +157,9 @@
       },
       {
         "stage": "bandCompressor",
-        "beforeStep": "step-lane-src-1-bandCompressor",
         "label": "Compresseur multibande",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -227,10 +222,9 @@
       },
       {
         "stage": "smoothing",
-        "beforeStep": "step-lane-src-2-smoothing",
         "label": "Lissage de l’onde",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -250,10 +244,9 @@
       },
       {
         "stage": "inputCompressor",
-        "beforeStep": "step-lane-src-2-inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -269,10 +262,9 @@
       },
       {
         "stage": "eq",
-        "beforeStep": "step-lane-src-2-eq",
         "label": "Égaliseur",
-        "enabled": true,
-        "inserted": null,
+        "enabled": false,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -344,10 +336,9 @@
       },
       {
         "stage": "pitch",
-        "beforeStep": "step-lane-src-2-pitch",
         "label": "Transposition",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -367,10 +358,9 @@
       },
       {
         "stage": "bandCompressor",
-        "beforeStep": "step-lane-src-2-bandCompressor",
         "label": "Compresseur multibande",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -437,10 +427,9 @@
       },
       {
         "stage": "smoothing",
-        "beforeStep": "step-lane-src-3-smoothing",
         "label": "Lissage de l’onde",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -460,10 +449,9 @@
       },
       {
         "stage": "inputCompressor",
-        "beforeStep": "step-lane-src-3-inputCompressor",
         "label": "Compresseur d'entrée",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -479,10 +467,9 @@
       },
       {
         "stage": "eq",
-        "beforeStep": "step-lane-src-3-eq",
         "label": "Égaliseur",
-        "enabled": true,
-        "inserted": null,
+        "enabled": false,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -554,10 +541,9 @@
       },
       {
         "stage": "pitch",
-        "beforeStep": "step-lane-src-3-pitch",
         "label": "Transposition",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [
@@ -577,10 +563,9 @@
       },
       {
         "stage": "bandCompressor",
-        "beforeStep": "step-lane-src-3-bandCompressor",
         "label": "Compresseur multibande",
         "enabled": false,
-        "inserted": null,
+        "inserted": false,
         "requestedModel": null,
         "loadedModel": null,
         "docs": [

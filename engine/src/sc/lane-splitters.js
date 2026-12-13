@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { sourceControls, outputControls } from '../contract/controls.js';
+import { sourceControls, outputControls, bandCompressorControls } from '../contract/controls.js';
 import { outputSynthDefEntry } from '../contract/synthdef-catalog.js';
 import { buildVariant } from './variant-code.js';
 import { toScEvent } from './commands.js';
@@ -117,7 +117,7 @@ function plan(lane, session) {
           step.scope === 'output'
             ? outputControls(stage, settings)
             : stage === 'bandCompressor'
-              ? Object.assign({}, ...Object.entries(settings).map(([group, v]) => sourceControls(group, v)))
+              ? bandCompressorControls(settings)
               : sourceControls(stage, settings);
         const args = Object.fromEntries(
           Object.entries(controls).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean'),

@@ -20,7 +20,14 @@ import {
   LANE_LIMITS,
   PHYSICAL_PAIRS,
 } from '../../contract/lanes.js';
-import { parse, setOutputStage, setSourceStage, setSourceBand } from '../../session/session-model.js';
+import {
+  parse,
+  setOutputStage,
+  setSourceStage,
+  setSourceBand,
+  setSourcePresence,
+  OPTIONAL_SOURCE_STAGES,
+} from '../../session/session-model.js';
 import { outputChannelsCode } from '../../sc/commands.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { moveTargets, reorderLane, materialize } from '../../session/session-lanes.js';
@@ -92,7 +99,17 @@ function presentLane(lane, session, engine, variants) {
         (step.stage === 'compressor' && ['Compander', 'CompanderD', 'FaustRMS'].includes(step.model)))
     )
       step.gainReduction = { event: 'laneGainReduction', target: step.id };
-    step.canRemove = !!step.custom || ['splitter', 'vst3', 'selector'].includes(step.type);
+    // Étage fixe facultatif d'une source : « Retirer » le sort de scsynth (inserted false), ses réglages restent.
+    const fixedOptional =
+      lane.kind === 'source' &&
+      step.type === 'processing' &&
+      !step.custom &&
+      OPTIONAL_SOURCE_STAGES.includes(step.stage);
+    if (fixedOptional) step.inserted = step.settings?.inserted !== false;
+    step.canRemove =
+      !!step.custom ||
+      ['splitter', 'vst3', 'selector'].includes(step.type) ||
+      (fixedOptional && step.inserted && !step.variantId);
     step.canBypass =
       step.canRemove ||
       step.type === 'vst3' ||
@@ -160,8 +177,15 @@ function editSettings(current, lane, step, patch, models) {
   }
   // Source : les nœuds sont réglés par le plan de couloir (sourceLaneCode, à l'application).
   const id = lane.sourceId;
-  if (stage !== 'bandCompressor') return { session: setSourceStage(current, id, stage, patch, true) };
   let session = current;
+  // Présence dans scsynth (couloir vide) : appliquée d'abord, les réglages éventuels ensuite.
+  const { inserted, ...rest } = patch;
+  if (inserted !== undefined) {
+    session = setSourcePresence(session, id, stage, inserted);
+    patch = rest;
+    if (!Object.keys(patch).length) return { session };
+  }
+  if (stage !== 'bandCompressor') return { session: setSourceStage(session, id, stage, patch, true) };
   for (const [band, fields] of Object.entries(patch)) session = setSourceBand(session, id, band, fields, true);
   return { session };
 }
@@ -236,6 +260,27 @@ export function registerLaneRoutes(api, engine, variants) {
     '/lanes/:id/steps/:stepId',
     route(async (req, res) => {
       const version = parse(z.coerce.number().int().positive(), req.query.revision, 'Révision');
+      const initial = findLane(engine.session(), req.params.id);
+      const selected = locateStep(initial, req.params.stepId).step;
+      if (
+        initial.kind === 'source' &&
+        selected.type === 'processing' &&
+        !selected.custom &&
+        OPTIONAL_SOURCE_STAGES.includes(selected.stage)
+      ) {
+        // Étage fixe : retiré de scsynth, réglages gardés ; l'inverse le réinsère avec ces réglages.
+        let inverse;
+        const session = await engine.mutate((current) => {
+          const lane = findLane(current, req.params.id);
+          if (lane.revision !== version) throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé.');
+          const { step } = locateStep(lane, selected.id);
+          if (step.variantId)
+            throw new ApiError('VALIDATION', 400, 'Utiliser le sélecteur de variante pour remplacer ce modèle.');
+          inverse = { settings: step.settings };
+          return editSettings(current, lane, step, { inserted: false }, engine.state().models);
+        });
+        return res.json({ lane: laneView(findLane(session, req.params.id), session, engine), inverse });
+      }
       await change(req, res, version, (lane, next) => removeLaneStep(next, lane, req.params.stepId));
     }),
   );
@@ -446,8 +491,12 @@ export function registerLaneRoutes(api, engine, variants) {
             } else if (typeof step.settings?.bypass === 'boolean') patch = { bypass: edit.bypass };
             else if (typeof step.settings?.enabled === 'boolean') patch = { enabled: !edit.bypass };
             else throw new ApiError('VALIDATION', 400, 'Ce traitement ne publie pas de contournement indépendant.');
-            if (!edit.bypass && step.settings?.inserted === false)
-              throw new ApiError('VALIDATION', 400, 'Insérer le traitement avant de l’activer.');
+            // Réactiver un étage absent du graphe l'insère (couloir vide) ; une sortie exige toujours l'insertion.
+            if (!edit.bypass && step.settings?.inserted === false) {
+              if (lane.kind !== 'source')
+                throw new ApiError('VALIDATION', 400, 'Insérer le traitement avant de l’activer.');
+              patch = { ...patch, inserted: true };
+            }
           }
           inverse = { settings: step.settings };
           return editSettings(current, lane, step, patch, engine.state().models);

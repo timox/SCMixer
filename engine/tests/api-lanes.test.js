@@ -8,7 +8,7 @@ import { Lanes } from '../src/contract/lanes.js';
 test('bibliothèque de variantes, solo et sélection A/B sur la révision confirmée', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
   const models = (await h.call('GET', '/api/processing-variants?scope=source&stage=hp')).body;
   const copy = await h.call('POST', '/api/processing-variants', {
     variantId: models[0].id,
@@ -47,7 +47,7 @@ test('bibliothèque de variantes, solo et sélection A/B sur la révision confir
 test('répartiteurs, bandes et copies de traitements sont réversibles par révision', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
   let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
   const path = '/api/lanes/' + lane.id;
   const insert = (body) => h.call('POST', path + '/steps', { revision: lane.revision, ...body });
@@ -137,7 +137,7 @@ test('répartiteurs, bandes et copies de traitements sont réversibles par révi
 test('envois de source indépendants vers Master et Cue avec refus, reprise et annulation', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
   const lanes = (await h.call('GET', '/api/lanes')).body;
   const lane = lanes.find((l) => l.kind === 'source');
   const path = '/api/lanes/' + lane.id + '/destinations';
@@ -158,7 +158,7 @@ test('envois de source indépendants vers Master et Cue avec refus, reprise et a
 test('réglages et contournements du couloir avec annulation exacte, y compris les bandes', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
   const lanes = (await h.call('GET', '/api/lanes')).body;
   for (const [kind, stage, patch] of [
     ['source', 'smoothing', { settings: { amount: 0.73 } }],
@@ -246,7 +246,7 @@ test('les bus refusent les cycles et chaque répartiteur exige sa somme au même
 test('déplacer les deux traitements, restaurer au démarrage et annuler par identifiant', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
   const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
   const byStage = Object.fromEntries(lane.steps.map((step) => [step.stage, step.id]));
   const path = '/api/lanes/' + lane.id + '/steps/';
@@ -473,4 +473,41 @@ test('répartiteur : coupure minimale de 20 Hz à la création et à l’ajout, 
   const low = await h.call('POST', `${path}/steps/${step.id}/cuts`, { hz: 12, revision: split.body.lane.revision });
   assert.equal(low.status, 400);
   assert.match(low.body.error.message, /20 Hz/);
+});
+
+test('couloir vide : source neuve sans étage facultatif ; réactiver insère, retirer libère, annuler réinsère', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const path = '/api/lanes/' + lane.id;
+  const optional = lane.steps.filter((s) => !['input', 'mix'].includes(s.stage));
+  assert.deepEqual(
+    optional.map((s) => [s.stage, s.inserted, s.bypass, s.canRemove]),
+    ['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor'].map((st) => [st, false, true, false]),
+  );
+  // Seuls la lecture, le gain d'entrée et le mix sont mis en conformité à la création.
+  assert.match(h.langs.at(-1).commands().join('\n'), /\(op: \\keep, keys: \[\\input, \\inputGain, \\mix\]\)/);
+  const eq = optional.find((s) => s.stage === 'eq');
+  const on = await h.call('PATCH', path + '/steps/' + eq.id, { revision: lane.revision, bypass: false });
+  assert.equal(on.status, 200, JSON.stringify(on.body));
+  assert.match(h.langs.at(-1).commands().at(-1), /\(op: \\create, key: \\eq, def: \\eqdirect, /);
+  lane = on.body.lane;
+  const inserted = lane.steps.find((s) => s.id === eq.id);
+  assert.deepEqual([inserted.inserted, inserted.bypass, inserted.canRemove], [true, false, true]);
+  const removed = await h.call('DELETE', `${path}/steps/${eq.id}?revision=${lane.revision}`);
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  assert.match(h.langs.at(-1).commands().at(-1), /\(op: \\free, key: \\eq\)/);
+  assert.equal(removed.body.lane.steps.find((s) => s.id === eq.id).inserted, false);
+  assert.equal(removed.body.inverse.settings.inserted, true);
+  const back = await h.call('PATCH', path + '/steps/' + eq.id, {
+    revision: removed.body.lane.revision,
+    settings: removed.body.inverse.settings,
+  });
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+  assert.equal(back.body.lane.steps.find((s) => s.id === eq.id).inserted, true);
+  assert.match(h.langs.at(-1).commands().at(-1), /\(op: \\create, key: \\eq, /);
+  // L'entrée et le mix restent : ils ne se retirent pas.
+  const input = lane.steps.find((s) => s.stage === 'input');
+  assert.equal((await h.call('DELETE', `${path}/steps/${input.id}?revision=${back.body.lane.revision}`)).status, 400);
 });

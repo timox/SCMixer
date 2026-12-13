@@ -1,7 +1,7 @@
 import { ApiError } from '../contract/errors.js';
 import { isDeepStrictEqual } from 'node:util';
 import { SOURCE_STAGES, BAND_GROUPS, EQ_BENCH_METHODS } from '../contract/schemas.js';
-import { sourceControls, outputControls } from '../contract/controls.js';
+import { sourceControls, outputControls, bandCompressorControls } from '../contract/controls.js';
 import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
 import { LANE_SPECTRUM_BANDS_HZ, LANE_SPECTRUM_RATE_HZ } from '../contract/analyzer.js';
 import { inputChannels, inputGroups, sameInputRouting } from '../session/source-inputs.js';
@@ -399,7 +399,7 @@ function symbol(value) {
 /** Réglages d'un nœud fixe de source -> noms de contrôles de sa SynthDef. */
 function nodeControls(key, values) {
   if (key === 'input' || key === 'inputGain') return sourceControls('input', values);
-  if (key === 'dyn') return Object.assign({}, ...Object.entries(values).map(([group, v]) => sourceControls(group, v)));
+  if (key === 'dyn') return bandCompressorControls(values);
   return sourceControls(key, values);
 }
 
