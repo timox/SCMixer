@@ -168,7 +168,8 @@ L'essai de la carte commune (§ 9) a montré trois défauts : on se perd entre l
 - **Une carte par couloir** : le couloir d'une source (la source et sa chaîne de traitement), chaque bus, chaque sortie. La source et son traitement restent **un seul couloir**, donc une seule carte.
 - **La carte prend toute la largeur.** Pas de navigateur permanent ; les volets Bibliothèque et Inspecteur restent sur les côtés.
 - **Surface sans limite de taille** : on la parcourt avec les barres de défilement et le glisser du fond. Rien n'est réduit ni réorganisé pour tenir dans la fenêtre.
-- **Placement libre** : chaque bloc se déplace à la souris ; la carte garde la position, par couloir. Un bloc jamais placé prend une position par défaut (chaîne de gauche à droite). « Ranger automatiquement » (menu du fond) remet les positions par défaut.
+- **Placement libre** : chaque bloc se déplace à la souris ; la carte garde la position, par couloir. Un bloc jamais placé prend une position par défaut (chaîne de gauche à droite). « Ranger automatiquement » (menu du fond) range le couloir à la largeur visible, sur plusieurs rangées si besoin, et enregistre ces positions.
+- **Points d'attache** : l'entrée et la sortie d'un bloc se placent du côté de l'autre bloc (droite → gauche si la cible est à droite, bas → haut si elle est en dessous, haut → bas au-dessus, gauche → droite à gauche). Ils sont recalculés à chaque affichage, jamais enregistrés. Les poignées numérotées des bandes (répartiteur, somme) restent fixes.
 - **Une carte d'enchaînement** réunit à la demande plusieurs couloirs (par exemple une source, le bus qu'elle alimente et la sortie). Chaque couloir y garde son cadre et sa taille. Elle s'ouvre par « Ouvrir l'enchaînement jusqu'à … » sur un envoi, et elle s'enregistre (« Gérer les enchaînements… »).
 
 ### 10.2 · Navigation

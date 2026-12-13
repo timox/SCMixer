@@ -550,7 +550,7 @@ Item {
         }
         LaneMapMenuItem {
             text: qsTr("Ranger automatiquement")
-            onTriggered: menus.view.resetPlacements(menus.laneId)
+            onTriggered: menus.canvas.arrange(menus.laneId)
         }
         MenuSeparator { visible: menus.laneObject?.kind === "bus"; height: visible ? implicitHeight : 0 }
         LaneMapMenuItem {
@@ -633,7 +633,7 @@ Item {
         LaneMapMenuItem {
             text: qsTr("Ranger automatiquement")
             enabled: !menus.view.chain
-            onTriggered: menus.view.resetPlacements(menus.view.currentLane)
+            onTriggered: menus.canvas.arrange(menus.view.currentLane)
         }
         MenuSeparator {}
         LaneMapMenuItem {

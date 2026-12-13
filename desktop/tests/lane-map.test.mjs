@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';
 const source = await readFile(new URL('../qml/panels/LaneMap.js', import.meta.url), 'utf8');
 const exported = ['hiddenKey', 'isHidden', 'isFixed', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes',
     'describeGroup', 'layoutGroup', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
-    'stepCounts', 'chainFrom', 'isIo', 'isAbsent'];
+    'stepCounts', 'chainFrom', 'isIo', 'isAbsent', 'linkSides'];
 const Map_ = new Function(source.replace(/^\.pragma library\s*/, '') + '\nreturn {' + exported.join(',') + '}')();
 
 const metrics = {nodeWidth: 200, nodeHeight: 132, nodeHeaderHeight: 34, pillWidth: 112, pillHeight: 24, outputWidth: 168,
@@ -105,6 +105,33 @@ test('disposition : de gauche à droite, indépendante de la fenêtre, positions
     // Rien au-dessus ni à gauche de l'origine.
     const clamped = Map_.mapLayout(map, metrics, {'k-eq': {x: -50, y: -20}});
     assert.deepEqual([clamped.positions['k-eq'].x, clamped.positions['k-eq'].y], [0, 0]);
+});
+
+test('points d’attache selon la position des blocs ; rangement automatique sur plusieurs rangées', () => {
+    const box = (x, y) => ({x, y, w: 200, h: 132});
+    assert.deepEqual(Map_.linkSides(box(0, 0), box(300, 0), metrics), ['right', 'left']);
+    assert.deepEqual(Map_.linkSides(box(0, 0), box(0, 300), metrics), ['bottom', 'top']);
+    assert.deepEqual(Map_.linkSides(box(0, 300), box(0, 0), metrics), ['top', 'bottom']);
+    assert.deepEqual(Map_.linkSides(box(400, 0), box(0, 10), metrics), ['left', 'right']);
+    assert.deepEqual(Map_.linkSides(box(0, 0), box(50, 50), metrics), ['right', 'left'], 'blocs qui se chevauchent : par défaut');
+
+    const lanes = [engineSource('k'), master()];
+    const map = Map_.laneMap(lanes, 'k', defaults);
+    // Bloc déplacé sous le précédent : le lien descend du bas vers le haut, sans détour.
+    const layout = Map_.mapLayout(map, metrics);
+    const p = layout.positions['k-input'];
+    const below = Map_.mapLayout(map, metrics, {'k-eq': {x: p.x, y: p.y + 400}});
+    const link = Map_.mapLinks(map, below, metrics).find((l) => l.source === 'k-input' && l.target === 'k-eq');
+    assert.equal(link.from.side, 'bottom');
+    assert.equal(link.to.side, 'top');
+    assert.equal(link.to.y, below.positions['k-eq'].y);
+    // Rangement à la largeur visible : plusieurs rangées, les liens entre rangées passent par le haut.
+    const narrow = Map_.mapLayout(map, metrics, {}, 2 * metrics.outputWidth + 4 * metrics.nodeGap + 2 * metrics.nodeWidth + metrics.nodeGap);
+    const ys = new Set(Object.entries(narrow.positions).filter(([id]) => !id.includes('#')).map(([, q]) => q.y));
+    assert.ok(ys.size > 1, 'plusieurs rangées');
+    assert.ok(narrow.width < layout.width);
+    const wrapped = Map_.mapLinks(map, narrow, metrics).filter((l) => l.to.side === 'top');
+    assert.ok(wrapped.length > 0 && wrapped.every((l) => l.path.startsWith('M ')));
 });
 
 test('répartiteur à 3 bandes : cadres qui épousent leurs nœuds, poignées numérotées, liens arrondis', () => {

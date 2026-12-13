@@ -28,6 +28,15 @@ Item {
     readonly property var layout: map ? LaneMap.mapLayout(map, metrics, Object.assign({}, view.placementsFor(laneId), live))
                                       : ({positions: {}, frames: {}, width: 0, height: 0})
     readonly property var links: map ? LaneMap.mapLinks(map, layout, metrics) : []
+    // Position d'une poignée d'entrée ou de sortie dans son bloc : celle du lien qui y aboutit (côté choisi
+    // selon la position des blocs), sinon la place par défaut.
+    function portOffset(nodeId, handle) {
+        const box = laneItem.layout?.positions?.[nodeId]
+        const link = laneItem.links.find(l => handle === "out" ? l.source === nodeId && l.sourceHandle === "out"
+                                                      : l.target === nodeId && l.targetHandle === "in")
+        const p = box && link ? (handle === "out" ? link.from : link.to) : null
+        return p ? {x: p.x - box.x, y: p.y - box.y} : null
+    }
     readonly property real chrome: framed ? Theme.laneMapGroupHeaderHeight + Theme.laneMapGroupPadding : 0
     readonly property real pad: framed ? Theme.laneMapGroupPadding : 0
     property string hoveredPortal: ""
@@ -392,11 +401,12 @@ Item {
                         .concat(node.modelData.kind === "splitter" || ["send", "physical"].includes(node.modelData.kind) ? [] : ["out"])
                     delegate: Rectangle {
                         required property string modelData
+                        readonly property var at: laneItem.portOffset(node.modelData.id, modelData)
                         width: Theme.laneMapPortSize
                         height: width
                         radius: width / 2
-                        x: (modelData === "in" ? 0 : node.width) - width / 2
-                        y: (node.io ? node.height : Math.min(node.height, Theme.laneMapNodeHeaderHeight)) / 2 - height / 2
+                        x: (at ? at.x : (modelData === "in" ? 0 : node.width)) - width / 2
+                        y: (at ? at.y : (node.io ? node.height : Math.min(node.height, Theme.laneMapNodeHeaderHeight)) / 2) - height / 2
                         color: Theme.bgCanvas
                         border.color: Theme.textDisabled
                         border.width: Theme.laneMapLinkWidth
