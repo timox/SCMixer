@@ -301,6 +301,7 @@ test('destination physique par couloir, annulation et refus sans publication', a
     minBands: 2,
     maxBands: 6,
     maxDepth: 2,
+    minCutHz: 20,
     minDestinations: 1,
     sumRequired: true,
     cyclesAllowed: false,
@@ -445,4 +446,31 @@ test('sortie : déplacer un traitement natif en tête puis annuler', async (t) =
     restored.body.lane.steps.map((s) => s.id),
     lane.steps.map((s) => s.id),
   );
+});
+
+test('répartiteur : coupure minimale de 20 Hz à la création et à l’ajout, limites publiées', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
+  const path = '/api/lanes/' + lane.id;
+  const refused = await h.call('POST', path + '/steps', {
+    type: 'splitter',
+    bands: 2,
+    cuts: [15],
+    revision: lane.revision,
+  });
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error.message, /20 Hz/);
+  const split = await h.call('POST', path + '/steps', {
+    type: 'splitter',
+    bands: 2,
+    cuts: [20],
+    revision: lane.revision,
+  });
+  assert.equal(split.status, 200, JSON.stringify(split.body));
+  const step = split.body.lane.steps.find((s) => s.type === 'splitter');
+  assert.deepEqual(step.cutLimits.min, 20);
+  const low = await h.call('POST', `${path}/steps/${step.id}/cuts`, { hz: 12, revision: split.body.lane.revision });
+  assert.equal(low.status, 400);
+  assert.match(low.body.error.message, /20 Hz/);
 });

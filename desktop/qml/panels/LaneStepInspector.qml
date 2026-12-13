@@ -117,7 +117,7 @@ Column {
                 delegate: RowLayout {
                     required property var modelData
                     Label {
-                        text: modelData.toHz + " Hz"
+                        text: Theme.formatValue(modelData.toHz, "Hz", 1)
                         color: Theme.textPrimary
                     }
                     ActionButton {
@@ -154,13 +154,13 @@ Column {
                 HoverHandler {
                     onHoveredChanged: cutSheet.highlightControl("hz", hovered)
                 }
-                placeholderText: qsTr("Fréquence en Hz")
+                placeholderText: qsTr("Fréquence en Hz (1,5k accepté)")
                 Accessible.name: placeholderText
             }
             ActionButton {
                 text: qsTr("Ajouter la coupure")
-                readonly property real hz: Number(frequency.text.trim().replace(",", "."))
-                enabled: inspector.controller.editable && inspector.step?.bands?.length < inspector.controller.limits.maxBands && !!frequency.text.trim() && Number.isFinite(hz) && hz > inspector.step?.cutLimits?.min && hz < inspector.step?.cutLimits?.max && !inspector.step?.bands?.some(b => b.toHz === hz)
+                readonly property real hz: Theme.parseHz(frequency.text)
+                enabled: inspector.controller.editable && inspector.step?.bands?.length < inspector.controller.limits.maxBands && !!frequency.text.trim() && Number.isFinite(hz) && hz >= inspector.step?.cutLimits?.min && hz > inspector.step?.bands?.[0]?.fromHz && hz < inspector.step?.cutLimits?.max && !inspector.step?.bands?.some(b => b.toHz === hz)
                 onClicked: {
                     inspector.controller.cut(inspector.row, inspector.step, true, hz);
                     cuts.close();

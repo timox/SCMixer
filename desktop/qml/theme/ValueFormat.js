@@ -20,3 +20,23 @@ function formatBalance(value) {
     return percent < 0 ? "Gauche " + (-percent) + " %"
          : percent > 0 ? "Droite " + percent + " %" : "Centre";
 }
+
+// Fréquence saisie à la française : virgule décimale, suffixe k ou kHz (×1000), Hz facultatif.
+// « 1,5k » = 1500 ; « 180 » = 180. Rend NaN si le texte n'est pas une fréquence.
+function parseHz(text) {
+    var t = String(text).trim().toLowerCase().replace(/\s+/g, "").replace(",", ".");
+    var m = /^(\d+(?:\.\d+)?|\.\d+)(k(?:hz)?|hz)?$/.exec(t);
+    if (!m)
+        return NaN;
+    return Number(m[1]) * (m[2] && m[2][0] === "k" ? 1000 : 1);
+}
+
+// Liste de coupures : séparées par « ; » ou par des espaces (la virgule est décimale).
+// « 180 ; 1,5k » = [180, 1500]. Un élément illisible donne NaN à sa place.
+function parseCuts(text) {
+    var t = String(text).trim();
+    if (!t)
+        return [];
+    // Un élément vide (« 180;;3200 », « 180; ») est illisible : NaN.
+    return t.split(/\s*;\s*|\s+(?![kK]|[hH][zZ])/).map(parseHz);
+}

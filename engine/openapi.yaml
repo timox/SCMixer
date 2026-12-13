@@ -652,11 +652,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [minBands, maxBands, maxDepth, minDestinations, sumRequired, cyclesAllowed]
+                required: [minBands, maxBands, maxDepth, minCutHz, minDestinations, sumRequired, cyclesAllowed]
                 properties:
                   minBands: { type: integer, const: 2 }
                   maxBands: { type: integer, const: 6 }
                   maxDepth: { type: integer, const: 2 }
+                  minCutHz: { type: number, const: 20, description: "Fréquence de coupure minimale d'un répartiteur (choix SCMixer : en dessous de 20 Hz, aucune bande audible n'est isolée). Une coupure inférieure est refusée (VALIDATION)." }
                   minDestinations: { type: integer, const: 1 }
                   sumRequired: { type: boolean, const: true }
                   cyclesAllowed: { type: boolean, const: false }

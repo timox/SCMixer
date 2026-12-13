@@ -546,12 +546,14 @@ Rectangle {
 
         function test_splitterCutSeparators_data() {
             return [
-                {tag:"commas",text:"180, 3200",valid:true},
-                {tag:"spaces",text:"180 3200",valid:true},
-                {tag:"semicolons",text:"180;3200",valid:true},
-                {tag:"unordered",text:"3200,180",valid:false},
-                {tag:"missing",text:"180,,3200",valid:false},
-                {tag:"unfinished",text:"180,",valid:false}
+                {tag:"spaces",text:"180 3200",valid:true,cuts:[180,3200]},
+                {tag:"semicolons",text:"180;3200",valid:true,cuts:[180,3200]},
+                {tag:"decimal comma",text:"1,5k ; 3200",valid:true,cuts:[1500,3200]},
+                {tag:"comma separator",text:"180, 3200",valid:false},
+                {tag:"unordered",text:"3200 180",valid:false},
+                {tag:"below floor",text:"15 ; 3200",valid:false},
+                {tag:"missing",text:"180;;3200",valid:false},
+                {tag:"unfinished",text:"180;",valid:false}
             ]
         }
         function test_splitterCutSeparators(data) {
@@ -572,7 +574,7 @@ Rectangle {
             tryCompare(insert,"enabled",data.valid)
             if (data.valid) {
                 mouseClick(insert)
-                compare(targets.change.body.cuts,[180,3200])
+                compare(targets.change.body.cuts,data.cuts)
                 compare(targets.change.body.bands,3)
             }
             tab.showLanes=false

@@ -6,6 +6,9 @@ export const LANE_LIMITS = Object.freeze({
   minBands: 2,
   maxBands: 6,
   maxDepth: 2,
+  // Plancher des coupures du répartiteur (choix SCMixer du 13 décembre 2026, pas une contrainte de
+  // SuperCollider) : en dessous de 20 Hz, un filtre Linkwitz-Riley n'isole aucune bande audible.
+  minCutHz: 20,
   minDestinations: 1,
   sumRequired: true,
   cyclesAllowed: false,
