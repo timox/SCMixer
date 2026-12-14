@@ -19,7 +19,9 @@ flowchart LR
 | `fr.scmixer.engine` | `engine\` | service Node.js (`src`, `sc`, `tools`, `engine.cmd`, `openapi.yaml`) et dépendances de production |
 | `fr.scmixer.supercollider` | `supercollider\` | `sclang.exe`, `scsynth.exe`, DLL, plug-ins Qt chargés par sclang, `SCClassLibrary`, `plugins`, `COPYING` |
 
-Prérequis vérifiés au lancement de l'installateur (`config/controlscript.qs`) : `node --version` et la clé `HKLM\SOFTWARE\ASIO\TimoxVasio`. Un prérequis absent arrête l'installation avec un message.
+Au démarrage, Setup vérifie le pilote ASIO TimoxVasio puis `node --version`. Si Node.js 22 ou supérieur manque, l’assistant propose le MSI officiel Windows x64 de Node.js 24 LTS. Après accord, il vérifie le SHA-256 et la signature OpenJS Foundation, lance le MSI puis contrôle la version trouvée dans le PATH actualisé. Conservez « Add to PATH ». En ligne de commande ou hors connexion, installez Node.js au préalable. La désinstallation de SCMixer conserve Node.js.
+
+Lors du renouvellement du MSI, mettez à jour ensemble la version et le SHA-256 dans `install-node.ps1` à partir du fichier `SHASUMS256.txt` de la version officielle.
 
 L'interface Qt démarre directement le service moteur avec Node.js et le SuperCollider embarqué. Le lanceur vérifie que le processus actif appartient à cette installation et à cette version avant de connecter l’interface. La désinstallation arrête le service inscrit par le moteur (`engine.cmd stop`). Les données de `%LOCALAPPDATA%\SCMixer` sont conservées.
 

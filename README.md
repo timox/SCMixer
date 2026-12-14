@@ -107,7 +107,7 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 
 ## Installation
 
-1. Installez **Node.js 22 ou plus récent** dans le `PATH` et [TimoxVasio 1.3.11](https://github.com/timox/TimoxVasio/releases/tag/v1.3.11) avec son pilote ASIO virtuel. Configurez la sortie audio dans TimoxVasio.
+1. Installez [TimoxVasio 1.3.11](https://github.com/timox/TimoxVasio/releases/tag/v1.3.11) avec son pilote ASIO virtuel. Configurez la sortie audio dans TimoxVasio. Si Node.js 22 ou supérieur manque, l’assistant SCMixer propose de télécharger et d’installer Node.js 24 LTS. Conservez l’option « Add to PATH ».
 2. Sur la [page des versions de SCMixer](https://github.com/timox/SCMixer/releases), cherchez la version **0.2.11** et exécutez `SCMixer-0.2.11-Setup.exe`. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
 
 Les sessions, presets et journaux restent dans `%LOCALAPPDATA%\SCMixer`, y compris après désinstallation.

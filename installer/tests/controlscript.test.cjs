@@ -126,3 +126,64 @@ test('installation complète sans sélection de composants', () => {
         assert.match(xml, /<ForcedInstallation>true<\/ForcedInstallation>/);
     }
 });
+
+function introduction({ initial = [], asio = true, cli = false, accept = true, install = true,
+                        code = 0, after = 'v24.24.0' } = {}) {
+    const executable = 'C:/Program Files/nodejs/node.exe';
+    const calls = [];
+    const context = {
+        installer: {
+            isInstaller: () => install,
+            isCommandLineInstance: () => cli,
+            autoAcceptMessageBoxes() {},
+            execute(program, args) {
+                calls.push(program);
+                if (program === 'reg') return ['', asio ? 0 : 1];
+                if (program === 'node') return initial;
+                if (program === 'powershell.exe') {
+                    assert.equal(args.at(-1), '@NODE_INSTALL@');
+                    return [executable, code];
+                }
+                assert.equal(program, executable);
+                assert.equal(args[0], '--version');
+                return [after, 0];
+            }
+        },
+        QMessageBox: {
+            Yes: 1, No: 2,
+            question() { calls.push('question'); return accept ? 1 : 2; },
+            critical(id, title, text) { calls.push(text); }
+        },
+        gui: { rejectWithoutPrompt() { calls.push('stop'); } }
+    };
+    runInNewContext(source, context);
+    context.Controller.prototype.IntroductionPageCallback();
+    return calls;
+}
+
+test('Node 22+ déjà disponible, maintenance et absence du pilote', () => {
+    assert.deepEqual(introduction({ initial: ['v22.0.0\r\n', 0] }), ['reg', 'node']);
+    assert.deepEqual(introduction({ install: false }), []);
+    assert.equal(introduction({ asio: false }).includes('question'), false);
+});
+
+test('Node absent ou trop ancien, téléchargement accepté et nouvelle vérification', () => {
+    for (const initial of [[], ['v21.3.0', 0], ['v22.1.1', 1], ['version inconnue', 0]])
+        assert.deepEqual(introduction({ initial }),
+            ['reg', 'node', 'question', 'powershell.exe', 'C:/Program Files/nodejs/node.exe']);
+});
+
+test('aucun téléchargement en ligne de commande ou après refus', () => {
+    for (const cli of [false, true]) {
+        const calls = introduction({ cli, accept: false });
+        assert.equal(calls.includes('powershell.exe'), false);
+        assert.equal(calls.includes('question'), !cli);
+        assert.equal(calls.at(-1), 'stop');
+    }
+});
+
+test('aucune poursuite après erreur, annulation, redémarrage ou version toujours invalide', () => {
+    for (const code of [1, 10, 11, 1602, 3010])
+        assert.equal(introduction({ code }).at(-1), 'stop');
+    assert.equal(introduction({ after: 'v20.0.0' }).at(-1), 'stop');
+});

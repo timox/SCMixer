@@ -57,6 +57,8 @@ $edition = if ($Alpha) { '-alpha' } else { '' }
 $setup = Join-Path $dist "SCMixer-$Version$edition-Setup.exe"
 if (Test-Path $setup) { throw "Installateur déjà présent : $setup" }
 $probe = [IO.File]::ReadAllText((Join-Path $here 'installed-version.ps1')).Replace('@VERSION@', $Version)
+$nodeScript = [IO.File]::ReadAllText((Join-Path $here 'install-node.ps1'))
+$encodedNode = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($nodeScript))
 $encodedProbe = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))
 try {
     Step 'Préparation du paquet temporaire'
@@ -70,7 +72,7 @@ try {
         $config.Save($configFile)
     }
     $controller = Join-Path $stage 'config/controlscript.qs'
-    [IO.File]::WriteAllText($controller, [IO.File]::ReadAllText($controller).Replace('@VERSION_PROBE@', $encodedProbe))
+    [IO.File]::WriteAllText($controller, [IO.File]::ReadAllText($controller).Replace('@VERSION_PROBE@', $encodedProbe).Replace('@NODE_INSTALL@', $encodedNode))
     $xmlFiles = @(Join-Path $stage 'config\config.xml') + @(Get-ChildItem $packages -Recurse -Filter package.xml | ForEach-Object FullName)
     foreach ($file in $xmlFiles) {
         $text = [IO.File]::ReadAllText($file)
