@@ -476,6 +476,12 @@ function laneClipFunctions(twice) {
       derived('hi', ['thresholdDb'], 'Seuil positif en amplitude. En ×2, borne également les rebonds après filtrage.'),
     ),
     fn(
+      'Clip.ar',
+      audio,
+      derived('lo', ['thresholdDb', 'startPct'], 'Opposé du début de saturation en amplitude.'),
+      derived('hi', ['thresholdDb', 'startPct'], 'Part linéaire du signal. Seul l’excédent signé est traité par tanh.'),
+    ),
+    fn(
       'Select.ar',
       direct('which', 'soft', 'Franc par défaut, doux si coché.'),
       derived(

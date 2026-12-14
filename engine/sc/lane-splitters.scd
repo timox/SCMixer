@@ -56,8 +56,8 @@
     // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.
     var divisor = span + (span <= 0);
     var smooth = { |x|
-      var magnitude = x.abs, linear = magnitude.min(start);
-      x.sign * (linear + (((magnitude - linear) / divisor).tanh * span))
+      var linear = x.clip(start.neg, start);
+      linear + (((x - linear) / divisor).tanh * span)
     };
     var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };
     var tick = Impulse.kr(10);
