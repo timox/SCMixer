@@ -609,13 +609,16 @@ function buildCatalog() {
     source: {
       mix: stage(src.mix, SOURCE_META.mix, srcDefaults.mix, 'mix', STAGE_LABELS.source.mix, SOURCE_APPLIES),
       input: stage(src.input, SOURCE_META.input, srcDefaults.input, 'input', STAGE_LABELS.source.input),
-      inputCompressor: stage(
-        src.inputCompressor,
-        SOURCE_META.inputCompressor,
-        srcDefaults.inputCompressor,
-        'inputCompressor',
-        STAGE_LABELS.source.inputCompressor,
-      ),
+      inputCompressor: {
+        laneFields: [{ key: 'sidechainSourceId', label: 'Source de commande avant fader' }],
+        ...stage(
+          src.inputCompressor,
+          SOURCE_META.inputCompressor,
+          srcDefaults.inputCompressor,
+          'inputCompressor',
+          STAGE_LABELS.source.inputCompressor,
+        ),
+      },
       smoothing: {
         ...stage(
           src.smoothing.unwrap(),

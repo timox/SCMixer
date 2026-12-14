@@ -357,15 +357,20 @@ export function fixedStageImplementations(extraBands, cascades) {
         ...SOURCE_BUS_FUNCTIONS,
         fn(
           'InFeedback.ar',
-          signal(
+          derived(
             'bus',
+            ['sidechainSourceId'],
             'Bus privé de la source choisie avant fader. Si elle joue après cette piste, lecture du bloc précédent.',
           ),
           signal('numChannels', 'Un canal de détection lié.'),
         ),
         fn(
           'Select.ar',
-          signal('which', 'Bus de commande attribué par le couloir, zéro pour la détection interne.'),
+          derived(
+            'which',
+            ['sidechainSourceId'],
+            'Bus de commande attribué par le couloir, zéro pour la détection interne.',
+          ),
           signal('array', 'Détecteur interne ou signal externe avant fader.'),
         ),
         ...linkedCompression,

@@ -917,6 +917,12 @@
       }
     },
     "inputCompressor": {
+      "laneFields": [
+        {
+          "key": "sidechainSourceId",
+          "label": "Source de commande avant fader"
+        }
+      ],
       "label": "Compresseur d'entrée",
       "state": {
         "field": "bypass",
@@ -1079,9 +1085,11 @@
             "parameters": [
               {
                 "name": "bus",
-                "access": "signal",
+                "access": "derived",
                 "impact": "Bus privé de la source choisie avant fader. Si elle joue après cette piste, lecture du bloc précédent.",
-                "controls": []
+                "controls": [
+                  "sidechainSourceId"
+                ]
               },
               {
                 "name": "numChannels",
@@ -1096,9 +1104,11 @@
             "parameters": [
               {
                 "name": "which",
-                "access": "signal",
+                "access": "derived",
                 "impact": "Bus de commande attribué par le couloir, zéro pour la détection interne.",
-                "controls": []
+                "controls": [
+                  "sidechainSourceId"
+                ]
               },
               {
                 "name": "array",

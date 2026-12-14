@@ -79,14 +79,35 @@ Column {
         active: inspector.lane?.kind === "source" && inspector.step?.stage === "inputCompressor" && !inspector.step.custom
         sourceComponent: ColumnLayout {
             spacing: Theme.space1
-            Label {
-                text: qsTr("Commande du compresseur · avant fader")
-                color: Theme.textPrimary
+            RowLayout {
                 Layout.fillWidth: true
-                wrapMode: Text.Wrap
+                Label {
+                    text: qsTr("Commande du compresseur · avant fader")
+                    color: sidechain.highlightedBySheet ? Theme.focusRing : Theme.textPrimary
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+                DspSheetButton {
+                    id: keySheet
+                    objectName: "lane-sidechain-sheet"
+                    stage: "inputCompressor"
+                    readonly property var compressor: inspector.controller.parameters?.source?.inputCompressor || ({})
+                    descriptors: Object.assign({}, compressor, {fields: (compressor.fields || []).concat(compressor.laneFields || [])})
+                    value: Object.assign({}, inspector.step?.settings || {}, {sidechainSourceId: inspector.lane?.sidechainSourceId ?? null})
+                    dspLibrary: inspector.controller.dspLibrary
+                    dspTarget: ({scope: "source", targetId: inspector.lane?.sourceId || ""})
+                    context: ({width: inspector.lane?.width, targetLabel: inspector.row?.title})
+                    onClicked: openDetached()
+                }
             }
             Styled.ComboBox {
+                id: sidechain
                 objectName: "lane-sidechain"
+                readonly property bool highlightedBySheet: keySheet.highlightedKeys.includes("sidechainSourceId")
+                palette.buttonText: highlightedBySheet ? Theme.focusRing : Theme.textPrimary
+                HoverHandler {
+                    onHoveredChanged: keySheet.highlightControl("sidechainSourceId", hovered)
+                }
                 Layout.fillWidth: true
                 enabled: inspector.controller.editable
                 Accessible.name: qsTr("Source de commande avant fader")

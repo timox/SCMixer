@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { buildParameterCatalog } from '../src/contract/descriptors.js';
 import { startHarness } from './helpers/api-harness.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
 import { SC_DOC_BASE } from '../src/contract/chains.js';
@@ -140,7 +141,7 @@ test('source : étages ordonnés, libellés du catalogue, ordre identique à ope
     // inserted est structurel (présence du nœud) : ni contrôle ni argument d'une fonction DSP.
     assert.deepEqual(
       covered.filter((key) => key !== 'inserted').sort(),
-      stage.fields
+      [...stage.fields, ...(stage.laneFields ?? [])]
         .map(({ key }) => key)
         .filter((key) => key !== 'inserted')
         .sort(),
@@ -288,4 +289,14 @@ test('PATCH partiel pour une bande et une sortie : validation de la configuratio
   const result = await h.call('PATCH', '/api/outputs/cue/mix', { volume: 0.31 });
   assert.equal(result.status, 200);
   assert.deepEqual(result.body.mix, { ...state.body.outputs.cue.mix, volume: 0.31 });
+});
+
+test('commande de couloir liée aux deux arguments du détecteur', () => {
+  const compressor = buildParameterCatalog().source.inputCompressor;
+  assert.deepEqual(
+    compressor.implementation.functions.flatMap((fn) =>
+      fn.parameters.filter((p) => p.controls.includes('sidechainSourceId')).map((p) => fn.name + '.' + p.name),
+    ),
+    ['InFeedback.ar.bus', 'Select.ar.which'],
+  );
 });

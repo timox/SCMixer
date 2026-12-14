@@ -406,6 +406,11 @@ Rectangle {
                 view.select(view.rowOf("music"),step)
                 tryVerify(() => !!findChild(view,"lane-sidechain"))
                 const combo = child(view,"lane-sidechain")
+                const sheet = child(view,"lane-sidechain-sheet")
+                sheet.sheet.hoveredRow = {keys:["sidechainSourceId"]}
+                verify(combo.highlightedBySheet)
+                sheet.sheet.hoveredRow = null
+                verify(!combo.highlightedBySheet)
                 compare(combo.count,2)
                 compare(combo.currentIndex,0)
                 combo.activated(1)
