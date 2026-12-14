@@ -1,7 +1,7 @@
 // An edge carries exactly one explicitly selected channel. Other edges can sum into it.
 // dsp:begin mx_lane_send
 ~mxMatrixSendDef = SynthDef(\mx_lane_send, { |in, out, level=1, meterChannel=(-1)|
-  var sig = In.ar(in,1) * level;
+  var sig = Sanitize.ar(In.ar(in,1) * level);
   if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
     SendPeakRMS.kr(sig,10,0.25,'/mx/lane-meter',meterChannel);
   };

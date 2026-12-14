@@ -8,6 +8,7 @@ const SIGNATURES = {
   'A2K.kr': 'in',
   'RunningSum.ar': 'in numsamp',
   'Peak.kr': 'in trig',
+  'Sanitize.ar': 'in replace',
   'SampleDur.ir': '',
   'SampleRate.ir': '',
   'Balance2.ar': 'left right pos level',

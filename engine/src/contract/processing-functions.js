@@ -14,6 +14,16 @@ const signal = (name, impact) => argument(name, 'signal', impact);
 const fn = (name, ...parameters) => ({ name, parameters });
 const group = (name, callNames, ...parameters) => ({ name, callNames, parameters });
 const audio = signal('in', 'Signal entrant dans cet étage, fourni par le graphe.');
+const sanitize = (impact) =>
+  fn(
+    'Sanitize.ar',
+    signal('in', impact),
+    fixed(
+      'replace',
+      'Remplace les NaN, infinis et nombres dénormalisés.',
+      'Zéro, valeur par défaut de SuperCollider. Aucun plafonnement des amplitudes normales.',
+    ),
+  );
 const gain = (key = 'mul') => direct('mul', key, 'Multiplie l’amplitude en sortie de la fonction.');
 const offset = (key = 'add') => direct('add', key, 'Ajoute une composante continue à la sortie.');
 const enabled = direct('enabled', 'enabled', 'Active le traitement ou laisse passer le signal direct.');
@@ -226,6 +236,7 @@ function sourceMixFunctions() {
       ),
       signal('array', 'Gain Cue lissé et gain linéaire de destination.'),
     ),
+    sanitize('Isole chaque envoi après son gain pour protéger les autres contributions à Master et Cue.'),
     fn(
       'Out.ar',
       signal('bus', 'Bus privé de la destination Master ou Cue.'),
@@ -314,6 +325,7 @@ export function fixedStageImplementations(extraBands, cascades) {
           gain(),
           offset(),
         ),
+        sanitize('Protège les traitements dès la lecture des entrées audio.'),
         fn(
           'Gain d’entrée',
           direct(
@@ -352,7 +364,11 @@ export function fixedStageImplementations(extraBands, cascades) {
         ),
       ]),
       mix: stage('mx_mix_{width}', 'Distribution stéréo et Cue', sourceMixFunctions()),
-      bandCompressor: stage('mx_dyn_{width}', '~mxBandCompress', [...linkedCompression, ...GAIN_METER_FUNCTIONS]),
+      bandCompressor: stage('mx_dyn_{width}', '~mxBandCompress', [
+        sanitize('Protège les filtres de répartition et les détecteurs même en contournement.'),
+        ...linkedCompression,
+        ...GAIN_METER_FUNCTIONS,
+      ]),
       crossover: stage('mx_dyn_{width}', 'Répartiteur du compresseur multibande', [
         ...crossoverFunctions(cascades),
         group(
@@ -600,6 +616,7 @@ export const INTERNAL_SYNTH_DEFS = {
     ),
   ],
   mx_lane_send: [
+    sanitize('Isole chaque canal après son gain avant la sommation dans le bus partagé.'),
     fn(
       'SendPeakRMS.kr',
       derived('sig', ['levelDb', 'mute'], 'Canal de la destination après sommation, gain et sourdine.'),
