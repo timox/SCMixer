@@ -4,7 +4,6 @@ import fs from 'node:fs/promises';
 import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { EventEmitter, once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { startHarness } from './helpers/api-harness.js';
 import { VstCatalog } from '../src/runtime/vst-catalog.js';
@@ -151,18 +150,11 @@ test('inserts de session : rappel du programme, plugin manquant, isolement, gén
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'Test.vst3');
   await fs.writeFile(file, '');
-  const supervisor = new EventEmitter();
-  const ejected = [];
-  supervisor.open = async ({ open }) => open();
-  supervisor.eject = async (key) => ejected.push(key);
-  supervisor.close = async () => {};
-  supervisor.dispose = async () => {};
   const h = await startHarness({
     engineOptions: {
       vstDirectory: dir,
       vstProbe,
       vstExtensionResolver: () => dir,
-      vstSupervisorFactory: () => supervisor,
     },
     lang: { reply: vstReply },
   });
@@ -289,25 +281,19 @@ test('inserts de session : rappel du programme, plugin manquant, isolement, gén
     (await inserts()).map((i) => i.status),
     ['unresponsive', 'unresponsive'],
   );
-  assert.equal((await h.call('POST', root + a + '/eject', { generation: first.body.generation + 1 })).status, 409);
-  assert.deepEqual(ejected, []);
-  const eject = await h.call('POST', root + a + '/eject', { generation: first.body.generation });
-  assert.equal(eject.status, 200, JSON.stringify(eject.body));
-  assert.equal(eject.body.directConfirmed, false);
-  assert.deepEqual(ejected, [a + '/' + first.body.generation]);
+  assert.equal((await h.call('POST', root + a + '/eject', { generation: first.body.generation })).status, 404);
   reportAge(0);
   assert.deepEqual(
     (await inserts()).map((i) => i.status),
-    ['ejected', 'active'],
+    ['active', 'active'],
   );
-  assert.equal((await inserts())[0].directConfirmed, true);
-  const second = (await inserts())[1];
-  supervisor.emit('state', {
-    instanceId: b + '/' + second.generation,
-    status: 'failed',
-    reason: 'Sortie du processus témoin',
-  });
-  assert.equal((await inserts())[1].status, 'failed');
+  // Avis pluginCrashed relayé par sclang : panne publiée, chemin direct confirmé, l'autre instance intacte.
+  h.engine.oscListener.emit('message', { address: '/mx/vst-crash', args: [b] });
+  h.engine.oscListener.emit('message', { address: '/mx/vst-crash', args: ['inconnu'] });
+  assert.deepEqual(
+    (await inserts()).map((i) => i.status),
+    ['active', 'failed'],
+  );
   assert.equal((await h.call('DELETE', root + a)).status, 204);
   assert.equal((await h.call('POST', '/api/presets/' + preset.body.id + '/apply')).status, 200);
   assert.deepEqual(
@@ -335,64 +321,5 @@ test('inserts de session : rappel du programme, plugin manquant, isolement, gén
   await fs.writeFile(file, '');
   assert.equal((await h.call('PUT', root + a, body)).status, 201);
   assert.equal((await h.call('DELETE', root + b)).status, 204);
-  assert.ok(h.engine.log().lines.some((line) => line.text.includes('Sortie du processus témoin')));
-});
-
-test('éjection pendant une ouverture suspendue, refus de rétablissement puis nouvelle confirmation', async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mx-vst-hang-'));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const file = path.join(dir, 'Suspendu.vst3');
-  await fs.writeFile(file, '');
-  const supervisor = new EventEmitter();
-  let release,
-    direct = false;
-  supervisor.open = async ({ open }) => {
-    await open();
-    await new Promise((resolve) => {
-      release = resolve;
-      supervisor.emit('blocked');
-    });
-  };
-  supervisor.eject = async () => {};
-  supervisor.dispose = supervisor.close = async () => {};
-  const h = await startHarness({
-    engineOptions: {
-      vstDirectory: dir,
-      vstProbe,
-      vstExtensionResolver: () => dir,
-      vstSupervisorFactory: () => supervisor,
-    },
-    lang: { reply: (code) => vstReply(code, direct) },
-  });
-  t.after(() => h.close());
-  await h.call('POST', '/api/sources', { name: 'Stéréo', firstChannel: 1, width: 2 });
-  const root = '/api/sources/src-1/inserts/' + randomUUID();
-  const blocked = once(supervisor, 'blocked');
-  const opening = h.call('PUT', root, { pluginPath: file, beforeStage: 'mix' });
-  await blocked;
-  const insert = async () => (await h.call('GET', '/api/state')).body.sources[0].inserts?.[0];
-  const { generation, status } = await insert();
-  assert.equal(status, 'opening');
-  for (const age of [7, 8, 9]) {
-    h.engine.oscListener.emit('message', {
-      address: '/mx/runtime',
-      args: [0, 0, 0, 0, 0, 48000, 48000, 64, 512, 0, '', age],
-    });
-  }
-  assert.equal((await insert()).status, 'unresponsive');
-  try {
-    const eject = await h.call('POST', root + '/eject', { generation });
-    assert.equal(eject.status, 200);
-    assert.equal(eject.body.status, 'ejected');
-    assert.equal(eject.body.directConfirmed, false);
-  } finally {
-    release();
-  }
-  assert.equal((await opening).status, 502);
-  assert.equal((await h.call('DELETE', root)).status, 502);
-  assert.equal((await insert()).directConfirmed, false);
-  assert.equal((await insert()).status, 'ejected');
-  direct = true;
-  assert.equal((await h.call('DELETE', root)).status, 204);
-  assert.equal(await insert(), undefined);
+  assert.ok(h.engine.log().lines.some((line) => line.text.includes('processus isolé du plug-in s’est arrêté')));
 });

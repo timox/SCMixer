@@ -36,7 +36,7 @@ export function processingActive(stage, definition, controls = {}, insert, retur
       return flag(controls.limiterEnabled, 1);
     case 'vst':
     case 'vstReturn':
-      if (returnBypass === 1 || insert?.directConfirmed || ['failed', 'ejected'].includes(insert?.status)) return false;
+      if (returnBypass === 1 || insert?.directConfirmed || insert?.status === 'failed') return false;
       return insert?.status === 'active' ? flag(returnBypass, 0) : undefined;
     default:
       return undefined;

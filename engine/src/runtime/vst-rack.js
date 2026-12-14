@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { rootLane } from '../contract/lanes.js';
 import { ApiError } from '../contract/errors.js';
@@ -142,9 +141,6 @@ export class VstRack {
 
   async #ensure(ctx) {
     ctx.vst ??= new VstInserts({
-      supervisor: await this.#host.supervisorFactory(),
-      scsynthPid: this.#host.scsynthPid(),
-      hostExecutable: path.join(ctx.vstExtension, 'plugins', 'host.exe'),
       catalog: this.#host.catalog(),
       run: (code) => ctx.queue.run(code, { result: true }),
       log: (message) => this.#host.journal('service', message),
@@ -256,11 +252,6 @@ export class VstRack {
     this.#host.assertMutable();
     if (!this.#host.ctx().vst) throw new ApiError('NOT_FOUND', 404, 'Instance VST3 inconnue.');
     return this.#host.ctx().vst;
-  }
-
-  eject(sourceId, instanceId, generation) {
-    // Une commande dans la file sclang peut déjà attendre le plug-in bloqué.
-    return this.#rack().eject(sourceId, instanceId, generation);
   }
 
   remove(sourceId, instanceId) {

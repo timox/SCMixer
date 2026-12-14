@@ -12,12 +12,12 @@ RowLayout {
     Text {
         objectName: "vst-global-alert"
         Layout.fillWidth: true
-        text: !banner.failure ? "" : (banner.failure.status === "unresponsive" ? qsTr("Chaîne sans réponse")
-                : banner.failure.status === "ejected" ? qsTr("VST3 éjecté") : qsTr("Incident VST3"))
+        text: !banner.failure ? "" : (banner.failure.status === "unresponsive" ? qsTr("Chaîne sans réponse") : qsTr("Incident VST3"))
             + " · " + banner.failure.sourceName + " · " + banner.failure.name + " · " + banner.failure.instanceId.slice(0, 8)
-            + (["failed", "ejected"].includes(banner.failure.status)
+            + (banner.failure.status === "failed"
                 ? " · " + (banner.failure.directConfirmed === true ? qsTr("Chemin direct confirmé") : qsTr("Chemin direct à confirmer")) : "")
-        color: banner.failure?.status === "ejected" && banner.failure.directConfirmed === true ? Theme.textSecondary : Theme.warn
+            + (banner.failure.status === "unresponsive" ? " · " + qsTr("Redémarrer le moteur si le blocage persiste") : "")
+        color: Theme.warn
         wrapMode: Text.Wrap
         Accessible.name: text
     }

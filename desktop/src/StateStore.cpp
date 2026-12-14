@@ -149,7 +149,7 @@ void StateStore::updateInsertFailures()
             auto insert = value.toMap();
             const auto status = insert.value(QStringLiteral("status")).toString();
             if (status != QStringLiteral("failed") && status != QStringLiteral("missing")
-                && status != QStringLiteral("unresponsive") && status != QStringLiteral("ejected"))
+                && status != QStringLiteral("unresponsive"))
                 continue;
             insert.insert(QStringLiteral("sourceId"), source.value(QStringLiteral("id")));
             insert.insert(QStringLiteral("sourceName"), source.value("displayName", source.value("name")));

@@ -4,7 +4,11 @@
 #include <QUrl>
 
 namespace ApiRoutes {
-struct Operation { QString method; QString path; };
+struct Operation
+{
+    QString method;
+    QString path;
+};
 
 inline Operation getState()
 {
@@ -28,7 +32,8 @@ inline Operation getEngine()
 
 inline Operation getSupercolliderHelpByName(const QString &name)
 {
-    return {QStringLiteral("GET"), QStringLiteral("/api/supercollider/help/") + QString::fromLatin1(QUrl::toPercentEncoding(name))};
+    return {QStringLiteral("GET"),
+            QStringLiteral("/api/supercollider/help/") + QString::fromLatin1(QUrl::toPercentEncoding(name))};
 }
 
 inline Operation postEngineStart()
@@ -103,17 +108,27 @@ inline Operation postPluginsCatalogRescan()
 
 inline Operation getSourcesByIdInsertsByInstanceIdControls(const QString &id, const QString &instanceId)
 {
-    return {QStringLiteral("GET"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId)) + QStringLiteral("/controls")};
+    return {QStringLiteral("GET"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId))
+                + QStringLiteral("/controls")};
 }
 
-inline Operation putSourcesByIdInsertsByInstanceIdControlsByIndex(const QString &id, const QString &instanceId, qint64 index)
+inline Operation putSourcesByIdInsertsByInstanceIdControlsByIndex(const QString &id, const QString &instanceId,
+                                                                  qint64 index)
 {
-    return {QStringLiteral("PUT"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId)) + QStringLiteral("/controls/") + QString::number(index)};
+    return {QStringLiteral("PUT"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId))
+                + QStringLiteral("/controls/") + QString::number(index)};
 }
 
 inline Operation postSourcesByIdInsertsByInstanceIdEditor(const QString &id, const QString &instanceId)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId)) + QStringLiteral("/editor")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId))
+                + QStringLiteral("/editor")};
 }
 
 inline Operation getPlugins()
@@ -123,22 +138,23 @@ inline Operation getPlugins()
 
 inline Operation putSourcesByIdInsertsByInstanceId(const QString &id, const QString &instanceId)
 {
-    return {QStringLiteral("PUT"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId))};
+    return {QStringLiteral("PUT"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId))};
 }
 
 inline Operation deleteSourcesByIdInsertsByInstanceId(const QString &id, const QString &instanceId)
 {
-    return {QStringLiteral("DELETE"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId))};
-}
-
-inline Operation postSourcesByIdInsertsByInstanceIdEject(const QString &id, const QString &instanceId)
-{
-    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId)) + QStringLiteral("/eject")};
+    return {QStringLiteral("DELETE"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId))};
 }
 
 inline Operation getSynthdefsByNameGraph(const QString &name)
 {
-    return {QStringLiteral("GET"), QStringLiteral("/api/synthdefs/") + QString::fromLatin1(QUrl::toPercentEncoding(name)) + QStringLiteral("/graph")};
+    return {QStringLiteral("GET"),
+            QStringLiteral("/api/synthdefs/") + QString::fromLatin1(QUrl::toPercentEncoding(name))
+                + QStringLiteral("/graph")};
 }
 
 inline Operation postSignalTopologySpectrum()
@@ -203,47 +219,64 @@ inline Operation putLanesSpectrum()
 
 inline Operation postLanesByIdSteps(const QString &id)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/steps")};
 }
 
 inline Operation postLanesByIdStepsByStepIdReplace(const QString &id, const QString &stepId)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/replace")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/")
+                + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/replace")};
 }
 
 inline Operation patchLanesByIdMonitor(const QString &id)
 {
-    return {QStringLiteral("PATCH"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/monitor")};
+    return {QStringLiteral("PATCH"),
+            QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/monitor")};
 }
 
 inline Operation postLanesByIdUndo(const QString &id)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/undo")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/undo")};
 }
 
 inline Operation postLanesByIdStepsByStepIdCuts(const QString &id, const QString &stepId)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/cuts")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/")
+                + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/cuts")};
 }
 
 inline Operation deleteLanesByIdStepsByStepIdCuts(const QString &id, const QString &stepId)
 {
-    return {QStringLiteral("DELETE"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/cuts")};
+    return {QStringLiteral("DELETE"),
+            QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/")
+                + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/cuts")};
 }
 
 inline Operation patchLanesByIdStepsByStepId(const QString &id, const QString &stepId)
 {
-    return {QStringLiteral("PATCH"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId))};
+    return {QStringLiteral("PATCH"),
+            QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/")
+                + QString::fromLatin1(QUrl::toPercentEncoding(stepId))};
 }
 
 inline Operation deleteLanesByIdStepsByStepId(const QString &id, const QString &stepId)
 {
-    return {QStringLiteral("DELETE"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId))};
+    return {QStringLiteral("DELETE"),
+            QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/")
+                + QString::fromLatin1(QUrl::toPercentEncoding(stepId))};
 }
 
 inline Operation putLanesByIdDestinations(const QString &id)
 {
-    return {QStringLiteral("PUT"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/destinations")};
+    return {QStringLiteral("PUT"),
+            QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/destinations")};
 }
 
 inline Operation deleteLanesById(const QString &id)
@@ -288,82 +321,114 @@ inline Operation getSourcesById(const QString &id)
 
 inline Operation patchSourcesById(const QString &id)
 {
-    return {QStringLiteral("PATCH"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
+    return {QStringLiteral("PATCH"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
 inline Operation deleteSourcesById(const QString &id)
 {
-    return {QStringLiteral("DELETE"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
+    return {QStringLiteral("DELETE"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
 inline Operation putSourcesByIdViz(const QString &id)
 {
-    return {QStringLiteral("PUT"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/viz")};
+    return {QStringLiteral("PUT"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/viz")};
 }
 
 inline Operation getSourcesByIdResponse(const QString &id)
 {
-    return {QStringLiteral("GET"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/response")};
+    return {QStringLiteral("GET"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/response")};
 }
 
 inline Operation postSourcesByIdResponsePreview(const QString &id)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/response/preview")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/response/preview")};
 }
 
 inline Operation postSourcesByIdProcessingGraphResponsePreview(const QString &id)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing-graph/response/preview")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing-graph/response/preview")};
 }
 
 inline Operation getSourcesByIdProcessingGraphResponse(const QString &id)
 {
-    return {QStringLiteral("GET"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing-graph/response")};
+    return {QStringLiteral("GET"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing-graph/response")};
 }
 
 inline Operation getSourcesByIdProcessingGraph(const QString &id)
 {
-    return {QStringLiteral("GET"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing-graph")};
+    return {QStringLiteral("GET"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing-graph")};
 }
 
 inline Operation putSourcesByIdProcessingByStage(const QString &id, const QString &stage)
 {
-    return {QStringLiteral("PUT"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing/") + QString::fromLatin1(QUrl::toPercentEncoding(stage))};
+    return {QStringLiteral("PUT"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing/") + QString::fromLatin1(QUrl::toPercentEncoding(stage))};
 }
 
 inline Operation patchSourcesByIdProcessingByStage(const QString &id, const QString &stage)
 {
-    return {QStringLiteral("PATCH"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing/") + QString::fromLatin1(QUrl::toPercentEncoding(stage))};
+    return {QStringLiteral("PATCH"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing/") + QString::fromLatin1(QUrl::toPercentEncoding(stage))};
 }
 
 inline Operation putSourcesByIdProcessingBandCompressorByBand(const QString &id, const QString &band)
 {
-    return {QStringLiteral("PUT"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing/bandCompressor/") + QString::fromLatin1(QUrl::toPercentEncoding(band))};
+    return {QStringLiteral("PUT"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing/bandCompressor/") + QString::fromLatin1(QUrl::toPercentEncoding(band))};
 }
 
 inline Operation patchSourcesByIdProcessingBandCompressorByBand(const QString &id, const QString &band)
 {
-    return {QStringLiteral("PATCH"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing/bandCompressor/") + QString::fromLatin1(QUrl::toPercentEncoding(band))};
+    return {QStringLiteral("PATCH"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing/bandCompressor/") + QString::fromLatin1(QUrl::toPercentEncoding(band))};
 }
 
 inline Operation postSourcesByIdProcessingReset(const QString &id)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing/reset")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing/reset")};
 }
 
 inline Operation postSourcesByIdProcessingByStageReset(const QString &id, const QString &stage)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing/") + QString::fromLatin1(QUrl::toPercentEncoding(stage)) + QStringLiteral("/reset")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing/") + QString::fromLatin1(QUrl::toPercentEncoding(stage))
+                + QStringLiteral("/reset")};
 }
 
 inline Operation postSourcesByIdProcessingBandCompressorByBandReset(const QString &id, const QString &band)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing/bandCompressor/") + QString::fromLatin1(QUrl::toPercentEncoding(band)) + QStringLiteral("/reset")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing/bandCompressor/") + QString::fromLatin1(QUrl::toPercentEncoding(band))
+                + QStringLiteral("/reset")};
 }
 
 inline Operation postSourcesByIdProcessingLpResetState(const QString &id)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/processing/lp/reset-state")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/processing/lp/reset-state")};
 }
 
 inline Operation postOutputsCueCopyMaster()
@@ -373,12 +438,16 @@ inline Operation postOutputsCueCopyMaster()
 
 inline Operation postOutputsByOutputReset(const QString &output)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/reset")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output))
+                + QStringLiteral("/reset")};
 }
 
 inline Operation putOutputsByOutputChannels(const QString &output)
 {
-    return {QStringLiteral("PUT"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/channels")};
+    return {QStringLiteral("PUT"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output))
+                + QStringLiteral("/channels")};
 }
 
 inline Operation getOutputsPhysical()
@@ -388,47 +457,65 @@ inline Operation getOutputsPhysical()
 
 inline Operation putOutputsByOutputDestination(const QString &output)
 {
-    return {QStringLiteral("PUT"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/destination")};
+    return {QStringLiteral("PUT"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output))
+                + QStringLiteral("/destination")};
 }
 
 inline Operation postOutputsByOutputByStageReset(const QString &output, const QString &stage)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/") + QString::fromLatin1(QUrl::toPercentEncoding(stage)) + QStringLiteral("/reset")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/")
+                + QString::fromLatin1(QUrl::toPercentEncoding(stage)) + QStringLiteral("/reset")};
 }
 
 inline Operation putOutputsByOutputByStage(const QString &output, const QString &stage)
 {
-    return {QStringLiteral("PUT"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/") + QString::fromLatin1(QUrl::toPercentEncoding(stage))};
+    return {QStringLiteral("PUT"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/")
+                + QString::fromLatin1(QUrl::toPercentEncoding(stage))};
 }
 
 inline Operation patchOutputsByOutputByStage(const QString &output, const QString &stage)
 {
-    return {QStringLiteral("PATCH"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/") + QString::fromLatin1(QUrl::toPercentEncoding(stage))};
+    return {QStringLiteral("PATCH"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/")
+                + QString::fromLatin1(QUrl::toPercentEncoding(stage))};
 }
 
 inline Operation getOutputsByOutputResponse(const QString &output)
 {
-    return {QStringLiteral("GET"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/response")};
+    return {QStringLiteral("GET"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output))
+                + QStringLiteral("/response")};
 }
 
 inline Operation postOutputsByOutputResponsePreview(const QString &output)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/response/preview")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output))
+                + QStringLiteral("/response/preview")};
 }
 
 inline Operation postOutputsByOutputProcessingGraphResponsePreview(const QString &output)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/processing-graph/response/preview")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output))
+                + QStringLiteral("/processing-graph/response/preview")};
 }
 
 inline Operation getOutputsByOutputProcessingGraphResponse(const QString &output)
 {
-    return {QStringLiteral("GET"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/processing-graph/response")};
+    return {QStringLiteral("GET"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output))
+                + QStringLiteral("/processing-graph/response")};
 }
 
 inline Operation getOutputsByOutputProcessingGraph(const QString &output)
 {
-    return {QStringLiteral("GET"), QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output)) + QStringLiteral("/processing-graph")};
+    return {QStringLiteral("GET"),
+            QStringLiteral("/api/outputs/") + QString::fromLatin1(QUrl::toPercentEncoding(output))
+                + QStringLiteral("/processing-graph")};
 }
 
 inline Operation getPresets()
@@ -443,12 +530,15 @@ inline Operation postPresets()
 
 inline Operation deletePresetsById(const QString &id)
 {
-    return {QStringLiteral("DELETE"), QStringLiteral("/api/presets/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
+    return {QStringLiteral("DELETE"),
+            QStringLiteral("/api/presets/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
 inline Operation postPresetsByIdApply(const QString &id)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/presets/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/apply")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/presets/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/apply")};
 }
 
 inline Operation getProcessingVariants()
@@ -463,22 +553,28 @@ inline Operation postProcessingVariants()
 
 inline Operation patchProcessingVariantsById(const QString &id)
 {
-    return {QStringLiteral("PATCH"), QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
+    return {QStringLiteral("PATCH"),
+            QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
 inline Operation deleteProcessingVariantsById(const QString &id)
 {
-    return {QStringLiteral("DELETE"), QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
+    return {QStringLiteral("DELETE"),
+            QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
 inline Operation postProcessingVariantsByIdValidate(const QString &id)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/validate")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/validate")};
 }
 
 inline Operation postProcessingVariantsByIdApply(const QString &id)
 {
-    return {QStringLiteral("POST"), QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/apply")};
+    return {QStringLiteral("POST"),
+            QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                + QStringLiteral("/apply")};
 }
 
 inline Operation postBenchesCompressorRun()
@@ -546,5 +642,8 @@ inline Operation postRecordingStop()
     return {QStringLiteral("POST"), QStringLiteral("/api/recording/stop")};
 }
 
-inline QString vstBeforeStage() { return QStringLiteral("mix"); }
+inline QString vstBeforeStage()
+{
+    return QStringLiteral("mix");
+}
 } // namespace ApiRoutes

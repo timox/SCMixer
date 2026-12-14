@@ -248,11 +248,13 @@
     };
     controller = VSTPluginController(fx);
     slot[\controller] = controller;
+    // VSTPlugin signale lui-même la mort de son processus isolé : chemin direct, puis avis au moteur.
     controller.pluginCrashed = {
       ready = false;
       fork {
         if(~mxVstSlots[instanceId] === slot and: { slot[\direct] != true }) {
           try { ~mxVstRemove.(sourceId, instanceId) } { |err| err.reportError };
+          NetAddr("127.0.0.1", ~mxRelayPort).sendMsg('/mx/vst-crash', instanceId);
         };
       };
     };

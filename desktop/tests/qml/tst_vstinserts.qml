@@ -110,13 +110,12 @@ Item {
         }
         function test_state_data() {
             return [
-                {tag:"opening", label:"Ouverture…", eject:true, fault:false},
-                {tag:"active", label:"Actif", eject:true, fault:false},
-                {tag:"unresponsive", label:"Chaîne sans réponse", eject:true, fault:false},
-                {tag:"failed", label:"En panne", eject:true, fault:true},
-                {tag:"missing", label:"Introuvable", eject:false, fault:true},
-                {tag:"ejected", label:"Éjecté", eject:false, fault:false},
-                {tag:"diagnostic", label:"diagnostic", eject:false, fault:false}
+                {tag:"opening", label:"Ouverture…", fault:false},
+                {tag:"active", label:"Actif", fault:false},
+                {tag:"unresponsive", label:"Chaîne sans réponse", fault:false},
+                {tag:"failed", label:"En panne", fault:true},
+                {tag:"missing", label:"Introuvable", fault:true},
+                {tag:"diagnostic", label:"diagnostic", fault:false}
             ]
         }
         function test_state(data) {
@@ -124,14 +123,13 @@ Item {
             verify(row)
             compare(row.fault, data.fault)
             compare(findChild(row, "vst-status-abcdefghijk").text, data.label)
-            compare(findChild(row, "vst-eject-abcdefghijk").enabled, data.eject)
+            verify(!findChild(row, "vst-eject-abcdefghijk"))
             const replacement = findChild(row,"vst-replace-abcdefghijk")
             compare(replacement.visible,data.tag === "missing")
             verify(!replacement.enabled)
             row.canReplace = true
             if (data.tag === "missing") verify(replacement.enabled)
             row.pending = true
-            verify(!findChild(row, "vst-eject-abcdefghijk").enabled)
             verify(!findChild(row, "vst-remove-abcdefghijk").enabled)
         }
         function test_position_and_selection() {

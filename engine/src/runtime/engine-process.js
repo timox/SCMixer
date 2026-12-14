@@ -179,7 +179,6 @@ class StaleBoot extends Error {}
 
 export class EngineProcess extends EventEmitter {
   #verifyPorts;
-  #vstSupervisorFactory;
   #vstExtensionResolver;
   #store;
   #processes;
@@ -245,10 +244,6 @@ export class EngineProcess extends EventEmitter {
     impulseRenderer = createImpulseRenderer(),
     vstDirectory,
     vstProbe,
-    vstSupervisorFactory = async (options) => {
-      const { VstHostSupervisor } = await import('./vst-host-supervisor.js');
-      return new VstHostSupervisor(options);
-    },
     vstExtensionResolver = resolveVstExtension,
     sizing = DEFAULT_SIZING,
     recordingsDir = null,
@@ -266,7 +261,6 @@ export class EngineProcess extends EventEmitter {
       probe: vstProbe,
       onChange: (data) => this.emit('vstCatalog.changed', data),
     });
-    this.#vstSupervisorFactory = vstSupervisorFactory;
     this.#vstExtensionResolver = vstExtensionResolver;
     this.#store = store;
     this.#processes = new ProcessSupervisor({
@@ -368,8 +362,6 @@ export class EngineProcess extends EventEmitter {
       journal: (stream, text) => this.#journalAppend(stream, text),
       invalidate: (target) => this.#measurements.invalidate(target),
       emit: (event, payload) => this.emit(event, payload),
-      supervisorFactory: () => this.#vstSupervisorFactory(),
-      scsynthPid: () => this.#scsynthPid,
       catalog: () => this.vstCatalog,
       persist: (next) => {
         const updated = materialize(next, this.#session);
@@ -746,6 +738,10 @@ export class EngineProcess extends EventEmitter {
         const [id, tap, phase] = message.args;
         const index = this.vizIndex(id);
         if (index !== null) this.emit('viz', { index, tap, phase, args: message.args });
+        return;
+      }
+      if (message.address === '/mx/vst-crash') {
+        ctx.vst?.crashed(String(message.args[0]));
         return;
       }
       const event = relay.handle(message);
@@ -1159,9 +1155,6 @@ export class EngineProcess extends EventEmitter {
   }
   vstEditor(source, instance, generation, visible) {
     return this.#vst.editor(source, instance, generation, visible);
-  }
-  ejectVst(sourceId, instanceId, generation) {
-    return this.#vst.eject(sourceId, instanceId, generation);
   }
   removeVst(sourceId, instanceId) {
     return this.#vst.remove(sourceId, instanceId);

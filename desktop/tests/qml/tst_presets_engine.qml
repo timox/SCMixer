@@ -102,7 +102,7 @@ Item {
             source.inserts = [{instanceId: "55921b01-abcd", name: "Piano", status: "unresponsive"}];
             testBridge.applyState(state);
             const alert = child(bar, "vst-global-alert");
-            tryVerify(() => alert.visible && alert.text.includes("Chaîne sans réponse"));
+            tryVerify(() => alert.visible && alert.text.includes("Chaîne sans réponse") && alert.text.includes("Redémarrer le moteur"));
             verify(alert.text.includes(source.name) && alert.text.includes("Piano") && alert.text.includes("55921b01"));
             compare(testStore.insertFailures[0].sourceId, source.id);
             source.inserts[0].status = "active";
@@ -111,9 +111,8 @@ Item {
             source.inserts[0].status = "failed";
             testBridge.applyState(state);
             tryVerify(() => alert.visible && alert.text.includes("Incident VST3"));
-            source.inserts[0].status = "ejected";
             testBridge.applyState(state);
-            tryVerify(() => alert.visible && alert.text.includes("éjecté") && alert.text.includes("à confirmer"));
+            tryVerify(() => alert.visible && alert.text.includes("à confirmer"));
             source.inserts[0].directConfirmed = true;
             testBridge.applyState(state);
             tryVerify(() => alert.visible && alert.text.includes("Chemin direct confirmé"));

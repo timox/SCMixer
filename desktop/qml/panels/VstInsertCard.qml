@@ -13,18 +13,16 @@ Pane {
     required property bool pending
     required property bool controlsOpen
     signal showControls()
-    signal eject()
     signal remove()
     signal replace()
     property bool canReplace: false
     readonly property string instanceId: instance.instanceId
     readonly property var stateTable: ({
-        opening: {label: qsTr("Ouverture…"), color: Theme.warn, eject: true},
-        active: {label: qsTr("Actif"), color: Theme.ok, eject: true},
-        unresponsive: {label: qsTr("Chaîne sans réponse"), color: Theme.warn, eject: true},
-        failed: {label: qsTr("En panne"), color: Theme.mute, fault: true, direct: true, eject: true},
-        missing: {label: qsTr("Introuvable"), color: Theme.mute, fault: true, direct: true},
-        ejected: {label: qsTr("Éjecté"), color: Theme.textSecondary, direct: true}
+        opening: {label: qsTr("Ouverture…"), color: Theme.warn},
+        active: {label: qsTr("Actif"), color: Theme.ok},
+        unresponsive: {label: qsTr("Chaîne sans réponse"), color: Theme.warn},
+        failed: {label: qsTr("En panne"), color: Theme.mute, fault: true, direct: true},
+        missing: {label: qsTr("Introuvable"), color: Theme.mute, fault: true, direct: true}
     })
     readonly property var statusInfo: stateTable[instance.status] || {label: instance.status || qsTr("Inconnu"), color: Theme.textSecondary}
     readonly property bool fault: statusInfo.fault === true
@@ -94,12 +92,6 @@ Pane {
                 label: qsTr("Paramètres")
                 checked: card.controlsOpen
                 onClicked: card.showControls()
-            }
-            ActionButton {
-                objectName: "vst-eject-" + card.instanceId
-                label: qsTr("Éjecter")
-                enabled: card.connected && !card.pending && card.instance.generation !== null && card.statusInfo.eject === true
-                onClicked: card.eject()
             }
             ConfirmButton {
                 objectName: "vst-replace-" + card.instanceId

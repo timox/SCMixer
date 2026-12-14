@@ -121,14 +121,6 @@ export function registerVstRoutes(api, engine) {
       res.status(created ? 201 : 200).json(record);
     }),
   );
-  api.post(
-    resource + '/eject',
-    validate,
-    route(async (req, res) => {
-      const { generation: expected } = parse(generation, req.body, 'Génération VST3');
-      res.json(await engine.ejectVst(req.params.id, req.params.instanceId, expected));
-    }),
-  );
   api.delete(
     resource,
     validate,

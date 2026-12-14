@@ -31,24 +31,16 @@ export function vstLayoutProblem(name, layout, width) {
 }
 
 export class VstInserts {
-  constructor({ supervisor, scsynthPid, hostExecutable, run, changed, log, catalog }) {
+  constructor({ run, changed, log, catalog }) {
     this.records = new Map();
     this.recoveries = new Map();
     this.openCommands = new WeakSet();
     this.opening = new WeakSet();
-    this.supervisor = supervisor;
-    this.scsynthPid = scsynthPid;
-    this.hostExecutable = hostExecutable;
     this.run = run;
     this.changed = changed;
     this.log = log;
     this.catalog = catalog;
     this.closed = false;
-    this.supervisor.on('state', ({ instanceId: key, status, reason }) => {
-      if (status !== 'failed') return;
-      const [instanceId, generation] = key.split('/');
-      this.crashed(instanceId, Number(generation), reason);
-    });
   }
 
   list(sourceId) {
@@ -167,35 +159,27 @@ export class VstInserts {
   }
 
   async attach(record, revision, program, anchor) {
-    const { sourceId, instanceId, generation, pluginPath } = record;
+    const { sourceId, instanceId, pluginPath } = record;
     const args = [sourceId, instanceId, pluginPath.replaceAll('\\', '/')]
       .map((value) => JSON.stringify(value))
       .join(',');
-    await this.supervisor.open({
-      instanceId: `${instanceId}/${generation}`,
-      scsynthPid: this.scsynthPid,
-      hostExecutable: this.hostExecutable,
-      open: async () => {
-        if (this.closed || !['opening', 'unresponsive'].includes(record.status))
-          throw new Error('Ouverture interrompue.');
-        if (revision.aborted) await this.catalog.resolve(pluginPath);
-        this.openCommands.add(record);
-        const run = (file) =>
-          this.run(
-            `~mxVstOpen.(${args},${file ? JSON.stringify(file) : 'nil'},${record.bypass},${anchor ? JSON.stringify(anchor) : 'nil'},${(record.firstChannel ?? 1) - 1},${record.pluginWidth ?? 'nil'})`,
-          );
-        const reply =
-          program?.state === undefined
-            ? await run()
-            : await this.programFile(async (file) => {
-                await fs.writeFile(file, Buffer.from(program.state, 'base64'));
-                if (program.parameters)
-                  await fs.writeFile(file + '.params', program.parameters.map((value) => value + '\n').join(''));
-                return run(file);
-              });
-        if (reply !== 'active') throw new Error('Insertion non confirmée par scsynth.');
-      },
-    });
+    if (this.closed || !['opening', 'unresponsive'].includes(record.status)) throw new Error('Ouverture interrompue.');
+    if (revision.aborted) await this.catalog.resolve(pluginPath);
+    this.openCommands.add(record);
+    const run = (file) =>
+      this.run(
+        `~mxVstOpen.(${args},${file ? JSON.stringify(file) : 'nil'},${record.bypass},${anchor ? JSON.stringify(anchor) : 'nil'},${(record.firstChannel ?? 1) - 1},${record.pluginWidth ?? 'nil'})`,
+      );
+    const reply =
+      program?.state === undefined
+        ? await run()
+        : await this.programFile(async (file) => {
+            await fs.writeFile(file, Buffer.from(program.state, 'base64'));
+            if (program.parameters)
+              await fs.writeFile(file + '.params', program.parameters.map((value) => value + '\n').join(''));
+            return run(file);
+          });
+    if (reply !== 'active') throw new Error('Insertion non confirmée par scsynth.');
   }
 
   async programFile(action) {
@@ -267,10 +251,11 @@ export class VstInserts {
     if (reply !== 'ok') throw new ApiError('MODEL_UNAVAILABLE', 409, 'Cet effet ne fournit pas d’éditeur natif.');
   }
 
-  crashed(instanceId, generation, reason) {
+  /** Avis de VSTPlugin (pluginCrashed) : scsynth a déjà rétabli le chemin direct de l'instance courante. */
+  crashed(instanceId) {
     const record = this.records.get(instanceId);
-    if (!record || record.generation !== generation || ['ejected', 'failed'].includes(record.status)) return;
-    this.publish(record, 'failed', reason || 'Le processus isolé du plug-in s’est arrêté.');
+    if (!record || !['opening', 'active', 'unresponsive'].includes(record.status)) return;
+    this.publish(record, 'failed', 'Le processus isolé du plug-in s’est arrêté.');
     this.recoverInBackground(record);
   }
 
@@ -299,21 +284,6 @@ export class VstInserts {
     });
   }
 
-  async eject(sourceId, instanceId, generation) {
-    const record = this.get(sourceId, instanceId);
-    if (record.generation !== generation) throw new ApiError('ENGINE_BUSY', 409, 'Génération VST3 périmée.');
-    if (record.status === 'ejected') return { ...record };
-    try {
-      await this.supervisor.eject(`${instanceId}/${generation}`);
-    } catch (error) {
-      this.log(`Éjection VST3 refusée pour ${instanceId} : ${error.message}`);
-      throw new ApiError('SC_COMMAND_FAILED', 502, `Éjection VST3 : ${error.message}`);
-    }
-    this.publish(record, 'ejected', 'Éjection du processus confirmée.');
-    this.recoverInBackground(record);
-    return { ...record };
-  }
-
   async remove(sourceId, instanceId) {
     const record = this.get(sourceId, instanceId);
     if (this.openCommands.has(record)) {
@@ -322,7 +292,6 @@ export class VstInserts {
       if (reply !== 'forgotten')
         throw new ApiError('SC_COMMAND_FAILED', 502, 'Retrait de la fiche VST3 non confirmé par sclang.');
     }
-    await this.supervisor.close(`${instanceId}/${record.generation}`);
     this.records.delete(instanceId);
     this.log(`Insert VST3 retiré : ${record.name} · ${sourceId} · ${instanceId}`);
     this.changed(record.sourceId);
@@ -331,18 +300,16 @@ export class VstInserts {
   async dispose() {
     this.closed = true;
     try {
-      await Promise.all(
-        [...this.records.values()].map(async (record) => {
-          if (record.status === 'ejected' || record.directConfirmed) return;
-          try {
-            await this.supervisor.eject(`${record.instanceId}/${record.generation}`);
-          } catch (error) {
-            this.log(`Arrêt de l’auxiliaire VST3 non confirmé pour ${record.instanceId} : ${error.message}`);
-          }
-        }),
-      );
+      // Libérer le Synth VSTPlugin ferme le plug-in et son processus isolé ; sans sclang, l'arrêt de scsynth s'en charge.
+      for (const record of this.records.values()) {
+        if (record.directConfirmed || !this.openCommands.has(record)) continue;
+        try {
+          await this.restoreDirect(record);
+        } catch (error) {
+          this.log(`Fermeture VST3 non confirmée pour ${record.instanceId} : ${error.message}`);
+        }
+      }
     } finally {
-      await this.supervisor.dispose();
       this.records.clear();
     }
   }
