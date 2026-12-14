@@ -1225,7 +1225,7 @@ export class EngineProcess extends EventEmitter {
       const active = this.#status === 'running' ? ctx?.laneSpectrum : undefined;
       if (!wanted.size && !active?.size) return this.laneSpectrumState();
       this.#assertMutable();
-      const reply = await ctx.queue.run(laneSpectrumCode(this.#session, wanted));
+      const reply = await ctx.queue.run(laneSpectrumCode(this.#session, wanted), { result: true });
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
       if (!this.#acceptLaneSpectrum(ctx, wanted, reply))
         throw new ApiError('SC_COMMAND_FAILED', 502, `Analyse des couloirs refusée : ${String(reply).slice(7)}`);

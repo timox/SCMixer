@@ -727,6 +727,26 @@ export const INTERNAL_SYNTH_DEFS = {
       ),
     ),
     group(
+      'Peak.kr / SOS.ar / RunningSum.ar',
+      ['Peak.kr', 'SOS.ar', 'RunningSum.ar', 'A2K.kr', 'Impulse.kr'],
+      audio,
+      fixed(
+        'trig',
+        'Crête maximale des canaux entre deux messages.',
+        'Déclenchement par Impulse.kr à la cadence du spectre.',
+      ),
+      fixed(
+        'a0, a1, a2, b1, b2',
+        'Pondération K indépendante par canal, avant la somme des puissances.',
+        'Deux biquads selon ITU-R BS.1770 calculés à la fréquence du serveur. Mono et stéréo uniquement, faute de positions connues au-delà.',
+      ),
+      fixed(
+        'numsamp',
+        'Puissance moyenne pour le niveau momentané en LUFS.',
+        'Fenêtre glissante de 400 ms en échantillons, selon EBU Mode. Conversion par le relais : −0,691 + 10 log10(P).',
+      ),
+    ),
+    group(
       'LPF.ar / SendReply.kr',
       ['LPF.ar', 'SendReply.kr'],
       fixed('freq', 'Lisse la puissance avant de calculer le niveau RMS.', 'Coupure de 8 Hz.'),

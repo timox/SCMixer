@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MeterRelay } from '../src/runtime/meter-relay.js';
+import { MeterRelay, toDb } from '../src/runtime/meter-relay.js';
 
 const relay = () => new MeterRelay((id) => (id === 3 ? 'src-1' : null));
 
@@ -179,4 +179,16 @@ test('laneSpectrum : couloir absent, nombre de bandes faux ou valeur non finie i
   assert.equal(relay().handle({ address: '/mx/lane-spectrum-placement', args: [3] }), null);
   assert.equal(relay().handle({ address: '/mx/lane-spectrum', args: ['lane-1', ...values.slice(1)] }), null);
   assert.equal(relay().handle({ address: '/mx/lane-spectrum', args: ['lane-1', NaN, ...values.slice(1)] }), null);
+});
+
+test('laneSpectrum : crête et LUFS momentanés indépendants du mid, silence et multicanal', () => {
+  const frame = (peak, power) =>
+    relay().handle({ address: '/mx/lane-spectrum', args: ['lane-1@eq', ...Array(31).fill(0), peak, power] })?.data;
+  const stereo = frame(0.5, 0.01);
+  assert.equal(stereo.bands.length, 31);
+  assert.equal(stereo.peakDb, toDb(0.5));
+  assert.equal(stereo.momentaryLufs, -20.691);
+  assert.equal(frame(0, 0).momentaryLufs, null);
+  assert.equal(frame(1, -1).momentaryLufs, undefined);
+  assert.equal(frame(1, NaN), undefined);
 });

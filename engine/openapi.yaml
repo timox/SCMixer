@@ -2590,6 +2590,8 @@ components:
       properties:
         laneId: { type: string }
         after: { type: [string, 'null'], description: "Étape après laquelle le signal est mesuré ; null : fin du couloir." }
+        peakDb: { type: number, minimum: -120, description: "Crête tous canaux en dBFS depuis la trame précédente." }
+        momentaryLufs: { type: [number, 'null'], description: "LUFS momentanés sur 400 ms en mono ou stéréo. Null au silence, absent au-delà de deux canaux." }
         point: { type: string, description: "Point de mesure : « couloir » ou « couloir@étape »." }
         bands:
           type: array

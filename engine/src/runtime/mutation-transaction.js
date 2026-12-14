@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { spectrumPointProblem } from '../contract/lanes.js';
 import { ApiError } from '../contract/errors.js';
 import { laneSplitterCode } from '../sc/lane-splitters.js';
 import { variantSessionCode } from '../sc/variant-code.js';
@@ -70,10 +71,9 @@ export class MutationTransaction {
       .filter(Boolean)
       .join('; ');
     // Les nœuds d'analyse suivent la fin des couloirs : reconstruits dans la même commande que la mutation.
-    const spectrumLanes = new Set(
-      [...(ctx.laneSpectrum ?? [])].filter((id) => session.lanes.some((lane) => lane.id === id)),
-    );
-    const spectrumCode = processingCode && ctx.laneSpectrum?.size ? laneSpectrumCode(session, spectrumLanes) : '';
+    const previousPoints = new Set(ctx.laneSpectrum);
+    const spectrumPoints = new Set([...previousPoints].filter((point) => !spectrumPointProblem(session.lanes, point)));
+    const spectrumCode = processingCode && ctx.laneSpectrum?.size ? laneSpectrumCode(session, spectrumPoints) : '';
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#host.sizing());
     // Les entrées de scsynth sont fixées au boot : au-delà, la session est enregistrée et le moteur redémarre.
@@ -122,9 +122,11 @@ export class MutationTransaction {
       }
       if (processingCode) {
         dispatched = true;
-        const reply = await ctx.queue.run(spectrumCode ? `${processingCode}; ${spectrumCode}` : processingCode);
+        const reply = await ctx.queue.run(spectrumCode ? `${processingCode}; ${spectrumCode}` : processingCode, {
+          result: Boolean(spectrumCode),
+        });
         acknowledged = true;
-        if (spectrumCode) this.#host.acceptLaneSpectrum(ctx, spectrumLanes, reply);
+        if (spectrumCode) this.#host.acceptLaneSpectrum(ctx, spectrumPoints, reply);
       }
       if (this.#host.ctx() !== ctx) throw this.#host.notRunning('arrêt pendant la commande');
       await this.#host.restoreVst(ctx, session, strictVst);
@@ -154,11 +156,11 @@ export class MutationTransaction {
             .filter(Boolean)
             .join('; ');
           if (restore) await ctx.queue.run(`${restore}; ~mxSync.(~mxServer)`);
-          if (restore && ctx.laneSpectrum?.size)
+          if (restore && previousPoints.size)
             this.#host.acceptLaneSpectrum(
               ctx,
-              ctx.laneSpectrum,
-              await ctx.queue.run(laneSpectrumCode(this.#host.session(), ctx.laneSpectrum)),
+              previousPoints,
+              await ctx.queue.run(laneSpectrumCode(this.#host.session(), previousPoints), { result: true }),
             );
         }
         await this.#host.restoreVst(ctx, this.#host.session());

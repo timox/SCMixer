@@ -147,14 +147,20 @@ ColumnLayout {
         else spectrumUpdate.restart()
     }
     Timer { id:spectrumUpdate; interval:100; onTriggered:view.sendSpectrum() }
+    function pruneSpectra(ids) {
+        const kept = {};
+        for (const point of ids)
+            if (spectra[point] && !spectrumUnplaced.includes(point))
+                kept[point] = spectra[point];
+        spectra = kept;
+    }
     function sendSpectrum() {
         const ids = spectrumWanted, key = JSON.stringify(ids);
         if (key === spectrumSent || !connected || !resources?.setLaneSpectrum)
             return;
         const connection = epoch;
         spectrumSent = key;
-        if (!ids.length)
-            spectra = ({});
+        pruneSpectra(ids);
         resources.setLaneSpectrum(ids, view, (data, error) => {
             if (connection !== epoch)
                 return;
@@ -822,6 +828,7 @@ ColumnLayout {
                 if (data?.bandsHz)
                     view.spectrumBandsHz = Array.from(data.bandsHz);
                 view.spectrumUnplaced = data?.unplaced ? Array.from(data.unplaced) : [];
+                view.pruneSpectra(view.spectrumWanted);
                 return;
             }
             if (type === "laneSpectrum") {
@@ -829,8 +836,8 @@ ColumnLayout {
                 const bands = typeof data?.bands === "object" && data.bands !== null ? Array.from(data.bands) : [];
                 // Clé : le point mesuré (« couloir » en fin de couloir, « couloir@étape » sur la carte).
                 const point = data?.point || data?.laneId;
-                if (view.connected && view.running && view.spectrumWanted.includes(point) && bands.length > 0 && bands.every(Number.isFinite))
-                    view.spectra = Object.assign({}, view.spectra, {[point]: bands});
+                if (view.connected && view.running && view.spectrumWanted.includes(point) && !view.spectrumUnplaced.includes(point) && bands.length === 31 && bands.every(Number.isFinite))
+                    view.spectra = Object.assign({}, view.spectra, {[point]: {bands, peakDb: data.peakDb, momentaryLufs: data.momentaryLufs}});
                 return;
             }
             if (!view.connected || !view.running || !Number.isFinite(data?.peakDb)) return;

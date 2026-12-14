@@ -60,6 +60,7 @@ test('spectre de couloir : ensemble demandé, relais filtré, reconstruction apr
   assert.equal(started.status, 200, JSON.stringify(started.body));
   assert.deepEqual(started.body.points, [source.id, master.id]);
   const [command] = spectrumCommands(h);
+  assert.ok(command.includes('r.asString'));
   assert.ok(command.includes(`["${source.id}","source","${source.sourceId}",nil]`));
   assert.ok(command.includes(`["${master.id}","output","master",nil]`));
 
@@ -95,6 +96,18 @@ test('spectre de couloir : ensemble demandé, relais filtré, reconstruction apr
   relay(point);
   const pointEvent = await atPoint;
   assert.deepEqual([pointEvent.laneId, pointEvent.after, pointEvent.point], [source.id, mix.id, point]);
+  // Une reconstruction doit conserver le point complet, pas seulement les fins de couloirs.
+  const unmuted = await h.call('PATCH', `/api/lanes/${source.id}/monitor`, {
+    revision: muted.body.lane.revision,
+    mute: false,
+  });
+  assert.equal(unmuted.status, 200);
+  assert.deepEqual((await h.call('GET', '/api/lanes/spectrum')).body.points, [point]);
+  assert.ok(spectrumCommands(h).at(-1).includes(point));
+  assert.ok(spectrumCommands(h).at(-1).includes('r.asString'));
+  const resumed = nextSpectrum(ws, 2000);
+  relay(point);
+  assert.equal((await resumed)?.point, point);
   // Étape absente du moteur (couloir vide) ou inconnue : refus.
   const eq = source.steps.find((st) => st.stage === 'eq');
   assert.equal((await h.call('PUT', '/api/lanes/spectrum', { points: [`${source.id}@${eq.id}`] })).status, 400);

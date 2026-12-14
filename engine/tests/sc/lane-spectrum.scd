@@ -64,7 +64,7 @@ server.waitForBoot({
     };
     receiver = OSCFunc({ |msg| received[msg[1]] = msg[3..] }, '/mx/lane-spectrum', server.addr);
     db = { |amp| if(amp > 0) { 20 * amp.log10 } { -120 } };
-    peakOf = { |values| values.maxIndex };
+    peakOf = { |values| values.keep(31).maxIndex };
 
     reply = ~mxLaneSpectrumSet.([["l-src", "source", "src-1"], ["l-out", "output", "cue"], ["l-bus", "bus", "absent"]], bands, 15);
     check.(reply == "ok|l-bus", "réponse : " ++ reply);
@@ -74,9 +74,11 @@ server.waitForBoot({
     waitFor.({ nodes.every { |id| received[id].notNil } });
     ~mxLaneSpectrumTargets.keysValuesDo { |id, lane|
       var values = received[id];
-      check.(values.notNil and: { values.size == 31 }, "trame absente ou incomplète : " ++ lane);
+      check.(values.notNil and: { values.size == 33 }, "trame absente ou incomplète : " ++ lane);
       if(lane == "l-src") {
         check.(peakOf.(values) == 17, "bande de 1 kHz attendue pour la source : " ++ peakOf.(values));
+        check.(values[31].inclusivelyBetween(0.199, 0.201), "crête stéréo : " ++ values[31]);
+        check.(((10 * values[32].log10) - 0.691).inclusivelyBetween(-14.3, -13.7), "puissance K : " ++ values[32]);
         // Mid après le groupe : amplitude 0,2, soit −17 dB RMS ; avant le groupe on lirait −23 dB.
         check.(db.(values[17]).inclusivelyBetween(-19, -15), "niveau en fin de couloir : " ++ db.(values[17]));
         check.(db.(values[17]) - db.(values[8]) > 20, "sélectivité de la bande de 1 kHz");

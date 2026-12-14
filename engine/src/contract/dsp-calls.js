@@ -6,6 +6,7 @@ const SIGNATURES = {
   'DC.ar': 'in',
   'Impulse.kr': 'freq phase mul add',
   'A2K.kr': 'in',
+  'RunningSum.ar': 'in numsamp',
   'Peak.kr': 'in trig',
   'SampleDur.ir': '',
   'SampleRate.ir': '',
