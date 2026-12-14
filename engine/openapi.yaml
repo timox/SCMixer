@@ -1999,6 +1999,8 @@ components:
         canEditCuts: { type: boolean }
         status: { type: string, readOnly: true }
         reason: { type: string, readOnly: true }
+        insertOwner: { type: string, readOnly: true, description: 'Propriétaire de l’instance VST3 (source, sortie ou bande) pour /api/sources/{id}/inserts.' }
+        generation: { type: integer, readOnly: true, description: Génération de l’instance VST3 ouverte. }
         gainReduction: { $ref: '#/components/schemas/LaneMeterHint' }
         cutLimits: { type: object, properties: { min: { type: number }, max: { type: number } } }
       oneOf:

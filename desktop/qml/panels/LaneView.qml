@@ -113,6 +113,7 @@ ColumnLayout {
         });
     }
     property var vstCatalog: null
+    property var vstInserts: null
     property var sourceModel:null
     property var dspLibrary: null
     property string limitsError: ""

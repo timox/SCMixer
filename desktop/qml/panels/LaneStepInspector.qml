@@ -74,6 +74,37 @@ Column {
             onClicked: cuts.open()
         }
     }
+    // Étape VST3 : paramètres de l'effet et interface du plug-in, comme dans Inserts par source.
+    Loader {
+        width: parent.width
+        active: inspector.step?.type === "vst3" && !!inspector.controller.vstInserts
+        sourceComponent: ColumnLayout {
+            spacing: Theme.space2
+            readonly property var current: inspector.step
+            readonly property bool open: current?.status === "active" && Number.isFinite(current?.generation)
+            Label {
+                visible: !parent.open
+                Layout.fillWidth: true
+                text: parent.current?.reason || qsTr("Effet non ouvert dans le moteur.")
+                color: Theme.warning
+                wrapMode: Text.Wrap
+            }
+            ActionButton {
+                objectName: "lane-inspector-vst-editor"
+                visible: parent.open
+                text: qsTr("Ouvrir l’interface du plug-in")
+                onClicked: inspector.controller.vstInserts.editor(parent.current.insertOwner, parent.current.id,
+                    parent.current.generation, true, inspector, () => {})
+            }
+            VstControls {
+                Layout.fillWidth: true
+                visible: parent.open
+                resource: inspector.controller.vstInserts
+                sourceId: parent.current?.insertOwner || ""
+                instance: parent.open ? ({instanceId: parent.current.id, generation: parent.current.generation, status: "active"}) : null
+            }
+        }
+    }
     Loader {
         width: parent.width
         active: inspector.step?.custom === true && inspector.step.type === "processing"

@@ -295,8 +295,10 @@ Item {
             objectName: "lane-map-pan"
             anchors.fill: parent
             // Surface sans limite : au-delà du dernier bloc, de la place pour en déplacer un plus loin.
-            contentWidth: Math.max(width, (map.worldWidth + 2 * Theme.space4 + Theme.laneMapSurfaceMargin) * map.zoom)
-            contentHeight: Math.max(height, (map.worldHeight + 2 * Theme.space4 + Theme.laneMapSurfaceMargin) * map.zoom)
+            // Le contenu ne rétrécit jamais sous la vue en cours : un réglage qui recalcule la carte ne recale
+            // plus le défilement (image qui tremblait pendant le réglage d'un potentiomètre).
+            contentWidth: Math.max(width + contentX, (map.worldWidth + 2 * Theme.space4 + Theme.laneMapSurfaceMargin) * map.zoom)
+            contentHeight: Math.max(height + contentY, (map.worldHeight + 2 * Theme.space4 + Theme.laneMapSurfaceMargin) * map.zoom)
             boundsBehavior: Flickable.StopAtBounds
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton
             ScrollBar.horizontal: Styled.ScrollBar {}

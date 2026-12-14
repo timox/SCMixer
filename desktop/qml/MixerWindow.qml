@@ -595,6 +595,7 @@ FenetrePanneaux {
                     onInsertRequested: (id, instanceId) => win.afficherInsert(id, instanceId)
                     dspLibrary: win.dspLibrary
                     vstCatalog: win.vstInserts?.catalog || null
+                    vstInserts: win.vstInserts
                     id: traitements
                     overviewResource: win.overviewResource
                     processingResources: win.processingResources
