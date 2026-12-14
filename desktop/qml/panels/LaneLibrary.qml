@@ -90,10 +90,32 @@ ColumnLayout {
             width: ListView.view.width
             required property var modelData
             readonly property var offer: modelData
+            // Remplacement : seuls un traitement ou un effet VST3 remplacent une étape (pas de répartiteur, de
+            // sélecteur ni de somme), et seulement à la place de l'étape visée.
+            readonly property bool replaceable: ["processing", "vst3"].includes(offer.type) && library.targetAfter(offer) !== undefined
             readonly property bool allowed: library.controller.editable && !offer.reason && !!offer.after?.length
+                                            && (!library.target?.replacing || replaceable)
             property var dropRow: null
             readonly property var targetRow: dropRow || library.row
             readonly property var targetOffer: library.controller.matchingOffer(targetRow, offer)
+            // Clic (souris ou clavier) : à l'endroit visé depuis la carte s'il y en a un, sinon choix de la position.
+            // En remplacement, seuls traitements et effets VST3 sont proposés (allowed) ; jamais de repli sur
+            // une insertion.
+            function activate() {
+                const after = library.targetAfter(offer);
+                if (library.target?.replacing) {
+                    if (replaceable && after !== undefined) {
+                        library.controller.replaceStep(library.row, library.target.replacing, offer);
+                        library.controller.libraryTarget = null;
+                    }
+                    return;
+                }
+                if (library.target && after !== undefined && offer.type !== "selector" && !(offer.type === "splitter" && library.row?.depth)) {
+                    library.controller.insert(library.row, offer, after);
+                    library.controller.libraryTarget = null;
+                } else
+                    openPlacement();
+            }
             function openPlacement() {
                 dropRow = null;
                 placement.open();
@@ -139,17 +161,7 @@ ColumnLayout {
                     border.color: tile.visualFocus ? Theme.focusRing : "transparent"
                 }
                 enabled: entry.allowed
-                onClicked: {
-                    const after = library.targetAfter(entry.offer);
-                    if (library.target?.replacing && after !== undefined && ["processing", "vst3"].includes(entry.offer.type)) {
-                        library.controller.replaceStep(library.row, library.target.replacing, entry.offer);
-                        library.controller.libraryTarget = null;
-                    } else if (library.target && after !== undefined && entry.offer.type !== "selector" && !(entry.offer.type === "splitter" && library.row?.depth)) {
-                        library.controller.insert(library.row, entry.offer, after);
-                        library.controller.libraryTarget = null;
-                    } else
-                        entry.openPlacement();
-                }
+                onClicked: entry.activate()
                 MouseArea {
                     id: pointer
                     anchors.fill: parent
@@ -177,7 +189,7 @@ ColumnLayout {
                                 entry.deposit(hit.after, library.controller.rows.find(r => r.owner.id === hit.owner));
                             library.controller.dropHint = null;
                         } else if (containsMouse)
-                            entry.openPlacement();
+                            entry.activate();
                         dragging = false;
                     }
                     onCanceled: {
