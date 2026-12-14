@@ -12,7 +12,7 @@ finish={ |ok,reason|
     AppClock.sched(2,{ 1.exit; nil });
   };
 };
-server.options.device="MME : Mappeur de sons Microsoft - Output";
+server.options.device=("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 server.options.numInputBusChannels=0;
 server.options.numOutputBusChannels=2;
 server.options.sampleRate=48000;

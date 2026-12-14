@@ -2,7 +2,7 @@
 var s = Server(\laneMatrixLab,NetAddr("127.0.0.1","SCMIXER_MATRIX_PORT".getenv.asInteger));
 var finish = { |code| s.quit; SystemClock.sched(1,{ code.exit; nil }) };
 (thisProcess.nowExecutingPath.dirname.dirname.dirname +/+ "sc/graph.scd").load;
-s.options.device = "MME : Mappeur de sons Microsoft - Output";
+s.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 s.options.numInputBusChannels = 0; s.options.numOutputBusChannels = 2;
 Server.default = s;
 s.waitForBoot({

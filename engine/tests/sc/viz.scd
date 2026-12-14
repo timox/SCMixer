@@ -18,7 +18,7 @@ waitFor = { |predicate|
   while { predicate.value.not and: { remaining > 0 } } { 0.02.wait; remaining = remaining - 1 };
 };
 SystemClock.sched(18, { finish.("MX-TEST-FAIL délai"); nil });
-server.options.device = "MME : Mappeur de sons Microsoft - Output";
+server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 server.options.numInputBusChannels = 0;
 server.options.numOutputBusChannels = 8;
 Server.default = server;

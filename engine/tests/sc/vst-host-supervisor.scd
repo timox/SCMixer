@@ -6,7 +6,7 @@ var s = Server(\vstSupervisorTest, NetAddr("127.0.0.1", "SCMIXER_HOST_TEST_PORT"
 var reply = { |n, text| File.use(dir +/+ ("reply-" ++ n), "w", { |f| f.write(text) }) };
 (sc +/+ "graph.scd").load;
 (sc +/+ "vst-host.scd").load;
-s.options.device = "MME : Mappeur de sons Microsoft - Output";
+s.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 s.options.numInputBusChannels = 0; s.options.numOutputBusChannels = 2;
 s.options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", ext +/+ "plugins"];
 Server.default = s;

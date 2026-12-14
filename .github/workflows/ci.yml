@@ -89,13 +89,68 @@ jobs:
           New-Item -ItemType Directory -Force $tmp | Out-Null
           "TEMP=$tmp" | Out-File $env:GITHUB_ENV -Append
           "TMP=$tmp" | Out-File $env:GITHUB_ENV -Append
-      # scsynth a besoin d'un périphérique audio : le runner n'en a pas, ce module installe une carte virtuelle.
-      - uses: LABSN/sound-ci-helpers@v1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: engine/package-lock.json
+      # scsynth a besoin d'un périphérique audio et le runner n'en a pas : TimoxVasio (dernière version stable,
+      # releases GitHub de timox/TimoxVasio) fournit le pilote ASIO « TimoxVasio », cadencé par l'horloge
+      # logicielle de son moteur. Les tests SuperCollider l'utilisent via SCMIXER_TEST_AUDIO_DEVICE.
+      - name: TimoxVasio (pilote ASIO et moteur, horloge logicielle)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'timoxvasio'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $release = gh release view --repo timox/TimoxVasio --json tagName,assets | ConvertFrom-Json
+          Write-Host "TimoxVasio $($release.tagName) : $(($release.assets | ForEach-Object name) -join ', ')"
+          gh release download $release.tagName --repo timox/TimoxVasio --pattern '*Driver*.zip' --pattern '*Setup.exe' --pattern 'SHA256SUMS.txt' --dir $dir
+          # Empreintes publiées avec la release.
+          foreach ($line in Get-Content (Join-Path $dir 'SHA256SUMS.txt')) {
+            $hash, $name = $line -split '\s+\*?', 2
+            $file = Join-Path $dir $name
+            if ((Test-Path $file) -and (Get-FileHash $file -Algorithm SHA256).Hash -ne $hash.ToUpper()) { throw "Empreinte invalide : $name" }
+          }
+          Get-ChildItem $dir -Filter *.zip | ForEach-Object {
+            Expand-Archive $_.FullName -DestinationPath (Join-Path $dir $_.BaseName) -Force
+          }
+          # Le moteur n'est livré que dans l'installateur (electron-builder) : resources\backend dans l'archive app.
+          $setup = Get-ChildItem $dir -Filter *Setup.exe | Select-Object -First 1
+          & 7z x $setup.FullName "-o$dir\setup" -y | Out-Null
+          Get-ChildItem "$dir\setup" -Recurse -Filter 'app*.7z' | ForEach-Object { & 7z x $_.FullName "-o$dir\app" -y | Out-Null }
+          $driverDir = Get-ChildItem $dir -Directory | Where-Object Name -like '*Driver*' | Select-Object -First 1
+          $dll = Get-ChildItem $driverDir.FullName -Recurse -Filter TimoxVasio.dll | Select-Object -First 1
+          $register = Get-ChildItem $driverDir.FullName -Recurse -Filter register_drivers.ps1 | Select-Object -First 1
+          $engine = Get-ChildItem $dir -Recurse -Filter TimoxVirtualAsioEngine.exe | Select-Object -First 1
+          if (-not $dll -or -not $engine -or -not $register) {
+            throw "Release $($release.tagName) : TimoxVasio.dll, TimoxVirtualAsioEngine.exe ou register_drivers.ps1 introuvable (ZIP du pilote, installateur)."
+          }
+          & $register.FullName -Action install -DllDirectory $dll.DirectoryName
+          # Horloge logicielle à 48 kHz (fréquence des tests), sans pilote physique ni route.
+          $config = Join-Path $env:LOCALAPPDATA 'TimoxVasio'
+          New-Item -ItemType Directory -Force $config | Out-Null
+          '{"version":1,"clockSource":{"kind":"software"},"physicalDriverId":null,"sampleRate":48000,"bufferFrames":256,"routes":[]}' |
+            Set-Content -Encoding utf8NoBOM (Join-Path $config 'configuration.json')
+          Start-Process -FilePath $engine.FullName -WorkingDirectory $engine.DirectoryName -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          if (-not (Get-Process TimoxVirtualAsioEngine -ErrorAction SilentlyContinue)) { throw 'Le moteur TimoxVasio ne tourne pas.' }
+          # engine.start : l'audio démarre quand un client (scsynth) se rattache, comme le fait SCMixer.
+          node -e @'
+          const ws = new WebSocket('ws://127.0.0.1:52525/api/v1/ws', 'vasio.api.v1');
+          const fail = (m) => { console.error(m); process.exit(1); };
+          setTimeout(() => fail('TimoxVasio : engine.start sans réponse.'), 10000);
+          ws.onerror = (e) => fail('TimoxVasio : WebSocket en erreur ' + (e.message || ''));
+          ws.onopen = () => ws.send(JSON.stringify({ id: 'ci-start', command: 'engine.start' }));
+          ws.onmessage = (m) => {
+            const msg = JSON.parse(m.data);
+            if (msg.id !== 'ci-start') return;
+            console.log('TimoxVasio engine.start : ' + JSON.stringify(msg));
+            process.exit(msg.ok === false || msg.error ? 1 : 0);
+          };
+          '@
+          "SCMIXER_TEST_AUDIO_DEVICE=ASIO : TimoxVasio" | Out-File $env:GITHUB_ENV -Append
       - name: Cache SuperCollider
         id: sc-cache
         uses: actions/cache@v4

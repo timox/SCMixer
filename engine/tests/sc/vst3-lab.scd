@@ -14,7 +14,7 @@ var finish = { |status| status.postln; s.quit; SystemClock.sched(1.5, { 0.exit; 
 (thisProcess.nowExecutingPath.dirname.dirname.dirname +/+ "sc/graph.scd").load;
 ~mxSyncTimeout = 15;
 (thisProcess.nowExecutingPath.dirname.dirname.dirname +/+ "sc/vst-host.scd").load;
-s.options.device = "MME : Mappeur de sons Microsoft - Output";
+s.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 s.options.numInputBusChannels = 0;
 s.options.numOutputBusChannels = 2;
 s.options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", ext +/+ "plugins"];
