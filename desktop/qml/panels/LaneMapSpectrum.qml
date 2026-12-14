@@ -56,6 +56,15 @@ Rectangle {
             font.pixelSize: Theme.fontCaption
             elide: Text.ElideRight
         }
+        Text {
+            objectName: "lane-spectrum-unplaced-" + probe.node.point
+            Layout.fillWidth: true
+            visible: probe.view.spectrumUnplaced.includes(probe.node.point)
+            text: qsTr("Non mesuré : l’étape n’a pas de nœud actif dans le moteur")
+            color: Theme.warn
+            font.pixelSize: Theme.fontCaption
+            wrapMode: Text.Wrap
+        }
         LaneSpectrum {
             Layout.fillWidth: true
             Layout.fillHeight: true

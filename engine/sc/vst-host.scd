@@ -72,6 +72,7 @@
       };
     } { slot[\removing] = false };
   };
+  ~mxLaneSpectrumRefresh.();
   "direct"
 };
 ~mxVstForget = { |sourceId, instanceId|
@@ -229,7 +230,7 @@
   if(wet.index.isNil) { Error("Bus de retour VST3 indisponible").throw };
   fx = Synth.basicNew(fxDef, ~mxServer);
   selector = Synth.basicNew(returnDef, ~mxServer);
-  slot = (sourceId: sourceId, source: source, fx: fx, selector: selector, wet: wet);
+  slot = (sourceId: sourceId, source: source, fx: fx, selector: selector, wet: wet, bus: source[\bus], width: width);
   ~mxVstSlots[instanceId] = slot;
   try {
     tree = ~mxQueryStageGroup.(group, [
@@ -270,6 +271,7 @@
     ~mxVstRemove.(sourceId, instanceId);
     err.throw;
   };
+  ~mxLaneSpectrumRefresh.();
   "active"
 };
 // Désactivé : le retour reprend le direct et VSTPlugin suspend le plug-in (contournement dur, entrée recopiée) :

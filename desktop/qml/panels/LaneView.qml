@@ -129,6 +129,8 @@ ColumnLayout {
     property var spectrumBandsHz: []
     property string spectrumSent: "[]"
     property string spectrumError: ""
+    // Points que scsynth n'a pas pu poser (étape sans nœud actif) : signalés sur leur carte de mesure.
+    property var spectrumUnplaced: []
     // Points mesurés : mesures posées sur les cartes affichées (« couloir@étape », couloirs racines affichés
     // et leurs bandes, étape présente dans le moteur).
     readonly property var displayedLanes: !mapMode ? [] : chain ? chain.lanes : currentLane ? [currentLane] : []
@@ -159,8 +161,11 @@ ColumnLayout {
             spectrumError = error || "";
             if (error)
                 spectrumSent = "";
-            else if (Array.isArray(data?.bandsHz))
-                spectrumBandsHz = data.bandsHz;
+            else {
+                if (data?.bandsHz)
+                    spectrumBandsHz = Array.from(data.bandsHz);
+                spectrumUnplaced = data?.unplaced ? Array.from(data.unplaced) : [];
+            }
         });
     }
     onRunningChanged: if (!running) {
@@ -796,6 +801,7 @@ ColumnLayout {
         refused = "";
         spectra = {};
         spectrumError = "";
+        spectrumUnplaced = [];
         // Après une reconnexion, la colonne repart d'un ensemble vide : rien n'est envoyé tant qu'elle reste fermée.
         spectrumSent = "[]";
         if (completed && connected) {

@@ -4,6 +4,7 @@
 ~mxLaneSpectrumDefs = Set.new;
 ~mxLaneSpectrumSynths = List.new;
 ~mxLaneSpectrumTargets = Dictionary.new;
+~mxLaneSpectrumLast = nil;
 
 ~mxLaneSpectrumDef = { |width, bands, rate|
   var name = ~mxDefName.(\laneSpectrum, width);
@@ -33,7 +34,8 @@
 };
 
 // Point de mesure après une étape (`anchor`) : symbole = nœud fixe de la source ou de la sortie ; chaîne =
-// étape d'un programme de couloir (dernier nœud de cette étape, sur son propre bus, bandes comprises).
+// étape d'un programme de couloir (dernier nœud de cette étape, sur son propre bus, bandes comprises), ou
+// insert VST3 ouvert (après son retour, sur le bus qu'il réécrit).
 // Rend [action, cible, bus, largeur], ou nil si l'étape n'a pas de nœud (contournée, absente).
 ~mxLaneSpectrumAfter = { |kind, owner, anchor|
   var state = switch(kind.asSymbol,
@@ -54,7 +56,13 @@
           if(info.notNil and: { info[\step] == anchor }) { found = [node, info[\bus]] };
         };
       };
-      found !? { [\addAfter, found[0], Bus(\audio, found[1], width, ~mxServer), width] }
+      found = found !? { [\addAfter, found[0], Bus(\audio, found[1], width, ~mxServer), width] };
+      found ?? {
+        var slot = (~mxVstSlots ? ()) [anchor];
+        if(slot.notNil and: { slot[\direct] != true } and: { slot[\bus].notNil }) {
+          [\addAfter, slot[\selector], slot[\bus], slot[\width]]
+        }
+      }
     }
   }
 };
@@ -87,6 +95,7 @@
 // Réponse « ok|id,id » avec les couloirs non placés, ou « failed|message ».
 ~mxLaneSpectrumSet = { |entries, bands, rate|
   var server = ~mxServer, created = List.new, targets = Dictionary.new, messages = List.new, skipped = List.new;
+  ~mxLaneSpectrumLast = if(entries.isEmpty) { nil } { [entries, bands, rate] };
   try {
     entries.do { |entry|
       var place = if(entry[3].isNil) { ~mxLaneSpectrumPlace.(entry[1], entry[2]) } {
@@ -110,4 +119,10 @@
     ~mxLaneSpectrumTargets = Dictionary.new;
     "failed|" ++ error.errorString
   };
+};
+
+// Après l'ouverture ou le retrait d'un insert VST3 : les points demandés sont reposés sur le graphe actuel.
+~mxLaneSpectrumRefresh = {
+  var last = ~mxLaneSpectrumLast;
+  last !? { ~mxLaneSpectrumSet.(*last) };
 };
