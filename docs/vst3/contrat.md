@@ -8,10 +8,9 @@ Plusieurs effets peuvent coexister sur la même source. Le couloir conserve leur
 |---|---|
 | `GET /api/plugins` | `available` indique si le moteur fonctionne avec l’extension. |
 | `PUT /api/sources/{id}/inserts/{uuid}` | `pluginPath` désigne un module sous une racine du catalogue. `beforeStage: "mix"` indique la position par défaut. `beforeStep` permet de viser une étape de source. L’hôte vérifie la largeur avant d’activer l’effet. Réutiliser l’identité d’un insert manquant conserve sa position. |
-| `POST /api/sources/{id}/inserts/{uuid}/eject` | La génération affichée dans la fiche est obligatoire. L’éjection du processus Windows identifié est traitée indépendamment de la file de commandes scsynth. La fiche conserve le chemin, le motif et l’état de l’instance. |
 | `DELETE /api/sources/{id}/inserts/{uuid}` | Retire le traitement du couloir et de la session. Si le retrait dans scsynth reste à confirmer, l’API conserve la fiche et permet un nouvel essai. |
 
-`unresponsive` signale un retard répété du serveur audio, dont l’origine reste inconnue. `failed` indique un échec d’ouverture ou une panne remontée par le superviseur. `ejected` confirme la terminaison ciblée. Le champ séparé `directConfirmed` passe à vrai lorsque scsynth confirme le rétablissement du chemin direct. Une fiche d’instance éjectée ou en panne reste consultable jusqu’au retrait.
+`unresponsive` signale un retard répété du serveur audio, dont l’origine reste inconnue ; scsynth ne traite alors plus aucune commande et seul le redémarrage du moteur le débloque, sans attendre de réponse du serveur. Désactiver un insert règle le contournement dur de VSTPlugin : le plug-in n’est plus appelé. `failed` indique un échec d’ouverture ou la mort du processus isolé, signalée par VSTPlugin (`pluginCrashed`) et relayée au moteur par sclang (`/mx/vst-crash`). Aucun processus de surveillance n’est lancé par le moteur. Le champ séparé `directConfirmed` passe à vrai lorsque scsynth confirme le rétablissement du chemin direct. Une fiche d’instance en panne reste consultable jusqu’au retrait.
 
 ## Trois identités
 

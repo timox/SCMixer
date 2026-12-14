@@ -131,11 +131,6 @@ inline Operation deleteSourcesByIdInsertsByInstanceId(const QString &id, const Q
     return {QStringLiteral("DELETE"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId))};
 }
 
-inline Operation postSourcesByIdInsertsByInstanceIdEject(const QString &id, const QString &instanceId)
-{
-    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/inserts/") + QString::fromLatin1(QUrl::toPercentEncoding(instanceId)) + QStringLiteral("/eject")};
-}
-
 inline Operation getSynthdefsByNameGraph(const QString &name)
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/synthdefs/") + QString::fromLatin1(QUrl::toPercentEncoding(name)) + QStringLiteral("/graph")};

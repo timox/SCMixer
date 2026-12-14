@@ -33,7 +33,6 @@ Item {
         property var read: null
         function refresh() {}
         function add(source, path, owner, done) { call = [source,path]; ack = done }
-        function eject(source, id, gen, owner, done) { call = [source,id,gen]; ack = done }
         function remove(source, id, owner, done) { call = [source,id]; ack = done }
         function controls(source, id, gen, owner, done) { read = done }
         function setControl(source, id, gen, index, value, owner, done) { call = [source,id,gen,index,value]; ack = done }
@@ -69,7 +68,7 @@ Item {
             compare(catalog.submitted.blocked.length, 0)
             compare(rows.count, 1)
         }
-        function test_insertionEjectionAndRemoval() {
+        function test_insertionAndRemoval() {
             const source = {id:"src-1",name:"Test",width:2,inserts:[]}
             const path = "C:/Common/VST3/Delay.vst3"
             catalog.document = Object.assign({}, catalog.document, {effects:[{name:"Delay",path,cid:"ABC"}]})
@@ -84,17 +83,15 @@ Item {
             vst.ack(true, "")
             const opening = {instanceId:"one",name:"Delay",generation:7,status:"opening"}
             panel.source = Object.assign({}, source, {inserts:[opening]})
-            tryVerify(() => !!findChild(panel,"vst-eject-one"))
+            tryVerify(() => !!findChild(panel,"vst-remove-one"))
             waitForRendering(panel)
-            mouseClick(findChild(panel,"vst-eject-one"))
-            compare(vst.call, ["src-1","one",7])
+            verify(!findChild(panel,"vst-eject-one"))
             verify(findChild(panel,"vst-status-one").text.includes("Ouverture"))
-            vst.ack(true,"")
-            panel.source = Object.assign({}, source, {inserts:[Object.assign({},opening,{status:"ejected"})]})
+            panel.source = Object.assign({}, source, {inserts:[Object.assign({},opening,{status:"failed"})]})
             waitForRendering(panel)
             const remove = findChild(panel,"vst-remove-one")
             mouseClick(remove)
-            compare(vst.call.length,3)
+            compare(vst.call, ["src-1",path])
             mouseClick(remove)
             compare(vst.call, ["src-1","one"])
         }

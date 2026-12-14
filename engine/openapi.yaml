@@ -398,31 +398,6 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
-  /api/sources/{id}/inserts/{instanceId}/eject:
-    parameters:
-      - { $ref: '#/components/parameters/SourceId' }
-      - { $ref: '#/components/parameters/VstInstanceId' }
-    post:
-      tags: [Sources]
-      summary: Éjecter le processus isolé d’une instance VST3
-      description: La génération doit correspondre à l’instance visée. L’enregistrement temporaire reste consultable après son éjection.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [generation]
-              properties:
-                generation: { type: integer, minimum: 1 }
-      responses:
-        '200': { $ref: '#/components/responses/VstInsert' }
-        '400': { $ref: '#/components/responses/Error' }
-        '404': { $ref: '#/components/responses/Error' }
-        '409': { $ref: '#/components/responses/Error' }
-        '502': { $ref: '#/components/responses/Error' }
-
   /api/synthdefs/{name}/graph:
     get:
       tags: [Moteur]
@@ -2145,7 +2120,7 @@ components:
         beforeStage: { type: string, description: Prochain traitement natif de la source. }
         beforeStep: { type: string, description: Identité de l’étape suivante dans le couloir. }
         generation: { type: [integer, 'null'], minimum: 1, description: Génération courante ou null si l’hôte est absent. }
-        status: { type: string, enum: [opening, active, unresponsive, failed, missing, ejected] }
+        status: { type: string, enum: [opening, active, unresponsive, failed, missing] }
         reason: { type: [string, 'null'] }
         directConfirmed:
           type: boolean

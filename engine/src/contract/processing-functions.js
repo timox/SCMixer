@@ -555,7 +555,11 @@ export const INTERNAL_SYNTH_DEFS = {
         [],
         'Le retour utilise la largeur de la source. Les bus principaux de l’effet doivent accepter cette largeur.',
       ),
-      fixed('bypass', 'Le sélecteur externe peut rétablir le direct.', 'Valeur par défaut du UGen, 0.'),
+      direct(
+        'bypass',
+        'bypass',
+        'Vaut 1 quand l’étape est désactivée : VSTPlugin suspend le plug-in et recopie son entrée.',
+      ),
       fixed('params', 'Aucun paramètre du fabricant relié à un contrôle du Synth.', 'Valeur par défaut.'),
       fixed('id', 'Le contrôleur désigne le seul UGen VST du Synth.', 'Valeur par défaut.'),
       fixed('info', 'La classe du module est identifiée à l’ouverture.', 'Valeur par défaut.'),

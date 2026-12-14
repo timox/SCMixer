@@ -5,8 +5,8 @@
 ~mxVstEnsureDefs = { |width|
   if(~mxVstWidths.includes(width).not) {
     // dsp:begin mx_vst3_{width}
-    SynthDef(("mx_vst3_" ++ width).asSymbol, { |inBus, outBus|
-      ReplaceOut.ar(outBus, VSTPlugin.ar(In.ar(inBus, width).asArray, width));
+    SynthDef(("mx_vst3_" ++ width).asSymbol, { |inBus, outBus, bypass=0|
+      ReplaceOut.ar(outBus, VSTPlugin.ar(In.ar(inBus, width).asArray, width, bypass));
     }).add;
     // dsp:end mx_vst3_{width}
     // dsp:begin mx_vst3_return_{width}
@@ -186,9 +186,9 @@
 ~mxVstEnsurePartialDef = { |width, pw|
   var name = ("mx_vst3_" ++ width ++ "_" ++ pw).asSymbol;
   if(~mxVstWidths.includes(name).not) {
-    SynthDef(name, { |inBus, outBus, first=0|
+    SynthDef(name, { |inBus, outBus, first=0, bypass=0|
       var dry = In.ar(inBus, width).asArray;
-      var wet = VSTPlugin.ar(Array.fill(pw, { |k| Select.ar(first + k, dry) }), pw).asArray;
+      var wet = VSTPlugin.ar(Array.fill(pw, { |k| Select.ar(first + k, dry) }), pw, bypass).asArray;
       ReplaceOut.ar(outBus, dry.collect { |c, i|
         Select.ar((i >= first) * (i < (first + pw)), [c, Select.ar((i - first).clip(0, pw - 1), wet)])
       });
@@ -248,11 +248,13 @@
     };
     controller = VSTPluginController(fx);
     slot[\controller] = controller;
+    // VSTPlugin signale lui-même la mort de son processus isolé : chemin direct, puis avis au moteur.
     controller.pluginCrashed = {
       ready = false;
       fork {
         if(~mxVstSlots[instanceId] === slot and: { slot[\direct] != true }) {
           try { ~mxVstRemove.(sourceId, instanceId) } { |err| err.reportError };
+          NetAddr("127.0.0.1", ~mxRelayPort).sendMsg('/mx/vst-crash', instanceId);
         };
       };
     };
@@ -262,7 +264,7 @@
     if(ready != true) { Error("Ouverture du VST3 non confirmée").throw };
     ~mxVstCheckLayout.(controller.info,pw);
     if(programPath.notNil) { ~mxVstProgram.(controller, programPath, false) };
-    selector.set(\bypass, bypass.asInteger); ~mxSync.(~mxServer);
+    ~mxVstSetBypass.(slot, bypass);
     if(ready != true or: { slot[\direct] == true }) { Error("L’instance VST3 s’est arrêtée pendant l’insertion").throw };
   } { |err|
     ~mxVstRemove.(sourceId, instanceId);
@@ -270,10 +272,17 @@
   };
   "active"
 };
+// Désactivé : le retour reprend le direct et VSTPlugin suspend le plug-in (contournement dur, entrée recopiée) :
+// le plug-in n'est plus appelé, ses commandes (état, paramètres, éditeur) restent servies.
+~mxVstSetBypass = { |slot, bypass|
+  var value = bypass.asBoolean.asInteger;
+  ~mxServer.sendBundle(nil, [\n_set, slot[\fx].nodeID, \bypass, value], [\n_set, slot[\selector].nodeID, \bypass, value]);
+  ~mxSync.(~mxServer);
+};
 ~mxVstBypass = { |sourceId, instanceId, bypass|
   var slot = ~mxVstSlots[instanceId];
   if(slot.isNil or: { slot[\source] !== ~mxVstOwner.(sourceId) } or: { slot[\direct] == true }) { Error("Instance VST3 inactive").throw };
-  slot[\selector].set(\bypass, bypass.asInteger); ~mxSync.(~mxServer);
+  ~mxVstSetBypass.(slot, bypass);
   true
 };
 )

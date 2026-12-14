@@ -217,7 +217,7 @@ private slots:
         QCOMPARE(second->document().value("synthDef").toString(), QString("mx_test"));
     }
 
-    void vstEjectAddressesTheConfirmedInstanceAndGeneration()
+    void vstInsertCommandsAddressTheConfirmedInstance()
     {
         FakeTransport transport;
         FakeChannel channel;
@@ -245,11 +245,6 @@ private slots:
         QCOMPARE(transport.requests.last().url, add.url);
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["pluginPath"].toString(),
                  QString("C:/New.vst3"));
-        inserts.eject("src-1", id, 7, this, done);
-        const auto eject = transport.requests.last();
-        QCOMPARE(eject.method, QString("POST"));
-        QCOMPARE(eject.url.path(), add.url.path() + "/eject");
-        QCOMPARE(QJsonDocument::fromJson(eject.body).object()["generation"].toInt(), 7);
         inserts.remove("src-1", id, this, done);
         QCOMPARE(transport.requests.last().method, QString("DELETE"));
         QCOMPARE(transport.requests.last().url, add.url);

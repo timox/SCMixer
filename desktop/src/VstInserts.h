@@ -66,12 +66,6 @@ public:
         m_client->command(ApiRoutes::putSourcesByIdInsertsByInstanceId(source, m_client->newInsertId()), owner, done,
                           body);
     }
-    Q_INVOKABLE void eject(const QString &source, const QString &instance, qint64 generation, QObject *owner,
-                           QJSValue done)
-    {
-        m_client->command(ApiRoutes::postSourcesByIdInsertsByInstanceIdEject(source, instance), owner, done,
-                          {{"generation", generation}});
-    }
     Q_INVOKABLE void remove(const QString &source, const QString &instance, QObject *owner, QJSValue done)
     {
         m_client->command(ApiRoutes::deleteSourcesByIdInsertsByInstanceId(source, instance), owner, done);

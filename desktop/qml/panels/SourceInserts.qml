@@ -259,7 +259,6 @@ ColumnLayout {
                 pending: !!panel.pending[instanceId]
                 controlsOpen: panel.focusInstance === instanceId
                 onShowControls: panel.open(controlsOpen ? "" : instanceId)
-                onEject: panel.resource.eject(panel.sourceId, instanceId, instance.generation, panel, panel.begin(instanceId))
                 onRemove: panel.resource.remove(panel.sourceId, instanceId, panel, panel.begin(instanceId))
                 canReplace: !panel.choiceProblem
                 onReplace: panel.resource.replace(panel.sourceId,instanceId,panel.selectedPath,panel,panel.begin(instanceId))
