@@ -73,7 +73,7 @@ const EQ = {
   bypass: [
     'Contourner l’égaliseur',
     undefined,
-    'Transmet l’entrée de l’égaliseur avec les réglages de bandes mémorisés. Sur la source, suspend aussi ses filtres passe-haut et passe-bas insérés.',
+    'Transmet l’entrée de l’égaliseur avec les réglages de bandes mémorisés. Le passe-haut et le passe-bas conservent chacun leur propre état.',
   ],
   low: ['Grave'],
   mid: ['Médium'],

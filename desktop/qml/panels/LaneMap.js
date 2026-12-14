@@ -131,7 +131,8 @@ function describeGroup(lanes, lane, opts) {
         if (opts?.notes?.[point]) {
             const note = {id: point+"#note", kind:"note", point, after:step.id, step:null, owner:owner.id, band:parentBand, depth, hidden:false, bypassed:false}
             nodes.push(note)
-            link(previous.node, previous.handle, note.id, "in", "chain", previous.skipped, previous.absent)
+            link(previous.node, previous.handle, note.id, "in", previous.through || previous.bypassed ? "bypass" : "chain",
+                 previous.skipped, previous.absent)
             previous = {node:note.id,handle:"out"}
         }
         if (!opts?.spectrumPoints?.[point]) return previous
@@ -161,10 +162,12 @@ function describeGroup(lanes, lane, opts) {
             if (isTreatment(step)) ++treatments
             const masked = isHidden(hidden, owner.id, step, opts)
             if (masked) ++hiddenCount
-            if (masked && !showHidden && !opts?.spectrumPoints?.[owner.id+"@"+step.id] && !opts?.notes?.[owner.id+"@"+step.id]) {
+            if (masked && !showHidden) {
                 // Le lien traverse l'étape cachée sans gélule, en pointillé, et compte ce qu'il traverse
                 // (pastille ambre, § 10.4).
                 if (previous) previous = Object.assign({}, previous, {through: true, skipped: (previous.skipped || []).concat([step.id])})
+                // Masquer le traitement laisse en place les annotations du lien.
+                previous = probeAfter(owner, step, parentBand, depth, previous)
                 continue
             }
             const kind = nodeKind(step)

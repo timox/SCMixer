@@ -13,7 +13,9 @@ SoundIn
   → multiplication et décalage d’entrée → lissage optionnel
   → compresseur d’entrée → gain d’entrée
   → vumètre de source
-  → égaliseur de source [bandes → passe-haut → passe-bas]
+  → égaliseur de source
+  → passe-haut
+  → passe-bas
   → transposition
   → crossover + compresseurs grave / médium / aigu
   → mixage spatial et volume
@@ -23,11 +25,13 @@ SoundIn
 
 L’EQ, les filtres insérés, la transposition et le traitement multibande lisent et réécrivent le même bus privé de `width` canaux avec `In` / `ReplaceOut`. Les Synths HP et LP sont créés ou libérés depuis leur emplacement fixe ; retirer un filtre ne crée ni bus ni nœud de remplacement. Ils s’exécutent dans l’ordre des Synths de la source. Le mixage spatial convertit le résultat en stéréo et l’envoie aux deux bus de sortie. Les sources s’additionnent sur ces bus. Dans Mix, la somme stéréo conserve chaque paire gauche/droite et ajoute les entrées mono aux deux côtés. Ajouter une paire silencieuse conserve le niveau des autres. Les niveaux de plusieurs entrées actives peuvent s’additionner au-delà de 0 dBFS. Le choix « Spatialiser avec Splay » répartit les canaux de cette source dans leur ordre de lecture, avant sa balance et ses départs Master/Cue. Le mode est enregistré par source dans la session et les presets. Une ancienne configuration sans ce champ utilise la somme stéréo.
 
-Le compresseur d’entrée est incorporé au Synth d’entrée. Le crossover et les trois compresseurs de bande sont incorporés au Synth dynamique. Ce sont des étages visibles dans le graphe logique, mais pas des Synths indépendants. Le groupe de chaque source fixe l’ordre d’exécution de ses Synths ; le groupe des sources s’exécute avant celui des sorties.
+Le compresseur d’entrée possède son propre Synth. Le crossover et les trois compresseurs de bande sont incorporés au Synth dynamique. Ce sont des étages visibles dans le graphe logique, mais pas des Synths indépendants. Le groupe de chaque source fixe l’ordre d’exécution de ses Synths ; le groupe des sources s’exécute avant celui des sorties.
 
 ### Égaliseur des sources et des sorties
 
-Sur une source, les trois blocs de la chaîne ouvrent le même égaliseur. La courbe épaisse cumule en dB la réponse des bandes et celle des deux coupures à chaque fréquence. Le graphe audio conserve chaque nœud pour la sonde avant/après. Une variante de filtre dont la réponse est inconnue suspend le tracé cumulé. La fiche DSP et le contournement restent propres à chaque étage.
+Sur une source, les trois traitements se suivent. L’égaliseur règle le niveau des bandes. Le passe-haut atténue les graves du signal reçu, puis le passe-bas atténue les aigus du résultat. Chaque étage possède sa page, son état et sa fiche DSP. Contourner l’égaliseur laisse les deux filtres dans leur état enregistré, y compris au chargement d’une ancienne session. Si l’égaliseur masquait un filtre actif, cette session peut donc sonner différemment.
+
+La courbe épaisse de la page Égaliseur représente la chaîne mesurée. Chaque page de filtre montre la contribution théorique du seul filtre sélectionné. Lorsque le modèle est inconnu, la page indique que cette contribution est indisponible. On peut toujours mesurer le signal réel avant et après le filtre sur la carte.
 
 SuperCollider classe les coupures, les plateaux et les cloches dans sa famille de filtres d’égalisation. Son tutoriel sur les bus et son guide d’exécution placent le lecteur après le producteur. SCMixer choisit la position du compresseur d’entrée en amont de l’EQ. Une coupure appliquée ici agit donc sur un signal déjà comprimé. [BEQSuite](https://doc.sccode.org/Classes/BEQSuite.html) · [Tutoriel sur les bus](https://doc.sccode.org/Tutorials/Getting-Started/11-Busses.html) · [Ordre des nœuds](https://doc.sccode.org/Guides/Order-of-execution.html)
 

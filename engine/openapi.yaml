@@ -3303,7 +3303,7 @@ components:
       required: [inserted, bypass, low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
       properties:
         inserted: { type: boolean, default: false, description: "Présence de l’étage dans scsynth : false = aucun nœud (couloir vide, défaut d’une source neuve), true = nœud inséré à sa place fixe. Les réglages restent mémorisés lorsqu’il est retiré. Absent d’une session enregistrée avant le couloir vide : true." }
-        bypass: { type: boolean, default: false, description: "Contourne les bandes en conservant leurs réglages. Les passe-haut et passe-bas intégrés de source retrouvent leur activation individuelle à la reprise." }
+        bypass: { type: boolean, default: false, description: "Contourne les bandes en conservant leurs réglages. Le passe-haut et le passe-bas gardent chacun leur état, même lorsque l’égaliseur est contourné." }
         low: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BLowShelf.db en position 0..1 : db = (low × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         mid: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BPeakEQ.db en position 0..1 : db = (mid × 2 - 1) × rangeDb (0.5 = 0 dB)." }
         high: { type: number, minimum: 0, maximum: 1, default: 0.5, description: "BHiShelf.db en position 0..1 : db = (high × 2 - 1) × rangeDb (0.5 = 0 dB)." }
