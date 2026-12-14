@@ -301,7 +301,9 @@ export class VstInserts {
     this.closed = true;
     try {
       // Libérer le Synth VSTPlugin ferme le plug-in et son processus isolé ; sans sclang, l'arrêt de scsynth s'en charge.
-      for (const record of this.records.values()) {
+      // Serveur bloqué : aucune réponse à attendre, l'arrêt de scsynth est immédiat.
+      const stalled = [...this.records.values()].some((record) => record.status === 'unresponsive');
+      for (const record of stalled ? [] : this.records.values()) {
         if (record.directConfirmed || !this.openCommands.has(record)) continue;
         try {
           await this.restoreDirect(record);
