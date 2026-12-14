@@ -162,7 +162,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
     var snapshot, capture, getControl, done = false;
     var finish = { |code| if(done.not) { done = true; server.quit; SystemClock.sched(0.7, {code.exit;nil}) } };
     Server.default = server;
-    server.options.device = "MME : Mappeur de sons Microsoft - Output";
+    server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
     server.options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", ${scPath(path.join(engine, 'sc/plugins'))}];
     server.options.sampleRate = ${sampleRate};
     server.options.numInputBusChannels = 0;

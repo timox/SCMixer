@@ -145,7 +145,7 @@ expectChain = { |id, width, kinds|
 
 SystemClock.sched(50, { fail.("délai dépassé dans le test sclang"); nil });
 
-server.options.device = "MME : Mappeur de sons Microsoft - Output";
+server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 server.options.numInputBusChannels = 0;
 server.options.numOutputBusChannels = 8;
 server.options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", root +/+ "sc" +/+ "plugins"];

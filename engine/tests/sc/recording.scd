@@ -29,7 +29,7 @@ probeBuf = { var b = Buffer.alloc(server, 1), n = b.bufnum; server.sync; b.free;
 
 SystemClock.sched(55, { fail.("délai dépassé dans le test sclang"); nil });
 
-server.options.device = "MME : Mappeur de sons Microsoft - Output";
+server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 server.options.numInputBusChannels = 0;
 server.options.numOutputBusChannels = 8;
 

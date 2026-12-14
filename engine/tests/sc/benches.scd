@@ -27,7 +27,7 @@ probeBus = { var bus = Bus.audio(server, 2), index = bus.index; bus.free; index 
 
 SystemClock.sched(50, { fail.("délai dépassé dans le test sclang"); nil });
 
-server.options.device = "MME : Mappeur de sons Microsoft - Output";
+server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 server.options.numInputBusChannels = 0;
 server.options.numOutputBusChannels = 8;
 

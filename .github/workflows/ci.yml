@@ -89,8 +89,34 @@ jobs:
           New-Item -ItemType Directory -Force $tmp | Out-Null
           "TEMP=$tmp" | Out-File $env:GITHUB_ENV -Append
           "TMP=$tmp" | Out-File $env:GITHUB_ENV -Append
-      # scsynth a besoin d'un périphérique audio : le runner n'en a pas, ce module installe une carte virtuelle.
-      - uses: LABSN/sound-ci-helpers@v1
+      # scsynth a besoin d'un périphérique audio et le runner n'en a pas : TimoxVasio (dernière version stable,
+      # releases GitHub de timox/TimoxVasio) fournit le pilote ASIO « TimoxVasio », cadencé par l'horloge
+      # logicielle de son moteur. Les tests SuperCollider l'utilisent via SCMIXER_TEST_AUDIO_DEVICE.
+      - name: TimoxVasio (pilote ASIO et moteur, horloge logicielle)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'timoxvasio'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $release = gh release view --repo timox/TimoxVasio --json tagName,assets | ConvertFrom-Json
+          Write-Host "TimoxVasio $($release.tagName) : $(($release.assets | ForEach-Object name) -join ', ')"
+          gh release download $release.tagName --repo timox/TimoxVasio --pattern '*.zip' --dir $dir
+          Get-ChildItem $dir -Filter *.zip | ForEach-Object {
+            Expand-Archive $_.FullName -DestinationPath (Join-Path $dir $_.BaseName) -Force
+          }
+          $dll = Get-ChildItem $dir -Recurse -Filter TimoxVasio.dll | Select-Object -First 1
+          $engine = Get-ChildItem $dir -Recurse -Filter TimoxVirtualAsioEngine.exe | Select-Object -First 1
+          $register = Get-ChildItem $dir -Recurse -Filter register_drivers.ps1 | Select-Object -First 1
+          if (-not $dll -or -not $engine -or -not $register) {
+            throw "Release $($release.tagName) : TimoxVasio.dll, TimoxVirtualAsioEngine.exe ou register_drivers.ps1 introuvable dans les ZIP."
+          }
+          & $register.FullName -Action install -DllDirectory $dll.DirectoryName
+          # Sans pilote physique choisi, le moteur prend son horloge logicielle.
+          Start-Process -FilePath $engine.FullName -WorkingDirectory $engine.DirectoryName -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          if (-not (Get-Process TimoxVirtualAsioEngine -ErrorAction SilentlyContinue)) { throw 'Le moteur TimoxVasio ne tourne pas.' }
+          "SCMIXER_TEST_AUDIO_DEVICE=ASIO : TimoxVasio" | Out-File $env:GITHUB_ENV -Append
       - uses: actions/setup-node@v4
         with:
           node-version: 22
