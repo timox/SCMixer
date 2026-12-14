@@ -10,14 +10,15 @@ server.options.numInputBusChannels = 0;
 server.options.numOutputBusChannels = 2;
 (root +/+ "sc/graph.scd").load;
 server.waitForBoot({
-  var dc, gainNode, bus, master, cue, matrix, input, glitch, dyn, mix, group, levels, expect;
+  var key, drive, keyMix, detector, measure, dc, gainNode, bus, master, cue, matrix, input, glitch, dyn, mix, group, levels, expect;
   try {
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     ~mxServer = server;
     ~mxSynthDefTimeout = 5;
     ~mxSources = Dictionary.new;
-    ~mxBuildSourceDefs.(2).do { |def| if([\mx_inputGain_2, \mx_dyn_2, \mx_mix_2].includes(def.name)) { def.add } };
+    ~mxBuildSourceDefs.(2).do { |def| if([\mx_inputCompressor_2, \mx_inputGain_2, \mx_dyn_2, \mx_mix_2].includes(def.name)) { def.add } };
     ~mxMatrixSendDef.add;
+    SynthDef(\mxKeyTest, { |bus, amount=0| ReplaceOut.ar(bus, [DC.ar(0), K2A.ar(amount)]) }).add;
     SynthDef(\mxDcTest, { |bus| ReplaceOut.ar(bus, [DC.ar(-0.4), SinOsc.ar(20,0,0.2)]) }).add;
     SynthDef(\mxDcProbe, { |bus|
       var tick = Impulse.kr(10);
@@ -79,6 +80,33 @@ server.waitForBoot({
         or: { dc[1].inclusivelyBetween(0.193,0.201).not }) { Error("anti-DC " ++ active ++ " : " ++ dc).throw };
       ("MX-DC " ++ active ++ " " ++ dc).postln;
     };
+    // La clé arrive seulement à droite et après le compresseur dans l'ordre des nœuds.
+    group.freeAll;
+    key = Bus.audio(server,1);
+    Synth.tail(group,\mxDcTest,[\bus,bus]);
+    detector = Synth.tail(group,\mx_inputCompressor_2,[\bus,bus,\bypass,0]);
+    Synth.tail(group,\mxDcProbe,[\bus,bus]);
+    drive = Synth.tail(group,\mxKeyTest,[\bus,matrix]);
+    keyMix = Synth.tail(group,\mx_mix_2,[\bus,matrix,\out,master,\cueOut,cue,\keyOut,key]);
+    ~mxSources["src-1"] = (nodes:(inputCompressor:detector));
+    ~mxSources["src-2"] = (keyBus:key);
+    measure = { |expected|
+      var deadline = Main.elapsedTime + 2;
+      0.6.wait; dc = nil;
+      while { dc.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
+      if(dc.isNil or: { (dc[0]-expected).abs > 0.005 }) { Error("commande externe " ++ dc ++ " attendu " ++ expected).throw };
+      ("MX-KEY " ++ dc).postln;
+    };
+    ~mxSidechain.("src-1","src-2");
+    measure.(0.4);
+    drive.set(\amount,0.8);
+    measure.(0.4 * (8 ** -0.75));
+    keyMix.set(\volume,0,\mute,1);
+    measure.(0.4 * (8 ** -0.75));
+    server.makeBundle(nil,{ drive.moveBefore(detector); keyMix.moveAfter(drive) });
+    measure.(0.4 * (8 ** -0.75));
+    ~mxSidechain.("src-1",nil);
+    measure.(0.4 * (4 ** -0.75));
     finish.("MX-TEST-OK");
   } { |error| finish.("MX-TEST-FAIL " ++ error.errorString) };
 });

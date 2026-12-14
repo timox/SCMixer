@@ -167,6 +167,7 @@ export function removeSource(session, id) {
   return edit(session, (draft) => {
     draft.sources.splice(i, 1);
     draft.lanes = draft.lanes.filter((l) => l.sourceId !== id);
+    for (const lane of draft.lanes) if (lane.sidechainSourceId === id) delete lane.sidechainSourceId;
   });
 }
 

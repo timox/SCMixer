@@ -747,6 +747,7 @@ paths:
               required: [revision]
               properties:
                 revision: { type: integer, minimum: 1 }
+                sidechainSourceId: { type: [string, 'null'], description: Source de commande avant fader du compresseur d’entrée. Null rétablit la détection interne. }
                 solo: { type: boolean }
                 mute: { type: boolean }
       responses:
@@ -1922,6 +1923,7 @@ components:
         canSolo: { type: boolean, readOnly: true }
         mute: { type: boolean }
         solo: { type: boolean }
+        sidechainSourceId: { type: string, description: Source de commande avant fader. }
         removeReason: { type: string, readOnly: true }
         instrumented: { $ref: '#/components/schemas/LaneMeterHint' }
         destinationMeters: { type: array, readOnly: true, items: { $ref: '#/components/schemas/LaneMeterHint' } }

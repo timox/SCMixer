@@ -390,6 +390,37 @@ Rectangle {
             } finally { tab.showLanes=false }
         }
 
+        function test_laneSidechain() {
+            const step = {id:"comp",stage:"inputCompressor",model:"inputCompressor",type:"processing"}
+            targets.laneData = [
+                {id:"music",kind:"source",sourceId:"src-1",name:"Musique",width:2,steps:[step],revision:1},
+                {id:"mic",kind:"source",sourceId:"src-2",name:"Micro",width:1,steps:[],revision:1}]
+            targets.change = null
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!laneView())
+            const view = laneView()
+            try {
+                tryVerify(() => view.editable && view.lanes.length === 2)
+                view.openLane("music")
+                view.inspectorOpen = true
+                view.select(view.rowOf("music"),step)
+                tryVerify(() => !!findChild(view,"lane-sidechain"))
+                const combo = child(view,"lane-sidechain")
+                const sheet = child(view,"lane-sidechain-sheet")
+                sheet.sheet.hoveredRow = {keys:["sidechainSourceId"]}
+                verify(combo.highlightedBySheet)
+                sheet.sheet.hoveredRow = null
+                verify(!combo.highlightedBySheet)
+                compare(combo.count,2)
+                compare(combo.currentIndex,0)
+                combo.activated(1)
+                tryVerify(() => !!targets.change)
+                compare(targets.change.fields,{sidechainSourceId:"src-2"})
+                targets.change.done(null,"Refus de test")
+                compare(combo.currentIndex,0)
+            } finally { tab.showLanes=false }
+        }
+
         function test_laneInspectorWalksSteps() {
             const steps = Array.from({length:6}, (_,i) => ({id:"walk-"+i,stage:"eq",type:"processing",model:"eq",custom:true}))
             targets.laneData = [{id:"walk-lane",kind:"bus",name:"Long",width:2,steps,revision:1}]

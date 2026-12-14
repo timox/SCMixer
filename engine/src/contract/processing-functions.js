@@ -247,6 +247,12 @@ function sourceMixFunctions() {
       ),
       signal('array', 'Gain Cue lissé et gain linéaire de destination.'),
     ),
+    sanitize('Protège la commande avant fader contre un signal invalide.'),
+    fn(
+      'Out.ar',
+      signal('bus', 'Bus mono privé de commande attribué à cette source.'),
+      signal('channelsArray', 'Signal avant fader et sourdine, maximum absolu des canaux en multicanal.'),
+    ),
     sanitize('Isole chaque envoi après son gain pour protéger les autres contributions à Master et Cue.'),
     fn(
       'Out.ar',
@@ -349,6 +355,24 @@ export function fixedStageImplementations(extraBands, cascades) {
       ]),
       inputCompressor: stage('mx_inputCompressor_{width}', '~mxBandCompress', [
         ...SOURCE_BUS_FUNCTIONS,
+        fn(
+          'InFeedback.ar',
+          derived(
+            'bus',
+            ['sidechainSourceId'],
+            'Bus privé de la source choisie avant fader. Si elle joue après cette piste, lecture du bloc précédent.',
+          ),
+          signal('numChannels', 'Un canal de détection lié.'),
+        ),
+        fn(
+          'Select.ar',
+          derived(
+            'which',
+            ['sidechainSourceId'],
+            'Bus de commande attribué par le couloir, zéro pour la détection interne.',
+          ),
+          signal('array', 'Détecteur interne ou signal externe avant fader.'),
+        ),
         ...linkedCompression,
         ...GAIN_METER_FUNCTIONS,
       ]),

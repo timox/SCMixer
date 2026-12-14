@@ -74,6 +74,54 @@ Column {
             onClicked: cuts.open()
         }
     }
+    Loader {
+        width: parent.width
+        active: inspector.lane?.kind === "source" && inspector.step?.stage === "inputCompressor" && !inspector.step.custom
+        sourceComponent: ColumnLayout {
+            spacing: Theme.space1
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Commande du compresseur · avant fader")
+                    color: sidechain.highlightedBySheet ? Theme.focusRing : Theme.textPrimary
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+                DspSheetButton {
+                    id: keySheet
+                    objectName: "lane-sidechain-sheet"
+                    stage: "inputCompressor"
+                    readonly property var compressor: inspector.controller.parameters?.source?.inputCompressor || ({})
+                    descriptors: Object.assign({}, compressor, {fields: (compressor.fields || []).concat(compressor.laneFields || [])})
+                    value: Object.assign({}, inspector.step?.settings || {}, {sidechainSourceId: inspector.lane?.sidechainSourceId ?? null})
+                    dspLibrary: inspector.controller.dspLibrary
+                    dspTarget: ({scope: "source", targetId: inspector.lane?.sourceId || ""})
+                    context: ({width: inspector.lane?.width, targetLabel: inspector.row?.title})
+                    onClicked: openDetached()
+                }
+            }
+            Styled.ComboBox {
+                id: sidechain
+                objectName: "lane-sidechain"
+                readonly property bool highlightedBySheet: keySheet.highlightedKeys.includes("sidechainSourceId")
+                palette.buttonText: highlightedBySheet ? Theme.focusRing : Theme.textPrimary
+                HoverHandler {
+                    onHoveredChanged: keySheet.highlightControl("sidechainSourceId", hovered)
+                }
+                Layout.fillWidth: true
+                enabled: inspector.controller.editable
+                Accessible.name: qsTr("Source de commande avant fader")
+                readonly property var sources: inspector.controller.lanes.filter(l => l.kind === "source" && l.id !== inspector.lane?.id)
+                model: [qsTr("Détection interne")].concat(sources.map(l => l.name + " · " + l.sourceId))
+                readonly property int confirmed: 1 + sources.findIndex(l => l.sourceId === inspector.lane?.sidechainSourceId)
+                currentIndex: confirmed
+                onActivated: index => {
+                    currentIndex = Qt.binding(() => confirmed);
+                    inspector.controller.monitor(inspector.row, {sidechainSourceId: index ? sources[index - 1].sourceId : null}, false);
+                }
+            }
+        }
+    }
     // Étape VST3 : paramètres de l'effet et interface du plug-in, comme dans Inserts par source.
     Loader {
         width: parent.width

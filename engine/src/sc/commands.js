@@ -140,6 +140,10 @@ export function laneSendCode(session, previous) {
   const commands = [];
   for (const lane of session.lanes ?? []) {
     if (lane.kind !== 'source') continue;
+    // Les bus et nœuds peuvent changer même si les identifiants restent stables.
+    const key = lane.sidechainSourceId;
+    if (key || previous?.lanes?.some((l) => l.sourceId === lane.sourceId && l.sidechainSourceId))
+      commands.push('~mxSidechain.(' + sourceId(lane.sourceId) + ', ' + (key ? sourceId(key) : 'nil') + ')');
     const sends = laneSends(session, lane);
     const old = previous?.lanes?.find((l) => l.sourceId === lane.sourceId);
     if (old && isDeepStrictEqual(laneSends(previous, old), sends)) continue;

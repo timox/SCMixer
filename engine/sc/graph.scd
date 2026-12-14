@@ -696,7 +696,7 @@
 // nouvelle partent dans le MÊME bundle (mêmes blocs de contrôle), la nouvelle chaîne étant placée juste après l'ancienne.
 ~mxCreateSource = { |id, meterId, inputChannels, width, proc, old, sides|
   var server = ~mxServer;
-  var source, group, bus, nodes, kinds, args, bands, channels;
+  var source, group, bus, keyBus, nodes, kinds, args, bands, channels;
   var ramp = ~mxRemoveRamp.(server);
   if(old.isNil and: { ~mxSources[id].notNil }) {
     if(~mxSources[id][\pending] == true) { Error("Source en cours de création : " ++ id).throw };
@@ -738,6 +738,7 @@
     );
 
     bus = Bus.audio(server, width);
+    keyBus = Bus.audio(server, 1);
     nodes = IdentityDictionary.new;
     // Groupe et ses Synths dans un seul bundle sans horodatage (Bundled-Messages : les messages d'un
     // bundle sont exécutés ensemble) : le serveur ne voit jamais une chaîne partielle.
@@ -762,14 +763,14 @@
       if(~mxStagePresent.(proc, \lp)) { nodes[\lp] = Synth.tail(group, ~mxDefName.(kinds[\lp], width), [\bus, bus.index] ++ args[\lp]) };
       if(~mxStagePresent.(proc, \pitch)) { nodes[\pitch] = Synth.tail(group, ~mxDefName.(\pitch, width), [\bus, bus.index] ++ args[\pitch]) };
       if(~mxStagePresent.(proc, \dyn)) { nodes[\dyn] = Synth.tail(group, ~mxDefName.(\dyn, width), [\bus, bus.index] ++ args[\dyn]) };
-      nodes[\mix] = Synth.tail(group, ~mxDefName.(\mix, width), [\bus, bus.index,
+      nodes[\mix] = Synth.tail(group, ~mxDefName.(\mix, width), [\bus, bus.index, \keyOut, keyBus.index,
         \out, ~mxMasterBus.index, \cueOut, ~mxCueBus.index] ++ args[\mix]
         ++ if(width > 1) { sides.collect { |side,i| [("pairSide" ++ i).asSymbol, side] }.flat } { [] }
         ++ [\fadeSeconds, ramp]);
     });
 
     source = (id: id, meterId: meterId, inputChannels: channels, width: width,
-      group: group, bus: bus, nodes: nodes, kinds: kinds,
+      group: group, bus: bus, keyBus: keyBus, nodes: nodes, kinds: kinds,
       eqBypass: ~mxEffectiveEqBypass.(proc), filterEnabled: (hp: proc[\hp][\enabled], lp: proc[\lp][\enabled]),
       order: [\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix],
       pitchWindow: proc[\pitch][\windowSize]);
@@ -783,6 +784,7 @@
     // Échec après réservation : libère l'id et ce qui a déjà été alloué.
     if(group.notNil) { group.free };
     if(bus.notNil) { bus.free };
+    if(keyBus.notNil) { keyBus.free };
     if(old.notNil) {
       if(group.notNil) {
         old[\nodes][\mix].set(\fadeGate, 1);
@@ -815,8 +817,17 @@
     source[\group].free;
     ~mxLaneForget.(source[\laneProgram]);
     source[\bus].free;
+    source[\keyBus].free;
     nil
   });
+};
+
+~mxSidechain = { |id, key|
+  var node = ~mxSource.(id)[\nodes][\inputCompressor];
+  if(node.notNil) {
+    node.set(\keyBus, if(key.isNil) { 0 } { ~mxSource.(key)[\keyBus].index });
+  };
+  true
 };
 
 // Retrait : fondu à zéro (étage \mix), puis libération différée du groupe et du bus (voir l'en-tête).

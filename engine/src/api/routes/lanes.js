@@ -232,7 +232,13 @@ export function registerLaneRoutes(api, engine, variants) {
       if (lane.revision !== version) throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé.');
       const next = structuredClone(current);
       // Les couloirs de bande suivent leur répartiteur : l'annulation les rétablit avec lui.
-      before = { steps: lane.steps, solo: lane.solo, mute: lane.mute, bands: bandsUnder(current.lanes, lane) };
+      before = {
+        ...(lane.kind === 'source' ? { sidechainSourceId: lane.sidechainSourceId } : {}),
+        steps: lane.steps,
+        solo: lane.solo,
+        mute: lane.mute,
+        bands: bandsUnder(current.lanes, lane),
+      };
       const step = edit(findLane(next, lane.id), next);
       parse(Lanes, next.lanes, 'Couloirs');
       return { session: materialize(next, current), strictVst: step?.type === 'vst3' ? step.id : undefined };
@@ -408,12 +414,22 @@ export function registerLaneRoutes(api, engine, variants) {
     route(async (req, res) => {
       const data = parse(
         z
-          .strictObject({ revision, solo: z.boolean().optional(), mute: z.boolean().optional() })
-          .refine((v) => 'solo' in v || 'mute' in v),
+          .strictObject({
+            revision,
+            sidechainSourceId: z.string().min(1).nullable().optional(),
+            solo: z.boolean().optional(),
+            mute: z.boolean().optional(),
+          })
+          .refine((v) => 'solo' in v || 'mute' in v || 'sidechainSourceId' in v),
         req.body,
         'Écoute',
       );
       await change(req, res, data.revision, (lane) => {
+        if ('sidechainSourceId' in data) {
+          if (lane.kind !== 'source') throw new ApiError('VALIDATION', 400, 'Une source est requise.');
+          if (data.sidechainSourceId) lane.sidechainSourceId = data.sidechainSourceId;
+          else delete lane.sidechainSourceId;
+        }
         for (const key of ['solo', 'mute'])
           if (key in data) {
             if (data[key]) lane[key] = true;

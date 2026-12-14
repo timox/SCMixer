@@ -220,10 +220,12 @@
     })),
     // dsp:end mx_smoothing_{width}
     // dsp:begin mx_inputCompressor_{width}
-    ~mxFinalizeTrace.(SynthDef(name.(\inputCompressor), { |bus|
+    ~mxFinalizeTrace.(SynthDef(name.(\inputCompressor), { |bus, keyBus=0|
       var sig = In.ar(bus, w);
+      // Si la source de commande suit cette piste, son dernier bloc reste disponible.
+      var control = Select.ar(keyBus > 0, [linked.(sig, w), InFeedback.ar(keyBus, 1)]);
       // graph:begin compressInput
-      sig = ~mxTraceStage.(\inputCompressor, \compressInput, { ~mxBandCompress.(sig, linked.(sig, w), nil)[0] });
+      sig = ~mxTraceStage.(\inputCompressor, \compressInput, { ~mxBandCompress.(sig, control, nil)[0] });
       // graph:end compressInput
       ReplaceOut.ar(bus, sig);
     })),
@@ -366,7 +368,7 @@
     // Entrée et retrait : le VarLag part de 0 (start fixe : état initial d'un fondu d'entrée) vers fadeGate 1 ; fadeGate 0 au
     // retrait ; rampe linéaire de fadeSeconds, avant /n_free (graph.scd).
     // dsp:begin mx_mix_{width}
-    SynthDef(name.(\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1)|
+    SynthDef(name.(\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1), keyOut=0|
       var input = In.ar(bus, w);
       var lg = { |field, default| ~mxLg.(nil, field, default) };
       var volume = lg.(\volume, 1);
@@ -394,6 +396,8 @@
       if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
         (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };
       };
+      // Détection liée avant volume, panoramique, mute, solo et envois.
+      Out.ar(keyOut, Sanitize.ar(linked.(input, w)) * (keyOut > 0));
       Out.ar(out, masterSig);
       Out.ar(cueOut, cueSig);
     })
