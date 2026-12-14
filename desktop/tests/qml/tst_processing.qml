@@ -420,7 +420,7 @@ Rectangle {
 
         function test_laneClip() {
             const step = {id:"clip",stage:"laneClip",model:"laneClip",type:"processing",custom:true,
-                bypass:true,canBypass:true,settings:{thresholdDb:0,soft:false,oversample:false}}
+                bypass:true,canBypass:true,settings:{thresholdDb:0,soft:false,startPct:80,oversample:false}}
             targets.laneData = [{id:"music",kind:"source",sourceId:"src-1",name:"Musique",width:2,steps:[step],revision:1}]
             targets.change = null
             mouseClick(child(tab,"pick-lanes"))
@@ -435,8 +435,8 @@ Rectangle {
                 const controls = child(view,"lane-custom-controls")
                 compare(controls.title,"Écrêteur")
                 const guide = child(view,"lane-step-guide")
-                verify(guide.visible && guide.text.includes("sous le seuil"))
-                compare(controls.shownCount,3)
+                verify(guide.visible && guide.text.includes("début de saturation"))
+                compare(controls.shownCount,4)
                 compare(controls.descriptors.implementation.synthDef,"mx_laneClip_{width}")
                 const twice = Object.assign({},step,{settings:{thresholdDb:0,soft:false,oversample:true}})
                 compare(view.stepDescriptor(view.lanes[0],twice).implementation.synthDef,"mx_laneClip2x_{width}")

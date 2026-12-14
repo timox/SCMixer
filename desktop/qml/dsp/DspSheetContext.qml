@@ -21,7 +21,7 @@ QtObject {
     readonly property string targetLabel: context.targetLabel || dspTarget?.displayName
         || (stageRef.scope === "output" && stageRef.target === "master" ? qsTr("Master")
             : stageRef.scope === "output" && stageRef.target === "cue" ? qsTr("Cue") : stageRef.target)
-    readonly property var implementation: Model.implementation(descriptors, value)
+    readonly property var implementation: Model.implementation(descriptors, value, appliedVariant)
     readonly property var functions: Model.atWidth(implementation?.functions, context.width)
     readonly property var signatures: Model.atWidth(implementation?.calls, context.width)
     readonly property var localDocs: Model.linkedDocs(signatures, docs)

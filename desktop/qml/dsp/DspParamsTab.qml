@@ -132,19 +132,6 @@ ScrollView {
             visible: text !== ""
         }
         Repeater {
-            model: definitions.sheet.appliedVariant?.controls || []
-            delegate: ParameterRow {
-                required property var modelData
-                objectName: "dsp-variable-" + modelData.name
-                argumentName: modelData.name
-                access: "direct"
-                keys: [modelData.name]
-                impact: qsTr("Variable de la formule appliquée · valeur %1 · plage %2 à %3")
-                    .arg(definitions.sheet.appliedVariant?.values?.[modelData.name] ?? modelData["default"])
-                    .arg(modelData.min).arg(modelData.max)
-            }
-        }
-        Repeater {
             model: Object.keys((definitions.sheet.implementation || {}).controls || {})
             delegate: ParameterRow {
                 required property string modelData

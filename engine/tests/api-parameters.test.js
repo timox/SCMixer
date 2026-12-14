@@ -340,3 +340,21 @@ test("conversions publiées : fréquence des filtres en linexp, gains d'EQ en bi
   assert.deepEqual(flat.get('source:pitch.blend').display, { kind: 'crossfade', unit: '%' });
   assert.equal([...flat.values()].filter((f) => f.display).length, 13 + inputGains.length);
 });
+
+test('les étapes à variantes relient le nom utilisateur au NamedControl de la SynthDef', () => {
+  const catalog = buildParameterCatalog();
+  for (const stage of [catalog.source.hp, catalog.source.lp, catalog.output.compressor, catalog.output.limiter]) {
+    const { argument, functions, calls } = stage.variantControl;
+    assert.equal(argument, 'mxVar{index}');
+    assert.deepEqual(calls, [
+      { name: 'NamedControl.kr', arguments: ['name', 'values', 'lags', 'fixedLag', 'spec'], doc: 'NamedControl' },
+    ]);
+    assert.deepEqual(
+      functions[0].parameters.map((p) => [p.name, p.controls]),
+      [
+        ['name', ['{control}']],
+        ['values', ['{control}']],
+      ],
+    );
+  }
+});

@@ -47,6 +47,17 @@ Item {
             }
         }
     }
+    DspSheetContext {
+        id: sheet
+        descriptors: ({
+            implementation: {args:["freq"], functions:[], calls:[]},
+            variantControl: {
+                argument:"mxVar{index}",
+                calls:[{name:"NamedControl.kr",doc:"NamedControl",arguments:["name","values","lags","fixedLag","spec"]}],
+                functions:[{name:"NamedControl.kr",parameters:[{name:"values",controls:["{control}"],impact:"{argument} = {default}"}]}]
+            }
+        })
+    }
     TestCase {
         name: "DspVariantLayout"
         when: windowShown
@@ -101,6 +112,18 @@ Item {
             compare(variable.confirmedValue, 0.7)
             panel.appliedVariant = null
             compare(panel.control("niveau"), null)
+        }
+        function test_variableDocumentation() {
+            sheet.appliedVariant = {controls:[{name:"gainA","default":1},{name:"gainB","default":0.4}]}
+            compare(sheet.implementation.mapping.mxVar1, "gainB")
+            compare(sheet.implementation.args, ["freq","mxVar0","mxVar1"])
+            compare(sheet.signatures.length, 1)
+            compare(sheet.localDocs[0].name, "NamedControl")
+            compare(sheet.functions[1].parameters[0].controls, ["gainB"])
+            compare(sheet.functions[1].parameters[0].impact, "mxVar1 = 0.4")
+            sheet.appliedVariant = null
+            compare(sheet.signatures.length, 0)
+            compare(sheet.implementation.args, ["freq"])
         }
         function test_variableDeclaration() {
             const view = editor(355)

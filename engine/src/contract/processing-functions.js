@@ -476,12 +476,18 @@ function laneClipFunctions(twice) {
       derived('hi', ['thresholdDb'], 'Seuil positif en amplitude. En ×2, borne également les rebonds après filtrage.'),
     ),
     fn(
+      'Clip.ar',
+      audio,
+      derived('lo', ['thresholdDb', 'startPct'], 'Opposé du début de saturation en amplitude.'),
+      derived('hi', ['thresholdDb', 'startPct'], 'Part linéaire du signal. Seul l’excédent signé est traité par tanh.'),
+    ),
+    fn(
       'Select.ar',
       direct('which', 'soft', 'Franc par défaut, doux si coché.'),
       derived(
         'array',
-        ['thresholdDb', 'soft'],
-        'Franc borne les échantillons. Doux applique seuil × tanh(signal / seuil) indépendamment par canal.',
+        ['thresholdDb', 'soft', 'startPct'],
+        'Franc borne les échantillons. En mode doux, A = seuil × startPct / 100 en amplitude et R = seuil − A. Au-delà de A, la valeur absolue devient A + R × tanh((|signal| − A) / R), signe conservé. Si R = 0, écrêtage franc.',
       ),
     ),
     ...(twice
@@ -521,7 +527,7 @@ function laneClipFunctions(twice) {
       direct('which', 'soft', 'Applique la courbe sélectionnée à la crête.'),
       derived(
         'array',
-        ['thresholdDb'],
+        ['thresholdDb', 'startPct'],
         'Rapport de crête après et avant la courbe, avant décimation. Au silence le gain vaut 1.',
       ),
     ),

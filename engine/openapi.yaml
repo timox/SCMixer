@@ -2012,6 +2012,7 @@ components:
       properties:
         thresholdDb: { type: number, minimum: -80, maximum: 0, default: 0, description: Seuil symétrique en dBFS. }
         soft: { type: boolean, default: false, description: Courbe tanh au lieu de la coupure franche. }
+        startPct: { type: number, minimum: 0, maximum: 100, default: 80, description: Début de saturation en pourcentage du plafond en amplitude en mode doux. Les sessions historiques sans ce champ utilisent 0. }
         oversample: { type: boolean, default: false, description: Fréquence double avec filtrage FIR et retard de 7 échantillons. }
     LaneStep:
       type: object
@@ -2403,6 +2404,14 @@ components:
         channels: { type: string, description: "Largeur de canal prise en charge." }
         structural: { type: array, items: { type: string }, description: "Contrôles de câblage gérés par SCMixer, sans widget DSP (par exemple bus)." }
         variants: { const: true, description: Cet étage permet de dupliquer sa SynthDef et de modifier la formule. }
+        variantControl:
+          type: object
+          description: "Modèle par variable déclarée. {index} représente sa position depuis zéro, {argument} la clé DSP, {control} le nom dans la formule, {default}, {min} et {max} les valeurs déclarées."
+          required: [argument, functions, calls]
+          properties:
+            argument: { type: string }
+            functions: { type: array, items: { $ref: '#/components/schemas/DspFunction' } }
+            calls: { type: array, items: { $ref: '#/components/schemas/DspCall' } }
         implementation:
           type: object
           description: "Fonction SuperCollider interne, choix fixes et correspondance avec les champs du catalogue."

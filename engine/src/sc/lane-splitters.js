@@ -112,12 +112,12 @@ function plan(lane, session) {
           args: { frequency, replace: Number(replace), fade: Number(fade), emitting: Number(emitting) },
         });
       } else if (step.type === 'processing' && step.stage === 'laneClip') {
-        const { thresholdDb, soft, oversample } = step.settings;
+        const { thresholdDb, soft, startPct = 0, oversample } = step.settings;
         ops.push({
           kind: oversample ? 'laneClip2x' : 'laneClip',
           id: step.id,
           bus,
-          args: { thresholdDb, soft: Number(soft) },
+          args: { thresholdDb, soft: Number(soft), startPct },
         });
       } else if (step.type === 'processing' && (stages.has(step.stage) || step.scope === 'output')) {
         const { stage, settings } = step;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { controlKey } from './variant-controls.js';
 import { LaneTone, defaultLaneTone, LaneClip, defaultLaneClip } from './lanes.js';
 import {
   SourceProcessing,
@@ -446,6 +447,26 @@ const withCalls = (entry) => ({
   calls: catalogCalls(entry.functions),
 });
 
+// Les déclarations sont propres à chaque instance. Le modèle public emploie la même clé
+// que le générateur de SynthDef et les messages envoyés à scsynth.
+const variantControl = withCalls({
+  argument: controlKey('{index}'),
+  functions: [
+    {
+      name: 'NamedControl.kr',
+      parameters: [
+        argument('name', 'derived', '{control} correspond à l’argument {argument} dans la SynthDef.', ['{control}']),
+        argument(
+          'values',
+          'direct',
+          'Valeur initiale {default}, plage {min} à {max}. Réglage par instance à fréquence de contrôle, sans lissage ajouté.',
+          ['{control}'],
+        ),
+      ],
+    },
+  ],
+});
+
 const SMOOTHING_IMPLEMENTATION = {
   name: '~mxSmoothWave',
   synthDef: 'mx_smoothing_{width}',
@@ -584,6 +605,7 @@ function stage(schema, meta, defaults, prefix, label, appliesTable = {}, catalog
           channels: catalog.channels,
           structural: catalog.structural || [],
           variants: true,
+          variantControl,
           synthDefs,
         }
       : {}),
@@ -796,6 +818,11 @@ for (const name of ['mx_laneClip_{width}', 'mx_laneClip2x_{width}']) {
       {
         thresholdDb: ['Seuil', 'dBFS', 'Plafond symétrique de la courbe par canal.'],
         soft: ['Doux (tanh)', undefined, 'Décoché pour un écrêtage franc.'],
+        startPct: [
+          'Début de saturation (doux)',
+          '%',
+          'Pourcentage du plafond en amplitude. En mode doux, la courbe reste linéaire jusque-là. 0 % reprend le tanh historique, 100 % donne un écrêtage franc. Sans effet en mode franc.',
+        ],
         oversample: [
           'Suréchantillonnage ×2',
           undefined,

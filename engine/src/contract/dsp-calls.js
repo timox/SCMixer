@@ -3,6 +3,7 @@ const FILTER_ARGS = 'in freq rq mul add';
 const PASS_ARGS = 'in freq mul add';
 const SHELF_ARGS = 'in freq rs db mul add';
 const SIGNATURES = {
+  'NamedControl.kr': 'name values lags fixedLag spec',
   'DC.ar': 'in',
   'Impulse.kr': 'freq phase mul add',
   'A2K.kr': 'in',
