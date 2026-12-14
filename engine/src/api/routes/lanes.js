@@ -97,7 +97,7 @@ function presentLane(lane, session, engine, variants) {
   for (const step of lane.steps) {
     if (
       !step.variantId &&
-      (['inputCompressor', 'bandCompressor', 'limiter', 'clipper'].includes(step.stage) ||
+      (['inputCompressor', 'bandCompressor', 'limiter', 'clipper', 'laneClip'].includes(step.stage) ||
         (step.stage === 'compressor' && ['Compander', 'CompanderD', 'FaustRMS'].includes(step.model)))
     )
       step.gainReduction = { event: 'laneGainReduction', target: step.id };

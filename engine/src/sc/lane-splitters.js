@@ -99,6 +99,14 @@ function plan(lane, session) {
             ...(gated && { args: { leftGain: i === 1 ? heard(bands[0]) : 1, rightGain: heard(bands[i]) } }),
             ...(i === 1 && { bands: bands.map((b, j) => [b.id, buses[j]]) }),
           });
+      } else if (step.type === 'processing' && step.stage === 'laneClip') {
+        const { thresholdDb, soft, oversample } = step.settings;
+        ops.push({
+          kind: oversample ? 'laneClip2x' : 'laneClip',
+          id: step.id,
+          bus,
+          args: { thresholdDb, soft: Number(soft) },
+        });
       } else if (step.type === 'processing' && (stages.has(step.stage) || step.scope === 'output')) {
         const { stage, settings } = step;
         let kind = stage === 'bandCompressor' ? 'dyn' : stage;

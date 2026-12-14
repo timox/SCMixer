@@ -799,9 +799,13 @@ ColumnLayout {
                 id: u.step
             }, u.inverse, true);
     }
+    function stepDescriptor(lane, step) {
+        if (step?.stage === "laneClip")
+            return parameters?.internalSynthDefs?.[step.settings?.oversample ? "mx_laneClip2x_{width}" : "mx_laneClip_{width}"];
+        return parameters?.[step?.custom ? step.scope || "source" : lane?.kind]?.[step?.stage];
+    }
     function title(lane, step) {
-        const catalog = parameters?.[lane.kind]?.[step.stage];
-        return (step.custom ? parameters?.[step.scope || "source"]?.[step.stage]?.label : catalog?.label) || step.plugin?.name || (step.stage === "bandCompressor" ? qsTr("Compresseur multibande") : "") || ({
+        return stepDescriptor(lane, step)?.label || step.plugin?.name || (step.stage === "bandCompressor" ? qsTr("Compresseur multibande") : "") || ({
                 processing: qsTr("Traitement"),
                 splitter: qsTr("Répartiteur"),
                 sum: qsTr("Somme"),
@@ -812,7 +816,7 @@ ColumnLayout {
     // hors champs de référence (bornes, plage) et hors champs dont la conversion d'affichage n'est pas rendue ici.
     // shortcut: « clé » = les deux premiers champs retenus ; à remplacer si l'API publie les réglages clés d'une étape.
     function keySettings(lane, step) {
-        const descriptor = parameters?.[step.custom ? step.scope || "source" : lane.kind]?.[step.stage];
+        const descriptor = stepDescriptor(lane, step);
         const settings = step.settings;
         if (!descriptor?.fields || !settings)
             return [];

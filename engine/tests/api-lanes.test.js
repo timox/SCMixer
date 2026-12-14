@@ -626,3 +626,38 @@ test('commande avant fader : choix, cycles, annulation, redémarrage et retrait'
   assert.equal((await h.call('GET', path(a))).body.sidechainSourceId, undefined);
   assert.match(code(), /~mxSidechain\.\("src-1", nil\)/);
 });
+
+test('écrêteur insérable : contournement initial, seuil, courbe, ×2, reprise et retrait', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const path = '/api/lanes/' + lane.id + '/steps';
+  const after = lane.steps.find((s) => s.stage === 'bandCompressor').id;
+  assert.ok(lane.library.find((o) => o.stage === 'laneClip').after.includes(after));
+  const result = await h.call('POST', path, { revision: lane.revision, type: 'processing', stage: 'laneClip', after });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  const clip = result.body.lane.steps.find((s) => s.stage === 'laneClip');
+  assert.equal(clip.bypass, true);
+  assert.deepEqual(clip.settings, { thresholdDb: 0, soft: false, oversample: false });
+  assert.equal(clip.gainReduction.target, clip.id);
+  const edit = (body) => h.call('PATCH', path + '/' + clip.id, body);
+  const last = () => h.langs.at(-1).commands().at(-1);
+  for (const settings of [{ thresholdDb: 1 }, { thresholdDb: -81 }, { soft: 1 }, { oversample: 2 }])
+    assert.equal((await edit({ settings })).status, 400);
+  assert.equal((await edit({ bypass: false })).status, 200);
+  assert.match(last(), /kind: "laneClip"/);
+  assert.equal((await edit({ settings: { thresholdDb: -6, soft: true } })).status, 200);
+  assert.match(last(), /~mxLaneSet.*thresholdDb: -6.*soft: 1/);
+  const changed = await edit({ settings: { oversample: true } });
+  assert.equal(changed.status, 200);
+  assert.match(last(), /kind: "laneClip2x"/);
+  await h.engine.restart();
+  assert.match(h.langs.at(-1).commands().join('\n'), /kind: "laneClip2x".*thresholdDb: -6.*soft: 1/);
+  const bypass = await edit({ bypass: true });
+  assert.equal(bypass.status, 200);
+  assert.doesNotMatch(last(), /kind: "laneClip/);
+  const removed = await h.call('DELETE', path + '/' + clip.id + '?revision=' + bypass.body.lane.revision);
+  assert.equal(removed.status, 200);
+  assert.ok(!removed.body.lane.steps.some((s) => s.id === clip.id));
+});

@@ -33,7 +33,7 @@ var live = { |def|
 ~mxServer = nil;
 (root +/+ "sc" +/+ "graph.scd").load;
 [1, 2, 3, 8, 64, 256].do { |w|
-  (~mxBuildSourceDefs.(w) ++ ~mxLaneDefs.(w)).do { |def| ("MX-WIRE " ++ w ++ " " ++ def.name ++ " " ++ live.(def)).postln };
+  (~mxBuildSourceDefs.(w) ++ ~mxLaneDefs.(w) ++ [~mxLaneClipDef.(w,false), ~mxLaneClipDef.(w,true)]).do { |def| ("MX-WIRE " ++ w ++ " " ++ def.name ++ " " ++ live.(def)).postln };
 };
 // Sorties : les trois modèles (mêmes graphes que dans ~mxInit, ~mxBuildOutputDefs) et écrivain matériel.
 (~mxBuildOutputDefs.(true) ++ [~mxOutputWriterDef, ~mxMatrixSendDef]).do { |def| ("MX-WIRE 0 " ++ def.name ++ " " ++ live.(def)).postln };

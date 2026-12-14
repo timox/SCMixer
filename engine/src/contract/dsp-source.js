@@ -96,6 +96,8 @@ export const LANE_SNIPPETS = {
       [...files.get(file).keys()].map((name) => [name, sc(file, name)]),
     ),
   ),
+  'mx_laneClip_{width}': sc(laneFile, 'mxLaneClip'),
+  'mx_laneClip2x_{width}': sc(laneFile, 'mxLaneClip'),
   mx_output_writer: sc(outputFile, 'mx_output_writer'),
   mx_output_reader: sc(outputFile, 'mx_output_reader'),
 };

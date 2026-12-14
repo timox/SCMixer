@@ -305,6 +305,7 @@ test('aucun paramètre caché : tout contrôle déclaré est branché, hors cas 
 
 test("aucune constante figée en position d'argument d'un UGen audité", async () => {
   const domainConstants = (c, name) =>
+    (/^mx_laneClip(2x)?_\d+$/.test(name) && c.ugen === 'Select' && c.index === 1 && c.value === 1) || // gain unité au silence, mesure seule
     c.ugen === 'SendPeakRMS' || // propriétés de mesure fixes (décision du contrôleur : 10 Hz, 0.25 s, nom de commande)
     (c.ugen === 'LinExp' && (c.index === 1 || c.index === 2)) || // domaine 0..1 du contrat
     (c.ugen === 'VarLag' && c.index >= 2) || // curvature, warp, start : EXCLUSIONS (rampe linéaire fixe, fixée à la construction)
@@ -336,9 +337,23 @@ test("aucun multiplicateur ni décalage caché appliqué à la sortie d'un filtr
 });
 
 test('aucune constante numérique sur le chemin audio entre traitement et sortie (Select, Sum, XFade, Mix)', async () => {
-  // Seule exception : matrice mid/side des sorties, facteur 0.5 sur (L + R) et (L - R), sans paramètre (structure).
+  // Matrice mid/side des sorties, facteur 0.5 sur (L + R) et (L - R), sans paramètre (structure).
   const msMatrix = (p) => p.op === 'BinaryOpUGen/*' && p.value === 0.5;
   for (const [name, def] of await defs()) {
+    const fir = /^mx_laneClip2x_(\d+)$/.exec(name);
+    if (fir) {
+      // Deux phases FIR à gain unité et moyenne de décimation, vérifiées coefficient par coefficient.
+      const taps = Array.from({ length: 8 }, (_, i) => {
+        const t = (i - 3.5) * Math.PI;
+        return (Math.sin(t) / t) * (1 + Math.cos(t / 4));
+      });
+      const weights = taps.map((x) => x / taps.reduce((a, b) => a + b));
+      const expected = Array.from({ length: Number(fir[1]) }, () => [...weights, ...weights, 0.5]).flat();
+      assert.ok(def.path.every((p) => p.op === 'BinaryOpUGen/*' && p.index === 1));
+      const round = (x) => Number(x.toFixed(7));
+      assert.deepEqual(def.path.map((p) => round(p.value)).sort(), expected.map(round).sort());
+      continue;
+    }
     const offenders = def.path.filter((p) => !(['mx_output_base', 'mx_output_sideHpf'].includes(name) && msMatrix(p)));
     assert.deepEqual(offenders, [], `${name} : constante numérique après traitement`);
     if (['mx_output_base', 'mx_output_sideHpf'].includes(name))

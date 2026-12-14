@@ -20,6 +20,7 @@ Ce montage nécessite deux sorties indépendantes pour les enceintes et le casqu
 
 ## Dans la version de développement
 
+- **Écrêter une piste**. Dans Traitements → Couloirs, faites un clic droit sur une liaison de Renoise ou d’une autre source et choisissez **Ajouter ici depuis la bibliothèque… → Écrêteur · franc / doux**. L’étape est contournée à l’insertion. Dans l’inspecteur, réglez le seuil puis cliquez sur **Réactiver**. La carte indique la réduction de crête. Le mode doux arrondit les transitoires. Le ×2 réduit le repliement spectral et ajoute sept échantillons de retard sans compensation des chemins parallèles.
 - **Faire baisser la musique quand vous parlez**. Dans la carte des couloirs, sélectionnez le compresseur d’entrée de la musique et ouvrez son inspecteur. Choisissez le micro comme commande, rendez le compresseur actif et réglez le seuil. Le volume et la sourdine du micro ne changent pas la détection. Pour revenir au fonctionnement habituel, choisissez « Détection interne ».
 - **Repérer une coupure**. Faites un clic droit sur les liaisons avant et après le traitement, puis choisissez « Mesurer le spectre ici ». Cliquez sur chaque sonde pour comparer les niveaux, la sonie et les anomalies. Si le vumètre bouge sans son audible, vérifiez le décalage continu. Le filtre anti-DC à 5 Hz se trouve dans Entrée et reste désactivé par défaut.
 

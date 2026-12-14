@@ -390,6 +390,34 @@ Rectangle {
             } finally { tab.showLanes=false }
         }
 
+        function test_laneClip() {
+            const step = {id:"clip",stage:"laneClip",model:"laneClip",type:"processing",custom:true,
+                bypass:true,canBypass:true,settings:{thresholdDb:0,soft:false,oversample:false}}
+            targets.laneData = [{id:"music",kind:"source",sourceId:"src-1",name:"Musique",width:2,steps:[step],revision:1}]
+            targets.change = null
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!laneView())
+            const view = laneView()
+            try {
+                tryVerify(() => view.editable && view.lanes.length === 1)
+                view.openLane("music")
+                view.inspectorOpen = true
+                view.select(view.rowOf("music"),step)
+                tryVerify(() => !!findChild(view,"lane-custom-controls"))
+                const controls = child(view,"lane-custom-controls")
+                compare(controls.title,"Écrêteur")
+                compare(controls.shownCount,3)
+                compare(controls.descriptors.implementation.synthDef,"mx_laneClip_{width}")
+                const twice = Object.assign({},step,{settings:{thresholdDb:0,soft:false,oversample:true}})
+                compare(view.stepDescriptor(view.lanes[0],twice).implementation.synthDef,"mx_laneClip2x_{width}")
+                controls.send("soft",true)
+                tryVerify(() => !!targets.change)
+                compare(targets.change.fields,{settings:{soft:true}})
+                targets.change.done(null,"Refus de test")
+                compare(controls.value.soft,false)
+            } finally { tab.showLanes=false }
+        }
+
         function test_laneSidechain() {
             const step = {id:"comp",stage:"inputCompressor",model:"inputCompressor",type:"processing"}
             targets.laneData = [
