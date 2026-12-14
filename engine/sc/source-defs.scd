@@ -204,7 +204,7 @@
       // graph:begin inputRead
       var sig = ~mxTraceStage.(\input, \inputRead, {
         var channels = Array.fill(w, { |i| ("inputChannel" ++ i).asSymbol.ir(i) });
-        SoundIn.ar(channels, ~mxLg.(nil, \mul, 1), ~mxLg.(nil, \add, 0))
+        Sanitize.ar(SoundIn.ar(channels, ~mxLg.(nil, \mul, 1), ~mxLg.(nil, \add, 0)))
       });
       // graph:end inputRead
       ReplaceOut.ar(bus, sig);
@@ -334,7 +334,9 @@
     // chaque cascade est formée de deux filtres identiques (mul et add propres à chaque UGen).
     // dsp:begin mx_dyn_{width}
     ~mxFinalizeTrace.(SynthDef(name.(\dyn), { |bus|
-      var sig = In.ar(bus, w);
+      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut
+      // sinon rester dans leur état et ressortir à la première bande réactivée.
+      var sig = Sanitize.ar(In.ar(bus, w));
       var cl = { |field, default| ~mxLg.(\crossover, field, default) };
       // graph:begin crossoverBands
       var bands = ~mxTraceStage.('bandCompressor.crossover', \crossoverBands, {
@@ -383,8 +385,8 @@
         var pair = sum + ((spatial - sum) * useSplay);
         Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)
       };
-      var masterSig = stereo * masterSend;
-      var cueSig = stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]);
+      var masterSig = Sanitize.ar(stereo * masterSend);
+      var cueSig = Sanitize.ar(stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]));
       if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
         (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };
       };

@@ -377,6 +377,26 @@
             ]
           },
           {
+            "name": "Sanitize.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Isole chaque envoi après son gain pour protéger les autres contributions à Master et Cue.",
+                "controls": []
+              },
+              {
+                "name": "replace",
+                "access": "fixed",
+                "impact": "Remplace les NaN, infinis et nombres dénormalisés.",
+                "controls": [],
+                "constraint": {
+                  "project": "Zéro, valeur par défaut de SuperCollider. Aucun plafonnement des amplitudes normales."
+                }
+              }
+            ]
+          },
+          {
             "name": "Out.ar",
             "parameters": [
               {
@@ -496,12 +516,12 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "SynthDef(name.(\\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1)|\n      var input = In.ar(bus, w);\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      var volume = lg.(\\volume, 1);\n      var cue = lg.(\\cue, 0);\n      var mute = lg.(\\mute, 0);\n      var position = lg.(\\balance, 0.5) * 2 - 1;\n      var panLevel = lg.(\\panLevel, 1);\n      var balanceLevel = lg.(\\balanceLevel, 1);\n      var useSplay = lg.(\\useSplay, 0);\n      var spread = lg.(\\spread, 1);\n      var splayLevel = lg.(\\splayLevel, 1);\n      var center = lg.(\\center, 0);\n      var levelComp = lg.(\\levelComp, 0.5);\n      var level = volume * (1 - mute) * VarLag.kr(fadeGate, fadeSeconds, warp: \\linear, start: 0);\n      var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {\n        // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.\n        var sides = Array.fill(w, { |i| (\"pairSide\" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });\n        var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];\n        var spatial = Splay.ar(input, spread, splayLevel, center, levelComp);\n        var pair = sum + ((spatial - sum) * useSplay);\n        Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)\n      };\n      var masterSig = stereo * masterSend;\n      var cueSig = stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]);\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };\n      };\n      Out.ar(out, masterSig);\n      Out.ar(cueOut, cueSig);\n    })",
+        "code": "SynthDef(name.(\\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1)|\n      var input = In.ar(bus, w);\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      var volume = lg.(\\volume, 1);\n      var cue = lg.(\\cue, 0);\n      var mute = lg.(\\mute, 0);\n      var position = lg.(\\balance, 0.5) * 2 - 1;\n      var panLevel = lg.(\\panLevel, 1);\n      var balanceLevel = lg.(\\balanceLevel, 1);\n      var useSplay = lg.(\\useSplay, 0);\n      var spread = lg.(\\spread, 1);\n      var splayLevel = lg.(\\splayLevel, 1);\n      var center = lg.(\\center, 0);\n      var levelComp = lg.(\\levelComp, 0.5);\n      var level = volume * (1 - mute) * VarLag.kr(fadeGate, fadeSeconds, warp: \\linear, start: 0);\n      var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {\n        // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.\n        var sides = Array.fill(w, { |i| (\"pairSide\" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });\n        var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];\n        var spatial = Splay.ar(input, spread, splayLevel, center, levelComp);\n        var pair = sum + ((spatial - sum) * useSplay);\n        Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)\n      };\n      var masterSig = Sanitize.ar(stereo * masterSend);\n      var cueSig = Sanitize.ar(stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]));\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };\n      };\n      Out.ar(out, masterSig);\n      Out.ar(cueOut, cueSig);\n    })",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 363,
-            "to": 393
+            "from": 365,
+            "to": 395
           }
         ],
         "calls": [
@@ -553,6 +573,14 @@
               "array"
             ],
             "doc": "Select"
+          },
+          {
+            "name": "Sanitize.ar",
+            "arguments": [
+              "in",
+              "replace"
+            ],
+            "doc": "Sanitize"
           },
           {
             "name": "Out.ar",
@@ -695,6 +723,26 @@
             ]
           },
           {
+            "name": "Sanitize.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Protège les traitements dès la lecture des entrées audio.",
+                "controls": []
+              },
+              {
+                "name": "replace",
+                "access": "fixed",
+                "impact": "Remplace les NaN, infinis et nombres dénormalisés.",
+                "controls": [],
+                "constraint": {
+                  "project": "Zéro, valeur par défaut de SuperCollider. Aucun plafonnement des amplitudes normales."
+                }
+              }
+            ]
+          },
+          {
             "name": "Gain d’entrée",
             "parameters": [
               {
@@ -728,7 +776,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxFinalizeTrace.(SynthDef(name.(\\in), { |bus|\n      // graph:begin inputRead\n      var sig = ~mxTraceStage.(\\input, \\inputRead, {\n        var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\n        SoundIn.ar(channels, ~mxLg.(nil, \\mul, 1), ~mxLg.(nil, \\add, 0))\n      });\n      // graph:end inputRead\n      ReplaceOut.ar(bus, sig);\n    })),\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\n      var sig = In.ar(bus, w);\n      // graph:begin inputGain\n      sig = ~mxTraceStage.(\\input, \\inputGain, { sig * ~mxLg.(nil, \\gain, 1) });\n      // graph:end inputGain\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\n      };\n      ReplaceOut.ar(bus, sig);\n    })),",
+        "code": "~mxFinalizeTrace.(SynthDef(name.(\\in), { |bus|\n      // graph:begin inputRead\n      var sig = ~mxTraceStage.(\\input, \\inputRead, {\n        var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\n        Sanitize.ar(SoundIn.ar(channels, ~mxLg.(nil, \\mul, 1), ~mxLg.(nil, \\add, 0)))\n      });\n      // graph:end inputRead\n      ReplaceOut.ar(bus, sig);\n    })),\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\n      var sig = In.ar(bus, w);\n      // graph:begin inputGain\n      sig = ~mxTraceStage.(\\input, \\inputGain, { sig * ~mxLg.(nil, \\gain, 1) });\n      // graph:end inputGain\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\n      };\n      ReplaceOut.ar(bus, sig);\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
@@ -750,6 +798,14 @@
               "add"
             ],
             "doc": "SoundIn"
+          },
+          {
+            "name": "Sanitize.ar",
+            "arguments": [
+              "in",
+              "replace"
+            ],
+            "doc": "Sanitize"
           },
           {
             "name": "Lag.kr",
@@ -5432,6 +5488,26 @@
           "synthDef": "mx_dyn_{width}",
           "functions": [
             {
+              "name": "Sanitize.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Protège les filtres de répartition et les détecteurs même en contournement.",
+                  "controls": []
+                },
+                {
+                  "name": "replace",
+                  "access": "fixed",
+                  "impact": "Remplace les NaN, infinis et nombres dénormalisés.",
+                  "controls": [],
+                  "constraint": {
+                    "project": "Zéro, valeur par défaut de SuperCollider. Aucun plafonnement des amplitudes normales."
+                  }
+                }
+              ]
+            },
+            {
               "name": "Compander.ar",
               "parameters": [
                 {
@@ -5600,7 +5676,7 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      var sig = In.ar(bus, w);\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var sig = Sanitize.ar(In.ar(bus, w));\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
@@ -5620,10 +5696,18 @@
             {
               "file": "sc/source-defs.scd",
               "from": 336,
-              "to": 357
+              "to": 359
             }
           ],
           "calls": [
+            {
+              "name": "Sanitize.ar",
+              "arguments": [
+                "in",
+                "replace"
+              ],
+              "doc": "Sanitize"
+            },
             {
               "name": "Compander.ar",
               "arguments": [
@@ -5807,6 +5891,26 @@
           "synthDef": "mx_dyn_{width}",
           "functions": [
             {
+              "name": "Sanitize.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Protège les filtres de répartition et les détecteurs même en contournement.",
+                  "controls": []
+                },
+                {
+                  "name": "replace",
+                  "access": "fixed",
+                  "impact": "Remplace les NaN, infinis et nombres dénormalisés.",
+                  "controls": [],
+                  "constraint": {
+                    "project": "Zéro, valeur par défaut de SuperCollider. Aucun plafonnement des amplitudes normales."
+                  }
+                }
+              ]
+            },
+            {
               "name": "Compander.ar",
               "parameters": [
                 {
@@ -5975,7 +6079,7 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      var sig = In.ar(bus, w);\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var sig = Sanitize.ar(In.ar(bus, w));\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
@@ -5995,10 +6099,18 @@
             {
               "file": "sc/source-defs.scd",
               "from": 336,
-              "to": 357
+              "to": 359
             }
           ],
           "calls": [
+            {
+              "name": "Sanitize.ar",
+              "arguments": [
+                "in",
+                "replace"
+              ],
+              "doc": "Sanitize"
+            },
             {
               "name": "Compander.ar",
               "arguments": [
@@ -6182,6 +6294,26 @@
           "synthDef": "mx_dyn_{width}",
           "functions": [
             {
+              "name": "Sanitize.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Protège les filtres de répartition et les détecteurs même en contournement.",
+                  "controls": []
+                },
+                {
+                  "name": "replace",
+                  "access": "fixed",
+                  "impact": "Remplace les NaN, infinis et nombres dénormalisés.",
+                  "controls": [],
+                  "constraint": {
+                    "project": "Zéro, valeur par défaut de SuperCollider. Aucun plafonnement des amplitudes normales."
+                  }
+                }
+              ]
+            },
+            {
               "name": "Compander.ar",
               "parameters": [
                 {
@@ -6350,7 +6482,7 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      var sig = In.ar(bus, w);\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var sig = Sanitize.ar(In.ar(bus, w));\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
@@ -6370,10 +6502,18 @@
             {
               "file": "sc/source-defs.scd",
               "from": 336,
-              "to": 357
+              "to": 359
             }
           ],
           "calls": [
+            {
+              "name": "Sanitize.ar",
+              "arguments": [
+                "in",
+                "replace"
+              ],
+              "doc": "Sanitize"
+            },
             {
               "name": "Compander.ar",
               "arguments": [
@@ -6960,7 +7100,7 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      var sig = In.ar(bus, w);\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var sig = Sanitize.ar(In.ar(bus, w));\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
@@ -6970,7 +7110,7 @@
             {
               "file": "sc/source-defs.scd",
               "from": 336,
-              "to": 357
+              "to": 359
             }
           ],
           "calls": [
@@ -12052,6 +12192,26 @@
         "synthDef": "mx_lane_send",
         "functions": [
           {
+            "name": "Sanitize.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Isole chaque canal après son gain avant la sommation dans le bus partagé.",
+                "controls": []
+              },
+              {
+                "name": "replace",
+                "access": "fixed",
+                "impact": "Remplace les NaN, infinis et nombres dénormalisés.",
+                "controls": [],
+                "constraint": {
+                  "project": "Zéro, valeur par défaut de SuperCollider. Aucun plafonnement des amplitudes normales."
+                }
+              }
+            ]
+          },
+          {
             "name": "SendPeakRMS.kr",
             "parameters": [
               {
@@ -12146,7 +12306,7 @@
           }
         ],
         "source": "sc/lane-matrix.scd",
-        "code": "~mxMatrixSendDef = SynthDef(\\mx_lane_send, { |in, out, level=1, meterChannel=(-1)|\n  var sig = In.ar(in,1) * level;\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    SendPeakRMS.kr(sig,10,0.25,'/mx/lane-meter',meterChannel);\n  };\n  Out.ar(out,sig);\n});",
+        "code": "~mxMatrixSendDef = SynthDef(\\mx_lane_send, { |in, out, level=1, meterChannel=(-1)|\n  var sig = Sanitize.ar(In.ar(in,1) * level);\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    SendPeakRMS.kr(sig,10,0.25,'/mx/lane-meter',meterChannel);\n  };\n  Out.ar(out,sig);\n});",
         "sourceRanges": [
           {
             "file": "sc/lane-matrix.scd",
@@ -12155,6 +12315,14 @@
           }
         ],
         "calls": [
+          {
+            "name": "Sanitize.ar",
+            "arguments": [
+              "in",
+              "replace"
+            ],
+            "doc": "Sanitize"
+          },
           {
             "name": "SendPeakRMS.kr",
             "arguments": [

@@ -190,6 +190,16 @@ test(
 );
 
 test(
+  'isolation audio : activation des trois bandes et envois Master, Cue et matrice',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'source-isolation.scd'));
+    assert.equal(timedOut, false, output.slice(-4000));
+    assert.match(output, /^MX-TEST-OK$/m, output.slice(-4000));
+  },
+);
+
+test(
   'visualisation SuperCollider : fenêtres alignées, niveaux pré/post et libération des ressources',
   {
     timeout: TIMEOUT_MS + 10000,

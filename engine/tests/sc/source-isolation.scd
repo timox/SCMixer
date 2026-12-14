@@ -1,0 +1,66 @@
+// Bus privés uniquement. Un défaut transitoire en amont d'un compresseur contourné
+// ne doit ni persister à sa réactivation, ni invalider les autres contributions.
+(
+var server = Server(\mxIsolation, NetAddr("127.0.0.1", 57149));
+var root = thisProcess.nowExecutingPath.dirname.dirname.dirname;
+var finish = { |line| line.postln; server.quit; SystemClock.sched(1, { 0.exit; nil }) };
+Server.default = server;
+server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
+server.options.numInputBusChannels = 0;
+server.options.numOutputBusChannels = 2;
+(root +/+ "sc/graph.scd").load;
+server.waitForBoot({
+  var bus, master, cue, matrix, input, glitch, dyn, mix, group, levels, expect;
+  try {
+    ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
+    ~mxServer = server;
+    ~mxSynthDefTimeout = 5;
+    ~mxSources = Dictionary.new;
+    ~mxBuildSourceDefs.(2).do { |def| if([\mx_dyn_2, \mx_mix_2].includes(def.name)) { def.add } };
+    ~mxMatrixSendDef.add;
+    SynthDef(\mxIsolationInput, { |bus, master, cue, matrix, bad=0|
+      Out.ar(bus, (Mix(SinOsc.ar([100,1000,8000],0,0.12)) / (1 - bad)) ! 2);
+      [master, cue, matrix].do { |out| Out.ar(out, DC.ar(0.05) ! 2) };
+    }).add;
+    SynthDef(\mxIsolationGlitch, { |bus, bad=0| ReplaceOut.ar(bus, In.ar(bus,2) / (1 - bad)) }).add;
+    SynthDef(\mxIsolationProbe, { |master, cue, matrix|
+      var tick = Impulse.kr(20);
+      SendReply.kr(tick,'/isolation',Peak.kr(In.ar(master,2) ++ In.ar(cue,2) ++ In.ar(matrix,1),tick));
+    }).add;
+    server.sync;
+    bus = Bus.audio(server,2); master = Bus.audio(server,2);
+    cue = Bus.audio(server,2); matrix = Bus.audio(server,2);
+    group = Group.tail(server.defaultGroup);
+    input = Synth.head(group,\mxIsolationInput,[\bus,bus,\master,master,\cue,cue,\matrix,matrix]);
+    dyn = Synth.tail(group,\mx_dyn_2,[\bus,bus,\crossoverLowMidFreq,276]);
+    glitch = Synth.tail(group,\mxIsolationGlitch,[\bus,bus]);
+    mix = Synth.tail(group,\mx_mix_2,[\bus,bus,\out,master,\cueOut,cue,\cue,1]);
+    Synth.tail(group,\mx_lane_send,[\in,bus,\out,matrix]);
+    ~mxSources["src-2"] = (group:group, width:2, nodes:(dyn:dyn,mix:mix), kinds:(dyn:\dyn,mix:\mix));
+    OSCFunc({ |msg| levels = msg[3..] },'/isolation',server.addr);
+    Synth.tail(group,\mxIsolationProbe,[\master,master,\cue,cue,\matrix,matrix]);
+    expect = { |label, lo, hi|
+      var deadline = Main.elapsedTime + 2;
+      0.2.wait;
+      levels = nil;
+      while { levels.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
+      if(levels.isNil or: { levels.every { |v| (v >= lo) and: { v <= hi } }.not }) {
+        Error(label ++ " : " ++ levels).throw;
+      };
+    };
+    expect.("signal initial",0.1,1);
+    input.set(\bad,1); 0.05.wait; input.set(\bad,0);
+    expect.("retour direct",0.1,1);
+    [\lowBypass,\midBypass,\highBypass].do { |field|
+      [0,1].do { |value|
+        ~mxSourceApply.("src-2", [(op:\set,key:\dyn,controls:().put(field,value))], [\dyn,\mix]);
+        expect.(field.asString ++ "=" ++ value,0.1,1);
+      }
+    };
+    // Défaut d'un traitement en fin de chaîne : seule l'autre contribution doit rester.
+    glitch.set(\bad,1); expect.("isolation des envois",0.049,0.051);
+    glitch.set(\bad,0); expect.("reprise des envois",0.1,1);
+    finish.("MX-TEST-OK");
+  } { |error| finish.("MX-TEST-FAIL " ++ error.errorString) };
+});
+)

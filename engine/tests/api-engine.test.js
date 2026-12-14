@@ -452,3 +452,27 @@ test('signal-graph : le retour VST reçoit le direct et la sortie privée de l�
     ],
   );
 });
+
+test('activer une bande de src-2 ne touche ni les autres sources, ni les sorties, ni leurs envois', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ name: 'A', firstChannel: 3, width: 2 });
+  await h.sourceWithStages({ name: 'B', firstChannel: 1, width: 2 });
+  const lanes = async () => (await h.call('GET', '/api/lanes')).body;
+  const before = await lanes();
+  const others = (list) => list.filter((l) => l.sourceId !== 'src-2');
+  const source = (list) => list.find((l) => l.sourceId === 'src-2');
+  for (const band of ['low', 'mid', 'high']) {
+    for (const bypass of [false, true]) {
+      const result = await h.call('PATCH', '/api/sources/src-2/processing/bandCompressor/' + band, { bypass });
+      assert.equal(result.status, 200);
+      const cmd = h.langs.at(-1).commands().at(-1);
+      assert.ok(cmd.includes('~mxSourceApply.("src-2"'));
+      assert.ok(cmd.includes(band + 'Bypass: ' + Number(bypass)));
+      assert.doesNotMatch(cmd, /~mx(?:OutputApply|SetLaneSends|ApplyMatrix)|~mxSourceApply\.\("src-1"/);
+      const after = await lanes();
+      assert.deepEqual(others(after), others(before));
+      assert.deepEqual(source(after).destinations, source(before).destinations);
+    }
+  }
+});
