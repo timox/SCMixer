@@ -43,7 +43,8 @@ Button {
     readonly property bool dynamicStep: ["compressor", "bandCompressor", "inputCompressor", "limiter", "clipper"].includes(modelData.stage) || plugin
     readonly property string gainText: reduction ? Object.entries(reduction).sort((a, b) => Number(a[0]) - Number(b[0])).map(e => Theme.formatValue(e[1], "", 0.1)).join(" / ") + " dB" : qsTr("non mesurée")
     // Message prioritaire du moteur (demande, refus, écart) ; sinon les deux réglages clés.
-    readonly property string alert: refused || requested ? card.controller.message : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
+    // Une demande en cours ne remplace pas les réglages (contour pointillé seulement) : seul un refus s'affiche.
+    readonly property string alert: refused ? card.controller.message : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
     readonly property var rows: {
         let result = card.controller?.keySettings(lane, modelData) || []
         if (modelData.type === "sum") {

@@ -941,7 +941,9 @@ ColumnLayout {
     }
     Label {
         Layout.fillWidth: true
-        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || view.message || view.limitsError || view.spectrumError
+        // Erreurs seulement : une commande en cours est signalée sur sa carte (contour pointillé). Un message de
+        // progression ici décalait toute la carte à chaque réglage d'un potentiomètre.
+        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || (view.pending ? "" : view.message) || view.limitsError || view.spectrumError
         visible: text.length > 0
         color: Theme.warn
         wrapMode: Text.Wrap
