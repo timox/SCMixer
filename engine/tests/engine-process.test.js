@@ -189,10 +189,10 @@ test('start fixe les options de scsynth calculées : bus, interconnexions, nœud
   const { engine, langs } = setup();
   await engine.start();
   const src = langs[0].bootSource;
-  // Session vide : une seule paire d'entrées ouverte (premier bus privé 10, 10 + 8 + 256 bus -> 512).
+  // Session vide : une seule paire d'entrées ouverte (premier bus privé 10, 10 + 8 + 256 canaux + 256 commandes -> 1024).
   assert.match(src, /numInputBusChannels = 2;/);
   assert.match(src, /numOutputBusChannels = 8;/);
-  assert.match(src, /numAudioBusChannels = 512;/);
+  assert.match(src, /numAudioBusChannels = 1024;/);
   assert.match(src, /numWireBufs = 2048;/);
   assert.match(src, /maxNodes = 8192;/);
   assert.match(src, /memSize = 163840;/);
