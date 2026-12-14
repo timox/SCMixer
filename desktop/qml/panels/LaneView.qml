@@ -33,6 +33,12 @@ ColumnLayout {
     property string readError: ""
     readonly property bool connected: client?.connected === true
     readonly property bool editable: connected && running && !pending && !readError
+    // Réglages (potentiomètres) : jamais désactivés par une commande en cours, sinon le glissement est coupé
+    // au premier envoi. Les valeurs reçues pendant la commande sont fusionnées et partent à la révision suivante.
+    readonly property bool adjustable: connected && running && !readError
+    property var editQueue: null
+    onPendingChanged: flushEdit()
+    onLanesChanged: flushEdit()
 
     function refresh() {
         const read = ++readId;
@@ -697,7 +703,37 @@ ColumnLayout {
         const patch = Object.assign({}, fields);
         mutate(row, row.owner.id, qsTr("Écoute demandée…"), done => resources.monitorLane(row.lane.id, patch, row.lane.revision, view, done), "monitor", reversing);
     }
+    function flushEdit() {
+        const q = editQueue;
+        if (!q || pending)
+            return;
+        const row = rows.find(r => r.lane.id === q.laneId && r.steps.some(s => s.id === q.stepId));
+        if (!row) {
+            editQueue = null;
+            return;
+        }
+        if (row.lane.revision === q.revision)
+            return; // la révision produite par la commande précédente n'est pas encore arrivée
+        editQueue = null;
+        edit(row, {
+            id: q.stepId
+        }, q.fields, false);
+    }
     function edit(row, step, fields, reversing) {
+        if (!reversing && (pending || !lanes.some(l => l.id === row.lane.id && l.revision === row.lane.revision))) {
+            const same = editQueue && editQueue.laneId === row.lane.id && editQueue.stepId === step.id;
+            const merged = Object.assign({}, same ? editQueue.fields : {}, fields);
+            if (same && editQueue.fields.settings && fields.settings)
+                merged.settings = Object.assign({}, editQueue.fields.settings, fields.settings);
+            editQueue = {
+                laneId: row.lane.id,
+                stepId: step.id,
+                revision: same ? editQueue.revision : row.lane.revision,
+                fields: merged
+            };
+            flushEdit();
+            return;
+        }
         mutate(row, step.id, qsTr("Modification demandée…"), done => resources.editLaneStep(row.lane.id, step.id, fields, row.lane.revision, view, done), "step", reversing);
     }
     function cut(row, step, add, hz) {
@@ -783,6 +819,7 @@ ColumnLayout {
         ++epoch;
         ++readId;
         pending = "";
+        editQueue = null;
         insertion = null;
         undo = null;
         lanes = [];

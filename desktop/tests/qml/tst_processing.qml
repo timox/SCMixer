@@ -609,6 +609,33 @@ Rectangle {
             } finally { tab.showLanes=false }
         }
 
+        // Potentiomètre glissé pendant une commande : le réglage reste actif, les valeurs intermédiaires sont
+        // fusionnées et partent en une commande à la révision suivante.
+        function test_laneSettingsCoalescedWhileCommandPending() {
+            const lane={id:"drag-lane",kind:"source",sourceId:stateFixture.sources[0].id,name:"Source A",width:2,revision:2,
+                steps:[{id:"d1",type:"processing",stage:"eq",model:"mx_eq_2",bypass:false,canBypass:true,custom:true,settings:{low:0.5,mid:0.5,high:0.5,rangeDb:12}}]}
+            targets.laneData=[lane]; targets.change=null
+            mouseClick(child(tab,"pick-lanes"))
+            try {
+                const view=laneView()
+                tryVerify(()=>view.editable && view.rows.length===1 && view.rows[0].lane.id==="drag-lane")
+                const row=view.rows[0], step=row.steps.find(s=>s.id==="d1")
+                view.edit(row,step,{settings:{low:0.6}},false)
+                compare(targets.change.fields,{settings:{low:0.6}}); compare(targets.change.revision,2)
+                const first=targets.change
+                verify(!view.editable); verify(view.adjustable)
+                view.edit(row,step,{settings:{low:0.7}},false)
+                view.edit(row,step,{settings:{mid:0.4}},false)
+                compare(targets.change,first)
+                targets.laneData=[Object.assign({},lane,{revision:3,steps:[Object.assign({},lane.steps[0],{settings:{low:0.6,mid:0.5,high:0.5,rangeDb:12}})]})]
+                first.done({lane:targets.laneData[0]},"")
+                tryVerify(()=>targets.change!==first)
+                compare(targets.change.fields,{settings:{low:0.7,mid:0.4}}); compare(targets.change.revision,3)
+                targets.change.done(null,"Refus")
+                compare(view.editQueue,null)
+            } finally { tab.showLanes=false }
+        }
+
         // « Copier les réglages de Master » : menu du couloir Cue sur la carte.
         function test_laneCopyMasterToCue() {
             targets.laneData=[{id:"cue-lane",kind:"output",outputId:"cue",name:"Cue",width:2,steps:[],revision:3}]
