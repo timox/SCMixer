@@ -9,7 +9,6 @@ import { setSourceStage, setSourceBand, setOutputStage } from '../session/sessio
 import { toScEvent } from '../sc/commands.js';
 import { laneBandBusCount } from '../sc/lane-splitters.js';
 import { measuredMarks, responsePoints } from './impulse-spectrum.js';
-import { eqBypassesFilters } from '../sc/lane-plan.js';
 
 export function previewSession(session, target, output, overrides) {
   let snapshot = session;
@@ -37,10 +36,6 @@ export function responseSettings(session, target, output, overrides) {
   const preview = {};
   const settings = output ? snapshot.outputs[target] : snapshot.sources.find((s) => s.id === target).processing;
   const changed = new Set(Object.keys(overrides));
-  if (!output && eqBypassesFilters(original.processing.eq) !== eqBypassesFilters(settings.eq)) {
-    changed.add('hp');
-    changed.add('lp');
-  }
   for (const stage of changed) {
     const value = settings[stage];
     if (['bandCompressor', 'compressor', 'limiter', 'inputCompressor', 'clipper'].includes(stage)) continue;
@@ -52,7 +47,7 @@ export function responseSettings(session, target, output, overrides) {
     if (!output && stage === 'input')
       preview.inputGain = { gain: value.gain, dcBlock: value.dcBlock ?? false, controlLag: value.controlLag };
     if (!output && ['hp', 'lp'].includes(stage)) {
-      changes.enabled = value.enabled && !eqBypassesFilters(settings.eq);
+      changes.enabled = value.enabled;
       changes.present = Number(value.inserted);
       const variant = original.variants?.[stage];
       if (!variant || variant.model !== value.model)
@@ -84,15 +79,7 @@ export function responseSettings(session, target, output, overrides) {
     return { stage: id, label: STAGE_LABELS[scope][stage], summary, neutral };
   }
   const native = (stage) =>
-    describe(
-      stage,
-      settings[stage],
-      stage,
-      output ? 'output' : 'source',
-      defaults[stage],
-      original.variants?.[stage],
-      !output && ['hp', 'lp'].includes(stage) && eqBypassesFilters(settings.eq),
-    );
+    describe(stage, settings[stage], stage, output ? 'output' : 'source', defaults[stage], original.variants?.[stage]);
   const lane = snapshot.lanes?.find((l) => (output ? l.outputId : l.sourceId) === target);
   const sourceDefaults = output ? defaultSourceProcessing() : defaults;
   function describeSteps(steps, band = false, bypassed = false) {

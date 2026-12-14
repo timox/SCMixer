@@ -10,7 +10,7 @@ import SCMixer.Theme
 
 // EQ 3 bandes (source ou sortie) : réponse totale (trait épais) et réponse de chaque bande (couleur de
 // bande), repère par bande avec fréquence et gain en dB ; page d'étape à deux colonnes (StagePage) :
-// la courbe à gauche, à droite un groupe de réglages par bande, les coupures, puis les réglages communs.
+// la courbe à gauche, à droite un groupe de réglages par bande, puis les réglages communs.
 Item {
     id: page
     StageResponse {
@@ -21,9 +21,8 @@ Item {
         settings: [page.value, page.sampleRate]
         active: page.visible
     }
+    property var chainSettings: ({})
     required property string stage
-    property Component filtersComponent: null
-    readonly property var filters: filterControls.item
     property var dspLibrary: null
     property var dspTarget: null
     property var client: null
@@ -54,13 +53,13 @@ Item {
         }
         return extra.dragging ? extra : (common.dragging ? common : null);
     }
-    readonly property var chainPreviewOverrides: Object.assign({}, filters?.chainPreviewOverrides || {}, dragging ? ({ [stage]: dragging.preview }) : {})
+    readonly property var chainPreviewOverrides: dragging ? ({ [stage]: dragging.preview }) : ({})
     StageResponse {
         id: measured
         target: page.dspTarget
         stage: ""
         count: 160
-        settings: [page.value, page.sampleRate, page.filters?.hp, page.filters?.lp]
+        settings: [page.value, page.sampleRate, page.chainSettings]
         active: page.visible && page.sampleRate > 0
         wholeChain: true
     }
@@ -83,7 +82,6 @@ Item {
         active: page.visible && !!page.dragging
         previewOverrides: page.chainPreviewOverrides
     }
-    function settingsForStage(stage) { return filters?.settingsForStage(stage) || null }
     function reveal(item) { return body.reveal(item) }
     function field(key) { return descriptors.fields?.find(entry => entry.key === key); }
     function bandName(band) { return value[band + "Name"] || qsTr("Bande %1").arg(extraBands.indexOf(band) + 4); }
@@ -107,10 +105,8 @@ Item {
         const list = [];
         for (let i = 0; i < bandRepeater.count; ++i)
             list.push(bandRepeater.itemAt(i));
-        return list.concat(filters?.sections || [], [extra, common]);
+        return list.concat([extra, common]);
     }
-    Binding { target: page.filters; property: "filter"; value: body.filterText; when: !!page.filters }
-
     implicitHeight: body.implicitHeight
 
     StagePage {
@@ -143,7 +139,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     topDb: page.span
-                    bottomDb: page.filters || page.activeBands.some(function (band) { return page.shapeIndex(band) !== 0; })
+                    bottomDb: page.chainSettings.hp?.enabled || page.chainSettings.lp?.enabled || page.activeBands.some(function (band) { return page.shapeIndex(band) !== 0; })
                               ? Math.min(-48, -page.span) : -page.span
                     gridDb: page.span > 12 ? 6 : 3
                     emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
@@ -158,12 +154,6 @@ Item {
                         page.activeBands.forEach(function (band) {
                             list.push({ points: confirmed, key: band, color: Theme.warn, width: 1 });
                         });
-                        if (page.filters) {
-                            const cuts = page.filters.rows;
-                            for (const [key, color] of [["hpDb", Theme.bandLow], ["lpDb", Theme.bandHigh]]) {
-                                if (Number.isFinite(cuts[0]?.[key])) list.push({points:cuts, key, color, width:1, dashed:true});
-                            }
-                        }
                         if (Number.isFinite(measured.rows[0]?.side))
                             list.push({points: measured.rows, key: "side", color: Theme.bandHigh, width: 2.5});
                         for (const key of ["mid", "side"]) {
@@ -221,15 +211,13 @@ Item {
                             return {hz: mark.hz, label: name + " " + Theme.formatValue(mark.hz, "Hz", 0) + gain,
                                     color: column?.color || Theme.warn};
                         });
-                        return list.concat(page.filters?.markers || []);
+                        return list;
                     }
                 }
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: measured.error || measuredPreview.error || (page.filters
-                          ? qsTr("Trait épais · chaîne mesurée. Traits fins · contributions théoriques des bandes et des coupures.")
-                          : qsTr("Traits épais · centre et côtés mesurés. Traits fins · contributions théoriques des bandes."))
+                    text: measured.error || measuredPreview.error || qsTr("Traits épais · chaîne mesurée, centre et côtés. Traits fins · contributions théoriques des bandes de l’égaliseur.")
                     color: Theme.textSecondary
                     font.pixelSize: Theme.fontSmall
                 }
@@ -273,12 +261,6 @@ Item {
                     filter: body.filterText
                 }
             }
-        }
-        Loader {
-            id: filterControls
-            Layout.fillWidth: true
-            visible: !!sourceComponent
-            sourceComponent: page.filtersComponent
         }
         Flow {
             Layout.fillWidth: true

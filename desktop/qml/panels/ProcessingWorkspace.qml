@@ -13,7 +13,7 @@ import SCMixer.Theme
 
 // Traitements d'une source ou d'une sortie : bandeau de la chaîne (GET …/processing-graph, relu à chaque
 // changement de réglages), puis la page de l'étage choisi (graphe et réglages côte à côte), et les
-// vumètres en gouttière. L’égaliseur de source regroupe les bandes et les deux coupures.
+// vumètres en gouttière. Les deux coupures ont chacune leur page, indépendante de l’égaliseur.
 Item {
     id: ws
     property var dspLibrary: null
@@ -94,7 +94,7 @@ Item {
         : qsTr("%1 · étape %2 sur %3").arg(targetLabel).arg(pageIndex + 1).arg(chainCards.length)
     StagePageRegistry {
         id: registry
-        pages: ({ compact: compactPage, eq: eqPage, dynamics: compressorPage,
+        pages: ({ compact: compactPage, eq: eqPage, filters: filtersPage, dynamics: compressorPage,
                   multiband: multibandPage, highpass: highPassPage, limiter: limiterPage })
     }
     function docsOf(stage) {
@@ -377,16 +377,19 @@ Item {
         FiltersPage {
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
-            client: ws.client; curves: ws.curves; parameters: ws.parameters
-            processing: ws.processing; context: ws.context; sampleRate: ws.sampleRate; docsOf: ws.docsOf
-            variants: ws.variants
+            client: ws.client; store: ws.store
+            stageContext: ws.stageContext; stage: ws.selectedStage
+            descriptors: ws.stageDescriptor(ws.selectedStage)
+            value: ws.processing[ws.selectedStage] || ({})
+            variant: ws.variants[ws.selectedStage] || null
+            context: ws.context; sampleRate: ws.sampleRate; docs: ws.docsOf(ws.selectedStage)
         }
     }
     Component {
         id: eqPage
         EqPage {
+            chainSettings: ws.processing
             stageContext: ws.stageContext; store: ws.store
-            filtersComponent: ws.isSource ? filtersPage : null
             dspLibrary: ws.dspLibrary
             dspTarget: ws.dspTarget
             stage: ws.selectedStage

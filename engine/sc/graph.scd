@@ -637,11 +637,6 @@
   var values = proc[if(stage == \dyn) { \bandCompressor } { stage }] ? ();
   if([\hp, \lp].includes(stage)) { values[\inserted] == 1 } { values[\inserted] != 0 }
 };
-// L'égaliseur contourné coupe aussi les filtres, seulement s'il est présent.
-~mxEffectiveEqBypass = { |proc|
-  if(~mxStagePresent.(proc, \eq)) { proc[\eq][\bypass] ? 0 } { 0 }
-};
-
 ~mxSource = { |id|
   var source = ~mxSources[id];
   if(source.isNil) { Error("Source inconnue : " ++ id).throw };
@@ -669,10 +664,6 @@
         and: { [\lowMute, \midMute, \highMute, \lowSolo, \midSolo, \highSolo].every { |key| values[key] != 1 }
           and: { ~mxEqExtraBands.every { |band| values[(band ++ "Enabled").asSymbol] != 1 } } } } };
   if(neutral) { \eqdirect } { \eq }
-};
-
-~mxEqFilterValues = { |bypassed, values|
-  if(bypassed == 1) { values.copy.put(\enabled, 0) } { values }
 };
 
 ~mxHpKind = { |values|
@@ -729,8 +720,8 @@
       smoothing: ~mxForDef.(~mxDefName.(\smoothing, width), ~mxControls.(proc[\smoothing] ? ()), true),
       inputCompressor: ~mxForDef.(~mxDefName.(\inputCompressor, width), ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
       eq: if(kinds[\eq] == \eq) { ~mxForDef.(~mxDefName.(\eq, width), ~mxControls.(proc[\eq]), true) } { [] },
-      hp: if(~mxStagePresent.(proc, \hp)) { ~mxForDef.(~mxDefName.(kinds[\hp], width), ~mxControls.(~mxEqFilterValues.(~mxEffectiveEqBypass.(proc), proc[\hp])), false) } { [] },
-      lp: if(~mxStagePresent.(proc, \lp)) { ~mxForDef.(~mxDefName.(kinds[\lp], width), ~mxControls.(~mxEqFilterValues.(~mxEffectiveEqBypass.(proc), proc[\lp])), false) } { [] },
+      hp: if(~mxStagePresent.(proc, \hp)) { ~mxForDef.(~mxDefName.(kinds[\hp], width), ~mxControls.(proc[\hp]), false) } { [] },
+      lp: if(~mxStagePresent.(proc, \lp)) { ~mxForDef.(~mxDefName.(kinds[\lp], width), ~mxControls.(proc[\lp]), false) } { [] },
       pitch: ~mxForDef.(~mxDefName.(\pitch, width), ~mxControls.(~mxStageValues.(proc, \pitch)), true),
       dyn: ~mxForDef.(~mxDefName.(\dyn, width), ~mxBandGroups.collect { |g|
         ~mxControls.(~mxStageValues.(bands, g)) }.flatten, true),
@@ -771,7 +762,6 @@
 
     source = (id: id, meterId: meterId, inputChannels: channels, width: width,
       group: group, bus: bus, keyBus: keyBus, nodes: nodes, kinds: kinds,
-      eqBypass: ~mxEffectiveEqBypass.(proc), filterEnabled: (hp: proc[\hp][\enabled], lp: proc[\lp][\enabled]),
       order: [\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix],
       pitchWindow: proc[\pitch][\windowSize]);
     ~mxSources[id] = source;
@@ -885,7 +875,6 @@
   var old = state[\nodes][stage], args, def, desc, users;
   if(old.isNil) { Error("Aucun noeud insere pour " ++ stage).throw };
   if(old.defName.asSymbol != desiredName) {
-    if([\hp, \lp].includes(stage)) { controls = ~mxEqFilterValues.(state[\eqBypass], controls) };
     args = [\bus, state[\bus].index] ++ ~mxForDef.(baseName, ~mxControls.(controls), false);
     protect {
       if(factory.notNil) { def = factory.value; def.send(~mxServer); ~mxSync.(~mxServer) };
@@ -963,7 +952,7 @@
         if(nodes[key].notNil) { Error("Nœud déjà présent dans " ++ id ++ " : " ++ key).throw };
         ~mxSourceInstall.(source, key, op[\def], op[\controls], anchorOf.(op[\after]));
       },
-      \free, { nodeOf.(key).free; nodes.removeAt(key); if(key == \eq) { source[\eqBypass] = 0 } },
+      \free, { nodeOf.(key).free; nodes.removeAt(key) },
       \move, {
         var anchor = anchorOf.(op[\after]), node = nodeOf.(key);
         if(anchor.isNil) { ~mxServer.sendMsg('/g_head', source[\group].nodeID, node.nodeID) } {
@@ -983,15 +972,11 @@
         nodes.keys.copy.do { |k|
           if(~mxSourceOptional.includes(k) and: { op[\keys].includes(k).not }) {
             nodes[k].free; nodes.removeAt(k);
-            if(k == \eq) { source[\eqBypass] = 0 };
           }
         };
       },
       { Error("Opération de source inconnue : " ++ op[\op]).throw }
     );
-    if(key == \eq and: { op[\controls].notNil } and: { op[\controls][\bypass].notNil }) {
-      source[\eqBypass] = op[\controls][\bypass]
-    };
   };
   // Les nœuds fixes doivent se suivre dans l'ordre du plan (d'autres nœuds de couloir peuvent s'intercaler).
   // En mise en conformité (\ensure), un ordre différent est rétabli en enchaînant les nœuds.

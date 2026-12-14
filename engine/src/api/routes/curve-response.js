@@ -3,7 +3,6 @@ import { ApiError } from '../../contract/errors.js';
 import { parse } from '../../session/session-model.js';
 import { buildParameterCatalog } from '../../contract/descriptors.js';
 import { evaluate, filterPair } from '../../contract/curve-response.mjs';
-import { eqBypassesFilters } from '../../sc/lane-plan.js';
 
 const catalog = buildParameterCatalog();
 const querySchema = z.strictObject({
@@ -30,8 +29,7 @@ export function stageResponse(query, scope, processing, variants, engine) {
   if (scope === 'source' && stage === 'filters') {
     const markers = Object.entries(stages).flatMap(([key, descriptor]) => {
       const v = processing[key];
-      if (eqBypassesFilters(processing.eq) || !descriptor.ui?.filter || !v?.inserted || !v.enabled || variants?.[key])
-        return [];
+      if (!descriptor.ui?.filter || !v?.inserted || !v.enabled || variants?.[key]) return [];
       const response = descriptor.synthDefs.find((m) => m.id === v.model)?.response;
       const hz = evaluate('cutoffHz', [{ ...v, response }]);
       return Number.isFinite(hz) ? [{ key, hz }] : [];
@@ -64,7 +62,7 @@ export function stageResponse(query, scope, processing, variants, engine) {
       const model = descriptor.synthDefs.find((model) => model.id === value.model);
       const filter = {
         ...value,
-        enabled: value.enabled && !eqBypassesFilters(processing.eq),
+        enabled: value.enabled,
         response: model?.response,
       };
       args = descriptor.ui.filter === 'highpass' ? [filter, {}, rate, points] : [{}, filter, rate, points];

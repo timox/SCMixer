@@ -14,6 +14,22 @@ Column {
     readonly property var lane: row?.lane
     readonly property var step: controller.currentStep
     spacing: 6
+    Label {
+        width: parent.width
+        visible: inspector.step?.type === "selector" || inspector.step?.stage === "laneTone"
+        wrapMode: Text.Wrap
+        color: Theme.textSecondary
+        text: {
+            const step = inspector.step;
+            if (step?.stage === "laneTone")
+                return qsTr("Passez l’étape à Actif puis cochez Émettre. Sans émission, le son passe intact. Le mélange additionne les niveaux sans protection. Le contournement et le rechargement arrêtent l’émission.");
+            if (step?.type !== "selector") return "";
+            const b = inspector.row.steps.find(s => s.id === step.pointB);
+            return qsTr("A · son à l’entrée du sélecteur. B · %1. Vous écoutez %2.")
+                .arg(b ? qsTr("après %1").arg(inspector.controller.title(inspector.lane,b)) : qsTr("entrée du couloir"))
+                .arg(step.selectedB && !step.bypass ? "B" : "A");
+        }
+    }
     Flow {
         width: parent.width
         spacing: 4

@@ -337,15 +337,42 @@ export function laneSpectrumCode(session, laneIds, bandsHz = LANE_SPECTRUM_BANDS
   const entries = [...laneIds].flatMap((point) => {
     const { laneId, after } = parseSpectrumPoint(point);
     const lane = session.lanes.find((l) => l.id === laneId);
-    const step = after === null ? null : lane?.steps.find((s) => s.id === after);
-    if (!lane || (after !== null && !step)) return [];
-    if (!step) return [`[${[point, lane.kind, laneSpectrumOwner(lane)].map((v) => JSON.stringify(v)).join(',')},nil]`];
+    if (!lane) return [];
+    const steps = lane.steps ?? [];
+    const location = (owner, anchor) =>
+      '[' + [point, owner.kind, laneSpectrumOwner(owner)].map((v) => JSON.stringify(v)).join(',') + ',' + anchor + ']';
+    if (after === null) return [location(lane, 'nil')];
+    let index = steps.findIndex((s) => s.id === after);
+    if (after !== 'entry' && index < 0) return [];
+    // Les copies et les répartiteurs contournés n'ont pas de nœud. Garder le point demandé,
+    // mais lire le dernier signal disponible, sans traverser une autre bande.
+    while (index >= 0) {
+      const step = steps[index];
+      if (step.type === 'sum') {
+        const split = steps.findIndex((s) => s.id === step.splitterId);
+        if (split >= 0 && split < index && steps[split].bypass) {
+          index = split - 1;
+          continue;
+        }
+      }
+      if (!(step.custom && step.bypass) && step.settings?.inserted !== false) break;
+      index--;
+    }
+    if (index < 0) return [location(lane, symbol('laneEntry'))];
+    const step = steps[index];
     const root = rootLane(session.lanes, lane) ?? lane;
     const fixed = step.type === 'processing' && !step.custom && (root.kind === 'source' || root.kind === 'output');
-    const anchor = fixed
-      ? symbol(step.stage === 'bandCompressor' ? 'dyn' : step.stage === 'input' ? 'inputGain' : step.stage)
-      : JSON.stringify(step.id);
-    return [`[${[point, root.kind, laneSpectrumOwner(root)].map((v) => JSON.stringify(v)).join(',')},${anchor}]`];
+    if (!fixed) return [location(root, JSON.stringify(step.id))];
+    let key = step.stage === 'bandCompressor' ? 'dyn' : step.stage;
+    // Le gain se situe après les étages mobiles. S'ils sont présents, le point de
+    // sortie d'Entrée précède ces traitements et ne doit pas déjà les inclure.
+    if (key === 'input') {
+      const next = steps
+        .slice(index + 1)
+        .find((s) => s.type === 'processing' && !s.custom && s.settings?.inserted !== false);
+      if (!['smoothing', 'inputCompressor'].includes(next?.stage)) key = 'inputGain';
+    }
+    return [location(root, symbol(key))];
   });
   return `~mxLaneSpectrumSet.([${entries.join(',')}],[${bandsHz.map(number).join(',')}],${number(rateHz)})`;
 }

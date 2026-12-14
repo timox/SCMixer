@@ -135,6 +135,28 @@ server.waitForBoot({
     check.(tree.includes(sourceId).not and: { nodes.any { |id| tree.includes(id) } }, "retrait non sélectif");
     check.(~mxLaneSpectrumTargets.values.asArray == ["l-out"], "cible après reconstruction");
 
+    // Mesures avant et après un filtre de répartition, y compris les bandes sans traitement.
+    tone.set(\test,0,\offset,0);
+    ~mxBuiltWidths = Set[2]; // la source est le doubleur du test, aucun étage fixe à construire.
+    ~mxSources["src-1"][\nodes] = (input:route,mix:Synth.tail(group,\mxLaneSpectrumSinkTest,[\bus,bus.index]));
+    ~mxLaneInstall.("source","src-1",(busCount:2,blocks:[(anchors:["mix"],ops:[
+      (kind:"laneSplit",id:"split",bus:0,low:1,high:2,hz:300),
+      (kind:"laneMeter",meter:"bass",bus:1),
+      (kind:"laneMeter",meter:"high",bus:2),
+      (kind:"laneSum",sumId:"sum",bus:0,left:1,right:2,bands:[["bass",1],["high",2]])
+    ])]));
+    reply = ~mxLaneSpectrumSet.([
+      ["src@entry","source","src-1",\laneEntry],["bass@entry","band","bass",\laneEntry],
+      ["high@entry","band","high",\laneEntry],["src@sum","source","src-1","sum"]
+    ],bands,15);
+    check.(reply == "ok|", "points intermédiaires : " ++ reply);
+    0.6.wait;
+    check.(~mxLaneSpectrumTargets.size == 4,"nombre de points intermédiaires");
+    ~mxLaneSpectrumTargets.keysValuesDo { |id,point|
+      var peak = received[id][31];
+      check.(if(point == "bass@entry") { peak < 0.01 } { peak.inclusivelyBetween(0.18,0.21) },point ++ " : crête " ++ peak);
+    };
+
     // Ensemble vide : plus aucun nœud ni message.
     nodes = ~mxLaneSpectrumTargets.keys.asArray;
     reply = ~mxLaneSpectrumSet.([], bands, 15);

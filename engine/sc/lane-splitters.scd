@@ -29,6 +29,16 @@
       ReplaceOut.ar(bus,a + ((b-a) * VarLag.kr(selectedB,0.02,warp:\linear)))
     }),
     // dsp:end mx_laneSelect_{width}
+    // dsp:begin mx_laneTone_{width}
+    SynthDef(~mxDefName.(\laneTone,width), { |bus,frequency=1000,replace=0,fade=0,emitting=0|
+      var input = In.ar(bus,width);
+      var gates = [emitting,emitting*replace];
+      var smooth = VarLag.kr(gates,0.01,warp:\linear);
+      var gains = gates + ((smooth-gates) * fade);
+      var tone = SinOsc.ar(frequency,0,(-30).dbamp);
+      ReplaceOut.ar(bus,(input * (1-gains[1])) + (tone * gains[0]))
+    }),
+    // dsp:end mx_laneTone_{width}
     // dsp:begin mx_laneMeter_{width}
     SynthDef(~mxDefName.(\laneMeter,width), { |bus|
       SendPeakRMS.kr(In.ar(bus,width),10,0.25,'/mx/lane-meter',-1)
@@ -104,7 +114,7 @@
     \source,{ ~mxSource.(id) }, \output,{ ~mxOutputs[id.asSymbol] }, \bus,{ ~mxLaneBuses[id] });
   var width = owner[\width] ? 2, group = owner[\group] ?? { ~mxOutputGroup };
   var old = owner[\laneProgram], program = (buses:List.new,nodes:List.new,bands:Dictionary.new,info:Dictionary.new);
-  var anchors = Dictionary.new, builds = List.new, oldNodes = if(old.isNil) { [] } { old[\nodes] };
+  var entries = Dictionary.new, anchors = Dictionary.new, builds = List.new, oldNodes = if(old.isNil) { [] } { old[\nodes] };
   var query = { |messages| ~mxQueryStageGroup.(group,messages,scope != "bus") };
   var tree, prepare = List.new, switched = false;
   try {
@@ -153,10 +163,13 @@
         if(op[\args].notNil) { io = io ++ ~mxForDef.(name,op[\args].asKeyValuePairs,false) };
         if(op[\id].notNil and: { anchors[op[\id]].isNil }) { anchors[op[\id]] = node };
         program[\nodes].add(node);
-        program[\info][node.nodeID] = (kind:kind,bus:bus.index,meter:op[\meter],step:op[\id]);
+        program[\info][node.nodeID] = (kind:kind,bus:bus.index,meter:op[\meter],step:op[\id] ? op[\sumId]);
         if(op[\meter].notNil) { anchors[op[\meter]] = node };
+        // Dernier producteur avant les traitements, y compris si le premier est un VST3.
+        if(kind == \laneSplit) { entries[op[\low]] = node; entries[op[\high]] = node };
+        if(kind == \lanePhase) { entries[op[\bus]] = node };
         if(op[\bands].notNil) {
-          op[\bands].do { |pair| program[\bands][pair[0]] = (group:group,bus:busAt.(pair[1]),width:width,writer:anchors[pair[0]],anchors:anchors) }
+          op[\bands].do { |pair| program[\bands][pair[0]] = (group:group,bus:busAt.(pair[1]),width:width,writer:anchors[pair[0]],entry:entries[pair[1]],anchors:anchors) }
         };
         prepare.add(node.newMsg(target,io,\addBefore)); prepare.add(node.runMsg(false));
         builds.add([node,name,target])

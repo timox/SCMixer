@@ -211,8 +211,6 @@ export function filterPair(stages, processing, variants, rate, count) {
     const value = processing[key];
     const model = descriptor.synthDefs?.find((entry) => entry.id === value?.model);
     pair[slot] = Object.assign({}, value, {
-      // L'égaliseur ne coupe les filtres que s'il est présent dans la chaîne (couloir vide).
-      enabled: value?.enabled && !(processing.eq?.bypass && processing.eq?.inserted !== false),
       response: variants?.[key] ? null : model?.response,
     });
   }

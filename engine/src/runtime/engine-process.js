@@ -5,7 +5,7 @@ import { Measurements } from './measurements.js';
 import { VstRack } from './vst-rack.js';
 import { MutationTransaction } from './mutation-transaction.js';
 import { laneSplitterCode } from '../sc/lane-splitters.js';
-import { materialize } from '../session/session-lanes.js';
+import { materialize, silentLanes } from '../session/session-lanes.js';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import dgram from 'node:dgram';
@@ -653,6 +653,9 @@ export class EngineProcess extends EventEmitter {
     const transition = Symbol();
     this.#transition = transition;
     try {
+      const lanes = silentLanes(this.#session.lanes);
+      if (!isDeepStrictEqual(lanes, this.#session.lanes))
+        this.#commitSession(materialize({ ...this.#session, lanes }, this.#session));
       // Une session persistée au-delà du dimensionnement ne peut pas être restaurée : refus avant tout démarrage.
       assertSessionFitsSizing(this.#session, this.#sizing);
       await this.#cleanup;

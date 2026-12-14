@@ -858,6 +858,43 @@ Rectangle {
 
         // Spectre posé sur un lien (13 décembre 2026) : nœud traversé sur la carte, points des couloirs affichés
         // envoyés au moteur, mesure reçue par l'événement laneSpectrum ; aucune commande audio.
+        function test_laneEmptyBandTools() {
+            targets.laneData=mapLanes(); targets.change=null; targets.spectrumRequests=[]
+            const view=mapView("map-master")
+            const point="map-high@entry"
+            try {
+                const edge="map-split:band-2→map-sum:band-2"
+                tryVerify(() => !!inMap(view,"lane-plus-"+edge)?.visible)
+                const spot=inMap(view,"lane-spot-"+edge)
+                spot.open()
+                tryVerify(() => view.menuHost.linkMenu.opened)
+                const library=view.menuHost.linkMenu.itemAt(0)
+                compare(library.objectName,"lane-menu-library")
+                verify(library.enabled)
+                library.triggered()
+                view.menuHost.linkMenu.close()
+                compare(view.libraryTarget.owner,"map-high")
+                compare(JSON.stringify(view.libraryTarget.candidates),"[null]")
+                const row=view.rowOf("map-high")
+                const offers=view.toolOffers(row)
+                verify(offers.some(t => t.type==="note"))
+                verify(offers.some(t => t.type==="spectrum"))
+                view.insert(row,offers.find(t => t.type==="spectrogram"),null)
+                tryVerify(() => targets.spectrumRequests.some(ids => ids.includes(point)))
+                fakeApi.eventReceived("laneSpectrum",{point:point,bands:Array(31).fill(-20),peakDb:-5})
+                tryVerify(() => !!inMap(view,"lane-spectrogram-"+point)?.visible)
+                fakeApi.eventReceived("laneSpectrum",{point:point,bands:Array(31).fill(-40),peakDb:-8})
+                tryVerify(() => inMap(view,"lane-spectrogram-"+point).columns.length===2)
+                compare(targets.change,null)
+            } finally {
+                view.menuHost.linkMenu.close()
+                view.libraryTarget=null
+                view.libraryOpen=false
+                view.setSpectrumPoint(point,false)
+                targets.change=null; tab.showLanes=false
+            }
+        }
+
         function test_laneMapSpectrumPoint() {
             targets.laneData=mapLanes(); targets.change=null; targets.spectrumRequests=[]
             const view=mapView("map-master")
@@ -1092,21 +1129,20 @@ Rectangle {
             compare(patches().length,0);
         }
 
-        function test_eqHpAndLpShareEditor() {
+        function test_eqHpAndLpHaveSeparateEditors() {
             waitForRendering(tab.workspace);
             waitForPolish(tab.workspace);
-            mouseClick(child(tab.workspace, "block-eq"));
-            const editor = page();
-            tab.workspace.pick("lp");
-            compare(page(), editor);
-            compare(tab.workspace.page, "eq");
-            tab.workspace.pick("hp");
-            compare(tab.workspace.page, "eq");
-            verify(child(page(), "graph-eq") !== null, "graphe à côté des réglages");
-            verify(child(page(), "panel-hp") !== null);
-            verify(child(page(), "panel-lp") !== null);
-            const graph = child(editor, "graph-eq");
-            const ws = tab.workspace;
+            for (const stage of ["lp", "hp"]) {
+                tab.workspace.pick(stage);
+                compare(tab.workspace.page, stage);
+                verify(!!child(page(), "panel-" + stage));
+                compare(child(page(), stage === "hp" ? "panel-lp" : "panel-hp"), null);
+                compare(child(page(), "graph-eq"), null);
+            }
+            tab.workspace.pick("eq");
+            compare(child(page(), "panel-hp"), null);
+            compare(child(page(), "panel-lp"), null);
+            const graph = child(page(), "graph-eq");
             const state = clone(stateFixture);
             Object.assign(state.sources[0].processing.hp, {enabled:true, inserted:true, freq:0.5});
             state.sources[0].processing.eq.low = 0.75;
@@ -1191,15 +1227,28 @@ Rectangle {
             compare(puts().length, 0);
         }
 
-        function test_filterGroupsUseSectionLabels() {
-            tab.workspace.pick("hp");
-            var hp = child(page(), "panel-hp");
-            var lp = child(page(), "panel-lp");
-            // Page d'étape : groupes en SectionLabel (lot 3), sans bouton de repli.
-            verify(!child(hp, "toggle-stage-controls").visible);
-            verify(hp.control("freq").visible);
-            verify(lp.control("freq").visible);
-            verify(child(page(), "graph-eq").visible);
+        function test_cutoffSwitchesOnlyChangeTheirOwnStage() {
+            for (const stage of ["hp", "lp"]) {
+                tab.workspace.pick(stage);
+                const control = child(page(), "stage-activation");
+                const before = patches().length;
+                control.toggled(!control.checked);
+                compare(patches().length, before + 1);
+                const patch = patches()[before];
+                compare(patch.path, "/api/sources/" + stateFixture.sources[0].id + "/processing/" + stage);
+                compare(patch.body.enabled, !control.checked);
+            }
+        }
+
+        function test_filterPagesExposeOnlyTheirOwnCurve() {
+            for (const stage of ["hp", "lp"]) {
+                tab.workspace.pick(stage);
+                const panel = child(page(), "panel-" + stage);
+                verify(!child(panel, "toggle-stage-controls").visible);
+                verify(panel.control("freq").visible);
+                const graph = child(page(), "graph-filter");
+                tryVerify(() => graph.series.length === 1 && graph.series[0].key === stage + "Db");
+            }
             compare(puts().length, 0);
         }
 
@@ -1347,12 +1396,12 @@ Rectangle {
             state.sources[0].processing.hp.enabled = true;
             state.sources[0].processing.hp.inserted = true;
             testBridge.applyState(state);
-            var filters = child(page(), "graph-eq");
+            var filters = child(page(), "graph-filter");
             tryVerify(() => filters.series.some(function (line) { return line.key === "hpDb"; }));
             state.sources[0].variants = { hp: { id: "variant-test", name: "Filtre personnel",
                                                formula: "in * 0.5", formulaModified: true } };
             testBridge.applyState(state);
-            tryVerify(() => filters.series.length > 0 && !filters.series.some(function (line) { return line.key === "hpDb" || (line.key === "db" && line.points.length); }));
+            tryVerify(() => filters.series.length === 0);
             tryVerify(() => child(page(), "filters-response-notice").text.includes("Filtre personnel"));
             tryVerify(() => child(tab.workspace, "panel-chain-response").points.length === 2);
             verify(child(child(page(), "panel-hp"), "active-dsp-variant").text.includes("Filtre personnel"));
@@ -1579,9 +1628,9 @@ Rectangle {
         function test_dragShowsPreviewThenConfirmedOnly() {
             tab.show("src-2");
             tryVerify(function () { return tab.workspace.chain.length > 0; });
-            tab.workspace.pick("hp");
+            tab.workspace.pick("lp");
             var lp = child(page(), "panel-lp");
-            var graph = child(page(), "graph-eq");
+            var graph = child(page(), "graph-filter");
             tryVerify(() => graph.series.some(line => line.key === "lpDb"));
             var before = graph.series.length;
             lp.control("freq").previewChanged("freq", true, 0.3);
@@ -1611,21 +1660,21 @@ Rectangle {
             testBridge.applyState(state);
             tab.show(source.id);
             tab.workspace.pick("hp");
-            var filters = child(page(), "graph-eq");
+            var filters = child(page(), "graph-filter");
             var chain = child(tab.workspace, "graph-chain-response");
-            tryVerify(() => filters.series.some(line => line.key === "hpDb") && filters.series.some(line => line.key === "lpDb"));
+            tryVerify(() => filters.series.some(line => line.key === "hpDb"));
             tryVerify(() => chain.series.length > 0);
 
             source.processing.hp.model = "Unknown4";
             testBridge.applyState(state);
             tryVerify(() => !filters.series.some(line => line.key === "hpDb"));
-            tryVerify(() => filters.series.some(line => line.key === "lpDb"));
+            compare(filters.series.length, 0);
             verify(child(page(), "filters-response-notice").text.indexOf("Unknown4") >= 0);
             verify(chain.series.length > 0, "La mesure du moteur reste visible pour un modèle inconnu du client.");
 
             source.processing.hp.inserted = false;
             testBridge.applyState(state);
-            tryVerify(() => filters.series.some(line => line.key === "hpDb") && filters.series.some(line => line.key === "lpDb"));
+            tryVerify(() => filters.series.some(line => line.key === "hpDb"));
             tryVerify(() => chain.series.length > 0);
         }
 
@@ -1636,8 +1685,8 @@ Rectangle {
             source.processing.lp.model = "LPF";
             testBridge.applyState(state);
             tab.show(source.id);
-            tab.workspace.pick("hp");
             for (const stage of ["hp", "lp"]) {
+                tab.workspace.pick(stage);
                 const controls = child(page(), "panel-" + stage);
                 verify(!!controls.control("freq"));
                 compare(controls.control("q"), null);
@@ -1647,7 +1696,7 @@ Rectangle {
                 verify(sheet.signatures.some(call => call.name === sheet.implementationKey + ".ar"
                     && call.arguments.length === 4));
             }
-            tryVerify(() => child(page(), "graph-eq").series.some(line => line.key === "hpDb"));
+            tryVerify(() => child(page(), "graph-filter").series.some(line => line.key === "lpDb"));
         }
 
         function test_moogShowsGainNotQ() {
@@ -1655,7 +1704,7 @@ Rectangle {
             state.sources[1].processing.lp.model = "MoogFF";
             testBridge.applyState(state);
             tab.show("src-2");
-            tab.workspace.pick("hp");
+            tab.workspace.pick("lp");
             var lp = child(page(), "panel-lp");
             tryVerify(function () { return lp.control("gain") !== null; });
             compare(lp.control("q"), null);
@@ -1802,7 +1851,7 @@ Rectangle {
             child(child(page(), "eq-common"), "button-reset").clicked();
             tab.workspace.page = "bandCompressor";
             child(child(page(), "panel-crossover"), "button-reset").clicked();
-            tab.workspace.pick("hp");
+            tab.workspace.pick("lp");
             child(child(page(), "panel-lp"), "button-reset").clicked();
             tab.showOutput("master");
             tryVerify(function () { return tab.workspace.chain.length > 0; });
@@ -1857,7 +1906,9 @@ Rectangle {
 
         function test_chainBypassUsesConfirmedStage() {
             const filter = child(tab, "block-eq");
-            compare(filter.stage.members.map(s=>s.stage),["hp","lp"]);
+            verify(!filter.stage.members?.length);
+            verify(!!child(tab, "block-hp"));
+            verify(!!child(tab, "block-lp"));
             const input = child(tab, "block-input");
             verify(filter.bypassable);
             verify(!input.bypassable);

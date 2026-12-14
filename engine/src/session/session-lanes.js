@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { rootLane, splitterOwner } from '../contract/lanes.js';
 import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
 import { defaultSourceProcessing, defaultOutput, SourceProcessing, Output } from '../contract/schemas.js';
-import { eqBypassesFilters } from '../sc/lane-plan.js';
 
 /*
  * Les couloirs (`session.lanes`) sont la seule source de vérité des traitements. Les vues historiques
@@ -121,7 +120,6 @@ function fixedView(session, lane, scope) {
 function deriveFixedStep(step, stage, scope, view) {
   const settings = view.settings[stage];
   const bypass =
-    (scope === 'source' && ['hp', 'lp'].includes(stage) && eqBypassesFilters(view.settings.eq)) ||
     settings.inserted === false ||
     settings.enabled === false ||
     settings.bypass === true ||
@@ -275,7 +273,20 @@ export function materialize(session, previous = session) {
   return { ...session, sources, outputs, lanes };
 }
 
-/** Session enregistrable : identités des sources, couloirs, canaux et paires physiques, sans les vues dérivées. */
+/** Ne jamais relancer une émission de test au chargement ou au redémarrage. */
+export function silentLanes(lanes) {
+  if (!Array.isArray(lanes)) return lanes;
+  return lanes.map((lane) => ({
+    ...lane,
+    steps: lane.steps?.map((step) =>
+      step.stage === 'laneTone' && step.settings.emitting
+        ? { ...step, settings: { ...step.settings, emitting: false } }
+        : step,
+    ),
+  }));
+}
+
+/** Session enregistrable sans les vues dérivées. */
 export function storedSession(session) {
   return {
     version: 5,
@@ -283,6 +294,6 @@ export function storedSession(session) {
     sources: session.sources.map(({ processing, variants, ...identity }) => structuredClone(identity)),
     outputChannels: { ...session.outputChannels },
     outputDestinations: { master: null, cue: null, ...session.outputDestinations },
-    lanes: structuredClone(session.lanes),
+    lanes: structuredClone(silentLanes(session.lanes)),
   };
 }

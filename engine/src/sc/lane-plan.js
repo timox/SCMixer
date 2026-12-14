@@ -41,12 +41,7 @@ function node(id, def, values, fixed = {}, key) {
 /** Étages facultatifs d'une source : absents de scsynth quand `inserted` vaut false (couloir vide). */
 const SOURCE_OPTIONAL = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
 
-/** L'égaliseur contourné coupe aussi les filtres, à condition d'être présent dans la chaîne. */
-export function eqBypassesFilters(eq) {
-  return !!eq && eq.inserted !== false && eq.bypass === true;
-}
-
-function sourceStageNodes(step, eqSettings, options) {
+function sourceStageNodes(step, options) {
   const values = step.settings;
   const def = (base) => (options.variants ? (step.variant?.def ?? base) : base);
   const key = (name) => (step.custom ? undefined : name);
@@ -64,15 +59,7 @@ function sourceStageNodes(step, eqSettings, options) {
     case 'hp':
     case 'lp':
       if (values.inserted !== true) return [];
-      return [
-        node(
-          step.id,
-          def(step.stage + values.model),
-          eqBypassesFilters(eqSettings) ? { ...values, enabled: false } : values,
-          {},
-          key(step.stage),
-        ),
-      ];
+      return [node(step.id, def(step.stage + values.model), values, {}, key(step.stage))];
     case 'pitch':
       return [node(step.id, def('pitch'), values, { windowSize: values.windowSize }, key('pitch'))];
     case 'bandCompressor':
@@ -90,17 +77,16 @@ function sourceStageNodes(step, eqSettings, options) {
  */
 function sourcePlan(lane, options) {
   const nodes = [];
-  const eq = lane.steps.find((s) => s.type === 'processing' && !s.custom && s.stage === 'eq')?.settings;
   let gain = null;
   let pending = [];
   for (const step of lane.steps) {
     if (step.type !== 'processing' || step.custom) {
       if (step.type !== 'processing') pending.push(opaque(step));
-      else if (!step.bypass) pending.push(...sourceStageNodes(step, eq, options));
+      else if (!step.bypass) pending.push(...sourceStageNodes(step, options));
       continue;
     }
     if (step.stage === 'input') {
-      const [read, gainNode] = sourceStageNodes(step, eq, options);
+      const [read, gainNode] = sourceStageNodes(step, options);
       nodes.push(...pending, read);
       pending = [];
       gain = gainNode;
@@ -110,7 +96,7 @@ function sourcePlan(lane, options) {
       nodes.push(gain);
       gain = null;
     }
-    nodes.push(...pending, ...sourceStageNodes(step, eq, options));
+    nodes.push(...pending, ...sourceStageNodes(step, options));
     pending = [];
   }
   if (gain) nodes.push(gain);

@@ -2303,7 +2303,7 @@
               {
                 "name": "array",
                 "access": "signal",
-                "impact": "Les deux chemins de chaque canal sont la sortie des bandes en série et le signal entrant. SCMixer garde les réglages et réserve le contournement aux bandes de cet égaliseur. Pour une source, le moteur ramène aussi enabled à zéro sur ses deux filtres intégrés et restaure leur activation individuelle à la reprise.",
+                "impact": "Les deux chemins de chaque canal sont la sortie des bandes en série et le signal entrant. SCMixer garde les réglages et réserve le contournement aux bandes de cet égaliseur. Les étages passe-haut et passe-bas conservent chacun leur propre état.",
                 "controls": []
               }
             ]
@@ -4130,8 +4130,7 @@
         }
       ],
       "ui": {
-        "page": "eq",
-        "group": "eq",
+        "page": "filters",
         "graph": "filterResponse",
         "filter": "highpass"
       }
@@ -5204,8 +5203,7 @@
         }
       ],
       "ui": {
-        "page": "eq",
-        "group": "eq",
+        "page": "filters",
         "graph": "filterResponse",
         "filter": "lowpass"
       }
@@ -7934,7 +7932,7 @@
               {
                 "name": "array",
                 "access": "signal",
-                "impact": "Les deux chemins de chaque canal sont la sortie des bandes en série et le signal entrant. SCMixer garde les réglages et réserve le contournement aux bandes de cet égaliseur. Pour une source, le moteur ramène aussi enabled à zéro sur ses deux filtres intégrés et restaure leur activation individuelle à la reprise.",
+                "impact": "Les deux chemins de chaque canal sont la sortie des bandes en série et le signal entrant. SCMixer garde les réglages et réserve le contournement aux bandes de cet égaliseur. Les étages passe-haut et passe-bas conservent chacun leur propre état.",
                 "controls": []
               }
             ]
@@ -11222,6 +11220,201 @@
     }
   },
   "internalSynthDefs": {
+    "mx_laneTone_{width}": {
+      "label": "Signal de test · −30 dBFS",
+      "fields": [
+        {
+          "key": "frequency",
+          "type": "number",
+          "default": 1000,
+          "label": "Fréquence",
+          "description": "Sinusoïde de test à −30 dBFS sur chaque canal.",
+          "group": "main",
+          "scale": "log",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz"
+        },
+        {
+          "key": "replace",
+          "type": "boolean",
+          "default": false,
+          "label": "Remplacer le son",
+          "description": "Décoché pour mélanger la sinusoïde au signal entrant. Hors émission, le son passe sans modification.",
+          "group": "main"
+        },
+        {
+          "key": "fade",
+          "type": "boolean",
+          "default": false,
+          "label": "Fondu automatique · 10 ms",
+          "description": "Lisse le début et la fin de l’émission et le passage entre mélange et remplacement. Décoché pour une commutation immédiate.",
+          "group": "main"
+        },
+        {
+          "key": "emitting",
+          "type": "boolean",
+          "default": false,
+          "label": "Émettre le signal",
+          "description": "Passer l’étape à Actif, puis déclencher ici. Émission continue jusqu’à l’arrêt manuel ou au contournement. À l’ouverture et au redémarrage, l’émission est arrêtée.",
+          "group": "main"
+        }
+      ],
+      "implementation": {
+        "name": "mx_laneTone_{width}",
+        "synthDef": "mx_laneTone_{width}",
+        "functions": [
+          {
+            "name": "In.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus privé de la source.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "signal",
+                "impact": "Largeur de la source à la construction.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Même bus privé.",
+                "controls": []
+              },
+              {
+                "name": "channelsArray",
+                "access": "signal",
+                "impact": "Signal traité, un canal par entrée.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "VarLag.kr",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "derived",
+                "impact": "Fondu facultatif, contourné par défaut. Émission et coupure du signal entrant uniquement en remplacement pendant l’émission.",
+                "controls": [
+                  "emitting",
+                  "replace",
+                  "fade"
+                ]
+              },
+              {
+                "name": "time",
+                "access": "fixed",
+                "impact": "Transition de 10 ms pour limiter les clics.",
+                "controls": [],
+                "constraint": {
+                  "project": "Choix SCMixer."
+                }
+              },
+              {
+                "name": "warp",
+                "access": "fixed",
+                "impact": "Interpolation des amplitudes.",
+                "controls": [],
+                "constraint": {
+                  "project": "Linéaire."
+                }
+              }
+            ]
+          },
+          {
+            "name": "SinOsc.ar",
+            "parameters": [
+              {
+                "name": "freq",
+                "access": "direct",
+                "impact": "Fréquence en Hz, de 20 à 20 000 dans SCMixer. Rester sous la moitié de la fréquence d’échantillonnage.",
+                "controls": [
+                  "frequency"
+                ]
+              },
+              {
+                "name": "phase",
+                "access": "fixed",
+                "impact": "Phase initiale nulle.",
+                "controls": [],
+                "constraint": {
+                  "project": "Même phase sur tous les canaux."
+                }
+              },
+              {
+                "name": "mul",
+                "access": "fixed",
+                "impact": "Amplitude crête de −30 dBFS avant mélange et traitements en aval.",
+                "controls": [],
+                "constraint": {
+                  "project": "Niveau de test SCMixer."
+                }
+              }
+            ]
+          }
+        ],
+        "source": "sc/lane-splitters.scd",
+        "code": "SynthDef(~mxDefName.(\\laneTone,width), { |bus,frequency=1000,replace=0,fade=0,emitting=0|\n      var input = In.ar(bus,width);\n      var gates = [emitting,emitting*replace];\n      var smooth = VarLag.kr(gates,0.01,warp:\\linear);\n      var gains = gates + ((smooth-gates) * fade);\n      var tone = SinOsc.ar(frequency,0,(-30).dbamp);\n      ReplaceOut.ar(bus,(input * (1-gains[1])) + (tone * gains[0]))\n    }),",
+        "sourceRanges": [
+          {
+            "file": "sc/lane-splitters.scd",
+            "from": 33,
+            "to": 40
+          }
+        ],
+        "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "arguments": [
+              "bus",
+              "channelsArray"
+            ],
+            "doc": "ReplaceOut"
+          },
+          {
+            "name": "VarLag.kr",
+            "arguments": [
+              "in",
+              "time",
+              "curvature",
+              "warp",
+              "start",
+              "mul",
+              "add"
+            ],
+            "doc": "VarLag"
+          },
+          {
+            "name": "SinOsc.ar",
+            "arguments": [
+              "freq",
+              "phase",
+              "mul",
+              "add"
+            ],
+            "doc": "SinOsc"
+          }
+        ]
+      }
+    },
     "mx_laneClip_{width}": {
       "label": "Écrêteur",
       "fields": [
@@ -11467,8 +11660,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 40,
-            "to": 68
+            "from": 50,
+            "to": 78
           }
         ],
         "calls": [
@@ -11810,8 +12003,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 40,
-            "to": 68
+            "from": 50,
+            "to": 78
           }
         ],
         "calls": [
@@ -12183,8 +12376,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 33,
-            "to": 35
+            "from": 43,
+            "to": 45
           }
         ],
         "calls": [

@@ -144,6 +144,30 @@ server.waitForBoot({
     };
     ~mxLaneInstall.("source","src-1",(busCount:0,blocks:[]));
     measure.(0.4);
+    // Sinusoïde de test sur la composante continue gauche et le sinus 20 Hz droit.
+    // Le mélange ajoute la crête sans compensation. Le remplacement coupe les deux entrées
+    // exclusivement pendant l’émission, même avec le fondu facultatif.
+    ~mxLaneInstall.("source","src-1",(busCount:0,blocks:[(anchors:["mix"],ops:[
+      (kind:"laneTone",id:"tone-test",bus:0,args:(frequency:1000,replace:1,fade:0,emitting:0))])]));
+    [0,1].do { |fade|
+      var amplitude = (-30).dbamp;
+      var check = { |args,left,right|
+        var deadline = Main.elapsedTime + 2;
+        ~mxLaneSet.("source","src-1","tone-test",args);
+        0.25.wait; dc = nil;
+        while { dc.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
+        if(dc.isNil or: { (dc[0]-left).abs > 0.001 } or: { (dc[1]-right).abs > 0.001 }) {
+          Error("Signal de test " ++ args ++ " crêtes " ++ dc).throw
+        };
+        ("MX-TONE " ++ args ++ " " ++ dc).postln;
+      };
+      check.((fade:fade),0.4,0.2);
+      check.((emitting:1),amplitude,amplitude);
+      check.((replace:0),0.4+amplitude,0.2+amplitude);
+      check.((replace:1),amplitude,amplitude);
+      check.((emitting:0),0.4,0.2);
+    };
+    ~mxLaneInstall.("source","src-1",(busCount:0,blocks:[]));
     OSCFunc({ |msg| aliasLevels = msg[3..] },'/clip-spectrum',server.addr);
     [false,true].do { |twice|
       var deadline;

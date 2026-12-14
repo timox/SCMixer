@@ -661,3 +661,50 @@ test('écrêteur insérable : contournement initial, seuil, courbe, ×2, reprise
   assert.equal(removed.status, 200);
   assert.ok(!removed.body.lane.steps.some((s) => s.id === clip.id));
 });
+
+test('signal de test : émission manuelle, mélange, remplacement, contournement et reprise silencieuse', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const path = '/api/lanes/' + lane.id + '/steps';
+  const after = lane.steps.find((s) => s.stage === 'eq').id;
+  assert.ok(lane.library.find((o) => o.stage === 'laneTone').after.includes(after));
+  const result = await h.call('POST', path, { revision: lane.revision, type: 'processing', stage: 'laneTone', after });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  const tone = result.body.lane.steps.find((s) => s.stage === 'laneTone');
+  assert.equal(tone.bypass, true);
+  assert.deepEqual(tone.settings, { frequency: 1000, replace: false, fade: false, emitting: false });
+  const edit = (body) => h.call('PATCH', path + '/' + tone.id, body);
+  const last = () => h.langs.at(-1).commands().at(-1);
+  const read = async () =>
+    (await h.call('GET', '/api/lanes')).body.find((l) => l.id === lane.id).steps.find((s) => s.id === tone.id);
+  for (const settings of [{ emitting: true }, { frequency: 19 }, { frequency: 20001 }, { fade: 1 }, { replace: 1 }])
+    assert.equal((await edit({ settings })).status, 400);
+  assert.equal((await edit({ bypass: false })).status, 200);
+  assert.match(last(), /kind: "laneTone".*emitting: 0/);
+  const settings = { frequency: 440, replace: true, fade: true, emitting: true };
+  assert.equal((await edit({ settings })).status, 200);
+  assert.match(last(), /~mxLaneSet.*frequency: 440.*replace: 1.*fade: 1.*emitting: 1/);
+  assert.equal((await edit({ settings: { replace: false } })).status, 200);
+  assert.match(last(), /~mxLaneSet.*replace: 0/);
+  assert.equal((await edit({ settings: { emitting: false } })).status, 200);
+  assert.match(last(), /~mxLaneSet.*emitting: 0/);
+  assert.equal((await edit({ settings })).status, 200);
+  assert.equal((await edit({ bypass: true })).status, 200);
+  assert.doesNotMatch(last(), /kind: "laneTone"/);
+  assert.equal((await read()).settings.emitting, false);
+  assert.equal((await edit({ bypass: false })).status, 200);
+  assert.equal((await edit({ settings })).status, 200);
+  const preset = (await h.call('POST', '/api/presets', { name: 'Test en cours' })).body;
+  assert.equal((await read()).settings.emitting, true);
+  await h.engine.restart();
+  assert.match(
+    h.langs.at(-1).commands().join('\n'),
+    /kind: "laneTone".*frequency: 440.*replace: 1.*fade: 1.*emitting: 0/,
+  );
+  assert.deepEqual((await read()).settings, { ...settings, emitting: false });
+  assert.equal((await edit({ settings })).status, 200);
+  assert.equal((await h.call('POST', '/api/presets/' + preset.id + '/apply')).status, 200);
+  assert.deepEqual((await read()).settings, { ...settings, emitting: false });
+});

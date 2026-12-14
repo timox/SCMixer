@@ -5,40 +5,35 @@ import "../../graphs"
 import "../../controls/Contract.js" as Contract
 import SCMixer.Theme
 
-// Commandes de coupure et contributions au graphe commun de l’égaliseur de source.
+// Les deux filtres partagent le rendu, chacun a ses commandes et sa propre contribution.
 Item {
     id: page
-    function settingsForStage(stage) { return stage === hpControls.stage ? hpControls : stage === lpControls.stage ? lpControls : null }
+    required property string stage
+    property string stageContext: ""
+    property var store: null
     property var dspLibrary: null
     property var dspTarget: null
     property var client: null
-    property var curves: null
-    property var parameters: ({})
-    property var processing: ({})
-    property var variants: ({})
+    property var descriptors: ({fields: []})
+    property var value: ({})
+    property var variant: null
     property var context: ({})
     property real sampleRate: 0
-    property var docsOf: function (stage) { return []; }
-    property string filter: ""
-    readonly property var sections: [hpControls, lpControls]
-
-    function filterKey(kind) {
-        const stages = parameters.source || {};
-        return Object.keys(stages).find(key => stages[key].ui?.filter === kind) || "";
+    property var docs: []
+    readonly property bool highPass: descriptors.ui?.filter === "highpass"
+    readonly property string gain: highPass ? "hpDb" : "lpDb"
+    readonly property var model: Contract.synthDef(descriptors, value.model)
+    readonly property var chainPreviewOverrides: controls.dragging ? ({ [stage]: controls.preview }) : ({})
+    onStageChanged: {
+        controls.draft = {};
+        body.showTab(0);
     }
-    readonly property string highStage: filterKey("highpass")
-    readonly property string lowStage: filterKey("lowpass")
-    readonly property var hp: processing[highStage] || ({})
-    readonly property var lp: processing[lowStage] || ({})
-    readonly property bool dragging: hpControls.dragging || lpControls.dragging
-    readonly property var chainPreviewOverrides: dragging ? ({ [highStage]: hpControls.dragging ? hpControls.preview : hp,
-                                                               [lowStage]: lpControls.dragging ? lpControls.preview : lp }) : ({})
     StageResponse {
         id: confirmedCurve
         target: page.dspTarget
         stage: "filters"
         count: 160
-        settings: [page.hp, page.lp, page.processing.eq?.bypass, page.variants, page.parameters, page.sampleRate]
+        settings: [page.stage, page.value, page.variant, page.descriptors, page.sampleRate]
         active: page.visible
     }
     StageResponse {
@@ -47,102 +42,101 @@ Item {
         stage: "filters"
         count: 160
         settings: page.sampleRate
-        active: page.visible && page.dragging
+        active: page.visible && controls.dragging
         previewOverrides: page.chainPreviewOverrides
     }
     readonly property var rows: confirmedCurve.rows
     readonly property string notice: {
         if (!rows.length) return confirmedCurve.error;
-        const unknown = [], estimates = [];
-        for (const [key, settings, gain] of [[highStage, hp, "hpDb"], [lowStage, lp, "lpDb"]]) {
-            if (!settings.enabled || settings.inserted === false) continue;
-            const model = Contract.synthDef(Contract.stage(parameters, "source", key), settings.model);
-            if (!Number.isFinite(rows[0][gain])) unknown.push(variants[key]?.name || settings.model);
-            else if (model?.response?.approximate) estimates.push(settings.model);
-        }
-        if (unknown.length) return qsTr("Réponse indisponible pour %1").arg(unknown.join(", "));
-        if (estimates.length) return qsTr("Réponse estimée pour %1").arg(estimates.join(", "));
+        if (!value.enabled || value.inserted === false) return "";
+        if (!Number.isFinite(rows[0][gain])) return qsTr("Réponse indisponible pour %1").arg(variant?.name || value.model);
+        if (model?.response?.approximate) return qsTr("Réponse estimée pour %1").arg(value.model);
         return "";
     }
-    readonly property var lpModel: Contract.synthDef(Contract.stage(parameters, "source", lowStage), lp.model)
     readonly property var markers: {
         const list = [];
         for (const [marks, draft] of [[confirmedCurve.markers, false], [previewCurve.markers, true]]) {
             for (const mark of marks) {
-                const hp = mark.key === highStage;
-                const controls = hp ? hpControls : lpControls;
-                if (!controls.active || (draft && !controls.dragging)) continue;
-                const name = hp ? "HP" : "LP";
+                if (mark.key !== page.stage || !controls.active || (draft && !controls.dragging)) continue;
+                const name = page.highPass ? "HP" : "LP";
                 const hz = Theme.formatValue(mark.hz, "Hz", 0);
                 list.push({hz: mark.hz, label: draft ? qsTr("aperçu %1 %2").arg(name).arg(hz) : name + " " + hz,
-                           color: draft ? Theme.preview : hp ? Theme.bandLow : Theme.bandHigh});
+                           color: draft ? Theme.preview : page.highPass ? Theme.bandLow : Theme.bandHigh});
             }
         }
         return list;
     }
-    implicitHeight: filtersLayout.implicitHeight
-
-    ColumnLayout {
-        id: filtersLayout
+    implicitHeight: body.implicitHeight
+    StagePage {
+        id: body
         anchors.fill: parent
-        spacing: 10
-        Text {
-            objectName: "filters-response-notice"
-            Layout.fillWidth: true
-            visible: text !== ""
-            text: page.notice
-            wrapMode: Text.Wrap
-            color: Theme.textSecondary
-            font.pixelSize: Theme.fontSmall
-        }
-        GridLayout {
-            columns: width < 500 ? 1 : 2
-            Layout.fillWidth: true
-            columnSpacing: 10
-            StageControls {
-                dspLibrary: page.dspLibrary
-                id: hpControls
-                objectName: "panel-hp"
-                collapsible: true
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                Layout.alignment: Qt.AlignTop
-                client: page.client
-                title: descriptors.label || ""
-                titleColor: Theme.bandLow
-                dspTarget: page.dspTarget
-                stage: page.highStage
-                filter: page.filter
-                value: page.hp
-                descriptors: page.parameters.source?.[page.highStage] || ({fields: []})
-                appliedVariant: page.variants[page.highStage] || null
-                context: page.context
-                docs: page.docsOf(page.highStage)
-            }
-            StageControls {
-                dspLibrary: page.dspLibrary
-                id: lpControls
-                objectName: "panel-lp"
-                collapsible: true
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                Layout.alignment: Qt.AlignTop
-                client: page.client
-                title: descriptors.label || ""
-                titleColor: Theme.bandHigh
-                dspTarget: page.dspTarget
-                stage: page.lowStage
-                filter: page.filter
-                value: page.lp
-                descriptors: page.parameters.source?.[page.lowStage] || ({fields: []})
-                appliedVariant: page.variants[page.lowStage] || null
-                context: page.context
-                docs: page.docsOf(page.lowStage)
-                ActionButton {
-                    label: "Réinitialiser l'état du filtre"
-                    visible: !!page.lpModel && (page.lpModel.actions || []).indexOf("reset") >= 0
-                    onClicked: page.dspTarget?.resetLowPassState()
+        title: page.descriptors.label || ""
+        context: page.stageContext
+        descriptors: page.descriptors
+        value: page.value
+        dspTarget: page.dspTarget
+        stage: page.stage
+        dsp: controls.dspView
+        store: page.store
+        sections: [controls]
+        graph: Rectangle {
+            anchors.fill: parent
+            color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: Theme.space3
+                Text {
+                    text: page.highPass ? qsTr("Passe-haut · atténue les graves") : qsTr("Passe-bas · atténue les aigus")
+                    color: Theme.textStrong
+                    font.pixelSize: Theme.fontTitle
+                    font.weight: Font.DemiBold
                 }
+                FrequencyGraph {
+                    objectName: "graph-filter"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    topDb: 6
+                    bottomDb: -48
+                    active: controls.active
+                    markers: page.markers
+                    series: {
+                        const lines = [];
+                        if (Number.isFinite(page.rows[0]?.[page.gain]))
+                            lines.push({ points: page.rows, key: page.gain, color: Theme.accent, width: 2.5 });
+                        if (controls.dragging && Number.isFinite(previewCurve.rows[0]?.[page.gain]))
+                            lines.push({ points: previewCurve.rows, key: page.gain, color: Theme.preview, width: 1.5, dashed: true });
+                        return lines;
+                    }
+                }
+                Text {
+                    objectName: "filters-response-notice"
+                    Layout.fillWidth: true
+                    text: page.notice || qsTr("Contribution théorique de ce filtre seul.")
+                    wrapMode: Text.Wrap
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontSmall
+                }
+            }
+        }
+        StageControls {
+            id: controls
+            objectName: "panel-" + page.stage
+            Layout.fillWidth: true
+            hideState: true
+            filter: body.filterText
+            client: page.client
+            dspTarget: page.dspTarget
+            dspLibrary: page.dspLibrary
+            stage: page.stage
+            value: page.value
+            descriptors: page.descriptors
+            appliedVariant: page.variant
+            context: page.context
+            docs: page.docs
+            ActionButton {
+                label: qsTr("Réinitialiser l’état du filtre")
+                visible: !page.highPass && !!page.model?.actions?.includes("reset")
+                onClicked: page.dspTarget?.resetLowPassState()
             }
         }
     }

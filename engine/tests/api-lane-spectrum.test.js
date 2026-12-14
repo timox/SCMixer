@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
+import { laneSpectrumCode } from '../src/sc/commands.js';
+import { laneSplitterCode } from '../src/sc/lane-splitters.js';
 import { startHarness } from './helpers/api-harness.js';
 import { ANALYZER_BANDS_HZ } from '../src/contract/analyzer.js';
 
@@ -170,4 +172,53 @@ test('spectre : les deux abonnés reçoivent les points non posés puis leur eff
     for (const data of await Promise.all(events))
       assert.deepEqual(data, { unplaced: points, bandsHz: [...ANALYZER_BANDS_HZ] });
   }
+});
+
+test('spectre : entrées, copies contournées et dernière somme de trois bandes', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const input = lane.steps.find((s) => s.stage === 'input');
+  const points = [lane.id + '@entry', lane.id + '@' + input.id];
+  const response = await h.call('PUT', '/api/lanes/spectrum', { points });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.points, points);
+  const command = spectrumCommands(h).at(-1);
+  assert.ok(command.includes('["' + points[0] + '","source","src-1",\\laneEntry]'));
+  assert.ok(command.includes('["' + points[1] + '","source","src-1",\\input]'));
+
+  const bands = ['low', 'mid', 'high'].map((id, i) => ({
+    laneId: id,
+    fromHz: [0, 200, 2000][i],
+    toHz: [200, 2000, 24000][i],
+  }));
+  const split = { type: 'splitter', id: 'split', bands };
+  const copy = { type: 'processing', stage: 'laneClip', id: 'copy', custom: true, bypass: true };
+  const bus = {
+    id: 'bus',
+    kind: 'bus',
+    width: 2,
+    steps: [split, { type: 'sum', id: 'sum', splitterId: 'split' }, copy],
+  };
+  const session = {
+    lanes: [
+      bus,
+      ...bands.map(({ laneId }) => ({
+        id: laneId,
+        kind: 'band',
+        splitterId: 'split',
+        steps: laneId === 'mid' ? [{ ...copy, id: 'test' }] : [],
+      })),
+    ],
+  };
+  const program = laneSplitterCode(session);
+  assert.equal(program.match(/sumId: "sum"/g)?.length, 1);
+  assert.ok(program.lastIndexOf('kind: "laneSum"') < program.indexOf('sumId: "sum"'));
+  const check = () => laneSpectrumCode(session, ['mid@test', 'bus@sum', 'bus@copy']);
+  assert.ok(check().includes('["mid@test","band","mid",\\laneEntry]'));
+  assert.ok(check().includes('["bus@copy","bus","bus","sum"]'));
+  split.bypass = true;
+  assert.ok(check().includes('["bus@sum","bus","bus",\\laneEntry]'));
+  assert.ok(check().includes('["bus@copy","bus","bus",\\laneEntry]'));
 });

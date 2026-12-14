@@ -662,7 +662,7 @@ paths:
       summary: Points de mesure du Spectre
       description: >
         Ensemble des points dont le moteur mesure le spectre en tiers d’octave (événement laneSpectrum). Un point
-        est « couloir » (fin du couloir, avant ses envois) ou « couloir@étape » (juste après cette étape). La
+        est « couloir » (fin du couloir, avant ses envois), « couloir@entry » (entrée, y compris dans une bande) ou « couloir@étape » (juste après cette étape). La
         mesure n’a aucun effet sur le son. Vide tant que le moteur ne tourne pas ; un redémarrage le vide.
       responses:
         '200':
@@ -688,7 +688,7 @@ paths:
               additionalProperties: false
               required: [points]
               properties:
-                points: { type: array, items: { type: string, minLength: 1 }, description: "« couloir » ou « couloir@étape »." }
+                points: { type: array, items: { type: string, minLength: 1 }, description: "« couloir », « couloir@entry » ou « couloir@étape »." }
       responses:
         '200':
           description: Ensemble appliqué
@@ -1971,6 +1971,16 @@ components:
           additionalProperties: false
           required: [kind, firstChannel, width]
           properties: { kind: { const: physical }, firstChannel: { enum: [1, 3, 5, 7] }, width: { const: 2 }, levelDb: { type: number }, mute: { type: boolean } }
+    LaneTone:
+      type: object
+      additionalProperties: false
+      description: Sinusoïde à −30 dBFS par canal. Étape contournée à l’insertion. Le son reste intact hors émission.
+      required: [frequency, replace, fade, emitting]
+      properties:
+        frequency: { type: number, minimum: 20, maximum: 20000, default: 1000, description: Fréquence en Hz. }
+        replace: { type: boolean, default: false, description: Remplacer le signal entrant pendant l’émission. Sinon addition sans compensation. }
+        fade: { type: boolean, default: false, description: Fondu linéaire de 10 ms pour les commutations. }
+        emitting: { type: boolean, default: false, description: Émission manuelle continue. Arrêt au contournement et au rechargement. }
     LaneClip:
       type: object
       additionalProperties: false
@@ -2010,6 +2020,11 @@ components:
           then:
             properties:
               settings: { $ref: '#/components/schemas/LaneClip' }
+          else:
+            if: { properties: { stage: { const: laneTone } } }
+            then:
+              properties:
+                settings: { $ref: '#/components/schemas/LaneTone' }
         - properties:
             type: { const: vst3 }
             firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal de la source traité par l’effet (1 par défaut) ; les canaux hors de l’effet passent tels quels. }
@@ -2616,7 +2631,7 @@ components:
         integratedLufs: { type: [number, 'null'], description: "LUFS intégrés depuis la pose de la sonde, seuils absolu et relatif." }
         loudnessRangeLu: { type: [number, 'null'], description: "Plage de sonie estimée en LU sur les blocs courts depuis la pose." }
         momentaryLufs: { type: [number, 'null'], description: "LUFS momentanés sur 400 ms en mono ou stéréo. Null au silence, absent au-delà de deux canaux." }
-        point: { type: string, description: "Point de mesure : « couloir » ou « couloir@étape »." }
+        point: { type: string, description: "Point de mesure : « couloir », « couloir@entry » ou « couloir@étape »." }
         bands:
           type: array
           minItems: 31

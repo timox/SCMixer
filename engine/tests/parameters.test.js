@@ -306,6 +306,9 @@ test('aucun paramètre caché : tout contrôle déclaré est branché, hors cas 
 test("aucune constante figée en position d'argument d'un UGen audité", async () => {
   const domainConstants = (c, name) =>
     (/^mx_laneClip(2x)?_\d+$/.test(name) && c.ugen === 'Select' && c.index === 1 && c.value === 1) || // gain unité au silence, mesure seule
+    (/^mx_laneTone_/.test(name) &&
+      ((c.ugen === 'VarLag' && c.index === 1 && c.value === 0.01) ||
+        (c.ugen === 'SinOsc' && c.index === 1 && c.value === 0))) || // transition manuelle, phase commune
     c.ugen === 'SendPeakRMS' || // propriétés de mesure fixes (décision du contrôleur : 10 Hz, 0.25 s, nom de commande)
     (c.ugen === 'LinExp' && (c.index === 1 || c.index === 2)) || // domaine 0..1 du contrat
     (c.ugen === 'VarLag' && c.index >= 2) || // curvature, warp, start : EXCLUSIONS (rampe linéaire fixe, fixée à la construction)
@@ -340,6 +343,13 @@ test('aucune constante numérique sur le chemin audio entre traitement et sortie
   // Matrice mid/side des sorties, facteur 0.5 sur (L + R) et (L - R), sans paramètre (structure).
   const msMatrix = (p) => p.op === 'BinaryOpUGen/*' && p.value === 0.5;
   for (const [name, def] of await defs()) {
+    if (/^mx_laneTone_\d+$/.test(name)) {
+      // Un seul facteur fixe, sur la sinusoïde commune à tous les canaux, à −30 dBFS.
+      assert.equal(def.path.length, 1);
+      assert.equal(def.path[0].op, 'BinaryOpUGen/*');
+      assert.ok(Math.abs(def.path[0].value - 10 ** (-30 / 20)) < 1e-7);
+      continue;
+    }
     const fir = /^mx_laneClip2x_(\d+)$/.exec(name);
     if (fir) {
       // Deux phases FIR à gain unité et moyenne de décimation, vérifiées coefficient par coefficient.
