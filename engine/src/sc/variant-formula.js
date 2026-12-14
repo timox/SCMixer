@@ -1,7 +1,8 @@
+import { controlKey, VariantControls, clashesWithStage } from '../contract/variant-controls.js';
 import { dspCallArguments } from '../contract/dsp-calls.js';
 import { modelDefinition } from '../contract/dsp-source.js';
 import { ApiError } from '../contract/errors.js';
-import { MAX_CHANNELS, MAX_VARIANT_FORMULA_LENGTH } from '../contract/schemas.js';
+import { MAX_CHANNELS, MAX_VARIANT_FORMULA_LENGTH, variantSettingsSchema } from '../contract/schemas.js';
 import { SYNTHDEF_CATALOG } from '../contract/synthdef-catalog.js';
 
 const formulaRegion = /(^[ \t]*\/\/ formula:begin\r?\n)([\s\S]+?)(^[ \t]*\/\/ formula:end[ \t]*$)/m;
@@ -78,7 +79,21 @@ export function nativeVariantFormula(scope, stage, nativeModel) {
 }
 
 /** Analyse une expression DSP, puis reconstruit uniquement les éléments reconnus par la grammaire. */
-function validatedFormula(formula, template) {
+function validatedFormula(formula, template, controls) {
+  const validated = VariantControls.safeParse(controls);
+  if (!validated.success) throw invalid('Déclarations de variables invalides.');
+  const custom = new Map();
+  const used = new Set();
+  for (const [index, c] of controls.entries()) {
+    if (
+      template.variables.has(c.name) ||
+      template.symbols.has('\\' + c.name) ||
+      ['bus', 'input', 'in', 'out', 'lg', 'true', 'false', 'nil', 'this', 'var', 'arg'].includes(c.name)
+    )
+      throw invalid('Nom de variable réservé : ' + c.name);
+    custom.set(c.name, 'NamedControl.kr(\\' + controlKey(index) + ', ' + String(c.default) + ')');
+  }
+
   if (typeof formula !== 'string' || !formula.trim() || formula.length > MAX_VARIANT_FORMULA_LENGTH) {
     throw invalid(`La formule DSP doit contenir entre 1 et ${MAX_VARIANT_FORMULA_LENGTH} caractères.`);
   }
@@ -158,6 +173,10 @@ function validatedFormula(formula, template) {
       take(')');
       return `${value}.tr(0)`;
     }
+    if (custom.has(value)) {
+      used.add(value);
+      return custom.get(value);
+    }
     if (!template.variables.has(value)) throw invalid(`Fonction ou variable DSP inconnue : ${value}.`);
     if (value !== 'lg') return value;
     take('.');
@@ -200,11 +219,12 @@ function validatedFormula(formula, template) {
   // La longueur du texte donne aussi une borne à la taille du graphe côté sclang.
   const result = expression();
   if (cursor !== list.length) throw invalid(`Élément inattendu après la formule : ${peek()}.`);
+  for (const key of custom.keys()) if (!used.has(key)) throw invalid('Variable non utilisée : ' + key);
   return result;
 }
 
 /** Produit une expression qui construit une SynthDef dans l'environnement du graphe SCMixer. */
-export function variantSynthDefCode({ scope, stage, nativeModel, defName, width, formula }) {
+export function variantSynthDefCode({ scope, stage, nativeModel, defName, width, formula, controls = [] }) {
   const template = variantTemplate(scope, stage, nativeModel);
   if (!template) throw invalid('Ce modèle DSP ne propose pas de formule modifiable.');
   if (typeof defName !== 'string' || !/^mx_[A-Za-z0-9_]{1,61}$/.test(defName))
@@ -212,7 +232,9 @@ export function variantSynthDefCode({ scope, stage, nativeModel, defName, width,
   if (scope === 'output') width = 2;
   if (!Number.isInteger(width) || width < 1 || width > MAX_CHANNELS) throw invalid('Largeur de variante DSP invalide.');
 
-  const edited = validatedFormula(formula, template);
+  const edited = validatedFormula(formula, template, controls);
+  if (clashesWithStage(controls, variantSettingsSchema(scope, stage).shape))
+    throw invalid('Une variable porte le nom d’un réglage natif.');
   const wrapped = `{ var result = (${edited}); if(result.asArray.size != ${width}) { Error("Nombre de canaux incorrect dans la formule DSP").throw }; result }.value`;
   const definition = template.definition.replace(
     formulaRegion,

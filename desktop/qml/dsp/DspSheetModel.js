@@ -1,9 +1,30 @@
 .pragma library
 
-function implementation(descriptors, value) {
+function implementation(descriptors, value, variant) {
     const choices = descriptors.synthDefs || []
-    return descriptors.implementation || choices.find(entry => entry.id === value.model)
+    const base = descriptors.implementation || choices.find(entry => entry.id === value.model)
             || (choices.length === 1 ? choices[0] : null)
+    const template = descriptors.variantControl
+    if (!base || !template || !variant?.controls?.length) return base
+    const args = (base.args || []).slice()
+    const gui = (base.gui || []).slice()
+    const mapping = Object.assign({}, base.mapping)
+    const functions = (base.functions || []).slice()
+    variant.controls.forEach((c, i) => {
+        const argument = template.argument.replace("{index}", String(i))
+        const tokens = Object.assign({}, c, {argument, control: c.name})
+        const expand = text => text.replace(/[{](\w+)[}]/g, (match, key) => String(tokens[key]))
+        args.push(argument)
+        gui.push(c.name)
+        mapping[argument] = c.name
+        for (const group of template.functions) {
+            const parameters = group.parameters.map(p => Object.assign({}, p, {
+                impact: expand(p.impact), controls: p.controls.map(expand)
+            }))
+            functions.push(Object.assign({}, group, {parameters}))
+        }
+    })
+    return Object.assign({}, base, {args, gui, mapping, functions, calls: (base.calls || []).concat(template.calls)})
 }
 function graphName(info, variant, width) {
     const pattern = variant?.def || info?.synthDef || info?.def || ""

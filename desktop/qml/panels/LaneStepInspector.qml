@@ -205,6 +205,9 @@ Column {
                 readonly property string scope: "lane"
                 readonly property string targetId: inspector.row.owner.id
                 signal failed(string stage, string message)
+                function setVariantValues(stage, id, def, values) {
+                    inspector.controller.edit(inspector.row, inspector.step, {values}, false);
+                }
                 function setFields(stage, body) {
                     inspector.controller.edit(inspector.row, inspector.step, {
                         settings: body

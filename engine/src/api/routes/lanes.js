@@ -1,3 +1,4 @@
+import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { ApiError } from '../../contract/errors.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
@@ -507,6 +508,7 @@ export function registerLaneRoutes(api, engine, variants) {
         z.union([
           z.strictObject({ ...version, after: z.string().min(1).nullable() }),
           z.strictObject({ ...version, bypass: z.boolean() }),
+          z.strictObject({ ...version, values: VariantValues }),
           z.strictObject({
             ...version,
             settings: z.record(z.string(), z.json()).refine((v) => Object.keys(v).length > 0),
@@ -518,6 +520,10 @@ export function registerLaneRoutes(api, engine, variants) {
       const { after, revision } = edit;
       const initial = findLane(engine.session(), req.params.id);
       const selected = locateStep(initial, req.params.stepId).step;
+      if (edit.values)
+        return change(req, res, revision ?? initial.revision, (lane) => {
+          setVariantValues(locateStep(lane, selected.id).step, edit.values);
+        });
       if (
         selected.custom ||
         ['splitter', 'selector'].includes(selected.type) ||

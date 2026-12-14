@@ -471,6 +471,11 @@ inline Operation postProcessingVariantsByIdValidate(const QString &id)
     return {QStringLiteral("POST"), QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/validate")};
 }
 
+inline Operation patchProcessingVariantsByIdValues(const QString &id)
+{
+    return {QStringLiteral("PATCH"), QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/values")};
+}
+
 inline Operation postProcessingVariantsByIdApply(const QString &id)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/processing-variants/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/apply")};

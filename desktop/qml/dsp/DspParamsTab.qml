@@ -12,7 +12,10 @@ ScrollView {
             action: qsTr("Action"), api: qsTr("API"), fixed: qsTr("Fixe"), signal: qsTr("Signal du graphe")
         })[access] || "";
     }
-    function field(key) { return (sheet.descriptors.fields || []).find(entry => entry.key === key) }
+    function field(key) {
+        const c = sheet.appliedVariant?.controls?.find(item => item.name === key);
+        return c ? Object.assign({}, c, {label:c.name}) : (sheet.descriptors.fields || []).find(entry => entry.key === key);
+    }
     function fieldLink(key) {
         const f = field(key)
         if (!f) return key

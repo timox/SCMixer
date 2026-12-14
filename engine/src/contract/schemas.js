@@ -1,3 +1,4 @@
+import { VariantControls, VariantValues, validValues, clashesWithStage } from './variant-controls.js';
 import { z } from 'zod';
 import { Lanes, LaneClip, LaneTone } from './lanes.js';
 import { outputSynthDefModelIds, synthDefModelIds, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
@@ -271,6 +272,8 @@ export const ProcessingVariantSnapshot = z
     native: z.literal(false),
     settings: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
     formula: VariantFormula,
+    controls: VariantControls.optional(),
+    values: VariantValues.optional(),
     def: z.string(),
   })
   .superRefine((entry, ctx) => {
@@ -280,13 +283,16 @@ export const ProcessingVariantSnapshot = z
     }
     const { models } = SYNTHDEF_CATALOG[entry.scope][entry.stage];
     if (
+      clashesWithStage(entry.controls, variantSettingsSchema(entry.scope, entry.stage).shape) ||
       !variantSettingsSchema(entry.scope, entry.stage).safeParse(entry.settings).success ||
       !models.some(({ id }) => id === entry.model) ||
       (entry.settings.model ?? models[0].id) !== entry.model
     ) {
       ctx.addIssue({ code: 'custom', path: ['settings'], message: 'réglages incompatibles avec l’étage ou le modèle' });
     }
-    if (entry.def !== variantDefName(entry.id, entry.scope, entry.formula)) {
+    if (!validValues(entry.controls, entry.values))
+      ctx.addIssue({ code: 'custom', path: ['values'], message: 'Variable inconnue ou hors plage.' });
+    if (entry.def !== variantDefName(entry.id, entry.scope, entry.formula, entry.controls)) {
       ctx.addIssue({
         code: 'custom',
         path: ['def'],

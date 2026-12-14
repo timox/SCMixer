@@ -24,6 +24,8 @@ public:
     Q_INVOKABLE void readCurvePreview(const QString &stage, int points, const QVariantMap &overrides, QObject *owner,
                                       QJSValue done);
     Q_INVOKABLE void readResponse(int points, const QVariantMap &overrides, QObject *owner, QJSValue done);
+    Q_INVOKABLE void setVariantValues(const QString &stage, const QString &id, const QString &def,
+                                      const QVariantMap &values);
     Q_INVOKABLE void setFields(const QString &stage, const QVariantMap &fields);
     Q_INVOKABLE void setField(const QString &stage, const QString &key, const QVariant &value);
     Q_INVOKABLE void setEnabled(const QString &stage, bool enabled);

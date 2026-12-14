@@ -15,8 +15,31 @@ ColumnLayout {
     property alias removeArmed: removeButton.armed
     readonly property bool applied: !!editor.target && !!editor.selected && editor.appliedVariant?.id === editor.selectedId
     readonly property bool older: applied && (editor.appliedVariant.formula !== editor.selected.formula
+        || !sameControls(editor.appliedVariant.controls, editor.selected.controls)
         || Object.keys(editor.selected.settings || {}).some(key => editor.appliedVariant.settings?.[key] !== editor.selected.settings[key]))
-    readonly property bool canValidate: editor.editable && editor.idle && formulaField.length <= 4096 && !!formulaText.trim()
+    // Le brouillon conserve le texte, y compris les décimales en cours de saisie.
+    property var controlRows: []
+    function number(text) {
+        const input = String(text).trim().replace(",", ".");
+        return input ? Number(input) : NaN;
+    }
+    function sameControls(left, right) {
+        return (left || []).length === (right || []).length && (left || []).every((c,i) =>
+            ["name", "min", "max", "default"].every(k => c[k] === right[i][k]));
+    }
+    readonly property var controls: controlRows.map(c => ({
+        name: c.name.trim(), min: number(c.min), max: number(c.max), "default": number(c["default"])
+    }))
+    readonly property bool controlsChanged: !sameControls(controls, editor.selected?.controls)
+    readonly property bool validControls: controls.every((c,i) => /^[a-z][A-Za-z0-9_]*$/.test(c.name) && Number.isFinite(c.min)
+        && Number.isFinite(c.max) && c.min < c.max && c.min <= c["default"] && c["default"] <= c.max
+        && controls.findIndex(other => other.name === c.name) === i)
+    function changeControl(index, key, text) {
+        const next = controlRows.slice();
+        next[index] = Object.assign({}, next[index], {[key]: text});
+        controlRows = next;
+    }
+    readonly property bool canValidate: validControls && editor.editable && editor.idle && formulaField.length <= 4096 && !!formulaText.trim()
     readonly property var originArgs: editor.descriptors?.synthDefs?.find(model => model.id === editor.original?.model)?.args || []
     spacing: Theme.graphSectionGap
 
@@ -69,6 +92,81 @@ ColumnLayout {
             readOnly: !editor.editable || !editor.idle
         }
     }
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: editor.editable
+        enabled: editor.idle
+        Label {
+            Layout.fillWidth: true
+            color: Theme.textSecondary
+            wrapMode: Text.Wrap
+            text: qsTr("Pour ajouter un réglage de niveau, déclarez la variable niveau, entourez la formule existante de parenthèses puis ajoutez « * niveau ». Réglez ensuite la valeur sur chaque étape.")
+        }
+        Repeater {
+            model: form.controlRows.length
+            delegate: ColumnLayout {
+                id: declaration
+                required property int index
+                Layout.fillWidth: true
+                RowLayout {
+                    Layout.fillWidth: true
+                    Styled.TextField {
+                        objectName: "variant-variable-name-" + declaration.index
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        placeholderText: qsTr("Nom de la variable")
+                        Accessible.name: placeholderText
+                        text: form.controlRows[declaration.index]?.name || ""
+                        onTextEdited: form.changeControl(declaration.index, "name", text)
+                    }
+                    ActionButton {
+                        objectName: "variant-variable-remove-" + declaration.index
+                        text: qsTr("Retirer")
+                        onClicked: form.controlRows = form.controlRows.filter((c,i) => i !== declaration.index)
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Repeater {
+                        model: [{key:"min", title:qsTr("Minimum")}, {key:"default", title:qsTr("Défaut")}, {key:"max", title:qsTr("Maximum")}]
+                        delegate: ColumnLayout {
+                            id: bound
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 1
+                            Label {
+                                Layout.fillWidth: true
+                                color: Theme.textSecondary
+                                text: bound.modelData.title
+                                elide: Text.ElideRight
+                            }
+                            Styled.TextField {
+                                objectName: "variant-variable-" + bound.modelData.key + "-" + declaration.index
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Accessible.name: bound.modelData.title
+                                text: String(form.controlRows[declaration.index]?.[bound.modelData.key] ?? "")
+                                onTextEdited: form.changeControl(declaration.index, bound.modelData.key, text)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Label {
+            visible: !form.validControls
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Theme.warn
+            text: qsTr("Utilisez un nom unique commençant par une minuscule, sans espace ni accent. Le défaut doit être compris entre deux bornes croissantes.")
+        }
+        ActionButton {
+            objectName: "variant-variable-add"
+            text: qsTr("Ajouter une variable")
+            onClicked: form.controlRows = form.controlRows.concat([{name:"", min:"", max:"", "default":""}])
+        }
+    }
     Label {
         Layout.fillWidth: true
         visible: text !== ""
@@ -112,19 +210,23 @@ ColumnLayout {
             enabled: form.canValidate && editor.modified && !!form.nameText.trim() && noteField.length <= 4000
             onClicked: {
                 const changes = {name: form.nameText.trim(), note: form.noteText}
-                if (form.formulaText !== editor.selected.formula) changes.formula = form.formulaText
+                if (form.formulaText !== editor.selected.formula || form.controlsChanged) changes.formula = form.formulaText
+                if (form.controlsChanged) changes.controls = form.controls
                 editor.resource.save(editor.selectedId, changes)
             }
         }
         ActionButton {
             objectName: "dsp-variant-reset-formula"
             label: qsTr("Rétablir la formule d’origine")
-            enabled: editor.editable && editor.idle && !!editor.original && form.formulaText !== editor.original.formula
+            enabled: editor.editable && editor.idle && !!editor.original && (form.formulaText !== editor.original.formula || form.controlRows.length > 0)
             onClicked: {
-                if (editor.selected.formula === editor.original.formula) form.formulaText = editor.original.formula
+                if (editor.selected.formula === editor.original.formula && !editor.selected.controls?.length) {
+                    form.formulaText = editor.original.formula
+                    form.controlRows = []
+                }
                 else {
                     editor.restoringFormula = true
-                    editor.resource.save(editor.selectedId, {formula: editor.original.formula})
+                    editor.resource.save(editor.selectedId, {formula: editor.original.formula, controls: []})
                 }
             }
         }

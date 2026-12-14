@@ -41,15 +41,17 @@ ScrollView {
     readonly property bool idle: connected && !resource.pending
     readonly property bool editable: !!selected && !selected.native
     readonly property bool modified: editable && (form.nameText.trim() !== selected.name
-                                                  || form.formulaText !== selected.formula
+                                                  || form.formulaText !== selected.formula || form.controlsChanged
                                                   || form.noteText !== (selected.note || ""))
     property string error: ""
     property string status: ""
     property string verifiedId: ""
     property string verifiedFormula: ""
+    property var verifiedControls: []
     property var validationRequest: null
     property string applyingTo: ""
     readonly property bool formulaConfirmed: editable && verifiedId === selectedId && verifiedFormula === form.formulaText
+        && form.sameControls(verifiedControls, form.controls)
 
     clip: true
     contentWidth: availableWidth
@@ -57,12 +59,12 @@ ScrollView {
 
     function keepDraft() {
         if (modified)
-            drafts.set(selectedId, { name: form.nameText, formula: form.formulaText, note: form.noteText });
+            drafts.set(selectedId, { name: form.nameText, formula: form.formulaText, note: form.noteText, controls: form.controlRows });
     }
 
     function validateDraft() {
-        validationRequest = {id: selectedId, formula: form.formulaText};
-        resource.validate(selectedId, validationRequest.formula);
+        validationRequest = {id: selectedId, formula: form.formulaText, controls: form.controls};
+        resource.validate(selectedId, validationRequest.formula, validationRequest.controls);
     }
 
     function applySelection() {
@@ -82,6 +84,7 @@ ScrollView {
         form.nameText = entry ? entry.name : "";
         form.formulaText = entry ? entry.formula || "" : "";
         form.noteText = entry ? entry.note || "" : "";
+        form.controlRows = entry?.controls || [];
         form.removeArmed = false;
         error = "";
         status = "";
@@ -117,6 +120,7 @@ ScrollView {
                 if (view.restoringFormula) {
                     view.restoringFormula = false;
                     form.formulaText = entry.formula;
+                    form.controlRows = entry.controls || [];
                     view.status = qsTr("Formule d’origine rétablie.");
                 } else {
                     view.select(entry.id, true);
@@ -130,6 +134,7 @@ ScrollView {
             case "validate":
                 if (entry.valid === true && view.validationRequest) {
                     view.verifiedFormula = view.validationRequest.formula;
+                    view.verifiedControls = view.validationRequest.controls;
                     view.verifiedId = view.validationRequest.id;
                 }
                 else if (entry.valid !== true) view.error = qsTr("La validation n’a pas été confirmée.");

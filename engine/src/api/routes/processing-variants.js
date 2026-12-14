@@ -1,3 +1,5 @@
+import { VariantControls, VariantValues, setVariantValues } from '../../contract/variant-controls.js';
+import { ownerLane } from '../../session/session-lanes.js';
 import { z } from 'zod';
 import { ApiError } from '../../contract/errors.js';
 import { assertModelsAvailable } from '../../contract/models.js';
@@ -9,7 +11,12 @@ import { statePayload } from './engine.js';
 
 const selection = { scope: z.enum(['source', 'output']), stage: z.string().min(1) };
 const target = { target: z.string().regex(/^(?:src-\d+|master|cue)$/) };
-const edits = { name: VariantName.optional(), note: VariantNote.optional(), formula: VariantFormula.optional() };
+const edits = {
+  controls: VariantControls.optional(),
+  name: VariantName.optional(),
+  note: VariantNote.optional(),
+  formula: VariantFormula.optional(),
+};
 const Selection = z.strictObject(selection);
 const Create = z.union([
   z.strictObject({ ...selection, ...target, ...edits }),
@@ -17,7 +24,8 @@ const Create = z.union([
 ]);
 const Edit = z.strictObject(edits).refine((value) => Object.keys(value).length > 0, 'aucune modification');
 const Apply = z.strictObject(target);
-const Validation = z.strictObject({ formula: VariantFormula });
+const Validation = z.strictObject({ formula: VariantFormula, controls: VariantControls.optional() });
+const Values = z.strictObject({ ...target, values: VariantValues, def: z.string().optional() });
 
 function checkStage(scope, stage) {
   if (!VARIANT_STAGES[scope].includes(stage)) {
@@ -41,10 +49,10 @@ function templateFromTarget(session, scope, stage, id, variants) {
   return { ...(active ?? native), settings };
 }
 
-function revision(entry, formula, variants) {
+function revision(entry, { formula = entry.formula, controls = entry.controls }, variants) {
   return entry.native
-    ? variants.prepare(entry, { formula })
-    : { ...entry, formula, def: variantDefName(entry.id, entry.scope, formula) };
+    ? variants.prepare(entry, { formula, controls })
+    : { ...entry, formula, controls, def: variantDefName(entry.id, entry.scope, formula, controls) };
 }
 
 export function registerProcessingVariantRoutes(api, engine, variants) {
@@ -91,8 +99,12 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
     route(async (req, res) => {
       const entry = variants.editable(req.params.id);
       const changes = parse(Edit, req.body, 'Modifications de la variante');
-      if (changes.formula !== undefined && changes.formula !== entry.formula) {
-        await engine.validateProcessingVariant(revision(entry, changes.formula, variants));
+      if (changes.controls || (changes.formula !== undefined && changes.formula !== entry.formula)) {
+        await engine.validateProcessingVariant(revision(entry, changes, variants));
+        // Une autre révision peut être enregistrée pendant la compilation. Ne jamais associer
+        // la formule à des déclarations différentes de celles que sclang vient de valider.
+        if (variants.editable(entry.id).def !== entry.def)
+          throw new ApiError('LANE_CHANGED', 409, 'La variante a changé pendant la validation.');
       }
       const updated = variants.update(entry.id, changes);
       changed(updated);
@@ -104,8 +116,8 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
     '/processing-variants/:id/validate',
     route(async (req, res) => {
       const entry = variants.get(req.params.id);
-      const { formula } = parse(Validation, req.body, 'Validation de la formule');
-      await engine.validateProcessingVariant(revision(entry, formula, variants));
+      const draft = parse(Validation, req.body, 'Validation de la formule');
+      await engine.validateProcessingVariant(revision(entry, draft, variants));
       res.json({ valid: true });
     }),
   );
@@ -120,6 +132,22 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
     }),
   );
 
+  api.patch(
+    '/processing-variants/:id/values',
+    route(async (req, res) => {
+      const { target, values, def } = parse(Values, req.body, 'Réglages de variante');
+      const session = await engine.mutate((current) => {
+        // La copie appliquée reste autonome même après suppression de la bibliothèque.
+        const lane = ownerLane(current, target.startsWith('src-') ? 'source' : 'output', target);
+        const step = lane?.steps.find((s) => !s.custom && s.variant?.id === req.params.id);
+        if (!step || (def && step.variant.def !== def))
+          throw new ApiError('LANE_CHANGED', 409, 'La variante appliquée a changé.');
+        setVariantValues(step, values);
+        return { session: current };
+      });
+      res.json(statePayload(engine, session));
+    }),
+  );
   api.post(
     '/processing-variants/:id/apply',
     route(async (req, res) => {

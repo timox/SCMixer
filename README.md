@@ -79,6 +79,16 @@ Dans **Traitements**, les étages **Passe-haut** et **Passe-bas** d’une source
 
 Dans **Ajouter un insert**, sélectionnez un effet dans la bibliothèque VST3 et choisissez les canaux de la source à traiter. Les autres canaux restent inchangés. [Détails sur l’extension VSTPlugin](docs/vst3/qualification-hote.md).
 
+## Variables de SynthDef
+
+Pour régler une formule sans la réécrire à chaque essai, ouvrez **Fiche DSP → Variantes** sur un modèle modifiable. Par exemple, pour doser la sortie d’un filtre à la main, procédez ainsi.
+
+1. Cliquez sur **Créer une variante pour modifier**, puis sur **Ajouter une variable**.
+2. Nommez-la `niveau`. Pour cet exemple, choisissez 0 comme minimum et 1 comme maximum et valeur par défaut.
+3. Entourez la formule existante de parenthèses et ajoutez ` * niveau` à la fin. À 1, le résultat de la formule est inchangé. À 0, la formule produit du silence.
+4. Cliquez sur **Vérifier**, puis **Enregistrer**. Choisissez la cible et appliquez la variante.
+5. Réglez **niveau** dans les réglages de l’étape. Chaque instance conserve sa valeur dans la session et les presets. Modifier cette valeur laisse la définition de la bibliothèque intacte.
+
 ## Captures d’écran
 
 La console réunit les sources, les niveaux Master/Cue et leurs contrôles :

@@ -34,9 +34,9 @@ void DspVariantsResource::duplicate(const QString &id)
     send("copy", ApiRoutes::postProcessingVariants(), {{"variantId", id}});
 }
 
-void DspVariantsResource::validate(const QString &id, const QString &formula)
+void DspVariantsResource::validate(const QString &id, const QString &formula, const QVariantList &controls)
 {
-    send("validate", ApiRoutes::postProcessingVariantsByIdValidate(id), {{"formula", formula}});
+    send("validate", ApiRoutes::postProcessingVariantsByIdValidate(id), {{"formula", formula}, {"controls", controls}});
 }
 
 void DspVariantsResource::save(const QString &id, const QVariantMap &changes)

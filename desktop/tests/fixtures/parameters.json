@@ -3263,6 +3263,45 @@
         "bus"
       ],
       "variants": true,
+      "variantControl": {
+        "argument": "mxVar{index}",
+        "functions": [
+          {
+            "name": "NamedControl.kr",
+            "parameters": [
+              {
+                "name": "name",
+                "access": "derived",
+                "impact": "{control} correspond à l’argument {argument} dans la SynthDef.",
+                "controls": [
+                  "{control}"
+                ]
+              },
+              {
+                "name": "values",
+                "access": "direct",
+                "impact": "Valeur initiale {default}, plage {min} à {max}. Réglage par instance à fréquence de contrôle, sans lissage ajouté.",
+                "controls": [
+                  "{control}"
+                ]
+              }
+            ]
+          }
+        ],
+        "calls": [
+          {
+            "name": "NamedControl.kr",
+            "arguments": [
+              "name",
+              "values",
+              "lags",
+              "fixedLag",
+              "spec"
+            ],
+            "doc": "NamedControl"
+          }
+        ]
+      },
       "synthDefs": [
         {
           "id": "BHiPass",
@@ -4144,6 +4183,45 @@
         "bus"
       ],
       "variants": true,
+      "variantControl": {
+        "argument": "mxVar{index}",
+        "functions": [
+          {
+            "name": "NamedControl.kr",
+            "parameters": [
+              {
+                "name": "name",
+                "access": "derived",
+                "impact": "{control} correspond à l’argument {argument} dans la SynthDef.",
+                "controls": [
+                  "{control}"
+                ]
+              },
+              {
+                "name": "values",
+                "access": "direct",
+                "impact": "Valeur initiale {default}, plage {min} à {max}. Réglage par instance à fréquence de contrôle, sans lissage ajouté.",
+                "controls": [
+                  "{control}"
+                ]
+              }
+            ]
+          }
+        ],
+        "calls": [
+          {
+            "name": "NamedControl.kr",
+            "arguments": [
+              "name",
+              "values",
+              "lags",
+              "fixedLag",
+              "spec"
+            ],
+            "doc": "NamedControl"
+          }
+        ]
+      },
       "synthDefs": [
         {
           "id": "BLowPass",
@@ -9559,6 +9637,45 @@
         "bus"
       ],
       "variants": true,
+      "variantControl": {
+        "argument": "mxVar{index}",
+        "functions": [
+          {
+            "name": "NamedControl.kr",
+            "parameters": [
+              {
+                "name": "name",
+                "access": "derived",
+                "impact": "{control} correspond à l’argument {argument} dans la SynthDef.",
+                "controls": [
+                  "{control}"
+                ]
+              },
+              {
+                "name": "values",
+                "access": "direct",
+                "impact": "Valeur initiale {default}, plage {min} à {max}. Réglage par instance à fréquence de contrôle, sans lissage ajouté.",
+                "controls": [
+                  "{control}"
+                ]
+              }
+            ]
+          }
+        ],
+        "calls": [
+          {
+            "name": "NamedControl.kr",
+            "arguments": [
+              "name",
+              "values",
+              "lags",
+              "fixedLag",
+              "spec"
+            ],
+            "doc": "NamedControl"
+          }
+        ]
+      },
       "synthDefs": [
         {
           "id": "Compander",
@@ -10788,6 +10905,45 @@
         "bus"
       ],
       "variants": true,
+      "variantControl": {
+        "argument": "mxVar{index}",
+        "functions": [
+          {
+            "name": "NamedControl.kr",
+            "parameters": [
+              {
+                "name": "name",
+                "access": "derived",
+                "impact": "{control} correspond à l’argument {argument} dans la SynthDef.",
+                "controls": [
+                  "{control}"
+                ]
+              },
+              {
+                "name": "values",
+                "access": "direct",
+                "impact": "Valeur initiale {default}, plage {min} à {max}. Réglage par instance à fréquence de contrôle, sans lissage ajouté.",
+                "controls": [
+                  "{control}"
+                ]
+              }
+            ]
+          }
+        ],
+        "calls": [
+          {
+            "name": "NamedControl.kr",
+            "arguments": [
+              "name",
+              "values",
+              "lags",
+              "fixedLag",
+              "spec"
+            ],
+            "doc": "NamedControl"
+          }
+        ]
+      },
       "synthDefs": [
         {
           "id": "Limiter",

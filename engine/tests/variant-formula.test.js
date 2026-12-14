@@ -17,6 +17,11 @@ test('formule DSP : analyse syntaxique, appels et contrôles réservés', () => 
   assert.match(nativeVariantFormula('source', 'hp', 'BHiPass'), /^BHiPass\.ar\(dry, cutoff,/);
   const formula = 'BHiPass.ar(dry, cutoff * 2, lg.(\\q, 1).reciprocal)';
   assert.match(variantSynthDefCode({ ...spec, formula }), /BHiPass\.ar\(dry, cutoff \* 2/);
+  for (const name of ['inserted', 'enabled', 'bypass', 'model', 'freq', 'q', 'dry', 'input', 'constructor']) {
+    assert.throws(() =>
+      variantSynthDefCode({ ...spec, formula: 'dry * ' + name, controls: [{ name, default: 1, min: 0, max: 1 }] }),
+    );
+  }
   for (const invalid of [
     '',
     'BHiPass.ar(dry, cutoff',
@@ -51,6 +56,16 @@ test('formules natives et variante modifiée : compilation sclang hors serveur �
           const defName = `mx_test_${nativeModel}_${width}`;
           const code = variantSynthDefCode({ scope, stage, nativeModel, defName, width, formula });
           definitions.push(`check.(${code}, \\${defName}, ${width});`);
+          const variable = variantSynthDefCode({
+            scope,
+            stage,
+            nativeModel,
+            defName,
+            width,
+            formula: '(' + formula + ') * gain_perso * gain_perso',
+            controls: [{ name: 'gain_perso', default: 0.75, min: 0, max: 1 }],
+          });
+          definitions.push('checkControl.(' + variable + ');');
         }
       }
     }
@@ -63,6 +78,10 @@ test('formules natives et variante modifiée : compilation sclang hors serveur �
   };`);
   const graph = JSON.stringify(path.join(root, 'sc', 'graph.scd').replaceAll('\\', '/'));
   const script = `(
+var checkControl = { |def|
+  var controls = def.asSynthDesc.controls.select { |c| c.name == \\mxVar0 };
+  if(controls.size != 1 or: { controls[0].defaultValue != 0.75 } or: { controls[0].rate != \\control }) { Error("variable absente ou incorrecte").throw };
+};
 var check = { |def, name, width|
   var output = def.children.detect { |ugen| ugen.class == ReplaceOut };
   if(def.name != name or: { output.inputs.size != (width + 1) }) { Error("identité ou largeur incorrecte").throw };

@@ -74,10 +74,21 @@ export class ProcessingVariantStore {
     return entry;
   }
 
-  prepare(template, { formula = template.formula, note = template.note } = {}) {
+  prepare(template, { formula = template.formula, controls = template.controls, note = template.note } = {}) {
     const { scope, stage, model, settings } = template;
     const id = `variant-${randomUUID()}`;
-    return { id, scope, stage, model, native: false, settings, formula, note, def: variantDefName(id, scope, formula) };
+    return {
+      id,
+      scope,
+      stage,
+      model,
+      native: false,
+      settings,
+      formula,
+      note,
+      ...(controls?.length && { controls }),
+      def: variantDefName(id, scope, formula, controls),
+    };
   }
 
   named(draft, data, requested) {
@@ -112,7 +123,7 @@ export class ProcessingVariantStore {
       ...previous,
       ...changes,
       name: this.named(previous, data, changes.name ?? previous.name),
-      def: variantDefName(id, previous.scope, formula),
+      def: variantDefName(id, previous.scope, formula, changes.controls ?? previous.controls),
     });
     this.save(data.map((entry) => (entry.id === id ? next : entry)));
     return next;
