@@ -216,6 +216,7 @@ ColumnLayout {
         // ne mesure que les points des couloirs affichés.
         property string circuitNotes: "{}"
         property string spectrumPoints: "{}"
+        property string spectrumFields: "{}"
     }
     property alias presentation: mapSettings.presentation
     // Une ancienne valeur « rows » (présentation Rangées retirée) ouvre les cartes.
@@ -258,6 +259,18 @@ ColumnLayout {
     }
     readonly property var notes: readJson(mapSettings.circuitNotes)
     readonly property var spectrumPoints: readJson(mapSettings.spectrumPoints)
+    // Préférences locales indépendantes des abonnements audio et de l’historique.
+    readonly property var spectrumFields: readJson(mapSettings.spectrumFields)
+    function visibleFields(point) {
+        const saved = spectrumFields[point];
+        return Array.isArray(saved) ? saved : ["peakDb", "momentaryLufs"];
+    }
+    function setVisibleFields(point, fields) {
+        const next = Object.assign({}, spectrumFields);
+        if (fields === null) delete next[point];
+        else next[point] = fields;
+        mapSettings.spectrumFields = JSON.stringify(next);
+    }
     function setSpectrumPoint(point, on) {
         const next = Object.assign({}, spectrumPoints);
         if (on)

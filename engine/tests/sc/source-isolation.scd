@@ -185,6 +185,60 @@ server.waitForBoot({
         Error("repliement spectral " ++ aliasLevels).throw
       };
     };
+    // THD sous le seuil. Fs/48 donne une période entière de 48 échantillons, quelle que soit
+    // la carte. Analyser H2…H9 sur les échantillons réels après l’écrêteur.
+    {
+      var frame;
+      SynthDef(\mxClipReference, { |bus|
+        ReplaceOut.ar(bus,SinOsc.ar(SampleRate.ir / 48) * [0.25,0.125])
+      }).add;
+      SynthDef(\mxClipSamples, { |bus|
+        var x = In.ar(bus,2);
+        var history = Array.fill(48,{ var sample = x; x = Delay1.ar(x); sample });
+        SendReply.kr(Impulse.kr(10),'/clip-frame',A2K.kr(history.flop.flat))
+      }).add;
+      OSCFunc({ |msg| frame = msg[3..] },'/clip-frame',server.addr);
+      [1,2].do { |width|
+        [false,true].do { |twice|
+          var def = ~mxLaneClipDef.(width,twice), node;
+          group.freeAll;
+          def.add;
+          server.sync;
+          Synth.tail(group,\mxClipReference,[\bus,bus]);
+          node = Synth.tail(group,def.name,[\bus,bus,\thresholdDb,0.5.ampdb]);
+          Synth.tail(group,\mxClipSamples,[\bus,bus]);
+          [0,1].do { |soft|
+            var deadline = Main.elapsedTime + 2;
+            node.set(\soft,soft);
+            0.15.wait; frame = nil;
+            while { frame.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
+            if(frame.isNil or: { frame.size != 96 }) { Error("Trame d’analyse absente").throw };
+            frame.clump(48).do { |samples,channel|
+              var powers = (1..9).collect { |k|
+                var phase = (0..47) * (2pi*k/48);
+                (samples * phase.sin).sum.squared + (samples * phase.cos).sum.squared
+              };
+              var fundamental = powers[0].sqrt / 24;
+              var thd = (powers[1..].sum / powers[0]).sqrt;
+              var smooth = (soft == 1) and: { channel < width };
+              // Référence analytique de 0,5 × tanh(entrée / 0,5), ou passage direct.
+              var expected = if(smooth) { [0.23557141,0.12308668] } { [0.25,0.125] };
+              var distortion = if(smooth) { [0.01961782,0.00512838] } { [0,0] };
+              // En ×2, G(k) est la réponse réelle centrée des 8 taps au rang k.
+              // Le rang k vaut (Hk(A) + G(k) × Hk(A × G(1))) / 2 pour la courbe H.
+              if(twice and: { channel < width }) {
+                expected = if(smooth) { [0.23547354,0.12303331] } { [0.24988991,0.12494496] };
+                distortion = if(smooth) { [0.01958033,0.00511849] } { [0,0] };
+              };
+              ("MX-THD " ++ [def.name,soft,channel,fundamental,thd]).postln;
+              if((fundamental-expected[channel]).abs > 0.00001 or: { (thd-distortion[channel]).abs > 0.00001 }) {
+                Error("Distorsion ou gain inattendu sous le seuil").throw
+              };
+            };
+          };
+        };
+      };
+    }.value;
     finish.("MX-TEST-OK");
   } { |error| finish.("MX-TEST-FAIL " ++ error.errorString) };
 });

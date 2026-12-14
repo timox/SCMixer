@@ -945,6 +945,18 @@ Rectangle {
                 tryVerify(() => probe.measurements.opened)
                 tryVerify(() => findChild(probe.measurements.contentItem,"lane-measure-dcOffset")?.text.includes("40"))
                 tryVerify(() => findChild(probe.measurements.contentItem,"lane-measure-phase")?.visible)
+                const requests=targets.spectrumRequests.length
+                const pinned=key => findChild(probe.measurements.contentItem,"lane-pin-"+key)
+                const levels=inMap(view,"lane-spectrum-levels-map-master@map-eq")
+                verify(pinned("peakDb").checked)
+                const initialHeight=probe.height
+                pinned("shortLufs").click()
+                tryVerify(() => levels.text.includes("LUFS S") && probe.height > initialHeight)
+                pinned("peakDb").click()
+                tryVerify(() => !levels.text.includes("dBFS"))
+                compare(view.visibleFields("map-low@map-comp"),["peakDb","momentaryLufs"])
+                compare(targets.spectrumRequests.length,requests)
+                compare(targets.change,null)
                 probe.measurements.close()
                 compare(view.spectrumBandsHz.length,31)
                 compare(view.spectrumBandsHz[0],1000)
@@ -954,6 +966,7 @@ Rectangle {
                 tryVerify(() => targets.spectrumRequests[targets.spectrumRequests.length-1].length===0)
                 view.openLane("map-master")
                 tryVerify(() => targets.spectrumRequests[targets.spectrumRequests.length-1].length===2)
+                compare(view.visibleFields("map-master@map-eq"),["momentaryLufs","shortLufs"])
                 // Point refusé par scsynth (étape sans nœud actif) : signalé sur sa carte.
                 targets.spectrumUnplaced=["map-low@map-comp"]
                 view.setSpectrumPoint("map-master@map-eq", false)
@@ -967,6 +980,7 @@ Rectangle {
                 fakeApi.eventReceived("laneSpectrumPlacement",{unplaced:targets.sequence([])})
                 tryVerify(() => !inMap(view,"lane-spectrum-unplaced-map-low@map-comp").visible)
             } finally {
+                view.setVisibleFields("map-master@map-eq",null)
                 points.forEach(p => view.setSpectrumPoint(p, false))
                 targets.spectrumUnplaced=[]
                 targets.change=null; tab.showLanes=false

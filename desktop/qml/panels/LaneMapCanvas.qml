@@ -25,6 +25,7 @@ Item {
     }
     readonly property var metrics: ({
         nodeWidth: Theme.laneCardWidth, nodeHeight: Theme.laneCardHeight, nodeHeaderHeight: Theme.laneMapNodeHeaderHeight,
+        spectrumFields: map.view.spectrumFields, fieldRowHeight: Theme.fontCaption + 2 * Theme.space1,
         pillWidth: Theme.laneMapPillWidth, pillHeight: Theme.laneMapPillHeight,
         outputWidth: Theme.laneMapPortalWidth, outputHeight: Theme.laneMapPortalHeight, ioGap: Theme.laneMapIoGap,
         nodeGap: Theme.laneCardGap, rowGap: Theme.laneMapRowGap, bandGap: Theme.laneMapBandGap,

@@ -24,6 +24,19 @@ Rectangle {
     border.color: activeFocus ? Theme.focusRing : frame?.invalidSignal ? Theme.warn : Theme.borderHairline
     border.width: activeFocus ? Theme.focusRingWidth : 1
     readonly property alias measurements: details
+    readonly property var selected: view.visibleFields(node.point)
+    function toggleField(key, on) {
+        if (selected.includes(key) === on) return;
+        view.setVisibleFields(node.point, on ? selected.concat([key]) : selected.filter(k => k !== key));
+    }
+    function reading(field, compact) {
+        const key = field[1], value = frame?.[key];
+        const unit = compact ? field[4] : field[2];
+        const number = key === "dcOffset" ? value * 100 : value;
+        const text = Number.isFinite(value) ? number.toLocaleString(Qt.locale(), "f", field[3])
+                   : key === "momentaryLufs" && value === null ? "−∞" : "—";
+        return unit ? text + " " + unit : text;
+    }
     readonly property bool historyMode: view.spectrumPoints[node.point] === "history"
     readonly property string positionName: after ? qsTr("après %1").arg(view.title(lane, after))
                                                 : lane?.kind === "band" ? qsTr("en entrée de bande") : qsTr("en entrée du couloir")
@@ -60,7 +73,7 @@ Rectangle {
             onTriggered: probe.view.setSpectrumPoint(probe.node.point, probe.historyMode ? true : "history")
         }
         LaneMapMenuItem {
-            text: qsTr("Afficher les mesures")
+            text: qsTr("Choisir les mesures affichées…")
             onTriggered: details.open()
         }
         LaneMapMenuItem {
@@ -93,14 +106,18 @@ Rectangle {
         Text {
             objectName: "lane-spectrum-levels-" + probe.node.point
             Layout.fillWidth: true
-            visible: Number.isFinite(probe.frame?.peakDb)
+            visible: !!probe.frame && !probe.view.compactCards && probe.selected.length > 0
             text: {
                 if (!visible) return "";
-                const peak = qsTr("%1 dBFS").arg(probe.frame.peakDb.toLocaleString(Qt.locale(), "f", 1));
-                const loudness = probe.frame.momentaryLufs;
-                if (loudness === undefined) return peak;
-                return qsTr("%1 · %2 LUFS M").arg(peak).arg(Number.isFinite(loudness) ? loudness.toLocaleString(Qt.locale(), "f", 1) : "−∞");
+                const lines = [];
+                for (const key of probe.selected) {
+                    const field = details.rows.find(f => f[1] === key);
+                    if (field) lines.push(probe.reading(field, true));
+                }
+                return lines.map((v, i) => (i ? (i % 2 ? "  ·  " : "\n") : "") + v).join("");
             }
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Theme.fontMonoTiny
             color: Theme.textStrong
             font.pixelSize: Theme.fontCaption
             elide: Text.ElideRight
@@ -165,21 +182,19 @@ Rectangle {
         parent: Overlay.overlay
         anchors.centerIn: parent
         title: probe.caption
-        help: qsTr("La sonie intégrée et les anomalies sont conservées tant que ce point est mesuré.")
-        function format(value, unit, decimals) {
-            return Number.isFinite(value) ? value.toLocaleString(Qt.locale(), "f", decimals) + " " + unit : "—";
-        }
+        help: qsTr("Cochez les valeurs à afficher sur cette carte. Le choix est mémorisé sur ce poste. Les mesures se poursuivent même si vous masquez les chiffres.")
+        // Nom complet, clé moteur, unité, décimales et libellé court sur la carte.
         readonly property var rows: [
-            [qsTr("Crête"), "peakDb", "dBFS", 1],
-            [qsTr("Crête vraie estimée ×4"), "truePeakDbtp", "dBTP", 1],
-            [qsTr("RMS · 400 ms"), "rmsDb", "dBFS", 1],
-            [qsTr("Facteur de crête"), "crestDb", "dB", 1],
-            [qsTr("Composante continue · 400 ms"), "dcOffset", "%", 2],
-            [qsTr("Corrélation stéréo"), "correlation", "", 2],
-            [qsTr("Sonie momentanée · 400 ms"), "momentaryLufs", "LUFS", 1],
-            [qsTr("Sonie à court terme · 3 s"), "shortLufs", "LUFS", 1],
-            [qsTr("Sonie intégrée"), "integratedLufs", "LUFS", 1],
-            [qsTr("Plage de sonie"), "loudnessRangeLu", "LU", 1]
+            [qsTr("Crête"), "peakDb", "dBFS", 1, "dBFS"],
+            [qsTr("Crête vraie estimée ×4"), "truePeakDbtp", "dBTP", 1, "dBTP"],
+            [qsTr("RMS · 400 ms"), "rmsDb", "dBFS", 1, "RMS dBFS"],
+            [qsTr("Facteur de crête"), "crestDb", "dB", 1, "FC dB"],
+            [qsTr("Composante continue · 400 ms"), "dcOffset", "%", 2, "% DC"],
+            [qsTr("Corrélation stéréo"), "correlation", "", 2, "Corr."],
+            [qsTr("Sonie momentanée · 400 ms"), "momentaryLufs", "LUFS", 1, "LUFS M"],
+            [qsTr("Sonie à court terme · 3 s"), "shortLufs", "LUFS", 1, "LUFS S"],
+            [qsTr("Sonie intégrée"), "integratedLufs", "LUFS", 1, "LUFS I"],
+            [qsTr("Plage de sonie"), "loudnessRangeLu", "LU", 1, "LU LRA"]
         ]
         contentItem: ColumnLayout {
             spacing: Theme.space2
@@ -246,23 +261,34 @@ Rectangle {
                     text: qsTr("Image stéréo sur 400 ms. Une ligne verticale indique un signal mono. Une ligne horizontale indique une annulation en mono.")
                 }
             }
+            RowLayout {
+                Layout.fillWidth: true
+                Styled.Button {
+                    text: qsTr("Aucun chiffre")
+                    enabled: probe.selected.length > 0
+                    onClicked: probe.view.setVisibleFields(probe.node.point, [])
+                }
+                Styled.Button {
+                    text: qsTr("Crête et LUFS M")
+                    onClicked: probe.view.setVisibleFields(probe.node.point, null)
+                }
+            }
             Repeater {
                 model: details.visible ? details.rows : []
                 delegate: RowLayout {
                     id: row
                     required property var modelData
-                    readonly property var value: probe.frame?.[modelData[1]]
                     Layout.fillWidth: true
-                    Text {
+                    Styled.CheckBox {
+                        objectName: "lane-pin-" + row.modelData[1]
                         Layout.fillWidth: true
                         text: row.modelData[0]
-                        color: Theme.textPrimary
-                        font.pixelSize: Theme.fontNormal
-                        elide: Text.ElideRight
+                        checked: probe.selected.includes(row.modelData[1])
+                        onToggled: probe.toggleField(row.modelData[1], checked)
                     }
                     Text {
                         objectName: "lane-measure-" + row.modelData[1]
-                        text: details.format(row.modelData[1] === "dcOffset" && Number.isFinite(row.value) ? row.value * 100 : row.value, row.modelData[2], row.modelData[3])
+                        text: probe.reading(row.modelData, false)
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.fontNormal
                         color: Theme.textStrong
