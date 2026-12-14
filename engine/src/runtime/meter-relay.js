@@ -94,6 +94,11 @@ export class MeterRelay {
       if (address === '/mx/runtime') return this.#runtime(args);
       if (address === '/mx/spectrum') return this.#spectrum(args);
       if (address === '/mx/lane-spectrum') return this.#laneSpectrum(args);
+      // Points de spectre reposés par sclang (ouverture ou retrait d'un insert VST3) : ceux qui n'ont pas de nœud.
+      if (address === '/mx/lane-spectrum-placement')
+        return args.every((a) => typeof a === 'string')
+          ? { type: 'laneSpectrumPlacement', data: { unplaced: args } }
+          : null;
       return null;
     } catch {
       return null;
@@ -164,8 +169,15 @@ export class MeterRelay {
   /** args : [point, 31 amplitudes] ; sclang a déjà converti le nœud d'analyse en point (« couloir[@étape] »). */
   #laneSpectrum(args) {
     const [point, ...values] = args;
-    if (typeof point !== 'string' || !point || values.length !== 31 || !values.every(Number.isFinite)) return null;
-    return { type: 'laneSpectrum', data: { ...parseSpectrumPoint(point), point, bands: values.map(toDb) } };
+    if (typeof point !== 'string' || !point || ![31, 33].includes(values.length) || !values.every(Number.isFinite))
+      return null;
+    const data = { ...parseSpectrumPoint(point), point, bands: values.slice(0, 31).map(toDb) };
+    if (values.length === 33) {
+      const [peak, power] = values.slice(31);
+      data.peakDb = toDb(peak);
+      if (power >= 0) data.momentaryLufs = power > 0 ? -0.691 + 10 * Math.log10(power) : null;
+    }
+    return { type: 'laneSpectrum', data };
   }
 
   #spectrum(args) {

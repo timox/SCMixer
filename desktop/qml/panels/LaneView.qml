@@ -141,6 +141,8 @@ ColumnLayout {
     property var spectrumBandsHz: []
     property string spectrumSent: "[]"
     property string spectrumError: ""
+    // Points que scsynth n'a pas pu poser (étape sans nœud actif) : signalés sur leur carte de mesure.
+    property var spectrumUnplaced: []
     // Points mesurés : mesures posées sur les cartes affichées (« couloir@étape », couloirs racines affichés
     // et leurs bandes, étape présente dans le moteur).
     readonly property var displayedLanes: !mapMode ? [] : chain ? chain.lanes : currentLane ? [currentLane] : []
@@ -157,22 +159,26 @@ ColumnLayout {
         else spectrumUpdate.restart()
     }
     Timer { id:spectrumUpdate; interval:100; onTriggered:view.sendSpectrum() }
+    function pruneSpectra(ids) {
+        const kept = {};
+        for (const point of ids)
+            if (spectra[point] && !spectrumUnplaced.includes(point))
+                kept[point] = spectra[point];
+        spectra = kept;
+    }
     function sendSpectrum() {
         const ids = spectrumWanted, key = JSON.stringify(ids);
         if (key === spectrumSent || !connected || !resources?.setLaneSpectrum)
             return;
         const connection = epoch;
         spectrumSent = key;
-        if (!ids.length)
-            spectra = ({});
+        pruneSpectra(ids);
         resources.setLaneSpectrum(ids, view, (data, error) => {
             if (connection !== epoch)
                 return;
             spectrumError = error || "";
             if (error)
                 spectrumSent = "";
-            else if (Array.isArray(data?.bandsHz))
-                spectrumBandsHz = data.bandsHz;
         });
     }
     onRunningChanged: if (!running) {
@@ -861,6 +867,7 @@ ColumnLayout {
         refused = "";
         spectra = {};
         spectrumError = "";
+        spectrumUnplaced = [];
         // Après une reconnexion, la colonne repart d'un ensemble vide : rien n'est envoyé tant qu'elle reste fermée.
         spectrumSent = "[]";
         if (completed && connected) {
@@ -882,13 +889,20 @@ ColumnLayout {
                         [data.band]: data.reductionDb
                     })
                 });
+            if (type === "laneSpectrumPlacement") {
+                if (data?.bandsHz)
+                    view.spectrumBandsHz = Array.from(data.bandsHz);
+                view.spectrumUnplaced = data?.unplaced ? Array.from(data.unplaced) : [];
+                view.pruneSpectra(view.spectrumWanted);
+                return;
+            }
             if (type === "laneSpectrum") {
                 // Les bandes arrivent en séquence Qt (QVariantList) : Array.isArray ne les reconnaît pas.
                 const bands = typeof data?.bands === "object" && data.bands !== null ? Array.from(data.bands) : [];
                 // Clé : le point mesuré (« couloir » en fin de couloir, « couloir@étape » sur la carte).
                 const point = data?.point || data?.laneId;
-                if (view.connected && view.running && view.spectrumWanted.includes(point) && bands.length > 0 && bands.every(Number.isFinite))
-                    view.spectra = Object.assign({}, view.spectra, {[point]: bands});
+                if (view.connected && view.running && view.spectrumWanted.includes(point) && !view.spectrumUnplaced.includes(point) && bands.length === 31 && bands.every(Number.isFinite))
+                    view.spectra = Object.assign({}, view.spectra, {[point]: {bands, peakDb: data.peakDb, momentaryLufs: data.momentaryLufs}});
                 return;
             }
             if (!view.connected || !view.running || !Number.isFinite(data?.peakDb)) return;

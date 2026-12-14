@@ -12,7 +12,7 @@ const spectrumCommands = (h) =>
     .filter((code) => code.includes('~mxLaneSpectrumSet.('));
 
 /** Prochain événement laneSpectrum du canal d'état, ou null après `ms`. */
-function nextSpectrum(ws, ms = 300) {
+function nextSpectrum(ws, ms = 300, type = 'laneSpectrum') {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       ws.off('message', onMessage);
@@ -20,7 +20,7 @@ function nextSpectrum(ws, ms = 300) {
     }, ms);
     function onMessage(data) {
       const event = JSON.parse(data);
-      if (event.type !== 'laneSpectrum') return;
+      if (event.type !== type) return;
       clearTimeout(timer);
       ws.off('message', onMessage);
       resolve(event.data);
@@ -60,6 +60,7 @@ test('spectre de couloir : ensemble demandé, relais filtré, reconstruction apr
   assert.equal(started.status, 200, JSON.stringify(started.body));
   assert.deepEqual(started.body.points, [source.id, master.id]);
   const [command] = spectrumCommands(h);
+  assert.ok(command.includes('r.asString'));
   assert.ok(command.includes(`["${source.id}","source","${source.sourceId}",nil]`));
   assert.ok(command.includes(`["${master.id}","output","master",nil]`));
 
@@ -95,6 +96,18 @@ test('spectre de couloir : ensemble demandé, relais filtré, reconstruction apr
   relay(point);
   const pointEvent = await atPoint;
   assert.deepEqual([pointEvent.laneId, pointEvent.after, pointEvent.point], [source.id, mix.id, point]);
+  // Une reconstruction doit conserver le point complet, pas seulement les fins de couloirs.
+  const unmuted = await h.call('PATCH', `/api/lanes/${source.id}/monitor`, {
+    revision: muted.body.lane.revision,
+    mute: false,
+  });
+  assert.equal(unmuted.status, 200);
+  assert.deepEqual((await h.call('GET', '/api/lanes/spectrum')).body.points, [point]);
+  assert.ok(spectrumCommands(h).at(-1).includes(point));
+  assert.ok(spectrumCommands(h).at(-1).includes('r.asString'));
+  const resumed = nextSpectrum(ws, 2000);
+  relay(point);
+  assert.equal((await resumed)?.point, point);
   // Étape absente du moteur (couloir vide) ou inconnue : refus.
   const eq = source.steps.find((st) => st.stage === 'eq');
   assert.equal((await h.call('PUT', '/api/lanes/spectrum', { points: [`${source.id}@${eq.id}`] })).status, 400);
@@ -125,4 +138,24 @@ test('spectre de couloir : couloirs sans graphe signalés, échec sclang en 502,
   await h.engine.stop();
   assert.equal((await h.call('PUT', '/api/lanes/spectrum', { points: [master.id] })).status, 409);
   assert.equal((await h.call('PUT', '/api/lanes/spectrum', { points: [] })).status, 200);
+});
+
+test('spectre : les deux abonnés reçoivent les points non posés puis leur effacement', async (t) => {
+  let reply = 'ok|';
+  const h = await startHarness({
+    lang: { reply: (code) => (code.includes('~mxLaneSpectrumSet.(') ? reply : undefined) },
+  });
+  t.after(() => h.close());
+  const master = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
+  const clients = [1, 2].map(() => new WebSocket(`ws://127.0.0.1:${h.port}/api/ws`));
+  t.after(() => clients.forEach((ws) => ws.terminate()));
+  await Promise.all(clients.map((ws) => once(ws, 'message')));
+  for (const points of [[master.id], []]) {
+    reply = 'ok|' + points.join(',');
+    const events = clients.map((ws) => nextSpectrum(ws, 2000, 'laneSpectrumPlacement'));
+    const result = await h.call('PUT', '/api/lanes/spectrum', { points });
+    assert.equal(result.status, 200);
+    for (const data of await Promise.all(events))
+      assert.deepEqual(data, { unplaced: points, bandsHz: [...ANALYZER_BANDS_HZ] });
+  }
 });

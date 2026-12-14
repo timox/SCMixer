@@ -11799,12 +11799,11 @@
               },
               {
                 "name": "bypass",
-                "access": "fixed",
-                "impact": "Le sélecteur externe peut rétablir le direct.",
-                "controls": [],
-                "constraint": {
-                  "project": "Valeur par défaut du UGen, 0."
-                }
+                "access": "direct",
+                "impact": "Vaut 1 quand l’étape est désactivée : VSTPlugin suspend le plug-in et recopie son entrée.",
+                "controls": [
+                  "bypass"
+                ]
               },
               {
                 "name": "params",
@@ -11863,7 +11862,7 @@
           }
         ],
         "source": "sc/vst-host.scd",
-        "code": "SynthDef((\"mx_vst3_\" ++ width).asSymbol, { |inBus, outBus|\n      ReplaceOut.ar(outBus, VSTPlugin.ar(In.ar(inBus, width).asArray, width));\n    }).add;",
+        "code": "SynthDef((\"mx_vst3_\" ++ width).asSymbol, { |inBus, outBus, bypass=0|\n      ReplaceOut.ar(outBus, VSTPlugin.ar(In.ar(inBus, width).asArray, width, bypass));\n    }).add;",
         "sourceRanges": [
           {
             "file": "sc/vst-host.scd",
@@ -12595,7 +12594,7 @@
               {
                 "name": "bus",
                 "access": "signal",
-                "impact": "Bus du couloir en fin de couloir, avant ses envois : bus privé de la source, du couloir de bus ou de la bande, ou bus de sortie avant le writer de Master et Cue. Les canaux sont moyennés en un mid.",
+                "impact": "Bus du point de mesure : en fin de couloir, avant ses envois (bus privé de la source, du couloir de bus ou de la bande, ou bus de sortie avant le writer de Master et Cue), ou juste après une étape, sur le bus de cette étape. Le nœud lit le bus sans l’écrire. Les canaux sont moyennés en un mid.",
                 "controls": []
               },
               {
@@ -12639,6 +12638,44 @@
             ]
           },
           {
+            "name": "Peak.kr / SOS.ar / RunningSum.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "trig",
+                "access": "fixed",
+                "impact": "Crête maximale des canaux entre deux messages.",
+                "controls": [],
+                "constraint": {
+                  "project": "Déclenchement par Impulse.kr à la cadence du spectre."
+                }
+              },
+              {
+                "name": "a0, a1, a2, b1, b2",
+                "access": "fixed",
+                "impact": "Pondération K indépendante par canal, avant la somme des puissances.",
+                "controls": [],
+                "constraint": {
+                  "project": "Deux biquads selon ITU-R BS.1770 calculés à la fréquence du serveur. Mono et stéréo uniquement, faute de positions connues au-delà."
+                }
+              },
+              {
+                "name": "numsamp",
+                "access": "fixed",
+                "impact": "Puissance moyenne pour le niveau momentané en LUFS.",
+                "controls": [],
+                "constraint": {
+                  "project": "Fenêtre glissante de 400 ms en échantillons, selon EBU Mode. Conversion par le relais : −0,691 + 10 log10(P)."
+                }
+              }
+            ]
+          },
+          {
             "name": "LPF.ar / SendReply.kr",
             "parameters": [
               {
@@ -12656,19 +12693,19 @@
                 "impact": "Contrôle la cadence de mise à jour de la colonne Spectre.",
                 "controls": [],
                 "constraint": {
-                  "project": "15 messages par seconde, comme l’analyseur Master. Sclang remplace le nœud par l’identifiant du couloir avant de relayer /mx/lane-spectrum."
+                  "project": "15 messages par seconde, comme l’analyseur Master. Sclang remplace le nœud par le point de mesure (« couloir » ou « couloir@étape ») avant de relayer /mx/lane-spectrum."
                 }
               }
             ]
           }
         ],
         "source": "sc/lane-spectrum.scd",
-        "code": "SynthDef(name, { |bus|\n    var mid = Mix(In.ar(bus, width)) / width;\n    var values = bands.collect { |hz|\n      var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);\n      A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)\n    };\n    SendReply.kr(Impulse.kr(rate), '/mx/lane-spectrum', values);\n  });",
+        "code": "SynthDef(name, { |bus|\n    var input = In.ar(bus, width);\n    var mid = Mix(input) / width;\n    var tick = Impulse.kr(rate);\n    var peak = Peak.kr(input, tick).asArray.reduce(\\max);\n    // ITU-R BS.1770 : deux biquads K par canal, puis somme des puissances (pas du mid).\n    // Sans affectation des haut-parleurs au-delà de la stéréo, seule la crête est publiée.\n    var power = if(width <= 2) {\n      var k = (pi * 1681.974450955533 / fs).tan, t = k / 0.7071752369554196;\n      var h = 10 ** (3.999843853973347 / 20), b = h ** 0.4996667741545416;\n      var d = 1 + t + k.squared;\n      var shelf = SOS.ar(input, (h + (b*t) + k.squared) / d, 2 * (k.squared - h) / d,\n        (h - (b*t) + k.squared) / d, 2 * (1 - k.squared) / d, (t - 1 - k.squared) / d);\n      var r = (pi * 38.13547087602444 / fs).tan, u = r / 0.5003270373238773;\n      var e = 1 + u + r.squared;\n      var weighted = SOS.ar(shelf, 1, -2, 1, 2 * (1 - r.squared) / e, (u - 1 - r.squared) / e);\n      var samples = (fs * 0.4).round.asInteger;\n      A2K.kr(RunningSum.ar(Mix(weighted.squared), samples) / samples).max(0)\n    } { -1 };\n    var values = bands.collect { |hz|\n      var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);\n      A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)\n    };\n    SendReply.kr(tick, '/mx/lane-spectrum', values ++ [peak, power]);\n  });",
         "sourceRanges": [
           {
             "file": "sc/lane-spectrum.scd",
-            "from": 10,
-            "to": 17
+            "from": 12,
+            "to": 36
           }
         ],
         "calls": [
@@ -12697,6 +12734,53 @@
               "add"
             ],
             "doc": "BPF"
+          },
+          {
+            "name": "Peak.kr",
+            "arguments": [
+              "in",
+              "trig"
+            ],
+            "doc": "Peak"
+          },
+          {
+            "name": "SOS.ar",
+            "arguments": [
+              "in",
+              "a0",
+              "a1",
+              "a2",
+              "b1",
+              "b2",
+              "mul",
+              "add"
+            ],
+            "doc": "SOS"
+          },
+          {
+            "name": "RunningSum.ar",
+            "arguments": [
+              "in",
+              "numsamp"
+            ],
+            "doc": "RunningSum"
+          },
+          {
+            "name": "A2K.kr",
+            "arguments": [
+              "in"
+            ],
+            "doc": "A2K"
+          },
+          {
+            "name": "Impulse.kr",
+            "arguments": [
+              "freq",
+              "phase",
+              "mul",
+              "add"
+            ],
+            "doc": "Impulse"
           },
           {
             "name": "LPF.ar",

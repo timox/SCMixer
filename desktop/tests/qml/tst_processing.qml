@@ -144,9 +144,12 @@ Rectangle {
         }
         function committing(done) { return (reply, error) => { done(reply, error); if (!error) announce() } }
         property var spectrumRequests: []
+        property var spectrumUnplaced: []
+        // Listes rendues comme des séquences Qt (QVariantList) : semblables à un tableau, pas des Array.
+        function sequence(values) { const out = {length: values.length}; values.forEach((v, i) => out[i] = v); return out }
         function setLaneSpectrum(ids, owner, done) {
             spectrumRequests = spectrumRequests.concat([ids])
-            done({points:ids, unplaced:[], bandsHz:Array.from({length:31}, (_, i) => 1000 * Math.pow(2, (i - 17) / 3)), rateHz:15}, "")
+            done({points:ids, unplaced:sequence(spectrumUnplaced), bandsHz:sequence(Array.from({length:31}, (_, i) => 1000 * Math.pow(2, (i - 17) / 3))), rateHz:15}, "")
         }
         function moveStep(lane, step, after, revision, owner, done) {
             ++moveCount
@@ -807,18 +810,33 @@ Rectangle {
                 verify(!!inMap(view,"lane-spectrum-point-map-low@map-comp"))
                 tryVerify(() => JSON.stringify(targets.spectrumRequests[targets.spectrumRequests.length-1])===JSON.stringify(["map-low@map-comp","map-master@map-eq"]))
                 compare(targets.change,null)
-                fakeApi.eventReceived("laneSpectrum",{laneId:"map-master",after:"map-eq",point:"map-master@map-eq",bands:Array(31).fill(-30)})
+                fakeApi.eventReceived("laneSpectrum",{laneId:"map-master",after:"map-eq",point:"map-master@map-eq",bands:Array(31).fill(-30),peakDb:-6,momentaryLufs:-14})
                 tryVerify(() => inMap(view,"lane-spectrum-point-map-master@map-eq").bands.length===31)
+                fakeApi.eventReceived("laneSpectrumPlacement",{unplaced:targets.sequence([]),bandsHz:targets.sequence(Array(31).fill(1000))})
+                tryVerify(() => inMap(view,"lane-spectrum-levels-map-master@map-eq").text.includes("LUFS M"))
+                compare(view.spectrumBandsHz.length,31)
+                compare(view.spectrumBandsHz[0],1000)
+                verify(!inMap(view,"lane-spectrum-unplaced-map-master@map-eq").visible)
                 // Carte d'un autre couloir : ses points ne sont plus mesurés.
                 view.openLane("map-src")
                 tryVerify(() => targets.spectrumRequests[targets.spectrumRequests.length-1].length===0)
                 view.openLane("map-master")
                 tryVerify(() => targets.spectrumRequests[targets.spectrumRequests.length-1].length===2)
+                // Point refusé par scsynth (étape sans nœud actif) : signalé sur sa carte.
+                targets.spectrumUnplaced=["map-low@map-comp"]
                 view.setSpectrumPoint("map-master@map-eq", false)
                 tryVerify(() => !inMap(view,"lane-spectrum-point-map-master@map-eq"))
                 tryVerify(() => JSON.stringify(targets.spectrumRequests[targets.spectrumRequests.length-1])===JSON.stringify(["map-low@map-comp"]))
+                // La réponse seule ne change ni l’alerte ni les fréquences.
+                compare(view.spectrumUnplaced.length,0)
+                compare(view.spectrumBandsHz[0],1000)
+                fakeApi.eventReceived("laneSpectrumPlacement",{unplaced:targets.sequence(targets.spectrumUnplaced)})
+                tryVerify(() => inMap(view,"lane-spectrum-unplaced-map-low@map-comp")?.visible === true)
+                fakeApi.eventReceived("laneSpectrumPlacement",{unplaced:targets.sequence([])})
+                tryVerify(() => !inMap(view,"lane-spectrum-unplaced-map-low@map-comp").visible)
             } finally {
                 points.forEach(p => view.setSpectrumPoint(p, false))
+                targets.spectrumUnplaced=[]
                 targets.change=null; tab.showLanes=false
             }
         }

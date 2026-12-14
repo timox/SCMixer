@@ -776,6 +776,11 @@ export class EngineProcess extends EventEmitter {
         }
         if (event.type === 'masterSpectrum' && this.analyzer.state().state !== 'running') return;
         if (event.type === 'laneSpectrum' && !ctx.laneSpectrum?.has(event.data.point)) return;
+        if (event.type === 'laneSpectrumPlacement') {
+          if (!ctx.laneSpectrum?.size) return;
+          ctx.laneSpectrumUnplaced = event.data.unplaced.filter((point) => ctx.laneSpectrum.has(point));
+          return this.#publishLaneSpectrumPlacement(ctx);
+        }
         this.emit('meter', event);
       }
     });
@@ -1220,11 +1225,18 @@ export class EngineProcess extends EventEmitter {
       const active = this.#status === 'running' ? ctx?.laneSpectrum : undefined;
       if (!wanted.size && !active?.size) return this.laneSpectrumState();
       this.#assertMutable();
-      const reply = await ctx.queue.run(laneSpectrumCode(this.#session, wanted));
+      const reply = await ctx.queue.run(laneSpectrumCode(this.#session, wanted), { result: true });
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
       if (!this.#acceptLaneSpectrum(ctx, wanted, reply))
         throw new ApiError('SC_COMMAND_FAILED', 502, `Analyse des couloirs refusée : ${String(reply).slice(7)}`);
       return this.laneSpectrumState();
+    });
+  }
+
+  #publishLaneSpectrumPlacement(ctx) {
+    this.emit('meter', {
+      type: 'laneSpectrumPlacement',
+      data: { unplaced: [...ctx.laneSpectrumUnplaced], bandsHz: [...LANE_SPECTRUM_BANDS_HZ] },
     });
   }
 
@@ -1234,11 +1246,13 @@ export class EngineProcess extends EventEmitter {
     if (text.startsWith('failed|')) {
       ctx.laneSpectrum = new Set();
       ctx.laneSpectrumUnplaced = [];
+      this.#publishLaneSpectrumPlacement(ctx);
       this.#journalAppend('service', `analyse des couloirs arrêtée : ${text.slice(7)}`);
       return false;
     }
     ctx.laneSpectrum = wanted;
     ctx.laneSpectrumUnplaced = text.startsWith('ok|') && text.length > 3 ? text.slice(3).split(',') : [];
+    this.#publishLaneSpectrumPlacement(ctx);
     return true;
   }
 

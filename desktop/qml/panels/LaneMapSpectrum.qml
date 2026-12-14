@@ -16,7 +16,8 @@ Rectangle {
     signal dragEnded(bool commit)
     readonly property var lane: view.lanes.find(l => l.id === node.owner)
     readonly property var after: (lane?.steps || []).find(s => s.id === node.after)
-    readonly property var bands: view.spectra[node.point] || []
+    readonly property var frame: view.spectra[node.point]
+    readonly property var bands: frame?.bands || []
     objectName: "lane-spectrum-point-" + node.point
     radius: Theme.radiusCard
     color: Theme.bgRaised
@@ -52,6 +53,30 @@ Rectangle {
         Text {
             Layout.fillWidth: true
             text: qsTr("Spectre · après %1").arg(probe.after ? probe.view.title(probe.lane, probe.after) : "?")
+            color: Theme.textStrong
+            font.pixelSize: Theme.fontCaption
+            elide: Text.ElideRight
+        }
+        Text {
+            objectName: "lane-spectrum-unplaced-" + probe.node.point
+            Layout.fillWidth: true
+            visible: probe.view.spectrumUnplaced.includes(probe.node.point)
+            text: qsTr("Non mesuré : l’étape n’a pas de nœud actif dans le moteur")
+            color: Theme.warn
+            font.pixelSize: Theme.fontCaption
+            wrapMode: Text.Wrap
+        }
+        Text {
+            objectName: "lane-spectrum-levels-" + probe.node.point
+            Layout.fillWidth: true
+            visible: Number.isFinite(probe.frame?.peakDb)
+            text: {
+                if (!visible) return "";
+                const peak = qsTr("%1 dBFS").arg(probe.frame.peakDb.toLocaleString(Qt.locale(), "f", 1));
+                const loudness = probe.frame.momentaryLufs;
+                if (loudness === undefined) return peak;
+                return qsTr("%1 · %2 LUFS M").arg(peak).arg(Number.isFinite(loudness) ? loudness.toLocaleString(Qt.locale(), "f", 1) : "−∞");
+            }
             color: Theme.textStrong
             font.pixelSize: Theme.fontCaption
             elide: Text.ElideRight

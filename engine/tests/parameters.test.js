@@ -519,7 +519,7 @@ test('spectre de couloir : SynthDefs introspectées en mono, stéréo et trois c
     assert.ok(def, 'SynthDef de spectre absente pour ' + width + ' canaux');
     assert.deepEqual([...def.controls.keys()], ['bus']);
     assert.equal(def.controls.get('bus').value, 0);
-    assert.deepEqual(def.spectrum, { filters: 62, values: 31, rate: 15 });
+    assert.deepEqual(def.spectrum, { filters: 62, values: width <= 2 ? 32 : 31, rate: 15 });
     assert.deepEqual(
       def.consts,
       Array.from({ length: 31 }, () => ({ ugen: 'LPF', index: 1, value: 8 })),

@@ -612,6 +612,8 @@
       rows.add([entry[0], vst[0], entry[2].asString, -1, nil, vst[1], -1])
     } { laneNode.notNil } {
       rows.add([entry[0],laneNode[\kind].asString,entry[2].asString,-1,nil,nil,-1]);
+    } { (~mxLaneSpectrumTargets ? ()) [entry[0]].notNil } {
+      // Sonde de spectre : lit le bus sans l'écrire, hors du trajet du signal.
     } { stage.notNil } {
       if([\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix, \reader, \infraHpf, \sideHpf, \clipper, \compressor, \limiter, \writer].includes(stage).not) {
         Error("Ports audio non décrits pour l’étage " ++ stage).throw
