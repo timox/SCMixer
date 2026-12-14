@@ -333,6 +333,12 @@ server.waitForBoot({
     }.value;
     ~mxFixture[\applyCopy].value;
     check.(sourceTree.("src-1")[\children].any { |n| n[\def] == "mx_variant_test_1" }, "copie DSP absente du graphe");
+    node = ~mxSources["src-1"][\nodes][\hp];
+    check.(getControl.(node,\mxVar0) == 0.5, "valeur personnelle absente à l’installation");
+    ~mxFixture[\adjustCopy].value;
+    server.sync;
+    check.(node.nodeID == ~mxSources["src-1"][\nodes][\hp].nodeID, "nœud recréé au réglage");
+    check.(getControl.(node,\mxVar0) == 0.25, "réglage personnel ignoré");
     ~mxFixture[\restoreNative].value;
     expectChain.("src-1", 1, neutral);
     sourcesTree = query.(~mxSourcesGroup.nodeID);

@@ -104,9 +104,13 @@ function fixtureScript(testFile) {
       scope: 'source',
       stage: 'hp',
       def: 'mx_variant_test_{width}',
-      formula: `(${nativeVariantFormula('source', 'hp', model)}) * 0.5`,
+      formula: `(${nativeVariantFormula('source', 'hp', model)}) * gain_perso`,
+      controls: [{ name: 'gain_perso', default: 1, min: 0, max: 2 }],
+      values: { gain_perso: 0.5 },
     },
   };
+  const adjusted = structuredClone(custom);
+  adjusted.sources[0].variants.hp.values.gain_perso = 0.25;
   // Plan de couloir (lot 2b) : séquence d'opérations calculées par le moteur pour une source src-7.
   const base = { ...emptySession(), nextSourceSeq: 7 };
   // Couloir vide (source neuve : lecture, gain, mix), puis tous ses étages fixes insérés.
@@ -156,6 +160,7 @@ function fixtureScript(testFile) {
         .join(', ')}, "mx_output_writer"])`,
   );
   return `~mxFixture = (proc: ${processingEventCode(withStages(defaultSourceProcessing()))}, outputs: (${outputs}),
+    adjustCopy: { ${variantSessionCode(adjusted, custom)} },
     applyCopy: { ${variantSessionCode(custom, session)} }, restoreNative: { ${variantSessionCode(session, custom)} },
     opsProc: ${processingEventCode(empty.sources[0].processing)}, sourceOps: [${ops.join(', ')}],
     outputOps: [${outputOps.join(', ')}]);

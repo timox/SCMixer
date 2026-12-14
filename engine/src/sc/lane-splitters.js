@@ -1,3 +1,4 @@
+import { variantArgs } from '../contract/variant-controls.js';
 import { isDeepStrictEqual } from 'node:util';
 import { sourceControls, outputControls, bandCompressorControls } from '../contract/controls.js';
 import { outputSynthDefEntry } from '../contract/synthdef-catalog.js';
@@ -141,6 +142,7 @@ function plan(lane, session) {
         const args = Object.fromEntries(
           Object.entries(controls).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean'),
         );
+        Object.assign(args, variantArgs(step.variant));
         ops.push({ kind, id: step.id, bus, args, ...(definition && { definition }) });
       } else throw Error('Étape non prise en charge dans le couloir : ' + (step.stage ?? step.type));
     }

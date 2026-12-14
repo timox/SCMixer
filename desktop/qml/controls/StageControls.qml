@@ -49,7 +49,12 @@ Rectangle {
     }
     readonly property bool active: Contract.active(descriptors, value, unavailableOptions)
     readonly property var fields: {
-        var all = descriptors && descriptors.fields ? descriptors.fields : [];
+        const nativeFields = descriptors?.fields || [];
+        const variables = (appliedVariant?.controls || []).map(c => Object.assign({}, c, {
+            key: c.name, label: c.name, type: "number", variable: true,
+            description: qsTr("Variable de la formule de %1").arg(appliedVariant.name)
+        }));
+        const all = variables.concat(nativeFields);
         if (!keys || keys.length === 0)
             return all;
         var out = [];
@@ -97,11 +102,15 @@ Rectangle {
         mainModel = mainFields;
         advancedModel = advancedFields;
     }
-    function send(key, v) {
+    function send(key, v, variable = false) {
         if (!dspTarget)
             return;
         errorText = "";
         var body = { [key]: v };
+        if (variable && appliedVariant) {
+            dspTarget.setVariantValues(stage, appliedVariant.id, appliedVariant.def || "", body);
+            return;
+        }
         if (key === stateKey && value.inserted === false && v === descriptors.state.active)
             body.inserted = true;
         dspTarget.setFields(stage, body);
@@ -241,10 +250,11 @@ Rectangle {
                     width: panel.rows ? layout.width : implicitWidth
                     dspView: panel.dspView
                     enabled: panel.enabled && !panel.blockedFields.includes(modelData.key)
-                    confirmedValue: panel.value[modelData.key]
+                    confirmedValue: modelData.variable ? panel.appliedVariant?.values?.[modelData.key] ?? modelData["default"]
+                                                       : panel.value[modelData.key]
                     stageValue: panel.value
-                    onEdited: function (v) { panel.send(modelData.key, v) }
-                    onPreviewChanged: function (key, on, v) { panel.onPreview(key, on, v) }
+                    onEdited: function (v) { panel.send(modelData.key, v, modelData.variable) }
+                    onPreviewChanged: function (key, on, v) { if (!modelData.variable) panel.onPreview(key, on, v) }
                 }
             }
         }

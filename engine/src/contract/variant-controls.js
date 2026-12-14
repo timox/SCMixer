@@ -1,0 +1,48 @@
+import { z } from 'zod';
+import { ApiError } from './errors.js';
+
+// scsynth transporte les réglages au format Float32. Aucun écrêtage implicite.
+const scalar = z.number().refine((n) => Number.isFinite(Math.fround(n)), 'Valeur hors plage Float32.');
+const identifier = z
+  .string()
+  .regex(/^[a-z][A-Za-z0-9_]*$/)
+  .refine((name) => !Object.hasOwn(Object.prototype, name), 'Nom réservé.');
+const control = z
+  .strictObject({ name: identifier, min: scalar, max: scalar, default: scalar })
+  .refine(
+    (c) => Math.fround(c.min) < Math.fround(c.max) && c.min <= c.default && c.default <= c.max,
+    'Bornes non distinctes ou valeur par défaut hors plage.',
+  );
+export const VariantControls = z
+  .array(control)
+  .refine((list) => new Set(list.map((c) => c.name)).size === list.length, 'Variable déclarée plusieurs fois.');
+export const VariantValues = z.record(identifier, scalar).refine((v) => Object.keys(v).length > 0, 'Aucune valeur.');
+
+export function clashesWithStage(controls, shape) {
+  return controls?.some(
+    (c) => Object.hasOwn(shape, c.name) || ['bypass', 'enabled', 'inserted', 'model', 'reset'].includes(c.name),
+  );
+}
+
+export function validValues(controls, values) {
+  const declared = new Map((controls ?? []).map((c) => [c.name, c]));
+  return Object.entries(values ?? {}).every(([key, v]) => {
+    const c = declared.get(key);
+    return c && c.min <= v && v <= c.max;
+  });
+}
+
+export function setVariantValues(step, values) {
+  const variant = step.variant;
+  if (!variant || !validValues(variant.controls, values))
+    throw new ApiError('VALIDATION', 400, 'Variable de variante inconnue ou valeur hors plage.');
+  variant.values = { ...variant.values, ...values };
+}
+
+// Les identifiants saisis par l’utilisateur ne sont jamais interpolés dans du code.
+export const controlKey = (index) => 'mxVar' + index;
+export function variantArgs(variant) {
+  return Object.fromEntries(
+    (variant?.controls ?? []).map((c, index) => [controlKey(index), variant.values?.[c.name] ?? c.default]),
+  );
+}

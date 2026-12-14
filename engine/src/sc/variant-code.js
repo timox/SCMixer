@@ -1,3 +1,4 @@
+import { variantArgs } from '../contract/variant-controls.js';
 import { ApiError } from '../contract/errors.js';
 import { sourceControls, outputControls } from '../contract/controls.js';
 import { SYNTHDEF_CATALOG } from '../contract/synthdef-catalog.js';
@@ -25,7 +26,7 @@ export function buildVariant(variant, width) {
   ) {
     throw new ApiError('VALIDATION', 400, 'Nom de SynthDef ou largeur de variante invalide.');
   }
-  return variantSynthDefCode({ scope, stage, nativeModel: model, defName, width, formula });
+  return variantSynthDefCode({ scope, stage, nativeModel: model, defName, width, formula, controls: variant.controls });
 }
 
 function reconcile(target, scope, id, width, before) {
@@ -45,8 +46,9 @@ function reconcile(target, scope, id, width, before) {
     const desired = factory ? copy.def.replace('{width}', width) : nativeName;
     const state = scope === 'output' ? `~mxOutputs[\\${id}]` : `~mxSource.("${id}")`;
     const values = scope === 'output' ? outputControls(stage, settings) : sourceControls(stage, settings);
+    const extra = copy?.controls?.length ? ', ' + toScEvent(variantArgs(copy)) : '';
     statements.push(
-      `~mxApplyVariant.(${state}, \\${stage}, \\${nativeName}, \\${desired}, ${toScEvent(values)}, ${factory ? `{ ${factory} }` : 'nil'})`,
+      `~mxApplyVariant.(${state}, \\${stage}, \\${nativeName}, \\${desired}, ${toScEvent(values)}, ${factory ? `{ ${factory} }` : 'nil'}${extra})`,
     );
   }
   return statements;

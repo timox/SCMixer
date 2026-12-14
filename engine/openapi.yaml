@@ -1485,11 +1485,33 @@ paths:
       summary: Valide une formule candidate sans l'enregistrer ni l'appliquer
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, additionalProperties: false, required: [formula], properties: { formula: { $ref: '#/components/schemas/VariantFormula' } } } } }
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [formula], properties: { controls: { $ref: '#/components/schemas/VariantControls' }, formula: { $ref: '#/components/schemas/VariantFormula' } } } } }
       responses:
         '200': { description: Formule compilée, content: { application/json: { schema: { type: object, required: [valid], properties: { valid: { const: true } } } } } }
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/processing-variants/{id}/values:
+    parameters: [ { $ref: '#/components/parameters/ProcessingVariantId' } ]
+    patch:
+      tags: [Variantes DSP]
+      summary: Règle les variables de la variante en place sans modifier la bibliothèque
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target, values]
+              properties:
+                target: { $ref: '#/components/schemas/VariantTarget' }
+                def: { type: string }
+                values: { $ref: '#/components/schemas/VariantValues' }
+      responses:
+        '200': { description: État confirmé, content: { application/json: { schema: { $ref: '#/components/schemas/State' } } } }
+        '400': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
   /api/processing-variants/{id}/apply:
@@ -1895,12 +1917,14 @@ components:
       properties:
         after: { type: [string, 'null'], minLength: 1 }
         bypass: { type: boolean }
+        values: { $ref: '#/components/schemas/VariantValues' }
         settings: { type: object, minProperties: 1 }
         revision: { type: integer, minimum: 1 }
       oneOf:
         - { required: [after] }
         - { required: [bypass] }
         - { required: [settings] }
+        - { required: [values] }
     LaneMeterHint:
       type: object
       readOnly: true
@@ -3169,6 +3193,23 @@ components:
       minLength: 1
       maxLength: 4096
       description: Expression DSP validée dans la famille de traitement d’origine, avec les arguments de sa formule native.
+    VariantControls:
+      type: array
+      description: Variables numériques référencées par leur nom dans la formule. Noms uniques et distincts des noms natifs. Minimum strictement inférieur au maximum et valeur par défaut comprise dans cet intervalle.
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, min, max, default]
+        properties:
+          name: { type: string, pattern: '^[a-z][A-Za-z0-9_]*$' }
+          min: { type: number }
+          max: { type: number }
+          default: { type: number }
+    VariantValues:
+      type: object
+      minProperties: 1
+      description: Valeurs par instance, indexées par nom de variable et validées selon les bornes déclarées.
+      additionalProperties: { type: number }
     VariantCreate:
       type: object
       additionalProperties: false
@@ -3179,6 +3220,7 @@ components:
         variantId: { type: string, minLength: 1 }
         name: { type: string, minLength: 1, maxLength: 60 }
         note: { type: string, maxLength: 4000 }
+        controls: { $ref: '#/components/schemas/VariantControls' }
         formula: { $ref: '#/components/schemas/VariantFormula' }
       oneOf:
         - required: [scope, stage, target]
@@ -3196,6 +3238,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 60 }
         note: { type: string, maxLength: 4000 }
+        controls: { $ref: '#/components/schemas/VariantControls' }
         formula: { $ref: '#/components/schemas/VariantFormula' }
     ProcessingVariant:
       type: object
@@ -3215,7 +3258,9 @@ components:
             - { $ref: '#/components/schemas/Lp' }
             - { $ref: '#/components/schemas/OutputCompressor' }
             - { $ref: '#/components/schemas/Limiter' }
+        controls: { $ref: '#/components/schemas/VariantControls' }
         formula: { $ref: '#/components/schemas/VariantFormula' }
+        values: { $ref: '#/components/schemas/VariantValues' }
         def: { type: string, description: "Nom de la SynthDef pour cette formule. {width} représente la largeur de la source." }
     AppliedProcessingVariant:
       allOf:

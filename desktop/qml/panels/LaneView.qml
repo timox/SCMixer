@@ -816,8 +816,10 @@ ColumnLayout {
             mutate(row, step.id, qsTr("Modification demandée…"), done => resources.editLaneStep(row.lane.id, step.id, fields, row.lane.revision, view, done), "step", true);
             return;
         }
-        const key = row.lane.id + "/" + step.id, previous = editQueue[key];
+        const key = row.lane.id + "/" + step.id + (fields.values ? "/values" : ""), previous = editQueue[key];
         const merged = Object.assign({}, previous ? previous.fields : {}, fields);
+        if (previous?.fields.values && fields.values)
+            merged.values = Object.assign({}, previous.fields.values, fields.values);
         if (previous?.fields.settings && fields.settings)
             merged.settings = Object.assign({}, previous.fields.settings, fields.settings);
         editQueue = Object.assign({}, editQueue, {

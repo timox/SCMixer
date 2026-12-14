@@ -16,7 +16,7 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void copyCurrent(const QString &target);
     Q_INVOKABLE void duplicate(const QString &id);
-    Q_INVOKABLE void validate(const QString &id, const QString &formula);
+    Q_INVOKABLE void validate(const QString &id, const QString &formula, const QVariantList &controls);
     Q_INVOKABLE void save(const QString &id, const QVariantMap &changes);
     Q_INVOKABLE void apply(const QString &id, const QString &target);
     Q_INVOKABLE void remove(const QString &id);

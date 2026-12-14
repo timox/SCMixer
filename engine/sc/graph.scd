@@ -871,14 +871,15 @@
 
 // Les Synths en service conservent leur définition après /d_free. Une révision personnelle
 // est envoyée seulement quand le nœud doit changer et ne réserve aucun emplacement permanent.
-~mxApplyVariant = { |state, stage, baseName, desiredName, controls, factory|
+~mxApplyVariant = { |state, stage, baseName, desiredName, controls, factory, variables|
   var old = state[\nodes][stage], args, def, desc, users;
+  var extra = if(variables.isNil) { [] } { variables.asKeyValuePairs };
   if(old.isNil) { Error("Aucun noeud insere pour " ++ stage).throw };
   if(old.defName.asSymbol != desiredName) {
     args = [\bus, state[\bus].index] ++ ~mxForDef.(baseName, ~mxControls.(controls), false);
     protect {
       if(factory.notNil) { def = factory.value; def.send(~mxServer); ~mxSync.(~mxServer) };
-      state[\nodes][stage] = ~mxInstallStage.(old, nil, desiredName, args);
+      state[\nodes][stage] = ~mxInstallStage.(old, nil, desiredName, args ++ extra);
       if(def.notNil) {
         // Une révision a un nom immuable. Plusieurs sources peuvent en partager la définition.
         desc = SynthDescLib.global.at(desiredName) ?? { def.asSynthDesc };
@@ -895,6 +896,8 @@
     } {
       if(factory.notNil) { ~mxServer.sendMsg('/d_free', desiredName) };
     };
+  } {
+    if(extra.notEmpty) { old.set(*extra) };
   };
 };
 

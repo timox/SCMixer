@@ -131,3 +131,92 @@ test('application de sortie : l’échec du serveur garde le dernier état confi
   assert.deepEqual(applied.body.outputs.cue.variants.limiter, copy.body);
   assert.equal(applied.body.outputs.master.variants, undefined);
 });
+
+test('variables bornées : validation, révision et valeurs indépendantes sur une étape fixe et une copie', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  const native = (await list(h, 'source', 'hp')).body[0];
+  const control = { name: 'gain_perso', min: 0, max: 2, default: 1 };
+  const formula = '(' + native.formula + ') * gain_perso';
+  const create = (controls, expression = formula) =>
+    h.call('POST', base, { variantId: native.id, formula: expression, controls });
+  for (const controls of [
+    [],
+    [control, control],
+    [{ ...control, max: 0 }],
+    [{ ...control, default: -1 }],
+    [{ ...control, name: 'fx;' }],
+    [{ ...control, name: 'dry' }],
+  ]) {
+    assert.equal((await create(controls)).status, 400);
+  }
+  assert.equal((await create([control], native.formula)).status, 400);
+  const created = await create([control]);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const { id, def } = created.body;
+  const target = 'src-1';
+  const edit = (values, revision = def) =>
+    h.call('PATCH', base + '/' + id + '/values', { target, values, def: revision });
+  assert.equal((await apply(h, id, target)).status, 200);
+  assert.equal((await edit({ gain_perso: 1 }, 'ancien')).status, 409);
+  for (const values of [{}, { gain_perso: -1 }, { gain_perso: 2.1 }, { bad: 0 }, { gain_perso: '1' }])
+    assert.equal((await edit(values)).status, 400);
+  const changed = await edit({ gain_perso: 0.25 });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  assert.deepEqual(changed.body.sources[0].variants.hp.values, { gain_perso: 0.25 });
+  assert.match(h.langs.at(-1).commands().at(-1), /mxVar0: 0.25/);
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.sourceId === target);
+  const path = '/api/lanes/' + lane.id + '/steps';
+  const placed = await h.call('POST', path, {
+    type: 'processing',
+    stage: 'hp',
+    variantId: id,
+    revision: lane.revision,
+    after: lane.steps.find((s) => s.stage === 'eq').id,
+  });
+  assert.equal(placed.status, 200, JSON.stringify(placed.body));
+  const copy = placed.body.lane.steps.find((s) => s.custom);
+  assert.equal(copy.variant.values, undefined);
+  const patch = (values) => h.call('PATCH', path + '/' + copy.id, { revision: placed.body.lane.revision, values });
+  assert.equal((await patch({ gain_perso: 4 })).status, 400);
+  const updated = await patch({ gain_perso: 2 });
+  assert.equal(updated.status, 200, JSON.stringify(updated.body));
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneSet.*mxVar0: 2/);
+  const loaded = h.store.load();
+  assert.equal(loaded.sources[0].variants.hp.values.gain_perso, 0.25);
+  assert.equal(
+    loaded.lanes.find((l) => l.id === lane.id).steps.find((s) => s.id === copy.id).variant.values.gain_perso,
+    2,
+  );
+  assert.equal(h.variants.get(id).values, undefined);
+  const revised = await h.call('PATCH', base + '/' + id, { controls: [{ ...control, max: 4 }] });
+  assert.equal(revised.status, 200);
+  assert.notEqual(revised.body.def, def);
+  assert.equal((await edit({ gain_perso: 4 })).status, 400);
+  assert.equal((await h.call('DELETE', base + '/' + id)).status, 204);
+  assert.equal((await edit({ gain_perso: 0 })).status, 200);
+});
+
+test('variable de sortie : réglage Master persistant, Cue indépendant', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const native = (await list(h, 'output', 'limiter')).body[0];
+  const draft = {
+    controls: [{ name: 'niveau', min: 0, max: 1, default: 0.75 }],
+    formula: '(' + native.formula + ') * niveau',
+  };
+  assert.equal((await h.call('POST', base + '/' + native.id + '/validate', draft)).status, 200);
+  const { body: copy } = await h.call('POST', base, { variantId: native.id, ...draft });
+  for (const output of ['master', 'cue']) assert.equal((await apply(h, copy.id, output)).status, 200);
+  const changed = await h.call('PATCH', base + '/' + copy.id + '/values', {
+    target: 'master',
+    values: { niveau: 0.5 },
+  });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  assert.equal(changed.body.outputs.master.variants.limiter.values.niveau, 0.5);
+  assert.match(h.langs.at(-1).commands().at(-1), /mxVar0: 0.5/);
+  const restored = h.store.load().outputs;
+  assert.equal(restored.master.variants.limiter.values.niveau, 0.5);
+  assert.equal(restored.cue.variants.limiter.values, undefined);
+});

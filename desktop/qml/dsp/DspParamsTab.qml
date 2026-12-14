@@ -12,7 +12,10 @@ ScrollView {
             action: qsTr("Action"), api: qsTr("API"), fixed: qsTr("Fixe"), signal: qsTr("Signal du graphe")
         })[access] || "";
     }
-    function field(key) { return (sheet.descriptors.fields || []).find(entry => entry.key === key) }
+    function field(key) {
+        const c = sheet.appliedVariant?.controls?.find(item => item.name === key);
+        return c ? Object.assign({}, c, {label:c.name}) : (sheet.descriptors.fields || []).find(entry => entry.key === key);
+    }
     function fieldLink(key) {
         const f = field(key)
         if (!f) return key
@@ -127,6 +130,19 @@ ScrollView {
             wrapMode: Text.Wrap
             text: (definitions.sheet.implementation || {}).summary || ""
             visible: text !== ""
+        }
+        Repeater {
+            model: definitions.sheet.appliedVariant?.controls || []
+            delegate: ParameterRow {
+                required property var modelData
+                objectName: "dsp-variable-" + modelData.name
+                argumentName: modelData.name
+                access: "direct"
+                keys: [modelData.name]
+                impact: qsTr("Variable de la formule appliquée · valeur %1 · plage %2 à %3")
+                    .arg(definitions.sheet.appliedVariant?.values?.[modelData.name] ?? modelData["default"])
+                    .arg(modelData.min).arg(modelData.max)
+            }
         }
         Repeater {
             model: Object.keys((definitions.sheet.implementation || {}).controls || {})

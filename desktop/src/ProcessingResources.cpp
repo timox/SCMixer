@@ -104,6 +104,23 @@ void ProcessingTarget::readResponse(int points, const QVariantMap &overrides, QO
         body);
 }
 
+void ProcessingTarget::setVariantValues(const QString &stage, const QString &id, const QString &def,
+                                        const QVariantMap &values)
+{
+    if (!m_client->isConnected())
+        return;
+    QVariantMap patch{{"target", m_id}, {"values", values}};
+    if (!def.isEmpty())
+        patch.insert("def", def);
+    m_client->request(
+        ApiRoutes::patchProcessingVariantsByIdValues(id), this,
+        [this, stage](const ApiClient::Result &result) {
+            if (!result.code.isEmpty())
+                emit failed(stage, result.message);
+        },
+        patch);
+}
+
 void ProcessingTarget::setFields(const QString &stage, const QVariantMap &fields)
 {
     if (!m_client->isConnected())
