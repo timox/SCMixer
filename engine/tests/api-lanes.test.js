@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
+import { responseSettings } from '../src/runtime/measured-response.js';
 import { Lanes } from '../src/contract/lanes.js';
 
 test('bibliothèque de variantes, solo et sélection A/B sur la révision confirmée', async (t) => {
@@ -683,8 +684,12 @@ test('signal de test : émission manuelle, mélange, remplacement, contournement
     assert.equal((await edit({ settings })).status, 400);
   assert.equal((await edit({ bypass: false })).status, 200);
   assert.match(last(), /kind: "laneTone".*emitting: 0/);
+  const response = () => responseSettings(h.engine.session(), lane.sourceId, false, {});
+  assert.equal(response().stages.find((s) => s.stage === tone.id).neutral, true);
   const settings = { frequency: 440, replace: true, fade: true, emitting: true };
   assert.equal((await edit({ settings })).status, 200);
+  assert.ok(response().excluded.some((e) => e.stage === tone.id && e.reason === 'testSignal'));
+  assert.equal((await read()).settings.emitting, true);
   assert.match(last(), /~mxLaneSet.*frequency: 440.*replace: 1.*fade: 1.*emitting: 1/);
   assert.equal((await edit({ settings: { replace: false } })).status, 200);
   assert.match(last(), /~mxLaneSet.*replace: 0/);

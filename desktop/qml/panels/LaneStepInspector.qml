@@ -68,9 +68,18 @@ Column {
                     })
             }
         }
+        ToggleSwitch {
+            objectName: "lane-tone-active"
+            visible: inspector.step?.stage === "laneTone"
+            enabled: inspector.controller.editable && inspector.step?.canBypass === true
+            checked: inspector.step?.bypass === false
+            label: qsTr("État de l’étape")
+            stateText: checked ? qsTr("Actif") : qsTr("Contourné")
+            onToggled: value => inspector.controller.edit(inspector.row, inspector.step, {bypass: !value}, false)
+        }
         ActionButton {
             objectName: "lane-bypass-" + (inspector.step?.id || "")
-            visible: inspector.step?.canBypass === true
+            visible: inspector.step?.canBypass === true && inspector.step?.stage !== "laneTone"
             enabled: inspector.controller.editable
             label: inspector.step?.bypass ? qsTr("Réactiver") : qsTr("Contourner")
             onClicked: inspector.controller.edit(inspector.row, inspector.step, {
@@ -176,6 +185,7 @@ Column {
             objectName: "lane-custom-controls"
             readonly property var current: inspector.step
             rows: false
+            blockedFields: current?.stage === "laneTone" && current.bypass ? ["emitting"] : []
             stage: current?.stage || ""
             value: current?.settings || ({})
             descriptors: inspector.controller.stepDescriptor(inspector.lane, current) || ({})

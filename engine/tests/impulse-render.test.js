@@ -141,11 +141,20 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
       stage: 'eq',
       settings: { ...proc.eq, lowMul: 0.5 },
     });
+  const withTone = structuredClone(shaped);
+  withTone.lanes[0].steps.splice(1, 0, {
+    id: 'tone',
+    type: 'processing',
+    custom: true,
+    stage: 'laneTone',
+    settings: { frequency: 440, emitting: true, replace: true, fade: false },
+  });
   const laneCommands = runs
     .map((session, i) => laneSplitterCode(session, runs[i - 1]) + '; capture.("lane' + i + '");')
     .concat(
       laneSplitterCode(shaped, runs.at(-1)) + '; capture.("laneShaped");',
-      laneSplitterCode(laneSession(0, false), shaped),
+      laneSplitterCode(withTone, shaped) + '; capture.("laneWithTone");',
+      laneSplitterCode(laneSession(0, false), withTone),
     )
     .join('\n');
   const installVariant = variantSessionCode({ sources: [source], outputs: { master: {}, cue: {} } });
@@ -401,6 +410,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
     t.diagnostic('Somme LR4 ' + (i === 5 ? 'imbriquée' : i + 2 + ' bandes') + ' : ' + deviation.toFixed(4) + ' dB');
   }
   const shapedPoints = await measure('laneShaped');
+  assertSameResponse(await measure('laneWithTone'), shapedPoints);
   assert.ok(
     Math.abs(shapedPoints[0].mid + 6.02) < 0.1 && Math.abs(shapedPoints.at(-1).mid) < 0.1,
     'Traitement limité au bus grave : ' + shapedPoints[0].mid + ' / ' + shapedPoints.at(-1).mid,

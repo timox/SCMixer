@@ -59,6 +59,16 @@ export function responseSettings(session, target, output, overrides) {
   const excluded = [];
   function describe(stage, value, id, scope, baseline, variant, bypassed = false) {
     const off = bypassed || value.inserted === false || value.enabled === false || value.bypass === true;
+    if (stage === 'laneTone') {
+      const emitting = !off && value.emitting;
+      if (emitting) excluded.push({ stage: id, reason: 'testSignal' });
+      return {
+        stage: id,
+        label: 'Signal de test',
+        neutral: !emitting,
+        summary: emitting ? value.frequency + ' Hz' : '',
+      };
+    }
     const active =
       !off &&
       (stage === 'bandCompressor'
@@ -76,7 +86,12 @@ export function responseSettings(session, target, output, overrides) {
       const hz = floor ? Math.max(mapped, value[floor]) : mapped;
       summary = (variant?.name || value.model) + ' · ' + Math.round(hz) + ' Hz';
     }
-    return { stage: id, label: STAGE_LABELS[scope][stage], summary, neutral };
+    return {
+      stage: id,
+      label: STAGE_LABELS[scope][stage] ?? (stage === 'laneClip' ? 'Écrêteur' : stage),
+      summary,
+      neutral,
+    };
   }
   const native = (stage) =>
     describe(stage, settings[stage], stage, output ? 'output' : 'source', defaults[stage], original.variants?.[stage]);

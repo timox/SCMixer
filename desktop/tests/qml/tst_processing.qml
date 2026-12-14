@@ -390,6 +390,34 @@ Rectangle {
             } finally { tab.showLanes=false }
         }
 
+        function test_laneToneSwitches() {
+            const step = {id:"tone", stage:"laneTone", model:"laneTone", type:"processing", custom:true,
+                bypass:true, canBypass:true, settings:{frequency:1000, replace:false, fade:false, emitting:false}}
+            targets.laneData = [{id:"music",kind:"source",sourceId:"src-1",name:"Musique",width:2,steps:[step],revision:1}]
+            targets.change = null
+            mouseClick(child(tab,"pick-lanes"))
+            tryVerify(() => !!laneView())
+            const view = laneView()
+            try {
+                tryVerify(() => view.editable && view.lanes.length === 1)
+                view.openLane("music")
+                view.inspectorOpen = true
+                view.select(view.rowOf("music"),step)
+                tryVerify(() => !!child(view,"lane-custom-controls"))
+                const controls = child(view,"lane-custom-controls")
+                const active = child(view,"lane-tone-active")
+                compare(controls.shownCount,4)
+                verify(!active.checked && active.enabled)
+                verify(!controls.control("emitting").enabled)
+                verify(controls.control("frequency").enabled && controls.control("fade").enabled && controls.control("replace").enabled)
+                active.toggled(true)
+                tryVerify(() => !!targets.change)
+                compare(targets.change.fields,{bypass:false})
+                targets.change.done(null,"Refus de test")
+                verify(!active.checked && !controls.control("emitting").enabled)
+            } finally { targets.change=null; tab.showLanes=false }
+        }
+
         function test_laneClip() {
             const step = {id:"clip",stage:"laneClip",model:"laneClip",type:"processing",custom:true,
                 bypass:true,canBypass:true,settings:{thresholdDb:0,soft:false,oversample:false}}
@@ -1667,10 +1695,10 @@ Rectangle {
 
             source.processing.hp.model = "Unknown4";
             testBridge.applyState(state);
-            tryVerify(() => !filters.series.some(line => line.key === "hpDb"));
+            // L’invalidation vide la courbe avant le retour asynchrone du moteur.
+            tryVerify(() => child(page(), "filters-response-notice").text.includes("Unknown4"));
             compare(filters.series.length, 0);
-            verify(child(page(), "filters-response-notice").text.indexOf("Unknown4") >= 0);
-            verify(chain.series.length > 0, "La mesure du moteur reste visible pour un modèle inconnu du client.");
+            tryVerify(() => chain.series.length > 0, 1500, "La mesure du moteur reste visible pour un modèle inconnu du client.");
 
             source.processing.hp.inserted = false;
             testBridge.applyState(state);
