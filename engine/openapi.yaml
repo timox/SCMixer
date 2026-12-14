@@ -1988,6 +1988,7 @@ components:
       properties:
         thresholdDb: { type: number, minimum: -80, maximum: 0, default: 0, description: Seuil symétrique en dBFS. }
         soft: { type: boolean, default: false, description: Courbe tanh au lieu de la coupure franche. }
+        startPct: { type: number, minimum: 0, maximum: 100, default: 80, description: Début de saturation en pourcentage du plafond en amplitude en mode doux. Les sessions historiques sans ce champ utilisent 0. }
         oversample: { type: boolean, default: false, description: Fréquence double avec filtrage FIR et retard de 7 échantillons. }
     LaneStep:
       type: object

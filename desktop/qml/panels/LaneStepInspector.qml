@@ -23,7 +23,7 @@ Column {
         text: {
             const step = inspector.step;
             if (step?.stage === "laneClip")
-                return qsTr("En mode franc, seules les crêtes au-delà du seuil sont écrêtées. Le mode doux (tanh) déforme aussi le signal sous le seuil. Le ×2 réduit le repliement spectral et ajoute 7 échantillons de retard sans compensation.")
+                return qsTr("En mode doux, le début de saturation se règle en % du plafond en amplitude. À 0 %, le tanh agit dès les faibles niveaux. À 100 %, l’écrêtage est franc. Un départ plus tardif préserve les faibles niveaux mais peut accentuer la distorsion en forte surcharge. En mode franc, ce réglage est sans effet. Le ×2 ajoute 7 échantillons de retard sans compensation.")
             if (step?.stage === "laneTone")
                 return qsTr("Passez l’étape à Actif puis cochez Émettre. Sans émission, le son passe intact. Le mélange additionne les niveaux sans protection. Le contournement et le rechargement arrêtent l’émission.");
             if (step?.type !== "selector") return "";

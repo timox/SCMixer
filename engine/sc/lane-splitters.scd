@@ -50,9 +50,16 @@
 // Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.
 ~mxLaneClipDef = { |width, twice|
   var kind = if(twice) { \laneClip2x } { \laneClip };
-  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0|
+  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|
     var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;
-    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), (x / limit).tanh * limit]) };
+    var start = limit * (startPct / 100), span = limit - start;
+    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.
+    var divisor = span + (span <= 0);
+    var smooth = { |x|
+      var magnitude = x.abs, linear = magnitude.min(start);
+      x.sign * (linear + (((magnitude - linear) / divisor).tanh * span))
+    };
+    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };
     var tick = Impulse.kr(10);
     var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };
     // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.
@@ -71,7 +78,7 @@
       processed = shape.(even);
     };
     peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\max),tick);
-    gain = Select.kr(soft, [peak.min(limit), (peak / limit).tanh * limit]) / Select.kr(peak > 0,[1,peak]);
+    gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);
     SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);
     ReplaceOut.ar(bus,processed);
   })
