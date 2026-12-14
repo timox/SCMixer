@@ -18,7 +18,13 @@ flowchart LR
 
 Ce montage nécessite deux sorties indépendantes pour les enceintes et le casque. Pour traiter une piste directement dans Renoise, vous pouvez aussi utiliser les effets **SC-VST**.
 
-## Nouveautés de SCMixer 0.2.11
+## Version publiée et développement
+
+[Télécharger SCMixer 0.2.8 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.8) · [Installer les prérequis](#installation)
+
+Les fonctionnalités décrites ci-dessous correspondent au code de la branche `main`. Certaines sont postérieures à la version 0.2.8.
+
+### Nouveautés en développement
 
 - **Écrêteur franc ou doux.** Limitez les crêtes d’une piste et lisez la réduction en dB sur sa carte. Le suréchantillonnage ×2 facultatif réduit le repliement spectral et ajoute sept échantillons de retard.
 - **Commande externe (*sidechain*).** Pour baisser la musique quand vous parlez, sélectionnez le micro dans l’inspecteur du compresseur d’entrée de la musique. La détection précède le fader et la sourdine du micro.
@@ -26,11 +32,11 @@ Ce montage nécessite deux sorties indépendantes pour les enceintes et le casqu
 - **Protection du mix.** Un signal invalide sur une piste, notamment à la réactivation d’une bande du compresseur multibande, ne coupe plus les autres pistes sur le Master et la préécoute. Le filtre anti-DC à 5 Hz de l’étape **Entrée** élimine les décalages continus. Il est désactivé par défaut.
 - **Réglages en direct.** Les potentiomètres restent manipulables pendant les réglages. L’inspecteur donne accès aux paramètres et à l’éditeur des effets VST3.
 
-### Versions compatibles avec SCMixer 0.2.11
+### Versions compatibles avec SCMixer
 
 | Composant | Version et rôle |
 |---|---|
-| [TimoxVasio 1.3.11](https://github.com/timox/TimoxVasio/releases/tag/v1.3.11) | **Requis.** Version recommandée pour le routage audio. Le minimum est **1.3.5 avec l’API 2.0**. Si votre carte son n’a pas de pilote ASIO, la 1.3.11 propose un pont WASAPI pour utiliser la sortie Windows. |
+| [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12) | **Requis.** Version recommandée pour le routage audio. Le minimum est **1.3.5 avec l’API 2.0**. Si votre carte son n’a pas de pilote ASIO, l’assistant de la 1.3.12 permet de tester une sortie Windows avant de créer le pont WASAPI principal. |
 | [SC-VST 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4) | **Facultatif.** Pour traiter une piste dans Renoise ou Live, **Timox SC FX Direct** fonctionne sans TimoxVasio. Pour le routage entre applications, **TimoxVasio SC FX** requiert TimoxVasio **1.3.5 ou supérieur**, l’API 2.0 et le transport v10. |
 
 SCMixer inclut SuperCollider. Les deux effets SC-VST nécessitent une installation séparée de **SuperCollider 3.14.1 x64**.
@@ -107,8 +113,11 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 
 ## Installation
 
-1. Installez [TimoxVasio 1.3.11](https://github.com/timox/TimoxVasio/releases/tag/v1.3.11) avec son pilote ASIO virtuel. Configurez la sortie audio dans TimoxVasio. Si Node.js 22 ou supérieur manque, l’assistant SCMixer propose de télécharger et d’installer Node.js 24 LTS. Conservez l’option « Add to PATH ».
-2. Sur la [page des versions de SCMixer](https://github.com/timox/SCMixer/releases), cherchez la version **0.2.11** et exécutez `SCMixer-0.2.11-Setup.exe`. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
+1. Installez [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12) avec son pilote ASIO virtuel. [Configurez la sortie audio](https://github.com/timox/TimoxVasio/blob/v1.3.12/README.md) via le pilote ASIO de la carte ou un pont WASAPI. Les options TimoxConsole et SDK sont facultatives.
+2. Pour **SCMixer 0.2.8**, installez [Node.js 22 ou supérieur](https://nodejs.org/fr/download) avant SCMixer. Conservez « Add to PATH » puis vérifiez la version avec `node --version` dans un nouveau terminal.
+3. Téléchargez [SCMixer-0.2.8-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.8/SCMixer-0.2.8-Setup.exe) et vérifiez son empreinte dans le fichier [SHA256SUMS.txt](https://github.com/timox/SCMixer/releases/download/v0.2.8/SHA256SUMS.txt) avant de le lancer. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
+
+**Installeur en développement.** Depuis la [PR nº 93](https://github.com/timox/SCMixer/pull/93), les nouvelles compilations interactives proposent de télécharger Node.js 24 LTS si Node.js est absent ou antérieur à la version 22. Cette proposition est absente du Setup 0.2.8.
 
 Les sessions, presets et journaux restent dans `%LOCALAPPDATA%\SCMixer`, y compris après désinstallation.
 
