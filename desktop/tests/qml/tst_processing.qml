@@ -434,6 +434,8 @@ Rectangle {
                 tryVerify(() => !!findChild(view,"lane-custom-controls"))
                 const controls = child(view,"lane-custom-controls")
                 compare(controls.title,"Écrêteur")
+                const guide = child(view,"lane-step-guide")
+                verify(guide.visible && guide.text.includes("sous le seuil"))
                 compare(controls.shownCount,3)
                 compare(controls.descriptors.implementation.synthDef,"mx_laneClip_{width}")
                 const twice = Object.assign({},step,{settings:{thresholdDb:0,soft:false,oversample:true}})
