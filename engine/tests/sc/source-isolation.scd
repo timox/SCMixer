@@ -14,6 +14,7 @@ server.waitForBoot({
   try {
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     ~mxServer = server;
+    ~mxSynthDefTimeout = 5;
     ~mxSources = Dictionary.new;
     ~mxBuildSourceDefs.(2).do { |def| if([\mx_dyn_2, \mx_mix_2].includes(def.name)) { def.add } };
     ~mxMatrixSendDef.add;
