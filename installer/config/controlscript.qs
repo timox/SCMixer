@@ -1,6 +1,5 @@
-// Prérequis vérifiés avant toute installation : Node.js (exécute le service moteur) et le pilote ASIO
-// TimoxVasio (seul périphérique audio du moteur ; son pilote doit déjà être installé). Un prérequis absent : message
-// explicite et arrêt de l'installation. La désinstallation n'est pas concernée.
+// Les outils de mise à jour et de réparation utilisent aussi ce chemin.
+var nodeProgram = "node";
 
 function Controller()
 {
@@ -8,29 +7,67 @@ function Controller()
         installer.setDefaultPageVisible(QInstaller.ComponentSelection, false);
 }
 
-function missingPrerequisites()
+function nodeVersion()
 {
-    var missing = [];
-    var node = installer.execute("cmd", ["/c", "node --version"]);
-    if (!node || node.length < 2 || node[1] !== 0 || String(node[0]).indexOf("v") !== 0)
-        missing.push("Node.js est introuvable (commande « node » absente du PATH). Installer Node.js 22 ou plus récent.");
-    var asio = installer.execute("reg", ["query", "HKLM\\SOFTWARE\\ASIO\\TimoxVasio"]);
-    if (!asio || asio.length < 2 || asio[1] !== 0)
-        missing.push("Le pilote ASIO TimoxVasio n'est pas enregistré (clé HKLM\\SOFTWARE\\ASIO\\TimoxVasio absente). Installer TimoxVasio avant SCMixer.");
-    return missing;
+    var result;
+    try {
+        result = installer.execute(nodeProgram, ["--version"]);
+    } catch (error) {
+        return null;
+    }
+    if (!result || result.length < 2 || result[1] !== 0)
+        return null;
+    return /^v(\d+)\.\d+\.\d+$/.exec(String(result[0]).trim());
+}
+
+function ensureNode(interactive)
+{
+    var version = nodeVersion();
+    if (version && Number(version[1]) >= 22)
+        return "";
+    var reason = version ? "Node.js " + version[0] + " est trop ancien." : "Node.js est introuvable ou inutilisable.";
+    var manual = "Installez Node.js 22 ou supérieur depuis https://nodejs.org/ avec l’option « Add to PATH », puis relancez SCMixer Setup.";
+    if (!interactive || QMessageBox.question("scmixer.node.download", "Installer Node.js",
+            reason + " Le moteur de SCMixer nécessite Node.js 22 ou supérieur.\n\n"
+            + "Télécharger Node.js 24 LTS pour Windows x64 depuis nodejs.org et ouvrir son assistant d’installation ?\n\n"
+            + "Conservez l’option « Add to PATH ». Windows peut demander votre autorisation. SCMixer reprendra après cette étape.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No) !== QMessageBox.Yes)
+        return reason + "\n" + manual;
+
+    var result = installer.execute("powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-EncodedCommand", "@NODE_INSTALL@"], "", "UTF-8", "UTF-8");
+    var code = result && result.length >= 2 ? result[1] : -1;
+    if (code === 1602)
+        return "Installation de Node.js annulée.\n" + manual;
+    if (code === 3010)
+        return "Redémarrez Windows pour terminer l’installation de Node.js, puis relancez SCMixer Setup.";
+    if (code === 10)
+        return "Le fichier Node.js n’a pas passé les contrôles d’intégrité et de signature.\n" + manual;
+    if (code === 11)
+        return "Node.js reste absent du PATH.\n" + manual;
+    if (code !== 0 || !result[0])
+        return "Échec du téléchargement ou de l’installation de Node.js (code " + code + ").\n" + manual;
+    nodeProgram = String(result[0]).trim();
+    version = nodeVersion();
+    return version && Number(version[1]) >= 22 ? "" :
+        "La commande node du PATH ne fournit toujours pas Node.js 22 ou supérieur. Vérifiez l’ordre des dossiers du PATH.\n" + manual;
 }
 
 Controller.prototype.IntroductionPageCallback = function ()
 {
     if (!installer.isInstaller())
         return;
-    if (installer.isCommandLineInstance())
+    var interactive = !installer.isCommandLineInstance();
+    if (!interactive)
         installer.autoAcceptMessageBoxes();
-    var missing = missingPrerequisites();
-    if (missing.length === 0)
+    var asio = installer.execute("reg", ["query", "HKLM\\SOFTWARE\\ASIO\\TimoxVasio"]);
+    var missing = !asio || asio.length < 2 || asio[1] !== 0
+        ? "Installez TimoxVasio avec son pilote ASIO avant SCMixer."
+        : ensureNode(interactive);
+    if (!missing)
         return;
     QMessageBox.critical("scmixer.prerequisites", "Prérequis manquants",
-                         missing.join("\n\n") + "\n\nL'installation est arrêtée.", QMessageBox.Ok);
+                         missing + "\n\nL’installation est arrêtée.", QMessageBox.Ok);
     gui.rejectWithoutPrompt();
 };
 
@@ -40,7 +77,7 @@ function offerUpdate(directory, refresh)
     var version = installer.value("ProductVersion");
     var title = "Mettre à jour SCMixer";
     // Qt transmet le dossier comme argument. Les deux parcours utilisent la même sonde et INSTALL_ROOT.
-    var probe = installer.execute("node", ["-e",
+    var probe = installer.execute(nodeProgram, ["-e",
         "const r=require('node:child_process').spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',process.argv[2]],{env:{...process.env,INSTALL_ROOT:process.argv[1]},stdio:'ignore',windowsHide:true});process.exit(r.status??2)",
         directory, "@VERSION_PROBE@"]);
     if (probe.length === 2 && probe[1] === 0) {
@@ -57,7 +94,7 @@ function offerUpdate(directory, refresh)
         QMessageBox.warning("scmixer.update.running", title, "Ferme SCMixer, puis relance la mise à jour.");
         return;
     }
-    var temp = installer.execute("node", ["-e", "const p=require('node:path');process.stdout.write(require('node:fs').mkdtempSync(p.join(require('node:os').tmpdir(),'SCMixer-update-')))"], "", "UTF-8", "UTF-8");
+    var temp = installer.execute(nodeProgram, ["-e", "const p=require('node:path');process.stdout.write(require('node:fs').mkdtempSync(p.join(require('node:os').tmpdir(),'SCMixer-update-')))"], "", "UTF-8", "UTF-8");
     var result = [];
     var logPath = "";
     if (temp.length === 2 && temp[1] === 0 && temp[0]) {
@@ -77,12 +114,12 @@ function offerUpdate(directory, refresh)
             if (result[1] !== 0) {
                 var detail = result.length ? "Code retour : " + result[1] + "\n\n" + result[0]
                                            : "Impossible de démarrer l’outil de maintenance.";
-                var saved = installer.execute("node", ["-e", "const fs=require('node:fs');fs.writeFileSync(process.argv[1],fs.readFileSync(0))", staging + ".log"], detail, "UTF-8", "UTF-8");
+                var saved = installer.execute(nodeProgram, ["-e", "const fs=require('node:fs');fs.writeFileSync(process.argv[1],fs.readFileSync(0))", staging + ".log"], detail, "UTF-8", "UTF-8");
                 if (saved[1] === 0)
                     logPath = installer.toNativeSeparators(staging + ".log");
             }
         } finally {
-            installer.execute("node", ["-e", "require('node:fs').rmSync(process.argv[1],{recursive:true,force:true})", staging]);
+            installer.execute(nodeProgram, ["-e", "require('node:fs').rmSync(process.argv[1],{recursive:true,force:true})", staging]);
         }
     }
     if (result.length === 2 && result[1] === 0) {
@@ -113,7 +150,7 @@ function repairInstallation(directory, maintenance, version, refresh)
                                    "", "UTF-8", "UTF-8");
     // Sous Windows, IFW termine le retrait de son propre exécutable après la sortie du processus.
     if (result.length === 2 && result[1] === 0) {
-        var removed = installer.execute("node", ["-e",
+        var removed = installer.execute(nodeProgram, ["-e",
             "const fs=require('node:fs');const until=Date.now()+10000;while(fs.existsSync(process.argv[1])&&Date.now()<until)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,100);process.exit(fs.existsSync(process.argv[1])?1:0)",
             directory + "/Desinstaller-SCMixer.exe"], "", "UTF-8", "UTF-8");
         if (removed.length !== 2 || removed[1] !== 0)
