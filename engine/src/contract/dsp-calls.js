@@ -9,6 +9,7 @@ const SIGNATURES = {
   'RunningSum.ar': 'in numsamp',
   'Peak.kr': 'in trig',
   'Sanitize.ar': 'in replace',
+  'LeakDC.ar': 'in coef mul add',
   'SampleDur.ir': '',
   'SampleRate.ir': '',
   'Balance2.ar': 'left right pos level',

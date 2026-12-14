@@ -30,6 +30,17 @@ const enabled = direct('enabled', 'enabled', 'Active le traitement ou laisse pas
 const unity = argument('mul', 'fixed', '1 par défaut, le niveau de la bande est conservé après le filtre.');
 const zero = argument('add', 'fixed', '0 par défaut, le filtre n’ajoute pas de décalage.');
 
+const dcBlock = group(
+  'Filtre anti-DC',
+  ['Sanitize.ar', 'LeakDC.ar', 'SampleDur.ir', 'Select.ar'],
+  audio,
+  fixed(
+    'coef',
+    'Retire la composante continue indépendamment sur chaque canal après gain.',
+    'Pôle exp(−2π × 5 × SampleDur.ir) pour une coupure de 5 Hz à la fréquence du serveur. Sanitize remplace les échantillons invalides par zéro avant le filtre.',
+  ),
+  direct('which', 'dcBlock', 'Sélectionne le signal filtré avant mesure. Le chemin direct est conservé par défaut.'),
+);
 const lr4Phase = fn(
   'BAllPass.ar',
   audio,
@@ -334,6 +345,7 @@ export function fixedStageImplementations(extraBands, cascades) {
             'Multiplie le signal au nœud de gain, après le lissage et la compression dans l’ordre initial.',
           ),
         ),
+        dcBlock,
       ]),
       inputCompressor: stage('mx_inputCompressor_{width}', '~mxBandCompress', [
         ...SOURCE_BUS_FUNCTIONS,
@@ -549,6 +561,7 @@ export const INTERNAL_SYNTH_DEFS = {
   'mx_inputGain_{width}': [
     ...SOURCE_BUS_FUNCTIONS,
     fn('Gain d’entrée', direct('gain', 'gain', 'Multiplie le signal après le lissage et la compression.')),
+    dcBlock,
     fn(
       'SendPeakRMS.kr',
       signal('in', 'Signal après gain.'),

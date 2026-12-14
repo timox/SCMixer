@@ -43,8 +43,8 @@ setStage = { |id, stage, values|
   var ops, kind, after;
   case
   { stage == \input } {
-    ops = [(op: \ensure, key: \input, def: \in, controls: values.reject { |v, k| k == \gain }),
-      (op: \ensure, key: \inputGain, def: \inputGain, controls: values.select { |v, k| [\gain, \controlLag].includes(k) })];
+    ops = [(op: \ensure, key: \input, def: \in, controls: values.reject { |v, k| [\gain, \dcBlock].includes(k) }),
+      (op: \ensure, key: \inputGain, def: \inputGain, controls: values.select { |v, k| [\gain, \dcBlock, \controlLag].includes(k) })];
   }
   { [\hp, \lp].includes(stage) and: { values[\inserted] != 1 } } {
     order = order.reject { |k| k == stage };

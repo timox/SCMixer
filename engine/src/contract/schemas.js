@@ -136,7 +136,13 @@ export const SourceProcessing = z.strictObject({
     levelComp: unit(),
     controlLag: controlLag(),
   }),
-  input: z.strictObject({ gain: unit(), mul: mul(), add: add(), controlLag: controlLag() }),
+  input: z.strictObject({
+    gain: unit(),
+    dcBlock: z.boolean().default(false),
+    mul: mul(),
+    add: add(),
+    controlLag: controlLag(),
+  }),
   inputCompressor: CompBand.extend(PRESENCE),
   smoothing: z
     .strictObject({
@@ -482,7 +488,7 @@ export function defaultSourceProcessing() {
       levelComp: 0.5,
       controlLag: 0,
     },
-    input: { gain: 1, mul: 1, add: 0, controlLag: 0 },
+    input: { gain: 1, dcBlock: false, mul: 1, add: 0, controlLag: 0 },
     // Couloir vide : aucun étage entre l'entrée et le mix n'est présent dans scsynth à la création.
     inputCompressor: { inserted: false, ...defaultCompBand() },
     smoothing: { ...DEFAULT_SMOOTHING },

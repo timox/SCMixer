@@ -126,9 +126,9 @@ function sourceExpected(kind) {
       .map(([key, value]) => [key, num(value)]);
   const p = sourceDefaults;
   let list;
-  if (kind === 'in') list = names('input', p.input).filter(([field]) => field !== 'gain');
+  if (kind === 'in') list = names('input', p.input).filter(([field]) => !['gain', 'dcBlock'].includes(field));
   else if (kind === 'inputGain')
-    list = names('input', p.input).filter(([field]) => ['gain', 'controlLag'].includes(field));
+    list = names('input', p.input).filter(([field]) => ['gain', 'dcBlock', 'controlLag'].includes(field));
   else if (kind === 'smoothing' || kind === 'inputCompressor') list = names(kind, p[kind]);
   else if (kind === 'eq') list = names('eq', p.eq);
   else if (kind === 'eqdirect') list = [];
@@ -479,7 +479,10 @@ test('openapi.yaml : chaque champ des schémas est documenté avec plage et déf
     const doc = components[component];
     assert.ok(doc, `composant ${component} absent`);
     assert.deepEqual(Object.keys(doc.properties).sort(), Object.keys(schema.shape).sort(), `${component} : champs`);
-    const required = Object.keys(schema.shape).filter((key) => !EQ_EXTRA_BANDS.some((band) => key.startsWith(band)));
+    const required = Object.keys(schema.shape).filter(
+      (key) =>
+        !(component === 'SourceInput' && key === 'dcBlock') && !EQ_EXTRA_BANDS.some((band) => key.startsWith(band)),
+    );
     assert.deepEqual([...doc.required].sort(), required.sort(), `${component} : required`);
     for (const [field, property] of Object.entries(doc.properties)) {
       assert.deepEqual(property.default, defaults[field], `${component}.${field} : défaut`);

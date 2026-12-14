@@ -520,8 +520,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 365,
-            "to": 395
+            "from": 369,
+            "to": 399
           }
         ],
         "calls": [
@@ -646,6 +646,14 @@
           }
         },
         {
+          "key": "dcBlock",
+          "type": "boolean",
+          "default": false,
+          "label": "Filtre anti-DC · 5 Hz",
+          "description": "Supprime la composante continue avant le vumètre, après le gain d’entrée.",
+          "group": "main"
+        },
+        {
           "key": "mul",
           "type": "number",
           "default": 1,
@@ -756,6 +764,34 @@
             ]
           },
           {
+            "name": "Filtre anti-DC",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "coef",
+                "access": "fixed",
+                "impact": "Retire la composante continue indépendamment sur chaque canal après gain.",
+                "controls": [],
+                "constraint": {
+                  "project": "Pôle exp(−2π × 5 × SampleDur.ir) pour une coupure de 5 Hz à la fréquence du serveur. Sanitize remplace les échantillons invalides par zéro avant le filtre."
+                }
+              },
+              {
+                "name": "which",
+                "access": "direct",
+                "impact": "Sélectionne le signal filtré avant mesure. Le chemin direct est conservé par défaut.",
+                "controls": [
+                  "dcBlock"
+                ]
+              }
+            ]
+          },
+          {
             "name": "Lag.kr",
             "parameters": [
               {
@@ -776,7 +812,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxFinalizeTrace.(SynthDef(name.(\\in), { |bus|\n      // graph:begin inputRead\n      var sig = ~mxTraceStage.(\\input, \\inputRead, {\n        var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\n        Sanitize.ar(SoundIn.ar(channels, ~mxLg.(nil, \\mul, 1), ~mxLg.(nil, \\add, 0)))\n      });\n      // graph:end inputRead\n      ReplaceOut.ar(bus, sig);\n    })),\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\n      var sig = In.ar(bus, w);\n      // graph:begin inputGain\n      sig = ~mxTraceStage.(\\input, \\inputGain, { sig * ~mxLg.(nil, \\gain, 1) });\n      // graph:end inputGain\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\n      };\n      ReplaceOut.ar(bus, sig);\n    })),",
+        "code": "~mxFinalizeTrace.(SynthDef(name.(\\in), { |bus|\n      // graph:begin inputRead\n      var sig = ~mxTraceStage.(\\input, \\inputRead, {\n        var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\n        Sanitize.ar(SoundIn.ar(channels, ~mxLg.(nil, \\mul, 1), ~mxLg.(nil, \\add, 0)))\n      });\n      // graph:end inputRead\n      ReplaceOut.ar(bus, sig);\n    })),\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\n      var sig = In.ar(bus, w);\n      // graph:begin inputGain\n      sig = ~mxTraceStage.(\\input, \\inputGain, {\n        var dry = sig * ~mxLg.(nil, \\gain, 1);\n        var filtered = LeakDC.ar(Sanitize.ar(dry), (-2 * pi * 5 * SampleDur.ir).exp);\n        Select.ar(\\dcBlock.kr(0), [dry, filtered])\n      });\n      // graph:end inputGain\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\n      };\n      ReplaceOut.ar(bus, sig);\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
@@ -786,7 +822,7 @@
           {
             "file": "sc/source-defs.scd",
             "from": 232,
-            "to": 241
+            "to": 245
           }
         ],
         "calls": [
@@ -806,6 +842,29 @@
               "replace"
             ],
             "doc": "Sanitize"
+          },
+          {
+            "name": "LeakDC.ar",
+            "arguments": [
+              "in",
+              "coef",
+              "mul",
+              "add"
+            ],
+            "doc": "LeakDC"
+          },
+          {
+            "name": "SampleDur.ir",
+            "arguments": [],
+            "doc": "SampleDur"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
           },
           {
             "name": "Lag.kr",
@@ -3156,8 +3215,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 261,
-              "to": 265
+              "from": 265,
+              "to": 269
             }
           ],
           "functions": [
@@ -3323,8 +3382,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 268,
-              "to": 272
+              "from": 272,
+              "to": 276
             }
           ],
           "functions": [
@@ -3489,8 +3548,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 275,
-              "to": 279
+              "from": 279,
+              "to": 283
             }
           ],
           "functions": [
@@ -3651,8 +3710,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 254,
-              "to": 258
+              "from": 258,
+              "to": 262
             }
           ],
           "functions": [
@@ -4038,8 +4097,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 289,
-              "to": 293
+              "from": 293,
+              "to": 297
             }
           ],
           "functions": [
@@ -4203,8 +4262,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 296,
-              "to": 300
+              "from": 300,
+              "to": 304
             }
           ],
           "functions": [
@@ -4368,8 +4427,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 303,
-              "to": 307
+              "from": 307,
+              "to": 311
             }
           ],
           "functions": [
@@ -4537,8 +4596,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 311,
-              "to": 315
+              "from": 315,
+              "to": 319
             }
           ],
           "functions": [
@@ -4706,8 +4765,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 282,
-              "to": 286
+              "from": 286,
+              "to": 290
             }
           ],
           "functions": [
@@ -5322,8 +5381,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 319,
-            "to": 330
+            "from": 323,
+            "to": 334
           }
         ],
         "calls": [
@@ -5695,8 +5754,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 336,
-              "to": 359
+              "from": 340,
+              "to": 363
             }
           ],
           "calls": [
@@ -6098,8 +6157,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 336,
-              "to": 359
+              "from": 340,
+              "to": 363
             }
           ],
           "calls": [
@@ -6501,8 +6560,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 336,
-              "to": 359
+              "from": 340,
+              "to": 363
             }
           ],
           "calls": [
@@ -7109,8 +7168,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 336,
-              "to": 359
+              "from": 340,
+              "to": 363
             }
           ],
           "calls": [
@@ -11800,6 +11859,34 @@
             ]
           },
           {
+            "name": "Filtre anti-DC",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "coef",
+                "access": "fixed",
+                "impact": "Retire la composante continue indépendamment sur chaque canal après gain.",
+                "controls": [],
+                "constraint": {
+                  "project": "Pôle exp(−2π × 5 × SampleDur.ir) pour une coupure de 5 Hz à la fréquence du serveur. Sanitize remplace les échantillons invalides par zéro avant le filtre."
+                }
+              },
+              {
+                "name": "which",
+                "access": "direct",
+                "impact": "Sélectionne le signal filtré avant mesure. Le chemin direct est conservé par défaut.",
+                "controls": [
+                  "dcBlock"
+                ]
+              }
+            ]
+          },
+          {
             "name": "SendPeakRMS.kr",
             "parameters": [
               {
@@ -11849,12 +11936,12 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\n      var sig = In.ar(bus, w);\n      // graph:begin inputGain\n      sig = ~mxTraceStage.(\\input, \\inputGain, { sig * ~mxLg.(nil, \\gain, 1) });\n      // graph:end inputGain\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\n      };\n      ReplaceOut.ar(bus, sig);\n    })),",
+        "code": "~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\n      var sig = In.ar(bus, w);\n      // graph:begin inputGain\n      sig = ~mxTraceStage.(\\input, \\inputGain, {\n        var dry = sig * ~mxLg.(nil, \\gain, 1);\n        var filtered = LeakDC.ar(Sanitize.ar(dry), (-2 * pi * 5 * SampleDur.ir).exp);\n        Select.ar(\\dcBlock.kr(0), [dry, filtered])\n      });\n      // graph:end inputGain\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\n      };\n      ReplaceOut.ar(bus, sig);\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
             "from": 232,
-            "to": 241
+            "to": 245
           }
         ],
         "calls": [
@@ -11873,6 +11960,37 @@
               "channelsArray"
             ],
             "doc": "ReplaceOut"
+          },
+          {
+            "name": "Sanitize.ar",
+            "arguments": [
+              "in",
+              "replace"
+            ],
+            "doc": "Sanitize"
+          },
+          {
+            "name": "LeakDC.ar",
+            "arguments": [
+              "in",
+              "coef",
+              "mul",
+              "add"
+            ],
+            "doc": "LeakDC"
+          },
+          {
+            "name": "SampleDur.ir",
+            "arguments": [],
+            "doc": "SampleDur"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
           },
           {
             "name": "SendPeakRMS.kr",

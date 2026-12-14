@@ -232,7 +232,11 @@
     ~mxFinalizeTrace.(SynthDef(name.(\inputGain), { |bus, meterId=0|
       var sig = In.ar(bus, w);
       // graph:begin inputGain
-      sig = ~mxTraceStage.(\input, \inputGain, { sig * ~mxLg.(nil, \gain, 1) });
+      sig = ~mxTraceStage.(\input, \inputGain, {
+        var dry = sig * ~mxLg.(nil, \gain, 1);
+        var filtered = LeakDC.ar(Sanitize.ar(dry), (-2 * pi * 5 * SampleDur.ir).exp);
+        Select.ar(\dcBlock.kr(0), [dry, filtered])
+      });
       // graph:end inputGain
       if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
         SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)

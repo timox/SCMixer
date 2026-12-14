@@ -3206,6 +3206,7 @@ components:
       additionalProperties: false
       required: [gain, mul, add, controlLag]
       properties:
+        dcBlock: { type: boolean, default: false, description: "Filtre anti-DC à 5 Hz après gain, avant le vumètre d’entrée." }
         gain: { type: number, minimum: 0, maximum: 1, default: 1, description: "Gain 0..1 appliqué après le compresseur d'entrée." }
         mul: { type: number, minimum: 0, maximum: 4, default: 1, description: "SoundIn.mul : multiplicateur de sortie de l'UGen (SoundIn.schelp)." }
         add: { type: number, minimum: -1, maximum: 1, default: 0, description: "SoundIn.add : valeur ajoutée à la sortie de l'UGen (SoundIn.schelp)." }

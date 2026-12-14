@@ -476,3 +476,16 @@ test('activer une bande de src-2 ne touche ni les autres sources, ni les sorties
     }
   }
 });
+
+test('anti-DC facultatif : session historique, activation après le gain puis réinitialisation', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  const path = '/api/sources/src-1/processing/input';
+  const legacy = { gain: 1, mul: 1, add: 0, controlLag: 0 };
+  assert.equal((await h.call('PUT', path, legacy)).status, 200);
+  assert.equal((await h.call('PATCH', path, { dcBlock: true })).status, 200);
+  assert.match(h.langs[0].commands().at(-1), /key: \\inputGain, controls: \(dcBlock: 1\)/);
+  assert.equal((await h.call('PUT', path, legacy)).status, 200);
+  assert.equal((await h.call('GET', '/api/sources/src-1')).body.processing.input.dcBlock, false);
+});
