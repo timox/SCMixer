@@ -16,11 +16,14 @@ Column {
     spacing: 6
     Label {
         width: parent.width
-        visible: inspector.step?.type === "selector" || inspector.step?.stage === "laneTone"
+        objectName: "lane-step-guide"
+        visible: inspector.step?.type === "selector" || ["laneTone", "laneClip"].includes(inspector.step?.stage)
         wrapMode: Text.Wrap
         color: Theme.textSecondary
         text: {
             const step = inspector.step;
+            if (step?.stage === "laneClip")
+                return qsTr("En mode franc, seules les crêtes au-delà du seuil sont écrêtées. Le mode doux (tanh) déforme aussi le signal sous le seuil. Le ×2 réduit le repliement spectral et ajoute 7 échantillons de retard sans compensation.")
             if (step?.stage === "laneTone")
                 return qsTr("Passez l’étape à Actif puis cochez Émettre. Sans émission, le son passe intact. Le mélange additionne les niveaux sans protection. Le contournement et le rechargement arrêtent l’émission.");
             if (step?.type !== "selector") return "";
