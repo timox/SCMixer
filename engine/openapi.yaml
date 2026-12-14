@@ -2595,6 +2595,7 @@ components:
         crestDb: { type: [number, 'null'], description: "Crête sur six trames moins RMS, en dB." }
         dcOffset: { type: number, description: "Maximum des valeurs absolues des moyennes par canal sur 400 ms, amplitude linéaire." }
         correlation: { type: number, minimum: -1, maximum: 1, description: "Corrélation stéréo centrée sur 400 ms, absente sans variance." }
+        stereoRms: { type: array, minItems: 2, maxItems: 2, items: { type: number, minimum: 0 }, description: "Niveaux RMS gauche et droit hors composante continue, en amplitude linéaire." }
         truePeakDbtp: { type: number, description: "Estimation de crête en dBTP par interpolation ×4 en mono et stéréo." }
         invalidSignal: { type: boolean, description: "Une valeur invalide ou dénormalisée a été observée depuis la pose de la sonde." }
         shortLufs: { type: [number, 'null'], description: "LUFS sur 3 secondes." }

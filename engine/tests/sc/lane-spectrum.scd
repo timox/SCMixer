@@ -2,12 +2,13 @@
 (
 var root = thisProcess.nowExecutingPath.dirname.dirname.dirname;
 var server = Server(\mxLaneSpectrumTest, NetAddr("127.0.0.1", 57148));
-var receiver, received = Dictionary.new, finished = false, finish, check, waitFor;
+var loudness = Dictionary.new, loudnessReceiver, receiver, received = Dictionary.new, finished = false, finish, check, waitFor;
 finish = { |verdict|
   if(finished.not) {
     finished = true;
     verdict.postln;
     receiver !? { receiver.free };
+    loudnessReceiver !? { loudnessReceiver.free };
     server.quit({ 0.exit }, { 1.exit });
     AppClock.sched(2, { 0.exit; nil });
   };
@@ -67,6 +68,7 @@ server.waitForBoot({
       check.(tree.notNil, "arbre introuvable");
     };
     receiver = OSCFunc({ |msg| received[msg[1]] = msg[3..] }, '/mx/lane-spectrum', server.addr);
+    loudnessReceiver = OSCFunc({ |msg| loudness[msg[1]] = msg[3..] }, '/mx/lane-loudness', server.addr);
     db = { |amp| if(amp > 0) { 20 * amp.log10 } { -120 } };
     peakOf = { |values| values.keep(31).maxIndex };
 
@@ -78,7 +80,7 @@ server.waitForBoot({
     waitFor.({ nodes.every { |id| received[id].notNil } });
     ~mxLaneSpectrumTargets.keysValuesDo { |id, lane|
       var values = received[id];
-      check.(values.notNil and: { values.size == 38 }, "trame absente ou incomplète : " ++ lane);
+      check.(values.notNil and: { values.size == 40 }, "trame absente ou incomplète : " ++ lane);
       if(lane == "l-src") {
         check.(peakOf.(values) == 17, "bande de 1 kHz attendue pour la source : " ++ peakOf.(values));
         check.(values[31].inclusivelyBetween(0.199, 0.201), "crête stéréo : " ++ values[31]);
@@ -89,6 +91,7 @@ server.waitForBoot({
         check.(values[35] < 0.001, "composante continue");
         check.(values[36].inclusivelyBetween(0.999,1), "corrélation");
         check.(values[37].inclusivelyBetween(0.199,0.201), "crête interpolée");
+        check.(values[38].inclusivelyBetween(0.14,0.143) and: { values[39].inclusivelyBetween(0.14,0.143) }, "niveau alternatif par canal");
         // Mid après le groupe : amplitude 0,2, soit −17 dB RMS ; avant le groupe on lirait −23 dB.
         check.(db.(values[17]).inclusivelyBetween(-19, -15), "niveau en fin de couloir : " ++ db.(values[17]));
         check.(db.(values[17]) - db.(values[8]) > 20, "sélectivité de la bande de 1 kHz");
@@ -100,6 +103,11 @@ server.waitForBoot({
     query.value;
     check.(nodes.every { |id| tree.includes(id) }, "nœuds d'analyse absents de l'arbre");
 
+    // Après 3 secondes de sinusoïde stable, les deux fenêtres K doivent coïncider.
+    2.wait;
+    waitFor.({ loudness[sourceId].notNil and: { loudness[sourceId][0] >= 32 } });
+    check.(loudness[sourceId][0] >= 32, "horloge de sonie");
+    check.((loudness[sourceId][1] - loudness[sourceId][2]).abs < 0.001, "fenêtre de 3 secondes");
     // Crête entre échantillons, opposition de phase : le mid est silencieux, pas les canaux.
     tone.set(\test,1);
     0.6.wait;
@@ -113,11 +121,18 @@ server.waitForBoot({
     check.(received[sourceId][33] > 0, "anomalie absente");
     tone.set(\bad,0); 0.6.wait;
     check.(received[sourceId][33] == 0 and: { received[sourceId][34] > 0.4 }, "reprise de mesure");
-    // Reconstruction : les anciens nœuds disparaissent, un seul couloir reste analysé.
+    // Une mutation pendant la mesure conserve les nœuds et leurs fenêtres.
+    reply = ~mxLaneSpectrumSet.([["l-src", "source", "src-1"], ["l-out", "output", "cue"]], bands, 15);
+    check.(reply == "ok|", "repositionnement");
+    check.(nodes.every { |id| ~mxLaneSpectrumTargets[id].notNil }, "sondes reconstruites");
+    received.clear;
+    waitFor.({ received[sourceId].notNil });
+    check.(received[sourceId][34] > 0.4, "fenêtre RMS perdue");
+    // Retirer une sonde préserve les autres.
     reply = ~mxLaneSpectrumSet.([["l-out", "output", "cue"]], bands, 15);
     check.(reply == "ok|", "réponse après reconstruction : " ++ reply);
     query.value;
-    check.(nodes.every { |id| tree.includes(id).not }, "anciens nœuds restants");
+    check.(tree.includes(sourceId).not and: { nodes.any { |id| tree.includes(id) } }, "retrait non sélectif");
     check.(~mxLaneSpectrumTargets.values.asArray == ["l-out"], "cible après reconstruction");
 
     // Ensemble vide : plus aucun nœud ni message.

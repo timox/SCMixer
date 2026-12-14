@@ -136,6 +136,62 @@ Rectangle {
                 wrapMode: Text.Wrap
                 text: !probe.frame ? qsTr("Aucune mesure disponible") : qsTr("Échantillon invalide ou dénormalisé détecté. Vérifiez la mesure avant cette étape.")
             }
+            RowLayout {
+                visible: details.visible && probe.frame?.stereoRms?.length === 2
+                Layout.fillWidth: true
+                spacing: Theme.space3
+                ThemeCanvas {
+                    id: phase
+                    objectName: "lane-measure-phase"
+                    Layout.preferredHeight: Theme.space6 * 4
+                    Layout.preferredWidth: Layout.preferredHeight
+                    readonly property var sample: visible ? probe.frame : null
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: qsTr("Ellipse de corrélation stéréo")
+                    onSampleChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        ctx.fillStyle = Theme.bgInset;
+                        ctx.fillRect(0, 0, width, height);
+                        const size = Math.min(width, height) / 2 - Theme.space1;
+                        ctx.translate(width / 2, height / 2);
+                        ctx.strokeStyle = Theme.borderStrong;
+                        ctx.beginPath();
+                        ctx.moveTo(-size, 0);
+                        ctx.lineTo(size, 0);
+                        ctx.moveTo(0, -size);
+                        ctx.lineTo(0, size);
+                        ctx.stroke();
+                        if (!sample?.stereoRms) return;
+                        const left = sample.stereoRms[0], right = sample.stereoRms[1];
+                        if (!(left + right > 0)) return;
+                        const rho = sample.correlation ?? 0;
+                        const residual = Math.sqrt(Math.max(0, 1 - rho * rho));
+                        const scale = size / (left + right);
+                        ctx.strokeStyle = rho < 0 ? Theme.warn : Theme.accent;
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        // Ellipse de covariance tournée dans le repère différence / somme.
+                        for (let i = 0; i <= 96; ++i) {
+                            const angle = 2 * Math.PI * i / 96;
+                            const l = left * Math.cos(angle);
+                            const r = right * (rho * Math.cos(angle) + residual * Math.sin(angle));
+                            const x = (r - l) * scale, y = -(l + r) * scale;
+                            if (i === 0) ctx.moveTo(x, y);
+                            else ctx.lineTo(x, y);
+                        }
+                        ctx.stroke();
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    color: Theme.textSecondary
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSmall
+                    text: qsTr("Image stéréo sur 400 ms. Une ligne verticale indique un signal mono. Une ligne horizontale indique une annulation en mono.")
+                }
+            }
             Repeater {
                 model: details.visible ? details.rows : []
                 delegate: RowLayout {

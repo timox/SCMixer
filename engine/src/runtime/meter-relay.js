@@ -201,14 +201,19 @@ export class MeterRelay {
   /** args : [point, 31 amplitudes, mesures facultatives] ; sclang a déjà converti le nœud d'analyse en point (« couloir[@étape] »). */
   #laneSpectrum(args) {
     const [point, ...values] = args;
-    if (typeof point !== 'string' || !point || ![31, 33, 38].includes(values.length) || !values.every(Number.isFinite))
+    if (
+      typeof point !== 'string' ||
+      !point ||
+      ![31, 33, 38, 40].includes(values.length) ||
+      !values.every(Number.isFinite)
+    )
       return null;
     const data = { ...parseSpectrumPoint(point), point, bands: values.slice(0, 31).map(toDb) };
     if (values.length >= 33) {
       const [peak, power] = values.slice(31);
       data.peakDb = toDb(peak);
       if (power >= 0) data.momentaryLufs = lufs(power);
-      if (values.length === 38) {
+      if (values.length >= 38) {
         const [bad, rms, offset, correlation, truePeak] = values.slice(33);
         const meter = this.#meter(point);
         meter.invalid ||= bad > 0;
@@ -221,6 +226,7 @@ export class MeterRelay {
           rms > 0 && meter.peaks.length === 6 ? Math.max(0, toDb(Math.max(...meter.peaks)) - data.rmsDb) : null;
         if (correlation >= -1 && correlation <= 1) data.correlation = correlation;
         if (truePeak >= 0) data.truePeakDbtp = toDb(truePeak);
+        if (values.length === 40) data.stereoRms = values.slice(38);
         if (meter.loudness) Object.assign(data, meter.loudness);
       }
     }

@@ -768,7 +768,7 @@ export const INTERNAL_SYNTH_DEFS = {
       fixed(
         'numsamp',
         'Moyennes par bloc puis sur 400 ms pour RMS, continu et corrélation centrée. Sur 3 s pour le niveau court.',
-        'Fenêtres arrondies au bloc audio. Corrélation stéréo bornée à ±1, absente sans variance.',
+        'Fenêtres arrondies au bloc audio. Corrélation stéréo bornée à ±1, absente sans variance. Les écarts types gauche et droit servent à tracer l’ellipse stéréo sans transmettre d’audio.',
       ),
       fixed(
         'trig',

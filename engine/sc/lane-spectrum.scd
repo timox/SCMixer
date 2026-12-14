@@ -2,7 +2,7 @@
 // juste après une étape. Le nœud lit le bus sans l'écrire : aucun effet sur le son.
 // Sans couloir demandé, aucun nœud ni message. Le moteur reconstruit l'ensemble après chaque mutation.
 ~mxLaneSpectrumDefs = Set.new;
-~mxLaneSpectrumSynths = List.new;
+~mxLaneSpectrumSynths = Dictionary.new;
 ~mxLaneSpectrumTargets = Dictionary.new;
 ~mxLaneSpectrumLast = nil;
 
@@ -27,9 +27,9 @@
     var rms = (Mix(energy) / width).sqrt;
     var means = average.(input, 0.4).asArray;
     var offset = means.abs.reduce(\max);
+    var variance = (energy - means.squared).max(0);
     var correlation = if(width == 2) {
       var covariance = average.(input[0] * input[1], 0.4) - (means[0] * means[1]);
-      var variance = (energy - means.squared).max(0);
       var norm = (variance[0] * variance[1]).sqrt;
       Select.kr(norm > 0, [-2, (covariance / norm.max(1e-30)).clip(-1,1)])
     } { -2 };
@@ -72,7 +72,8 @@
       var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);
       A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)
     };
-    SendReply.kr(tick, '/mx/lane-spectrum', values ++ [peak, power, bad, rms, offset, correlation, truePeak]);
+    SendReply.kr(tick, '/mx/lane-spectrum', values ++ [peak, power, bad, rms, offset, correlation, truePeak]
+      ++ if(width == 2) { variance.sqrt } { [] });
   });
   // dsp:end mx_laneSpectrum_{width}
 };
@@ -146,12 +147,12 @@
     { nil });
 };
 
-// entries : [[point, kind, ownerId, ancre], …] ; ancre nil = fin du couloir. Remplace tous les nœuds d'analyse
+// entries : [[point, kind, ownerId, ancre], …] ; ancre nil = fin du couloir. Replace les nœuds d'analyse
 // en un seul bundle. Le point (« couloir » ou « couloir@étape ») devient l'identifiant relayé.
 // Ne lève jamais d'erreur : une analyse manquée ne doit pas annuler une mutation audio.
 // Réponse « ok|id,id » avec les couloirs non placés, ou « failed|message ».
 ~mxLaneSpectrumSet = { |entries, bands, rate|
-  var server = ~mxServer, created = List.new, targets = Dictionary.new, messages = List.new, skipped = List.new;
+  var server = ~mxServer, kept = Dictionary.new, targets = Dictionary.new, messages = List.new, skipped = List.new;
   ~mxLaneSpectrumLast = if(entries.isEmpty) { nil } { [entries, bands, rate] };
   try {
     entries.do { |entry|
@@ -159,20 +160,35 @@
         ~mxLaneSpectrumAfter.(entry[1], entry[2], entry[3])
       };
       if(place.isNil or: { place[1].isNil } or: { place[2].isNil }) { skipped.add(entry[0]) } {
-        var node = Synth.basicNew(~mxLaneSpectrumEnsure.(server, place[3], bands, rate), server);
-        messages.add(node.newMsg(place[1], [\bus, place[2].index], place[0]));
-        created.add(node);
+        // Conserver les fenêtres de 400 ms et 3 s pendant les réglages. Un déplacement
+        // explicite suit l’ancre même si un autre nœud vient de s’intercaler.
+        var key = [place[0], place[1].nodeID, place[2].index, place[3]];
+        var previous = ~mxLaneSpectrumSynths[entry[0]], node;
+        if(previous.notNil and: { previous[0] == key }) {
+          node = previous[1];
+          messages.add(switch(place[0],
+            \addAfter, { node.moveAfterMsg(place[1]) },
+            \addBefore, { node.moveBeforeMsg(place[1]) },
+            \addToHead, { node.moveToHeadMsg(place[1]) }));
+        } {
+          node = Synth.basicNew(~mxLaneSpectrumEnsure.(server, place[3], bands, rate), server);
+          messages.add(node.newMsg(place[1], [\bus, place[2].index], place[0]));
+        };
+        kept[entry[0]] = [key, node];
         targets[node.nodeID] = entry[0];
       };
     };
-    server.listSendBundle(nil, ~mxLaneSpectrumSynths.collect(_.freeMsg).asArray ++ messages.asArray);
+    ~mxLaneSpectrumSynths.values.do { |item|
+      if(targets[item[1].nodeID].isNil) { messages.addFirst(item[1].freeMsg) };
+    };
+    if(messages.notEmpty) { server.listSendBundle(nil, messages.asArray) };
     ~mxSync.(server);
-    ~mxLaneSpectrumSynths = created;
+    ~mxLaneSpectrumSynths = kept;
     ~mxLaneSpectrumTargets = targets;
     "ok|" ++ skipped.join(",")
   } { |error|
-    server.listSendBundle(nil, (~mxLaneSpectrumSynths ++ created).collect(_.freeMsg).asArray);
-    ~mxLaneSpectrumSynths = List.new;
+    server.listSendBundle(nil, (~mxLaneSpectrumSynths.values.asArray ++ kept.values.asArray).collect { |item| item[1] }.asSet.asArray.collect(_.freeMsg));
+    ~mxLaneSpectrumSynths = Dictionary.new;
     ~mxLaneSpectrumTargets = Dictionary.new;
     "failed|" ++ error.errorString
   };
