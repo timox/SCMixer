@@ -465,7 +465,78 @@ export function fixedStageImplementations(extraBands, cascades) {
   };
 }
 
+function laneClipFunctions(twice) {
+  return [
+    ...SOURCE_BUS_FUNCTIONS,
+    sanitize('Nettoie chaque canal avant écrêtage.'),
+    fn(
+      'Clip.ar',
+      audio,
+      derived('lo', ['thresholdDb'], 'Opposé du seuil converti en amplitude.'),
+      derived('hi', ['thresholdDb'], 'Seuil positif en amplitude. En ×2, borne également les rebonds après filtrage.'),
+    ),
+    fn(
+      'Select.ar',
+      direct('which', 'soft', 'Franc par défaut, doux si coché.'),
+      derived(
+        'array',
+        ['thresholdDb', 'soft'],
+        'Franc borne les échantillons. Doux applique seuil × tanh(signal / seuil) indépendamment par canal.',
+      ),
+    ),
+    ...(twice
+      ? [
+          fn(
+            'Delay1.ar',
+            derived(
+              'in',
+              ['oversample'],
+              'Deux phases à fréquence double. Interpolation puis décimation par deux filtres demi-bande FIR à fenêtre de Hann. Retard total de 7 échantillons, sans compensation des chemins parallèles.',
+            ),
+          ),
+          fn(
+            'Mix.new',
+            derived(
+              'array',
+              ['oversample'],
+              'Somme des huit prises de la phase intermédiaire, sinc normalisé. Moyenne des deux phases filtrées pour réduire le repliement.',
+            ),
+          ),
+        ]
+      : [
+          group(
+            'Fréquence native',
+            [],
+            derived('mode', ['oversample'], 'Sans retard ajouté. Cocher ×2 remplace ce nœud par la version filtrée.'),
+          ),
+        ]),
+    fn('Impulse.kr', fixed('freq', 'Cadence des mesures du moteur.', '10 Hz.')),
+    fn(
+      'Peak.kr',
+      signal('in', 'Maximum absolu des canaux et des phases avant la courbe.'),
+      signal('trig', 'Impulsion de mesure.'),
+    ),
+    fn(
+      'Select.kr',
+      direct('which', 'soft', 'Applique la courbe sélectionnée à la crête.'),
+      derived(
+        'array',
+        ['thresholdDb'],
+        'Rapport de crête après et avant la courbe, avant décimation. Au silence le gain vaut 1.',
+      ),
+    ),
+    fn(
+      'SendReply.kr',
+      signal('trig', 'Impulsion de mesure.'),
+      fixed('cmdName', 'Relais de réduction.', '/mx/gain-reduction'),
+      signal('values', 'Gain de crête converti en réduction positive en dB par le moteur.'),
+      fixed('replyID', 'Réduction globale de cette étape.', '−1.'),
+    ),
+  ];
+}
 export const INTERNAL_SYNTH_DEFS = {
+  'mx_laneClip_{width}': laneClipFunctions(false),
+  'mx_laneClip2x_{width}': laneClipFunctions(true),
   'mx_laneTap_{width}': [
     fn(
       'In.ar',

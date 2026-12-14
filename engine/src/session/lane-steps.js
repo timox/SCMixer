@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '../contract/errors.js';
-import { LANE_LIMITS, laneDepth, laneRange } from '../contract/lanes.js';
+import { defaultLaneClip, LANE_LIMITS, laneDepth, laneRange } from '../contract/lanes.js';
 import { variantSettingsSchema, defaultSourceProcessing } from '../contract/schemas.js';
 import { parse } from './session-model.js';
 
-const stages = ['eq', 'hp', 'lp', 'smoothing', 'inputCompressor', 'pitch', 'bandCompressor'];
+const stages = ['eq', 'hp', 'lp', 'smoothing', 'inputCompressor', 'pitch', 'bandCompressor', 'laneClip'];
 const labels = {
+  laneClip: 'Écrêteur · franc / doux',
   eq: 'Égaliseur',
   hp: 'Passe-haut',
   lp: 'Passe-bas',
@@ -109,7 +110,11 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
   }
   if (request.type === 'processing') {
     const stage = variant?.stage ?? entry.stage;
-    let settings = variant ? structuredClone(variant.settings) : defaultSourceProcessing()[stage];
+    let settings = variant
+      ? structuredClone(variant.settings)
+      : stage === 'laneClip'
+        ? defaultLaneClip()
+        : defaultSourceProcessing()[stage];
     // Copie d'une étape (« Dupliquer vers un autre couloir ») : le type est instancié, puis reçoit les réglages
     // de l'étape copiée tels qu'au moment de la copie. Le modèle d'une variante reste celui de la variante.
     if (request.settings) {
@@ -129,7 +134,7 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
       custom: true,
       stage,
       model: variant?.model ?? settings.model ?? stage,
-      bypass: false,
+      bypass: stage === 'laneClip',
       settings,
       ...(variant && { scope: variant.scope }),
       ...(variant && !variant.native && { variantId: variant.id, variant }),

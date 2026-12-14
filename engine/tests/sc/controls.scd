@@ -92,7 +92,7 @@ describe = { |def|
   };
 };
 
-[1, 2, 3].do { |w| (~mxBuildSourceDefs.(w) ++ ~mxLaneDefs.(w)).do { |def| describe.(def) } };
+[1, 2, 3].do { |w| (~mxBuildSourceDefs.(w) ++ ~mxLaneDefs.(w) ++ [~mxLaneClipDef.(w,false), ~mxLaneClipDef.(w,true)]).do { |def| describe.(def) } };
 ~mxBuildOutputDefs.(true).do { |def| describe.(def) };
 [1,2,3].do { |w|
   var def = ~mxLaneSpectrumDef.(w, Array.fill(31, { |i| 1000 * (2 ** ((i - 17) / 3)) }), 15);

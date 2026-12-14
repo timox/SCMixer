@@ -43,6 +43,13 @@ const splitter = z.strictObject({
     .min(LANE_LIMITS.minBands)
     .max(LANE_LIMITS.maxBands),
 });
+export const LaneClip = z.strictObject({
+  thresholdDb: z.number().min(-80).max(0),
+  soft: z.boolean(),
+  oversample: z.boolean(),
+});
+export const defaultLaneClip = () => ({ thresholdDb: 0, soft: false, oversample: false });
+
 export const LaneStep = z.discriminatedUnion('type', [
   z.strictObject({
     ...base,
@@ -179,6 +186,15 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
     let pending;
     for (const [j, step] of steps.entries()) {
       unique(step.id, [...path, j, 'id']);
+      if (
+        step.stage === 'laneClip' &&
+        (!step.custom ||
+          step.scope === 'output' ||
+          step.variant ||
+          step.variantId ||
+          !LaneClip.safeParse(step.settings).success)
+      )
+        ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Écrêteur de couloir invalide.' });
       if (
         step.type === 'selector' &&
         step.pointB !== 'entry' &&

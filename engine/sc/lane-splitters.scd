@@ -36,6 +36,37 @@
     // dsp:end mx_laneMeter_{width}
   ]
 };
+// dsp:begin mxLaneClip
+// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.
+~mxLaneClipDef = { |width, twice|
+  var kind = if(twice) { \laneClip2x } { \laneClip };
+  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0|
+    var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;
+    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), (x / limit).tanh * limit]) };
+    var tick = Impulse.kr(10);
+    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };
+    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.
+    var weights = Array.fill(8,{ |i|
+      var t = i - 3.5;
+      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)
+    }).normalizeSum;
+    var interpolate = { |samples| Mix.new(samples * weights) };
+    var even = input, odd, processed, peak, gain;
+    if(twice) {
+      var taps = delayed.(input);
+      even = taps[4]; odd = interpolate.(taps);
+      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.
+      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);
+    } {
+      processed = shape.(even);
+    };
+    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\max),tick);
+    gain = Select.kr(soft, [peak.min(limit), (peak / limit).tanh * limit]) / Select.kr(peak > 0,[1,peak]);
+    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);
+    ReplaceOut.ar(bus,processed);
+  })
+};
+// dsp:end mxLaneClip
 ~mxLaneBands = Dictionary.new;
 ~mxLaneChoice = { |scope,id,step,value|
   var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
@@ -90,6 +121,15 @@
         ~mxLaneLoadedWidths.add(width);
       }
     };
+    // Ne construire que les versions réellement employées par le programme.
+    plan[\blocks].collect { |block| block[\ops].collect { |op| op[\kind].asSymbol } }.flat.asSet.do { |kind|
+      if([\laneClip,\laneClip2x].includes(kind) and: { ~mxLaneLoadedWidths.includes(~mxDefName.(kind,width)).not }) {
+        var def = ~mxLaneClipDef.(width,kind == \laneClip2x);
+        def.add; ~mxSync.(server);
+        if(~mxSynthDefLoaded.(server,def.name,~mxSynthDefTimeout).not) { Error("Écrêteur absent dans scsynth").throw };
+        ~mxLaneLoadedWidths.add(def.name);
+      }
+    };
     plan[\busCount].do {
       var allocated = Bus.audio(server,width);
       if(allocated.isNil or: { allocated.index.isNil }) { Error("Plus de bus audio privés pour les bandes").throw };
@@ -140,7 +180,7 @@
     program[\bands].keysValuesDo { |key,value| ~mxLaneBands[key] = value };
     program[\info].keysValuesDo { |node,info|
       if(info[\meter].notNil) { ~mxLaneMeterTargets[node] = info[\meter] };
-      if([\dyn,\inputCompressor].includes(info[\kind])) { ~mxLaneGainTargets[node] = info[\step] };
+      if([\dyn,\inputCompressor,\laneClip,\laneClip2x].includes(info[\kind])) { ~mxLaneGainTargets[node] = info[\step] };
     };
   } { |error|
     if(switched.not) {

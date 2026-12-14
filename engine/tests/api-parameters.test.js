@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { LaneClip, defaultLaneClip } from '../src/contract/lanes.js';
 import { startHarness } from './helpers/api-harness.js';
 import {
   SourceProcessing,
@@ -114,9 +115,20 @@ const SOURCE_PATHS = leaves(SourceProcessing).map((p) => `source:${p}`);
 const OUTPUT_PATHS = leaves(Output).map((p) => `output:${p}`);
 const BENCH_PATHS = ['bench:eq.method', 'bench:eq.low', 'bench:eq.mid', 'bench:eq.high'];
 
+const CLIP_PATHS = ['mx_laneClip_{width}', 'mx_laneClip2x_{width}'].flatMap((name) =>
+  leaves(LaneClip).map((p) => 'internalSynthDefs:' + name + '.' + p),
+);
+test('écrêteur : réglages, fiche et contrôles liés dans les deux modes', () => {
+  for (const name of ['mx_laneClip_{width}', 'mx_laneClip2x_{width}']) {
+    const entry = buildParameterCatalog().internalSynthDefs[name];
+    const keys = new Set(entry.implementation.functions.flatMap((fn) => fn.parameters.flatMap((p) => p.controls)));
+    assert.deepEqual([...keys].sort(), leaves(LaneClip).sort());
+    for (const field of entry.fields) assert.equal(field.default, defaultLaneClip()[field.key]);
+  }
+});
 test('chaque champ du contrat a un descripteur, et aucun descripteur ne désigne un champ absent', () => {
   const flat = flatten(buildParameterCatalog());
-  assert.deepEqual([...flat.keys()].sort(), [...SOURCE_PATHS, ...OUTPUT_PATHS, ...BENCH_PATHS].sort());
+  assert.deepEqual([...flat.keys()].sort(), [...SOURCE_PATHS, ...OUTPUT_PATHS, ...BENCH_PATHS, ...CLIP_PATHS].sort());
 });
 
 test('banc EQ : méthode et bandes tirées du schéma EqBench et de defaultEqBench', () => {
@@ -240,7 +252,10 @@ test('GET /api/parameters : options selon les modèles chargés', async (t) => {
     r.body.output.compressor.synthDefs.map((model) => model.id),
     ['Compander', 'CompanderD'],
   );
-  assert.equal(flatten(r.body).size, SOURCE_PATHS.length + OUTPUT_PATHS.length + BENCH_PATHS.length);
+  assert.equal(
+    flatten(r.body).size,
+    SOURCE_PATHS.length + OUTPUT_PATHS.length + BENCH_PATHS.length + CLIP_PATHS.length,
+  );
 });
 
 test("étages : libellé non vide ; champ d'état enabled (actif à true) ou bypass (actif à false)", () => {

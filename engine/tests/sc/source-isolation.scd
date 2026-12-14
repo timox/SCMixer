@@ -10,7 +10,7 @@ server.options.numInputBusChannels = 0;
 server.options.numOutputBusChannels = 2;
 (root +/+ "sc/graph.scd").load;
 server.waitForBoot({
-  var key, drive, keyMix, detector, measure, dc, gainNode, bus, master, cue, matrix, input, glitch, dyn, mix, group, levels, expect;
+  var aliasLevels, reduction, clipCheck, key, drive, keyMix, detector, measure, dc, gainNode, bus, master, cue, matrix, input, glitch, dyn, mix, group, levels, expect;
   try {
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     ~mxServer = server;
@@ -19,6 +19,16 @@ server.waitForBoot({
     ~mxBuildSourceDefs.(2).do { |def| if([\mx_inputCompressor_2, \mx_inputGain_2, \mx_dyn_2, \mx_mix_2].includes(def.name)) { def.add } };
     ~mxMatrixSendDef.add;
     SynthDef(\mxKeyTest, { |bus, amount=0| ReplaceOut.ar(bus, [DC.ar(0), K2A.ar(amount)]) }).add;
+    // À Fs × 5/24, l’harmonique 3 se replie à Fs × 9/24. Projection sur 24 échantillons.
+    SynthDef(\mxClipSine, { |bus| ReplaceOut.ar(bus,SinOsc.ar(SampleRate.ir * (5/24))) }).add;
+    SynthDef(\mxClipHarmonic, { |bus|
+      var x = In.ar(bus,1);
+      var power = [5,9].collect { |k|
+        var quadrature = SinOsc.ar(SampleRate.ir * (k/24),[0,pi/2]);
+        A2K.kr(Mix.new(RunningSum.ar(x * quadrature,24).squared).sqrt / 12)
+      };
+      SendReply.kr(Impulse.kr(10),'/clip-spectrum',power)
+    }).add;
     SynthDef(\mxDcTest, { |bus| ReplaceOut.ar(bus, [DC.ar(-0.4), SinOsc.ar(20,0,0.2)]) }).add;
     SynthDef(\mxDcProbe, { |bus|
       var tick = Impulse.kr(10);
@@ -107,6 +117,50 @@ server.waitForBoot({
     measure.(0.4 * (8 ** -0.75));
     ~mxSidechain.("src-1",nil);
     measure.(0.4 * (4 ** -0.75));
+    group.freeAll;
+    ~mxBuiltWidths = Set[2];
+    Synth.tail(group,\mxDcTest,[\bus,bus]);
+    mix = Synth.tail(group,\mxDcProbe,[\bus,bus]);
+    ~mxSources["src-1"] = (group:group,width:2,bus:bus,nodes:(mix:mix));
+    OSCFunc({ |msg| if(~mxLaneGainTargets[msg[1]] == "clip-test") { reduction = msg[3] } },'/mx/gain-reduction',server.addr);
+    clipCheck = { |soft|
+      var expected = if(soft) { (0.4/0.25).tanh * 0.25 } { 0.25 };
+      var right = if(soft) { (0.2/0.25).tanh * 0.25 } { 0.2 };
+      var deadline = Main.elapsedTime + 2;
+      0.25.wait; dc = nil; reduction = nil;
+      while { (dc.isNil or: { reduction.isNil }) and: { Main.elapsedTime < deadline } } { 0.02.wait };
+      if(dc.isNil or: { reduction.isNil } or: { (dc[0]-expected).abs > 0.001 }
+        or: { (dc[1]-right).abs > 0.001 } or: { (reduction-(expected/0.4)).abs > 0.001 }) {
+        Error("écrêteur " ++ dc ++ " gain " ++ reduction).throw
+      };
+      ("MX-CLIP " ++ dc ++ " gain " ++ reduction).postln;
+    };
+    ["laneClip","laneClip2x"].do { |kind|
+      ~mxLaneInstall.("source","src-1",(busCount:0,blocks:[(anchors:["mix"],ops:[
+        (kind:kind,id:"clip-test",bus:0,args:(thresholdDb:0.25.ampdb,soft:0))])]));
+      clipCheck.(false);
+      ~mxLaneSet.("source","src-1","clip-test",(soft:1));
+      clipCheck.(true);
+    };
+    ~mxLaneInstall.("source","src-1",(busCount:0,blocks:[]));
+    measure.(0.4);
+    OSCFunc({ |msg| aliasLevels = msg[3..] },'/clip-spectrum',server.addr);
+    [false,true].do { |twice|
+      var deadline;
+      group.freeAll;
+      ~mxLaneClipDef.(1,twice).add;
+      server.sync;
+      Synth.tail(group,\mxClipSine,[\bus,bus]);
+      Synth.tail(group,if(twice) { \mx_laneClip2x_1 } { \mx_laneClip_1 },[\bus,bus,\thresholdDb,0.5.ampdb]);
+      Synth.tail(group,\mxClipHarmonic,[\bus,bus]);
+      0.2.wait; aliasLevels = nil; deadline = Main.elapsedTime + 2;
+      while { aliasLevels.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
+      ("MX-HARMONIC " ++ twice ++ " " ++ aliasLevels).postln;
+      if(aliasLevels.isNil or: { aliasLevels[0] < 0.5 }
+        or: { if(twice) { aliasLevels[1] > 0.07 } { aliasLevels[1] < 0.1 } }) {
+        Error("repliement spectral " ++ aliasLevels).throw
+      };
+    };
     finish.("MX-TEST-OK");
   } { |error| finish.("MX-TEST-FAIL " ++ error.errorString) };
 });

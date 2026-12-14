@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LaneClip, defaultLaneClip } from './lanes.js';
 import {
   SourceProcessing,
   Output,
@@ -760,6 +761,26 @@ CATALOG.internalSynthDefs = Object.fromEntries(
     },
   ]),
 );
+for (const name of ['mx_laneClip_{width}', 'mx_laneClip2x_{width}']) {
+  Object.assign(
+    CATALOG.internalSynthDefs[name],
+    stage(
+      LaneClip,
+      {
+        thresholdDb: ['Seuil', 'dBFS', 'Plafond symétrique de la courbe par canal.'],
+        soft: ['Doux (tanh)', undefined, 'Décoché pour un écrêtage franc.'],
+        oversample: [
+          'Suréchantillonnage ×2',
+          undefined,
+          'Réduit le repliement. Ajoute 7 échantillons de retard sans compensation.',
+        ],
+      },
+      defaultLaneClip(),
+      'laneClip',
+      'Écrêteur',
+    ),
+  );
+}
 CATALOG.sections = [
   { label: 'Source', scope: 'source', path: ['source'] },
   { label: 'Multibande', scope: 'source', path: ['source', 'bandCompressor'] },

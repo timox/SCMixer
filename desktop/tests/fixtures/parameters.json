@@ -11222,6 +11222,695 @@
     }
   },
   "internalSynthDefs": {
+    "mx_laneClip_{width}": {
+      "label": "Écrêteur",
+      "fields": [
+        {
+          "key": "thresholdDb",
+          "type": "number",
+          "default": 0,
+          "label": "Seuil",
+          "description": "Plafond symétrique de la courbe par canal.",
+          "group": "main",
+          "scale": "linear",
+          "min": -80,
+          "max": 0,
+          "unit": "dBFS"
+        },
+        {
+          "key": "soft",
+          "type": "boolean",
+          "default": false,
+          "label": "Doux (tanh)",
+          "description": "Décoché pour un écrêtage franc.",
+          "group": "main"
+        },
+        {
+          "key": "oversample",
+          "type": "boolean",
+          "default": false,
+          "label": "Suréchantillonnage ×2",
+          "description": "Réduit le repliement. Ajoute 7 échantillons de retard sans compensation.",
+          "group": "main"
+        }
+      ],
+      "implementation": {
+        "name": "mx_laneClip_{width}",
+        "synthDef": "mx_laneClip_{width}",
+        "functions": [
+          {
+            "name": "In.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus privé de la source.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "signal",
+                "impact": "Largeur de la source à la construction.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Même bus privé.",
+                "controls": []
+              },
+              {
+                "name": "channelsArray",
+                "access": "signal",
+                "impact": "Signal traité, un canal par entrée.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Sanitize.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Nettoie chaque canal avant écrêtage.",
+                "controls": []
+              },
+              {
+                "name": "replace",
+                "access": "fixed",
+                "impact": "Remplace les NaN, infinis et nombres dénormalisés.",
+                "controls": [],
+                "constraint": {
+                  "project": "Zéro, valeur par défaut de SuperCollider. Aucun plafonnement des amplitudes normales."
+                }
+              }
+            ]
+          },
+          {
+            "name": "Clip.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "lo",
+                "access": "derived",
+                "impact": "Opposé du seuil converti en amplitude.",
+                "controls": [
+                  "thresholdDb"
+                ]
+              },
+              {
+                "name": "hi",
+                "access": "derived",
+                "impact": "Seuil positif en amplitude. En ×2, borne également les rebonds après filtrage.",
+                "controls": [
+                  "thresholdDb"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "direct",
+                "impact": "Franc par défaut, doux si coché.",
+                "controls": [
+                  "soft"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "derived",
+                "impact": "Franc borne les échantillons. Doux applique seuil × tanh(signal / seuil) indépendamment par canal.",
+                "controls": [
+                  "thresholdDb",
+                  "soft"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Fréquence native",
+            "parameters": [
+              {
+                "name": "mode",
+                "access": "derived",
+                "impact": "Sans retard ajouté. Cocher ×2 remplace ce nœud par la version filtrée.",
+                "controls": [
+                  "oversample"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Impulse.kr",
+            "parameters": [
+              {
+                "name": "freq",
+                "access": "fixed",
+                "impact": "Cadence des mesures du moteur.",
+                "controls": [],
+                "constraint": {
+                  "project": "10 Hz."
+                }
+              }
+            ]
+          },
+          {
+            "name": "Peak.kr",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Maximum absolu des canaux et des phases avant la courbe.",
+                "controls": []
+              },
+              {
+                "name": "trig",
+                "access": "signal",
+                "impact": "Impulsion de mesure.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Select.kr",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "direct",
+                "impact": "Applique la courbe sélectionnée à la crête.",
+                "controls": [
+                  "soft"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "derived",
+                "impact": "Rapport de crête après et avant la courbe, avant décimation. Au silence le gain vaut 1.",
+                "controls": [
+                  "thresholdDb"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "SendReply.kr",
+            "parameters": [
+              {
+                "name": "trig",
+                "access": "signal",
+                "impact": "Impulsion de mesure.",
+                "controls": []
+              },
+              {
+                "name": "cmdName",
+                "access": "fixed",
+                "impact": "Relais de réduction.",
+                "controls": [],
+                "constraint": {
+                  "project": "/mx/gain-reduction"
+                }
+              },
+              {
+                "name": "values",
+                "access": "signal",
+                "impact": "Gain de crête converti en réduction positive en dB par le moteur.",
+                "controls": []
+              },
+              {
+                "name": "replyID",
+                "access": "fixed",
+                "impact": "Réduction globale de cette étape.",
+                "controls": [],
+                "constraint": {
+                  "project": "−1."
+                }
+              }
+            ]
+          }
+        ],
+        "source": "sc/lane-splitters.scd",
+        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0|\n    var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), (x / limit).tanh * limit]) };\n    var tick = Impulse.kr(10);\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed, peak, gain;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n    gain = Select.kr(soft, [peak.min(limit), (peak / limit).tanh * limit]) / Select.kr(peak > 0,[1,peak]);\n    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    ReplaceOut.ar(bus,processed);\n  })\n};",
+        "sourceRanges": [
+          {
+            "file": "sc/lane-splitters.scd",
+            "from": 40,
+            "to": 68
+          }
+        ],
+        "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "arguments": [
+              "bus",
+              "channelsArray"
+            ],
+            "doc": "ReplaceOut"
+          },
+          {
+            "name": "Sanitize.ar",
+            "arguments": [
+              "in",
+              "replace"
+            ],
+            "doc": "Sanitize"
+          },
+          {
+            "name": "Clip.ar",
+            "arguments": [
+              "in",
+              "lo",
+              "hi"
+            ],
+            "doc": "Clip"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
+          },
+          {
+            "name": "Impulse.kr",
+            "arguments": [
+              "freq",
+              "phase",
+              "mul",
+              "add"
+            ],
+            "doc": "Impulse"
+          },
+          {
+            "name": "Peak.kr",
+            "arguments": [
+              "in",
+              "trig"
+            ],
+            "doc": "Peak"
+          },
+          {
+            "name": "Select.kr",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
+          },
+          {
+            "name": "SendReply.kr",
+            "arguments": [
+              "trig",
+              "cmdName",
+              "values",
+              "replyID"
+            ],
+            "doc": "SendReply"
+          }
+        ]
+      }
+    },
+    "mx_laneClip2x_{width}": {
+      "label": "Écrêteur",
+      "fields": [
+        {
+          "key": "thresholdDb",
+          "type": "number",
+          "default": 0,
+          "label": "Seuil",
+          "description": "Plafond symétrique de la courbe par canal.",
+          "group": "main",
+          "scale": "linear",
+          "min": -80,
+          "max": 0,
+          "unit": "dBFS"
+        },
+        {
+          "key": "soft",
+          "type": "boolean",
+          "default": false,
+          "label": "Doux (tanh)",
+          "description": "Décoché pour un écrêtage franc.",
+          "group": "main"
+        },
+        {
+          "key": "oversample",
+          "type": "boolean",
+          "default": false,
+          "label": "Suréchantillonnage ×2",
+          "description": "Réduit le repliement. Ajoute 7 échantillons de retard sans compensation.",
+          "group": "main"
+        }
+      ],
+      "implementation": {
+        "name": "mx_laneClip2x_{width}",
+        "synthDef": "mx_laneClip2x_{width}",
+        "functions": [
+          {
+            "name": "In.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus privé de la source.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "signal",
+                "impact": "Largeur de la source à la construction.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Même bus privé.",
+                "controls": []
+              },
+              {
+                "name": "channelsArray",
+                "access": "signal",
+                "impact": "Signal traité, un canal par entrée.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Sanitize.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Nettoie chaque canal avant écrêtage.",
+                "controls": []
+              },
+              {
+                "name": "replace",
+                "access": "fixed",
+                "impact": "Remplace les NaN, infinis et nombres dénormalisés.",
+                "controls": [],
+                "constraint": {
+                  "project": "Zéro, valeur par défaut de SuperCollider. Aucun plafonnement des amplitudes normales."
+                }
+              }
+            ]
+          },
+          {
+            "name": "Clip.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "lo",
+                "access": "derived",
+                "impact": "Opposé du seuil converti en amplitude.",
+                "controls": [
+                  "thresholdDb"
+                ]
+              },
+              {
+                "name": "hi",
+                "access": "derived",
+                "impact": "Seuil positif en amplitude. En ×2, borne également les rebonds après filtrage.",
+                "controls": [
+                  "thresholdDb"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "direct",
+                "impact": "Franc par défaut, doux si coché.",
+                "controls": [
+                  "soft"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "derived",
+                "impact": "Franc borne les échantillons. Doux applique seuil × tanh(signal / seuil) indépendamment par canal.",
+                "controls": [
+                  "thresholdDb",
+                  "soft"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Delay1.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "derived",
+                "impact": "Deux phases à fréquence double. Interpolation puis décimation par deux filtres demi-bande FIR à fenêtre de Hann. Retard total de 7 échantillons, sans compensation des chemins parallèles.",
+                "controls": [
+                  "oversample"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Mix.new",
+            "parameters": [
+              {
+                "name": "array",
+                "access": "derived",
+                "impact": "Somme des huit prises de la phase intermédiaire, sinc normalisé. Moyenne des deux phases filtrées pour réduire le repliement.",
+                "controls": [
+                  "oversample"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Impulse.kr",
+            "parameters": [
+              {
+                "name": "freq",
+                "access": "fixed",
+                "impact": "Cadence des mesures du moteur.",
+                "controls": [],
+                "constraint": {
+                  "project": "10 Hz."
+                }
+              }
+            ]
+          },
+          {
+            "name": "Peak.kr",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Maximum absolu des canaux et des phases avant la courbe.",
+                "controls": []
+              },
+              {
+                "name": "trig",
+                "access": "signal",
+                "impact": "Impulsion de mesure.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Select.kr",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "direct",
+                "impact": "Applique la courbe sélectionnée à la crête.",
+                "controls": [
+                  "soft"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "derived",
+                "impact": "Rapport de crête après et avant la courbe, avant décimation. Au silence le gain vaut 1.",
+                "controls": [
+                  "thresholdDb"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "SendReply.kr",
+            "parameters": [
+              {
+                "name": "trig",
+                "access": "signal",
+                "impact": "Impulsion de mesure.",
+                "controls": []
+              },
+              {
+                "name": "cmdName",
+                "access": "fixed",
+                "impact": "Relais de réduction.",
+                "controls": [],
+                "constraint": {
+                  "project": "/mx/gain-reduction"
+                }
+              },
+              {
+                "name": "values",
+                "access": "signal",
+                "impact": "Gain de crête converti en réduction positive en dB par le moteur.",
+                "controls": []
+              },
+              {
+                "name": "replyID",
+                "access": "fixed",
+                "impact": "Réduction globale de cette étape.",
+                "controls": [],
+                "constraint": {
+                  "project": "−1."
+                }
+              }
+            ]
+          }
+        ],
+        "source": "sc/lane-splitters.scd",
+        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0|\n    var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), (x / limit).tanh * limit]) };\n    var tick = Impulse.kr(10);\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed, peak, gain;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n    gain = Select.kr(soft, [peak.min(limit), (peak / limit).tanh * limit]) / Select.kr(peak > 0,[1,peak]);\n    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    ReplaceOut.ar(bus,processed);\n  })\n};",
+        "sourceRanges": [
+          {
+            "file": "sc/lane-splitters.scd",
+            "from": 40,
+            "to": 68
+          }
+        ],
+        "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "ReplaceOut.ar",
+            "arguments": [
+              "bus",
+              "channelsArray"
+            ],
+            "doc": "ReplaceOut"
+          },
+          {
+            "name": "Sanitize.ar",
+            "arguments": [
+              "in",
+              "replace"
+            ],
+            "doc": "Sanitize"
+          },
+          {
+            "name": "Clip.ar",
+            "arguments": [
+              "in",
+              "lo",
+              "hi"
+            ],
+            "doc": "Clip"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
+          },
+          {
+            "name": "Delay1.ar",
+            "arguments": [
+              "in",
+              "mul",
+              "add"
+            ],
+            "doc": "Delay1"
+          },
+          {
+            "name": "Mix.new",
+            "arguments": [
+              "array"
+            ],
+            "doc": "Mix"
+          },
+          {
+            "name": "Impulse.kr",
+            "arguments": [
+              "freq",
+              "phase",
+              "mul",
+              "add"
+            ],
+            "doc": "Impulse"
+          },
+          {
+            "name": "Peak.kr",
+            "arguments": [
+              "in",
+              "trig"
+            ],
+            "doc": "Peak"
+          },
+          {
+            "name": "Select.kr",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
+          },
+          {
+            "name": "SendReply.kr",
+            "arguments": [
+              "trig",
+              "cmdName",
+              "values",
+              "replyID"
+            ],
+            "doc": "SendReply"
+          }
+        ]
+      }
+    },
     "mx_laneTap_{width}": {
       "label": "mx_laneTap_{width}",
       "fields": [],

@@ -157,11 +157,12 @@ Column {
         width: parent.width
         active: inspector.step?.custom === true && inspector.step.type === "processing"
         sourceComponent: StageControls {
+            objectName: "lane-custom-controls"
             readonly property var current: inspector.step
             rows: false
             stage: current?.stage || ""
             value: current?.settings || ({})
-            descriptors: inspector.controller.parameters?.[current?.scope || "source"]?.[stage] || ({})
+            descriptors: inspector.controller.stepDescriptor(inspector.lane, current) || ({})
             title: descriptors.label || stage
             context: ({
                     width: inspector.lane.width,
