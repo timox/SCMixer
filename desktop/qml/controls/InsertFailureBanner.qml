@@ -16,7 +16,7 @@ RowLayout {
             + " · " + banner.failure.sourceName + " · " + banner.failure.name + " · " + banner.failure.instanceId.slice(0, 8)
             + (banner.failure.status === "failed"
                 ? " · " + (banner.failure.directConfirmed === true ? qsTr("Chemin direct confirmé") : qsTr("Chemin direct à confirmer")) : "")
-            + (banner.failure.status === "unresponsive" ? " · " + qsTr("Redémarrer le moteur si le blocage persiste") : "")
+            + (banner.failure.status === "unresponsive" ? " · " + qsTr("Désactiver ou retirer l’insert si le blocage persiste") : "")
         color: Theme.warn
         wrapMode: Text.Wrap
         Accessible.name: text

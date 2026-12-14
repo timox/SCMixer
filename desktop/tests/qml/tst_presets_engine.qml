@@ -102,7 +102,7 @@ Item {
             source.inserts = [{instanceId: "55921b01-abcd", name: "Piano", status: "unresponsive"}];
             testBridge.applyState(state);
             const alert = child(bar, "vst-global-alert");
-            tryVerify(() => alert.visible && alert.text.includes("Chaîne sans réponse") && alert.text.includes("Redémarrer le moteur"));
+            tryVerify(() => alert.visible && alert.text.includes("Chaîne sans réponse") && alert.text.includes("Désactiver ou retirer"));
             verify(alert.text.includes(source.name) && alert.text.includes("Piano") && alert.text.includes("55921b01"));
             compare(testStore.insertFailures[0].sourceId, source.id);
             source.inserts[0].status = "active";
