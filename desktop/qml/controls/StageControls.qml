@@ -81,6 +81,21 @@ Rectangle {
     readonly property var mainFields: pick("main")
     readonly property var advancedFields: pick("advanced")
     readonly property int shownCount: barFields.length + mainFields.length + advancedFields.length
+    // Modèles des Repeater : réassignés seulement si la liste des réglages change réellement. Chaque confirmation
+    // du moteur recalcule les listes (applicable() lit `value`) ; un nouveau tableau recréait tous les
+    // potentiomètres, celui qu'on glissait compris, et coupait le geste.
+    function stable(previous, next) { return JSON.stringify(previous) === JSON.stringify(next) ? previous : next; }
+    property var barModel: []
+    property var mainModel: []
+    property var advancedModel: []
+    onBarFieldsChanged: barModel = stable(barModel, barFields)
+    onMainFieldsChanged: mainModel = stable(mainModel, mainFields)
+    onAdvancedFieldsChanged: advancedModel = stable(advancedModel, advancedFields)
+    Component.onCompleted: {
+        barModel = barFields;
+        mainModel = mainFields;
+        advancedModel = advancedFields;
+    }
     function send(key, v) {
         if (!dspTarget)
             return;
@@ -161,7 +176,7 @@ Rectangle {
             }
             Repeater {
                 id: barRepeater
-                model: panel.barFields
+                model: panel.barModel
                 delegate: ParameterControl {
                     required property var modelData
                     descriptor: modelData
@@ -217,7 +232,7 @@ Rectangle {
             spacing: panel.rows ? 0 : 4
             Repeater {
                 id: mainRepeater
-                model: panel.mainFields
+                model: panel.mainModel
                 delegate: ParameterControl {
                     required property var modelData
                     descriptor: modelData
@@ -246,7 +261,7 @@ Rectangle {
             spacing: panel.rows ? 0 : 4
             Repeater {
                 id: advancedRepeater
-                model: panel.advancedFields
+                model: panel.advancedModel
                 delegate: ParameterControl {
                     required property var modelData
                     descriptor: modelData
