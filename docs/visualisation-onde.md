@@ -4,9 +4,17 @@
 
 Ouvrez **Mesures → Mesures par cible** et choisissez une source dans **Cible**. Désactivez **Suivre la sélection de Traitements** pour garder cette source à l’écran quand vous changez de couloir.
 
-Dans **Onde avant / après**, lancez la lecture d’un passage court puis cliquez sur **Figer l’image**. Le tracé en pointillés représente l’entrée de la source et le trait continu le signal après les effets. Le fader et la balance interviennent ensuite. Vous pouvez donc baisser le fader sans modifier ces deux tracés.
+Dans **Onde avant / après**, cliquez sur **Afficher l’onde** si la collecte est arrêtée. Choisissez **4 /s** pour actualiser le tracé quatre fois par seconde ou **flux** pour suivre la cadence du flux. Lancez la lecture d’un passage court puis cliquez sur **Figer l’image**. Le tracé en pointillés représente l’entrée de la source et le trait continu le signal après les effets. Le fader et la balance interviennent ensuite. Vous pouvez donc baisser le fader sans modifier ces deux tracés.
 
-Le panneau **Spectre Master** représente le mix principal. Pour isoler une bande ou un effet de la source, [placez une sonde dans son couloir](guide-couloirs.md#3-mesurer-une-bande).
+## Lire le spectre du Master
+
+Même si vous choisissez Renoise comme cible, seul le panneau **Onde avant / après** suit cette source. **Spectre Master** continue d’afficher le mix principal. Pour isoler une bande ou un effet de la source, [placez une sonde dans son couloir](guide-couloirs.md#3-mesurer-une-bande).
+
+[![Spectre par tiers d’octave en mode M/S avec un repère de passe-haut latéral à 423 Hz](images/scmixer-spectre.png)](images/scmixer-spectre.png)
+
+Dans cet exemple de démonstration, les niveaux sont simulés. En **M/S**, les barres représentent le centre et la courbe bleue les côtés. Les petits traits blancs indiquent les crêtes maintenues. La ligne orange marque la fréquence du passe-haut latéral, réglée ici à 423 Hz. Passez en **G/D** pour comparer les canaux gauche et droit.
+
+Pour vérifier quels traitements sont actifs sur la sortie principale, ouvrez **Mesures → Vue Master** et consultez les voyants de la chaîne au-dessus de l’analyseur.
 
 ## Activer la sonde par API
 

@@ -115,7 +115,13 @@ Dans **Traitements → Vue d’ensemble**, sélectionnez **Master**, puis **Éga
 
 </details>
 
-Dans l’onglet **Mesures**, le panneau Spectre Master affiche les niveaux par tiers d’octave en M/S ou G/D. « Démarrer l’analyse » et « Arrêter l’analyse » commandent l’acquisition. Le chevron replie ou déplie le graphique pendant la mesure. [Comparer l’onde avant et après les effets](docs/visualisation-onde.md).
+Dans **Mesures → Vue Master**, vérifiez les traitements actifs, le spectre du mix et les niveaux des sorties Master et Cue. Le trait plein de l’analyseur suit le spectre instantané. Le pointillé indique les crêtes maintenues.
+
+[![Vue Master avec la chaîne de traitements, l’analyseur, les courbes de transfert et les niveaux de sortie](docs/images/scmixer-vue-master.png)](docs/images/scmixer-vue-master.png)
+
+*Session de démonstration avec des niveaux simulés. Le compresseur et le limiteur sont inactifs, même si leurs courbes de transfert restent visibles.*
+
+Pour examiner une source, ouvrez **Mesures → Mesures par cible**. [Comparer l’onde avant et après les effets et lire le spectre du Master](docs/visualisation-onde.md).
 
 Le journal montre l’inventaire audio détecté par SuperCollider pendant le démarrage :
 
