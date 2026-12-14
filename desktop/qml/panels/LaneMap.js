@@ -127,7 +127,15 @@ function describeGroup(lanes, lane, opts) {
     // la carte, traversé par le signal sans le modifier. Rend le nouveau point de sortie, ou previous.
     function probeAfter(owner, step, parentBand, depth, previous) {
         const point = owner.id + "@" + step.id
-        if (!opts?.spectrumPoints?.[point] || !previous) return previous
+        if (!previous) return previous
+        if (opts?.notes?.[point]) {
+            const note = {id: point+"#note", kind:"note", point, after:step.id, step:null, owner:owner.id, band:parentBand, depth, hidden:false, bypassed:false}
+            nodes.push(note)
+            link(previous.node, previous.handle, note.id, "in", previous.through || previous.bypassed ? "bypass" : "chain",
+                 previous.skipped, previous.absent)
+            previous = {node:note.id,handle:"out"}
+        }
+        if (!opts?.spectrumPoints?.[point]) return previous
         const probe = {id: point, kind: "spectrum", point, after: step.id, step: null, owner: owner.id, band: parentBand, depth,
                        hidden: false, bypassed: false}
         nodes.push(probe)
@@ -141,6 +149,7 @@ function describeGroup(lanes, lane, opts) {
         const steps = owner.steps || []
         const outerOwner = currentOwner
         currentOwner = owner.id
+        previous = probeAfter(owner, {id:"entry"}, parentBand, depth, previous)
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i]
             if (isAbsent(step)) {
@@ -157,6 +166,8 @@ function describeGroup(lanes, lane, opts) {
                 // Le lien traverse l'étape cachée sans gélule, en pointillé, et compte ce qu'il traverse
                 // (pastille ambre, § 10.4).
                 if (previous) previous = Object.assign({}, previous, {through: true, skipped: (previous.skipped || []).concat([step.id])})
+                // Masquer le traitement laisse en place les annotations du lien.
+                previous = probeAfter(owner, step, parentBand, depth, previous)
                 continue
             }
             const kind = nodeKind(step)
@@ -648,8 +659,17 @@ function mapLinks(map, layout, m) {
         const src = nodes.get(edge.source), tgt = nodes.get(edge.target)
         const a = endPoint(src, sb, edge.sourceHandle, chosen.from || auto[0], m, chosen.from ? chosen.fromAt : undefined)
         const b = endPoint(tgt, tb, edge.targetHandle, chosen.to || auto[1], m, chosen.to ? chosen.toAt : undefined)
-        const pts = routePoints(a, b, m)
-        result.push(Object.assign({}, edge, {key: linkKey(edge), path: svgRounded(pts, m.linkRadius), from: a, to: b, mid: midPoint(pts)}))
+        let pts = routePoints(a, b, m)
+        let middle = midPoint(pts)
+        // Chaque bande vide traverse son propre cadre, même quand les câbles se superposent.
+        const frame = layout.frames?.[edge.owner]
+        if (frame && src?.kind === "splitter" && tgt?.kind === "sum") {
+            middle = {x: frame.x + frame.w / 2, y: frame.y + (frame.h + m.bandTabHeight / 2) / 2}
+            const first = routePoints(a, {x: middle.x, y: middle.y, side: "top"}, m)
+            const second = routePoints({x: middle.x, y: middle.y, side: "bottom"}, b, m)
+            pts = first.concat(second.slice(1))
+        }
+        result.push(Object.assign({}, edge, {key: linkKey(edge), path: svgRounded(pts, m.linkRadius), from: a, to: b, mid: middle}))
     }
     return result
 }
@@ -663,8 +683,9 @@ function insertionChoices(lanes, edge, opts) {
     const owner = lanes.find(l => l.id === edge.owner)
     if (!owner) return {here: [], elsewhere: [], insertHere: [], insertElsewhere: [], library: [], spectrumPoint: null, spectrumReason: "afterStep"}
     const steps = owner.steps || []
-    const from = steps.findIndex(s => s.id === edge.source)
-    let to = steps.findIndex(s => s.id === edge.target)
+    const anchor = id => id.startsWith(owner.id+"@") ? id.slice(owner.id.length+1).replace(/#note$/, "") : id
+    const from = steps.findIndex(s => s.id === anchor(edge.source))
+    let to = edge.target.startsWith(owner.id+"@") ? from+1 : steps.findIndex(s => s.id === edge.target)
     if (to < 0) to = steps.length
     const skipped = new Set(edge.skipped || [])
     const here = steps.filter(s => skipped.has(s.id))
@@ -685,9 +706,9 @@ function insertionChoices(lanes, edge, opts) {
         for (const c of candidates) if (allowed.includes(c)) after = c
         return {entry, after, reason: entry.reason || (after === undefined ? "notHere" : "")}
     })
-    // Mesure du spectre ici : juste après l'étape d'où part le lien (pas après un répartiteur ni une mesure).
-    const after = steps.find(s => s.id === edge.source)
-    const spectrumPoint = after && after.type !== "splitter" && !isAbsent(after) ? owner.id + "@" + after.id : null
+    // La sortie du répartiteur appartient à la bande, avant même sa première étape.
+    const after = steps[from]
+    const spectrumPoint = after?.type === "splitter" || isAbsent(after || {}) ? null : owner.id+"@"+(after?.id || "entry")
     return {owner: owner.id, candidates, here, elsewhere, insertHere, insertElsewhere, library, spectrumPoint,
             spectrumReason: spectrumPoint ? "" : (after?.type === "splitter" ? "inBand" : "afterStep")}
 }
@@ -736,7 +757,7 @@ function insertionLinks(map, links) {
         const s = nodes.get(l.source), t = nodes.get(l.target)
         if (isIo(s) && isIo(t)) return s.id === map.inputs[0]?.id && t.id === map.outputs[0]?.id
         if (isIo(t)) return t.id === map.outputs[0]?.id
-        if (isIo(s)) return map.kind !== "source" && s.id === map.inputs[0]?.id
+        if (isIo(s)) return s.id === map.inputs[0]?.id
         return true
     })
 }

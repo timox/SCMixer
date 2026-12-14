@@ -74,7 +74,7 @@ function eqFunctions(extraBands) {
       ),
       signal(
         'array',
-        'Les deux chemins de chaque canal sont la sortie des bandes en série et le signal entrant. SCMixer garde les réglages et réserve le contournement aux bandes de cet égaliseur. Pour une source, le moteur ramène aussi enabled à zéro sur ses deux filtres intégrés et restaure leur activation individuelle à la reprise.',
+        'Les deux chemins de chaque canal sont la sortie des bandes en série et le signal entrant. SCMixer garde les réglages et réserve le contournement aux bandes de cet égaliseur. Les étages passe-haut et passe-bas conservent chacun leur propre état.',
       ),
     ),
     ...bands.map(([band, name, shape, suffix]) =>
@@ -535,6 +535,29 @@ function laneClipFunctions(twice) {
   ];
 }
 export const INTERNAL_SYNTH_DEFS = {
+  'mx_laneTone_{width}': [
+    ...SOURCE_BUS_FUNCTIONS,
+    fn(
+      'VarLag.kr',
+      derived(
+        'in',
+        ['emitting', 'replace', 'fade'],
+        'Fondu facultatif, contourné par défaut. Émission et coupure du signal entrant uniquement en remplacement pendant l’émission.',
+      ),
+      fixed('time', 'Transition de 10 ms pour limiter les clics.', 'Choix SCMixer.'),
+      fixed('warp', 'Interpolation des amplitudes.', 'Linéaire.'),
+    ),
+    fn(
+      'SinOsc.ar',
+      direct(
+        'freq',
+        'frequency',
+        'Fréquence en Hz, de 20 à 20 000 dans SCMixer. Rester sous la moitié de la fréquence d’échantillonnage.',
+      ),
+      fixed('phase', 'Phase initiale nulle.', 'Même phase sur tous les canaux.'),
+      fixed('mul', 'Amplitude crête de −30 dBFS avant mélange et traitements en aval.', 'Niveau de test SCMixer.'),
+    ),
+  ],
   'mx_laneClip_{width}': laneClipFunctions(false),
   'mx_laneClip2x_{width}': laneClipFunctions(true),
   'mx_laneTap_{width}': [

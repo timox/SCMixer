@@ -99,26 +99,35 @@
   var state = switch(kind.asSymbol,
     \source, { (~mxSources ? ()) [owner] },
     \output, { (~mxOutputs ? ()) [owner.asSymbol] },
+    \band, { (~mxLaneBands ? ()) [owner] },
     \bus, { (~mxLaneBuses ? ()) [owner] },
     { nil });
   var width = if(kind.asSymbol == \output) { 2 } { state !? { state[\width] } };
   if(state.isNil) { nil } {
-    if(anchor.isKindOf(Symbol)) {
-      var node = (state[\nodes] ? ()) [anchor];
-      node !? { [\addAfter, node, state[\bus], width] }
+    if(anchor == \laneEntry) {
+      switch(kind.asSymbol,
+        \band, { [\addAfter, state[\entry], state[\bus], width] },
+        \bus, { [\addToHead, state[\group], state[\bus], width] },
+        \output, { [\addAfter, state[\reader], state[\bus], width] },
+        \source, { [\addAfter, (state[\nodes] ? ()) [\input], state[\bus], width] })
     } {
-      var program = state[\laneProgram], found;
-      program !? {
-        program[\nodes].do { |node|
-          var info = program[\info][node.nodeID];
-          if(info.notNil and: { info[\step] == anchor }) { found = [node, info[\bus]] };
+      if(anchor.isKindOf(Symbol)) {
+        var node = (state[\nodes] ? ()) [anchor];
+        node !? { [\addAfter, node, state[\bus], width] }
+      } {
+        var program = state[\laneProgram], found;
+        program !? {
+          program[\nodes].do { |node|
+            var info = program[\info][node.nodeID];
+            if(info.notNil and: { info[\step] == anchor }) { found = [node, info[\bus]] };
+          };
         };
-      };
-      found = found !? { [\addAfter, found[0], Bus(\audio, found[1], width, ~mxServer), width] };
-      found ?? {
-        var slot = (~mxVstSlots ? ()) [anchor];
-        if(slot.notNil and: { slot[\direct] != true } and: { slot[\bus].notNil }) {
-          [\addAfter, slot[\selector], slot[\bus], slot[\width]]
+        found = found !? { [\addAfter, found[0], Bus(\audio, found[1], width, ~mxServer), width] };
+        found ?? {
+          var slot = (~mxVstSlots ? ()) [anchor];
+          if(slot.notNil and: { slot[\direct] != true } and: { slot[\bus].notNil }) {
+            [\addAfter, slot[\selector], slot[\bus], slot[\width]]
+          }
         }
       }
     }

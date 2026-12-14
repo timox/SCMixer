@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import { LaneClip, defaultLaneClip } from '../src/contract/lanes.js';
+import { LaneTone, LaneClip, defaultLaneClip } from '../src/contract/lanes.js';
 import { startHarness } from './helpers/api-harness.js';
 import {
   SourceProcessing,
@@ -103,8 +103,10 @@ test('les pages de la chaîne sont publiées par le catalogue', () => {
       ['compact', 'eq', 'filters', 'dynamics', 'multiband', 'highpass', 'limiter'].includes(descriptor.ui.page),
     );
   }
-  assert.equal(source.hp.ui.group, source.eq.ui.page);
-  assert.equal(source.lp.ui.group, source.eq.ui.page);
+  for (const key of ['hp', 'lp']) {
+    assert.equal(source[key].ui.page, 'filters');
+    assert.equal(source[key].ui.group, undefined);
+  }
   assert.equal(source.smoothing.ui.page, 'compact');
   assert.equal(output.sideHpf.ui.graph, 'highPassResponse');
   assert.equal(source.mix.ui.indicator, 'stereo');
@@ -115,6 +117,7 @@ const SOURCE_PATHS = leaves(SourceProcessing).map((p) => `source:${p}`);
 const OUTPUT_PATHS = leaves(Output).map((p) => `output:${p}`);
 const BENCH_PATHS = ['bench:eq.method', 'bench:eq.low', 'bench:eq.mid', 'bench:eq.high'];
 
+const TONE_PATHS = leaves(LaneTone).map((p) => 'internalSynthDefs:mx_laneTone_{width}.' + p);
 const CLIP_PATHS = ['mx_laneClip_{width}', 'mx_laneClip2x_{width}'].flatMap((name) =>
   leaves(LaneClip).map((p) => 'internalSynthDefs:' + name + '.' + p),
 );
@@ -128,7 +131,10 @@ test('écrêteur : réglages, fiche et contrôles liés dans les deux modes', ()
 });
 test('chaque champ du contrat a un descripteur, et aucun descripteur ne désigne un champ absent', () => {
   const flat = flatten(buildParameterCatalog());
-  assert.deepEqual([...flat.keys()].sort(), [...SOURCE_PATHS, ...OUTPUT_PATHS, ...BENCH_PATHS, ...CLIP_PATHS].sort());
+  assert.deepEqual(
+    [...flat.keys()].sort(),
+    [...SOURCE_PATHS, ...OUTPUT_PATHS, ...BENCH_PATHS, ...CLIP_PATHS, ...TONE_PATHS].sort(),
+  );
 });
 
 test('banc EQ : méthode et bandes tirées du schéma EqBench et de defaultEqBench', () => {
@@ -254,7 +260,7 @@ test('GET /api/parameters : options selon les modèles chargés', async (t) => {
   );
   assert.equal(
     flatten(r.body).size,
-    SOURCE_PATHS.length + OUTPUT_PATHS.length + BENCH_PATHS.length + CLIP_PATHS.length,
+    SOURCE_PATHS.length + OUTPUT_PATHS.length + BENCH_PATHS.length + CLIP_PATHS.length + TONE_PATHS.length,
   );
 });
 

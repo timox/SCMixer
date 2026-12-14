@@ -47,6 +47,11 @@ Button {
     readonly property string alert: refused ? card.controller.message : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
     readonly property var rows: {
         let result = card.controller?.keySettings(lane, modelData) || []
+        if (modelData.stage === "laneTone") {
+            const s = modelData.settings
+            return [[qsTr("Émission"), !s.emitting || bypassed ? qsTr("Arrêt") : s.replace ? qsTr("Remplacement") : qsTr("Mélange")],
+                    [qsTr("Fréquence"), Theme.formatValue(s.frequency, "Hz", 1)]]
+        }
         if (modelData.type === "sum") {
             const split=card.row?.steps?.find(step => step.id === modelData.splitterId)
             result=[[qsTr("Bandes"),String(split?.bands?.length || 0)],[qsTr("Sortie"),qsTr("%1 canaux").arg(card.row?.lane?.width || 2)]]

@@ -54,12 +54,12 @@ test('EQ : direct seulement si toutes les valeurs sont neutres', () => {
     assert.equal(eqKind({ ...eq, ...change }), 'eq', JSON.stringify(change));
 });
 
-test('filtres insérés à leur place ; contournement de l’EQ coupé sur les filtres', () => {
+test('filtres insérés à leur place ; contourner l’EQ laisse les deux filtres actifs', () => {
   let s = setSourceStage(full(), 'src-1', 'hp', { inserted: true, enabled: true, model: 'RHPF' }, true);
   s = setSourceStage(s, 'src-1', 'lp', { inserted: true, enabled: true }, true);
   s = setSourceStage(s, 'src-1', 'eq', { bypass: true, low: 0.7 }, true);
   assert.deepEqual(defs(s).slice(4, 7), ['eq', 'hpRHPF', 'lpBLowPass']);
-  for (const n of plan(s).slice(5, 7)) assert.equal(n.values.enabled, false);
+  for (const n of plan(s).slice(5, 7)) assert.equal(n.values.enabled, true);
 });
 
 test('ordre déplacé : gain d’entrée avant le premier étage fixe non déplaçable (règle de l’ancien ~mxOrderSource)', () => {

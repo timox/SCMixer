@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LaneClip, defaultLaneClip } from './lanes.js';
+import { LaneTone, defaultLaneTone, LaneClip, defaultLaneClip } from './lanes.js';
 import {
   SourceProcessing,
   Output,
@@ -73,7 +73,7 @@ const EQ = {
   bypass: [
     'Contourner l’égaliseur',
     undefined,
-    'Transmet l’entrée de l’égaliseur avec les réglages de bandes mémorisés. Sur la source, suspend aussi ses filtres passe-haut et passe-bas insérés.',
+    'Transmet l’entrée de l’égaliseur avec les réglages de bandes mémorisés. Le passe-haut et le passe-bas conservent chacun leur propre état.',
   ],
   low: ['Grave'],
   mid: ['Médium'],
@@ -715,7 +715,7 @@ function buildCatalog() {
 const CATALOG = buildCatalog();
 const eqUi = { page: 'eq', graph: 'eqResponse' };
 const dynamicsUi = { page: 'dynamics', graph: 'compressorCurve' };
-const filterUi = { page: 'eq', group: 'eq', graph: 'filterResponse' };
+const filterUi = { page: 'filters', graph: 'filterResponse' };
 const presentations = {
   source: {
     mix: {
@@ -760,6 +760,33 @@ CATALOG.internalSynthDefs = Object.fromEntries(
       }),
     },
   ]),
+);
+Object.assign(
+  CATALOG.internalSynthDefs['mx_laneTone_{width}'],
+  stage(
+    LaneTone,
+    {
+      frequency: ['Fréquence', 'Hz', 'Sinusoïde de test à −30 dBFS sur chaque canal.'],
+      replace: [
+        'Remplacer le son',
+        undefined,
+        'Décoché pour mélanger la sinusoïde au signal entrant. Hors émission, le son passe sans modification.',
+      ],
+      fade: [
+        'Fondu automatique · 10 ms',
+        undefined,
+        'Lisse le début et la fin de l’émission et le passage entre mélange et remplacement. Décoché pour une commutation immédiate.',
+      ],
+      emitting: [
+        'Émettre le signal',
+        undefined,
+        'Passer l’étape à Actif, puis déclencher ici. Émission continue jusqu’à l’arrêt manuel ou au contournement. À l’ouverture et au redémarrage, l’émission est arrêtée.',
+      ],
+    },
+    defaultLaneTone(),
+    'laneTone',
+    'Signal de test · −30 dBFS',
+  ),
 );
 for (const name of ['mx_laneClip_{width}', 'mx_laneClip2x_{width}']) {
   Object.assign(

@@ -40,6 +40,7 @@ export function laneBandBusCount(lanes, steps) {
 
 function plan(lane, session) {
   const lanes = session.lanes;
+  const sums = new Map(lanes.flatMap((l) => l.steps.filter((s) => s.type === 'sum').map((s) => [s.splitterId, s.id])));
   const blocks = [];
   let busCount = 0;
   const memories = new Map();
@@ -86,6 +87,7 @@ function plan(lane, session) {
           compile(withTaps(band.steps, null), buses[i], ops);
           ops.push({ kind: 'laneMeter', bus: buses[i], meter: band.id });
         });
+        const sumId = sums.get(step.id);
         // Solo et sourdine des couloirs de bande : gains du sommateur.
         const solos = bands.some((b) => b.solo);
         const heard = (b) => Number(!b.mute && (!solos || !!b.solo));
@@ -93,12 +95,21 @@ function plan(lane, session) {
         for (let i = 1; i < bands.length; i++)
           ops.push({
             kind: 'laneSum',
+            ...(sumId && i === bands.length - 1 && { sumId }),
             bus,
             left: i === 1 ? buses[0] : bus,
             right: buses[i],
             ...(gated && { args: { leftGain: i === 1 ? heard(bands[0]) : 1, rightGain: heard(bands[i]) } }),
             ...(i === 1 && { bands: bands.map((b, j) => [b.id, buses[j]]) }),
           });
+      } else if (step.type === 'processing' && step.stage === 'laneTone') {
+        const { frequency, replace, fade, emitting } = step.settings;
+        ops.push({
+          kind: 'laneTone',
+          id: step.id,
+          bus,
+          args: { frequency, replace: Number(replace), fade: Number(fade), emitting: Number(emitting) },
+        });
       } else if (step.type === 'processing' && step.stage === 'laneClip') {
         const { thresholdDb, soft, oversample } = step.settings;
         ops.push({

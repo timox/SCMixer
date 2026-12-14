@@ -43,6 +43,14 @@ const splitter = z.strictObject({
     .min(LANE_LIMITS.minBands)
     .max(LANE_LIMITS.maxBands),
 });
+export const LaneTone = z.strictObject({
+  frequency: z.number().min(20).max(20000),
+  replace: z.boolean(),
+  fade: z.boolean(),
+  emitting: z.boolean(),
+});
+export const defaultLaneTone = () => ({ frequency: 1000, replace: false, fade: false, emitting: false });
+
 export const LaneClip = z.strictObject({
   thresholdDb: z.number().min(-80).max(0),
   soft: z.boolean(),
@@ -187,6 +195,15 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
     for (const [j, step] of steps.entries()) {
       unique(step.id, [...path, j, 'id']);
       if (
+        step.stage === 'laneTone' &&
+        (!step.custom ||
+          step.scope === 'output' ||
+          step.variant ||
+          step.variantId ||
+          !LaneTone.safeParse(step.settings).success)
+      )
+        ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Signal de test invalide.' });
+      if (
         step.stage === 'laneClip' &&
         (!step.custom ||
           step.scope === 'output' ||
@@ -279,7 +296,7 @@ export function spectrumPointProblem(lanes, point) {
   const { laneId, after } = parseSpectrumPoint(point);
   const lane = lanes.find((l) => l.id === laneId);
   if (!lane) return `Couloir inconnu : ${laneId}.`;
-  if (after === null) return null;
+  if (after === null || after === 'entry') return null;
   const step = lane.steps.find((s) => s.id === after);
   if (!step) return `Étape inconnue dans ce couloir : ${after}.`;
   // Après un répartiteur, le signal est dans plusieurs bandes : la mesure se pose dans une bande.

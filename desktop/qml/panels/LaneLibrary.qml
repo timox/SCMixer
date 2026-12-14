@@ -11,13 +11,25 @@ ColumnLayout {
     id: library
     required property var controller
     readonly property var target: controller.libraryTarget
-    readonly property var row: target ? (controller.rowOf(target.owner) || controller.currentRow) : controller.currentRow
-    // Emplacement retenu pour une entrée quand la bibliothèque vise un lien : dernier emplacement permis.
+    readonly property var row: target ? controller.rowOf(target.owner) : controller.currentRow
+    readonly property bool targeted: Array.isArray(target?.candidates)
+    // Les mesures et notes suivent le départ du lien, y compris devant des étapes masquées.
     function targetAfter(offer) {
-        if (!target) return undefined;
-        let after;
-        for (const c of target.candidates) if ((offer.after || []).includes(c)) after = c;
-        return after;
+        if (!targeted) return undefined;
+        const positions = target.candidates.filter(c => offer.after?.includes(c));
+        return offer.tool ? positions[0] : positions[positions.length - 1];
+    }
+    function references(owner, offer, after) {
+        if (!owner || after == null) return [];
+        // Sur une source, le moteur prélève « entry » au même endroit que l’étape Entrée.
+        const input = owner.kind === "source" ? owner.steps.find(s => !s.custom && s.stage === "input")?.id : null;
+        return (offer?.pointsAfter?.[after] || []).filter(id => id !== after && (id !== "entry" || !input));
+    }
+    function location(row, id) {
+        if (id == null || id === "entry") return row?.depth ? qsTr("Entrée de la bande") : qsTr("Entrée du couloir");
+        const index = row?.steps.findIndex(s => s.id === id) ?? -1;
+        if (index < 0) return qsTr("Emplacement indisponible");
+        return qsTr("Après %1 · %2").arg(index + 1).arg(controller.title(row.lane, row.steps[index]));
     }
     readonly property var offers: {
         const choices = [];
@@ -39,7 +51,7 @@ ColumnLayout {
                 reason: qsTr("Deux niveaux de découpage au maximum"),
                 after: []
             });
-        return choices;
+        return choices.concat(controller.toolOffers(row));
     }
     spacing: 4
     RowLayout {
@@ -47,7 +59,8 @@ ColumnLayout {
         visible: !!library.target
         Label {
             Layout.fillWidth: true
-            text: library.target?.replacing ? qsTr("Remplacement de l’étape choisie sur la carte") : qsTr("Insertion à l’endroit choisi sur la carte")
+            text: library.target?.replacing ? qsTr("Remplacement de l’étape choisie sur la carte")
+                  : library.targeted ? qsTr("Insertion à l’endroit choisi sur la carte") : qsTr("Choisissez une étape puis sa position")
             color: Theme.accent
             elide: Text.ElideRight
         }
@@ -68,7 +81,7 @@ ColumnLayout {
         visible: !library.offers.length
         Layout.fillWidth: true
         wrapMode: Text.Wrap
-        text: qsTr("Aucune insertion disponible")
+        text: library.target && !library.row ? qsTr("Couloir indisponible. Annulez la cible.") : qsTr("Aucune insertion disponible")
         color: Theme.textSecondary
         font.pixelSize: Theme.fontSmall
     }
@@ -93,51 +106,66 @@ ColumnLayout {
             // Remplacement : seuls un traitement ou un effet VST3 remplacent une étape (pas de répartiteur, de
             // sélecteur ni de somme), et seulement à la place de l'étape visée.
             readonly property bool replaceable: ["processing", "vst3"].includes(offer.type) && library.targetAfter(offer) !== undefined
-            readonly property bool allowed: library.controller.editable && !offer.reason && !!offer.after?.length
-                                            && (!library.target?.replacing || replaceable)
+            readonly property bool selector: offer.type === "selector"
+            readonly property string reason: {
+                if (offer.reason) return offer.reason;
+                if (library.target?.replacing && !replaceable) return qsTr("Remplacement impossible");
+                const after = library.targetAfter(offer);
+                if (!offer.after?.length || (library.targeted && after === undefined)) return qsTr("Indisponible à cet endroit");
+                if (selector && !(library.targeted ? [after] : offer.after).some(id =>
+                        library.references(library.row?.owner, offer, id).length))
+                    return qsTr("Placez A/B après un traitement pour le comparer à son entrée.");
+                if ((!offer.tool || offer.type === "fixed") && !library.controller.editable) return qsTr("Modification indisponible");
+                return "";
+            }
+            readonly property bool allowed: !reason
             property var dropRow: null
             readonly property var targetRow: dropRow || library.row
             readonly property var targetOffer: library.controller.matchingOffer(targetRow, offer)
-            // Clic (souris ou clavier) : à l'endroit visé depuis la carte s'il y en a un, sinon choix de la position.
-            // En remplacement, seuls traitements et effets VST3 sont proposés (allowed) ; jamais de repli sur
-            // une insertion.
+            property var lockedAfter: undefined
+            readonly property var positions: {
+                const positions = targetOffer?.after || [];
+                return positions.filter(id => (lockedAfter === undefined || lockedAfter === id)
+                        && (!selector || library.references(targetRow?.owner, targetOffer, id).length));
+            }
             function activate() {
-                const after = library.targetAfter(offer);
+                if (!allowed) return;
                 if (library.target?.replacing) {
-                    if (replaceable && after !== undefined) {
-                        library.controller.replaceStep(library.row, library.target.replacing, offer);
-                        library.controller.libraryTarget = null;
-                    }
+                    library.controller.replaceStep(library.row, library.target.replacing, offer);
+                    library.controller.libraryTarget = null;
                     return;
                 }
-                if (library.target && after !== undefined && offer.type !== "selector" && !(offer.type === "splitter" && library.row?.depth)) {
-                    library.controller.insert(library.row, offer, after);
-                    library.controller.libraryTarget = null;
-                } else
-                    openPlacement();
+                if (library.targeted)
+                    deposit(library.targetAfter(offer), library.row);
+                else if (offer.type === "fixed")
+                    deposit(offer.after[0], library.row);
+                else
+                    openPlacement(undefined, library.row);
             }
-            function openPlacement() {
-                dropRow = null;
+            function openPlacement(after, row) {
+                dropRow = row;
+                lockedAfter = after;
+                anchor.currentIndex = positions.length - 1;
+                point.currentIndex = point.points.length - 1;
                 placement.open();
             }
             function deposit(after, row) {
-                if (!row)
+                if (!row || after === undefined || library.target?.replacing) return;
+                if (selector || (offer.type === "splitter" && row.depth)) {
+                    openPlacement(after, row);
                     return;
-                if (offer.type === "selector" || (offer.type === "splitter" && row.depth)) {
-                    dropRow = row;
-                    anchor.currentIndex = targetOffer.after.indexOf(after);
-                    placement.open();
-                } else
-                    library.controller.insert(row, offer, after);
+                }
+                library.controller.insert(row, offer, after);
+                library.controller.libraryTarget = null;
             }
             HoverHandler { id: reasonHover }
-            ToolTip.visible: reasonHover.hovered && !!entry.offer.reason
-            ToolTip.text: entry.offer.reason || ""
+            ToolTip.visible: reasonHover.hovered && !!entry.reason
+            ToolTip.text: entry.reason
             Layout.fillWidth: true
             ActionButton {
                 id: tile
                 Layout.fillWidth: true
-                objectName: "lane-library-" + (entry.offer.variantId || entry.offer.pluginPath || entry.offer.stage || entry.offer.type)
+                objectName: "lane-library-" + (entry.offer.type === "fixed" ? "fixed-" : "") + (entry.offer.variantId || entry.offer.pluginPath || entry.offer.stage || entry.offer.type)
                 text: entry.offer.label || entry.offer.type
                 implicitHeight: 32
                 leftPadding: 8
@@ -152,7 +180,7 @@ ColumnLayout {
                     text: tile.text
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
-                    color: Theme.textPrimary
+                    color: tile.enabled ? Theme.textPrimary : Theme.textDisabled
                     font.pixelSize: Theme.fontSmall
                 }
                 background: Rectangle {
@@ -174,7 +202,7 @@ ColumnLayout {
                         tile.forceActiveFocus();
                     }
                     onPositionChanged: mouse => {
-                        if (!pressed || (!dragging && Math.hypot(mouse.x - start.x, mouse.y - start.y) < Qt.styleHints.startDragDistance))
+                        if (library.target?.replacing || !pressed || (!dragging && Math.hypot(mouse.x - start.x, mouse.y - start.y) < Qt.styleHints.startDragDistance))
                             return;
                         const pos = mapToItem(ghost.parent, mouse.x, mouse.y);
                         ghost.x = pos.x - ghost.width / 2;
@@ -220,10 +248,10 @@ ColumnLayout {
                 }
             }
             Label {
-                visible: !!entry.offer.reason
+                visible: !!entry.reason
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: entry.offer.reason || ""
+                text: entry.reason
                 color: Theme.warn
                 font.pixelSize: Theme.fontCaption
             }
@@ -234,25 +262,50 @@ ColumnLayout {
                 footer: Styled.DialogButtonBox {
                     ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
                 }
-                onClosed: entry.dropRow = null
+                onClosed: {
+                    entry.dropRow = null;
+                    entry.lockedAfter = undefined;
+                }
                 ColumnLayout {
+                    Label {
+                        visible: entry.selector
+                        Layout.preferredWidth: Theme.laneCardWidth * 2
+                        wrapMode: Text.Wrap
+                        color: Theme.textPrimary
+                        text: qsTr("A reçoit le son au point choisi. Pour B, choisissez un point en amont. Pour comparer un effet, placez A après l’effet et B juste avant. Le sélecteur démarre sur A.")
+                    }
+                    Label {
+                        visible: entry.selector
+                        color: Theme.accent
+                        text: qsTr("A · signal à écouter")
+                    }
                     Styled.ComboBox {
                         id: anchor
-                        Accessible.name: qsTr("Position dans le couloir")
-                        model: (entry.targetOffer?.after || []).map(id => {
-                            const step = entry.targetRow?.steps.find(s => s.id === id);
-                            return step ? qsTr("Après %1").arg(library.controller.title(entry.targetRow.lane, step)) : qsTr("Au début");
-                        })
+                        Layout.fillWidth: true
+                        enabled: entry.lockedAfter === undefined && entry.positions.length > 1
+                        Accessible.name: entry.selector ? qsTr("Point A") : qsTr("Position dans le couloir")
+                        model: entry.positions.map(id => library.location(entry.targetRow, id))
+                    }
+                    Label {
+                        visible: entry.selector
+                        color: Theme.accent
+                        text: qsTr("B · référence en amont")
                     }
                     Styled.ComboBox {
                         id: point
-                        visible: entry.offer.type === "selector"
+                        Layout.fillWidth: true
+                        visible: entry.selector
                         Accessible.name: qsTr("Point B")
-                        readonly property var points: entry.targetOffer?.pointsAfter?.[entry.targetOffer?.after?.[anchor.currentIndex] ?? ""] || []
-                        model: points.map(id => {
-                            const step = entry.targetRow?.steps.find(s => s.id === id);
-                            return step ? library.controller.title(entry.targetRow.lane, step) : qsTr("Entrée");
-                        })
+                        readonly property var points: entry.selector ? library.references(entry.targetRow?.owner, entry.targetOffer, entry.positions[anchor.currentIndex]) : []
+                        model: points.map(id => library.location(entry.targetRow, id))
+                        onModelChanged: currentIndex = points.length - 1
+                    }
+                    Label {
+                        visible: entry.selector && !point.points.length
+                        text: qsTr("Aucune référence distincte ici. Choisissez un point après un traitement.")
+                        color: Theme.warn
+                        wrapMode: Text.Wrap
+                        Layout.preferredWidth: Theme.laneCardWidth * 2
                     }
                     Styled.TextField {
                         id: cuts
@@ -267,10 +320,13 @@ ColumnLayout {
                         readonly property var hz: Theme.parseCuts(cuts.text)
                         readonly property real floor: library.controller.limits.minCutHz ?? 20
                         text: qsTr("Insérer")
-                        enabled: entry.allowed && anchor.currentIndex >= 0 && hz.every((v, i) => Number.isFinite(v) && v >= floor && v > (i ? hz[i - 1] : entry.targetRow?.owner.fromHz || 0) && (!entry.targetRow?.depth || v < entry.targetRow.owner.toHz)) && (!hz.length || hz.length < library.controller.limits.maxBands)
+                        enabled: entry.allowed && entry.positions[anchor.currentIndex] !== undefined
+                                 && (!entry.selector || point.points[point.currentIndex] !== undefined)
+                                 && hz.every((v, i) => Number.isFinite(v) && v >= floor && v > (i ? hz[i - 1] : entry.targetRow?.owner.fromHz || 0) && (!entry.targetRow?.depth || v < entry.targetRow.owner.toHz)) && (!hz.length || hz.length < library.controller.limits.maxBands)
                         onClicked: {
-                            library.controller.insert(entry.targetRow, entry.offer, entry.targetOffer.after[anchor.currentIndex], hz, point.points[point.currentIndex]);
+                            library.controller.insert(entry.targetRow, entry.offer, entry.positions[anchor.currentIndex], hz, point.points[point.currentIndex]);
                             placement.close();
+                            library.controller.libraryTarget = null;
                         }
                     }
                 }

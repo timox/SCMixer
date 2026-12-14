@@ -46,18 +46,27 @@ Item {
         const owner = view.lanes.find(l => l.id === ownerId)
         return owner ? view.title(owner, stepValue) : stepValue?.stage || ""
     }
-    // Entrées de bibliothèque insérables après « after » dans le couloir owner (null : en tête).
-    function libraryAt(owner, after) {
-        const seen = new Set()
-        return (owner?.library || []).filter(e => {
-            const key = (e.label || e.type) + "/" + (e.variantId || "")
-            if (seen.has(key) || e.type === "vst3") return false
-            seen.add(key)
-            return true
-        }).map(e => ({entry: e, after, reason: e.reason || ((e.after || []).includes(after) ? "" : "notHere")}))
+    component LibraryAction: LaneMapMenuItem {
+        required property string ownerId
+        property var positions: null
+        text: qsTr("Ajouter depuis la bibliothèque…")
+        enabled: !!menus.view.rowOf(ownerId) && (!positions || positions.length > 0)
+        note: enabled ? "" : qsTr("choisir un couloir ou une bande")
+        onTriggered: {
+            menus.view.openLibraryAt(ownerId, positions)
+        }
     }
-    function reasonText(reason) {
-        return reason === "notHere" ? qsTr("pas à cet endroit") : reason
+    component MeasureAction: LaneMapMenuItem {
+        required property string point
+        text: qsTr("Spectre et mesures ici")
+        enabled: !!point && !menus.view.spectrumPoints[point]
+        note: !point ? qsTr("choisir une bande") : enabled ? "" : qsTr("déjà mesuré")
+        onTriggered: menus.view.setSpectrumPoint(point, true)
+    }
+    function lastPoint(owner) {
+        const steps = (owner?.steps || []).filter(s => !LaneMap.isAbsent(s))
+        const last = steps[steps.length - 1]
+        return owner ? owner.id + "@" + (last?.id ?? "entry") : ""
     }
     function previousOf(owner, stepId) {
         const steps = owner?.steps || []
@@ -124,12 +133,24 @@ Item {
         id: stepMenu
         objectName: "lane-menu-step"
         LaneMapMenuTitle { text: menus.step ? menus.title(menus.step, menus.stepNode.owner) : "" }
+        LibraryAction {
+            ownerId: menus.stepOwner?.id || ""
+            positions: menus.step && menus.step.type !== "splitter" ? [menus.step.id] : []
+            detail: qsTr("après")
+        }
+        MeasureAction { point: menus.step && menus.step.type !== "splitter" ? menus.stepNode.owner + "@" + menus.step.id : "" }
+        LibraryAction {
+            text: qsTr("Ajouter avant depuis la bibliothèque…")
+            ownerId: menus.stepOwner?.id || ""
+            positions: menus.step && menus.step.type !== "sum" ? [menus.previousOf(menus.stepOwner, menus.step.id)] : []
+        }
+        MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-settings"
             text: qsTr("Réglages…")
             detail: qsTr("double-clic")
-            enabled: menus.view.settingsAvailable(menus.stepRow, menus.step)
-            onTriggered: menus.view.stageSelected(menus.stepRow.lane, menus.step)
+            enabled: !!menus.step && menus.step.type !== "sum"
+            onTriggered: menus.view.openSheet(menus.stepRow, menus.step)
         }
         LaneMapMenuItem {
             objectName: "lane-menu-sheet"
@@ -146,7 +167,7 @@ Item {
         }
         LaneMapMenuItem {
             objectName: "lane-menu-hide"
-            visible: menus.step?.bypass === true
+            enabled: menus.step?.bypass === true
             text: menus.stepNode?.hidden ? qsTr("Cacher à nouveau") : qsTr("Masquer")
             onTriggered: menus.view.setHidden(menus.stepNode.owner, menus.step, true)
         }
@@ -156,40 +177,6 @@ Item {
             onTriggered: menus.view.hideAllBypassed(LaneMap.rootId(menus.view.lanes, menus.stepNode.owner))
         }
         MenuSeparator {}
-        LaneMapMenu {
-            id: beforeMenu
-            title: qsTr("Insérer avant")
-            enabled: menus.view.editable && menus.step?.type === "processing" && !(menus.stepOwner?.kind === "source" && menus.step?.stage === "input")
-            Instantiator {
-                model: menus.step && beforeMenu.enabled ? menus.libraryAt(menus.stepOwner, menus.previousOf(menus.stepOwner, menus.step.id)) : []
-                delegate: LaneMapMenuItem {
-                    required property var modelData
-                    text: modelData.entry.label || modelData.entry.type
-                    enabled: !modelData.reason
-                    note: modelData.reason ? menus.reasonText(modelData.reason) : ""
-                    onTriggered: menus.view.insertAt(menus.stepOwner.id, modelData.entry, modelData.after)
-                }
-                onObjectAdded: (index, object) => beforeMenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => beforeMenu.removeItem(object)
-            }
-        }
-        LaneMapMenu {
-            id: afterMenu
-            title: qsTr("Insérer après")
-            enabled: menus.view.editable && !!menus.step && !(menus.stepOwner?.kind === "source" && menus.step?.stage === "mix")
-            Instantiator {
-                model: menus.step && afterMenu.enabled ? menus.libraryAt(menus.stepOwner, menus.step.id) : []
-                delegate: LaneMapMenuItem {
-                    required property var modelData
-                    text: modelData.entry.label || modelData.entry.type
-                    enabled: !modelData.reason
-                    note: modelData.reason ? menus.reasonText(modelData.reason) : ""
-                    onTriggered: menus.view.insertAt(menus.stepOwner.id, modelData.entry, modelData.after)
-                }
-                onObjectAdded: (index, object) => afterMenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => afterMenu.removeItem(object)
-            }
-        }
         LaneMapMenu {
             id: moveMenu
             title: qsTr("Déplacer")
@@ -309,43 +296,18 @@ Item {
     LaneMapMenu {
         id: linkMenu
         objectName: "lane-menu-link"
-        // Étages de la chaîne absents du moteur (couloir vide) : les insérer les crée dans scsynth.
-        LaneMapMenuTitle {
-            visible: menus.choices.insertHere.length > 0
-            text: qsTr("Insérer ici")
+        LibraryAction {
+            objectName: "lane-menu-library"
+            ownerId: menus.choices.owner || ""
+            positions: menus.choices.candidates || []
         }
-        Instantiator {
-            model: menus.choices.insertHere
-            delegate: LaneMapMenuItem {
-                required property var modelData
-                objectName: "lane-menu-insert-" + modelData.id
-                text: menus.title(modelData, menus.choices.owner)
-                enabled: menus.view.editable
-                onTriggered: menus.view.insertStage(menus.choices.owner, modelData)
-            }
-            onObjectAdded: (index, object) => linkMenu.insertItem(index + 1, object)
-            onObjectRemoved: (index, object) => linkMenu.removeItem(object)
-        }
-        LaneMapMenu {
-            id: absentMenu
-            title: qsTr("Étages de la chaîne, à leur place")
-            enabled: menus.view.editable && menus.choices.insertElsewhere.length > 0
-            visible: menus.choices.insertElsewhere.length > 0
-            Instantiator {
-                model: menus.choices.insertElsewhere
-                delegate: LaneMapMenuItem {
-                    required property var modelData
-                    objectName: "lane-menu-insert-" + modelData.id
-                    text: menus.title(modelData, menus.choices.owner)
-                    onTriggered: menus.view.insertStage(menus.choices.owner, modelData)
-                }
-                onObjectAdded: (index, object) => absentMenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => absentMenu.removeItem(object)
-            }
+        MeasureAction {
+            objectName: "lane-menu-spectrum-here"
+            point: menus.choices.spectrumPoint || ""
         }
         LaneMapMenuTitle {
             id: hiddenTitle
-            visible: menus.choices.here.length > 0 || menus.choices.insertHere.length === 0
+            visible: menus.choices.here.length > 0
             text: menus.choices.here.length ? qsTr("Étapes cachées ici") : qsTr("Insérer ici")
         }
         Instantiator {
@@ -391,24 +353,6 @@ Item {
                 onObjectAdded: (index, object) => elsewhereMenu.insertItem(index, object)
                 onObjectRemoved: (index, object) => elsewhereMenu.removeItem(object)
             }
-        }
-        MenuSeparator {}
-        // Mesure du spectre juste après l'étape d'où part ce lien : aucun effet sur le son.
-        LaneMapMenuItem {
-            objectName: "lane-menu-spectrum-here"
-            text: qsTr("Mesurer le spectre ici")
-            enabled: !!menus.choices.spectrumPoint && menus.view.spectrumPoints[menus.choices.spectrumPoint] !== true
-            note: !menus.choices.spectrumPoint ? (menus.choices.spectrumReason === "inBand" ? qsTr("dans une bande") : qsTr("après une étape"))
-                  : menus.view.spectrumPoints[menus.choices.spectrumPoint] === true ? qsTr("déjà mesuré") : qsTr("sans effet sur le son")
-            onTriggered: menus.view.setSpectrumPoint(menus.choices.spectrumPoint, true)
-        }
-        // La bibliothèque est le seul point d'accès aux traitements et aux effets VST3 : le menu y renvoie,
-        // avec cet emplacement comme cible.
-        LaneMapMenuItem {
-            objectName: "lane-menu-library"
-            text: qsTr("Ajouter ici depuis la bibliothèque…")
-            enabled: menus.view.editable
-            onTriggered: menus.view.openLibraryAt(menus.choices.owner, menus.choices.candidates)
         }
         MenuSeparator {}
         // Points d'attache : côté choisi à la main pour chaque bout du lien (enregistré avec les positions).
@@ -459,16 +403,19 @@ Item {
             text: menus.portal?.kind === "send" ? qsTr("Envoi vers %1").arg(menus.portal.name)
                 : menus.portal?.kind === "arrival" ? qsTr("Arrivée de %1").arg(menus.portal.name) : qsTr("Sorties physiques")
         }
+        LibraryAction { ownerId: menus.view.rowOf(menus.portalLane)?.owner?.id || "" }
+        MeasureAction { point: menus.lastPoint(menus.view.rowOf(menus.portalLane)?.owner) }
+        MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-goto"
-            visible: portalMenu.target !== ""
+            enabled: portalMenu.target !== ""
             text: qsTr("Aller à « %1 »").arg(menus.portal?.name ?? "")
             detail: "↗"
             onTriggered: menus.view.openLane(portalMenu.target)
         }
         LaneMapMenuItem {
             objectName: "lane-menu-chain"
-            visible: portalMenu.target !== ""
+            enabled: portalMenu.target !== ""
             text: menus.portal?.kind === "send" ? qsTr("Ouvrir l’enchaînement jusqu’à %1").arg(menus.portal?.name ?? "")
                                                  : qsTr("Ouvrir l’enchaînement depuis %1").arg(menus.portal?.name ?? "")
             onTriggered: menus.portal.kind === "send" ? menus.view.openChain(LaneMap.chainFrom(menus.view.lanes, menus.portalLane, portalMenu.target))
@@ -477,24 +424,21 @@ Item {
         MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-mute-send"
-            visible: menus.portal?.kind === "send"
             text: menus.portal?.mute ? qsTr("Rétablir l’envoi") : qsTr("Couper l’envoi")
-            enabled: menus.view.editable
+            enabled: menus.portal?.kind === "send" && menus.view.editable
             onTriggered: menus.view.toggleSend(menus.portalLane, menus.portal.target)
         }
         LaneMapMenuItem {
             objectName: "lane-menu-send-level"
-            visible: menus.portal?.kind === "send"
             text: qsTr("Niveau d’envoi…")
             detail: menus.portal ? Theme.formatValue(menus.portal.levelDb ?? 0, "dB", 0.1) : ""
-            enabled: menus.view.editable
+            enabled: menus.portal?.kind === "send" && menus.view.editable
             onTriggered: { levelField.text = Theme.formatValue(menus.portal.levelDb ?? 0, "", 0.1); levelDialog.open() }
         }
         LaneMapMenuItem {
             objectName: "lane-menu-send-sheet"
-            visible: menus.portal?.kind === "send"
             text: qsTr("Fiche DSP de l’envoi")
-            enabled: !!sendSheet.descriptors?.implementation
+            enabled: menus.portal?.kind === "send" && !!sendSheet.descriptors?.implementation
             onTriggered: sendSheet.openDetached()
         }
         LaneMapMenuItem {
@@ -509,6 +453,9 @@ Item {
         id: laneMenu
         objectName: "lane-menu-lane"
         LaneMapMenuTitle { text: menus.laneObject?.name ?? "" }
+        LibraryAction { ownerId: menus.laneObject?.id || "" }
+        MeasureAction { point: menus.lastPoint(menus.laneObject) }
+        MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-open"
             text: qsTr("Ouvrir la carte")
@@ -521,7 +468,7 @@ Item {
             onTriggered: menus.view.openChain(LaneMap.chainFrom(menus.view.lanes, menus.laneId))
         }
         LaneMapMenuItem {
-            visible: !!menus.view.chain && !menus.view.chain.lanes.includes(menus.laneId)
+            enabled: !!menus.view.chain && !menus.view.chain.lanes.includes(menus.laneId)
             text: qsTr("Ajouter à l’enchaînement ouvert")
             onTriggered: menus.view.addToChain(menus.laneId)
         }
@@ -553,9 +500,8 @@ Item {
         }
         LaneMapMenuItem {
             objectName: "lane-menu-copy-master"
-            visible: menus.laneObject?.kind === "output" && menus.laneObject?.outputId === "cue"
             text: qsTr("Copier les réglages de Master")
-            enabled: menus.view.editable && !!menus.view.resources?.output
+            enabled: menus.laneObject?.outputId === "cue" && menus.view.editable && !!menus.view.resources?.output
             onTriggered: menus.view.resources.output(menus.laneObject.outputId).copyMasterToCue()
         }
         LaneMapMenuItem {
@@ -572,14 +518,13 @@ Item {
             text: qsTr("Ranger automatiquement")
             onTriggered: menus.canvas.arrange(menus.laneId)
         }
-        MenuSeparator { visible: menus.laneObject?.kind === "bus"; height: visible ? implicitHeight : 0 }
+        MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-remove-bus"
-            visible: menus.laneObject?.kind === "bus"
             danger: true
             text: qsTr("Supprimer le bus")
-            enabled: menus.view.editable && menus.laneObject?.canRemove === true
-            note: menus.laneObject?.canRemove === true ? "" : qsTr("des couloirs y arrivent encore")
+            enabled: menus.laneObject?.kind === "bus" && menus.view.editable && menus.laneObject?.canRemove === true
+            note: menus.laneObject?.kind !== "bus" ? qsTr("bus uniquement") : menus.laneObject?.canRemove === true ? "" : qsTr("des couloirs y arrivent encore")
             onTriggered: menus.view.removeBus(menus.laneObject)
         }
     }
@@ -589,6 +534,9 @@ Item {
         id: bandMenu
         objectName: "lane-menu-band"
         LaneMapMenuTitle { text: menus.band ? menus.view.bandName(menus.band) + " · " + menus.view.bandRange(menus.band) : "" }
+        LibraryAction { ownerId: menus.band?.lane?.id || "" }
+        MeasureAction { point: menus.lastPoint(menus.band?.lane) }
+        MenuSeparator {}
         LaneMapMenuItem {
             text: qsTr("Muet")
             checkable: true
@@ -603,33 +551,14 @@ Item {
             enabled: menus.view.editable && menus.band?.canSolo === true
             onTriggered: menus.view.monitor(menus.bandRow, {solo: !menus.band.solo}, false)
         }
-        LaneMapMenu {
-            id: bandInsert
-            title: qsTr("Insérer dans la bande")
-            enabled: menus.view.editable && !!menus.band?.lane
-            Instantiator {
-                model: bandInsert.enabled ? menus.libraryAt(menus.band.lane, (menus.band.lane.steps || []).at(-1)?.id ?? null) : []
-                delegate: LaneMapMenuItem {
-                    required property var modelData
-                    text: modelData.entry.label || modelData.entry.type
-                    enabled: !modelData.reason
-                    note: modelData.reason ? menus.reasonText(modelData.reason) : ""
-                    onTriggered: menus.view.insertAt(menus.band.id, modelData.entry, modelData.after)
-                }
-                onObjectAdded: (index, object) => bandInsert.insertItem(index, object)
-                onObjectRemoved: (index, object) => bandInsert.removeItem(object)
-            }
-        }
     }
 
     // ---- Fond de carte --------------------------------------------------------------------------------
     LaneMapMenu {
         id: backgroundMenu
         objectName: "lane-menu-background"
-        LaneMapMenuItem {
-            text: qsTr("Ajouter une étape…")
-            onTriggered: menus.view.libraryOpen = true
-        }
+        LibraryAction { ownerId: menus.view.currentRow?.owner.id || "" }
+        MeasureAction { point: menus.lastPoint(menus.view.currentRow?.owner) }
         MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-hide-bypassed"

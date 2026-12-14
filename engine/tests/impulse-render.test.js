@@ -141,11 +141,20 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
       stage: 'eq',
       settings: { ...proc.eq, lowMul: 0.5 },
     });
+  const withTone = structuredClone(shaped);
+  withTone.lanes[0].steps.splice(1, 0, {
+    id: 'tone',
+    type: 'processing',
+    custom: true,
+    stage: 'laneTone',
+    settings: { frequency: 440, emitting: true, replace: true, fade: false },
+  });
   const laneCommands = runs
     .map((session, i) => laneSplitterCode(session, runs[i - 1]) + '; capture.("lane' + i + '");')
     .concat(
       laneSplitterCode(shaped, runs.at(-1)) + '; capture.("laneShaped");',
-      laneSplitterCode(laneSession(0, false), shaped),
+      laneSplitterCode(withTone, shaped) + '; capture.("laneWithTone");',
+      laneSplitterCode(laneSession(0, false), withTone),
     )
     .join('\n');
   const installVariant = variantSessionCode({ sources: [source], outputs: { master: {}, cue: {} } });
@@ -237,7 +246,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         capture.("eqGroupActive");
         ${stageCode.bypass}; server.sync;
         capture.("eqGroupBypass");
-        if(getControl.(hp,\enabled) != 0 or: { getControl.(~mxSource.("src-1")[\nodes][\lp],\enabled) != 0 }) { Error("Coupures encore actives").throw };
+        if(getControl.(hp,\enabled) != 1 or: { getControl.(~mxSource.("src-1")[\nodes][\lp],\enabled) != 1 }) { Error("Coupures contournées implicitement").throw };
         ${stageCode.restored}; server.sync;
         capture.("eqGroupRestored");
         ${stageCode.flat}; server.sync;
@@ -401,6 +410,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
     t.diagnostic('Somme LR4 ' + (i === 5 ? 'imbriquée' : i + 2 + ' bandes') + ' : ' + deviation.toFixed(4) + ' dB');
   }
   const shapedPoints = await measure('laneShaped');
+  assertSameResponse(await measure('laneWithTone'), shapedPoints);
   assert.ok(
     Math.abs(shapedPoints[0].mid + 6.02) < 0.1 && Math.abs(shapedPoints.at(-1).mid) < 0.1,
     'Traitement limité au bus grave : ' + shapedPoints[0].mid + ' / ' + shapedPoints.at(-1).mid,
@@ -411,7 +421,8 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
   );
   const eqGroup = await measure('eqGroupActive');
   assert.ok(eqGroup[0].mid < -10 && eqGroup.at(-1).mid < -10);
-  assertSameResponse(await measure('eqGroupBypass'), flat);
+  const filtered = await measure('eqGroupBypass');
+  assert.ok(filtered[0].mid < -10 && filtered.at(-1).mid < -10);
   assertSameResponse(await measure('eqGroupRestored'), eqGroup);
   const hp = await measure('highpass');
   const cutoff = measuredMarks(hp).find((mark) => mark.kind === 'cutoff');
@@ -588,11 +599,11 @@ test('EQ source et sortie : contournement et réactivation en NRT sans périphé
           [\s_new,\mx_hpBHiPass_2,1002,1,1,\bus,0,\enabled,1,\freq,0.22],
           [\s_new,\mx_lpBLowPass_2,1003,1,1,\bus,0,\enabled,1,\freq,0.65]];
         var switch = { |time,bypass|
-          var enabled = ~mxEqFilterValues.(bypass,(enabled:1))[\enabled];
-          [time,[\n_set,1001,\bypass,bypass],[\n_set,1002,\enabled,enabled],[\n_set,1003,\enabled,enabled]]
+          [time,[\n_set,1001,\bypass,bypass]]
         };
         var side = [\s_new,\mx_output_base,1001,1,1,\in,2,\out,0,\sideHpfEnabled,1,\sideHpfHz,800];
         save.("dry",[wireNode],[]);
+        save.("filters",[wireNode,nodes[2],nodes[3]],[]);
         save.("active",nodes,[]);
         save.("bypass",nodes,[switch.(0.001,1)]);
         save.("restored",nodes,[switch.(0.001,1),switch.(0.002,0)]);
@@ -638,7 +649,7 @@ test('EQ source et sortie : contournement et réactivation en NRT sans périphé
   assert.ok(dry.every((p) => Math.abs(p.mid) < 0.001 && Math.abs(p.side) < 0.001));
   const active = await measure('active');
   assert.ok(active[0].mid < -10 && active.at(-1).mid < -10);
-  await compareCurves('bypass', dry);
+  await compareCurves('bypass', await measure('filters'));
   await compareCurves('restored', active);
   const side = await measure('side');
   assert.ok(side[0].side < -50 && side.every((p) => Math.abs(p.mid) < 0.001));

@@ -64,6 +64,7 @@ export { checkSourceInputs as validateChannels };
  */
 export function normalizeFixedSettings(lanes) {
   for (const lane of lanes) {
+    for (const step of lane.steps) if (step.stage === 'laneTone') step.settings.emitting = false;
     if (lane.kind !== 'source' && lane.kind !== 'output') continue;
     const schema = lane.kind === 'source' ? SourceProcessing : Output;
     const fixed = lane.steps.filter((step) => step.type === 'processing' && !step.custom);

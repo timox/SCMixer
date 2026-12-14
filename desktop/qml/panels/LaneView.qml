@@ -151,7 +151,7 @@ ColumnLayout {
         return Object.keys(spectrumPoints).filter(point => {
             const at = point.indexOf("@"), lane = lanes.find(l => l.id === point.slice(0, at))
             return at > 0 && !!lane && displayedLanes.includes(LaneMap.rootId(lanes, lane.id))
-                && (lane.steps || []).some(st => st.id === point.slice(at + 1) && st.type !== "splitter" && !LaneMap.isAbsent(st))
+                && (point.slice(at + 1) === "entry" || (lane.steps || []).some(st => st.id === point.slice(at + 1) && st.type !== "splitter" && !LaneMap.isAbsent(st)))
         }).sort()
     }
     onSpectrumWantedChanged: {
@@ -214,6 +214,7 @@ ColumnLayout {
         property string chainId: ""
         // Mesures du spectre posées sur la carte : {"couloir@étape": true}. Présentation seule : le moteur
         // ne mesure que les points des couloirs affichés.
+        property string circuitNotes: "{}"
         property string spectrumPoints: "{}"
     }
     property alias presentation: mapSettings.presentation
@@ -253,13 +254,14 @@ ColumnLayout {
     property var menuHost: laneMapCanvas.menus
     function mapOptions(laneId) {
         return {hidden: hiddenSteps, shown: shownSteps, hideBypassedFixed: hideBypassed, showHidden: revealHidden,
-                spectrumPoints: spectrumPoints};
+                spectrumPoints: spectrumPoints, notes: notes};
     }
+    readonly property var notes: readJson(mapSettings.circuitNotes)
     readonly property var spectrumPoints: readJson(mapSettings.spectrumPoints)
     function setSpectrumPoint(point, on) {
         const next = Object.assign({}, spectrumPoints);
         if (on)
-            next[point] = true;
+            next[point] = on;
         else
             delete next[point];
         mapSettings.spectrumPoints = JSON.stringify(next);
@@ -461,14 +463,51 @@ ColumnLayout {
     // Bibliothèque ouverte depuis un lien de la carte : couloir et emplacements possibles à cet endroit.
     property var libraryTarget: null
     function openLibraryAt(ownerId, candidates, replacing) {
-        libraryTarget = {owner: ownerId, candidates: candidates || [], replacing: replacing || null};
+        libraryTarget = {owner: ownerId, candidates: candidates, replacing: replacing || null};
         libraryOpen = true;
     }
-    function insertAt(ownerId, entry, after) {
-        const row = rowOf(ownerId);
-        if (!row) return;
-        const pointB = entry.type === "selector" ? (entry.pointsAfter?.[after ?? ""] || [])[0] : undefined;
-        insert(row, {type: entry.type, stage: entry.stage, variantId: entry.variantId, label: entry.label}, after, null, pointB);
+    function toolOffers(row) {
+        if (!row) return [];
+        const steps = row.owner.steps || [];
+        const after = [null].concat(steps.filter(s => s.type !== "splitter" && !LaneMap.isAbsent(s)).map(s => s.id));
+        const tools = [
+            {type:"note", label:qsTr("Note sur le circuit")},
+            {type:"spectrum", label:qsTr("Spectre et mesures · crête, RMS, LUFS…")},
+            {type:"spectrogram", label:qsTr("Spectrogramme · évolution du spectre")}
+        ].map(t => Object.assign(t, {tool:true, after}));
+        for (const step of steps.filter(LaneMap.isAbsent))
+            tools.push({type:"fixed", tool:true, stage:step.stage, step, after:[step.id],
+                        label:qsTr("%1 · à sa place fixe").arg(title(row.lane,step))});
+        return tools;
+    }
+    function editNote(point) {
+        noteDialog.point = point;
+        noteField.text = notes[point] || "";
+        noteDialog.open();
+        noteField.forceActiveFocus();
+    }
+    Styled.Dialog {
+        id: noteDialog
+        property string point: ""
+        title: qsTr("Note sur le circuit")
+        help: qsTr("Note locale. Effacez le texte et enregistrez pour retirer la note.")
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            ActionButton { text: qsTr("Enregistrer"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+        }
+        Styled.TextField {
+            id: noteField
+            implicitWidth: Theme.laneCardWidth * 2
+            Accessible.name: noteDialog.title
+        }
+        onAccepted: {
+            const next = Object.assign({}, view.notes);
+            if (noteField.text.trim()) next[point] = noteField.text.trim();
+            else delete next[point];
+            mapSettings.circuitNotes = JSON.stringify(next);
+        }
     }
     function openSheet(row, step) {
         if (!row || !step) return;
@@ -587,6 +626,7 @@ ColumnLayout {
     property var libraryDragOffer: null
     property var dropHint: null
     function matchingOffer(row, offer) {
+        if (offer.tool) return toolOffers(row).find(t => t.type === offer.type && t.stage === offer.stage);
         return row?.owner.library?.find(e => e.type === offer.type && e.stage === offer.stage && e.variantId === offer.variantId);
     }
     function locateOffer(entry, pointer, x, y) {
@@ -691,6 +731,13 @@ ColumnLayout {
         const entry = matchingOffer(row, offer);
         if (!entry || entry.reason || !entry.after?.includes(after))
             return;
+        if (entry.tool) {
+            const point = row.owner.id + "@" + (after ?? "entry");
+            if (entry.type === "fixed") insertStage(row.owner.id, entry.step);
+            else if (entry.type === "note") editNote(point);
+            else setSpectrumPoint(point, entry.type === "spectrogram" ? "history" : true);
+            return;
+        }
         const body = {
             type: entry.type
         };
@@ -800,6 +847,7 @@ ColumnLayout {
             }, u.inverse, true);
     }
     function stepDescriptor(lane, step) {
+        if (step?.stage === "laneTone") return parameters?.internalSynthDefs?.["mx_laneTone_{width}"];
         if (step?.stage === "laneClip")
             return parameters?.internalSynthDefs?.[step.settings?.oversample ? "mx_laneClip2x_{width}" : "mx_laneClip_{width}"];
         return parameters?.[step?.custom ? step.scope || "source" : lane?.kind]?.[step?.stage];

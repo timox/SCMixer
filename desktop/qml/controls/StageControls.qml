@@ -32,6 +32,7 @@ Rectangle {
     property bool hideState: false
     property string filter: ""
     property var keys: []
+    property var blockedFields: []
     property var dspView: stageDsp
     property bool resettable: keys.length === 0
     property string resetHint: qsTr("Réinitialiser les paramètres de cet étage")
@@ -182,7 +183,7 @@ Rectangle {
                     descriptor: modelData
                     row: panel.rows
                     width: panel.rows ? layout.width : implicitWidth
-                    enabled: panel.enabled
+                    enabled: panel.enabled && !panel.blockedFields.includes(modelData.key)
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
                     dspView: panel.dspView
@@ -239,7 +240,7 @@ Rectangle {
                     row: panel.rows
                     width: panel.rows ? layout.width : implicitWidth
                     dspView: panel.dspView
-                    enabled: panel.enabled
+                    enabled: panel.enabled && !panel.blockedFields.includes(modelData.key)
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
                     onEdited: function (v) { panel.send(modelData.key, v) }
@@ -268,7 +269,7 @@ Rectangle {
                     row: panel.rows
                     width: panel.rows ? layout.width : implicitWidth
                     dspView: panel.dspView
-                    enabled: panel.enabled
+                    enabled: panel.enabled && !panel.blockedFields.includes(modelData.key)
                     confirmedValue: panel.value[modelData.key]
                     stageValue: panel.value
                     onEdited: function (v) { panel.send(modelData.key, v) }

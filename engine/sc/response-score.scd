@@ -42,7 +42,8 @@
       var info = program[\info][id], stage;
       if(info.notNil) {
         var key = ("lane" ++ id).asSymbol;
-        if(info[\kind] != \laneMeter) { extra[key] = id; inserts.add(key) }
+        // Seule la copie hors ligne reçoit l'impulsion de mesure. Le son réel reste inchangé.
+        if([\laneMeter, \laneTone].includes(info[\kind]).not) { extra[key] = id; inserts.add(key) }
       } {
         stage = stages.detect { |s| live[s].notNil and: { live[s].nodeID == id } };
         if(stage.notNil and: { inserts.notEmpty }) {

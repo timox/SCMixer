@@ -24,13 +24,16 @@ Rectangle {
     border.color: activeFocus ? Theme.focusRing : frame?.invalidSignal ? Theme.warn : Theme.borderHairline
     border.width: activeFocus ? Theme.focusRingWidth : 1
     readonly property alias measurements: details
-    readonly property string stageName: after ? view.title(lane, after) : ""
+    readonly property bool historyMode: view.spectrumPoints[node.point] === "history"
+    readonly property string positionName: after ? qsTr("après %1").arg(view.title(lane, after))
+                                                : lane?.kind === "band" ? qsTr("en entrée de bande") : qsTr("en entrée du couloir")
+    readonly property string caption: (historyMode ? qsTr("Spectrogramme · %1") : qsTr("Mesures · %1")).arg(positionName)
     activeFocusOnTab: true
     Keys.onReturnPressed: details.open()
     Keys.onSpacePressed: details.open()
     Accessible.role: Accessible.Button
     Accessible.onPressAction: details.open()
-    Accessible.name: qsTr("Mesures après %1").arg(stageName)
+    Accessible.name: caption
 
     TapHandler {
         acceptedButtons: Qt.RightButton
@@ -48,7 +51,14 @@ Rectangle {
     }
     LaneMapMenu {
         id: menu
-        LaneMapMenuTitle { text: qsTr("Mesures") }
+        LaneMapMenuItem {
+            text: qsTr("Ajouter depuis la bibliothèque…")
+            onTriggered: probe.view.openLibraryAt(probe.node.owner, [probe.after?.id ?? null])
+        }
+        LaneMapMenuItem {
+            text: probe.historyMode ? qsTr("Afficher le spectre instantané") : qsTr("Afficher le spectrogramme")
+            onTriggered: probe.view.setSpectrumPoint(probe.node.point, probe.historyMode ? true : "history")
+        }
         LaneMapMenuItem {
             text: qsTr("Afficher les mesures")
             onTriggered: details.open()
@@ -66,7 +76,7 @@ Rectangle {
         spacing: Theme.space1
         Text {
             Layout.fillWidth: true
-            text: probe.frame?.invalidSignal ? qsTr("Signal invalide détecté") : qsTr("Mesures · après %1").arg(probe.stageName)
+            text: probe.frame?.invalidSignal ? qsTr("Signal invalide détecté") : probe.caption
             color: probe.frame?.invalidSignal ? Theme.warn : Theme.accent
             font.pixelSize: Theme.fontCaption
             elide: Text.ElideRight
@@ -98,11 +108,55 @@ Rectangle {
         LaneSpectrum {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !probe.view.compactCards
+            visible: !probe.view.compactCards && !probe.historyMode
             bands: probe.bands
             bandsHz: probe.view.spectrumBandsHz
             barColor: Theme.accent
-            muted: probe.lane?.mute === true
+        }
+        ThemeCanvas {
+            id: waterfall
+            objectName: "lane-spectrogram-" + probe.node.point
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !probe.view.compactCards && probe.historyMode && !!probe.frame
+            Accessible.role: Accessible.Graphic
+            Accessible.name: qsTr("Spectrogramme en tiers d’octave. Graves en bas, aigus en haut, présent à droite.")
+            readonly property int capacity: 96
+            property var columns: []
+            readonly property var sample: probe.historyMode ? probe.frame : null
+            onSampleChanged: {
+                if (!sample) columns = [];
+                else if (columns[columns.length - 1] !== sample) columns = columns.slice(1 - capacity).concat([sample]);
+                requestPaint();
+            }
+            onVisibleChanged: if (visible) requestPaint()
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                ctx.fillStyle = Theme.bgInset;
+                ctx.fillRect(0, 0, width, height);
+                const dx = width / capacity;
+                for (let x = 0; x < columns.length; ++x) {
+                    const values = columns[x].bands;
+                    const dy = height / values.length;
+                    for (let y = 0; y < values.length; ++y) {
+                        const db = values[y];
+                        ctx.fillStyle = db >= 0 ? Theme.warn : Theme.accent;
+                        ctx.globalAlpha = Math.min(1, Math.max(0, (db + 72) / 72));
+                        ctx.fillRect(Math.floor((capacity - columns.length + x) * dx), Math.floor(height - (y + 1) * dy),
+                                     Math.ceil(dx), Math.ceil(dy));
+                    }
+                }
+                ctx.globalAlpha = 1;
+            }
+        }
+        Text {
+            visible: !probe.view.compactCards && probe.historyMode && !!probe.frame
+            Layout.fillWidth: true
+            font.pixelSize: Theme.fontCaption
+            color: Theme.textSecondary
+            elide: Text.ElideRight
+            text: qsTr("↑ 20 Hz – 20 kHz   → Temps")
         }
     }
 
@@ -110,7 +164,7 @@ Rectangle {
         id: details
         parent: Overlay.overlay
         anchors.centerIn: parent
-        title: qsTr("Mesures après %1").arg(probe.stageName)
+        title: probe.caption
         help: qsTr("La sonie intégrée et les anomalies sont conservées tant que ce point est mesuré.")
         function format(value, unit, decimals) {
             return Number.isFinite(value) ? value.toLocaleString(Qt.locale(), "f", decimals) + " " + unit : "—";

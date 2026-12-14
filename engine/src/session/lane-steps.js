@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '../contract/errors.js';
-import { defaultLaneClip, LANE_LIMITS, laneDepth, laneRange } from '../contract/lanes.js';
+import { defaultLaneTone, defaultLaneClip, LANE_LIMITS, laneDepth, laneRange } from '../contract/lanes.js';
 import { variantSettingsSchema, defaultSourceProcessing } from '../contract/schemas.js';
 import { parse } from './session-model.js';
 
-const stages = ['eq', 'hp', 'lp', 'smoothing', 'inputCompressor', 'pitch', 'bandCompressor', 'laneClip'];
+const stages = ['eq', 'hp', 'lp', 'smoothing', 'inputCompressor', 'pitch', 'bandCompressor', 'laneClip', 'laneTone'];
 const labels = {
+  laneTone: 'Signal de test · sinusoïde',
   laneClip: 'Écrêteur · franc / doux',
   eq: 'Égaliseur',
   hp: 'Passe-haut',
@@ -112,9 +113,11 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
     const stage = variant?.stage ?? entry.stage;
     let settings = variant
       ? structuredClone(variant.settings)
-      : stage === 'laneClip'
-        ? defaultLaneClip()
-        : defaultSourceProcessing()[stage];
+      : stage === 'laneTone'
+        ? defaultLaneTone()
+        : stage === 'laneClip'
+          ? defaultLaneClip()
+          : defaultSourceProcessing()[stage];
     // Copie d'une étape (« Dupliquer vers un autre couloir ») : le type est instancié, puis reçoit les réglages
     // de l'étape copiée tels qu'au moment de la copie. Le modèle d'une variante reste celui de la variante.
     if (request.settings) {
@@ -127,6 +130,7 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
         'Réglages',
       );
     }
+    if (stage === 'laneTone') settings.emitting = false;
     if ('inserted' in settings) settings.inserted = true;
     const step = {
       id: id('step'),
@@ -134,7 +138,7 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
       custom: true,
       stage,
       model: variant?.model ?? settings.model ?? stage,
-      bypass: stage === 'laneClip',
+      bypass: ['laneTone', 'laneClip'].includes(stage),
       settings,
       ...(variant && { scope: variant.scope }),
       ...(variant && !variant.native && { variantId: variant.id, variant }),
@@ -229,6 +233,10 @@ export function editCut(session, lane, stepId, hz, remove) {
 
 export function editCustomStep(step, edit) {
   if ('bypass' in edit) step.bypass = edit.bypass;
+  if (step.stage === 'laneTone' && step.bypass) {
+    if (edit.settings?.emitting === true) fail('VALIDATION', 'Pour émettre, passer d’abord le signal de test à Actif.');
+    step.settings.emitting = false;
+  }
   if (edit.settings) {
     if (step.type === 'selector') {
       if (Object.keys(edit.settings).length !== 1 || typeof edit.settings.selectedB !== 'boolean')

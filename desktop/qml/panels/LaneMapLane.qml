@@ -67,7 +67,14 @@ Item {
         for (const link of LaneMap.insertionLinks(map, links)) {
             const mx = x + pad + link.mid.x, my = y + chrome + link.mid.y
             if (Math.abs(point.x - mx) > Theme.controlHeight || Math.abs(point.y - my) > Theme.controlHeight) continue
-            const choice = LaneMap.insertionChoices(view.lanes, link, view.mapOptions(laneId)).library
+            const choices = LaneMap.insertionChoices(view.lanes, link, view.mapOptions(laneId))
+            if (offer.tool) {
+                const entry = view.matchingOffer(view.rowOf(link.owner), offer)
+                const position = choices.candidates.find(c => entry?.after.includes(c))
+                if (position !== undefined) return {owner: link.owner, after: position, link: link.id}
+                continue
+            }
+            const choice = choices.library
                 .find(c => c.entry.type === offer.type && c.entry.stage === offer.stage && c.entry.variantId === offer.variantId)
             if (choice && !choice.reason) return {owner: link.owner, after: choice.after ?? null, link: link.id}
         }
@@ -287,6 +294,13 @@ Item {
                 width: Theme.controlHeight
                 height: Theme.controlHeight
                 z: 3
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: qsTr("Ajouter sur cette connexion")
+                function open() { laneItem.canvas.menus.openLink(modelData, spot, Qt.point(width/2,height/2), laneItem.laneId) }
+                Keys.onReturnPressed: open()
+                Keys.onSpacePressed: open()
+                Accessible.onPressAction: open()
                 HoverHandler { id: spotHover }
                 TapHandler {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -294,8 +308,9 @@ Item {
                 }
                 Rectangle {
                     objectName: "lane-hidden-" + spot.modelData.id
-                    visible: spot.hiddenHere > 0 && !spotHover.hovered && !spot.target
-                    anchors.centerIn: parent
+                    visible: spot.hiddenHere > 0
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.top
                     height: Theme.laneMapHandleSize + Theme.space1
                     width: Math.max(height, hiddenCount.implicitWidth + Theme.space2)
                     radius: height / 2
@@ -313,8 +328,7 @@ Item {
                 readonly property bool target: laneItem.view.dropHint?.link === modelData.id
                 Rectangle {
                     objectName: "lane-plus-" + spot.modelData.id
-                    visible: (spotHover.hovered || spot.target) && laneItem.view.editable
-                    color: spot.target ? Theme.accentFaint : Theme.bgCanvas
+                    color: spot.target || spotHover.hovered || spot.activeFocus ? Theme.accentFaint : Theme.bgCanvas
                     anchors.centerIn: parent
                     width: Theme.laneMapHandleSize + Theme.space1
                     height: width
@@ -352,7 +366,39 @@ Item {
                 Loader {
                     anchors.fill: parent
                     sourceComponent: node.io ? portalNode : node.modelData.kind === "bypassed" ? pillNode
-                                     : node.modelData.kind === "spectrum" ? spectrumNode : cardNode
+                                     : node.modelData.kind === "spectrum" ? spectrumNode : node.modelData.kind === "note" ? noteNode : cardNode
+                }
+                Component {
+                    id: noteNode
+                    ActionButton {
+                        id: annotation
+                        text: laneItem.view.notes[node.modelData.point] || ""
+                        Accessible.name: qsTr("Modifier la note · %1").arg(text)
+                        contentItem: Text {
+                            text: annotation.text
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideRight
+                            color: Theme.textPrimary
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        onClicked: laneItem.view.editNote(node.modelData.point)
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: eventPoint => noteMenu.popup(annotation, eventPoint.position)
+                        }
+                        LaneMapMenu {
+                            id: noteMenu
+                            LaneMapMenuItem {
+                                text: qsTr("Ajouter depuis la bibliothèque…")
+                                onTriggered: laneItem.view.openLibraryAt(node.modelData.owner, [node.modelData.after === "entry" ? null : node.modelData.after])
+                            }
+                            LaneMapMenuItem {
+                                text: qsTr("Modifier la note…")
+                                onTriggered: laneItem.view.editNote(node.modelData.point)
+                            }
+                        }
+                    }
                 }
                 Component {
                     id: cardNode

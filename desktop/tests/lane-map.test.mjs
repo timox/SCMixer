@@ -295,15 +295,43 @@ test('mesure du spectre : un nœud traversé après l’étape, « Mesurer le sp
     assert.deepEqual([probe.id, probe.after, probe.owner], ['s@s-eq', 's-eq', 's']);
     assert.ok(map.edges.some((e) => e.source === 's-eq' && e.target === 's@s-eq'));
     assert.ok(map.edges.some((e) => e.source === 's@s-eq' && e.target === 's-mix'));
-    // Depuis la mesure, le lien ne propose pas une seconde mesure ; l'entrée d'une bande (sortie du répartiteur)
-    // n'est pas une étape : la mesure se pose après une étape de la bande.
     const fromProbe = map.edges.find((e) => e.source === 's@s-eq');
-    assert.equal(Map_.insertionChoices([lane, master()], fromProbe, defaults).spectrumPoint, null);
+    const anchor = Map_.insertionChoices([lane, master()], fromProbe, defaults);
+    assert.equal(anchor.spectrumPoint, 's@s-eq');
+    assert.deepEqual([...anchor.candidates], ['s-eq']);
     const {steps, lanes} = split('b', 2);
     const bus = {id: 'b', kind: 'bus', name: 'Bus', revision: 1, steps, destinations: [{kind: 'lane', laneId: 'master'}]};
     const bandMap = Map_.laneMap([bus, ...lanes, master()], 'b', defaults);
     const fromSplit = bandMap.edges.find((e) => e.source === 'b-split');
-    const blocked = Map_.insertionChoices([bus, ...lanes, master()], fromSplit, defaults);
-    assert.equal(blocked.spectrumPoint, null);
-    assert.equal(blocked.spectrumReason, 'afterStep');
+    const all = [bus, ...lanes, master()];
+    const entry = Map_.insertionChoices(all, fromSplit, defaults);
+    assert.equal(entry.spectrumPoint, 'b-b1@entry');
+    assert.deepEqual([...entry.candidates], [null]);
+    const links = Map_.mapLinks(bandMap, Map_.mapLayout(bandMap, metrics), metrics);
+    const spots = Map_.insertionLinks(bandMap, links).filter(l => l.source === 'b-split');
+    assert.equal(spots.length, 2);
+    assert.ok(Math.hypot(spots[0].mid.x - spots[1].mid.x, spots[0].mid.y - spots[1].mid.y) > 24);
+    const point = 'b-b2@entry';
+    const decorated = Map_.laneMap(all, 'b', {...defaults, notes:{[point]:'test'}, spectrumPoints:{[point]:'history'}});
+    assert.ok(decorated.edges.some(e => e.source === point + '#note' && e.target === point));
+    const edge = decorated.edges.find(e => e.source === point);
+    assert.equal(edge.owner, 'b-b2');
+    assert.deepEqual([...Map_.insertionChoices(all, edge, defaults).candidates], [null]);
+});
+
+test('masquer un traitement laisse la note et les mesures sur le lien, à la bonne position', () => {
+    const lane = source_('s', [step('in'), fixedOff('eq'), step('mix')]);
+    for (const hidden of [{hideBypassedFixed: true}, {hidden: {'s/eq': true}}]) {
+        const opts = {...hidden, notes: {'s@eq': 'Repère'}, spectrumPoints: {'s@eq': true}};
+        const map = Map_.laneMap([lane, master()], 's', opts);
+        assert.ok(!map.nodes.some(n => n.id === 'eq'));
+        const incoming = map.edges.find(e => e.target === 's@eq#note');
+        assert.equal(incoming.kind, 'bypass');
+        assert.deepEqual([...incoming.skipped], ['eq']);
+        assert.ok(map.edges.some(e => e.source === 's@eq#note' && e.target === 's@eq'));
+        const outgoing = map.edges.find(e => e.source === 's@eq');
+        assert.deepEqual([...Map_.insertionChoices([lane], outgoing, opts).candidates], ['eq']);
+        const revealed = Map_.laneMap([lane, master()], 's', {...opts, showHidden: true});
+        assert.ok(revealed.nodes.some(n => n.id === 'eq' && n.hidden));
+    }
 });
