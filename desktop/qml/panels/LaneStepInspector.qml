@@ -122,7 +122,7 @@ Column {
             dspLibrary: inspector.controller.dspLibrary
             appliedVariant:current?.variant || null
             resettable: false
-            enabled: inspector.controller.editable
+            enabled: inspector.controller.adjustable
             dspTarget: QtObject {
                 readonly property string scope: "lane"
                 readonly property string targetId: inspector.row.owner.id

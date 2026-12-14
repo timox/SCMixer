@@ -250,3 +250,5 @@ jobs:
           ./tst_qml.exe -o tst_qml.txt,txt || true
           grep -E -A3 "^(FAIL!|XPASS)" tst_qml.txt | head -120 || true
           grep -E "^Totals" tst_qml.txt || true
+          # Reporter les échecs sur la PR même si le journal complet est inaccessible.
+          grep -E -A3 "^(FAIL!|XPASS)" tst_qml.txt | head -120 | sed 's/^/::error::/' || true

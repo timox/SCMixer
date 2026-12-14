@@ -264,6 +264,20 @@ Item {
             verify(lpPanel.mainFields.every(function (f) { return f.group === "main" && f.type !== "boolean" && f.type !== "enum"; }));
         }
 
+        // Confirmation du moteur pendant un glissement : la valeur change, les potentiomètres ne sont pas recréés.
+        function test_confirmedValueKeepsControlInstances() {
+            var key = lpPanel.mainFields[0].key;
+            var before = lpPanel.control(key);
+            verify(before);
+            var saved = lpPanel.value;
+            var next = Object.assign({}, saved);
+            next[key] = saved[key];
+            lpPanel.value = next;
+            compare(lpPanel.control(key), before);
+            lpPanel.value = saved;
+            compare(lpPanel.control(key), before);
+        }
+
         function test_docLinksFromProcessingGraph() {
             var model = stateFixture.sources[1].processing.lp.model;
             var fiche = child(lpPanel, "toggle-dsp-implementation");
