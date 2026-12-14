@@ -10,7 +10,15 @@ import "LanePresentation.js" as Presentation
 ColumnLayout {
     id: library
     required property var controller
-    readonly property var row: controller.currentRow
+    readonly property var target: controller.libraryTarget
+    readonly property var row: target ? (controller.rowOf(target.owner) || controller.currentRow) : controller.currentRow
+    // Emplacement retenu pour une entrée quand la bibliothèque vise un lien : dernier emplacement permis.
+    function targetAfter(offer) {
+        if (!target) return undefined;
+        let after;
+        for (const c of target.candidates) if ((offer.after || []).includes(c)) after = c;
+        return after;
+    }
     readonly property var offers: {
         const choices = [];
         for (const offer of row?.owner.library || []) {
@@ -34,6 +42,21 @@ ColumnLayout {
         return choices;
     }
     spacing: 4
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !!library.target
+        Label {
+            Layout.fillWidth: true
+            text: library.target?.replacing ? qsTr("Remplacement de l’étape choisie sur la carte") : qsTr("Insertion à l’endroit choisi sur la carte")
+            color: Theme.accent
+            elide: Text.ElideRight
+        }
+        ActionButton {
+            objectName: "lane-library-target-clear"
+            text: qsTr("Annuler la cible")
+            onClicked: library.controller.libraryTarget = null
+        }
+    }
     Label {
         Layout.fillWidth: true
         text: library.row?.title || ""
@@ -116,7 +139,17 @@ ColumnLayout {
                     border.color: tile.visualFocus ? Theme.focusRing : "transparent"
                 }
                 enabled: entry.allowed
-                onClicked: entry.openPlacement()
+                onClicked: {
+                    const after = library.targetAfter(entry.offer);
+                    if (library.target?.replacing && after !== undefined && ["processing", "vst3"].includes(entry.offer.type)) {
+                        library.controller.replaceStep(library.row, library.target.replacing, entry.offer);
+                        library.controller.libraryTarget = null;
+                    } else if (library.target && after !== undefined && entry.offer.type !== "selector" && !(entry.offer.type === "splitter" && library.row?.depth)) {
+                        library.controller.insert(library.row, entry.offer, after);
+                        library.controller.libraryTarget = null;
+                    } else
+                        entry.openPlacement();
+                }
                 MouseArea {
                     id: pointer
                     anchors.fill: parent
