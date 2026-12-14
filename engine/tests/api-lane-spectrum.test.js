@@ -12,7 +12,7 @@ const spectrumCommands = (h) =>
     .filter((code) => code.includes('~mxLaneSpectrumSet.('));
 
 /** Prochain événement laneSpectrum du canal d'état, ou null après `ms`. */
-function nextSpectrum(ws, ms = 300) {
+function nextSpectrum(ws, ms = 300, type = 'laneSpectrum') {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       ws.off('message', onMessage);
@@ -20,7 +20,7 @@ function nextSpectrum(ws, ms = 300) {
     }, ms);
     function onMessage(data) {
       const event = JSON.parse(data);
-      if (event.type !== 'laneSpectrum') return;
+      if (event.type !== type) return;
       clearTimeout(timer);
       ws.off('message', onMessage);
       resolve(event.data);
@@ -125,4 +125,24 @@ test('spectre de couloir : couloirs sans graphe signalés, échec sclang en 502,
   await h.engine.stop();
   assert.equal((await h.call('PUT', '/api/lanes/spectrum', { points: [master.id] })).status, 409);
   assert.equal((await h.call('PUT', '/api/lanes/spectrum', { points: [] })).status, 200);
+});
+
+test('spectre : les deux abonnés reçoivent les points non posés puis leur effacement', async (t) => {
+  let reply = 'ok|';
+  const h = await startHarness({
+    lang: { reply: (code) => (code.includes('~mxLaneSpectrumSet.(') ? reply : undefined) },
+  });
+  t.after(() => h.close());
+  const master = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
+  const clients = [1, 2].map(() => new WebSocket(`ws://127.0.0.1:${h.port}/api/ws`));
+  t.after(() => clients.forEach((ws) => ws.terminate()));
+  await Promise.all(clients.map((ws) => once(ws, 'message')));
+  for (const points of [[master.id], []]) {
+    reply = 'ok|' + points.join(',');
+    const events = clients.map((ws) => nextSpectrum(ws, 2000, 'laneSpectrumPlacement'));
+    const result = await h.call('PUT', '/api/lanes/spectrum', { points });
+    assert.equal(result.status, 200);
+    for (const data of await Promise.all(events))
+      assert.deepEqual(data, { unplaced: points, bandsHz: [...ANALYZER_BANDS_HZ] });
+  }
 });

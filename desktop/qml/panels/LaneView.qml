@@ -161,11 +161,6 @@ ColumnLayout {
             spectrumError = error || "";
             if (error)
                 spectrumSent = "";
-            else {
-                if (data?.bandsHz)
-                    spectrumBandsHz = Array.from(data.bandsHz);
-                spectrumUnplaced = data?.unplaced ? Array.from(data.unplaced) : [];
-            }
         });
     }
     onRunningChanged: if (!running) {
@@ -824,6 +819,8 @@ ColumnLayout {
                     })
                 });
             if (type === "laneSpectrumPlacement") {
+                if (data?.bandsHz)
+                    view.spectrumBandsHz = Array.from(data.bandsHz);
                 view.spectrumUnplaced = data?.unplaced ? Array.from(data.unplaced) : [];
                 return;
             }

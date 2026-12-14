@@ -771,7 +771,9 @@ Rectangle {
                 compare(targets.change,null)
                 fakeApi.eventReceived("laneSpectrum",{laneId:"map-master",after:"map-eq",point:"map-master@map-eq",bands:Array(31).fill(-30)})
                 tryVerify(() => inMap(view,"lane-spectrum-point-map-master@map-eq").bands.length===31)
+                fakeApi.eventReceived("laneSpectrumPlacement",{unplaced:targets.sequence([]),bandsHz:targets.sequence(Array(31).fill(1000))})
                 compare(view.spectrumBandsHz.length,31)
+                compare(view.spectrumBandsHz[0],1000)
                 verify(!inMap(view,"lane-spectrum-unplaced-map-master@map-eq").visible)
                 // Carte d'un autre couloir : ses points ne sont plus mesurés.
                 view.openLane("map-src")
@@ -782,8 +784,14 @@ Rectangle {
                 targets.spectrumUnplaced=["map-low@map-comp"]
                 view.setSpectrumPoint("map-master@map-eq", false)
                 tryVerify(() => !inMap(view,"lane-spectrum-point-map-master@map-eq"))
-                tryVerify(() => inMap(view,"lane-spectrum-unplaced-map-low@map-comp")?.visible === true)
                 tryVerify(() => JSON.stringify(targets.spectrumRequests[targets.spectrumRequests.length-1])===JSON.stringify(["map-low@map-comp"]))
+                // La réponse seule ne change ni l’alerte ni les fréquences.
+                compare(view.spectrumUnplaced.length,0)
+                compare(view.spectrumBandsHz[0],1000)
+                fakeApi.eventReceived("laneSpectrumPlacement",{unplaced:targets.sequence(targets.spectrumUnplaced)})
+                tryVerify(() => inMap(view,"lane-spectrum-unplaced-map-low@map-comp")?.visible === true)
+                fakeApi.eventReceived("laneSpectrumPlacement",{unplaced:targets.sequence([])})
+                tryVerify(() => !inMap(view,"lane-spectrum-unplaced-map-low@map-comp").visible)
             } finally {
                 points.forEach(p => view.setSpectrumPoint(p, false))
                 targets.spectrumUnplaced=[]

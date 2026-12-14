@@ -779,7 +779,7 @@ export class EngineProcess extends EventEmitter {
         if (event.type === 'laneSpectrumPlacement') {
           if (!ctx.laneSpectrum?.size) return;
           ctx.laneSpectrumUnplaced = event.data.unplaced.filter((point) => ctx.laneSpectrum.has(point));
-          event.data = { unplaced: [...ctx.laneSpectrumUnplaced] };
+          return this.#publishLaneSpectrumPlacement(ctx);
         }
         this.emit('meter', event);
       }
@@ -1233,17 +1233,26 @@ export class EngineProcess extends EventEmitter {
     });
   }
 
+  #publishLaneSpectrumPlacement(ctx) {
+    this.emit('meter', {
+      type: 'laneSpectrumPlacement',
+      data: { unplaced: [...ctx.laneSpectrumUnplaced], bandsHz: [...LANE_SPECTRUM_BANDS_HZ] },
+    });
+  }
+
   /** Retient la réponse de ~mxLaneSpectrumSet ; faux si sclang a tout retiré après un échec. */
   #acceptLaneSpectrum(ctx, wanted, reply) {
     const text = String(reply ?? '');
     if (text.startsWith('failed|')) {
       ctx.laneSpectrum = new Set();
       ctx.laneSpectrumUnplaced = [];
+      this.#publishLaneSpectrumPlacement(ctx);
       this.#journalAppend('service', `analyse des couloirs arrêtée : ${text.slice(7)}`);
       return false;
     }
     ctx.laneSpectrum = wanted;
     ctx.laneSpectrumUnplaced = text.startsWith('ok|') && text.length > 3 ? text.slice(3).split(',') : [];
+    this.#publishLaneSpectrumPlacement(ctx);
     return true;
   }
 

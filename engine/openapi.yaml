@@ -1781,11 +1781,12 @@ x-websocket:
       description: Spectre du mid d’un couloir en 31 bandes, à 15 Hz, pour les couloirs de PUT /api/lanes/spectrum.
       data: { $ref: '#/components/schemas/LaneSpectrum' }
     laneSpectrumPlacement:
-      description: Points de spectre que scsynth n’a pas pu poser après l’ouverture ou le retrait d’un insert VST3 (remplace unplaced de GET /api/lanes/spectrum).
+      description: Points de spectre non posés et fréquences après commande, reconstruction ou changement d’insert VST3.
       data:
         type: object
-        required: [unplaced]
+        required: [unplaced, bandsHz]
         properties:
+          bandsHz: { type: array, minItems: 31, maxItems: 31, items: { type: number } }
           unplaced: { type: array, items: { type: string } }
 
 components:

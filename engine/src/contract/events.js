@@ -164,7 +164,7 @@ export const EVENT_CATALOG = Object.freeze({
     kind: 'status',
     id: null,
     revision: null,
-    emitter: 'engine/src/runtime/meter-relay.js (points reposés par sclang après un insert VST3)',
+    emitter: 'engine/src/runtime/engine-process.js (commande, reconstruction ou changement d’insert VST3)',
     subscribers: ['LaneView.qml'],
   },
 });
