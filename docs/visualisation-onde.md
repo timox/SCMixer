@@ -1,5 +1,15 @@
 # Visualisation de l’onde pré et post effets
 
+## Comparer une source avant et après les effets
+
+Ouvrez **Mesures → Mesures par cible** et choisissez une source dans **Cible**. Désactivez **Suivre la sélection de Traitements** pour garder cette source à l’écran quand vous changez de couloir.
+
+Dans **Onde avant / après**, lancez la lecture d’un passage court puis cliquez sur **Figer l’image**. Le tracé en pointillés représente l’entrée de la source et le trait continu le signal après les effets. Le fader et la balance interviennent ensuite. Vous pouvez donc baisser le fader sans modifier ces deux tracés.
+
+Le panneau **Spectre Master** représente le mix principal. Pour isoler une bande ou un effet de la source, [placez une sonde dans son couloir](guide-couloirs.md#3-mesurer-une-bande).
+
+## Activer la sonde par API
+
 `PUT /api/sources/{id}/viz` reçoit `{"enabled":true}` ou `{"enabled":false}`. La réponse et les événements `stateChanged` publient l’état confirmé dans `vizEnabled`. `vizIndex` identifie une activation sur le canal binaire. Il vaut `null` lorsqu’elle est désactivée. Le choix est propre à l’exécution du moteur et la collecte s’arrête au redémarrage, à la suppression de la source ou à la désactivation explicite.
 
 La sonde pré lit les entrées de la source avant son groupe. La sonde post lit son bus privé après les effets, avant fader, balance et sommation Master/Cue. Chaque sonde moyenne les canaux de la source, y compris les sources mono et multicanales.
