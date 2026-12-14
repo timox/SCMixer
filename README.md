@@ -18,13 +18,11 @@ flowchart LR
 
 Ce montage nécessite deux sorties indépendantes pour les enceintes et le casque. Pour traiter une piste directement dans Renoise, vous pouvez aussi utiliser les effets **SC-VST**.
 
-## Version publiée et développement
+## SCMixer 0.2.14
 
-[Télécharger SCMixer 0.2.8 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.8) · [Installer les prérequis](#installation)
+[Télécharger SCMixer 0.2.14 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.14) · [Installer les prérequis](#installation)
 
-Les fonctionnalités décrites ci-dessous correspondent au code de la branche `main`. Certaines sont postérieures à la version 0.2.8.
-
-### Nouveautés en développement
+### Fonctionnalités
 
 - **Écrêteur franc ou doux.** Limitez les crêtes d’une piste et lisez la réduction en dB sur sa carte. Le suréchantillonnage ×2 facultatif réduit le repliement spectral et ajoute sept échantillons de retard.
 - **Commande externe (*sidechain*).** Pour baisser la musique quand vous parlez, sélectionnez le micro dans l’inspecteur du compresseur d’entrée de la musique. La détection précède le fader et la sourdine du micro.
@@ -114,10 +112,8 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 ## Installation
 
 1. Installez [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12) avec son pilote ASIO virtuel. [Configurez la sortie audio](https://github.com/timox/TimoxVasio/blob/v1.3.12/README.md) via le pilote ASIO de la carte ou un pont WASAPI. Les options TimoxConsole et SDK sont facultatives.
-2. Pour **SCMixer 0.2.8**, installez [Node.js 22 ou supérieur](https://nodejs.org/fr/download) avant SCMixer. Conservez « Add to PATH » puis vérifiez la version avec `node --version` dans un nouveau terminal.
-3. Téléchargez [SCMixer-0.2.8-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.8/SCMixer-0.2.8-Setup.exe) et vérifiez son empreinte dans le fichier [SHA256SUMS.txt](https://github.com/timox/SCMixer/releases/download/v0.2.8/SHA256SUMS.txt) avant de le lancer. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
-
-**Installeur en développement.** Depuis la [PR nº 93](https://github.com/timox/SCMixer/pull/93), les nouvelles compilations interactives proposent de télécharger Node.js 24 LTS si Node.js est absent ou antérieur à la version 22. Cette proposition est absente du Setup 0.2.8.
+2. Téléchargez [SCMixer-0.2.14-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.14/SCMixer-0.2.14-Setup.exe) et vérifiez son empreinte dans le fichier [SHA256SUMS.txt](https://github.com/timox/SCMixer/releases/download/v0.2.14/SHA256SUMS.txt) avant de le lancer. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
+3. Si Node.js 22 ou supérieur manque, acceptez le téléchargement de Node.js 24 LTS proposé par l’assistant. Conservez « Add to PATH ». Hors connexion ou en ligne de commande, installez [Node.js](https://nodejs.org/fr/download) au préalable.
 
 Les sessions, presets et journaux restent dans `%LOCALAPPDATA%\SCMixer`, y compris après désinstallation.
 
