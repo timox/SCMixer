@@ -54,9 +54,10 @@ export const defaultLaneTone = () => ({ frequency: 1000, replace: false, fade: f
 export const LaneClip = z.strictObject({
   thresholdDb: z.number().min(-80).max(0),
   soft: z.boolean(),
+  startPct: z.number().min(0).max(100),
   oversample: z.boolean(),
 });
-export const defaultLaneClip = () => ({ thresholdDb: 0, soft: false, oversample: false });
+export const defaultLaneClip = () => ({ thresholdDb: 0, soft: false, startPct: 80, oversample: false });
 
 export const LaneStep = z.discriminatedUnion('type', [
   z.strictObject({
@@ -209,7 +210,7 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
           step.scope === 'output' ||
           step.variant ||
           step.variantId ||
-          !LaneClip.safeParse(step.settings).success)
+          !LaneClip.safeParse({ startPct: 0, ...step.settings }).success)
       )
         ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Écrêteur de couloir invalide.' });
       if (

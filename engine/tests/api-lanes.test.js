@@ -640,21 +640,30 @@ test('écrêteur insérable : contournement initial, seuil, courbe, ×2, reprise
   assert.equal(result.status, 200, JSON.stringify(result.body));
   const clip = result.body.lane.steps.find((s) => s.stage === 'laneClip');
   assert.equal(clip.bypass, true);
-  assert.deepEqual(clip.settings, { thresholdDb: 0, soft: false, oversample: false });
+  assert.deepEqual(clip.settings, { thresholdDb: 0, soft: false, startPct: 80, oversample: false });
   assert.equal(clip.gainReduction.target, clip.id);
   const edit = (body) => h.call('PATCH', path + '/' + clip.id, body);
   const last = () => h.langs.at(-1).commands().at(-1);
-  for (const settings of [{ thresholdDb: 1 }, { thresholdDb: -81 }, { soft: 1 }, { oversample: 2 }])
+  for (const settings of [
+    { thresholdDb: 1 },
+    { thresholdDb: -81 },
+    { soft: 1 },
+    { startPct: -1 },
+    { startPct: 101 },
+    { oversample: 2 },
+  ])
     assert.equal((await edit({ settings })).status, 400);
   assert.equal((await edit({ bypass: false })).status, 200);
-  assert.match(last(), /kind: "laneClip"/);
+  assert.match(last(), /kind: "laneClip".*startPct: 80/);
   assert.equal((await edit({ settings: { thresholdDb: -6, soft: true } })).status, 200);
   assert.match(last(), /~mxLaneSet.*thresholdDb: -6.*soft: 1/);
+  assert.equal((await edit({ settings: { startPct: 65 } })).status, 200);
+  assert.match(last(), /~mxLaneSet.*startPct: 65/);
   const changed = await edit({ settings: { oversample: true } });
   assert.equal(changed.status, 200);
   assert.match(last(), /kind: "laneClip2x"/);
   await h.engine.restart();
-  assert.match(h.langs.at(-1).commands().join('\n'), /kind: "laneClip2x".*thresholdDb: -6.*soft: 1/);
+  assert.match(h.langs.at(-1).commands().join('\n'), /kind: "laneClip2x".*thresholdDb: -6.*soft: 1.*startPct: 65/);
   const bypass = await edit({ bypass: true });
   assert.equal(bypass.status, 200);
   assert.doesNotMatch(last(), /kind: "laneClip/);

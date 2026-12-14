@@ -261,3 +261,25 @@ test('les opérations ne mutent pas l’entrée', () => {
   });
   assert.deepEqual(defaultOutput(), s.outputs.master);
 });
+
+test('écrêteur doux historique et réglage explicite conservés au chargement du preset', () => {
+  const session = withAB();
+  for (const startPct of [undefined, 0, 80, 100]) {
+    const preset = content(session);
+    const lane = preset.lanes.find((l) => l.kind === 'source');
+    const settings = { thresholdDb: -6, soft: true, oversample: false };
+    if (startPct !== undefined) settings.startPct = startPct;
+    lane.steps.splice(-1, 0, {
+      id: 'legacy-clip',
+      type: 'processing',
+      stage: 'laneClip',
+      model: 'laneClip',
+      custom: true,
+      bypass: false,
+      settings,
+    });
+    const restored = replaceSessionContent(session, preset);
+    const clip = restored.lanes.find((l) => l.id === lane.id).steps.find((s) => s.id === 'legacy-clip');
+    assert.deepEqual(clip.settings, { ...settings, startPct: startPct ?? 0 });
+  }
+});

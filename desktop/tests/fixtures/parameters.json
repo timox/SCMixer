@@ -11439,6 +11439,18 @@
           "group": "main"
         },
         {
+          "key": "startPct",
+          "type": "number",
+          "default": 80,
+          "label": "Début de saturation (doux)",
+          "description": "Pourcentage du plafond en amplitude. En mode doux, la courbe reste linéaire jusque-là. 0 % reprend le tanh historique, 100 % donne un écrêtage franc. Sans effet en mode franc.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0,
+          "max": 100,
+          "unit": "%"
+        },
+        {
           "key": "oversample",
           "type": "boolean",
           "default": false,
@@ -11533,6 +11545,35 @@
             ]
           },
           {
+            "name": "Clip.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "lo",
+                "access": "derived",
+                "impact": "Opposé du début de saturation en amplitude.",
+                "controls": [
+                  "thresholdDb",
+                  "startPct"
+                ]
+              },
+              {
+                "name": "hi",
+                "access": "derived",
+                "impact": "Part linéaire du signal. Seul l’excédent signé est traité par tanh.",
+                "controls": [
+                  "thresholdDb",
+                  "startPct"
+                ]
+              }
+            ]
+          },
+          {
             "name": "Select.ar",
             "parameters": [
               {
@@ -11546,10 +11587,11 @@
               {
                 "name": "array",
                 "access": "derived",
-                "impact": "Franc borne les échantillons. Doux applique seuil × tanh(signal / seuil) indépendamment par canal.",
+                "impact": "Franc borne les échantillons. En mode doux, A = seuil × startPct / 100 en amplitude et R = seuil − A. Au-delà de A, la valeur absolue devient A + R × tanh((|signal| − A) / R), signe conservé. Si R = 0, écrêtage franc.",
                 "controls": [
                   "thresholdDb",
-                  "soft"
+                  "soft",
+                  "startPct"
                 ]
               }
             ]
@@ -11614,7 +11656,8 @@
                 "access": "derived",
                 "impact": "Rapport de crête après et avant la courbe, avant décimation. Au silence le gain vaut 1.",
                 "controls": [
-                  "thresholdDb"
+                  "thresholdDb",
+                  "startPct"
                 ]
               }
             ]
@@ -11656,12 +11699,12 @@
           }
         ],
         "source": "sc/lane-splitters.scd",
-        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0|\n    var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), (x / limit).tanh * limit]) };\n    var tick = Impulse.kr(10);\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed, peak, gain;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n    gain = Select.kr(soft, [peak.min(limit), (peak / limit).tanh * limit]) / Select.kr(peak > 0,[1,peak]);\n    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    ReplaceOut.ar(bus,processed);\n  })\n};",
+        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|\n    var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;\n    var start = limit * (startPct / 100), span = limit - start;\n    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.\n    var divisor = span + (span <= 0);\n    var smooth = { |x|\n      var linear = x.clip(start.neg, start);\n      linear + (((x - linear) / divisor).tanh * span)\n    };\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };\n    var tick = Impulse.kr(10);\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed, peak, gain;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n    gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);\n    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    ReplaceOut.ar(bus,processed);\n  })\n};",
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
             "from": 50,
-            "to": 78
+            "to": 85
           }
         ],
         "calls": [
@@ -11769,6 +11812,18 @@
           "group": "main"
         },
         {
+          "key": "startPct",
+          "type": "number",
+          "default": 80,
+          "label": "Début de saturation (doux)",
+          "description": "Pourcentage du plafond en amplitude. En mode doux, la courbe reste linéaire jusque-là. 0 % reprend le tanh historique, 100 % donne un écrêtage franc. Sans effet en mode franc.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0,
+          "max": 100,
+          "unit": "%"
+        },
+        {
           "key": "oversample",
           "type": "boolean",
           "default": false,
@@ -11863,6 +11918,35 @@
             ]
           },
           {
+            "name": "Clip.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "lo",
+                "access": "derived",
+                "impact": "Opposé du début de saturation en amplitude.",
+                "controls": [
+                  "thresholdDb",
+                  "startPct"
+                ]
+              },
+              {
+                "name": "hi",
+                "access": "derived",
+                "impact": "Part linéaire du signal. Seul l’excédent signé est traité par tanh.",
+                "controls": [
+                  "thresholdDb",
+                  "startPct"
+                ]
+              }
+            ]
+          },
+          {
             "name": "Select.ar",
             "parameters": [
               {
@@ -11876,10 +11960,11 @@
               {
                 "name": "array",
                 "access": "derived",
-                "impact": "Franc borne les échantillons. Doux applique seuil × tanh(signal / seuil) indépendamment par canal.",
+                "impact": "Franc borne les échantillons. En mode doux, A = seuil × startPct / 100 en amplitude et R = seuil − A. Au-delà de A, la valeur absolue devient A + R × tanh((|signal| − A) / R), signe conservé. Si R = 0, écrêtage franc.",
                 "controls": [
                   "thresholdDb",
-                  "soft"
+                  "soft",
+                  "startPct"
                 ]
               }
             ]
@@ -11957,7 +12042,8 @@
                 "access": "derived",
                 "impact": "Rapport de crête après et avant la courbe, avant décimation. Au silence le gain vaut 1.",
                 "controls": [
-                  "thresholdDb"
+                  "thresholdDb",
+                  "startPct"
                 ]
               }
             ]
@@ -11999,12 +12085,12 @@
           }
         ],
         "source": "sc/lane-splitters.scd",
-        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0|\n    var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), (x / limit).tanh * limit]) };\n    var tick = Impulse.kr(10);\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed, peak, gain;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n    gain = Select.kr(soft, [peak.min(limit), (peak / limit).tanh * limit]) / Select.kr(peak > 0,[1,peak]);\n    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    ReplaceOut.ar(bus,processed);\n  })\n};",
+        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|\n    var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;\n    var start = limit * (startPct / 100), span = limit - start;\n    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.\n    var divisor = span + (span <= 0);\n    var smooth = { |x|\n      var linear = x.clip(start.neg, start);\n      linear + (((x - linear) / divisor).tanh * span)\n    };\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };\n    var tick = Impulse.kr(10);\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed, peak, gain;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n    gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);\n    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    ReplaceOut.ar(bus,processed);\n  })\n};",
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
             "from": 50,
-            "to": 78
+            "to": 85
           }
         ],
         "calls": [

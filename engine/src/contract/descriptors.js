@@ -796,6 +796,11 @@ for (const name of ['mx_laneClip_{width}', 'mx_laneClip2x_{width}']) {
       {
         thresholdDb: ['Seuil', 'dBFS', 'Plafond symétrique de la courbe par canal.'],
         soft: ['Doux (tanh)', undefined, 'Décoché pour un écrêtage franc.'],
+        startPct: [
+          'Début de saturation (doux)',
+          '%',
+          'Pourcentage du plafond en amplitude. En mode doux, la courbe reste linéaire jusque-là. 0 % reprend le tanh historique, 100 % donne un écrêtage franc. Sans effet en mode franc.',
+        ],
         oversample: [
           'Suréchantillonnage ×2',
           undefined,

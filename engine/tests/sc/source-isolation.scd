@@ -123,10 +123,11 @@ server.waitForBoot({
     mix = Synth.tail(group,\mxDcProbe,[\bus,bus]);
     ~mxSources["src-1"] = (group:group,width:2,bus:bus,nodes:(mix:mix));
     OSCFunc({ |msg| if(~mxLaneGainTargets[msg[1]] == "clip-test") { reduction = msg[3] } },'/mx/gain-reduction',server.addr);
-    clipCheck = { |soft|
+    clipCheck = { |soft, startPct=0|
       var expected = if(soft) { (0.4/0.25).tanh * 0.25 } { 0.25 };
       var right = if(soft) { (0.2/0.25).tanh * 0.25 } { 0.2 };
       var deadline = Main.elapsedTime + 2;
+      if(startPct == 80) { expected = 0.2 + (0.05 * 4.tanh); right = 0.2 };
       0.25.wait; dc = nil; reduction = nil;
       while { (dc.isNil or: { reduction.isNil }) and: { Main.elapsedTime < deadline } } { 0.02.wait };
       if(dc.isNil or: { reduction.isNil } or: { (dc[0]-expected).abs > 0.001 }
@@ -141,6 +142,10 @@ server.waitForBoot({
       clipCheck.(false);
       ~mxLaneSet.("source","src-1","clip-test",(soft:1));
       clipCheck.(true);
+      ~mxLaneSet.("source","src-1","clip-test",(startPct:80));
+      clipCheck.(true,80);
+      ~mxLaneSet.("source","src-1","clip-test",(startPct:100));
+      clipCheck.(false);
     };
     ~mxLaneInstall.("source","src-1",(busCount:0,blocks:[]));
     measure.(0.4);
@@ -207,9 +212,10 @@ server.waitForBoot({
           Synth.tail(group,\mxClipReference,[\bus,bus]);
           node = Synth.tail(group,def.name,[\bus,bus,\thresholdDb,0.5.ampdb]);
           Synth.tail(group,\mxClipSamples,[\bus,bus]);
-          [0,1].do { |soft|
+          [0,1,2].do { |mode|
+            var soft = mode.min(1);
             var deadline = Main.elapsedTime + 2;
-            node.set(\soft,soft);
+            node.set(\soft,soft,\startPct,if(mode == 2) { 80 } { 0 });
             0.15.wait; frame = nil;
             while { frame.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
             if(frame.isNil or: { frame.size != 96 }) { Error("Trame d’analyse absente").throw };
@@ -220,7 +226,7 @@ server.waitForBoot({
               };
               var fundamental = powers[0].sqrt / 24;
               var thd = (powers[1..].sum / powers[0]).sqrt;
-              var smooth = (soft == 1) and: { channel < width };
+              var smooth = (mode == 1) and: { channel < width };
               // Référence analytique de 0,5 × tanh(entrée / 0,5), ou passage direct.
               var expected = if(smooth) { [0.23557141,0.12308668] } { [0.25,0.125] };
               var distortion = if(smooth) { [0.01961782,0.00512838] } { [0,0] };
