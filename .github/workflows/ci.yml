@@ -89,6 +89,11 @@ jobs:
           New-Item -ItemType Directory -Force $tmp | Out-Null
           "TEMP=$tmp" | Out-File $env:GITHUB_ENV -Append
           "TMP=$tmp" | Out-File $env:GITHUB_ENV -Append
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
       # scsynth a besoin d'un périphérique audio et le runner n'en a pas : TimoxVasio (dernière version stable,
       # releases GitHub de timox/TimoxVasio) fournit le pilote ASIO « TimoxVasio », cadencé par l'horloge
       # logicielle de son moteur. Les tests SuperCollider l'utilisent via SCMIXER_TEST_AUDIO_DEVICE.
@@ -123,16 +128,29 @@ jobs:
             throw "Release $($release.tagName) : TimoxVasio.dll, TimoxVirtualAsioEngine.exe ou register_drivers.ps1 introuvable (ZIP du pilote, installateur)."
           }
           & $register.FullName -Action install -DllDirectory $dll.DirectoryName
-          # Sans pilote physique choisi, le moteur prend son horloge logicielle.
+          # Horloge logicielle à 48 kHz (fréquence des tests), sans pilote physique ni route.
+          $config = Join-Path $env:LOCALAPPDATA 'TimoxVasio'
+          New-Item -ItemType Directory -Force $config | Out-Null
+          '{"version":1,"clockSource":{"kind":"software"},"physicalDriverId":null,"sampleRate":48000,"bufferFrames":256,"routes":[]}' |
+            Set-Content -Encoding utf8NoBOM (Join-Path $config 'configuration.json')
           Start-Process -FilePath $engine.FullName -WorkingDirectory $engine.DirectoryName -WindowStyle Hidden
           Start-Sleep -Seconds 3
           if (-not (Get-Process TimoxVirtualAsioEngine -ErrorAction SilentlyContinue)) { throw 'Le moteur TimoxVasio ne tourne pas.' }
+          # engine.start : l'audio démarre quand un client (scsynth) se rattache, comme le fait SCMixer.
+          node -e @'
+          const ws = new WebSocket('ws://127.0.0.1:52525/api/v1/ws', 'vasio.api.v1');
+          const fail = (m) => { console.error(m); process.exit(1); };
+          setTimeout(() => fail('TimoxVasio : engine.start sans réponse.'), 10000);
+          ws.onerror = (e) => fail('TimoxVasio : WebSocket en erreur ' + (e.message || ''));
+          ws.onopen = () => ws.send(JSON.stringify({ id: 'ci-start', command: 'engine.start' }));
+          ws.onmessage = (m) => {
+            const msg = JSON.parse(m.data);
+            if (msg.id !== 'ci-start') return;
+            console.log('TimoxVasio engine.start : ' + JSON.stringify(msg));
+            process.exit(msg.ok === false || msg.error ? 1 : 0);
+          };
+          '@
           "SCMIXER_TEST_AUDIO_DEVICE=ASIO : TimoxVasio" | Out-File $env:GITHUB_ENV -Append
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: engine/package-lock.json
       - name: Cache SuperCollider
         id: sc-cache
         uses: actions/cache@v4
