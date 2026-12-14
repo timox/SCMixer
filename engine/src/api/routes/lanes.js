@@ -122,6 +122,9 @@ function presentLane(lane, session, engine, variants) {
       const state = inserts.find((r) => r.instanceId === step.id);
       step.status = state?.status ?? 'unavailable';
       step.canBypass = state?.status === 'active';
+      // Inspecteur : propriétaire et génération de l'instance (paramètres, interface du plug-in).
+      step.insertOwner = owner;
+      if (state) step.generation = state.generation;
       if (state?.reason) step.reason = state.reason;
       else if (!state)
         step.reason =

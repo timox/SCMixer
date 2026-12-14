@@ -197,7 +197,7 @@ L'essai de la carte commune (§ 9) a montré trois défauts : on se perd entre l
 
 - Au survol d'un lien, un **« + »** apparaît. Clic (ou clic droit sur le lien) : menu « Insérer ici ».
 - Section « **Étapes fixes contournées, à leur place** » : une étape fixe garde sa place dans la chaîne du moteur. Les étapes qui tombent à cet endroit sont proposées avec « Afficher (reste contourné) » ou « Afficher et réactiver » ; les autres sont grisées avec leur place (« avant Égaliseur »).
-- Section « **Depuis la bibliothèque** » : traitements insérables à cet endroit, puis « Rechercher dans la bibliothèque… ».
+- « **Ajouter ici depuis la bibliothèque…** » : la bibliothèque est le seul point d'accès aux traitements et aux effets VST3 ; elle s'ouvre avec cet emplacement comme cible (bandeau « Insertion à l'endroit choisi sur la carte », « Annuler la cible »). Le menu contextuel ne recopie pas la bibliothèque.
 
 ### 10.6 · Menus contextuels
 
@@ -205,7 +205,7 @@ Chaque objet de la carte a son menu au clic droit. L'action la plus courante est
 
 | Objet | Actions |
 |---|---|
-| Étape active | Réglages… (double-clic) · Fiche DSP · Contourner · Insérer avant ▸ · Insérer après ▸ · Remplacer par ▸ · Dupliquer vers un autre couloir ▸ · Retirer (grisé pour une étape fixe : « se contourne ») |
+| Étape active | Réglages… (double-clic) · Fiche DSP · Contourner · Insérer avant ▸ · Insérer après ▸ · Remplacer depuis la bibliothèque… · Dupliquer vers un autre couloir ▸ · Retirer (grisé pour une étape fixe : « se contourne ») |
 | Étape contournée affichée | Réactiver · Masquer · Masquer toutes les contournées de ce couloir · Réglages… · Fiche DSP |
 | Lien | Insérer ici ▸ · Afficher les étapes masquées ici · Aller à l'origine · Aller à la destination |
 | Couloir (en-tête, ligne de liste, entrée du sélecteur) | Ouvrir la carte · Ouvrir dans un enchaînement ▸ · Isoler · Muet · Solo · Renommer… · Masquer de la liste · Supprimer le bus (bus seulement) |
@@ -228,6 +228,7 @@ Le premier clic droit de la session est annoncé une fois par l'astuce « Clic d
 ### 10.8 · Mise en œuvre (13 décembre 2026)
 
 - **Fait** : tout ce qui précède, sauf les actions de la liste ci-dessous. On insère aussi en glissant une tuile de la bibliothèque sur un lien. Le glisser d'une carte la place sur la surface sans changer l'ordre audio ; l'ordre se change par le menu « Déplacer ▸ après … ».
-- **Pas fait**, faute de commande dans le moteur ou de sens sur une carte par couloir : « Remplacer par », « Dupliquer vers un autre couloir », « Renommer », « Isoler », « Niveau d'envoi… » et « Fiche DSP de l'envoi ». « Régler les envois… » ouvre l'éditeur de destinations.
+- **Pas fait** : « Isoler » (une carte montre déjà un seul couloir). « Régler les envois… » ouvre l'éditeur de destinations.
+- **Inspecteur d'une étape VST3** : « Ouvrir l'interface du plug-in » et les paramètres de l'effet (comme dans Inserts par source) ; sinon la raison pour laquelle l'effet n'est pas ouvert.
 - Le menu du fond ajoute « Rétablir l'affichage par défaut des étapes » : il oublie les étapes montrées ou cachées une à une.
 - Rapport : `docs/design/couloirs-carte-2026-12-12/proposition-b/rapport-mise-en-oeuvre.md`.

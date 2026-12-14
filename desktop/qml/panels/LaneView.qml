@@ -113,6 +113,7 @@ ColumnLayout {
         });
     }
     property var vstCatalog: null
+    property var vstInserts: null
     property var sourceModel:null
     property var dspLibrary: null
     property string limitsError: ""
@@ -439,6 +440,12 @@ ColumnLayout {
         dialog.closed.connect(() => dialog.destroy());
         dialog.open();
     }
+    // Bibliothèque ouverte depuis un lien de la carte : couloir et emplacements possibles à cet endroit.
+    property var libraryTarget: null
+    function openLibraryAt(ownerId, candidates, replacing) {
+        libraryTarget = {owner: ownerId, candidates: candidates || [], replacing: replacing || null};
+        libraryOpen = true;
+    }
     function insertAt(ownerId, entry, after) {
         const row = rowOf(ownerId);
         if (!row) return;
@@ -463,6 +470,7 @@ ColumnLayout {
         const body = {type: entry.type};
         if (entry.stage) body.stage = entry.stage;
         if (entry.variantId) body.variantId = entry.variantId;
+        if (entry.pluginPath) body.pluginPath = entry.pluginPath;
         mutate(row, step.id, qsTr("Remplacement demandé…"), done => resources.replaceLaneStep(row.lane.id, step.id, body, row.lane.revision, view, done), "structural", false);
     }
     // « Dupliquer vers un autre couloir » : le type est instancié en fin de couloir, avec les réglages copiés.

@@ -688,7 +688,7 @@ function insertionChoices(lanes, edge, opts) {
     // Mesure du spectre ici : juste après l'étape d'où part le lien (pas après un répartiteur ni une mesure).
     const after = steps.find(s => s.id === edge.source)
     const spectrumPoint = after && after.type !== "splitter" && !isAbsent(after) ? owner.id + "@" + after.id : null
-    return {owner: owner.id, here, elsewhere, insertHere, insertElsewhere, library, spectrumPoint,
+    return {owner: owner.id, candidates, here, elsewhere, insertHere, insertElsewhere, library, spectrumPoint,
             spectrumReason: spectrumPoint ? "" : (after?.type === "splitter" ? "inBand" : "afterStep")}
 }
 

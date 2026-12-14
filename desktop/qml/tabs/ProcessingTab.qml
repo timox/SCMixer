@@ -16,6 +16,7 @@ Item {
     id: tab
     signal insertRequested(string sourceId, string instanceId)
     property var vstCatalog: null
+    property var vstInserts: null
     property var dspLibrary: null
     property var overviewResource: null
     property var processingResources: null
@@ -237,6 +238,7 @@ Item {
             sourceComponent: LaneView {
                 sourceModel:tab.sources
                 vstCatalog: tab.vstCatalog
+                vstInserts: tab.vstInserts
                 dspLibrary: tab.dspLibrary
                 resources: tab.processingResources
                 client: tab.client

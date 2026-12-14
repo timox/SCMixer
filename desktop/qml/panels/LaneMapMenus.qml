@@ -206,21 +206,11 @@ Item {
                 onObjectRemoved: (index, object) => moveMenu.removeItem(object)
             }
         }
-        LaneMapMenu {
-            id: replaceMenu
-            title: qsTr("Remplacer par")
+        LaneMapMenuItem {
+            objectName: "lane-menu-replace"
+            text: qsTr("Remplacer depuis la bibliothèque…")
             enabled: menus.view.editable && (menus.step?.custom === true || menus.step?.type === "vst3")
-            Instantiator {
-                model: replaceMenu.enabled ? menus.libraryAt(menus.stepOwner, menus.previousOf(menus.stepOwner, menus.step.id))
-                    .filter(c => c.entry.type === "processing" && !(c.entry.stage === menus.step.stage && c.entry.variantId === menus.step.variantId)) : []
-                delegate: LaneMapMenuItem {
-                    required property var modelData
-                    text: modelData.entry.label || modelData.entry.stage
-                    onTriggered: menus.view.replaceStep(menus.stepRow, menus.step, modelData.entry)
-                }
-                onObjectAdded: (index, object) => replaceMenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => replaceMenu.removeItem(object)
-            }
+            onTriggered: menus.view.openLibraryAt(menus.stepOwner.id, [menus.previousOf(menus.stepOwner, menus.step.id)], menus.step)
         }
         LaneMapMenu {
             id: duplicateMenu
@@ -412,27 +402,13 @@ Item {
                   : menus.view.spectrumPoints[menus.choices.spectrumPoint] === true ? qsTr("déjà mesuré") : qsTr("sans effet sur le son")
             onTriggered: menus.view.setSpectrumPoint(menus.choices.spectrumPoint, true)
         }
-        LaneMapMenu {
-            id: libraryMenu
-            objectName: "lane-menu-library"
-            title: qsTr("Depuis la bibliothèque")
-            enabled: menus.view.editable
-            Instantiator {
-                model: menus.choices.library.filter(c => c.entry.type !== "vst3")
-                delegate: LaneMapMenuItem {
-                    required property var modelData
-                    text: modelData.entry.label || modelData.entry.type
-                    enabled: !modelData.reason
-                    note: modelData.reason ? menus.reasonText(modelData.reason) : ""
-                    onTriggered: menus.view.insertAt(menus.choices.owner, modelData.entry, modelData.after)
-                }
-                onObjectAdded: (index, object) => libraryMenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => libraryMenu.removeItem(object)
-            }
-        }
+        // La bibliothèque est le seul point d'accès aux traitements et aux effets VST3 : le menu y renvoie,
+        // avec cet emplacement comme cible.
         LaneMapMenuItem {
-            text: qsTr("Rechercher dans la bibliothèque…")
-            onTriggered: menus.view.libraryOpen = true
+            objectName: "lane-menu-library"
+            text: qsTr("Ajouter ici depuis la bibliothèque…")
+            enabled: menus.view.editable
+            onTriggered: menus.view.openLibraryAt(menus.choices.owner, menus.choices.candidates)
         }
         MenuSeparator {}
         // Points d'attache : côté choisi à la main pour chaque bout du lien (enregistré avec les positions).

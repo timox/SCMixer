@@ -10,7 +10,15 @@ import "LanePresentation.js" as Presentation
 ColumnLayout {
     id: library
     required property var controller
-    readonly property var row: controller.currentRow
+    readonly property var target: controller.libraryTarget
+    readonly property var row: target ? (controller.rowOf(target.owner) || controller.currentRow) : controller.currentRow
+    // Emplacement retenu pour une entrée quand la bibliothèque vise un lien : dernier emplacement permis.
+    function targetAfter(offer) {
+        if (!target) return undefined;
+        let after;
+        for (const c of target.candidates) if ((offer.after || []).includes(c)) after = c;
+        return after;
+    }
     readonly property var offers: {
         const choices = [];
         for (const offer of row?.owner.library || []) {
@@ -34,6 +42,21 @@ ColumnLayout {
         return choices;
     }
     spacing: 4
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !!library.target
+        Label {
+            Layout.fillWidth: true
+            text: library.target?.replacing ? qsTr("Remplacement de l’étape choisie sur la carte") : qsTr("Insertion à l’endroit choisi sur la carte")
+            color: Theme.accent
+            elide: Text.ElideRight
+        }
+        ActionButton {
+            objectName: "lane-library-target-clear"
+            text: qsTr("Annuler la cible")
+            onClicked: library.controller.libraryTarget = null
+        }
+    }
     Label {
         Layout.fillWidth: true
         text: library.row?.title || ""
@@ -67,10 +90,32 @@ ColumnLayout {
             width: ListView.view.width
             required property var modelData
             readonly property var offer: modelData
+            // Remplacement : seuls un traitement ou un effet VST3 remplacent une étape (pas de répartiteur, de
+            // sélecteur ni de somme), et seulement à la place de l'étape visée.
+            readonly property bool replaceable: ["processing", "vst3"].includes(offer.type) && library.targetAfter(offer) !== undefined
             readonly property bool allowed: library.controller.editable && !offer.reason && !!offer.after?.length
+                                            && (!library.target?.replacing || replaceable)
             property var dropRow: null
             readonly property var targetRow: dropRow || library.row
             readonly property var targetOffer: library.controller.matchingOffer(targetRow, offer)
+            // Clic (souris ou clavier) : à l'endroit visé depuis la carte s'il y en a un, sinon choix de la position.
+            // En remplacement, seuls traitements et effets VST3 sont proposés (allowed) ; jamais de repli sur
+            // une insertion.
+            function activate() {
+                const after = library.targetAfter(offer);
+                if (library.target?.replacing) {
+                    if (replaceable && after !== undefined) {
+                        library.controller.replaceStep(library.row, library.target.replacing, offer);
+                        library.controller.libraryTarget = null;
+                    }
+                    return;
+                }
+                if (library.target && after !== undefined && offer.type !== "selector" && !(offer.type === "splitter" && library.row?.depth)) {
+                    library.controller.insert(library.row, offer, after);
+                    library.controller.libraryTarget = null;
+                } else
+                    openPlacement();
+            }
             function openPlacement() {
                 dropRow = null;
                 placement.open();
@@ -116,7 +161,7 @@ ColumnLayout {
                     border.color: tile.visualFocus ? Theme.focusRing : "transparent"
                 }
                 enabled: entry.allowed
-                onClicked: entry.openPlacement()
+                onClicked: entry.activate()
                 MouseArea {
                     id: pointer
                     anchors.fill: parent
@@ -144,7 +189,7 @@ ColumnLayout {
                                 entry.deposit(hit.after, library.controller.rows.find(r => r.owner.id === hit.owner));
                             library.controller.dropHint = null;
                         } else if (containsMouse)
-                            entry.openPlacement();
+                            entry.activate();
                         dragging = false;
                     }
                     onCanceled: {
