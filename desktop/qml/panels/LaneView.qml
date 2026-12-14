@@ -41,7 +41,6 @@ ColumnLayout {
     property var editQueue: ({})
     // Dernière révision rendue par une réponse du moteur, par couloir (peut précéder lanes.changed).
     property var knownRevisions: ({})
-    onPendingChanged: flushEdit()
     function laneRevision(laneId) {
         const lane = lanes.find(l => l.id === laneId);
         return Math.max(lane ? lane.revision : -1, knownRevisions[laneId] ?? -1);
@@ -665,6 +664,8 @@ ColumnLayout {
                 } else
                     undo = null;
             }
+            // La commande est terminée et les liaisons de pending sont à jour.
+            flushEdit();
         });
     }
     function move(lane, step, after, reversing) {
@@ -714,7 +715,7 @@ ColumnLayout {
         mutate(row, row.owner.id, qsTr("Écoute demandée…"), done => resources.monitorLane(row.lane.id, patch, row.lane.revision, view, done), "monitor", reversing);
     }
     function flushEdit() {
-        if (pending)
+        if (!editable)
             return;
         const key = Object.keys(editQueue)[0];
         if (!key)
@@ -728,9 +729,12 @@ ColumnLayout {
             flushEdit();
     }
     function sendEdit(laneId, stepId, fields) {
+        const connection = epoch;
         const revision = laneRevision(laneId);
         mutate(null, stepId, qsTr("Modification demandée…"), done => resources.editLaneStep(laneId, stepId, fields, revision, view, (reply, error) => {
             // Refus : les valeurs en attente pour ce couloir partaient de la même base ; elles sont abandonnées.
+            if (connection !== epoch)
+                return;
             if (error) {
                 const kept = {};
                 for (const k in editQueue)
