@@ -776,6 +776,11 @@ export class EngineProcess extends EventEmitter {
         }
         if (event.type === 'masterSpectrum' && this.analyzer.state().state !== 'running') return;
         if (event.type === 'laneSpectrum' && !ctx.laneSpectrum?.has(event.data.point)) return;
+        if (event.type === 'laneSpectrumPlacement') {
+          if (!ctx.laneSpectrum?.size) return;
+          ctx.laneSpectrumUnplaced = event.data.unplaced.filter((point) => ctx.laneSpectrum.has(point));
+          event.data = { unplaced: [...ctx.laneSpectrumUnplaced] };
+        }
         this.emit('meter', event);
       }
     });

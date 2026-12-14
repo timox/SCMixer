@@ -94,6 +94,11 @@ export class MeterRelay {
       if (address === '/mx/runtime') return this.#runtime(args);
       if (address === '/mx/spectrum') return this.#spectrum(args);
       if (address === '/mx/lane-spectrum') return this.#laneSpectrum(args);
+      // Points de spectre reposés par sclang (ouverture ou retrait d'un insert VST3) : ceux qui n'ont pas de nœud.
+      if (address === '/mx/lane-spectrum-placement')
+        return args.every((a) => typeof a === 'string')
+          ? { type: 'laneSpectrumPlacement', data: { unplaced: args } }
+          : null;
       return null;
     } catch {
       return null;

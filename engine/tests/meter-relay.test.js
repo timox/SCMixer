@@ -170,6 +170,13 @@ test('laneSpectrum : couloir absent, nombre de bandes faux ou valeur non finie i
   const values = Array(31).fill(0.5);
   assert.equal(relay().handle({ address: '/mx/lane-spectrum', args: [1001, ...values] }), null);
   assert.equal(relay().handle({ address: '/mx/lane-spectrum', args: ['', ...values] }), null);
+  // Points reposés par sclang après un insert VST3 : liste des points sans nœud.
+  assert.deepEqual(relay().handle({ address: '/mx/lane-spectrum-placement', args: ['lane-1@vst'] }), {
+    type: 'laneSpectrumPlacement',
+    data: { unplaced: ['lane-1@vst'] },
+  });
+  assert.deepEqual(relay().handle({ address: '/mx/lane-spectrum-placement', args: [] }).data.unplaced, []);
+  assert.equal(relay().handle({ address: '/mx/lane-spectrum-placement', args: [3] }), null);
   assert.equal(relay().handle({ address: '/mx/lane-spectrum', args: ['lane-1', ...values.slice(1)] }), null);
   assert.equal(relay().handle({ address: '/mx/lane-spectrum', args: ['lane-1', NaN, ...values.slice(1)] }), null);
 });

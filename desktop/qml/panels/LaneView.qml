@@ -823,6 +823,10 @@ ColumnLayout {
                         [data.band]: data.reductionDb
                     })
                 });
+            if (type === "laneSpectrumPlacement") {
+                view.spectrumUnplaced = data?.unplaced ? Array.from(data.unplaced) : [];
+                return;
+            }
             if (type === "laneSpectrum") {
                 // Les bandes arrivent en séquence Qt (QVariantList) : Array.isArray ne les reconnaît pas.
                 const bands = typeof data?.bands === "object" && data.bands !== null ? Array.from(data.bands) : [];

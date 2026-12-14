@@ -160,6 +160,13 @@ export const EVENT_CATALOG = Object.freeze({
     emitter: 'engine/src/runtime/meter-relay.js',
     subscribers: ['LaneView.qml'],
   },
+  laneSpectrumPlacement: {
+    kind: 'status',
+    id: null,
+    revision: null,
+    emitter: 'engine/src/runtime/meter-relay.js (points reposés par sclang après un insert VST3)',
+    subscribers: ['LaneView.qml'],
+  },
 });
 
 // Un événement d'objet suit la convention `<objet>.changed` et porte son identité et sa révision.
