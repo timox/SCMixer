@@ -312,6 +312,9 @@ test("aucune constante figée en position d'argument d'un UGen audité", async (
     (c.ugen === 'Lag' && c.index === 1 && c.value === 0.01 && /^mx_(eq_|output_(base|eq))/.test(name)) || // anti-clic du sélecteur Mute/Solo
     (c.ugen === 'DelayN' && c.index === 1) || // maxdelaytime de CompanderD : borne du contrat (attackMs)
     (c.ugen === 'Pan2' && c.index === 2) || // level interne de Splay (largeur >= 3), vérifié ci-dessous
+    (name === 'mx_laneSpectrum_2' &&
+      ((c.ugen === 'Clip' && ((c.index === 1 && c.value === -1) || (c.index === 2 && c.value === 1))) ||
+        (c.ugen === 'Select' && c.index === 1 && c.value === -2))) || // Domaine de corrélation et sentinelle sans variance, hors signal.
     (c.ugen === 'LPF' && c.index === 1 && c.value === 8 && /^mx_laneSpectrum_\d+$/.test(name)) || // lissage RMS de mesure documenté, hors chemin audio
     (c.ugen === 'Clip' && c.index >= 1 && /^mx_(hp|lp|mix_)/.test(name)); // bornage 0..1 du domaine de linexp (hp, lp) et de levelComp de Splay (mix) ; jamais en sortie
   for (const [name, def] of await defs()) {
@@ -522,10 +525,18 @@ test('spectre de couloir : SynthDefs introspectées en mono, stéréo et trois c
     assert.ok(def, 'SynthDef de spectre absente pour ' + width + ' canaux');
     assert.deepEqual([...def.controls.keys()], ['bus']);
     assert.equal(def.controls.get('bus').value, 0);
-    assert.deepEqual(def.spectrum, { filters: 62, values: width <= 2 ? 32 : 31, rate: 15 });
+    assert.deepEqual(def.spectrum, { filters: 62, values: [35, 38, 37][width - 1], rate: 15 });
     assert.deepEqual(
       def.consts,
-      Array.from({ length: 31 }, () => ({ ugen: 'LPF', index: 1, value: 8 })),
+      Array.from({ length: 31 }, () => ({ ugen: 'LPF', index: 1, value: 8 })).concat(
+        width === 2
+          ? [
+              { ugen: 'Clip', index: 1, value: -1 },
+              { ugen: 'Clip', index: 2, value: 1 },
+              { ugen: 'Select', index: 1, value: -2 },
+            ]
+          : [],
+      ),
     );
   }
 });

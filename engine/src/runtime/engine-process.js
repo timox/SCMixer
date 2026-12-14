@@ -731,6 +731,7 @@ export class EngineProcess extends EventEmitter {
       (meterId) => this.resolveSourceId(meterId) ?? null,
       (sourceId) => this.#session.sources.find((s) => s.id === sourceId)?.inputs,
     );
+    ctx.relay = relay;
     let staleStatuses = 0;
     ctx.listener.on('message', (message) => {
       if (this.#ctx !== ctx) return;
@@ -744,6 +745,11 @@ export class EngineProcess extends EventEmitter {
         ctx.vst?.crashed(String(message.args[0]));
         return;
       }
+      if (
+        ['/mx/lane-loudness', '/mx/lane-spectrum'].includes(message.address) &&
+        !ctx.laneSpectrum?.has(message.args?.[0])
+      )
+        return;
       const event = relay.handle(message);
       if (!event) return;
       if (event.type === 'engineRuntimeChanged') {
@@ -1234,6 +1240,7 @@ export class EngineProcess extends EventEmitter {
   }
 
   #publishLaneSpectrumPlacement(ctx) {
+    ctx.relay?.retainPoints(ctx.laneSpectrum);
     this.emit('meter', {
       type: 'laneSpectrumPlacement',
       data: { unplaced: [...ctx.laneSpectrumUnplaced], bandsHz: [...LANE_SPECTRUM_BANDS_HZ] },

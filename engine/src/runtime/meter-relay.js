@@ -1,5 +1,6 @@
 import { parseSpectrumPoint } from '../contract/lanes.js';
 
+import { Loudness, lufs } from './loudness.js';
 const FLOOR_DB = -120;
 const OUTPUTS = [
   ['master', 'left'],
@@ -33,7 +34,17 @@ function maxOf(values) {
  * `handle` renvoie null pour tout message non reconnu ou invalide (jamais d'exception).
  */
 export class MeterRelay {
+  #meters = new Map();
   #resolveSourceId;
+
+  retainPoints(points) {
+    for (const key of this.#meters.keys()) if (!points.has(key)) this.#meters.delete(key);
+  }
+
+  #meter(point) {
+    if (!this.#meters.has(point)) this.#meters.set(point, { peaks: [], invalid: false });
+    return this.#meters.get(point);
+  }
   #resolveInputs;
 
   constructor(resolveSourceId, resolveInputs) {
@@ -93,6 +104,27 @@ export class MeterRelay {
       }
       if (address === '/mx/runtime') return this.#runtime(args);
       if (address === '/mx/spectrum') return this.#spectrum(args);
+      if (address === '/mx/lane-loudness') {
+        const [point, node, count, power, short] = args;
+        if (
+          typeof point !== 'string' ||
+          !point ||
+          !Number.isInteger(node) ||
+          !Number.isInteger(count) ||
+          count < 1 ||
+          ![power, short].every((v) => Number.isFinite(v) && v >= 0)
+        )
+          return null;
+        const meter = this.#meter(point);
+        if (meter.node !== node) {
+          meter.node = node;
+          meter.loudness ??= new Loudness();
+          meter.loudness.restartWindow();
+          meter.peaks = [];
+        }
+        meter.loudness.add(count, power, short);
+        return null;
+      }
       if (address === '/mx/lane-spectrum') return this.#laneSpectrum(args);
       // Points de spectre reposés par sclang (ouverture ou retrait d'un insert VST3) : ceux qui n'ont pas de nœud.
       if (address === '/mx/lane-spectrum-placement')
@@ -166,16 +198,31 @@ export class MeterRelay {
     };
   }
 
-  /** args : [point, 31 amplitudes] ; sclang a déjà converti le nœud d'analyse en point (« couloir[@étape] »). */
+  /** args : [point, 31 amplitudes, mesures facultatives] ; sclang a déjà converti le nœud d'analyse en point (« couloir[@étape] »). */
   #laneSpectrum(args) {
     const [point, ...values] = args;
-    if (typeof point !== 'string' || !point || ![31, 33].includes(values.length) || !values.every(Number.isFinite))
+    if (typeof point !== 'string' || !point || ![31, 33, 38].includes(values.length) || !values.every(Number.isFinite))
       return null;
     const data = { ...parseSpectrumPoint(point), point, bands: values.slice(0, 31).map(toDb) };
-    if (values.length === 33) {
+    if (values.length >= 33) {
       const [peak, power] = values.slice(31);
       data.peakDb = toDb(peak);
-      if (power >= 0) data.momentaryLufs = power > 0 ? -0.691 + 10 * Math.log10(power) : null;
+      if (power >= 0) data.momentaryLufs = lufs(power);
+      if (values.length === 38) {
+        const [bad, rms, offset, correlation, truePeak] = values.slice(33);
+        const meter = this.#meter(point);
+        meter.invalid ||= bad > 0;
+        meter.peaks.push(peak);
+        if (meter.peaks.length > 6) meter.peaks.shift();
+        data.invalidSignal = meter.invalid;
+        data.rmsDb = toDb(rms);
+        data.dcOffset = offset;
+        data.crestDb =
+          rms > 0 && meter.peaks.length === 6 ? Math.max(0, toDb(Math.max(...meter.peaks)) - data.rmsDb) : null;
+        if (correlation >= -1 && correlation <= 1) data.correlation = correlation;
+        if (truePeak >= 0) data.truePeakDbtp = toDb(truePeak);
+        if (meter.loudness) Object.assign(data, meter.loudness);
+      }
     }
     return { type: 'laneSpectrum', data };
   }

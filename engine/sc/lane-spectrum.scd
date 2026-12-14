@@ -6,16 +6,51 @@
 ~mxLaneSpectrumTargets = Dictionary.new;
 ~mxLaneSpectrumLast = nil;
 
-~mxLaneSpectrumDef = { |width, bands, rate, fs = 48000|
+~mxLaneSpectrumDef = { |width, bands, rate, fs = 48000, blockSize = 64|
   var name = ~mxDefName.(\laneSpectrum, width);
   // dsp:begin mx_laneSpectrum_{width}
   SynthDef(name, { |bus|
-    var input = In.ar(bus, width);
-    var mid = Mix(input) / width;
+    var raw = In.ar(bus, width);
+    var input = Sanitize.ar(raw);
     var tick = Impulse.kr(rate);
+    // Détecter le défaut avant nettoyage, sans modifier le bus audio.
+    var bad = Peak.kr(CheckBadValues.ar(raw, 0, 0), tick).asArray.reduce(\max);
+    var mid = Mix(input) / width;
     var peak = Peak.kr(input, tick).asArray.reduce(\max);
+    // Moyennes glissantes par blocs complets : aucun échantillon sauté à la décimation.
+    var average = { |sig, seconds|
+      var n = (seconds * fs / blockSize).round(1).max(1);
+      var block = A2K.kr(RunningSum.ar(sig, blockSize)) / blockSize;
+      RunningSum.kr(block, n) / n
+    };
+    var energy = average.(input.squared, 0.4).asArray.max(0);
+    var rms = (Mix(energy) / width).sqrt;
+    var means = average.(input, 0.4).asArray;
+    var offset = means.abs.reduce(\max);
+    var correlation = if(width == 2) {
+      var covariance = average.(input[0] * input[1], 0.4) - (means[0] * means[1]);
+      var variance = (energy - means.squared).max(0);
+      var norm = (variance[0] * variance[1]).sqrt;
+      Select.kr(norm > 0, [-2, (covariance / norm.max(1e-30)).clip(-1,1)])
+    } { -2 };
+    // Estimation inter-échantillons x4, sinc fenêtrée de Hann, 16 taps par phase.
+    // Les coefficients sont calculés une seule fois lors de la construction de la SynthDef.
+    var truePeak = if(width <= 2) {
+      var taps = Array.new(16);
+      taps.add(input);
+      15.do { taps.add(Delay1.ar(taps.last)) };
+      [0.25,0.5,0.75].collect { |phase|
+        var weights = Array.fill(16,{ |i|
+          var x = (i - 7 - phase) * pi;
+          x.sin / x * (0.5 + (0.5 * (x / 8).cos))
+        });
+        var sample = Mix(taps * (weights / weights.sum));
+        Peak.kr(sample,tick).asArray.reduce(\max)
+      }.reduce(\max).max(peak)
+    } { -1 };
+    var short = -1;
     // ITU-R BS.1770 : deux biquads K par canal, puis somme des puissances (pas du mid).
-    // Sans affectation des haut-parleurs au-delà de la stéréo, seule la crête est publiée.
+    // Pas de LUFS au-delà de la stéréo sans affectation des haut-parleurs.
     var power = if(width <= 2) {
       var k = (pi * 1681.974450955533 / fs).tan, t = k / 0.7071752369554196;
       var h = 10 ** (3.999843853973347 / 20), b = h ** 0.4996667741545416;
@@ -25,14 +60,19 @@
       var r = (pi * 38.13547087602444 / fs).tan, u = r / 0.5003270373238773;
       var e = 1 + u + r.squared;
       var weighted = SOS.ar(shelf, 1, -2, 1, 2 * (1 - r.squared) / e, (u - 1 - r.squared) / e);
-      var samples = (fs * 0.4).round.asInteger;
-      A2K.kr(RunningSum.ar(Mix(weighted.squared), samples) / samples).max(0)
+      var sum = Mix(weighted.squared);
+      var momentary = average.(sum,0.4).max(0);
+      var clock = Impulse.kr(10);
+      var count = PulseCount.kr(clock);
+      short = average.(sum,3).max(0);
+      SendReply.kr(clock, '/mx/lane-loudness', [count, momentary, short]);
+      momentary
     } { -1 };
     var values = bands.collect { |hz|
       var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);
       A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)
     };
-    SendReply.kr(tick, '/mx/lane-spectrum', values ++ [peak, power]);
+    SendReply.kr(tick, '/mx/lane-spectrum', values ++ [peak, power, bad, rms, offset, correlation, truePeak]);
   });
   // dsp:end mx_laneSpectrum_{width}
 };
@@ -40,7 +80,7 @@
 ~mxLaneSpectrumEnsure = { |server, width, bands, rate|
   var name = ~mxDefName.(\laneSpectrum, width);
   if(~mxLaneSpectrumDefs.includes(name).not) {
-    ~mxLaneSpectrumDef.(width, bands, rate, server.sampleRate).add;
+    ~mxLaneSpectrumDef.(width, bands, rate, server.sampleRate, server.options.blockSize).add;
     ~mxSync.(server);
     if(~mxSynthDefLoaded.(server, name, ~mxSynthDefTimeout).not) {
       Error("Analyse de couloir non chargée : " ++ name).throw;

@@ -26,7 +26,7 @@ Server.default = server;
 (root +/+ "sc" +/+ "graph.scd").load;
 
 server.waitForBoot({
-  var input, bus, outBus, group, route, writer, reply, bands, db, peakOf, tree, query, nodes;
+  var tone, sourceId, input, bus, outBus, group, route, writer, reply, bands, db, peakOf, tree, query, nodes;
   try {
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     ~mxServer = server;
@@ -38,12 +38,16 @@ server.waitForBoot({
     input = Bus.audio(server, 2);
     bus = Bus.audio(server, 2);
     outBus = Bus.audio(server, 2);
-    SynthDef(\mxLaneSpectrumToneTest, { |bus, freq| Out.ar(bus, SinOsc.ar(freq, 0, 0.1) ! 2) }).add;
+    SynthDef(\mxLaneSpectrumToneTest, { |bus, freq, bad=0, offset=0, test=0|
+      var sine = SinOsc.ar(freq,0,0.1);
+      var other = SinOsc.ar(SampleRate.ir / 4, pi/4, 0.1);
+      Out.ar(bus, (Select.ar(test, [sine ! 2, [other,other.neg]]) + offset) / K2A.ar(1 - bad))
+    }).add;
     SynthDef(\mxLaneSpectrumRouteTest, { |input, bus| Out.ar(bus, In.ar(input, 2) * 2) }).add;
     SynthDef(\mxLaneSpectrumSinkTest, { |bus| In.ar(bus, 2) }).add;
     ~mxSync.(server);
     // Source : la sinusoïde de 997 Hz est doublée dans le groupe ; la fin du couloir est après le groupe.
-    Synth.head(server.defaultGroup, \mxLaneSpectrumToneTest, [\bus, input.index, \freq, 997]);
+    tone = Synth.head(server.defaultGroup, \mxLaneSpectrumToneTest, [\bus, input.index, \freq, 997]);
     group = Group.tail(server.defaultGroup);
     route = Synth.head(group, \mxLaneSpectrumRouteTest, [\input, input.index, \bus, bus.index]);
     ~mxSources["src-1"] = (group: group, bus: bus, width: 2);
@@ -74,11 +78,17 @@ server.waitForBoot({
     waitFor.({ nodes.every { |id| received[id].notNil } });
     ~mxLaneSpectrumTargets.keysValuesDo { |id, lane|
       var values = received[id];
-      check.(values.notNil and: { values.size == 33 }, "trame absente ou incomplète : " ++ lane);
+      check.(values.notNil and: { values.size == 38 }, "trame absente ou incomplète : " ++ lane);
       if(lane == "l-src") {
         check.(peakOf.(values) == 17, "bande de 1 kHz attendue pour la source : " ++ peakOf.(values));
         check.(values[31].inclusivelyBetween(0.199, 0.201), "crête stéréo : " ++ values[31]);
         check.(((10 * values[32].log10) - 0.691).inclusivelyBetween(-14.3, -13.7), "puissance K : " ++ values[32]);
+        sourceId = id;
+        check.(values[33] == 0, "signal valide");
+        check.(values[34].inclusivelyBetween(0.14,0.143), "RMS stéréo");
+        check.(values[35] < 0.001, "composante continue");
+        check.(values[36].inclusivelyBetween(0.999,1), "corrélation");
+        check.(values[37].inclusivelyBetween(0.199,0.201), "crête interpolée");
         // Mid après le groupe : amplitude 0,2, soit −17 dB RMS ; avant le groupe on lirait −23 dB.
         check.(db.(values[17]).inclusivelyBetween(-19, -15), "niveau en fin de couloir : " ++ db.(values[17]));
         check.(db.(values[17]) - db.(values[8]) > 20, "sélectivité de la bande de 1 kHz");
@@ -90,6 +100,19 @@ server.waitForBoot({
     query.value;
     check.(nodes.every { |id| tree.includes(id) }, "nœuds d'analyse absents de l'arbre");
 
+    // Crête entre échantillons, opposition de phase : le mid est silencieux, pas les canaux.
+    tone.set(\test,1);
+    0.6.wait;
+    check.(received[sourceId][36] < -0.99, "opposition de phase");
+    check.(received[sourceId][31].inclusivelyBetween(0.139,0.144), "crête échantillonnée");
+    check.(received[sourceId][37].inclusivelyBetween(0.19,0.21), "crête entre échantillons");
+    tone.set(\offset,0.2); 0.6.wait;
+    check.(received[sourceId][35].inclusivelyBetween(0.399,0.401), "continu après gain");
+    tone.set(\bad,1);
+    waitFor.({ received[sourceId][33] > 0 });
+    check.(received[sourceId][33] > 0, "anomalie absente");
+    tone.set(\bad,0); 0.6.wait;
+    check.(received[sourceId][33] == 0 and: { received[sourceId][34] > 0.4 }, "reprise de mesure");
     // Reconstruction : les anciens nœuds disparaissent, un seul couloir reste analysé.
     reply = ~mxLaneSpectrumSet.([["l-out", "output", "cue"]], bands, 15);
     check.(reply == "ok|", "réponse après reconstruction : " ++ reply);

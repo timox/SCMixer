@@ -757,6 +757,31 @@ export const INTERNAL_SYNTH_DEFS = {
       ),
     ),
     group(
+      'Diagnostic et mesures temporelles',
+      ['CheckBadValues.ar', 'Sanitize.ar', 'RunningSum.kr', 'Delay1.ar', 'PulseCount.kr', 'Select.kr', 'Clip.kr'],
+      audio,
+      fixed(
+        'id, post, replace',
+        'CheckBadValues détecte les valeurs non finies ou dénormalisées sans journalisation (id et post à 0). Sanitize les remplace par zéro dans la copie analysée.',
+        'Analyse seule, sans écriture sur le bus. Le défaut reste visible jusqu’au retrait du point.',
+      ),
+      fixed(
+        'numsamp',
+        'Moyennes par bloc puis sur 400 ms pour RMS, continu et corrélation centrée. Sur 3 s pour le niveau court.',
+        'Fenêtres arrondies au bloc audio. Corrélation stéréo bornée à ±1, absente sans variance.',
+      ),
+      fixed(
+        'trig',
+        'Comptage à 10 Hz pour les blocs de sonie intégrée et pas de 1 s pour la plage de sonie.',
+        'Blocs de 400 ms tous les 100 ms. Mesure depuis la pose de la sonde.',
+      ),
+      fixed(
+        'in',
+        'Estimation des crêtes entre échantillons par interpolation ×4.',
+        'Trois phases de sinc à fenêtre de Hann de 16 échantillons avec Delay1. Mono et stéréo.',
+      ),
+    ),
+    group(
       'Peak.kr / SOS.ar / RunningSum.ar',
       ['Peak.kr', 'SOS.ar', 'RunningSum.ar', 'A2K.kr', 'Impulse.kr'],
       audio,

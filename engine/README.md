@@ -149,3 +149,13 @@ engine.cmd stop
 ## Publication des tranches dans TimoxVasio
 
 Les noms, canaux, niveaux et mutes des paires d'entrée sont publiés avec les routes Master/Cue. Les changements de nom et de niveau suivent les mutations confirmées, sans nouvelle attente des buffers audio. Le mixer conserve les entrées multiples et les affectations du moteur existant. Voir [le fonctionnement de l'intégration](../docs/timoxvasio-console-publication.md).
+
+### Diagnostic d’un couloir
+
+Sur la carte, ouvrir le menu du lien après un traitement et choisir **Mesurer le spectre ici**. Cliquer sur la sonde pour lire les mesures détaillées. Placer une seconde sonde après le traitement suivant pour comparer. Une sonde lit le bus sans le modifier. Après le mix d’une source, le bus privé reste en amont des gains d’envoi. Pour contrôler le signal reçu, mesurer également dans le couloir de destination.
+
+- Le spectre analyse la moyenne des canaux. Si elle est silencieuse avec un niveau RMS élevé, contrôler la corrélation stéréo. Une valeur proche de −1 signale une opposition de phase.
+- Le niveau RMS, la corrélation centrée et la composante continue sont calculés sur 400 ms. Le pourcentage indique la plus grande moyenne absolue par canal, rapportée à la pleine échelle. Le facteur de crête compare le pic des six dernières trames au RMS.
+- En mono et stéréo, la sonie utilise la pondération K par canal. Les fenêtres de 400 ms et de 3 s sont arrondies au bloc audio. Les mesures intégrées utilisent des classes de 0,1 LU, un seuil absolu de −70 LUFS et des seuils relatifs de −10 LU pour la sonie intégrée et −20 LU pour la plage de sonie. La crête vraie est une estimation par interpolation ×4. Ces mesures servent au diagnostic.
+- Un tiret indique une valeur absente, indéfinie ou en cours de calcul. Le signalement des échantillons invalides ou dénormalisés reste visible pendant la mesure. Retirer la sonde puis la reposer pour recommencer. Une interruption de la mesure met fin à l’historique.
+- Si le vumètre reste élevé sans musique, vérifier les réglages **Décalage**. Le **Filtre anti-DC · 5 Hz** de l’entrée élimine une composante continue avant le vumètre. Il est désactivé par défaut et conserve les réglages de la session.
