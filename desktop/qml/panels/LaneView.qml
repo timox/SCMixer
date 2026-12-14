@@ -34,11 +34,18 @@ ColumnLayout {
     readonly property bool connected: client?.connected === true
     readonly property bool editable: connected && running && !pending && !readError
     // Réglages (potentiomètres) : jamais désactivés par une commande en cours, sinon le glissement est coupé
-    // au premier envoi. Les valeurs reçues pendant la commande sont fusionnées et partent à la révision suivante.
+    // au premier envoi. Les valeurs reçues pendant la commande sont fusionnées par étape et partent dès la fin de
+    // la commande, à la révision rendue par le moteur.
     readonly property bool adjustable: connected && running && !readError
-    property var editQueue: null
+    // File des réglages : {"couloir/étape": {laneId, stepId, fields}}.
+    property var editQueue: ({})
+    // Dernière révision rendue par une réponse du moteur, par couloir (peut précéder lanes.changed).
+    property var knownRevisions: ({})
     onPendingChanged: flushEdit()
-    onLanesChanged: flushEdit()
+    function laneRevision(laneId) {
+        const lane = lanes.find(l => l.id === laneId);
+        return Math.max(lane ? lane.revision : -1, knownRevisions[laneId] ?? -1);
+    }
 
     function refresh() {
         const read = ++readId;
@@ -619,6 +626,9 @@ ColumnLayout {
         action((reply, error) => {
             if (connection !== epoch)
                 return;
+            // Révision rendue avant la fin de `pending` : la file en attente part sur cette base.
+            if (!error && reply?.lane?.id && Number.isFinite(reply.lane.revision))
+                knownRevisions = Object.assign({}, knownRevisions, {[reply.lane.id]: reply.lane.revision});
             pending = "";
             message = error || "";
             refused = error ? key : "";
@@ -704,37 +714,50 @@ ColumnLayout {
         mutate(row, row.owner.id, qsTr("Écoute demandée…"), done => resources.monitorLane(row.lane.id, patch, row.lane.revision, view, done), "monitor", reversing);
     }
     function flushEdit() {
-        const q = editQueue;
-        if (!q || pending)
+        if (pending)
             return;
-        const row = rows.find(r => r.lane.id === q.laneId && r.steps.some(s => s.id === q.stepId));
-        if (!row) {
-            editQueue = null;
+        const key = Object.keys(editQueue)[0];
+        if (!key)
             return;
-        }
-        if (row.lane.revision === q.revision)
-            return; // la révision produite par la commande précédente n'est pas encore arrivée
-        editQueue = null;
-        edit(row, {
-            id: q.stepId
-        }, q.fields, false);
+        const q = editQueue[key], rest = Object.assign({}, editQueue);
+        delete rest[key];
+        editQueue = rest;
+        if (lanes.some(l => l.id === q.laneId && (l.steps || []).some(s => s.id === q.stepId)))
+            sendEdit(q.laneId, q.stepId, q.fields);
+        else
+            flushEdit();
+    }
+    function sendEdit(laneId, stepId, fields) {
+        const revision = laneRevision(laneId);
+        mutate(null, stepId, qsTr("Modification demandée…"), done => resources.editLaneStep(laneId, stepId, fields, revision, view, (reply, error) => {
+            // Refus : les valeurs en attente pour ce couloir partaient de la même base ; elles sont abandonnées.
+            if (error) {
+                const kept = {};
+                for (const k in editQueue)
+                    if (editQueue[k].laneId !== laneId)
+                        kept[k] = editQueue[k];
+                editQueue = kept;
+            }
+            done(reply, error);
+        }), "step", false);
     }
     function edit(row, step, fields, reversing) {
-        if (!reversing && (pending || !lanes.some(l => l.id === row.lane.id && l.revision === row.lane.revision))) {
-            const same = editQueue && editQueue.laneId === row.lane.id && editQueue.stepId === step.id;
-            const merged = Object.assign({}, same ? editQueue.fields : {}, fields);
-            if (same && editQueue.fields.settings && fields.settings)
-                merged.settings = Object.assign({}, editQueue.fields.settings, fields.settings);
-            editQueue = {
-                laneId: row.lane.id,
-                stepId: step.id,
-                revision: same ? editQueue.revision : row.lane.revision,
-                fields: merged
-            };
-            flushEdit();
+        if (reversing) {
+            mutate(row, step.id, qsTr("Modification demandée…"), done => resources.editLaneStep(row.lane.id, step.id, fields, row.lane.revision, view, done), "step", true);
             return;
         }
-        mutate(row, step.id, qsTr("Modification demandée…"), done => resources.editLaneStep(row.lane.id, step.id, fields, row.lane.revision, view, done), "step", reversing);
+        const key = row.lane.id + "/" + step.id, previous = editQueue[key];
+        const merged = Object.assign({}, previous ? previous.fields : {}, fields);
+        if (previous?.fields.settings && fields.settings)
+            merged.settings = Object.assign({}, previous.fields.settings, fields.settings);
+        editQueue = Object.assign({}, editQueue, {
+            [key]: {
+                laneId: row.lane.id,
+                stepId: step.id,
+                fields: merged
+            }
+        });
+        flushEdit();
     }
     function cut(row, step, add, hz) {
         if (!step.canEditCuts || !Number.isFinite(hz))
@@ -819,7 +842,8 @@ ColumnLayout {
         ++epoch;
         ++readId;
         pending = "";
-        editQueue = null;
+        editQueue = ({});
+        knownRevisions = ({});
         insertion = null;
         undo = null;
         lanes = [];

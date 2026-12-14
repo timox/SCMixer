@@ -612,27 +612,41 @@ Rectangle {
         // Potentiomètre glissé pendant une commande : le réglage reste actif, les valeurs intermédiaires sont
         // fusionnées et partent en une commande à la révision suivante.
         function test_laneSettingsCoalescedWhileCommandPending() {
-            const lane={id:"drag-lane",kind:"source",sourceId:stateFixture.sources[0].id,name:"Source A",width:2,revision:2,
-                steps:[{id:"d1",type:"processing",stage:"eq",model:"mx_eq_2",bypass:false,canBypass:true,custom:true,settings:{low:0.5,mid:0.5,high:0.5,rangeDb:12}}]}
+            const steps=[{id:"d1",type:"processing",stage:"eq",model:"mx_eq_2",bypass:false,canBypass:true,custom:true,settings:{low:0.5,mid:0.5,high:0.5,rangeDb:12}},
+                         {id:"d2",type:"processing",stage:"smoothing",model:"mx_smoothing_2",bypass:false,canBypass:true,custom:true,settings:{amount:0.5,controlLag:0}}]
+            const lane={id:"drag-lane",kind:"source",sourceId:stateFixture.sources[0].id,name:"Source A",width:2,revision:2,steps}
             targets.laneData=[lane]; targets.change=null
             mouseClick(child(tab,"pick-lanes"))
             try {
                 const view=laneView()
                 tryVerify(()=>view.editable && view.rows.length===1 && view.rows[0].lane.id==="drag-lane")
-                const row=view.rows[0], step=row.steps.find(s=>s.id==="d1")
-                view.edit(row,step,{settings:{low:0.6}},false)
+                const row=view.rows[0], d1=row.steps.find(s=>s.id==="d1"), d2=row.steps.find(s=>s.id==="d2")
+                view.edit(row,d1,{settings:{low:0.6}},false)
                 compare(targets.change.fields,{settings:{low:0.6}}); compare(targets.change.revision,2)
                 const first=targets.change
                 verify(!view.editable); verify(view.adjustable)
-                view.edit(row,step,{settings:{low:0.7}},false)
-                view.edit(row,step,{settings:{mid:0.4}},false)
+                // Glissement pendant la commande : valeurs fusionnées par étape, aucune ne remplace l'autre.
+                view.edit(row,d1,{settings:{low:0.7}},false)
+                view.edit(row,d1,{settings:{mid:0.4}},false)
+                view.edit(row,d2,{settings:{amount:0.8}},false)
                 compare(targets.change,first)
-                targets.laneData=[Object.assign({},lane,{revision:3,steps:[Object.assign({},lane.steps[0],{settings:{low:0.6,mid:0.5,high:0.5,rangeDb:12}})]})]
-                first.done({lane:targets.laneData[0]},"")
+                // Réponse avant l'événement lanes.changed : la révision rendue sert de base.
+                targets.laneData=[Object.assign({},lane,{revision:3})]
+                first.done({lane:{id:"drag-lane",revision:3}},"")
                 tryVerify(()=>targets.change!==first)
-                compare(targets.change.fields,{settings:{low:0.7,mid:0.4}}); compare(targets.change.revision,3)
-                targets.change.done(null,"Refus")
-                compare(view.editQueue,null)
+                compare(targets.change.step,"d1"); compare(targets.change.fields,{settings:{low:0.7,mid:0.4}}); compare(targets.change.revision,3)
+                const second=targets.change
+                targets.laneData=[Object.assign({},lane,{revision:4})]
+                second.done({lane:{id:"drag-lane",revision:4}},"")
+                tryVerify(()=>targets.change!==second)
+                compare(targets.change.step,"d2"); compare(targets.change.fields,{settings:{amount:0.8}}); compare(targets.change.revision,4)
+                // Refus : les valeurs en attente du couloir sont abandonnées, rien n'est rejoué ensuite.
+                const third=targets.change
+                view.edit(row,d1,{settings:{low:0.2}},false)
+                compare(targets.change,third)
+                third.done(null,"Refus")
+                compare(Object.keys(view.editQueue).length,0)
+                compare(targets.change,third)
             } finally { tab.showLanes=false }
         }
 
