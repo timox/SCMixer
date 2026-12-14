@@ -18,25 +18,24 @@ flowchart LR
 
 Ce montage nécessite deux sorties indépendantes pour les enceintes et le casque. Pour traiter une piste directement dans Renoise, vous pouvez aussi utiliser les effets **SC-VST**.
 
-## Dans la version de développement
+## Nouveautés de SCMixer 0.2.11
 
-- **Écrêter une piste**. Dans Traitements → Couloirs, faites un clic droit sur une liaison de Renoise ou d’une autre source et choisissez **Ajouter ici depuis la bibliothèque… → Écrêteur · franc / doux**. L’étape est contournée à l’insertion. Dans l’inspecteur, réglez le seuil puis cliquez sur **Réactiver**. La carte indique la réduction de crête. Le mode doux arrondit les transitoires. Le ×2 réduit le repliement spectral et ajoute sept échantillons de retard sans compensation des chemins parallèles.
-- **Faire baisser la musique quand vous parlez**. Dans la carte des couloirs, sélectionnez le compresseur d’entrée de la musique et ouvrez son inspecteur. Choisissez le micro comme commande, rendez le compresseur actif et réglez le seuil. Le volume et la sourdine du micro ne changent pas la détection. Pour revenir au fonctionnement habituel, choisissez « Détection interne ».
-- **Repérer une coupure**. Faites un clic droit sur les liaisons avant et après le traitement, puis choisissez « Mesurer le spectre ici ». Cliquez sur chaque sonde pour comparer les niveaux, la sonie et les anomalies. Si le vumètre bouge sans son audible, vérifiez le décalage continu. Le filtre anti-DC à 5 Hz se trouve dans Entrée et reste désactivé par défaut.
+- **Écrêteur franc ou doux.** Limitez les crêtes d’une piste et lisez la réduction en dB sur sa carte. Le suréchantillonnage ×2 facultatif réduit le repliement spectral et ajoute sept échantillons de retard.
+- **Commande externe (*sidechain*).** Pour baisser la musique quand vous parlez, sélectionnez le micro dans l’inspecteur du compresseur d’entrée de la musique. La détection précède le fader et la sourdine du micro.
+- **[Mesures par étape](engine/README.md#diagnostic-dun-couloir).** Comparez le spectre et le niveau RMS avant et après un effet. En mono et stéréo, les sondes affichent aussi la sonie en LUFS et une estimation du *True Peak*. La corrélation stéréo aide à repérer les oppositions de phase.
+- **Protection du mix.** Un signal invalide sur une piste, notamment à la réactivation d’une bande du compresseur multibande, ne coupe plus les autres pistes sur le Master et la préécoute. Le filtre anti-DC à 5 Hz de l’étape **Entrée** élimine les décalages continus. Il est désactivé par défaut.
+- **Réglages en direct.** Les potentiomètres restent manipulables pendant les réglages. L’inspecteur donne accès aux paramètres et à l’éditeur des effets VST3.
 
-## [SCMixer 0.2.7](https://github.com/timox/SCMixer/releases/tag/v0.2.7)
-
-- **VST3** — Appliquez un effet stéréo aux canaux 3 et 4 d’une source à quatre canaux, par exemple. Le catalogue conserve les entrées et sorties détectées et signale la fin de chaque analyse.
-- **Quitter** (Ctrl+Q) — Vous pouvez enregistrer un preset avant de fermer la console. Fermer SCMixer laisse tourner un service lancé séparément.
-
-### Versions compatibles
+### Versions compatibles avec SCMixer 0.2.11
 
 | Composant | Version et rôle |
 |---|---|
-| [TimoxVasio 1.3.10](https://github.com/timox/TimoxVasio/releases/tag/v1.3.10) | **Requis.** Utilisez la version 1.3.10. SCMixer 0.2.7 prend en charge TimoxVasio à partir de la version 1.3.5 avec l’API 2.0. |
-| [SC-VST 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4) | **Facultatif.** Pour le routage entre applications, **TimoxVasio SC FX** requiert TimoxVasio 1.3.5 ou supérieur avec l’API 2.0 et le transport v10. **Timox SC FX Direct** fonctionne sans TimoxVasio. |
+| [TimoxVasio 1.3.11](https://github.com/timox/TimoxVasio/releases/tag/v1.3.11) | **Requis.** Version recommandée pour le routage audio. Le minimum est **1.3.5 avec l’API 2.0**. Si votre carte son n’a pas de pilote ASIO, la 1.3.11 propose un pont WASAPI pour utiliser la sortie Windows. |
+| [SC-VST 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4) | **Facultatif.** Pour traiter une piste dans Renoise ou Live, **Timox SC FX Direct** fonctionne sans TimoxVasio. Pour le routage entre applications, **TimoxVasio SC FX** requiert TimoxVasio **1.3.5 ou supérieur**, l’API 2.0 et le transport v10. |
 
-Les deux effets SC-VST nécessitent une installation séparée de SuperCollider 3.14.1 x64. Si vous avez TimoxVasio 1.3.10, inutile de réinstaller la 1.3.5 proposée par SC FX.
+SCMixer inclut SuperCollider. Les deux effets SC-VST nécessitent une installation séparée de **SuperCollider 3.14.1 x64**.
+
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -64,6 +63,11 @@ L'API est le seul point de passage entre l'interface et le moteur : l'interface 
 ## Carte des traitements
 
 La vue **Traitements** utilise les couloirs ; le parcours d’arbre est abandonné. La bibliothèque et l’inspecteur utilisent les panneaux communs : redimensionnement par séparateur, repli par onglet latéral et détachement. Les boutons − / + / 100 % et Ctrl + molette règlent le zoom de la carte. Glisser le corps d’une carte change sa position visuelle dans son couloir. Glisser son icône vers un point **+** change l’ordre audio ; Alt et les flèches gauche/droite restent disponibles. Depuis la bibliothèque, déposer un traitement sur un point **+** autorisé ; un dépôt ailleurs ne modifie pas la chaîne.
+
+Sur la carte d’un couloir, faites un clic droit sur une liaison pour choisir une action.
+
+- **Ajouter ici depuis la bibliothèque… → Écrêteur · franc / doux** insère une étape contournée. Réglez son seuil dans l’inspecteur puis cliquez sur **Réactiver**. Le retard du ×2 n’est pas compensé sur les chemins parallèles.
+- **Mesurer le spectre ici** place une sonde. Cliquez dessus pour lire les mesures détaillées. Pour localiser une coupure, placez une sonde de chaque côté du traitement suspect.
 
 Un répartiteur ouvre un sous-couloir par bande. Chaque bande possède ses traitements SC ou VST3 ; les branches rejoignent obligatoirement une somme avant la suite du couloir parent. Le placement graphique ne change ni les bus ni l’ordre d’exécution SC. Les traitements de sortie sont des nœuds indépendants : les insertions ne sont plus limitées à l’après-écrêteur.
 
@@ -93,8 +97,8 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 
 ## Installation
 
-1. Installez **Node.js 22 ou plus récent** dans le `PATH` et **TimoxVasio** avec son pilote ASIO. Configurez le moteur audio de TimoxVasio.
-2. Exécutez [SCMixer-0.2.7-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.7/SCMixer-0.2.7-Setup.exe). L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
+1. Installez **Node.js 22 ou plus récent** dans le `PATH` et [TimoxVasio 1.3.11](https://github.com/timox/TimoxVasio/releases/tag/v1.3.11) avec son pilote ASIO virtuel. Configurez la sortie audio dans TimoxVasio.
+2. Sur la [page des versions de SCMixer](https://github.com/timox/SCMixer/releases), cherchez la version **0.2.11** et exécutez `SCMixer-0.2.11-Setup.exe`. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
 
 Les sessions, presets et journaux restent dans `%LOCALAPPDATA%\SCMixer`, y compris après désinstallation.
 
