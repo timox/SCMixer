@@ -101,15 +101,26 @@ jobs:
           New-Item -ItemType Directory -Force $dir | Out-Null
           $release = gh release view --repo timox/TimoxVasio --json tagName,assets | ConvertFrom-Json
           Write-Host "TimoxVasio $($release.tagName) : $(($release.assets | ForEach-Object name) -join ', ')"
-          gh release download $release.tagName --repo timox/TimoxVasio --pattern '*.zip' --dir $dir
+          gh release download $release.tagName --repo timox/TimoxVasio --pattern '*Driver*.zip' --pattern '*Setup.exe' --pattern 'SHA256SUMS.txt' --dir $dir
+          # Empreintes publiées avec la release.
+          foreach ($line in Get-Content (Join-Path $dir 'SHA256SUMS.txt')) {
+            $hash, $name = $line -split '\s+\*?', 2
+            $file = Join-Path $dir $name
+            if ((Test-Path $file) -and (Get-FileHash $file -Algorithm SHA256).Hash -ne $hash.ToUpper()) { throw "Empreinte invalide : $name" }
+          }
           Get-ChildItem $dir -Filter *.zip | ForEach-Object {
             Expand-Archive $_.FullName -DestinationPath (Join-Path $dir $_.BaseName) -Force
           }
-          $dll = Get-ChildItem $dir -Recurse -Filter TimoxVasio.dll | Select-Object -First 1
+          # Le moteur n'est livré que dans l'installateur (electron-builder) : resources\backend dans l'archive app.
+          $setup = Get-ChildItem $dir -Filter *Setup.exe | Select-Object -First 1
+          & 7z x $setup.FullName "-o$dir\setup" -y | Out-Null
+          Get-ChildItem "$dir\setup" -Recurse -Filter 'app*.7z' | ForEach-Object { & 7z x $_.FullName "-o$dir\app" -y | Out-Null }
+          $driverDir = Get-ChildItem $dir -Directory | Where-Object Name -like '*Driver*' | Select-Object -First 1
+          $dll = Get-ChildItem $driverDir.FullName -Recurse -Filter TimoxVasio.dll | Select-Object -First 1
+          $register = Get-ChildItem $driverDir.FullName -Recurse -Filter register_drivers.ps1 | Select-Object -First 1
           $engine = Get-ChildItem $dir -Recurse -Filter TimoxVirtualAsioEngine.exe | Select-Object -First 1
-          $register = Get-ChildItem $dir -Recurse -Filter register_drivers.ps1 | Select-Object -First 1
           if (-not $dll -or -not $engine -or -not $register) {
-            throw "Release $($release.tagName) : TimoxVasio.dll, TimoxVirtualAsioEngine.exe ou register_drivers.ps1 introuvable dans les ZIP."
+            throw "Release $($release.tagName) : TimoxVasio.dll, TimoxVirtualAsioEngine.exe ou register_drivers.ps1 introuvable (ZIP du pilote, installateur)."
           }
           & $register.FullName -Action install -DllDirectory $dll.DirectoryName
           # Sans pilote physique choisi, le moteur prend son horloge logicielle.
