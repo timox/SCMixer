@@ -227,6 +227,10 @@ test('sonie : seuils, amorçage, reconstruction, LRA et remise à zéro', () => 
   assert.equal(frame().loudnessRangeLu, 10);
   assert.equal(frame().shortLufs, -10.691);
   const integrated = frame().integratedLufs;
+  const multi = r.handle({ address: '/mx/lane-spectrum', args: ['a', ...Array(32).fill(0), -1, 0, 0, 0, 2, -1] }).data;
+  for (const key of ['momentaryLufs', 'shortLufs', 'integratedLufs', 'loudnessRangeLu'])
+    assert.equal(key in multi, false);
+  assert.equal(frame().shortLufs, null);
   sample(2, 1, 1);
   assert.equal(frame().integratedLufs, integrated);
   assert.equal(frame().shortLufs, null);

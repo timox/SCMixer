@@ -21,8 +21,8 @@ Rectangle {
     objectName: "lane-spectrum-point-" + node.point
     radius: Theme.radiusCard
     color: Theme.bgRaised
-    border.color: frame?.invalidSignal ? Theme.warn : Theme.borderHairline
-    border.width: 1
+    border.color: activeFocus ? Theme.focusRing : frame?.invalidSignal ? Theme.warn : Theme.borderHairline
+    border.width: activeFocus ? Theme.focusRingWidth : 1
     readonly property alias measurements: details
     readonly property string stageName: after ? view.title(lane, after) : ""
     activeFocusOnTab: true
