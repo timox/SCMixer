@@ -82,7 +82,7 @@ const common = {
   destinations: z.array(LaneDestination).min(LANE_LIMITS.minDestinations),
 };
 export const Lane = z.discriminatedUnion('kind', [
-  z.strictObject({ ...common, kind: z.literal('source'), sourceId: id }),
+  z.strictObject({ ...common, kind: z.literal('source'), sourceId: id, sidechainSourceId: id.optional() }),
   z.strictObject({ ...common, kind: z.literal('bus'), width: channel }),
   z.strictObject({ ...common, kind: z.literal('output'), outputId: z.enum(['master', 'cue']) }),
   // Une bande ne sort que par le sommateur de son répartiteur : elle n'a pas de destination.
@@ -220,6 +220,23 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
       if (owners.has(owner))
         ctx.addIssue({ code: 'custom', path: [i], message: 'Couloir de source ou de sortie dupliqué.' });
       owners.add(owner);
+    }
+    if (lane.sidechainSourceId) {
+      const visited = new Set([lane.sourceId]);
+      let next = lane.sidechainSourceId;
+      while (next) {
+        const source = lanes.find((l) => l.kind === 'source' && l.sourceId === next);
+        if (!source || visited.has(next)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [i, 'sidechainSourceId'],
+            message: 'Commande externe absente ou circulaire.',
+          });
+          break;
+        }
+        visited.add(next);
+        next = source.sidechainSourceId;
+      }
     }
     visitChain(lane, i);
     const issue = routingIssue(lanes, lane, lane.destinations);

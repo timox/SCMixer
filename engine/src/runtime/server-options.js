@@ -11,8 +11,8 @@ import { ATTACK_MS_MAX, LIMITER_DUR_MAX_MS, MAX_CHANNELS, PITCH_WINDOW_MAX_SECON
  * tests/sc/wirebufs.scd) :
  *  - bus audio : sorties matérielles 0..7, puis les entrées ouvertes (le canal le plus haut utilisé
  *    par la session, 256 au plus), puis les bus privés : somme Master/Cue 4 + un bus de traitement
- *    stéréo par sortie 4 = 8, plus les largeurs des sources (256 au plus). Avec 256 entrées :
- *    264 + 8 + 256 = 528.
+ *    stéréo par sortie 4 = 8, plus les largeurs des sources et une commande mono par source. Au maximum :
+ *    264 + 8 + 256 + 256 = 784.
  *  - interconnexions (numWireBufs) : maximum de sorties audio vivantes d'un SynthDef. Mesuré :
  *    mx_dyn_w = 5 w + 4 dès deux canaux (2 : 14, 3 : 19, 8 : 44, 64 : 324, 256 : 1284) ;
  *    pitch/eq/hp4/lp4/lpmoog 2 w + 1, in/mix environ w + 26 ; SynthDefs de sortie : maximum de 14.
@@ -106,7 +106,7 @@ export function serverNeeds({
   const channels = Math.min(maxSources * maxSourceWidth, NUM_INPUTS);
   const sources = Math.min(maxSources, channels);
   const firstPrivateBus = inputChannels + NUM_OUTPUTS;
-  const audioBuses = firstPrivateBus + ENGINE_PRIVATE_BUSES + channels;
+  const audioBuses = firstPrivateBus + ENGINE_PRIVATE_BUSES + channels + sources; // un bus mono de commande par source
   const wireBufs = wireBufsNeeded(maxSourceWidth);
   const nodes = NODES_PER_SOURCE * sources + ENGINE_NODES;
   const wireBufBytes = pow2ceil(wireBufs * WIRE_MARGIN) * BLOCK_SIZE * 4;

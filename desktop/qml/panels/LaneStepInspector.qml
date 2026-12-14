@@ -74,6 +74,33 @@ Column {
             onClicked: cuts.open()
         }
     }
+    Loader {
+        width: parent.width
+        active: inspector.lane?.kind === "source" && inspector.step?.stage === "inputCompressor" && !inspector.step.custom
+        sourceComponent: ColumnLayout {
+            spacing: Theme.space1
+            Label {
+                text: qsTr("Commande du compresseur · avant fader")
+                color: Theme.textPrimary
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
+            Styled.ComboBox {
+                objectName: "lane-sidechain"
+                Layout.fillWidth: true
+                enabled: inspector.controller.editable
+                Accessible.name: qsTr("Source de commande avant fader")
+                readonly property var sources: inspector.controller.lanes.filter(l => l.kind === "source" && l.id !== inspector.lane?.id)
+                model: [qsTr("Détection interne")].concat(sources.map(l => l.name + " · " + l.sourceId))
+                readonly property int confirmed: 1 + sources.findIndex(l => l.sourceId === inspector.lane?.sidechainSourceId)
+                currentIndex: confirmed
+                onActivated: index => {
+                    currentIndex = Qt.binding(() => confirmed);
+                    inspector.controller.monitor(inspector.row, {sidechainSourceId: index ? sources[index - 1].sourceId : null}, false);
+                }
+            }
+        }
+    }
     // Étape VST3 : paramètres de l'effet et interface du plug-in, comme dans Inserts par source.
     Loader {
         width: parent.width

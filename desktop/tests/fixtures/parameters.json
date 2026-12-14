@@ -382,6 +382,43 @@
               {
                 "name": "in",
                 "access": "signal",
+                "impact": "Protège la commande avant fader contre un signal invalide.",
+                "controls": []
+              },
+              {
+                "name": "replace",
+                "access": "fixed",
+                "impact": "Remplace les NaN, infinis et nombres dénormalisés.",
+                "controls": [],
+                "constraint": {
+                  "project": "Zéro, valeur par défaut de SuperCollider. Aucun plafonnement des amplitudes normales."
+                }
+              }
+            ]
+          },
+          {
+            "name": "Out.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus mono privé de commande attribué à cette source.",
+                "controls": []
+              },
+              {
+                "name": "channelsArray",
+                "access": "signal",
+                "impact": "Signal avant fader et sourdine, maximum absolu des canaux en multicanal.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Sanitize.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
                 "impact": "Isole chaque envoi après son gain pour protéger les autres contributions à Master et Cue.",
                 "controls": []
               },
@@ -516,12 +553,12 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "SynthDef(name.(\\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1)|\n      var input = In.ar(bus, w);\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      var volume = lg.(\\volume, 1);\n      var cue = lg.(\\cue, 0);\n      var mute = lg.(\\mute, 0);\n      var position = lg.(\\balance, 0.5) * 2 - 1;\n      var panLevel = lg.(\\panLevel, 1);\n      var balanceLevel = lg.(\\balanceLevel, 1);\n      var useSplay = lg.(\\useSplay, 0);\n      var spread = lg.(\\spread, 1);\n      var splayLevel = lg.(\\splayLevel, 1);\n      var center = lg.(\\center, 0);\n      var levelComp = lg.(\\levelComp, 0.5);\n      var level = volume * (1 - mute) * VarLag.kr(fadeGate, fadeSeconds, warp: \\linear, start: 0);\n      var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {\n        // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.\n        var sides = Array.fill(w, { |i| (\"pairSide\" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });\n        var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];\n        var spatial = Splay.ar(input, spread, splayLevel, center, levelComp);\n        var pair = sum + ((spatial - sum) * useSplay);\n        Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)\n      };\n      var masterSig = Sanitize.ar(stereo * masterSend);\n      var cueSig = Sanitize.ar(stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]));\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };\n      };\n      Out.ar(out, masterSig);\n      Out.ar(cueOut, cueSig);\n    })",
+        "code": "SynthDef(name.(\\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1), keyOut=0|\n      var input = In.ar(bus, w);\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      var volume = lg.(\\volume, 1);\n      var cue = lg.(\\cue, 0);\n      var mute = lg.(\\mute, 0);\n      var position = lg.(\\balance, 0.5) * 2 - 1;\n      var panLevel = lg.(\\panLevel, 1);\n      var balanceLevel = lg.(\\balanceLevel, 1);\n      var useSplay = lg.(\\useSplay, 0);\n      var spread = lg.(\\spread, 1);\n      var splayLevel = lg.(\\splayLevel, 1);\n      var center = lg.(\\center, 0);\n      var levelComp = lg.(\\levelComp, 0.5);\n      var level = volume * (1 - mute) * VarLag.kr(fadeGate, fadeSeconds, warp: \\linear, start: 0);\n      var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {\n        // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.\n        var sides = Array.fill(w, { |i| (\"pairSide\" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });\n        var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];\n        var spatial = Splay.ar(input, spread, splayLevel, center, levelComp);\n        var pair = sum + ((spatial - sum) * useSplay);\n        Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)\n      };\n      var masterSig = Sanitize.ar(stereo * masterSend);\n      var cueSig = Sanitize.ar(stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]));\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };\n      };\n      // Détection liée avant volume, panoramique, mute, solo et envois.\n      Out.ar(keyOut, Sanitize.ar(linked.(input, w)) * (keyOut > 0));\n      Out.ar(out, masterSig);\n      Out.ar(cueOut, cueSig);\n    })",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 369,
-            "to": 399
+            "from": 371,
+            "to": 403
           }
         ],
         "calls": [
@@ -821,8 +858,8 @@
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 232,
-            "to": 245
+            "from": 234,
+            "to": 247
           }
         ],
         "calls": [
@@ -1038,6 +1075,40 @@
             ]
           },
           {
+            "name": "InFeedback.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus privé de la source choisie avant fader. Si elle joue après cette piste, lecture du bloc précédent.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "signal",
+                "impact": "Un canal de détection lié.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "signal",
+                "impact": "Bus de commande attribué par le couloir, zéro pour la détection interne.",
+                "controls": []
+              },
+              {
+                "name": "array",
+                "access": "signal",
+                "impact": "Détecteur interne ou signal externe avant fader.",
+                "controls": []
+              }
+            ]
+          },
+          {
             "name": "Compander.ar",
             "parameters": [
               {
@@ -1206,7 +1277,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\\max) } { sig } };\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputCompressor), { |bus|\n      var sig = In.ar(bus, w);\n      // graph:begin compressInput\n      sig = ~mxTraceStage.(\\inputCompressor, \\compressInput, { ~mxBandCompress.(sig, linked.(sig, w), nil)[0] });\n      // graph:end compressInput\n      ReplaceOut.ar(bus, sig);\n    })),",
+        "code": "~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\\max) } { sig } };\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputCompressor), { |bus, keyBus=0|\n      var sig = In.ar(bus, w);\n      // Si la source de commande suit cette piste, son dernier bloc reste disponible.\n      var control = Select.ar(keyBus > 0, [linked.(sig, w), InFeedback.ar(keyBus, 1)]);\n      // graph:begin compressInput\n      sig = ~mxTraceStage.(\\inputCompressor, \\compressInput, { ~mxBandCompress.(sig, control, nil)[0] });\n      // graph:end compressInput\n      ReplaceOut.ar(bus, sig);\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
@@ -1226,7 +1297,7 @@
           {
             "file": "sc/source-defs.scd",
             "from": 223,
-            "to": 229
+            "to": 231
           }
         ],
         "calls": [
@@ -1247,6 +1318,22 @@
             "doc": "ReplaceOut"
           },
           {
+            "name": "InFeedback.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "InFeedback"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
+          },
+          {
             "name": "Compander.ar",
             "arguments": [
               "in",
@@ -1260,14 +1347,6 @@
               "add"
             ],
             "doc": "Compander"
-          },
-          {
-            "name": "Select.ar",
-            "arguments": [
-              "which",
-              "array"
-            ],
-            "doc": "Select"
           },
           {
             "name": "DC.ar",
@@ -3215,8 +3294,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 265,
-              "to": 269
+              "from": 267,
+              "to": 271
             }
           ],
           "functions": [
@@ -3382,8 +3461,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 272,
-              "to": 276
+              "from": 274,
+              "to": 278
             }
           ],
           "functions": [
@@ -3548,8 +3627,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 279,
-              "to": 283
+              "from": 281,
+              "to": 285
             }
           ],
           "functions": [
@@ -3710,8 +3789,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 258,
-              "to": 262
+              "from": 260,
+              "to": 264
             }
           ],
           "functions": [
@@ -4097,8 +4176,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 293,
-              "to": 297
+              "from": 295,
+              "to": 299
             }
           ],
           "functions": [
@@ -4262,8 +4341,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 300,
-              "to": 304
+              "from": 302,
+              "to": 306
             }
           ],
           "functions": [
@@ -4427,8 +4506,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 307,
-              "to": 311
+              "from": 309,
+              "to": 313
             }
           ],
           "functions": [
@@ -4596,8 +4675,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 315,
-              "to": 319
+              "from": 317,
+              "to": 321
             }
           ],
           "functions": [
@@ -4765,8 +4844,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 286,
-              "to": 290
+              "from": 288,
+              "to": 292
             }
           ],
           "functions": [
@@ -5381,8 +5460,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 323,
-            "to": 334
+            "from": 325,
+            "to": 336
           }
         ],
         "calls": [
@@ -5754,8 +5833,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 340,
-              "to": 363
+              "from": 342,
+              "to": 365
             }
           ],
           "calls": [
@@ -6157,8 +6236,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 340,
-              "to": 363
+              "from": 342,
+              "to": 365
             }
           ],
           "calls": [
@@ -6560,8 +6639,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 340,
-              "to": 363
+              "from": 342,
+              "to": 365
             }
           ],
           "calls": [
@@ -7168,8 +7247,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 340,
-              "to": 363
+              "from": 342,
+              "to": 365
             }
           ],
           "calls": [
@@ -11940,8 +12019,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 232,
-            "to": 245
+            "from": 234,
+            "to": 247
           }
         ],
         "calls": [

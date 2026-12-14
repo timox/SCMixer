@@ -598,3 +598,31 @@ test('remplacer, dupliquer avec ses réglages et renommer un couloir', async (t)
     400,
   );
 });
+
+test('commande avant fader : choix, cycles, annulation, redémarrage et retrait', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  await h.sourceWithStages({ firstChannel: 3, width: 1 });
+  const [a, b] = (await h.call('GET', '/api/lanes')).body.filter((l) => l.kind === 'source');
+  const path = (l) => '/api/lanes/' + l.id;
+  const set = (lane, sidechainSourceId) =>
+    h.call('PATCH', path(lane) + '/monitor', { revision: lane.revision, sidechainSourceId });
+  for (const id of [a.sourceId, 'src-999']) assert.equal((await set(a, id)).status, 400);
+  const selected = await set(a, b.sourceId);
+  assert.equal(selected.status, 200, JSON.stringify(selected.body));
+  assert.equal(selected.body.lane.sidechainSourceId, b.sourceId);
+  const code = () => h.langs.at(-1).commands().join('\n');
+  assert.match(code(), /~mxSidechain\.\("src-1", "src-2"\)/);
+  assert.equal((await set(b, a.sourceId)).status, 400);
+  const undo = await h.call('POST', path(a) + '/undo', selected.body.inverse);
+  assert.equal(undo.status, 200);
+  assert.equal(undo.body.lane.sidechainSourceId, undefined);
+  assert.match(code(), /~mxSidechain\.\("src-1", nil\)/);
+  assert.equal((await set(undo.body.lane, b.sourceId)).status, 200);
+  await h.engine.restart();
+  assert.match(code(), /~mxSidechain\.\("src-1", "src-2"\)/);
+  assert.ok((await h.call('DELETE', '/api/sources/' + b.sourceId)).status < 300);
+  assert.equal((await h.call('GET', path(a))).body.sidechainSourceId, undefined);
+  assert.match(code(), /~mxSidechain\.\("src-1", nil\)/);
+});

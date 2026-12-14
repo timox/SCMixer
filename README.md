@@ -18,6 +18,11 @@ flowchart LR
 
 Ce montage nécessite deux sorties indépendantes pour les enceintes et le casque. Pour traiter une piste directement dans Renoise, vous pouvez aussi utiliser les effets **SC-VST**.
 
+## Dans la version de développement
+
+- **Faire baisser la musique quand vous parlez**. Dans la carte des couloirs, sélectionnez le compresseur d’entrée de la musique et ouvrez son inspecteur. Choisissez le micro comme commande, rendez le compresseur actif et réglez le seuil. Le volume et la sourdine du micro ne changent pas la détection. Pour revenir au fonctionnement habituel, choisissez « Détection interne ».
+- **Repérer une coupure**. Faites un clic droit sur les liaisons avant et après le traitement, puis choisissez « Mesurer le spectre ici ». Cliquez sur chaque sonde pour comparer les niveaux, la sonie et les anomalies. Si le vumètre bouge sans son audible, vérifiez le décalage continu. Le filtre anti-DC à 5 Hz se trouve dans Entrée et reste désactivé par défaut.
+
 ## [SCMixer 0.2.7](https://github.com/timox/SCMixer/releases/tag/v0.2.7)
 
 - **VST3** — Appliquez un effet stéréo aux canaux 3 et 4 d’une source à quatre canaux, par exemple. Le catalogue conserve les entrées et sorties détectées et signale la fin de chaque analyse.

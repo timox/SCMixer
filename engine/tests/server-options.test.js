@@ -18,7 +18,7 @@ test('dimensionnement par défaut (256 sources, largeur 256, 48 kHz) : valeurs �
   assert.deepEqual(computeServerOptions({}), {
     numInputBusChannels: 256,
     numOutputBusChannels: 8,
-    numAudioBusChannels: 1024, // besoin 528 (260 + 12 + 256), puissance de deux suivante
+    numAudioBusChannels: 1024, // besoin 784 (264 + 8 + 256 + 256), puissance de deux suivante
     numWireBufs: 2048, // besoin mesuré 1284 (mx_dyn_256), marge 25 % = 1605, puissance de deux suivante
     maxNodes: 8192, // besoin 11 x 256 + 24 = 2840, marge 50 % = 4260, puissance de deux suivante
     memSize: 163840, // Ko : 106 576 060 octets de besoin (dont une sonde transitoire de largeur 256 ; Synths mis à l'échelle des UGens de 8b-2) x 1,5, arrondi au multiple de 8192 Ko
@@ -26,9 +26,9 @@ test('dimensionnement par défaut (256 sources, largeur 256, 48 kHz) : valeurs �
   });
 });
 
-test("les besoins sont ceux de l'audit : bus 528, interconnexions 1284, nœuds 2840", () => {
+test("les besoins sont ceux de l'audit : bus 784, interconnexions 1284, nœuds 2840", () => {
   const needs = serverNeeds({ maxSourceWidth: 256, maxSources: 256 });
-  assert.equal(needs.audioBuses, 528);
+  assert.equal(needs.audioBuses, 784);
   assert.equal(needs.wireBufs, 1284);
   assert.equal(needs.nodes, 2840);
   assert.equal(needs.firstPrivateBus, 264);
@@ -43,7 +43,7 @@ test('wireBufsNeeded : borne mesurée par sclang (5 w + 4, au moins 14 pour les 
 
 test('dimensionnement minimal : les plafonds de SuperCollider servent de plancher pour les nœuds et les tampons', () => {
   const o = computeServerOptions({ maxSourceWidth: 1, maxSources: 1 });
-  assert.equal(o.numAudioBusChannels, 512); // 260 + 12 + 1 = 273
+  assert.equal(o.numAudioBusChannels, 512); // 264 + 8 + 1 + 1 = 274
   assert.equal(o.numWireBufs, 64); // plancher = défaut ServerOptions
   assert.equal(o.maxNodes, 1024); // plancher = défaut ServerOptions
   assert.ok(o.memSize >= 8192);

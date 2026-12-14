@@ -35,6 +35,7 @@ const SIGNATURES = {
   'DelayN.ar': 'in maxdelaytime delaytime mul add',
   'DiskOut.ar': 'bufnum channelsArray',
   'HPF.ar': PASS_ARGS,
+  'InFeedback.ar': 'bus numChannels',
   'In.ar': 'bus numChannels',
   'Lag.kr': 'in lagTime mul add',
   'Limiter.ar': 'in level dur',
