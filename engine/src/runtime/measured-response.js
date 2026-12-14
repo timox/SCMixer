@@ -49,7 +49,8 @@ export function responseSettings(session, target, output, overrides) {
     const fields = output ? outputControls(stage, value) : sourceControls(stage, value);
     for (const [name, val] of Object.entries(fields))
       if (typeof val === 'number' || typeof val === 'boolean') changes[name] = val;
-    if (!output && stage === 'input') preview.inputGain = { gain: value.gain, controlLag: value.controlLag };
+    if (!output && stage === 'input')
+      preview.inputGain = { gain: value.gain, dcBlock: value.dcBlock ?? false, controlLag: value.controlLag };
     if (!output && ['hp', 'lp'].includes(stage)) {
       changes.enabled = value.enabled && !eqBypassesFilters(settings.eq);
       changes.present = Number(value.inserted);

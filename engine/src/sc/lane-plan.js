@@ -53,10 +53,10 @@ function sourceStageNodes(step, eqSettings, options) {
   if (SOURCE_OPTIONAL.has(step.stage) && values.inserted === false) return [];
   switch (step.stage) {
     case 'input': {
-      const { gain, controlLag, ...read } = values;
+      const { gain, dcBlock = false, controlLag, ...read } = values;
       return [
         node(step.id + '/read', 'in', { ...read, controlLag }, {}, key('input')),
-        node(step.id + '/gain', 'inputGain', { gain, controlLag }, {}, key('inputGain')),
+        node(step.id + '/gain', 'inputGain', { gain, dcBlock, controlLag }, {}, key('inputGain')),
       ];
     }
     case 'eq':

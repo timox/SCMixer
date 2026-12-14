@@ -81,7 +81,7 @@ if(vstDir.notNil) { (dir +/+ "vst-host.scd").load };
 ~mxStopRelay = {
   ~mxRuntimeRoutine !? { ~mxRuntimeRoutine.stop };
   ~mxRuntimeRoutine = nil;
-  [\mxSourceMeterRelay, \mxOutputMeterRelay, \mxLaneMeterRelay, \mxGainReductionRelay, \mxClipRelay, \mxSpectrumRelay, \mxFailCapture, \mxStatusSeen].do { |name| OSCdef.all[name] !? { |def| def.free } };
+  [\mxSourceMeterRelay, \mxOutputMeterRelay, \mxLaneMeterRelay, \mxGainReductionRelay, \mxClipRelay, \mxSpectrumRelay, \mxLaneSpectrumRelay, \mxLaneLoudnessRelay, \mxFailCapture, \mxStatusSeen].do { |name| OSCdef.all[name] !? { |def| def.free } };
 };
 ~mxStartRelay = {
   var relay = NetAddr("127.0.0.1", ~mxRelayPort);
@@ -117,6 +117,10 @@ if(vstDir.notNil) { (dir +/+ "vst-host.scd").load };
   }, '/mx/output-clip', s.addr);
   OSCdef(\mxSpectrumRelay, { |msg| relay.sendMsg(*msg) }, '/mx/spectrum', s.addr);
   // Le nœud d'analyse devient l'identifiant de son couloir ; un nœud remplacé entre-temps est ignoré.
+  OSCdef(\mxLaneLoudnessRelay, { |msg|
+    var point = (~mxLaneSpectrumTargets ? ()) [msg[1]];
+    if(point.notNil) { relay.sendMsg(*(['/mx/lane-loudness', point, msg[1]] ++ msg.drop(3))) };
+  }, '/mx/lane-loudness', s.addr);
   OSCdef(\mxLaneSpectrumRelay, { |msg|
     var lane = (~mxLaneSpectrumTargets ? ()) [msg[1]];
     if(lane.notNil) { relay.sendMsg(*(['/mx/lane-spectrum', lane] ++ msg.drop(3))) };

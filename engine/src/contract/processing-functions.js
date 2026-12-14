@@ -30,6 +30,17 @@ const enabled = direct('enabled', 'enabled', 'Active le traitement ou laisse pas
 const unity = argument('mul', 'fixed', '1 par défaut, le niveau de la bande est conservé après le filtre.');
 const zero = argument('add', 'fixed', '0 par défaut, le filtre n’ajoute pas de décalage.');
 
+const dcBlock = group(
+  'Filtre anti-DC',
+  ['Sanitize.ar', 'LeakDC.ar', 'SampleDur.ir', 'Select.ar'],
+  audio,
+  fixed(
+    'coef',
+    'Retire la composante continue indépendamment sur chaque canal après gain.',
+    'Pôle exp(−2π × 5 × SampleDur.ir) pour une coupure de 5 Hz à la fréquence du serveur. Sanitize remplace les échantillons invalides par zéro avant le filtre.',
+  ),
+  direct('which', 'dcBlock', 'Sélectionne le signal filtré avant mesure. Le chemin direct est conservé par défaut.'),
+);
 const lr4Phase = fn(
   'BAllPass.ar',
   audio,
@@ -334,6 +345,7 @@ export function fixedStageImplementations(extraBands, cascades) {
             'Multiplie le signal au nœud de gain, après le lissage et la compression dans l’ordre initial.',
           ),
         ),
+        dcBlock,
       ]),
       inputCompressor: stage('mx_inputCompressor_{width}', '~mxBandCompress', [
         ...SOURCE_BUS_FUNCTIONS,
@@ -549,6 +561,7 @@ export const INTERNAL_SYNTH_DEFS = {
   'mx_inputGain_{width}': [
     ...SOURCE_BUS_FUNCTIONS,
     fn('Gain d’entrée', direct('gain', 'gain', 'Multiplie le signal après le lissage et la compression.')),
+    dcBlock,
     fn(
       'SendPeakRMS.kr',
       signal('in', 'Signal après gain.'),
@@ -741,6 +754,31 @@ export const INTERNAL_SYNTH_DEFS = {
         'rq',
         'Règle la largeur et le recouvrement des bandes.',
         'Inverse de Q choisi de 0,2316, comme l’analyseur Master.',
+      ),
+    ),
+    group(
+      'Diagnostic et mesures temporelles',
+      ['CheckBadValues.ar', 'Sanitize.ar', 'RunningSum.kr', 'Delay1.ar', 'PulseCount.kr', 'Select.kr', 'Clip.kr'],
+      audio,
+      fixed(
+        'id, post, replace',
+        'CheckBadValues détecte les valeurs non finies ou dénormalisées sans journalisation (id et post à 0). Sanitize les remplace par zéro dans la copie analysée.',
+        'Analyse seule, sans écriture sur le bus. Le défaut reste visible jusqu’au retrait du point.',
+      ),
+      fixed(
+        'numsamp',
+        'Moyennes par bloc puis sur 400 ms pour RMS, continu et corrélation centrée. Sur 3 s pour le niveau court.',
+        'Fenêtres arrondies au bloc audio. Corrélation stéréo bornée à ±1, absente sans variance. Les écarts types gauche et droit servent à tracer l’ellipse stéréo sans transmettre d’audio.',
+      ),
+      fixed(
+        'trig',
+        'Comptage à 10 Hz pour les blocs de sonie intégrée et pas de 1 s pour la plage de sonie.',
+        'Blocs de 400 ms tous les 100 ms. Mesure depuis la pose de la sonde.',
+      ),
+      fixed(
+        'in',
+        'Estimation des crêtes entre échantillons par interpolation ×4.',
+        'Trois phases de sinc à fenêtre de Hann de 16 échantillons avec Delay1. Mono et stéréo.',
       ),
     ),
     group(

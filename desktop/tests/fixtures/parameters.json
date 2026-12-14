@@ -520,8 +520,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 365,
-            "to": 395
+            "from": 369,
+            "to": 399
           }
         ],
         "calls": [
@@ -646,6 +646,14 @@
           }
         },
         {
+          "key": "dcBlock",
+          "type": "boolean",
+          "default": false,
+          "label": "Filtre anti-DC · 5 Hz",
+          "description": "Supprime la composante continue avant le vumètre, après le gain d’entrée.",
+          "group": "main"
+        },
+        {
           "key": "mul",
           "type": "number",
           "default": 1,
@@ -756,6 +764,34 @@
             ]
           },
           {
+            "name": "Filtre anti-DC",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "coef",
+                "access": "fixed",
+                "impact": "Retire la composante continue indépendamment sur chaque canal après gain.",
+                "controls": [],
+                "constraint": {
+                  "project": "Pôle exp(−2π × 5 × SampleDur.ir) pour une coupure de 5 Hz à la fréquence du serveur. Sanitize remplace les échantillons invalides par zéro avant le filtre."
+                }
+              },
+              {
+                "name": "which",
+                "access": "direct",
+                "impact": "Sélectionne le signal filtré avant mesure. Le chemin direct est conservé par défaut.",
+                "controls": [
+                  "dcBlock"
+                ]
+              }
+            ]
+          },
+          {
             "name": "Lag.kr",
             "parameters": [
               {
@@ -776,7 +812,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxFinalizeTrace.(SynthDef(name.(\\in), { |bus|\n      // graph:begin inputRead\n      var sig = ~mxTraceStage.(\\input, \\inputRead, {\n        var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\n        Sanitize.ar(SoundIn.ar(channels, ~mxLg.(nil, \\mul, 1), ~mxLg.(nil, \\add, 0)))\n      });\n      // graph:end inputRead\n      ReplaceOut.ar(bus, sig);\n    })),\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\n      var sig = In.ar(bus, w);\n      // graph:begin inputGain\n      sig = ~mxTraceStage.(\\input, \\inputGain, { sig * ~mxLg.(nil, \\gain, 1) });\n      // graph:end inputGain\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\n      };\n      ReplaceOut.ar(bus, sig);\n    })),",
+        "code": "~mxFinalizeTrace.(SynthDef(name.(\\in), { |bus|\n      // graph:begin inputRead\n      var sig = ~mxTraceStage.(\\input, \\inputRead, {\n        var channels = Array.fill(w, { |i| (\"inputChannel\" ++ i).asSymbol.ir(i) });\n        Sanitize.ar(SoundIn.ar(channels, ~mxLg.(nil, \\mul, 1), ~mxLg.(nil, \\add, 0)))\n      });\n      // graph:end inputRead\n      ReplaceOut.ar(bus, sig);\n    })),\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\n      var sig = In.ar(bus, w);\n      // graph:begin inputGain\n      sig = ~mxTraceStage.(\\input, \\inputGain, {\n        var dry = sig * ~mxLg.(nil, \\gain, 1);\n        var filtered = LeakDC.ar(Sanitize.ar(dry), (-2 * pi * 5 * SampleDur.ir).exp);\n        Select.ar(\\dcBlock.kr(0), [dry, filtered])\n      });\n      // graph:end inputGain\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\n      };\n      ReplaceOut.ar(bus, sig);\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
@@ -786,7 +822,7 @@
           {
             "file": "sc/source-defs.scd",
             "from": 232,
-            "to": 241
+            "to": 245
           }
         ],
         "calls": [
@@ -806,6 +842,29 @@
               "replace"
             ],
             "doc": "Sanitize"
+          },
+          {
+            "name": "LeakDC.ar",
+            "arguments": [
+              "in",
+              "coef",
+              "mul",
+              "add"
+            ],
+            "doc": "LeakDC"
+          },
+          {
+            "name": "SampleDur.ir",
+            "arguments": [],
+            "doc": "SampleDur"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
           },
           {
             "name": "Lag.kr",
@@ -3156,8 +3215,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 261,
-              "to": 265
+              "from": 265,
+              "to": 269
             }
           ],
           "functions": [
@@ -3323,8 +3382,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 268,
-              "to": 272
+              "from": 272,
+              "to": 276
             }
           ],
           "functions": [
@@ -3489,8 +3548,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 275,
-              "to": 279
+              "from": 279,
+              "to": 283
             }
           ],
           "functions": [
@@ -3651,8 +3710,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 254,
-              "to": 258
+              "from": 258,
+              "to": 262
             }
           ],
           "functions": [
@@ -4038,8 +4097,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 289,
-              "to": 293
+              "from": 293,
+              "to": 297
             }
           ],
           "functions": [
@@ -4203,8 +4262,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 296,
-              "to": 300
+              "from": 300,
+              "to": 304
             }
           ],
           "functions": [
@@ -4368,8 +4427,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 303,
-              "to": 307
+              "from": 307,
+              "to": 311
             }
           ],
           "functions": [
@@ -4537,8 +4596,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 311,
-              "to": 315
+              "from": 315,
+              "to": 319
             }
           ],
           "functions": [
@@ -4706,8 +4765,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 282,
-              "to": 286
+              "from": 286,
+              "to": 290
             }
           ],
           "functions": [
@@ -5322,8 +5381,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 319,
-            "to": 330
+            "from": 323,
+            "to": 334
           }
         ],
         "calls": [
@@ -5695,8 +5754,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 336,
-              "to": 359
+              "from": 340,
+              "to": 363
             }
           ],
           "calls": [
@@ -6098,8 +6157,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 336,
-              "to": 359
+              "from": 340,
+              "to": 363
             }
           ],
           "calls": [
@@ -6501,8 +6560,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 336,
-              "to": 359
+              "from": 340,
+              "to": 363
             }
           ],
           "calls": [
@@ -7109,8 +7168,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 336,
-              "to": 359
+              "from": 340,
+              "to": 363
             }
           ],
           "calls": [
@@ -11800,6 +11859,34 @@
             ]
           },
           {
+            "name": "Filtre anti-DC",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "coef",
+                "access": "fixed",
+                "impact": "Retire la composante continue indépendamment sur chaque canal après gain.",
+                "controls": [],
+                "constraint": {
+                  "project": "Pôle exp(−2π × 5 × SampleDur.ir) pour une coupure de 5 Hz à la fréquence du serveur. Sanitize remplace les échantillons invalides par zéro avant le filtre."
+                }
+              },
+              {
+                "name": "which",
+                "access": "direct",
+                "impact": "Sélectionne le signal filtré avant mesure. Le chemin direct est conservé par défaut.",
+                "controls": [
+                  "dcBlock"
+                ]
+              }
+            ]
+          },
+          {
             "name": "SendPeakRMS.kr",
             "parameters": [
               {
@@ -11849,12 +11936,12 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\n      var sig = In.ar(bus, w);\n      // graph:begin inputGain\n      sig = ~mxTraceStage.(\\input, \\inputGain, { sig * ~mxLg.(nil, \\gain, 1) });\n      // graph:end inputGain\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\n      };\n      ReplaceOut.ar(bus, sig);\n    })),",
+        "code": "~mxFinalizeTrace.(SynthDef(name.(\\inputGain), { |bus, meterId=0|\n      var sig = In.ar(bus, w);\n      // graph:begin inputGain\n      sig = ~mxTraceStage.(\\input, \\inputGain, {\n        var dry = sig * ~mxLg.(nil, \\gain, 1);\n        var filtered = LeakDC.ar(Sanitize.ar(dry), (-2 * pi * 5 * SampleDur.ir).exp);\n        Select.ar(\\dcBlock.kr(0), [dry, filtered])\n      });\n      // graph:end inputGain\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)\n      };\n      ReplaceOut.ar(bus, sig);\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
             "from": 232,
-            "to": 241
+            "to": 245
           }
         ],
         "calls": [
@@ -11873,6 +11960,37 @@
               "channelsArray"
             ],
             "doc": "ReplaceOut"
+          },
+          {
+            "name": "Sanitize.ar",
+            "arguments": [
+              "in",
+              "replace"
+            ],
+            "doc": "Sanitize"
+          },
+          {
+            "name": "LeakDC.ar",
+            "arguments": [
+              "in",
+              "coef",
+              "mul",
+              "add"
+            ],
+            "doc": "LeakDC"
+          },
+          {
+            "name": "SampleDur.ir",
+            "arguments": [],
+            "doc": "SampleDur"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
           },
           {
             "name": "SendPeakRMS.kr",
@@ -12806,6 +12924,53 @@
             ]
           },
           {
+            "name": "Diagnostic et mesures temporelles",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "id, post, replace",
+                "access": "fixed",
+                "impact": "CheckBadValues détecte les valeurs non finies ou dénormalisées sans journalisation (id et post à 0). Sanitize les remplace par zéro dans la copie analysée.",
+                "controls": [],
+                "constraint": {
+                  "project": "Analyse seule, sans écriture sur le bus. Le défaut reste visible jusqu’au retrait du point."
+                }
+              },
+              {
+                "name": "numsamp",
+                "access": "fixed",
+                "impact": "Moyennes par bloc puis sur 400 ms pour RMS, continu et corrélation centrée. Sur 3 s pour le niveau court.",
+                "controls": [],
+                "constraint": {
+                  "project": "Fenêtres arrondies au bloc audio. Corrélation stéréo bornée à ±1, absente sans variance. Les écarts types gauche et droit servent à tracer l’ellipse stéréo sans transmettre d’audio."
+                }
+              },
+              {
+                "name": "trig",
+                "access": "fixed",
+                "impact": "Comptage à 10 Hz pour les blocs de sonie intégrée et pas de 1 s pour la plage de sonie.",
+                "controls": [],
+                "constraint": {
+                  "project": "Blocs de 400 ms tous les 100 ms. Mesure depuis la pose de la sonde."
+                }
+              },
+              {
+                "name": "in",
+                "access": "fixed",
+                "impact": "Estimation des crêtes entre échantillons par interpolation ×4.",
+                "controls": [],
+                "constraint": {
+                  "project": "Trois phases de sinc à fenêtre de Hann de 16 échantillons avec Delay1. Mono et stéréo."
+                }
+              }
+            ]
+          },
+          {
             "name": "Peak.kr / SOS.ar / RunningSum.ar",
             "parameters": [
               {
@@ -12868,12 +13033,12 @@
           }
         ],
         "source": "sc/lane-spectrum.scd",
-        "code": "SynthDef(name, { |bus|\n    var input = In.ar(bus, width);\n    var mid = Mix(input) / width;\n    var tick = Impulse.kr(rate);\n    var peak = Peak.kr(input, tick).asArray.reduce(\\max);\n    // ITU-R BS.1770 : deux biquads K par canal, puis somme des puissances (pas du mid).\n    // Sans affectation des haut-parleurs au-delà de la stéréo, seule la crête est publiée.\n    var power = if(width <= 2) {\n      var k = (pi * 1681.974450955533 / fs).tan, t = k / 0.7071752369554196;\n      var h = 10 ** (3.999843853973347 / 20), b = h ** 0.4996667741545416;\n      var d = 1 + t + k.squared;\n      var shelf = SOS.ar(input, (h + (b*t) + k.squared) / d, 2 * (k.squared - h) / d,\n        (h - (b*t) + k.squared) / d, 2 * (1 - k.squared) / d, (t - 1 - k.squared) / d);\n      var r = (pi * 38.13547087602444 / fs).tan, u = r / 0.5003270373238773;\n      var e = 1 + u + r.squared;\n      var weighted = SOS.ar(shelf, 1, -2, 1, 2 * (1 - r.squared) / e, (u - 1 - r.squared) / e);\n      var samples = (fs * 0.4).round.asInteger;\n      A2K.kr(RunningSum.ar(Mix(weighted.squared), samples) / samples).max(0)\n    } { -1 };\n    var values = bands.collect { |hz|\n      var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);\n      A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)\n    };\n    SendReply.kr(tick, '/mx/lane-spectrum', values ++ [peak, power]);\n  });",
+        "code": "SynthDef(name, { |bus|\n    var raw = In.ar(bus, width);\n    var input = Sanitize.ar(raw);\n    var tick = Impulse.kr(rate);\n    // Détecter le défaut avant nettoyage, sans modifier le bus audio.\n    var bad = Peak.kr(CheckBadValues.ar(raw, 0, 0), tick).asArray.reduce(\\max);\n    var mid = Mix(input) / width;\n    var peak = Peak.kr(input, tick).asArray.reduce(\\max);\n    // Moyennes glissantes par blocs complets : aucun échantillon sauté à la décimation.\n    var average = { |sig, seconds|\n      var n = (seconds * fs / blockSize).round(1).max(1);\n      var block = A2K.kr(RunningSum.ar(sig, blockSize)) / blockSize;\n      RunningSum.kr(block, n) / n\n    };\n    var energy = average.(input.squared, 0.4).asArray.max(0);\n    var rms = (Mix(energy) / width).sqrt;\n    var means = average.(input, 0.4).asArray;\n    var offset = means.abs.reduce(\\max);\n    var variance = (energy - means.squared).max(0);\n    var correlation = if(width == 2) {\n      var covariance = average.(input[0] * input[1], 0.4) - (means[0] * means[1]);\n      var norm = (variance[0] * variance[1]).sqrt;\n      Select.kr(norm > 0, [-2, (covariance / norm.max(1e-30)).clip(-1,1)])\n    } { -2 };\n    // Estimation inter-échantillons x4, sinc fenêtrée de Hann, 16 taps par phase.\n    // Les coefficients sont calculés une seule fois lors de la construction de la SynthDef.\n    var truePeak = if(width <= 2) {\n      var taps = Array.new(16);\n      taps.add(input);\n      15.do { taps.add(Delay1.ar(taps.last)) };\n      [0.25,0.5,0.75].collect { |phase|\n        var weights = Array.fill(16,{ |i|\n          var x = (i - 7 - phase) * pi;\n          x.sin / x * (0.5 + (0.5 * (x / 8).cos))\n        });\n        var sample = Mix(taps * (weights / weights.sum));\n        Peak.kr(sample,tick).asArray.reduce(\\max)\n      }.reduce(\\max).max(peak)\n    } { -1 };\n    var short = -1;\n    // ITU-R BS.1770 : deux biquads K par canal, puis somme des puissances (pas du mid).\n    // Pas de LUFS au-delà de la stéréo sans affectation des haut-parleurs.\n    var power = if(width <= 2) {\n      var k = (pi * 1681.974450955533 / fs).tan, t = k / 0.7071752369554196;\n      var h = 10 ** (3.999843853973347 / 20), b = h ** 0.4996667741545416;\n      var d = 1 + t + k.squared;\n      var shelf = SOS.ar(input, (h + (b*t) + k.squared) / d, 2 * (k.squared - h) / d,\n        (h - (b*t) + k.squared) / d, 2 * (1 - k.squared) / d, (t - 1 - k.squared) / d);\n      var r = (pi * 38.13547087602444 / fs).tan, u = r / 0.5003270373238773;\n      var e = 1 + u + r.squared;\n      var weighted = SOS.ar(shelf, 1, -2, 1, 2 * (1 - r.squared) / e, (u - 1 - r.squared) / e);\n      var sum = Mix(weighted.squared);\n      var momentary = average.(sum,0.4).max(0);\n      var clock = Impulse.kr(10);\n      var count = PulseCount.kr(clock);\n      short = average.(sum,3).max(0);\n      SendReply.kr(clock, '/mx/lane-loudness', [count, momentary, short]);\n      momentary\n    } { -1 };\n    var values = bands.collect { |hz|\n      var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);\n      A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)\n    };\n    SendReply.kr(tick, '/mx/lane-spectrum', values ++ [peak, power, bad, rms, offset, correlation, truePeak]\n      ++ if(width == 2) { variance.sqrt } { [] });\n  });",
         "sourceRanges": [
           {
             "file": "sc/lane-spectrum.scd",
             "from": 12,
-            "to": 36
+            "to": 77
           }
         ],
         "calls": [
@@ -12902,6 +13067,65 @@
               "add"
             ],
             "doc": "BPF"
+          },
+          {
+            "name": "CheckBadValues.ar",
+            "arguments": [
+              "in",
+              "id",
+              "post"
+            ],
+            "doc": "CheckBadValues"
+          },
+          {
+            "name": "Sanitize.ar",
+            "arguments": [
+              "in",
+              "replace"
+            ],
+            "doc": "Sanitize"
+          },
+          {
+            "name": "RunningSum.kr",
+            "arguments": [
+              "in",
+              "numsamp"
+            ],
+            "doc": "RunningSum"
+          },
+          {
+            "name": "Delay1.ar",
+            "arguments": [
+              "in",
+              "mul",
+              "add"
+            ],
+            "doc": "Delay1"
+          },
+          {
+            "name": "PulseCount.kr",
+            "arguments": [
+              "trig",
+              "reset"
+            ],
+            "doc": "PulseCount"
+          },
+          {
+            "name": "Select.kr",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
+          },
+          {
+            "name": "Clip.kr",
+            "arguments": [
+              "in",
+              "lo",
+              "hi"
+            ],
+            "doc": "Clip"
           },
           {
             "name": "Peak.kr",

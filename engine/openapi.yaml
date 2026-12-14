@@ -2591,6 +2591,16 @@ components:
         laneId: { type: string }
         after: { type: [string, 'null'], description: "Étape après laquelle le signal est mesuré ; null : fin du couloir." }
         peakDb: { type: number, minimum: -120, description: "Crête tous canaux en dBFS depuis la trame précédente." }
+        rmsDb: { type: number, description: "RMS moyen des canaux sur 400 ms en dBFS." }
+        crestDb: { type: [number, 'null'], description: "Crête sur six trames moins RMS, en dB." }
+        dcOffset: { type: number, description: "Maximum des valeurs absolues des moyennes par canal sur 400 ms, amplitude linéaire." }
+        correlation: { type: number, minimum: -1, maximum: 1, description: "Corrélation stéréo centrée sur 400 ms, absente sans variance." }
+        stereoRms: { type: array, minItems: 2, maxItems: 2, items: { type: number, minimum: 0 }, description: "Niveaux RMS gauche et droit hors composante continue, en amplitude linéaire." }
+        truePeakDbtp: { type: number, description: "Estimation de crête en dBTP par interpolation ×4 en mono et stéréo." }
+        invalidSignal: { type: boolean, description: "Une valeur invalide ou dénormalisée a été observée depuis la pose de la sonde." }
+        shortLufs: { type: [number, 'null'], description: "LUFS sur 3 secondes." }
+        integratedLufs: { type: [number, 'null'], description: "LUFS intégrés depuis la pose de la sonde, seuils absolu et relatif." }
+        loudnessRangeLu: { type: [number, 'null'], description: "Plage de sonie estimée en LU sur les blocs courts depuis la pose." }
         momentaryLufs: { type: [number, 'null'], description: "LUFS momentanés sur 400 ms en mono ou stéréo. Null au silence, absent au-delà de deux canaux." }
         point: { type: string, description: "Point de mesure : « couloir » ou « couloir@étape »." }
         bands:
@@ -3206,6 +3216,7 @@ components:
       additionalProperties: false
       required: [gain, mul, add, controlLag]
       properties:
+        dcBlock: { type: boolean, default: false, description: "Filtre anti-DC à 5 Hz après gain, avant le vumètre d’entrée." }
         gain: { type: number, minimum: 0, maximum: 1, default: 1, description: "Gain 0..1 appliqué après le compresseur d'entrée." }
         mul: { type: number, minimum: 0, maximum: 4, default: 1, description: "SoundIn.mul : multiplicateur de sortie de l'UGen (SoundIn.schelp)." }
         add: { type: number, minimum: -1, maximum: 1, default: 0, description: "SoundIn.add : valeur ajoutée à la sortie de l'UGen (SoundIn.schelp)." }

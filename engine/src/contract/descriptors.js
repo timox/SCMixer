@@ -164,6 +164,11 @@ const SOURCE_META = {
   },
   input: {
     gain: ["Gain d'entrée"],
+    dcBlock: [
+      'Filtre anti-DC · 5 Hz',
+      undefined,
+      'Supprime la composante continue avant le vumètre, après le gain d’entrée.',
+    ],
     mul: ["Multiplicateur d'entrée"],
     add: ["Décalage d'entrée"],
     controlLag: ['Lissage', 's'],

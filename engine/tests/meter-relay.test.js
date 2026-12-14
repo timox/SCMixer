@@ -192,3 +192,48 @@ test('laneSpectrum : crête et LUFS momentanés indépendants du mid, silence et
   assert.equal(frame(1, -1).momentaryLufs, undefined);
   assert.equal(frame(1, NaN), undefined);
 });
+
+test('sonde : niveaux stéréo, défaut mémorisé par point et retrait', () => {
+  const r = relay();
+  const frame = (point, bad = 0) =>
+    r.handle({ address: '/mx/lane-spectrum', args: [point, ...Array(31).fill(0), 0.5, 0.01, bad, 0.25, 0.4, -1, 0.6] })
+      .data;
+  for (let i = 0; i < 5; i++) frame('a', i === 0 ? 2 : 0);
+  const data = frame('a');
+  assert.equal(data.rmsDb, toDb(0.25));
+  assert.equal(data.crestDb, toDb(0.5) - toDb(0.25));
+  assert.equal(data.truePeakDbtp, toDb(0.6));
+  assert.equal(data.correlation, -1);
+  assert.equal(data.dcOffset, 0.4);
+  assert.equal(data.invalidSignal, true);
+  assert.equal(frame('b').invalidSignal, false);
+  r.retainPoints(new Set(['b']));
+  assert.equal(frame('a').invalidSignal, false);
+});
+
+test('sonie : seuils, amorçage, reconstruction, LRA et remise à zéro', () => {
+  const r = relay();
+  const frame = () => r.handle({ address: '/mx/lane-spectrum', args: ['a', ...Array(38).fill(0)] }).data;
+  const sample = (node, i, power) => r.handle({ address: '/mx/lane-loudness', args: ['a', node, i, power, power] });
+  for (let i = 1; i <= 4; i++) sample(1, i, 1);
+  assert.equal(frame().integratedLufs, null);
+  sample(1, 5, 0.01);
+  sample(1, 6, 0.000001);
+  sample(1, 7, 0);
+  assert.equal(frame().integratedLufs, -20.691);
+  assert.equal(frame().shortLufs, null);
+  sample(1, 31, 0.01);
+  sample(1, 41, 0.1);
+  assert.equal(frame().loudnessRangeLu, 10);
+  assert.equal(frame().shortLufs, -10.691);
+  const integrated = frame().integratedLufs;
+  const multi = r.handle({ address: '/mx/lane-spectrum', args: ['a', ...Array(32).fill(0), -1, 0, 0, 0, 2, -1] }).data;
+  for (const key of ['momentaryLufs', 'shortLufs', 'integratedLufs', 'loudnessRangeLu'])
+    assert.equal(key in multi, false);
+  assert.equal(frame().shortLufs, null);
+  sample(2, 1, 1);
+  assert.equal(frame().integratedLufs, integrated);
+  assert.equal(frame().shortLufs, null);
+  r.retainPoints(new Set());
+  assert.equal(frame().integratedLufs, undefined);
+});

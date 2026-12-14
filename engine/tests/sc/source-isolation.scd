@@ -10,14 +10,19 @@ server.options.numInputBusChannels = 0;
 server.options.numOutputBusChannels = 2;
 (root +/+ "sc/graph.scd").load;
 server.waitForBoot({
-  var bus, master, cue, matrix, input, glitch, dyn, mix, group, levels, expect;
+  var dc, gainNode, bus, master, cue, matrix, input, glitch, dyn, mix, group, levels, expect;
   try {
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     ~mxServer = server;
     ~mxSynthDefTimeout = 5;
     ~mxSources = Dictionary.new;
-    ~mxBuildSourceDefs.(2).do { |def| if([\mx_dyn_2, \mx_mix_2].includes(def.name)) { def.add } };
+    ~mxBuildSourceDefs.(2).do { |def| if([\mx_inputGain_2, \mx_dyn_2, \mx_mix_2].includes(def.name)) { def.add } };
     ~mxMatrixSendDef.add;
+    SynthDef(\mxDcTest, { |bus| ReplaceOut.ar(bus, [DC.ar(-0.4), SinOsc.ar(20,0,0.2)]) }).add;
+    SynthDef(\mxDcProbe, { |bus|
+      var tick = Impulse.kr(10);
+      SendReply.kr(tick,'/dc-test',Peak.kr(In.ar(bus,2),tick));
+    }).add;
     SynthDef(\mxIsolationInput, { |bus, master, cue, matrix, bad=0|
       Out.ar(bus, (Mix(SinOsc.ar([100,1000,8000],0,0.12)) / (1 - bad)) ! 2);
       [master, cue, matrix].do { |out| Out.ar(out, DC.ar(0.05) ! 2) };
@@ -60,6 +65,20 @@ server.waitForBoot({
     // Défaut d'un traitement en fin de chaîne : seule l'autre contribution doit rester.
     glitch.set(\bad,1); expect.("isolation des envois",0.049,0.051);
     glitch.set(\bad,0); expect.("reprise des envois",0.1,1);
+    // Avant mesure : premier canal continu, second canal à 20 Hz (−0,26 dB à 5 Hz de coupure).
+    OSCFunc({ |msg| dc = msg[3..] },'/dc-test',server.addr);
+    Synth.tail(group,\mxDcTest,[\bus,bus]);
+    gainNode = Synth.tail(group,\mx_inputGain_2,[\bus,bus]);
+    Synth.tail(group,\mxDcProbe,[\bus,bus]);
+    [0,1,0].do { |active|
+      var deadline = Main.elapsedTime + 2;
+      gainNode.set(\dcBlock,active);
+      0.45.wait; dc = nil;
+      while { dc.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
+      if(dc.isNil or: { (dc[0] - (0.4 * (1-active))).abs > 0.0001 }
+        or: { dc[1].inclusivelyBetween(0.193,0.201).not }) { Error("anti-DC " ++ active ++ " : " ++ dc).throw };
+      ("MX-DC " ++ active ++ " " ++ dc).postln;
+    };
     finish.("MX-TEST-OK");
   } { |error| finish.("MX-TEST-FAIL " ++ error.errorString) };
 });

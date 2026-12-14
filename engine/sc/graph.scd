@@ -724,8 +724,8 @@
     ~mxEnsureWidth.(width);
     if(old.notNil and: { old[\viz].notNil }) { ~mxVizEnsure.(server, width) };
     args = (
-      input: ~mxForDef.(~mxDefName.(\in, width), ~mxControls.(proc[\input].reject { |v, k| k == \gain }), true),
-      inputGain: ~mxForDef.(~mxDefName.(\inputGain, width), ~mxControls.(proc[\input].select { |v, k| [\gain, \controlLag].includes(k) }), true),
+      input: ~mxForDef.(~mxDefName.(\in, width), ~mxControls.(proc[\input].reject { |v, k| [\gain, \dcBlock].includes(k) }), true),
+      inputGain: ~mxForDef.(~mxDefName.(\inputGain, width), ~mxControls.(proc[\input].select { |v, k| [\gain, \dcBlock, \controlLag].includes(k) }), true),
       smoothing: ~mxForDef.(~mxDefName.(\smoothing, width), ~mxControls.(proc[\smoothing] ? ()), true),
       inputCompressor: ~mxForDef.(~mxDefName.(\inputCompressor, width), ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
       eq: if(kinds[\eq] == \eq) { ~mxForDef.(~mxDefName.(\eq, width), ~mxControls.(proc[\eq]), true) } { [] },

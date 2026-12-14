@@ -902,7 +902,7 @@ ColumnLayout {
                 // Clé : le point mesuré (« couloir » en fin de couloir, « couloir@étape » sur la carte).
                 const point = data?.point || data?.laneId;
                 if (view.connected && view.running && view.spectrumWanted.includes(point) && !view.spectrumUnplaced.includes(point) && bands.length === 31 && bands.every(Number.isFinite))
-                    view.spectra = Object.assign({}, view.spectra, {[point]: {bands, peakDb: data.peakDb, momentaryLufs: data.momentaryLufs}});
+                    view.spectra = Object.assign({}, view.spectra, {[point]: Object.assign({}, data, {bands})});
                 return;
             }
             if (!view.connected || !view.running || !Number.isFinite(data?.peakDb)) return;

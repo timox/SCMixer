@@ -21,14 +21,24 @@ Rectangle {
     objectName: "lane-spectrum-point-" + node.point
     radius: Theme.radiusCard
     color: Theme.bgRaised
-    border.color: Theme.borderHairline
-    border.width: 1
-    Accessible.role: Accessible.Graphic
-    Accessible.name: qsTr("Spectre après %1").arg(after ? view.title(lane, after) : "")
+    border.color: activeFocus ? Theme.focusRing : frame?.invalidSignal ? Theme.warn : Theme.borderHairline
+    border.width: activeFocus ? Theme.focusRingWidth : 1
+    readonly property alias measurements: details
+    readonly property string stageName: after ? view.title(lane, after) : ""
+    activeFocusOnTab: true
+    Keys.onReturnPressed: details.open()
+    Keys.onSpacePressed: details.open()
+    Accessible.role: Accessible.Button
+    Accessible.onPressAction: details.open()
+    Accessible.name: qsTr("Mesures après %1").arg(stageName)
 
     TapHandler {
         acceptedButtons: Qt.RightButton
         onTapped: eventPoint => menu.popup(probe, eventPoint.position)
+    }
+    TapHandler {
+        acceptedButtons: Qt.LeftButton
+        onTapped: details.open()
     }
     DragHandler {
         target: null
@@ -38,7 +48,11 @@ Rectangle {
     }
     LaneMapMenu {
         id: menu
-        LaneMapMenuTitle { text: qsTr("Mesure du spectre") }
+        LaneMapMenuTitle { text: qsTr("Mesures") }
+        LaneMapMenuItem {
+            text: qsTr("Afficher les mesures")
+            onTriggered: details.open()
+        }
         LaneMapMenuItem {
             objectName: "lane-menu-spectrum-remove-" + probe.node.point
             text: qsTr("Retirer la mesure")
@@ -52,8 +66,8 @@ Rectangle {
         spacing: Theme.space1
         Text {
             Layout.fillWidth: true
-            text: qsTr("Spectre · après %1").arg(probe.after ? probe.view.title(probe.lane, probe.after) : "?")
-            color: Theme.textStrong
+            text: probe.frame?.invalidSignal ? qsTr("Signal invalide détecté") : qsTr("Mesures · après %1").arg(probe.stageName)
+            color: probe.frame?.invalidSignal ? Theme.warn : Theme.accent
             font.pixelSize: Theme.fontCaption
             elide: Text.ElideRight
         }
@@ -89,6 +103,118 @@ Rectangle {
             bandsHz: probe.view.spectrumBandsHz
             barColor: Theme.accent
             muted: probe.lane?.mute === true
+        }
+    }
+
+    Styled.Dialog {
+        id: details
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("Mesures après %1").arg(probe.stageName)
+        help: qsTr("La sonie intégrée et les anomalies sont conservées tant que ce point est mesuré.")
+        function format(value, unit, decimals) {
+            return Number.isFinite(value) ? value.toLocaleString(Qt.locale(), "f", decimals) + " " + unit : "—";
+        }
+        readonly property var rows: [
+            [qsTr("Crête"), "peakDb", "dBFS", 1],
+            [qsTr("Crête vraie estimée ×4"), "truePeakDbtp", "dBTP", 1],
+            [qsTr("RMS · 400 ms"), "rmsDb", "dBFS", 1],
+            [qsTr("Facteur de crête"), "crestDb", "dB", 1],
+            [qsTr("Composante continue · 400 ms"), "dcOffset", "%", 2],
+            [qsTr("Corrélation stéréo"), "correlation", "", 2],
+            [qsTr("Sonie momentanée · 400 ms"), "momentaryLufs", "LUFS", 1],
+            [qsTr("Sonie à court terme · 3 s"), "shortLufs", "LUFS", 1],
+            [qsTr("Sonie intégrée"), "integratedLufs", "LUFS", 1],
+            [qsTr("Plage de sonie"), "loudnessRangeLu", "LU", 1]
+        ]
+        contentItem: ColumnLayout {
+            spacing: Theme.space2
+            Text {
+                Layout.fillWidth: true
+                visible: !probe.frame || !!probe.frame?.invalidSignal
+                color: Theme.warn
+                wrapMode: Text.Wrap
+                text: !probe.frame ? qsTr("Aucune mesure disponible") : qsTr("Échantillon invalide ou dénormalisé détecté. Vérifiez la mesure avant cette étape.")
+            }
+            RowLayout {
+                visible: details.visible && probe.frame?.stereoRms?.length === 2
+                Layout.fillWidth: true
+                spacing: Theme.space3
+                ThemeCanvas {
+                    id: phase
+                    objectName: "lane-measure-phase"
+                    Layout.preferredHeight: Theme.space6 * 4
+                    Layout.preferredWidth: Layout.preferredHeight
+                    readonly property var sample: visible ? probe.frame : null
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: qsTr("Ellipse de corrélation stéréo")
+                    onSampleChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        ctx.fillStyle = Theme.bgInset;
+                        ctx.fillRect(0, 0, width, height);
+                        const size = Math.min(width, height) / 2 - Theme.space1;
+                        ctx.translate(width / 2, height / 2);
+                        ctx.strokeStyle = Theme.borderStrong;
+                        ctx.beginPath();
+                        ctx.moveTo(-size, 0);
+                        ctx.lineTo(size, 0);
+                        ctx.moveTo(0, -size);
+                        ctx.lineTo(0, size);
+                        ctx.stroke();
+                        if (!sample?.stereoRms) return;
+                        const left = sample.stereoRms[0], right = sample.stereoRms[1];
+                        if (!(left + right > 0)) return;
+                        const rho = sample.correlation ?? 0;
+                        const residual = Math.sqrt(Math.max(0, 1 - rho * rho));
+                        const scale = size / (left + right);
+                        ctx.strokeStyle = rho < 0 ? Theme.warn : Theme.accent;
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        // Ellipse de covariance tournée dans le repère différence / somme.
+                        for (let i = 0; i <= 96; ++i) {
+                            const angle = 2 * Math.PI * i / 96;
+                            const l = left * Math.cos(angle);
+                            const r = right * (rho * Math.cos(angle) + residual * Math.sin(angle));
+                            const x = (r - l) * scale, y = -(l + r) * scale;
+                            if (i === 0) ctx.moveTo(x, y);
+                            else ctx.lineTo(x, y);
+                        }
+                        ctx.stroke();
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    color: Theme.textSecondary
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSmall
+                    text: qsTr("Image stéréo sur 400 ms. Une ligne verticale indique un signal mono. Une ligne horizontale indique une annulation en mono.")
+                }
+            }
+            Repeater {
+                model: details.visible ? details.rows : []
+                delegate: RowLayout {
+                    id: row
+                    required property var modelData
+                    readonly property var value: probe.frame?.[modelData[1]]
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        text: row.modelData[0]
+                        color: Theme.textPrimary
+                        font.pixelSize: Theme.fontNormal
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        objectName: "lane-measure-" + row.modelData[1]
+                        text: details.format(row.modelData[1] === "dcOffset" && Number.isFinite(row.value) ? row.value * 100 : row.value, row.modelData[2], row.modelData[3])
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fontNormal
+                        color: Theme.textStrong
+                    }
+                }
+            }
         }
     }
 }

@@ -66,6 +66,7 @@
         },
         "input": {
           "gain": 1,
+          "dcBlock": false,
           "mul": 1,
           "add": 0,
           "controlLag": 0
@@ -273,6 +274,7 @@
         },
         "input": {
           "gain": 1,
+          "dcBlock": false,
           "mul": 1,
           "add": 0,
           "controlLag": 0
@@ -480,6 +482,7 @@
         },
         "input": {
           "gain": 1,
+          "dcBlock": false,
           "mul": 1,
           "add": 0,
           "controlLag": 0

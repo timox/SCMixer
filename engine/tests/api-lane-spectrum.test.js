@@ -96,6 +96,18 @@ test('spectre de couloir : ensemble demandé, relais filtré, reconstruction apr
   relay(point);
   const pointEvent = await atPoint;
   assert.deepEqual([pointEvent.laneId, pointEvent.after, pointEvent.point], [source.id, mix.id, point]);
+  const measured = nextSpectrum(ws, 2000);
+  const listener = h.langs.at(-1).listener;
+  listener.emit('message', { address: '/mx/lane-loudness', args: [point, 10, 31, 0.01, 0.1] });
+  listener.emit('message', {
+    address: '/mx/lane-spectrum',
+    args: [point, ...Array(31).fill(0), 0.4, 0.01, 2, 0.1, 0.4, -1, 0.45, 0.1, 0.1],
+  });
+  const metrics = await measured;
+  assert.equal(metrics.invalidSignal, true);
+  assert.deepEqual(metrics.stereoRms, [0.1, 0.1]);
+  assert.equal(metrics.integratedLufs, -20.691);
+  assert.equal(metrics.shortLufs, -10.691);
   // Une reconstruction doit conserver le point complet, pas seulement les fins de couloirs.
   const unmuted = await h.call('PATCH', `/api/lanes/${source.id}/monitor`, {
     revision: muted.body.lane.revision,
