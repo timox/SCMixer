@@ -5,6 +5,9 @@ import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
 import { responseSettings } from '../src/runtime/measured-response.js';
 import { Lanes } from '../src/contract/lanes.js';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('bibliothèque de variantes, solo et sélection A/B sur la révision confirmée', async (t) => {
   const h = await startHarness();
@@ -782,4 +785,68 @@ test('répartiteur parallèle : copie du signal entier par branche, niveaux rég
   // Le niveau ne se règle que sur une bande.
   const notBand = await h.call('PATCH', path + '/monitor', { revision: lane.revision, levelDb: -3 });
   assert.equal(notBand.status, 400);
+});
+
+test('lecteur de fichier : chemin vérifié, lecture en place, retour au début, lecture arrêtée au rechargement', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const dir = await mkdtemp(join(tmpdir(), 'scmixer-file-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const wav = join(dir, 'boucle.wav');
+  await writeFile(wav, Buffer.alloc(44));
+  await writeFile(join(dir, 'morceau.mp3'), Buffer.alloc(16));
+  let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
+  const path = '/api/lanes/' + lane.id;
+  assert.ok(lane.library.some((e) => e.stage === 'laneFile'));
+  const added = await h.call('POST', path + '/steps', {
+    type: 'processing',
+    stage: 'laneFile',
+    revision: lane.revision,
+  });
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  lane = added.body.lane;
+  const step = lane.steps.find((s) => s.stage === 'laneFile');
+  assert.deepEqual(step.settings, { path: '', playing: false, loop: true, replace: false, levelDb: 0 });
+  assert.equal(step.bypass, false);
+  // Sans fichier, aucun nœud de lecture.
+  assert.doesNotMatch(h.langs.at(-1).commands().join('\n'), /laneFile/);
+  const at = path + '/steps/' + step.id;
+  for (const [file, pattern] of [
+    [join(dir, 'absent.wav'), /introuvable/],
+    [join(dir, 'morceau.mp3'), /WAV, AIFF ou FLAC/],
+    ['boucle.wav', /chemin complet/],
+  ]) {
+    const refused = await h.call('PATCH', at, { revision: lane.revision, settings: { path: file } });
+    assert.equal(refused.status, 400, file);
+    assert.match(JSON.stringify(refused.body), pattern);
+  }
+  const chosen = await h.call('PATCH', at, { revision: lane.revision, settings: { path: wav } });
+  assert.equal(chosen.status, 200, JSON.stringify(chosen.body));
+  const install = h.langs.at(-1).commands().at(-1);
+  assert.match(install, /~mxLaneInstall/);
+  assert.match(install, /kind: "laneFile"/);
+  assert.ok(install.includes(JSON.stringify(wav)));
+  const played = await h.call('PATCH', at, { revision: chosen.body.lane.revision, settings: { playing: true } });
+  assert.equal(played.status, 200, JSON.stringify(played.body));
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneSet\.\("output", "master", "[^"]+", \(playing: 1\)\)/);
+  const restart = await h.call('POST', at + '/restart');
+  assert.equal(restart.status, 204, JSON.stringify(restart.body));
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneFileRestart\.\("output", "master", "[^"]+", \(/);
+  // Un remplacement relayé par une page web ne peut pas choisir un fichier local, comme l'insertion.
+  const foreign = await fetch(`http://127.0.0.1:${h.port}/api/lanes/${lane.id}/steps/${step.id}/replace`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://evil.example' },
+    body: JSON.stringify({
+      type: 'processing',
+      stage: 'laneFile',
+      settings: { path: wav },
+      revision: played.body.lane.revision,
+    }),
+  });
+  assert.equal(foreign.status, 400);
+  assert.match(await foreign.text(), /fichier local/);
+  await h.engine.restart();
+  const reloaded = (await h.call('GET', path)).body.steps.find((s) => s.id === step.id);
+  assert.equal(reloaded.settings.playing, false);
+  assert.equal(reloaded.settings.path, wav);
 });

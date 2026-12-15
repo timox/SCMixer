@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs as Dialogs
 import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
@@ -17,13 +18,15 @@ Column {
     Label {
         width: parent.width
         objectName: "lane-step-guide"
-        visible: inspector.step?.type === "selector" || inspector.step?.mode === "copy" || ["laneTone", "laneClip"].includes(inspector.step?.stage)
+        visible: inspector.step?.type === "selector" || inspector.step?.mode === "copy" || ["laneTone", "laneClip", "laneFile"].includes(inspector.step?.stage)
         wrapMode: Text.Wrap
         color: Theme.textSecondary
         text: {
             const step = inspector.step;
             if (step?.stage === "laneClip")
                 return qsTr("En mode doux, le début de saturation se règle en % du plafond en amplitude. À 0 %, le tanh agit dès les faibles niveaux. À 100 %, l’écrêtage est franc. Un départ plus tardif préserve les faibles niveaux mais peut accentuer la distorsion en forte surcharge. En mode franc, ce réglage est sans effet. Le ×2 ajoute 7 échantillons de retard sans compensation.")
+            if (step?.stage === "laneFile")
+                return qsTr("Choisissez un fichier WAV, AIFF ou FLAC, puis lancez la lecture. Le fichier est lu en continu depuis le disque et rééchantillonné si sa fréquence diffère de celle du moteur. Décochez Remplacer pour l’ajouter au son du couloir. Pour en faire une source, placez le lecteur dans un bus vide envoyé vers le Master. Ajouter, retirer ou déplacer un traitement de ce couloir relance la lecture au début.");
             if (step?.stage === "laneTone")
                 return qsTr("Passez l’étape à Actif puis cochez Émettre. Sans émission, le son passe intact. Le mélange additionne les niveaux sans protection. Le contournement et le rechargement arrêtent l’émission.");
             if (step?.mode === "copy")
@@ -90,6 +93,38 @@ Column {
             onClicked: inspector.controller.edit(inspector.row, inspector.step, {
                 bypass: !inspector.step.bypass
             }, false)
+        }
+        ActionButton {
+            objectName: "lane-file-choose"
+            visible: inspector.step?.stage === "laneFile"
+            enabled: inspector.controller.editable
+            label: qsTr("Choisir un fichier…")
+            onClicked: audioFile.open()
+        }
+        ActionButton {
+            objectName: "lane-file-play"
+            visible: inspector.step?.stage === "laneFile"
+            enabled: inspector.controller.editable && !!inspector.step?.settings?.path && inspector.step?.bypass === false
+            label: inspector.step?.settings?.playing ? qsTr("Pause") : qsTr("Lecture")
+            onClicked: inspector.controller.edit(inspector.row, inspector.step, {
+                settings: {
+                    playing: !inspector.step.settings.playing
+                }
+            }, false)
+        }
+        ActionButton {
+            objectName: "lane-file-restart"
+            visible: inspector.step?.stage === "laneFile"
+            enabled: inspector.controller.editable && !!inspector.step?.settings?.path && inspector.step?.bypass === false
+            label: qsTr("Revenir au début")
+            onClicked: {
+                const controller = inspector.controller;
+                controller.message = qsTr("Retour au début demandé…");
+                // Un refus (fichier supprimé, lecteur non confirmé par scsynth) s'affiche dans le message du couloir.
+                controller.resources.restartLaneFile(inspector.lane.id, inspector.step.id, controller, (body, error) => {
+                    controller.message = error || "";
+                });
+            }
         }
         ConfirmButton {
             visible: inspector.step?.canRemove === true
@@ -277,6 +312,16 @@ Column {
                 }
             }
         }
+    }
+    Dialogs.FileDialog {
+        id: audioFile
+        title: qsTr("Fichier audio à lire")
+        nameFilters: [qsTr("Fichiers audio (*.wav *.wave *.aif *.aiff *.flac)")]
+        onAccepted: inspector.controller.edit(inspector.row, inspector.step, {
+            settings: {
+                path: inspector.controller.client.localPath(selectedFile)
+            }
+        }, false)
     }
     Styled.Dialog {
         id: cuts

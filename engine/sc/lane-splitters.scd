@@ -84,6 +84,91 @@
   })
 };
 // dsp:end mxLaneClip
+// dsp:begin mxLaneFile
+// Lecteur de fichier : lecture en continu depuis le disque, à la vitesse corrigée par BufRateScale (rééchantillonnage
+// cubique de VDiskIn quand la fréquence du fichier diffère de celle du serveur). Un fichier mono alimente tous les
+// canaux ; un fichier plus large que le couloir est replié canal par canal et atténué en proportion.
+~mxLaneFileDef = { |width, channels|
+  SynthDef(~mxDefName.(("laneFile" ++ channels).asSymbol, width), { |bus, buf, playing=0, loop=1, replace=0, level=1|
+    var input = In.ar(bus, width);
+    var run = VarLag.kr(playing, 0.01, warp:\linear);
+    var file = VDiskIn.ar(channels, buf, BufRateScale.kr(buf) * (run > 0), loop).asArray;
+    var fold = (width / channels).min(1);
+    var sig = Array.fill(width, { |i|
+      var sources = (0..(channels-1)).select { |j| (j % width) == i };
+      if(sources.isEmpty) { file[i % channels] } { sources.collect { |j| file[j] }.sum * fold }
+    });
+    ReplaceOut.ar(bus, (input * (1 - (replace * run))) + (Sanitize.ar(sig) * level * run));
+  })
+};
+// dsp:end mxLaneFile
+// Ouvre le fichier et prépare son tampon de lecture. Renvoie (buffer, name) ; échoue si le fichier est illisible.
+~mxLaneFileCue = { |path, width|
+  var server = ~mxServer, file = SoundFile.openRead(path), channels, def, buffer;
+  if(file.isNil) { Error("Fichier audio illisible (WAV, AIFF ou FLAC attendu) : " ++ path).throw };
+  channels = file.numChannels; file.close;
+  if(channels < 1) { Error("Fichier audio sans canal : " ++ path).throw };
+  def = ~mxLaneFileDef.(width, channels);
+  if(~mxLaneLoadedWidths.includes(def.name).not) {
+    def.add; ~mxSync.(server);
+    if(~mxSynthDefLoaded.(server,def.name,~mxSynthDefTimeout).not) { Error("Lecteur de fichier absent dans scsynth").throw };
+    ~mxLaneLoadedWidths.add(def.name);
+  };
+  buffer = Buffer.cueSoundFile(server, path, 0, channels, 65536);
+  ~mxSync.(server);
+  (buffer: buffer, name: def.name)
+};
+// Tampons de lecture : fermés et libérés après la libération des nœuds qui les lisent.
+~mxLaneFileRelease = { |buffers|
+  if(buffers.notEmpty) { SystemClock.sched(0.2, { buffers.do { |b| b.close; b.free }; nil }) };
+};
+// Envoie un bundle suivi de /n_query sur `nodeID` et rend la réponse /n_info [id, parent, prev, next, ...]
+// ou nil si scsynth répond /fail (nœud absent). Sans aucune réponse dans ~mxSynthDefTimeout, lève une erreur.
+~mxLaneNodeQuery = { |bundle, nodeID|
+  var server = ~mxServer, cond = Condition(false), answered = false, reply, info, fail;
+  info = OSCFunc({ |msg| if(msg[1] == nodeID) { reply = msg[1..]; answered = true; cond.test = true; cond.signal } }, '/n_info', server.addr);
+  fail = OSCFunc({ |msg| if(msg[1] == '/n_query') { answered = true; cond.test = true; cond.signal } }, '/fail', server.addr);
+  server.sendBundle(nil, *(bundle ++ [['/n_query', nodeID]]));
+  SystemClock.sched(~mxSynthDefTimeout, { cond.test = true; cond.signal; nil });
+  cond.wait; info.free; fail.free;
+  if(answered.not) { Error("Aucune réponse scsynth pour le nœud " ++ nodeID).throw };
+  reply
+};
+// « Revenir au début » : un nouveau lecteur, relu depuis le début, est créé en pause juste avant l'ancien.
+// Sa présence et sa place sont vérifiées avant la bascule. En cas de refus, l'ancien lecteur reste en service.
+~mxLaneFileRestart = { |scope,id,step,args|
+  var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
+  var program = owner !? { owner[\laneProgram] }, entry = program !? { program[\files][step] }, cue, node, old, reply;
+  var switchSent = false, nodeMayExist = true;
+  if(entry.isNil) { Error("Lecteur de fichier absent : " ++ step).throw };
+  old = entry[\node];
+  cue = ~mxLaneFileCue.(entry[\path], owner[\width] ? 2);
+  node = Synth.basicNew(cue[\name], ~mxServer);
+  try {
+    reply = ~mxLaneNodeQuery.([
+      node.newMsg(old, [\bus, entry[\bus], \buf, cue[\buffer].bufnum] ++ ~mxForDef.(cue[\name], args.asKeyValuePairs, false), \addBefore),
+      node.runMsg(false)
+    ], node.nodeID);
+    nodeMayExist = reply.notNil;
+    if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Lecteur de fichier non confirmé par scsynth : " ++ step).throw };
+    switchSent = true;
+    reply = ~mxLaneNodeQuery.([node.runMsg(true), old.runMsg(false)], node.nodeID);
+    if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Basculement du lecteur de fichier non confirmé : " ++ step).throw };
+  } { |error|
+    var recovery = if(switchSent) { [old.runMsg(true)] } { [] };
+    if(nodeMayExist) { recovery = recovery.add(node.freeMsg) };
+    if(recovery.notEmpty) { ~mxServer.sendBundle(nil, *recovery) };
+    ~mxLaneFileRelease.([cue[\buffer]]);
+    error.throw;
+  };
+  old.free;
+  ~mxLaneFileRelease.([entry[\buffer]]);
+  program[\buffers].remove(entry[\buffer]); program[\buffers].add(cue[\buffer]);
+  program[\nodes].remove(old); program[\nodes].add(node);
+  program[\info][node.nodeID] = program[\info].removeAt(old.nodeID);
+  program[\anchors][step] = node;
+  entry[\node] = node; entry[\buffer] = cue[\buffer];
+};
 ~mxLaneBands = Dictionary.new;
 ~mxLaneChoice = { |scope,id,step,value|
   var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
@@ -112,6 +197,7 @@
       if(~mxLaneBands[id] === record) { ~mxLaneBands.removeAt(id) }
     };
     program[\buses].do(_.free);
+    ~mxLaneFileRelease.(program[\buffers] ? []);
     program[\nodes].do { |n| ~mxLaneMeterTargets.removeAt(n.nodeID); ~mxLaneGainTargets.removeAt(n.nodeID) };
   }
 };
@@ -120,7 +206,7 @@
   var server = ~mxServer, owner = switch(scope.asSymbol,
     \source,{ ~mxSource.(id) }, \output,{ ~mxOutputs[id.asSymbol] }, \bus,{ ~mxLaneBuses[id] });
   var width = owner[\width] ? 2, group = owner[\group] ?? { ~mxOutputGroup };
-  var old = owner[\laneProgram], program = (buses:List.new,nodes:List.new,bands:Dictionary.new,info:Dictionary.new);
+  var old = owner[\laneProgram], program = (buses:List.new,nodes:List.new,bands:Dictionary.new,info:Dictionary.new,buffers:List.new,files:Dictionary.new);
   var entries = Dictionary.new, anchors = Dictionary.new, builds = List.new, oldNodes = if(old.isNil) { [] } { old[\nodes] };
   var query = { |messages| ~mxQueryStageGroup.(group,messages,scope != "bus") };
   var tree, prepare = List.new, switched = false;
@@ -147,6 +233,14 @@
         ~mxLaneLoadedWidths.add(def.name);
       }
     };
+    // Lecteurs de fichier : tampon ouvert et SynthDef à la largeur du fichier, avant la création des nœuds.
+    plan[\blocks].do { |block| block[\ops].do { |op|
+      if(op[\kind].asSymbol == \laneFile) {
+        var cue = ~mxLaneFileCue.(op[\path], width);
+        program[\buffers].add(cue[\buffer]);
+        program[\files][op[\id]] = (path: op[\path], buffer: cue[\buffer], name: cue[\name]);
+      }
+    } };
     plan[\busCount].do {
       var allocated = Bus.audio(server,width);
       if(allocated.isNil or: { allocated.index.isNil }) { Error("Plus de bus audio privés pour les bandes").throw };
@@ -158,10 +252,11 @@
       var busAt = { |index| if(index == 0) { root } { program[\buses][index-1] } };
       if(target.isNil) { Error("Ancre audio de couloir absente").throw };
       block[\ops].do { |op|
-        var kind = op[\kind].asSymbol, name = if(op[\definition].notNil) {
+        var kind = op[\kind].asSymbol, file = if(kind == \laneFile) { program[\files][op[\id]] }, name = if(file.notNil) { file[\name] } { if(op[\definition].notNil) {
           op[\definition].replace("{width}",width.asString).asSymbol
-        } { ~mxDefName.(kind,width) };
+        } { ~mxDefName.(kind,width) } };
         var node = Synth.basicNew(name,server), bus = busAt.(op[\bus]), io = [\bus,bus.index];
+        if(file.notNil) { io = io ++ [\buf, file[\buffer].bufnum]; file[\node] = node; file[\bus] = bus.index };
         [\low,\high,\left,\right].do { |key| if(op[key].notNil) { io = io ++ [key,busAt.(op[key]).index] } };
         if(op[\hz].notNil) {
           if((op[\hz] <= 0) or: { op[\hz] >= (server.sampleRate / 2) }) { Error("Coupure hors du domaine de Nyquist").throw };

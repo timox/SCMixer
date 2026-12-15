@@ -216,6 +216,11 @@ inline Operation postLanesByIdUndo(const QString &id)
     return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/undo")};
 }
 
+inline Operation postLanesByIdStepsByStepIdRestart(const QString &id, const QString &stepId)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/restart")};
+}
+
 inline Operation postLanesByIdStepsByStepIdCuts(const QString &id, const QString &stepId)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/cuts")};

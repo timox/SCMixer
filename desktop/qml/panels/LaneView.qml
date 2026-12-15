@@ -869,6 +869,7 @@ ColumnLayout {
     }
     function stepDescriptor(lane, step) {
         if (step?.stage === "laneTone") return parameters?.internalSynthDefs?.["mx_laneTone_{width}"];
+        if (step?.stage === "laneFile") return parameters?.internalSynthDefs?.["mx_laneFile_{width}"];
         if (step?.stage === "laneClip")
             return parameters?.internalSynthDefs?.[step.settings?.oversample ? "mx_laneClip2x_{width}" : "mx_laneClip_{width}"];
         return parameters?.[step?.custom ? step.scope || "source" : lane?.kind]?.[step?.stage];

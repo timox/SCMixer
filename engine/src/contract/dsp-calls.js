@@ -27,6 +27,7 @@ const SIGNATURES = {
   'BLowShelf.ar': SHELF_ARGS,
   'BPeakEQ.ar': 'in freq rq db mul add',
   'BPF.ar': FILTER_ARGS,
+  'BufRateScale.kr': 'bufnum',
   'BufWr.ar': 'inputArray bufnum phase loop',
   'Clip.ar': 'in lo hi',
   'CheckBadValues.ar': 'in id post',
@@ -62,6 +63,7 @@ const SIGNATURES = {
   'SoundIn.ar': 'bus mul add',
   'Splay.ar': 'inArray spread level center levelComp',
   'VarLag.kr': 'in time curvature warp start mul add',
+  'VDiskIn.ar': 'numChannels bufnum rate loop sendID',
   'VSTPlugin.ar': 'input numOut bypass params id info blockSize',
   'XFade2.ar': 'inA inB pan level',
 };

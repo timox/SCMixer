@@ -47,6 +47,11 @@ Button {
     readonly property string alert: refused ? card.controller.message : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
     readonly property var rows: {
         let result = card.controller?.keySettings(lane, modelData) || []
+        if (modelData.stage === "laneFile") {
+            const f = modelData.settings
+            return [[qsTr("Lecture"), !f.path ? qsTr("Aucun fichier") : f.playing && !bypassed ? (f.replace ? qsTr("Remplacement") : qsTr("Mélange")) : qsTr("Pause")],
+                    [qsTr("Fichier"), f.path ? f.path.split(/[\\/]/).pop() : "—"]]
+        }
         if (modelData.stage === "laneTone") {
             const s = modelData.settings
             return [[qsTr("Émission"), !s.emitting || bypassed ? qsTr("Arrêt") : s.replace ? qsTr("Remplacement") : qsTr("Mélange")],

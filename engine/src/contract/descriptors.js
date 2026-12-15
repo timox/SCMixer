@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { controlKey } from './variant-controls.js';
-import { LaneTone, defaultLaneTone, LaneClip, defaultLaneClip } from './lanes.js';
+import { LaneTone, defaultLaneTone, LaneClip, defaultLaneClip, LaneFile, defaultLaneFile } from './lanes.js';
 import {
   SourceProcessing,
   Output,
@@ -808,6 +808,34 @@ Object.assign(
     defaultLaneTone(),
     'laneTone',
     'Signal de test · −30 dBFS',
+  ),
+);
+Object.assign(
+  CATALOG.internalSynthDefs['mx_laneFile_{width}'],
+  stage(
+    LaneFile,
+    {
+      path: [
+        'Fichier',
+        undefined,
+        'Chemin complet d’un fichier WAV, AIFF ou FLAC sur cette machine. Lu en continu depuis le disque ; le MP3 n’est pas pris en charge.',
+      ],
+      playing: [
+        'Lecture',
+        undefined,
+        'Lance ou met en pause la lecture. À l’ouverture et au redémarrage du moteur, la lecture est arrêtée.',
+      ],
+      loop: ['Boucle', undefined, 'Reprend au début à la fin du fichier.'],
+      replace: [
+        'Remplacer le son',
+        undefined,
+        'Décoché pour ajouter le fichier au signal du couloir. Coché pour le remplacer pendant la lecture.',
+      ],
+      levelDb: ['Niveau', 'dB', 'Niveau du fichier avant mélange, de −60 à +12 dB.'],
+    },
+    defaultLaneFile(),
+    'laneFile',
+    'Lecteur de fichier',
   ),
 );
 for (const name of ['mx_laneClip_{width}', 'mx_laneClip2x_{width}']) {

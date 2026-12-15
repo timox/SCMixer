@@ -211,7 +211,7 @@ Item {
             color: Theme.textSecondary
             text: view.previewError || view.excluded.map(s => {
                 const stage = view.confirmed.stages?.find(item => item.stage === s.stage)
-                const reason = ({testSignal: qsTr("la courbe utilise une impulsion, le signal de test reste audible"), nonLinear: qsTr("traitement non linéaire"), timeVarying: qsTr("traitement variable dans le temps")})[s.reason] || s.reason
+                const reason = ({testSignal: qsTr("la courbe utilise une impulsion, le signal de test reste audible"), filePlayer: qsTr("la courbe utilise une impulsion, le fichier en lecture reste audible"), nonLinear: qsTr("traitement non linéaire"), timeVarying: qsTr("traitement variable dans le temps")})[s.reason] || s.reason
                 return qsTr("%1 hors mesure (%2)").arg(stage?.label || s.stage).arg(reason)
             }).join("   ")
         }

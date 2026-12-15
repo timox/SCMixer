@@ -273,7 +273,7 @@ export function materialize(session, previous = session) {
   return { ...session, sources, outputs, lanes };
 }
 
-/** Ne jamais relancer une émission de test au chargement ou au redémarrage. */
+/** Ne jamais relancer une émission de test ni une lecture de fichier au chargement ou au redémarrage. */
 export function silentLanes(lanes) {
   if (!Array.isArray(lanes)) return lanes;
   return lanes.map((lane) => ({
@@ -281,7 +281,9 @@ export function silentLanes(lanes) {
     steps: lane.steps?.map((step) =>
       step.stage === 'laneTone' && step.settings.emitting
         ? { ...step, settings: { ...step.settings, emitting: false } }
-        : step,
+        : step.stage === 'laneFile' && step.settings.playing
+          ? { ...step, settings: { ...step.settings, playing: false } }
+          : step,
     ),
   }));
 }

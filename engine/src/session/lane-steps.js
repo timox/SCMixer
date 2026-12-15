@@ -1,13 +1,34 @@
 import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { ApiError } from '../contract/errors.js';
-import { defaultLaneTone, defaultLaneClip, LANE_LIMITS, laneDepth, laneRange } from '../contract/lanes.js';
+import {
+  defaultLaneTone,
+  defaultLaneClip,
+  defaultLaneFile,
+  LANE_LIMITS,
+  laneDepth,
+  laneRange,
+} from '../contract/lanes.js';
 import { variantSettingsSchema, defaultSourceProcessing } from '../contract/schemas.js';
 import { parse } from './session-model.js';
 
-const stages = ['eq', 'hp', 'lp', 'smoothing', 'inputCompressor', 'pitch', 'bandCompressor', 'laneClip', 'laneTone'];
+const stages = [
+  'eq',
+  'hp',
+  'lp',
+  'smoothing',
+  'inputCompressor',
+  'pitch',
+  'bandCompressor',
+  'laneClip',
+  'laneTone',
+  'laneFile',
+];
 const labels = {
   laneTone: 'Signal de test · sinusoïde',
   laneClip: 'Écrêteur · franc / doux',
+  laneFile: 'Lecteur de fichier · WAV, AIFF, FLAC',
   eq: 'Égaliseur',
   hp: 'Passe-haut',
   lp: 'Passe-bas',
@@ -124,7 +145,9 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
         ? defaultLaneTone()
         : stage === 'laneClip'
           ? defaultLaneClip()
-          : defaultSourceProcessing()[stage];
+          : stage === 'laneFile'
+            ? defaultLaneFile()
+            : defaultSourceProcessing()[stage];
     // Copie d'une étape (« Dupliquer vers un autre couloir ») : le type est instancié, puis reçoit les réglages
     // de l'étape copiée tels qu'au moment de la copie. Le modèle d'une variante reste celui de la variante.
     if (request.settings) {
@@ -138,6 +161,10 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
       );
     }
     if (stage === 'laneTone') settings.emitting = false;
+    if (stage === 'laneFile') {
+      settings.playing = false;
+      checkLaneFile(settings.path);
+    }
     if ('inserted' in settings) settings.inserted = true;
     const step = {
       id: id('step'),
@@ -256,6 +283,19 @@ export function editCut(session, lane, stepId, hz, remove) {
   }
 }
 
+/** Fichier lisible par le lecteur : chemin absolu, fichier existant ; l'extension est vérifiée par le schéma. */
+export function checkLaneFile(path) {
+  if (!path) return;
+  if (!isAbsolute(path)) fail('VALIDATION', 'Indiquer le chemin complet du fichier audio.');
+  let info;
+  try {
+    info = statSync(path);
+  } catch {
+    fail('VALIDATION', 'Fichier audio introuvable : ' + path);
+  }
+  if (!info.isFile()) fail('VALIDATION', 'Choisir un fichier audio, pas un dossier.');
+}
+
 export function editCustomStep(step, edit) {
   if ('bypass' in edit) step.bypass = edit.bypass;
   if (step.stage === 'laneTone' && step.bypass) {
@@ -277,6 +317,7 @@ export function editCustomStep(step, edit) {
       'Réglages',
     );
     step.model = step.settings.model ?? step.model;
+    if (step.stage === 'laneFile' && 'path' in edit.settings) checkLaneFile(step.settings.path);
   }
 }
 

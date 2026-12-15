@@ -256,6 +256,12 @@ void ProcessingResources::setLaneSpectrum(const QStringList &points, QObject *ow
     m_client->request(ApiRoutes::putLanesSpectrum(), owner, laneReply(owner, std::move(done)), {{"points", points}});
 }
 
+void ProcessingResources::restartLaneFile(const QString &lane, const QString &step, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::postLanesByIdStepsByStepIdRestart(lane, step), owner,
+                      laneReply(owner, std::move(done)));
+}
+
 void ProcessingResources::editLaneStep(const QString &lane, const QString &step, QVariantMap edit, qint64 revision,
                                        QObject *owner, QJSValue done)
 {

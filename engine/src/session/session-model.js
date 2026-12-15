@@ -66,6 +66,7 @@ export function normalizeFixedSettings(lanes) {
   for (const lane of lanes) {
     for (const step of lane.steps) {
       if (step.stage === 'laneTone') step.settings.emitting = false;
+      if (step.stage === 'laneFile') step.settings.playing = false;
       // Avant le réglage du début de saturation, le tanh agissait dès zéro.
       if (step.stage === 'laneClip') step.settings.startPct ??= 0;
     }
