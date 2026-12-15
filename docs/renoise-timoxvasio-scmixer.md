@@ -12,6 +12,26 @@ flowchart LR
     M -->|TimoxVasio| C["SSL ASIO Driver 1 · Mon L/R"]
 ```
 
+## Repérer la lecture et le pilote
+
+[![Pattern Editor de Renoise en lecture et spectrogramme actif](images/renoise/renoise-pattern-editor.png)](images/renoise/renoise-pattern-editor.png)
+
+*La boucle existante reste en lecture. Les notes déclenchent les instruments ; le spectrogramme en haut représente le signal réel. Le navigateur de fichiers est masqué pour la capture.*
+
+[![Mixeur Renoise avec plusieurs pistes et leurs vumètres actifs](images/renoise/renoise-mixer.png)](images/renoise/renoise-mixer.png)
+
+*Les pistes visibles rejoignent le Master de Renoise. Telos et Fuse Compressor sont des effets tiers visibles dans ce morceau, non fournis avec TimoxVasio ou SCMixer.*
+
+[![Préférences audio Renoise avec ASIO TimoxVasio à 48 kHz et 512 échantillons](images/renoise/renoise-preferences-audio.png)](images/renoise/renoise-preferences-audio.png)
+
+*Ouvrez **Edit → Preferences → Audio**. Cette installation utilise ASIO, le périphérique TimoxVasio et un tampon de 512 échantillons. Les 10,7 ms affichées correspondent à la durée de ce tampon à 48 kHz, pas à une mesure de latence de bout en bout. Aucun réglage n’a été changé.*
+
+[![Menu des sorties du Master Renoise avec les paires TimoxVasio 1 à 8](images/renoise/renoise-sorties-asio.png)](images/renoise/renoise-sorties-asio.png)
+
+*Le Master utilise **TimoxVasio Out 1 & 2**. Le menu expose aussi les paires 3/4, 5/6 et 7/8 ; leur présence ne prouve pas qu’elles sont reliées à une source ou une prise physique. La liste a été refermée sans changer la sélection.*
+
+Ces quatre acquisitions JPEG du 15 décembre 2026 sont conservées en pleine résolution, puis converties en PNG sans redimensionnement ni nouvelle compression avec perte, comme indiqué dans la [provenance des captures](captures.md).
+
 ## Suivre la boucle
 
 1. Dans les préférences audio de Renoise, utilisez le pilote ASIO **TimoxVasio**. Vérifiez la paire de sorties de la piste ou du Master avant de lancer la lecture.

@@ -123,6 +123,8 @@ Le [guide de l’onde](visualisation-onde.md) ajoute les captures du spectre **G
 
 ## Limites de cette campagne
 
+Le [parcours Renoise](renoise-timoxvasio-scmixer.md#repérer-la-lecture-et-le-pilote) ajoute quatre captures réelles : Pattern Editor, mixeur, préférences ASIO et liste des sorties. Il montre la source de la boucle utilisée dans cette galerie.
+
 Le montage vérifié est une source stéréo Renoise vers SCMixer, puis vers Mon L/R du pilote SSL. Ni le mixage simultané avec Mixxx, ni le casque indépendant, ni le remplacement de l’ASIO matériel par un pont WASAPI principal ne sont validés ici. La réception distante PWAR n’a pas été vérifiée. Le manifeste installé empêche de présenter ces captures comme celles d’une installation 0.2.14 vérifiée.
 
 Les images de presets locaux et de routage contenant une adresse réseau privée ont été exclues de cette galerie. Les guides conservent les illustrations déjà présentes sur la branche lorsque leur contenu reste utile ; les légendes distinguent les démonstrations simulées des captures de cette session réelle.
