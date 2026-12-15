@@ -1,6 +1,12 @@
 # SCMixer
 
+[Démarrer](docs/guide-demarrage.md) · [Renoise](docs/renoise-timoxvasio-scmixer.md) · [Mixxx](docs/mixxx-timoxvasio-scmixer.md) · [Mixxx et Renoise](docs/mixxx-renoise-scmixer.md) · [Galerie de captures réelles](docs/captures.md)
+
 **SCMixer est une console de mixage pour Windows.** Elle permet de régler le volume et les effets de plusieurs sources séparément, puis de choisir ce que le public entend et ce que vous écoutez au casque.
+
+[![Couloir Renoise avec trois bandes de fréquences, leurs spectres et l’inspecteur VST3](docs/images/scmixer-renoise.png)](docs/images/scmixer-renoise.png)
+
+*Dans cette session, les entrées 1 et 2 de Renoise sont réparties en trois bandes. Les trois spectres permettent de voir ce que reçoit chaque bande avant la sommation.* [Suivre le signal pas à pas](docs/guide-couloirs.md)
 
 ### Exemple · préparer le prochain morceau au casque
 
@@ -18,13 +24,11 @@ flowchart LR
 
 Ce montage nécessite deux sorties indépendantes pour les enceintes et le casque. Pour traiter une piste directement dans Renoise, vous pouvez aussi utiliser les effets **SC-VST**.
 
-## Version publiée et développement
+## SCMixer 0.2.14
 
-[Télécharger SCMixer 0.2.8 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.8) · [Installer les prérequis](#installation)
+[Télécharger SCMixer 0.2.14 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.14) · [Installer les prérequis](#installation)
 
-Les fonctionnalités décrites ci-dessous correspondent au code de la branche `main`. Certaines sont postérieures à la version 0.2.8.
-
-### Nouveautés en développement
+### Fonctionnalités
 
 - **Écrêteur franc ou doux.** Limitez les crêtes d’une piste et lisez la réduction en dB sur sa carte. Le suréchantillonnage ×2 facultatif réduit le repliement spectral et ajoute sept échantillons de retard.
 - **Commande externe (*sidechain*).** Pour baisser la musique quand vous parlez, sélectionnez le micro dans l’inspecteur du compresseur d’entrée de la musique. La détection précède le fader et la sourdine du micro.
@@ -72,8 +76,8 @@ La vue **Traitements** utilise les couloirs ; le parcours d’arbre est abandonn
 
 Sur la carte d’un couloir, faites un clic droit sur une liaison pour choisir une action.
 
-- **Ajouter ici depuis la bibliothèque… → Écrêteur · franc / doux** insère une étape contournée. Réglez son seuil dans l’inspecteur puis cliquez sur **Réactiver**. En mode **Doux**, **Début de saturation** indique la part du plafond en amplitude jusqu’à laquelle la courbe reste linéaire. Les nouvelles insertions proposent 80 % (environ 1,94 dB sous le plafond). Les anciennes sessions conservent 0 % (tanh dès les faibles niveaux). À 100 %, l’écrêtage est franc. Le retard du ×2 n’est pas compensé sur les chemins parallèles.
-- **Mesurer le spectre ici** place une sonde. Cliquez dessus pour lire les mesures détaillées. Pour localiser une coupure, placez une sonde de chaque côté du traitement suspect.
+- **Ajouter depuis la bibliothèque… → Écrêteur · franc / doux** insère une étape contournée. Réglez son seuil dans l’inspecteur puis cliquez sur **Réactiver**. En mode **Doux**, **Début de saturation** indique la part du plafond en amplitude jusqu’à laquelle la courbe reste linéaire. Les nouvelles insertions proposent 80 % (environ 1,94 dB sous le plafond). Les anciennes sessions conservent 0 % (tanh dès les faibles niveaux). À 100 %, l’écrêtage est franc. Le retard du ×2 n’est pas compensé sur les chemins parallèles.
+- **Spectre et mesures ici** place une sonde. Cliquez dessus pour lire les mesures détaillées. Pour localiser une coupure, placez une sonde de chaque côté du traitement suspect.
 
 Un répartiteur ouvre un sous-couloir par bande. Chaque bande possède ses traitements SC ou VST3 ; les branches rejoignent obligatoirement une somme avant la suite du couloir parent. Le placement graphique ne change ni les bus ni l’ordre d’exécution SC. Les traitements de sortie sont des nœuds indépendants : les insertions ne sont plus limitées à l’après-écrêteur.
 
@@ -99,13 +103,29 @@ Pour régler une formule sans la réécrire à chaque essai, ouvrez **Fiche DSP 
 
 La console réunit les sources, les niveaux Master/Cue et leurs contrôles :
 
-![Console SCMixer](docs/images/scmixer-console.png)
+[![Console SCMixer avec une source Renoise et le Master actifs](docs/images/scmixer-console.png)](docs/images/scmixer-console.png)
 
-Les chaînes de traitement affichent les graphes et réglages de la source sélectionnée :
+*Boucle réelle Renoise, reçue sur les entrées 1/2. Le Cue reste silencieux. Le manifeste de l’installation photographiée déclare 0.2.13 ; la version publiée de référence est 0.2.14. [Provenance et limites des captures](docs/captures.md).*
+
+Dans **Traitements → Vue d’ensemble**, sélectionnez **Master**, puis **Égaliseur**. Les traits épais montrent la réponse mesurée de toute la chaîne pour le centre et les côtés. Les traits fins isolent la contribution théorique de chaque bande de l’égaliseur.
+
+[![Réponse en fréquence du Master et réglage de la bande médium à 1 kHz](docs/images/scmixer-egaliseur-master.png)](docs/images/scmixer-egaliseur-master.png)
+
+<details>
+<summary>Voir aussi les traitements d’une source</summary>
+
 
 ![Traitements SCMixer](docs/images/scmixer-processing.png)
 
-Dans l’onglet Mesures, le panneau Spectre Master affiche les niveaux par tiers d’octave en M/S ou G/D. « Démarrer l’analyse » et « Arrêter l’analyse » commandent l’acquisition. Le chevron replie ou déplie le graphique pendant la mesure.
+</details>
+
+Dans **Mesures → Vue Master**, vérifiez les traitements actifs, le spectre du mix et les niveaux des sorties Master et Cue. Le trait plein de l’analyseur suit le spectre instantané. Le pointillé indique les crêtes maintenues.
+
+[![Vue Master avec la chaîne de traitements, l’analyseur, les courbes de transfert et les niveaux de sortie](docs/images/scmixer-vue-master.png)](docs/images/scmixer-vue-master.png)
+
+*Capture d’une boucle réelle Renoise. Le compresseur et le limiteur Master sont contournés, même si leurs courbes de transfert restent visibles. L’enregistrement est arrêté. Les valeurs sont celles de la session photographiée.*
+
+Pour examiner une source, ouvrez **Mesures → Mesures par cible**. [Comparer l’onde avant et après les effets et lire le spectre du Master](docs/visualisation-onde.md).
 
 Le journal montre l’inventaire audio détecté par SuperCollider pendant le démarrage :
 
@@ -114,10 +134,8 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 ## Installation
 
 1. Installez [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12) avec son pilote ASIO virtuel. [Configurez la sortie audio](https://github.com/timox/TimoxVasio/blob/v1.3.12/README.md) via le pilote ASIO de la carte ou un pont WASAPI. Les options TimoxConsole et SDK sont facultatives.
-2. Pour **SCMixer 0.2.8**, installez [Node.js 22 ou supérieur](https://nodejs.org/fr/download) avant SCMixer. Conservez « Add to PATH » puis vérifiez la version avec `node --version` dans un nouveau terminal.
-3. Téléchargez [SCMixer-0.2.8-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.8/SCMixer-0.2.8-Setup.exe) et vérifiez son empreinte dans le fichier [SHA256SUMS.txt](https://github.com/timox/SCMixer/releases/download/v0.2.8/SHA256SUMS.txt) avant de le lancer. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
-
-**Installeur en développement.** Depuis la [PR nº 93](https://github.com/timox/SCMixer/pull/93), les nouvelles compilations interactives proposent de télécharger Node.js 24 LTS si Node.js est absent ou antérieur à la version 22. Cette proposition est absente du Setup 0.2.8.
+2. Téléchargez [SCMixer-0.2.14-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.14/SCMixer-0.2.14-Setup.exe) et vérifiez son empreinte dans le fichier [SHA256SUMS.txt](https://github.com/timox/SCMixer/releases/download/v0.2.14/SHA256SUMS.txt) avant de le lancer. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
+3. Si Node.js 22 ou supérieur manque, acceptez le téléchargement de Node.js 24 LTS proposé par l’assistant. Conservez « Add to PATH ». Hors connexion ou en ligne de commande, installez [Node.js](https://nodejs.org/fr/download) au préalable.
 
 Les sessions, presets et journaux restent dans `%LOCALAPPDATA%\SCMixer`, y compris après désinstallation.
 

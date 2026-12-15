@@ -1,0 +1,45 @@
+# Suivre le signal dans SCMixer
+
+[Démarrage](guide-demarrage.md) · [Trajet Renoise réel](renoise-timoxvasio-scmixer.md) · [Galerie de la session](captures.md)
+
+La nouvelle galerie montre une source réelle Renoise, ses trois bandes, leur somme et les destinations Master/Cue. Les exemples ci-dessous conservent leurs sessions de démonstration et leurs propres valeurs de coupure ; ils ne décrivent pas tous le même montage.
+
+Une piste arrive au casque mais semble absente du mix principal ? Commencez par vérifier sa destination. Si elle rejoint bien le Master, suivez le signal dans la carte pour trouver où son niveau change.
+
+## 1. Vérifier les destinations
+
+Ouvrez **Traitements → Couloirs → Liste**. Lisez la colonne **Destinations** sur la ligne de la source, puis sur celle de son bus, le cas échéant.
+
+[![Kick rejoint Cue et le Bus batterie, qui regroupe quatre sources et rejoint le Master](images/scmixer-liste.png)](images/scmixer-liste.png)
+
+Dans cette session de démonstration, **Kick** arrive directement dans **Cue**. Pour la salle, son signal passe par **Bus batterie**, puis par **Master**. Si vous entendez la grosse caisse uniquement au casque, vérifiez aussi la sourdine **M** du bus. Un envoi direct supplémentaire vers le Master doublerait le trajet.
+
+## 2. Repérer les bandes sur la carte
+
+Double-cliquez sur **Master** pour ouvrir sa carte. Dans cette démonstration, le **Répartiteur** sépare le signal en trois bandes. Sélectionnez sa carte, ouvrez **Inspecteur**, puis **Coupures…** pour lire les fréquences de séparation.
+
+[![Répartiteur du Master avec deux coupures à 250 Hz et 4 kHz](images/scmixer-coupures.png)](images/scmixer-coupures.png)
+
+Ici, le médium couvre la plage de 250 Hz à 4 kHz. Fermez la fenêtre et suivez le repère vert **2** jusqu’à **Somme**, où les trois bandes sont réunies. Les fréquences dépendent de la session.
+
+## 3. Mesurer une bande
+
+Faites un clic droit sur la liaison du médium, puis choisissez **Spectre et mesures ici**. Pour vérifier l’effet d’un traitement, placez une sonde avant et une autre après celui-ci. Comparez les niveaux sur le même passage.
+
+[![Menu de la liaison du médium avec la commande Spectre et mesures ici](images/scmixer-liaison.png)](images/scmixer-liaison.png)
+
+### Exemple en lecture avec Renoise
+
+[![Trois sondes affichent les spectres du grave, du médium et de l’aigu sur les entrées 1 et 2 de Renoise](images/scmixer-renoise.png)](images/scmixer-renoise.png)
+
+Dans cette autre session, les coupures sont à 120 Hz et 2,50 kHz. Les trois sondes sous le répartiteur montrent le contenu de chaque bande. Le plug-in **kHs Clipper** sélectionné à droite est un effet VST3 tiers. Les mesures de SCMixer fonctionnent aussi sans ce plug-in.
+
+## 4. Lire la réponse du Master
+
+Revenez à **Traitements → Vue d’ensemble**, choisissez **Master**, puis **Égaliseur**.
+
+[![Bande médium à 1 kHz et courbes mesurées du centre et des côtés](images/scmixer-egaliseur-master.png)](images/scmixer-egaliseur-master.png)
+
+Le repère **M** indique ici un gain d’environ 1 dB à 1 kHz. La courbe verte en pointillés montre la contribution de cette bande. Les deux courbes épaisses incluent aussi les autres traitements du Master, dont le passe-haut latéral qui atténue les graves sur les côtés.
+
+Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).
