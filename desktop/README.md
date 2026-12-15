@@ -7,7 +7,7 @@ Application native Qt 6.12 (QML et C++) qui pilote, à la souris, tous les régl
 ```mermaid
 flowchart LR
     subgraph Desktop[Interface Qt]
-        QML["Espaces QML<br/>Mixage, Traitements, Mesures, Session, Diagnostic, Effets VST3"]
+        QML["Espaces QML<br/>Mixage, Traitements, Dictionnaire DSP,<br/>Mesures, Session, Diagnostic, Effets VST3"]
         RES["Ressources C++ par domaine"]
         API["ApiClient<br/>(Api)"]
         STORE["StateStore<br/>(Engine)"]

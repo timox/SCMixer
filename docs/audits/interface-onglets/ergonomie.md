@@ -1,5 +1,7 @@
 # Ergonomie des onglets et parcours de SCMixer
 
+> **Référence de conception de décembre 2026.** Les constats et résultats de tests concernent la révision examinée. Pour utiliser la version publiée, consultez le [guide de démarrage](../../guide-demarrage.md).
+
 ## Trois corrections prioritaires
 
 1. **Rendre l’arrêt du WAV immédiatement accessible.** Dans Session à 1280 × 800, un enregistrement Master confirmé est en cours. Le panneau mesure 355 px. Le bouton Arrêter commence à 427 px et finit à 559 px. Le texte d’état commence à 569 px. L’opérateur doit découvrir le défilement horizontal pendant une prise. Donner à l’état et à Arrêter la première rangée en cours de prise, puis placer le format et les commandes secondaires dessous. Dans les autres onglets, un témoin compact « REC Master » peut ramener à Session, uniquement pendant une prise ou une pause. [Capture en cours de prise](captures/session-enregistrement.png) · [Sonde de géométrie](tst_captures.qml)

@@ -1,5 +1,7 @@
 # Architecture des onglets et lien avec le moteur
 
+> **Référence de conception de décembre 2026.** Les constats et résultats de tests concernent la révision examinée. Pour utiliser la version publiée, consultez le [guide de démarrage](../../guide-demarrage.md).
+
 Revue du 2 décembre 2026 sur la copie de travail Windows, base `ace7c37`, avec les changements locaux des cinq onglets et des espaces personnels. Les reproductions utilisent le QML courant, Qt 6.12 en mode offscreen et une API HTTP locale dont le processus SuperCollider est simulé. Les essais physiques sur plusieurs écrans et la continuité audio restent à vérifier.
 
 ## Trois décisions prioritaires

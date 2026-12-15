@@ -1,5 +1,7 @@
 # Audit graphique de SCMixer à onglets
 
+> **Référence de conception de décembre 2026.** Les constats et résultats de tests concernent la révision examinée. Pour utiliser la version publiée, consultez le [guide de démarrage](../../guide-demarrage.md).
+
 ## Décision proposée
 
 Conserver Segoe UI, les onglets par activité, les surfaces sombres et les pictogrammes discrets. Les titres de panneau ont déjà un contraste de 6,93:1. L'effort prioritaire porte sur trois difficultés de lecture observées dans la version actuelle. Le texte saisi se perd dans certains champs blancs, les composants conçus pour une grande largeur se chevauchent dans les panneaux latéraux, et des informations sur les traitements encore sélectionnables s'estompent avec leur voyant.
