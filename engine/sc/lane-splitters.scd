@@ -122,19 +122,50 @@
 ~mxLaneFileRelease = { |buffers|
   if(buffers.notEmpty) { SystemClock.sched(0.2, { buffers.do { |b| b.close; b.free }; nil }) };
 };
-// « Revenir au début » : un nouveau nœud remplace le lecteur à la même place, avec un tampon relu depuis le début.
+// Envoie un bundle suivi de /n_query sur `nodeID` et rend la réponse /n_info [id, parent, prev, next, ...]
+// ou nil si scsynth répond /fail (nœud absent). Sans aucune réponse dans ~mxSynthDefTimeout, lève une erreur.
+~mxLaneNodeQuery = { |bundle, nodeID|
+  var server = ~mxServer, cond = Condition(false), answered = false, reply, info, fail;
+  info = OSCFunc({ |msg| if(msg[1] == nodeID) { reply = msg[1..]; answered = true; cond.test = true; cond.signal } }, '/n_info', server.addr);
+  fail = OSCFunc({ |msg| if(msg[1] == '/n_query') { answered = true; cond.test = true; cond.signal } }, '/fail', server.addr);
+  server.sendBundle(nil, *(bundle ++ [['/n_query', nodeID]]));
+  SystemClock.sched(~mxSynthDefTimeout, { cond.test = true; cond.signal; nil });
+  cond.wait; info.free; fail.free;
+  if(answered.not) { Error("Aucune réponse scsynth pour le nœud " ++ nodeID).throw };
+  reply
+};
+// « Revenir au début » : un nouveau lecteur, relu depuis le début, est créé en pause juste avant l'ancien.
+// Sa présence et sa place sont vérifiées avant la bascule. En cas de refus, l'ancien lecteur reste en service.
 ~mxLaneFileRestart = { |scope,id,step,args|
   var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
-  var program = owner !? { owner[\laneProgram] }, entry = program !? { program[\files][step] }, cue, node;
+  var program = owner !? { owner[\laneProgram] }, entry = program !? { program[\files][step] }, cue, node, old, reply;
+  var switchSent = false, nodeMayExist = true;
   if(entry.isNil) { Error("Lecteur de fichier absent : " ++ step).throw };
+  old = entry[\node];
   cue = ~mxLaneFileCue.(entry[\path], owner[\width] ? 2);
   node = Synth.basicNew(cue[\name], ~mxServer);
-  ~mxServer.sendBundle(nil, node.newMsg(entry[\node], [\bus, entry[\bus], \buf, cue[\buffer].bufnum] ++ ~mxForDef.(cue[\name], args.asKeyValuePairs, false), \addReplace));
-  ~mxSync.(~mxServer);
+  try {
+    reply = ~mxLaneNodeQuery.([
+      node.newMsg(old, [\bus, entry[\bus], \buf, cue[\buffer].bufnum] ++ ~mxForDef.(cue[\name], args.asKeyValuePairs, false), \addBefore),
+      node.runMsg(false)
+    ], node.nodeID);
+    nodeMayExist = reply.notNil;
+    if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Lecteur de fichier non confirmé par scsynth : " ++ step).throw };
+    switchSent = true;
+    reply = ~mxLaneNodeQuery.([node.runMsg(true), old.runMsg(false)], node.nodeID);
+    if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Basculement du lecteur de fichier non confirmé : " ++ step).throw };
+  } { |error|
+    var recovery = if(switchSent) { [old.runMsg(true)] } { [] };
+    if(nodeMayExist) { recovery = recovery.add(node.freeMsg) };
+    if(recovery.notEmpty) { ~mxServer.sendBundle(nil, *recovery) };
+    ~mxLaneFileRelease.([cue[\buffer]]);
+    error.throw;
+  };
+  old.free;
   ~mxLaneFileRelease.([entry[\buffer]]);
   program[\buffers].remove(entry[\buffer]); program[\buffers].add(cue[\buffer]);
-  program[\nodes].remove(entry[\node]); program[\nodes].add(node);
-  program[\info][node.nodeID] = program[\info].removeAt(entry[\node].nodeID);
+  program[\nodes].remove(old); program[\nodes].add(node);
+  program[\info][node.nodeID] = program[\info].removeAt(old.nodeID);
   program[\anchors][step] = node;
   entry[\node] = node; entry[\buffer] = cue[\buffer];
 };
