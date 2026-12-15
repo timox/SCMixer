@@ -1,15 +1,8 @@
 # Moteur de SCMixer
 
-LE moteur SCMixer  pilote un moteur SuperCollider. On y défini des inputs que l'on configure par source : une application qui éméet sur deux canaux en stéréo est une source potentielle dotée de 2 inputs.
-Les outputs sont regroupées d la m^me façon, en fonctions des possibilités dont ont dispose ; et le plus généralement d'une sortie de carte son
-LEs termes source/pare/input/output sont confus. Il faut comprendre que l'on parle ici de canaux asio dont l'usage est le fait de processus ou de matériel. Une entrée stéréo constitue 2 caaux ASIO, c'est une des certitudes sur la quelle on peut se reposer.
+Le moteur regroupe les canaux ASIO en sources. Une application stéréo comme Renoise peut alimenter une source avec deux canaux. SuperCollider traite ces signaux et les mélange vers les sorties, notamment le Master et le Cue. TimoxVasio relie ces canaux virtuels aux applications et au matériel.
 
-SCmixer gère donc des canaux ASIO et les "sources" ou les "Sorties" sont une matérialisation des canaux sonores ASIO.
-SCmixer repose en effet sur timoxvAsio qui est un pilote ASIO virtuel. son utilisation nécessite donc que l'on détache les canaux qui véhiculent les signaux sonores de leur matérialité.
-
-Instrument midi/application ->virtualisation->canaux ASIO IN/OUT --rematérialistion-> Haut parleurs, tabl d mixage, etc.
-
-SCMixer est conçu pour fonctionner avec TimoxVasio : celui-ci fournit le pilote ASIO virtuel, son API locale et le routage vers les sorties physiques. Le service SCMixer expose son état par HTTP et WebSocket sur `127.0.0.1`, contrat décrit dans `openapi.yaml`.
+Le service SCMixer expose son état par HTTP et WebSocket sur `127.0.0.1`. Le [contrat OpenAPI](openapi.yaml) décrit les commandes et les événements.
 
 ## Architecture
 
@@ -32,7 +25,7 @@ flowchart LR
 
 - Node.js (le service est un module ESM ; dépendances : `npm ci` dans ce dossier).
 - SuperCollider 3.14.1, par défaut dans `C:\Program Files\SuperCollider-3.14.1` (option `--sc-dir` pour un autre dossier).
-- Le pilote et l'hôte TimoxVasio. L'hôte doit avoir un pilote physique configuré ; sinon le démarrage du moteur est refusé (409 `TIMOXVASIO_NOT_READY`, avec la cause).
+- Le pilote virtuel et l’hôte TimoxVasio avec une sortie configurée. Voir les [versions compatibles](../README.md#versions-compatibles-avec-scmixer) et le [guide de démarrage](../docs/guide-demarrage.md).
 
 ## Démarrage et arrêt
 
@@ -64,11 +57,13 @@ Dans le dossier de données :
 
 | Fichier | Contenu |
 |---|---|
-| `session.json` | Session courante (version 4 : sources, couloirs et canaux de sortie ; les réglages sont dans les étapes des couloirs), enregistrée après chaque mutation confirmée et restaurée au démarrage du moteur. Une session de version antérieure est supprimée au chargement, avec une ligne dans le journal |
-| `presets\preset-<n>.json`, `presets\sequence.json` | Presets (version 2 : instantanés des sources, couloirs et canaux) et compteur d'identifiants. Les presets de version 1 sont supprimés à la lecture |
+| `session.json` | Session courante au format 5. Les couloirs contiennent les réglages des traitements. Le moteur enregistre chaque mutation confirmée et restaure la session au démarrage. |
+| `presets\preset-<n>.json`, `presets\sequence.json` | Instantanés au format 3 et compteur des identifiants. |
 | `runtime-processes.json` | Registre des processus lancés : service, sclang, lanceur de scsynth, scsynth, hôte TimoxVasio s'il a été lancé par le moteur |
 | `service.log` | Sortie du service lancé par `engine.cmd` |
 | `logs\sclang.log` | Sortie de sclang, un bloc horodaté par démarrage |
+
+**Avant une mise à niveau**, sauvegardez le dossier de données. Le moteur supprime à la lecture les sessions de format inférieur à 5 et les presets de format inférieur à 3, sans migration.
 
 Ces fichiers ne sont lus que par le service. Aucun client ne doit les lire.
 
@@ -115,6 +110,8 @@ Les EQ de source, Master et Cue offrent Mute et Solo sur les bandes grave, médi
 
 Les variantes sont disponibles pour les passe-haut et passe-bas des sources, ainsi que le compresseur et le limiteur Master/Cue. Chaque copie reprend la formule et les réglages de son modèle natif ou d'une variante existante. Une copie depuis la cible reprend ses réglages confirmés. Le moteur valide l'expression DSP à partir des arguments de la formule native et construit sa propre SynthDef pour la largeur de la source ou la sortie stéréo. Les modèles natifs sont protégés.
 
+Les [variables déclarées dans une variante](../README.md#variables-de-synthdef) se règlent par instance. Le moteur associe chaque nom à un argument `NamedControl.kr` et vérifie les bornes déclarées.
+
 La bibliothèque est enregistrée dans `processing-variants.json`. Chaque application sauvegarde un instantané autonome dans la session et inclut le nœud dans le graphe. Le contournement et les réglages de traitement de la copie sont reproduits. Une modification de la bibliothèque prend effet sur une cible à sa prochaine application. La suppression d'une copie dans la bibliothèque conserve les instantanés déjà appliqués et ceux des presets. Le retour à un modèle natif et la remise à zéro effacent l'instantané actif de l'étage.
 
 ## Niveaux de preuve
@@ -131,20 +128,15 @@ npm test
 
 Les tests de l'API utilisent un faux sclang. `tests/sc-integration.test.js` démarre de vrais sclang et scsynth sur des serveurs de test (sortie MME, ports dédiés), jamais sur TimoxVasio.
 
-## Vérification réelle
+## Vérifier le moteur sur Windows
 
-Le 6 novembre 2026, sur le poste de développement, avec un dossier de données dédié (`SCMIXER_ENGINE_DATA_DIR=%LOCALAPPDATA%\SCMixer-verify`) :
+Utilisez un dossier de données de test (`SCMIXER_ENGINE_DATA_DIR`) et une session dédiée. Le [script de vérification](tools/verify-runtime.mjs) crée des sources, modifie des réglages, redémarre le moteur et teste le rappel d’un preset.
 
-```
+```bat
 engine.cmd start
 node tools/verify-runtime.mjs
 engine.cmd stop
 ```
-
-- Inventaire préalable : aucun processus de l'ancien produit, aucun sclang ni scsynth ; hôte TimoxVasio lancé par son interface (non lancé par le moteur), transport démarré, 48 000 Hz, 512 trames.
-- Résultat : `VERIFY OK`. Service PID 11304 ; scsynth PID 22700 puis 7096 après le redémarrage du moteur. Sources de largeurs 1, 2 et 5 ; 38 contrôles retrouvés sur scsynth (`node-tree?controls=true`) ; session et contrôles identiques après redémarrage ; preset appliqué égal à l'instantané. Après `engine.cmd stop`, aucun processus inscrit ne restait actif.
-- Défauts trouvés par les deux premiers essais et corrigés : une commande sclang de plus de 8 Ko était tronquée (restauration de trois sources), puis la valeur renvoyée par le chargement du fichier faisait échouer supercolliderjs et arrêtait le service (`src/runtime/command-queue.js`).
-- Non couvert : l'écoute réelle à travers TimoxVasio et la sortie analogique.
 
 ## Publication des tranches dans TimoxVasio
 

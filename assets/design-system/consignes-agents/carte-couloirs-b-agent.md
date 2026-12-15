@@ -1,6 +1,6 @@
 # Consigne agent · Une carte par couloir (proposition B)
 
-Décision de l'utilisateur du 12 décembre 2026, après l'essai de la carte commune livrée sur `couloirs-carte/lots-1-a-3` (retour d'essai : `docs/design/couloirs-carte-2026-12-12/retour-essai/NOTE.md`). L'utilisateur a retenu la **proposition B** : une carte par couloir, en pleine largeur, et on passe d'un couloir à l'autre par un sélecteur ou en suivant les envois.
+Décision de l'utilisateur du 12 décembre 2026, après l'essai de la carte commune livrée sur `couloirs-carte/lots-1-a-3` (retour d'essai : `d90ef42:docs/design/couloirs-carte-2026-12-12/retour-essai/NOTE.md`). L'utilisateur a retenu la **proposition B** : une carte par couloir, en pleine largeur, et on passe d'un couloir à l'autre par un sélecteur ou en suivant les envois.
 
 **Définitions qui font foi** : `design-system/couloirs.md`, **§ 10** (nouveau). Il remplace les § 9.1 (groupes sur une carte commune), 9.4 (échelle, zoom sémantique) et 9.5 (barre). Restent valables : § 9.2 (nœuds), § 9.2 bis (actif / contourné et affiché / masqué), § 9.3 (liens), et les § 1, 2, 5, 7, 8.
 

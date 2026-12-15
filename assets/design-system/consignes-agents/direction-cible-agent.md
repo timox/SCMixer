@@ -14,7 +14,7 @@ Ce document **complète et amende** `refonte-graphique-agent.md`. Il ne le rempl
 | Maquettes cibles (PNG + HTML source) | `docs/design/direction-cible-2026-12-08/maquettes/` |
 | Jetons cibles, lisibles par une machine | `docs/design/direction-cible-2026-12-08/tokens-cible.json` |
 | Polices IBM Plex Sans et Mono + licence OFL | `docs/design/direction-cible-2026-12-08/maquettes/fonts/` |
-| Captures de l'état de départ (0.1.43.3) | `docs/design/captures-2026-12-07/` |
+| Captures de l'état de départ (0.1.43.3) | `d90ef42:docs/design/captures-2026-12-07/` |
 
 Les maquettes servent de **référence visuelle**. Le HTML n'est pas du code à transposer. Seuls les jetons et les cotes de ce document font foi.
 

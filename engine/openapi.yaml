@@ -16,11 +16,11 @@ info:
     (remplacés par slopeAbove, mul et lo/hi). Chaque étage porte controlLag (lissage Lag.kr de ses
     contrôles continus, défaut 0 : aucun lissage).
 
-    Modèle couloir (session de version 4). Les couloirs portent tous les traitements : les champs
+    Modèle couloir (session de version 5). Les couloirs portent tous les traitements : les champs
     `processing` et `variants` des sources et `outputs` de l'état sont des vues dérivées des étapes fixes
     des couloirs, jamais enregistrées. Le départ Cue d'une source n'existe que comme destination de son
     couloir ; `processing.mix.cue` en est la lecture linéaire. Les sessions et presets antérieurs
-    (version 3 et moins, presets de version 1) sont supprimés au chargement, sans migration.
+    (sessions de version inférieure à 5, presets de version inférieure à 3) sont supprimés au chargement, sans migration.
 
     Noms de contrôles de SynthDef. Le nom du contrôle est le nom du champ. Une SynthDef qui porte
     plusieurs objets du contrat préfixe le champ par le nom de l'objet,

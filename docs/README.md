@@ -1,0 +1,16 @@
+# Documentation de SCMixer
+
+## Prendre en main le mixeur
+
+- [Installer et démarrer SCMixer](guide-demarrage.md)
+- [Configurer Renoise](renoise-timoxvasio-scmixer.md), [Mixxx](mixxx-timoxvasio-scmixer.md) ou [les deux ensemble](mixxx-renoise-scmixer.md)
+- [Suivre le signal dans un couloir](guide-couloirs.md) et [comparer l’onde avant et après traitement](visualisation-onde.md)
+- [Utiliser les effets VST3](vst3/README.md) et [régler les variables des SynthDef](../README.md#variables-de-synthdef)
+- [Consulter les captures de l’application](captures.md)
+
+## Comprendre et vérifier le fonctionnement
+
+- [Ordre des traitements](modele-traitement-audio.md) et [publication des tranches dans TimoxVasio](timoxvasio-console-publication.md)
+- [Moteur](../engine/README.md), [API](../engine/openapi.yaml) et [événements](design/pilotage-evenements/evenements.md)
+- [Interface Qt](../desktop/README.md) et [références graphiques](design/projets-inspiration.md)
+- [Tests et construction](workflows.md), [installeur](../installer/README.md) et [versions publiées](https://github.com/timox/SCMixer/releases)

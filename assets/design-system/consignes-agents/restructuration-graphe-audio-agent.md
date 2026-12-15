@@ -2,7 +2,7 @@
 
 Consigne pour l'agent de code qui exécute `restructuration-gui-agent.md`. **Elle ne modifie pas les lots 0 à 6 en cours** : ce lot s'ajoute à la suite. Commence-le seulement quand les lots 1 et 2 sont relus et fusionnés, et quand le code du graphe audio (lot 2 VST3) est sur la branche de travail.
 
-Sources : `main@57c4af2`, archive `docs/audits/SCMixer-GUI-navigation-VST3-2026-12-03.zip` (commit local `641f619`, code dans `code-lot2/` et `premier-dossier/sources/` ; captures `graphe-disposition.png` et `graphe-deplacement.png` : prototype de déplacement, à remplacer par `deplacement-blocs-agent.md`). Les règles, interdits et commandes de `restructuration-gui-agent.md` s'appliquent sans changement : **aucune modification du traitement du son**, pas de push, une branche par lot, rendu identique.
+Sources : `main@57c4af2`, archive `d90ef42:docs/audits/SCMixer-GUI-navigation-VST3-2026-12-03.zip` (commit local `641f619`, code dans `code-lot2/` et `premier-dossier/sources/` ; captures `graphe-disposition.png` et `graphe-deplacement.png` : prototype de déplacement, à remplacer par `deplacement-blocs-agent.md`). Les règles, interdits et commandes de `restructuration-gui-agent.md` s'appliquent sans changement : **aucune modification du traitement du son**, pas de push, une branche par lot, rendu identique.
 
 ## Principe directeur : aucune adhérence, rien de figé
 

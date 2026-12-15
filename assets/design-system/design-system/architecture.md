@@ -23,7 +23,7 @@
 - **Rayons non nommés** : 56 occurrences sur six valeurs de 1 à 6 px.
 - **Pas de rôles** : le thème dit `line`, pas « bordure de contrôle » ni « focus ». D'où `line` utilisé comme contour de bouton à 1,79:1, et les champs de saisie qui retombent sur le blanc du style Basic (1,61:1, constat de l'audit).
 - **Non réactif** : `.pragma library` est figé au chargement ; le mode dense passe par des propriétés `dense` composant par composant.
-- **Trois palettes dans le dépôt** : les captures de `desktop/docs/captures` sont deux générations derrière le code, la documentation visuelle ne suit pas.
+- **Palettes au moment de l’audit** : les captures de `d90ef42:desktop/docs/captures` sont deux générations derrière le code, la documentation visuelle ne suit pas.
 
 ## 2 · GUI ↔ API du moteur
 
