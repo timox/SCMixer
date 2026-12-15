@@ -11689,6 +11689,19 @@
             ]
           },
           {
+            "name": "BufRateScale.kr",
+            "parameters": [
+              {
+                "name": "bufnum",
+                "access": "derived",
+                "impact": "Tampon du fichier choisi : le rapport rendu est fréquence du fichier ÷ fréquence du serveur, appliqué au débit de VDiskIn.",
+                "controls": [
+                  "path"
+                ]
+              }
+            ]
+          },
+          {
             "name": "VDiskIn.ar",
             "parameters": [
               {
@@ -11711,7 +11724,7 @@
               {
                 "name": "rate",
                 "access": "derived",
-                "impact": "BufRateScale : rapport entre la fréquence du fichier et celle du serveur, pour un rééchantillonnage cubique ; 0 en pause.",
+                "impact": "BufRateScale.kr(bufnum) multiplié par la lecture : rééchantillonnage cubique quand les fréquences diffèrent ; 0 en pause.",
                 "controls": [
                   "playing"
                 ]
@@ -11805,6 +11818,13 @@
               "add"
             ],
             "doc": "VarLag"
+          },
+          {
+            "name": "BufRateScale.kr",
+            "arguments": [
+              "bufnum"
+            ],
+            "doc": "BufRateScale"
           },
           {
             "name": "VDiskIn.ar",

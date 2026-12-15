@@ -289,6 +289,7 @@ export function registerLaneRoutes(api, engine, variants) {
       if (!['processing', 'vst3'].includes(data.type) || data.after !== undefined)
         throw new ApiError('VALIDATION', 400, 'Remplacer par un traitement ou un VST3, sans position.');
       let effect;
+      if (data.settings?.path) assertLocal(req, 'Choix de fichier local attendu.');
       if (data.type === 'vst3') {
         assertLocal(req, 'Commande VST3 locale attendue.');
         effect = await engine.vstCatalog.describe(data.pluginPath);

@@ -573,6 +573,14 @@ export const INTERNAL_SYNTH_DEFS = {
       fixed('warp', 'Interpolation des amplitudes.', 'Linéaire.'),
     ),
     fn(
+      'BufRateScale.kr',
+      derived(
+        'bufnum',
+        ['path'],
+        'Tampon du fichier choisi : le rapport rendu est fréquence du fichier ÷ fréquence du serveur, appliqué au débit de VDiskIn.',
+      ),
+    ),
+    fn(
       'VDiskIn.ar',
       fixed('numChannels', 'Nombre de canaux du fichier, lu dans son en-tête.', 'Une SynthDef par largeur de fichier.'),
       derived(
@@ -583,7 +591,7 @@ export const INTERNAL_SYNTH_DEFS = {
       derived(
         'rate',
         ['playing'],
-        'BufRateScale : rapport entre la fréquence du fichier et celle du serveur, pour un rééchantillonnage cubique ; 0 en pause.',
+        'BufRateScale.kr(bufnum) multiplié par la lecture : rééchantillonnage cubique quand les fréquences diffèrent ; 0 en pause.',
       ),
       direct(
         'loop',

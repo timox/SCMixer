@@ -27,6 +27,7 @@ const SIGNATURES = {
   'BLowShelf.ar': SHELF_ARGS,
   'BPeakEQ.ar': 'in freq rq db mul add',
   'BPF.ar': FILTER_ARGS,
+  'BufRateScale.kr': 'bufnum',
   'BufWr.ar': 'inputArray bufnum phase loop',
   'Clip.ar': 'in lo hi',
   'CheckBadValues.ar': 'in id post',

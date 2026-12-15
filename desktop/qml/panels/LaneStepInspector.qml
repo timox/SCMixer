@@ -115,7 +115,14 @@ Column {
             visible: inspector.step?.stage === "laneFile"
             enabled: inspector.controller.editable && !!inspector.step?.settings?.path && inspector.step?.bypass === false
             label: qsTr("Revenir au début")
-            onClicked: inspector.controller.resources.restartLaneFile(inspector.lane.id, inspector.step.id, inspector.controller, (body, message) => {})
+            onClicked: {
+                const controller = inspector.controller;
+                controller.message = qsTr("Retour au début demandé…");
+                // Un refus (fichier supprimé, lecteur non confirmé par scsynth) s'affiche dans le message du couloir.
+                controller.resources.restartLaneFile(inspector.lane.id, inspector.step.id, controller, (body, error) => {
+                    controller.message = error || "";
+                });
+            }
         }
         ConfirmButton {
             visible: inspector.step?.canRemove === true

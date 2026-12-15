@@ -771,6 +771,19 @@ test('lecteur de fichier : chemin vérifié, lecture en place, retour au début,
   const restart = await h.call('POST', at + '/restart');
   assert.equal(restart.status, 204, JSON.stringify(restart.body));
   assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneFileRestart\.\("output", "master", "[^"]+", \(/);
+  // Un remplacement relayé par une page web ne peut pas choisir un fichier local, comme l'insertion.
+  const foreign = await fetch(`http://127.0.0.1:${h.port}/api/lanes/${lane.id}/steps/${step.id}/replace`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://evil.example' },
+    body: JSON.stringify({
+      type: 'processing',
+      stage: 'laneFile',
+      settings: { path: wav },
+      revision: played.body.lane.revision,
+    }),
+  });
+  assert.equal(foreign.status, 400);
+  assert.match(await foreign.text(), /fichier local/);
   await h.engine.restart();
   const reloaded = (await h.call('GET', path)).body.steps.find((s) => s.id === step.id);
   assert.equal(reloaded.settings.playing, false);
