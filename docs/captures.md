@@ -24,6 +24,32 @@ La version publiée de référence est **SCMixer 0.2.14**. Le manifeste de l’i
 
 *La courbe permet de relier le seuil et les pentes au niveau de sortie. Le vumètre à droite suit le signal réel.*
 
+### Explorer le répartiteur et mesurer le médium
+
+[![Bibliothèque des traitements ouverte sur le couloir Renoise](images/scmixer-couloirs-bibliotheque.png)](images/scmixer-couloirs-bibliotheque.png)
+
+*La bibliothèque propose des traitements SuperCollider et les VST3 installés séparément. Ouvrir cette liste n’insère pas de traitement.*
+
+[![Inspecteur du répartiteur à trois bandes dans le couloir Renoise](images/scmixer-couloirs-inspecteur.png)](images/scmixer-couloirs-inspecteur.png)
+
+*L’inspecteur décrit l’objet sélectionné. Les trois branches rejoignent la somme ; aucun traitement supplémentaire n’a été ajouté pendant les captures.*
+
+[![Dialogue des coupures du répartiteur Renoise à 120 Hz et 2,50 kHz](images/scmixer-couloirs-coupures-renoise.png)](images/scmixer-couloirs-coupures-renoise.png)
+
+*Ces fréquences délimitent les bandes de cette session. Le dialogue a été consulté sans changer les valeurs.*
+
+[![Menu contextuel de la liaison médium proposant Spectre et mesures ici](images/scmixer-couloirs-menu-liaison.png)](images/scmixer-couloirs-menu-liaison.png)
+
+*La mesure se place sur une liaison précise : son emplacement détermine le signal observé.*
+
+[![Sonde du médium alimentée par la boucle réelle de Renoise](images/scmixer-couloirs-sonde-medium.png)](images/scmixer-couloirs-sonde-medium.png)
+
+*La sonde observe la branche médium entre les coupures du répartiteur. Elle ne représente pas le spectre du Master et ne constitue pas un traitement du son.*
+
+[![Détail des niveaux et indicateurs de la sonde médium](images/scmixer-sonde-mesures-detail.png)](images/scmixer-sonde-mesures-detail.png)
+
+*Le détail complète le spectre par les indicateurs disponibles au point de mesure. Ce sont des valeurs instantanées de la boucle, pas des objectifs de niveau ou une mesure de latence.*
+
 ## Les deux vues de mesures
 
 [![Mesures par cible avec spectre Master M/S et onde avant/après de Renoise](images/scmixer-mesures-cible-ms.png)](images/scmixer-mesures-cible-ms.png)
@@ -96,6 +122,8 @@ Le [guide de l’onde](visualisation-onde.md) ajoute les captures du spectre **G
 *Le moteur est en marche à 48 kHz, blocs SC de 64 échantillons, tampon matériel de 512 trames. Le journal conserve aussi des erreurs antérieures ; cette vue ne constitue pas un bilan sans erreur ni une mesure de latence de bout en bout.*
 
 ## Limites de cette campagne
+
+Le [parcours Renoise](renoise-timoxvasio-scmixer.md#repérer-la-lecture-et-le-pilote) ajoute quatre captures réelles : Pattern Editor, mixeur, préférences ASIO et liste des sorties. Il montre la source de la boucle utilisée dans cette galerie.
 
 Le montage vérifié est une source stéréo Renoise vers SCMixer, puis vers Mon L/R du pilote SSL. Ni le mixage simultané avec Mixxx, ni le casque indépendant, ni le remplacement de l’ASIO matériel par un pont WASAPI principal ne sont validés ici. La réception distante PWAR n’a pas été vérifiée. Le manifeste installé empêche de présenter ces captures comme celles d’une installation 0.2.14 vérifiée.
 
