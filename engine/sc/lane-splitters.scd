@@ -170,10 +170,12 @@
         if(op[\args].notNil) { io = io ++ ~mxForDef.(name,op[\args].asKeyValuePairs,false) };
         if(op[\id].notNil and: { anchors[op[\id]].isNil }) { anchors[op[\id]] = node };
         program[\nodes].add(node);
-        program[\info][node.nodeID] = (kind:kind,bus:bus.index,meter:op[\meter],step:op[\id] ? op[\sumId]);
+        program[\info][node.nodeID] = (kind:kind,bus:bus.index,meter:op[\meter],step:op[\sumId] ? op[\id]);
         if(op[\meter].notNil) { anchors[op[\meter]] = node };
         // Dernier producteur avant les traitements, y compris si le premier est un VST3.
         if(kind == \laneSplit) { entries[op[\low]] = node; entries[op[\high]] = node };
+        // Répartiteur parallèle : la copie du signal produit l'entrée de chaque branche.
+        if(kind == \laneTap) { entries[op[\left]] = node };
         if(kind == \lanePhase) { entries[op[\bus]] = node };
         if(op[\bands].notNil) {
           op[\bands].do { |pair| program[\bands][pair[0]] = (group:group,bus:busAt.(pair[1]),width:width,writer:anchors[pair[0]],entry:entries[pair[1]],anchors:anchors) }

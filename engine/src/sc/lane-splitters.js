@@ -18,21 +18,21 @@ function activeCuts(lanes, steps) {
   return steps.flatMap((step) =>
     step.type === 'splitter' && !step.bypass
       ? [
-          ...step.bands.slice(1).map((b) => b.fromHz),
+          ...(step.mode === 'copy' ? [] : step.bands.slice(1).map((b) => b.fromHz)),
           ...step.bands.flatMap((b) => activeCuts(lanes, bandLane(lanes, b).steps)),
         ]
       : [],
   );
 }
 
-// Each split needs its band buses and an intermediate upper bus for every cut after the first.
+// Each split needs its band buses and an intermediate upper bus for every cut after the first; a copy
+// (parallel) split needs only one bus per branch.
 export function laneBandBusCount(lanes, steps) {
   return steps.reduce(
     (count, step) =>
       count +
       (step.type === 'splitter' && !step.bypass
-        ? 2 * step.bands.length -
-          2 +
+        ? (step.mode === 'copy' ? step.bands.length : 2 * step.bands.length - 2) +
           step.bands.reduce((n, b) => n + laneBandBusCount(lanes, bandLane(lanes, b).steps), 0)
         : Number(step.type === 'selector')),
     0,
@@ -73,9 +73,13 @@ function plan(lane, session) {
         });
       } else if (step.type === 'splitter') {
         const bands = step.bands.map((b) => bandLane(lanes, b));
-        const cuts = step.bands.slice(1).map((b) => b.fromHz);
+        const copy = step.mode === 'copy';
+        const cuts = copy ? [] : step.bands.slice(1).map((b) => b.fromHz);
         const nested = bands.map((b) => activeCuts(lanes, b.steps));
         const buses = bands.map(() => ++busCount);
+        if (copy)
+          // Traitement parallèle : chaque branche reçoit une copie du signal entier.
+          buses.forEach((left, i) => ops.push({ kind: 'laneTap', ...(i === 0 && { id: step.id }), bus, left }));
         let upper = bus;
         cuts.forEach((hz, i) => {
           const next = i === cuts.length - 1 ? buses[i + 1] : ++busCount;
@@ -89,18 +93,19 @@ function plan(lane, session) {
           ops.push({ kind: 'laneMeter', bus: buses[i], meter: band.id });
         });
         const sumId = sums.get(step.id);
-        // Solo et sourdine des couloirs de bande : gains du sommateur.
+        // Solo, sourdine et niveau des couloirs de bande : gains du sommateur. Chaque nœud de somme porte
+        // un identifiant pour que ces gains se règlent en place, sans reconstruire le couloir.
         const solos = bands.some((b) => b.solo);
-        const heard = (b) => Number(!b.mute && (!solos || !!b.solo));
-        const gated = solos || bands.some((b) => b.mute);
+        const gain = (b) => (!b.mute && (!solos || !!b.solo) ? 10 ** ((b.levelDb ?? 0) / 20) : 0);
         for (let i = 1; i < bands.length; i++)
           ops.push({
             kind: 'laneSum',
+            id: step.id + '#sum' + i,
             ...(sumId && i === bands.length - 1 && { sumId }),
             bus,
             left: i === 1 ? buses[0] : bus,
             right: buses[i],
-            ...(gated && { args: { leftGain: i === 1 ? heard(bands[0]) : 1, rightGain: heard(bands[i]) } }),
+            args: { leftGain: i === 1 ? gain(bands[0]) : 1, rightGain: gain(bands[i]) },
             ...(i === 1 && { bands: bands.map((b, j) => [b.id, buses[j]]) }),
           });
       } else if (step.type === 'processing' && step.stage === 'laneTone') {

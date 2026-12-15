@@ -569,12 +569,15 @@ export const INTERNAL_SYNTH_DEFS = {
   'mx_laneTap_{width}': [
     fn(
       'In.ar',
-      signal('bus', 'Signal au point B choisi en amont du sélecteur.'),
+      signal(
+        'bus',
+        'Signal au point B choisi en amont du sélecteur, ou signal entier du couloir à l’entrée d’un répartiteur parallèle.',
+      ),
       fixed('numChannels', 'Largeur du couloir ou de la bande.', 'Fixée à la compilation.'),
     ),
     fn(
       'ReplaceOut.ar',
-      signal('bus', 'Bus privé réservé au point B.'),
+      signal('bus', 'Bus privé réservé au point B, ou bus de la branche d’un répartiteur parallèle.'),
       signal('channelsArray', 'Copie de chaque canal à ce point du graphe.'),
     ),
   ],
@@ -658,14 +661,14 @@ export const INTERNAL_SYNTH_DEFS = {
   ],
   'mx_laneSum_{width}': [
     fn(
-      'Gains de solo',
+      'Gains de solo et de niveau',
       signal(
         'leftGain',
-        '1 pour une bande gauche audible ou une somme intermédiaire, 0 pour une bande exclue du solo.',
+        'Gain linéaire de la première bande (niveau de la bande en dB converti, 0 si elle est muette ou exclue du solo), ou 1 pour une somme intermédiaire.',
       ),
       signal(
         'rightGain',
-        '0 ou 1 suivant le solo des bandes de ce répartiteur. Les deux gains valent 1 en écoute normale.',
+        'Gain linéaire de la bande ajoutée : son niveau en dB converti, 0 si elle est muette ou exclue du solo. Réglé en place, sans reconstruire le couloir.',
       ),
     ),
     fn(

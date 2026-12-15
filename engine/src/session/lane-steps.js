@@ -53,7 +53,11 @@ export function library(lanes, lane) {
     }),
   );
   entries.push({ type: 'selector', label: 'Sélecteur A/B', after, pointsAfter });
-  if (depth < LANE_LIMITS.maxDepth) entries.unshift({ type: 'splitter', label: 'Répartiteur de bandes', after });
+  if (depth < LANE_LIMITS.maxDepth)
+    entries.unshift(
+      { type: 'splitter', label: 'Répartiteur de bandes', after },
+      { type: 'splitter', mode: 'copy', label: 'Répartiteur parallèle · copie', after },
+    );
   return entries;
 }
 
@@ -88,7 +92,10 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
   if (request.type === 'splitter' && laneDepth(session.lanes, lane) >= LANE_LIMITS.maxDepth)
     fail('MAX_DEPTH', 'Deux niveaux de découpage au maximum.');
   const entry = library(session.lanes, lane).find(
-    (e) => e.type === request.type && (variant || e.stage === request.stage),
+    (e) =>
+      e.type === request.type &&
+      (variant || e.stage === request.stage) &&
+      (e.type !== 'splitter' || (e.mode ?? 'bands') === (request.mode ?? 'bands')),
   );
   if (!entry?.after.includes(request.after ?? null)) fail('VALIDATION', 'Position incompatible avec cette étape.');
   const position = request.after ? chain.steps.findIndex((s) => s.id === request.after) + 1 : 0;
@@ -146,9 +153,26 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
     chain.steps.splice(position, 0, step);
     return step;
   }
-  const count = request.bands ?? 3;
+  const copy = request.mode === 'copy';
+  const count = request.bands ?? (copy ? 2 : 3);
   if (count > LANE_LIMITS.maxBands) fail('MAX_BANDS', 'Six bandes au maximum.');
   const [low, high] = laneRange(session.lanes, lane, nyquist);
+  if (copy) {
+    // Traitement parallèle : chaque branche reçoit le signal entier du couloir, sans filtre de séparation.
+    if (request.cuts?.length) fail('VALIDATION', 'Un répartiteur parallèle n’a pas de coupure.');
+    const splitterId = id('step');
+    const created = Array.from({ length: count }, () => newBandLane(splitterId));
+    const split = {
+      id: splitterId,
+      type: 'splitter',
+      mode: 'copy',
+      bypass: false,
+      bands: created.map((band) => ({ laneId: band.id, fromHz: low, toHz: high })),
+    };
+    session.lanes.push(...created);
+    chain.steps.splice(position, 0, split, { id: id('step'), type: 'sum', splitterId: split.id, bypass: false });
+    return split;
+  }
   let cuts =
     request.cuts ??
     (count === 2
@@ -205,6 +229,7 @@ export function removeLaneStep(session, lane, stepId) {
 export function editCut(session, lane, stepId, hz, remove) {
   const { step } = locateStep(lane, stepId);
   if (step.type !== 'splitter') fail('VALIDATION', 'Sélectionner un répartiteur.');
+  if (step.mode === 'copy') fail('VALIDATION', 'Un répartiteur parallèle n’a pas de coupure.');
   const laneOf = (band) => session.lanes.find((l) => l.id === band.laneId);
   if (remove) {
     const index = step.bands.findIndex((b) => b.fromHz === hz);

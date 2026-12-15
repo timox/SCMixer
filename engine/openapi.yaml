@@ -647,11 +647,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [minBands, maxBands, maxDepth, minCutHz, minDestinations, sumRequired, cyclesAllowed]
+                required: [minBands, maxBands, maxDepth, minBandLevelDb, maxBandLevelDb, minCutHz, minDestinations, sumRequired, cyclesAllowed]
                 properties:
                   minBands: { type: integer, const: 2 }
                   maxBands: { type: integer, const: 6 }
                   maxDepth: { type: integer, const: 2 }
+                  minBandLevelDb: { type: number, const: -60, description: "Niveau minimal d'une bande dans la somme de son répartiteur (choix SCMixer)." }
+                  maxBandLevelDb: { type: number, const: 12, description: "Niveau maximal d'une bande dans la somme de son répartiteur (choix SCMixer)." }
                   minCutHz: { type: number, const: 20, description: "Fréquence de coupure minimale d'un répartiteur (choix SCMixer : en dessous de 20 Hz, aucune bande audible n'est isolée). Une coupure inférieure est refusée (VALIDATION)." }
                   minDestinations: { type: integer, const: 1 }
                   sumRequired: { type: boolean, const: true }
@@ -737,7 +739,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     patch:
       tags: [Couloirs]
-      summary: Écouter un couloir en solo ou le rendre muet (pour une bande, le sommateur de son répartiteur applique le solo et la sourdine)
+      summary: Écouter un couloir en solo ou le rendre muet, ou régler le niveau d'une bande (pour une bande, le sommateur de son répartiteur applique le solo, la sourdine et le niveau, en place)
       requestBody:
         required: true
         content:
@@ -750,6 +752,7 @@ paths:
                 sidechainSourceId: { type: [string, 'null'], description: Source de commande avant fader du compresseur d’entrée. Null rétablit la détection interne. }
                 solo: { type: boolean }
                 mute: { type: boolean }
+                levelDb: { type: number, minimum: -60, maximum: 12, description: "Bande seulement : niveau dans la somme du répartiteur, 0 dB par défaut. Réglé en place sur le sommateur. Ailleurs : VALIDATION." }
       responses:
         '200': { description: Écoute confirmée, content: { application/json: { schema: { $ref: '#/components/schemas/LaneStructuralReply' } } } }
         '409': { $ref: '#/components/responses/Error' }
@@ -1877,6 +1880,7 @@ components:
       additionalProperties: false
       properties:
         type: { enum: [processing, splitter, vst3, selector] }
+        mode: { enum: [bands, copy], description: "Répartiteur seulement. bands (défaut) sépare par fréquence ; copy (traitement parallèle) envoie le signal entier à chaque branche, sans coupure (cuts refusé), 2 branches par défaut." }
         pointB: { type: string }
         pluginPath: { type: string, minLength: 1 }
         stage: { type: string }
@@ -1983,6 +1987,7 @@ components:
             kind: { const: band }
             splitterId: { type: string, minLength: 1 }
             parentLaneId: { type: string, readOnly: true, description: Couloir qui porte le répartiteur }
+            levelDb: { type: number, minimum: -60, maximum: 12, description: Niveau de la bande dans la somme de son répartiteur ; absent vaut 0 dB. }
             destinations: { maxItems: 0 }
           required: [splitterId]
     LaneDestination:
@@ -2066,6 +2071,7 @@ components:
           required: [plugin]
         - properties:
             type: { const: splitter }
+            mode: { enum: [bands, copy], description: "bands : bandes contiguës séparées par des filtres LR4. copy : traitement parallèle, chaque branche reçoit le signal entier et couvre l'intervalle du couloir parent ; pas de coupure (canEditCuts faux)." }
             bands: { type: array, minItems: 2, maxItems: 6, items: { $ref: '#/components/schemas/LaneBand' } }
           required: [bands]
         - properties: { type: { const: sum }, splitterId: { type: string, minLength: 1 } }
