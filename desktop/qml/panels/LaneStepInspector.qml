@@ -145,7 +145,13 @@ Column {
                         restoreMode: Binding.RestoreNone
                     }
                     onMoved: requested = value
-                    onPressedChanged: if (!pressed && requested !== branch.confirmed) inspector.controller.monitor(branch.bandRow, {levelDb: requested}, false)
+                    // Chaque geste part de la valeur confirmée : un clic sans déplacement n'envoie rien.
+                    onPressedChanged: {
+                        if (pressed)
+                            requested = branch.confirmed;
+                        else if (requested !== branch.confirmed)
+                            inspector.controller.monitor(branch.bandRow, {levelDb: requested}, false);
+                    }
                     HoverHandler {
                         onHoveredChanged: stepSheets.itemAt(1)?.highlightControl("levelDb", hovered)
                     }
