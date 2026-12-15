@@ -36,6 +36,13 @@ import { assertModelsAvailable } from '../../contract/models.js';
 import { moveTargets, reorderLane, materialize } from '../../session/session-lanes.js';
 import { route } from '../async-route.js';
 
+/** Commande émise depuis cette machine (VST3, chemin de fichier) : refuse un appel relayé par une page web. */
+function assertLocal(req, message) {
+  const { host, origin } = req.headers;
+  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host ?? '') || (origin && origin !== 'http://' + host))
+    throw new ApiError('VALIDATION', 400, message);
+}
+
 function findLane(session, id) {
   const lane = session.lanes.find((entry) => entry.id === id);
   if (!lane) throw new ApiError('NOT_FOUND', 404, 'Couloir inconnu : ' + id);
@@ -252,11 +259,10 @@ export function registerLaneRoutes(api, engine, variants) {
     '/lanes/:id/steps',
     route(async (req, res) => {
       const data = parse(insert, req.body, 'Insertion');
+      if (data.settings?.path) assertLocal(req, 'Choix de fichier local attendu.');
       let effect;
       if (data.type === 'vst3') {
-        const { host, origin } = req.headers;
-        if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host ?? '') || (origin && origin !== 'http://' + host))
-          throw new ApiError('VALIDATION', 400, 'Commande VST3 locale attendue.');
+        assertLocal(req, 'Commande VST3 locale attendue.');
         effect = await engine.vstCatalog.describe(data.pluginPath);
       }
       const variant = data.variantId ? variants.get(data.variantId) : undefined;
@@ -284,9 +290,7 @@ export function registerLaneRoutes(api, engine, variants) {
         throw new ApiError('VALIDATION', 400, 'Remplacer par un traitement ou un VST3, sans position.');
       let effect;
       if (data.type === 'vst3') {
-        const { host, origin } = req.headers;
-        if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host ?? '') || (origin && origin !== 'http://' + host))
-          throw new ApiError('VALIDATION', 400, 'Commande VST3 locale attendue.');
+        assertLocal(req, 'Commande VST3 locale attendue.');
         effect = await engine.vstCatalog.describe(data.pluginPath);
       }
       const variant = data.variantId ? variants.get(data.variantId) : undefined;
@@ -353,6 +357,13 @@ export function registerLaneRoutes(api, engine, variants) {
         return res.json({ lane: laneView(findLane(session, req.params.id), session, engine), inverse });
       }
       await change(req, res, version, (lane, next) => removeLaneStep(next, lane, req.params.stepId));
+    }),
+  );
+  api.post(
+    '/lanes/:id/steps/:stepId/restart',
+    route(async (req, res) => {
+      await engine.restartLaneFile(req.params.id, req.params.stepId);
+      res.status(204).end();
     }),
   );
   for (const method of ['post', 'delete'])
@@ -520,6 +531,8 @@ export function registerLaneRoutes(api, engine, variants) {
       const { after, revision } = edit;
       const initial = findLane(engine.session(), req.params.id);
       const selected = locateStep(initial, req.params.stepId).step;
+      if (selected.stage === 'laneFile' && edit.settings && 'path' in edit.settings)
+        assertLocal(req, 'Choix de fichier local attendu.');
       if (edit.values)
         return change(req, res, revision ?? initial.revision, (lane) => {
           setVariantValues(locateStep(lane, selected.id).step, edit.values);

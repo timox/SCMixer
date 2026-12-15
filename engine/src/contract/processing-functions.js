@@ -564,6 +564,44 @@ export const INTERNAL_SYNTH_DEFS = {
       fixed('mul', 'Amplitude crête de −30 dBFS avant mélange et traitements en aval.', 'Niveau de test SCMixer.'),
     ),
   ],
+  'mx_laneFile_{width}': [
+    ...SOURCE_BUS_FUNCTIONS,
+    fn(
+      'VarLag.kr',
+      direct('in', 'playing', 'Lecture ou pause. La pause garde la position dans le fichier.'),
+      fixed('time', 'Transition de 10 ms pour limiter les clics.', 'Choix SCMixer.'),
+      fixed('warp', 'Interpolation des amplitudes.', 'Linéaire.'),
+    ),
+    fn(
+      'VDiskIn.ar',
+      fixed('numChannels', 'Nombre de canaux du fichier, lu dans son en-tête.', 'Une SynthDef par largeur de fichier.'),
+      derived(
+        'bufnum',
+        ['path'],
+        'Tampon de lecture ouvert sur le fichier choisi (Buffer.cueSoundFile, 65 536 trames). Changer de fichier reconstruit le couloir.',
+      ),
+      derived(
+        'rate',
+        ['playing'],
+        'BufRateScale : rapport entre la fréquence du fichier et celle du serveur, pour un rééchantillonnage cubique ; 0 en pause.',
+      ),
+      direct(
+        'loop',
+        'loop',
+        'Reprend au début du fichier à la fin. Sans boucle, la lecture se tait à la fin du fichier.',
+      ),
+    ),
+    sanitize('Nettoie chaque canal lu avant mélange.'),
+    fn(
+      'ReplaceOut.ar',
+      signal('bus', 'Bus du couloir ou de la bande.'),
+      derived(
+        'channelsArray',
+        ['replace', 'levelDb'],
+        'Fichier au niveau choisi (dB convertis en gain), ajouté au signal du couloir, ou à sa place en remplacement pendant la lecture. Un fichier mono alimente tous les canaux ; un fichier plus large que le couloir est replié et atténué en proportion.',
+      ),
+    ),
+  ],
   'mx_laneClip_{width}': laneClipFunctions(false),
   'mx_laneClip2x_{width}': laneClipFunctions(true),
   'mx_laneTap_{width}': [

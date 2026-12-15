@@ -59,6 +59,16 @@ export function responseSettings(session, target, output, overrides) {
   const excluded = [];
   function describe(stage, value, id, scope, baseline, variant, bypassed = false) {
     const off = bypassed || value.inserted === false || value.enabled === false || value.bypass === true;
+    if (stage === 'laneFile') {
+      const playing = !off && value.playing && !!value.path;
+      if (playing) excluded.push({ stage: id, reason: 'filePlayer' });
+      return {
+        stage: id,
+        label: 'Lecteur de fichier',
+        neutral: !playing,
+        summary: playing ? value.path.split(/[\\/]/).at(-1) : '',
+      };
+    }
     if (stage === 'laneTone') {
       const emitting = !off && value.emitting;
       if (emitting) excluded.push({ stage: id, reason: 'testSignal' });

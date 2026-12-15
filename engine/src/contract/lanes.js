@@ -57,6 +57,24 @@ export const LaneClip = z.strictObject({
   startPct: z.number().min(0).max(100),
   oversample: z.boolean(),
 });
+// Lecteur de fichier : lecture en continu depuis le disque (VDiskIn), rééchantillonnée si la fréquence du fichier
+// diffère de celle du serveur. Formats lus par libsndfile côté scsynth ; le MP3 n'est pas proposé.
+export const LANE_FILE_EXTENSIONS = ['.wav', '.wave', '.aif', '.aiff', '.flac'];
+export const LaneFile = z.strictObject({
+  // Chemin absolu sur la machine du moteur ; vide tant qu'aucun fichier n'est choisi.
+  path: z
+    .string()
+    .refine(
+      (p) => p === '' || LANE_FILE_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext)),
+      'Fichier WAV, AIFF ou FLAC attendu.',
+    ),
+  playing: z.boolean(),
+  loop: z.boolean(),
+  replace: z.boolean(),
+  levelDb: z.number().min(-60).max(12),
+});
+export const defaultLaneFile = () => ({ path: '', playing: false, loop: true, replace: false, levelDb: 0 });
+
 export const defaultLaneClip = () => ({ thresholdDb: 0, soft: false, startPct: 80, oversample: false });
 
 export const LaneStep = z.discriminatedUnion('type', [
@@ -213,6 +231,15 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
           !LaneClip.safeParse({ startPct: 0, ...step.settings }).success)
       )
         ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Écrêteur de couloir invalide.' });
+      if (
+        step.stage === 'laneFile' &&
+        (!step.custom ||
+          step.scope === 'output' ||
+          step.variant ||
+          step.variantId ||
+          !LaneFile.safeParse(step.settings).success)
+      )
+        ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Lecteur de fichier invalide.' });
       if (
         step.type === 'selector' &&
         step.pointB !== 'entry' &&

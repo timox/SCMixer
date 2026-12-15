@@ -768,6 +768,20 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
+  /api/lanes/{id}/steps/{stepId}/restart:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: stepId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Couloirs]
+      summary: Revenir au début d’un lecteur de fichier
+      description: Remplace le nœud du lecteur, à la même place, par un nœud dont le tampon est relu depuis le début du fichier. La session n’est pas modifiée ; la lecture reste en cours ou en pause selon le réglage playing.
+      responses:
+        '204': { description: Lecteur relancé depuis le début }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/steps/{stepId}/cuts:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -2005,6 +2019,17 @@ components:
         replace: { type: boolean, default: false, description: Remplacer le signal entrant pendant l’émission. Sinon addition sans compensation. }
         fade: { type: boolean, default: false, description: Fondu linéaire de 10 ms pour les commutations. }
         emitting: { type: boolean, default: false, description: Émission manuelle continue. Arrêt au contournement et au rechargement. }
+    LaneFile:
+      type: object
+      additionalProperties: false
+      description: Lecteur de fichier audio (VDiskIn), lu en continu depuis le disque et rééchantillonné si la fréquence du fichier diffère de celle du serveur. Un fichier mono alimente tous les canaux. Changer de fichier reconstruit le couloir ; lecture, boucle, remplacement et niveau se règlent en place.
+      required: [path, playing, loop, replace, levelDb]
+      properties:
+        path: { type: string, default: '', description: "Chemin absolu d’un fichier .wav, .wave, .aif, .aiff ou .flac existant sur la machine du moteur ; vide = aucun fichier, le signal passe intact. Requête locale exigée pour le modifier." }
+        playing: { type: boolean, default: false, description: Lecture ou pause. Arrêtée à l’insertion, au rechargement et au redémarrage. }
+        loop: { type: boolean, default: true, description: Reprend au début à la fin du fichier. Sans boucle, silence à la fin. }
+        replace: { type: boolean, default: false, description: Remplacer le signal du couloir pendant la lecture. Sinon addition sans compensation. }
+        levelDb: { type: number, minimum: -60, maximum: 12, default: 0, description: Niveau du fichier avant mélange. }
     LaneClip:
       type: object
       additionalProperties: false
@@ -2050,6 +2075,11 @@ components:
             then:
               properties:
                 settings: { $ref: '#/components/schemas/LaneTone' }
+            else:
+              if: { properties: { stage: { const: laneFile } } }
+              then:
+                properties:
+                  settings: { $ref: '#/components/schemas/LaneFile' }
         - properties:
             type: { const: vst3 }
             firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal de la source traité par l’effet (1 par défaut) ; les canaux hors de l’effet passent tels quels. }

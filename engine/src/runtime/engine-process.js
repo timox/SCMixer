@@ -4,7 +4,7 @@ import { createImpulseRenderer } from './impulse-render.js';
 import { Measurements } from './measurements.js';
 import { VstRack } from './vst-rack.js';
 import { MutationTransaction } from './mutation-transaction.js';
-import { laneSplitterCode } from '../sc/lane-splitters.js';
+import { laneSplitterCode, laneFileRestartCode } from '../sc/lane-splitters.js';
 import { materialize, silentLanes } from '../session/session-lanes.js';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -1182,6 +1182,23 @@ export class EngineProcess extends EventEmitter {
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la coupure des sorties');
       ctx.panic = enabled;
       this.emit('state', this.state());
+    });
+  }
+
+  /** Relance un lecteur de fichier depuis le début, sans modifier la session. */
+  restartLaneFile(laneId, stepId) {
+    return this.#serializeMutation(async () => {
+      const lane = this.#session.lanes.find((l) => l.id === laneId);
+      if (!lane) throw new ApiError('NOT_FOUND', 404, `Couloir inconnu : ${laneId}.`);
+      const step = lane.steps.find((s) => s.id === stepId);
+      if (step?.stage !== 'laneFile')
+        throw new ApiError('NOT_FOUND', 404, 'Lecteur de fichier inconnu dans ce couloir.');
+      if (step.bypass || !step.settings.path)
+        throw new ApiError('VALIDATION', 400, 'Choisir un fichier et réactiver le lecteur avant de revenir au début.');
+      this.#assertMutable();
+      const ctx = this.#ctx;
+      await ctx.queue.run(laneFileRestartCode(this.#session, lane, step));
+      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
     });
   }
 

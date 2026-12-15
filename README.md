@@ -79,6 +79,8 @@ Sur la carte d’un couloir, faites un clic droit sur une liaison pour choisir u
 - **Ajouter depuis la bibliothèque… → Écrêteur · franc / doux** insère une étape contournée. Réglez son seuil dans l’inspecteur puis cliquez sur **Réactiver**. En mode **Doux**, **Début de saturation** indique la part du plafond en amplitude jusqu’à laquelle la courbe reste linéaire. Les nouvelles insertions proposent 80 % (environ 1,94 dB sous le plafond). Les anciennes sessions conservent 0 % (tanh dès les faibles niveaux). À 100 %, l’écrêtage est franc. Le retard du ×2 n’est pas compensé sur les chemins parallèles.
 - **Spectre et mesures ici** place une sonde. Cliquez dessus pour lire les mesures détaillées. Pour localiser une coupure, placez une sonde de chaque côté du traitement suspect.
 
+Le **Lecteur de fichier** lit un WAV, un AIFF ou un FLAC dans n’importe quel couloir, sans application externe. [Lire un fichier audio](docs/guide-couloirs.md#5-lire-un-fichier-audio)
+
 Un répartiteur ouvre un sous-couloir par bande. Chaque bande possède ses traitements SC ou VST3 ; les branches rejoignent obligatoirement une somme avant la suite du couloir parent. Le placement graphique ne change ni les bus ni l’ordre d’exécution SC. Les traitements de sortie sont des nœuds indépendants : les insertions ne sont plus limitées à l’après-écrêteur.
 
 [Suivre le signal dans un couloir](docs/guide-couloirs.md) · [Comprendre l’ordre de traitement](docs/modele-traitement-audio.md)
