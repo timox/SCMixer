@@ -134,7 +134,7 @@ Column {
                     enabled: inspector.controller.editable && !!branch.bandRow
                     from: branchLevels.limits.minBandLevelDb ?? -60
                     to: branchLevels.limits.maxBandLevelDb ?? 12
-                    stepSize: 0.5
+                    stepSize: branchLevels.limits.bandLevelStepDb ?? 0
                     value: branch.confirmed
                     Accessible.name: qsTr("Niveau de la branche %1").arg(branch.index + 1)
                     // Envoi au relâchement : une seule révision par geste.

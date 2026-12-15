@@ -309,6 +309,7 @@ test('destination physique par couloir, annulation et refus sans publication', a
     maxDepth: 2,
     minBandLevelDb: -60,
     maxBandLevelDb: 12,
+    bandLevelStepDb: 0.5,
     minCutHz: 20,
     minDestinations: 1,
     sumRequired: true,
