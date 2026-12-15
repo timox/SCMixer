@@ -36,6 +36,37 @@ La version publiée de référence est **SCMixer 0.2.14**. Le manifeste de l’i
 
 ## Comprendre les traitements
 
+[![Égaliseur Master avec réponse mesurée du centre et des côtés et contributions des bandes](images/scmixer-egaliseur-master.png)](images/scmixer-egaliseur-master.png)
+
+*La bande médium est à 1 kHz et +1 dB. Les traits épais décrivent la chaîne mesurée ; les traits fins les contributions théoriques des bandes. Aucun gain n’a été changé pour cette capture.*
+
+[![Compresseur multibande de la source Renoise et courbes des trois bandes](images/scmixer-compresseur-multibande.png)](images/scmixer-compresseur-multibande.png)
+
+*Ce traitement sépare à 250 Hz et 4 kHz. Il est distinct du répartiteur libre à 120 Hz et 2,50 kHz visible dans la carte du couloir. Les contributions affichées ici sont théoriques ; les vumètres sont alimentés par le signal réel.*
+
+<details>
+<summary>Voir les filtres et les courbes de dynamique du Master</summary>
+
+[![Passe-haut infra du Master et sa contribution théorique](images/scmixer-passe-haut-infra.png)](images/scmixer-passe-haut-infra.png)
+
+*Le filtre est actif, réglé à 21,9 Hz dans cette session. La courbe représente sa contribution théorique.*
+
+[![Passe-haut latéral du Master réglé à 423 Hz](images/scmixer-passe-haut-lateral.png)](images/scmixer-passe-haut-lateral.png)
+
+*Ce filtre agit sur le signal latéral S. Sa coupure n’est pas un passe-haut appliqué de la même façon aux canaux gauche et droit.*
+
+[![Écrêteur Master actif avec seuils bas et haut et courbe de transfert](images/scmixer-ecreteur-master.png)](images/scmixer-ecreteur-master.png)
+
+*Les axes de cette vue sont en amplitude, pas en dB. Les seuils asymétriques visibles sont ceux de la session ; ils ne sont pas une consigne de réglage.*
+
+[![Limiteur Master contourné avec plafond et anticipation visibles](images/scmixer-limiteur-master-contourne.png)](images/scmixer-limiteur-master-contourne.png)
+
+*Le limiteur reste contourné. La présence d’un plafond configuré à −1 dB ne prouve donc pas que le signal est limité à ce niveau. L’activation n’a pas été modifiée pour la capture.*
+
+</details>
+
+Le [guide de l’onde](visualisation-onde.md) ajoute les captures du spectre **G/D** et de la comparaison **figée** avant/après, toutes deux acquises sur cette boucle réelle.
+
 [![Dictionnaire DSP, arguments du passe-haut et extrait de SynthDef](images/scmixer-dictionnaire-dsp.png)](images/scmixer-dictionnaire-dsp.png)
 
 *La fiche relie les réglages à leurs fonctions et arguments SuperCollider. Elle distingue le signal fourni par le graphe des valeurs réglables.*
