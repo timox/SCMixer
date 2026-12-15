@@ -2,6 +2,10 @@
 
 ## Comparer une source avant et après les effets
 
+[![Onde réelle de Renoise avant et après les effets, avec le spectre Master en mode M/S](images/scmixer-mesures-cible-ms.png)](images/scmixer-mesures-cible-ms.png)
+
+*La boucle Renoise alimente réellement les deux tracés. Le spectre reste celui du Master ; l’onde suit la cible Renoise. Le manifeste de l’installation photographiée déclare SCMixer 0.2.13. [Provenance](captures.md).*
+
 Ouvrez **Mesures → Mesures par cible** et choisissez une source dans **Cible**. Désactivez **Suivre la sélection de Traitements** pour garder cette source à l’écran quand vous changez de couloir.
 
 Dans **Onde avant / après**, cliquez sur **Afficher l’onde** si la collecte est arrêtée. Choisissez **4 /s** pour actualiser le tracé quatre fois par seconde ou **flux** pour suivre la cadence du flux. Lancez la lecture d’un passage court puis cliquez sur **Figer l’image**. Le tracé en pointillés représente l’entrée de la source et le trait continu le signal après les effets. Le fader et la balance interviennent ensuite. Vous pouvez donc baisser le fader sans modifier ces deux tracés.

@@ -1,5 +1,7 @@
 # SCMixer
 
+[Démarrer](docs/guide-demarrage.md) · [Renoise](docs/renoise-timoxvasio-scmixer.md) · [Mixxx](docs/mixxx-timoxvasio-scmixer.md) · [Mixxx et Renoise](docs/mixxx-renoise-scmixer.md) · [Galerie de captures réelles](docs/captures.md)
+
 **SCMixer est une console de mixage pour Windows.** Elle permet de régler le volume et les effets de plusieurs sources séparément, puis de choisir ce que le public entend et ce que vous écoutez au casque.
 
 [![Couloir Renoise avec trois bandes de fréquences, leurs spectres et l’inspecteur VST3](docs/images/scmixer-renoise.png)](docs/images/scmixer-renoise.png)
@@ -101,7 +103,9 @@ Pour régler une formule sans la réécrire à chaque essai, ouvrez **Fiche DSP 
 
 La console réunit les sources, les niveaux Master/Cue et leurs contrôles :
 
-![Console SCMixer](docs/images/scmixer-console.png)
+[![Console SCMixer avec une source Renoise et le Master actifs](docs/images/scmixer-console.png)](docs/images/scmixer-console.png)
+
+*Boucle réelle Renoise, reçue sur les entrées 1/2. Le Cue reste silencieux. Le manifeste de l’installation photographiée déclare 0.2.13 ; la version publiée de référence est 0.2.14. [Provenance et limites des captures](docs/captures.md).*
 
 Dans **Traitements → Vue d’ensemble**, sélectionnez **Master**, puis **Égaliseur**. Les traits épais montrent la réponse mesurée de toute la chaîne pour le centre et les côtés. Les traits fins isolent la contribution théorique de chaque bande de l’égaliseur.
 
@@ -119,7 +123,7 @@ Dans **Mesures → Vue Master**, vérifiez les traitements actifs, le spectre du
 
 [![Vue Master avec la chaîne de traitements, l’analyseur, les courbes de transfert et les niveaux de sortie](docs/images/scmixer-vue-master.png)](docs/images/scmixer-vue-master.png)
 
-*Session de démonstration avec des niveaux simulés. Le compresseur et le limiteur sont inactifs, même si leurs courbes de transfert restent visibles.*
+*Capture d’une boucle réelle Renoise. Le compresseur et le limiteur Master sont contournés, même si leurs courbes de transfert restent visibles. L’enregistrement est arrêté. Les valeurs sont celles de la session photographiée.*
 
 Pour examiner une source, ouvrez **Mesures → Mesures par cible**. [Comparer l’onde avant et après les effets et lire le spectre du Master](docs/visualisation-onde.md).
 
