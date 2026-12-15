@@ -34,6 +34,14 @@ Faites un clic droit sur la liaison du médium, puis choisissez **Spectre et mes
 
 Dans cette autre session, les coupures sont à 120 Hz et 2,50 kHz. Les trois sondes sous le répartiteur montrent le contenu de chaque bande. Le plug-in **kHs Clipper** sélectionné à droite est un effet VST3 tiers. Les mesures de SCMixer fonctionnent aussi sans ce plug-in.
 
+### Repères sur la session réelle du 15 décembre
+
+La [galerie des couloirs](captures.md#explorer-le-répartiteur-et-mesurer-le-médium) montre séparément la bibliothèque, l’inspecteur, les coupures et le menu de la liaison. Sur cette session, Renoise alimente une seule source stéréo ; le répartiteur sépare à **120 Hz et 2,50 kHz**.
+
+[![Sonde spectrale active sur la branche médium de la source Renoise](images/scmixer-couloirs-sonde-medium.png)](images/scmixer-couloirs-sonde-medium.png)
+
+La sonde est placée sur le médium : comparez sa bande utile aux coupures du répartiteur. Pour suivre un traitement, choisissez les points qui l’encadrent ; une sonde sur une autre branche ne permet pas de conclure sur son effet. Chaque sonde consomme aussi des ressources d’analyse : limitez leur nombre si la charge augmente.
+
 ## 4. Lire la réponse du Master
 
 Revenez à **Traitements → Vue d’ensemble**, choisissez **Master**, puis **Égaliseur**.
