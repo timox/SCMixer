@@ -50,4 +50,15 @@ Revenez à **Traitements → Vue d’ensemble**, choisissez **Master**, puis **�
 
 Le repère **M** indique ici un gain d’environ 1 dB à 1 kHz. La courbe verte en pointillés montre la contribution de cette bande. Les deux courbes épaisses incluent aussi les autres traitements du Master, dont le passe-haut latéral qui atténue les graves sur les côtés.
 
+## 5. Lire un fichier audio
+
+Le **Lecteur de fichier** lit un fichier WAV, AIFF ou FLAC directement dans SuperCollider, sans passer par Renoise ou Mixxx. Le MP3 n’est pas pris en charge.
+
+1. Pour en faire une source à part entière, créez un bus vide envoyé vers le **Master**. Vous pouvez aussi ajouter le fichier au son d’une source existante.
+2. Ouvrez la carte du couloir et déposez **Lecteur de fichier · WAV, AIFF, FLAC** sur un point **+**.
+3. Dans l’inspecteur, cliquez sur **Choisir un fichier…**, puis sur **Lecture**. **Pause** garde la position, **Revenir au début** relit le fichier depuis le début.
+4. Réglez **Niveau**, **Boucle** et **Remplacer le son**. Décoché, ce dernier ajoute le fichier au signal du couloir.
+
+Le fichier est lu en continu depuis le disque. Un fichier en 44,1 kHz joué par un moteur en 48 kHz est rééchantillonné. Un fichier mono alimente tous les canaux du couloir. La lecture est arrêtée à l’ouverture de la session et au redémarrage du moteur. Ajouter, retirer ou déplacer un traitement de ce couloir relance la lecture au début.
+
 Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).

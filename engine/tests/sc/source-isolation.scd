@@ -173,6 +173,43 @@ server.waitForBoot({
       check.((emitting:0),0.4,0.2);
     };
     ~mxLaneInstall.("source","src-1",(busCount:0,blocks:[]));
+    // Lecteur de fichier : « Revenir au début » remplace le nœud après confirmation de sa place.
+    // Si scsynth ne confirme pas le nouveau lecteur, l'ancien reste en service avec son tampon.
+    {
+      var path = PathName.tmp +/+ "mx-lanefile-test.wav", file = SoundFile.new, frames = server.sampleRate.asInteger;
+      var program, first, second, query = ~mxLaneNodeQuery, refused = false;
+      var fileCheck = { |label|
+        var deadline = Main.elapsedTime + 2;
+        0.25.wait; dc = nil;
+        while { dc.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
+        if(dc.isNil or: { (dc[0]-0.3).abs > 0.001 } or: { (dc[1]-0.3).abs > 0.001 }) {
+          Error("Lecteur de fichier " ++ label ++ " crêtes " ++ dc).throw
+        };
+        ("MX-FILE " ++ label ++ " " ++ dc).postln;
+      };
+      file.headerFormat_("WAV").sampleFormat_("float").numChannels_(2).sampleRate_(server.sampleRate);
+      if(file.openWrite(path).not) { Error("Fichier de test non écrit : " ++ path).throw };
+      file.writeData(FloatArray.fill(frames * 2, 0.3)); file.close;
+      ~mxLaneInstall.("source","src-1",(busCount:0,blocks:[(anchors:["mix"],ops:[
+        (kind:"laneFile",id:"file-test",bus:0,path:path,args:(playing:1,loop:1,replace:1,level:1))])]));
+      program = ~mxSource.("src-1")[\laneProgram];
+      first = program[\anchors]["file-test"];
+      fileCheck.("installé");
+      ~mxLaneFileRestart.("source","src-1","file-test",(playing:1,loop:1,replace:1,level:1));
+      second = program[\anchors]["file-test"];
+      if(second === first or: { program[\buffers].size != 1 }) { Error("Lecteur de fichier non remplacé").throw };
+      fileCheck.("relancé");
+      // Réponse simulée : le nœud existe mais pas à la place attendue.
+      ~mxLaneNodeQuery = { |bundle, nodeID| server.sendBundle(nil, *bundle); server.sync; [nodeID, 0, -1, -1] };
+      try { ~mxLaneFileRestart.("source","src-1","file-test",(playing:1,loop:1,replace:1,level:1)) } { refused = true };
+      ~mxLaneNodeQuery = query;
+      if(refused.not or: { program[\anchors]["file-test"] !== second } or: { program[\buffers].size != 1 }) {
+        Error("Refus du lecteur de fichier mal rétabli").throw
+      };
+      fileCheck.("refus");
+      ~mxLaneInstall.("source","src-1",(busCount:0,blocks:[]));
+      File.delete(path);
+    }.value;
     OSCFunc({ |msg| aliasLevels = msg[3..] },'/clip-spectrum',server.addr);
     [false,true].do { |twice|
       var deadline;

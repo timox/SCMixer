@@ -4,6 +4,7 @@ import { sourceControls, outputControls, bandCompressorControls } from '../contr
 import { outputSynthDefEntry } from '../contract/synthdef-catalog.js';
 import { buildVariant } from './variant-code.js';
 import { toScEvent } from './commands.js';
+import { rootLane } from '../contract/lanes.js';
 
 const stages = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
 // Contrôles lus à la création du UGen (PitchShift, Limiter) : un changement impose de reconstruire.
@@ -111,6 +112,22 @@ function plan(lane, session) {
           bus,
           args: { frequency, replace: Number(replace), fade: Number(fade), emitting: Number(emitting) },
         });
+      } else if (step.type === 'processing' && step.stage === 'laneFile') {
+        // Sans fichier choisi, l'étape laisse passer le signal : aucun nœud.
+        const { path, playing, loop, replace, levelDb } = step.settings;
+        if (path)
+          ops.push({
+            kind: 'laneFile',
+            id: step.id,
+            bus,
+            path,
+            args: {
+              playing: Number(playing),
+              loop: Number(loop),
+              replace: Number(replace),
+              level: 10 ** (levelDb / 20),
+            },
+          });
       } else if (step.type === 'processing' && step.stage === 'laneClip') {
         const { thresholdDb, soft, startPct = 0, oversample } = step.settings;
         ops.push({
@@ -165,6 +182,21 @@ function plan(lane, session) {
   });
   if (lane.kind === 'bus') blocks.push({ anchors: [], ops: [{ kind: 'laneMeter', bus: 0, meter: lane.id }] });
   return { blocks, busCount };
+}
+
+/** « Revenir au début » d'un lecteur de fichier : nouveau nœud à la même place, tampon relu depuis le début. */
+export function laneFileRestartCode(session, lane, step) {
+  const root = rootLane(session.lanes, lane);
+  if (!root) throw Error('Couloir racine introuvable.');
+  const { playing, loop, replace, levelDb } = step.settings;
+  const args = { playing: Number(playing), loop: Number(loop), replace: Number(replace), level: 10 ** (levelDb / 20) };
+  return (
+    '~mxLaneFileRestart.(' +
+    [root.kind, root.sourceId ?? root.outputId ?? root.id, step.id].map(sc).join(', ') +
+    ', ' +
+    toScEvent(args) +
+    ')'
+  );
 }
 
 function sc(value) {
