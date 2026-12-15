@@ -335,3 +335,14 @@ test('masquer un traitement laisse la note et les mesures sur le lien, à la bon
         assert.ok(revealed.nodes.some(n => n.id === 'eq' && n.hidden));
     }
 });
+
+test('répartiteur parallèle : branches sans rôle de fréquence, marquées copie avec leur niveau', () => {
+    const {steps, lanes} = split('a', 2);
+    steps[0].mode = 'copy';
+    lanes[1].levelDb = -6;
+    const owner = source_('a', [step('a-in'), ...steps, step('a-mix')]);
+    const group = Map_.describeGroup([owner, ...lanes, master()], owner, {});
+    assert.deepEqual(group.bands.map((b) => [b.number, b.role, b.copy, b.levelDb]), [[1, '', true, 0], [2, '', true, -6]]);
+    const node = group.nodes.find((n) => n.id === 'a-split');
+    assert.deepEqual(node.bandHandles.map((h) => h.role), ['', '']);
+});

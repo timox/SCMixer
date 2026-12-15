@@ -17,7 +17,7 @@ Column {
     Label {
         width: parent.width
         objectName: "lane-step-guide"
-        visible: inspector.step?.type === "selector" || ["laneTone", "laneClip"].includes(inspector.step?.stage)
+        visible: inspector.step?.type === "selector" || inspector.step?.mode === "copy" || ["laneTone", "laneClip"].includes(inspector.step?.stage)
         wrapMode: Text.Wrap
         color: Theme.textSecondary
         text: {
@@ -26,6 +26,8 @@ Column {
                 return qsTr("En mode doux, le début de saturation se règle en % du plafond en amplitude. À 0 %, le tanh agit dès les faibles niveaux. À 100 %, l’écrêtage est franc. Un départ plus tardif préserve les faibles niveaux mais peut accentuer la distorsion en forte surcharge. En mode franc, ce réglage est sans effet. Le ×2 ajoute 7 échantillons de retard sans compensation.")
             if (step?.stage === "laneTone")
                 return qsTr("Passez l’étape à Actif puis cochez Émettre. Sans émission, le son passe intact. Le mélange additionne les niveaux sans protection. Le contournement et le rechargement arrêtent l’émission.");
+            if (step?.mode === "copy")
+                return qsTr("Traitement parallèle : chaque branche reçoit le signal entier. Laissez une branche sans traitement, traitez l’autre franchement, puis dosez leur mélange avec les niveaux ci-dessous. Les retards ne sont pas compensés entre branches : un effet à latence (VST3 à anticipation, écrêteur ×2) peut creuser le son.");
             if (step?.type !== "selector") return "";
             const b = inspector.row.steps.find(s => s.id === step.pointB);
             return qsTr("A · son à l’entrée du sélecteur. B · %1. Vous écoutez %2.")
@@ -100,6 +102,50 @@ Column {
             enabled: inspector.controller.editable
             label: qsTr("Coupures…")
             onClicked: cuts.open()
+        }
+    }
+    // Répartiteur parallèle : niveau de chaque branche dans la somme, réglé en place sur le sommateur.
+    GridLayout {
+        id: branchLevels
+        objectName: "lane-copy-levels"
+        width: parent.width
+        visible: inspector.step?.type === "splitter" && inspector.step?.mode === "copy"
+        columns: 3
+        columnSpacing: Theme.space1
+        readonly property var limits: inspector.controller.limits || ({})
+        Repeater {
+            model: branchLevels.visible ? inspector.step.bands : []
+            delegate: RowLayout {
+                id: branch
+                required property var modelData
+                required property int index
+                readonly property var bandRow: inspector.controller.rowOf(modelData.laneId)
+                readonly property real confirmed: bandRow?.lane?.levelDb ?? 0
+                Layout.columnSpan: 3
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Branche %1").arg(branch.index + 1)
+                    color: Theme.textPrimary
+                }
+                Styled.Slider {
+                    id: level
+                    objectName: "lane-copy-level-" + branch.modelData.laneId
+                    Layout.fillWidth: true
+                    enabled: inspector.controller.editable && !!branch.bandRow
+                    from: branchLevels.limits.minBandLevelDb ?? -60
+                    to: branchLevels.limits.maxBandLevelDb ?? 12
+                    stepSize: 0.5
+                    value: branch.confirmed
+                    Accessible.name: qsTr("Niveau de la branche %1").arg(branch.index + 1)
+                    // Envoi au relâchement : une seule révision par geste.
+                    onPressedChanged: if (!pressed && value !== branch.confirmed) inspector.controller.monitor(branch.bandRow, {levelDb: value}, false)
+                }
+                Label {
+                    text: Theme.formatValue(level.value, "dB", 0.5)
+                    color: Theme.textSecondary
+                    font.family: Theme.fontMono
+                }
+            }
         }
     }
     Loader {
