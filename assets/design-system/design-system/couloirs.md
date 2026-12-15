@@ -231,4 +231,4 @@ Le premier clic droit de la session est annoncé une fois par l'astuce « Clic d
 - **Pas fait** : « Isoler » (une carte montre déjà un seul couloir). « Régler les envois… » ouvre l'éditeur de destinations.
 - **Inspecteur d'une étape VST3** : « Ouvrir l'interface du plug-in » et les paramètres de l'effet (comme dans Inserts par source) ; sinon la raison pour laquelle l'effet n'est pas ouvert.
 - Le menu du fond ajoute « Rétablir l'affichage par défaut des étapes » : il oublie les étapes montrées ou cachées une à une.
-- Rapport : `docs/design/couloirs-carte-2026-12-12/proposition-b/rapport-mise-en-oeuvre.md`.
+- Rapport : `d90ef42:docs/design/couloirs-carte-2026-12-12/proposition-b/rapport-mise-en-oeuvre.md`.

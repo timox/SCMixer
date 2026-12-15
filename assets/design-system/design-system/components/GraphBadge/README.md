@@ -2,7 +2,7 @@
 
 Pastille qui identifie le type d'un élément du graphe audio. **Version 2 : la forme porte le type** (entrée et sortie son en cercle, traitement en carré arrondi, sélecteur en losange, plugin VST3 en hexagone, bus en gélule, groupe en cadre pointillé) ; trois couleurs par type (glyphe, fond, contour) et un glyphe vectoriel dans une boîte de 24 unités. L'aperçu montre la planche en couleur et en niveaux de gris.
 
-Version 2 proposée ; la version 1 est `desktop/qml/panels/GraphBadge.qml` (archive `SCMixer-GUI-navigation-VST3-2026-12-03.zip`, lot 2, commit local 641f619).
+Version 2 proposée ; la version 1 est `desktop/qml/panels/GraphBadge.qml` (lot 2, commit local 641f619).
 
 ## Usage
 - Devant chaque entrée de l'arbre SuperCollider, chaque carte de la carte de routage et l'en-tête de l'inspecteur.

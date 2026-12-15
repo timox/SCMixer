@@ -56,15 +56,6 @@ Référence pour les surfaces étagées, les bordures, les dimensions en jetons,
 - [Source HTML des maquettes](direction-cible-2026-12-08/maquettes/maquettes.html).
 - [Index et audit](direction-cible-2026-12-08/README.md).
 
-## Éléments qui semblent avoir disparu
-
-Ces maquettes sont conservées dans le tag v0.2.3. Leur présence ne prouve pas que tous leurs détails sont intégrés ou accessibles dans l’application.
-
-Comparer chaque écart à une capture en notant la version, la vue et les options actives. Dans Traitements, Couloirs est une vue distincte de la vue d’ensemble et sa colonne Spectre est facultative. Vérifier ces sélections avant de conclure à une suppression. L’audit visuel de la version installée reste à faire.
-
-Pour toute nouvelle référence, conserver son URL, sa révision étudiée, ses maquettes et le statut des éléments retenus. Cette page ne valide pas automatiquement une modification de l’interface.
-
-
 ## Catalogue complet des maquettes conservées
 
 Les 18 planches historiques ci-dessous complètent les quatre maquettes de la direction cible et la proposition Spectre. Les noms suivent ceux des fichiers pour retrouver sans ambiguïté chaque variante.
@@ -92,4 +83,4 @@ Les 18 planches historiques ci-dessous complètent les quatre maquettes de la di
 
 Autres archives : [rendus du design system](../../assets/design-system/rendus/), [composants et leurs aperçus](../../assets/design-system/design-system/components/), [maquettes des espaces](../maquettes/espaces/README.md), [ancienne maquette Qt](../maquettes/qt-desktop/Maquette.qml), [maquette du graphe VST3](../vst3/maquette-graphe.md).
 
-[Vérification de la refonte et correctifs du 11 décembre](verification-refonte-2026-12-11.md).
+[Captures de l’application et conditions de prise de vue](../captures.md)

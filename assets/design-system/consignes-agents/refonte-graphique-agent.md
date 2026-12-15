@@ -154,7 +154,7 @@ Disposition : colonne principale (reste) · colonne latérale 330. Cartes `surfa
 1. **Mode dense** : une propriété unique dans le thème (`Theme.density`), lue par `Knob`, `ChainStage`, tranches ; supprime les propriétés `dense` locales.
 2. **Fenêtres satellites** : vérifie barre commune, Panic et focus dans une fenêtre détachée.
 3. **Clavier** : ordre de tabulation logique dans chaque espace ; Échap ferme le volet DSP.
-4. **Archive de captures** : `desktop/docs/captures` montre une palette abandonnée depuis deux versions. Remplace-la par les nouvelles captures (`--capture`) et mets à jour `desktop/README.md`.
+4. **Captures** — Vérifie la galerie `docs/captures.md` et mets à jour les images concernées dans `docs/images/` en indiquant la version photographiée.
 5. **Documentation** : `docs/maquettes/directions` reçoit une note « réalisée » ; `desktop/docs/restructuration.md` reçoit la section refonte (ce qui a changé, captures avant/après).
 
 ## Étape G · Graphe audio (maquette 4)

@@ -1,6 +1,6 @@
 # Graphe audio
 
-Évaluation de la vue **Traitements › Graphe audio** (arbre SuperCollider, cheminement du signal, inspecteur) et proposition de représentation. Sources : l'archive `docs/audits/SCMixer-GUI-navigation-VST3-2026-12-03.zip` (lot 2, commit local `641f619` ; prototype HTML M01–M16 ; captures Qt Q20–Q26 et 01–17 ; code joint), la capture d'écran fournie le 3 décembre et `main@13e064f`. Une sélection de captures est dans le groupe d'assets **Graphe**. La fonctionnalité est en cours d'écriture : l'évaluation porte sur la représentation et sur la frontière avec le moteur, pas sur un code fini.
+Évaluation de la vue **Traitements › Graphe audio** (arbre SuperCollider, cheminement du signal, inspecteur) et proposition de représentation. Sources : l'archive `d90ef42:docs/audits/SCMixer-GUI-navigation-VST3-2026-12-03.zip` (lot 2, commit local `641f619` ; prototype HTML M01–M16 ; captures Qt Q20–Q26 et 01–17 ; code joint), la capture d'écran fournie le 3 décembre et `main@13e064f`. Une sélection de captures est dans le groupe d'assets **Graphe**. La fonctionnalité est en cours d'écriture : l'évaluation porte sur la représentation et sur la frontière avec le moteur, pas sur un code fini.
 
 ## Ce que la vue doit permettre
 

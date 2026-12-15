@@ -7,7 +7,7 @@ Application native Qt 6.12 (QML et C++) qui pilote, à la souris, tous les régl
 ```mermaid
 flowchart LR
     subgraph Desktop[Interface Qt]
-        QML["Onglets QML<br/>Console, Traitements, Presets, Routage, Moteur"]
+        QML["Espaces QML<br/>Mixage, Traitements, Dictionnaire DSP,<br/>Mesures, Session, Diagnostic, Effets VST3"]
         RES["Ressources C++ par domaine"]
         API["ApiClient<br/>(Api)"]
         STORE["StateStore<br/>(Engine)"]
@@ -30,7 +30,7 @@ flowchart LR
 - **Carte des couloirs.** Sur une connexion, même dans une bande vide, cliquez sur « + » puis « Ajouter depuis la bibliothèque… ». Vous pouvez y déposer une note locale, mesurer le niveau et la sonie ou suivre le spectre dans le temps. Cliquez sur le spectre ou le spectrogramme et cochez les valeurs à afficher sur cette carte. Les dix mesures restent disponibles dans le détail. Pour comparer un effet, placez le sélecteur A/B après cet effet et choisissez comme référence B le point juste avant. A reçoit le son traité.
 - **Signal de test.** Passez l’étape à « Actif », choisissez la fréquence puis lancez « Émettre le signal ». La sinusoïde à −30 dBFS s’ajoute au signal sans compensation, sauf si vous cochez « Remplacer le son ». Le fondu de 10 ms est facultatif. Hors émission, le signal passe intact. Contourner l’étape ou recharger la session arrête l’émission. Les sondes en direct suivent le son obtenu. Le calcul hors ligne de la courbe de réponse utilise sa propre impulsion.
 - **Spectre Master.** Le panneau repliable affiche M/S ou G/D sur 31 bandes de tiers d’octave, avec niveaux dBFS, légende et repère du passe-haut latéral ; l’analyse se lance à la demande et s’arrête au repli du panneau.
-- **Égaliseur.** Les trois bandes grave, médium et aigu gardent leurs réglages Mute et Solo et leurs croisements LR4. « Ajouter une bande » crée jusqu’à trois bandes paramétriques en cloche ou en coupe-bande. Règle la fréquence et la largeur sous la courbe. Pour une saisie précise, clique sur la valeur sous le potentiomètre puis valide avec Entrée.
+- **Égaliseur.** Les trois bandes grave, médium et aigu gardent leurs réglages Mute et Solo et leurs croisements LR4. « Ajouter une bande » crée jusqu’à trois bandes paramétriques en cloche, en coupe-bande ou en passe-bande. Réglez la fréquence et la largeur sous la courbe. Pour une saisie précise, cliquez sur la valeur sous le potentiomètre puis validez avec Entrée.
 - **Lissage de l’onde.** Cet étage optionnel de chaque source applique un filtre de Savitzky–Golay sur cinq échantillons avant le compresseur d’entrée. L’intensité règle la proportion du signal lissé. Actif, l’étage ajoute deux échantillons de délai.
 - **Plages venant de l'API.** Plages, pas, défauts, unités, échelles, libellés, groupes (principal, avancé), conversions vers la grandeur jouée (Hz, dB) et conditions d'usage (largeur de source, modèle) viennent de `GET /api/parameters`. La chaîne de chaque source et de chaque sortie (ordre, état, modèle, liens vers l'aide SuperCollider des UGens utilisés) vient de `GET …/processing-graph`. Aucune plage n'est écrite dans le QML ou le C++ ; `tests/tst_noranges.cpp` le vérifie.
 - **Dictionnaire DSP.** Le bouton « Fiche DSP » ouvre une fiche latérale avec les définitions des arguments, les liens vers l’aide locale de SuperCollider et l’extrait de code coloré. Le survol d’un argument ou d’un potentiomètre met en évidence son correspondant. L’onglet « Notes » conserve du texte libre localement, par traitement et par modèle. Dans API, « Dictionnaire DSP » affiche les données JSON du même catalogue, y compris les SynthDefs techniques du moteur.
@@ -61,12 +61,14 @@ La console ouvre chaque étage depuis sa pastille. Les volumes se saisissent en 
 
 Option de vérification : `scmixer.exe --capture <dossier>` attend l'état de l'API, enregistre une capture PNG de chaque onglet puis de chaque page d'étage (première source, Master), puis quitte.
 
-## Onglets
+## Panneaux
 
-| Onglet | Contenu |
+| Panneau | Contenu |
 |---|---|
 | Console | Une tranche par source (fader, vumètre, coupure, gain, EQ en dB, transposition, balance, envoi Cue), puis les tranches Master et Cue (volume, vumètres L/R, « Copier Master → Cue »). Le bouton « Traitements » d'une tranche ouvre l'onglet Traitements sur l'élément. La boîte de source permet la création, la modification et la suppression (sur confirmation). |
 | Traitements | À gauche les sources, Master et Cue. À droite, la chaîne de traitement en blocs reliés dans l'ordre du signal (voyant actif ou contourné, modèle chargé, alerte si le modèle demandé n'est pas chargé) ; un clic ouvre l'étage : son graphe à côté de ses réglages (réponse en fréquence de l'EQ, des filtres, de la répartition multibande et des passe-haut de sortie ; courbes de transfert des compresseurs, du limiteur et de l'écrêteur ; position stéréo ; hauteur). Pendant un glissement, le graphe trace un aperçu en pointillés ; la courbe pleine reste la valeur confirmée par l'API. Chaque étage donne les liens vers l'aide SuperCollider de ses UGens. Les vumètres restent visibles à droite. |
+| Effets VST3 | Catalogue des effets et gestion des instances par source. Voir le [guide VST3](../docs/vst3/README.md). |
+| Mesures | [Onde avant et après traitement, réponse en fréquence et spectre](../docs/visualisation-onde.md). |
 | Presets | Liste, enregistrement de la session ; application et suppression après un second clic de confirmation. |
 | Moteur | Démarrage automatique au lancement ; scsynth n'ouvre que les entrées lues par la session (canal le plus haut), nombre déclaré à TimoxVasio comme profil de `scsynth.exe` ; une source au-delà redémarre le moteur. Démarrer, arrêter, redémarrer selon l'état ; horloge audio en lecture seule (réglée dans TimoxVasio) ; indicateurs d'exécution ; arbre des nœuds ; bancs compresseur et EQ. |
 | Routage | Choix de la paire physique de Master et de Cue parmi les sorties du pilote sélectionné dans TimoxVasio : SCMixer crée, remplace ou retire lui-même ces routes (identifiants `scmixer-output-…`) sans toucher à celles des autres applications, et les réapplique à chaque démarrage. Une paire disparue est signalée. En lecture : ce qui alimente chaque canal de source (application choisie et entrée en attente de son application), destinations des sorties scsynth. Dans la fenêtre d'une source, chaque entrée peut être alimentée par une application connectée à TimoxVasio : SCMixer crée ces routes (`scmixer-input-…`) et les retire avec l'entrée ou la source. |
@@ -79,17 +81,6 @@ Sous la barre moteur, visible sur tous les onglets, la barre d'enregistrement ca
 - durée, taille et nom du fichier, tels que publiés par l'API ;
 - motif d'arrêt, s'il n'est pas l'arrêt par l'utilisateur.
 
-## Vérification du 6 novembre 2026
+## Vérifications
 
-- **Tests automatiques** : `ctest` passe 6 suites sur 6 (client API, magasin d'état, 12 courbes, absence de plage en dur, routage TimoxVasio, tests QML : contrôles, console, traitements, presets et moteur).
-- **Inventaire préalable** : aucun processus de l'ancien produit, aucun sclang ni scsynth, port 3100 libre ; TimoxVasio prêt (48 000 Hz, 512 trames), hôte lancé par son interface.
-- **Essai réel**, avec le dossier de données de vérification du moteur :
-  - service PID 27948 et scsynth PID 16824, démarrés par `engine.cmd start` puis `POST /api/engine/start` ;
-  - interface lancée en mode capture (PID 3092, puis 22636 après correction de l'affichage des indicateurs) ;
-  - captures dans `docs/captures/`.
-  - Les valeurs affichées correspondent à `GET /api/state` : trois sources de largeurs 1, 2 et 5, réglages Master et Cue, horloge 48 000 / 512, indicateurs d'exécution. L'onglet Routage indique qu'aucune route TimoxVasio ne touche scsynth, ce que confirme `GET /api/v1/state`.
-  - Tout a été arrêté par `engine.cmd stop` ; aucun processus lancé n'est resté actif.
-- **Non couvert par l'essai réel** :
-  - le pilotage à la souris dans l'application connectée au moteur réel (couvert par les tests QML, avec un faux client) ;
-  - la coupure puis la reprise du service pendant que l'interface est ouverte (couvert par `tst_apiclient`) ;
-  - l'écoute.
+Les [tests de l’interface](tests/) couvrent notamment les échanges avec le moteur, les parcours Qt et la présentation des contrôles. Voir les [commandes et résultats de CI](../docs/workflows.md) et la [galerie de captures](../docs/captures.md).

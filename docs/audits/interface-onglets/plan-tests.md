@@ -1,5 +1,7 @@
 # Plan de non-régression de la GUI
 
+> **Référence de conception de décembre 2026.** Les constats et résultats de tests concernent la révision examinée. Pour utiliser la version publiée, consultez le [guide de démarrage](../../guide-demarrage.md).
+
 Les sept cibles CTest de SCMixer passent dans le build de référence. Leurs scénarios couvrent déjà, entre autres, l’édition de paramètres, les commandes du transport, les limites de redimensionnement, l’isolation des onglets et la décharge de la vue d’onde. Les cas ci-dessous portent sur les défauts qui échappent à ces tests et sur les interactions entre composants.
 
 ## Premier lot à intégrer avec les corrections

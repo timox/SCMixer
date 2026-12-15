@@ -65,7 +65,7 @@ Français, phrases courtes, vocabulaire de studio : « Coupure », « Contournem
 
 ## Écarts entre le code et ses propres références
 
-- **Trois générations de palette coexistent.** Les 20 captures de `desktop/docs/captures` montrent un thème gris neutre (`#16181c`, onglet actif blanc, onglets Console/Traitements/Presets/Routage/Moteur). Les captures d'audit du 2 décembre montrent un gris bleuté (`#1b1f24` / `#252a30`) et cinq espaces. `Theme.js` est passé à Ardoise (`#171e25` / `#212b35`). Ce système suit `Theme.js` ; les deux jeux de captures sont dans `assets/Captures` comme historique.
+- **Palettes au moment de l’audit.** Les 20 captures de `d90ef42:desktop/docs/captures` montrent un thème gris neutre (`#16181c`, onglet actif blanc, onglets Console/Traitements/Presets/Routage/Moteur). Les captures d'audit du 2 décembre montrent un gris bleuté (`#1b1f24` / `#252a30`) et cinq espaces. `Theme.js` est passé à Ardoise (`#171e25` / `#212b35`). Ce système suit `Theme.js` ; les deux jeux de captures sont dans `assets/Captures` comme historique.
 - **12 couleurs écrites en dur hors du thème** dans 7 fichiers (plus 21 dans `GraphBadge.qml` du graphe audio, repris en tokens `node*`) : `dangerBg`, `cautionBg`, `onAccent`, `meterLow` et les 4 couleurs de coloration du code. Elles sont reprises ici sous un nom, avec leur fichier d'origine dans la note d'usage.
 - **10 tailles de police en dur** (10, 11, 14, 15 px) dans 9 fichiers, et un `"10px sans-serif"` dans `TransferGraph.qml` qui ignore Segoe UI.
 - **La marque et l'interface ne se parlent pas** : bleu `#2563eb` et navy `#0e1a2e` d'un côté, ardoise et `accent #99c3cb` de l'autre ; « SCMix » dans le logo, « SCMixer » partout ailleurs.

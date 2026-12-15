@@ -2,3 +2,11 @@
 # Python
 __pycache__/
 *.pyc
+
+# Journaux et notes de passation locales
+aqtinstall.log
+/REPRISE*.md
+/docs/REPRISE*.md
+/docs/ETAT-SCMIXER.md
+/docs/etat-travaux.md
+/docs/audits/SCMixer-GUI-*.zip

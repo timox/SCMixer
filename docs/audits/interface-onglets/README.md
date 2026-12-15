@@ -1,5 +1,7 @@
 # Audit de la GUI de SCMixer · 2 décembre 2026
 
+> **Référence de conception de décembre 2026.** Les constats et résultats de tests concernent la révision examinée. Pour utiliser la version publiée, consultez le [guide de démarrage](../../guide-demarrage.md).
+
 ## Après mise en œuvre
 
 Les [deux propositions graphiques](../../maquettes/directions/index.html) utilisent les mêmes écrans Qt à 1280 × 800. Le comparateur permet de passer du rendu audité à Ardoise ou à Graphite et sable, sur Mixage et Traitements. Ardoise privilégie le titre du panneau. Graphite et sable conserve le repère de famille au-dessus du titre.

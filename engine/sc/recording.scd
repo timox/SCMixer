@@ -1,5 +1,5 @@
 /*
- * Enregistrement WAV de la sortie Master (docs/superpowers/specs/2026-11-06-enregistrement-master-design.md).
+ * Enregistrement WAV de la sortie Master (engine/README.md#enregistrement).
  *
  * Point de captation : bus matériel 0/1, c'est-à-dire ce qui part vers la carte sur Master. Le synthé
  * \mx_record tourne dans ~mxRecGroup, placé après ~mxOutputGroup : après l'écrivain de sortie Master et

@@ -75,6 +75,8 @@ Hors Windows, `npm test` échoue sur les tests qui appellent sclang ou `reg.exe`
 
 Dans **Actions > Installeur Windows (manuel) > Run workflow**, choisir la branche et une version `X.Y.Z` (obligatoire). `draft_release` crée une release en brouillon avec les mêmes fichiers ; `prerelease` la marque comme préversion. Sans `draft_release`, seuls les artefacts sont créés. Une version ou une release existante n’est jamais remplacée.
 
+Avant de demander un brouillon, vérifiez que la version est libre dans les [releases, brouillons compris](https://github.com/timox/SCMixer/releases). Un brouillon peut déjà utiliser ce numéro même si le tag est absent. Le workflow vérifie les tags avant la compilation puis les releases au moment de créer le brouillon.
+
 Le workflow conserve la compilation Qt/MSYS2 et l’assemblage Qt Installer Framework existants. Il embarque SuperCollider 3.14.1 et produit `SCMixer-X.Y.Z-Setup.exe` et `SHA256SUMS.txt`. Télécharger l’archive `SCMixer-X.Y.Z-<sha>` dans **Summary > Artifacts** du run réussi. La publication d’un brouillon reste une action manuelle.
 
 Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workflow de release ou l’installateur lance aussi un assemblage à blanc en version `0.0.0`, sans release. `installer/build-installer.ps1` et `installer/release.ps1` restent disponibles pour le travail local.

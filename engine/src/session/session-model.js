@@ -327,7 +327,7 @@ export function copyMasterToCue(session) {
 }
 
 /**
- * Remplace sources, couloirs et canaux par un contenu enregistré (preset ou session) de version 4.
+ * Remplace sources, couloirs et canaux par un contenu de preset ou de session validé.
  * Les révisions des couloirs continuent celles de la session en cours.
  */
 export function replaceSessionContent(session, content) {

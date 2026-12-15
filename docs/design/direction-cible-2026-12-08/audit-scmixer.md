@@ -1,7 +1,9 @@
 # Audit graphique et code — SCMixer 0.1.43.3
 
+> **Référence de conception de décembre 2026.** Les constats et résultats de tests concernent la révision examinée. Pour utiliser la version publiée, consultez le [guide de démarrage](../../guide-demarrage.md).
+
 **Date :** 8 décembre 2026
-**Captures auditées :** `docs/design/captures-2026-12-07/` (branche `design/captures-2026-12-07`, commit `ecf0bc9`, 54 captures 1800×1075)
+**Captures auditées :** `d90ef42:docs/design/captures-2026-12-07/` (branche `design/captures-2026-12-07`, commit `ecf0bc9`, 54 captures 1800×1075)
 **Code audité :** `desktop/qml` de la branche `refonte/diagnostic-dictionnaire` (5 décembre 2026, 112 fichiers QML). `main` (`6576f81`) porte une version antérieure de l'interface (`Theme.js`, 54 fichiers QML) : le code de la version capturée 0.1.43.3 n'y est pas encore fusionné.
 **Destinataire :** agent chargé des corrections. Ce document propose des maquettes : il ne contient **aucun code**.
 
