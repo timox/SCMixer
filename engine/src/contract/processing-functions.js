@@ -662,13 +662,15 @@ export const INTERNAL_SYNTH_DEFS = {
   'mx_laneSum_{width}': [
     fn(
       'Gains de solo et de niveau',
-      signal(
+      derived(
         'leftGain',
-        'Gain linéaire de la première bande (niveau de la bande en dB converti, 0 si elle est muette ou exclue du solo), ou 1 pour une somme intermédiaire.',
+        ['levelDb'],
+        'Gain linéaire de la première bande : 10^(levelDb/20), 0 si elle est muette ou exclue du solo ; 1 pour une somme intermédiaire.',
       ),
-      signal(
+      derived(
         'rightGain',
-        'Gain linéaire de la bande ajoutée : son niveau en dB converti, 0 si elle est muette ou exclue du solo. Réglé en place, sans reconstruire le couloir.',
+        ['levelDb'],
+        'Gain linéaire de la bande ajoutée : 10^(levelDb/20), 0 si elle est muette ou exclue du solo. Réglé en place, sans reconstruire le couloir.',
       ),
     ),
     fn(

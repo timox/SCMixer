@@ -55,7 +55,7 @@ Column {
         }
         Repeater {
             id: stepSheets
-            model: inspector.step?.type === "splitter" ? ["mx_laneSplit_{width}", "mx_lanePhase_{width}"] : inspector.step?.type === "sum" ? ["mx_laneSum_{width}"] : inspector.step?.type === "selector" ? ["mx_laneSelect_{width}", "mx_laneTap_{width}"] : []
+            model: inspector.step?.mode === "copy" ? ["mx_laneTap_{width}", "mx_laneSum_{width}"] : inspector.step?.type === "splitter" ? ["mx_laneSplit_{width}", "mx_lanePhase_{width}"] : inspector.step?.type === "sum" ? ["mx_laneSum_{width}"] : inspector.step?.type === "selector" ? ["mx_laneSelect_{width}", "mx_laneTap_{width}"] : []
             delegate: DspSheetButton {
                 required property string modelData
                 visible: !!inspector.controller.parameters?.internalSynthDefs?.[modelData]
@@ -135,10 +135,20 @@ Column {
                     from: branchLevels.limits.minBandLevelDb ?? -60
                     to: branchLevels.limits.maxBandLevelDb ?? 12
                     stepSize: branchLevels.limits.bandLevelStepDb ?? 0
-                    value: branch.confirmed
                     Accessible.name: qsTr("Niveau de la branche %1").arg(branch.index + 1)
-                    // Envoi au relâchement : une seule révision par geste.
-                    onPressedChanged: if (!pressed && value !== branch.confirmed) inspector.controller.monitor(branch.bandRow, {levelDb: value}, false)
+                    // Hors geste, le curseur affiche le niveau confirmé par le moteur ; au relâchement, la demande
+                    // part et l'affichage reprend la valeur confirmée (refus ou coupure : retour à l'état réel).
+                    property real requested: branch.confirmed
+                    Binding on value {
+                        when: !level.pressed
+                        value: branch.confirmed
+                        restoreMode: Binding.RestoreNone
+                    }
+                    onMoved: requested = value
+                    onPressedChanged: if (!pressed && requested !== branch.confirmed) inspector.controller.monitor(branch.bandRow, {levelDb: requested}, false)
+                    HoverHandler {
+                        onHoveredChanged: stepSheets.itemAt(1)?.highlightControl("levelDb", hovered)
+                    }
                 }
                 Label {
                     text: Theme.formatValue(level.value, "dB", 0.5)

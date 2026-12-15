@@ -12938,15 +12938,19 @@
             "parameters": [
               {
                 "name": "leftGain",
-                "access": "signal",
-                "impact": "Gain linéaire de la première bande (niveau de la bande en dB converti, 0 si elle est muette ou exclue du solo), ou 1 pour une somme intermédiaire.",
-                "controls": []
+                "access": "derived",
+                "impact": "Gain linéaire de la première bande : 10^(levelDb/20), 0 si elle est muette ou exclue du solo ; 1 pour une somme intermédiaire.",
+                "controls": [
+                  "levelDb"
+                ]
               },
               {
                 "name": "rightGain",
-                "access": "signal",
-                "impact": "Gain linéaire de la bande ajoutée : son niveau en dB converti, 0 si elle est muette ou exclue du solo. Réglé en place, sans reconstruire le couloir.",
-                "controls": []
+                "access": "derived",
+                "impact": "Gain linéaire de la bande ajoutée : 10^(levelDb/20), 0 si elle est muette ou exclue du solo. Réglé en place, sans reconstruire le couloir.",
+                "controls": [
+                  "levelDb"
+                ]
               }
             ]
           },
