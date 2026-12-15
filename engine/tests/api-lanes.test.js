@@ -119,7 +119,12 @@ test('répartiteurs, bandes et copies de traitements sont réversibles par révi
     mute: true,
   });
   assert.equal(muted.body.lane.mute, true);
-  assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneInstall/);
+  // Le gain du sommateur se règle en place : le couloir n'est pas reconstruit.
+  assert.match(
+    h.langs.at(-1).commands().at(-1),
+    /~mxLaneSet\.\("source", "src-1", "[^"]+#sum\d", \((left|right)Gain: 0\)\)/,
+  );
+  assert.doesNotMatch(h.langs.at(-1).commands().at(-1), /~mxLaneInstall/);
   assert.doesNotMatch(h.langs.at(-1).commands().at(-1), /~mxSetLaneSends/);
   // Retirer le répartiteur retire ses bandes, imbriquées comprises ; l'annulation les rétablit.
   const before = await lanes();
@@ -305,6 +310,9 @@ test('destination physique par couloir, annulation et refus sans publication', a
     minBands: 2,
     maxBands: 6,
     maxDepth: 2,
+    minBandLevelDb: -60,
+    maxBandLevelDb: 12,
+    bandLevelStepDb: 0.5,
     minCutHz: 20,
     minDestinations: 1,
     sumRequired: true,
@@ -724,6 +732,59 @@ test('signal de test : émission manuelle, mélange, remplacement, contournement
   assert.equal((await edit({ settings })).status, 200);
   assert.equal((await h.call('POST', '/api/presets/' + preset.id + '/apply')).status, 200);
   assert.deepEqual((await read()).settings, { ...settings, emitting: false });
+});
+
+test('répartiteur parallèle : copie du signal entier par branche, niveaux réglés en place, sans coupure', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const path = '/api/lanes/' + lane.id;
+  const offer = lane.library.find((e) => e.type === 'splitter' && e.mode === 'copy');
+  assert.ok(offer, 'offre « Répartiteur parallèle » dans la bibliothèque');
+  const after = lane.steps.find((s) => s.stage === 'eq').id;
+  const refused = await h.call('POST', path + '/steps', {
+    type: 'splitter',
+    mode: 'copy',
+    cuts: [500],
+    after,
+    revision: lane.revision,
+  });
+  assert.equal(refused.status, 400);
+  const created = await h.call('POST', path + '/steps', {
+    type: 'splitter',
+    mode: 'copy',
+    after,
+    revision: lane.revision,
+  });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  lane = created.body.lane;
+  const splitter = lane.steps.find((s) => s.type === 'splitter');
+  assert.equal(splitter.mode, 'copy');
+  assert.equal(splitter.canEditCuts, false);
+  assert.equal(splitter.bands.length, 2);
+  assert.ok(splitter.bands.every((b) => b.fromHz === splitter.bands[0].fromHz && b.toHz === splitter.bands[0].toHz));
+  // Une copie par branche, sans filtre de séparation ni correction de phase.
+  const install = h.langs.at(-1).commands().at(-1);
+  assert.match(install, /~mxLaneInstall/);
+  assert.equal(install.match(/kind: "laneTap"/g)?.length, 2);
+  assert.doesNotMatch(install, /laneSplit|lanePhase/);
+  const cut = await h.call('POST', `${path}/steps/${splitter.id}/cuts`, { hz: 500, revision: lane.revision });
+  assert.equal(cut.status, 400);
+  // Niveau de la branche traitée : gain du sommateur réglé en place.
+  const branch = (await h.call('GET', '/api/lanes')).body.find((l) => l.id === splitter.bands[1].laneId);
+  const at = '/api/lanes/' + branch.id + '/monitor';
+  const quieter = await h.call('PATCH', at, { revision: branch.revision, levelDb: -6 });
+  assert.equal(quieter.status, 200, JSON.stringify(quieter.body));
+  assert.equal(quieter.body.lane.levelDb, -6);
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneSet\.\("source", "src-1", "[^"]+#sum1", \(rightGain: 0\.501/);
+  assert.equal((await h.call('PATCH', at, { revision: quieter.body.lane.revision, levelDb: -80 })).status, 400);
+  const back = await h.call('POST', '/api/lanes/' + branch.id + '/undo', quieter.body.inverse);
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+  assert.equal(back.body.lane.levelDb, undefined);
+  // Le niveau ne se règle que sur une bande.
+  const notBand = await h.call('PATCH', path + '/monitor', { revision: lane.revision, levelDb: -3 });
+  assert.equal(notBand.status, 400);
 });
 
 test('lecteur de fichier : chemin vérifié, lecture en place, retour au début, lecture arrêtée au rechargement', async (t) => {

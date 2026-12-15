@@ -21,6 +21,7 @@ import {
   Lanes,
   LANE_LIMITS,
   PHYSICAL_PAIRS,
+  SPLITTER_MODES,
 } from '../../contract/lanes.js';
 import {
   parse,
@@ -141,7 +142,8 @@ function presentLane(lane, session, engine, variants) {
             : 'Moteur arrêté : l’effet sera ouvert au démarrage.';
     }
     if (step.type === 'splitter') {
-      step.canEditCuts = true;
+      step.mode = step.mode ?? 'bands';
+      step.canEditCuts = step.mode === 'bands';
       step.cutLimits = { min: Math.max(step.bands[0].fromHz, LANE_LIMITS.minCutHz), max: step.bands.at(-1).toHz };
     }
   }
@@ -218,6 +220,7 @@ export function registerLaneRoutes(api, engine, variants) {
     z.strictObject({
       ...placement,
       type: z.literal('splitter'),
+      mode: z.enum(SPLITTER_MODES).optional(),
       bands: z.number().int().min(2).optional(),
       cuts: z.array(z.number().positive()).optional(),
     }),
@@ -242,6 +245,7 @@ export function registerLaneRoutes(api, engine, variants) {
       // Les couloirs de bande suivent leur répartiteur : l'annulation les rétablit avec lui.
       before = {
         ...(lane.kind === 'source' ? { sidechainSourceId: lane.sidechainSourceId } : {}),
+        ...(lane.kind === 'band' ? { levelDb: lane.levelDb } : {}),
         steps: lane.steps,
         solo: lane.solo,
         mute: lane.mute,
@@ -432,8 +436,9 @@ export function registerLaneRoutes(api, engine, variants) {
             sidechainSourceId: z.string().min(1).nullable().optional(),
             solo: z.boolean().optional(),
             mute: z.boolean().optional(),
+            levelDb: z.number().min(LANE_LIMITS.minBandLevelDb).max(LANE_LIMITS.maxBandLevelDb).optional(),
           })
-          .refine((v) => 'solo' in v || 'mute' in v || 'sidechainSourceId' in v),
+          .refine((v) => 'solo' in v || 'mute' in v || 'sidechainSourceId' in v || 'levelDb' in v),
         req.body,
         'Écoute',
       );
@@ -442,6 +447,11 @@ export function registerLaneRoutes(api, engine, variants) {
           if (lane.kind !== 'source') throw new ApiError('VALIDATION', 400, 'Une source est requise.');
           if (data.sidechainSourceId) lane.sidechainSourceId = data.sidechainSourceId;
           else delete lane.sidechainSourceId;
+        }
+        if ('levelDb' in data) {
+          if (lane.kind !== 'band') throw new ApiError('VALIDATION', 400, 'Le niveau se règle sur une bande.');
+          if (data.levelDb) lane.levelDb = data.levelDb;
+          else delete lane.levelDb;
         }
         for (const key of ['solo', 'mute'])
           if (key in data) {

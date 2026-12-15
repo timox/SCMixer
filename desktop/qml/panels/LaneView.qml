@@ -622,9 +622,13 @@ ColumnLayout {
     readonly property var bandNames: ({bandLow: qsTr("Grave"), bandLowMid: qsTr("Bas-médium"), bandMid: qsTr("Médium"),
         bandHighMid: qsTr("Haut-médium"), bandHigh: qsTr("Aigu"), bandAir: qsTr("Air")})
     function bandName(band) {
+        if (band.copy)
+            return qsTr("Branche %1").arg(band.number);
         return band.depth > 1 ? qsTr("Bande %1").arg(band.number) : bandNames[band.role] || qsTr("Bande %1").arg(band.number);
     }
     function bandRange(band) {
+        if (band.copy)
+            return qsTr("copie · %1").arg(Theme.formatValue(band.levelDb ?? 0, "dB", 0.5));
         if (band.fromHz === null || band.toHz === null)
             return qsTr("Plage inconnue");
         return Theme.formatValue(band.fromHz, "Hz", 1) + " – " + Theme.formatValue(band.toHz, "Hz", 1);
@@ -640,7 +644,7 @@ ColumnLayout {
     property var dropHint: null
     function matchingOffer(row, offer) {
         if (offer.tool) return toolOffers(row).find(t => t.type === offer.type && t.stage === offer.stage);
-        return row?.owner.library?.find(e => e.type === offer.type && e.stage === offer.stage && e.variantId === offer.variantId);
+        return row?.owner.library?.find(e => e.type === offer.type && e.stage === offer.stage && e.variantId === offer.variantId && e.mode === offer.mode);
     }
     function locateOffer(entry, pointer, x, y) {
         dropHint = mapMode ? laneMapCanvas.offerAt(entry.offer, pointer, x, y) : null;
@@ -761,6 +765,8 @@ ColumnLayout {
         }
         if (entry.stage)
             body.stage = entry.stage;
+        if (entry.mode)
+            body.mode = entry.mode;
         if (entry.variantId)
             body.variantId = entry.variantId;
         if (entry.type === "vst3") {

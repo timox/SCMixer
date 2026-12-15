@@ -6,6 +6,11 @@ export const LANE_LIMITS = Object.freeze({
   minBands: 2,
   maxBands: 6,
   maxDepth: 2,
+  // Niveau d'une branche dans la somme (choix SCMixer du 15 décembre 2026, à valider) : -60 dB vaut silence
+  // à l'oreille, +12 dB laisse de quoi remonter une branche très atténuée par son traitement.
+  minBandLevelDb: -60,
+  maxBandLevelDb: 12,
+  bandLevelStepDb: 0.5,
   // Plancher des coupures du répartiteur (choix SCMixer du 13 décembre 2026, pas une contrainte de
   // SuperCollider) : en dessous de 20 Hz, un filtre Linkwitz-Riley n'isole aucune bande audible.
   minCutHz: 20,
@@ -34,10 +39,14 @@ export const LaneDestination = z.discriminatedUnion('kind', [
   }),
 ]);
 
-// Le répartiteur porte ses coupures et désigne un couloir de nature « band » par bande.
+// Le répartiteur porte ses coupures et désigne un couloir de nature « band » par bande. En mode « copy »
+// (traitement parallèle), chaque branche reçoit le signal entier : pas de coupure, toutes les branches
+// couvrent l'intervalle du couloir parent, et leur niveau dans la somme se règle par branche (levelDb).
+export const SPLITTER_MODES = ['bands', 'copy'];
 const splitter = z.strictObject({
   ...base,
   type: z.literal('splitter'),
+  mode: z.enum(SPLITTER_MODES).optional(),
   bands: z
     .array(z.strictObject({ laneId: id, fromHz: z.number().min(0), toHz: z.number().positive() }))
     .min(LANE_LIMITS.minBands)
@@ -120,7 +129,14 @@ export const Lane = z.discriminatedUnion('kind', [
   z.strictObject({ ...common, kind: z.literal('bus'), width: channel }),
   z.strictObject({ ...common, kind: z.literal('output'), outputId: z.enum(['master', 'cue']) }),
   // Une bande ne sort que par le sommateur de son répartiteur : elle n'a pas de destination.
-  z.strictObject({ ...common, kind: z.literal('band'), splitterId: id, destinations: z.tuple([]) }),
+  z.strictObject({
+    ...common,
+    kind: z.literal('band'),
+    splitterId: id,
+    destinations: z.tuple([]),
+    // Niveau de la bande dans la somme de son répartiteur ; absent = 0 dB.
+    levelDb: z.number().min(LANE_LIMITS.minBandLevelDb).max(LANE_LIMITS.maxBandLevelDb).optional(),
+  }),
 ]);
 
 /** Couloir dont les étapes contiennent le répartiteur `splitterId`. */
@@ -259,10 +275,17 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
       if (step.type === 'splitter') {
         if (laneDepth(lanes, lane) >= LANE_LIMITS.maxDepth)
           ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Deux niveaux de découpage au maximum.' });
+        const copy = step.mode === 'copy';
         step.bands.forEach((b, k) => {
           const at = [...path, j, 'bands', k];
           if (b.fromHz >= b.toHz) ctx.addIssue({ code: 'custom', path: at, message: 'Intervalle de bande invalide.' });
-          if (k && b.fromHz !== step.bands[k - 1].toHz)
+          if (copy && (b.fromHz !== step.bands[0].fromHz || b.toHz !== step.bands[0].toHz))
+            ctx.addIssue({
+              code: 'custom',
+              path: at,
+              message: 'Les branches d’une copie couvrent le même intervalle.',
+            });
+          if (!copy && k && b.fromHz !== step.bands[k - 1].toHz)
             ctx.addIssue({ code: 'custom', path: at, message: 'Les bandes doivent être contiguës.' });
           const band = lanes.find((l) => l.id === b.laneId);
           if (band?.kind !== 'band' || band.splitterId !== step.id || claimed.has(b.laneId))

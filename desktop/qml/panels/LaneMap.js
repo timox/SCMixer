@@ -185,13 +185,13 @@ function describeGroup(lanes, lane, opts) {
             const sumIndex = sumAfter(steps, i, step.id)
             const sum = steps[sumIndex]
             const count = (step.bands || []).length
-            node.bandHandles = (step.bands || []).map((b, n) => ({handle: "band-" + (n + 1), number: n + 1, role: bandRoles[count]?.[n] || ""}))
+            node.bandHandles = (step.bands || []).map((b, n) => ({handle: "band-" + (n + 1), number: n + 1, role: step.mode === "copy" ? "" : bandRoles[count]?.[n] || ""}))
             const exits = []
             ;(step.bands || []).forEach((band, n) => {
                 const child = byId.get(band.laneId)
                 const handle = "band-" + (n + 1)
                 const sub = {id: band.laneId, parent: owner.id, splitter: step.id, number: n + 1, count,
-                             role: bandRoles[count]?.[n] || "", fromHz: band.fromHz ?? null, toHz: band.toHz ?? null,
+                             role: step.mode === "copy" ? "" : bandRoles[count]?.[n] || "", copy: step.mode === "copy", levelDb: child?.levelDb ?? 0, fromHz: band.fromHz ?? null, toHz: band.toHz ?? null,
                              lane: child || null, depth: depth + 1, mute: child?.mute === true, solo: band.solo === true || child?.solo === true,
                              canSolo: child?.canSolo === true || band.canSolo === true, canMute: child?.canMute === true}
                 bands.push(sub)

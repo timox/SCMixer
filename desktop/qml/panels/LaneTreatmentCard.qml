@@ -59,9 +59,11 @@ Button {
         }
         if (modelData.type === "sum") {
             const split=card.row?.steps?.find(step => step.id === modelData.splitterId)
-            result=[[qsTr("Bandes"),String(split?.bands?.length || 0)],[qsTr("Sortie"),qsTr("%1 canaux").arg(card.row?.lane?.width || 2)]]
+            result=[[split?.mode === "copy" ? qsTr("Branches") : qsTr("Bandes"),String(split?.bands?.length || 0)],[qsTr("Sortie"),qsTr("%1 canaux").arg(card.row?.lane?.width || 2)]]
         }
-        if (modelData.type === "splitter")
+        if (modelData.type === "splitter" && modelData.mode === "copy")
+            result.push([qsTr("Branches"), String(modelData.bands?.length ?? "—")], [qsTr("Mode"), qsTr("Copie, sans coupure")])
+        else if (modelData.type === "splitter")
             result.push([qsTr("Bandes"), String(modelData.bands?.length ?? "—")], [qsTr("Coupures"), (modelData.bands || []).slice(0, -1).map(b => Theme.formatValue(b.toHz, "Hz", 1)).join(" · ") || "—"])
         if (modelData.type === "selector")
             result.push([qsTr("Écoute"), modelData.selectedB ? qsTr("Point B") : qsTr("Point A")])

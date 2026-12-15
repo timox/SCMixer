@@ -61,4 +61,15 @@ Le **Lecteur de fichier** lit un fichier WAV, AIFF ou FLAC directement dans Supe
 
 Le fichier est lu en continu depuis le disque. Un fichier en 44,1 kHz joué par un moteur en 48 kHz est rééchantillonné. Un fichier mono alimente tous les canaux du couloir. La lecture est arrêtée à l’ouverture de la session et au redémarrage du moteur. Ajouter, retirer ou déplacer un traitement de ce couloir relance la lecture au début.
 
+## 6. Mélanger une version traitée et une version propre
+
+Pour mélanger une version très traitée d’un son avec sa version propre (compression parallèle, dite « New York », ou saturation, distorsion, égalisation…), utilisez le **Répartiteur parallèle · copie**. Contrairement au répartiteur de bandes, il ne filtre rien : chaque branche reçoit le signal entier.
+
+1. Ouvrez la carte du couloir, source, bus ou Master. Depuis la bibliothèque, déposez **Répartiteur parallèle · copie** sur un point **+**. Il crée **Branche 1**, **Branche 2** et leur **Somme**.
+2. Laissez **Branche 1** sans traitement. Elle porte le son propre.
+3. Dans **Branche 2**, déposez les traitements agressifs : compresseur, écrêteur, égaliseur ou effet VST3.
+4. Sélectionnez le répartiteur. Dans l’inspecteur, réglez le niveau de chaque branche, de −60 à +12 dB. Commencez avec la branche traitée basse, puis remontez-la jusqu’au mélange voulu. Le niveau s’applique au relâchement du curseur, sans coupure du son.
+
+Les boutons **M** et **S** de chaque branche servent à écouter une branche seule pour comparer. Les retards ne sont pas compensés entre les branches : un effet qui ajoute de la latence (VST3 à anticipation ou à phase linéaire, écrêteur ×2) décale la branche traitée et peut creuser le son.
+
 Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).

@@ -151,7 +151,7 @@ ColumnLayout {
             }
             function deposit(after, row) {
                 if (!row || after === undefined || library.target?.replacing) return;
-                if (selector || (offer.type === "splitter" && row.depth)) {
+                if (selector || (offer.type === "splitter" && offer.mode !== "copy" && row.depth)) {
                     openPlacement(after, row);
                     return;
                 }
@@ -165,7 +165,7 @@ ColumnLayout {
             ActionButton {
                 id: tile
                 Layout.fillWidth: true
-                objectName: "lane-library-" + (entry.offer.type === "fixed" ? "fixed-" : "") + (entry.offer.variantId || entry.offer.pluginPath || entry.offer.stage || entry.offer.type)
+                objectName: "lane-library-" + (entry.offer.type === "fixed" ? "fixed-" : "") + (entry.offer.variantId || entry.offer.pluginPath || entry.offer.stage || entry.offer.type) + (entry.offer.mode ? "-" + entry.offer.mode : "")
                 text: entry.offer.label || entry.offer.type
                 implicitHeight: 32
                 leftPadding: 8
@@ -242,7 +242,7 @@ ColumnLayout {
                     Label {
                         id: ghostLabel
                         anchors.centerIn: parent
-                        text: tile.text + (entry.offer.type === "splitter" ? "\n" + qsTr("Crée une somme") : "")
+                        text: tile.text + (entry.offer.type === "splitter" ? "\n" + (entry.offer.mode === "copy" ? qsTr("Copie le signal vers deux branches, puis les additionne") : qsTr("Crée une somme")) : "")
                         color: Theme.textPrimary
                     }
                 }
@@ -310,7 +310,7 @@ ColumnLayout {
                     Styled.TextField {
                         id: cuts
                         objectName: "lane-cuts-" + entry.offer.type
-                        visible: entry.offer.type === "splitter"
+                        visible: entry.offer.type === "splitter" && entry.offer.mode !== "copy"
                         placeholderText: qsTr("Coupures en Hz : 180 ; 1,5k (ou espaces)")
                         Accessible.name: placeholderText
                     }

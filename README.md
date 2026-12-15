@@ -81,6 +81,8 @@ Sur la carte d’un couloir, faites un clic droit sur une liaison pour choisir u
 
 Le **Lecteur de fichier** lit un WAV, un AIFF ou un FLAC dans n’importe quel couloir, sans application externe. [Lire un fichier audio](docs/guide-couloirs.md#5-lire-un-fichier-audio)
 
+Le **Répartiteur parallèle · copie** envoie le signal entier à chaque branche. Il sert à mélanger une version très traitée d’un son avec sa version propre, avec un niveau par branche. [Mode d’emploi](docs/guide-couloirs.md#6-mélanger-une-version-traitée-et-une-version-propre)
+
 Un répartiteur ouvre un sous-couloir par bande. Chaque bande possède ses traitements SC ou VST3 ; les branches rejoignent obligatoirement une somme avant la suite du couloir parent. Le placement graphique ne change ni les bus ni l’ordre d’exécution SC. Les traitements de sortie sont des nœuds indépendants : les insertions ne sont plus limitées à l’après-écrêteur.
 
 [Suivre le signal dans un couloir](docs/guide-couloirs.md) · [Comprendre l’ordre de traitement](docs/modele-traitement-audio.md)
