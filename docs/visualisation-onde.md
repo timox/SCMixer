@@ -14,9 +14,17 @@ Dans **Onde avant / après**, cliquez sur **Afficher l’onde** si la collecte e
 
 Même si vous choisissez Renoise comme cible, seul le panneau **Onde avant / après** suit cette source. **Spectre Master** continue d’afficher le mix principal. Pour isoler une bande ou un effet de la source, [placez une sonde dans son couloir](guide-couloirs.md#3-mesurer-une-bande).
 
-[![Spectre par tiers d’octave en mode M/S avec un repère de passe-haut latéral à 423 Hz](images/scmixer-spectre.png)](images/scmixer-spectre.png)
+[![Spectre réel par tiers d’octave en mode M/S avec un repère de passe-haut latéral à 423 Hz](images/scmixer-mesures-cible-ms.png)](images/scmixer-mesures-cible-ms.png)
 
-Dans cet exemple de démonstration, les niveaux sont simulés. En **M/S**, les barres représentent le centre et la courbe bleue les côtés. Les petits traits blancs indiquent les crêtes maintenues. La ligne orange marque la fréquence du passe-haut latéral, réglée ici à 423 Hz. Passez en **G/D** pour comparer les canaux gauche et droit.
+Dans cette session réelle, les niveaux proviennent de la boucle Renoise. En **M/S**, les barres représentent le centre et la courbe bleue les côtés. Les petits traits blancs indiquent les crêtes maintenues. La ligne orange marque la fréquence du passe-haut latéral, réglée ici à 423 Hz. Passez en **G/D** pour comparer les canaux gauche et droit.
+
+[![Spectre Master en mode G/D avec les crêtes maintenues et l’onde de Renoise](images/scmixer-mesures-cible-gd.png)](images/scmixer-mesures-cible-gd.png)
+
+*Les barres représentent le canal gauche et la courbe bleue le canal droit. Changer ce mode d’affichage ne modifie pas le mix ni les traitements.*
+
+[![Onde Renoise figée avant et après les effets pendant que le spectre Master reste actif](images/scmixer-onde-avant-apres-figee.png)](images/scmixer-onde-avant-apres-figee.png)
+
+*Figer l’image arrête l’actualisation de ce tracé, pas la lecture audio. Cliquez sur **Reprendre le direct** pour retrouver l’onde animée. Les tracés montrent un instant réel ; un décalage temporel ou un changement d’amplitude ne mesure pas à lui seul la qualité du traitement.*
 
 Pour vérifier quels traitements sont actifs sur la sortie principale, ouvrez **Mesures → Vue Master** et consultez les voyants de la chaîne au-dessus de l’analyseur.
 
