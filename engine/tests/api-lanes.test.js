@@ -1037,3 +1037,54 @@ test('rendu depuis un lecteur du couloir TimoxVasio : position, fichier et conto
       .some((code) => code.includes('lane-render.scd') && code.includes(reader) && code.includes(after)),
   );
 });
+
+test('le lecteur du parent actualise le bouton de rendu dans une branche déjà ouverte', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const dir = await mkdtemp(join(tmpdir(), 'mx-parent-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'boucle.wav');
+  await writeFile(path, Buffer.alloc(44));
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  const source = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const steps = '/api/lanes/' + source.id + '/steps';
+  const insert = await h.call('POST', steps, {
+    type: 'processing',
+    stage: 'laneFile',
+    after: source.steps.find((s) => s.stage === 'input').id,
+    revision: source.revision,
+  });
+  const reader = insert.body.lane.steps.find((s) => s.stage === 'laneFile');
+  const split = await h.call('POST', steps, {
+    type: 'splitter',
+    mode: 'copy',
+    after: reader.id,
+    revision: insert.body.lane.revision,
+  });
+  const band = '/api/lanes/' + split.body.lane.steps.find((s) => s.type === 'splitter').bands[0].laneId;
+  const branch = (await h.call('GET', band)).body;
+  const added = await h.call('POST', band + '/steps', {
+    type: 'processing',
+    stage: 'laneRecord',
+    revision: branch.revision,
+  });
+  let previous = added.body.lane;
+  let parent = (await h.call('GET', '/api/lanes/' + source.id)).body;
+  const events = [];
+  h.engine.on('lanes.changed', (e) => events.push(e));
+  for (const [edit, enabled] of [
+    [{ settings: { path } }, true],
+    [{ bypass: true }, false],
+    [{ bypass: false }, true],
+  ]) {
+    events.length = 0;
+    const updated = await h.call('PATCH', steps + '/' + reader.id, { revision: parent.revision, ...edit });
+    assert.equal(updated.status, 200, JSON.stringify(updated.body));
+    parent = updated.body.lane;
+    const current = (await h.call('GET', band)).body;
+    assert.equal(current.steps.find((s) => s.stage === 'laneRecord').recording.canRender === true, enabled);
+    assert.ok(current.revision > previous.revision);
+    assert.ok(events.some((e) => e.laneId === current.id && e.revision === current.revision));
+    previous = current;
+  }
+});
