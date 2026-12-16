@@ -13,6 +13,8 @@ ScrollView {
         })[access] || "";
     }
     function field(key) {
+        const param = sheet.implementation?.parameters?.find(p => p.name === key);
+        if (param) return Object.assign({}, param, {label:key, description:param.help});
         const c = sheet.appliedVariant?.controls?.find(item => item.name === key);
         return c ? Object.assign({}, c, {label:c.name}) : (sheet.descriptors.fields || []).find(entry => entry.key === key);
     }

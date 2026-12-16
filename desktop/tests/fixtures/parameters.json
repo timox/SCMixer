@@ -6515,6 +6515,635 @@
         "page": "filters",
         "graph": "filterResponse",
         "filter": "lowpass"
+      },
+      "scDsp": {
+        "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}": {
+          "id": "gfx.lpf",
+          "name": "GFX LPF",
+          "synthDef": "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}",
+          "def": "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}",
+          "summary": "Passe-bas. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.lpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXLPF1.sc",
+          "label": "SC-DSP - GFX LPF",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 20,
+              "max": 20000,
+              "default": 440,
+              "unit": "Hz",
+              "help": "Fréquence de coupure du filtre."
+            },
+            {
+              "name": "levelDb",
+              "min": -120,
+              "max": 12,
+              "default": 3,
+              "unit": "dB",
+              "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+            }
+          ],
+          "functions": [
+            {
+              "name": "GFX LPF",
+              "parameters": [
+                {
+                  "name": "input",
+                  "access": "signal",
+                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "controls": []
+                },
+                {
+                  "name": "hz",
+                  "access": "direct",
+                  "impact": "Fréquence de coupure du filtre.",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "levelDb",
+                  "access": "direct",
+                  "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "LPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "mul",
+                "add"
+              ],
+              "doc": "LPF"
+            }
+          ],
+          "code": "LPF.ar(dry, hz, levelDb.dbamp)"
+        },
+        "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}": {
+          "id": "gfx.hpf",
+          "name": "GFX HPF",
+          "synthDef": "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}",
+          "def": "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}",
+          "summary": "Passe-haut. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.hpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXHPF1.sc",
+          "label": "SC-DSP - GFX HPF",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 20,
+              "max": 20000,
+              "default": 440,
+              "unit": "Hz",
+              "help": "Fréquence de coupure du filtre."
+            },
+            {
+              "name": "levelDb",
+              "min": -120,
+              "max": 12,
+              "default": 3,
+              "unit": "dB",
+              "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+            }
+          ],
+          "functions": [
+            {
+              "name": "GFX HPF",
+              "parameters": [
+                {
+                  "name": "input",
+                  "access": "signal",
+                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "controls": []
+                },
+                {
+                  "name": "hz",
+                  "access": "direct",
+                  "impact": "Fréquence de coupure du filtre.",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "levelDb",
+                  "access": "direct",
+                  "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "HPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "mul",
+                "add"
+              ],
+              "doc": "HPF"
+            }
+          ],
+          "code": "HPF.ar(dry, hz, levelDb.dbamp)"
+        },
+        "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}": {
+          "id": "gfx.rlpf",
+          "name": "GFX RLPF",
+          "synthDef": "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}",
+          "def": "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}",
+          "summary": "Passe-bas résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.rlpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRLPF.sc",
+          "label": "SC-DSP - GFX RLPF",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 20,
+              "max": 20000,
+              "default": 440,
+              "unit": "Hz",
+              "help": "Fréquence de coupure du filtre."
+            },
+            {
+              "name": "resQ",
+              "min": 0.001,
+              "max": 1,
+              "default": 0.1,
+              "unit": "",
+              "help": "Inverse du facteur Q. Une valeur basse accentue la résonance."
+            },
+            {
+              "name": "levelDb",
+              "min": -120,
+              "max": 12,
+              "default": 6,
+              "unit": "dB",
+              "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+            }
+          ],
+          "functions": [
+            {
+              "name": "GFX RLPF",
+              "parameters": [
+                {
+                  "name": "input",
+                  "access": "signal",
+                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "controls": []
+                },
+                {
+                  "name": "hz",
+                  "access": "direct",
+                  "impact": "Fréquence de coupure du filtre.",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "resQ",
+                  "access": "direct",
+                  "impact": "Inverse du facteur Q. Une valeur basse accentue la résonance.",
+                  "controls": [
+                    "resQ"
+                  ]
+                },
+                {
+                  "name": "levelDb",
+                  "access": "direct",
+                  "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "RLPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "doc": "RLPF"
+            }
+          ],
+          "code": "RLPF.ar(dry, hz, resQ, levelDb.dbamp)"
+        },
+        "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}": {
+          "id": "gfx.rhpf",
+          "name": "GFX RHPF",
+          "synthDef": "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}",
+          "def": "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}",
+          "summary": "Passe-haut résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.rhpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRHPF.sc",
+          "label": "SC-DSP - GFX RHPF",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 20,
+              "max": 20000,
+              "default": 440,
+              "unit": "Hz",
+              "help": "Fréquence de coupure du filtre."
+            },
+            {
+              "name": "resQ",
+              "min": 0.001,
+              "max": 1,
+              "default": 0.1,
+              "unit": "",
+              "help": "Inverse du facteur Q. Une valeur basse accentue la résonance."
+            },
+            {
+              "name": "levelDb",
+              "min": -120,
+              "max": 12,
+              "default": 6,
+              "unit": "dB",
+              "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+            }
+          ],
+          "functions": [
+            {
+              "name": "GFX RHPF",
+              "parameters": [
+                {
+                  "name": "input",
+                  "access": "signal",
+                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "controls": []
+                },
+                {
+                  "name": "hz",
+                  "access": "direct",
+                  "impact": "Fréquence de coupure du filtre.",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "resQ",
+                  "access": "direct",
+                  "impact": "Inverse du facteur Q. Une valeur basse accentue la résonance.",
+                  "controls": [
+                    "resQ"
+                  ]
+                },
+                {
+                  "name": "levelDb",
+                  "access": "direct",
+                  "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "RHPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "doc": "RHPF"
+            }
+          ],
+          "code": "RHPF.ar(dry, hz, resQ, levelDb.dbamp)"
+        },
+        "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}": {
+          "id": "gfx.soft",
+          "name": "GFX Soft",
+          "synthDef": "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}",
+          "def": "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}",
+          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.0.0 · gfx.soft · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXSoft.sc",
+          "label": "SC-DSP - GFX Soft",
+          "category": "Saturation",
+          "parameters": [
+            {
+              "name": "drive",
+              "min": 1,
+              "max": 99,
+              "default": 5,
+              "unit": "",
+              "help": "Multiplicateur avant saturation et compensation du niveau."
+            },
+            {
+              "name": "bias",
+              "min": 0,
+              "max": 1,
+              "default": 0.05,
+              "unit": "",
+              "help": "Décalage avant la fonction non linéaire."
+            }
+          ],
+          "functions": [
+            {
+              "name": "GFX Soft",
+              "parameters": [
+                {
+                  "name": "input",
+                  "access": "signal",
+                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "controls": []
+                },
+                {
+                  "name": "drive",
+                  "access": "direct",
+                  "impact": "Multiplicateur avant saturation et compensation du niveau.",
+                  "controls": [
+                    "drive"
+                  ]
+                },
+                {
+                  "name": "bias",
+                  "access": "direct",
+                  "impact": "Décalage avant la fonction non linéaire.",
+                  "controls": [
+                    "bias"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [],
+          "code": "((dry * drive + bias).softclip * drive.lincurve(1, 99, 1, 0.01, -5))"
+        },
+        "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}": {
+          "id": "gfx.tanh",
+          "name": "GFX Tanh",
+          "synthDef": "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}",
+          "def": "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}",
+          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.0.0 · gfx.tanh · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXTanh.sc",
+          "label": "SC-DSP - GFX Tanh",
+          "category": "Saturation",
+          "parameters": [
+            {
+              "name": "drive",
+              "min": 1,
+              "max": 99,
+              "default": 25,
+              "unit": "",
+              "help": "Multiplicateur avant saturation et compensation du niveau."
+            },
+            {
+              "name": "bias",
+              "min": 0,
+              "max": 1,
+              "default": 0.05,
+              "unit": "",
+              "help": "Décalage avant la fonction non linéaire."
+            }
+          ],
+          "functions": [
+            {
+              "name": "GFX Tanh",
+              "parameters": [
+                {
+                  "name": "input",
+                  "access": "signal",
+                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "controls": []
+                },
+                {
+                  "name": "drive",
+                  "access": "direct",
+                  "impact": "Multiplicateur avant saturation et compensation du niveau.",
+                  "controls": [
+                    "drive"
+                  ]
+                },
+                {
+                  "name": "bias",
+                  "access": "direct",
+                  "impact": "Décalage avant la fonction non linéaire.",
+                  "controls": [
+                    "bias"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [],
+          "code": "((dry * drive + bias).tanh * drive.lincurve(1, 99, 1, 0.01, -5))"
+        },
+        "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}": {
+          "id": "sleet.dc",
+          "name": "Sleet DC",
+          "synthDef": "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}",
+          "def": "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}",
+          "summary": "Atténue la composante continue sur chaque canal. · SC-DSP 1.0.0 · sleet.dc · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/dynamics.scd",
+          "label": "SC-DSP - Sleet DC",
+          "category": "Dynamics",
+          "parameters": [
+            {
+              "name": "coef",
+              "min": 0,
+              "max": 0.99999,
+              "default": 0.995,
+              "unit": "",
+              "help": "Coefficient du filtre. Proche de 1, il préserve davantage le grave."
+            }
+          ],
+          "functions": [
+            {
+              "name": "Sleet DC",
+              "parameters": [
+                {
+                  "name": "input",
+                  "access": "signal",
+                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "controls": []
+                },
+                {
+                  "name": "coef",
+                  "access": "direct",
+                  "impact": "Coefficient du filtre. Proche de 1, il préserve davantage le grave.",
+                  "controls": [
+                    "coef"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "LeakDC.ar",
+              "arguments": [
+                "in",
+                "coef",
+                "mul",
+                "add"
+              ],
+              "doc": "LeakDC"
+            }
+          ],
+          "code": "LeakDC.ar(dry, coef)"
+        },
+        "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}": {
+          "id": "sleet.ring",
+          "name": "Sleet Ring",
+          "synthDef": "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}",
+          "def": "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}",
+          "summary": "Modulation en anneau avec conservation du signal direct. · SC-DSP 1.0.0 · sleet.ring · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "label": "SC-DSP - Sleet Ring",
+          "category": "Modulation",
+          "parameters": [
+            {
+              "name": "ringf",
+              "min": 0,
+              "max": 1,
+              "default": 0.5,
+              "unit": "",
+              "help": "Fréquence de modulation exponentielle de 0,001 à 5 000 Hz."
+            }
+          ],
+          "functions": [
+            {
+              "name": "Sleet Ring",
+              "parameters": [
+                {
+                  "name": "input",
+                  "access": "signal",
+                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "controls": []
+                },
+                {
+                  "name": "ringf",
+                  "access": "direct",
+                  "impact": "Fréquence de modulation exponentielle de 0,001 à 5 000 Hz.",
+                  "controls": [
+                    "ringf"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "SinOsc.ar",
+              "arguments": [
+                "freq",
+                "phase",
+                "mul",
+                "add"
+              ],
+              "doc": "SinOsc"
+            }
+          ],
+          "code": "dry.ring1(SinOsc.ar(ringf.linexp(0, 1, 0.001, 5000)))"
+        },
+        "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}": {
+          "id": "sleet.bitcrush",
+          "name": "Sleet Bitcrush",
+          "synthDef": "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}",
+          "def": "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}",
+          "summary": "Quantification par arrondi du signal. · SC-DSP 1.0.0 · sleet.bitcrush · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "label": "SC-DSP - Sleet Bitcrush",
+          "category": "Lo-fi",
+          "parameters": [
+            {
+              "name": "crush",
+              "min": 0,
+              "max": 1,
+              "default": 0.1,
+              "unit": "",
+              "help": "Réduit la résolution de 16 à 2 bits."
+            }
+          ],
+          "functions": [
+            {
+              "name": "Sleet Bitcrush",
+              "parameters": [
+                {
+                  "name": "input",
+                  "access": "signal",
+                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "controls": []
+                },
+                {
+                  "name": "crush",
+                  "access": "direct",
+                  "impact": "Réduit la résolution de 16 à 2 bits.",
+                  "controls": [
+                    "crush"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [],
+          "code": "dry.round(0.5.pow(crush.linlin(0, 1, 16, 2) - 1))"
+        },
+        "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}": {
+          "id": "sleet.shaper",
+          "name": "Sleet Shaper",
+          "synthDef": "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}",
+          "def": "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}",
+          "summary": "Saturation rationnelle suivie du filtre anti-continu. · SC-DSP 1.0.0 · sleet.shaper · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "label": "SC-DSP - Sleet Shaper",
+          "category": "Saturation",
+          "parameters": [
+            {
+              "name": "shape",
+              "min": 0,
+              "max": 0.9,
+              "default": 0,
+              "unit": "",
+              "help": "Courbure du signal. La limite reprend le clip de Sleet."
+            }
+          ],
+          "functions": [
+            {
+              "name": "Sleet Shaper",
+              "parameters": [
+                {
+                  "name": "input",
+                  "access": "signal",
+                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "controls": []
+                },
+                {
+                  "name": "shape",
+                  "access": "direct",
+                  "impact": "Courbure du signal. La limite reprend le clip de Sleet.",
+                  "controls": [
+                    "shape"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "LeakDC.ar",
+              "arguments": [
+                "in",
+                "coef",
+                "mul",
+                "add"
+              ],
+              "doc": "LeakDC"
+            }
+          ],
+          "code": "LeakDC.ar(((1 + ((2 * shape) / (1 - shape))) * dry) / (1 + (((2 * shape) / (1 - shape)) * dry.abs)))"
+        }
       }
     },
     "pitch": {

@@ -1,0 +1,279 @@
+{
+  "version": "1.0.0",
+  "effects": [
+    {
+      "id": "gfx.lpf",
+      "uuid": "b1447990-b700-4330-a237-5abd80f6c867",
+      "name": "GFX LPF",
+      "category": "Filters",
+      "source": "https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXLPF1.sc",
+      "author": "Fredrik Olofsson",
+      "license": "GPL",
+      "description": "Passe-bas. Surveiller les crêtes et garder la coupure sous Nyquist.",
+      "expression": "LPF.ar(input, hz, levelDb.dbamp)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 20,
+          "max": 20000,
+          "default": 440,
+          "unit": "Hz",
+          "help": "Fréquence de coupure du filtre."
+        },
+        {
+          "name": "levelDb",
+          "min": -120,
+          "max": 12,
+          "default": 3,
+          "unit": "dB",
+          "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+        }
+      ]
+    },
+    {
+      "id": "gfx.hpf",
+      "uuid": "3cc3fabd-bfec-49bb-8ef8-dd85b94f3847",
+      "name": "GFX HPF",
+      "category": "Filters",
+      "source": "https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXHPF1.sc",
+      "author": "Fredrik Olofsson",
+      "license": "GPL",
+      "description": "Passe-haut. Surveiller les crêtes et garder la coupure sous Nyquist.",
+      "expression": "HPF.ar(input, hz, levelDb.dbamp)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 20,
+          "max": 20000,
+          "default": 440,
+          "unit": "Hz",
+          "help": "Fréquence de coupure du filtre."
+        },
+        {
+          "name": "levelDb",
+          "min": -120,
+          "max": 12,
+          "default": 3,
+          "unit": "dB",
+          "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+        }
+      ]
+    },
+    {
+      "id": "gfx.rlpf",
+      "uuid": "4a004957-8cab-4969-a37b-98c31b9d232c",
+      "name": "GFX RLPF",
+      "category": "Filters",
+      "source": "https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRLPF.sc",
+      "author": "Fredrik Olofsson",
+      "license": "GPL",
+      "description": "Passe-bas résonant. Surveiller les crêtes et garder la coupure sous Nyquist.",
+      "expression": "RLPF.ar(input, hz, resQ, levelDb.dbamp)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 20,
+          "max": 20000,
+          "default": 440,
+          "unit": "Hz",
+          "help": "Fréquence de coupure du filtre."
+        },
+        {
+          "name": "resQ",
+          "min": 0.001,
+          "max": 1,
+          "default": 0.1,
+          "unit": "",
+          "help": "Inverse du facteur Q. Une valeur basse accentue la résonance."
+        },
+        {
+          "name": "levelDb",
+          "min": -120,
+          "max": 12,
+          "default": 6,
+          "unit": "dB",
+          "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+        }
+      ]
+    },
+    {
+      "id": "gfx.rhpf",
+      "uuid": "c1faada8-6b22-4c1b-8478-70484f2daf1b",
+      "name": "GFX RHPF",
+      "category": "Filters",
+      "source": "https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRHPF.sc",
+      "author": "Fredrik Olofsson",
+      "license": "GPL",
+      "description": "Passe-haut résonant. Surveiller les crêtes et garder la coupure sous Nyquist.",
+      "expression": "RHPF.ar(input, hz, resQ, levelDb.dbamp)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 20,
+          "max": 20000,
+          "default": 440,
+          "unit": "Hz",
+          "help": "Fréquence de coupure du filtre."
+        },
+        {
+          "name": "resQ",
+          "min": 0.001,
+          "max": 1,
+          "default": 0.1,
+          "unit": "",
+          "help": "Inverse du facteur Q. Une valeur basse accentue la résonance."
+        },
+        {
+          "name": "levelDb",
+          "min": -120,
+          "max": 12,
+          "default": 6,
+          "unit": "dB",
+          "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+        }
+      ]
+    },
+    {
+      "id": "gfx.soft",
+      "uuid": "c46deb3b-b6de-42f8-86ae-b3fd2a521222",
+      "name": "GFX Soft",
+      "category": "Saturation",
+      "source": "https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXSoft.sc",
+      "author": "Fredrik Olofsson",
+      "license": "GPL",
+      "description": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue.",
+      "expression": "((input * drive + bias).softclip * drive.lincurve(1, 99, 1, 0.01, -5))",
+      "parameters": [
+        {
+          "name": "drive",
+          "min": 1,
+          "max": 99,
+          "default": 5,
+          "unit": "",
+          "help": "Multiplicateur avant saturation et compensation du niveau."
+        },
+        {
+          "name": "bias",
+          "min": 0,
+          "max": 1,
+          "default": 0.05,
+          "unit": "",
+          "help": "Décalage avant la fonction non linéaire."
+        }
+      ]
+    },
+    {
+      "id": "gfx.tanh",
+      "uuid": "8b945c25-3b1a-4173-be53-94e27c20cc79",
+      "name": "GFX Tanh",
+      "category": "Saturation",
+      "source": "https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXTanh.sc",
+      "author": "Fredrik Olofsson",
+      "license": "GPL",
+      "description": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue.",
+      "expression": "((input * drive + bias).tanh * drive.lincurve(1, 99, 1, 0.01, -5))",
+      "parameters": [
+        {
+          "name": "drive",
+          "min": 1,
+          "max": 99,
+          "default": 25,
+          "unit": "",
+          "help": "Multiplicateur avant saturation et compensation du niveau."
+        },
+        {
+          "name": "bias",
+          "min": 0,
+          "max": 1,
+          "default": 0.05,
+          "unit": "",
+          "help": "Décalage avant la fonction non linéaire."
+        }
+      ]
+    },
+    {
+      "id": "sleet.dc",
+      "uuid": "28c835bf-fd91-46a4-ab01-bb722b514edb",
+      "name": "Sleet DC",
+      "category": "Dynamics",
+      "source": "https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/dynamics.scd",
+      "author": "Mads Kjeldgaard",
+      "license": "GPL-3.0",
+      "description": "Atténue la composante continue sur chaque canal.",
+      "expression": "LeakDC.ar(input, coef)",
+      "parameters": [
+        {
+          "name": "coef",
+          "min": 0,
+          "max": 0.99999,
+          "default": 0.995,
+          "unit": "",
+          "help": "Coefficient du filtre. Proche de 1, il préserve davantage le grave."
+        }
+      ]
+    },
+    {
+      "id": "sleet.ring",
+      "uuid": "3261befd-fa29-4d69-9a86-d1b4768cb842",
+      "name": "Sleet Ring",
+      "category": "Modulation",
+      "source": "https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+      "author": "Mads Kjeldgaard",
+      "license": "GPL-3.0",
+      "description": "Modulation en anneau avec conservation du signal direct.",
+      "expression": "input.ring1(SinOsc.ar(ringf.linexp(0, 1, 0.001, 5000)))",
+      "parameters": [
+        {
+          "name": "ringf",
+          "min": 0,
+          "max": 1,
+          "default": 0.5,
+          "unit": "",
+          "help": "Fréquence de modulation exponentielle de 0,001 à 5 000 Hz."
+        }
+      ]
+    },
+    {
+      "id": "sleet.bitcrush",
+      "uuid": "dfe9b4df-0673-46c1-906b-d89b3f690016",
+      "name": "Sleet Bitcrush",
+      "category": "Lo-fi",
+      "source": "https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+      "author": "Mads Kjeldgaard",
+      "license": "GPL-3.0",
+      "description": "Quantification par arrondi du signal.",
+      "expression": "input.round(0.5.pow(crush.linlin(0, 1, 16, 2) - 1))",
+      "parameters": [
+        {
+          "name": "crush",
+          "min": 0,
+          "max": 1,
+          "default": 0.1,
+          "unit": "",
+          "help": "Réduit la résolution de 16 à 2 bits."
+        }
+      ]
+    },
+    {
+      "id": "sleet.shaper",
+      "uuid": "5723172f-8c1c-4f17-b2ee-b90fa7df78ae",
+      "name": "Sleet Shaper",
+      "category": "Saturation",
+      "source": "https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+      "author": "Mads Kjeldgaard",
+      "license": "GPL-3.0",
+      "description": "Saturation rationnelle suivie du filtre anti-continu.",
+      "expression": "LeakDC.ar(((1 + ((2 * shape) / (1 - shape))) * input) / (1 + (((2 * shape) / (1 - shape)) * input.abs)))",
+      "parameters": [
+        {
+          "name": "shape",
+          "min": 0,
+          "max": 0.9,
+          "default": 0,
+          "unit": "",
+          "help": "Courbure du signal. La limite reprend le clip de Sleet."
+        }
+      ]
+    }
+  ]
+}

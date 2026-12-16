@@ -2538,6 +2538,32 @@ components:
         channels: { type: string, description: "Largeur de canal prise en charge." }
         structural: { type: array, items: { type: string }, description: "Contrôles de câblage gérés par SCMixer, sans widget DSP (par exemple bus)." }
         variants: { const: true, description: Cet étage permet de dupliquer sa SynthDef et de modifier la formule. }
+        scDsp:
+          type: object
+          description: "Fiches SC-DSP indexées par le nom de SynthDef versionné, sous source.lp. Insertion via la bibliothèque de couloir et son variantId."
+          additionalProperties:
+            type: object
+            required: [id, label, def, parameters, functions, calls, code, summary]
+            properties:
+              id: { type: string }
+              def: { type: string }
+              label: { type: string }
+              summary: { type: string }
+              code: { type: string }
+              parameters:
+                type: array
+                items:
+                  type: object
+                  required: [name, min, max, default, help, unit]
+                  properties:
+                    name: { type: string }
+                    min: { type: number }
+                    max: { type: number }
+                    default: { type: number }
+                    help: { type: string }
+                    unit: { type: string }
+              functions: { type: array, items: { $ref: '#/components/schemas/DspFunction' } }
+              calls: { type: array, items: { $ref: '#/components/schemas/DspCall' } }
         variantControl:
           type: object
           description: "Modèle par variable déclarée. {index} représente sa position depuis zéro, {argument} la clé DSP, {control} le nom dans la formule, {default}, {min} et {max} les valeurs déclarées."

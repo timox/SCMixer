@@ -31,5 +31,17 @@ function rows(parameters, query) {
                          key: section.path.concat(key).join("."), descriptor: descriptor})
         }
     }
+    for (const effect of Object.values(parameters?.source?.lp?.scDsp || {})) {
+        const words = [effect.label, effect.category, effect.id, ...effect.parameters.map(p => p.name),
+                       ...effect.calls.map(c => c.name)]
+        if (search && !words.some(word => word.toLocaleLowerCase().includes(search))) continue
+        result.push({section: "SC-DSP", scope: "lane", stage: effect.id, key: "sc-dsp." + effect.id,
+                     descriptor: effectDescriptor(effect)})
+    }
     return result
+}
+
+// The host envelope owns routing and bypass. Do not expose unrelated filter controls.
+function effectDescriptor(effect) {
+    return {label: effect.label, fields: [], implementation: effect}
 }
