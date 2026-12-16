@@ -84,6 +84,12 @@ export const LaneFile = z.strictObject({
 });
 export const defaultLaneFile = () => ({ path: '', playing: false, loop: true, replace: false, levelDb: 0 });
 
+// Enregistreur de fichier : copie le signal du couloir à cet endroit dans un fichier WAV (DiskOut), sans le
+// modifier. L'enregistrement en cours est un état du moteur (démarrer, arrêter), pas un réglage de la session.
+export const LANE_RECORD_SAMPLE_FORMATS = ['int16', 'int24', 'float'];
+export const LaneRecord = z.strictObject({ sampleFormat: z.enum(LANE_RECORD_SAMPLE_FORMATS) });
+export const defaultLaneRecord = () => ({ sampleFormat: 'int24' });
+
 export const defaultLaneClip = () => ({ thresholdDb: 0, soft: false, startPct: 80, oversample: false });
 
 export const LaneStep = z.discriminatedUnion('type', [
@@ -256,6 +262,15 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
           !LaneFile.safeParse(step.settings).success)
       )
         ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Lecteur de fichier invalide.' });
+      if (
+        step.stage === 'laneRecord' &&
+        (!step.custom ||
+          step.scope === 'output' ||
+          step.variant ||
+          step.variantId ||
+          !LaneRecord.safeParse(step.settings).success)
+      )
+        ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Enregistreur de fichier invalide.' });
       if (
         step.type === 'selector' &&
         step.pointB !== 'entry' &&

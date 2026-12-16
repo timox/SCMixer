@@ -133,6 +133,9 @@ function plan(lane, session) {
               level: 10 ** (levelDb / 20),
             },
           });
+      } else if (step.type === 'processing' && step.stage === 'laneRecord') {
+        // Enregistreur : nœud en attente tant qu'aucun enregistrement n'est démarré ; il ne modifie pas le signal.
+        ops.push({ kind: 'laneRecord', id: step.id, bus });
       } else if (step.type === 'processing' && step.stage === 'laneClip') {
         const { thresholdDb, soft, startPct = 0, oversample } = step.settings;
         ops.push({
@@ -202,6 +205,22 @@ export function laneFileRestartCode(session, lane, step) {
     toScEvent(args) +
     ')'
   );
+}
+
+/** Démarre l'enregistreur d'une étape : fichier WAV ouvert par scsynth, puis nœud DiskOut lancé et vérifié. */
+export function laneRecordStartCode(session, lane, step, path, sampleFormat) {
+  return '~mxLaneRecordStart.(' + [...recordOwner(session, lane), step.id, path, sampleFormat].map(sc).join(', ') + ')';
+}
+
+/** Arrête l'enregistreur d'une étape : nœud suspendu, puis fichier fermé (en-tête WAV finalisé). */
+export function laneRecordStopCode(session, lane, step) {
+  return '~mxLaneRecordStop.(' + [...recordOwner(session, lane), step.id].map(sc).join(', ') + ')';
+}
+
+function recordOwner(session, lane) {
+  const root = rootLane(session.lanes, lane);
+  if (!root) throw Error('Couloir racine introuvable.');
+  return [root.kind, root.sourceId ?? root.outputId ?? root.id];
 }
 
 function sc(value) {

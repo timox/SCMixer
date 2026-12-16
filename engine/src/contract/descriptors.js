@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { controlKey } from './variant-controls.js';
-import { LaneTone, defaultLaneTone, LaneClip, defaultLaneClip, LaneFile, defaultLaneFile } from './lanes.js';
+import {
+  LaneTone,
+  defaultLaneTone,
+  LaneClip,
+  defaultLaneClip,
+  LaneFile,
+  defaultLaneFile,
+  LaneRecord,
+  defaultLaneRecord,
+} from './lanes.js';
 import {
   SourceProcessing,
   Output,
@@ -836,6 +845,22 @@ Object.assign(
     defaultLaneFile(),
     'laneFile',
     'Lecteur de fichier',
+  ),
+);
+Object.assign(
+  CATALOG.internalSynthDefs['mx_laneRecord_{width}'],
+  stage(
+    LaneRecord,
+    {
+      sampleFormat: [
+        'Précision',
+        undefined,
+        'Précision des échantillons du prochain fichier WAV : entiers 16 ou 24 bits, ou flottants 32 bits. Un enregistrement en cours garde la précision de son démarrage.',
+      ],
+    },
+    defaultLaneRecord(),
+    'laneRecord',
+    'Enregistreur de fichier',
   ),
 );
 for (const name of ['mx_laneClip_{width}', 'mx_laneClip2x_{width}']) {

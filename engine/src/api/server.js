@@ -110,6 +110,7 @@ export function createServer({ engine, presets, variants, scDir }) {
     };
     const handlers = {
       'lanes.changed': (data) => send('lanes.changed', data),
+      laneRecording: (data) => send('laneRecordingChanged', data),
       'response.changed': (data) => send('response.changed', data),
       'sources.changed': (data) => send('sources.changed', data),
       'outputs.changed': (data) => send('outputs.changed', data),

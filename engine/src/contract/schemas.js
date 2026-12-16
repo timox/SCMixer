@@ -1,6 +1,6 @@
 import { VariantControls, VariantValues, validValues, clashesWithStage } from './variant-controls.js';
 import { z } from 'zod';
-import { Lanes, LaneClip, LaneTone, LaneFile } from './lanes.js';
+import { Lanes, LaneClip, LaneTone, LaneFile, LaneRecord } from './lanes.js';
 import { outputSynthDefModelIds, synthDefModelIds, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
 import { VARIANT_ID, variantDefName } from './variant-identity.js';
 
@@ -372,6 +372,7 @@ export function variantSettingsSchema(scope, stage) {
   if (scope === 'source' && stage === 'laneTone') return LaneTone;
   if (scope === 'source' && stage === 'laneClip') return LaneClip;
   if (scope === 'source' && stage === 'laneFile') return LaneFile;
+  if (scope === 'source' && stage === 'laneRecord') return LaneRecord;
   return (scope === 'output' ? Output : SourceProcessing).shape[stage];
 }
 

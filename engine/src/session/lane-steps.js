@@ -6,6 +6,7 @@ import {
   defaultLaneTone,
   defaultLaneClip,
   defaultLaneFile,
+  defaultLaneRecord,
   LANE_LIMITS,
   laneDepth,
   laneRange,
@@ -24,11 +25,13 @@ const stages = [
   'laneClip',
   'laneTone',
   'laneFile',
+  'laneRecord',
 ];
 const labels = {
   laneTone: 'Signal de test · sinusoïde',
   laneClip: 'Écrêteur · franc / doux',
   laneFile: 'Lecteur de fichier · WAV, AIFF, FLAC',
+  laneRecord: 'Enregistreur de fichier · WAV',
   eq: 'Égaliseur',
   hp: 'Passe-haut',
   lp: 'Passe-bas',
@@ -147,7 +150,9 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
           ? defaultLaneClip()
           : stage === 'laneFile'
             ? defaultLaneFile()
-            : defaultSourceProcessing()[stage];
+            : stage === 'laneRecord'
+              ? defaultLaneRecord()
+              : defaultSourceProcessing()[stage];
     // Copie d'une étape (« Dupliquer vers un autre couloir ») : le type est instancié, puis reçoit les réglages
     // de l'étape copiée tels qu'au moment de la copie. Le modèle d'une variante reste celui de la variante.
     if (request.settings) {

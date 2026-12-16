@@ -18,7 +18,7 @@ Column {
     Label {
         width: parent.width
         objectName: "lane-step-guide"
-        visible: inspector.step?.type === "selector" || inspector.step?.mode === "copy" || ["laneTone", "laneClip", "laneFile"].includes(inspector.step?.stage)
+        visible: inspector.step?.type === "selector" || inspector.step?.mode === "copy" || ["laneTone", "laneClip", "laneFile", "laneRecord"].includes(inspector.step?.stage)
         wrapMode: Text.Wrap
         color: Theme.textSecondary
         text: {
@@ -27,6 +27,8 @@ Column {
                 return qsTr("En mode doux, le début de saturation se règle en % du plafond en amplitude. À 0 %, le tanh agit dès les faibles niveaux. À 100 %, l’écrêtage est franc. Un départ plus tardif préserve les faibles niveaux mais peut accentuer la distorsion en forte surcharge. En mode franc, ce réglage est sans effet. Le ×2 ajoute 7 échantillons de retard sans compensation.")
             if (step?.stage === "laneFile")
                 return qsTr("Choisissez un fichier WAV, AIFF ou FLAC, puis lancez la lecture. Le fichier est lu en continu depuis le disque et rééchantillonné si sa fréquence diffère de celle du moteur. Décochez Remplacer pour l’ajouter au son du couloir. Pour en faire une source, placez le lecteur dans un bus vide envoyé vers le Master. Ajouter, retirer ou déplacer un traitement de ce couloir relance la lecture au début.");
+            if (step?.stage === "laneRecord")
+                return qsTr("Enregistre le son à cet endroit du couloir dans un fichier WAV, sans le modifier. Chaque démarrage crée un nouveau fichier dans le dossier des enregistrements. Modifier le couloir n’interrompt pas l’enregistrement ; le retirer, le contourner, reconstruire la source ou arrêter le moteur ferme le fichier.");
             if (step?.stage === "laneTone")
                 return qsTr("Passez l’étape à Actif puis cochez Émettre. Sans émission, le son passe intact. Le mélange additionne les niveaux sans protection. Le contournement et le rechargement arrêtent l’émission.");
             if (step?.mode === "copy")
@@ -122,6 +124,21 @@ Column {
                 controller.message = qsTr("Retour au début demandé…");
                 // Un refus (fichier supprimé, lecteur non confirmé par scsynth) s'affiche dans le message du couloir.
                 controller.resources.restartLaneFile(inspector.lane.id, inspector.step.id, controller, (body, error) => {
+                    controller.message = error || "";
+                });
+            }
+        }
+        ActionButton {
+            objectName: "lane-record-toggle"
+            readonly property bool recording: inspector.step?.recording?.state === "recording"
+            visible: inspector.step?.stage === "laneRecord"
+            enabled: inspector.controller.editable && (recording || inspector.step?.bypass === false)
+            label: recording ? qsTr("Arrêter l’enregistrement") : qsTr("Enregistrer")
+            onClicked: {
+                const controller = inspector.controller;
+                controller.message = recording ? qsTr("Arrêt de l’enregistrement demandé…") : qsTr("Enregistrement demandé…");
+                // L'état affiché vient du couloir relu après laneRecordingChanged ; un refus s'affiche ici.
+                controller.resources.recordLaneStep(inspector.lane.id, inspector.step.id, !recording, controller, (body, error) => {
                     controller.message = error || "";
                 });
             }
@@ -277,6 +294,14 @@ Column {
                 instance: parent.open ? ({instanceId: parent.current.id, generation: parent.current.generation, status: "active"}) : null
             }
         }
+    }
+    Label {
+        objectName: "lane-record-file"
+        width: parent.width
+        visible: inspector.step?.stage === "laneRecord" && !!inspector.step?.recording?.file
+        wrapMode: Text.WrapAnywhere
+        color: Theme.textSecondary
+        text: (inspector.step?.recording?.state === "recording" ? qsTr("En cours : %1") : qsTr("Dernier fichier : %1")).arg(inspector.step?.recording?.file ?? "")
     }
     Loader {
         width: parent.width

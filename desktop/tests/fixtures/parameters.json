@@ -11785,8 +11785,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 88,
-            "to": 103
+            "from": 95,
+            "to": 110
           }
         ],
         "calls": [
@@ -11844,6 +11844,96 @@
               "replace"
             ],
             "doc": "Sanitize"
+          }
+        ]
+      }
+    },
+    "mx_laneRecord_{width}": {
+      "label": "Enregistreur de fichier",
+      "fields": [
+        {
+          "key": "sampleFormat",
+          "type": "enum",
+          "default": "int24",
+          "label": "Précision",
+          "description": "Précision des échantillons du prochain fichier WAV : entiers 16 ou 24 bits, ou flottants 32 bits. Un enregistrement en cours garde la précision de son démarrage.",
+          "group": "main",
+          "options": [
+            "int16",
+            "int24",
+            "float"
+          ]
+        }
+      ],
+      "implementation": {
+        "name": "mx_laneRecord_{width}",
+        "synthDef": "mx_laneRecord_{width}",
+        "functions": [
+          {
+            "name": "In.ar",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Bus du couloir ou de la bande, à la place de l’étape : signal après les étapes qui la précèdent.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "fixed",
+                "impact": "Largeur du couloir ou de la bande.",
+                "controls": [],
+                "constraint": {
+                  "project": "Fixée à la compilation."
+                }
+              }
+            ]
+          },
+          {
+            "name": "DiskOut.ar",
+            "parameters": [
+              {
+                "name": "bufnum",
+                "access": "derived",
+                "impact": "Tampon d’écriture de 65 536 trames ouvert sur un nouveau fichier WAV (Buffer.write, en-tête à la précision choisie) au démarrage, fermé à l’arrêt. Le nœud reste suspendu hors enregistrement.",
+                "controls": [
+                  "sampleFormat"
+                ]
+              },
+              {
+                "name": "channelsArray",
+                "access": "signal",
+                "impact": "Copie de chaque canal à ce point du couloir. Rien n’est écrit sur le bus : le signal continue sans modification.",
+                "controls": []
+              }
+            ]
+          }
+        ],
+        "source": "sc/lane-splitters.scd",
+        "code": "// Enregistreur de fichier : écrit le signal du bus dans le fichier WAV ouvert sur `buf`, sans rien écrire\n    // sur le bus. Le nœud reste suspendu tant qu'aucun enregistrement n'est démarré.\n    SynthDef(~mxDefName.(\\laneRecord,width), { |bus,buf|\n      DiskOut.ar(buf,In.ar(bus,width))\n    }),",
+        "sourceRanges": [
+          {
+            "file": "sc/lane-splitters.scd",
+            "from": 43,
+            "to": 47
+          }
+        ],
+        "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "DiskOut.ar",
+            "arguments": [
+              "bufnum",
+              "channelsArray"
+            ],
+            "doc": "DiskOut"
           }
         ]
       }
@@ -12136,8 +12226,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 50,
-            "to": 85
+            "from": 57,
+            "to": 92
           }
         ],
         "calls": [
@@ -12522,8 +12612,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 50,
-            "to": 85
+            "from": 57,
+            "to": 92
           }
         ],
         "calls": [
@@ -12895,8 +12985,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 43,
-            "to": 45
+            "from": 50,
+            "to": 52
           }
         ],
         "calls": [
