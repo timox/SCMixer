@@ -59,3 +59,58 @@ test('SC-DSP : insertion, valeurs indépendantes et restauration du couloir', as
   assert.equal(restored.steps.find((s) => s.id === b.id).variant.values, undefined);
   assert.equal(laneEffect(offer.variantId).values, undefined);
 });
+
+for (const width of [1, 3]) {
+  test('SC-DSP : bibliothèque et insertion sur ' + width + ' canal(aux)', async (t) => {
+    const h = await startHarness();
+    t.after(() => h.close());
+    await h.sourceWithStages({ firstChannel: 1, width });
+    const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+    assert.equal(lane.width, width);
+    const offers = lane.library.filter((e) => e.label.startsWith('SC-DSP - '));
+    assert.deepEqual(
+      offers.map((o) => o.variantId).sort(),
+      laneEffects()
+        .map((e) => e.id)
+        .sort(),
+    );
+    const offer = offers[0];
+    const result = await h.call('POST', '/api/lanes/' + lane.id + '/steps', {
+      type: 'processing',
+      stage: offer.stage,
+      variantId: offer.variantId,
+      after: lane.steps.find((s) => s.stage === 'eq').id,
+      revision: lane.revision,
+    });
+    assert.equal(result.status, 200, JSON.stringify(result.body.error));
+    assert.ok(result.body.lane.steps.some((s) => s.variantId === offer.variantId));
+  });
+}
+
+test('SC-DSP : chaque appel de la formule publie une signature, une classe et les arguments associés', () => {
+  for (const sheet of Object.values(scDspSheets)) {
+    const calls = [...sheet.code.matchAll(/\b([A-Z]\w*\.ar)\(|\.([a-z]\w*)\b/g)].map(
+      ([, ugen, method]) => ugen || method,
+    );
+    assert.deepEqual(
+      sheet.calls.map((c) => (c.name.endsWith('.ar') ? c.name : c.name.split('.')[1])).sort(),
+      calls.sort(),
+      sheet.id,
+    );
+    for (const call of sheet.calls) {
+      assert.equal(call.doc, call.name.split('.')[0]);
+      const group = sheet.functions.find((g) => g.name === call.name);
+      assert.deepEqual(
+        group.parameters.filter((p) => p.name !== 'this').map((p) => p.name),
+        call.arguments,
+        call.name,
+      );
+      for (const p of group.parameters)
+        for (const key of p.controls)
+          assert.ok(
+            sheet.parameters.some((field) => field.name === key),
+            key,
+          );
+    }
+  }
+});

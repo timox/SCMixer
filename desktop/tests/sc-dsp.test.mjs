@@ -23,3 +23,23 @@ test('SC-DSP : recherche et correspondance des fiches de couloir', () => {
     }
     assert.ok(rows(catalog, 'LeakDC').some(row => row.stage === 'sleet.dc'));
 });
+
+test('SC-DSP : les arguments de l’aide locale retrouvent les commandes', () => {
+    const sheets = Object.values(JSON.parse(fs.readFileSync(new URL('fixtures/parameters.json', import.meta.url))).source.lp.scDsp);
+    const labels = load('dsp/DspSheetModel.js', 'controlLabels');
+    const docs = load('dsp/DspSheetModel.js', 'linkedDocs');
+    for (const [id, name, argument, key] of [
+        ['gfx.lpf', 'LPF', 'freq', 'hz'], ['gfx.rhpf', 'RHPF', 'rq', 'resQ'],
+        ['gfx.rlpf', 'RLPF', 'mul', 'levelDb'], ['sleet.ring', 'SinOsc', 'freq', 'ringf'],
+        ['sleet.bitcrush', 'SimpleNumber', 'aNumber', 'crush'], ['sleet.shaper', 'LeakDC', 'in', 'shape']
+    ]) {
+        const sheet = sheets.find(s => s.id === id);
+        assert.deepEqual(labels(sheet.functions, [], name, argument), [key]);
+    }
+    for (const [id, method] of [['gfx.soft', 'softclip'], ['gfx.tanh', 'tanh']]) {
+        const sheet = sheets.find(s => s.id === id);
+        assert.deepEqual(sheet.calls.map(c => c.name), ['AbstractFunction.' + method, 'UGen.lincurve']);
+        assert.deepEqual(docs(sheet.calls, []).map(d => d.name), ['AbstractFunction', 'UGen']);
+        assert.deepEqual(labels(sheet.functions, [], 'AbstractFunction', 'this'), ['drive', 'bias']);
+    }
+});

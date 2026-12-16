@@ -3,6 +3,17 @@ const FILTER_ARGS = 'in freq rq mul add';
 const PASS_ARGS = 'in freq mul add';
 const SHELF_ARGS = 'in freq rs db mul add';
 const SIGNATURES = {
+  // Méthodes d’instance : le receveur figure dans la fiche, hors des arguments de la signature.
+  'AbstractFunction.dbamp': '',
+  'AbstractFunction.softclip': '',
+  'AbstractFunction.tanh': '',
+  'AbstractFunction.abs': '',
+  'AbstractFunction.ring1': 'function adverb',
+  'AbstractFunction.round': 'function adverb',
+  'SimpleNumber.pow': 'aNumber adverb',
+  'UGen.linlin': 'inMin inMax outMin outMax clip',
+  'UGen.linexp': 'inMin inMax outMin outMax clip',
+  'UGen.lincurve': 'inMin inMax outMin outMax curve clip',
   'NamedControl.kr': 'name values lags fixedLag spec',
   'DC.ar': 'in',
   'Impulse.kr': 'freq phase mul add',
@@ -75,7 +86,9 @@ export function dspCallArguments(callee) {
 export function catalogCalls(functions) {
   const calls = new Map();
   for (const { name, callNames, width } of functions) {
-    const declared = callNames || (/^[A-Za-z][A-Za-z0-9_]*\.(?:ar|kr|ir|new)$/.test(name) ? [name] : []);
+    const declared =
+      callNames ||
+      (Object.hasOwn(SIGNATURES, name) || /^[A-Za-z][A-Za-z0-9_]*\.(?:ar|kr|ir|new)$/.test(name) ? [name] : []);
     for (const callee of declared) {
       const signature = dspCallArguments(callee);
       if (!signature) throw new Error(`Signature DSP inconnue : ${callee}`);

@@ -6545,16 +6545,16 @@
           ],
           "functions": [
             {
-              "name": "GFX LPF",
+              "name": "LPF.ar",
               "parameters": [
                 {
-                  "name": "input",
+                  "name": "in",
                   "access": "signal",
-                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
                   "controls": []
                 },
                 {
-                  "name": "hz",
+                  "name": "freq",
                   "access": "direct",
                   "impact": "Fréquence de coupure du filtre.",
                   "controls": [
@@ -6562,7 +6562,26 @@
                   ]
                 },
                 {
-                  "name": "levelDb",
+                  "name": "mul",
+                  "access": "derived",
+                  "impact": "Gain de sortie en amplitude calculé par dbamp à partir du niveau en dB.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
                   "access": "direct",
                   "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
                   "controls": [
@@ -6582,6 +6601,11 @@
                 "add"
               ],
               "doc": "LPF"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
             }
           ],
           "code": "LPF.ar(dry, hz, levelDb.dbamp)"
@@ -6614,16 +6638,16 @@
           ],
           "functions": [
             {
-              "name": "GFX HPF",
+              "name": "HPF.ar",
               "parameters": [
                 {
-                  "name": "input",
+                  "name": "in",
                   "access": "signal",
-                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
                   "controls": []
                 },
                 {
-                  "name": "hz",
+                  "name": "freq",
                   "access": "direct",
                   "impact": "Fréquence de coupure du filtre.",
                   "controls": [
@@ -6631,7 +6655,26 @@
                   ]
                 },
                 {
-                  "name": "levelDb",
+                  "name": "mul",
+                  "access": "derived",
+                  "impact": "Gain de sortie en amplitude calculé par dbamp à partir du niveau en dB.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
                   "access": "direct",
                   "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
                   "controls": [
@@ -6651,6 +6694,11 @@
                 "add"
               ],
               "doc": "HPF"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
             }
           ],
           "code": "HPF.ar(dry, hz, levelDb.dbamp)"
@@ -6691,16 +6739,16 @@
           ],
           "functions": [
             {
-              "name": "GFX RLPF",
+              "name": "RLPF.ar",
               "parameters": [
                 {
-                  "name": "input",
+                  "name": "in",
                   "access": "signal",
-                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
                   "controls": []
                 },
                 {
-                  "name": "hz",
+                  "name": "freq",
                   "access": "direct",
                   "impact": "Fréquence de coupure du filtre.",
                   "controls": [
@@ -6708,7 +6756,7 @@
                   ]
                 },
                 {
-                  "name": "resQ",
+                  "name": "rq",
                   "access": "direct",
                   "impact": "Inverse du facteur Q. Une valeur basse accentue la résonance.",
                   "controls": [
@@ -6716,7 +6764,26 @@
                   ]
                 },
                 {
-                  "name": "levelDb",
+                  "name": "mul",
+                  "access": "derived",
+                  "impact": "Gain de sortie en amplitude calculé par dbamp à partir du niveau en dB.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
                   "access": "direct",
                   "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
                   "controls": [
@@ -6737,6 +6804,11 @@
                 "add"
               ],
               "doc": "RLPF"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
             }
           ],
           "code": "RLPF.ar(dry, hz, resQ, levelDb.dbamp)"
@@ -6777,16 +6849,16 @@
           ],
           "functions": [
             {
-              "name": "GFX RHPF",
+              "name": "RHPF.ar",
               "parameters": [
                 {
-                  "name": "input",
+                  "name": "in",
                   "access": "signal",
-                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
                   "controls": []
                 },
                 {
-                  "name": "hz",
+                  "name": "freq",
                   "access": "direct",
                   "impact": "Fréquence de coupure du filtre.",
                   "controls": [
@@ -6794,7 +6866,7 @@
                   ]
                 },
                 {
-                  "name": "resQ",
+                  "name": "rq",
                   "access": "direct",
                   "impact": "Inverse du facteur Q. Une valeur basse accentue la résonance.",
                   "controls": [
@@ -6802,7 +6874,26 @@
                   ]
                 },
                 {
-                  "name": "levelDb",
+                  "name": "mul",
+                  "access": "derived",
+                  "impact": "Gain de sortie en amplitude calculé par dbamp à partir du niveau en dB.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
                   "access": "direct",
                   "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
                   "controls": [
@@ -6823,6 +6914,11 @@
                 "add"
               ],
               "doc": "RHPF"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
             }
           ],
           "code": "RHPF.ar(dry, hz, resQ, levelDb.dbamp)"
@@ -6855,16 +6951,24 @@
           ],
           "functions": [
             {
-              "name": "GFX Soft",
+              "name": "AbstractFunction.softclip",
               "parameters": [
                 {
-                  "name": "input",
-                  "access": "signal",
-                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
-                  "controls": []
-                },
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "Le signal est multiplié par drive puis décalé de bias avant saturation.",
+                  "controls": [
+                    "drive",
+                    "bias"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "UGen.lincurve",
+              "parameters": [
                 {
-                  "name": "drive",
+                  "name": "this",
                   "access": "direct",
                   "impact": "Multiplicateur avant saturation et compensation du niveau.",
                   "controls": [
@@ -6872,17 +6976,63 @@
                   ]
                 },
                 {
-                  "name": "bias",
-                  "access": "direct",
-                  "impact": "Décalage avant la fonction non linéaire.",
-                  "controls": [
-                    "bias"
-                  ]
+                  "name": "inMin",
+                  "access": "fixed",
+                  "impact": "Borne basse en entrée : 1",
+                  "controls": []
+                },
+                {
+                  "name": "inMax",
+                  "access": "fixed",
+                  "impact": "Borne haute en entrée : 99",
+                  "controls": []
+                },
+                {
+                  "name": "outMin",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne basse : 1",
+                  "controls": []
+                },
+                {
+                  "name": "outMax",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne haute : 0.01",
+                  "controls": []
+                },
+                {
+                  "name": "curve",
+                  "access": "fixed",
+                  "impact": "Courbure de la compensation : -5",
+                  "controls": []
+                },
+                {
+                  "name": "clip",
+                  "access": "fixed",
+                  "impact": "Par défaut, minmax borne les deux extrémités de la plage.",
+                  "controls": []
                 }
               ]
             }
           ],
-          "calls": [],
+          "calls": [
+            {
+              "name": "AbstractFunction.softclip",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "UGen.lincurve",
+              "arguments": [
+                "inMin",
+                "inMax",
+                "outMin",
+                "outMax",
+                "curve",
+                "clip"
+              ],
+              "doc": "UGen"
+            }
+          ],
           "code": "((dry * drive + bias).softclip * drive.lincurve(1, 99, 1, 0.01, -5))"
         },
         "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}": {
@@ -6913,16 +7063,24 @@
           ],
           "functions": [
             {
-              "name": "GFX Tanh",
+              "name": "AbstractFunction.tanh",
               "parameters": [
                 {
-                  "name": "input",
-                  "access": "signal",
-                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
-                  "controls": []
-                },
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "Le signal est multiplié par drive puis décalé de bias avant saturation.",
+                  "controls": [
+                    "drive",
+                    "bias"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "UGen.lincurve",
+              "parameters": [
                 {
-                  "name": "drive",
+                  "name": "this",
                   "access": "direct",
                   "impact": "Multiplicateur avant saturation et compensation du niveau.",
                   "controls": [
@@ -6930,17 +7088,63 @@
                   ]
                 },
                 {
-                  "name": "bias",
-                  "access": "direct",
-                  "impact": "Décalage avant la fonction non linéaire.",
-                  "controls": [
-                    "bias"
-                  ]
+                  "name": "inMin",
+                  "access": "fixed",
+                  "impact": "Borne basse en entrée : 1",
+                  "controls": []
+                },
+                {
+                  "name": "inMax",
+                  "access": "fixed",
+                  "impact": "Borne haute en entrée : 99",
+                  "controls": []
+                },
+                {
+                  "name": "outMin",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne basse : 1",
+                  "controls": []
+                },
+                {
+                  "name": "outMax",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne haute : 0.01",
+                  "controls": []
+                },
+                {
+                  "name": "curve",
+                  "access": "fixed",
+                  "impact": "Courbure de la compensation : -5",
+                  "controls": []
+                },
+                {
+                  "name": "clip",
+                  "access": "fixed",
+                  "impact": "Par défaut, minmax borne les deux extrémités de la plage.",
+                  "controls": []
                 }
               ]
             }
           ],
-          "calls": [],
+          "calls": [
+            {
+              "name": "AbstractFunction.tanh",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "UGen.lincurve",
+              "arguments": [
+                "inMin",
+                "inMax",
+                "outMin",
+                "outMax",
+                "curve",
+                "clip"
+              ],
+              "doc": "UGen"
+            }
+          ],
           "code": "((dry * drive + bias).tanh * drive.lincurve(1, 99, 1, 0.01, -5))"
         },
         "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}": {
@@ -6963,12 +7167,12 @@
           ],
           "functions": [
             {
-              "name": "Sleet DC",
+              "name": "LeakDC.ar",
               "parameters": [
                 {
-                  "name": "input",
+                  "name": "in",
                   "access": "signal",
-                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
                   "controls": []
                 },
                 {
@@ -6978,6 +7182,18 @@
                   "controls": [
                     "coef"
                   ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Gain unitaire par défaut.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
                 }
               ]
             }
@@ -7016,26 +7232,114 @@
           ],
           "functions": [
             {
-              "name": "Sleet Ring",
+              "name": "AbstractFunction.ring1",
               "parameters": [
                 {
-                  "name": "input",
+                  "name": "this",
                   "access": "signal",
-                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
                   "controls": []
                 },
                 {
-                  "name": "ringf",
+                  "name": "function",
+                  "access": "derived",
+                  "impact": "L’oscillateur module le signal et conserve le son direct.",
+                  "controls": [
+                    "ringf"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Aucun adverbe de diffusion explicite.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SinOsc.ar",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "derived",
+                  "impact": "Fréquence en Hz calculée par linexp.",
+                  "controls": [
+                    "ringf"
+                  ]
+                },
+                {
+                  "name": "phase",
+                  "access": "fixed",
+                  "impact": "Phase initiale nulle par défaut.",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Gain unitaire par défaut.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "UGen.linexp",
+              "parameters": [
+                {
+                  "name": "this",
                   "access": "direct",
                   "impact": "Fréquence de modulation exponentielle de 0,001 à 5 000 Hz.",
                   "controls": [
                     "ringf"
                   ]
+                },
+                {
+                  "name": "inMin",
+                  "access": "fixed",
+                  "impact": "Borne basse en entrée : 0",
+                  "controls": []
+                },
+                {
+                  "name": "inMax",
+                  "access": "fixed",
+                  "impact": "Borne haute en entrée : 1",
+                  "controls": []
+                },
+                {
+                  "name": "outMin",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne basse : 0.001",
+                  "controls": []
+                },
+                {
+                  "name": "outMax",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne haute : 5000",
+                  "controls": []
+                },
+                {
+                  "name": "clip",
+                  "access": "fixed",
+                  "impact": "Par défaut, minmax borne les deux extrémités de la plage.",
+                  "controls": []
                 }
               ]
             }
           ],
           "calls": [
+            {
+              "name": "AbstractFunction.ring1",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            },
             {
               "name": "SinOsc.ar",
               "arguments": [
@@ -7045,6 +7349,17 @@
                 "add"
               ],
               "doc": "SinOsc"
+            },
+            {
+              "name": "UGen.linexp",
+              "arguments": [
+                "inMin",
+                "inMax",
+                "outMin",
+                "outMax",
+                "clip"
+              ],
+              "doc": "UGen"
             }
           ],
           "code": "dry.ring1(SinOsc.ar(ringf.linexp(0, 1, 0.001, 5000)))"
@@ -7069,26 +7384,128 @@
           ],
           "functions": [
             {
-              "name": "Sleet Bitcrush",
+              "name": "AbstractFunction.round",
               "parameters": [
                 {
-                  "name": "input",
+                  "name": "this",
                   "access": "signal",
-                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
                   "controls": []
                 },
                 {
-                  "name": "crush",
+                  "name": "function",
+                  "access": "derived",
+                  "impact": "Pas de quantification obtenu par élévation de 0,5 à la puissance du nombre de bits moins un.",
+                  "controls": [
+                    "crush"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Aucun adverbe de diffusion explicite.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SimpleNumber.pow",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "fixed",
+                  "impact": "Base 0,5.",
+                  "controls": []
+                },
+                {
+                  "name": "aNumber",
+                  "access": "derived",
+                  "impact": "Nombre de bits issu de linlin, diminué de un.",
+                  "controls": [
+                    "crush"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Aucun adverbe de diffusion explicite.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "UGen.linlin",
+              "parameters": [
+                {
+                  "name": "this",
                   "access": "direct",
                   "impact": "Réduit la résolution de 16 à 2 bits.",
                   "controls": [
                     "crush"
                   ]
+                },
+                {
+                  "name": "inMin",
+                  "access": "fixed",
+                  "impact": "Borne basse en entrée : 0",
+                  "controls": []
+                },
+                {
+                  "name": "inMax",
+                  "access": "fixed",
+                  "impact": "Borne haute en entrée : 1",
+                  "controls": []
+                },
+                {
+                  "name": "outMin",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne basse : 16",
+                  "controls": []
+                },
+                {
+                  "name": "outMax",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne haute : 2",
+                  "controls": []
+                },
+                {
+                  "name": "clip",
+                  "access": "fixed",
+                  "impact": "Par défaut, minmax borne les deux extrémités de la plage.",
+                  "controls": []
                 }
               ]
             }
           ],
-          "calls": [],
+          "calls": [
+            {
+              "name": "AbstractFunction.round",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "SimpleNumber.pow",
+              "arguments": [
+                "aNumber",
+                "adverb"
+              ],
+              "doc": "SimpleNumber"
+            },
+            {
+              "name": "UGen.linlin",
+              "arguments": [
+                "inMin",
+                "inMax",
+                "outMin",
+                "outMax",
+                "clip"
+              ],
+              "doc": "UGen"
+            }
+          ],
           "code": "dry.round(0.5.pow(crush.linlin(0, 1, 16, 2) - 1))"
         },
         "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}": {
@@ -7111,21 +7528,44 @@
           ],
           "functions": [
             {
-              "name": "Sleet Shaper",
+              "name": "LeakDC.ar",
               "parameters": [
                 {
-                  "name": "input",
-                  "access": "signal",
-                  "impact": "Signal du couloir, un canal de sortie par canal reçu.",
-                  "controls": []
-                },
-                {
-                  "name": "shape",
-                  "access": "direct",
-                  "impact": "Courbure du signal. La limite reprend le clip de Sleet.",
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "Signal saturé selon le coefficient 2 × shape / (1 − shape). Le filtre retire la composante continue.",
                   "controls": [
                     "shape"
                   ]
+                },
+                {
+                  "name": "coef",
+                  "access": "fixed",
+                  "impact": "Coefficient par défaut de LeakDC au débit audio (0,995).",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Gain unitaire par défaut.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.abs",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "Valeur absolue du signal entrant utilisée au dénominateur de la saturation.",
+                  "controls": []
                 }
               ]
             }
@@ -7140,6 +7580,11 @@
                 "add"
               ],
               "doc": "LeakDC"
+            },
+            {
+              "name": "AbstractFunction.abs",
+              "arguments": [],
+              "doc": "AbstractFunction"
             }
           ],
           "code": "LeakDC.ar(((1 + ((2 * shape) / (1 - shape))) * dry) / (1 + (((2 * shape) / (1 - shape)) * dry.abs)))"
