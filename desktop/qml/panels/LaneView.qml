@@ -607,7 +607,7 @@ ColumnLayout {
     property double lastPick: 0
     function select(row, step) {
         lastPick = Date.now();
-        mapSettings.currentLane = row.lane.id;
+        mapSettings.currentLane = LaneMap.rootId(lanes, row.lane.id);
         selectedLane = row.lane.id;
         selectedOwner = row.owner.id;
         selectedStep = step?.id || "";

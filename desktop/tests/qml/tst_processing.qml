@@ -803,6 +803,19 @@ Rectangle {
             return view
         }
 
+        function test_bandSelectionKeepsRootLane() {
+            targets.laneData = mapLanes()
+            const view = mapView("map-src")
+            const band = view.rows.find(row => row.lane.id === "map-low")
+            view.select(band, band.steps[0])
+            compare(view.currentLane, "map-master")
+            compare(view.selectedLane, "map-low")
+            compare(view.selectedOwner, "map-low")
+            compare(view.currentStep.id, "map-comp")
+            view.stepLane(-1)
+            compare(view.currentLane, "map-src")
+        }
+
         function test_laneMapFocusKeepsOtherFrames() {
             targets.laneData=mapLanes(); targets.change=null
             const view=mapView("map-master")
@@ -1499,9 +1512,9 @@ Rectangle {
             verify(button.visible && button.enabled && button.width > 0 && button.height > 0);
             verify(!button.checked);
             compare(loader.item, null);
-            const track = child(button, "switch-track");
-            waitForRendering(track);
-            mouseClick(track);
+            button.forceActiveFocus(Qt.TabFocusReason);
+            tryVerify(() => button.activeFocus);
+            keyClick(Qt.Key_Space);
             compare(puts().length, 1);
             compare(puts()[0].path, "/api/sources/" + stateFixture.sources[0].id + "/viz");
             compare(puts()[0].body.enabled, true);
