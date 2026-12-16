@@ -15,18 +15,18 @@ flowchart LR
     P --> C["Sortie · Cue"]
 ```
 
-Centrez la carte sur **Renoise** pour régler ses effets. Dézoomez pour voir comment Renoise et Mixxx rejoignent **Musique**. Dans la version actuelle, le zoom porte sur les couloirs affichés. [Réunir plusieurs couloirs sur la carte](docs/guide-couloirs.md#cadrer-plusieurs-couloirs)
+Centrez la carte sur **Renoise** pour régler ses effets. Dézoomez pour voir comment Renoise et Mixxx rejoignent **Musique**. Cliquez sur **Tout voir** pour ajuster la session à la fenêtre. [Naviguer sur la carte](docs/guide-couloirs.md#cadrer-plusieurs-couloirs)
 
-[![Couloir Renoise avec trois bandes de fréquences, leurs spectres et l’inspecteur VST3](docs/images/scmixer-renoise.png)](docs/images/scmixer-renoise.png)
+[![Carte de session avec dix entrées, un transit et deux sorties](docs/images/scmixer-carte-session.png)](docs/images/scmixer-carte-session.png)
 
-*Dans cette session, les entrées 1 et 2 de Renoise sont réparties en trois bandes. Les trois spectres permettent de voir ce que reçoit chaque bande avant la sommation.* [Suivre le signal pas à pas](docs/guide-couloirs.md)
+*Session simulée sur le banc Qt.* [Voir la même carte centrée sur Master](docs/images/scmixer-carte-master.png) · [Suivre le signal pas à pas](docs/guide-couloirs.md)
 
 ## SC-DSP · dictionnaire partagé (branche de développement)
 
 Les dix effets de [SC-DSP 1.0.0](https://github.com/timox/SC-DSP/tree/dfbefdbc1cd2872016701985e5111492c05662d3) sont embarqués et utilisables hors connexion. Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). Le [catalogue](https://github.com/timox/SC-DSP/blob/dfbefdbc1cd2872016701985e5111492c05662d3/catalog.json) indique les sources originales et les licences. Les adaptations sont sous GPLv3.
 
 1. Ouvrez **Dictionnaire DSP** et cherchez `SC-DSP` pour parcourir les dix fiches, même sans signal.
-2. Dans **Traitements → Couloirs → Cartes → Bibliothèque**, cherchez `SC-DSP` et insérez par exemple **SC-DSP - Sleet DC** sur un couloir.
+2. Dans **Couloirs → Bibliothèque**, cherchez `SC-DSP` et insérez par exemple **SC-DSP - Sleet DC** sur un couloir.
 3. Sélectionnez la carte. Réglez `coef` dans l’inspecteur. La fiche DSP présente la formule, les arguments, leurs bornes, leur effet et la provenance. Chaque insertion conserve sa formule et ses réglages dans la session.
 
 Pour l’API, utilisez le `variantId` et le `stage` de la bibliothèque de couloir. L’enveloppe de variante `source.lp` fournit les entrées, la sortie et le contournement. L’expression remplace entièrement le filtre natif. Les fiches sont indexées par `variant.def` sous `source.lp.scDsp` dans `GET /api/parameters`. L’import de scripts libres reste exclu. Pour actualiser le catalogue depuis les sources, exécutez `python3 sync.py --mixer ../SCMixer` dans SC-DSP puis régénérez les fixtures Qt.
@@ -97,7 +97,7 @@ L'API est le seul point de passage entre l'interface et le moteur : l'interface 
 
 ## Carte des traitements
 
-Ouvrez **Traitements → Couloirs → Cartes**. La bibliothèque et l’inspecteur utilisent les panneaux communs : redimensionnement par séparateur, repli par onglet latéral et détachement. Les boutons − / + / 100 % et Ctrl + molette règlent le zoom de la carte. Glisser le corps d’une carte change sa position visuelle dans son couloir. Glisser son icône vers un point **+** change l’ordre audio ; Alt et les flèches gauche/droite restent disponibles. Depuis la bibliothèque, déposer un traitement sur un point **+** autorisé ; un dépôt ailleurs ne modifie pas la chaîne.
+Ouvrez **Couloirs**. La bibliothèque et l’inspecteur utilisent les panneaux communs : redimensionnement par séparateur, repli par onglet latéral et détachement. Les boutons − / + / 100 % et Ctrl + molette règlent le zoom de la carte. Glisser le corps d’une carte change sa position visuelle dans son couloir. Glisser son icône vers un point **+** change l’ordre audio ; Alt et les flèches gauche/droite restent disponibles. Depuis la bibliothèque, déposer un traitement sur un point **+** autorisé ; un dépôt ailleurs ne modifie pas la chaîne.
 
 Sur la carte d’un couloir, faites un clic droit sur une liaison pour choisir une action.
 
@@ -116,7 +116,7 @@ Un répartiteur ouvre un sous-couloir par bande. Chaque bande possède ses trait
 
 ## Traitements des sources
 
-Dans **Traitements**, les étages **Passe-haut** et **Passe-bas** d’une source proposent les modèles simples SuperCollider `HPF` et `LPF`. Leur réglage est la fréquence de coupure. Dans **Égaliseur**, un double-clic sur la courbe pose un point (huit au plus, une bande par point). Chaque point prend l’une des formes cloche, coupe-bande, passe-bande, passe-haut, passe-bas (12 ou 24 dB/oct), plateau grave ou plateau aigu. La forme **Passe-bande (BPF)** conserve la région autour de la fréquence centrale et atténue les deux extrémités du spectre. Sa largeur se règle en octaves. Les points traitent le signal en série.
+Dans **Couloirs**, les étapes **Passe-haut** et **Passe-bas** d’une source proposent les modèles simples SuperCollider `HPF` et `LPF`. Leur réglage est la fréquence de coupure. Dans **Égaliseur**, un double-clic sur la courbe pose un point (huit au plus, une bande par point). Chaque point prend l’une des formes cloche, coupe-bande, passe-bande, passe-haut, passe-bas (12 ou 24 dB/oct), plateau grave ou plateau aigu. La forme **Passe-bande (BPF)** conserve la région autour de la fréquence centrale et atténue les deux extrémités du spectre. Sa largeur se règle en octaves. Les points traitent le signal en série.
 
 Dans **Ajouter un insert**, sélectionnez un effet dans la bibliothèque VST3 et choisissez les canaux de la source à traiter. Les autres canaux restent inchangés. [Détails sur l’extension VSTPlugin](docs/vst3/qualification-hote.md).
 
@@ -146,7 +146,7 @@ Sur la carte du couloir de sortie **Master**, faites un clic droit sur **Égalis
 <summary>Voir aussi les traitements d’une source</summary>
 
 
-![Traitements SCMixer](docs/images/scmixer-processing.png)
+![Couloir Renoise en trois bandes dans une version antérieure](docs/images/scmixer-renoise.png)
 
 </details>
 
