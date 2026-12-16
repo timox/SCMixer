@@ -27,7 +27,7 @@ L'interface Qt démarre directement le service moteur avec Node.js et le SuperCo
 
 ## Installer ou mettre à jour
 
-Ouvrir `SCMixer-<version>-Setup.exe`. Ce fichier contient les paquets nécessaires aux installations neuves et aux mises à jour hors ligne. L’alpha met à jour SCMixer dans son dossier habituel et installe tous les composants. La mise à jour retire l’ancienne édition parallèle du dossier SCMixer Alpha au moyen de son propre désinstalleur. Le setup compare les versions des trois composants dans `components.xml`. À version identique, il propose « Réparer SCMixer » : l'installation en place est retirée par son outil de maintenance (`purge`), puis l'assistant réinstalle dans le même dossier. Les sessions de `%LOCALAPPDATA%\SCMixer` sont conservées. Pour une mise à jour, fermer SCMixer et confirmer. Les données de session sont conservées.
+Ouvrir `SCMixer-<version>-Windows-Setup.exe`. Ce fichier contient les paquets nécessaires aux installations neuves et aux mises à jour hors ligne. L’alpha met à jour SCMixer dans son dossier habituel et installe tous les composants. La mise à jour retire l’ancienne édition parallèle du dossier SCMixer Alpha au moyen de son propre désinstalleur. Le setup compare les versions des trois composants dans `components.xml`. À version identique, il propose « Réparer SCMixer » : l'installation en place est retirée par son outil de maintenance (`purge`), puis l'assistant réinstalle dans le même dossier. Les sessions de `%LOCALAPPDATA%\SCMixer` sont conservées. Pour une mise à jour, fermer SCMixer et confirmer. Les données de session sont conservées.
 
 ## Construire
 
@@ -39,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1 -Version 
 
 VSTPlugin est acquis depuis l’archive officielle 0.6.2 avec SHA-256 `778767c62f6d1340826fdb9e79d1f623e15104dfa0ba1d6b9c3a5d9ad376a3ef`. Le build et le workflow vérifient l’archive avant extraction, puis les fichiers copiés. Classes, UGen, auxiliaire et licence sont installés sous `engine/vendor/VSTPlugin`. Une distribution locale explicite reste possible avec `-VstExtension` ou `SCMIXER_VST_EXTENSION`.
 
-Résultat : `installer\dist\SCMixer-X.Y.Z-Setup.exe`. Le staging est temporaire ; les builds existants sont conservés et le script refuse d'écraser un artefact de même version.
+Résultat : `installer\dist\SCMixer-X.Y.Z-Windows-Setup.exe`. Le staging est temporaire ; les builds existants sont conservés et le script refuse d'écraser un artefact de même version.
 
 ## Publier une release
 

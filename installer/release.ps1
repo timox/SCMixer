@@ -52,14 +52,14 @@ Run ctest @('--preset', 'mingw') $desktop
 
 Write-Host '== Installateur'
 & (Join-Path $PSScriptRoot 'build-installer.ps1') -Version $Version
-$setup = Join-Path $PSScriptRoot "dist\SCMixer-$Version-Setup.exe"
+$setup = Join-Path $PSScriptRoot "dist\SCMixer-$Version-Windows-Setup.exe"
 if (-not (Test-Path $setup)) { throw "Installateur absent : $setup" }
 
 Write-Host "== Étiquette $tag et release GitHub"
 Run git @('tag', '-a', $tag, '-m', "SCMixer $Version")
 Run git @('push', 'origin', $tag)
 if ($Notes -eq '') { $Notes = "SCMixer $Version. Prérequis : Node.js 22 ou plus récent, pilote ASIO TimoxVasio. SuperCollider 3.14.1 est embarqué (GPL v3)." }
-$ghArgs = @('release', 'create', $tag, $setup, '--title', "SCMixer $Version", '--notes', $Notes)
+$ghArgs = @('release', 'create', $tag, $setup, '--title', "SCMixer $Version - Windows", '--notes', $Notes)
 if ($Prerelease) { $ghArgs += '--prerelease' }
 Run gh $ghArgs
 Write-Host "Release $tag publiée."

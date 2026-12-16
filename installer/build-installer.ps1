@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Construit l'installateur (Qt Installer Framework) : installer\dist\SCMixer-<Version>-Setup.exe.
+  Construit l'installateur (Qt Installer Framework) : installer\dist\SCMixer-<Version>-Windows-Setup.exe.
 
 .DESCRIPTION
   1. Interface : compilation Release (preset CMake « release »), puis windeployqt.
@@ -54,7 +54,7 @@ $null = Get-Command node, npm
 $env:PATH = "$QtDir\bin;$QtTools\mingw1310_64\bin;$QtTools\CMake_64\bin;$QtTools\Ninja;$env:PATH"
 
 $edition = if ($Alpha) { '-alpha' } else { '' }
-$setup = Join-Path $dist "SCMixer-$Version$edition-Setup.exe"
+$setup = Join-Path $dist "SCMixer-$Version$edition-Windows-Setup.exe"
 if (Test-Path $setup) { throw "Installateur déjà présent : $setup" }
 $probe = [IO.File]::ReadAllText((Join-Path $here 'installed-version.ps1')).Replace('@VERSION@', $Version)
 $nodeScript = [IO.File]::ReadAllText((Join-Path $here 'install-node.ps1'))

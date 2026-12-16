@@ -1,4 +1,6 @@
 name: Installeurs Windows et Linux (manuel)
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && format('SCMixer {0} - {1}', inputs.version, inputs.platform) || format('SCMixer - Windows (essai PR #{0})', github.event.number) }}
 
 # Lancement manuel : compile la branche choisie, dépose les paquets choisis avec leurs empreintes SHA-256.
 # Une release en brouillon est facultative ; aucune publication automatique. Les tests restent ceux de ci.yml.
@@ -170,14 +172,14 @@ jobs:
       - name: Empreintes des livrables
         shell: pwsh
         run: |
-          $setup = "installer/dist/SCMixer-$env:VERSION-Setup.exe"
+          $setup = "installer/dist/SCMixer-$env:VERSION-Windows-Setup.exe"
           if (-not (Test-Path $setup)) { throw "Installateur absent : $setup" }
           $sum = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText((Join-Path $PWD 'installer/dist/SHA256SUMS.txt'), "$sum  SCMixer-$env:VERSION-Setup.exe`n")
+          [IO.File]::WriteAllText((Join-Path $PWD 'installer/dist/SHA256SUMS.txt'), "$sum  SCMixer-$env:VERSION-Windows-Setup.exe`n")
       - name: Livrables Windows
         uses: actions/upload-artifact@v4
         with:
-          name: SCMixer-${{ env.VERSION }}-${{ github.sha }}
+          name: SCMixer-${{ env.VERSION }}-Windows-${{ github.sha }}
           path: |
             installer/dist/*.exe
             installer/dist/SHA256SUMS.txt
@@ -185,7 +187,7 @@ jobs:
       - name: Qualifier la réparation à version identique (installation isolée)
         shell: pwsh
         run: |
-          ./installer/tests/repair-smoke.ps1 -Setup "installer/dist/SCMixer-$env:VERSION-Setup.exe" `
+          ./installer/tests/repair-smoke.ps1 -Setup "installer/dist/SCMixer-$env:VERSION-Windows-Setup.exe" `
             -Version $env:VERSION -Report "$env:GITHUB_WORKSPACE/installer/dist/repair-report.json"
       - name: Journaux de qualification de la réparation
         if: always()
@@ -214,12 +216,12 @@ jobs:
       - uses: actions/download-artifact@v4
         if: inputs.platform != 'Linux'
         with:
-          name: SCMixer-${{ inputs.version }}-${{ github.sha }}
+          name: SCMixer-${{ inputs.version }}-Windows-${{ github.sha }}
           path: windows
       - uses: actions/download-artifact@v4
         if: inputs.platform != 'Windows'
         with:
-          name: SCMixer-Debian13-amd64
+          name: SCMixer-Linux-Debian13-amd64
           path: linux
       - name: Assembler un seul brouillon
         env:
@@ -236,12 +238,12 @@ jobs:
           files=()
           if [[ "$PLATFORM" != Linux ]]; then
             notes+=" Windows : Node.js 22 ou plus récent et TimoxVasio 1.3.5 (API 2.0). SuperCollider 3.14.1 et VSTPlugin 0.6.2 embarqués. Vérifier SHA256SUMS.txt."
-            files+=("windows/SCMixer-$VERSION-Setup.exe" windows/SHA256SUMS.txt)
+            files+=("windows/SCMixer-$VERSION-Windows-Setup.exe" windows/SHA256SUMS.txt)
           fi
           if [[ "$PLATFORM" != Windows ]]; then
             notes+=" Linux : paquet expérimental Debian 13 amd64 pour PipeWire. Vérifier SHA256SUMS."
-            files+=("linux/scmixer_${VERSION}_amd64.deb" linux/SHA256SUMS linux/README.md)
+            files+=("linux/SCMixer-${VERSION}-Linux-amd64.deb" linux/SHA256SUMS linux/README.md)
           fi
-          args=(--draft --target "$GITHUB_SHA" --title "SCMixer $VERSION" --notes "$notes")
+          args=(--draft --target "$GITHUB_SHA" --title "SCMixer $VERSION - $PLATFORM" --notes "$notes")
           if [[ "$PRERELEASE" == true ]]; then args+=(--prerelease); fi
           gh release create "$tag" "${args[@]}" "${files[@]}"
