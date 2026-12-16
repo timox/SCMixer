@@ -94,6 +94,8 @@ Si la lecture décroche quand les traitements sollicitent trop le processeur, le
 
 Le rendu utilise les réglages au démarrage du calcul, la fréquence du moteur et la largeur mono ou stéréo de la source. Il s’arrête à la fin du fichier, sans prolonger les effets. Les traitements placés après le bloc, notamment le Master, restent hors du rendu.
 
+Les **effets VST3** actifs avant l’enregistreur sont rouverts sans éditeur dans le moteur hors ligne. SCMixer y restaure leur programme et les paramètres automatisables. Les inserts contournés laissent passer le signal d’origine. Pour comparer, exportez une première fois avec l’effet actif, puis une seconde fois avec **Contourner**. Si un plug-in refuse la sauvegarde ou la réouverture, consultez l’erreur dans l’inspecteur. Certains effets exigent une licence permettant une seconde instance.
+
 Un seul rendu peut être lancé à la fois. Les entrées en direct, les bus et le Master conservent l’enregistrement en temps réel. Un insert VST3 non reproductible, une commande externe ou un lecteur supplémentaire avant le bloc peuvent empêcher le rendu. L’inspecteur signale alors l’erreur. Retirer ou contourner le bloc ou arrêter le moteur annule le calcul.
 
 Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).

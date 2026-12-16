@@ -5,7 +5,7 @@
   var record = program[\records][stepId], group = source[\group], width = source[\width];
   var path = source[\file][\path], file = SoundFile.openRead(path), frames, channels;
   var answer, cond = Condition(false), resp, cursor = 2, parseNode;
-  var commands = List.new, defs = Set.new, found = false, started = false, add;
+  var commands = List.new, defs = Set.new, found = false, started = false, add, insert, pending;
   if(file.isNil) { Error("Fichier audio illisible").throw };
   channels = file.numChannels;
   frames = (file.numFrames * (~mxServer.sampleRate / file.sampleRate)).round.asInteger;
@@ -21,7 +21,7 @@
   } { resp.free };
   if(answer.isNil) { Error("Aucune réponse du groupe audio").throw };
   add = { |def, vals|
-    var name = def.name, pairs = List.new;
+    var name = def.name, pairs = List.new, node;
     if(defs.includes(name).not) {
       var defFile = filename ++ "." ++ defs.size ++ ".scsyndef";
       if(def.children.any { |u| [SendPeakRMS, SendReply].includes(u.class) }) {
@@ -37,7 +37,39 @@
       if(value.isNumber.not) { Error("Contrôle externe : " ++ key).throw };
       pairs.add(key); pairs.add(value)
     };
-    commands.add([\s_new, name, 1000 + commands.size, 1, 1] ++ pairs.asArray)
+    node = 1000 + commands.size;
+    commands.add([\s_new, name, node, 1, 1] ++ pairs.asArray);
+    node
+  };
+  // Reuse the controller's UGen index, but address only the new NRT synth.
+  insert = { |id, name, vals|
+    var slot = ~mxVstSlots.detect { |item| item[\fx].notNil and: { item[\fx].nodeID == id } };
+    var ctrl, node, preset, send;
+    if(slot.isNil) { Error("Insert VST3 introuvable : " ++ name).throw };
+    pending = (id:slot[\selector].nodeID, bypass:vals[\bypass]);
+    if(vals[\bypass] == 0) {
+      ctrl = slot[\controller];
+      if(ctrl.isNil or: { ctrl.isOpen.not }) { Error("VST3 non chargé : " ++ slot[\pluginPath]).throw };
+      node = add.(SynthDescLib.global.at(name).def, vals);
+      preset = filename ++ "." ++ node ++ ".vstpreset";
+      ~mxVstProgram.(ctrl, preset, true);
+      send = { |msg| msg[1] = node; commands.add(msg) };
+      send.(ctrl.openMsg(slot[\pluginPath], false, false, \auto));
+      send.(ctrl.readProgramMsg(preset, false));
+      // Some effects omit host-controlled parameters from their saved state.
+      File.use(preset ++ ".params", "r", { |f|
+        var args = List.new;
+        ctrl.numParameters.do { |i|
+          var line = f.getLine;
+          if(line.isNil) { Error("Paramètres VST3 incomplets").throw };
+          if(ctrl.info.parameters[i].automatable == true) {
+            args.add(i); args.add(line.asFloat);
+            if(args.size == 64) { send.(ctrl.setMsg(*args.asArray)); args.clear }
+          }
+        };
+        if(args.notEmpty) { send.(ctrl.setMsg(*args.asArray)) }
+      })
+    }
   };
   commands.add([\g_new, 1, 0, 0]);
   commands.add([\b_alloc, 0, 65536, channels]);
@@ -53,6 +85,14 @@
       count.do { vals[answer[cursor].asSymbol] = answer[cursor+1]; cursor = cursor + 2 };
       if(found.not) {
         case
+        { pending.notNil } {
+          if(id != pending[\id] or: { vals[\bypass] != pending[\bypass] }) {
+            Error("Retour VST3 incohérent").throw
+          };
+          if(vals[\bypass] == 0) { add.(SynthDescLib.global.at(name).def, vals) };
+          pending = nil
+        }
+        { name.asString.beginsWith("mx_vst3_") } { insert.(id, name, vals) }
         { id == record[\node].nodeID } {
           var tap = ~mxLaneDefs.(width).detect { |d| d.name == ~mxDefName.(\laneTap,width) };
           add.(tap, (bus:record[\bus], left:0)); found = true
@@ -70,7 +110,7 @@
           if(desc.isNil or: { desc.def.isNil }) { Error("Définition absente : " ++ name).throw };
           add.(desc.def, vals)
         }
-        { true } { Error("Nœud non pris en charge avant le rendu (vérifiez les inserts VST3) : " ++ name).throw }
+        { true } { Error("Nœud non pris en charge avant le rendu : " ++ name).throw }
       }
     } { size.do { parseNode.value } }
   };

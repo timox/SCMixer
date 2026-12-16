@@ -230,7 +230,7 @@
   if(wet.index.isNil) { Error("Bus de retour VST3 indisponible").throw };
   fx = Synth.basicNew(fxDef, ~mxServer);
   selector = Synth.basicNew(returnDef, ~mxServer);
-  slot = (sourceId: sourceId, source: source, fx: fx, selector: selector, wet: wet, bus: source[\bus], width: width);
+  slot = (pluginPath: pluginPath, sourceId: sourceId, source: source, fx: fx, selector: selector, wet: wet, bus: source[\bus], width: width);
   ~mxVstSlots[instanceId] = slot;
   try {
     tree = ~mxQueryStageGroup.(group, [

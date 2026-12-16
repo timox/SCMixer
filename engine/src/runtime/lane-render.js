@@ -51,7 +51,17 @@ export async function finishWave(file, { frames, channels, sampleRate, sampleFor
   }
 }
 
-export async function renderLane({ prepare, file, executable, signal, options, channels, sampleFormat, sampleRate }) {
+export async function renderLane({
+  prepare,
+  file,
+  executable,
+  vstExtension,
+  signal,
+  options,
+  channels,
+  sampleFormat,
+  sampleRate,
+}) {
   const dir = mkdtempSync(path.join(path.dirname(file), '.scmixer-'));
   try {
     const score = path.join(dir, 'score.osc'),
@@ -65,7 +75,16 @@ export async function renderLane({ prepare, file, executable, signal, options, c
     if (disk.bavail * disk.bsize < bytes + RECORDING_MIN_FREE_BYTES)
       throw Error('Espace disque insuffisant pour le rendu.');
     const { blockSize, numAudioBusChannels, numWireBufs, maxNodes, memSize } = options;
+    const hasVst = (await fs.readdir(dir)).some((name) => name.endsWith('.vstpreset'));
+    if (hasVst && !vstExtension) throw Error('Extension VST3 indisponible pour le rendu.');
+    const plugins = path.isAbsolute(executable)
+      ? path.join(path.dirname(executable), 'plugins')
+      : process.env.SC_PLUGIN_PATH;
+    const search = [plugins, hasVst && path.join(vstExtension, 'plugins')].filter(Boolean).join(path.delimiter);
     const args = [
+      ...(search ? ['-U', search] : []),
+      '-Z',
+      blockSize,
       '-D',
       0,
       '-i',
@@ -92,7 +111,8 @@ export async function renderLane({ prepare, file, executable, signal, options, c
     ];
     await new Promise((resolve, reject) => {
       const child = spawn(executable, args.map(String), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      let failure;
+      let failure,
+        tail = '';
       const cancel = () => child.kill();
       signal.addEventListener('abort', cancel, { once: true });
       if (signal.aborted) cancel();
@@ -104,8 +124,9 @@ export async function renderLane({ prepare, file, executable, signal, options, c
         let previous = '';
         pipe.on('data', (data) => {
           const msg = previous + data;
+          tail = (tail + data).slice(-600);
           if (
-            /FAILURE IN SERVER|exception in GraphDef|NRT synthesis failed|ERROR:|UGen .*not (installed|defined)|could not open|failed to open/i.test(
+            /FAILURE IN SERVER|exception in GraphDef|NRT synthesis failed|ERROR:|UGen .*not (installed|defined)|could not open|failed to open|couldn't (open|load|read program)|VSTPlugin: (no plugin|couldn't set|plugin crashed)|not a valid VST/i.test(
               msg,
             )
           )
@@ -116,7 +137,7 @@ export async function renderLane({ prepare, file, executable, signal, options, c
       child.once('close', (code) => {
         signal.removeEventListener('abort', cancel);
         if (failure || code !== 0 || signal.aborted)
-          reject(failure ?? signal.reason ?? Error('Échec du rendu SuperCollider (' + code + ').'));
+          reject(failure ?? signal.reason ?? Error('Échec du rendu SuperCollider (' + code + '). ' + tail));
         else resolve();
       });
     });
