@@ -536,6 +536,11 @@ test('source fichier : sans entrée TimoxVasio, lecture en place, retour au déb
   const created = await h.call('POST', '/api/sources', { file: { path: wav } });
   assert.equal(created.status, 201, JSON.stringify(created.body));
   const source = created.body;
+  // Le lecteur de fichier ne lit pas mul ni add : refusés plutôt que confirmés sans effet ; le gain reste réglable.
+  const mul = await h.call('PATCH', `/api/sources/${source.id}/processing/input`, { mul: 0 });
+  assert.equal(mul.status, 400, JSON.stringify(mul.body));
+  const gain = await h.call('PATCH', `/api/sources/${source.id}/processing/input`, { gain: 0.25 });
+  assert.equal(gain.status, 200, JSON.stringify(gain.body));
   assert.deepEqual(source.inputs, []);
   assert.equal(source.width, 2);
   assert.equal(source.displayName, 'Mon morceau');

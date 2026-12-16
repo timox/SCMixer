@@ -215,6 +215,10 @@ export function setSourceStage(session, id, stage, value, partial = false) {
     stageValue(source.processing[stage], value, partial),
     `Étage ${stage}`,
   );
+  // Source fichier : la prise est le lecteur de fichier, qui ne lit ni mul ni add (réglages de SoundIn).
+  const current = source.processing.input;
+  if (source.file && stage === 'input' && (data.mul !== current.mul || data.add !== current.add))
+    throw fail('VALIDATION', 'Une source fichier n’a pas de multiplicateur ni de décalage d’entrée : réglez le gain.');
   return edit(session, (draft) =>
     setFixedStage(draft, 'source', id, stage, data, keptVariant(source.variants?.[stage], data)),
   );
