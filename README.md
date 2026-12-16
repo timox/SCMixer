@@ -8,6 +8,18 @@
 
 *Dans cette session, les entrées 1 et 2 de Renoise sont réparties en trois bandes. Les trois spectres permettent de voir ce que reçoit chaque bande avant la sommation.* [Suivre le signal pas à pas](docs/guide-couloirs.md)
 
+## SC-DSP · dictionnaire partagé (branche de développement)
+
+Les dix effets de [SC-DSP 1.0.0](https://github.com/timox/SC-DSP/tree/dfbefdbc1cd2872016701985e5111492c05662d3) sont embarqués et utilisables hors connexion. Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). Le [catalogue](https://github.com/timox/SC-DSP/blob/dfbefdbc1cd2872016701985e5111492c05662d3/catalog.json) indique les sources originales et les licences. Les adaptations sont sous GPLv3.
+
+1. Ouvrez **Dictionnaire DSP** et cherchez `SC-DSP` pour parcourir les dix fiches, même sans signal.
+2. Dans **Traitements → Couloirs → Bibliothèque**, cherchez `SC-DSP` et insérez par exemple **SC-DSP - Sleet DC** sur un couloir.
+3. Sélectionnez la carte. Réglez `coef` dans l’inspecteur. La fiche DSP présente la formule, les arguments, leurs bornes, leur effet et la provenance. Chaque insertion conserve sa formule et ses réglages dans la session.
+
+Pour l’API, utilisez le `variantId` et le `stage` de la bibliothèque de couloir. L’enveloppe de variante `source.lp` fournit les entrées, la sortie et le contournement. L’expression remplace entièrement le filtre natif. Les fiches sont indexées par `variant.def` sous `source.lp.scDsp` dans `GET /api/parameters`. L’import de scripts libres reste exclu. Pour actualiser le catalogue depuis les sources, exécutez `python3 sync.py --mixer ../SCMixer` dans SC-DSP puis régénérez les fixtures Qt.
+
+**Niveau d’écoute** — Commencez à faible volume. Les filtres GFX conservent leurs gains initiaux de +3 ou +6 dB, avec une borne basse de −120 dB au lieu de −∞. Le RQ initial des filtres résonants est de 0,1. Surveillez les crêtes et gardez la fréquence de coupure sous la moitié de la fréquence d’échantillonnage.
+
 ### Exemple · préparer le prochain morceau au casque
 
 Pendant que Mixxx diffuse un morceau dans la salle, vous voulez écouter une boucle créée dans Renoise avant de l’ajouter au mix. **TimoxVasio** amène les deux sons sur des entrées séparées. Dans **SCMixer**, envoyez la boucle uniquement vers la préécoute (Cue), puis vers le mix principal (Master) quand vous êtes prêt.

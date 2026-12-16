@@ -6515,6 +6515,1080 @@
         "page": "filters",
         "graph": "filterResponse",
         "filter": "lowpass"
+      },
+      "scDsp": {
+        "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}": {
+          "id": "gfx.lpf",
+          "name": "GFX LPF",
+          "synthDef": "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}",
+          "def": "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}",
+          "summary": "Passe-bas. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.lpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXLPF1.sc",
+          "label": "SC-DSP - GFX LPF",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 20,
+              "max": 20000,
+              "default": 440,
+              "unit": "Hz",
+              "help": "Fréquence de coupure du filtre."
+            },
+            {
+              "name": "levelDb",
+              "min": -120,
+              "max": 12,
+              "default": 3,
+              "unit": "dB",
+              "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+            }
+          ],
+          "functions": [
+            {
+              "name": "LPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "Fréquence de coupure du filtre.",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "derived",
+                  "impact": "Gain de sortie en amplitude calculé par dbamp à partir du niveau en dB.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "LPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "mul",
+                "add"
+              ],
+              "doc": "LPF"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "LPF.ar(dry, hz, levelDb.dbamp)"
+        },
+        "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}": {
+          "id": "gfx.hpf",
+          "name": "GFX HPF",
+          "synthDef": "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}",
+          "def": "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}",
+          "summary": "Passe-haut. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.hpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXHPF1.sc",
+          "label": "SC-DSP - GFX HPF",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 20,
+              "max": 20000,
+              "default": 440,
+              "unit": "Hz",
+              "help": "Fréquence de coupure du filtre."
+            },
+            {
+              "name": "levelDb",
+              "min": -120,
+              "max": 12,
+              "default": 3,
+              "unit": "dB",
+              "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+            }
+          ],
+          "functions": [
+            {
+              "name": "HPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "Fréquence de coupure du filtre.",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "derived",
+                  "impact": "Gain de sortie en amplitude calculé par dbamp à partir du niveau en dB.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "HPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "mul",
+                "add"
+              ],
+              "doc": "HPF"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "HPF.ar(dry, hz, levelDb.dbamp)"
+        },
+        "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}": {
+          "id": "gfx.rlpf",
+          "name": "GFX RLPF",
+          "synthDef": "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}",
+          "def": "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}",
+          "summary": "Passe-bas résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.rlpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRLPF.sc",
+          "label": "SC-DSP - GFX RLPF",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 20,
+              "max": 20000,
+              "default": 440,
+              "unit": "Hz",
+              "help": "Fréquence de coupure du filtre."
+            },
+            {
+              "name": "resQ",
+              "min": 0.001,
+              "max": 1,
+              "default": 0.1,
+              "unit": "",
+              "help": "Inverse du facteur Q. Une valeur basse accentue la résonance."
+            },
+            {
+              "name": "levelDb",
+              "min": -120,
+              "max": 12,
+              "default": 6,
+              "unit": "dB",
+              "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+            }
+          ],
+          "functions": [
+            {
+              "name": "RLPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "Fréquence de coupure du filtre.",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "rq",
+                  "access": "direct",
+                  "impact": "Inverse du facteur Q. Une valeur basse accentue la résonance.",
+                  "controls": [
+                    "resQ"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "derived",
+                  "impact": "Gain de sortie en amplitude calculé par dbamp à partir du niveau en dB.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "RLPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "doc": "RLPF"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "RLPF.ar(dry, hz, resQ, levelDb.dbamp)"
+        },
+        "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}": {
+          "id": "gfx.rhpf",
+          "name": "GFX RHPF",
+          "synthDef": "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}",
+          "def": "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}",
+          "summary": "Passe-haut résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.rhpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRHPF.sc",
+          "label": "SC-DSP - GFX RHPF",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 20,
+              "max": 20000,
+              "default": 440,
+              "unit": "Hz",
+              "help": "Fréquence de coupure du filtre."
+            },
+            {
+              "name": "resQ",
+              "min": 0.001,
+              "max": 1,
+              "default": 0.1,
+              "unit": "",
+              "help": "Inverse du facteur Q. Une valeur basse accentue la résonance."
+            },
+            {
+              "name": "levelDb",
+              "min": -120,
+              "max": 12,
+              "default": 6,
+              "unit": "dB",
+              "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+            }
+          ],
+          "functions": [
+            {
+              "name": "RHPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "Fréquence de coupure du filtre.",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "rq",
+                  "access": "direct",
+                  "impact": "Inverse du facteur Q. Une valeur basse accentue la résonance.",
+                  "controls": [
+                    "resQ"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "derived",
+                  "impact": "Gain de sortie en amplitude calculé par dbamp à partir du niveau en dB.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞.",
+                  "controls": [
+                    "levelDb"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "RHPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "doc": "RHPF"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "RHPF.ar(dry, hz, resQ, levelDb.dbamp)"
+        },
+        "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}": {
+          "id": "gfx.soft",
+          "name": "GFX Soft",
+          "synthDef": "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}",
+          "def": "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}",
+          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.0.0 · gfx.soft · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXSoft.sc",
+          "label": "SC-DSP - GFX Soft",
+          "category": "Saturation",
+          "parameters": [
+            {
+              "name": "drive",
+              "min": 1,
+              "max": 99,
+              "default": 5,
+              "unit": "",
+              "help": "Multiplicateur avant saturation et compensation du niveau."
+            },
+            {
+              "name": "bias",
+              "min": 0,
+              "max": 1,
+              "default": 0.05,
+              "unit": "",
+              "help": "Décalage avant la fonction non linéaire."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.softclip",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "Le signal est multiplié par drive puis décalé de bias avant saturation.",
+                  "controls": [
+                    "drive",
+                    "bias"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "UGen.lincurve",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "Multiplicateur avant saturation et compensation du niveau.",
+                  "controls": [
+                    "drive"
+                  ]
+                },
+                {
+                  "name": "inMin",
+                  "access": "fixed",
+                  "impact": "Borne basse en entrée : 1",
+                  "controls": []
+                },
+                {
+                  "name": "inMax",
+                  "access": "fixed",
+                  "impact": "Borne haute en entrée : 99",
+                  "controls": []
+                },
+                {
+                  "name": "outMin",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne basse : 1",
+                  "controls": []
+                },
+                {
+                  "name": "outMax",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne haute : 0.01",
+                  "controls": []
+                },
+                {
+                  "name": "curve",
+                  "access": "fixed",
+                  "impact": "Courbure de la compensation : -5",
+                  "controls": []
+                },
+                {
+                  "name": "clip",
+                  "access": "fixed",
+                  "impact": "Par défaut, minmax borne les deux extrémités de la plage.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.softclip",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "UGen.lincurve",
+              "arguments": [
+                "inMin",
+                "inMax",
+                "outMin",
+                "outMax",
+                "curve",
+                "clip"
+              ],
+              "doc": "UGen"
+            }
+          ],
+          "code": "((dry * drive + bias).softclip * drive.lincurve(1, 99, 1, 0.01, -5))"
+        },
+        "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}": {
+          "id": "gfx.tanh",
+          "name": "GFX Tanh",
+          "synthDef": "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}",
+          "def": "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}",
+          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.0.0 · gfx.tanh · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXTanh.sc",
+          "label": "SC-DSP - GFX Tanh",
+          "category": "Saturation",
+          "parameters": [
+            {
+              "name": "drive",
+              "min": 1,
+              "max": 99,
+              "default": 25,
+              "unit": "",
+              "help": "Multiplicateur avant saturation et compensation du niveau."
+            },
+            {
+              "name": "bias",
+              "min": 0,
+              "max": 1,
+              "default": 0.05,
+              "unit": "",
+              "help": "Décalage avant la fonction non linéaire."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.tanh",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "Le signal est multiplié par drive puis décalé de bias avant saturation.",
+                  "controls": [
+                    "drive",
+                    "bias"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "UGen.lincurve",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "Multiplicateur avant saturation et compensation du niveau.",
+                  "controls": [
+                    "drive"
+                  ]
+                },
+                {
+                  "name": "inMin",
+                  "access": "fixed",
+                  "impact": "Borne basse en entrée : 1",
+                  "controls": []
+                },
+                {
+                  "name": "inMax",
+                  "access": "fixed",
+                  "impact": "Borne haute en entrée : 99",
+                  "controls": []
+                },
+                {
+                  "name": "outMin",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne basse : 1",
+                  "controls": []
+                },
+                {
+                  "name": "outMax",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne haute : 0.01",
+                  "controls": []
+                },
+                {
+                  "name": "curve",
+                  "access": "fixed",
+                  "impact": "Courbure de la compensation : -5",
+                  "controls": []
+                },
+                {
+                  "name": "clip",
+                  "access": "fixed",
+                  "impact": "Par défaut, minmax borne les deux extrémités de la plage.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.tanh",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "UGen.lincurve",
+              "arguments": [
+                "inMin",
+                "inMax",
+                "outMin",
+                "outMax",
+                "curve",
+                "clip"
+              ],
+              "doc": "UGen"
+            }
+          ],
+          "code": "((dry * drive + bias).tanh * drive.lincurve(1, 99, 1, 0.01, -5))"
+        },
+        "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}": {
+          "id": "sleet.dc",
+          "name": "Sleet DC",
+          "synthDef": "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}",
+          "def": "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}",
+          "summary": "Atténue la composante continue sur chaque canal. · SC-DSP 1.0.0 · sleet.dc · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/dynamics.scd",
+          "label": "SC-DSP - Sleet DC",
+          "category": "Dynamics",
+          "parameters": [
+            {
+              "name": "coef",
+              "min": 0,
+              "max": 0.99999,
+              "default": 0.995,
+              "unit": "",
+              "help": "Coefficient du filtre. Proche de 1, il préserve davantage le grave."
+            }
+          ],
+          "functions": [
+            {
+              "name": "LeakDC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
+                  "controls": []
+                },
+                {
+                  "name": "coef",
+                  "access": "direct",
+                  "impact": "Coefficient du filtre. Proche de 1, il préserve davantage le grave.",
+                  "controls": [
+                    "coef"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Gain unitaire par défaut.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "LeakDC.ar",
+              "arguments": [
+                "in",
+                "coef",
+                "mul",
+                "add"
+              ],
+              "doc": "LeakDC"
+            }
+          ],
+          "code": "LeakDC.ar(dry, coef)"
+        },
+        "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}": {
+          "id": "sleet.ring",
+          "name": "Sleet Ring",
+          "synthDef": "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}",
+          "def": "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}",
+          "summary": "Modulation en anneau avec conservation du signal direct. · SC-DSP 1.0.0 · sleet.ring · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "label": "SC-DSP - Sleet Ring",
+          "category": "Modulation",
+          "parameters": [
+            {
+              "name": "ringf",
+              "min": 0,
+              "max": 1,
+              "default": 0.5,
+              "unit": "",
+              "help": "Fréquence de modulation exponentielle de 0,001 à 5 000 Hz."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.ring1",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "derived",
+                  "impact": "L’oscillateur module le signal et conserve le son direct.",
+                  "controls": [
+                    "ringf"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Aucun adverbe de diffusion explicite.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SinOsc.ar",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "derived",
+                  "impact": "Fréquence en Hz calculée par linexp.",
+                  "controls": [
+                    "ringf"
+                  ]
+                },
+                {
+                  "name": "phase",
+                  "access": "fixed",
+                  "impact": "Phase initiale nulle par défaut.",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Gain unitaire par défaut.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "UGen.linexp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "Fréquence de modulation exponentielle de 0,001 à 5 000 Hz.",
+                  "controls": [
+                    "ringf"
+                  ]
+                },
+                {
+                  "name": "inMin",
+                  "access": "fixed",
+                  "impact": "Borne basse en entrée : 0",
+                  "controls": []
+                },
+                {
+                  "name": "inMax",
+                  "access": "fixed",
+                  "impact": "Borne haute en entrée : 1",
+                  "controls": []
+                },
+                {
+                  "name": "outMin",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne basse : 0.001",
+                  "controls": []
+                },
+                {
+                  "name": "outMax",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne haute : 5000",
+                  "controls": []
+                },
+                {
+                  "name": "clip",
+                  "access": "fixed",
+                  "impact": "Par défaut, minmax borne les deux extrémités de la plage.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.ring1",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "SinOsc.ar",
+              "arguments": [
+                "freq",
+                "phase",
+                "mul",
+                "add"
+              ],
+              "doc": "SinOsc"
+            },
+            {
+              "name": "UGen.linexp",
+              "arguments": [
+                "inMin",
+                "inMax",
+                "outMin",
+                "outMax",
+                "clip"
+              ],
+              "doc": "UGen"
+            }
+          ],
+          "code": "dry.ring1(SinOsc.ar(ringf.linexp(0, 1, 0.001, 5000)))"
+        },
+        "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}": {
+          "id": "sleet.bitcrush",
+          "name": "Sleet Bitcrush",
+          "synthDef": "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}",
+          "def": "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}",
+          "summary": "Quantification par arrondi du signal. · SC-DSP 1.0.0 · sleet.bitcrush · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "label": "SC-DSP - Sleet Bitcrush",
+          "category": "Lo-fi",
+          "parameters": [
+            {
+              "name": "crush",
+              "min": 0,
+              "max": 1,
+              "default": 0.1,
+              "unit": "",
+              "help": "Réduit la résolution de 16 à 2 bits."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.round",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "Signal entrant du couloir, traité canal par canal.",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "derived",
+                  "impact": "Pas de quantification obtenu par élévation de 0,5 à la puissance du nombre de bits moins un.",
+                  "controls": [
+                    "crush"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Aucun adverbe de diffusion explicite.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SimpleNumber.pow",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "fixed",
+                  "impact": "Base 0,5.",
+                  "controls": []
+                },
+                {
+                  "name": "aNumber",
+                  "access": "derived",
+                  "impact": "Nombre de bits issu de linlin, diminué de un.",
+                  "controls": [
+                    "crush"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Aucun adverbe de diffusion explicite.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "UGen.linlin",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "Réduit la résolution de 16 à 2 bits.",
+                  "controls": [
+                    "crush"
+                  ]
+                },
+                {
+                  "name": "inMin",
+                  "access": "fixed",
+                  "impact": "Borne basse en entrée : 0",
+                  "controls": []
+                },
+                {
+                  "name": "inMax",
+                  "access": "fixed",
+                  "impact": "Borne haute en entrée : 1",
+                  "controls": []
+                },
+                {
+                  "name": "outMin",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne basse : 16",
+                  "controls": []
+                },
+                {
+                  "name": "outMax",
+                  "access": "fixed",
+                  "impact": "Valeur à la borne haute : 2",
+                  "controls": []
+                },
+                {
+                  "name": "clip",
+                  "access": "fixed",
+                  "impact": "Par défaut, minmax borne les deux extrémités de la plage.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.round",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "SimpleNumber.pow",
+              "arguments": [
+                "aNumber",
+                "adverb"
+              ],
+              "doc": "SimpleNumber"
+            },
+            {
+              "name": "UGen.linlin",
+              "arguments": [
+                "inMin",
+                "inMax",
+                "outMin",
+                "outMax",
+                "clip"
+              ],
+              "doc": "UGen"
+            }
+          ],
+          "code": "dry.round(0.5.pow(crush.linlin(0, 1, 16, 2) - 1))"
+        },
+        "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}": {
+          "id": "sleet.shaper",
+          "name": "Sleet Shaper",
+          "synthDef": "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}",
+          "def": "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}",
+          "summary": "Saturation rationnelle suivie du filtre anti-continu. · SC-DSP 1.0.0 · sleet.shaper · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "label": "SC-DSP - Sleet Shaper",
+          "category": "Saturation",
+          "parameters": [
+            {
+              "name": "shape",
+              "min": 0,
+              "max": 0.9,
+              "default": 0,
+              "unit": "",
+              "help": "Courbure du signal. La limite reprend le clip de Sleet."
+            }
+          ],
+          "functions": [
+            {
+              "name": "LeakDC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "Signal saturé selon le coefficient 2 × shape / (1 − shape). Le filtre retire la composante continue.",
+                  "controls": [
+                    "shape"
+                  ]
+                },
+                {
+                  "name": "coef",
+                  "access": "fixed",
+                  "impact": "Coefficient par défaut de LeakDC au débit audio (0,995).",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Gain unitaire par défaut.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Aucun décalage en sortie par défaut.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.abs",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "Valeur absolue du signal entrant utilisée au dénominateur de la saturation.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "LeakDC.ar",
+              "arguments": [
+                "in",
+                "coef",
+                "mul",
+                "add"
+              ],
+              "doc": "LeakDC"
+            },
+            {
+              "name": "AbstractFunction.abs",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "LeakDC.ar(((1 + ((2 * shape) / (1 - shape))) * dry) / (1 + (((2 * shape) / (1 - shape)) * dry.abs)))"
+        }
       }
     },
     "pitch": {

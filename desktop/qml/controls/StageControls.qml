@@ -52,7 +52,9 @@ Rectangle {
         const nativeFields = descriptors?.fields || [];
         const variables = (appliedVariant?.controls || []).map(c => Object.assign({}, c, {
             key: c.name, label: c.name, type: "number", variable: true,
-            description: qsTr("Variable de la formule de %1").arg(appliedVariant.name)
+            unit: descriptors?.implementation?.parameters?.find(p => p.name === c.name)?.unit || "",
+            description: descriptors?.implementation?.parameters?.find(p => p.name === c.name)?.help
+                         || qsTr("Variable de la formule de %1").arg(appliedVariant.name)
         }));
         const all = variables.concat(nativeFields);
         if (!keys || keys.length === 0)

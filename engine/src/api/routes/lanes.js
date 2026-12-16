@@ -1,3 +1,4 @@
+import { laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { ApiError } from '../../contract/errors.js';
 import { z } from 'zod';
@@ -67,7 +68,7 @@ function presentLane(lane, session, engine, variants) {
   lane = structuredClone(lane);
   const width = widthOf(session, lane);
   const models = variants
-    ? [...variants.natives, ...variants.read()].filter((v) => v.scope === 'source' || width === 2)
+    ? [...variants.natives, ...laneEffects(), ...variants.read()].filter((v) => v.scope === 'source' || width === 2)
     : [];
   const band = lane.kind === 'band';
   lane.instrumented =
@@ -270,7 +271,7 @@ export function registerLaneRoutes(api, engine, variants) {
         assertLocal(req, 'Commande VST3 locale attendue.');
         effect = await engine.vstCatalog.describe(data.pluginPath);
       }
-      const variant = data.variantId ? variants.get(data.variantId) : undefined;
+      const variant = data.variantId ? (laneEffect(data.variantId) ?? variants.get(data.variantId)) : undefined;
       await change(req, res, data.revision, (lane, next) => {
         if (
           variant &&
@@ -299,7 +300,7 @@ export function registerLaneRoutes(api, engine, variants) {
         assertLocal(req, 'Commande VST3 locale attendue.');
         effect = await engine.vstCatalog.describe(data.pluginPath);
       }
-      const variant = data.variantId ? variants.get(data.variantId) : undefined;
+      const variant = data.variantId ? (laneEffect(data.variantId) ?? variants.get(data.variantId)) : undefined;
       await change(req, res, data.revision, (lane, next) => {
         if (variant && variant.stage !== data.stage)
           throw new ApiError('VALIDATION', 400, 'Cette variante est incompatible avec cet étage.');

@@ -46,7 +46,7 @@ Item {
         filter.clear()
         const ref = payload.stageRef || {}
         const matches = rows.filter(row => row.scope === ref.scope && row.stage === ref.stage)
-        const match = matches[0] || rows.find(row => row.descriptor.implementation?.synthDef === ref.def)
+        const match = rows.find(row => row.descriptor.implementation?.id === ref.model && row.section === "SC-DSP") || matches[0] || rows.find(row => row.descriptor.implementation?.synthDef === ref.def)
         selectedKey = match?.key || ""
         requested = payload
         compactPanel = ""

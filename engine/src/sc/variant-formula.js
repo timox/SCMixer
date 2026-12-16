@@ -27,13 +27,32 @@ const ugens = Object.freeze({
   HPF: 1,
   Limiter: 3,
   LPF: 1,
+  LeakDC: 1,
+  SinOsc: 1,
   MixetteFaustRMS: 7,
   MoogFF: 1,
   RHPF: 1,
   RLPF: 1,
   SOS: 1,
 });
-const methods = Object.freeze({ abs: 0, reciprocal: 0, dbamp: 0, squared: 0, min: 1, max: 1, clip: 2, madd: 2 });
+const methods = Object.freeze({
+  lincurve: 5,
+  linexp: 4,
+  linlin: 4,
+  softclip: 0,
+  tanh: 0,
+  ring1: 1,
+  round: 1,
+  pow: 1,
+  abs: 0,
+  reciprocal: 0,
+  dbamp: 0,
+  squared: 0,
+  min: 1,
+  max: 1,
+  clip: 2,
+  madd: 2,
+});
 const binary = new Set(['+', '-', '*', '/']);
 const number = /^\d/;
 

@@ -9,6 +9,7 @@ import "../controls"
 import "../espace"
 import "LanePresentation.js" as Presentation
 import "LaneMap.js" as LaneMap
+import "../tabs/DspDictionary.js" as Dictionary
 import "../controls/Contract.js" as Contract
 
 ColumnLayout {
@@ -873,7 +874,9 @@ ColumnLayout {
         if (step?.stage === "laneRecord") return parameters?.internalSynthDefs?.["mx_laneRecord_{width}"];
         if (step?.stage === "laneClip")
             return parameters?.internalSynthDefs?.[step.settings?.oversample ? "mx_laneClip2x_{width}" : "mx_laneClip_{width}"];
-        return parameters?.[step?.custom ? step.scope || "source" : lane?.kind]?.[step?.stage];
+        const base = parameters?.[step?.custom ? step.scope || "source" : lane?.kind]?.[step?.stage];
+        const effect = base?.scDsp?.[step?.variant?.def];
+        return effect ? Dictionary.effectDescriptor(effect) : base;
     }
     function title(lane, step) {
         return stepDescriptor(lane, step)?.label || step.plugin?.name || (step.stage === "bandCompressor" ? qsTr("Compresseur multibande") : "") || ({
@@ -889,6 +892,9 @@ ColumnLayout {
     function keySettings(lane, step) {
         const descriptor = stepDescriptor(lane, step);
         const settings = step.settings;
+        const params = descriptor?.implementation?.parameters;
+        if (step.variant && params)
+            return params.slice(0, 2).map(p => [p.name, Theme.formatValue(step.variant.values?.[p.name] ?? p["default"], p.unit, 0)]);
         if (!descriptor?.fields || !settings)
             return [];
         const fields = Array.from(descriptor.fields);
