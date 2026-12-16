@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { laneRenderInput } from '../src/contract/lanes.js';
 import { finishWave, renderLane } from '../src/runtime/lane-render.js';
 
 async function temp(t) {
@@ -74,4 +75,23 @@ test('un insert actif exige son extension et les états VST3 temporaires sont su
     /Extension VST3 indisponible/,
   );
   assert.deepEqual(await fs.readdir(dir), []);
+});
+
+test('le rendu suit la branche du prélèvement et refuse deux lecteurs à la somme', () => {
+  const file = (id) => ({ id, stage: 'laneFile', settings: { path: id + '.wav' } });
+  const split = { type: 'splitter', id: 'split', bands: [{ laneId: 'a' }, { laneId: 'b' }] };
+  const bus = { kind: 'bus', id: 'mix', width: 2, steps: [split, { type: 'sum', id: 'sum' }, { id: 'out' }] };
+  const a = { kind: 'band', id: 'a', splitterId: 'split', steps: [file('one'), { id: 'tap' }] };
+  const b = { kind: 'band', id: 'b', splitterId: 'split', steps: [file('two')] };
+  const session = { lanes: [bus, a, b], sources: [] };
+  assert.equal(laneRenderInput(session, a, 'tap').readerId, 'one');
+  assert.equal(laneRenderInput(session, bus, 'out'), null);
+  a.steps[0].bypass = true;
+  assert.equal(laneRenderInput(session, a, 'tap'), null);
+  assert.equal(laneRenderInput(session, bus, 'out').readerId, 'two');
+  bus.steps.unshift(file('parent'));
+  assert.equal(laneRenderInput(session, a, 'tap').readerId, 'parent');
+  split.bypass = true;
+  assert.equal(laneRenderInput(session, a, 'tap'), null);
+  assert.equal(laneRenderInput(session, bus, 'out').readerId, 'parent');
 });

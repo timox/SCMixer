@@ -312,12 +312,21 @@ Column {
     Label {
         objectName: "lane-render-info"
         width: parent.width
-        visible: inspector.step?.stage === "laneRecord" && inspector.step?.recording?.canRender === true
+        visible: inspector.step?.stage === "laneRecord" && (inspector.step?.recording?.state === "stopped" || inspector.step?.recording?.offline === true)
         wrapMode: Text.Wrap
         color: inspector.step?.recording?.error ? Theme.mute : Theme.textSecondary
-        text: inspector.step?.recording?.error || (inspector.step?.recording?.offline
-              ? qsTr("Rendu hors ligne en cours… Le WAV sera disponible à la fin du calcul.")
-              : qsTr("Rendu hors ligne · Une seule lecture du fichier entier avec les traitements placés avant ce bloc."))
+        text: {
+            const take = inspector.step?.recording;
+            if (take?.error)
+                return take.error;
+            if (take?.offline)
+                return qsTr("Rendu hors ligne en cours… Le WAV sera disponible à la fin du calcul.");
+            if (!take?.canRender)
+                return qsTr("Pour le rendu hors ligne, utilisez une source fichier ou placez un seul lecteur actif avant ce bloc et choisissez son fichier.");
+            if (take.readerId)
+                return qsTr("Rendu hors ligne · Du lecteur à cet enregistreur, avec le niveau du lecteur et les effets intermédiaires. Le son en direct est exclu.");
+            return qsTr("Rendu hors ligne · Une seule lecture du fichier entier avec les traitements placés avant ce bloc.");
+        }
     }
     Label {
         objectName: "lane-record-file"

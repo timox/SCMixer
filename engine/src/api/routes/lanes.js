@@ -16,6 +16,7 @@ import {
   reaches,
   routingIssue,
   rootLane,
+  laneRenderInput,
   splitterOwner,
   LaneDestination,
   Lanes,
@@ -123,8 +124,9 @@ function presentLane(lane, session, engine, variants) {
       typeof step.settings?.bypass === 'boolean';
     if (step.stage === 'laneRecord') {
       step.recording = engine.laneRecording(step.id);
-      const root = rootLane(lanes, lane);
-      if (session.sources.some((s) => s.id === root?.sourceId && s.file)) step.recording.canRender = true;
+      const input = laneRenderInput(session, lane, step.id);
+      if (input) step.recording.canRender = true;
+      if (input?.readerId) step.recording.readerId = input.readerId;
     }
     if (step.type === 'vst3') {
       const state = inserts.find((r) => r.instanceId === step.id);

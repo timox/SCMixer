@@ -794,8 +794,10 @@ paths:
       tags: [Couloirs]
       summary: Démarrer un enregistreur de fichier
       description: >-
-        Avec offline=true, rend une source fichier une seule fois du début à la fin, jusqu’à cette étape,
-        dans un scsynth indépendant. Suivre laneRecordingChanged et utiliser record/stop pour annuler.
+        Avec offline=true, rend le fichier une fois du début à la fin dans un scsynth indépendant.
+        Un lecteur actif avec fichier en amont devient le départ du rendu, avec son niveau et les effets
+        suivants jusqu’à cette étape. Les entrées en direct sont exclues. Plusieurs lecteurs sont refusés.
+        En l’absence de lecteur, le rendu part de la source fichier. Suivre laneRecordingChanged et utiliser record/stop pour annuler.
         Sinon, ouvre un nouveau fichier WAV dans le dossier des enregistrements (AAAA-MM-JJ_HH-MM-SS_couloir-<nom>.wav), à la
         précision choisie dans l’étape, puis lance le nœud DiskOut de l’étape. Le signal du couloir n’est pas
         modifié. La session n’est pas modifiée (ni révision ni annulation). Moteur démarré requis (409
@@ -2116,7 +2118,8 @@ components:
       required: [state, file]
       properties:
         state: { type: string, enum: [recording, stopped] }
-        canRender: { type: boolean, description: Disponible dans un couloir de source fichier. }
+        canRender: { type: boolean, description: Disponible avec une source fichier ou un seul lecteur actif en amont. }
+        readerId: { type: string, description: Identifiant du lecteur de départ si le rendu commence dans le couloir. }
         offline: { type: boolean, description: Rendu hors ligne en cours. }
         error: { type: string, description: Échec du dernier rendu hors ligne. }
         file: { type: [string, 'null'], description: Fichier en cours, ou dernier fichier écrit par cette étape depuis le démarrage du service. }

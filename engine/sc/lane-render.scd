@@ -1,9 +1,13 @@
-// Snapshot the running source group in server order. Keep private bus numbers, but
+// Snapshot the running audio group in server order. Keep private bus numbers, but
 // replace the recorder with the existing lane tap writing to NRT output bus zero.
-{ |sourceId, stepId, filename|
-  var source = ~mxSources[sourceId], program = source[\laneProgram];
-  var record = program[\records][stepId], group = source[\group], width = source[\width];
-  var path = source[\file][\path], file = SoundFile.openRead(path), frames, channels;
+{ |ownerId, stepId, filename, scope="source", readerId|
+  var owner = switch(scope.asSymbol,
+    \source, { ~mxSources[ownerId] }, \bus, { ~mxLaneBuses[ownerId] }, \output, { ~mxOutputs[ownerId.asSymbol] });
+  var program = owner[\laneProgram], record = program[\records][stepId];
+  var group = owner[\group] ?? { ~mxOutputGroup }, width = owner[\width] ? 2;
+  var nodes = owner[\nodes] ? (), stages = owner[\order] ?? { nodes.keys };
+  var reader = if(readerId.notNil) { program[\files][readerId] } { owner[\file] };
+  var path = reader !? { reader[\path] }, file = path !? { SoundFile.openRead(path) }, frames, channels;
   var direct, finish, block = ~mxServer.options.blockSize;
   var answer, cond = Condition(false), resp, cursor = 2, parseNode;
   var commands = List.new, defs = Set.new, found = false, started = false, add, insert, pending;
@@ -84,11 +88,21 @@
     if(size < 0) {
       var name = answer[cursor].asSymbol, count = answer[cursor+1], vals = ();
       var info = program[\info][id], kind = info !? { info[\kind] };
-      var stage = source[\order].detect { |key| source[\nodes][key].notNil and: { source[\nodes][key].nodeID == id } };
+      var stage = stages.detect { |key| nodes[key].notNil and: { nodes[key].nodeID == id } };
       cursor = cursor + 2;
       count.do { vals[answer[cursor].asSymbol] = answer[cursor+1]; cursor = cursor + 2 };
       if(found.not) {
         case
+        // A lane reader starts a new offline signal, even in live additive mode.
+        // Do not open earlier effects or capture hardware and other live inputs.
+        { readerId.notNil and: { started.not } } {
+          if(id == reader[\node].nodeID) {
+            add.(~mxLaneFileDef.(width,channels,direct),
+              (bus:reader[\bus],buf:0,playing:1,loop:0,replace:1,level:vals[\level]));
+            started = true
+          };
+          if(id == record[\node].nodeID) { Error("Lecteur placé après l’enregistreur").throw }
+        }
         { pending.notNil } {
           if(id != pending[\id] or: { vals[\bypass] != pending[\bypass] }) {
             Error("Retour VST3 incohérent").throw
@@ -102,15 +116,15 @@
           add.(tap, (bus:record[\bus], left:0)); found = true
         }
         { stage == \input } {
-          add.(~mxLaneFileDef.(width,channels,direct), (bus:source[\bus].index,buf:0,playing:1,loop:0,replace:1,level:1));
+          add.(~mxLaneFileDef.(width,channels,direct), (bus:owner[\bus].index,buf:0,playing:1,loop:0,replace:1,level:1));
           started = true
         }
         { [\laneMeter,\laneRecord].includes(kind) } {}
         { name == ~mxDefName.(\laneSpectrum,width) or: { name.asString.beginsWith("mx_viz_") } } {}
-        { kind == \laneFile } { Error("Lecteur supplémentaire avant le rendu").throw }
+        { kind == \laneFile } {} // Un autre lecteur ne peut appartenir qu’à une branche indépendante.
         { stage.notNil or: { kind.notNil } } {
           var desc = SynthDescLib.global.at(name);
-          if(stage == \mix or: { (vals[\keyBus] ? 0) > 0 }) { Error("Mix ou commande externe avant le rendu").throw };
+          if((stage == \mix and: { scope.asSymbol == \source }) or: { (vals[\keyBus] ? 0) > 0 }) { Error("Mix ou commande externe avant le rendu").throw };
           if(desc.isNil or: { desc.def.isNil }) { Error("Définition absente : " ++ name).throw };
           add.(desc.def, vals)
         }
