@@ -81,6 +81,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         if (stopping) return;
         stopping = true;
         let code = 0;
+        engine.masterRender.dispose();
         try {
           await engine.stop();
         } catch (e) {

@@ -1650,6 +1650,42 @@ paths:
       summary: État de l'enregistrement WAV de la sortie Master
       responses:
         '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Recording' } } } }
+  /api/render:
+    get:
+      tags: [Rendu]
+      summary: État du rendu hors ligne du Master, avec les bornes de durée et de queue
+      responses:
+        '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Render' } } } }
+  /api/render/start:
+    post:
+      tags: [Rendu]
+      summary: Rend le Master hors ligne dans un nouveau fichier WAV
+      description: >
+        sclang recopie tout le graphe joué (sources fichier, couloirs, bus, chaîne Master, avec les réglages du
+        moment) dans une partition, puis scsynth -N la calcule hors temps réel, sans décrochage possible, vers
+        Documents\SCMixer\Enregistrements\AAAA-MM-JJ_HH-MM-SS_rendu-master.wav (stéréo, fréquence du serveur).
+        Les lecteurs de fichier repartent du début ; les entrées TimoxVasio sont muettes ; le casque (Cue) et les
+        enregistreurs ne sont pas rendus. Sans durationSeconds, la fin est celle du fichier non bouclé le plus
+        long, suivie de tailSeconds. La réponse arrive dès le début du calcul ; la suite passe par renderChanged.
+        Pendant le rendu, toute autre requête qui modifie quelque chose répond 409 RENDER_ACTIVE.
+        409 ENGINE_NOT_RUNNING, RENDER_ACTIVE ; 502 SC_COMMAND_FAILED si la partition est impossible
+        (plug-in VST3 dans le graphe, aucune source fichier, source qui boucle sans durée).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RenderStart' } } }
+      responses:
+        '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Render' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/render/cancel:
+    post:
+      tags: [Rendu]
+      summary: Annule le rendu en cours et supprime le fichier partiel ; 409 RENDER_STATE sans rendu ; corps vide
+      responses:
+        '200': { description: État, content: { application/json: { schema: { $ref: '#/components/schemas/Render' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/analyzer:
     get:
       tags: [Analyseur]
@@ -1861,6 +1897,9 @@ x-websocket:
     recordingChanged:
       description: À chaque changement d'état de l'enregistrement, et une fois par seconde pendant l'enregistrement (durée, taille).
       data: { $ref: '#/components/schemas/Recording' }
+    renderChanged:
+      description: À chaque changement d'état du rendu hors ligne, et environ quatre fois par seconde pendant le calcul (progression).
+      data: { $ref: '#/components/schemas/Render' }
     laneRecordingChanged:
       description: À chaque démarrage ou arrêt d’un enregistreur de couloir, y compris un arrêt imposé (étape retirée ou contournée, source reconstruite, moteur arrêté).
       data:
@@ -2755,6 +2794,39 @@ components:
         bytes: { type: integer, minimum: 0, description: Taille estimée des données audio. }
         stopReason: { type: [string, 'null'], enum: [user, sizeLimit, engineStopped, error, null], description: null pendant l'enregistrement ou avant le premier. }
         error: { type: [string, 'null'], description: Message si stopReason vaut error. }
+    RenderStart:
+      type: object
+      additionalProperties: false
+      required: [sampleFormat, tailSeconds]
+      properties:
+        sampleFormat: { type: string, enum: [int16, int24, float] }
+        tailSeconds: { type: number, minimum: 0, maximum: 60, description: Queue ajoutée après la fin (réverbérations, échos). }
+        durationSeconds: { type: [number, 'null'], minimum: 1, maximum: 14400, description: Durée avant la queue ; obligatoire si une source boucle. }
+    RenderLimit:
+      type: object
+      required: [min, max, step, default]
+      properties:
+        min: { type: number }
+        max: { type: number }
+        step: { type: number }
+        default: { type: number }
+    Render:
+      type: object
+      required: [state, file, sampleFormat, seconds, renderedSeconds, progress, error, limits]
+      properties:
+        state: { type: string, enum: [idle, preparing, rendering, done, failed, cancelled] }
+        file: { type: [string, 'null'], description: Fichier en cours de calcul ou dernier fichier rendu. }
+        sampleFormat: { type: [string, 'null'], enum: [int16, int24, float, null] }
+        seconds: { type: [number, 'null'], description: Durée totale du fichier, queue comprise. }
+        renderedSeconds: { type: number, minimum: 0 }
+        progress: { type: number, minimum: 0, maximum: 1 }
+        error: { type: [string, 'null'] }
+        limits:
+          type: object
+          required: [tailSeconds, durationSeconds]
+          properties:
+            tailSeconds: { $ref: '#/components/schemas/RenderLimit' }
+            durationSeconds: { $ref: '#/components/schemas/RenderLimit' }
     Analyzer:
       type: object
       required: [state, bandsHz, rateHz]
@@ -2808,7 +2880,7 @@ components:
         rateHz: { type: number, exclusiveMinimum: 0 }
     State:
       type: object
-      required: [engine, sources, outputs, outputChannels, outputDestinations, recording, analyzer, inputDevice]
+      required: [engine, sources, outputs, outputChannels, outputDestinations, recording, render, analyzer, inputDevice]
       properties:
         inputDevice:
           type: object
@@ -2818,6 +2890,7 @@ components:
             pairAlignment: { type: string, enum: [any, odd] }
         engine: { $ref: '#/components/schemas/EngineState' }
         recording: { $ref: '#/components/schemas/Recording' }
+        render: { $ref: '#/components/schemas/Render' }
         analyzer: { $ref: '#/components/schemas/Analyzer' }
         sources: { type: array, items: { $ref: '#/components/schemas/Source' } }
         outputs:

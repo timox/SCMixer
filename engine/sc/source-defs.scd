@@ -327,7 +327,7 @@
       var lg = { |field, default| ~mxLg.(nil, field, default) };
       // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.
       var window = \windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);
-      var shifted = if(UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) { sig } {
+      var shifted = if((UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) and: { UGen.buildSynthDef.metadata[\mxOfflineRender] != true }) { sig } {
         PitchShift.ar(sig, window, lg.(\semitones, 0).midiratio, lg.(\pitchDispersion, 0),
           lg.(\timeDispersion, 0.01), lg.(\mul, 1), lg.(\add, 0))
       };

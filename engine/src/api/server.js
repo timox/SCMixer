@@ -15,6 +15,7 @@ import { registerPresetRoutes } from './routes/presets.js';
 import { registerProcessingVariantRoutes } from './routes/processing-variants.js';
 import { registerBenchRoutes } from './routes/benches.js';
 import { registerRecordingRoutes } from './routes/recording.js';
+import { registerRenderRoutes, renderLock } from './routes/render.js';
 import { registerAnalyzerRoutes } from './routes/analyzer.js';
 import { encodeVizFrame } from '../contract/viz.js';
 
@@ -31,6 +32,7 @@ export function createServer({ engine, presets, variants, scDir }) {
   app.disable('x-powered-by');
   const api = express.Router();
   api.use(express.json());
+  api.use(renderLock(engine));
   registerEngineRoutes(api, engine);
   registerLaneRoutes(api, engine, variants);
   registerResponseRoutes(api, engine);
@@ -42,6 +44,7 @@ export function createServer({ engine, presets, variants, scDir }) {
   registerProcessingVariantRoutes(api, engine, variants);
   registerBenchRoutes(api, engine);
   registerRecordingRoutes(api, engine);
+  registerRenderRoutes(api, engine);
   registerAnalyzerRoutes(api, engine);
   api.get('/openapi.json', (req, res) => res.json(OPENAPI));
   app.use('/api', api);
@@ -129,6 +132,8 @@ export function createServer({ engine, presets, variants, scDir }) {
     for (const [name, handler] of Object.entries(handlers)) engine.on(name, handler);
     const onRecording = (state) => send('recordingChanged', state);
     engine.recorder.on('changed', onRecording);
+    const onRender = (state) => send('renderChanged', state);
+    engine.masterRender.on('changed', onRender);
     const onAnalyzer = (state) => send('analyzerChanged', state);
     engine.analyzer.on('changed', onAnalyzer);
     wss.on('connection', (ws) => {
@@ -146,6 +151,7 @@ export function createServer({ engine, presets, variants, scDir }) {
       viz.close();
       for (const [name, handler] of Object.entries(handlers)) engine.off(name, handler);
       engine.recorder.off('changed', onRecording);
+      engine.masterRender.off('changed', onRender);
       engine.analyzer.off('changed', onAnalyzer);
     });
     return wss;

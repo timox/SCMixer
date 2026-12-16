@@ -20,6 +20,7 @@ export function statePayload(engine, session = engine.session()) {
     outputChannels: session.outputChannels,
     outputDestinations: { master: null, cue: null, ...session.outputDestinations },
     recording: engine.recorder.state(),
+    render: engine.masterRender.state(),
     analyzer: engine.analyzer.state(),
   };
 }

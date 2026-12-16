@@ -46,6 +46,7 @@ import {
   RECORDING_MIN_FREE_BYTES,
   SAMPLE_FORMAT_BYTES,
 } from './recorder.js';
+import { MasterRenderer, masterRenderCode } from './master-render.js';
 import { ProcessRegistry, resolveScsynthWindows } from './process-registry.js';
 import { EngineJournal, JOURNAL_CAPACITY } from './engine-journal.js';
 import { ProcessSupervisor } from './process-supervisor.js';
@@ -397,6 +398,13 @@ export class EngineProcess extends EventEmitter {
     /** Enregistrement WAV de la sortie Master ; commandes par la file sclang, sans modifier la session. */
     this.recorder = new Recorder({ run: (code) => this.diagnostic(code), dir: recordingsDir });
     this.#recordingsDir = recordingsDir;
+    /** Rendu hors ligne du Master : partition écrite par sclang, calcul par scsynth -N. */
+    this.masterRender = new MasterRenderer({
+      build: (score, durationSeconds, tailSeconds) =>
+        this.#serializeMutation(() => this.diagnostic(masterRenderCode(SC_DIR, score, durationSeconds, tailSeconds))),
+      dir: recordingsDir,
+      executable: process.platform === 'win32' ? path.join(scDir, 'scsynth.exe') : 'scsynth',
+    });
     this.analyzer = new Analyzer({ run: (code) => this.diagnostic(code) });
   }
 

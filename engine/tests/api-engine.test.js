@@ -36,6 +36,7 @@ test('GET /api/state', async (t) => {
     'outputDestinations',
     'outputs',
     'recording',
+    'render',
     'sources',
   ]);
   assert.equal(body.engine.status, 'stopped');

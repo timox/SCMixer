@@ -195,6 +195,20 @@ test(
 );
 
 test(
+  'rendu hors ligne du Master : partition du graphe joué, fichier rendu par scsynth -N',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    const { output, timedOut } = await runWithFixture(path.resolve(here, 'sc', 'master-render.scd'));
+    const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
+    assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
+    assert.ok(
+      verdict.includes('MX-TEST-OK'),
+      `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`,
+    );
+  },
+);
+
+test(
   'isolation audio : activation des trois bandes et envois Master, Cue et matrice',
   { timeout: TIMEOUT_MS + 10000 },
   async () => {

@@ -1,5 +1,6 @@
 import { VariantControls, VariantValues, validValues, clashesWithStage } from './variant-controls.js';
 import { z } from 'zod';
+import { RENDER_LIMITS } from './render-limits.js';
 import { Lanes, LaneClip, LaneTone, LaneFile, LaneRecord, LANE_FILE_EXTENSIONS } from './lanes.js';
 import { outputSynthDefModelIds, synthDefModelIds, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
 import { VARIANT_ID, variantDefName } from './variant-identity.js';
@@ -448,6 +449,14 @@ export function defaultEqBench() {
 
 /** Corps de POST /api/recording/start : précision du fichier WAV. */
 export const RecordingStart = z.strictObject({ sampleFormat: z.enum(['int16', 'int24', 'float']) });
+
+const renderSeconds = ({ min, max }) => z.number().min(min).max(max);
+/** Rendu hors ligne du Master : sans durée, le fichier non bouclé le plus long fixe la fin, avant la queue. */
+export const RenderStart = z.strictObject({
+  sampleFormat: z.enum(['int16', 'int24', 'float']),
+  tailSeconds: renderSeconds(RENDER_LIMITS.tailSeconds),
+  durationSeconds: renderSeconds(RENDER_LIMITS.durationSeconds).nullable().default(null),
+});
 
 export const EqBench = z.strictObject({
   method: z.enum(EQ_BENCH_METHODS),

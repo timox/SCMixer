@@ -97,6 +97,13 @@ export const EVENT_CATALOG = Object.freeze({
     emitter: 'engine/src/runtime/recorder.js',
     subscribers: ['StateStore.cpp'],
   },
+  renderChanged: {
+    kind: 'status',
+    id: null,
+    revision: null,
+    emitter: 'engine/src/runtime/master-render.js',
+    subscribers: ['StateStore.cpp'],
+  },
   laneRecordingChanged: {
     kind: 'status',
     id: null,
