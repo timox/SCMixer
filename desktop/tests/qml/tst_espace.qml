@@ -101,7 +101,7 @@ TestCase {
     function test_navigationParFamille() {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)
-        compare(w.onglets.slice(0, 7), ["Mixage", "Traitements", "Dictionnaire DSP", "Mesures", "Session", "Diagnostic", "Effets VST3"])
+        compare(w.onglets.slice(0, 7), ["Mixage", "Couloirs", "Dictionnaire DSP", "Mesures", "Session", "Diagnostic", "Effets VST3"])
         const sorties = findChild(w, "outputs")
         const wave = findChild(w, "wave")
         verify(sorties.visible && !wave.visible)
@@ -329,7 +329,7 @@ TestCase {
             }
             w.width=1280
             findChild(pane,"block-limiter").picked()
-            compare(w.onglets[w.onglet],"Traitements")
+            compare(w.onglets[w.onglet],"Couloirs")
             compare(findChild(w,"processing").workspace.page,"limiter")
         } finally {
             measureTarget.graph = []
@@ -433,7 +433,7 @@ TestCase {
         const window = createTemporaryObject(mixer, null)
         verify(window)
         const processing = findChild(window, "processing")
-        const panel = window.panneaux.find(p => p.titre === "Chaîne de traitements")
+        const panel = window.panneaux.find(p => p.titre === "Couloirs")
         const outputs = window.panneaux.find(p => p.titre.startsWith("Sorties"))
         const source = stateFixture.sources[0].id
         verify(window.configurer("Mix et traitements", ["outputs", "stage-editor", "wave"], false))

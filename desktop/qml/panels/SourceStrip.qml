@@ -237,7 +237,7 @@ Rectangle {
                 objectName: "button-processing"; label: qsTr("Chaîne")
                 variant: "subtle"
                 Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
-                Accessible.name: qsTr("Ouvrir la chaîne de traitements de %1").arg(strip.name)
+                Accessible.name: qsTr("Cadrer le couloir de %1").arg(strip.name)
                 onClicked: strip.processingRequested("")
             }
             DspSheetButton {

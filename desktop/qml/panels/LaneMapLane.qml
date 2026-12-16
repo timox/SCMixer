@@ -99,7 +99,7 @@ Item {
         dragOrigin = origins
     }
 
-    // ---- Cadre d'enchaînement : titre, compte, « Ouvrir la carte ↗ » ; on le déplace par son titre ----
+    // ---- Cadre d'enchaînement : titre, compte, « Cadrer ↗ » ; on le déplace par son titre ----
     LaneBackdrop {
         visible: laneItem.framed
         kind: laneItem.lane?.kind ?? ""
@@ -108,6 +108,7 @@ Item {
     }
     Item {
         id: frameHeader
+        TapHandler { onDoubleTapped: laneItem.view.openLane(laneItem.laneId) }
         visible: laneItem.framed
         width: parent.width
         height: Theme.laneMapGroupHeaderHeight
@@ -144,7 +145,7 @@ Item {
             ActionButton {
                 objectName: "lane-frame-open-" + laneItem.laneId
                 variant: "subtle"
-                text: qsTr("Ouvrir la carte ↗")
+                text: qsTr("Cadrer ↗")
                 onClicked: laneItem.view.openLane(laneItem.laneId)
             }
         }

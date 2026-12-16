@@ -153,6 +153,7 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
                                       if (firstSourcePage)
                                           QMetaObject::invokeMethod(processing, "show", Q_ARG(QVariant, sourceId));
                                       showPanel(1);
+                                      processing->setProperty("editing", true);
                                       workspace->setProperty("page", page);
                                   }});
                     if (target->isSource() && ui.value("page").toString() == QStringLiteral("eq")) {

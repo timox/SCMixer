@@ -1,5 +1,5 @@
 .pragma library
-// Modèle des cartes de couloir (design system, Couloirs § 9.2, 9.3 et § 10) : une carte par couloir,
+// Modèle des cartes de couloir (design system, Couloirs § 9.2, 9.3 et § 10) : une carte commune,
 // sous-groupes (bandes), nœuds typés et liens, sur le modèle de React Flow ({id, parentId}, poignées
 // nommées, liens {source, sourceHandle, target, targetHandle}). Aucune dépendance à QML : testé sous
 // Node (desktop/tests/lane-map.test.mjs).
@@ -735,22 +735,40 @@ function stepCounts(lanes, laneId) {
     return {active, bypassed}
 }
 
-// Enchaînement par défaut à partir d'un couloir : on suit les envois non muets, un bus d'abord, puis
-// Master, jusqu'à une sortie. through force le premier saut (« Ouvrir l'enchaînement jusqu'à … »).
-function chainFrom(lanes, laneId, through) {
-    const byId = new Map(lanes.map(l => [l.id, l]))
-    const path = [laneId]
-    let current = byId.get(laneId)
-    if (through && byId.has(through) && through !== laneId) { path.push(through); current = byId.get(through) }
-    const rank = l => l?.kind === "bus" ? 0 : l?.outputId === "master" ? 1 : l?.kind === "output" ? 2 : 3
-    while (current && current.kind !== "output" && path.length < 8) {
-        const next = (current.destinations || []).filter(d => d.kind === "lane" && !d.mute && byId.has(d.laneId) && !path.includes(d.laneId))
-            .map(d => byId.get(d.laneId)).sort((a, b) => rank(a) - rank(b))[0]
-        if (!next) break
-        path.push(next.id)
-        current = next
+// Répartir les cadres par rôle. Les transits successifs occupent des colonnes distinctes.
+// Les positions manuelles restent locales et ne changent jamais les destinations.
+function sessionLayout(lanes, sizes, gap, saved) {
+    const columns = new Map(), upstream = new Map()
+    for (const lane of lanes) {
+        for (const d of lane.destinations || []) {
+            if (d.kind !== "lane") continue
+            if (!upstream.has(d.laneId)) upstream.set(d.laneId, [])
+            upstream.get(d.laneId).push(lane)
+        }
     }
-    return path
+    function depth(lane) {
+        if (columns.has(lane.id)) return columns.get(lane.id)
+        columns.set(lane.id, 0)
+        if (lane.kind === "bus") {
+            const parents = upstream.get(lane.id) || []
+            columns.set(lane.id, 1 + Math.max(0, ...parents.map(depth)))
+        }
+        return columns.get(lane.id)
+    }
+    const last = 1 + Math.max(0, ...lanes.map(depth))
+    const widths = [], heights = [], result = {}
+    lanes.forEach((lane, i) => {
+        const c = lane.kind === "output" ? last : depth(lane)
+        columns.set(lane.id, c)
+        widths[c] = Math.max(widths[c] || 0, sizes[i]?.w || 0)
+    })
+    lanes.forEach((lane, i) => {
+        const c = columns.get(lane.id)
+        const x = widths.slice(0, c).reduce((a, w) => a + w + gap, 0)
+        result[lane.id] = saved[lane.id] || {x, y: heights[c] || 0}
+        heights[c] = (heights[c] || 0) + (sizes[i]?.h || 0) + gap
+    })
+    return result
 }
 
 // Liens qui portent un point d'insertion : la chaîne du couloir, plus le premier lien vers les envois (fin

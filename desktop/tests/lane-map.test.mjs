@@ -1,5 +1,5 @@
 // Modèle des cartes de couloir (desktop/qml/panels/LaneMap.js, design system Couloirs § 9.2, 9.3 et § 10) :
-// une carte par couloir, renvois, étapes contournées cachées par défaut, disposition libre indépendante
+// une carte commune, renvois, étapes contournées cachées par défaut, disposition libre indépendante
 // du zoom, points d'insertion, enchaînements. Le module QML est chargé sans Qt.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';
 const source = await readFile(new URL('../qml/panels/LaneMap.js', import.meta.url), 'utf8');
 const exported = ['hiddenKey', 'isHidden', 'isFixed', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes',
     'describeGroup', 'layoutGroup', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
-    'stepCounts', 'chainFrom', 'isIo', 'isAbsent', 'linkSides', 'snapPort', 'arrangeLayout'];
+    'stepCounts', 'sessionLayout', 'isIo', 'isAbsent', 'linkSides', 'snapPort', 'arrangeLayout'];
 const Map_ = new Function(source.replace(/^\.pragma library\s*/, '') + '\nreturn {' + exported.join(',') + '}')();
 
 const metrics = {nodeWidth: 200, nodeHeight: 132, nodeHeaderHeight: 34, pillWidth: 112, pillHeight: 24, outputWidth: 168,
@@ -32,7 +32,7 @@ const engineSource = (id, extra = []) => source_(id, [step(id + '-input'), fixed
     step(id + '-eq'), ...extra, fixedOff(id + '-hp'), fixedOff(id + '-lp'), fixedOff(id + '-pitch'), fixedOff(id + '-bandCompressor'), step(id + '-mix')]);
 const defaults = {hideBypassedFixed: true};
 
-test('une carte par couloir : la source à gauche, les envois à droite', () => {
+test('une carte commune : la source à gauche, les envois à droite', () => {
     const map = Map_.laneMap([source_('a'), master()], 'a', {});
     assert.deepEqual(map.inputs.map((n) => n.kind), ['source']);
     assert.deepEqual(map.outputs.map((n) => [n.kind, n.target]), [['send', 'master']]);
@@ -226,7 +226,7 @@ test('« Insérer ici » : étapes cachées traversées, cachées ailleurs, bibl
     assert.deepEqual(lib.VST3, ['k-eq', 'Aucun effet prêt']);
 });
 
-test('compte des étapes et enchaînement par défaut', () => {
+test('carte commune : transits successifs, entrées parallèles et cadre déplacé', () => {
     const s = split('m', 2, {'m-b1': [step('lo', {bypass: true})]});
     const bus = {id: 'bus', kind: 'bus', name: 'Bus', revision: 1, steps: [step('b-comp')], destinations: [{kind: 'lane', laneId: 'master'}]};
     const cue = {id: 'cue', kind: 'output', outputId: 'cue', name: 'Cue', revision: 1, steps: [], destinations: []};
@@ -235,8 +235,18 @@ test('compte des étapes et enchaînement par défaut', () => {
     const lanes = [a, bus, master([step('m-eq'), ...s.steps]), ...s.lanes, cue];
     assert.deepEqual(Map_.stepCounts(lanes, 'a'), {active: 3, bypassed: 6});
     assert.deepEqual(Map_.stepCounts(lanes, 'master'), {active: 1, bypassed: 1});
-    assert.deepEqual(Map_.chainFrom(lanes, 'a'), ['a', 'bus', 'master'], 'un bus d’abord, puis Master');
-    assert.deepEqual(Map_.chainFrom(lanes, 'a', 'cue'), ['a', 'cue']);
+    const b = engineSource('b');
+    const next = {...bus, id: 'next'};
+    bus.destinations = [{kind: 'lane', laneId: 'next'}];
+    const roots = [lanes[2], next, a, bus, b, cue];
+    const sizes = roots.map(() => ({w:100, h:50}));
+    const layout = Map_.sessionLayout(roots, sizes, 10, {cue: {x: 777, y: 42}});
+    assert.deepEqual(layout.a, {x:0, y:0});
+    assert.deepEqual(layout.b, {x:0, y:60});
+    assert.equal(layout.bus.x, 110);
+    assert.equal(layout.next.x, 220);
+    assert.equal(layout.master.x, 330);
+    assert.deepEqual(layout.cue, {x:777, y:42});
 });
 
 test('mise à jour par couloir : révision connue ignorée, couloir retiré, destinations relues', () => {

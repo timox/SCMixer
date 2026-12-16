@@ -171,25 +171,6 @@ Item {
             }
         }
 
-        ChainStrip {
-            objectName: "chain"
-            Layout.fillWidth: true
-            chain: ws.chainCards
-            processingTarget: ws.dspTarget
-            settings: ws.processing
-            hasCurve: stage => !!ws.stageDescriptor(stage).ui?.graph
-            currentPage: ws.page
-            selectedStage: ws.pageOf(ws.pickedStage) === ws.page && ws.chainCards.some(card => card.stage === ws.pickedStage) ? ws.pickedStage : ws.selectedStage
-            pageOf: ws.pageOf
-            canBypass: stage => !!ws.stageDescriptor(stage).state?.field
-            onBypassToggled: (stage, on) => {
-                const state = ws.stageDescriptor(stage).state
-                if (state.field === "enabled" && state.active === true) ws.dspTarget?.setEnabled(stage,!on)
-                else ws.dspTarget?.setField(stage,state.field,on ? !state.active : state.active)
-            }
-            onPicked: function (stage) { ws.pick(stage) }
-        }
-
         WaveformPanel {
             Layout.fillWidth: true
             visible: ws.inlineMeasures && ws.isSource
