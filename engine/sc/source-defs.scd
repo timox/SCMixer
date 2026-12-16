@@ -67,8 +67,47 @@
 };
 // dsp:end mxLR4Bands
 
+// Coefficients normalisés de SOS.ar (a0, a1, a2, b1, b2) pour un point de l'égaliseur, d'après les formules
+// de R. Bristow-Johnson reprises par BPeakEQ, BBandStop, BHiPass, BLowPass, BLowShelf et BHiShelf ; le
+// passe-bande garde l'alignement à −3 dB du coupe-bande. shapes = [notch, bandPass, highPass, lowPass,
+// lowShelf, highShelf] (exclusifs ; tous à 0 : cloche). Deux sections : la seconde répète un passe-haut ou
+// un passe-bas raide (24 dB/oct, Q réparti par racine carrée comme BHiPass4), sinon elle laisse passer.
+// dsp:begin mxEqPointCoefs
+~mxEqPointCoefs = { |freq, bw, q, gain, shapes, steep|
+  var w0 = (2 * pi) * freq.min(SampleRate.ir * 0.45) * SampleDur.ir;
+  var c = w0.cos, s = w0.sin;
+  var octaves = 0.34657359028 * bw * w0 / s;
+  var alpha = s * 0.5 * (octaves.exp - octaves.neg.exp);
+  var a = (gain * 0.5).dbamp;
+  var pass = shapes[2] + shapes[3];
+  var passQ = q.max(0.01) ** (1 - (0.5 * steep * pass));
+  var alphaQ = s / (2 * passQ);
+  // rs = 1/S borné pour garder le radicande ≥ 0,04 : au-delà de la pente maximale pour ce gain, les pôles
+  // rejoindraient le cercle unité (choix SCMixer : résonance du plateau plafonnée, filtre toujours stable).
+  var shelfRs = q.max(0.01).reciprocal.max(1 - (1.96 / (a + a.reciprocal)));
+  var alphaS = s * 0.5 * ((a + a.reciprocal) * (shelfRs - 1) + 2).sqrt;
+  var k = 2 * a.sqrt * alphaS;
+  var cos2 = -2 * c, up = a + 1, down = a - 1, upC = up * c, downC = down * c;
+  var lowEdge = up - downC, highEdge = up + downC, lowSlope = down - upC, highSlope = down + upC;
+  var sets = [
+    [1 + (alpha * a), cos2, 1 - (alpha * a), 1 + (alpha / a), cos2, 1 - (alpha / a)],
+    [1, cos2, 1, 1 + alpha, cos2, 1 - alpha],
+    [alpha, 0, alpha.neg, 1 + alpha, cos2, 1 - alpha],
+    [(1 + c) * 0.5, (1 + c).neg, (1 + c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],
+    [(1 - c) * 0.5, 1 - c, (1 - c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],
+    [a * (lowEdge + k), 2 * a * lowSlope, a * (lowEdge - k), highEdge + k, -2 * highSlope, highEdge - k],
+    [a * (highEdge + k), -2 * a * highSlope, a * (highEdge - k), lowEdge + k, 2 * lowSlope, lowEdge - k]
+  ];
+  var which = shapes.collect { |on, i| on * (i + 1) }.sum;
+  var raw = 6.collect { |i| Select.kr(which, sets.collect { |set| set[i] }) };
+  var first = [raw[0], raw[1], raw[2], raw[4].neg, raw[5].neg] / raw[3];
+  var second = 5.collect { |i| Select.kr(steep * pass, [[1, 0, 0, 0, 0][i], first[i]]) };
+  [first, second]
+};
+// dsp:end mxEqPointCoefs
+
 // Chaîne EQ trois bandes (plateau grave, cloche, plateau aigu) commune aux sources et aux sorties.
-~mxEqExtraBands = (1..3).collect { |i| ("band" ++ i).asSymbol };
+~mxEqExtraBands = (1..8).collect { |i| ("band" ++ i).asSymbol };
 // dsp:begin mxEqChain
 ~mxEqChain = { |sig, group, lowFreq|
   var dry = sig;
@@ -107,18 +146,11 @@
   sig = serial + ((split - serial) * isolated);
   ~mxEqExtraBands.do { |band|
     var knob = { |field, default| lg.((band ++ field).asSymbol, default) };
-    var freq = knob.("Freq", 1000).min(SampleRate.ir * 0.45);
-    var bw = knob.("Bandwidth", 0.5);
-    var w0 = (2 * pi) * freq * SampleDur.ir;
-    var octaves = 0.34657359028 * bw * w0 / w0.sin;
-    var rq = octaves.exp - octaves.neg.exp;
-    var bell = BPeakEQ.ar(sig, freq, rq, knob.("Gain", 0));
-    var stop = BBandStop.ar(sig, freq, bw);
-    // BPF emploie tan(w0*rq/2). Reprendre alpha de BBandStop aligne leurs fréquences à −3 dB.
-    var passRq = 2 * (w0.sin * rq * 0.5).atan / w0;
-    var pass = BPF.ar(sig, freq, passRq);
-    var filtered = bell + ((stop - bell) * knob.("Notch", 0));
-    filtered = filtered + ((pass - filtered) * knob.("BandPass", 0));
+    var shape = { |field| ~mxCtl.(group, (band ++ field).asSymbol, 0) };
+    var coefs = ~mxEqPointCoefs.(knob.("Freq", 1000), knob.("Bandwidth", 0.5), knob.("Q", 0.71), knob.("Gain", 0),
+      [shape.("Notch"), shape.("BandPass"), shape.("HighPass"), shape.("LowPass"), shape.("LowShelf"), shape.("HighShelf")],
+      shape.("Steep"));
+    var filtered = SOS.ar(SOS.ar(sig, *coefs[0]), *coefs[1]);
     sig = sig + ((filtered - sig) * knob.("Enabled", 0));
   };
   Select.ar(~mxCtl.(group, \bypass, 0), [sig, dry])

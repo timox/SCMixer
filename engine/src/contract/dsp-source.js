@@ -82,7 +82,7 @@ export const SOURCE_SNIPPETS = {
   inputGain: sc(sourceFile, 'mx_inputGain_{width}'),
   inputCompressor: sc(sourceFile, 'mxLinkedControl', 'mxCompanderGain', 'mxBandCompress', 'mx_inputCompressor_{width}'),
   smoothing: sc(sourceFile, 'mxSmoothWave', 'mx_smoothing_{width}'),
-  eq: sc(sourceFile, 'mxLR4Bands', 'mxEqChain'),
+  eq: sc(sourceFile, 'mxLR4Bands', 'mxEqPointCoefs', 'mxEqChain'),
   pitch: sc(sourceFile, 'mx_pitch_{width}'),
   mix: sc(sourceFile, 'mx_mix_{width}'),
   bandCompressor: sc(sourceFile, 'mxLR4Bands', 'mxCompanderGain', 'mxBandCompress', 'mx_dyn_{width}'),

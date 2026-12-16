@@ -166,6 +166,7 @@ qt_add_qml_module(scmixer
         qml/panels/pages/CompressorView.qml
         qml/panels/pages/FiltersPage.qml
         qml/panels/pages/EqPage.qml
+        qml/panels/pages/EqPointEditor.qml
         qml/panels/pages/MultibandPage.qml
         qml/panels/pages/StagePage.qml
         qml/panels/pages/HighPassPage.qml

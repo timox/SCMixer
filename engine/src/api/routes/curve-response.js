@@ -93,7 +93,7 @@ export function stageResponse(query, scope, processing, variants, engine) {
         hz: ['low', 'mid', 'high'].includes(key) ? value[key + 'Freq'] : Math.min(value[key + 'Freq'], rate * 0.45),
         ...(['low', 'mid', 'high'].includes(key)
           ? { db: evaluate('eqBandDb', [value, key]) }
-          : value[key + 'BandPass'] || value[key + 'Notch']
+          : ['BandPass', 'Notch', 'HighPass', 'LowPass'].some((shape) => value[key + shape])
             ? {}
             : { db: value[key + 'Gain'] }),
       }),

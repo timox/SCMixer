@@ -183,7 +183,7 @@ ScrollView {
         }
         Label {
             visible: !definitions.sheet.functions.length && !!definitions.sheet.descriptors.extraBands?.length
-            text: qsTr("Bandes supplémentaires · %1").arg((definitions.sheet.descriptors.extraBands || []).join(", "))
+            text: qsTr("Points de l’égaliseur · %1").arg((definitions.sheet.descriptors.extraBands || []).join(", "))
             Layout.fillWidth: true
             wrapMode: Text.Wrap
         }

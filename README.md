@@ -91,7 +91,7 @@ Un répartiteur ouvre un sous-couloir par bande. Chaque bande possède ses trait
 
 ## Traitements des sources
 
-Dans **Traitements**, les étages **Passe-haut** et **Passe-bas** d’une source proposent les modèles simples SuperCollider `HPF` et `LPF`. Leur réglage est la fréquence de coupure. Dans **Égaliseur → Bandes supplémentaires**, la forme **Passe-bande (BPF)** conserve la région autour de la fréquence centrale et atténue les deux extrémités du spectre. Sa largeur se règle en octaves. Les bandes supplémentaires traitent le signal en série.
+Dans **Traitements**, les étages **Passe-haut** et **Passe-bas** d’une source proposent les modèles simples SuperCollider `HPF` et `LPF`. Leur réglage est la fréquence de coupure. Dans **Égaliseur**, un double-clic sur la courbe pose un point (huit au plus, une bande par point). Chaque point prend l’une des formes cloche, coupe-bande, passe-bande, passe-haut, passe-bas (12 ou 24 dB/oct), plateau grave ou plateau aigu. La forme **Passe-bande (BPF)** conserve la région autour de la fréquence centrale et atténue les deux extrémités du spectre. Sa largeur se règle en octaves. Les points traitent le signal en série.
 
 Dans **Ajouter un insert**, sélectionnez un effet dans la bibliothèque VST3 et choisissez les canaux de la source à traiter. Les autres canaux restent inchangés. [Détails sur l’extension VSTPlugin](docs/vst3/qualification-hote.md).
 

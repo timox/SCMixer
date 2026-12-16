@@ -113,21 +113,39 @@ const EQ = {
 };
 for (const band of EQ_EXTRA_BANDS) {
   Object.assign(EQ, {
-    [band + 'Enabled']: ['Bande active'],
+    [band + 'Enabled']: ['Point actif'],
     [band + 'Name']: [
-      'Nom de la bande',
+      'Nom du point',
       undefined,
       'Libellé conservé dans la session et les presets. Sans effet sur le signal.',
     ],
-    [band + 'Notch']: ['Coupe-bande', undefined, 'Atténue la fréquence centrale avec BBandStop.'],
+    [band + 'Notch']: ['Coupe-bande', undefined, 'Atténue la fréquence centrale (formule de BBandStop).'],
     [band + 'BandPass']: [
       'Passe-bande',
       undefined,
-      'BPF conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne.',
+      'Conserve le centre à 0 dB et atténue les fréquences extérieures sur toute la chaîne.',
     ],
-    [band + 'Freq']: ['Fréquence centrale', 'Hz'],
-    [band + 'Bandwidth']: ['Largeur de bande', 'oct.', 'Largeur de la bande en octaves.'],
-    [band + 'Gain']: ['Gain de la cloche', 'dB'],
+    [band + 'HighPass']: ['Passe-haut', undefined, 'Coupe sous la fréquence du point (formule de BHiPass).'],
+    [band + 'LowPass']: ['Passe-bas', undefined, 'Coupe au-dessus de la fréquence du point (formule de BLowPass).'],
+    [band + 'LowShelf']: ['Plateau grave', undefined, 'Monte ou baisse tout le grave sous la fréquence du point.'],
+    [band + 'HighShelf']: [
+      'Plateau aigu',
+      undefined,
+      'Monte ou baisse tout l’aigu au-dessus de la fréquence du point.',
+    ],
+    [band + 'Steep']: [
+      'Pente 24 dB/oct',
+      undefined,
+      'Passe-haut et passe-bas : deux cellules en série (24 dB/oct) au lieu d’une (12 dB/oct).',
+    ],
+    [band + 'Freq']: ['Fréquence', 'Hz'],
+    [band + 'Bandwidth']: ['Largeur', 'oct.', 'Cloche, coupe-bande et passe-bande : largeur de la bande en octaves.'],
+    [band + 'Q']: [
+      'Q',
+      undefined,
+      'Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).',
+    ],
+    [band + 'Gain']: ['Gain', 'dB', 'Cloche et plateaux : hauteur du point en dB.'],
   });
 }
 

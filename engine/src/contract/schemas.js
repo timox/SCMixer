@@ -45,14 +45,23 @@ export const CompBand = z.strictObject({
   controlLag: controlLag(),
 });
 
-export const EQ_EXTRA_BANDS = ['band1', 'band2', 'band3'];
+/** Points de l'égaliseur (une bande par point). Huit au plus : nombre fixé par SCMixer, pas par SuperCollider. */
+export const EQ_EXTRA_BANDS = ['band1', 'band2', 'band3', 'band4', 'band5', 'band6', 'band7', 'band8'];
+/** Formes exclusives d'un point ; toutes éteintes, le point est une cloche. */
+export const EQ_POINT_SHAPES = ['Notch', 'BandPass', 'HighPass', 'LowPass', 'LowShelf', 'HighShelf'];
 const eqBandShape = {
   Name: z.string().trim().default(''),
   Enabled: z.boolean().default(false),
   Notch: z.boolean().default(false),
   BandPass: z.boolean().default(false),
+  HighPass: z.boolean().default(false),
+  LowPass: z.boolean().default(false),
+  LowShelf: z.boolean().default(false),
+  HighShelf: z.boolean().default(false),
+  Steep: z.boolean().default(false),
   Freq: hz().default(1000),
   Bandwidth: range(0.05, 2).default(0.5),
+  Q: range(0.1, 10).default(0.71),
   Gain: range(-24, 24).default(0),
 };
 const eqExtraShape = Object.fromEntries(
@@ -96,11 +105,13 @@ const eqSchema = (extra = {}) =>
     .refine((v) => v.lowMidFreq < v.midHighFreq, { message: 'lowMidFreq doit être inférieur à midHighFreq' })
     .superRefine((eq, ctx) => {
       for (const band of EQ_EXTRA_BANDS) {
-        if (eq[band + 'Notch'] && eq[band + 'BandPass'])
+        const shapes = EQ_POINT_SHAPES.filter((shape) => eq[band + shape]);
+        if (shapes.length > 1)
           ctx.addIssue({
             code: 'custom',
-            path: [band + 'BandPass'],
-            message: 'Choisir une seule forme par bande : coupe-bande ou passe-bande.',
+            path: [band + shapes[1]],
+            message:
+              'Choisir une seule forme par bande : cloche, coupe-bande, passe-bande, passe-haut, passe-bas ou plateau.',
           });
       }
     });
