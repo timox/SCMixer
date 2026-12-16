@@ -34,18 +34,18 @@ ColumnLayout {
         id: toolbar
         Layout.fillWidth: true
         spacing: Theme.graphSectionGap
-        ActionButton {
+        DisclosureButton {
             visible: header.compact
             objectName: "graph-compact-drawer"
             label: qsTr("Arbre SC")
-            Accessible.expanded: header.drawerOpen
+            panelOpen: header.drawerOpen
             onClicked: header.drawerToggled()
         }
-        ActionButton {
+        DisclosureButton {
             visible: header.compact
             objectName: "graph-compact-inspector"
             label: qsTr("Inspecteur")
-            Accessible.expanded: header.inspectorOpen
+            panelOpen: header.inspectorOpen
             onClicked: header.inspectorToggled()
         }
         ToggleSwitch {

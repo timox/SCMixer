@@ -200,6 +200,7 @@ export class EngineProcess extends EventEmitter {
   #resolveScsynth;
   #watchMs;
   #timoxVasio;
+  #audioDevice;
   #tvInfo = null;
   #routing = { master: null, cue: null, feeds: {}, error: null };
   #routingRun = null;
@@ -263,6 +264,7 @@ export class EngineProcess extends EventEmitter {
     timoxVasioEngineExe = process.env.SCMIXER_TIMOXVASIO_ENGINE_EXE || DEFAULT_TIMOXVASIO_ENGINE_EXE,
     scDir = DEFAULT_SC_DIR,
     timoxVasio,
+    audioDevice = AUDIO_DEVICE,
     impulseRenderer = createImpulseRenderer(),
     vstDirectory,
     vstProbe,
@@ -273,6 +275,7 @@ export class EngineProcess extends EventEmitter {
     fixedInputChannels = null,
   }) {
     super();
+    this.#audioDevice = audioDevice;
     this.#fixedInputs = fixedInputChannels;
     this.#sizing = Object.freeze({ maxSourceWidth: sizing.maxSourceWidth, maxSources: sizing.maxSources });
     computeServerOptions(this.#sizing); // valide le dimensionnement dès la construction
@@ -413,6 +416,7 @@ export class EngineProcess extends EventEmitter {
       openInputChannels: this.#bootInputs,
       inputLatencyMs: null,
       outputLatencyMs: null,
+      ...(this.#timoxVasio.backend ? { audioBackend: this.#timoxVasio.backend } : {}),
       timoxVasio: this.#tvInfo
         ? { ...this.#tvInfo }
         : {
@@ -661,7 +665,7 @@ export class EngineProcess extends EventEmitter {
       __MX_SYNTHDEF_TIMEOUT__: String(SYNTHDEF_TIMEOUT_SECONDS),
       __MX_SC_DIR__: fwd(SC_DIR),
       __MX_VST_DIR__: vstExtension ? JSON.stringify(fwd(vstExtension)) : 'nil',
-      __MX_DEVICE__: AUDIO_DEVICE,
+      __MX_DEVICE__: this.#audioDevice,
       __MX_SAMPLE_RATE__: String(sampleRate),
       __MX_BUFFER__: String(bufferFrames),
       __MX_RELAY_PORT__: String(relayPort),
@@ -878,7 +882,7 @@ export class EngineProcess extends EventEmitter {
           sclangPid: sclang.pid,
           serverPort,
           serverExecutable,
-          device: AUDIO_DEVICE,
+          device: this.#audioDevice,
         });
         break;
       } catch (e) {
@@ -894,11 +898,12 @@ export class EngineProcess extends EventEmitter {
           "Aucun processus non identifié n'est arrêté ; vérifier manuellement ces PID.",
       );
     }
-    this.#register(ctx, {
-      role: 'scsynth-launcher',
-      pid: found.launcher.processId,
-      command: found.launcher.commandLine,
-    });
+    if (found.launcher)
+      this.#register(ctx, {
+        role: 'scsynth-launcher',
+        pid: found.launcher.processId,
+        command: found.launcher.commandLine,
+      });
     this.#register(ctx, { role: 'scsynth', pid: found.server.processId, command: found.server.commandLine });
     this.#scsynthPid = found.server.processId;
     this.#startWatcher(ctx);

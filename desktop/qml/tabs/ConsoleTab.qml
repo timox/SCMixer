@@ -192,6 +192,7 @@ Item {
         resource: tab.sourceCommands
         client: tab.client
         sources: tab.sources
+        pipeWire: tab.store?.engine?.audioBackend === "pipewire"
         device: tab.store?.inputDevice || ({})
     }
 }

@@ -216,7 +216,10 @@ int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("SCMixer"));
-    startupLog(QStringLiteral("Qt : démarrage de scmixer.exe"));
+#ifdef Q_OS_LINUX
+    app.setOrganizationName(QStringLiteral("SCMixer"));
+#endif
+    startupLog(QStringLiteral("Qt : démarrage de SCMixer"));
     QIcon icon;
     for (int size : {16, 32, 64, 256})
         icon.addFile(QStringLiteral(":/icons/scmixer-%1.png").arg(size), QSize(size, size));
@@ -277,8 +280,8 @@ int main(int argc, char *argv[])
         }
         // Un service réutilisé reste sous la responsabilité de son lanceur.
         managedPid = process.readAllStandardOutput().trimmed().toLongLong();
-    } else {
-        startupLog(QStringLiteral("Installation : fichiers du moteur Node ou de SuperCollider introuvables"));
+    } else if (!checking && envUrl.isEmpty()) {
+        startupLog(QStringLiteral("Connexion au service SCMixer local"));
     }
 
     NetworkTransport transport(&app);

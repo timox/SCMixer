@@ -1,3 +1,4 @@
+import { pipeWireOptions } from './runtime/pipewire.js';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +46,14 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     throw new Error(`Port invalide : ${env.SCMIXER_ENGINE_PORT}.`);
   const dataDir = defaultDataDir(env);
   const recordingsDir = defaultRecordingsDir(env);
-  const engine = new EngineProcess({ store: new SessionStore(dataDir), dataDir, scDir, recordingsDir });
+  const pipeWire = process.platform === 'linux' && env.SCMIXER_AUDIO_BACKEND === 'pipewire';
+  const engine = new EngineProcess({
+    ...(pipeWire ? pipeWireOptions(dataDir) : {}),
+    store: new SessionStore(dataDir),
+    dataDir,
+    scDir,
+    recordingsDir,
+  });
   const api = createServer({
     engine,
     presets: new PresetStore(dataDir),

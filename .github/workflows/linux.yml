@@ -1,0 +1,46 @@
+name: SCMixer Linux
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debian:
+    runs-on: ubuntu-latest
+    # Image officielle Debian via ECR Public pour éviter les quotas Docker Hub des runners partagés.
+    container: public.ecr.aws/docker/library/debian:13
+    timeout-minutes: 30
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Installer les outils Debian 13
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-websockets-dev libgl-dev nodejs npm
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Construire le paquet et contrôler PipeWire
+        run: |
+          installer/linux/build-deb.sh build/linux dist
+          node --test engine/tests/pipewire.test.js
+          cp installer/linux/README.md dist/
+          cd dist
+          sha256sum *.deb > SHA256SUMS
+      - name: Installer le paquet et charger la fenêtre sans écran
+        run: |
+          apt-get install -y --no-install-recommends ./dist/*.deb
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software scmixer --check-qml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SCMixer-Debian13-amd64
+          path: dist/
+          if-no-files-found: error

@@ -94,10 +94,10 @@ Item {
         function test_curvesCanBeRenderedToImage() {
             let graph = createTemporaryObject(graphComponent, root)
             verify(!!graph, "Component exists")
-            let result = null
-            verify(graph.grabToImage(function (image) { result = image }))
-            tryVerify(function () { return result !== null })
-            compare(result.saveToFile(testSpectrumCapture), true)
+            let saved = null
+            verify(graph.grabToImage(function (image) { saved = image.saveToFile(testSpectrumCapture) }))
+            tryVerify(function () { return saved !== null })
+            compare(saved, true)
         }
     }
 }

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+prefix=$(dirname "$(dirname "$(readlink -f "$0")")")
+app="$prefix/lib/scmixer"
+if [ "${1:-}" = --check-qml ] || [ "${1:-}" = --help ] || [ -n "${SCMIXER_ENGINE_URL:-}" ]; then
+    exec "$app/scmixer" "$@"
+fi
+export SCMIXER_ENGINE_DATA_DIR="${SCMIXER_ENGINE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/scmixer}"
+export SCMIXER_RECORDINGS_DIR="${SCMIXER_RECORDINGS_DIR:-$HOME/Music/SCMixer}"
+export SCLANG_PATH="${SCLANG_PATH:-$(command -v sclang)}"
+export SCMIXER_AUDIO_BACKEND=pipewire
+# Aucun branchement automatique sur le microphone ou les haut-parleurs.
+export SC_JACK_DEFAULT_INPUTS="" SC_JACK_DEFAULT_OUTPUTS="" JACK_NO_START_SERVER=1
+exec pw-jack node "$app/launch.mjs" "$@"

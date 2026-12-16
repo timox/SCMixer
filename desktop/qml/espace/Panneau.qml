@@ -41,7 +41,7 @@ Item {
         id: satellite
         title: panel.titre + " — SCMixer"
         transientParent: panel.Window.window
-        palette: panel.espace ? panel.espace.palette : Qt.application.palette
+        palette: MixerPalette {}
         color: Theme.bgPanel
         width: 680
         height: 340

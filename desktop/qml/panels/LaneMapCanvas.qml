@@ -319,7 +319,11 @@ Item {
             contentWidth: width + map.worldWidth * map.zoom
             contentHeight: height + map.worldHeight * map.zoom
             boundsBehavior: Flickable.StopAtBounds
-            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+            // Flickable accepte le bouton gauche par défaut sous Qt 6.8.
+            Component.onCompleted: {
+                if ("acceptedButtons" in pan)
+                    pan.acceptedButtons = Qt.LeftButton | Qt.MiddleButton
+            }
             ScrollBar.horizontal: Styled.ScrollBar {}
             ScrollBar.vertical: Styled.ScrollBar {}
             WheelHandler {

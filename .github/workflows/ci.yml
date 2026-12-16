@@ -231,6 +231,7 @@ jobs:
           cmake --build desktop/build/ci
           ccache --show-stats
       - name: Tests
+        id: qt_tests
         if: github.event_name != 'push'
         env:
           QT_QPA_PLATFORM: offscreen
@@ -240,7 +241,7 @@ jobs:
           ctest --test-dir desktop/build/ci --output-on-failure
       # ctest ne rapporte rien de la sortie de tst_qml sur ce poste : en cas d'échec, relance avec un journal fichier.
       - name: Détail des tests QML en échec
-        if: failure() && github.event_name != 'push'
+        if: failure() && steps.qt_tests.outcome == 'failure'
         env:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_CONTROLS_STYLE: Basic

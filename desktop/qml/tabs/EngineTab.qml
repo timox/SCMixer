@@ -130,7 +130,7 @@ Item {
                         Label { text: qsTr("Audio"); font.capitalization: Font.AllUppercase; font.weight: Font.DemiBold; color: Theme.textSecondary }
                         Repeater {
                             model: [
-                                [qsTr("Pilote"), tab.engine.timoxVasio?.physicalDriverId],
+                                [qsTr("Pilote"), tab.engine.audioBackend === "pipewire" ? "PipeWire (JACK)" : tab.engine.timoxVasio?.physicalDriverId],
                                 [qsTr("Fréquence"), tab.engine.audioClock?.sampleRate, "Hz"],
                                 [qsTr("Bloc de calcul"), tab.runtime?.blockSize, qsTr("échantillons")],
                                 [qsTr("Tampon matériel"), tab.engine.audioClock?.bufferFrames, qsTr("trames")],

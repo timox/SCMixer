@@ -419,7 +419,12 @@
         // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.
         var sides = Array.fill(w, { |i| ("pairSide" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });
         var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];
-        var spatial = Splay.ar(input, spread, splayLevel, center, levelComp);
+        var spatial = if(\LevelComp.asClass.isNil) {
+          // SC 3.13 : Splay ne prend qu’un booléen. Même facteur que LevelComp en 3.14.
+          Splay.ar(input, spread, splayLevel * (w.reciprocal ** levelComp.clip(0, 1)), center, false)
+        } {
+          Splay.ar(input, spread, splayLevel, center, levelComp)
+        };
         var pair = sum + ((spatial - sum) * useSplay);
         Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)
       };
