@@ -1629,10 +1629,13 @@ Rectangle {
             testBridge.applyState(state);
             const panel = child(page(), "eq-extra-band");
             const picker = child(panel, "eq-band-shape");
-            compare(picker.count, 3);
+            compare(picker.count, 7);
             picker.activated(2);
             compare(patches().length, 1);
-            compare(patches()[0].body, {band1Notch: false, band1BandPass: true});
+            const only = shape => ({band1Notch: shape === "Notch", band1BandPass: shape === "BandPass",
+                                    band1HighPass: shape === "HighPass", band1LowPass: shape === "LowPass",
+                                    band1LowShelf: shape === "LowShelf", band1HighShelf: shape === "HighShelf"});
+            compare(patches()[0].body, only("BandPass"));
             compare(picker.currentIndex, 1);
             eq.band1Notch = false;
             eq.band1BandPass = true;
@@ -1642,7 +1645,54 @@ Rectangle {
             compare(panel.control("band1Gain"), null);
             verify(child(page(), "eq-bandpass-description").visible);
             picker.activated(0);
-            compare(patches()[1].body, {band1Notch: false, band1BandPass: false});
+            compare(patches()[1].body, only(""));
+        }
+
+        function test_eqPointPlacedOnCurveAndEditedFromContextMenu() {
+            tab.workspace.page = "eq";
+            const state = clone(stateFixture);
+            const eq = state.sources[0].processing.eq;
+            const area = child(page(), "graph-eq-add-point");
+            tryVerify(() => area.visible && area.enabled && area.width > 0);
+            waitForRendering(area);
+            mouseDoubleClickSequence(area, area.width / 2, area.height / 4);
+            compare(patches().length, 1);
+            const added = patches()[0].body;
+            compare(added.band1Enabled, true);
+            verify(added.band1Freq > 20 && added.band1Freq < 20000);
+            verify(added.band1Gain > 0, "point posé au-dessus de 0 dB");
+            Object.assign(eq, added);
+            testBridge.applyState(state);
+
+            const point = child(page(), "graph-point-band1");
+            tryVerify(() => point.visible && point.width > 0);
+            waitForRendering(point);
+            mouseClick(point, point.width / 2, point.height / 2, Qt.RightButton);
+            const menu = page().pointMenu;
+            tryVerify(() => menu.opened);
+            const editor = child(menu.contentItem, "eq-point-menu-editor");
+            verify(editor !== null);
+            verify(!!editor.control("band1Gain") && !!editor.control("band1Bandwidth"));
+            compare(editor.control("band1Q"), null);
+            child(editor, "eq-band-shape").activated(3);
+            compare(patches()[1].body.band1HighPass, true);
+            eq.band1HighPass = true;
+            testBridge.applyState(state);
+            tryVerify(() => !!editor.control("band1Q"));
+            compare(editor.control("band1Gain"), null, "un passe-haut n'a pas de gain");
+            const slope = child(editor, "eq-band-slope");
+            verify(slope.visible);
+            slope.activated(1);
+            compare(patches()[2].body, {band1Steep: true});
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !menu.opened);
+
+            mouseWheel(point, point.width / 2, point.height / 2, 0, 120);
+            compare(Object.keys(patches()[3].body), ["band1Q"]);
+            verify(patches()[3].body.band1Q > eq.band1Q);
+            point.forceActiveFocus();
+            keyClick(Qt.Key_Delete);
+            compare(patches()[4].body, {band1Enabled: false});
         }
 
         function test_balanceDirectionAndSpreadAreIndependent() {

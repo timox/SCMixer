@@ -8,9 +8,11 @@ import "../../controls"
 import "../../graphs"
 import SCMixer.Theme
 
-// EQ 3 bandes (source ou sortie) : réponse totale (trait épais) et réponse de chaque bande (couleur de
-// bande), repère par bande avec fréquence et gain en dB ; page d'étape à deux colonnes (StagePage) :
-// la courbe à gauche, à droite un groupe de réglages par bande, puis les réglages communs.
+// EQ 3 bandes (source ou sortie) et points (une bande par point, nombre fixé par le moteur) : réponse totale
+// (trait épais) et réponse de chaque bande, repère par bande avec fréquence et gain en dB ; page d'étape à deux
+// colonnes (StagePage) : la courbe à gauche, à droite un groupe de réglages par bande, puis les réglages communs.
+// Sur la courbe : double-clic pour poser un point, glisser pour le déplacer, molette pour sa largeur ou son Q,
+// clic droit (ou touche Menu) pour son menu contextuel : forme, pente, largeur ou Q, gain, retrait.
 Item {
     id: page
     StageResponse {
@@ -35,6 +37,8 @@ Item {
     property string stageContext: ""
     property var store: null
     property string selectedBand: ""
+    // Menu contextuel du point sélectionné (clic droit, touche Menu ou Maj+F10 sur un point).
+    readonly property alias pointMenu: pointMenu
     readonly property var extraBands: descriptors.extraBands || []
     readonly property var activeBands: extraBands.filter(function (band) { return page.value[band + "Enabled"] === true; })
     readonly property string editedBand: activeBands.indexOf(selectedBand) >= 0 ? selectedBand : (activeBands[0] || "")
@@ -84,21 +88,71 @@ Item {
     }
     function reveal(item) { return body.reveal(item) }
     function field(key) { return descriptors.fields?.find(entry => entry.key === key); }
-    function bandName(band) { return value[band + "Name"] || qsTr("Bande %1").arg(extraBands.indexOf(band) + 4); }
+    function bandName(band) { return value[band + "Name"] || qsTr("Point %1").arg(extraBands.indexOf(band) + 1); }
+    // Formes d'un point, limitées à celles que le moteur publie. « key » vide : cloche (aucun sélecteur actif).
+    readonly property var shapes: [
+        { key: "", label: qsTr("Cloche (bell)"), gain: true, width: "Bandwidth" },
+        { key: "Notch", label: qsTr("Coupe-bande"), gain: false, width: "Bandwidth" },
+        { key: "BandPass", label: qsTr("Passe-bande (BPF)"), gain: false, width: "Bandwidth" },
+        { key: "HighPass", label: qsTr("Passe-haut"), gain: false, width: "Q", slope: true },
+        { key: "LowPass", label: qsTr("Passe-bas"), gain: false, width: "Q", slope: true },
+        { key: "LowShelf", label: qsTr("Plateau grave"), gain: true, width: "Q" },
+        { key: "HighShelf", label: qsTr("Plateau aigu"), gain: true, width: "Q" }
+    ].filter(shape => shape.key === "" || !!field((extraBands[0] || "") + shape.key))
     function shapeIndex(band) {
-        if (value[band + "BandPass"]) return 2;
-        return value[band + "Notch"] ? 1 : 0;
+        const index = shapes.findIndex(shape => shape.key !== "" && value[band + shape.key] === true);
+        return Math.max(0, index);
     }
-    readonly property var bandPassField: field(editedBand + "BandPass")
-    function setBand(band, enabled) {
+    function shapeOf(band) { return shapes[shapeIndex(band)] || shapes[0]; }
+    // Réglages qui agissent sur la forme du point, dans l'ordre du menu.
+    // La pente (Steep) a son propre sélecteur 12 / 24 dB/oct dans EqPointEditor.
+    function pointKeys(band, withName) {
+        const shape = shapeOf(band);
+        return (withName ? ["Name"] : []).concat(["Freq", shape.width], shape.gain ? ["Gain"] : [])
+            .map(key => band + key);
+    }
+    // Une forme à la fois : tous les sélecteurs partent ensemble, celui de la forme choisie à true.
+    function setShape(band, index) {
+        const change = {};
+        shapes.forEach((shape, i) => { if (shape.key !== "") change[band + shape.key] = i === index; });
+        dspTarget?.setFields(stage, change);
+    }
+    function clampTo(descriptor, number) {
+        return descriptor ? Math.max(descriptor.min, Math.min(descriptor.max, number)) : number;
+    }
+    function setBand(band, enabled, place) {
         var next = {};
         if (enabled) {
             descriptors.fields.filter(function (field) { return field.key.indexOf(band) === 0; })
                 .forEach(function (field) { next[field.key] = field["default"]; });
+            if (place) {
+                next[band + "Freq"] = clampTo(field(band + "Freq"), place.hz);
+                next[band + "Gain"] = clampTo(field(band + "Gain"), place.db);
+            }
             selectedBand = band;
         }
         next[band + "Enabled"] = enabled;
         dspTarget?.setFields(stage, next);
+    }
+    readonly property string freeBand: extraBands.find(band => !value[band + "Enabled"]) || ""
+    function addPointAt(hz, db) {
+        if (freeBand !== "") setBand(freeBand, true, { hz: hz, db: db });
+    }
+    // Molette : largeur (octaves) ou Q multipliés par 2^(1/8) par cran, dans la plage du moteur.
+    function nudgeWidth(band, steps) {
+        const key = band + shapeOf(band).width;
+        const descriptor = field(key);
+        const current = Number(value[key] ?? descriptor?.["default"]);
+        if (!descriptor || !Number.isFinite(current)) return;
+        dspTarget?.setFields(stage, { [key]: clampTo(descriptor, current * Math.pow(2, steps / 8)) });
+    }
+    function openPointMenu(band, item) {
+        selectedBand = band;
+        pointMenu.band = band;
+        const at = item.mapToItem(page, item.width, item.height / 2);
+        pointMenu.x = Math.max(0, Math.min(page.width - pointMenu.width, at.x + Theme.space1));
+        pointMenu.y = Math.max(0, Math.min(page.height - pointMenu.implicitHeight, at.y));
+        pointMenu.open();
     }
     readonly property real span: Math.max(12, Math.ceil((Number(value.rangeDb) + 3) / 6) * 6)
     readonly property var sections: {
@@ -161,6 +215,77 @@ Item {
                                 list.push({points: measuredPreview.rows, key, color: Theme.preview, width: 1.5, dashed: true});
                         }
                         return list;
+                    }
+                    MouseArea {
+                        objectName: "graph-eq-add-point"
+                        x: responseGraph.padLeft; y: 8
+                        width: responseGraph.plotW; height: responseGraph.plotH
+                        enabled: !!page.client && page.freeBand !== "" && page.sampleRate > 0
+                        acceptedButtons: Qt.LeftButton
+                        onDoubleClicked: event => page.addPointAt(responseGraph.frequencyAt(x + event.x), responseGraph.dbAt(y + event.y))
+                    }
+                    Repeater {
+                        model: page.activeBands
+                        delegate: Rectangle {
+                            id: point
+                            required property string modelData
+                            required property int index
+                            readonly property string band: modelData
+                            readonly property var shape: page.shapeOf(band)
+                            readonly property var gain: page.field(band + "Gain")
+                            readonly property var frequency: page.field(band + "Freq")
+                            readonly property bool selected: page.editedBand === band
+                            property point preview
+                            visible: !!frequency && page.sampleRate > 0
+                            objectName: "graph-point-" + band
+                            width: Theme.eqHandleSize; height: width; radius: width / 2
+                            x: (pointDrag.dragging ? preview.x : responseGraph.xOf(page.value[band + "Freq"] ?? frequency?.["default"] ?? 1000)) - width / 2
+                            y: (pointDrag.dragging ? preview.y : responseGraph.yOf(shape.gain ? Number(page.value[band + "Gain"] ?? 0) : 0)) - height / 2
+                            color: Theme.warn
+                            border.color: selected || activeFocus ? Theme.textStrong : Theme.bgInset
+                            border.width: 2
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: qsTr("%1, %2 : menu contextuel avec la touche Menu").arg(page.bandName(band)).arg(shape.label)
+                            Keys.onPressed: event => {
+                                if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+                                    page.openPointMenu(band, point); event.accepted = true;
+                                } else if (event.key === Qt.Key_Delete) {
+                                    page.setBand(band, false); event.accepted = true;
+                                }
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                text: String(page.extraBands.indexOf(point.band) + 1)
+                                color: Theme.onAccent; font.weight: Font.DemiBold; font.pixelSize: Theme.fontCaption
+                            }
+                            MouseArea {
+                                id: pointDrag
+                                anchors.fill: parent; preventStealing: true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                property bool dragging: false
+                                onPressed: event => {
+                                    page.selectedBand = point.band;
+                                    if (event.button === Qt.RightButton) page.openPointMenu(point.band, point);
+                                }
+                                onPositionChanged: event => {
+                                    if (!(pressedButtons & Qt.LeftButton)) return;
+                                    const pt = mapToItem(responseGraph, event.x, event.y);
+                                    point.preview = Qt.point(Math.max(responseGraph.padLeft, Math.min(responseGraph.padLeft + responseGraph.plotW, pt.x)),
+                                                             point.shape.gain ? Math.max(8, Math.min(8 + responseGraph.plotH, pt.y)) : responseGraph.yOf(0));
+                                    dragging = true;
+                                }
+                                onReleased: {
+                                    if (!dragging) return;
+                                    const change = { [point.band + "Freq"]: page.clampTo(point.frequency, responseGraph.frequencyAt(point.preview.x)) };
+                                    if (point.shape.gain && point.gain) change[point.band + "Gain"] = page.clampTo(point.gain, responseGraph.dbAt(point.preview.y));
+                                    page.dspTarget?.setFields(page.stage, change);
+                                    dragging = false;
+                                }
+                                onCanceled: dragging = false
+                                onWheel: wheel => { page.nudgeWidth(point.band, wheel.angleDelta.y / 120); wheel.accepted = true; }
+                            }
+                        }
                     }
                     Repeater {
                         model: page.columns
@@ -269,7 +394,7 @@ Item {
             Text {
                 height: Theme.subtleHeight
                 verticalAlignment: Text.AlignVCenter
-                text: qsTr("Bandes supplémentaires")
+                text: qsTr("Points (%1 au plus) · double-clic sur la courbe pour en poser un").arg(page.extraBands.length)
                 color: Theme.textPrimary
                 font.weight: Font.DemiBold
                 font.pixelSize: Theme.fontNormal
@@ -285,16 +410,17 @@ Item {
             }
             ActionButton {
                 objectName: "eq-add-band"
-                label: qsTr("Ajouter une bande")
-                enabled: !!page.client && page.activeBands.length < page.extraBands.length
-                onClicked: page.setBand(page.extraBands.find(function (band) { return !page.value[band + "Enabled"]; }), true)
+                label: qsTr("Ajouter un point")
+                enabled: !!page.client && page.freeBand !== ""
+                onClicked: page.setBand(page.freeBand, true)
             }
         }
-        StageControls {
-            dspLibrary: page.dspLibrary
+        EqPointEditor {
             id: extra
             objectName: "eq-extra-band"
-            collapsible: true
+            eqPage: page
+            band: page.editedBand
+            dspLibrary: page.dspLibrary
             Layout.fillWidth: true
             visible: page.editedBand !== ""
             client: page.client
@@ -304,36 +430,15 @@ Item {
             descriptors: page.descriptors
             dspView: eqDsp
             filter: body.filterText
-            title: page.bandName(page.editedBand)
-            keys: ["Name", "Freq", "Bandwidth"].concat(page.shapeIndex(page.editedBand) === 0 ? ["Gain"] : [])
-                .map(function (field) { return page.editedBand + field; })
-            Styled.ComboBox {
-                objectName: "eq-band-shape"
-                Accessible.name: qsTr("Forme de la bande")
-                model: [qsTr("Cloche (bell)"), qsTr("Coupe-bande")].concat(page.bandPassField ? [qsTr("Passe-bande (BPF)")] : [])
-                currentIndex: page.shapeIndex(page.editedBand)
-                onActivated: index => {
-                    const band = page.editedBand;
-                    const change = { [band + "Notch"]: index === 1 };
-                    if (page.bandPassField) change[band + "BandPass"] = index === 2;
-                    currentIndex = Qt.binding(() => page.shapeIndex(page.editedBand));
-                    page.dspTarget?.setFields(page.stage, change);
-                }
-            }
-            ActionButton {
-                objectName: "eq-remove-band"
-                label: qsTr("Retirer la bande")
-                onClicked: page.setBand(page.editedBand, false)
-            }
         }
         Text {
             objectName: "eq-bandpass-description"
-            visible: extra.visible && page.shapeIndex(page.editedBand) === 2
+            visible: extra.visible && page.shapeOf(page.editedBand).key === "BandPass"
             Layout.fillWidth: true
             color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap
-            text: page.bandPassField?.description || ""
+            text: page.field(page.editedBand + "BandPass")?.description || ""
         }
         StageControls {
             dspLibrary: page.dspLibrary
@@ -355,6 +460,41 @@ Item {
             resettable: true
             resetHint: qsTr("Réinitialiser les bandes et les réglages communs de l’égaliseur")
             docs: page.docs
+        }
+    }
+    Popup {
+        id: pointMenu
+        objectName: "eq-point-menu"
+        property string band: ""
+        width: Math.min(page.width, Theme.eqPointMenuWidth)
+        padding: Theme.space2
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        // Le point a pu être retiré (menu, clavier ou autre vue) : le menu se ferme.
+        readonly property bool alive: band !== "" && page.value[band + "Enabled"] === true
+        onAliveChanged: if (!alive) close()
+        background: Rectangle {
+            radius: Theme.radiusSmall
+            color: Theme.bgRaised
+            border.color: Theme.borderStrong
+        }
+        contentItem: Loader {
+            active: pointMenu.visible && pointMenu.alive
+            sourceComponent: EqPointEditor {
+                objectName: "eq-point-menu-editor"
+                eqPage: page
+                showName: false
+                band: pointMenu.band
+                collapsible: false
+                dspLibrary: page.dspLibrary
+                client: page.client
+                dspTarget: page.dspTarget
+                stage: page.stage
+                value: page.value
+                descriptors: page.descriptors
+                dspView: eqDsp
+            }
         }
     }
 }
