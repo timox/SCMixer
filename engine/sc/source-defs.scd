@@ -82,7 +82,10 @@
   var pass = shapes[2] + shapes[3];
   var passQ = q.max(0.01) ** (1 - (0.5 * steep * pass));
   var alphaQ = s / (2 * passQ);
-  var alphaS = s * 0.5 * ((a + a.reciprocal) * (q.max(0.01).reciprocal - 1) + 2).max(0).sqrt;
+  // rs = 1/S borné pour garder le radicande ≥ 0,04 : au-delà de la pente maximale pour ce gain, les pôles
+  // rejoindraient le cercle unité (choix SCMixer : résonance du plateau plafonnée, filtre toujours stable).
+  var shelfRs = q.max(0.01).reciprocal.max(1 - (1.96 / (a + a.reciprocal)));
+  var alphaS = s * 0.5 * ((a + a.reciprocal) * (shelfRs - 1) + 2).sqrt;
   var k = 2 * a.sqrt * alphaS;
   var cos2 = -2 * c, up = a + 1, down = a - 1, upC = up * c, downC = down * c;
   var lowEdge = up - downC, highEdge = up + downC, lowSlope = down - upC, highSlope = down + upC;

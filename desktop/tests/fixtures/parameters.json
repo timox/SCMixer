@@ -557,8 +557,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 400,
-            "to": 432
+            "from": 403,
+            "to": 435
           }
         ],
         "calls": [
@@ -853,13 +853,13 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 232,
-            "to": 240
+            "from": 235,
+            "to": 243
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 263,
-            "to": 276
+            "from": 266,
+            "to": 279
           }
         ],
         "calls": [
@@ -1296,18 +1296,18 @@
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 171,
-            "to": 177
+            "from": 174,
+            "to": 180
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 180,
-            "to": 189
+            "from": 183,
+            "to": 192
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 252,
-            "to": 260
+            "from": 255,
+            "to": 263
           }
         ],
         "calls": [
@@ -1461,13 +1461,13 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 159,
-            "to": 166
+            "from": 162,
+            "to": 169
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 243,
-            "to": 249
+            "from": 246,
+            "to": 252
           }
         ],
         "fixed": "Onde lissée y[n] = (−3·x[n] + 12·x[n−1] + 17·x[n−2] + 12·x[n−3] − 3·x[n−4]) / 35.\nLes deux appels à SOS utilisent des coefficients donnés par SCMixer et une rétroaction b1 = b2 = 0.",
@@ -3355,7 +3355,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band1Freq",
                   "band1Bandwidth",
@@ -3479,7 +3479,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band2Freq",
                   "band2Bandwidth",
@@ -3603,7 +3603,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band3Freq",
                   "band3Bandwidth",
@@ -3727,7 +3727,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band4Freq",
                   "band4Bandwidth",
@@ -3851,7 +3851,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band5Freq",
                   "band5Bandwidth",
@@ -3975,7 +3975,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band6Freq",
                   "band6Bandwidth",
@@ -4099,7 +4099,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band7Freq",
                   "band7Bandwidth",
@@ -4223,7 +4223,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band8Freq",
                   "band8Bandwidth",
@@ -4356,7 +4356,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxEqPointCoefs = { |freq, bw, q, gain, shapes, steep|\n  var w0 = (2 * pi) * freq.min(SampleRate.ir * 0.45) * SampleDur.ir;\n  var c = w0.cos, s = w0.sin;\n  var octaves = 0.34657359028 * bw * w0 / s;\n  var alpha = s * 0.5 * (octaves.exp - octaves.neg.exp);\n  var a = (gain * 0.5).dbamp;\n  var pass = shapes[2] + shapes[3];\n  var passQ = q.max(0.01) ** (1 - (0.5 * steep * pass));\n  var alphaQ = s / (2 * passQ);\n  var alphaS = s * 0.5 * ((a + a.reciprocal) * (q.max(0.01).reciprocal - 1) + 2).max(0).sqrt;\n  var k = 2 * a.sqrt * alphaS;\n  var cos2 = -2 * c, up = a + 1, down = a - 1, upC = up * c, downC = down * c;\n  var lowEdge = up - downC, highEdge = up + downC, lowSlope = down - upC, highSlope = down + upC;\n  var sets = [\n    [1 + (alpha * a), cos2, 1 - (alpha * a), 1 + (alpha / a), cos2, 1 - (alpha / a)],\n    [1, cos2, 1, 1 + alpha, cos2, 1 - alpha],\n    [alpha, 0, alpha.neg, 1 + alpha, cos2, 1 - alpha],\n    [(1 + c) * 0.5, (1 + c).neg, (1 + c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [(1 - c) * 0.5, 1 - c, (1 - c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [a * (lowEdge + k), 2 * a * lowSlope, a * (lowEdge - k), highEdge + k, -2 * highSlope, highEdge - k],\n    [a * (highEdge + k), -2 * a * highSlope, a * (highEdge - k), lowEdge + k, 2 * lowSlope, lowEdge - k]\n  ];\n  var which = shapes.collect { |on, i| on * (i + 1) }.sum;\n  var raw = 6.collect { |i| Select.kr(which, sets.collect { |set| set[i] }) };\n  var first = [raw[0], raw[1], raw[2], raw[4].neg, raw[5].neg] / raw[3];\n  var second = 5.collect { |i| Select.kr(steep * pass, [[1, 0, 0, 0, 0][i], first[i]]) };\n  [first, second]\n};\n\n~mxEqChain = { |sig, group, lowFreq|\n  var dry = sig;\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var range = lg.(\\rangeDb, 12);\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\n  var midHighFreq = lg.(\\midHighFreq, 4000);\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\n  var lowMute = lg.(\\lowMute, 0);\n  var midMute = lg.(\\midMute, 0);\n  var highMute = lg.(\\highMute, 0);\n  var lowSolo = lg.(\\lowSolo, 0);\n  var midSolo = lg.(\\midSolo, 0);\n  var highSolo = lg.(\\highSolo, 0);\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\n  var serial = BHiShelf.ar(\n    BPeakEQ.ar(\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);\n  var lowBand = BLowShelf.ar(bands[0],\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\n  var midBand = BPeakEQ.ar(bands[1],\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\n  var highBand = BHiShelf.ar(bands[2],\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\n  // Les opérateurs binaires de sclang ont la même priorité : pondérer chaque bande avant la somme.\n  var split = (lowBand * lowGate.lag(0.01)) + (midBand * midGate.lag(0.01)) + (highBand * highGate.lag(0.01));\n  sig = serial + ((split - serial) * isolated);\n  ~mxEqExtraBands.do { |band|\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\n    var shape = { |field| ~mxCtl.(group, (band ++ field).asSymbol, 0) };\n    var coefs = ~mxEqPointCoefs.(knob.(\"Freq\", 1000), knob.(\"Bandwidth\", 0.5), knob.(\"Q\", 0.71), knob.(\"Gain\", 0),\n      [shape.(\"Notch\"), shape.(\"BandPass\"), shape.(\"HighPass\"), shape.(\"LowPass\"), shape.(\"LowShelf\"), shape.(\"HighShelf\")],\n      shape.(\"Steep\"));\n    var filtered = SOS.ar(SOS.ar(sig, *coefs[0]), *coefs[1]);\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\n  };\n  Select.ar(~mxCtl.(group, \\bypass, 0), [sig, dry])\n};",
+        "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxEqPointCoefs = { |freq, bw, q, gain, shapes, steep|\n  var w0 = (2 * pi) * freq.min(SampleRate.ir * 0.45) * SampleDur.ir;\n  var c = w0.cos, s = w0.sin;\n  var octaves = 0.34657359028 * bw * w0 / s;\n  var alpha = s * 0.5 * (octaves.exp - octaves.neg.exp);\n  var a = (gain * 0.5).dbamp;\n  var pass = shapes[2] + shapes[3];\n  var passQ = q.max(0.01) ** (1 - (0.5 * steep * pass));\n  var alphaQ = s / (2 * passQ);\n  // rs = 1/S borné pour garder le radicande ≥ 0,04 : au-delà de la pente maximale pour ce gain, les pôles\n  // rejoindraient le cercle unité (choix SCMixer : résonance du plateau plafonnée, filtre toujours stable).\n  var shelfRs = q.max(0.01).reciprocal.max(1 - (1.96 / (a + a.reciprocal)));\n  var alphaS = s * 0.5 * ((a + a.reciprocal) * (shelfRs - 1) + 2).sqrt;\n  var k = 2 * a.sqrt * alphaS;\n  var cos2 = -2 * c, up = a + 1, down = a - 1, upC = up * c, downC = down * c;\n  var lowEdge = up - downC, highEdge = up + downC, lowSlope = down - upC, highSlope = down + upC;\n  var sets = [\n    [1 + (alpha * a), cos2, 1 - (alpha * a), 1 + (alpha / a), cos2, 1 - (alpha / a)],\n    [1, cos2, 1, 1 + alpha, cos2, 1 - alpha],\n    [alpha, 0, alpha.neg, 1 + alpha, cos2, 1 - alpha],\n    [(1 + c) * 0.5, (1 + c).neg, (1 + c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [(1 - c) * 0.5, 1 - c, (1 - c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [a * (lowEdge + k), 2 * a * lowSlope, a * (lowEdge - k), highEdge + k, -2 * highSlope, highEdge - k],\n    [a * (highEdge + k), -2 * a * highSlope, a * (highEdge - k), lowEdge + k, 2 * lowSlope, lowEdge - k]\n  ];\n  var which = shapes.collect { |on, i| on * (i + 1) }.sum;\n  var raw = 6.collect { |i| Select.kr(which, sets.collect { |set| set[i] }) };\n  var first = [raw[0], raw[1], raw[2], raw[4].neg, raw[5].neg] / raw[3];\n  var second = 5.collect { |i| Select.kr(steep * pass, [[1, 0, 0, 0, 0][i], first[i]]) };\n  [first, second]\n};\n\n~mxEqChain = { |sig, group, lowFreq|\n  var dry = sig;\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var range = lg.(\\rangeDb, 12);\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\n  var midHighFreq = lg.(\\midHighFreq, 4000);\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\n  var lowMute = lg.(\\lowMute, 0);\n  var midMute = lg.(\\midMute, 0);\n  var highMute = lg.(\\highMute, 0);\n  var lowSolo = lg.(\\lowSolo, 0);\n  var midSolo = lg.(\\midSolo, 0);\n  var highSolo = lg.(\\highSolo, 0);\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\n  var serial = BHiShelf.ar(\n    BPeakEQ.ar(\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);\n  var lowBand = BLowShelf.ar(bands[0],\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\n  var midBand = BPeakEQ.ar(bands[1],\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\n  var highBand = BHiShelf.ar(bands[2],\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\n  // Les opérateurs binaires de sclang ont la même priorité : pondérer chaque bande avant la somme.\n  var split = (lowBand * lowGate.lag(0.01)) + (midBand * midGate.lag(0.01)) + (highBand * highGate.lag(0.01));\n  sig = serial + ((split - serial) * isolated);\n  ~mxEqExtraBands.do { |band|\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\n    var shape = { |field| ~mxCtl.(group, (band ++ field).asSymbol, 0) };\n    var coefs = ~mxEqPointCoefs.(knob.(\"Freq\", 1000), knob.(\"Bandwidth\", 0.5), knob.(\"Q\", 0.71), knob.(\"Gain\", 0),\n      [shape.(\"Notch\"), shape.(\"BandPass\"), shape.(\"HighPass\"), shape.(\"LowPass\"), shape.(\"LowShelf\"), shape.(\"HighShelf\")],\n      shape.(\"Steep\"));\n    var filtered = SOS.ar(SOS.ar(sig, *coefs[0]), *coefs[1]);\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\n  };\n  Select.ar(~mxCtl.(group, \\bypass, 0), [sig, dry])\n};",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
@@ -4366,12 +4366,12 @@
           {
             "file": "sc/source-defs.scd",
             "from": 76,
-            "to": 103
+            "to": 106
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 109,
-            "to": 154
+            "from": 112,
+            "to": 157
           }
         ],
         "calls": [
@@ -4569,13 +4569,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 195,
-              "to": 205
+              "from": 198,
+              "to": 208
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 296,
-              "to": 300
+              "from": 299,
+              "to": 303
             }
           ],
           "functions": [
@@ -4736,13 +4736,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 195,
-              "to": 205
+              "from": 198,
+              "to": 208
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 303,
-              "to": 307
+              "from": 306,
+              "to": 310
             }
           ],
           "functions": [
@@ -4902,13 +4902,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 195,
-              "to": 205
+              "from": 198,
+              "to": 208
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 310,
-              "to": 314
+              "from": 313,
+              "to": 317
             }
           ],
           "functions": [
@@ -5064,13 +5064,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 195,
-              "to": 205
+              "from": 198,
+              "to": 208
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 289,
-              "to": 293
+              "from": 292,
+              "to": 296
             }
           ],
           "functions": [
@@ -5489,13 +5489,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 195,
-              "to": 205
+              "from": 198,
+              "to": 208
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 324,
-              "to": 328
+              "from": 327,
+              "to": 331
             }
           ],
           "functions": [
@@ -5654,13 +5654,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 195,
-              "to": 205
+              "from": 198,
+              "to": 208
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 331,
-              "to": 335
+              "from": 334,
+              "to": 338
             }
           ],
           "functions": [
@@ -5819,13 +5819,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 195,
-              "to": 205
+              "from": 198,
+              "to": 208
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 338,
-              "to": 342
+              "from": 341,
+              "to": 345
             }
           ],
           "functions": [
@@ -5988,13 +5988,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 195,
-              "to": 205
+              "from": 198,
+              "to": 208
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 346,
-              "to": 350
+              "from": 349,
+              "to": 353
             }
           ],
           "functions": [
@@ -6157,13 +6157,13 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 195,
-              "to": 205
+              "from": 198,
+              "to": 208
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 317,
-              "to": 321
+              "from": 320,
+              "to": 324
             }
           ],
           "functions": [
@@ -6777,8 +6777,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 354,
-            "to": 365
+            "from": 357,
+            "to": 368
           }
         ],
         "calls": [
@@ -7140,18 +7140,18 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 171,
-              "to": 177
+              "from": 174,
+              "to": 180
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 180,
-              "to": 189
+              "from": 183,
+              "to": 192
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 371,
-              "to": 394
+              "from": 374,
+              "to": 397
             }
           ],
           "calls": [
@@ -7543,18 +7543,18 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 171,
-              "to": 177
+              "from": 174,
+              "to": 180
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 180,
-              "to": 189
+              "from": 183,
+              "to": 192
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 371,
-              "to": 394
+              "from": 374,
+              "to": 397
             }
           ],
           "calls": [
@@ -7946,18 +7946,18 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 171,
-              "to": 177
+              "from": 174,
+              "to": 180
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 180,
-              "to": 189
+              "from": 183,
+              "to": 192
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 371,
-              "to": 394
+              "from": 374,
+              "to": 397
             }
           ],
           "calls": [
@@ -8564,8 +8564,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 371,
-              "to": 394
+              "from": 374,
+              "to": 397
             }
           ],
           "calls": [
@@ -10293,7 +10293,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band1Freq",
                   "band1Bandwidth",
@@ -10417,7 +10417,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band2Freq",
                   "band2Bandwidth",
@@ -10541,7 +10541,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band3Freq",
                   "band3Bandwidth",
@@ -10665,7 +10665,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band4Freq",
                   "band4Bandwidth",
@@ -10789,7 +10789,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band5Freq",
                   "band5Bandwidth",
@@ -10913,7 +10913,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band6Freq",
                   "band6Bandwidth",
@@ -11037,7 +11037,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band7Freq",
                   "band7Bandwidth",
@@ -11161,7 +11161,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band8Freq",
                   "band8Bandwidth",
@@ -11294,7 +11294,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxEqPointCoefs = { |freq, bw, q, gain, shapes, steep|\n  var w0 = (2 * pi) * freq.min(SampleRate.ir * 0.45) * SampleDur.ir;\n  var c = w0.cos, s = w0.sin;\n  var octaves = 0.34657359028 * bw * w0 / s;\n  var alpha = s * 0.5 * (octaves.exp - octaves.neg.exp);\n  var a = (gain * 0.5).dbamp;\n  var pass = shapes[2] + shapes[3];\n  var passQ = q.max(0.01) ** (1 - (0.5 * steep * pass));\n  var alphaQ = s / (2 * passQ);\n  var alphaS = s * 0.5 * ((a + a.reciprocal) * (q.max(0.01).reciprocal - 1) + 2).max(0).sqrt;\n  var k = 2 * a.sqrt * alphaS;\n  var cos2 = -2 * c, up = a + 1, down = a - 1, upC = up * c, downC = down * c;\n  var lowEdge = up - downC, highEdge = up + downC, lowSlope = down - upC, highSlope = down + upC;\n  var sets = [\n    [1 + (alpha * a), cos2, 1 - (alpha * a), 1 + (alpha / a), cos2, 1 - (alpha / a)],\n    [1, cos2, 1, 1 + alpha, cos2, 1 - alpha],\n    [alpha, 0, alpha.neg, 1 + alpha, cos2, 1 - alpha],\n    [(1 + c) * 0.5, (1 + c).neg, (1 + c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [(1 - c) * 0.5, 1 - c, (1 - c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [a * (lowEdge + k), 2 * a * lowSlope, a * (lowEdge - k), highEdge + k, -2 * highSlope, highEdge - k],\n    [a * (highEdge + k), -2 * a * highSlope, a * (highEdge - k), lowEdge + k, 2 * lowSlope, lowEdge - k]\n  ];\n  var which = shapes.collect { |on, i| on * (i + 1) }.sum;\n  var raw = 6.collect { |i| Select.kr(which, sets.collect { |set| set[i] }) };\n  var first = [raw[0], raw[1], raw[2], raw[4].neg, raw[5].neg] / raw[3];\n  var second = 5.collect { |i| Select.kr(steep * pass, [[1, 0, 0, 0, 0][i], first[i]]) };\n  [first, second]\n};\n\n~mxEqChain = { |sig, group, lowFreq|\n  var dry = sig;\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var range = lg.(\\rangeDb, 12);\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\n  var midHighFreq = lg.(\\midHighFreq, 4000);\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\n  var lowMute = lg.(\\lowMute, 0);\n  var midMute = lg.(\\midMute, 0);\n  var highMute = lg.(\\highMute, 0);\n  var lowSolo = lg.(\\lowSolo, 0);\n  var midSolo = lg.(\\midSolo, 0);\n  var highSolo = lg.(\\highSolo, 0);\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\n  var serial = BHiShelf.ar(\n    BPeakEQ.ar(\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);\n  var lowBand = BLowShelf.ar(bands[0],\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\n  var midBand = BPeakEQ.ar(bands[1],\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\n  var highBand = BHiShelf.ar(bands[2],\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\n  // Les opérateurs binaires de sclang ont la même priorité : pondérer chaque bande avant la somme.\n  var split = (lowBand * lowGate.lag(0.01)) + (midBand * midGate.lag(0.01)) + (highBand * highGate.lag(0.01));\n  sig = serial + ((split - serial) * isolated);\n  ~mxEqExtraBands.do { |band|\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\n    var shape = { |field| ~mxCtl.(group, (band ++ field).asSymbol, 0) };\n    var coefs = ~mxEqPointCoefs.(knob.(\"Freq\", 1000), knob.(\"Bandwidth\", 0.5), knob.(\"Q\", 0.71), knob.(\"Gain\", 0),\n      [shape.(\"Notch\"), shape.(\"BandPass\"), shape.(\"HighPass\"), shape.(\"LowPass\"), shape.(\"LowShelf\"), shape.(\"HighShelf\")],\n      shape.(\"Steep\"));\n    var filtered = SOS.ar(SOS.ar(sig, *coefs[0]), *coefs[1]);\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\n  };\n  Select.ar(~mxCtl.(group, \\bypass, 0), [sig, dry])\n};",
+        "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxEqPointCoefs = { |freq, bw, q, gain, shapes, steep|\n  var w0 = (2 * pi) * freq.min(SampleRate.ir * 0.45) * SampleDur.ir;\n  var c = w0.cos, s = w0.sin;\n  var octaves = 0.34657359028 * bw * w0 / s;\n  var alpha = s * 0.5 * (octaves.exp - octaves.neg.exp);\n  var a = (gain * 0.5).dbamp;\n  var pass = shapes[2] + shapes[3];\n  var passQ = q.max(0.01) ** (1 - (0.5 * steep * pass));\n  var alphaQ = s / (2 * passQ);\n  // rs = 1/S borné pour garder le radicande ≥ 0,04 : au-delà de la pente maximale pour ce gain, les pôles\n  // rejoindraient le cercle unité (choix SCMixer : résonance du plateau plafonnée, filtre toujours stable).\n  var shelfRs = q.max(0.01).reciprocal.max(1 - (1.96 / (a + a.reciprocal)));\n  var alphaS = s * 0.5 * ((a + a.reciprocal) * (shelfRs - 1) + 2).sqrt;\n  var k = 2 * a.sqrt * alphaS;\n  var cos2 = -2 * c, up = a + 1, down = a - 1, upC = up * c, downC = down * c;\n  var lowEdge = up - downC, highEdge = up + downC, lowSlope = down - upC, highSlope = down + upC;\n  var sets = [\n    [1 + (alpha * a), cos2, 1 - (alpha * a), 1 + (alpha / a), cos2, 1 - (alpha / a)],\n    [1, cos2, 1, 1 + alpha, cos2, 1 - alpha],\n    [alpha, 0, alpha.neg, 1 + alpha, cos2, 1 - alpha],\n    [(1 + c) * 0.5, (1 + c).neg, (1 + c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [(1 - c) * 0.5, 1 - c, (1 - c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [a * (lowEdge + k), 2 * a * lowSlope, a * (lowEdge - k), highEdge + k, -2 * highSlope, highEdge - k],\n    [a * (highEdge + k), -2 * a * highSlope, a * (highEdge - k), lowEdge + k, 2 * lowSlope, lowEdge - k]\n  ];\n  var which = shapes.collect { |on, i| on * (i + 1) }.sum;\n  var raw = 6.collect { |i| Select.kr(which, sets.collect { |set| set[i] }) };\n  var first = [raw[0], raw[1], raw[2], raw[4].neg, raw[5].neg] / raw[3];\n  var second = 5.collect { |i| Select.kr(steep * pass, [[1, 0, 0, 0, 0][i], first[i]]) };\n  [first, second]\n};\n\n~mxEqChain = { |sig, group, lowFreq|\n  var dry = sig;\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var range = lg.(\\rangeDb, 12);\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\n  var midHighFreq = lg.(\\midHighFreq, 4000);\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\n  var lowMute = lg.(\\lowMute, 0);\n  var midMute = lg.(\\midMute, 0);\n  var highMute = lg.(\\highMute, 0);\n  var lowSolo = lg.(\\lowSolo, 0);\n  var midSolo = lg.(\\midSolo, 0);\n  var highSolo = lg.(\\highSolo, 0);\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\n  var serial = BHiShelf.ar(\n    BPeakEQ.ar(\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);\n  var lowBand = BLowShelf.ar(bands[0],\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\n  var midBand = BPeakEQ.ar(bands[1],\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\n  var highBand = BHiShelf.ar(bands[2],\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\n  // Les opérateurs binaires de sclang ont la même priorité : pondérer chaque bande avant la somme.\n  var split = (lowBand * lowGate.lag(0.01)) + (midBand * midGate.lag(0.01)) + (highBand * highGate.lag(0.01));\n  sig = serial + ((split - serial) * isolated);\n  ~mxEqExtraBands.do { |band|\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\n    var shape = { |field| ~mxCtl.(group, (band ++ field).asSymbol, 0) };\n    var coefs = ~mxEqPointCoefs.(knob.(\"Freq\", 1000), knob.(\"Bandwidth\", 0.5), knob.(\"Q\", 0.71), knob.(\"Gain\", 0),\n      [shape.(\"Notch\"), shape.(\"BandPass\"), shape.(\"HighPass\"), shape.(\"LowPass\"), shape.(\"LowShelf\"), shape.(\"HighShelf\")],\n      shape.(\"Steep\"));\n    var filtered = SOS.ar(SOS.ar(sig, *coefs[0]), *coefs[1]);\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\n  };\n  Select.ar(~mxCtl.(group, \\bypass, 0), [sig, dry])\n};",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
@@ -11304,12 +11304,12 @@
           {
             "file": "sc/source-defs.scd",
             "from": 76,
-            "to": 103
+            "to": 106
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 109,
-            "to": 154
+            "from": 112,
+            "to": 157
           }
         ],
         "calls": [
@@ -12175,8 +12175,8 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 171,
-              "to": 177
+              "from": 174,
+              "to": 180
             },
             {
               "file": "sc/graph.scd",
@@ -12482,8 +12482,8 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 171,
-              "to": 177
+              "from": 174,
+              "to": 180
             },
             {
               "file": "sc/graph.scd",
@@ -12855,8 +12855,8 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 171,
-              "to": 177
+              "from": 174,
+              "to": 180
             },
             {
               "file": "sc/graph.scd",
@@ -15986,8 +15986,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 263,
-            "to": 276
+            "from": 266,
+            "to": 279
           }
         ],
         "calls": [

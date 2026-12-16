@@ -161,3 +161,15 @@ test('points de l’EQ : passe-haut, passe-bas raide et plateaux suivent les for
   assert.ok(Math.abs(at({ band1HighShelf: true, band1Gain: 6, band1Q: 1 }, 20000).band1 - 6) < 0.1);
   assert.ok(Math.abs(at({ band1HighShelf: true, band1Gain: 6, band1Q: 1 }, 1000).band1 - 3) < 0.05);
 });
+
+test('points de l’EQ : un plateau à pente extrême reste stable (pôles dans le cercle unité)', () => {
+  const eq = { low: 0.5, mid: 0.5, high: 0.5, rangeDb: 12, lowFreq: 80, lowRs: 1, midFreq: 1000, midRq: 1 };
+  Object.assign(eq, { highFreq: 8000, highRs: 1, band1Enabled: true, band1Freq: 1000, band1LowShelf: true });
+  Object.assign(eq, { band1Gain: 12, band1Q: 10 });
+  const rows = evaluate('eqResponse', [eq, 48000, 301]);
+  assert.ok(
+    rows.every((row) => Number.isFinite(row.band1) && row.band1 < 40),
+    'pas de pic infini',
+  );
+  assert.ok(Math.abs(rows[0].band1 - 12) < 0.2);
+});

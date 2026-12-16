@@ -238,6 +238,8 @@ Item {
                             property point preview
                             visible: !!frequency && page.sampleRate > 0
                             objectName: "graph-point-" + band
+                            // Au-dessus des poignées des bandes fixes : un point posé sur l'une d'elles reste saisissable.
+                            z: 1
                             width: Theme.eqHandleSize; height: width; radius: width / 2
                             x: (pointDrag.dragging ? preview.x : responseGraph.xOf(page.value[band + "Freq"] ?? frequency?.["default"] ?? 1000)) - width / 2
                             y: (pointDrag.dragging ? preview.y : responseGraph.yOf(shape.gain ? Number(page.value[band + "Gain"] ?? 0) : 0)) - height / 2

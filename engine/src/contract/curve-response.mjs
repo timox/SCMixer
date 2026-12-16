@@ -164,7 +164,11 @@ function extraFilter(eq, band, rate) {
     const section = pass(!!eq[band + 'HighPass'], hz, steep ? Math.sqrt(q) : q, rate);
     return steep ? [section, section] : [section];
   }
-  if (eq[band + 'LowShelf'] || eq[band + 'HighShelf']) return [shelf(!!eq[band + 'HighShelf'], hz, 1 / q, gain, rate)];
+  if (eq[band + 'LowShelf'] || eq[band + 'HighShelf']) {
+    // Même borne que ~mxEqPointCoefs : radicande ≥ 0,04, pôles toujours à l'intérieur du cercle unité.
+    const a = 10 ** (gain / 40);
+    return [shelf(!!eq[band + 'HighShelf'], hz, Math.max(1 / q, 1 - 1.96 / (a + 1 / a)), gain, rate)];
+  }
   if (!eq[band + 'BandPass'] && !eq[band + 'Notch']) return [peak(hz, rq, gain, rate)];
   const alpha = (sine * rq) / 2,
     b1 = -2 * Math.cos(w);
