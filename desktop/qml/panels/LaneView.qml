@@ -870,6 +870,7 @@ ColumnLayout {
     function stepDescriptor(lane, step) {
         if (step?.stage === "laneTone") return parameters?.internalSynthDefs?.["mx_laneTone_{width}"];
         if (step?.stage === "laneFile") return parameters?.internalSynthDefs?.["mx_laneFile_{width}"];
+        if (step?.stage === "laneRecord") return parameters?.internalSynthDefs?.["mx_laneRecord_{width}"];
         if (step?.stage === "laneClip")
             return parameters?.internalSynthDefs?.[step.settings?.oversample ? "mx_laneClip2x_{width}" : "mx_laneClip_{width}"];
         return parameters?.[step?.custom ? step.scope || "source" : lane?.kind]?.[step?.stage];
@@ -955,6 +956,14 @@ ColumnLayout {
         function onEventReceived(type, data) {
             if (type === "lanes.changed") {
                 view.laneChanged(data?.laneId, Number(data?.revision));
+                return;
+            }
+            // Enregistreur de couloir démarré ou arrêté (sans nouvelle révision) : le couloir est relu.
+            if (type === "laneRecordingChanged") {
+                if (data?.laneId) {
+                    view.laneQueue[data.laneId] = true;
+                    laneFlush.restart();
+                }
                 return;
             }
             if (type === "laneGainReduction" && view.connected && view.running && Number.isFinite(data?.reductionDb))

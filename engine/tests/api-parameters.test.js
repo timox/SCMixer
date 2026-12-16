@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import { LaneTone, LaneClip, LaneFile, defaultLaneClip } from '../src/contract/lanes.js';
+import { LaneTone, LaneClip, LaneFile, LaneRecord, defaultLaneClip } from '../src/contract/lanes.js';
 import { startHarness } from './helpers/api-harness.js';
 import {
   SourceProcessing,
@@ -119,6 +119,7 @@ const BENCH_PATHS = ['bench:eq.method', 'bench:eq.low', 'bench:eq.mid', 'bench:e
 
 const TONE_PATHS = leaves(LaneTone).map((p) => 'internalSynthDefs:mx_laneTone_{width}.' + p);
 const FILE_PATHS = leaves(LaneFile).map((p) => 'internalSynthDefs:mx_laneFile_{width}.' + p);
+const RECORD_PATHS = leaves(LaneRecord).map((p) => 'internalSynthDefs:mx_laneRecord_{width}.' + p);
 const CLIP_PATHS = ['mx_laneClip_{width}', 'mx_laneClip2x_{width}'].flatMap((name) =>
   leaves(LaneClip).map((p) => 'internalSynthDefs:' + name + '.' + p),
 );
@@ -134,7 +135,15 @@ test('chaque champ du contrat a un descripteur, et aucun descripteur ne désigne
   const flat = flatten(buildParameterCatalog());
   assert.deepEqual(
     [...flat.keys()].sort(),
-    [...SOURCE_PATHS, ...OUTPUT_PATHS, ...BENCH_PATHS, ...CLIP_PATHS, ...TONE_PATHS, ...FILE_PATHS].sort(),
+    [
+      ...SOURCE_PATHS,
+      ...OUTPUT_PATHS,
+      ...BENCH_PATHS,
+      ...CLIP_PATHS,
+      ...TONE_PATHS,
+      ...FILE_PATHS,
+      ...RECORD_PATHS,
+    ].sort(),
   );
 });
 
@@ -266,7 +275,8 @@ test('GET /api/parameters : options selon les modèles chargés', async (t) => {
       BENCH_PATHS.length +
       CLIP_PATHS.length +
       TONE_PATHS.length +
-      FILE_PATHS.length,
+      FILE_PATHS.length +
+      RECORD_PATHS.length,
   );
 });
 

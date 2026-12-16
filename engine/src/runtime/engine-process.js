@@ -4,7 +4,12 @@ import { createImpulseRenderer } from './impulse-render.js';
 import { Measurements } from './measurements.js';
 import { VstRack } from './vst-rack.js';
 import { MutationTransaction } from './mutation-transaction.js';
-import { laneSplitterCode, laneFileRestartCode } from '../sc/lane-splitters.js';
+import {
+  laneSplitterCode,
+  laneFileRestartCode,
+  laneRecordStartCode,
+  laneRecordStopCode,
+} from '../sc/lane-splitters.js';
 import { materialize, silentLanes, silentSources } from '../session/session-lanes.js';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -34,7 +39,13 @@ import { MeterRelay } from './meter-relay.js';
 import { Analyzer } from './analyzer.js';
 import { OscListener } from './osc-listener.js';
 import { resolveVstExtension } from './vst-extension.js';
-import { Recorder } from './recorder.js';
+import {
+  Recorder,
+  laneRecordingFileName,
+  RECORDING_MAX_DATA_BYTES,
+  RECORDING_MIN_FREE_BYTES,
+  SAMPLE_FORMAT_BYTES,
+} from './recorder.js';
 import { ProcessRegistry, resolveScsynthWindows } from './process-registry.js';
 import { EngineJournal, JOURNAL_CAPACITY } from './engine-journal.js';
 import { ProcessSupervisor } from './process-supervisor.js';
@@ -46,7 +57,7 @@ import {
   computeServerOptions,
 } from './server-options.js';
 import { DEFAULT_TIMOXVASIO_ENGINE_EXE, DEFAULT_TIMOXVASIO_URL, TimoxVasioClient } from './timoxvasio-client.js';
-import { spectrumPointProblem } from '../contract/lanes.js';
+import { spectrumPointProblem, rootLane } from '../contract/lanes.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SC_DIR = path.resolve(here, '..', '..', 'sc');
@@ -216,6 +227,13 @@ export class EngineProcess extends EventEmitter {
   #transition = false;
   #transaction;
   #runtime = null;
+  #recordingsDir = null;
+  // Enregistreurs de couloir en cours (étape → fichier) et dernier fichier écrit par étape.
+  #laneRecordings = new Map();
+  #laneRecordFiles = new Map();
+  #laneRecordSeq = 0;
+  #laneRecordStops = new Map();
+  #laneRecordTimer = null;
 
   constructor({
     store,
@@ -378,6 +396,7 @@ export class EngineProcess extends EventEmitter {
     if (store.discarded) this.#journalAppend('service', store.discarded);
     /** Enregistrement WAV de la sortie Master ; commandes par la file sclang, sans modifier la session. */
     this.recorder = new Recorder({ run: (code) => this.diagnostic(code), dir: recordingsDir });
+    this.#recordingsDir = recordingsDir;
     this.analyzer = new Analyzer({ run: (code) => this.diagnostic(code) });
   }
 
@@ -556,7 +575,10 @@ export class EngineProcess extends EventEmitter {
       this.#measurements.dispose();
     }
     this.#error = error;
-    if (status === 'stopped' || status === 'failed') this.#timoxVasio.clearRouting?.();
+    if (status === 'stopped' || status === 'failed') {
+      this.#timoxVasio.clearRouting?.();
+      this.#endLaneRecordings(null);
+    }
     this.#journalAppend('service', error ? `moteur ${status} : ${error}` : `moteur ${status}`);
     this.emit('state', this.state());
   }
@@ -598,6 +620,8 @@ export class EngineProcess extends EventEmitter {
       removed.delete(lane.id);
     }
     for (const [laneId, revision] of removed) this.emit('lanes.changed', { laneId, revision: revision + 1 });
+    this.#endLaneRecordings((recording) => !this.#laneRecordingSurvives(recording, session));
+    if (this.#laneRecordings.size) this.#confirmLaneRecordings();
     this.emit('session', { session: structuredClone(session), generation: this.#generation });
   }
 
@@ -1069,6 +1093,14 @@ export class EngineProcess extends EventEmitter {
         } catch (e) {
           this.#journalAppend('service', `fermeture de l'enregistrement impossible : ${e.message}`);
         }
+        if (this.#laneRecordings.size) {
+          try {
+            await this.#ctx.queue.run('~mxLaneRecordCloseAll.()', { result: true });
+          } catch (e) {
+            this.#journalAppend('service', `fermeture des enregistreurs de couloir impossible : ${e.message}`);
+          }
+          this.#endLaneRecordings(null);
+        }
       }
       if (this.#status === 'failed') {
         await this.#cleanup;
@@ -1215,6 +1247,182 @@ export class EngineProcess extends EventEmitter {
       await ctx.queue.run(laneFileRestartCode(this.#session, lane, step));
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
     });
+  }
+
+  /** État de l'enregistreur d'une étape : en cours (fichier, début) ou arrêté (dernier fichier écrit). */
+  laneRecording(stepId) {
+    const active = this.#laneRecordings.get(stepId);
+    if (active) {
+      const { file, sampleFormat, sampleRate, startedAt } = active;
+      return { state: 'recording', file, sampleFormat, sampleRate, startedAt };
+    }
+    const stopReason = this.#laneRecordStops.get(stepId);
+    return { state: 'stopped', file: this.#laneRecordFiles.get(stepId) ?? null, ...(stopReason && { stopReason }) };
+  }
+
+  /**
+   * Contrôle périodique (une fois par seconde) des enregistreurs de couloir : un fichier WAV qui approche 4 Gio
+   * de données, ou un disque presque plein, arrête l'enregistrement avant que le fichier devienne illisible.
+   */
+  async tickLaneRecordings(now = performance.now()) {
+    for (const recording of [...this.#laneRecordings.values()]) {
+      const seconds = (now - recording.startMs) / 1000;
+      const bytes = seconds * recording.sampleRate * recording.channels * SAMPLE_FORMAT_BYTES[recording.sampleFormat];
+      let reason = null;
+      if (bytes >= RECORDING_MAX_DATA_BYTES) reason = 'sizeLimit';
+      else {
+        try {
+          const disk = fs.statfsSync(path.dirname(recording.file));
+          if (disk.bavail * disk.bsize < RECORDING_MIN_FREE_BYTES) reason = 'diskFull';
+        } catch {
+          // Dossier illisible : l'écriture elle-même échouera ; rien à décider ici.
+        }
+      }
+      if (!reason) continue;
+      try {
+        await this.stopLaneRecording(recording.laneId, recording.stepId, reason);
+      } catch (error) {
+        this.#journalAppend('service', `arrêt de l'enregistreur de couloir (${reason}) : ${error.message}`);
+      }
+    }
+  }
+
+  /** Démarre l'enregistreur d'une étape dans un nouveau fichier WAV, sans modifier la session. */
+  startLaneRecording(laneId, stepId) {
+    return this.#serializeMutation(async () => {
+      const { lane, step } = this.#laneRecorder(laneId, stepId);
+      if (step.bypass)
+        throw new ApiError('VALIDATION', 400, 'Réactiver l’enregistreur avant de lancer l’enregistrement.');
+      if (this.#laneRecordings.has(stepId))
+        throw new ApiError('RECORDING_STATE', 409, 'Cet enregistreur est déjà en cours.');
+      if (!this.#recordingsDir)
+        throw new ApiError('RECORDING_OPEN_FAILED', 502, 'Aucun dossier d’enregistrement configuré.');
+      this.#assertMutable();
+      fs.mkdirSync(this.#recordingsDir, { recursive: true });
+      const label = rootLane(this.#session.lanes, lane)?.name ?? lane.name;
+      const file = path.join(this.#recordingsDir, laneRecordingFileName(new Date(), label));
+      if (fs.existsSync(file) || [...this.#laneRecordings.values()].some((r) => r.file === file))
+        throw new ApiError(
+          'RECORDING_FILE_EXISTS',
+          409,
+          `Le fichier existe déjà : ${file}. Réessayer dans une seconde.`,
+        );
+      const { sampleFormat } = step.settings;
+      const ctx = this.#ctx;
+      const reply = String(
+        await ctx.queue.run(laneRecordStartCode(this.#session, lane, step, file, sampleFormat), { result: true }),
+      );
+      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
+      const m = /^recording\|(\d+)$/.exec(reply);
+      if (!m) throw new ApiError('SC_COMMAND_FAILED', 502, `Réponse inattendue de sclang (enregistreur) : ${reply}`);
+      const root = rootLane(this.#session.lanes, lane);
+      const channels =
+        root?.kind === 'source'
+          ? (this.#session.sources.find((x) => x.id === root.sourceId)?.width ?? 2)
+          : (root?.width ?? 2);
+      this.#laneRecordStops.delete(stepId);
+      this.#laneRecordings.set(stepId, {
+        channels,
+        startMs: performance.now(),
+        seq: ++this.#laneRecordSeq,
+        laneId,
+        stepId,
+        rootId: root?.id,
+        file,
+        sampleFormat,
+        sampleRate: Number(m[1]),
+        startedAt: new Date().toISOString(),
+      });
+      this.#laneRecordFiles.set(stepId, file);
+      this.#journalAppend('service', `enregistrement de couloir : ${file}`);
+      if (!this.#laneRecordTimer) {
+        this.#laneRecordTimer = setInterval(() => this.tickLaneRecordings().catch(() => {}), 1000);
+        this.#laneRecordTimer.unref?.();
+      }
+      return this.#laneRecordingChanged(laneId, stepId);
+    });
+  }
+
+  /** Arrête l'enregistreur d'une étape : le fichier est fermé et son en-tête finalisé. */
+  stopLaneRecording(laneId, stepId, reason = null) {
+    return this.#serializeMutation(async () => {
+      const { lane, step } = this.#laneRecorder(laneId, stepId);
+      if (!this.#laneRecordings.has(stepId))
+        throw new ApiError('RECORDING_STATE', 409, 'Aucun enregistrement en cours sur cet enregistreur.');
+      this.#assertMutable();
+      const ctx = this.#ctx;
+      const reply = String(await ctx.queue.run(laneRecordStopCode(this.#session, lane, step), { result: true }));
+      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
+      if (reply !== 'stopped')
+        throw new ApiError('SC_COMMAND_FAILED', 502, `Réponse inattendue de sclang (enregistreur) : ${reply}`);
+      this.#laneRecordings.delete(stepId);
+      if (reason) this.#laneRecordStops.set(stepId, reason);
+      this.#stopLaneRecordTimer();
+      return this.#laneRecordingChanged(laneId, stepId);
+    });
+  }
+
+  #stopLaneRecordTimer() {
+    if (this.#laneRecordings.size || !this.#laneRecordTimer) return;
+    clearInterval(this.#laneRecordTimer);
+    this.#laneRecordTimer = null;
+  }
+
+  #laneRecorder(laneId, stepId) {
+    const lane = this.#session.lanes.find((l) => l.id === laneId);
+    if (!lane) throw new ApiError('NOT_FOUND', 404, `Couloir inconnu : ${laneId}.`);
+    const step = lane.steps.find((s) => s.id === stepId);
+    if (step?.stage !== 'laneRecord')
+      throw new ApiError('NOT_FOUND', 404, 'Enregistreur de fichier inconnu dans ce couloir.');
+    return { lane, step };
+  }
+
+  #laneRecordingChanged(laneId, stepId) {
+    const state = this.laneRecording(stepId);
+    this.emit('laneRecording', { laneId, stepId, ...state });
+    return state;
+  }
+
+  /**
+   * Un enregistrement s'arrête à coup sûr quand son étape est retirée ou contournée, ou change de programme de
+   * couloir. Les autres cas (source reconstruite par un recâblage ou un préréglage) sont relus dans scsynth.
+   */
+  #laneRecordingSurvives(recording, session) {
+    const lane = session.lanes.find((l) => l.steps.some((s) => s.id === recording.stepId));
+    const step = lane?.steps.find((s) => s.id === recording.stepId);
+    if (!step || step.bypass) return false;
+    return rootLane(session.lanes, lane)?.id === recording.rootId;
+  }
+
+  /**
+   * Relit dans scsynth les enregistreurs dont le fichier est ouvert, après la commande de session qui vient de
+   * passer dans la file : un enregistrement absent (source reconstruite) est annoncé arrêté. Un enregistrement
+   * démarré après l'envoi de la lecture n'est pas concerné.
+   */
+  #confirmLaneRecordings() {
+    const ctx = this.#ctx;
+    if (!ctx?.queue) return;
+    const seq = this.#laneRecordSeq;
+    ctx.queue
+      .run('~mxLaneRecordActive.()', { result: true })
+      .then((reply) => {
+        if (this.#ctx !== ctx) return;
+        const [head, ...active] = String(reply).split('|');
+        if (head !== 'active') throw Error(`Réponse inattendue de sclang (enregistreurs) : ${reply}`);
+        this.#endLaneRecordings((recording) => recording.seq <= seq && !active.includes(recording.stepId));
+      })
+      .catch((error) => this.#journalAppend('service', `état des enregistreurs de couloir : ${error.message}`));
+  }
+
+  /** Oublie les enregistrements retenus par `ends` (tous sans filtre) et annonce leur arrêt. */
+  #endLaneRecordings(ends) {
+    for (const recording of [...this.#laneRecordings.values()]) {
+      if (ends && !ends(recording)) continue;
+      this.#laneRecordings.delete(recording.stepId);
+      this.#stopLaneRecordTimer();
+      const lane = this.#session?.lanes.find((l) => l.steps.some((s) => s.id === recording.stepId));
+      this.#laneRecordingChanged(lane?.id ?? recording.laneId, recording.stepId);
+    }
   }
 
   setSourceViz(id, enabled) {

@@ -22,6 +22,19 @@ export function recordingFileName(date) {
   );
 }
 
+/** AAAA-MM-JJ_HH-MM-SS_couloir-<nom>.wav, en heure locale : enregistreur placé dans un couloir. */
+export function laneRecordingFileName(date, label) {
+  const name =
+    String(label ?? '')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'couloir';
+  // « couloir- » distingue ces fichiers de ceux du Master (…_master.wav), y compris pour un couloir nommé Master.
+  return recordingFileName(date).replace(/_master\.wav$/, `_couloir-${name}.wav`);
+}
+
 const stateError = (message) => new ApiError('RECORDING_STATE', 409, message);
 const unexpected = (text) =>
   new ApiError('SC_COMMAND_FAILED', 502, `Réponse inattendue de sclang (enregistrement) : ${text}`);

@@ -121,6 +121,7 @@ function presentLane(lane, session, engine, variants) {
       step.stage === 'bandCompressor' ||
       typeof step.settings?.enabled === 'boolean' ||
       typeof step.settings?.bypass === 'boolean';
+    if (step.stage === 'laneRecord') step.recording = engine.laneRecording(step.id);
     if (step.type === 'vst3') {
       const state = inserts.find((r) => r.instanceId === step.id);
       step.status = state?.status ?? 'unavailable';
@@ -365,6 +366,16 @@ export function registerLaneRoutes(api, engine, variants) {
       res.status(204).end();
     }),
   );
+  // Enregistreur de fichier : démarrer et arrêter ne changent pas la session (ni révision ni annulation).
+  for (const action of ['start', 'stop'])
+    api.post(
+      `/lanes/:id/steps/:stepId/record/${action}`,
+      route(async (req, res) => {
+        parse(z.strictObject({}), req.body ?? {}, 'Corps');
+        const run = action === 'start' ? engine.startLaneRecording : engine.stopLaneRecording;
+        res.json(await run.call(engine, req.params.id, req.params.stepId));
+      }),
+    );
   for (const method of ['post', 'delete'])
     api[method](
       '/lanes/:id/steps/:stepId/cuts',

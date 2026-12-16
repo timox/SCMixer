@@ -52,6 +52,11 @@ Button {
             return [[qsTr("Lecture"), !f.path ? qsTr("Aucun fichier") : f.playing && !bypassed ? (f.replace ? qsTr("Remplacement") : qsTr("Mélange")) : qsTr("Pause")],
                     [qsTr("Fichier"), f.path ? f.path.split(/[\\/]/).pop() : "—"]]
         }
+        if (modelData.stage === "laneRecord") {
+            const r = modelData.recording
+            return [[qsTr("Enregistrement"), r?.state === "recording" ? qsTr("En cours") : qsTr("Arrêt")],
+                    [qsTr("Fichier"), r?.file ? r.file.split(/[\\/]/).pop() : "—"]]
+        }
         if (modelData.stage === "laneTone") {
             const s = modelData.settings
             return [[qsTr("Émission"), !s.emitting || bypassed ? qsTr("Arrêt") : s.replace ? qsTr("Remplacement") : qsTr("Mélange")],

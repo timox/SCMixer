@@ -221,6 +221,16 @@ inline Operation postLanesByIdStepsByStepIdRestart(const QString &id, const QStr
     return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/restart")};
 }
 
+inline Operation postLanesByIdStepsByStepIdRecordStart(const QString &id, const QString &stepId)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/record/start")};
+}
+
+inline Operation postLanesByIdStepsByStepIdRecordStop(const QString &id, const QString &stepId)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/record/stop")};
+}
+
 inline Operation postLanesByIdStepsByStepIdCuts(const QString &id, const QString &stepId)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/lanes/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/steps/") + QString::fromLatin1(QUrl::toPercentEncoding(stepId)) + QStringLiteral("/cuts")};
