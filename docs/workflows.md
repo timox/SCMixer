@@ -8,7 +8,7 @@ Deux workflows sont définis dans `.github/workflows/` :
 ```mermaid
 flowchart LR
     PR["PR ouverte ou mise à jour"] --> CI["CI : style, moteur, interface Qt<br/>(selon les fichiers modifiés)"]
-    PR -- "touche installer/ ou release.yml" --> DRY["Release : essai à blanc<br/>(setup en artefact)"]
+    PR -- "touche installer/ hors linux/ ou release.yml" --> DRY["Release : essai à blanc<br/>(setup en artefact)"]
     CI --> MERGE["fusion dans main"]
     MERGE -- "touche desktop/" --> WARM["CI : compilation Qt seule<br/>(remplit le cache)"]
     MERGE --> DISPATCH["Actions › Release › Run workflow<br/>(version X.Y.Z)"]
@@ -79,7 +79,7 @@ Avant de demander un brouillon, vérifiez que la version est libre dans les [rel
 
 Le workflow conserve la compilation Qt/MSYS2 et l’assemblage Qt Installer Framework existants. Il embarque SuperCollider 3.14.1 et produit `SCMixer-X.Y.Z-Setup.exe` et `SHA256SUMS.txt`. Télécharger l’archive `SCMixer-X.Y.Z-<sha>` dans **Summary > Artifacts** du run réussi. La publication d’un brouillon reste une action manuelle.
 
-Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workflow de release ou l’installateur lance aussi un assemblage à blanc en version `0.0.0`, sans release. `installer/build-installer.ps1` et `installer/release.ps1` restent disponibles pour le travail local.
+Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workflow de release ou l’installateur Windows (`installer/**` hors `installer/linux/**`) lance aussi un assemblage à blanc en version `0.0.0`, sans release. `installer/build-installer.ps1` et `installer/release.ps1` restent disponibles pour le travail local.
 
 ### Compatibilité TimoxVasio
 

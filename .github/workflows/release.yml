@@ -3,7 +3,7 @@ name: Installeur Windows (manuel)
 # Lancement manuel : compile la branche choisie, dépose le Setup et ses sommes SHA-256 en artefact.
 # Une release en brouillon est facultative ; aucune publication automatique. Les tests restent ceux de ci.yml.
 # Qt vient de MSYS2 (aqtinstall ne lit pas encore le dépôt Qt 6.12) ; ses DLL sont embarquées (-DependencyDir).
-# Une PR qui modifie l'installateur ou ce fichier fait un essai à blanc : setup en artefact, ni étiquette ni release.
+# Une PR qui modifie l'installateur Windows ou ce fichier fait un essai à blanc : setup en artefact, ni étiquette ni release.
 on:
   workflow_dispatch:
     inputs:
@@ -21,6 +21,7 @@ on:
   pull_request:
     paths:
       - installer/**
+      - '!installer/linux/**'
       - .github/workflows/release.yml
 
 permissions:
@@ -32,7 +33,7 @@ concurrency:
 
 jobs:
   release:
-    name: Installateur et release
+    name: Installateur Windows et release
     runs-on: windows-latest
     env:
       SC_VERSION: 3.14.1

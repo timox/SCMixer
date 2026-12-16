@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   debian:
+    name: Linux · Debian 13 · Paquet .deb et tests PipeWire
     runs-on: ubuntu-latest
     # Image officielle Debian via ECR Public pour éviter les quotas Docker Hub des runners partagés.
     container: public.ecr.aws/docker/library/debian:13
