@@ -20,7 +20,8 @@ ColumnLayout {
     required property bool running
     required property var parameters
     signal rootSelected(var lane)
-    signal stageSelected(var lane, var step)
+    readonly property alias settingsHost: settingsHost
+    readonly property string settingsStage: settingsAvailable(currentRow, currentStep) ? currentStep.stage : ""
     property alias libraryOpen: libraryPanel.ouvert
     property alias inspectorOpen: inspectorPanel.ouvert
     property var lanes: []
@@ -468,10 +469,7 @@ ColumnLayout {
     function openSheet(row, step) {
         if (!row || !step) return;
         select(row, step);
-        if (settingsAvailable(row, step))
-            stageSelected(row.lane, step);
-        else
-            inspectorOpen = true;
+        inspectorOpen = true;
     }
     function removeStep(row, step) {
         if (!row || !step?.canRemove) return;
@@ -1185,20 +1183,44 @@ ColumnLayout {
                 ouvert: false
                 echangeable: false
                 SplitView.minimumWidth: Math.min(160,lanePanes.width/4)
-                SplitView.preferredWidth: Math.min(360,lanePanes.width*0.3)
+                SplitView.preferredWidth: view.settingsStage ? Math.min(760,lanePanes.width/2) : Math.min(360,lanePanes.width*0.3)
                 SplitView.maximumWidth: Math.max(SplitView.minimumWidth,lanePanes.width/2)
                 SplitView.preferredHeight: Math.min(196,lanePanes.height/3)
+                // Les pages DSP gardent leurs commandes et leur défilement vertical.
+                Flickable {
+                    anchors.top: inspectorScroll.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: Theme.space2
+                    visible: !!view.settingsStage
+                    clip: true
+                    contentWidth: Math.max(width, 620)
+                    contentHeight: height
+                    ScrollBar.horizontal: ScrollBar {}
+                    Item {
+                        id: settingsHost
+                        width: parent.width
+                        height: parent.height
+                    }
+                }
                 ScrollView {
                     id: inspectorScroll
-                    anchors.fill: parent
-                    anchors.margins: 10
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: Theme.space2
+                    height: view.settingsStage ? Math.min(inspectorBody.implicitHeight, parent.height * 0.3)
+                                               : Math.max(0, parent.height - 2 * Theme.space2)
                     clip: true
                     contentWidth: availableWidth
                     Column {
+                        id: inspectorBody
                         width: inspectorScroll.availableWidth
                         spacing: 8
                         Label {
                             objectName: "lane-inspector-title"
+                            visible: !view.settingsStage
                             width: parent.width
                             text: view.currentStep ? view.title(view.currentRow.lane,view.currentStep) : qsTr("Aucune étape sélectionnée")
                             color: Theme.textPrimary
@@ -1207,7 +1229,7 @@ ColumnLayout {
                         }
                         Label {
                             width: parent.width
-                            visible: !!view.currentStep
+                            visible: !!view.currentStep && !view.settingsStage
                             text: view.currentRow?.title + " · " + qsTr("Étape %1 sur %2")
                                 .arg(view.stopIndex + 1).arg(view.stops.length)
                             color: Theme.textSecondary
@@ -1220,11 +1242,6 @@ ColumnLayout {
                             visible: text.length > 0
                             color: Theme.textPrimary
                             wrapMode: Text.WrapAnywhere
-                        }
-                        ActionButton {
-                            text: qsTr("Réglages et fiche DSP")
-                            visible: view.settingsAvailable(view.currentRow,view.currentStep)
-                            onClicked: view.stageSelected(view.currentRow.lane,view.currentStep)
                         }
                         Row {
                             spacing: 5

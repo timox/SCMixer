@@ -205,7 +205,8 @@ TestCase {
         mouseClick(bouton)
         compare(api.mutations, ["/api/recording/stop"])
     }
-    function test_flecheAfficheTraitements() {
+    function test_flecheAfficheCouloirs() {
+        compare(fenetre.onglets.slice(0, 2), ["Mixage", "Couloirs"])
         const mixage = chercher(fenetre.header, item => item.text === "Mixage" && item.checkable)
         verify(mixage)
         mixage.forceActiveFocus()

@@ -8,7 +8,7 @@ import SCMixer.Theme
 import "../controls/Contract.js" as Contract
 
 // Tranche source en carte (maquette 01-mixage) : en-tête (pastille, nom, canaux), méta-ligne des entrées,
-// mini-chaîne, fader et mètres, champs gain et crête, curseurs Pano et Cue, pied Coupure, Chaîne et Fiche.
+// mini-chaîne, fader et mètres, champs gain et crête, curseurs Pano et Cue, pied Coupure, Couloirs et Fiche.
 // Chaque contrôle envoie les champs modifiés à l'API ; l'affichage suit l'état confirmé.
 Rectangle {
     id: strip
@@ -234,7 +234,7 @@ Rectangle {
                 HoverHandler { onHoveredChanged: mixSheet.highlightControl("mute",hovered) }
             }
             ActionButton {
-                objectName: "button-processing"; label: qsTr("Chaîne")
+                objectName: "button-processing"; label: qsTr("Couloirs")
                 variant: "subtle"
                 Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
                 Accessible.name: qsTr("Cadrer le couloir de %1").arg(strip.name)

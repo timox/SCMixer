@@ -21,7 +21,7 @@ AbstractButton {
     // Une étape masquée montrée le temps de la consultation garde une opacité réduite.
     opacity: node.hidden ? Theme.bypassedOpacity : 1
     Accessible.name: qsTr("%1 · Contournée").arg(view.title(row?.lane, step))
-    onClicked: if (row) view.select(row, step)
+    onClicked: if (row) view.openSheet(row, step)
     TapHandler {
         acceptedButtons: Qt.RightButton
         onTapped: eventPoint => pill.menuRequested(pill, eventPoint.position)
