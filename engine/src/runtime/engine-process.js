@@ -224,6 +224,7 @@ export class EngineProcess extends EventEmitter {
   // Enregistreurs de couloir en cours (étape → fichier) et dernier fichier écrit par étape.
   #laneRecordings = new Map();
   #laneRecordFiles = new Map();
+  #laneRecordSeq = 0;
 
   constructor({
     store,
@@ -610,7 +611,8 @@ export class EngineProcess extends EventEmitter {
       removed.delete(lane.id);
     }
     for (const [laneId, revision] of removed) this.emit('lanes.changed', { laneId, revision: revision + 1 });
-    this.#endLaneRecordings((recording) => !this.#laneRecordingSurvives(recording, previous, session));
+    this.#endLaneRecordings((recording) => !this.#laneRecordingSurvives(recording, session));
+    if (this.#laneRecordings.size) this.#confirmLaneRecordings();
     this.emit('session', { session: structuredClone(session), generation: this.#generation });
   }
 
@@ -1264,6 +1266,7 @@ export class EngineProcess extends EventEmitter {
       if (!m) throw new ApiError('SC_COMMAND_FAILED', 502, `Réponse inattendue de sclang (enregistreur) : ${reply}`);
       const root = rootLane(this.#session.lanes, lane);
       this.#laneRecordings.set(stepId, {
+        seq: ++this.#laneRecordSeq,
         laneId,
         stepId,
         rootId: root?.id,
@@ -1311,25 +1314,34 @@ export class EngineProcess extends EventEmitter {
   }
 
   /**
-   * Un enregistrement continue tant que son étape existe, active, dans le même programme de couloir. Une source
-   * reconstruite (entrées, largeur) ou un couloir retiré ferment le fichier côté scsynth.
+   * Un enregistrement s'arrête à coup sûr quand son étape est retirée ou contournée, ou change de programme de
+   * couloir. Les autres cas (source reconstruite par un recâblage ou un préréglage) sont relus dans scsynth.
    */
-  #laneRecordingSurvives(recording, previous, session) {
+  #laneRecordingSurvives(recording, session) {
     const lane = session.lanes.find((l) => l.steps.some((s) => s.id === recording.stepId));
     const step = lane?.steps.find((s) => s.id === recording.stepId);
     if (!step || step.bypass) return false;
-    const root = rootLane(session.lanes, lane);
-    if (!root || root.id !== recording.rootId) return false;
-    if (root.kind !== 'source') return true;
-    const before = previous.sources.find((s) => s.id === root.sourceId);
-    const after = session.sources.find((s) => s.id === root.sourceId);
-    return (
-      !!before &&
-      !!after &&
-      before.width === after.width &&
-      isDeepStrictEqual(before.inputs, after.inputs) &&
-      isDeepStrictEqual(before.file, after.file)
-    );
+    return rootLane(session.lanes, lane)?.id === recording.rootId;
+  }
+
+  /**
+   * Relit dans scsynth les enregistreurs dont le fichier est ouvert, après la commande de session qui vient de
+   * passer dans la file : un enregistrement absent (source reconstruite) est annoncé arrêté. Un enregistrement
+   * démarré après l'envoi de la lecture n'est pas concerné.
+   */
+  #confirmLaneRecordings() {
+    const ctx = this.#ctx;
+    if (!ctx?.queue) return;
+    const seq = this.#laneRecordSeq;
+    ctx.queue
+      .run('~mxLaneRecordActive.()', { result: true })
+      .then((reply) => {
+        if (this.#ctx !== ctx) return;
+        const [head, ...active] = String(reply).split('|');
+        if (head !== 'active') throw Error(`Réponse inattendue de sclang (enregistreurs) : ${reply}`);
+        this.#endLaneRecordings((recording) => recording.seq <= seq && !active.includes(recording.stepId));
+      })
+      .catch((error) => this.#journalAppend('service', `état des enregistreurs de couloir : ${error.message}`));
   }
 
   /** Oublie les enregistrements retenus par `ends` (tous sans filtre) et annonce leur arrêt. */

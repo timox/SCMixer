@@ -45,11 +45,22 @@ function recordingReply(code) {
 }
 
 class FakeLang extends EventEmitter {
+  laneRecordReply(code) {
+    const step = /~mxLaneRecord(Start|Stop)\.\("[^"]*", "[^"]*", "([^"]+)"/.exec(code);
+    if (step?.[1] === 'Start') this.laneRecords.add(step[2]);
+    if (step?.[1] === 'Stop') this.laneRecords.delete(step[2]);
+    if (code.includes('~mxLaneRecordCloseAll')) this.laneRecords.clear();
+    if (code.includes('~mxLaneRecordActive')) return ['active', ...this.laneRecords].join('|');
+    return undefined;
+  }
+
   constructor(listener, opts) {
     super();
     this.listener = listener;
     this.opts = opts;
     this.calls = [];
+    // Enregistreurs de couloir ouverts, comme ~mxLaneRecordActive les rendrait.
+    this.laneRecords = new Set();
     this.process = { pid: 7001, spawnfile: 'sclang.exe', spawnargs: ['sclang.exe', '-u', '57131'] };
   }
   async executeFile() {}
@@ -72,6 +83,7 @@ class FakeLang extends EventEmitter {
                 Number(m[1]),
                 'ok',
                 this.opts.reply?.(code) ??
+                  this.laneRecordReply(code) ??
                   recordingReply(code) ??
                   (code.includes('g_queryTree') ? '[0,0,0]' : code.includes('~mxProcessingModelSnapshot') ? '[]' : ''),
               ],

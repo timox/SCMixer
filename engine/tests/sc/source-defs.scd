@@ -605,6 +605,7 @@ server.waitForBoot({
       1.6.wait;
       ~mxLaneInstall.("source","xf",plan.([]));
       0.6.wait;
+      check.(~mxLaneNodeQuery.([], recNode.nodeID).isNil, "enregistreur retiré encore présent dans scsynth");
       file = SoundFile.openRead(other);
       check.(file.notNil and: { file.numFrames > 0 }, "fichier non fermé au retrait de l'étape");
       file.close;

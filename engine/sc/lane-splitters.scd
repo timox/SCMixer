@@ -218,13 +218,27 @@
   entry[\buffer] = nil;
   "stopped"
 };
-// Arrêt du moteur : ferme tous les fichiers en cours tant que scsynth tourne encore.
-~mxLaneRecordCloseAll = {
-  var server = ~mxServer, owners = List.new, count = 0;
+~mxLaneRecordOwners = {
+  var owners = List.new;
   ~mxSources !? { |sources| sources.do { |s| owners.add(s) } };
   ~mxOutputs !? { |outputs| outputs.do { |o| owners.add(o) } };
   ~mxLaneBuses !? { |buses| buses.do { |b| owners.add(b) } };
-  owners.do { |owner|
+  owners
+};
+// Enregistreurs dont le fichier est ouvert : "active" suivi des étapes, séparées par "|".
+~mxLaneRecordActive = {
+  var steps = List.new;
+  ~mxLaneRecordOwners.value.do { |owner|
+    (owner[\laneProgram] !? { |p| p[\records] } ? ()).keysValuesDo { |step,record|
+      if(record[\buffer].notNil) { steps.add(step) }
+    }
+  };
+  (["active"] ++ steps.asArray).join("|")
+};
+// Arrêt du moteur : ferme tous les fichiers en cours tant que scsynth tourne encore.
+~mxLaneRecordCloseAll = {
+  var server = ~mxServer, count = 0;
+  ~mxLaneRecordOwners.value.do { |owner|
     (owner[\laneProgram] !? { |p| p[\records] } ? ()).do { |record|
       if(record[\buffer].notNil) {
         record[\node].run(false); server.sync;
@@ -280,10 +294,13 @@
   var tree, prepare = List.new, switched = false;
   // Enregistreurs en cours dans l'ancien programme : le même nœud DiskOut est déplacé dans le nouveau, pour
   // que le fichier continue sans coupure. Il ne fait pas partie des nœuds suspendus ou libérés à la bascule.
-  var carried = Dictionary.new, idle = List.new;
+  // Seuls les enregistreurs encore présents dans le nouveau plan sont repris ; les autres sont suspendus et
+  // libérés avec l'ancien programme, puis leur fichier est fermé.
+  var carried = Dictionary.new, idle = List.new, planned = Set.new;
+  plan[\blocks].do { |block| block[\ops].do { |op| if(op[\kind].asSymbol == \laneRecord) { planned.add(op[\id]) } } };
   if(old.notNil and: { old[\records].notNil }) {
     old[\records].keysValuesDo { |step,record|
-      if(record[\buffer].notNil and: { record[\width] == width }) { carried[step] = record }
+      if(record[\buffer].notNil and: { record[\width] == width } and: { planned.includes(step) }) { carried[step] = record }
     }
   };
   oldNodes = oldNodes.reject { |n| carried.values.any { |record| record[\node] === n } };

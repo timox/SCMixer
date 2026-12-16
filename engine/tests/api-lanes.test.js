@@ -896,9 +896,25 @@ test('enregistreur de fichier : démarrer, continuer quand le couloir change, ar
   assert.equal(clip.status, 200, JSON.stringify(clip.body));
   lane = clip.body.lane;
   assert.equal(lane.steps.find((s) => s.id === step.id).recording.state, 'recording');
+  // Fichier fermé par scsynth sans que l'étape change (source reconstruite, préréglage) : la relecture des
+  // enregistreurs après la mutation suivante l'annonce arrêté.
+  h.langs.at(-1).laneRecords.clear();
+  const tone = await h.call('POST', path + '/steps', {
+    type: 'processing',
+    stage: 'laneTone',
+    revision: lane.revision,
+  });
+  assert.equal(tone.status, 200, JSON.stringify(tone.body));
+  lane = tone.body.lane;
+  for (let i = 0; i < 50 && h.engine.laneRecording(step.id).state === 'recording'; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(h.engine.laneRecording(step.id).state, 'stopped');
+  assert.equal(events.at(-1).state, 'stopped');
+  assert.equal((await h.call('POST', at + '/record/start')).status, 200);
   const stopped = await h.call('POST', at + '/record/stop');
   assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
-  assert.deepEqual(stopped.body, { state: 'stopped', file: started.body.file });
+  assert.equal(stopped.body.state, 'stopped');
+  assert.match(stopped.body.file, /_Master\.wav$/);
   assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneRecordStop\.\("output", "master", "[^"]+"\)/);
   // Contourner l'étape ferme le fichier : l'état passe à arrêté.
   assert.equal((await h.call('POST', at + '/record/start')).status, 200);
