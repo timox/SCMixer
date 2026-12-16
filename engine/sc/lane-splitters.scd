@@ -308,7 +308,11 @@
   // libérés avec l'ancien programme, puis leur fichier est fermé.
   // Un enregistreur repris n'est déplacé (place et bus) que dans le paquet de bascule : jusque-là il continue
   // d'écrire le signal de l'ancien programme.
-  var carried = Dictionary.new, idle = List.new, planned = Set.new, moves = List.new;
+  var carried = Dictionary.new, idle = List.new, planned = Set.new, moves = List.new, pendingAt = Dictionary.new;
+  // Enregistreurs suspendus de l'ancien programme : ils restent suspendus si l'installation échoue.
+  var oldIdle = if(old.notNil and: { old[\records].notNil }) {
+    old[\records].values.select { |record| record[\buffer].isNil }.collect { |record| record[\node] }
+  } { [] };
   plan[\blocks].do { |block| block[\ops].do { |op| if(op[\kind].asSymbol == \laneRecord) { planned.add(op[\id]) } } };
   if(old.notNil and: { old[\records].notNil }) {
     old[\records].keysValuesDo { |step,record|
@@ -357,8 +361,10 @@
       var target = block[\anchors].collect { |stage| (owner[\nodes] ? ()) [stage.asSymbol] }.detect(_.notNil) ?? { owner[\writer] };
       var root = owner[\bus];
       var busAt = { |index| if(index == 0) { root } { program[\buses][index-1] } };
-      var pending = List.new;
+      var pending;
       if(target.isNil) { Error("Ancre audio de couloir absente").throw };
+      // Les blocs d'une même ancre se suivent : le successeur d'un enregistreur peut être dans le bloc suivant.
+      pending = pendingAt[target.nodeID] ?? { pendingAt[target.nodeID] = List.new };
       block[\ops].do { |op|
         var kind = op[\kind].asSymbol, file = if(kind == \laneFile) { program[\files][op[\id]] }, name = if(file.notNil) { file[\name] } { if(op[\definition].notNil) {
           op[\definition].replace("{width}",width.asString).asSymbol
@@ -366,7 +372,7 @@
         var keep = if(kind == \laneRecord) { carried[op[\id]] };
         var node = keep !? { keep[\node] } ?? { Synth.basicNew(name,server) }, bus = busAt.(op[\bus]), io = [\bus,bus.index];
         if(file.notNil) { io = io ++ [\buf, file[\buffer].bufnum]; file[\node] = node; file[\bus] = bus.index };
-        // Place d'un enregistreur repris : juste avant le nœud qui le suit dans le bloc, sinon avant l'ancre.
+        // Place d'un enregistreur repris : juste avant le nœud qui le suit pour la même ancre, sinon avant l'ancre.
         pending.do { |move| move[\successor] = node }; pending.clear;
         if(keep.notNil) {
           var move = (node: node, target: target, bus: bus.index, oldBus: keep[\bus]);
@@ -437,7 +443,8 @@
     if(switched.not) {
       // Un enregistreur repris retrouve son bus d'origine si la bascule n'a pas abouti.
       query.(moves.collect { |move| ['/n_set', move[\node].nodeID, \bus, move[\oldBus]] }.asArray
-        ++ program[\nodes].collect(_.freeMsg).asArray ++ oldNodes.collect(_.runMsg(true)).asArray);
+        ++ program[\nodes].collect(_.freeMsg).asArray
+        ++ oldNodes.reject { |n| oldIdle.includes(n) }.collect(_.runMsg(true)).asArray);
       ~mxLaneForget.(program)
     };
     error.throw;

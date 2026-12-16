@@ -607,6 +607,15 @@ server.waitForBoot({
       check.(~mxLaneRecordStart.("source","xf","rec",other,"float").beginsWith("recording|"), "nouveau démarrage");
       1.6.wait;
       recNode = ~mxSources["xf"][\laneProgram][\records]["rec"][\node];
+      // Deux blocs sur la même ancre : l'enregistreur repris reste avant le traitement qui le suit.
+      ~mxLaneInstall.("source","xf",(busCount:0,blocks:[(anchors:["mix"],ops:[(kind:"laneRecord",id:"rec",bus:0)]),
+        (anchors:["mix"],ops:[(kind:"inputGain",id:"g2",bus:0,args:(gain:0.5,meterId:(-1)))])]));
+      {
+        var tree = ~mxQueryStageGroup.(~mxSources["xf"][\group], []).collect { |item| item[0] };
+        var gainNode = ~mxSources["xf"][\laneProgram][\anchors]["g2"];
+        check.(~mxSources["xf"][\laneProgram][\records]["rec"][\node] === recNode, "enregistreur non repris entre deux blocs");
+        check.(tree.indexOf(recNode.nodeID) < tree.indexOf(gainNode.nodeID), "enregistreur placé après le traitement suivant");
+      }.value;
       ~mxLaneInstall.("source","xf",plan.([]));
       0.6.wait;
       check.(~mxLaneNodeQuery.([], recNode.nodeID).isNil, "enregistreur retiré encore présent dans scsynth");
