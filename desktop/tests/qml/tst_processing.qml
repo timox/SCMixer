@@ -804,7 +804,9 @@ Rectangle {
         }
 
         function test_bandSelectionKeepsRootLane() {
-            targets.laneData = mapLanes()
+            const lanes = mapLanes()
+            lanes[0].sourceId = stateFixture.sources[0].id
+            targets.laneData = lanes
             const view = mapView("map-src")
             const band = view.rows.find(row => row.lane.id === "map-low")
             view.select(band, band.steps[0])
@@ -812,8 +814,15 @@ Rectangle {
             compare(view.selectedLane, "map-low")
             compare(view.selectedOwner, "map-low")
             compare(view.currentStep.id, "map-comp")
+            compare(tab.scope, "output")
+            compare(tab.output, "master")
             view.stepLane(-1)
             compare(view.currentLane, "map-src")
+            compare(tab.scope, "source")
+            compare(tab.sourceId, lanes[0].sourceId)
+            view.selectLaneOnly("map-master")
+            compare(tab.scope, "output")
+            verify(!tab.editing)
         }
 
         function test_laneMapFocusKeepsOtherFrames() {

@@ -19,6 +19,7 @@ ColumnLayout {
     required property var client
     required property bool running
     required property var parameters
+    signal rootSelected(var lane)
     signal stageSelected(var lane, var step)
     property alias libraryOpen: libraryPanel.ouvert
     property alias inspectorOpen: inspectorPanel.ouvert
@@ -264,11 +265,18 @@ ColumnLayout {
         laneMapCanvas.focusLane(id);
     }
     function fitSession() { laneMapCanvas.fit() }
+    function selectRoot(id) {
+        const root = LaneMap.rootId(lanes, id);
+        mapSettings.currentLane = root;
+        const lane = lanes.find(l => l.id === root);
+        if (lane) rootSelected(lane);
+    }
     function selectLaneOnly(id) {
-        mapSettings.currentLane = id;
         const row = rows.find(r => !r.depth && r.lane.id === id);
         if (row && selectedLane !== id)
             select(row, null);
+        else
+            selectRoot(id);
     }
     // ◂ ▸ : couloir précédent ou suivant dans l’ordre du sélecteur.
     function stepLane(offset) {
@@ -607,7 +615,7 @@ ColumnLayout {
     property double lastPick: 0
     function select(row, step) {
         lastPick = Date.now();
-        mapSettings.currentLane = LaneMap.rootId(lanes, row.lane.id);
+        selectRoot(row.lane.id);
         selectedLane = row.lane.id;
         selectedOwner = row.owner.id;
         selectedStep = step?.id || "";
