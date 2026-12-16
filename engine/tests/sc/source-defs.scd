@@ -270,10 +270,13 @@ server.waitForBoot({
         ("MX-TEST-RENDER " ++ frames).postln;
         ~mxLaneInstall.("source","file",(busCount:0,blocks:[]));
         // Sans source fichier sur le Master : lecture additive en pause, niveau divisé par deux.
-        ~mxLaneInstall.("output","master",(busCount:0,blocks:[(anchors:["infraHpf"],ops:[
-          (kind:"inputGain",bus:0,args:(gain:0,meterId:(-1))),
-          (kind:"laneFile",id:"reader",path:path,bus:0,args:(playing:0,loop:1,replace:0,level:0.5)),
-          (kind:"inputGain",bus:0,args:(gain:0.25,meterId:(-1))),
+        ~mxLaneInstall.("output","master",(busCount:2,blocks:[(anchors:["infraHpf"],ops:[
+          (kind:"laneTap",bus:0,left:1), (kind:"laneTap",bus:0,left:2),
+          (kind:"laneFile",id:"reader",path:path,bus:1,args:(playing:0,loop:1,replace:0,level:0.5)),
+          (kind:"inputGain",bus:1,args:(gain:0.25,meterId:(-1))),
+          // Cette sinusoïde sur la branche sœur ne doit pas entrer dans le WAV.
+          (kind:"laneTone",bus:2,args:(frequency:440,emitting:1)),
+          (kind:"laneSum",bus:0,left:1,right:2),
           (kind:"laneRecord",id:"renderReader",bus:0),
           (kind:"inputGain",bus:0,args:(gain:0,meterId:(-1)))
         ])]));
