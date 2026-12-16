@@ -31,6 +31,11 @@ Item {
     function settings(s) { return JSON.stringify([s.id, s.name, s.displayName, s.inputs, s.width, s.processing, s.variants, s.vizEnabled, s.vizIndex]); }
     function show(id) { notice = ""; scope = "source"; sourceId = id; refresh() }
     function showOutput(name) { notice = ""; scope = "output"; output = name }
+    function followLane(lane) {
+        pendingFocus = false
+        if (lane.kind === "source" && lane.sourceId) show(lane.sourceId)
+        else if (lane.kind === "output" && lane.outputId) showOutput(lane.outputId)
+    }
     function focusTarget(id, isOutput, stage) {
         if (isOutput) showOutput(id)
         else show(id)
@@ -95,9 +100,9 @@ Item {
             running: tab.store?.engine.status === "running"
             parameters: tab.store?.parameters || ({})
             onLanesChanged: if (tab.pendingFocus) Qt.callLater(tab.applyFocus)
+            onRootSelected: lane => tab.followLane(lane)
             onStageSelected: (lane, step) => {
-                if (lane.kind === "source") tab.show(lane.sourceId)
-                else if (lane.kind === "output") tab.showOutput(lane.outputId)
+                tab.followLane(lane)
                 workspace.pick(step.stage)
                 tab.editing = true
             }
