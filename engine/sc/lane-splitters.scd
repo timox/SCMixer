@@ -109,6 +109,8 @@
   channels = file.numChannels; file.close;
   if(channels < 1) { Error("Fichier audio sans canal : " ++ path).throw };
   def = ~mxLaneFileDef.(width, channels);
+  // Une source fichier peut ouvrir un lecteur avant tout programme de couloir.
+  if(~mxLaneLoadedWidths.isNil) { ~mxLaneLoadedWidths = Set.new };
   if(~mxLaneLoadedWidths.includes(def.name).not) {
     def.add; ~mxSync.(server);
     if(~mxSynthDefLoaded.(server,def.name,~mxSynthDefTimeout).not) { Error("Lecteur de fichier absent dans scsynth").throw };
