@@ -54,3 +54,24 @@ test('rendu refusé ou annulé : ne publie aucun fichier et préserve les prises
   assert.deepEqual(await fs.readdir(dir), ['existant.wav']);
   assert.equal(await fs.readFile(file, 'utf8'), 'original');
 });
+
+test('un insert actif exige son extension et les états VST3 temporaires sont supprimés même sur erreur', async (t) => {
+  const dir = await temp(t);
+  await assert.rejects(
+    renderLane({
+      file: path.join(dir, 'prise.wav'),
+      channels: 2,
+      sampleRate: 48000,
+      sampleFormat: 'float',
+      options: {},
+      signal: new AbortController().signal,
+      prepare: async (score) => {
+        await fs.writeFile(score + '.1001.vstpreset', 'programme');
+        await fs.writeFile(score + '.1001.vstpreset.params', '0.35');
+        return 48000;
+      },
+    }),
+    /Extension VST3 indisponible/,
+  );
+  assert.deepEqual(await fs.readdir(dir), []);
+});
