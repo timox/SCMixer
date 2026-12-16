@@ -878,10 +878,10 @@ test('enregistreur de fichier : démarrer, continuer quand le couloir change, ar
   assert.equal(started.status, 200, JSON.stringify(started.body));
   assert.equal(started.body.state, 'recording');
   assert.equal(started.body.sampleFormat, 'int24');
-  assert.match(started.body.file, /Enregistrements[\\/]\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_Master\.wav$/);
+  assert.match(started.body.file, /Enregistrements[\\/]\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_couloir-Master\.wav$/);
   assert.match(
     h.langs.at(-1).commands().at(-1),
-    /~mxLaneRecordStart\.\("output", "master", "[^"]+", "[^"]+_Master\.wav", "int24"\)/,
+    /~mxLaneRecordStart\.\("output", "master", "[^"]+", "[^"]+_couloir-Master\.wav", "int24"\)/,
   );
   assert.equal(events.at(-1).state, 'recording');
   assert.equal(events.at(-1).laneId, lane.id);
@@ -914,8 +914,14 @@ test('enregistreur de fichier : démarrer, continuer quand le couloir change, ar
   const stopped = await h.call('POST', at + '/record/stop');
   assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
   assert.equal(stopped.body.state, 'stopped');
-  assert.match(stopped.body.file, /_Master\.wav$/);
+  assert.match(stopped.body.file, /_couloir-Master\.wav$/);
   assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneRecordStop\.\("output", "master", "[^"]+"\)/);
+  // Taille WAV : l'enregistrement s'arrête de lui-même avant 4 Gio de données.
+  assert.equal((await h.call('POST', at + '/record/start')).status, 200);
+  await h.engine.tickLaneRecordings(performance.now() + 24 * 3600 * 1000);
+  assert.equal(h.engine.laneRecording(step.id).state, 'stopped');
+  assert.equal(h.engine.laneRecording(step.id).stopReason, 'sizeLimit');
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneRecordStop/);
   // Contourner l'étape ferme le fichier : l'état passe à arrêté.
   assert.equal((await h.call('POST', at + '/record/start')).status, 200);
   const bypassed = await h.call('PATCH', at, { revision: lane.revision, bypass: true });

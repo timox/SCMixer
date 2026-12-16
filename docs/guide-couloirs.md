@@ -80,6 +80,6 @@ L’**Enregistreur de fichier** écrit dans un fichier WAV le son du couloir à 
 2. Dans l’inspecteur, choisissez la **Précision** : 16 bits, 24 bits ou flottant 32 bits.
 3. Cliquez sur **Enregistrer**, puis sur **Arrêter l’enregistrement**. L’inspecteur indique le chemin du fichier.
 
-Chaque démarrage crée un nouveau fichier dans le dossier des enregistrements du Master. Son nom commence par la date et l’heure, suivies du nom du couloir. Ajouter, retirer ou déplacer un autre traitement du couloir n’interrompt pas l’enregistrement. Le fichier est fermé si vous retirez ou contournez l’enregistreur, si la source est reconstruite (entrées, largeur) ou si le moteur s’arrête. Un fichier WAV est limité à 4 Go, soit environ 3 h 50 en stéréo 24 bits à 48 kHz.
+Chaque démarrage crée un nouveau fichier dans le dossier des enregistrements du Master. Son nom commence par la date et l’heure, suivies de « couloir- » et du nom du couloir. Ajouter, retirer ou déplacer un autre traitement du couloir n’interrompt pas l’enregistrement. Le fichier est fermé si vous retirez ou contournez l’enregistreur, si la source est reconstruite (entrées, largeur) ou si le moteur s’arrête. Un fichier WAV est limité à 4 Go, soit environ 3 h 50 en stéréo 24 bits à 48 kHz : l’enregistrement s’arrête de lui-même avant cette limite, ou si le disque est presque plein.
 
 Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).

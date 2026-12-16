@@ -38,7 +38,13 @@ import { MeterRelay } from './meter-relay.js';
 import { Analyzer } from './analyzer.js';
 import { OscListener } from './osc-listener.js';
 import { resolveVstExtension } from './vst-extension.js';
-import { Recorder, laneRecordingFileName } from './recorder.js';
+import {
+  Recorder,
+  laneRecordingFileName,
+  RECORDING_MAX_DATA_BYTES,
+  RECORDING_MIN_FREE_BYTES,
+  SAMPLE_FORMAT_BYTES,
+} from './recorder.js';
 import { ProcessRegistry, resolveScsynthWindows } from './process-registry.js';
 import { EngineJournal, JOURNAL_CAPACITY } from './engine-journal.js';
 import { ProcessSupervisor } from './process-supervisor.js';
@@ -225,6 +231,8 @@ export class EngineProcess extends EventEmitter {
   #laneRecordings = new Map();
   #laneRecordFiles = new Map();
   #laneRecordSeq = 0;
+  #laneRecordStops = new Map();
+  #laneRecordTimer = null;
 
   constructor({
     store,
@@ -1233,7 +1241,35 @@ export class EngineProcess extends EventEmitter {
       const { file, sampleFormat, sampleRate, startedAt } = active;
       return { state: 'recording', file, sampleFormat, sampleRate, startedAt };
     }
-    return { state: 'stopped', file: this.#laneRecordFiles.get(stepId) ?? null };
+    const stopReason = this.#laneRecordStops.get(stepId);
+    return { state: 'stopped', file: this.#laneRecordFiles.get(stepId) ?? null, ...(stopReason && { stopReason }) };
+  }
+
+  /**
+   * Contrôle périodique (une fois par seconde) des enregistreurs de couloir : un fichier WAV qui approche 4 Gio
+   * de données, ou un disque presque plein, arrête l'enregistrement avant que le fichier devienne illisible.
+   */
+  async tickLaneRecordings(now = performance.now()) {
+    for (const recording of [...this.#laneRecordings.values()]) {
+      const seconds = (now - recording.startMs) / 1000;
+      const bytes = seconds * recording.sampleRate * recording.channels * SAMPLE_FORMAT_BYTES[recording.sampleFormat];
+      let reason = null;
+      if (bytes >= RECORDING_MAX_DATA_BYTES) reason = 'sizeLimit';
+      else {
+        try {
+          const disk = fs.statfsSync(path.dirname(recording.file));
+          if (disk.bavail * disk.bsize < RECORDING_MIN_FREE_BYTES) reason = 'diskFull';
+        } catch {
+          // Dossier illisible : l'écriture elle-même échouera ; rien à décider ici.
+        }
+      }
+      if (!reason) continue;
+      try {
+        await this.stopLaneRecording(recording.laneId, recording.stepId, reason);
+      } catch (error) {
+        this.#journalAppend('service', `arrêt de l'enregistreur de couloir (${reason}) : ${error.message}`);
+      }
+    }
   }
 
   /** Démarre l'enregistreur d'une étape dans un nouveau fichier WAV, sans modifier la session. */
@@ -1265,7 +1301,14 @@ export class EngineProcess extends EventEmitter {
       const m = /^recording\|(\d+)$/.exec(reply);
       if (!m) throw new ApiError('SC_COMMAND_FAILED', 502, `Réponse inattendue de sclang (enregistreur) : ${reply}`);
       const root = rootLane(this.#session.lanes, lane);
+      const channels =
+        root?.kind === 'source'
+          ? (this.#session.sources.find((x) => x.id === root.sourceId)?.width ?? 2)
+          : (root?.width ?? 2);
+      this.#laneRecordStops.delete(stepId);
       this.#laneRecordings.set(stepId, {
+        channels,
+        startMs: performance.now(),
         seq: ++this.#laneRecordSeq,
         laneId,
         stepId,
@@ -1277,12 +1320,16 @@ export class EngineProcess extends EventEmitter {
       });
       this.#laneRecordFiles.set(stepId, file);
       this.#journalAppend('service', `enregistrement de couloir : ${file}`);
+      if (!this.#laneRecordTimer) {
+        this.#laneRecordTimer = setInterval(() => this.tickLaneRecordings().catch(() => {}), 1000);
+        this.#laneRecordTimer.unref?.();
+      }
       return this.#laneRecordingChanged(laneId, stepId);
     });
   }
 
   /** Arrête l'enregistreur d'une étape : le fichier est fermé et son en-tête finalisé. */
-  stopLaneRecording(laneId, stepId) {
+  stopLaneRecording(laneId, stepId, reason = null) {
     return this.#serializeMutation(async () => {
       const { lane, step } = this.#laneRecorder(laneId, stepId);
       if (!this.#laneRecordings.has(stepId))
@@ -1294,8 +1341,16 @@ export class EngineProcess extends EventEmitter {
       if (reply !== 'stopped')
         throw new ApiError('SC_COMMAND_FAILED', 502, `Réponse inattendue de sclang (enregistreur) : ${reply}`);
       this.#laneRecordings.delete(stepId);
+      if (reason) this.#laneRecordStops.set(stepId, reason);
+      this.#stopLaneRecordTimer();
       return this.#laneRecordingChanged(laneId, stepId);
     });
+  }
+
+  #stopLaneRecordTimer() {
+    if (this.#laneRecordings.size || !this.#laneRecordTimer) return;
+    clearInterval(this.#laneRecordTimer);
+    this.#laneRecordTimer = null;
   }
 
   #laneRecorder(laneId, stepId) {
@@ -1349,6 +1404,7 @@ export class EngineProcess extends EventEmitter {
     for (const recording of [...this.#laneRecordings.values()]) {
       if (ends && !ends(recording)) continue;
       this.#laneRecordings.delete(recording.stepId);
+      this.#stopLaneRecordTimer();
       const lane = this.#session?.lanes.find((l) => l.steps.some((s) => s.id === recording.stepId));
       this.#laneRecordingChanged(lane?.id ?? recording.laneId, recording.stepId);
     }

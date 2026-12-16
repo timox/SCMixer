@@ -794,7 +794,7 @@ paths:
       tags: [Couloirs]
       summary: Démarrer un enregistreur de fichier
       description: >-
-        Ouvre un nouveau fichier WAV dans le dossier des enregistrements (AAAA-MM-JJ_HH-MM-SS_<couloir>.wav), à la
+        Ouvre un nouveau fichier WAV dans le dossier des enregistrements (AAAA-MM-JJ_HH-MM-SS_couloir-<nom>.wav), à la
         précision choisie dans l’étape, puis lance le nœud DiskOut de l’étape. Le signal du couloir n’est pas
         modifié. La session n’est pas modifiée (ni révision ni annulation). Moteur démarré requis (409
         ENGINE_NOT_RUNNING) ; 400 si l’étape est contournée ; 409 RECORDING_STATE si l’enregistreur est déjà en
@@ -1865,6 +1865,7 @@ x-websocket:
           sampleFormat: { type: string, enum: [int16, int24, float] }
           sampleRate: { type: integer }
           startedAt: { type: string, format: date-time }
+          stopReason: { type: string, enum: [sizeLimit, diskFull] }
     analyzerChanged:
       description: À chaque démarrage ou arrêt de l’analyseur.
       data: { $ref: '#/components/schemas/Analyzer' }
@@ -2106,6 +2107,7 @@ components:
         sampleFormat: { type: string, enum: [int16, int24, float] }
         sampleRate: { type: integer, description: Fréquence du serveur à l’ouverture du fichier. }
         startedAt: { type: string, format: date-time }
+        stopReason: { type: string, enum: [sizeLimit, diskFull], description: Arrêt imposé par le moteur (fichier WAV proche de 4 Gio, disque presque plein). Absent après un arrêt demandé. }
     LaneClip:
       type: object
       additionalProperties: false

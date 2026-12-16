@@ -589,6 +589,9 @@ server.waitForBoot({
       check.((getBus.(peakBus) - (steadyA * 0.25)).abs < 0.001, "l'enregistreur modifie le signal");
       1.0.wait;
       check.(~mxLaneRecordStop.("source","xf","rec") == "stopped", "arrêt de l'enregistreur");
+      // L'arrêt libère le nœud DiskOut (dernières trames écrites) et laisse un nœud suspendu à sa place.
+      check.(~mxLaneNodeQuery.([], recNode.nodeID).isNil, "nœud DiskOut non libéré à l'arrêt");
+      check.(~mxSources["xf"][\laneProgram][\records]["rec"][\node] !== recNode, "pas de nœud de remplacement");
       file = SoundFile.openRead(path);
       check.(file.notNil, "fichier de l'enregistreur illisible : " ++ path);
       check.(file.numChannels == 2 and: { file.sampleFormat == "int24" }, "format : " ++ file.numChannels ++ " " ++ file.sampleFormat);
@@ -603,6 +606,7 @@ server.waitForBoot({
       // Étape retirée en cours d'enregistrement : le fichier est fermé avec le programme.
       check.(~mxLaneRecordStart.("source","xf","rec",other,"float").beginsWith("recording|"), "nouveau démarrage");
       1.6.wait;
+      recNode = ~mxSources["xf"][\laneProgram][\records]["rec"][\node];
       ~mxLaneInstall.("source","xf",plan.([]));
       0.6.wait;
       check.(~mxLaneNodeQuery.([], recNode.nodeID).isNil, "enregistreur retiré encore présent dans scsynth");

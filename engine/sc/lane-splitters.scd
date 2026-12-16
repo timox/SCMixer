@@ -207,11 +207,20 @@
   entry[\buffer] = buffer; entry[\path] = path;
   "recording|" ++ server.sampleRate.asInteger
 };
-// Arrêter : nœud suspendu (plus rien n'est écrit), puis tampon fermé (en-tête définitif) et libéré.
+// Arrêter : le nœud DiskOut est libéré (sa destruction écrit les dernières trames du tampon), puis le fichier
+// est fermé (en-tête définitif). Un nœud suspendu neuf prend sa place pour le prochain enregistrement.
 ~mxLaneRecordStop = { |scope,id,step|
-  var entry = ~mxLaneRecordEntry.(scope,id,step), server = ~mxServer, buffer = entry[\buffer];
+  var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
+  var entry = ~mxLaneRecordEntry.(scope,id,step), program = owner[\laneProgram], server = ~mxServer;
+  var buffer = entry[\buffer], old = entry[\node], node, reply;
   if(buffer.isNil) { Error("Aucun enregistrement en cours : " ++ step).throw };
-  entry[\node].run(false);
+  node = Synth.basicNew(old.defName, server);
+  reply = ~mxLaneNodeQuery.([node.newMsg(old, [\bus, entry[\bus]], \addBefore), node.runMsg(false), old.freeMsg], node.nodeID);
+  if(reply.isNil) { Error("Enregistreur de remplacement non confirmé : " ++ step).throw };
+  program[\nodes].remove(old); program[\nodes].add(node);
+  program[\info][node.nodeID] = program[\info].removeAt(old.nodeID);
+  if(program[\anchors][step] === old) { program[\anchors][step] = node };
+  entry[\node] = node;
   server.sync;
   buffer.close; server.sync;
   buffer.free; server.sync;
@@ -241,7 +250,8 @@
   ~mxLaneRecordOwners.value.do { |owner|
     (owner[\laneProgram] !? { |p| p[\records] } ? ()).do { |record|
       if(record[\buffer].notNil) {
-        record[\node].run(false); server.sync;
+        // Libérer le nœud d'abord : DiskOut écrit ses dernières trames à sa destruction.
+        record[\node].free; server.sync;
         record[\buffer].close; server.sync; record[\buffer].free; server.sync;
         record[\buffer] = nil; count = count + 1;
       }
@@ -296,7 +306,9 @@
   // que le fichier continue sans coupure. Il ne fait pas partie des nœuds suspendus ou libérés à la bascule.
   // Seuls les enregistreurs encore présents dans le nouveau plan sont repris ; les autres sont suspendus et
   // libérés avec l'ancien programme, puis leur fichier est fermé.
-  var carried = Dictionary.new, idle = List.new, planned = Set.new;
+  // Un enregistreur repris n'est déplacé (place et bus) que dans le paquet de bascule : jusque-là il continue
+  // d'écrire le signal de l'ancien programme.
+  var carried = Dictionary.new, idle = List.new, planned = Set.new, moves = List.new;
   plan[\blocks].do { |block| block[\ops].do { |op| if(op[\kind].asSymbol == \laneRecord) { planned.add(op[\id]) } } };
   if(old.notNil and: { old[\records].notNil }) {
     old[\records].keysValuesDo { |step,record|
@@ -345,6 +357,7 @@
       var target = block[\anchors].collect { |stage| (owner[\nodes] ? ()) [stage.asSymbol] }.detect(_.notNil) ?? { owner[\writer] };
       var root = owner[\bus];
       var busAt = { |index| if(index == 0) { root } { program[\buses][index-1] } };
+      var pending = List.new;
       if(target.isNil) { Error("Ancre audio de couloir absente").throw };
       block[\ops].do { |op|
         var kind = op[\kind].asSymbol, file = if(kind == \laneFile) { program[\files][op[\id]] }, name = if(file.notNil) { file[\name] } { if(op[\definition].notNil) {
@@ -353,6 +366,12 @@
         var keep = if(kind == \laneRecord) { carried[op[\id]] };
         var node = keep !? { keep[\node] } ?? { Synth.basicNew(name,server) }, bus = busAt.(op[\bus]), io = [\bus,bus.index];
         if(file.notNil) { io = io ++ [\buf, file[\buffer].bufnum]; file[\node] = node; file[\bus] = bus.index };
+        // Place d'un enregistreur repris : juste avant le nœud qui le suit dans le bloc, sinon avant l'ancre.
+        pending.do { |move| move[\successor] = node }; pending.clear;
+        if(keep.notNil) {
+          var move = (node: node, target: target, bus: bus.index, oldBus: keep[\bus]);
+          moves.add(move); pending.add(move);
+        };
         [\low,\high,\left,\right].do { |key| if(op[key].notNil) { io = io ++ [key,busAt.(op[key]).index] } };
         if(op[\hz].notNil) {
           if((op[\hz] <= 0) or: { op[\hz] >= (server.sampleRate / 2) }) { Error("Coupure hors du domaine de Nyquist").throw };
@@ -375,12 +394,10 @@
         if(op[\bands].notNil) {
           op[\bands].do { |pair| program[\bands][pair[0]] = (group:group,bus:busAt.(pair[1]),width:width,writer:anchors[pair[0]],entry:entries[pair[1]],anchors:anchors) }
         };
-        if(keep.notNil) {
-          prepare.add(['/n_before', node.nodeID, target.nodeID]); prepare.add(['/n_set', node.nodeID, \bus, bus.index]);
-        } {
+        if(keep.isNil) {
           prepare.add(node.newMsg(target,io,\addBefore)); prepare.add(node.runMsg(false));
-        };
-        builds.add([node,name,target])
+          builds.add([node,name,target])
+        }
       }
     };
     // Les candidats sont suspendus jusqu'à confirmation de leur identité et de leur place.
@@ -392,7 +409,11 @@
         Error("Nœud de couloir non confirmé : " ++ row[1]).throw
       }
     };
-    tree = query.(oldNodes.collect(_.runMsg(false)).asArray ++ program[\nodes].reject { |n| idle.includes(n) }.collect(_.runMsg(true)).asArray);
+    // Déplacements dans l'ordre inverse : le successeur d'un enregistreur repris est déjà à sa place.
+    tree = query.(oldNodes.collect(_.runMsg(false)).asArray
+      ++ moves.reverse.collect { |move| [['/n_before', move[\node].nodeID, (move[\successor] ?? { move[\target] }).nodeID],
+        ['/n_set', move[\node].nodeID, \bus, move[\bus]]] }.flatten(1).asArray
+      ++ program[\nodes].reject { |n| idle.includes(n) }.collect(_.runMsg(true)).asArray);
     switched = true;
     // Les enregistreurs repris passent au nouveau programme avec leur fichier ouvert.
     program[\records].keysValuesDo { |step,record|
@@ -414,7 +435,9 @@
     };
   } { |error|
     if(switched.not) {
-      query.(program[\nodes].collect(_.freeMsg).asArray ++ oldNodes.collect(_.runMsg(true)).asArray);
+      // Un enregistreur repris retrouve son bus d'origine si la bascule n'a pas abouti.
+      query.(moves.collect { |move| ['/n_set', move[\node].nodeID, \bus, move[\oldBus]] }.asArray
+        ++ program[\nodes].collect(_.freeMsg).asArray ++ oldNodes.collect(_.runMsg(true)).asArray);
       ~mxLaneForget.(program)
     };
     error.throw;
