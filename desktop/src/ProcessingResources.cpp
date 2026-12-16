@@ -262,6 +262,14 @@ void ProcessingResources::restartLaneFile(const QString &lane, const QString &st
                       laneReply(owner, std::move(done)));
 }
 
+void ProcessingResources::recordLaneStep(const QString &lane, const QString &step, bool start, QObject *owner,
+                                         QJSValue done)
+{
+    m_client->request(start ? ApiRoutes::postLanesByIdStepsByStepIdRecordStart(lane, step)
+                            : ApiRoutes::postLanesByIdStepsByStepIdRecordStop(lane, step),
+                      owner, laneReply(owner, std::move(done)), QVariantMap{});
+}
+
 void ProcessingResources::editLaneStep(const QString &lane, const QString &step, QVariantMap edit, qint64 revision,
                                        QObject *owner, QJSValue done)
 {

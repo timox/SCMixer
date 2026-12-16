@@ -32,6 +32,9 @@ class FakeListener extends EventEmitter {
 
 /** Réponses de sc/recording.scd pour le faux sclang. */
 function recordingReply(code) {
+  if (code.includes('~mxLaneRecordStart')) return 'recording|48000';
+  if (code.includes('~mxLaneRecordStop')) return 'stopped';
+  if (code.includes('~mxLaneRecordCloseAll')) return 'closed|1';
   if (code.includes('~mxRecStart')) return 'recording|48000';
   if (code.includes('~mxRecPause')) return 'paused';
   if (code.includes('~mxRecResume')) return 'recording';

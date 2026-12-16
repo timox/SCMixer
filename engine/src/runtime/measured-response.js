@@ -69,6 +69,7 @@ export function responseSettings(session, target, output, overrides) {
         summary: playing ? value.path.split(/[\\/]/).at(-1) : '',
       };
     }
+    if (stage === 'laneRecord') return { stage: id, label: 'Enregistreur de fichier', neutral: true, summary: '' };
     if (stage === 'laneTone') {
       const emitting = !off && value.emitting;
       if (emitting) excluded.push({ stage: id, reason: 'testSignal' });

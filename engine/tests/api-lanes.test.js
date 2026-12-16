@@ -850,3 +850,68 @@ test('lecteur de fichier : chemin vérifié, lecture en place, retour au début,
   assert.equal(reloaded.settings.playing, false);
   assert.equal(reloaded.settings.path, wav);
 });
+
+test('enregistreur de fichier : démarrer, continuer quand le couloir change, arrêter, fermer au contournement et à l’arrêt', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const events = [];
+  h.engine.on('laneRecording', (data) => events.push(data));
+  let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
+  const path = '/api/lanes/' + lane.id;
+  assert.ok(lane.library.some((e) => e.stage === 'laneRecord'));
+  const added = await h.call('POST', path + '/steps', {
+    type: 'processing',
+    stage: 'laneRecord',
+    revision: lane.revision,
+  });
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  lane = added.body.lane;
+  const step = lane.steps.find((s) => s.stage === 'laneRecord');
+  assert.deepEqual(step.settings, { sampleFormat: 'int24' });
+  assert.equal(step.bypass, false);
+  assert.deepEqual(step.recording, { state: 'stopped', file: null });
+  assert.match(h.langs.at(-1).commands().at(-1), /kind: "laneRecord"/);
+  const at = path + '/steps/' + step.id;
+  // Arrêter sans enregistrement : refus.
+  assert.equal((await h.call('POST', at + '/record/stop')).status, 409);
+  const started = await h.call('POST', at + '/record/start');
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  assert.equal(started.body.state, 'recording');
+  assert.equal(started.body.sampleFormat, 'int24');
+  assert.match(started.body.file, /Enregistrements[\\/]\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_Master\.wav$/);
+  assert.match(
+    h.langs.at(-1).commands().at(-1),
+    /~mxLaneRecordStart\.\("output", "master", "[^"]+", "[^"]+_Master\.wav", "int24"\)/,
+  );
+  assert.equal(events.at(-1).state, 'recording');
+  assert.equal(events.at(-1).laneId, lane.id);
+  assert.equal((await h.call('POST', at + '/record/start')).status, 409);
+  assert.equal((await h.call('GET', path)).body.steps.find((s) => s.id === step.id).recording.state, 'recording');
+  // Un autre traitement ajouté au couloir : l'enregistrement continue.
+  const clip = await h.call('POST', path + '/steps', {
+    type: 'processing',
+    stage: 'laneClip',
+    revision: lane.revision,
+  });
+  assert.equal(clip.status, 200, JSON.stringify(clip.body));
+  lane = clip.body.lane;
+  assert.equal(lane.steps.find((s) => s.id === step.id).recording.state, 'recording');
+  const stopped = await h.call('POST', at + '/record/stop');
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.deepEqual(stopped.body, { state: 'stopped', file: started.body.file });
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneRecordStop\.\("output", "master", "[^"]+"\)/);
+  // Contourner l'étape ferme le fichier : l'état passe à arrêté.
+  assert.equal((await h.call('POST', at + '/record/start')).status, 200);
+  const bypassed = await h.call('PATCH', at, { revision: lane.revision, bypass: true });
+  assert.equal(bypassed.status, 200, JSON.stringify(bypassed.body));
+  assert.equal(bypassed.body.lane.steps.find((s) => s.id === step.id).recording.state, 'stopped');
+  assert.equal(events.at(-1).state, 'stopped');
+  assert.equal((await h.call('POST', at + '/record/start')).status, 400);
+  // Réactivé et relancé : l'arrêt du moteur ferme le fichier dans scsynth.
+  await h.call('PATCH', at, { revision: bypassed.body.lane.revision, bypass: false });
+  assert.equal((await h.call('POST', at + '/record/start')).status, 200);
+  const lang = h.langs.at(-1);
+  await h.engine.stop();
+  assert.ok(lang.commands().some((c) => c.includes('~mxLaneRecordCloseAll')));
+  assert.equal(h.engine.laneRecording(step.id).state, 'stopped');
+});

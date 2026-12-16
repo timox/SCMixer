@@ -33,6 +33,7 @@ test('openapi.yaml : OpenAPI 3.1 avec événements WebSocket', () => {
     'engineStateChanged',
     'laneGainReduction',
     'laneMeter',
+    'laneRecordingChanged',
     'laneSpectrum',
     'laneSpectrumPlacement',
     'lanes.changed',

@@ -143,7 +143,7 @@ expectChain = { |id, width, kinds|
   check.(ids == ~mxNodeIds.(id), id ++ " : ~mxNodeIds " ++ ~mxNodeIds.(id) ++ " différent de l'arbre " ++ ids);
 };
 
-SystemClock.sched(50, { fail.("délai dépassé dans le test sclang"); nil });
+SystemClock.sched(55, { fail.("délai dépassé dans le test sclang"); nil });
 
 server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 server.options.numInputBusChannels = 0;
@@ -564,6 +564,52 @@ server.waitForBoot({
     ~mxLaneSet.("source","xf","ab",(selectedB:0));
     0.05.wait; probe.set(\reset,1); 0.1.wait;
     check.((getBus.(peakBus) - (steadyA * 0.25)).abs < 0.001,"~mxLaneSet : réglage en place d'une étape de couloir");
+    // Enregistreur de couloir : nœud DiskOut suspendu à l'installation, fichier ouvert au démarrage, même nœud
+    // repris quand le couloir change (fichier continu), signal intact, fichier fermé si l'étape disparaît.
+    {
+      var stamp = Date.getDate.stamp, plan = { |ops| (busCount:0,blocks:[(anchors:["mix"],ops:ops)]) };
+      var path = (Platform.defaultTempDir +/+ ("mx-lane-rec-" ++ stamp ++ ".wav")).replace("\\","/");
+      var other = (Platform.defaultTempDir +/+ ("mx-lane-rec-" ++ stamp ++ "-b.wav")).replace("\\","/");
+      var entry, recNode, file, frames, early, late, refused;
+      ~mxLaneInstall.("source","xf",plan.([(kind:"laneRecord",id:"rec",bus:0)]));
+      entry = ~mxSources["xf"][\laneProgram][\records]["rec"];
+      check.(entry.notNil and: { entry[\buffer].isNil }, "enregistreur installé sans fichier");
+      refused = { |f| try { f.value; false } { true } };
+      check.(refused.({ ~mxLaneRecordStop.("source","xf","rec") }), "arrêt accepté sans enregistrement");
+      check.(refused.({ ~mxLaneRecordStart.("source","xf","absent",path,"int24") }), "enregistreur absent accepté");
+      check.(~mxLaneRecordStart.("source","xf","rec",path,"int24") == ("recording|" ++ server.sampleRate.asInteger),
+        "démarrage de l'enregistreur");
+      check.(refused.({ ~mxLaneRecordStart.("source","xf","rec",other,"int24") }), "second démarrage accepté");
+      recNode = entry[\node];
+      1.0.wait;
+      ~mxLaneInstall.("source","xf",plan.([(kind:"inputGain",bus:0,args:(gain:0.25,meterId:(-1))),(kind:"laneRecord",id:"rec",bus:0)]));
+      entry = ~mxSources["xf"][\laneProgram][\records]["rec"];
+      check.(entry[\node] === recNode and: { entry[\buffer].notNil }, "enregistreur non repris par le nouveau programme");
+      0.05.wait; probe.set(\reset,1); 0.1.wait;
+      check.((getBus.(peakBus) - (steadyA * 0.25)).abs < 0.001, "l'enregistreur modifie le signal");
+      1.0.wait;
+      check.(~mxLaneRecordStop.("source","xf","rec") == "stopped", "arrêt de l'enregistreur");
+      file = SoundFile.openRead(path);
+      check.(file.notNil, "fichier de l'enregistreur illisible : " ++ path);
+      check.(file.numChannels == 2 and: { file.sampleFormat == "int24" }, "format : " ++ file.numChannels ++ " " ++ file.sampleFormat);
+      frames = file.numFrames;
+      check.(frames > (server.sampleRate * 1.2), "durée enregistrée : " ++ (frames / server.sampleRate));
+      // Avant le changement de couloir, le signal entier ; après, le gain de 0,25 placé avant l'enregistreur.
+      early = FloatArray.newClear(2); file.seek((server.sampleRate * 0.5).asInteger); file.readData(early);
+      late = FloatArray.newClear(2); file.seek(frames - 1); file.readData(late);
+      file.close;
+      check.(early[0].abs > 0.01 and: { (late[0] - (early[0] * 0.25)).abs < 0.002 },
+        "contenu enregistré : " ++ early[0] ++ " puis " ++ late[0]);
+      // Étape retirée en cours d'enregistrement : le fichier est fermé avec le programme.
+      check.(~mxLaneRecordStart.("source","xf","rec",other,"float").beginsWith("recording|"), "nouveau démarrage");
+      1.6.wait;
+      ~mxLaneInstall.("source","xf",plan.([]));
+      0.6.wait;
+      file = SoundFile.openRead(other);
+      check.(file.notNil and: { file.numFrames > 0 }, "fichier non fermé au retrait de l'étape");
+      file.close;
+      File.delete(path); File.delete(other);
+    }.value;
     ~mxLaneInstall.("source","xf",(busCount:0,blocks:[]));
     node = ~mxSources["xf"][\nodes];
     // Échantillonneur : réinitialise la sonde puis lit le maximum à chaque tour, pendant tout le déplacement.

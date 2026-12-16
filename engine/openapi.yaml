@@ -786,6 +786,46 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
+  /api/lanes/{id}/steps/{stepId}/record/start:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: stepId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Couloirs]
+      summary: Démarrer un enregistreur de fichier
+      description: >-
+        Ouvre un nouveau fichier WAV dans le dossier des enregistrements (AAAA-MM-JJ_HH-MM-SS_<couloir>.wav), à la
+        précision choisie dans l’étape, puis lance le nœud DiskOut de l’étape. Le signal du couloir n’est pas
+        modifié. La session n’est pas modifiée (ni révision ni annulation). Moteur démarré requis (409
+        ENGINE_NOT_RUNNING) ; 400 si l’étape est contournée ; 409 RECORDING_STATE si l’enregistreur est déjà en
+        cours ; 409 RECORDING_FILE_EXISTS si le fichier existe déjà. L’enregistrement continue quand le couloir
+        change (le même nœud est déplacé) ; il s’arrête si l’étape est retirée ou contournée, si la source est
+        reconstruite (entrées, largeur) et à l’arrêt du moteur.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200': { description: Enregistrement en cours, content: { application/json: { schema: { $ref: '#/components/schemas/LaneRecording' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/lanes/{id}/steps/{stepId}/record/stop:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: stepId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Couloirs]
+      summary: Arrêter un enregistreur de fichier
+      description: Suspend le nœud DiskOut puis ferme le fichier (en-tête WAV définitif). 409 RECORDING_STATE si aucun enregistrement n’est en cours.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200': { description: Enregistrement arrêté, content: { application/json: { schema: { $ref: '#/components/schemas/LaneRecording' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/steps/{stepId}/cuts:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1812,6 +1852,19 @@ x-websocket:
     recordingChanged:
       description: À chaque changement d'état de l'enregistrement, et une fois par seconde pendant l'enregistrement (durée, taille).
       data: { $ref: '#/components/schemas/Recording' }
+    laneRecordingChanged:
+      description: À chaque démarrage ou arrêt d’un enregistreur de couloir, y compris un arrêt imposé (étape retirée ou contournée, source reconstruite, moteur arrêté).
+      data:
+        type: object
+        required: [laneId, stepId, state, file]
+        properties:
+          laneId: { type: string }
+          stepId: { type: string }
+          state: { type: string, enum: [recording, stopped] }
+          file: { type: [string, 'null'] }
+          sampleFormat: { type: string, enum: [int16, int24, float] }
+          sampleRate: { type: integer }
+          startedAt: { type: string, format: date-time }
     analyzerChanged:
       description: À chaque démarrage ou arrêt de l’analyseur.
       data: { $ref: '#/components/schemas/Analyzer' }
@@ -2036,6 +2089,23 @@ components:
         loop: { type: boolean, default: true, description: Reprend au début à la fin du fichier. Sans boucle, silence à la fin. }
         replace: { type: boolean, default: false, description: Remplacer le signal du couloir pendant la lecture. Sinon addition sans compensation. }
         levelDb: { type: number, minimum: -60, maximum: 12, default: 0, description: Niveau du fichier avant mélange. }
+    LaneRecord:
+      type: object
+      additionalProperties: false
+      description: Enregistreur de fichier (DiskOut) qui copie le signal du couloir à cet endroit dans un fichier WAV, sans le modifier. Démarrer et arrêter passent par /api/lanes/{id}/steps/{stepId}/record/start et /stop.
+      required: [sampleFormat]
+      properties:
+        sampleFormat: { type: string, enum: [int16, int24, float], default: int24, description: Précision des échantillons du prochain fichier WAV. }
+    LaneRecording:
+      type: object
+      additionalProperties: false
+      required: [state, file]
+      properties:
+        state: { type: string, enum: [recording, stopped] }
+        file: { type: [string, 'null'], description: Fichier en cours, ou dernier fichier écrit par cette étape depuis le démarrage du service. }
+        sampleFormat: { type: string, enum: [int16, int24, float] }
+        sampleRate: { type: integer, description: Fréquence du serveur à l’ouverture du fichier. }
+        startedAt: { type: string, format: date-time }
     LaneClip:
       type: object
       additionalProperties: false
@@ -2061,6 +2131,7 @@ components:
         insertOwner: { type: string, readOnly: true, description: 'Propriétaire de l’instance VST3 (source, sortie ou bande) pour /api/sources/{id}/inserts.' }
         generation: { type: integer, readOnly: true, description: Génération de l’instance VST3 ouverte. }
         gainReduction: { $ref: '#/components/schemas/LaneMeterHint' }
+        recording: { $ref: '#/components/schemas/LaneRecording', readOnly: true, description: État de l’enregistreur (étape laneRecord). }
         cutLimits: { type: object, properties: { min: { type: number }, max: { type: number } } }
       oneOf:
         - properties:
@@ -2086,6 +2157,11 @@ components:
               then:
                 properties:
                   settings: { $ref: '#/components/schemas/LaneFile' }
+              else:
+                if: { properties: { stage: { const: laneRecord } } }
+                then:
+                  properties:
+                    settings: { $ref: '#/components/schemas/LaneRecord' }
         - properties:
             type: { const: vst3 }
             firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal de la source traité par l’effet (1 par défaut) ; les canaux hors de l’effet passent tels quels. }

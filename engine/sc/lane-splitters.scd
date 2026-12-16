@@ -39,6 +39,13 @@
       ReplaceOut.ar(bus,(input * (1-gains[1])) + (tone * gains[0]))
     }),
     // dsp:end mx_laneTone_{width}
+    // dsp:begin mx_laneRecord_{width}
+    // Enregistreur de fichier : écrit le signal du bus dans le fichier WAV ouvert sur `buf`, sans rien écrire
+    // sur le bus. Le nœud reste suspendu tant qu'aucun enregistrement n'est démarré.
+    SynthDef(~mxDefName.(\laneRecord,width), { |bus,buf|
+      DiskOut.ar(buf,In.ar(bus,width))
+    }),
+    // dsp:end mx_laneRecord_{width}
     // dsp:begin mx_laneMeter_{width}
     SynthDef(~mxDefName.(\laneMeter,width), { |bus|
       SendPeakRMS.kr(In.ar(bus,width),10,0.25,'/mx/lane-meter',-1)
@@ -169,6 +176,65 @@
   program[\anchors][step] = node;
   entry[\node] = node; entry[\buffer] = cue[\buffer];
 };
+// Enregistreur de fichier d'une étape (programme de couloir installé).
+~mxLaneRecordEntry = { |scope,id,step|
+  var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
+  var entry = owner !? { owner[\laneProgram] } !? { |program| program[\records] } !? { |records| records[step] };
+  if(entry.isNil) { Error("Enregistreur de fichier absent : " ++ step).throw };
+  entry
+};
+// Démarrer : fichier WAV ouvert par scsynth (en-tête écrit), puis nœud relancé sur ce tampon. La valeur de `buf`
+// est relue dans scsynth avant de répondre « recording|<fréquence> ». En cas d'échec, le fichier est refermé.
+~mxLaneRecordStart = { |scope,id,step,path,sampleFormat|
+  var entry = ~mxLaneRecordEntry.(scope,id,step), server = ~mxServer, buffer, actual, cond = Condition(false), reply;
+  if(entry[\buffer].notNil) { Error("Enregistrement déjà en cours : " ++ step).throw };
+  buffer = Buffer.alloc(server, 65536, entry[\width]);
+  server.sync;
+  buffer.write(path, "wav", sampleFormat, 0, 0, true);
+  server.sync;
+  if(File.exists(path).not) { buffer.free; Error("Ouverture du fichier impossible : " ++ path).throw };
+  reply = OSCFunc({ |msg| actual = msg[3]; cond.test = true; cond.signal },
+    '/n_set', server.addr, argTemplate:[entry[\node].nodeID, \buf]).oneShot;
+  server.sendBundle(nil, ['/n_set', entry[\node].nodeID, \buf, buffer.bufnum], entry[\node].runMsg(true),
+    ['/s_get', entry[\node].nodeID, \buf]);
+  SystemClock.sched(~mxSynthDefTimeout, { cond.test = true; cond.signal; nil });
+  cond.wait; reply.free;
+  if(actual != buffer.bufnum) {
+    entry[\node].run(false); server.sync;
+    ~mxLaneFileRelease.([buffer]);
+    Error("Enregistreur de fichier non confirmé par scsynth : " ++ step).throw
+  };
+  entry[\buffer] = buffer; entry[\path] = path;
+  "recording|" ++ server.sampleRate.asInteger
+};
+// Arrêter : nœud suspendu (plus rien n'est écrit), puis tampon fermé (en-tête définitif) et libéré.
+~mxLaneRecordStop = { |scope,id,step|
+  var entry = ~mxLaneRecordEntry.(scope,id,step), server = ~mxServer, buffer = entry[\buffer];
+  if(buffer.isNil) { Error("Aucun enregistrement en cours : " ++ step).throw };
+  entry[\node].run(false);
+  server.sync;
+  buffer.close; server.sync;
+  buffer.free; server.sync;
+  entry[\buffer] = nil;
+  "stopped"
+};
+// Arrêt du moteur : ferme tous les fichiers en cours tant que scsynth tourne encore.
+~mxLaneRecordCloseAll = {
+  var server = ~mxServer, owners = List.new, count = 0;
+  ~mxSources !? { |sources| sources.do { |s| owners.add(s) } };
+  ~mxOutputs !? { |outputs| outputs.do { |o| owners.add(o) } };
+  ~mxLaneBuses !? { |buses| buses.do { |b| owners.add(b) } };
+  owners.do { |owner|
+    (owner[\laneProgram] !? { |p| p[\records] } ? ()).do { |record|
+      if(record[\buffer].notNil) {
+        record[\node].run(false); server.sync;
+        record[\buffer].close; server.sync; record[\buffer].free; server.sync;
+        record[\buffer] = nil; count = count + 1;
+      }
+    }
+  };
+  "closed|" ++ count
+};
 ~mxLaneBands = Dictionary.new;
 ~mxLaneChoice = { |scope,id,step,value|
   var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
@@ -198,6 +264,8 @@
     };
     program[\buses].do(_.free);
     ~mxLaneFileRelease.(program[\buffers] ? []);
+    // Enregistrements en cours : le nœud est libéré avec le programme, puis le fichier est fermé.
+    ~mxLaneFileRelease.((program[\records] ? ()).values.collect { |record| record[\buffer] }.reject(_.isNil));
     program[\nodes].do { |n| ~mxLaneMeterTargets.removeAt(n.nodeID); ~mxLaneGainTargets.removeAt(n.nodeID) };
   }
 };
@@ -210,6 +278,16 @@
   var entries = Dictionary.new, anchors = Dictionary.new, builds = List.new, oldNodes = if(old.isNil) { [] } { old[\nodes] };
   var query = { |messages| ~mxQueryStageGroup.(group,messages,scope != "bus") };
   var tree, prepare = List.new, switched = false;
+  // Enregistreurs en cours dans l'ancien programme : le même nœud DiskOut est déplacé dans le nouveau, pour
+  // que le fichier continue sans coupure. Il ne fait pas partie des nœuds suspendus ou libérés à la bascule.
+  var carried = Dictionary.new, idle = List.new;
+  if(old.notNil and: { old[\records].notNil }) {
+    old[\records].keysValuesDo { |step,record|
+      if(record[\buffer].notNil and: { record[\width] == width }) { carried[step] = record }
+    }
+  };
+  oldNodes = oldNodes.reject { |n| carried.values.any { |record| record[\node] === n } };
+  program[\records] = Dictionary.new;
   try {
     if(plan[\blocks].notEmpty) {
       ~mxEnsureWidth.(width);
@@ -255,7 +333,8 @@
         var kind = op[\kind].asSymbol, file = if(kind == \laneFile) { program[\files][op[\id]] }, name = if(file.notNil) { file[\name] } { if(op[\definition].notNil) {
           op[\definition].replace("{width}",width.asString).asSymbol
         } { ~mxDefName.(kind,width) } };
-        var node = Synth.basicNew(name,server), bus = busAt.(op[\bus]), io = [\bus,bus.index];
+        var keep = if(kind == \laneRecord) { carried[op[\id]] };
+        var node = keep !? { keep[\node] } ?? { Synth.basicNew(name,server) }, bus = busAt.(op[\bus]), io = [\bus,bus.index];
         if(file.notNil) { io = io ++ [\buf, file[\buffer].bufnum]; file[\node] = node; file[\bus] = bus.index };
         [\low,\high,\left,\right].do { |key| if(op[key].notNil) { io = io ++ [key,busAt.(op[key]).index] } };
         if(op[\hz].notNil) {
@@ -264,7 +343,11 @@
         };
         if(op[\args].notNil) { io = io ++ ~mxForDef.(name,op[\args].asKeyValuePairs,false) };
         if(op[\id].notNil and: { anchors[op[\id]].isNil }) { anchors[op[\id]] = node };
-        program[\nodes].add(node);
+        if(kind == \laneRecord) {
+          program[\records][op[\id]] = (node: node, bus: bus.index, width: width, path: keep !? { keep[\path] }, carried: keep !? { keep[\buffer] });
+          if(keep.isNil) { idle.add(node) };
+        };
+        if(keep.isNil) { program[\nodes].add(node) };
         program[\info][node.nodeID] = (kind:kind,bus:bus.index,meter:op[\meter],step:op[\sumId] ? op[\id]);
         if(op[\meter].notNil) { anchors[op[\meter]] = node };
         // Dernier producteur avant les traitements, y compris si le premier est un VST3.
@@ -275,7 +358,11 @@
         if(op[\bands].notNil) {
           op[\bands].do { |pair| program[\bands][pair[0]] = (group:group,bus:busAt.(pair[1]),width:width,writer:anchors[pair[0]],entry:entries[pair[1]],anchors:anchors) }
         };
-        prepare.add(node.newMsg(target,io,\addBefore)); prepare.add(node.runMsg(false));
+        if(keep.notNil) {
+          prepare.add(['/n_before', node.nodeID, target.nodeID]); prepare.add(['/n_set', node.nodeID, \bus, bus.index]);
+        } {
+          prepare.add(node.newMsg(target,io,\addBefore)); prepare.add(node.runMsg(false));
+        };
         builds.add([node,name,target])
       }
     };
@@ -288,8 +375,17 @@
         Error("Nœud de couloir non confirmé : " ++ row[1]).throw
       }
     };
-    tree = query.(oldNodes.collect(_.runMsg(false)).asArray ++ program[\nodes].collect(_.runMsg(true)).asArray);
+    tree = query.(oldNodes.collect(_.runMsg(false)).asArray ++ program[\nodes].reject { |n| idle.includes(n) }.collect(_.runMsg(true)).asArray);
     switched = true;
+    // Les enregistreurs repris passent au nouveau programme avec leur fichier ouvert.
+    program[\records].keysValuesDo { |step,record|
+      if(record[\carried].notNil) {
+        record[\buffer] = record.removeAt(\carried);
+        program[\nodes].add(record[\node]);
+        old[\nodes].remove(record[\node]);
+        old[\records].removeAt(step);
+      }
+    };
     if(oldNodes.notEmpty) { query.(oldNodes.collect(_.freeMsg).asArray) };
     ~mxLaneForget.(old);
     owner[\laneProgram] = program;

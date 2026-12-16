@@ -610,6 +610,25 @@ export const INTERNAL_SYNTH_DEFS = {
       ),
     ),
   ],
+  'mx_laneRecord_{width}': [
+    fn(
+      'In.ar',
+      signal('bus', 'Bus du couloir ou de la bande, à la place de l’étape : signal après les étapes qui la précèdent.'),
+      fixed('numChannels', 'Largeur du couloir ou de la bande.', 'Fixée à la compilation.'),
+    ),
+    fn(
+      'DiskOut.ar',
+      derived(
+        'bufnum',
+        ['sampleFormat'],
+        'Tampon d’écriture de 65 536 trames ouvert sur un nouveau fichier WAV (Buffer.write, en-tête à la précision choisie) au démarrage, fermé à l’arrêt. Le nœud reste suspendu hors enregistrement.',
+      ),
+      signal(
+        'channelsArray',
+        'Copie de chaque canal à ce point du couloir. Rien n’est écrit sur le bus : le signal continue sans modification.',
+      ),
+    ),
+  ],
   'mx_laneClip_{width}': laneClipFunctions(false),
   'mx_laneClip2x_{width}': laneClipFunctions(true),
   'mx_laneTap_{width}': [
