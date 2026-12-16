@@ -95,10 +95,26 @@ Rectangle {
             visible: !!strip.file
             Layout.fillWidth: true
             spacing: Theme.space2
+            // Fiche DSP du lecteur de fichier (VDiskIn) : la prise d'une source fichier n'est pas SoundIn.
+            DspSheetButton {
+                id: fileSheet
+                objectName: "strip-file-sheet"
+                stage: "mx_laneFile_{width}"
+                dspLibrary: strip.dspLibrary
+                descriptors: strip.parameters.internalSynthDefs?.[stage] || ({})
+                value: strip.file ? ({path: strip.file.path, playing: strip.file.playing, loop: strip.file.loop, replace: true, levelDb: 0}) : ({})
+                dspTarget: ({scope: "synthdef", targetId: ""})
+                context: ({width: strip.channelCount, targetLabel: strip.name})
+                visible: available
+            }
             ActionButton {
                 objectName: "strip-file-play"
                 label: strip.file?.playing ? qsTr("Pause") : qsTr("Lecture")
                 enabled: !!strip.sourceCommands
+                checked: fileSheet.highlightedKeys.includes("playing")
+                HoverHandler {
+                    onHoveredChanged: fileSheet.highlightControl("playing", hovered)
+                }
                 onClicked: {
                     strip.fileError = "";
                     strip.sourceCommands.save(strip.sourceId, {file: {playing: !strip.file.playing}}, strip,

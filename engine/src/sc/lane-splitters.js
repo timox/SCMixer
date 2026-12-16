@@ -231,16 +231,16 @@ export function laneSplitterCode(session, previous, force = false, only) {
       prior = previous?.lanes?.find((l) => l.id === lane.id);
     const old = prior && plan(prior, previous);
     if (!current.blocks.length && !old?.blocks.length) continue;
+    const source = lane.kind === 'source' && session.sources.find((s) => s.id === lane.sourceId);
+    const priorSource = lane.kind === 'source' && previous?.sources.find((s) => s.id === lane.sourceId);
+    // Une source reconstruite (entrées, largeur, fichier lu) perd son programme : il est réinstallé.
     if (
       !force &&
       old &&
       (lane.kind !== 'source' ||
-        (isDeepStrictEqual(
-          session.sources.find((s) => s.id === lane.sourceId)?.inputs,
-          previous.sources.find((s) => s.id === lane.sourceId)?.inputs,
-        ) &&
-          session.sources.find((s) => s.id === lane.sourceId)?.width ===
-            previous.sources.find((s) => s.id === lane.sourceId)?.width))
+        (isDeepStrictEqual(source?.inputs, priorSource?.inputs) &&
+          source?.width === priorSource?.width &&
+          source?.file?.path === priorSource?.file?.path))
     ) {
       if (isDeepStrictEqual(current, old)) continue;
       // Structure identique, seuls des réglages changent : réglage des nœuds en place, sans reconstruire

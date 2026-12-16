@@ -960,6 +960,8 @@
   var actual, expected;
   ops.do { |op|
     var key = op[\key];
+    // Source fichier : la prise est le lecteur de fichier, réglé par ~mxSourceFileSet, pas par le plan d'entrée.
+    if(key == \input and: { source[\file].notNil }) { nodeOf.(key) } {
     switch(op[\op],
       \set, { set.(key, op[\controls]) },
       \replace, { nodeOf.(key); ~mxSourceInstall.(source, key, op[\def], op[\controls], nil) },
@@ -992,6 +994,7 @@
       },
       { Error("Opération de source inconnue : " ++ op[\op]).throw }
     );
+    };
   };
   // Les nœuds fixes doivent se suivre dans l'ordre du plan (d'autres nœuds de couloir peuvent s'intercaler).
   // En mise en conformité (\ensure), un ordre différent est rétabli en enchaînant les nœuds.
