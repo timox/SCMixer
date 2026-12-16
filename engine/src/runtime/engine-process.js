@@ -58,7 +58,7 @@ import {
   computeServerOptions,
 } from './server-options.js';
 import { DEFAULT_TIMOXVASIO_ENGINE_EXE, DEFAULT_TIMOXVASIO_URL, TimoxVasioClient } from './timoxvasio-client.js';
-import { spectrumPointProblem, rootLane } from '../contract/lanes.js';
+import { spectrumPointProblem, rootLane, laneRenderInput } from '../contract/lanes.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SC_DIR = path.resolve(here, '..', '..', 'sc');
@@ -1305,9 +1305,14 @@ export class EngineProcess extends EventEmitter {
   /** Démarre l'enregistreur d'une étape dans un nouveau fichier WAV, sans modifier la session. */
   #renderFile(lane, step, file) {
     if (this.#offline) throw new ApiError('RECORDING_STATE', 409, 'Un rendu hors ligne est déjà en cours.');
-    const root = rootLane(this.#session.lanes, lane);
-    const source = this.#session.sources.find((s) => s.id === root?.sourceId);
-    if (!source?.file) throw new ApiError('VALIDATION', 400, 'Le rendu hors ligne nécessite une source fichier.');
+    const input = laneRenderInput(this.#session, lane, step.id);
+    if (!input)
+      throw new ApiError(
+        'VALIDATION',
+        400,
+        'Utilisez une source fichier ou un seul lecteur actif avec un fichier avant l’enregistreur.',
+      );
+    const { root, owner, readerId } = input;
     const sampleRate = this.#audioClock.sampleRate;
     const { sampleFormat } = step.settings;
     const controller = new AbortController();
@@ -1324,15 +1329,24 @@ export class EngineProcess extends EventEmitter {
     const script = quote(path.join(SC_DIR, 'lane-render.scd'));
     const prepare = (score) =>
       this.diagnostic(
-        script + '.load.value(' + [JSON.stringify(source.id), JSON.stringify(step.id), quote(score)].join(',') + ')',
+        script +
+          '.load.value(' +
+          [
+            JSON.stringify(owner),
+            JSON.stringify(step.id),
+            quote(score),
+            JSON.stringify(root.kind),
+            readerId ? JSON.stringify(readerId) : 'nil',
+          ].join(',') +
+          ')',
       );
     job.done = renderLane({
-      input: source.file.path,
+      input: input.path,
       vstExtension: this.#ctx?.vstExtension,
       prepare,
       file,
       signal: controller.signal,
-      channels: source.width,
+      channels: input.width,
       sampleRate,
       sampleFormat,
       options,

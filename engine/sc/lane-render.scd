@@ -1,11 +1,15 @@
-// Snapshot the running source group in server order. Keep private bus numbers, but
+// Snapshot the running audio group in server order. Keep private bus numbers, but
 // replace the recorder with the existing lane tap writing to NRT output bus zero.
-{ |sourceId, stepId, filename|
-  var source = ~mxSources[sourceId], program = source[\laneProgram];
-  var record = program[\records][stepId], group = source[\group], width = source[\width];
-  var path = source[\file][\path], file = SoundFile.openRead(path), frames, channels;
+{ |ownerId, stepId, filename, scope="source", readerId|
+  var owner = switch(scope.asSymbol,
+    \source, { ~mxSources[ownerId] }, \bus, { ~mxLaneBuses[ownerId] }, \output, { ~mxOutputs[ownerId.asSymbol] });
+  var program = owner[\laneProgram], record = program[\records][stepId];
+  var group = owner[\group] ?? { ~mxOutputGroup }, width = owner[\width] ? 2;
+  var nodes = owner[\nodes] ? (), stages = owner[\order] ?? { nodes.keys };
+  var reader = if(readerId.notNil) { program[\files][readerId] } { owner[\file] };
+  var path = reader !? { reader[\path] }, file = path !? { SoundFile.openRead(path) }, frames, channels;
   var direct, finish, block = ~mxServer.options.blockSize;
-  var answer, cond = Condition(false), resp, cursor = 2, parseNode;
+  var answer, cond = Condition(false), resp, cursor = 2, parseNode, chain = List.new;
   var commands = List.new, defs = Set.new, found = false, started = false, add, insert, pending;
   if(file.isNil) { Error("Fichier audio illisible").throw };
   channels = file.numChannels;
@@ -84,41 +88,83 @@
     if(size < 0) {
       var name = answer[cursor].asSymbol, count = answer[cursor+1], vals = ();
       var info = program[\info][id], kind = info !? { info[\kind] };
-      var stage = source[\order].detect { |key| source[\nodes][key].notNil and: { source[\nodes][key].nodeID == id } };
+      var stage = stages.detect { |key| nodes[key].notNil and: { nodes[key].nodeID == id } };
       cursor = cursor + 2;
       count.do { vals[answer[cursor].asSymbol] = answer[cursor+1]; cursor = cursor + 2 };
-      if(found.not) {
-        case
-        { pending.notNil } {
-          if(id != pending[\id] or: { vals[\bypass] != pending[\bypass] }) {
-            Error("Retour VST3 incohérent").throw
-          };
-          if(vals[\bypass] == 0) { add.(SynthDescLib.global.at(name).def, vals) };
-          pending = nil
-        }
-        { name.asString.beginsWith("mx_vst3_") } { insert.(id, name, vals) }
-        { id == record[\node].nodeID } {
-          var tap = ~mxLaneDefs.(width).detect { |d| d.name == ~mxDefName.(\laneTap,width) };
-          add.(tap, (bus:record[\bus], left:0)); found = true
-        }
-        { stage == \input } {
-          add.(~mxLaneFileDef.(width,channels,direct), (bus:source[\bus].index,buf:0,playing:1,loop:0,replace:1,level:1));
-          started = true
-        }
-        { [\laneMeter,\laneRecord].includes(kind) } {}
-        { name == ~mxDefName.(\laneSpectrum,width) or: { name.asString.beginsWith("mx_viz_") } } {}
-        { kind == \laneFile } { Error("Lecteur supplémentaire avant le rendu").throw }
-        { stage.notNil or: { kind.notNil } } {
-          var desc = SynthDescLib.global.at(name);
-          if(stage == \mix or: { (vals[\keyBus] ? 0) > 0 }) { Error("Mix ou commande externe avant le rendu").throw };
-          if(desc.isNil or: { desc.def.isNil }) { Error("Définition absente : " ++ name).throw };
-          add.(desc.def, vals)
-        }
-        { true } { Error("Nœud non pris en charge avant le rendu : " ++ name).throw }
-      }
+      chain.add((id:id, name:name, vals:vals, kind:kind, stage:stage))
     } { size.do { parseNode.value } }
   };
   parseNode.value;
+  if(readerId.notNil) {
+    var first = chain.detectIndex { |item| item[\id] == reader[\node].nodeID };
+    var last = chain.detectIndex { |item| item[\id] == record[\node].nodeID };
+    var reachable = Set[reader[\bus]], needed = Set[record[\bus]];
+    if(first.isNil or: { last.isNil } or: { first >= last }) {
+      Error("Trajet du lecteur à l’enregistreur introuvable").throw
+    };
+    // Trace both ways. A sibling may feed the sum without receiving the
+    // file, or receive the file without feeding the selected recorder.
+    chain = chain.copyRange(first, last);
+    chain = chain.select { |item|
+      var vals = item[\vals], kind = item[\kind];
+      // Treat the paired VST3 effect and selector as in-place on the dry bus.
+      var bus = vals[\bus] ?? { vals[\inBus] ?? { vals[\in] } };
+      var inputs = switch(kind,
+        \laneSum, { [vals[\left],vals[\right]] },
+        \laneSelect, { [bus,vals[\left]] },
+        { [bus] });
+      var outputs = switch(kind,
+        \laneSplit, { [vals[\low],vals[\high]] },
+        \laneTap, { [vals[\left]] },
+        { [bus] });
+      var keep = inputs.any { |b| reachable.includes(b) };
+      item[\inputs] = inputs; item[\outputs] = outputs;
+      if(keep) { reachable.addAll(outputs) };
+      keep
+    };
+    chain = chain.reverse.select { |item|
+      var keep = item[\outputs].any { |b| needed.includes(b) };
+      if(keep) { needed.removeAll(item[\outputs]); needed.addAll(item[\inputs]) };
+      keep
+    }.reverse;
+  };
+  chain.do { |item|
+    var id = item[\id], name = item[\name], vals = item[\vals], kind = item[\kind], stage = item[\stage];
+    if(found.not) {
+      case
+      { readerId.notNil and: { id == reader[\node].nodeID } } {
+        add.(~mxLaneFileDef.(width,channels,direct),
+          (bus:reader[\bus],buf:0,playing:1,loop:0,replace:1,level:vals[\level]));
+        started = true
+      }
+      { pending.notNil } {
+        if(id != pending[\id] or: { vals[\bypass] != pending[\bypass] }) {
+          Error("Retour VST3 incohérent").throw
+        };
+        if(vals[\bypass] == 0) { add.(SynthDescLib.global.at(name).def, vals) };
+        pending = nil
+      }
+      { name.asString.beginsWith("mx_vst3_") } { insert.(id, name, vals) }
+      { id == record[\node].nodeID } {
+        var tap = ~mxLaneDefs.(width).detect { |d| d.name == ~mxDefName.(\laneTap,width) };
+        add.(tap, (bus:record[\bus], left:0)); found = true
+      }
+      { stage == \input } {
+        add.(~mxLaneFileDef.(width,channels,direct), (bus:owner[\bus].index,buf:0,playing:1,loop:0,replace:1,level:1));
+        started = true
+      }
+      { [\laneMeter,\laneRecord].includes(kind) } {}
+      { name == ~mxDefName.(\laneSpectrum,width) or: { name.asString.beginsWith("mx_viz_") } } {}
+      { kind == \laneFile } {} // Un autre lecteur ne peut appartenir qu’à une branche indépendante.
+      { stage.notNil or: { kind.notNil } } {
+        var desc = SynthDescLib.global.at(name);
+        if((stage == \mix and: { scope.asSymbol == \source }) or: { (vals[\keyBus] ? 0) > 0 }) { Error("Mix ou commande externe avant le rendu").throw };
+        if(desc.isNil or: { desc.def.isNil }) { Error("Définition absente : " ++ name).throw };
+        add.(desc.def, vals)
+      }
+      { true } { Error("Nœud non pris en charge avant le rendu : " ++ name).throw }
+    }
+  };
   if(started.not or: { found.not }) { Error("Trajet du fichier à l’enregistreur introuvable").throw };
   // Commands run before the corresponding block. Release the group and any
   // open disk buffer in the first block after the last source sample.

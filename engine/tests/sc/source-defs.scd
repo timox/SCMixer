@@ -269,6 +269,20 @@ server.waitForBoot({
         check.(frames.asInteger == server.sampleRate.asInteger, "durée du rendu hors ligne");
         ("MX-TEST-RENDER " ++ frames).postln;
         ~mxLaneInstall.("source","file",(busCount:0,blocks:[]));
+        // Sans source fichier sur le Master : lecture additive en pause, niveau divisé par deux.
+        ~mxLaneInstall.("output","master",(busCount:2,blocks:[(anchors:["infraHpf"],ops:[
+          (kind:"laneTap",bus:0,left:1), (kind:"laneTap",bus:0,left:2),
+          (kind:"laneFile",id:"reader",path:path,bus:1,args:(playing:0,loop:1,replace:0,level:0.5)),
+          (kind:"inputGain",bus:1,args:(gain:0.25,meterId:(-1))),
+          // Cette sinusoïde sur la branche sœur ne doit pas entrer dans le WAV.
+          (kind:"laneTone",bus:2,args:(frequency:440,emitting:1)),
+          (kind:"laneSum",bus:0,left:1,right:2),
+          (kind:"laneRecord",id:"renderReader",bus:0),
+          (kind:"inputGain",bus:0,args:(gain:0,meterId:(-1)))
+        ])]));
+        frames = makeScore.("master","renderReader",~mxOfflineDir +/+ "reader.osc","output","reader");
+        check.(frames == (server.sampleRate.asInteger.asString ++ "|input"), "durée du lecteur de couloir");
+        ~mxLaneInstall.("output","master",(busCount:0,blocks:[]));
       }.value;
       ~mxSourceFileSet.("file", (playing: 1, loop: 1));
       check.(level.().notNil and: { readback.every { |v| (v - 0.25).abs < 0.005 } }, "source fichier en lecture : " ++ readback);

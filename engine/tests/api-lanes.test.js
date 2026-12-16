@@ -5,7 +5,6 @@ import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
 import { responseSettings } from '../src/runtime/measured-response.js';
 import { Lanes } from '../src/contract/lanes.js';
-import { materialize } from '../src/session/session-lanes.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -798,42 +797,14 @@ test('lecteur de fichier : chemin vérifié, lecture en place, retour au début,
   await writeFile(join(dir, 'morceau.mp3'), Buffer.alloc(16));
   let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
   const path = '/api/lanes/' + lane.id;
-  // Le lecteur n'est plus proposé dans la bibliothèque (un fichier se lit comme source) ; une étape enregistrée reste lue.
-  assert.ok(!lane.library.some((e) => e.stage === 'laneFile'));
-  const refusedInsert = await h.call('POST', path + '/steps', {
+  assert.ok(lane.library.some((e) => e.stage === 'laneFile'));
+  const added = await h.call('POST', path + '/steps', {
     type: 'processing',
     stage: 'laneFile',
     revision: lane.revision,
   });
-  assert.equal(refusedInsert.status, 400);
-  await h.engine.mutate((current) => ({
-    session: materialize(
-      {
-        ...current,
-        lanes: current.lanes.map((l) =>
-          l.id === lane.id
-            ? {
-                ...l,
-                steps: [
-                  {
-                    id: 'step-file',
-                    type: 'processing',
-                    custom: true,
-                    stage: 'laneFile',
-                    model: 'laneFile',
-                    bypass: false,
-                    settings: { path: '', playing: false, loop: true, replace: false, levelDb: 0 },
-                  },
-                  ...l.steps,
-                ],
-              }
-            : l,
-        ),
-      },
-      current,
-    ),
-  }));
-  lane = (await h.call('GET', path)).body;
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  lane = added.body.lane;
   const step = lane.steps.find((s) => s.stage === 'laneFile');
   assert.deepEqual(step.settings, { path: '', playing: false, loop: true, replace: false, levelDb: 0 });
   assert.equal(step.bypass, false);
@@ -1016,5 +987,104 @@ test('rendu hors ligne : source fichier en pause, événement de fin, échec exp
     } finally {
       await events.return();
     }
+  }
+});
+
+test('rendu depuis un lecteur du couloir TimoxVasio : position, fichier et contournement', async (t) => {
+  const h = await startHarness({
+    lang: { reject: (code) => (code.includes('lane-render.scd') ? 'Fin du test lecteur' : null) },
+  });
+  t.after(() => h.close());
+  const dir = await mkdtemp(join(tmpdir(), 'mx-reader-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'boucle.wav');
+  await writeFile(path, Buffer.alloc(44));
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const base = '/api/lanes/' + lane.id + '/steps';
+  async function add(stage, after) {
+    const res = await h.call('POST', base, { type: 'processing', stage, after, revision: lane.revision });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const step = res.body.lane.steps.find((s) => !lane.steps.some((prev) => prev.id === s.id));
+    lane = res.body.lane;
+    return step.id;
+  }
+  const before = await add('laneRecord', lane.steps.find((s) => s.stage === 'input').id);
+  const reader = await add('laneFile', before);
+  const after = await add('laneRecord', reader);
+  const available = (id) => lane.steps.find((s) => s.id === id).recording.canRender === true;
+  async function change(edit) {
+    const res = await h.call('PATCH', base + '/' + reader, { revision: lane.revision, ...edit });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    lane = res.body.lane;
+  }
+  assert.equal(available(after), false);
+  await change({ settings: { path } });
+  assert.equal(available(before), false);
+  assert.equal(available(after), true);
+  assert.equal(lane.steps.find((s) => s.id === after).recording.readerId, reader);
+  const render = (id) => h.call('POST', base + '/' + id + '/record/start', { offline: true });
+  assert.equal((await render(before)).status, 400);
+  await change({ bypass: true });
+  assert.equal(available(after), false);
+  assert.equal((await render(after)).status, 400);
+  await change({ bypass: false });
+  assert.equal((await render(after)).status, 200);
+  assert.ok(
+    h.langs
+      .at(-1)
+      .commands()
+      .some((code) => code.includes('lane-render.scd') && code.includes(reader) && code.includes(after)),
+  );
+});
+
+test('le lecteur du parent actualise le bouton de rendu dans une branche déjà ouverte', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const dir = await mkdtemp(join(tmpdir(), 'mx-parent-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'boucle.wav');
+  await writeFile(path, Buffer.alloc(44));
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  const source = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const steps = '/api/lanes/' + source.id + '/steps';
+  const insert = await h.call('POST', steps, {
+    type: 'processing',
+    stage: 'laneFile',
+    after: source.steps.find((s) => s.stage === 'input').id,
+    revision: source.revision,
+  });
+  const reader = insert.body.lane.steps.find((s) => s.stage === 'laneFile');
+  const split = await h.call('POST', steps, {
+    type: 'splitter',
+    mode: 'copy',
+    after: reader.id,
+    revision: insert.body.lane.revision,
+  });
+  const band = '/api/lanes/' + split.body.lane.steps.find((s) => s.type === 'splitter').bands[0].laneId;
+  const branch = (await h.call('GET', band)).body;
+  const added = await h.call('POST', band + '/steps', {
+    type: 'processing',
+    stage: 'laneRecord',
+    revision: branch.revision,
+  });
+  let previous = added.body.lane;
+  let parent = (await h.call('GET', '/api/lanes/' + source.id)).body;
+  const events = [];
+  h.engine.on('lanes.changed', (e) => events.push(e));
+  for (const [edit, enabled] of [
+    [{ settings: { path } }, true],
+    [{ bypass: true }, false],
+    [{ bypass: false }, true],
+  ]) {
+    events.length = 0;
+    const updated = await h.call('PATCH', steps + '/' + reader.id, { revision: parent.revision, ...edit });
+    assert.equal(updated.status, 200, JSON.stringify(updated.body));
+    parent = updated.body.lane;
+    const current = (await h.call('GET', band)).body;
+    assert.equal(current.steps.find((s) => s.stage === 'laneRecord').recording.canRender === true, enabled);
+    assert.ok(current.revision > previous.revision);
+    assert.ok(events.some((e) => e.laneId === current.id && e.revision === current.revision));
+    previous = current;
   }
 });

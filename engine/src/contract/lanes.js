@@ -174,6 +174,42 @@ export function bandLanes(lanes, splitterStep) {
   return splitterStep.bands.map((b) => lanes.find((l) => l.id === b.laneId));
 }
 
+/** Entrée du rendu. Une branche reçoit le signal de son parent au répartiteur,
+ * tandis qu'une somme reçoit toutes les branches. Ne jamais choisir un fichier au hasard. */
+export function laneRenderInput(session, lane, stepId) {
+  const { lanes } = session;
+  const root = rootLane(lanes, lane);
+  if (!root) return null;
+  const source = session.sources.find((s) => s.id === root.sourceId);
+  const readers = [];
+  function collect(current, stop) {
+    for (const step of current.steps) {
+      if (step.id === stop) break;
+      if (step.bypass) continue;
+      if (step.stage === 'laneFile' && step.settings.path) readers.push(step);
+      if (step.type === 'splitter') for (const band of bandLanes(lanes, step)) collect(band);
+    }
+  }
+  collect(lane, stepId);
+  while (lane.kind === 'band') {
+    const owner = splitterOwner(lanes, lane.splitterId);
+    if (owner.steps.find((s) => s.id === lane.splitterId).bypass) return null;
+    collect(owner, lane.splitterId);
+    lane = owner;
+  }
+  if (readers.length > 1) return null;
+  const reader = readers[0];
+  const path = reader?.settings.path ?? source?.file?.path;
+  if (!path) return null;
+  return {
+    root,
+    owner: root.sourceId ?? root.outputId ?? root.id,
+    width: source?.width ?? root.width ?? 2,
+    readerId: reader?.id,
+    path,
+  };
+}
+
 export function reaches(lanes, id, target, seen = new Set()) {
   if (id === target) return true;
   if (seen.has(id)) return false;

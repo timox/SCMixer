@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { rootLane, splitterOwner } from '../contract/lanes.js';
+import { laneRenderInput, rootLane, splitterOwner } from '../contract/lanes.js';
 import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
 import { defaultSourceProcessing, defaultOutput, SourceProcessing, Output } from '../contract/schemas.js';
 
@@ -246,11 +246,22 @@ export function materialize(session, previous = session) {
           : step,
       );
     }
-    return versionLane(
-      next,
-      originals.find((l) => l.id === lane.id),
-      lane,
-    );
+    const before = originals.find((l) => l.id === lane.id);
+    const result = versionLane(next, before, lane);
+    // Le lecteur peut être dans un autre couloir. L’inspecteur ignore les
+    // notifications dont la révision est déjà connue.
+    if (previous !== session && before?.revision === result.revision) {
+      for (const step of result.steps) {
+        if (step.stage !== 'laneRecord') continue;
+        const oldInput = laneRenderInput(previous, before, step.id);
+        const input = laneRenderInput(session, result, step.id);
+        if (!!input !== !!oldInput || input?.readerId !== oldInput?.readerId) {
+          result.revision++;
+          break;
+        }
+      }
+    }
+    return result;
   });
   const viewOf = (scope, id) => views.get(lanes.find((l) => (scope === 'source' ? l.sourceId : l.outputId) === id)?.id);
   const sources = session.sources.map((source) => {

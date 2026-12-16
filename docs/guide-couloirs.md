@@ -60,7 +60,7 @@ Une **source fichier** lit un fichier WAV, AIFF ou FLAC directement dans SuperCo
 
 Son étape **Entrée** lit le fichier, puis viennent les traitements habituels, le Mix et les envois. Le fichier est lu en continu depuis le disque. Un fichier en 44,1 kHz joué par un moteur en 48 kHz est rééchantillonné. Un fichier mono alimente les deux côtés. La lecture est en pause à l’ouverture de la session et au redémarrage du moteur. Choisir un autre fichier remet la lecture en pause ; ajouter ou régler un traitement ne l’interrompt pas.
 
-Le lecteur n’est plus proposé dans la bibliothèque des traitements. Une étape **Lecteur de fichier** déjà présente dans une session reste lue et réglable.
+Pour utiliser un couloir existant, ouvrez **Traitements → Couloirs → Bibliothèque** et insérez **Lecteur de fichier · WAV, AIFF, FLAC** avant vos effets. Dans l’inspecteur, choisissez le fichier et réglez son niveau. En direct, **Remplacer** coupe le signal entrant pendant la lecture. Décochez cette option pour mélanger les deux signaux.
 
 ## 6. Mélanger une version traitée et une version propre
 
@@ -87,15 +87,19 @@ Chaque démarrage crée un nouveau fichier dans le dossier des enregistrements d
 
 Si la lecture décroche quand les traitements sollicitent trop le processeur, le rendu hors ligne permet de calculer le WAV au rythme de la machine. Une coupure déjà présente dans le fichier d’origine restera audible.
 
-1. Ajoutez une **source fichier** et laissez le moteur démarré. Vous pouvez garder la lecture en pause.
+1. Laissez le moteur démarré. Utilisez une **source fichier** ou sélectionnez un fichier dans un bloc **Lecteur de fichier** de votre couloir. Le lecteur doit être actif et peut rester en pause.
 2. Placez **Enregistreur de fichier · WAV** après le dernier effet que vous voulez entendre. Sur une branche, le bloc exporte le son de cette branche. Après **Somme**, il exporte le signal recombiné.
 3. Dans l’inspecteur, choisissez la précision, puis **Rendu hors ligne**. La position du lecteur et le réglage **Boucle** sont ignorés. Le fichier est relu une seule fois depuis le début dans une instance indépendante de SuperCollider.
 4. Attendez l’affichage du dernier fichier ou cliquez sur **Annuler le rendu**. Le WAV terminé se trouve dans le dossier des enregistrements, avec la mention `couloir-rendu-` dans son nom.
 
-Le rendu utilise les réglages au démarrage du calcul, la fréquence du moteur et la largeur mono ou stéréo de la source. Il s’arrête à la fin du fichier, sans prolonger les effets. Les traitements placés après le bloc, notamment le Master, restent hors du rendu.
+**Avec un lecteur dans le couloir**, le rendu commence à ce bloc. Son niveau et les traitements jusqu’à l’enregistreur sont pris en compte. Même si **Remplacer** est décoché, le fichier exporté exclut le son en direct et tout ce qui précède le lecteur, y compris une éventuelle source fichier. Pour enregistrer le mélange en direct, cliquez sur **Enregistrer**.
+
+Si **Rendu hors ligne** n’apparaît pas, arrêtez la prise en cours, vérifiez que le lecteur est placé avant l’enregistreur sur le même trajet et qu’il contient un fichier. Si plusieurs lecteurs alimentent le bloc, contournez ceux à exclure.
+
+Le rendu utilise les réglages au démarrage du calcul, la fréquence du moteur et la largeur du couloir. Il s’arrête à la fin du fichier, sans prolonger les effets. Les traitements placés après le bloc, notamment le Master, restent hors du rendu.
 
 Les **effets VST3** actifs avant l’enregistreur sont rouverts sans éditeur dans le moteur hors ligne. SCMixer y restaure leur programme et les paramètres automatisables. Les inserts contournés laissent passer le signal d’origine. Pour comparer, exportez une première fois avec l’effet actif, puis une seconde fois avec **Contourner**. Si un plug-in refuse la sauvegarde ou la réouverture, consultez l’erreur dans l’inspecteur. Certains effets exigent une licence permettant une seconde instance.
 
-Un seul rendu peut être lancé à la fois. Les entrées en direct, les bus et le Master conservent l’enregistrement en temps réel. Un insert VST3 non reproductible, une commande externe ou un lecteur supplémentaire avant le bloc peuvent empêcher le rendu. L’inspecteur signale alors l’erreur. Retirer ou contourner le bloc ou arrêter le moteur annule le calcul.
+Un seul rendu peut être lancé à la fois. Sur un bus ou le Master, le rendu nécessite un lecteur dans ce couloir ou dans une de ses branches en amont. Le rendu peut échouer si un VST3 ne se rouvre pas ou si un traitement dépend d’une commande externe. L’inspecteur signale alors l’erreur. Retirer ou contourner le bloc ou arrêter le moteur annule le calcul.
 
 Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).

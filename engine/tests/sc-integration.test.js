@@ -178,29 +178,33 @@ async function runWithFixture(testFile) {
       const duration = /MX-TEST-RENDER (\d+\|input)/.exec(result.output)?.[1];
       const frames = Number(duration?.split('|')[0]);
       assert.ok(frames > 0);
-      const output = path.join(dir, 'offline.wav');
-      await renderLane({
-        file: output,
-        input: path.join(dir, 'mx-source-file-test.wav'),
-        channels: 2,
-        sampleRate: frames,
-        sampleFormat: 'float',
-        options: { blockSize: 64, numAudioBusChannels: 2048, numWireBufs: 256, maxNodes: 1024, memSize: 65536 },
-        signal: AbortSignal.timeout(8000),
-        executable: process.env.SCSYNTH_PATH || path.join(path.dirname(sclang), 'scsynth.exe'),
-        prepare: (score) => {
-          fs.copyFileSync(path.join(dir, 'score.osc'), score);
-          return duration;
-        },
-      });
-      const wave = fs.readFileSync(output);
-      const start = wave.indexOf('data') + 8;
-      assert.equal(wave.length - start, frames * 8);
-      // 0,25 plafonné à 0,1, atténué de moitié puis adouci par la variante 2× à partir de zéro.
-      const expected = 0.1 * Math.tanh(0.5);
-      for (let i = 128; i < frames - 128; i++)
-        for (const offset of [0, 4])
-          assert.ok(Math.abs(wave.readFloatLE(start + i * 8 + offset) - expected) < 0.001, 'trame ' + i);
+      // Source écrêtée, puis lecteur de couloir avec son propre niveau et un gain en aval.
+      for (const [name, expected] of [
+        ['score', 0.1 * Math.tanh(0.5)],
+        ['reader', 0.25 * 0.5 * 0.25],
+      ]) {
+        const output = path.join(dir, name + '.wav');
+        await renderLane({
+          file: output,
+          input: path.join(dir, 'mx-source-file-test.wav'),
+          channels: 2,
+          sampleRate: frames,
+          sampleFormat: 'float',
+          options: { blockSize: 64, numAudioBusChannels: 2048, numWireBufs: 256, maxNodes: 1024, memSize: 65536 },
+          signal: AbortSignal.timeout(8000),
+          executable: process.env.SCSYNTH_PATH || path.join(path.dirname(sclang), 'scsynth.exe'),
+          prepare: (score) => {
+            fs.copyFileSync(path.join(dir, name + '.osc'), score);
+            return duration;
+          },
+        });
+        const wave = fs.readFileSync(output);
+        const start = wave.indexOf('data') + 8;
+        assert.equal(wave.length - start, frames * 8);
+        for (let i = 128; i < frames - 128; i++)
+          for (const offset of [0, 4])
+            assert.ok(Math.abs(wave.readFloatLE(start + i * 8 + offset) - expected) < 0.001, name + ' trame ' + i);
+      }
     }
     return result;
   } finally {
