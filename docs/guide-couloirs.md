@@ -54,7 +54,7 @@ Le repère **M** indique ici un gain d’environ 1 dB à 1 kHz. La courbe verte 
 
 Le **Lecteur de fichier** lit un fichier WAV, AIFF ou FLAC directement dans SuperCollider, sans passer par Renoise ou Mixxx. Le MP3 n’est pas pris en charge.
 
-1. Pour en faire une source à part entière, créez un bus vide envoyé vers le **Master**. Vous pouvez aussi ajouter le fichier au son d’une source existante.
+1. Pour en faire une source à part entière, créez un bus envoyé vers le **Master** avec **Nouveau bus…**. Pour un fichier stéréo, indiquez une largeur de 2 : les canaux se remplissent seuls en `1→1, 2→2`. Vous pouvez aussi ajouter le fichier au son d’une source existante.
 2. Ouvrez la carte du couloir et déposez **Lecteur de fichier · WAV, AIFF, FLAC** sur un point **+**.
 3. Dans l’inspecteur, cliquez sur **Choisir un fichier…**, puis sur **Lecture**. **Pause** garde la position, **Revenir au début** relit le fichier depuis le début.
 4. Réglez **Niveau**, **Boucle** et **Remplacer le son**. Décoché, ce dernier ajoute le fichier au signal du couloir.
