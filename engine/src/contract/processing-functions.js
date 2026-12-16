@@ -194,7 +194,11 @@ function sourceMixFunctions() {
         direct('spread', 'spread', 'Resserre ou élargit la distribution des canaux.'),
         direct('level', 'splayLevel', 'Ajuste le niveau de répartition.'),
         direct('center', 'center', 'Déplace le centre de la répartition.'),
-        direct('levelComp', 'levelComp', 'Modifie la compensation de niveau liée au nombre de canaux.'),
+        direct(
+          'levelComp',
+          'levelComp',
+          'Modifie la compensation de niveau liée au nombre de canaux. Avec SuperCollider 3.13, SCMixer multiplie level par (1 / nombre de canaux) élevé à cet exposant borné entre 0 et 1, puis passe false à levelComp. SuperCollider 3.14 applique directement cette formule.',
+        ),
       ),
       width: 'stereoOrMore',
     },

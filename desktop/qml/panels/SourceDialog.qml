@@ -17,6 +17,7 @@ Popup {
     property string filePath: ""
     property bool fileLoop: true
     property int fileWidth: 2
+    property bool pipeWire: false
     property var device: ({})
     property var source: null
     readonly property string sourceId: source?.id || ""
@@ -140,7 +141,7 @@ Popup {
     // Sorties d'application proposées pour une entrée de largeur size, plus l'alimentation courante si elle
     // n'est plus proposée (application fermée) pour qu'elle ne disparaisse pas en silence.
     function feedChoices(size, current) {
-        const list = [{feed: null, text: qsTr("Aucune · route faite dans TimoxVasio")}]
+        const list = [{feed: null, text: pipeWire ? qsTr("Routage dans PipeWire") : qsTr("Aucune · route faite dans TimoxVasio")}]
         for (const app of applications) {
             const name = app.application.replace(/\.exe$/i, "")
             for (const channel of app.outputChannels) {
@@ -289,7 +290,7 @@ Popup {
                     spacing: Theme.graphControlGap
                     ActionButton {
                         objectName: "source-mode-inputs"
-                        label: qsTr("Entrées TimoxVasio")
+                        label: dialog.pipeWire ? qsTr("Entrées PipeWire") : qsTr("Entrées TimoxVasio")
                         checkable: true
                         checked: !dialog.fileMode
                         onClicked: dialog.mode = "inputs"
@@ -375,7 +376,7 @@ Popup {
                 Label {
                     visible: !dialog.fileMode
                     Layout.fillWidth: true
-                    text: qsTr("CARTE DES ENTRÉES   ·   TimoxVasio · %1").arg(dialog.announcedCapacity ? qsTr("%1 entrées").arg(dialog.announcedCapacity) : qsTr("capacité non lue, 256 entrées au plus"))
+                    text: qsTr("CARTE DES ENTRÉES   ·   %1 · %2").arg(dialog.pipeWire ? "PipeWire" : "TimoxVasio").arg(dialog.announcedCapacity ? qsTr("%1 entrées").arg(dialog.announcedCapacity) : qsTr("capacité non lue, 256 entrées au plus"))
                     color: Theme.textStrong; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
                 }
                 SourcePairMap { Layout.fillWidth: true; visible: !dialog.fileMode && dialog.capacity > 0; editor: dialog }

@@ -1114,14 +1114,14 @@ ColumnLayout {
             busName.forceActiveFocus();
         }
     }
-    component DrawerButton: ActionButton {
+    component DrawerButton: DisclosureButton {
         required property string title
         required property bool expanded
         property bool rightSide: false
         Layout.fillHeight: true
         Layout.preferredWidth: Theme.graphDrawerWidth
         Accessible.name: title
-        Accessible.expanded: expanded
+        panelOpen: expanded
         contentItem: Label {
             text: (parent.expanded ? "▾  " : "▸  ")+parent.title
             rotation: parent.rightSide ? 90 : -90

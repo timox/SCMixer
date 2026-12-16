@@ -58,11 +58,11 @@ Item {
         spacing: Theme.space5
         RowLayout {
             Layout.fillWidth: true
-            ActionButton {
+            DisclosureButton {
                 id: stagesToggle
                 objectName: "dictionary-toggle-stages"
                 label: page.stagesVisible ? qsTr("Replier les étages") : qsTr("Afficher les étages")
-                Accessible.expanded: page.stagesVisible
+                panelOpen: page.stagesVisible
                 onClicked: {
                     if (page.wideStages) {
                         const opening = !page.stagesVisible
@@ -73,11 +73,11 @@ Item {
                 }
             }
             Item { Layout.fillWidth: true }
-            ActionButton {
+            DisclosureButton {
                 objectName: "dictionary-toggle-context"
                 visible: page.contextAvailable
                 label: page.contextVisible ? qsTr("Replier le contexte") : qsTr("Afficher le contexte")
-                Accessible.expanded: page.contextVisible
+                panelOpen: page.contextVisible
                 onClicked: {
                     if (page.wideContext) page.contextExpanded = !page.contextExpanded
                     else page.compactPanel = page.contextVisible ? "" : "context"

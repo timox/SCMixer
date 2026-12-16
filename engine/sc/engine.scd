@@ -49,7 +49,9 @@ options.numAudioBusChannels = __MX_NUM_AUDIO_BUSES__;
 options.numWireBufs = __MX_WIRE_BUFS__;
 options.maxNodes = __MX_MAX_NODES__;
 options.memSize = __MX_MEM_SIZE_KB__;
-options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", dir +/+ "plugins"];
+options.ugenPluginsPath = [if(thisProcess.platform.name == \linux) {
+  "SCMIXER_SC_PLUGINS".getenv ? "/usr/lib/SuperCollider/plugins"
+} { Platform.resourceDir +/+ "plugins" }, dir +/+ "plugins"];
 if(vstDir.notNil) { options.ugenPluginsPath = options.ugenPluginsPath.add(vstDir +/+ "plugins") };
 // Vérification du résultat des setters (un ordre inversé décalerait le premier bus privé).
 if(options.firstPrivateBus != (options.numInputBusChannels + options.numOutputBusChannels)

@@ -90,8 +90,8 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight: linkText.implicitHeight
             hoverEnabled: true
-            Accessible.name: qsTr("Modifier dans TimoxVasio")
-            Accessible.description: qsTr("La paire de sortie se règle dans le routage TimoxVasio. Ouvre le panneau Routage, en lecture seule.")
+            Accessible.name: qsTr("Ouvrir le routage")
+            Accessible.description: strip.store?.engine?.audioBackend === "pipewire" ? qsTr("Reliez les ports de sortie dans PipeWire.") : qsTr("La paire de sortie se règle dans le routage TimoxVasio. Ouvre le panneau Routage, en lecture seule.")
             Styled.ToolTip.visible: hovered || visualFocus
             Styled.ToolTip.text: Accessible.description
             onClicked: strip.routingRequested()

@@ -65,9 +65,14 @@ private:
     {
         if (field == value)
             return;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
         beginFilterChange();
         field = value;
         endFilterChange(Direction::Rows);
+#else
+        field = value;
+        invalidateRowsFilter();
+#endif
         emit filterChanged();
     }
     QString m_stream, m_query;

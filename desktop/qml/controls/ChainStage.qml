@@ -134,7 +134,7 @@ Rectangle {
         visible: block.bypassable
         anchors.right: parent.right; anchors.bottom: parent.bottom
         anchors.margins: 4; width: 30; height: 22
-        Accessible.role: Accessible.Switch
+        Accessible.role: Accessible.Switch ?? Accessible.CheckBox
         Accessible.name: qsTr("Activer %1").arg(block.stage.label)
         Accessible.checkable: true
         Accessible.checked: block.stage.enabled

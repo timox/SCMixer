@@ -4,7 +4,11 @@ project(scmixer LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Network WebSockets Qml Quick QuickControls2 Test QuickTest)
+set(SCMIXER_QT_MIN 6.12)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(SCMIXER_QT_MIN 6.8)
+endif()
+find_package(Qt6 ${SCMIXER_QT_MIN} REQUIRED COMPONENTS Core Gui Network WebSockets Qml Quick QuickControls2 Test QuickTest)
 
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -81,15 +85,22 @@ foreach(style_file IN LISTS style_files)
     get_filename_component(style_name "${style_file}" NAME)
     set_source_files_properties("${style_file}" PROPERTIES QT_RESOURCE_ALIAS "${style_name}")
 endforeach()
+# Qt 6.8 rend les imports relatifs ambigus si chaque sous-dossier redéclare le module.
+if(Qt6_VERSION VERSION_LESS 6.9)
+    set(desktop_qml_options NO_GENERATE_EXTRA_QMLDIRS)
+else()
+    set(style_imports IMPORTS SCMixer.Theme)
+endif()
 qt_add_qml_module(scmixer_style STATIC
     URI SCMixer.Style
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/SCMixer/Style"
-    IMPORTS SCMixer.Theme
+    ${style_imports}
     QML_FILES ${style_files}
 )
 target_link_libraries(scmixer_style PRIVATE scmixer_theme Qt6::QuickControls2)
 qt_add_qml_module(scmixer
     URI SCMixer.Desktop
+    ${desktop_qml_options}
     VERSION 1.0
     QML_FILES
         qml/Main.qml
@@ -138,6 +149,7 @@ qt_add_qml_module(scmixer
         qml/dsp/DspVariantEditor.qml
         qml/dsp/DspVariantsTab.qml
         qml/controls/ActionButton.qml
+        qml/controls/DisclosureButton.qml
         qml/controls/SectionButton.qml
         qml/controls/ToggleSwitch.qml
         qml/controls/SettingRow.qml

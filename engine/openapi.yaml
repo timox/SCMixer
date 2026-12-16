@@ -2930,6 +2930,10 @@ components:
           maximum: 256
         inputLatencyMs: { type: [number, 'null'], minimum: 0, description: "Latence d’entrée du pilote physique, non publiée par TimoxVasio 1.1 (null)." }
         outputLatencyMs: { type: [number, 'null'], minimum: 0, description: "Latence de sortie du pilote physique, non publiée par TimoxVasio 1.1 (null)." }
+        audioBackend:
+          type: string
+          enum: [pipewire]
+          description: Sous Linux, les ports JACK de scsynth sont routés par PipeWire. Les champs de supervision TimoxVasio restent vides.
         timoxVasio:
           description: >
             Supervision de TimoxVasio (API 1.1). Au démarrage, le moteur lance l'hôte

@@ -26,7 +26,9 @@ Item {
         }
         return id
     }
+    readonly property bool pipeWire: engine?.audioBackend === "pipewire"
     function refresh() {
+        if (pipeWire) return
         if (vasio && client)
             vasio.refreshFromEngine(client.baseUrl);
         if (physical)
@@ -68,6 +70,29 @@ Item {
     }
 
     ColumnLayout {
+        visible: tab.pipeWire
+        anchors.fill: parent
+        anchors.margins: Theme.space4
+        spacing: Theme.space3
+        SectionLabel { text: qsTr("Routage PipeWire · JACK") }
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Theme.textPrimary
+            font.pixelSize: Theme.fontNormal
+            text: qsTr("Ouvrez qpwgraph ou Helvum. Reliez les sorties de votre application à SCMixer:in_1 et SCMixer:in_2. Dans Mixage, ajoutez une source sur les entrées 1 et 2.")
+        }
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontNormal
+            text: qsTr("Reliez les ports SCMixer:out_N à votre périphérique d’écoute. Les numéros correspondent aux canaux choisis dans les destinations de Master et Cue. Vérifiez les liens après un redémarrage du moteur.")
+        }
+        Item { Layout.fillHeight: true }
+    }
+    ColumnLayout {
+        visible: !tab.pipeWire
         anchors.fill: parent
         anchors.margins: 10
         spacing: 8
