@@ -314,6 +314,7 @@ test("aucune constante figée en position d'argument d'un UGen audité", async (
     (c.ugen === 'VarLag' && c.index >= 2) || // curvature, warp, start : EXCLUSIONS (rampe linéaire fixe, fixée à la construction)
     (c.ugen === 'VarLag' && c.index === 1 && c.value === 0.02 && /^mx_laneSelect_\d+$/.test(name)) || // fondu A/B de 20 ms du contrat Couloirs
     (c.ugen === 'Lag' && c.index === 1 && c.value === 0.01 && /^mx_(eq_|output_(base|eq))/.test(name)) || // anti-clic du sélecteur Mute/Solo
+    (c.ugen === 'Select' && c.index >= 1 && [0, 1].includes(c.value) && /^mx_(eq_|output_(base|eq))/.test(name)) || // coefficients 0 ou 1 des formules biquad des points d'EQ (Select.kr), hors chemin audio
     (c.ugen === 'DelayN' && c.index === 1) || // maxdelaytime de CompanderD : borne du contrat (attackMs)
     (c.ugen === 'Pan2' && c.index === 2) || // level interne de Splay (largeur >= 3), vérifié ci-dessous
     (name === 'mx_laneSpectrum_2' &&

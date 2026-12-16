@@ -144,3 +144,20 @@ test('les routes HTTP et l’aperçu utilisent les mêmes unités, plages et poi
     assert.equal(result.body.points.length, count);
   }
 });
+
+test('points de l’EQ : passe-haut, passe-bas raide et plateaux suivent les formules de ~mxEqPointCoefs', () => {
+  const neutral = { low: 0.5, mid: 0.5, high: 0.5, rangeDb: 12, lowFreq: 80, lowRs: 1, midFreq: 1000, midRq: 1 };
+  Object.assign(neutral, { highFreq: 8000, highRs: 1, band1Enabled: true, band1Freq: 1000, band1Q: Math.SQRT1_2 });
+  const at = (eq, hz) => {
+    const rows = evaluate('eqResponse', [{ ...neutral, ...eq }, 48000, 301]);
+    return rows.reduce((best, row) => (Math.abs(row.hz - hz) < Math.abs(best.hz - hz) ? row : best));
+  };
+  // Grille logarithmique 20 Hz–20 kHz sur 301 points : 1 000 Hz tombe exactement au point 200.
+  assert.ok(Math.abs(at({ band1HighPass: true }, 1000).band1 + 3.01) < 0.05);
+  assert.ok(at({ band1HighPass: true }, 100).band1 < -38);
+  assert.ok(Math.abs(at({ band1LowPass: true, band1Steep: true }, 1000).band1 + 3.01) < 0.05);
+  assert.ok(at({ band1LowPass: true, band1Steep: true }, 10000).band1 < -78);
+  assert.ok(Math.abs(at({ band1LowShelf: true, band1Gain: -9, band1Q: 1 }, 20).band1 + 9) < 0.1);
+  assert.ok(Math.abs(at({ band1HighShelf: true, band1Gain: 6, band1Q: 1 }, 20000).band1 - 6) < 0.1);
+  assert.ok(Math.abs(at({ band1HighShelf: true, band1Gain: 6, band1Q: 1 }, 1000).band1 - 3) < 0.05);
+});

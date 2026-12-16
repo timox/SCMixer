@@ -114,69 +114,44 @@ function eqFunctions(extraBands) {
       ]),
     ),
     ...extraBands.flatMap((band, index) => {
-      const freq = derived(
-        'freq',
-        [`${band}Freq`],
-        'Déplace le centre de la bande. La valeur est limitée à 45 % de la fréquence d’échantillonnage.',
-        {
-          project: 'Marge choisie par rapport à Nyquist (50 %).',
-        },
-      );
+      const shapes = ['Notch', 'BandPass', 'HighPass', 'LowPass', 'LowShelf', 'HighShelf'].map((shape) => band + shape);
       return [
         group(
-          `BPeakEQ.ar · bande ${index + 4}`,
-          ['BPeakEQ.ar'],
+          `SOS.ar · point ${index + 1}`,
+          ['SOS.ar', 'Select.kr'],
           audio,
-          freq,
           derived(
-            'rq',
-            [`${band}Bandwidth`, `${band}Freq`],
-            'Convertit la largeur en octaves en inverse de Q en tenant compte de la fréquence numérique.',
+            'a0, a1, a2, b1, b2',
+            [`${band}Freq`, `${band}Bandwidth`, `${band}Q`, `${band}Gain`, ...shapes, `${band}Steep`],
+            'Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q). Select.kr retient le jeu de la forme choisie.',
+            {
+              project:
+                'Fréquence limitée à 45 % de la fréquence d’échantillonnage (marge choisie par rapport à Nyquist). Un SOS.ar unique remplace les filtres en parallèle des trois anciennes bandes : un seul filtre calcule le signal quelle que soit la forme.',
+            },
           ),
-          direct('db', `${band}Gain`, 'Amplifie ou atténue autour de la fréquence centrale.'),
-          unity,
-          zero,
-        ),
-        group(
-          `BBandStop.ar · bande ${index + 4}`,
-          ['BBandStop.ar'],
-          audio,
-          freq,
-          direct('bw', `${band}Bandwidth`, 'Élargit ou resserre la bande supprimée, en octaves.'),
-          unity,
-          zero,
-        ),
-        group(
-          `BPF.ar · bande ${index + 4}`,
-          ['BPF.ar'],
-          audio,
-          freq,
           derived(
-            'rq',
-            [`${band}Bandwidth`, `${band}Freq`],
-            'Pour w = 2π × fréquence / fréquence d’échantillonnage et α = sin(w) × sinh(ln(2)/2 × largeur × w/sin(w)), rq = 2 × atan(α)/w. Les limites à −3 dB coïncident avec celles du coupe-bande. Élargir la bande laisse passer davantage de fréquences.',
+            'Seconde section',
+            [`${band}Steep`, `${band}HighPass`, `${band}LowPass`, `${band}Q`],
+            'Pente 24 dB/oct d’un passe-haut ou d’un passe-bas : la même section est répétée, avec √Q dans chacune comme BHiPass4 et BLowPass4. Sinon la seconde section laisse passer le signal (a0 = 1).',
           ),
           unity,
           zero,
         ),
         fn(
-          `Sélection de la bande ${index + 4}`,
+          `Sélection du point ${index + 1}`,
           direct(
             'Libellé de session',
             `${band}Name`,
-            'Nomme cette bande dans le graphe et les presets. Ce texte reste dans la session et ne pilote aucun argument de SynthDef.',
+            'Nomme ce point dans le graphe et les presets. Ce texte reste dans la session et ne pilote aucun argument de SynthDef.',
           ),
-          direct(
-            'notch',
-            `${band}Notch`,
-            'Active le coupe-bande. Lorsque les deux sélecteurs sont éteints, la cloche utilise le gain de la bande.',
+          ...shapes.map((key) =>
+            direct(
+              key.slice(band.length).replace(/^./, (c) => c.toLowerCase()),
+              key,
+              'Choisit la forme du point. Une seule forme à la fois ; toutes éteintes, le point est une cloche.',
+            ),
           ),
-          direct(
-            'bandPass',
-            `${band}BandPass`,
-            'Active le passe-bande en série. Tout le signal traverse le filtre. Le gain est unitaire à la fréquence centrale.',
-          ),
-          direct('enabled', `${band}Enabled`, 'Ajoute ou retire l’effet de cette bande sur le signal.'),
+          direct('enabled', `${band}Enabled`, 'Ajoute ou retire l’effet de ce point sur le signal.'),
         ),
       ];
     }),

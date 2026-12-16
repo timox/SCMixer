@@ -3462,12 +3462,129 @@ components:
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Lissage des changements de réglage, en secondes." }
     SourceEq:
       type: object
-      description: "Trois bandes d’origine et jusqu’à trois bandes supplémentaires en série, chacune en cloche, en coupe-bande ou en passe-bande. Mute/Solo active le répartiteur LR4 des trois bandes d’origine."
+      description: "Trois bandes d’origine et jusqu’à huit points en série, chacun en cloche, coupe-bande, passe-bande, passe-haut, passe-bas, plateau grave ou plateau aigu. Mute/Solo active le répartiteur LR4 des trois bandes d’origine."
       not: &eqConflictingShapes
         anyOf:
           - { required: [band1Notch, band1BandPass], properties: { band1Notch: { enum: [true] }, band1BandPass: { enum: [true] } } }
+          - { required: [band1Notch, band1HighPass], properties: { band1Notch: { enum: [true] }, band1HighPass: { enum: [true] } } }
+          - { required: [band1Notch, band1LowPass], properties: { band1Notch: { enum: [true] }, band1LowPass: { enum: [true] } } }
+          - { required: [band1Notch, band1LowShelf], properties: { band1Notch: { enum: [true] }, band1LowShelf: { enum: [true] } } }
+          - { required: [band1Notch, band1HighShelf], properties: { band1Notch: { enum: [true] }, band1HighShelf: { enum: [true] } } }
+          - { required: [band1BandPass, band1HighPass], properties: { band1BandPass: { enum: [true] }, band1HighPass: { enum: [true] } } }
+          - { required: [band1BandPass, band1LowPass], properties: { band1BandPass: { enum: [true] }, band1LowPass: { enum: [true] } } }
+          - { required: [band1BandPass, band1LowShelf], properties: { band1BandPass: { enum: [true] }, band1LowShelf: { enum: [true] } } }
+          - { required: [band1BandPass, band1HighShelf], properties: { band1BandPass: { enum: [true] }, band1HighShelf: { enum: [true] } } }
+          - { required: [band1HighPass, band1LowPass], properties: { band1HighPass: { enum: [true] }, band1LowPass: { enum: [true] } } }
+          - { required: [band1HighPass, band1LowShelf], properties: { band1HighPass: { enum: [true] }, band1LowShelf: { enum: [true] } } }
+          - { required: [band1HighPass, band1HighShelf], properties: { band1HighPass: { enum: [true] }, band1HighShelf: { enum: [true] } } }
+          - { required: [band1LowPass, band1LowShelf], properties: { band1LowPass: { enum: [true] }, band1LowShelf: { enum: [true] } } }
+          - { required: [band1LowPass, band1HighShelf], properties: { band1LowPass: { enum: [true] }, band1HighShelf: { enum: [true] } } }
+          - { required: [band1LowShelf, band1HighShelf], properties: { band1LowShelf: { enum: [true] }, band1HighShelf: { enum: [true] } } }
           - { required: [band2Notch, band2BandPass], properties: { band2Notch: { enum: [true] }, band2BandPass: { enum: [true] } } }
+          - { required: [band2Notch, band2HighPass], properties: { band2Notch: { enum: [true] }, band2HighPass: { enum: [true] } } }
+          - { required: [band2Notch, band2LowPass], properties: { band2Notch: { enum: [true] }, band2LowPass: { enum: [true] } } }
+          - { required: [band2Notch, band2LowShelf], properties: { band2Notch: { enum: [true] }, band2LowShelf: { enum: [true] } } }
+          - { required: [band2Notch, band2HighShelf], properties: { band2Notch: { enum: [true] }, band2HighShelf: { enum: [true] } } }
+          - { required: [band2BandPass, band2HighPass], properties: { band2BandPass: { enum: [true] }, band2HighPass: { enum: [true] } } }
+          - { required: [band2BandPass, band2LowPass], properties: { band2BandPass: { enum: [true] }, band2LowPass: { enum: [true] } } }
+          - { required: [band2BandPass, band2LowShelf], properties: { band2BandPass: { enum: [true] }, band2LowShelf: { enum: [true] } } }
+          - { required: [band2BandPass, band2HighShelf], properties: { band2BandPass: { enum: [true] }, band2HighShelf: { enum: [true] } } }
+          - { required: [band2HighPass, band2LowPass], properties: { band2HighPass: { enum: [true] }, band2LowPass: { enum: [true] } } }
+          - { required: [band2HighPass, band2LowShelf], properties: { band2HighPass: { enum: [true] }, band2LowShelf: { enum: [true] } } }
+          - { required: [band2HighPass, band2HighShelf], properties: { band2HighPass: { enum: [true] }, band2HighShelf: { enum: [true] } } }
+          - { required: [band2LowPass, band2LowShelf], properties: { band2LowPass: { enum: [true] }, band2LowShelf: { enum: [true] } } }
+          - { required: [band2LowPass, band2HighShelf], properties: { band2LowPass: { enum: [true] }, band2HighShelf: { enum: [true] } } }
+          - { required: [band2LowShelf, band2HighShelf], properties: { band2LowShelf: { enum: [true] }, band2HighShelf: { enum: [true] } } }
           - { required: [band3Notch, band3BandPass], properties: { band3Notch: { enum: [true] }, band3BandPass: { enum: [true] } } }
+          - { required: [band3Notch, band3HighPass], properties: { band3Notch: { enum: [true] }, band3HighPass: { enum: [true] } } }
+          - { required: [band3Notch, band3LowPass], properties: { band3Notch: { enum: [true] }, band3LowPass: { enum: [true] } } }
+          - { required: [band3Notch, band3LowShelf], properties: { band3Notch: { enum: [true] }, band3LowShelf: { enum: [true] } } }
+          - { required: [band3Notch, band3HighShelf], properties: { band3Notch: { enum: [true] }, band3HighShelf: { enum: [true] } } }
+          - { required: [band3BandPass, band3HighPass], properties: { band3BandPass: { enum: [true] }, band3HighPass: { enum: [true] } } }
+          - { required: [band3BandPass, band3LowPass], properties: { band3BandPass: { enum: [true] }, band3LowPass: { enum: [true] } } }
+          - { required: [band3BandPass, band3LowShelf], properties: { band3BandPass: { enum: [true] }, band3LowShelf: { enum: [true] } } }
+          - { required: [band3BandPass, band3HighShelf], properties: { band3BandPass: { enum: [true] }, band3HighShelf: { enum: [true] } } }
+          - { required: [band3HighPass, band3LowPass], properties: { band3HighPass: { enum: [true] }, band3LowPass: { enum: [true] } } }
+          - { required: [band3HighPass, band3LowShelf], properties: { band3HighPass: { enum: [true] }, band3LowShelf: { enum: [true] } } }
+          - { required: [band3HighPass, band3HighShelf], properties: { band3HighPass: { enum: [true] }, band3HighShelf: { enum: [true] } } }
+          - { required: [band3LowPass, band3LowShelf], properties: { band3LowPass: { enum: [true] }, band3LowShelf: { enum: [true] } } }
+          - { required: [band3LowPass, band3HighShelf], properties: { band3LowPass: { enum: [true] }, band3HighShelf: { enum: [true] } } }
+          - { required: [band3LowShelf, band3HighShelf], properties: { band3LowShelf: { enum: [true] }, band3HighShelf: { enum: [true] } } }
+          - { required: [band4Notch, band4BandPass], properties: { band4Notch: { enum: [true] }, band4BandPass: { enum: [true] } } }
+          - { required: [band4Notch, band4HighPass], properties: { band4Notch: { enum: [true] }, band4HighPass: { enum: [true] } } }
+          - { required: [band4Notch, band4LowPass], properties: { band4Notch: { enum: [true] }, band4LowPass: { enum: [true] } } }
+          - { required: [band4Notch, band4LowShelf], properties: { band4Notch: { enum: [true] }, band4LowShelf: { enum: [true] } } }
+          - { required: [band4Notch, band4HighShelf], properties: { band4Notch: { enum: [true] }, band4HighShelf: { enum: [true] } } }
+          - { required: [band4BandPass, band4HighPass], properties: { band4BandPass: { enum: [true] }, band4HighPass: { enum: [true] } } }
+          - { required: [band4BandPass, band4LowPass], properties: { band4BandPass: { enum: [true] }, band4LowPass: { enum: [true] } } }
+          - { required: [band4BandPass, band4LowShelf], properties: { band4BandPass: { enum: [true] }, band4LowShelf: { enum: [true] } } }
+          - { required: [band4BandPass, band4HighShelf], properties: { band4BandPass: { enum: [true] }, band4HighShelf: { enum: [true] } } }
+          - { required: [band4HighPass, band4LowPass], properties: { band4HighPass: { enum: [true] }, band4LowPass: { enum: [true] } } }
+          - { required: [band4HighPass, band4LowShelf], properties: { band4HighPass: { enum: [true] }, band4LowShelf: { enum: [true] } } }
+          - { required: [band4HighPass, band4HighShelf], properties: { band4HighPass: { enum: [true] }, band4HighShelf: { enum: [true] } } }
+          - { required: [band4LowPass, band4LowShelf], properties: { band4LowPass: { enum: [true] }, band4LowShelf: { enum: [true] } } }
+          - { required: [band4LowPass, band4HighShelf], properties: { band4LowPass: { enum: [true] }, band4HighShelf: { enum: [true] } } }
+          - { required: [band4LowShelf, band4HighShelf], properties: { band4LowShelf: { enum: [true] }, band4HighShelf: { enum: [true] } } }
+          - { required: [band5Notch, band5BandPass], properties: { band5Notch: { enum: [true] }, band5BandPass: { enum: [true] } } }
+          - { required: [band5Notch, band5HighPass], properties: { band5Notch: { enum: [true] }, band5HighPass: { enum: [true] } } }
+          - { required: [band5Notch, band5LowPass], properties: { band5Notch: { enum: [true] }, band5LowPass: { enum: [true] } } }
+          - { required: [band5Notch, band5LowShelf], properties: { band5Notch: { enum: [true] }, band5LowShelf: { enum: [true] } } }
+          - { required: [band5Notch, band5HighShelf], properties: { band5Notch: { enum: [true] }, band5HighShelf: { enum: [true] } } }
+          - { required: [band5BandPass, band5HighPass], properties: { band5BandPass: { enum: [true] }, band5HighPass: { enum: [true] } } }
+          - { required: [band5BandPass, band5LowPass], properties: { band5BandPass: { enum: [true] }, band5LowPass: { enum: [true] } } }
+          - { required: [band5BandPass, band5LowShelf], properties: { band5BandPass: { enum: [true] }, band5LowShelf: { enum: [true] } } }
+          - { required: [band5BandPass, band5HighShelf], properties: { band5BandPass: { enum: [true] }, band5HighShelf: { enum: [true] } } }
+          - { required: [band5HighPass, band5LowPass], properties: { band5HighPass: { enum: [true] }, band5LowPass: { enum: [true] } } }
+          - { required: [band5HighPass, band5LowShelf], properties: { band5HighPass: { enum: [true] }, band5LowShelf: { enum: [true] } } }
+          - { required: [band5HighPass, band5HighShelf], properties: { band5HighPass: { enum: [true] }, band5HighShelf: { enum: [true] } } }
+          - { required: [band5LowPass, band5LowShelf], properties: { band5LowPass: { enum: [true] }, band5LowShelf: { enum: [true] } } }
+          - { required: [band5LowPass, band5HighShelf], properties: { band5LowPass: { enum: [true] }, band5HighShelf: { enum: [true] } } }
+          - { required: [band5LowShelf, band5HighShelf], properties: { band5LowShelf: { enum: [true] }, band5HighShelf: { enum: [true] } } }
+          - { required: [band6Notch, band6BandPass], properties: { band6Notch: { enum: [true] }, band6BandPass: { enum: [true] } } }
+          - { required: [band6Notch, band6HighPass], properties: { band6Notch: { enum: [true] }, band6HighPass: { enum: [true] } } }
+          - { required: [band6Notch, band6LowPass], properties: { band6Notch: { enum: [true] }, band6LowPass: { enum: [true] } } }
+          - { required: [band6Notch, band6LowShelf], properties: { band6Notch: { enum: [true] }, band6LowShelf: { enum: [true] } } }
+          - { required: [band6Notch, band6HighShelf], properties: { band6Notch: { enum: [true] }, band6HighShelf: { enum: [true] } } }
+          - { required: [band6BandPass, band6HighPass], properties: { band6BandPass: { enum: [true] }, band6HighPass: { enum: [true] } } }
+          - { required: [band6BandPass, band6LowPass], properties: { band6BandPass: { enum: [true] }, band6LowPass: { enum: [true] } } }
+          - { required: [band6BandPass, band6LowShelf], properties: { band6BandPass: { enum: [true] }, band6LowShelf: { enum: [true] } } }
+          - { required: [band6BandPass, band6HighShelf], properties: { band6BandPass: { enum: [true] }, band6HighShelf: { enum: [true] } } }
+          - { required: [band6HighPass, band6LowPass], properties: { band6HighPass: { enum: [true] }, band6LowPass: { enum: [true] } } }
+          - { required: [band6HighPass, band6LowShelf], properties: { band6HighPass: { enum: [true] }, band6LowShelf: { enum: [true] } } }
+          - { required: [band6HighPass, band6HighShelf], properties: { band6HighPass: { enum: [true] }, band6HighShelf: { enum: [true] } } }
+          - { required: [band6LowPass, band6LowShelf], properties: { band6LowPass: { enum: [true] }, band6LowShelf: { enum: [true] } } }
+          - { required: [band6LowPass, band6HighShelf], properties: { band6LowPass: { enum: [true] }, band6HighShelf: { enum: [true] } } }
+          - { required: [band6LowShelf, band6HighShelf], properties: { band6LowShelf: { enum: [true] }, band6HighShelf: { enum: [true] } } }
+          - { required: [band7Notch, band7BandPass], properties: { band7Notch: { enum: [true] }, band7BandPass: { enum: [true] } } }
+          - { required: [band7Notch, band7HighPass], properties: { band7Notch: { enum: [true] }, band7HighPass: { enum: [true] } } }
+          - { required: [band7Notch, band7LowPass], properties: { band7Notch: { enum: [true] }, band7LowPass: { enum: [true] } } }
+          - { required: [band7Notch, band7LowShelf], properties: { band7Notch: { enum: [true] }, band7LowShelf: { enum: [true] } } }
+          - { required: [band7Notch, band7HighShelf], properties: { band7Notch: { enum: [true] }, band7HighShelf: { enum: [true] } } }
+          - { required: [band7BandPass, band7HighPass], properties: { band7BandPass: { enum: [true] }, band7HighPass: { enum: [true] } } }
+          - { required: [band7BandPass, band7LowPass], properties: { band7BandPass: { enum: [true] }, band7LowPass: { enum: [true] } } }
+          - { required: [band7BandPass, band7LowShelf], properties: { band7BandPass: { enum: [true] }, band7LowShelf: { enum: [true] } } }
+          - { required: [band7BandPass, band7HighShelf], properties: { band7BandPass: { enum: [true] }, band7HighShelf: { enum: [true] } } }
+          - { required: [band7HighPass, band7LowPass], properties: { band7HighPass: { enum: [true] }, band7LowPass: { enum: [true] } } }
+          - { required: [band7HighPass, band7LowShelf], properties: { band7HighPass: { enum: [true] }, band7LowShelf: { enum: [true] } } }
+          - { required: [band7HighPass, band7HighShelf], properties: { band7HighPass: { enum: [true] }, band7HighShelf: { enum: [true] } } }
+          - { required: [band7LowPass, band7LowShelf], properties: { band7LowPass: { enum: [true] }, band7LowShelf: { enum: [true] } } }
+          - { required: [band7LowPass, band7HighShelf], properties: { band7LowPass: { enum: [true] }, band7HighShelf: { enum: [true] } } }
+          - { required: [band7LowShelf, band7HighShelf], properties: { band7LowShelf: { enum: [true] }, band7HighShelf: { enum: [true] } } }
+          - { required: [band8Notch, band8BandPass], properties: { band8Notch: { enum: [true] }, band8BandPass: { enum: [true] } } }
+          - { required: [band8Notch, band8HighPass], properties: { band8Notch: { enum: [true] }, band8HighPass: { enum: [true] } } }
+          - { required: [band8Notch, band8LowPass], properties: { band8Notch: { enum: [true] }, band8LowPass: { enum: [true] } } }
+          - { required: [band8Notch, band8LowShelf], properties: { band8Notch: { enum: [true] }, band8LowShelf: { enum: [true] } } }
+          - { required: [band8Notch, band8HighShelf], properties: { band8Notch: { enum: [true] }, band8HighShelf: { enum: [true] } } }
+          - { required: [band8BandPass, band8HighPass], properties: { band8BandPass: { enum: [true] }, band8HighPass: { enum: [true] } } }
+          - { required: [band8BandPass, band8LowPass], properties: { band8BandPass: { enum: [true] }, band8LowPass: { enum: [true] } } }
+          - { required: [band8BandPass, band8LowShelf], properties: { band8BandPass: { enum: [true] }, band8LowShelf: { enum: [true] } } }
+          - { required: [band8BandPass, band8HighShelf], properties: { band8BandPass: { enum: [true] }, band8HighShelf: { enum: [true] } } }
+          - { required: [band8HighPass, band8LowPass], properties: { band8HighPass: { enum: [true] }, band8LowPass: { enum: [true] } } }
+          - { required: [band8HighPass, band8LowShelf], properties: { band8HighPass: { enum: [true] }, band8LowShelf: { enum: [true] } } }
+          - { required: [band8HighPass, band8HighShelf], properties: { band8HighPass: { enum: [true] }, band8HighShelf: { enum: [true] } } }
+          - { required: [band8LowPass, band8LowShelf], properties: { band8LowPass: { enum: [true] }, band8LowShelf: { enum: [true] } } }
+          - { required: [band8LowPass, band8HighShelf], properties: { band8LowPass: { enum: [true] }, band8HighShelf: { enum: [true] } } }
+          - { required: [band8LowShelf, band8HighShelf], properties: { band8LowShelf: { enum: [true] }, band8HighShelf: { enum: [true] } } }
       additionalProperties: false
       required: [inserted, bypass, low, mid, high, rangeDb, lowMute, midMute, highMute, lowSolo, midSolo, highSolo, lowMidFreq, midHighFreq, lowFreq, lowRs, lowMul, lowAdd, midFreq, midRq, midMul, midAdd, highFreq, highRs, highMul, highAdd, controlLag]
       properties:
@@ -3498,27 +3615,110 @@ components:
         highMul: { type: number, minimum: 0, maximum: 4, default: 1, description: "BHiShelf.mul : multiplicateur de sortie de l'UGen (BHiShelf.schelp)." }
         highAdd: { type: number, minimum: -1, maximum: 1, default: 0, description: "BHiShelf.add : valeur ajoutée à la sortie de l'UGen (BHiShelf.schelp)." }
         controlLag: { type: number, minimum: 0, maximum: 2, default: 0, description: "Temps de lissage en secondes des contrôles continus de l'étage (Lag.kr, Lag.schelp : lagTime). 0 = application immédiate (défaut : aucun lissage, décision du 05/11)." }
-        band1Name: &eqBandName { type: string, default: "", description: "Nom de bande enregistré dans la session et les presets." }
-        band1Enabled: &eqBandEnabled { type: boolean, default: false, description: "Insère la bande supplémentaire dans la réponse de l’EQ." }
-        band1Notch: &eqBandNotch { type: boolean, default: false, description: "Active BBandStop. Avec BandPass et Notch désactivés, utilise BPeakEQ." }
-        band1BandPass: &eqBandPass { type: boolean, default: false, description: "Active le passe-bande BPF sur tout le signal. Gain unitaire au centre. Pour changer de forme par PATCH, envoyer ensemble les deux sélecteurs." }
-        band1Freq: &eqBandFreq { type: number, minimum: 20, maximum: 20000, default: 1000, description: "Fréquence centrale, plafonnée à 45 % de la fréquence d’échantillonnage." }
-        band1Bandwidth: &eqBandBandwidth { type: number, minimum: 0.05, maximum: 2, default: 0.5, description: "Largeur de bande en octaves." }
-        band1Gain: &eqBandGain { type: number, minimum: -24, maximum: 24, default: 0, description: "Gain en dB du filtre en cloche." }
+        band1Name: &eqBandName { type: string, default: "", description: "Nom du point enregistré dans la session et les presets." }
+        band1Enabled: &eqBandEnabled { type: boolean, default: false, description: "Insère le point dans la réponse de l’EQ." }
+        band1Notch: &eqBandNotch { type: boolean, default: false, description: "Coupe-bande (formule de BBandStop). Toutes les formes éteintes : cloche (formule de BPeakEQ)." }
+        band1BandPass: &eqBandPass { type: boolean, default: false, description: "Passe-bande sur tout le signal, gain unitaire au centre. Les formes sont exclusives : pour changer de forme par PATCH, envoyer ensemble l’ancienne à false et la nouvelle à true." }
+        band1HighPass: &eqBandHighPass { type: boolean, default: false, description: "Passe-haut (formule de BHiPass), résonance réglée par Q." }
+        band1LowPass: &eqBandLowPass { type: boolean, default: false, description: "Passe-bas (formule de BLowPass), résonance réglée par Q." }
+        band1LowShelf: &eqBandLowShelf { type: boolean, default: false, description: "Plateau grave (formule de BLowShelf), pente S = Q, hauteur Gain." }
+        band1HighShelf: &eqBandHighShelf { type: boolean, default: false, description: "Plateau aigu (formule de BHiShelf), pente S = Q, hauteur Gain." }
+        band1Steep: &eqBandSteep { type: boolean, default: false, description: "Passe-haut et passe-bas : 24 dB/oct (deux sections, √Q chacune) au lieu de 12 dB/oct." }
+        band1Freq: &eqBandFreq { type: number, minimum: 20, maximum: 20000, default: 1000, description: "Fréquence du point, plafonnée à 45 % de la fréquence d’échantillonnage." }
+        band1Bandwidth: &eqBandBandwidth { type: number, minimum: 0.05, maximum: 2, default: 0.5, description: "Cloche, coupe-bande et passe-bande : largeur en octaves." }
+        band1Q: &eqBandQ { type: number, minimum: 0.1, maximum: 10, default: 0.71, description: "Passe-haut et passe-bas : Q à la coupure. Plateaux : pente S (rs = 1/Q)." }
+        band1Gain: &eqBandGain { type: number, minimum: -24, maximum: 24, default: 0, description: "Cloche et plateaux : gain en dB." }
         band2Name: *eqBandName
         band2Enabled: *eqBandEnabled
         band2Notch: *eqBandNotch
         band2BandPass: *eqBandPass
+        band2HighPass: *eqBandHighPass
+        band2LowPass: *eqBandLowPass
+        band2LowShelf: *eqBandLowShelf
+        band2HighShelf: *eqBandHighShelf
+        band2Steep: *eqBandSteep
         band2Freq: *eqBandFreq
         band2Bandwidth: *eqBandBandwidth
+        band2Q: *eqBandQ
         band2Gain: *eqBandGain
         band3Name: *eqBandName
         band3Enabled: *eqBandEnabled
         band3Notch: *eqBandNotch
         band3BandPass: *eqBandPass
+        band3HighPass: *eqBandHighPass
+        band3LowPass: *eqBandLowPass
+        band3LowShelf: *eqBandLowShelf
+        band3HighShelf: *eqBandHighShelf
+        band3Steep: *eqBandSteep
         band3Freq: *eqBandFreq
         band3Bandwidth: *eqBandBandwidth
+        band3Q: *eqBandQ
         band3Gain: *eqBandGain
+        band4Name: *eqBandName
+        band4Enabled: *eqBandEnabled
+        band4Notch: *eqBandNotch
+        band4BandPass: *eqBandPass
+        band4HighPass: *eqBandHighPass
+        band4LowPass: *eqBandLowPass
+        band4LowShelf: *eqBandLowShelf
+        band4HighShelf: *eqBandHighShelf
+        band4Steep: *eqBandSteep
+        band4Freq: *eqBandFreq
+        band4Bandwidth: *eqBandBandwidth
+        band4Q: *eqBandQ
+        band4Gain: *eqBandGain
+        band5Name: *eqBandName
+        band5Enabled: *eqBandEnabled
+        band5Notch: *eqBandNotch
+        band5BandPass: *eqBandPass
+        band5HighPass: *eqBandHighPass
+        band5LowPass: *eqBandLowPass
+        band5LowShelf: *eqBandLowShelf
+        band5HighShelf: *eqBandHighShelf
+        band5Steep: *eqBandSteep
+        band5Freq: *eqBandFreq
+        band5Bandwidth: *eqBandBandwidth
+        band5Q: *eqBandQ
+        band5Gain: *eqBandGain
+        band6Name: *eqBandName
+        band6Enabled: *eqBandEnabled
+        band6Notch: *eqBandNotch
+        band6BandPass: *eqBandPass
+        band6HighPass: *eqBandHighPass
+        band6LowPass: *eqBandLowPass
+        band6LowShelf: *eqBandLowShelf
+        band6HighShelf: *eqBandHighShelf
+        band6Steep: *eqBandSteep
+        band6Freq: *eqBandFreq
+        band6Bandwidth: *eqBandBandwidth
+        band6Q: *eqBandQ
+        band6Gain: *eqBandGain
+        band7Name: *eqBandName
+        band7Enabled: *eqBandEnabled
+        band7Notch: *eqBandNotch
+        band7BandPass: *eqBandPass
+        band7HighPass: *eqBandHighPass
+        band7LowPass: *eqBandLowPass
+        band7LowShelf: *eqBandLowShelf
+        band7HighShelf: *eqBandHighShelf
+        band7Steep: *eqBandSteep
+        band7Freq: *eqBandFreq
+        band7Bandwidth: *eqBandBandwidth
+        band7Q: *eqBandQ
+        band7Gain: *eqBandGain
+        band8Name: *eqBandName
+        band8Enabled: *eqBandEnabled
+        band8Notch: *eqBandNotch
+        band8BandPass: *eqBandPass
+        band8HighPass: *eqBandHighPass
+        band8LowPass: *eqBandLowPass
+        band8LowShelf: *eqBandLowShelf
+        band8HighShelf: *eqBandHighShelf
+        band8Steep: *eqBandSteep
+        band8Freq: *eqBandFreq
+        band8Bandwidth: *eqBandBandwidth
+        band8Q: *eqBandQ
+        band8Gain: *eqBandGain
     Hp:
       type: object
       description: "Passe-haut de source. inserted ajoute ou retire un vrai nœud à l'emplacement fixe ; les réglages restent mémorisés lorsqu'il est retiré. Champs applicables par modèle : BHiPass et BHiPass4 : enabled, freq, minHz, maxHz, q, mul, add, controlLag ; RHPF : les mêmes et floorHz. HPF utilise la coupure sans q. Les champs non applicables au modèle chargé sont mémorisés et ignorés. Contrôles : champ seul."
@@ -3639,23 +3839,106 @@ components:
         band1Enabled: *eqBandEnabled
         band1Notch: *eqBandNotch
         band1BandPass: *eqBandPass
+        band1HighPass: *eqBandHighPass
+        band1LowPass: *eqBandLowPass
+        band1LowShelf: *eqBandLowShelf
+        band1HighShelf: *eqBandHighShelf
+        band1Steep: *eqBandSteep
         band1Freq: *eqBandFreq
         band1Bandwidth: *eqBandBandwidth
+        band1Q: *eqBandQ
         band1Gain: *eqBandGain
         band2Name: *eqBandName
         band2Enabled: *eqBandEnabled
         band2Notch: *eqBandNotch
         band2BandPass: *eqBandPass
+        band2HighPass: *eqBandHighPass
+        band2LowPass: *eqBandLowPass
+        band2LowShelf: *eqBandLowShelf
+        band2HighShelf: *eqBandHighShelf
+        band2Steep: *eqBandSteep
         band2Freq: *eqBandFreq
         band2Bandwidth: *eqBandBandwidth
+        band2Q: *eqBandQ
         band2Gain: *eqBandGain
         band3Name: *eqBandName
         band3Enabled: *eqBandEnabled
         band3Notch: *eqBandNotch
         band3BandPass: *eqBandPass
+        band3HighPass: *eqBandHighPass
+        band3LowPass: *eqBandLowPass
+        band3LowShelf: *eqBandLowShelf
+        band3HighShelf: *eqBandHighShelf
+        band3Steep: *eqBandSteep
         band3Freq: *eqBandFreq
         band3Bandwidth: *eqBandBandwidth
+        band3Q: *eqBandQ
         band3Gain: *eqBandGain
+        band4Name: *eqBandName
+        band4Enabled: *eqBandEnabled
+        band4Notch: *eqBandNotch
+        band4BandPass: *eqBandPass
+        band4HighPass: *eqBandHighPass
+        band4LowPass: *eqBandLowPass
+        band4LowShelf: *eqBandLowShelf
+        band4HighShelf: *eqBandHighShelf
+        band4Steep: *eqBandSteep
+        band4Freq: *eqBandFreq
+        band4Bandwidth: *eqBandBandwidth
+        band4Q: *eqBandQ
+        band4Gain: *eqBandGain
+        band5Name: *eqBandName
+        band5Enabled: *eqBandEnabled
+        band5Notch: *eqBandNotch
+        band5BandPass: *eqBandPass
+        band5HighPass: *eqBandHighPass
+        band5LowPass: *eqBandLowPass
+        band5LowShelf: *eqBandLowShelf
+        band5HighShelf: *eqBandHighShelf
+        band5Steep: *eqBandSteep
+        band5Freq: *eqBandFreq
+        band5Bandwidth: *eqBandBandwidth
+        band5Q: *eqBandQ
+        band5Gain: *eqBandGain
+        band6Name: *eqBandName
+        band6Enabled: *eqBandEnabled
+        band6Notch: *eqBandNotch
+        band6BandPass: *eqBandPass
+        band6HighPass: *eqBandHighPass
+        band6LowPass: *eqBandLowPass
+        band6LowShelf: *eqBandLowShelf
+        band6HighShelf: *eqBandHighShelf
+        band6Steep: *eqBandSteep
+        band6Freq: *eqBandFreq
+        band6Bandwidth: *eqBandBandwidth
+        band6Q: *eqBandQ
+        band6Gain: *eqBandGain
+        band7Name: *eqBandName
+        band7Enabled: *eqBandEnabled
+        band7Notch: *eqBandNotch
+        band7BandPass: *eqBandPass
+        band7HighPass: *eqBandHighPass
+        band7LowPass: *eqBandLowPass
+        band7LowShelf: *eqBandLowShelf
+        band7HighShelf: *eqBandHighShelf
+        band7Steep: *eqBandSteep
+        band7Freq: *eqBandFreq
+        band7Bandwidth: *eqBandBandwidth
+        band7Q: *eqBandQ
+        band7Gain: *eqBandGain
+        band8Name: *eqBandName
+        band8Enabled: *eqBandEnabled
+        band8Notch: *eqBandNotch
+        band8BandPass: *eqBandPass
+        band8HighPass: *eqBandHighPass
+        band8LowPass: *eqBandLowPass
+        band8LowShelf: *eqBandLowShelf
+        band8HighShelf: *eqBandHighShelf
+        band8Steep: *eqBandSteep
+        band8Freq: *eqBandFreq
+        band8Bandwidth: *eqBandBandwidth
+        band8Q: *eqBandQ
+        band8Gain: *eqBandGain
     InfraHpf:
       type: object
       description: "Passe-haut infrasonore de sortie (HPF.ar : freq, mul, add)."

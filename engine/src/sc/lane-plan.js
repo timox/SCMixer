@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { EQ_EXTRA_BANDS } from '../contract/schemas.js';
 
 /*
  * Plan d'un couloir (lot 2a du modèle couloir) : liste ordonnée des nœuds scsynth qu'il doit contenir,
@@ -21,7 +22,6 @@ const COMPRESSOR_DEFS = {
   CompanderD: 'mx_output_companderD',
   FaustRMS: 'mx_output_faustRMS',
 };
-const EQ_EXTRA_BANDS = ['band1', 'band2', 'band3'];
 
 /** Reprise de ~mxEqKind : EQ neutre (valeurs exactes, aucun seuil) → nœud direct sans traitement. */
 export function eqKind(values) {

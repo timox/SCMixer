@@ -150,15 +150,25 @@ function eqBandDb(eq, key) {
   return ((eq[key] ?? 0) * 2 - 1) * (eq.rangeDb ?? 12);
 }
 
+// Mêmes formules que ~mxEqPointCoefs (sc/source-defs.scd) : une section, ou deux pour un passe-haut ou
+// un passe-bas raide (Q réparti par racine carrée). Renvoie la liste des sections en série.
 function extraFilter(eq, band, rate) {
   const hz = Math.min(eq[band + 'Freq'] ?? 0, rate * 0.45);
   const w = (tau * hz) / rate,
     sine = Math.sin(w);
   const rq = 2 * Math.sinh(((Math.LN2 / 2) * (eq[band + 'Bandwidth'] ?? 0) * w) / sine);
-  if (!eq[band + 'BandPass'] && !eq[band + 'Notch']) return peak(hz, rq, eq[band + 'Gain'] ?? 0, rate);
+  const q = Math.max(0.01, eq[band + 'Q'] ?? Math.SQRT1_2),
+    gain = eq[band + 'Gain'] ?? 0;
+  if (eq[band + 'HighPass'] || eq[band + 'LowPass']) {
+    const steep = !!eq[band + 'Steep'];
+    const section = pass(!!eq[band + 'HighPass'], hz, steep ? Math.sqrt(q) : q, rate);
+    return steep ? [section, section] : [section];
+  }
+  if (eq[band + 'LowShelf'] || eq[band + 'HighShelf']) return [shelf(!!eq[band + 'HighShelf'], hz, 1 / q, gain, rate)];
+  if (!eq[band + 'BandPass'] && !eq[band + 'Notch']) return [peak(hz, rq, gain, rate)];
   const alpha = (sine * rq) / 2,
     b1 = -2 * Math.cos(w);
-  return eq[band + 'BandPass'] ? [alpha, 0, -alpha, 1 + alpha, b1, 1 - alpha] : [1, b1, 1, 1 + alpha, b1, 1 - alpha];
+  return [eq[band + 'BandPass'] ? [alpha, 0, -alpha, 1 + alpha, b1, 1 - alpha] : [1, b1, 1, 1 + alpha, b1, 1 - alpha]];
 }
 
 function eqResponse(eq, rate, points) {
@@ -186,8 +196,8 @@ function eqResponse(eq, rate, points) {
       row[key] = db(magnitude(value));
       total = isolated ? add(total, value) : multiply(total, value);
     });
-    for (const [key, filter] of extras) {
-      const value = at(filter, phase);
+    for (const [key, sections] of extras) {
+      const value = sections.map((section) => at(section, phase)).reduce(multiply);
       row[key] = db(magnitude(value));
       total = multiply(total, value);
     }
