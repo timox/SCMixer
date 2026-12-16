@@ -4,12 +4,17 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-${{ github.ref }}
+  group: linux-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,8 +35,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Construire le paquet et contrôler PipeWire
+        env:
+          DEB_VERSION: ${{ inputs.version }}
         run: |
-          installer/linux/build-deb.sh build/linux dist
+          installer/linux/build-deb.sh build/linux dist "$DEB_VERSION"
           node --test engine/tests/pipewire.test.js
           cp installer/linux/README.md dist/
           cd dist

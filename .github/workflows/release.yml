@@ -1,12 +1,21 @@
-name: Installeur Windows (manuel)
+name: Installeurs Windows et Linux (manuel)
 
-# Lancement manuel : compile la branche choisie, dépose le Setup et ses sommes SHA-256 en artefact.
+# Lancement manuel : compile la branche choisie, dépose les paquets choisis avec leurs empreintes SHA-256.
 # Une release en brouillon est facultative ; aucune publication automatique. Les tests restent ceux de ci.yml.
 # Qt vient de MSYS2 (aqtinstall ne lit pas encore le dépôt Qt 6.12) ; ses DLL sont embarquées (-DependencyDir).
 # Une PR qui modifie l'installateur Windows ou ce fichier fait un essai à blanc : setup en artefact, ni étiquette ni release.
 on:
   workflow_dispatch:
     inputs:
+      platform:
+        description: Plateforme à construire
+        type: choice
+        required: true
+        default: Windows
+        options:
+          - Windows
+          - Linux
+          - Windows et Linux
       version:
         description: Version X.Y.Z
         required: true
@@ -25,33 +34,61 @@ on:
       - .github/workflows/release.yml
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Vérifier la branche et la version
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Vérifier les paramètres avant compilation
+        run: |
+          [[ "$GITHUB_REF_TYPE" == branch && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Choisir une branche et une version X.Y.Z." >&2
+            exit 1
+          }
+      - uses: actions/checkout@v4
+        if: inputs.draft_release
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Vérifier la disponibilité de l’étiquette
+        if: inputs.draft_release
+        run: |
+          if git show-ref --verify --quiet "refs/tags/v$VERSION"; then
+            echo "L’étiquette v$VERSION existe déjà." >&2
+            exit 1
+          fi
+
+  linux:
+    name: Installateur Linux
+    needs: validate
+    if: inputs.platform != 'Windows'
+    uses: ./.github/workflows/linux.yml
+    with:
+      version: ${{ inputs.version }}
+
   release:
-    name: Installateur Windows et release
+    name: Installateur Windows
+    needs: validate
+    if: >-
+      !cancelled() && (github.event_name == 'pull_request' ||
+      (needs.validate.result == 'success' && inputs.platform != 'Linux'))
     runs-on: windows-latest
     env:
       SC_VERSION: 3.14.1
       VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '0.0.0' }}
     steps:
-      - name: Vérifier la version et la branche
-        if: github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        run: |
-          if ('${{ github.ref_type }}' -ne 'branch') { throw "Choisir une branche pour construire un installeur." }
-          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Version invalide : $env:VERSION (attendu X.Y.Z)." }
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Étiquette inexistante
-        if: github.event_name == 'workflow_dispatch' && inputs.draft_release
-        shell: pwsh
-        run: if (git tag --list "v$env:VERSION") { throw "L'étiquette v$env:VERSION existe déjà." }
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -159,18 +196,52 @@ jobs:
             ${{ runner.temp }}/SCMixer-repair-*/*.log
             installer/dist/repair-report.json
           if-no-files-found: ignore
-      - name: Créer la release en brouillon
-        if: github.event_name == 'workflow_dispatch' && inputs.draft_release
-        shell: pwsh
+
+  draft:
+    name: Créer le brouillon avec les livrables sélectionnés
+    needs: [validate, release, linux]
+    if: >-
+      !cancelled() && inputs.draft_release && needs.validate.result == 'success' &&
+      (inputs.platform == 'Linux' || needs.release.result == 'success') &&
+      (inputs.platform == 'Windows' || needs.linux.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      PLATFORM: ${{ inputs.platform }}
+    steps:
+      - uses: actions/download-artifact@v4
+        if: inputs.platform != 'Linux'
+        with:
+          name: SCMixer-${{ inputs.version }}-${{ github.sha }}
+          path: windows
+      - uses: actions/download-artifact@v4
+        if: inputs.platform != 'Windows'
+        with:
+          name: SCMixer-Debian13-amd64
+          path: linux
+      - name: Assembler un seul brouillon
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          $tag = "v$env:VERSION"
-          gh release view $tag 2>$null
-          if ($LASTEXITCODE -eq 0) { throw "La release $tag existe déjà." }
-          $notes = "SCMixer $env:VERSION, construit depuis ${{ github.sha }}. Prérequis : Node.js 22 ou plus récent et TimoxVasio 1.3.5 (API 2.0). SuperCollider 3.14.1 et VSTPlugin 0.6.2 sont embarqués. Vérifier SHA256SUMS.txt."
-          $ghArgs = @('release', 'create', $tag, '--draft', '--target', '${{ github.sha }}', '--title', "SCMixer $env:VERSION", '--notes', $notes)
-          if ('${{ inputs.prerelease }}' -eq 'true') { $ghArgs += '--prerelease' }
-          $ghArgs += @((Get-ChildItem installer/dist -File | Where-Object { $_.Extension -eq '.exe' -or $_.Name -eq 'SHA256SUMS.txt' }).FullName)
-          gh @ghArgs
-          if ($LASTEXITCODE -ne 0) { throw 'gh release create a échoué.' }
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "La release $tag existe déjà." >&2
+            exit 1
+          fi
+          notes="SCMixer $VERSION ($GITHUB_SHA)."
+          files=()
+          if [[ "$PLATFORM" != Linux ]]; then
+            notes+=" Windows : Node.js 22 ou plus récent et TimoxVasio 1.3.5 (API 2.0). SuperCollider 3.14.1 et VSTPlugin 0.6.2 embarqués. Vérifier SHA256SUMS.txt."
+            files+=("windows/SCMixer-$VERSION-Setup.exe" windows/SHA256SUMS.txt)
+          fi
+          if [[ "$PLATFORM" != Windows ]]; then
+            notes+=" Linux : paquet expérimental Debian 13 amd64 pour PipeWire. Vérifier SHA256SUMS."
+            files+=("linux/scmixer_${VERSION}_amd64.deb" linux/SHA256SUMS linux/README.md)
+          fi
+          args=(--draft --target "$GITHUB_SHA" --title "SCMixer $VERSION" --notes "$notes")
+          if [[ "$PRERELEASE" == true ]]; then args+=(--prerelease); fi
+          gh release create "$tag" "${args[@]}" "${files[@]}"

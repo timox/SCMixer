@@ -2,6 +2,11 @@
 # Paquet d’essai Debian 13 pour la session PipeWire de l’utilisateur.
 set -euo pipefail
 umask 022
+if [[ -n ${3:-} && ! $3 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Version attendue au format X.Y.Z" >&2
+    exit 1
+fi
+version=${3:-0.1.0~pipewire1}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 build=${1:-"$repo/desktop/build/linux"}
 out=${2:-"$build"}
@@ -32,7 +37,6 @@ Categories=AudioVideo;Audio;Mixer;
 Terminal=false
 DESKTOP
 arch=$(dpkg --print-architecture)
-version=0.1.0~pipewire1
 cat >"$stage/DEBIAN/control" <<CONTROL
 Package: scmixer
 Version: $version
