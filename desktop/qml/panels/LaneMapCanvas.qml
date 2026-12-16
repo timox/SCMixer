@@ -74,14 +74,15 @@ Item {
     property string focusId: ""
     property bool automatic: true
     function zoomAt(value, anchor) {
-        if (value <= sessionZoom && sessionZoom < 1 && value < zoom) { fit(); return }
+        if (value <= sessionZoom && (sessionZoom < 1 || zoom > 1) && value < zoom) { fit(); return }
         automatic = false
         const point = anchor || Qt.point(pan.width / 2, pan.height / 2)
         const next = Math.max(Math.min(sessionZoom, Theme.laneMapZoomMin), Math.min(Theme.graphZoomMax, value))
-        const x = (pan.contentX + point.x) / zoom, y = (pan.contentY + point.y) / zoom
+        const dx = point.x - pan.width / 2, dy = point.y - pan.height / 2
+        const x = (pan.contentX + dx) / zoom, y = (pan.contentY + dy) / zoom
         zoom = next
-        pan.contentX = Math.max(0, x * next - point.x)
-        pan.contentY = Math.max(0, y * next - point.y)
+        pan.contentX = Math.max(0, Math.min(worldWidth * next, x * next - dx))
+        pan.contentY = Math.max(0, Math.min(worldHeight * next, y * next - dy))
     }
     function reframe() {
         if (!automatic || pan.width <= 0 || pan.height <= 0 || !laneIds.length) return
@@ -90,20 +91,25 @@ Item {
         if (i < 0 || !box || !origin) {
             focusId = ""
             zoom = sessionZoom
-            pan.contentX = pan.contentY = 0
+            pan.contentX = worldWidth * zoom / 2
+            pan.contentY = worldHeight * zoom / 2
             return
         }
         zoom = LaneMap.fitZoom(box.w + 2 * Theme.space4, box.h + 2 * Theme.space4, pan.width, pan.height, 0, 1)
-        pan.contentX = Math.max(0, (origin.x + Theme.space4 + box.w / 2) * zoom - pan.width / 2)
-        pan.contentY = Math.max(0, (origin.y + Theme.space4 + box.h / 2) * zoom - pan.height / 2)
+        pan.contentX = (origin.x + box.w / 2) * zoom
+        pan.contentY = (origin.y + box.h / 2) * zoom
     }
     function focusLane(id) {
+        pan.cancelFlick()
         focusId = id
         automatic = true
         reframe()
     }
     function fit() { focusLane("") }
-    onLaneKeyChanged: Qt.callLater(reframe)
+    onLaneKeyChanged: {
+        if (focusId && !laneIds.includes(focusId)) automatic = true
+        Qt.callLater(reframe)
+    }
     onWorldWidthChanged: Qt.callLater(reframe)
     onWorldHeightChanged: Qt.callLater(reframe)
     // Point d'insertion sous le pointeur pour un traitement glissé depuis la bibliothèque.
@@ -286,8 +292,8 @@ Item {
             id: grid
             anchors.fill: parent
             readonly property real step: Math.max(Theme.space2, Theme.gridStep * map.zoom)
-            readonly property real offsetX: -pan.contentX % step
-            readonly property real offsetY: -pan.contentY % step
+            readonly property real offsetX: (pan.width / 2 - pan.contentX) % step
+            readonly property real offsetY: (pan.height / 2 - pan.contentY) % step
             onStepChanged: requestPaint()
             onOffsetXChanged: requestPaint()
             onOffsetYChanged: requestPaint()
@@ -309,11 +315,9 @@ Item {
             onMovementStarted: map.automatic = false
             objectName: "lane-map-pan"
             anchors.fill: parent
-            // Surface sans limite : au-delà du dernier bloc, de la place pour en déplacer un plus loin.
-            // Le contenu ne rétrécit jamais sous la vue en cours : un réglage qui recalcule la carte ne recale
-            // plus le défilement (image qui tremblait pendant le réglage d'un potentiomètre).
-            contentWidth: Math.max(width + contentX, (map.worldWidth + 2 * Theme.space4 + Theme.laneMapSurfaceMargin) * map.zoom)
-            contentHeight: Math.max(height + contentY, (map.worldHeight + 2 * Theme.space4 + Theme.laneMapSurfaceMargin) * map.zoom)
+            // Une demi-fenêtre autour du monde permet de centrer même le premier ou le dernier cadre.
+            contentWidth: width + map.worldWidth * map.zoom
+            contentHeight: height + map.worldHeight * map.zoom
             boundsBehavior: Flickable.StopAtBounds
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton
             ScrollBar.horizontal: Styled.ScrollBar {}
@@ -333,8 +337,8 @@ Item {
             Item {
                 id: world
                 objectName: "lane-map-world"
-                x: Theme.space4 * map.zoom
-                y: Theme.space4 * map.zoom
+                x: pan.width / 2
+                y: pan.height / 2
                 width: map.worldWidth
                 height: map.worldHeight
                 scale: map.zoom
@@ -367,7 +371,6 @@ Item {
                         view: map.view
                         canvas: map
                         laneId: modelData
-                        framed: true
                         x: map.frames[modelData]?.x ?? 0
                         y: map.frames[modelData]?.y ?? 0
                         onFrameMoved: delta => map.moveFrame(modelData, delta)

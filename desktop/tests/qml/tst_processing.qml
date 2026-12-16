@@ -16,7 +16,6 @@ Rectangle {
         id: fakeApi
         property string baseUrl: "http://127.0.0.1:3100"
         property var calls: []
-        property var overview: ({})
         property bool connected: true
         signal requestFailed(string method, string path, string code, string message)
         signal responseReceived(string method, string path, var body)
@@ -30,10 +29,6 @@ Rectangle {
         function getLatest(path) { get(path); }
         function get(path) {
             calls.push({ method: "GET", path: path });
-            if (path === "/api/processing/overview") {
-                responseReceived("GET", path, overview);
-                return;
-            }
             var m = path.match(/^\/api\/(sources|outputs)\/([^/]+)\/processing-graph$/);
             if (m) {
                 var chain = graphsFixture[m[1]][m[2]];
@@ -162,13 +157,6 @@ Rectangle {
         }
         function source(id) { return get("source", id) }
         function output(id) { return get("output", id) }
-    }
-    QtObject {
-        id: overviewDoc
-        property var document: ({})
-        property string error: ""
-        property bool loading: false
-        function refresh() { document = JSON.parse(JSON.stringify(fakeApi.overview)) }
     }
     QtObject {
         id: compiled
@@ -784,8 +772,8 @@ Rectangle {
             } finally { tab.editing = true }
         }
 
-        // Cartes des couloirs (Couloirs § 10) : une carte par couloir, renvois, étapes contournées cachées par
-        // défaut, masquage sans commande moteur, placement libre, zoom optique, menus, liste, enchaînement.
+        // Cartes des couloirs (Couloirs § 10) : carte commune, renvois, étapes contournées cachées par
+        // défaut, masquage sans commande moteur, placement libre, zoom optique, menus et envois.
         function mapLanes() {
             const split={id:"map-split",type:"splitter",bands:[{laneId:"map-low",fromHz:0,toHz:250},{laneId:"map-high",fromHz:250,toHz:24000}]}
             return [
@@ -964,11 +952,11 @@ Rectangle {
                 compare(view.spectrumBandsHz[0],1000)
                 verify(!inMap(view,"lane-spectrum-unplaced-map-master@map-eq").visible)
                 // Changer le cadrage conserve les sondes de la carte.
-                const requests = targets.spectrumRequests.length
+                const beforeFocus = targets.spectrumRequests.length
                 view.openLane("map-src")
                 compare(view.spectrumWanted.length, 2)
                 view.openLane("map-master")
-                compare(targets.spectrumRequests.length, requests)
+                compare(targets.spectrumRequests.length, beforeFocus)
                 compare(view.visibleFields("map-master@map-eq"),["momentaryLufs","shortLufs"])
                 // Point refusé par scsynth (étape sans nœud actif) : signalé sur sa carte.
                 targets.spectrumUnplaced=["map-low@map-comp"]
@@ -1020,6 +1008,34 @@ Rectangle {
             }
         }
 
+        function test_mapMultipleSendsAndZoomOut() {
+            const lanes = mapLanes()
+            lanes.push({id:"map-cue",kind:"output",outputId:"cue",name:"Cue",width:2,revision:1,steps:[],
+                        destinations:[{kind:"physical",firstChannel:3,width:2}]})
+            lanes[0].destinations.push({kind:"lane",laneId:"map-cue",mute:true})
+            targets.laneData=lanes
+            targets.change=null
+            openMap()
+            const view=laneView()
+            const canvas=child(view,"lane-map-canvas")
+            tryVerify(() => canvas.chainLinks.length===2)
+            verify(canvas.chainLinks.some(link => link.id==="map-src→map-cue" && link.mute))
+            compare(canvas.laneIds.length,3)
+            view.openLane("map-cue")
+            waitForPolish(view)
+            const frame=inMap(view,"lane-map-lane-map-cue")
+            const pan=inMap(view,"lane-map-pan")
+            tryVerify(() => {
+                const center=frame.mapToItem(pan,frame.width/2,frame.height/2)
+                return Math.abs(center.x-pan.width/2)<2 && Math.abs(center.y-pan.height/2)<2
+            })
+            canvas.zoomAt(2)
+            canvas.zoomAt(0.01)
+            compare(canvas.zoom,canvas.sessionZoom)
+            compare(canvas.focusId,"")
+            compare(targets.change,null)
+        }
+
         function test_sessionMapZoomAndReturn() {
             targets.laneData=mapLanes(); targets.change=null
             const view=mapView("map-src")
@@ -1069,25 +1085,19 @@ Rectangle {
 
 
 
-        function test_processingRailAndSheetResize() {
-            const rail = child(tab, "processing-target-rail"), split = child(tab, "processing-target-split")
-            const original = rail.width
-            let edge = rail.mapToItem(split, rail.width + 4, rail.height / 2)
-            mouseDrag(split, edge.x, edge.y, 36, 0)
-            tryVerify(() => rail.width > original + 20)
+        function test_processingSheetResize() {
             tab.workspace.page = "eq"
             const origin = child(page(),"toggle-dsp-implementation")
             tab.workspace.openSheet({origin, sheet:origin.sheet})
             const editor = child(tab, "processing-editor-split"), sheet = child(tab, "processing-sheet")
             waitForRendering(sheet)
             const before = sheet.width
-            edge = sheet.mapToItem(editor, -4, sheet.height / 2)
+            const edge = sheet.mapToItem(editor, -4, sheet.height / 2)
             mouseDrag(editor, edge.x, edge.y, -40, 0)
             tryVerify(() => sheet.width > before + 20)
             compare(tab.workspace.page, "eq")
             compare(puts().length + patches().length, 0)
             tab.workspace.closeSheet()
-            rail.SplitView.preferredWidth = original
         }
 
 

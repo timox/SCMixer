@@ -18,7 +18,6 @@ FenetrePanneaux {
     property var recordingResource: null
     property var processingResources: null
     property var sourceCommands: null
-    property var overviewResource: null
     property var apiDescription: null
     property var engineCommands: null
     property var vstInserts: null

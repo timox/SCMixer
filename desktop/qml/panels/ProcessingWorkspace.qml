@@ -11,9 +11,7 @@ import "../dsp"
 import "pages"
 import SCMixer.Theme
 
-// Traitements d'une source ou d'une sortie : bandeau de la chaîne (GET …/processing-graph, relu à chaque
-// changement de réglages), puis la page de l'étage choisi (graphe et réglages côte à côte), et les
-// vumètres en gouttière. Les deux coupures ont chacune leur page, indépendante de l’égaliseur.
+// Réglages spécialisés de l’étape choisie sur la carte, courbes et fiche DSP.
 Item {
     id: ws
     property var dspLibrary: null

@@ -186,7 +186,7 @@ ColumnLayout {
         reductions = ({});
     }
     readonly property var rows: Presentation.rows(lanes)
-    readonly property var currentRow: rows.find(row => row.owner.id === selectedOwner) || rows[0]
+    readonly property var currentRow: rows.find(row => row.owner.id === selectedOwner) || rows.find(row => row.owner.id === currentLane) || rows[0]
     readonly property var currentStep: currentRow?.steps.find(s => s.id === selectedStep)
 
     // ---- Cartes des couloirs (design system, Couloirs § 10) -------------------------------------------
@@ -270,7 +270,7 @@ ColumnLayout {
         if (row && selectedLane !== id)
             select(row, null);
     }
-    // ◂ ▸ : couloir précédent ou suivant dans l'ordre de la liste.
+    // ◂ ▸ : couloir précédent ou suivant dans l’ordre du sélecteur.
     function stepLane(offset) {
         const ids = listedLanes.map(l => l.id);
         const i = ids.indexOf(currentLane);
@@ -505,7 +505,7 @@ ColumnLayout {
         if (!lane?.canRemove) return;
         mutate(rowOf(lane.id), lane.id, qsTr("Retrait demandé…"), done => resources.removeBus(lane.id, lane.revision, view, done), "removedBus", false);
     }
-    // Textes des cartes et de la liste.
+    // Textes des cadres et du sélecteur.
     function stepCounts(id) {
         return LaneMap.stepCounts(lanes, id);
     }

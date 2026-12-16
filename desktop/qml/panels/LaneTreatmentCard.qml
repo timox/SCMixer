@@ -25,8 +25,8 @@ Button {
     signal menuRequested(var item, point position)
     signal dragMoved(point delta)
     signal dragEnded(bool commit)
-    readonly property var lane: card.row.lane
-    readonly property var anchorsAfter: card.row.owner.moveTargets?.[modelData.id] || []
+    readonly property var lane: card.row?.lane
+    readonly property var anchorsAfter: card.row?.owner?.moveTargets?.[modelData.id] || []
     objectName: "lane-step-" + modelData.id
     width: card.canvas?.cardWidth || Theme.laneCardWidth
     height: card.headerOnly ? Theme.laneMapNodeHeaderHeight : Theme.laneCardHeight

@@ -205,11 +205,11 @@ Item {
             title: qsTr("Dupliquer vers un autre couloir")
             enabled: menus.view.editable && duplicateMenu.targets.length > 0
             // Couloirs dont la bibliothèque accepte ce type ; insertion à la dernière place acceptée.
-            readonly property var targets: !menus.step ? [] : menus.view.lanes.filter(l => l.id !== menus.stepOwner?.id).flatMap(l => {
+            readonly property var targets: !menus.step ? [] : menus.view.lanes.filter(l => l.id !== menus.stepOwner?.id).map(l => {
                 const entry = (l.library || []).find(e => menus.step.type === "vst3" ? e.type === "vst3"
                     : e.type === "processing" && e.stage === menus.step.stage && (e.variantId ?? "") === (menus.step.variantId ?? ""))
-                return entry && (entry.after || []).length ? [{lane: l, entry, after: entry.after[entry.after.length - 1]}] : []
-            })
+                return entry && (entry.after || []).length ? {lane: l, entry, after: entry.after[entry.after.length - 1]} : null
+            }).filter(Boolean)
             Instantiator {
                 model: duplicateMenu.targets
                 delegate: LaneMapMenuItem {

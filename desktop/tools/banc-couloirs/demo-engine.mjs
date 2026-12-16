@@ -1,5 +1,5 @@
 // Moteur de démonstration (faux sclang, aucun SuperCollider) pour essayer la vue Couloirs hors Windows :
-// 10 sources, un « Bus batterie » qui reçoit les 4 premières, un compresseur ajouté sur Kick et un
+// 10 sources, un « Batterie » qui reçoit les 4 premières, un compresseur ajouté sur Kick et un
 // répartiteur 3 bandes sur Master. Reste lancé ; --once s'arrête après avoir écrit .banc/.
 import { startHarness } from '../../../engine/tests/helpers/api-harness.js';
 const h = await startHarness();
@@ -11,8 +11,8 @@ for (let i = 0; i < names.length; i++) {
 let lanes = (await h.call('GET', '/api/lanes')).body;
 const master = lanes.find((l) => l.kind === 'output' && l.outputId === 'master');
 const srcs = lanes.filter((l) => l.kind === 'source');
-// Bus batterie : reçoit les 4 premières sources.
-const bus = await h.call('POST', '/api/lanes', { name: 'Bus batterie', width: 2, destinations: [{ kind: 'lane', laneId: master.id, levelDb: 0, mute: false, channelMap: [{ from: 1, to: 1 }, { from: 2, to: 2 }] }] });
+// Batterie : reçoit les 4 premières sources.
+const bus = await h.call('POST', '/api/lanes', { name: 'Batterie', width: 2, destinations: [{ kind: 'lane', laneId: master.id, levelDb: 0, mute: false, channelMap: [{ from: 1, to: 1 }, { from: 2, to: 2 }] }] });
 if (bus.status >= 300) console.error('bus', bus.status, JSON.stringify(bus.body).slice(0, 400));
 lanes = (await h.call('GET', '/api/lanes')).body;
 const busLane = lanes.find((l) => l.kind === 'bus');
