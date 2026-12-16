@@ -1,6 +1,6 @@
 import { VariantControls, VariantValues, validValues, clashesWithStage } from './variant-controls.js';
 import { z } from 'zod';
-import { Lanes, LaneClip, LaneTone, LaneFile, LaneRecord } from './lanes.js';
+import { Lanes, LaneClip, LaneTone, LaneFile, LaneRecord, LANE_FILE_EXTENSIONS } from './lanes.js';
 import { outputSynthDefModelIds, synthDefModelIds, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
 import { VARIANT_ID, variantDefName } from './variant-identity.js';
 
@@ -233,20 +233,39 @@ const SourceInput = z.strictObject({
   name: z.string().trim().max(40).optional(),
   feed: SourceFeed.optional(),
 });
+// Source fichier : un fichier WAV, AIFF ou FLAC lu par SuperCollider remplace les entrées TimoxVasio.
+const sourceFilePath = z
+  .string()
+  .min(1)
+  .refine(
+    (p) => LANE_FILE_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext)),
+    'Fichier WAV, AIFF ou FLAC attendu (le MP3 n’est pas pris en charge).',
+  );
+export const SourceFile = z.strictObject({ path: sourceFilePath, playing: z.boolean(), loop: z.boolean() });
+export const SOURCE_FILE_WIDTHS = [1, 2];
 export const SourcePatch = z
   .strictObject({
     name: z.string().trim().max(60).optional(),
     inputs: z.array(SourceInput).min(1).max(MAX_CHANNELS).optional(),
     firstChannel: channel.optional(),
     width: channel.optional(),
+    file: SourceFile.partial().optional(),
   })
   .refine(
     (value) => !value.inputs || (value.firstChannel === undefined && value.width === undefined),
     'Indiquer les entrées ou une plage contiguë.',
+  )
+  .refine(
+    (value) => !value.file || (!value.inputs && value.firstChannel === undefined),
+    'Une source lit soit un fichier, soit des entrées TimoxVasio.',
   );
 export const SourceCreate = SourcePatch.refine(
-  (value) => !!value.inputs || (value.firstChannel !== undefined && value.width !== undefined),
-  'Indiquer les entrées de la source.',
+  (value) =>
+    !!value.inputs || (value.firstChannel !== undefined && value.width !== undefined) || value.file?.path !== undefined,
+  'Indiquer les entrées de la source ou un fichier audio.',
+).refine(
+  (value) => !value.file || value.width === undefined || SOURCE_FILE_WIDTHS.includes(value.width),
+  'Une source fichier est mono ou stéréo.',
 );
 
 export const VARIANT_STAGES = Object.freeze({
@@ -314,16 +333,23 @@ function variantSelection(scope) {
     .optional();
 }
 
-export const Source = z.strictObject({
+const SourceFields = z.strictObject({
   id: z.string().min(1),
   name: name().optional(),
-  inputs: z.array(SourceInput.extend({ id: inputId })).min(1),
+  inputs: z.array(SourceInput.extend({ id: inputId })),
   nextInputSeq: z.number().int().positive(),
-  firstChannel: channel,
+  firstChannel: channel.optional(),
   width: channel,
+  file: SourceFile.optional(),
   processing: SourceProcessing,
   variants: variantSelection('source'),
 });
+const sourceKind = (source) =>
+  source.file
+    ? source.inputs.length === 0 && source.firstChannel === undefined && SOURCE_FILE_WIDTHS.includes(source.width)
+    : source.inputs.length >= 1 && source.firstChannel !== undefined;
+const SOURCE_KIND_MESSAGE = 'Une source lit soit un fichier (sans entrée), soit au moins une entrée TimoxVasio.';
+export const Source = SourceFields.refine(sourceKind, SOURCE_KIND_MESSAGE);
 
 export const Output = z.strictObject({
   mix: z.strictObject({ volume: unit(), controlLag: controlLag() }),
@@ -392,7 +418,10 @@ const PhysicalOutput = z
 export const OutputDestinations = z.strictObject({ master: PhysicalOutput, cue: PhysicalOutput });
 
 /** Source enregistrée : identité et entrées ; ses traitements sont dans son couloir. */
-export const SourceIdentity = Source.omit({ processing: true, variants: true });
+export const SourceIdentity = SourceFields.omit({ processing: true, variants: true }).refine(
+  sourceKind,
+  SOURCE_KIND_MESSAGE,
+);
 
 /**
  * Session enregistrée (version 5) : les couloirs portent tous les traitements ; chaque bande est un couloir. Les vues `processing`,

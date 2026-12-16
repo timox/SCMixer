@@ -511,3 +511,67 @@ test('suppression : retire la source et ses bandes de la session persistée', as
   await h.engine.restart();
   assert.deepEqual((await h.call('GET', '/api/state')).body.sources, []);
 });
+
+test('source fichier : sans entrée TimoxVasio, lecture en place, retour au début, pause au redémarrage', async (t) => {
+  const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const h = await startHarness();
+  t.after(() => h.close());
+  const dir = await mkdtemp(join(tmpdir(), 'scmixer-source-file-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const wav = join(dir, 'Mon morceau.wav');
+  await writeFile(wav, Buffer.alloc(44));
+  await writeFile(join(dir, 'morceau.mp3'), Buffer.alloc(16));
+  for (const [body, pattern] of [
+    [{ file: { path: join(dir, 'absent.wav') } }, /introuvable/],
+    [{ file: { path: join(dir, 'morceau.mp3') } }, /WAV, AIFF ou FLAC/],
+    [{ file: { path: wav }, firstChannel: 1, width: 2 }, /soit un fichier/],
+    [{ file: { path: wav }, width: 4 }, /mono ou stéréo/],
+  ]) {
+    const refused = await h.call('POST', '/api/sources', body);
+    assert.equal(refused.status, 400, JSON.stringify(body));
+    assert.match(JSON.stringify(refused.body), pattern);
+  }
+  const created = await h.call('POST', '/api/sources', { file: { path: wav } });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const source = created.body;
+  // Le lecteur de fichier ne lit pas mul ni add : refusés plutôt que confirmés sans effet ; le gain reste réglable.
+  const mul = await h.call('PATCH', `/api/sources/${source.id}/processing/input`, { mul: 0 });
+  assert.equal(mul.status, 400, JSON.stringify(mul.body));
+  const gain = await h.call('PATCH', `/api/sources/${source.id}/processing/input`, { gain: 0.25 });
+  assert.equal(gain.status, 200, JSON.stringify(gain.body));
+  assert.deepEqual(source.inputs, []);
+  assert.equal(source.width, 2);
+  assert.equal(source.displayName, 'Mon morceau');
+  assert.deepEqual(source.file, { path: wav, playing: false, loop: true });
+  const add = h.langs
+    .at(-1)
+    .commands()
+    .find((c) => c.includes('~mxAddSource'));
+  assert.match(
+    add,
+    /~mxAddSource\.\("src-1", \d+, \[\], 2, .*\[-1, 1\], \(path: ".*Mon morceau\.wav", playing: false, loop: true\)\)/,
+  );
+  // Lecture et boucle réglées en place, sans reconstruire la source.
+  const played = await h.call('PATCH', '/api/sources/src-1', { file: { playing: true } });
+  assert.equal(played.status, 200, JSON.stringify(played.body));
+  assert.equal(played.body.file.playing, true);
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxSourceFileSet\.\("src-1", \(playing: 1, loop: 1\)\)/);
+  const restart = await h.call('POST', '/api/sources/src-1/file/restart');
+  assert.equal(restart.status, 204, JSON.stringify(restart.body));
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxSourceFileRestart\.\("src-1", \(playing: 1/);
+  // Une source TimoxVasio n'a pas de fichier à relire ni à choisir.
+  const other = await h.call('POST', '/api/sources', NEW);
+  assert.equal((await h.call('POST', `/api/sources/${other.body.id}/file/restart`)).status, 400);
+  assert.equal((await h.call('PATCH', `/api/sources/${other.body.id}`, { file: { playing: true } })).status, 400);
+  // Un fichier choisi depuis une page web est refusé.
+  const foreign = await fetch(`http://127.0.0.1:${h.port}/api/sources`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://evil.example' },
+    body: JSON.stringify({ file: { path: wav } }),
+  });
+  assert.equal(foreign.status, 400);
+  await h.engine.restart();
+  assert.equal((await h.call('GET', '/api/sources/src-1')).body.file.playing, false);
+});

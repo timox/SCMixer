@@ -1,6 +1,7 @@
 import {
   Session,
   SourceCreate,
+  SOURCE_FILE_WIDTHS,
   SourcePatch,
   Source,
   SourceIdentity,
@@ -19,6 +20,7 @@ import { z } from 'zod';
 import { ApiError, codes } from '../contract/errors.js';
 import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
 import { assignInputs, contiguousInputs, migrateSourceInputs, checkSourceInputs } from './source-inputs.js';
+import { checkLaneFile } from './lane-steps.js';
 
 import { fixedStep, materialize, newOutputLane, newSourceLane, ownerLane, setFixedStage } from './session-lanes.js';
 
@@ -131,10 +133,18 @@ function edit(session, change) {
 
 export function addSource(session, input, capacity) {
   const data = parse(SourceCreate, input, 'Source');
-  const source = assignInputs(
-    { id: 'src-' + session.nextSourceSeq, ...(data.name && { name: data.name }) },
-    data.inputs ?? contiguousInputs(data.firstChannel, data.width),
-  );
+  const identity = { id: 'src-' + session.nextSourceSeq, ...(data.name && { name: data.name }) };
+  const source = data.file
+    ? {
+        ...identity,
+        inputs: [],
+        nextInputSeq: 1,
+        width: data.width ?? 2,
+        // La lecture démarre à la demande : une source fichier naît en pause.
+        file: { path: data.file.path, playing: false, loop: data.file.loop ?? true },
+      }
+    : assignInputs(identity, data.inputs ?? contiguousInputs(data.firstChannel, data.width));
+  if (source.file) checkLaneFile(source.file.path);
   checkSourceInputs([...session.sources, source], capacity);
   const next = edit(session, (draft) => {
     draft.sources.push(source);
@@ -154,7 +164,18 @@ export function patchSource(session, id, patch, capacity) {
     if (data.name) source.name = data.name;
     else delete source.name;
   }
-  if (data.inputs) source = assignInputs(source, data.inputs);
+  if (data.file || source.file) {
+    if (!source.file) throw fail('VALIDATION', 'Cette source lit des entrées TimoxVasio, pas un fichier.');
+    if (data.width !== undefined) {
+      if (!SOURCE_FILE_WIDTHS.includes(data.width)) throw fail('VALIDATION', 'Une source fichier est mono ou stéréo.');
+      source.width = data.width;
+    }
+    source.file = { ...source.file, ...data.file };
+    if (data.file?.path !== undefined) {
+      checkLaneFile(source.file.path);
+      source.file.playing = false;
+    }
+  } else if (data.inputs) source = assignInputs(source, data.inputs);
   else if (data.firstChannel !== undefined || data.width !== undefined) {
     const entries = contiguousInputs(data.firstChannel ?? source.firstChannel, data.width ?? source.width).map(
       (input, index) => ({ ...source.inputs[index], ...input }),
@@ -194,6 +215,10 @@ export function setSourceStage(session, id, stage, value, partial = false) {
     stageValue(source.processing[stage], value, partial),
     `Étage ${stage}`,
   );
+  // Source fichier : la prise est le lecteur de fichier, qui ne lit ni mul ni add (réglages de SoundIn).
+  const current = source.processing.input;
+  if (source.file && stage === 'input' && (data.mul !== current.mul || data.add !== current.add))
+    throw fail('VALIDATION', 'Une source fichier n’a pas de multiplicateur ni de décalage d’entrée : réglez le gain.');
   return edit(session, (draft) =>
     setFixedStage(draft, 'source', id, stage, data, keptVariant(source.variants?.[stage], data)),
   );
@@ -342,6 +367,7 @@ export function replaceSessionContent(session, content) {
     const previous = session.sources.find((s) => s.id === source.id);
     source.nextInputSeq = Math.max(source.nextInputSeq, previous?.nextInputSeq ?? 1);
   }
+  for (const source of sources) if (source.file) source.file.playing = false;
   checkSourceInputs(sources);
   checkLaneOwners(sources, lanes);
   normalizeFixedSettings(lanes);

@@ -79,7 +79,7 @@ Sur la carte d’un couloir, faites un clic droit sur une liaison pour choisir u
 - **Ajouter depuis la bibliothèque… → Écrêteur · franc / doux** insère une étape contournée. Réglez son seuil dans l’inspecteur puis cliquez sur **Réactiver**. En mode **Doux**, **Début de saturation** indique la part du plafond en amplitude jusqu’à laquelle la courbe reste linéaire. Les nouvelles insertions proposent 80 % (environ 1,94 dB sous le plafond). Les anciennes sessions conservent 0 % (tanh dès les faibles niveaux). À 100 %, l’écrêtage est franc. Le retard du ×2 n’est pas compensé sur les chemins parallèles.
 - **Spectre et mesures ici** place une sonde. Cliquez dessus pour lire les mesures détaillées. Pour localiser une coupure, placez une sonde de chaque côté du traitement suspect.
 
-Le **Lecteur de fichier** lit un WAV, un AIFF ou un FLAC dans n’importe quel couloir, sans application externe. [Lire un fichier audio](docs/guide-couloirs.md#5-lire-un-fichier-audio)
+Une **source fichier** lit un WAV, un AIFF ou un FLAC comme n’importe quelle source, sans application externe : **+ Ajouter une source** → **Fichier audio**. [Lire un fichier audio](docs/guide-couloirs.md#5-lire-un-fichier-audio)
 
 Le **Répartiteur parallèle · copie** envoie le signal entier à chaque branche. Il sert à mélanger une version très traitée d’un son avec sa version propre, avec un niveau par branche. [Mode d’emploi](docs/guide-couloirs.md#6-mélanger-une-version-traitée-et-une-version-propre)
 

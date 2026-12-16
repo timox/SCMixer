@@ -2,13 +2,21 @@ import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs as Dialogs
 import "../controls"
 import SCMixer.Theme
 
 Popup {
     id: dialog
     required property var resource
+    property var client: null
     property var sources: null
+    // « inputs » : paires TimoxVasio ; « file » : fichier audio lu par SuperCollider (source fichier).
+    property string mode: "inputs"
+    readonly property bool fileMode: mode === "file"
+    property string filePath: ""
+    property bool fileLoop: true
+    property int fileWidth: 2
     property var device: ({})
     property var source: null
     readonly property string sourceId: source?.id || ""
@@ -31,6 +39,7 @@ Popup {
     readonly property bool compact: width < Theme.sidePanelWidth
     readonly property int channels: inputs.reduce((n, input) => n + input.width, 0)
     readonly property string invalid: {
+        if (fileMode) return filePath ? "" : qsTr("Choisissez un fichier audio (WAV, AIFF ou FLAC).")
         if (!inputs.length) return qsTr("Ajoutez au moins une entrée.")
         // Contournement défaut Qt 6.12 QV4-CLONEBLOCK : voir desktop/docs/defaut-qt-v4-cloneblock.md
         for (let i = 0; i < inputs.length; ++i) {
@@ -104,6 +113,10 @@ Popup {
         errorText = ""
         deleteButton.armed = false
         nameField.text = s?.name || ""
+        mode = s?.file ? "file" : "inputs"
+        filePath = s?.file?.path || ""
+        fileLoop = s?.file?.loop ?? true
+        fileWidth = s?.file ? s.width : 2
         refreshSources()
         inputs = (s?.inputs || []).map(p => Object.assign(p.id ? {id:p.id} : {}, {first:p.first,width:p.width}, p.name ? {name:p.name} : {},
                                                           p.feed ? {feed:{application:p.feed.application, channel:p.feed.channel}} : {}))
@@ -149,9 +162,15 @@ Popup {
         previewSource = null
         previewError = ""
         errorText = ""
-        if (visible && !invalid && resource?.preview) previewTimer.restart()
+        if (visible && !fileMode && !invalid && resource?.preview) previewTimer.restart()
     }
     function fields() {
+        if (fileMode) {
+            const file = {loop: fileLoop}
+            // Un chemin inchangé n'est pas renvoyé : la lecture en cours n'est pas interrompue.
+            if (filePath !== (source?.file?.path || "")) file.path = filePath
+            return {name: nameField.text.trim(), width: fileWidth, file}
+        }
         return {name: nameField.text.trim(), inputs: inputs.map(p => {
             const input = {first:p.first,width:p.width}
             if (p.id) input.id = p.id
@@ -201,7 +220,8 @@ Popup {
         if (removing) resource.remove(sourceId, dialog, finish)
         else resource.save(sourceId, fields(), dialog, finish)
     }
-    onCapacityChanged: if (visible && !source && !inputs.length) addInput(nextInput(2) || nextInput(1))
+    onCapacityChanged: if (visible && !source && !fileMode && !inputs.length) addInput(nextInput(2) || nextInput(1))
+    onModeChanged: schedulePreview()
     onInputsChanged: schedulePreview()
     onClosed: { ++revision; ++previewRevision; previewTimer.stop() }
     Timer {
@@ -225,6 +245,12 @@ Popup {
         function onModelReset() { dialog.refreshSources() }
         ignoreUnknownSignals: true
         function onConfigurationChanged() { dialog.refreshSources() }
+    }
+    Dialogs.FileDialog {
+        id: audioFile
+        title: qsTr("Fichier audio de la source")
+        nameFilters: [qsTr("Fichiers audio (*.wav *.wave *.aif *.aiff *.flac)")]
+        onAccepted: dialog.filePath = dialog.client ? dialog.client.localPath(selectedFile) : String(selectedFile)
     }
     contentItem: ColumnLayout {
         id: content
@@ -257,9 +283,70 @@ Popup {
                     placeholderText: dialog.previewSource?.defaultName || qsTr("Nom par défaut du moteur")
                     onTextEdited: dialog.schedulePreview()
                 }
-                Label { text: qsTr("PAIRES D’ENTRÉE   ·   Dans l’ordre de traitement"); color: Theme.textStrong; font.pixelSize: Theme.fontSmall }
+                // Une source lit soit des paires TimoxVasio, soit un fichier audio ; le choix se fait à la création.
+                RowLayout {
+                    visible: !dialog.source
+                    spacing: Theme.graphControlGap
+                    ActionButton {
+                        objectName: "source-mode-inputs"
+                        label: qsTr("Entrées TimoxVasio")
+                        checkable: true
+                        checked: !dialog.fileMode
+                        onClicked: dialog.mode = "inputs"
+                    }
+                    ActionButton {
+                        objectName: "source-mode-file"
+                        label: qsTr("Fichier audio")
+                        checkable: true
+                        checked: dialog.fileMode
+                        onClicked: dialog.mode = "file"
+                    }
+                }
+                ColumnLayout {
+                    objectName: "source-file"
+                    visible: dialog.fileMode
+                    Layout.fillWidth: true
+                    spacing: Theme.graphControlGap
+                    Label { text: qsTr("FICHIER AUDIO   ·   WAV, AIFF ou FLAC, lu par SuperCollider"); color: Theme.textStrong; font.pixelSize: Theme.fontSmall }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Styled.TextField {
+                            objectName: "source-file-path"
+                            Layout.fillWidth: true
+                            readOnly: true
+                            text: dialog.filePath
+                            placeholderText: qsTr("Aucun fichier choisi")
+                            Accessible.name: qsTr("Fichier audio de la source")
+                            font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
+                        }
+                        ActionButton { objectName: "source-file-choose"; label: qsTr("Choisir un fichier…"); onClicked: audioFile.open() }
+                    }
+                    RowLayout {
+                        Styled.ComboBox {
+                            objectName: "source-file-width"
+                            model: [qsTr("Stéréo"), qsTr("Mono")]
+                            currentIndex: dialog.fileWidth === 1 ? 1 : 0
+                            onActivated: index => dialog.fileWidth = index === 1 ? 1 : 2
+                            Accessible.name: qsTr("Largeur de la source")
+                        }
+                        Styled.CheckBox {
+                            objectName: "source-file-loop"
+                            text: qsTr("Boucle")
+                            checked: dialog.fileLoop
+                            onToggled: dialog.fileLoop = checked
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true; padding: Theme.graphSectionGap
+                        text: qsTr("La source naît en pause : Lecture, Pause et Au début sont sur sa tranche. Un fichier mono alimente les deux côtés, un fichier à une autre fréquence est rééchantillonné. Le MP3 n’est pas pris en charge.")
+                        color: Theme.textSecondary; wrapMode: Text.Wrap
+                        background: Rectangle { radius: Theme.radiusSmall; color: Theme.bgPanel }
+                    }
+                }
+                Label { visible: !dialog.fileMode; text: qsTr("PAIRES D’ENTRÉE   ·   Dans l’ordre de traitement"); color: Theme.textStrong; font.pixelSize: Theme.fontSmall }
                 ColumnLayout {
                     id: rows
+                    visible: !dialog.fileMode
                     Layout.fillWidth: true
                     Repeater {
                         id: rowsRepeater
@@ -268,6 +355,7 @@ Popup {
                     }
                 }
                 Flow {
+                    visible: !dialog.fileMode
                     Layout.fillWidth: true
                     spacing: Theme.graphControlGap
                     ActionButton {
@@ -285,12 +373,14 @@ Popup {
                     ActionButton { label: qsTr("+ Mono"); enabled: !!dialog.nextInput(1); onClicked: dialog.addInput(dialog.nextInput(1)) }
                 }
                 Label {
+                    visible: !dialog.fileMode
                     Layout.fillWidth: true
                     text: qsTr("CARTE DES ENTRÉES   ·   TimoxVasio · %1").arg(dialog.announcedCapacity ? qsTr("%1 entrées").arg(dialog.announcedCapacity) : qsTr("capacité non lue, 256 entrées au plus"))
                     color: Theme.textStrong; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
                 }
-                SourcePairMap { Layout.fillWidth: true; visible: dialog.capacity > 0; editor: dialog }
+                SourcePairMap { Layout.fillWidth: true; visible: !dialog.fileMode && dialog.capacity > 0; editor: dialog }
                 Label {
+                    visible: !dialog.fileMode
                     Layout.fillWidth: true; padding: Theme.graphSectionGap
                     text: qsTr("%1 · %2 canaux traités dans une seule tranche et une seule chaîne. Les changements de canaux sont appliqués avec un fondu enchaîné.")
                         .arg(dialog.inputs.every(p => p.width === 2) ? (dialog.inputs.length === 1 ? qsTr("1 paire") : qsTr("%1 paires").arg(dialog.inputs.length)) : (dialog.inputs.length === 1 ? qsTr("1 entrée") : qsTr("%1 entrées").arg(dialog.inputs.length))).arg(dialog.channels)
@@ -304,7 +394,7 @@ Popup {
                         readonly property var input: dialog.inputs[index] || ({})
                         readonly property var owners: dialog.owners(input)
                         readonly property var replacement: owners.length ? dialog.nearestFree(index) : null
-                        visible: owners.length > 0
+                        visible: !dialog.fileMode && owners.length > 0
                         Layout.fillWidth: true
                         padding: Theme.graphSectionGap
                         background: Rectangle { color: Theme.cautionBg; radius: Theme.radiusSmall }

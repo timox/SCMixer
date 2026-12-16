@@ -46,3 +46,17 @@ test('copie utilisateur : un argument lu à la création (windowSize) reconstrui
   assert.match(code, /~mxLaneInstall\./);
   assert.doesNotMatch(code, /~mxLaneSet/);
 });
+
+test('source fichier : un autre fichier reconstruit la source, donc son programme de couloir est réinstallé', () => {
+  const s = withCopy('bandCompressor');
+  const source = s.sources.find((x) => x.id === 'src-1');
+  Object.assign(source, { inputs: [], file: { path: 'C:/a.wav', playing: false, loop: true } });
+  delete source.firstChannel;
+  const next = structuredClone(s);
+  next.sources.find((x) => x.id === 'src-1').file.path = 'C:/b.wav';
+  assert.match(laneSplitterCode(next, s), /~mxLaneInstall\.\("source", "src-1"/);
+  // Lecture ou boucle seules ne reconstruisent rien.
+  const played = structuredClone(s);
+  played.sources.find((x) => x.id === 'src-1').file.playing = true;
+  assert.equal(laneSplitterCode(played, s), '');
+});

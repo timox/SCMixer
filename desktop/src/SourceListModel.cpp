@@ -28,6 +28,11 @@ QVariant SourceListModel::data(const QModelIndex &index, int role) const
         return row.source.value("inputs").toArray().toVariantList();
     case WarningsRole:
         return row.source.value("warnings").toArray().toVariantList();
+    case FileRole:
+        // Source fichier : { path, playing, loop } ; absent pour une source TimoxVasio.
+        return row.source.contains(QStringLiteral("file"))
+            ? QVariant(row.source.value("file").toObject().toVariantMap())
+            : QVariant();
     case FirstChannelRole:
         return row.source.value(QStringLiteral("firstChannel")).toInt();
     case WidthRole:
@@ -45,9 +50,16 @@ QVariant SourceListModel::data(const QModelIndex &index, int role) const
 
 QHash<int, QByteArray> SourceListModel::roleNames() const
 {
-    return {{SourceIdRole, "sourceId"},     {NameRole, "name"},     {FirstChannelRole, "firstChannel"},
-            {WidthRole, "width"},           {InputsRole, "inputs"}, {WarningsRole, "warnings"},
-            {ProcessingRole, "processing"}, {PeakDbRole, "peakDb"}, {RmsDbRole, "rmsDb"}};
+    return {{SourceIdRole, "sourceId"},
+            {NameRole, "name"},
+            {FirstChannelRole, "firstChannel"},
+            {WidthRole, "width"},
+            {InputsRole, "inputs"},
+            {WarningsRole, "warnings"},
+            {ProcessingRole, "processing"},
+            {PeakDbRole, "peakDb"},
+            {RmsDbRole, "rmsDb"},
+            {FileRole, "file"}};
 }
 
 int SourceListModel::indexOf(const QString &id) const
@@ -105,8 +117,9 @@ void SourceListModel::setSources(const QJsonArray &sources)
         if (m_rows.at(i).source != source) {
             changed = true;
             m_rows[i].source = source;
-            emit dataChanged(index(i), index(i),
-                             {NameRole, FirstChannelRole, WidthRole, ProcessingRole, InputsRole, WarningsRole});
+            emit dataChanged(
+                index(i), index(i),
+                {NameRole, FirstChannelRole, WidthRole, ProcessingRole, InputsRole, WarningsRole, FileRole});
         }
     }
     if (m_rows.size() != before)

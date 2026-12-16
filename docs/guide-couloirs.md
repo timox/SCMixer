@@ -52,14 +52,15 @@ Le repère **M** indique ici un gain d’environ 1 dB à 1 kHz. La courbe verte 
 
 ## 5. Lire un fichier audio
 
-Le **Lecteur de fichier** lit un fichier WAV, AIFF ou FLAC directement dans SuperCollider, sans passer par Renoise ou Mixxx. Le MP3 n’est pas pris en charge.
+Une **source fichier** lit un fichier WAV, AIFF ou FLAC directement dans SuperCollider, sans passer par Renoise ou Mixxx. Le MP3 n’est pas pris en charge.
 
-1. Pour en faire une source à part entière, créez un bus envoyé vers le **Master** avec **Nouveau bus…**. Pour un fichier stéréo, indiquez une largeur de 2 : les canaux se remplissent seuls en `1→1, 2→2`. Vous pouvez aussi ajouter le fichier au son d’une source existante.
-2. Ouvrez la carte du couloir et déposez **Lecteur de fichier · WAV, AIFF, FLAC** sur un point **+**.
-3. Dans l’inspecteur, cliquez sur **Choisir un fichier…**, puis sur **Lecture**. **Pause** garde la position, **Revenir au début** relit le fichier depuis le début.
-4. Réglez **Niveau**, **Boucle** et **Remplacer le son**. Décoché, ce dernier ajoute le fichier au signal du couloir.
+1. Dans la console, cliquez sur **+ Ajouter une source**, puis sur **Fichier audio** au lieu de **Entrées TimoxVasio**.
+2. Cliquez sur **Choisir un fichier…**, choisissez **Stéréo** ou **Mono**, cochez ou non **Boucle**, puis **Enregistrer**.
+3. La source apparaît avec sa tranche et son couloir, comme les autres. Elle naît en pause : **Lecture**, **Pause** et **Au début** sont sur sa tranche.
 
-Le fichier est lu en continu depuis le disque. Un fichier en 44,1 kHz joué par un moteur en 48 kHz est rééchantillonné. Un fichier mono alimente tous les canaux du couloir. La lecture est arrêtée à l’ouverture de la session et au redémarrage du moteur. Ajouter, retirer ou déplacer un traitement de ce couloir relance la lecture au début.
+Son étape **Entrée** lit le fichier, puis viennent les traitements habituels, le Mix et les envois. Le fichier est lu en continu depuis le disque. Un fichier en 44,1 kHz joué par un moteur en 48 kHz est rééchantillonné. Un fichier mono alimente les deux côtés. La lecture est en pause à l’ouverture de la session et au redémarrage du moteur. Choisir un autre fichier remet la lecture en pause ; ajouter ou régler un traitement ne l’interrompt pas.
+
+Le lecteur n’est plus proposé dans la bibliothèque des traitements. Une étape **Lecteur de fichier** déjà présente dans une session reste lue et réglable.
 
 ## 6. Mélanger une version traitée et une version propre
 

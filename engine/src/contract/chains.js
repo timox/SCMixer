@@ -139,7 +139,11 @@ export function sourceGraph(source, definitions, session) {
       requestedModel,
       loadedModel: confirmedModel('source', source.id, stage, definitions, source.width, variant),
       ...(variant && { variantName: variant.name }),
-      docs: sourceDocs(stage, settings, source.width),
+      // Source fichier : la prise est le lecteur de fichier (VDiskIn), pas SoundIn.
+      docs:
+        stage === 'input' && source.file
+          ? [doc('VDiskIn'), doc('BufRateScale')]
+          : sourceDocs(stage, settings, source.width),
     };
   });
 }

@@ -5,6 +5,7 @@ import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
 import { responseSettings } from '../src/runtime/measured-response.js';
 import { Lanes } from '../src/contract/lanes.js';
+import { materialize } from '../src/session/session-lanes.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -797,14 +798,42 @@ test('lecteur de fichier : chemin vérifié, lecture en place, retour au début,
   await writeFile(join(dir, 'morceau.mp3'), Buffer.alloc(16));
   let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
   const path = '/api/lanes/' + lane.id;
-  assert.ok(lane.library.some((e) => e.stage === 'laneFile'));
-  const added = await h.call('POST', path + '/steps', {
+  // Le lecteur n'est plus proposé dans la bibliothèque (un fichier se lit comme source) ; une étape enregistrée reste lue.
+  assert.ok(!lane.library.some((e) => e.stage === 'laneFile'));
+  const refusedInsert = await h.call('POST', path + '/steps', {
     type: 'processing',
     stage: 'laneFile',
     revision: lane.revision,
   });
-  assert.equal(added.status, 200, JSON.stringify(added.body));
-  lane = added.body.lane;
+  assert.equal(refusedInsert.status, 400);
+  await h.engine.mutate((current) => ({
+    session: materialize(
+      {
+        ...current,
+        lanes: current.lanes.map((l) =>
+          l.id === lane.id
+            ? {
+                ...l,
+                steps: [
+                  {
+                    id: 'step-file',
+                    type: 'processing',
+                    custom: true,
+                    stage: 'laneFile',
+                    model: 'laneFile',
+                    bypass: false,
+                    settings: { path: '', playing: false, loop: true, replace: false, levelDb: 0 },
+                  },
+                  ...l.steps,
+                ],
+              }
+            : l,
+        ),
+      },
+      current,
+    ),
+  }));
+  lane = (await h.call('GET', path)).body;
   const step = lane.steps.find((s) => s.stage === 'laneFile');
   assert.deepEqual(step.settings, { path: '', playing: false, loop: true, replace: false, levelDb: 0 });
   assert.equal(step.bypass, false);

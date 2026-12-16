@@ -41,6 +41,11 @@ void Sources::save(const QString &id, const QVariantMap &fields, QObject *owner,
     m_client->command(route, owner, std::move(done), fields);
 }
 
+void Sources::restartFile(const QString &id, QObject *owner, QJSValue done)
+{
+    m_client->command(ApiRoutes::postSourcesByIdFileRestart(id), owner, std::move(done));
+}
+
 void Sources::remove(const QString &id, QObject *owner, QJSValue done)
 {
     if (!owner || !done.isCallable())

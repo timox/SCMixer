@@ -24,12 +24,12 @@ const stages = [
   'bandCompressor',
   'laneClip',
   'laneTone',
-  'laneFile',
   'laneRecord',
 ];
 const labels = {
   laneTone: 'Signal de test · sinusoïde',
   laneClip: 'Écrêteur · franc / doux',
+  // Plus proposé dans la bibliothèque : un fichier se lit comme source. Les étapes existantes restent lues.
   laneFile: 'Lecteur de fichier · WAV, AIFF, FLAC',
   laneRecord: 'Enregistreur de fichier · WAV',
   eq: 'Égaliseur',
