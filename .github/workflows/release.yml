@@ -47,25 +47,40 @@ jobs:
     name: Vérifier la branche et la version
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch'
+    # GitHub réserve la liste des brouillons aux comptes avec accès en écriture.
+    # Ce job ne récupère ni n’exécute le code de la branche.
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.target.outputs.tag }}
     env:
       VERSION: ${{ inputs.version }}
+      PLATFORM: ${{ inputs.platform }}
     steps:
       - name: Vérifier les paramètres avant compilation
+        id: target
         run: |
           [[ "$GITHUB_REF_TYPE" == branch && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
             echo "Choisir une branche et une version X.Y.Z." >&2
             exit 1
           }
-      - uses: actions/checkout@v4
+          case "$PLATFORM" in
+            Windows) suffix=windows ;;
+            Linux) suffix=linux ;;
+            "Windows et Linux") suffix=windows-linux ;;
+            *) echo "Plateforme inconnue." >&2; exit 1 ;;
+          esac
+          echo "tag=v$VERSION-$suffix" >> "$GITHUB_OUTPUT"
+      - name: Vérifier les étiquettes et les brouillons avant compilation
         if: inputs.draft_release
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Vérifier la disponibilité de l’étiquette
-        if: inputs.draft_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.target.outputs.tag }}
         run: |
-          if git show-ref --verify --quiet "refs/tags/v$VERSION"; then
-            echo "L’étiquette v$VERSION existe déjà." >&2
+          refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$TAG" <<< "$refs" || grep -Fxq "$TAG" <<< "$releases"; then
+            echo "::error::$TAG existe déjà. Choisir une autre version ou désactiver draft_release pour compiler uniquement."
             exit 1
           fi
 
@@ -212,6 +227,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       PLATFORM: ${{ inputs.platform }}
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
     steps:
       - uses: actions/download-artifact@v4
         if: inputs.platform != 'Linux'
@@ -229,7 +245,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          tag="v$VERSION"
+          tag="$RELEASE_TAG"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "La release $tag existe déjà." >&2
             exit 1
