@@ -77,11 +77,13 @@ Hors Windows, `npm test` échoue sur les tests qui appellent sclang ou `reg.exe`
 
 Dans **Actions > Installeurs Windows et Linux (manuel) > Run workflow**, choisir la branche, la plateforme (**Windows** par défaut, **Linux** ou **Windows et Linux**) et une version `X.Y.Z` (obligatoire). `draft_release` crée une release en brouillon avec les mêmes fichiers ; `prerelease` la marque comme préversion. Sans `draft_release`, seuls les artefacts sont créés. Une version ou une release existante n’est jamais remplacée.
 
+Le titre du brouillon indique les plateformes choisies, par exemple `SCMixer 0.3.0 - Windows et Linux`. L’étiquette reste `vX.Y.Z`.
+
 Avant de demander un brouillon, vérifiez que la version est libre dans les [releases, brouillons compris](https://github.com/timox/SCMixer/releases). Un brouillon peut déjà utiliser ce numéro même si le tag est absent. Le workflow vérifie les tags avant la compilation puis les releases au moment de créer le brouillon.
 
-**Linux** produit `scmixer_X.Y.Z_amd64.deb`, `SHA256SUMS` et le guide dans l’artefact `SCMixer-Debian13-amd64`. Le paquet est installé et son interface chargée sans écran sous Debian 13. Le choix **Windows et Linux** exécute les deux constructions en parallèle et attend leur réussite avant de créer le brouillon commun.
+**Linux** produit `SCMixer-X.Y.Z-Linux-amd64.deb`, `SHA256SUMS` et le guide dans l’artefact `SCMixer-Linux-Debian13-amd64`. Le paquet est installé et son interface chargée sans écran sous Debian 13. Le choix **Windows et Linux** exécute les deux constructions en parallèle et attend leur réussite avant de créer le brouillon commun.
 
-**Windows** conserve la compilation Qt/MSYS2 et l’assemblage Qt Installer Framework existants. Le Setup embarque SuperCollider 3.14.1 et produit `SCMixer-X.Y.Z-Setup.exe` et `SHA256SUMS.txt`. Télécharger l’archive `SCMixer-X.Y.Z-<sha>` dans **Summary > Artifacts** du run réussi. La publication d’un brouillon reste une action manuelle.
+**Windows** conserve la compilation Qt/MSYS2 et l’assemblage Qt Installer Framework existants. Le Setup embarque SuperCollider 3.14.1 et produit `SCMixer-X.Y.Z-Windows-Setup.exe` et `SHA256SUMS.txt`. Télécharger l’archive `SCMixer-X.Y.Z-Windows-<sha>` dans **Summary > Artifacts** du run réussi. La publication d’un brouillon reste une action manuelle.
 
 Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workflow de release ou l’installateur Windows (`installer/**` hors `installer/linux/**`) lance aussi un assemblage à blanc en version `0.0.0`, sans release. `installer/build-installer.ps1` et `installer/release.ps1` restent disponibles pour le travail local.
 

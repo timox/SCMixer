@@ -51,4 +51,4 @@ Description: SCMixer pour PipeWire (version expérimentale)
 CONTROL
 chmod -R u+rwX,go+rX "$stage"
 chmod 755 "$stage" "$stage/DEBIAN"
-dpkg-deb --root-owner-group -Zxz -z4 --build "$stage" "$out/scmixer_${version}_${arch}.deb"
+dpkg-deb --root-owner-group -Zxz -z4 --build "$stage" "$out/SCMixer-${version}-Linux-${arch}.deb"

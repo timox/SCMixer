@@ -49,6 +49,6 @@ jobs:
           QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software scmixer --check-qml
       - uses: actions/upload-artifact@v4
         with:
-          name: SCMixer-Debian13-amd64
+          name: SCMixer-Linux-Debian13-amd64
           path: dist/
           if-no-files-found: error
