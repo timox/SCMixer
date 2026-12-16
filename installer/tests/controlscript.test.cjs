@@ -11,10 +11,10 @@ const staging = 'C:/Temp/Timo #1/SCMixer-update-test';
 const repo = `${staging}/update`;
 const setup = "D:/Livraison/SCMixer-0.1.26-Setup.exe";
 
-function scenario({ reply = 1, missingArchive = false, running = false, updateStatus = 0, current = false, purgeStatus = 0, removalStatus = 0 } = {}) {
+function scenario({ reply = 1, missingArchive = false, running = false, updateStatus = 0, versions = '0.2.19 0.2.19 3.14.1', target = '0.2.20', probeCode = 0, purgeStatus = 0, removalStatus = 0 } = {}) {
     const calls = [];
     const installer = {
-        value: key => ({ ProductVersion: '0.1.26', InstallerFilePath: setup })[key],
+        value: key => ({ ProductVersion: target, InstallerFilePath: setup })[key],
         fileExists: path => path === `${repo}/Updates.xml`,
         performOperation(op, args) {
             calls.push([op, ...args]);
@@ -28,7 +28,7 @@ function scenario({ reply = 1, missingArchive = false, running = false, updateSt
         execute(program, args, stdin) {
             if (program === 'node' && args[1].includes('spawnSync')) {
                 assert.equal(args[2], directory);
-                return ['', current ? 0 : 1];
+                return [versions, probeCode];
             }
             if (program === 'node' && args[1].includes('Atomics.wait')) {
                 assert.equal(args[2], maintenance);
@@ -52,7 +52,7 @@ function scenario({ reply = 1, missingArchive = false, running = false, updateSt
             No: 2,
             question: id => { calls.push([id]); return reply; },
             warning: id => calls.push([id]),
-            information: id => calls.push([id]),
+            information: (id, title, message) => calls.push(id === "scmixer.update.newer" ? [id, message] : [id]),
             critical: (id, title, message) => calls.push([id, message]),
         },
     };
@@ -60,6 +60,28 @@ function scenario({ reply = 1, missingArchive = false, running = false, updateSt
     context.offerUpdate(directory, () => calls.push(['refresh']));
     return calls;
 }
+
+test('0.2.19 installée avec le setup 0.2.18 : informer sans lancer de maintenance', () => {
+    for (const versions of ['0.2.19 0.2.19 3.14.1', '0.2.19 0.2.17 3.14.1', '0.2.17 0.2.19 3.14.1']) {
+        const calls = scenario({ target: '0.2.18', versions });
+        assert.equal(calls.length, 1);
+        assert.equal(calls[0][0], 'scmixer.update.newer');
+        assert.match(calls[0][1], /0\.2\.19.*0\.2\.18/s);
+    }
+});
+
+test('une sonde en échec ou un manifeste incomplet ne déclenche aucune opération', () => {
+    for (const options of [{ probeCode: 1 }, { versions: '0.2.19' }, { versions: 'x 0.2.19 3.14.1' }])
+        assert.deepEqual(scenario(options), [['scmixer.update.unknown']]);
+    assert.deepEqual(scenario({ versions: '0.2.20 0.2.20 3.15.0' }), [['scmixer.update.runtime']]);
+});
+
+test('le code 3 explique l’absence de mise à jour et conserve le journal', () => {
+    const calls = scenario({ updateStatus: 3 });
+    assert.match(calls.at(-1)[1], /aucune mise à jour applicable/);
+    assert.ok(calls.at(-1)[1].includes(staging + '.log'));
+    assert.ok(!calls.some(call => call.includes('purge')));
+});
 
 test('declining the confirmation leaves the installation untouched', () => {
     assert.deepEqual(scenario({ reply: 2 }), [['scmixer.update.confirm']]);
@@ -90,24 +112,24 @@ test('maintenance failure cleans the temporary repository and keeps setup open',
 });
 
 test('même version : réparer est proposé, et refuser ne touche à rien', () => {
-    assert.deepEqual(scenario({ current: true, reply: 2 }), [['scmixer.repair.confirm']]);
-    assert.deepEqual(scenario({ current: true, running: true }), [['scmixer.repair.confirm'], ['scmixer.repair.running']]);
+    assert.deepEqual(scenario({ target: '0.2.19', reply: 2 }), [['scmixer.repair.confirm']]);
+    assert.deepEqual(scenario({ target: '0.2.19', running: true }), [['scmixer.repair.confirm'], ['scmixer.repair.running']]);
 });
 
 test('réparer retire l’installation en place puis laisse l’assistant réinstaller dans le même dossier', () => {
-    assert.deepEqual(scenario({ current: true }), [
+    assert.deepEqual(scenario({ target: '0.2.19' }), [
         ['scmixer.repair.confirm'],
         [maintenance, '--default-answer', '--accept-licenses', '--confirm-command', 'purge'],
         ['scmixer.repair.ready'],
         ['refresh'],
     ]);
-    const failed = scenario({ current: true, purgeStatus: 1 });
+    const failed = scenario({ target: '0.2.19', purgeStatus: 1 });
     assert.equal(failed.at(-1)[0], 'scmixer.repair.failed');
     assert.ok(failed.at(-1)[1].includes('Code retour : 1'));
 });
 
 test('réparer refuse de continuer si Windows conserve l’outil de maintenance', () => {
-    const calls = scenario({ current: true, removalStatus: 1 });
+    const calls = scenario({ target: '0.2.19', removalStatus: 1 });
     assert.equal(calls.at(-1)[0], 'scmixer.repair.failed');
     assert.ok(!calls.some(call => call[0] === 'refresh'));
 });

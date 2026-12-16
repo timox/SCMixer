@@ -71,6 +71,19 @@ Controller.prototype.IntroductionPageCallback = function ()
     gui.rejectWithoutPrompt();
 };
 
+// Comparer les composantes numériques, y compris les anciennes versions à quatre nombres.
+function compareVersions(a, b)
+{
+    var left = a.split(".");
+    var right = b.split(".");
+    for (var i = 0; i < 4; ++i) {
+        var difference = Number(left[i] || 0) - Number(right[i] || 0);
+        if (difference !== 0)
+            return difference;
+    }
+    return 0;
+}
+
 function offerUpdate(directory, refresh)
 {
     var maintenance = directory + "/Desinstaller-SCMixer.exe";
@@ -78,11 +91,31 @@ function offerUpdate(directory, refresh)
     var title = "Mettre à jour SCMixer";
     // Qt transmet le dossier comme argument. Les deux parcours utilisent la même sonde et INSTALL_ROOT.
     var probe = installer.execute(nodeProgram, ["-e",
-        "const r=require('node:child_process').spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',process.argv[2]],{env:{...process.env,INSTALL_ROOT:process.argv[1]},stdio:'ignore',windowsHide:true});process.exit(r.status??2)",
+        "const r=require('node:child_process').spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',process.argv[2]],{env:{...process.env,INSTALL_ROOT:process.argv[1]},stdio:['ignore','inherit','ignore'],windowsHide:true});process.exit(r.status??2)",
         directory, "@VERSION_PROBE@"]);
-    if (probe.length === 2 && probe[1] === 0) {
-        // Même version : l'outil de maintenance ne remplace rien (il ne met à jour qu'une version plus récente).
-        // Réparer = désinstaller l'installation en place, puis continuer l'installation normale dans ce dossier.
+    var installed = probe && probe[1] === 0 ? String(probe[0]).trim().split(/\s+/) : [];
+    var valid = /^\d+\.\d+\.\d+(?:\.\d+)?$/;
+    if (installed.length !== 3 || !valid.test(version) || !valid.test(installed[0]) ||
+            !valid.test(installed[1]) || !valid.test(installed[2])) {
+        QMessageBox.warning("scmixer.update.unknown", title,
+            "Impossible de vérifier les versions dans " + directory + "/components.xml. L’installation reste inchangée.");
+        return;
+    }
+    var desktop = compareVersions(installed[0], version);
+    var engine = compareVersions(installed[1], version);
+    if (desktop > 0 || engine > 0) {
+        QMessageBox.information("scmixer.update.newer", "Version plus récente déjà installée",
+            "Interface " + installed[0] + " · Moteur " + installed[1] + "\nInstallateur SCMixer " + version
+            + "\n\nConservez votre installation ou utilisez un installateur plus récent. Aucun fichier modifié.");
+        return;
+    }
+    if (desktop === 0 && engine === 0) {
+        if (compareVersions(installed[2], "3.14.1") !== 0) {
+            QMessageBox.warning("scmixer.update.runtime", title,
+                "SCMixer " + version + " est déjà installé avec SuperCollider " + installed[2]
+                + ". La réparation automatique nécessite SuperCollider 3.14.1.");
+            return;
+        }
         repairInstallation(directory, maintenance, version, refresh);
         return;
     }
@@ -126,7 +159,10 @@ function offerUpdate(directory, refresh)
         QMessageBox.information("scmixer.update.done", title, "La mise à jour de SCMixer est terminée.");
         gui.rejectWithoutPrompt();
     } else {
-        var message = "La mise à jour de SCMixer n’a pas abouti.";
+        var message = result[1] === 3
+            ? "L’outil de maintenance ne trouve aucune mise à jour applicable.\nInterface " + installed[0]
+                + " · Moteur " + installed[1] + " · Installateur " + version
+            : "La mise à jour de SCMixer n’a pas abouti.";
         if (logPath)
             message += "\n\nJournal de mise à jour :\n" + logPath;
         QMessageBox.critical("scmixer.update.failed", title, message);
