@@ -16,9 +16,7 @@ La version publiée de référence est **SCMixer 0.2.14**. Le manifeste de l’i
 
 *Les branches grave, médium et aigu rejoignent Somme avant les traitements suivants. kHs Clipper est un VST3 tiers installé séparément. Le générateur de test est arrêté.*
 
-[![Liste des couloirs avec entrées et destinations](images/scmixer-couloirs-liste.png)](images/scmixer-couloirs-liste.png)
-
-*Les sorties Master sont affectées aux canaux 1/2 et Cue aux canaux 3/4. Une destination déclarée ne prouve pas qu’elle transporte un signal audible.*
+[Suivre les envois sur la carte des couloirs](guide-couloirs.md#cadrer-plusieurs-couloirs). Une destination déclarée ne garantit pas un signal audible. Vérifiez aussi les niveaux.
 
 [![Compresseur d’entrée de la source Renoise et courbe de transfert](images/scmixer-compresseur-source.png)](images/scmixer-compresseur-source.png)
 
