@@ -38,7 +38,7 @@ Ces quatre acquisitions JPEG du 15 décembre 2026 sont conservées en pleine ré
 2. Dans TimoxVasio, reliez Renoise Out 1 vers SCMixer In 1 et Out 2 vers In 2. Évitez un second trajet direct vers la carte si vous souhaitez écouter uniquement le traitement SCMixer.
 3. Dans SCMixer, créez ou sélectionnez une source qui lit les entrées 1/2. Le nom **renoise** est une étiquette de cette session.
 4. Vérifiez les niveaux de la source puis du Master. Dans la session observée, le Cue ne reçoit aucun signal audible validé.
-5. Dans **Traitements → Couloirs → Cartes**, suivez la source jusqu’au Mix et à ses destinations.
+5. Dans **Couloirs**, suivez la source jusqu’au Mix et à ses destinations.
 
 [![Carte réelle de la source Renoise avec répartiteur trois bandes, somme et traitements en série](images/scmixer-couloirs-multibande.png)](images/scmixer-couloirs-multibande.png)
 

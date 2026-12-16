@@ -10,14 +10,12 @@ import "LaneMap.js" as LaneMap
 
 // Carte d'un couloir (design system, Couloirs § 10) : nœuds placés librement, sous-groupes de bande,
 // liens neutres, renvois à gauche (source, couloirs qui arrivent) et à droite (envois, sorties).
-// Dans une carte d'enchaînement (framed), le couloir garde la même disposition dans un cadre titré.
 // Toutes les valeurs viennent de Theme ; la disposition vient de LaneMap.js (mapLayout).
 Item {
     id: laneItem
     required property var view
     required property var canvas
     required property string laneId
-    property bool framed: false
     signal frameMoved(point delta)
     signal frameReleased()
     readonly property var metrics: canvas.metrics
@@ -47,15 +45,15 @@ Item {
         const p = box && link ? (link.source === nodeId && link.sourceHandle === handle ? link.from : link.to) : null
         return p ? {x: p.x - box.x, y: p.y - box.y} : null
     }
-    readonly property real chrome: framed ? Theme.laneMapGroupHeaderHeight + Theme.laneMapGroupPadding : 0
-    readonly property real pad: framed ? Theme.laneMapGroupPadding : 0
+    readonly property real chrome: Theme.laneMapGroupHeaderHeight + Theme.laneMapGroupPadding
+    readonly property real pad: Theme.laneMapGroupPadding
     property string hoveredPortal: ""
     objectName: "lane-map-lane-" + laneId
     visible: !!map
     width: layout.width + 2 * pad
     height: layout.height + chrome + pad
 
-    // Boîte d'un nœud en coordonnées de la surface (liens entre les cadres d'un enchaînement).
+    // Boîte d'un nœud en coordonnées de la surface (liens entre les couloirs).
     function nodeBox(id) {
         const p = layout.positions[id]
         return p ? {x: x + pad + p.x, y: y + chrome + p.y, w: p.w, h: p.h} : null
@@ -99,16 +97,18 @@ Item {
         dragOrigin = origins
     }
 
-    // ---- Cadre d'enchaînement : titre, compte, « Ouvrir la carte ↗ » ; on le déplace par son titre ----
+    // ---- Cadre du couloir : titre, compte, « Cadrer ↗ » ; on le déplace par son titre ----
     LaneBackdrop {
-        visible: laneItem.framed
         kind: laneItem.lane?.kind ?? ""
         radius: Theme.radiusCard
-        border.color: Theme.borderStrong
+        border.color: laneItem.view.currentLane === laneItem.laneId ? Theme.accent : Theme.borderStrong
     }
     Item {
         id: frameHeader
-        visible: laneItem.framed
+        TapHandler {
+            onSingleTapped: laneItem.view.selectLaneOnly(laneItem.laneId)
+            onDoubleTapped: laneItem.view.openLane(laneItem.laneId)
+        }
         width: parent.width
         height: Theme.laneMapGroupHeaderHeight
         DragHandler {
@@ -144,7 +144,7 @@ Item {
             ActionButton {
                 objectName: "lane-frame-open-" + laneItem.laneId
                 variant: "subtle"
-                text: qsTr("Ouvrir la carte ↗")
+                text: qsTr("Cadrer ↗")
                 onClicked: laneItem.view.openLane(laneItem.laneId)
             }
         }

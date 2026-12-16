@@ -20,10 +20,10 @@ AbstractButton {
     readonly property string target: node.kind === "send" ? node.target : node.kind === "arrival" ? node.lane : ""
     readonly property bool navigable: target !== ""
     readonly property var tag: ({
-        source: [qsTr("SRC"), Theme.catSource, Theme.catSourceBg],
-        arrival: node.senderKind === "bus" ? [qsTr("BUS"), Theme.catBus, Theme.catBusBg] : [qsTr("SRC"), Theme.catSource, Theme.catSourceBg],
-        entry: lane?.kind === "output" ? [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg] : [qsTr("BUS"), Theme.catBus, Theme.catBusBg],
-        send: node.targetKind === "bus" ? [qsTr("BUS"), Theme.catBus, Theme.catBusBg] : [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg],
+        source: [qsTr("ENTRÉE"), Theme.catSource, Theme.catSourceBg],
+        arrival: node.senderKind === "bus" ? [qsTr("TRANSIT"), Theme.catBus, Theme.catBusBg] : [qsTr("ENTRÉE"), Theme.catSource, Theme.catSourceBg],
+        entry: lane?.kind === "output" ? [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg] : [qsTr("TRANSIT"), Theme.catBus, Theme.catBusBg],
+        send: node.targetKind === "bus" ? [qsTr("TRANSIT"), Theme.catBus, Theme.catBusBg] : [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg],
         physical: [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg]
     })[node.kind] || [node.kind, Theme.textSecondary, Theme.bgSubtle]
     readonly property string title: node.kind === "physical" ? qsTr("Sorties physiques") : node.name || ""

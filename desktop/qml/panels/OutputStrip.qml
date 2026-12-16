@@ -130,7 +130,7 @@ Rectangle {
             ActionButton {
                 objectName: "button-processing"; Layout.fillWidth: true
                 variant: "subtle"
-                label: qsTr("Traitements")
+                label: qsTr("Couloirs")
                 Accessible.name: qsTr("Ouvrir les traitements de %1").arg(strip.output === "master" ? "Master" : "Cue")
                 onClicked: strip.processingRequested("")
             }

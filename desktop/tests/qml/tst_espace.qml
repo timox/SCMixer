@@ -50,6 +50,32 @@ TestCase {
         }
     }
 
+    function test_ancienEspaceCouloirs() {
+        const options = {fichierEspaces: String(testDspNotesLocation) + ".couloirs.ini"}
+        const ancien = createTemporaryObject(mixer, null, options)
+        verify(ancien.enregistrerEspaces([
+            {nom: "Couloirs", panneaux: ["wave", "outputs"], disposition: {replies: ["wave"]}},
+            {nom: "Couloirs (personnel)", panneaux: ["console"]}
+        ]))
+        const w = createTemporaryObject(mixer, null, options)
+        const nom = "Couloirs (personnel 2)"
+        verify(w.onglets.includes(nom))
+        w.choisir(w.onglets.indexOf(nom))
+        verify(w.personnel)
+        verify(w.membres.includes(findChild(w, "wave")))
+        verify(!findChild(w, "wave").ouvert)
+        w.choisir(w.onglets.indexOf("Couloirs"))
+        verify(!w.personnel)
+        compare(w.erreurEspaces, "")
+        const relu = createTemporaryObject(mixer, null, options)
+        compare(relu.personnalisations.length, 2)
+        verify(relu.onglets.includes("Couloirs (personnel)"))
+        relu.choisir(relu.onglets.indexOf(nom))
+        verify(relu.personnel)
+        verify(!findChild(relu, "wave").ouvert)
+        verify(!relu.configurer("COULOIRS", ["wave"], false))
+    }
+
     function test_dispositionDesPanneauxVst() {
         const w = createTemporaryObject(mixer, null)
         w.choisir(w.onglets.indexOf("Effets VST3"))
@@ -101,7 +127,7 @@ TestCase {
     function test_navigationParFamille() {
         testBridge.reset()
         const w = createTemporaryObject(mixer, null)
-        compare(w.onglets.slice(0, 7), ["Mixage", "Traitements", "Dictionnaire DSP", "Mesures", "Session", "Diagnostic", "Effets VST3"])
+        compare(w.onglets.slice(0, 7), ["Mixage", "Couloirs", "Dictionnaire DSP", "Mesures", "Session", "Diagnostic", "Effets VST3"])
         const sorties = findChild(w, "outputs")
         const wave = findChild(w, "wave")
         verify(sorties.visible && !wave.visible)
@@ -329,7 +355,7 @@ TestCase {
             }
             w.width=1280
             findChild(pane,"block-limiter").picked()
-            compare(w.onglets[w.onglet],"Traitements")
+            compare(w.onglets[w.onglet],"Couloirs")
             compare(findChild(w,"processing").workspace.page,"limiter")
         } finally {
             measureTarget.graph = []
@@ -433,7 +459,7 @@ TestCase {
         const window = createTemporaryObject(mixer, null)
         verify(window)
         const processing = findChild(window, "processing")
-        const panel = window.panneaux.find(p => p.titre === "Chaîne de traitements")
+        const panel = window.panneaux.find(p => p.titre === "Couloirs")
         const outputs = window.panneaux.find(p => p.titre.startsWith("Sorties"))
         const source = stateFixture.sources[0].id
         verify(window.configurer("Mix et traitements", ["outputs", "stage-editor", "wave"], false))

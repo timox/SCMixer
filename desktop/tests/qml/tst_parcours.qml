@@ -288,7 +288,7 @@ TestCase {
             for (const commande of commandes)
                 tryVerify(() => tient(commande), 500, commande.objectName + " · " + fenetre.onglets[i] + " · " + data.largeur + " px")
         }
-        for (const famille of ["Mixage", "Traitements"]) {
+        for (const famille of ["Mixage", "Couloirs"]) {
             fenetre.choisir(fenetre.onglets.indexOf(famille))
             tryVerify(() => tient(principale), 500, "action principale · " + famille)
         }

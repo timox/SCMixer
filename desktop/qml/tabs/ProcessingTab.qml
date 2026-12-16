@@ -1,24 +1,16 @@
-import SCMixer.Style as Styled
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
-import "../espace"
-import "../controls/Contract.js" as Contract
 import "../panels"
 import SCMixer.Theme
 
-// Onglet Traitements : à gauche les sources puis les sorties Master et Cue ; à droite la chaîne de
-// traitement de l'élément choisi, un étage à la fois avec son graphe (ProcessingWorkspace).
-// Sans choix, la première source est affichée. Si la source choisie disparaît (preset, autre fenêtre),
-// un message l'indique et la première source restante est affichée.
+// Carte de session et éditeur de l’étape sélectionnée. Le cadrage survit à la fermeture des réglages.
 Item {
     id: tab
-    signal insertRequested(string sourceId, string instanceId)
     property var vstCatalog: null
     property var vstInserts: null
     property var dspLibrary: null
-    property var overviewResource: null
     property var processingResources: null
     property var client: null
     property var store: null
@@ -29,18 +21,42 @@ Item {
     property string sourceId: ""
     property string output: "master"
     property string notice: ""
-    property bool showOverview: false
-    property bool showLanes: true
+    property bool editing: false
+    property bool pendingFocus: false
     property var source: null
     property alias workspace: workspace
 
     readonly property var sources: store ? store.sources : null
 
     function settings(s) { return JSON.stringify([s.id, s.name, s.displayName, s.inputs, s.width, s.processing, s.variants, s.vizEnabled, s.vizIndex]); }
-    function show(id) { notice = ""; showLanes = false; showOverview = false; scope = "source"; sourceId = id; refresh(); }
-    // Action principale « Ajouter un traitement » : couloirs et bibliothèque d'insertion.
-    function addProcessing() { showLanes = true; laneLoader.item?.openLibrary(); }
-    function showOutput(name) { notice = ""; showLanes = false; showOverview = false; scope = "output"; output = name; }
+    function show(id) { notice = ""; scope = "source"; sourceId = id; refresh() }
+    function showOutput(name) { notice = ""; scope = "output"; output = name }
+    function followLane(lane) {
+        pendingFocus = false
+        if (lane.kind === "source" && lane.sourceId) show(lane.sourceId)
+        else if (lane.kind === "output" && lane.outputId) showOutput(lane.outputId)
+    }
+    function focusTarget(id, isOutput, stage) {
+        if (isOutput) showOutput(id)
+        else show(id)
+        pendingFocus = true
+        applyFocus()
+        editing = !!stage
+        if (stage) workspace.pick(stage)
+    }
+    function applyFocus() {
+        if (!pendingFocus || !laneLoader.item) return
+        const lane = laneLoader.item.lanes.find(l => scope === "source" ? l.sourceId === sourceId : l.outputId === output)
+        if (!lane) return
+        pendingFocus = false
+        laneLoader.item.openLane(lane.id)
+    }
+    function addProcessing() { editing = false; laneLoader.item?.openLibrary() }
+    function closeEditor() {
+        workspace.closeSheet()
+        editing = false
+        laneLoader.item?.forceActiveFocus()
+    }
     function refresh() {
         if (!sources || sources.count === 0) {
             if (sourceId !== "")
@@ -69,149 +85,54 @@ Item {
         function onModelReset() { tab.refresh() }
     }
 
-    component RailItem: Rectangle {
-        id: item
-        property string title: ""
-        property string detail: ""
-        property bool current: false
-        property var meterModel: null
-        property string channel: "source"
-        signal picked()
-        activeFocusOnTab: true
-        Accessible.role: Accessible.PageTab
-        Accessible.name: title + (detail ? " · " + detail : "")
-        Accessible.selected: current
-        Accessible.onPressAction: picked()
-        Keys.onSpacePressed: picked()
-        Keys.onReturnPressed: picked()
-        implicitWidth: 180
-        implicitHeight: detail !== "" ? 42 : 32
-        radius: Theme.radiusControl
-        color: current ? Theme.bgRaised : "transparent"
-        border.color: activeFocus ? Theme.focusRing : current ? Theme.accent : "transparent"
-        Column {
-            anchors.left: parent.left; anchors.leftMargin: 8
-            anchors.right: meter.left; anchors.rightMargin: 4
-            anchors.verticalCenter: parent.verticalCenter
-            Text { width: parent.width; elide: Text.ElideRight; text: item.title; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; font.weight: item.current ? Font.DemiBold : Font.Normal }
-            Text { width: parent.width; elide: Text.ElideRight; visible: !!item.detail; text: item.detail; color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal }
+    Loader {
+        id: laneLoader
+        anchors.fill: parent
+        active: tab.visible
+        onLoaded: Qt.callLater(tab.applyFocus)
+        sourceComponent: LaneView {
+            sourceModel: tab.sources
+            vstCatalog: tab.vstCatalog
+            vstInserts: tab.vstInserts
+            dspLibrary: tab.dspLibrary
+            resources: tab.processingResources
+            client: tab.client
+            running: tab.store?.engine.status === "running"
+            parameters: tab.store?.parameters || ({})
+            onLanesChanged: if (tab.pendingFocus) Qt.callLater(tab.applyFocus)
+            onRootSelected: lane => tab.followLane(lane)
+            onStageSelected: (lane, step) => {
+                tab.followLane(lane)
+                workspace.pick(step.stage)
+                tab.editing = true
+            }
         }
-        Meter {
-            id: meter
-            anchors.right: parent.right; anchors.rightMargin: 6
-            anchors.verticalCenter: parent.verticalCenter
-            width: 6; height: 26; meterModel: item.meterModel; channel: item.channel
-        }
-        MouseArea { anchors.fill: parent; onClicked: item.picked() }
+        enabled: !tab.editing
     }
 
-    Zone {
-        id: processingSplit
-        objectName: "processing-target-split"
+    Rectangle {
         anchors.fill: parent
-        anchors.margins: 10
-
-        Rectangle {
-            visible: !tab.showLanes
-            objectName: "processing-target-rail"
-            SplitView.minimumWidth: Math.min(110, processingSplit.width / 3)
-            SplitView.preferredWidth: 180
-            SplitView.maximumWidth: Math.max(SplitView.minimumWidth, processingSplit.width / 2)
-            color: Theme.bgSurface; radius: Theme.radiusCard; border.color: Theme.borderStrong
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 6
-                spacing: 4
-                ActionButton {
-                    objectName: "pick-overview"
-                    Layout.fillWidth: true
-                    text: qsTr("Vue d’ensemble")
-                    highlighted: tab.showOverview
-                    onClicked: tab.showOverview = true
-                }
-                ActionButton {
-                    id: laneButton
-                    objectName: "pick-lanes"
-                    Layout.fillWidth: true
-                    text: qsTr("Couloirs")
-                    onClicked: tab.showLanes = true
-                }
-                SectionLabel { text: qsTr("Sources"); leftPadding: Theme.space1 }
-                ListView {
-                    id: sourceList
-                    objectName: "list-processing-sources"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    spacing: 2
-                    model: tab.sources
-                    ScrollBar.vertical: Styled.ScrollBar {}
-                    delegate: RailItem {
-                        required property var model
-                        objectName: "pick-" + model.sourceId
-                        width: sourceList.width
-                        meterModel: tab.store?.meterModel(model.sourceId) ?? null
-                        title: model.name
-                        detail: model.sourceId + " · " + Contract.inputSummary(model.inputs)
-                        current: !tab.showOverview && tab.scope === "source" && model.sourceId === tab.sourceId
-                        onPicked: tab.show(model.sourceId)
-                    }
-                    Text {
-                        anchors.centerIn: parent
-                        visible: !tab.sources || tab.sources.count === 0
-                        text: "Aucune source"
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSmall
-                    }
-                }
-                SectionLabel { text: qsTr("Sorties"); leftPadding: Theme.space1 }
-                RailItem {
-                    objectName: "pick-master"
-                    Layout.fillWidth: true
-                    meterModel: tab.store?.meterModel("master") ?? null; channel: "left"
-                    title: "Master"
-                    detail: Contract.outputChannelsLabel(tab.store?.outputChannels, "master")
-                    current: !tab.showOverview && tab.scope === "output" && tab.output === "master"
-                    onPicked: tab.showOutput("master")
-                }
-                RailItem {
-                    objectName: "pick-cue"
-                    Layout.fillWidth: true
-                    meterModel: tab.store?.meterModel("cue") ?? null; channel: "left"
-                    title: "Cue"
-                    detail: Contract.outputChannelsLabel(tab.store?.outputChannels, "cue")
-                    current: !tab.showOverview && tab.scope === "output" && tab.output === "cue"
-                    onPicked: tab.showOutput("cue")
-                }
-            }
+        color: Theme.bgCanvas
+        visible: tab.editing
+        Shortcut {
+            sequence: "Escape"
+            enabled: tab.visible && tab.editing && !workspace.sheetRequest
+            onActivated: tab.closeEditor()
         }
-
         ColumnLayout {
-            visible: !tab.showLanes
-            SplitView.fillWidth: true
-            spacing: 6
-            ProcessingOverview {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: tab.showOverview
-                resource: tab.overviewResource
-                store: tab.store
-                connected: tab.client?.connected === true
-                onStageSelected: function (scope, target, stage) {
-                    if (scope === "output")
-                        tab.showOutput(target);
-                    else
-                        tab.show(target);
-                    workspace.pick(stage);
+            anchors.fill: parent
+            RowLayout {
+                ActionButton {
+                    objectName: "lane-close-editor"
+                    text: qsTr("Retour à la carte")
+                    onClicked: tab.closeEditor()
                 }
-            }
-            Text {
-                visible: !tab.showOverview && tab.notice !== ""
-                Layout.fillWidth: true
-                text: tab.notice
-                color: Theme.warn
-                font.pixelSize: Theme.fontSmall
-                elide: Text.ElideRight
+                Label {
+                    Layout.fillWidth: true
+                    color: Theme.warn
+                    elide: Text.ElideRight
+                    text: tab.notice
+                }
             }
             ProcessingWorkspace {
                 dspLibrary: tab.dspLibrary
@@ -221,35 +142,13 @@ Item {
                                                     : tab.processingResources?.output(tab.output)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                visible: !tab.showOverview && (tab.scope === "output" || tab.source !== null)
+                visible: tab.scope === "output" || tab.source !== null
                 client: tab.client
                 store: tab.store
                 curves: tab.curves
                 scope: tab.scope
                 target: tab.scope === "source" ? tab.sourceId : tab.output
                 source: tab.source
-            }
-        }
-        Loader {
-            id: laneLoader
-            SplitView.fillWidth: true
-            active: tab.showLanes && tab.visible
-            visible: active
-            sourceComponent: LaneView {
-                sourceModel:tab.sources
-                vstCatalog: tab.vstCatalog
-                vstInserts: tab.vstInserts
-                dspLibrary: tab.dspLibrary
-                resources: tab.processingResources
-                client: tab.client
-                running: tab.store?.engine.status === "running"
-                parameters: tab.store?.parameters || ({})
-                onBackRequested: { tab.showLanes = false; laneButton.forceActiveFocus() }
-                onStageSelected: (lane, step) => {
-                    if (lane.kind === "source") tab.show(lane.sourceId)
-                    else if (lane.kind === "output") tab.showOutput(lane.outputId)
-                    workspace.pick(step.stage)
-                }
             }
         }
     }

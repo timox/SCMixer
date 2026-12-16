@@ -8,10 +8,7 @@ import SCMixer.Theme
 import "../controls"
 import "LaneMap.js" as LaneMap
 
-// Surface de la carte (design system, Couloirs § 10) : la carte d'un couloir, ou une carte d'enchaînement
-// qui pose plusieurs couloirs côte à côte. La surface n'a pas de taille imposée par la fenêtre : on la
-// parcourt (barres de défilement, glisser du fond) et on la zoome. Le zoom est seulement optique ; le
-// niveau de détail (« Complètes / Compactes ») se choisit dans l'en-tête et reste affiché.
+// Une seule surface. Le cadrage reste indépendant des envois et du niveau de détail.
 Item {
     id: map
     required property var view
@@ -33,67 +30,88 @@ Item {
         handleSpacing: Theme.laneMapHandleSpacing, handleInset: Theme.laneMapHandleInset,
         linkRadius: Theme.laneMapLinkRadius, linkStub: Theme.laneMapLinkStub, compact: map.view.compactCards
     })
-    // Hors présentation Cartes, aucune carte n'est construite : ses objets ne doublent pas ceux des rangées.
-    readonly property var laneIds: !view.mapMode ? [] : view.chain ? view.chain.lanes.filter(id => view.lanes.some(l => l.id === id))
-                                              : view.currentLane && view.lanes.some(l => l.id === view.currentLane) ? [view.currentLane] : []
-    readonly property bool framed: !!view.chain
-    // Taille de chaque couloir, pour poser les cadres d'un enchaînement côte à côte par défaut.
+    // Une mise à jour des réglages ne doit pas recréer les délégués ni interrompre un glisser.
+    readonly property string laneKey: JSON.stringify(view.displayedLanes)
+    readonly property var laneIds: JSON.parse(laneKey)
     readonly property var sizes: laneIds.map(id => {
         const m = LaneMap.laneMap(view.lanes, id, view.mapOptions(id))
         const l = m ? LaneMap.mapLayout(m, metrics, view.placementsFor(id)) : {width: 0, height: 0}
-        return {w: l.width + (framed ? 2 * Theme.laneMapGroupPadding : 0),
-                h: l.height + (framed ? Theme.laneMapGroupHeaderHeight + 2 * Theme.laneMapGroupPadding : 0)}
+        return {w: l.width + 2 * Theme.laneMapGroupPadding,
+                h: l.height + Theme.laneMapGroupHeaderHeight + 2 * Theme.laneMapGroupPadding}
     })
     property var liveFrames: ({})
-    readonly property var frames: {
-        const result = {}
-        let x = 0
-        laneIds.forEach((id, i) => {
-            const saved = framed && view.chain ? view.chainFramesFor(view.chain.id)[id] : null
-            const live = liveFrames[id]
-            result[id] = live || (saved ? {x: saved.x, y: saved.y} : {x, y: 0})
-            x += (sizes[i]?.w ?? 0) + Theme.laneMapSideGap
-        })
-        return result
-    }
+    readonly property var layoutFrames: LaneMap.sessionLayout(view.listedLanes, sizes, Theme.laneMapSideGap, view.sessionFrames)
+    readonly property var frames: Object.assign({}, layoutFrames, liveFrames)
     readonly property real worldWidth: laneIds.reduce((w, id, i) => Math.max(w, (frames[id]?.x ?? 0) + (sizes[i]?.w ?? 0)), 0)
     readonly property real worldHeight: laneIds.reduce((h, id, i) => Math.max(h, (frames[id]?.y ?? 0) + (sizes[i]?.h ?? 0)), 0)
     readonly property int hiddenTotal: laneIds.reduce((n, id) => n + (LaneMap.laneMap(view.lanes, id, view.mapOptions(id))?.hiddenCount || 0), 0)
     objectName: "lane-map-canvas"
     clip: true
-    // Enchaînement : un lien accent relie l'envoi d'un couloir à l'arrivée correspondante du suivant.
     property int built: 0
     readonly property var chainLinks: {
-        if (!framed || built < 0) return []
+        if (built < 0) return []
         const result = []
-        for (let i = 0; i + 1 < laneIds.length; i++) {
-            const a = lanesRepeater.itemAt(i), b = lanesRepeater.itemAt(i + 1)
-            const from = a?.nodeBox(laneIds[i] + "#to#" + laneIds[i + 1]), to = b?.nodeBox(laneIds[i + 1] + "#from#" + laneIds[i])
-            if (!from || !to) continue
-            result.push({id: laneIds[i] + "→" + laneIds[i + 1],
-                         path: LaneMap.route({x: from.x + from.w, y: from.y + from.h / 2, side: "right"},
-                                            {x: to.x, y: to.y + to.h / 2, side: "left"}, metrics, Theme.laneMapSideGap / 2)})
+        const index = new Map(laneIds.map((id, i) => [id, i]))
+        for (const lane of view.listedLanes) {
+            if (!index.has(lane.id)) continue
+            const a = lanesRepeater.itemAt(index.get(lane.id))
+            for (const d of lane.destinations || []) {
+                if (d.kind !== "lane" || !index.has(d.laneId)) continue
+                const b = lanesRepeater.itemAt(index.get(d.laneId))
+                const from = a?.nodeBox(lane.id + "#to#" + d.laneId)
+                const to = b?.nodeBox(d.laneId + "#from#" + lane.id)
+                if (!from || !to) continue
+                result.push({id: lane.id + "→" + d.laneId, mute: !!d.mute,
+                    path: LaneMap.route({x: from.x + from.w, y: from.y + from.h / 2, side: "right"},
+                                       {x: to.x, y: to.y + to.h / 2, side: "left"}, metrics, Theme.laneMapSideGap / 2)})
+            }
         }
         return result
     }
 
-    // La molette zoome autour du pointeur. Les boutons gardent le coin haut-gauche de la vue : − puis +
-    // ramène exactement la même vue (un point d'ancrage central serait rogné en bord de surface).
+    readonly property real sessionZoom: pan.width > 0 && pan.height > 0
+        ? LaneMap.fitZoom(worldWidth + 2 * Theme.space4, worldHeight + 2 * Theme.space4, pan.width, pan.height, 0, 1) : 1
+    property string focusId: ""
+    property bool automatic: true
     function zoomAt(value, anchor) {
-        const point = anchor || Qt.point(0, 0)
-        const next = Math.max(Theme.laneMapZoomMin, Math.min(Theme.graphZoomMax, value))
-        const worldX = (pan.contentX + point.x) / zoom, worldY = (pan.contentY + point.y) / zoom
+        if (value <= sessionZoom && (sessionZoom < 1 || zoom > 1) && value < zoom) { fit(); return }
+        automatic = false
+        const point = anchor || Qt.point(pan.width / 2, pan.height / 2)
+        const next = Math.max(Math.min(sessionZoom, Theme.laneMapZoomMin), Math.min(Theme.graphZoomMax, value))
+        const dx = point.x - pan.width / 2, dy = point.y - pan.height / 2
+        const x = (pan.contentX + dx) / zoom, y = (pan.contentY + dy) / zoom
         zoom = next
-        pan.contentX = Math.max(0, worldX * next - point.x)
-        pan.contentY = Math.max(0, worldY * next - point.y)
+        pan.contentX = Math.max(0, Math.min(worldWidth * next, x * next - dx))
+        pan.contentY = Math.max(0, Math.min(worldHeight * next, y * next - dy))
     }
-    // « Ajuster » : réduit seulement si la carte ne tient pas, jamais au-delà de 100 %.
-    function fit() {
-        if (pan.width <= 0 || pan.height <= 0) return
-        zoom = LaneMap.fitZoom(worldWidth + 2 * Theme.space4, worldHeight + 2 * Theme.space4, pan.width, pan.height, Theme.laneMapZoomMin, 1)
-        pan.contentX = 0
-        pan.contentY = 0
+    function reframe() {
+        if (!automatic || pan.width <= 0 || pan.height <= 0 || !laneIds.length) return
+        const i = laneIds.indexOf(focusId)
+        const box = sizes[i], origin = frames[focusId]
+        if (i < 0 || !box || !origin) {
+            focusId = ""
+            zoom = sessionZoom
+            pan.contentX = worldWidth * zoom / 2
+            pan.contentY = worldHeight * zoom / 2
+            return
+        }
+        zoom = LaneMap.fitZoom(box.w + 2 * Theme.space4, box.h + 2 * Theme.space4, pan.width, pan.height, 0, 1)
+        pan.contentX = (origin.x + box.w / 2) * zoom
+        pan.contentY = (origin.y + box.h / 2) * zoom
     }
+    function focusLane(id) {
+        pan.cancelFlick()
+        focusId = id
+        automatic = true
+        reframe()
+    }
+    function fit() { focusLane("") }
+    onLaneKeyChanged: {
+        if (focusId && !laneIds.includes(focusId)) automatic = true
+        Qt.callLater(reframe)
+    }
+    onWorldWidthChanged: Qt.callLater(reframe)
+    onWorldHeightChanged: Qt.callLater(reframe)
     // Point d'insertion sous le pointeur pour un traitement glissé depuis la bibliothèque.
     function offerAt(offer, pointer, px, py) {
         const p = pointer.mapToItem(world, px, py)
@@ -104,6 +122,7 @@ Item {
         return null
     }
     function moveFrame(id, delta) {
+        automatic = false
         const base = frames[id]
         if (!map.frameOrigin[id]) map.frameOrigin = Object.assign({}, map.frameOrigin, {[id]: {x: base.x, y: base.y}})
         const o = map.frameOrigin[id]
@@ -111,18 +130,13 @@ Item {
     }
     property var frameOrigin: ({})
     function releaseFrame(id) {
-        if (liveFrames[id] && view.chain) view.saveChainFrame(view.chain.id, id, liveFrames[id])
+        if (liveFrames[id]) view.saveFrame(id, liveFrames[id])
         const next = Object.assign({}, liveFrames), origins = Object.assign({}, frameOrigin)
         delete next[id]
         delete origins[id]
         liveFrames = next
         frameOrigin = origins
     }
-    onLaneIdsChanged: {
-        pan.contentX = 0
-        pan.contentY = 0
-    }
-
     // ---- En-tête de la carte : nom, compte, M / S, étapes cachées, détail, zoom ------------------------
     Rectangle {
         id: header
@@ -134,7 +148,7 @@ Item {
         readonly property var lane: map.view.lanes.find(l => l.id === map.view.currentLane) ?? null
         TapHandler {
             acceptedButtons: Qt.RightButton
-            enabled: !map.framed && !!header.lane
+            enabled: !!header.lane
             onTapped: eventPoint => map.menus.openLane(header.lane.id, header, eventPoint.position)
         }
         RowLayout {
@@ -143,12 +157,12 @@ Item {
             anchors.rightMargin: Theme.space2
             spacing: Theme.space2
             LaneKindBadge {
-                visible: !map.framed && !!header.lane
+                visible: !!header.lane
                 kind: header.lane?.kind ?? ""
             }
             Label {
                 objectName: "lane-map-title"
-                text: map.framed ? qsTr("Enchaînement") : header.lane?.name ?? qsTr("Aucun couloir")
+                text: header.lane?.name ?? qsTr("Aucun couloir")
                 color: Theme.textStrong
                 font.weight: Font.DemiBold
                 font.pixelSize: Theme.fontCaption
@@ -158,15 +172,14 @@ Item {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 elide: Text.ElideRight
-                text: map.framed ? map.laneIds.map(id => map.view.lanes.find(l => l.id === id)?.name).join(" → ")
-                                 : header.lane ? map.view.laneMeta(header.lane.id) : ""
+                text: header.lane ? map.view.laneMeta(header.lane.id) : ""
                 color: Theme.textMuted
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fontMonoSmall
             }
             Toggle {
                 objectName: "lane-map-mute"
-                visible: !map.framed && header.lane?.canMute === true
+                visible: header.lane?.canMute === true
                 Layout.preferredWidth: Theme.laneMapGroupHeaderHeight - Theme.space2
                 hint: qsTr("Muet")
                 label: qsTr("M")
@@ -178,7 +191,7 @@ Item {
             }
             Toggle {
                 objectName: "lane-map-solo"
-                visible: !map.framed && header.lane?.canSolo === true
+                visible: header.lane?.canSolo === true
                 Layout.preferredWidth: Theme.laneMapGroupHeaderHeight - Theme.space2
                 hint: qsTr("Solo")
                 label: qsTr("S")
@@ -242,7 +255,7 @@ Item {
                 objectName: "lane-map-zoom-out"
                 text: "−"
                 Accessible.name: qsTr("Réduire le zoom de la carte")
-                enabled: map.zoom > Theme.laneMapZoomMin
+                enabled: map.zoom > Math.min(map.sessionZoom, Theme.laneMapZoomMin)
                 onClicked: map.zoomAt(map.zoom / 1.2)
             }
             ActionButton {
@@ -261,7 +274,7 @@ Item {
             }
             ActionButton {
                 objectName: "lane-map-fit"
-                text: qsTr("Ajuster")
+                text: qsTr("Tout voir")
                 onClicked: map.fit()
             }
         }
@@ -278,9 +291,9 @@ Item {
         Canvas {
             id: grid
             anchors.fill: parent
-            readonly property real step: Theme.gridStep * map.zoom
-            readonly property real offsetX: -pan.contentX % step
-            readonly property real offsetY: -pan.contentY % step
+            readonly property real step: Math.max(Theme.space2, Theme.gridStep * map.zoom)
+            readonly property real offsetX: (pan.width / 2 - pan.contentX) % step
+            readonly property real offsetY: (pan.height / 2 - pan.contentY) % step
             onStepChanged: requestPaint()
             onOffsetXChanged: requestPaint()
             onOffsetYChanged: requestPaint()
@@ -295,19 +308,16 @@ Item {
                         ctx.fillRect(x, y, 1, 1)
             }
         }
-        LaneBackdrop {
-            visible: !map.framed
-            kind: header.lane?.kind ?? ""
-        }
         Flickable {
             id: pan
+            onWidthChanged: Qt.callLater(map.reframe)
+            onHeightChanged: Qt.callLater(map.reframe)
+            onMovementStarted: map.automatic = false
             objectName: "lane-map-pan"
             anchors.fill: parent
-            // Surface sans limite : au-delà du dernier bloc, de la place pour en déplacer un plus loin.
-            // Le contenu ne rétrécit jamais sous la vue en cours : un réglage qui recalcule la carte ne recale
-            // plus le défilement (image qui tremblait pendant le réglage d'un potentiomètre).
-            contentWidth: Math.max(width + contentX, (map.worldWidth + 2 * Theme.space4 + Theme.laneMapSurfaceMargin) * map.zoom)
-            contentHeight: Math.max(height + contentY, (map.worldHeight + 2 * Theme.space4 + Theme.laneMapSurfaceMargin) * map.zoom)
+            // Une demi-fenêtre autour du monde permet de centrer même le premier ou le dernier cadre.
+            contentWidth: width + map.worldWidth * map.zoom
+            contentHeight: height + map.worldHeight * map.zoom
             boundsBehavior: Flickable.StopAtBounds
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton
             ScrollBar.horizontal: Styled.ScrollBar {}
@@ -327,8 +337,8 @@ Item {
             Item {
                 id: world
                 objectName: "lane-map-world"
-                x: Theme.space4 * map.zoom
-                y: Theme.space4 * map.zoom
+                x: pan.width / 2
+                y: pan.height / 2
                 width: map.worldWidth
                 height: map.worldHeight
                 scale: map.zoom
@@ -340,10 +350,11 @@ Item {
                         required property var modelData
                         objectName: "lane-chain-link-" + modelData.id
                         anchors.fill: parent
-                        z: 1
+                        z: -1
                         preferredRendererType: Shape.CurveRenderer
                         ShapePath {
-                            strokeColor: Theme.accent
+                            strokeColor: chainLink.modelData.mute ? Theme.textMuted : Theme.accent
+                            strokeStyle: chainLink.modelData.mute ? ShapePath.DashLine : ShapePath.SolidLine
                             strokeWidth: Theme.laneMapLinkWidthSelected
                             fillColor: "transparent"
                             PathSvg { path: chainLink.modelData.path }
@@ -360,7 +371,6 @@ Item {
                         view: map.view
                         canvas: map
                         laneId: modelData
-                        framed: map.framed
                         x: map.frames[modelData]?.x ?? 0
                         y: map.frames[modelData]?.y ?? 0
                         onFrameMoved: delta => map.moveFrame(modelData, delta)

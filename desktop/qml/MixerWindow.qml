@@ -18,7 +18,6 @@ FenetrePanneaux {
     property var recordingResource: null
     property var processingResources: null
     property var sourceCommands: null
-    property var overviewResource: null
     property var apiDescription: null
     property var engineCommands: null
     property var vstInserts: null
@@ -309,16 +308,28 @@ FenetrePanneaux {
             preferences.sync()
             const stored = JSON.parse(preferences.value("espaces", "[]"))
             if (Array.isArray(stored)) {
-                const noms = new Set(familles.map(f => f.label.toLowerCase()))
+                const noms = new Set()
                 personnalisations.forEach(e => dispositions.delete(e.nom))
-                personnalisations = stored.filter(e => {
+                versionLue = stored.filter(e => {
                     const nom = typeof e?.nom === "string" ? e.nom.trim().toLowerCase() : ""
                     if (!nom || noms.has(nom) || !Array.isArray(e.panneaux)
                         || !e.panneaux.some(id => panneaux.some(p => p.objectName === id))) return false
                     noms.add(nom)
                     return true
                 })
-                versionLue = personnalisations
+                // Garder les clés d’origine pour la fusion avec les autres fenêtres.
+                // Réserver aussi les noms personnels avant de choisir un suffixe libre.
+                const reserves = new Set(familles.map(f => f.label.toLowerCase()))
+                personnalisations = versionLue.map(e => {
+                    const base = e.nom.trim()
+                    if (!reserves.has(base.toLowerCase())) return e
+                    let nom = base + " (personnel)"
+                    let numero = 2
+                    while (noms.has(nom.toLowerCase()) || reserves.has(nom.toLowerCase()))
+                        nom = base + " (personnel " + numero++ + ")"
+                    noms.add(nom.toLowerCase())
+                    return Object.assign({}, e, {nom: nom})
+                })
                 onglet = Math.max(0, onglets.indexOf(nomCourant))
                 erreurEspaces = ""
             } else {
@@ -346,10 +357,8 @@ FenetrePanneaux {
         }
     }
     function afficherTraitements(cible, sortie, stage) {
-        if (sortie) traitements.showOutput(cible)
-        else traitements.show(cible)
-        if (stage) traitements.workspace.pick(stage)
         ouvrir(processingPane)
+        traitements.focusTarget(cible, sortie, stage)
     }
     function afficherInsert(sourceId, instanceId) {
         ouvrir(vstSourcePane)
@@ -421,7 +430,7 @@ FenetrePanneaux {
                 return win.store.sources.count === 1 ? qsTr("1 source") : qsTr("%1 sources").arg(win.store.sources.count)
             if (win.espaceMesures) return win.masterOverview ? "Master" : measures.target?.label || ""
             const ws = traitements?.workspace
-            if (win.familleCourante !== Theme.traitements.label || !ws || traitements.showOverview || traitements.showLanes) return ""
+            if (win.familleCourante !== Theme.traitements.label || !ws || !traitements.editing) return ""
             const target = ws.isSource ? [ws.source?.displayName || ws.source?.name,ws.target].filter(Boolean).join(" · ") : ws.target
             const stage = ws.chain.find(entry => entry.stage === (ws.pickedStage || ws.selectedStage))
             return [target,stage?.label].filter(Boolean).join(" › ")
@@ -475,7 +484,7 @@ FenetrePanneaux {
         }
         ToggleSwitch {
             objectName: "measures-follow"
-            label: qsTr("Suivre la sélection de Traitements")
+            label: qsTr("Suivre la sélection des couloirs")
             checked: measures.followProcessing
             onToggled: value => measures.followProcessing = value
         }
@@ -588,16 +597,14 @@ FenetrePanneaux {
                 objectName: "stage-editor"
                 dansOnglet: win.membres.includes(this)
                 famille: Theme.traitements
-                titre: "Chaîne de traitements"
+                titre: "Couloirs"
                 ouvert: false
                 SplitView.preferredHeight: 450
                 ProcessingTab {
-                    onInsertRequested: (id, instanceId) => win.afficherInsert(id, instanceId)
                     dspLibrary: win.dspLibrary
                     vstCatalog: win.vstInserts?.catalog || null
                     vstInserts: win.vstInserts
                     id: traitements
-                    overviewResource: win.overviewResource
                     processingResources: win.processingResources
                     objectName: "processing"
                     anchors.fill: parent
@@ -752,7 +759,7 @@ FenetrePanneaux {
                 ouvert: false
                 EngineTab {
                     onJournalRequested: message => { win.ouvrir(logPane); diagnosticJournal.showMessage(message) }
-                    onLanesRequested: { win.ouvrir(processingPane); traitements.showLanes = true }
+                    onLanesRequested: { win.ouvrir(processingPane); traitements.editing = false }
                     notifications: win.engineLog; commands: win.engineCommands; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
             }
             Panneau {

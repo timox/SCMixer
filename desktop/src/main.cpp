@@ -153,6 +153,7 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
                                       if (firstSourcePage)
                                           QMetaObject::invokeMethod(processing, "show", Q_ARG(QVariant, sourceId));
                                       showPanel(1);
+                                      processing->setProperty("editing", true);
                                       workspace->setProperty("page", page);
                                   }});
                     if (target->isSource() && ui.value("page").toString() == QStringLiteral("eq")) {
@@ -290,8 +291,6 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Processing", &processing);
     ApiDocument apiDescription(&api, ApiRoutes::getOpenapiJson(), &app, ApiDocument::Retention::LastConfirmed);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "ApiDescription", &apiDescription);
-    ApiDocument overview(&api, ApiRoutes::getProcessingOverview(), &app);
-    qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Overview", &overview);
     VstInserts inserts(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Inserts", &inserts);
     EngineCommands engineCommands(&api, &app);
