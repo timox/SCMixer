@@ -4,11 +4,13 @@
   var source = ~mxSources[sourceId], program = source[\laneProgram];
   var record = program[\records][stepId], group = source[\group], width = source[\width];
   var path = source[\file][\path], file = SoundFile.openRead(path), frames, channels;
+  var direct, finish, block = ~mxServer.options.blockSize;
   var answer, cond = Condition(false), resp, cursor = 2, parseNode;
   var commands = List.new, defs = Set.new, found = false, started = false, add, insert, pending;
   if(file.isNil) { Error("Fichier audio illisible").throw };
   channels = file.numChannels;
   frames = (file.numFrames * (~mxServer.sampleRate / file.sampleRate)).round.asInteger;
+  direct = (channels == width) and: { file.sampleRate == ~mxServer.sampleRate };
   file.close;
   if(frames <= 0) { Error("Fichier audio vide").throw };
   resp = OSCFunc({ |msg|
@@ -72,8 +74,10 @@
     }
   };
   commands.add([\g_new, 1, 0, 0]);
-  commands.add([\b_alloc, 0, 65536, channels]);
-  commands.add([\b_read, 0, path, 0, 65536, 0, 1]);
+  if(direct.not) {
+    commands.add([\b_alloc, 0, 65536, channels]);
+    commands.add([\b_read, 0, path, 0, 65536, 0, 1])
+  };
   parseNode = {
     var id = answer[cursor], size = answer[cursor+1];
     cursor = cursor + 2;
@@ -98,7 +102,7 @@
           add.(tap, (bus:record[\bus], left:0)); found = true
         }
         { stage == \input } {
-          add.(~mxLaneFileDef.(width,channels), (bus:source[\bus].index,buf:0,playing:1,loop:0,replace:1,level:1));
+          add.(~mxLaneFileDef.(width,channels,direct), (bus:source[\bus].index,buf:0,playing:1,loop:0,replace:1,level:1));
           started = true
         }
         { [\laneMeter,\laneRecord].includes(kind) } {}
@@ -116,6 +120,10 @@
   };
   parseNode.value;
   if(started.not or: { found.not }) { Error("Trajet du fichier à l’enregistreur introuvable").throw };
-  Score.write(commands.collect { |cmd| [0, cmd] }.asArray ++ [[frames / ~mxServer.sampleRate, [0]]], filename, (tempo:1));
-  frames.asString
+  // Commands run before the corresponding block. Release the group and any
+  // open disk buffer in the first block after the last source sample.
+  finish = [(frames.roundUp(block) + (block / 2)) / ~mxServer.sampleRate, [\n_free, 1]];
+  if(direct.not) { finish = finish.add([\b_free, 0]) };
+  Score.write(commands.collect { |cmd| [0, cmd] }.asArray ++ [finish], filename, (tempo:1));
+  frames.asString ++ if(direct) { "|input" } { "" }
 }

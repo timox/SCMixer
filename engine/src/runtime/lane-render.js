@@ -32,7 +32,12 @@ export async function finishWave(file, { frames, channels, sampleRate, sampleFor
       if (tag === 'fact' && size >= 4) fact = start;
       if (tag === 'data') {
         const bytes = frames * stride;
-        if (!valid || size < bytes || size > bytes + blockSize * stride || (await handle.stat()).size < start + size)
+        if (
+          !valid ||
+          size < bytes ||
+          size > (Math.ceil(frames / blockSize) + 1) * blockSize * stride ||
+          (await handle.stat()).size < start + size
+        )
           invalid();
         const end = start + bytes + (bytes % 2);
         header.writeUInt32LE(end - 8, 4);
@@ -56,6 +61,7 @@ export async function renderLane({
   file,
   executable,
   vstExtension,
+  input,
   signal,
   options,
   channels,
@@ -66,7 +72,10 @@ export async function renderLane({
   try {
     const score = path.join(dir, 'score.osc'),
       tmp = path.join(dir, 'render.wav');
-    const frames = Number(await prepare(score));
+    const [length, mode] = String(await prepare(score)).split('|');
+    const frames = Number(length);
+    const direct = mode === 'input';
+    if (direct && !input) throw Error('Source du rendu indisponible.');
     signal.throwIfAborted();
     if (!Number.isSafeInteger(frames) || frames <= 0) throw Error('Durée de rendu indisponible.');
     const bytes = frames * channels * SAMPLE_FORMAT_BYTES[sampleFormat];
@@ -88,7 +97,7 @@ export async function renderLane({
       '-D',
       0,
       '-i',
-      0,
+      direct ? channels : 0,
       '-o',
       channels,
       '-z',
@@ -103,7 +112,7 @@ export async function renderLane({
       memSize,
       '-N',
       score,
-      '_',
+      direct ? input : '_',
       tmp,
       sampleRate,
       'WAV',

@@ -13,6 +13,7 @@ async function render(name) {
   assert.equal(presets.length, name === 'active' ? 1 : 0);
   await renderLane({
     file,
+    input: path.join(dir, 'source.wav'),
     executable,
     vstExtension,
     sampleRate,
@@ -23,7 +24,7 @@ async function render(name) {
     prepare: async (score) => {
       await fs.copyFile(path.join(dir, osc), score);
       for (const preset of presets) await fs.copyFile(path.join(dir, preset), score + preset.slice(osc.length));
-      return sampleRate;
+      return sampleRate + '|input';
     },
   });
   const wave = await fs.readFile(file);

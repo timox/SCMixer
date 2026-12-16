@@ -175,11 +175,13 @@ async function runWithFixture(testFile) {
   try {
     const result = await runSclang(file);
     if (result.output.includes('MX-TEST-OK')) {
-      const frames = Number(/MX-TEST-RENDER (\d+)/.exec(result.output)?.[1]);
+      const duration = /MX-TEST-RENDER (\d+\|input)/.exec(result.output)?.[1];
+      const frames = Number(duration?.split('|')[0]);
       assert.ok(frames > 0);
       const output = path.join(dir, 'offline.wav');
       await renderLane({
         file: output,
+        input: path.join(dir, 'mx-source-file-test.wav'),
         channels: 2,
         sampleRate: frames,
         sampleFormat: 'float',
@@ -188,7 +190,7 @@ async function runWithFixture(testFile) {
         executable: process.env.SCSYNTH_PATH || path.join(path.dirname(sclang), 'scsynth.exe'),
         prepare: (score) => {
           fs.copyFileSync(path.join(dir, 'score.osc'), score);
-          return frames;
+          return duration;
         },
       });
       const wave = fs.readFileSync(output);

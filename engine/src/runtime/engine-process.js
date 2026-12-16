@@ -1327,6 +1327,7 @@ export class EngineProcess extends EventEmitter {
         script + '.load.value(' + [JSON.stringify(source.id), JSON.stringify(step.id), quote(score)].join(',') + ')',
       );
     job.done = renderLane({
+      input: source.file.path,
       vstExtension: this.#ctx?.vstExtension,
       prepare,
       file,

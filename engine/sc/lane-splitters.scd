@@ -95,11 +95,14 @@
 // Lecteur de fichier : lecture en continu depuis le disque, à la vitesse corrigée par BufRateScale (rééchantillonnage
 // cubique de VDiskIn quand la fréquence du fichier diffère de celle du serveur). Un fichier mono alimente tous les
 // canaux ; un fichier plus large que le couloir est replié canal par canal et atténué en proportion.
-~mxLaneFileDef = { |width, channels|
+~mxLaneFileDef = { |width, channels, nrtInput=false|
   SynthDef(~mxDefName.(("laneFile" ++ channels).asSymbol, width), { |bus, buf, playing=0, loop=1, replace=0, level=1|
     var input = In.ar(bus, width);
     var run = VarLag.kr(playing, 0.01, warp:\linear);
-    var file = VDiskIn.ar(channels, buf, BufRateScale.kr(buf) * (run > 0), loop).asArray;
+    // scsynth -N places matching file channels immediately after the output buses.
+    var file = if(nrtInput) { In.ar(width, channels).asArray } {
+      VDiskIn.ar(channels, buf, BufRateScale.kr(buf) * (run > 0), loop).asArray
+    };
     var fold = (width / channels).min(1);
     var sig = Array.fill(width, { |i|
       var sources = (0..(channels-1)).select { |j| (j % width) == i };
