@@ -109,3 +109,8 @@ try {
     Write-Output "Journal : $($lab.FullName)/bench.log"
 }
 if ($output -notmatch '(?m)^MX-VST-OK reprise\s*$' -or $lang.ExitCode -ne 0) { throw 'Échec du banc VST3' }
+
+if ($RecallOnly) {
+    node (Join-Path $PSScriptRoot 'vst3-render.mjs') $lab.FullName (Join-Path $ScDir 'scsynth.exe') $ext $Parameter
+    if ($LASTEXITCODE -ne 0) { throw 'Échec du rendu hors ligne VST3' }
+}

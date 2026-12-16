@@ -69,7 +69,7 @@ public:
     Q_INVOKABLE void setLaneSpectrum(const QStringList &points, QObject *owner, QJSValue done);
     // Lecteur de fichier : relit le fichier depuis le début, sans modifier la session.
     Q_INVOKABLE void restartLaneFile(const QString &lane, const QString &step, QObject *owner, QJSValue done);
-    Q_INVOKABLE void recordLaneStep(const QString &lane, const QString &step, bool start, QObject *owner,
+    Q_INVOKABLE void recordLaneStep(const QString &lane, const QString &step, bool start, bool offline, QObject *owner,
                                     QJSValue done);
     Q_INVOKABLE void editLaneStep(const QString &lane, const QString &step, QVariantMap edit, qint64 revision,
                                   QObject *owner, QJSValue done);

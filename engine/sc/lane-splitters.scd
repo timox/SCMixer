@@ -67,7 +67,6 @@
       linear + (((x - linear) / divisor).tanh * span)
     };
     var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };
-    var tick = Impulse.kr(10);
     var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };
     // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.
     var weights = Array.fill(8,{ |i|
@@ -75,7 +74,7 @@
       (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)
     }).normalizeSum;
     var interpolate = { |samples| Mix.new(samples * weights) };
-    var even = input, odd, processed, peak, gain;
+    var even = input, odd, processed;
     if(twice) {
       var taps = delayed.(input);
       even = taps[4]; odd = interpolate.(taps);
@@ -84,9 +83,12 @@
     } {
       processed = shape.(even);
     };
-    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\max),tick);
-    gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);
-    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);
+    if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
+      var tick = Impulse.kr(10);
+      var peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\max),tick);
+      var gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);
+      SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);
+    };
     ReplaceOut.ar(bus,processed);
   })
 };
@@ -95,11 +97,14 @@
 // Lecteur de fichier : lecture en continu depuis le disque, à la vitesse corrigée par BufRateScale (rééchantillonnage
 // cubique de VDiskIn quand la fréquence du fichier diffère de celle du serveur). Un fichier mono alimente tous les
 // canaux ; un fichier plus large que le couloir est replié canal par canal et atténué en proportion.
-~mxLaneFileDef = { |width, channels|
+~mxLaneFileDef = { |width, channels, nrtInput=false|
   SynthDef(~mxDefName.(("laneFile" ++ channels).asSymbol, width), { |bus, buf, playing=0, loop=1, replace=0, level=1|
     var input = In.ar(bus, width);
     var run = VarLag.kr(playing, 0.01, warp:\linear);
-    var file = VDiskIn.ar(channels, buf, BufRateScale.kr(buf) * (run > 0), loop).asArray;
+    // scsynth -N places matching file channels immediately after the output buses.
+    var file = if(nrtInput) { In.ar(width, channels).asArray } {
+      VDiskIn.ar(channels, buf, BufRateScale.kr(buf) * (run > 0), loop).asArray
+    };
     var fold = (width / channels).min(1);
     var sig = Array.fill(width, { |i|
       var sources = (0..(channels-1)).select { |j| (j % width) == i };

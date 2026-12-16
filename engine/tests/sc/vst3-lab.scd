@@ -2,6 +2,7 @@
 // Signaux de banc sur des bus privés ; aucun Out vers les sorties matérielles.
 var dir = "SCMIXER_VST_LAB".getenv, ext = "SCMIXER_VST_EXT".getenv, path = "SCMIXER_VST_EFFECT".getenv;
 var param = "SCMIXER_VST_PARAMETER".getenv, value = "SCMIXER_VST_VALUE".getenv.asFloat;
+var makeScore = (thisProcess.nowExecutingPath.dirname.dirname.dirname +/+ "sc/lane-render.scd").load;
 var s = Server(\vstLab, NetAddr("127.0.0.1", "SCMIXER_VST_SERVER_PORT".getenv.asInteger));
 var check = { |ok, why| if(ok.not) { Error(why).throw } };
 var marker = { |name| File.use(dir +/+ name, "w", { |f| f.write("ok") }) };
@@ -101,7 +102,25 @@ s.waitForBoot({
             ~mxSources[sourceId] = fixture;
             ~mxVstOpen.(sourceId,pluginId,path,snapshot,false,"mix");
             ~mxVstOrder.(sourceId,[\input,pluginId,\mix]);
-            ~mxVstBypass.(sourceId,pluginId,true);
+            // Le mix sert de point de prélèvement après le retour VST3.
+            {
+                var file = SoundFile.new, rate = s.sampleRate.asInteger, records = Dictionary.new;
+                var input = dir +/+ "source.wav";
+                file.headerFormat_("WAV").sampleFormat_("float").numChannels_(2).sampleRate_(rate);
+                check.(file.openWrite(input), "source du rendu");
+                file.writeData(FloatArray.fill(rate * 2, { |i|
+                    var ch = i % 2;
+                    sin(2pi * [223,419][ch] * i.div(2) / rate) * [0.2,0.1][ch]
+                }));
+                file.close;
+                records["tap"] = (node:mix,bus:sourceBus.index);
+                fixture[\laneProgram] = (records:records,info:Dictionary.new);
+                fixture[\file] = (path:input); fixture[\order] = [\input,\mix];
+                makeScore.(sourceId,"tap",dir +/+ "active.osc");
+                ~mxVstBypass.(sourceId,pluginId,true);
+                makeScore.(sourceId,"tap",dir +/+ "bypass.osc");
+                File.use(dir +/+ "rate", "w", { |f| f.write(rate.asString) });
+            }.value;
             ~mxVstRemove.(sourceId,pluginId); ~mxVstForget.(sourceId,pluginId);
             fixture[\width] = 8;
             try { ~mxVstOpen.(sourceId,pluginId,path) } { |err| rejected = err.errorString.contains("VST3_LAYOUT") };

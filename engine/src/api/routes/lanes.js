@@ -121,7 +121,11 @@ function presentLane(lane, session, engine, variants) {
       step.stage === 'bandCompressor' ||
       typeof step.settings?.enabled === 'boolean' ||
       typeof step.settings?.bypass === 'boolean';
-    if (step.stage === 'laneRecord') step.recording = engine.laneRecording(step.id);
+    if (step.stage === 'laneRecord') {
+      step.recording = engine.laneRecording(step.id);
+      const root = rootLane(lanes, lane);
+      if (session.sources.some((s) => s.id === root?.sourceId && s.file)) step.recording.canRender = true;
+    }
     if (step.type === 'vst3') {
       const state = inserts.find((r) => r.instanceId === step.id);
       step.status = state?.status ?? 'unavailable';
@@ -371,9 +375,17 @@ export function registerLaneRoutes(api, engine, variants) {
     api.post(
       `/lanes/:id/steps/:stepId/record/${action}`,
       route(async (req, res) => {
-        parse(z.strictObject({}), req.body ?? {}, 'Corps');
-        const run = action === 'start' ? engine.startLaneRecording : engine.stopLaneRecording;
-        res.json(await run.call(engine, req.params.id, req.params.stepId));
+        const body = parse(
+          z.strictObject(action === 'start' ? { offline: z.boolean().optional() } : {}),
+          req.body ?? {},
+          'Corps',
+        );
+        const { id, stepId } = req.params;
+        res.json(
+          action === 'start'
+            ? await engine.startLaneRecording(id, stepId, body.offline)
+            : await engine.stopLaneRecording(id, stepId),
+        );
       }),
     );
   for (const method of ['post', 'delete'])

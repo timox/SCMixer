@@ -54,7 +54,7 @@ Button {
         }
         if (modelData.stage === "laneRecord") {
             const r = modelData.recording
-            return [[qsTr("Enregistrement"), r?.state === "recording" ? qsTr("En cours") : qsTr("Arrêt")],
+            return [[qsTr("Enregistrement"), r?.offline ? qsTr("Rendu…") : r?.state === "recording" ? qsTr("En cours") : qsTr("Arrêt")],
                     [qsTr("Fichier"), r?.file ? r.file.split(/[\\/]/).pop() : "—"]]
         }
         if (modelData.stage === "laneTone") {
