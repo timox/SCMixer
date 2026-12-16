@@ -364,7 +364,8 @@
       var pending;
       if(target.isNil) { Error("Ancre audio de couloir absente").throw };
       // Les blocs d'une même ancre se suivent : le successeur d'un enregistreur peut être dans le bloc suivant.
-      pending = pendingAt[target.nodeID] ?? { pendingAt[target.nodeID] = List.new };
+      if(pendingAt[target.nodeID].isNil) { pendingAt[target.nodeID] = List.new };
+      pending = pendingAt[target.nodeID];
       block[\ops].do { |op|
         var kind = op[\kind].asSymbol, file = if(kind == \laneFile) { program[\files][op[\id]] }, name = if(file.notNil) { file[\name] } { if(op[\definition].notNil) {
           op[\definition].replace("{width}",width.asString).asSymbol
