@@ -176,6 +176,8 @@ jobs:
           if (-not (Test-Path $setup)) { throw "Installateur absent : $setup" }
           $sum = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
           [IO.File]::WriteAllText((Join-Path $PWD 'installer/dist/SHA256SUMS.txt'), "$sum  SCMixer-$env:VERSION-Windows-Setup.exe`n")
+      # Le ZIP contient le Setup et son empreinte. Il reste dans Actions > Summary > Artifacts
+      # même si la création du brouillon échoue ensuite. Vérifier aussi le résultat du test ci-dessous.
       - name: Livrables Windows
         uses: actions/upload-artifact@v4
         with:
@@ -184,6 +186,10 @@ jobs:
             installer/dist/*.exe
             installer/dist/SHA256SUMS.txt
           if-no-files-found: error
+      # Sur un dossier temporaire du runner, le vrai Setup installe, répare la même version
+      # et vérifie que la session de test est préservée. Le contrôleur externe saute la page
+      # des prérequis (TimoxVasio et Node.js). Il ne simule pas une mise à niveau depuis 0.2.19.
+      # Les choix de version, dont le refus de rétrograder, sont testés dans controlscript.test.cjs.
       - name: Qualifier la réparation à version identique (installation isolée)
         shell: pwsh
         run: |
