@@ -100,11 +100,10 @@ Item {
     }
 
     // ---- Cadre d'enchaînement : titre, compte, « Ouvrir la carte ↗ » ; on le déplace par son titre ----
-    Rectangle {
+    LaneBackdrop {
         visible: laneItem.framed
-        anchors.fill: parent
+        kind: laneItem.lane?.kind ?? ""
         radius: Theme.radiusCard
-        color: Theme.bgPanel
         border.color: Theme.borderStrong
     }
     Item {
@@ -127,6 +126,7 @@ Item {
             width: parent.width - 2 * Theme.laneMapGroupPadding
             height: parent.height
             spacing: Theme.space2
+            LaneKindBadge { kind: laneItem.lane?.kind ?? "" }
             Label {
                 text: laneItem.map?.name ?? ""
                 color: Theme.textStrong

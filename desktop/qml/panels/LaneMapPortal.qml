@@ -22,7 +22,7 @@ AbstractButton {
     readonly property var tag: ({
         source: [qsTr("SRC"), Theme.catSource, Theme.catSourceBg],
         arrival: node.senderKind === "bus" ? [qsTr("BUS"), Theme.catBus, Theme.catBusBg] : [qsTr("SRC"), Theme.catSource, Theme.catSourceBg],
-        entry: [qsTr("BUS"), Theme.catBus, Theme.catBusBg],
+        entry: lane?.kind === "output" ? [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg] : [qsTr("BUS"), Theme.catBus, Theme.catBusBg],
         send: node.targetKind === "bus" ? [qsTr("BUS"), Theme.catBus, Theme.catBusBg] : [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg],
         physical: [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg]
     })[node.kind] || [node.kind, Theme.textSecondary, Theme.bgSubtle]

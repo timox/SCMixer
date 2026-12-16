@@ -126,9 +126,13 @@ Rectangle {
                         font.weight: line.listed ? Font.DemiBold : Font.Normal
                         font.pixelSize: Theme.fontCaption
                     }
-                    Cell {
+                    Item {
                         Layout.preferredWidth: table.columns[1]
-                        text: ({source: qsTr("source"), bus: qsTr("bus"), output: qsTr("sortie")})[line.lane?.kind] ?? ""
+                        implicitHeight: typeBadge.implicitHeight
+                        LaneKindBadge {
+                            id: typeBadge
+                            kind: line.lane?.kind ?? ""
+                        }
                     }
                     Cell {
                         Layout.preferredWidth: table.columns[2]

@@ -1063,11 +1063,13 @@ Rectangle {
             }
             for (let count=2;count<=6;++count) check(count)
             const map=LanePresentation.parsePairs("2→1, 1→2",2,4)
-            compare(map,[{from:2,to:1},{from:1,to:2}]); compare(LanePresentation.formatPairs(map),"2→1, 1→2")
-            for (const bad of ["","2→3","0→1","1→1, 1→1","3→1"]) compare(LanePresentation.parsePairs(bad,2,2),null)
-            compare(LanePresentation.formatPairs(LanePresentation.defaultPairs(2,2)),"1→1, 2→2")
-            compare(LanePresentation.formatPairs(LanePresentation.defaultPairs(1,2)),"1→1, 1→2")
-            compare(LanePresentation.formatPairs(LanePresentation.defaultPairs(4,2)),"1→1, 2→2")
+            compare(map,[{from:2,to:1},{from:1,to:2}]); compare(LanePresentation.formatPairs(map),"2:1, 1:2")
+            for (const input of ["2->1, 1->2", "2 -> 1, 1 -> 2", "2:1, 1:2", "2>1; 1>2"])
+                compare(LanePresentation.parsePairs(input,2,4),map)
+            for (const bad of ["","1->","1->1, 1:1","1->3","2→3","0→1","1→1, 1→1","3→1"]) compare(LanePresentation.parsePairs(bad,2,2),null)
+            compare(LanePresentation.formatPairs(LanePresentation.defaultPairs(2,2)),"1:1, 2:2")
+            compare(LanePresentation.formatPairs(LanePresentation.defaultPairs(1,2)),"1:1, 1:2")
+            compare(LanePresentation.formatPairs(LanePresentation.defaultPairs(4,2)),"1:1, 2:2")
             compare(LanePresentation.defaultPairs(0,2),[])
             for (const [w,t] of [[2,2],[1,2],[4,2],[2,6]]) verify(LanePresentation.parsePairs(LanePresentation.formatPairs(LanePresentation.defaultPairs(w,t)),w,t) !== null)
             compare(LanePresentation.destination({kind:"lane",laneId:"a",width:6,allowed:true,levelDb:-3,mute:true,channelMap:map}),

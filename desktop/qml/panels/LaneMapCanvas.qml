@@ -142,6 +142,10 @@ Item {
             anchors.leftMargin: Theme.space3
             anchors.rightMargin: Theme.space2
             spacing: Theme.space2
+            LaneKindBadge {
+                visible: !map.framed && !!header.lane
+                kind: header.lane?.kind ?? ""
+            }
             Label {
                 objectName: "lane-map-title"
                 text: map.framed ? qsTr("Enchaînement") : header.lane?.name ?? qsTr("Aucun couloir")
@@ -290,6 +294,10 @@ Item {
                     for (let y = offsetY + step / 2; y < height; y += step)
                         ctx.fillRect(x, y, 1, 1)
             }
+        }
+        LaneBackdrop {
+            visible: !map.framed
+            kind: header.lane?.kind ?? ""
         }
         Flickable {
             id: pan

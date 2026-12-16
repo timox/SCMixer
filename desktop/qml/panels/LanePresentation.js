@@ -78,7 +78,7 @@ function parsePairs(text, sourceWidth, targetWidth) {
     if (!(sourceWidth > 0 && targetWidth > 0)) return null
     const pairs = [], seen = new Set()
     for (const token of text.trim().split(/[,;]+/)) {
-        const match = /^(\d+)\s*(?:→|>|:)\s*(\d+)$/.exec(token.trim())
+        const match = /^(\d+)\s*(?:→|-?>|:)\s*(\d+)$/.exec(token.trim())
         if (!match) return null
         const from = Number(match[1]), to = Number(match[2]), key = from + "/" + to
         if (from < 1 || from > sourceWidth || to < 1 || to > targetWidth || seen.has(key)) return null
@@ -94,7 +94,7 @@ function defaultPairs(sourceWidth, targetWidth) {
     return Array.from({length: Math.min(sourceWidth, targetWidth)}, (_, i) => ({from: i + 1, to: i + 1}))
 }
 function formatPairs(pairs) {
-    return (pairs || []).map(p=>p.from+"→"+p.to).join(", ")
+    return (pairs || []).map(p=>p.from+":"+p.to).join(", ")
 }
 
 function intersects(point,card,box) {
