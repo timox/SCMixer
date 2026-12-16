@@ -308,16 +308,28 @@ FenetrePanneaux {
             preferences.sync()
             const stored = JSON.parse(preferences.value("espaces", "[]"))
             if (Array.isArray(stored)) {
-                const noms = new Set(familles.map(f => f.label.toLowerCase()))
+                const noms = new Set()
                 personnalisations.forEach(e => dispositions.delete(e.nom))
-                personnalisations = stored.filter(e => {
+                versionLue = stored.filter(e => {
                     const nom = typeof e?.nom === "string" ? e.nom.trim().toLowerCase() : ""
                     if (!nom || noms.has(nom) || !Array.isArray(e.panneaux)
                         || !e.panneaux.some(id => panneaux.some(p => p.objectName === id))) return false
                     noms.add(nom)
                     return true
                 })
-                versionLue = personnalisations
+                // Garder les clés d’origine pour la fusion avec les autres fenêtres.
+                // Réserver aussi les noms personnels avant de choisir un suffixe libre.
+                const reserves = new Set(familles.map(f => f.label.toLowerCase()))
+                personnalisations = versionLue.map(e => {
+                    const base = e.nom.trim()
+                    if (!reserves.has(base.toLowerCase())) return e
+                    let nom = base + " (personnel)"
+                    let numero = 2
+                    while (noms.has(nom.toLowerCase()) || reserves.has(nom.toLowerCase()))
+                        nom = base + " (personnel " + numero++ + ")"
+                    noms.add(nom.toLowerCase())
+                    return Object.assign({}, e, {nom: nom})
+                })
                 onglet = Math.max(0, onglets.indexOf(nomCourant))
                 erreurEspaces = ""
             } else {

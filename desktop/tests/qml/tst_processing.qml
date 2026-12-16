@@ -1499,7 +1499,9 @@ Rectangle {
             verify(button.visible && button.enabled && button.width > 0 && button.height > 0);
             verify(!button.checked);
             compare(loader.item, null);
-            mouseClick(button);
+            const track = child(button, "switch-track");
+            waitForRendering(track);
+            mouseClick(track);
             compare(puts().length, 1);
             compare(puts()[0].path, "/api/sources/" + stateFixture.sources[0].id + "/viz");
             compare(puts()[0].body.enabled, true);
