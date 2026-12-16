@@ -6,6 +6,20 @@ La nouvelle galerie montre une source réelle Renoise, ses trois bandes, leur so
 
 Une piste arrive au casque mais semble absente du mix principal ? Commencez par vérifier sa destination. Si elle rejoint bien le Master, suivez le signal dans la carte pour trouver où son niveau change.
 
+## Couloir, bus et traitement
+
+**Kick et Caisse claire rejoignent Bus batterie, puis Master.** Pour compresser les deux instruments ensemble, placez le compresseur dans le couloir de Bus batterie. Pour agir sur la grosse caisse seule, placez-le dans le couloir de Kick.
+
+| Dans SCMixer | À quoi sert-il ? | Dans SuperCollider |
+|---|---|---|
+| **Couloir** | C’est le chemin du signal, avec ses étapes dans l’ordre. Une source, un bus et une sortie ont chacun leur couloir. Un répartiteur peut aussi ouvrir des sous-couloirs. | SCMixer organise des nœuds dans des groupes (`Group`) et les relie par des bus audio. Un couloir peut mobiliser plusieurs groupes et bus. |
+| **Bus de mixage** | Il reçoit et additionne les envois sur les canaux choisis. Son couloir permet ensuite de traiter la somme et de l’envoyer ailleurs. | `Bus.audio` réserve des indices de canaux audio privés. Les écritures avec `Out.ar` sur un même canal s’additionnent pendant le bloc audio. `In.ar` lit le signal. |
+| **Traitement** | C’est une opération dans le couloir, par exemple un égaliseur ou un compresseur. | Pour un traitement natif, la `SynthDef` décrit le calcul et un ou plusieurs nœuds `Synth` l’exécutent sur le serveur. |
+
+Dans l’en-tête de la carte, dans chaque cadre d’un enchaînement et dans la liste, la pastille **SOURCE**, **BUS** ou **SORTIE** indique le type du couloir. Sur la carte, le fond translucide est turquoise pour une source, ambre pour un bus. Les sorties gardent le fond neutre. Le badge **BUS** à droite d’une carte de source indique la destination de l’envoi. Cliquez dessus pour ouvrir le couloir du bus.
+
+Pour retrouver le mécanisme dans le code, consultez [la matrice des envois](../engine/sc/lane-matrix.scd) et [l’ordre des traitements](modele-traitement-audio.md).
+
 ## 1. Vérifier les destinations
 
 Ouvrez **Traitements → Couloirs → Liste**. Lisez la colonne **Destinations** sur la ligne de la source, puis sur celle de son bus, le cas échéant.
@@ -13,6 +27,20 @@ Ouvrez **Traitements → Couloirs → Liste**. Lisez la colonne **Destinations**
 [![Kick rejoint Cue et le Bus batterie, qui regroupe quatre sources et rejoint le Master](images/scmixer-liste.png)](images/scmixer-liste.png)
 
 Dans cette session de démonstration, **Kick** arrive directement dans **Cue**. Pour la salle, son signal passe par **Bus batterie**, puis par **Master**. Si vous entendez la grosse caisse uniquement au casque, vérifiez aussi la sourdine **M** du bus. Un envoi direct supplémentaire vers le Master doublerait le trajet.
+
+### Affecter les canaux d’un envoi de bus
+
+Dans **Destinations**, cochez la cible. Quand l’envoi part d’un bus ou arrive sur un bus, vérifiez les paires proposées avant de cliquer sur **Appliquer les destinations**. Le premier numéro désigne le canal de départ, le second celui d’arrivée. La numérotation commence à 1 dans chaque couloir, indépendamment des indices de bus du serveur.
+
+| Trajet voulu | Saisie au clavier |
+|---|---|
+| Stéréo gauche et droite dans le même ordre | `1:1, 2:2` |
+| Inverser gauche et droite | `1:2, 2:1` |
+| Envoyer un canal mono à gauche et à droite | `1:1, 1:2` |
+
+Tapez les deux-points entre les numéros. Ainsi, `1:2` envoie le canal 1 vers le canal 2. Les anciennes écritures `1->2` et `1→2` restent acceptées. Séparez les paires par des virgules. Une paire vide, répétée ou hors plage empêche la validation.
+
+Si le départ possède plus de canaux que la destination, seuls les premiers sont proposés. Par exemple, pour quatre canaux vers deux, les canaux 3 et 4 restent sans affectation tant que vous ne les ajoutez pas. Plusieurs envois vers le même canal s’additionnent.
 
 ## 2. Repérer les bandes sur la carte
 

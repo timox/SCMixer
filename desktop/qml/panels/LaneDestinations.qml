@@ -72,9 +72,15 @@ Styled.Dialog {
                     checked: choice.indexInDraft >= 0
                     enabled: editor.controller.editable && !choice.reason && choice.modelData.allowed !== false
                     onClicked: {
-                        if (choice.indexInDraft < 0)
-                            editor.draft = editor.draft.concat([Presentation.destination(choice.modelData)]);
-                        else {
+                        if (choice.indexInDraft < 0) {
+                            const send = Presentation.destination(choice.modelData);
+                            if (editor.needsMap(choice.modelData))
+                                send.channelMap = Presentation.defaultPairs(editor.lane.width, choice.modelData.width);
+                            editor.draft = editor.draft.concat([send]);
+                        } else {
+                            const key = Presentation.destinationId(choice.modelData);
+                            for (const fields of [editor.rawMaps, editor.rawLevels])
+                                delete fields[key];
                             editor.draft = editor.draft.filter(item => Presentation.destinationId(item) !== Presentation.destinationId(choice.modelData));
                             editor.setInvalid(choice.modelData, false);
                         }
@@ -86,12 +92,13 @@ Styled.Dialog {
                     color: Theme.textSecondary
                     font.pixelSize: Theme.fontCaption
                 }
-                Styled.TextField {
+                LaneChannelField {
+                    id: channels
                     visible: choice.indexInDraft >= 0 && editor.needsMap(choice.modelData)
-                    font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Canaux source → destination (1→1, 2→2)")
-                    Accessible.name: placeholderText
+                    objectName: "lane-map-" + Presentation.destinationId(choice.modelData)
+                    sourceWidth: editor.lane.width
+                    targetWidth: choice.modelData.width
                     color: sendSheet.highlightedKeys.includes("channelMap") ? Theme.focusRing : Theme.textPrimary
                     HoverHandler {
                         onHoveredChanged: sendSheet.highlightControl("channelMap", hovered)
@@ -101,11 +108,16 @@ Styled.Dialog {
                         editor.rawMaps = Object.assign({}, editor.rawMaps, {
                             [Presentation.destinationId(choice.modelData)]: text
                         });
-                        const map = Presentation.parsePairs(text, editor.lane.width, choice.modelData.width);
-                        editor.edit(choice.modelData, {
-                            channelMap: map || []
-                        });
+                        editor.edit(choice.modelData, {channelMap: channels.parse(text) || []});
                     }
+                }
+                Label {
+                    visible: channels.visible
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: Theme.fontCaption
+                    color: channels.pairs ? Theme.textSecondary : Theme.stateDangerText
+                    text: channels.hint
                 }
                 RowLayout {
                     visible: choice.indexInDraft >= 0

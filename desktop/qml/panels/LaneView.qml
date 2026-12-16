@@ -604,11 +604,10 @@ ColumnLayout {
     function laneMeta(id) {
         const lane = lanes.find(l => l.id === id);
         if (!lane) return "";
-        const kind = ({source: qsTr("source"), bus: qsTr("bus"), output: qsTr("sortie")})[lane.kind] || lane.kind;
         const c = stepCounts(id);
         const inputs = lane.kind === "source" ? sourceInputs(lane) : null;
         const io = lane.kind !== "source" ? receivedText(id) : inputs ? qsTr("Entrées %1").arg(inputs) : qsTr("%1 canaux").arg(lane.width ?? "—");
-        return [kind, io, c.active === 1 ? qsTr("1 active") : qsTr("%1 actives").arg(c.active)].join(" · ");
+        return [io, c.active === 1 ? qsTr("1 active") : qsTr("%1 actives").arg(c.active)].join(" · ");
     }
     // Ligne de la présentation (Presentation.rows) d'un couloir donné : cible des commandes existantes.
     function rowOf(ownerId) {
@@ -1208,18 +1207,16 @@ ColumnLayout {
                 Accessible.name: qsTr("Première destination")
             }
             Label {
-                text: qsTr("Canaux du bus → canaux de la destination")
+                text: qsTr("Canaux du bus vers la destination")
                 color: Theme.textSecondary
             }
-            Styled.TextField {
+            LaneChannelField {
                 id: busMap
                 objectName: "new-bus-map"
                 // Tant que l'utilisateur n'a pas écrit dans le champ, il suit la largeur et la destination choisies.
                 property bool edited: false
-                readonly property string suggested: Presentation.formatPairs(Presentation.defaultPairs(Number(busWidth.text), view.busTargets[busDestination.currentIndex]?.width))
-                font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
-                placeholderText: qsTr("Exemple stéréo : 1→1, 2→2")
-                Accessible.name: qsTr("Canaux du bus vers la destination")
+                sourceWidth: Number(busWidth.text) || 0
+                targetWidth: view.busTargets[busDestination.currentIndex]?.width ?? 0
                 onSuggestedChanged: if (!edited) text = suggested
                 onTextEdited: edited = true
             }
@@ -1227,8 +1224,8 @@ ColumnLayout {
                 objectName: "new-bus-hint"
                 readonly property string reason: !busName.text.trim() ? qsTr("Donnez un nom au bus.")
                     : !busWidth.acceptableInput ? qsTr("Indiquez le nombre de canaux du bus (2 pour un bus stéréo).")
-                    : !createBus.pairs ? qsTr("Écrivez une paire par canal, séparées par des virgules : 1→1, 2→2. Chaque numéro doit exister dans le bus et dans la destination.")
-                    : ""
+                    : busDestination.currentIndex < 0 ? qsTr("Choisissez une destination.")
+                    : busMap.hint
                 visible: reason !== ""
                 text: reason
                 wrapMode: Text.WordWrap
@@ -1238,7 +1235,7 @@ ColumnLayout {
             }
             ActionButton {
                 id: createBus
-                readonly property var pairs: Presentation.parsePairs(busMap.text, Number(busWidth.text), view.busTargets[busDestination.currentIndex]?.width)
+                readonly property var pairs: busMap.pairs
                 variant: "primary"
                 text: qsTr("Créer le bus")
                 enabled: view.editable && !!busName.text.trim() && busWidth.acceptableInput && !!pairs && busDestination.currentIndex >= 0
