@@ -15,7 +15,8 @@ concurrency:
 jobs:
   debian:
     runs-on: ubuntu-latest
-    container: debian:13
+    # Image officielle Debian via ECR Public pour éviter les quotas Docker Hub des runners partagés.
+    container: public.ecr.aws/docker/library/debian:13
     timeout-minutes: 30
     env:
       DEBIAN_FRONTEND: noninteractive
