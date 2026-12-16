@@ -8,7 +8,6 @@ MixerWindow {
     engineLog: EngineLog
     processingResources: Processing
     apiDescription: ApiDescription
-    overviewResource: Overview
     engineCommands: EngineCommands
     vstInserts: Inserts
     dspLibrary: DspLibrary

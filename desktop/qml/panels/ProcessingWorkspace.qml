@@ -11,9 +11,7 @@ import "../dsp"
 import "pages"
 import SCMixer.Theme
 
-// Traitements d'une source ou d'une sortie : bandeau de la chaîne (GET …/processing-graph, relu à chaque
-// changement de réglages), puis la page de l'étage choisi (graphe et réglages côte à côte), et les
-// vumètres en gouttière. Les deux coupures ont chacune leur page, indépendante de l’égaliseur.
+// Réglages spécialisés de l’étape choisie sur la carte, courbes et fiche DSP.
 Item {
     id: ws
     property var dspLibrary: null
@@ -169,25 +167,6 @@ Item {
                 label: "Copier Master → Cue"
                 onClicked: ws.dspTarget?.copyMasterToCue()
             }
-        }
-
-        ChainStrip {
-            objectName: "chain"
-            Layout.fillWidth: true
-            chain: ws.chainCards
-            processingTarget: ws.dspTarget
-            settings: ws.processing
-            hasCurve: stage => !!ws.stageDescriptor(stage).ui?.graph
-            currentPage: ws.page
-            selectedStage: ws.pageOf(ws.pickedStage) === ws.page && ws.chainCards.some(card => card.stage === ws.pickedStage) ? ws.pickedStage : ws.selectedStage
-            pageOf: ws.pageOf
-            canBypass: stage => !!ws.stageDescriptor(stage).state?.field
-            onBypassToggled: (stage, on) => {
-                const state = ws.stageDescriptor(stage).state
-                if (state.field === "enabled" && state.active === true) ws.dspTarget?.setEnabled(stage,!on)
-                else ws.dspTarget?.setField(stage,state.field,on ? !state.active : state.active)
-            }
-            onPicked: function (stage) { ws.pick(stage) }
         }
 
         WaveformPanel {

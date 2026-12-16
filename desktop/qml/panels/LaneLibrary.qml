@@ -15,7 +15,7 @@ ColumnLayout {
     readonly property bool targeted: Array.isArray(target?.candidates)
     // Les mesures et notes suivent le départ du lien, y compris devant des étapes masquées.
     function targetAfter(offer) {
-        if (!targeted) return undefined;
+        if (!targeted || !target) return undefined;
         const positions = target.candidates.filter(c => offer.after?.includes(c));
         return offer.tool ? positions[0] : positions[positions.length - 1];
     }

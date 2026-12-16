@@ -8,7 +8,7 @@ import SCMixer.Theme
 
 // Onglet Console : une tranche par source (largeur partagée de sourceStripWidth à sourceStripMaxWidth,
 // défilement horizontal au-delà), puis les tranches Master et Cue, et la boîte de source. « Ajouter une source »
-// est l'action principale de la barre ; le bouton de l'en-tête ne sert qu'où la barre ne la propose pas. Le bouton « Traitements » d'une tranche ouvre l'onglet Traitements sur cet élément. Si la source affichée dans
+// est l'action principale de la barre ; le bouton de l'en-tête ne sert qu'où la barre ne la propose pas. Le bouton « Couloirs » cadre la tranche sur la carte. Si la source affichée dans
 // la boîte disparaît (preset, autre fenêtre), la boîte se ferme et un message l'indique.
 Item {
     id: tab

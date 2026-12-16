@@ -12,7 +12,7 @@ Imaginez la session comme une grande carte. **Centrez-la sur Renoise** pour rég
 
 Un **couloir** (*lane*) est un chemin du signal dans SCMixer. Son cadre contient les étapes de traitement. Un **envoi** relie un couloir à une destination. La **carte** est l’espace commun où se trouvent les couloirs.
 
-> **Limite de la version actuelle.** Dans **Traitements → Couloirs → Cartes**, le dézoom montre les couloirs déjà placés sur la carte. Il ne révèle pas encore automatiquement toute la session. Pour réunir les couloirs voulus, utilisez [les commandes de cadrage actuelles](#cadrer-plusieurs-couloirs).
+Ouvrez **Couloirs** pour voir la carte. Les anciennes captures de sessions réelles montrent parfois les libellés de versions antérieures.
 
 ### Vue dézoomée de la session
 
@@ -41,7 +41,7 @@ flowchart LR
 
 Le transit est facultatif. Un couloir d’entrée peut alimenter directement une sortie. Un transit peut aussi alimenter un autre transit, à condition de ne pas former de boucle.
 
-> **Repères dans les versions existantes.** Les pastilles **SOURCE**, **BUS** et **SORTIE** correspondent respectivement à **Entrée**, **Transit** et **Sortie**. La commande **Nouveau bus…** crée un couloir de transit. Dans la documentation technique, `Bus` désigne la ressource SuperCollider qui transporte des signaux. La carte montre les couloirs de SCMixer et leurs envois. Elle ne représente pas l’arbre des nœuds de SuperCollider.
+> Les pastilles **ENTRÉE**, **TRANSIT** et **SORTIE** indiquent le rôle de chaque cadre. Dans la documentation technique, `Bus` désigne la ressource SuperCollider qui transporte des signaux. Le dessin suit les envois de SCMixer, indépendamment de l’arbre des nœuds du serveur.
 
 ### Zoom sur le couloir Renoise
 
@@ -67,20 +67,24 @@ Les trois branches se rejoignent dans **Somme** avant de poursuivre vers **Mix**
 
 ### Cadrer plusieurs couloirs
 
-Dans la version actuelle, un **enchaînement** mémorise les couloirs affichés ensemble sur la carte. Pour reproduire le schéma dans une session déjà câblée, partez de **Traitements → Couloirs → Cartes**.
+1. Cliquez sur **Tout voir** pour ajuster la session à la fenêtre. Chaque couloir d’entrée, de transit ou de sortie possède son cadre. Les branches restent à l’intérieur de leur couloir.
+2. Choisissez un nom dans le sélecteur, utilisez les flèches précédente et suivante ou double-cliquez sur le titre du cadre. Le bouton **Cadrer ↗** du cadre permet aussi de centrer le couloir.
+3. Utilisez **Ctrl + molette** autour du pointeur ou les boutons **−** et **+**. Faites glisser le fond pour parcourir la carte. Cliquez sur le pourcentage pour revenir à 100 %.
+4. Après avoir réglé une étape dans son éditeur, cliquez sur **Retour à la carte**. Dézoomez ou utilisez **Tout voir** pour retrouver l’ensemble.
 
-1. Dans le sélecteur de couloir, choisissez **Renoise**. Sur sa carte, faites un clic droit sur l’envoi vers **Musique** et choisissez **Ouvrir l’enchaînement jusqu’à Musique**. Avec les envois actifs du schéma, la carte réunit **Renoise**, **Musique** et **Master**.
-2. Pour voir aussi la seconde entrée, ouvrez le sélecteur, faites un clic droit sur **Mixxx** et choisissez **Ajouter à l’enchaînement ouvert**. Répétez pour **Micro** et **Cue**. L’ouverture automatique suit un trajet à la fois.
-3. Déplacez un cadre par son titre pour organiser la carte. Faites glisser le fond pour centrer Renoise. Utilisez **Ctrl + molette** autour du pointeur pour examiner une étape, puis dézoomez ou cliquez sur **Ajuster** pour retrouver les cadres réunis.
-4. **Fermer l’enchaînement** ramène le cadrage à un seul couloir. Le sélecteur propose **Gérer les enchaînements…** pour retrouver la composition enregistrée.
+Ces deux captures du banc Qt montrent la même session simulée. Quatre des dix entrées rejoignent le transit **Batterie**. Les traits pointillés indiquent des envois coupés.
 
-**Ajouter un couloir à la carte ne crée aucun envoi.** Pour savoir ce que vous entendez, suivez les liaisons et vérifiez les niveaux et les sourdines. L’ordre des noms dans le titre indique quels couloirs sont affichés.
+[![Carte complète de dix entrées, du transit Batterie, de Master et de Cue](images/scmixer-carte-session.png)](images/scmixer-carte-session.png)
+
+[![Même carte centrée sur Master avec les arrivées et les trois bandes du répartiteur](images/scmixer-carte-master.png)](images/scmixer-carte-master.png)
+
+**Déplacer un cadre par son titre ne crée aucun envoi.** Pour savoir ce que vous entendez, suivez les liaisons et vérifiez les niveaux et les sourdines.
 
 ## 1. Vérifier les destinations
 
 Sur la carte, faites un clic droit sur l’envoi de **Renoise** puis choisissez **Régler les envois…**. Dans **Destinations**, vérifiez que **Musique** est cochée. Faites la même vérification de **Musique** vers **Master**. Si Renoise alimente aussi Master directement, vous entendez deux fois son signal, dont une fois sans les traitements de Musique.
 
-Pour créer ce trajet, créez d’abord le transit **Musique** avec **Master** comme première destination. Dans le sélecteur, faites ensuite un clic droit sur chaque entrée à raccorder et choisissez **Régler les envois…**. Cochez **Musique** et décochez l’envoi direct vers **Master** si vous souhaitez uniquement le trajet traité.
+Pour créer ce trajet, cliquez sur **Nouveau transit…** et créez **Musique** avec **Master** comme première destination. Dans le sélecteur, faites ensuite un clic droit sur chaque entrée à raccorder et choisissez **Régler les envois…**. Cochez **Musique** et décochez l’envoi direct vers **Master** si vous souhaitez uniquement le trajet traité.
 
 ### Affecter les canaux d’un envoi de transit
 
@@ -142,7 +146,7 @@ Une **source fichier** lit un fichier WAV, AIFF ou FLAC directement dans SuperCo
 
 Son étape **Entrée** lit le fichier, puis viennent les traitements habituels, le Mix et les envois. Le fichier est lu en continu depuis le disque. Un fichier en 44,1 kHz joué par un moteur en 48 kHz est rééchantillonné. Un fichier mono alimente les deux côtés. La lecture est en pause à l’ouverture de la session et au redémarrage du moteur. Choisir un autre fichier remet la lecture en pause ; ajouter ou régler un traitement ne l’interrompt pas.
 
-Pour utiliser un couloir existant, ouvrez **Traitements → Couloirs → Cartes → Bibliothèque** et insérez **Lecteur de fichier · WAV, AIFF, FLAC** avant vos effets. Dans l’inspecteur, choisissez le fichier et réglez son niveau. En direct, **Remplacer** coupe le signal entrant pendant la lecture. Décochez cette option pour mélanger les deux signaux.
+Pour utiliser un couloir existant, ouvrez **Couloirs → Bibliothèque** et insérez **Lecteur de fichier · WAV, AIFF, FLAC** avant vos effets. Dans l’inspecteur, choisissez le fichier et réglez son niveau. En direct, **Remplacer** coupe le signal entrant pendant la lecture. Décochez cette option pour mélanger les deux signaux.
 
 ## 6. Mélanger une version traitée et une version propre
 

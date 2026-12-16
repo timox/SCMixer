@@ -21,7 +21,7 @@ flowchart LR
 1. Préparez chaque application seule avec les guides [Renoise](renoise-timoxvasio-scmixer.md) et [Mixxx](mixxx-timoxvasio-scmixer.md).
 2. Réservez des entrées SCMixer distinctes. Les mêmes numéros de sortie dans deux applications représentent des clients différents dans TimoxVasio ; ce sont les connexions vers les entrées qui doivent rester distinctes.
 3. Nommez les deux sources et vérifiez leurs vumètres séparément. Arrêtez temporairement une lecture seulement si la session le permet.
-4. Dans **Traitements → Couloirs → Cartes**, [affichez Renoise et Mixxx sur la même carte](guide-couloirs.md#cadrer-plusieurs-couloirs). Si les deux passent par un couloir de transit, vérifiez qu’un envoi direct vers Master ne double pas le signal.
+4. Dans **Couloirs**, [affichez Renoise et Mixxx sur la même carte](guide-couloirs.md#cadrer-plusieurs-couloirs). Si les deux passent par un couloir de transit, vérifiez qu’un envoi direct vers Master ne double pas le signal.
 5. Affectez Master et Cue à des sorties physiques indépendantes. Testez le casque avant toute diffusion publique.
 6. Comparez les traitements dans Mesures. Le spectre Master contient l’ensemble des sources envoyées au mix ; utilisez l’onde par cible et les sondes du couloir pour examiner une seule source.
 

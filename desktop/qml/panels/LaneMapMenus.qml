@@ -205,11 +205,11 @@ Item {
             title: qsTr("Dupliquer vers un autre couloir")
             enabled: menus.view.editable && duplicateMenu.targets.length > 0
             // Couloirs dont la bibliothèque accepte ce type ; insertion à la dernière place acceptée.
-            readonly property var targets: !menus.step ? [] : menus.view.lanes.filter(l => l.id !== menus.stepOwner?.id).flatMap(l => {
+            readonly property var targets: !menus.step ? [] : menus.view.lanes.filter(l => l.id !== menus.stepOwner?.id).map(l => {
                 const entry = (l.library || []).find(e => menus.step.type === "vst3" ? e.type === "vst3"
                     : e.type === "processing" && e.stage === menus.step.stage && (e.variantId ?? "") === (menus.step.variantId ?? ""))
-                return entry && (entry.after || []).length ? [{lane: l, entry, after: entry.after[entry.after.length - 1]}] : []
-            })
+                return entry && (entry.after || []).length ? {lane: l, entry, after: entry.after[entry.after.length - 1]} : null
+            }).filter(Boolean)
             Instantiator {
                 model: duplicateMenu.targets
                 delegate: LaneMapMenuItem {
@@ -413,14 +413,6 @@ Item {
             detail: "↗"
             onTriggered: menus.view.openLane(portalMenu.target)
         }
-        LaneMapMenuItem {
-            objectName: "lane-menu-chain"
-            enabled: portalMenu.target !== ""
-            text: menus.portal?.kind === "send" ? qsTr("Ouvrir l’enchaînement jusqu’à %1").arg(menus.portal?.name ?? "")
-                                                 : qsTr("Ouvrir l’enchaînement depuis %1").arg(menus.portal?.name ?? "")
-            onTriggered: menus.portal.kind === "send" ? menus.view.openChain(LaneMap.chainFrom(menus.view.lanes, menus.portalLane, portalMenu.target))
-                                                      : menus.view.openChain(LaneMap.chainFrom(menus.view.lanes, portalMenu.target, menus.portalLane))
-        }
         MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-mute-send"
@@ -458,21 +450,9 @@ Item {
         MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-open"
-            text: qsTr("Ouvrir la carte")
-            enabled: menus.view.currentLane !== menus.laneId || !!menus.view.chain
+            text: qsTr("Cadrer le couloir")
             onTriggered: menus.view.openLane(menus.laneId)
         }
-        LaneMapMenuItem {
-            objectName: "lane-menu-open-chain"
-            text: qsTr("Ouvrir l’enchaînement")
-            onTriggered: menus.view.openChain(LaneMap.chainFrom(menus.view.lanes, menus.laneId))
-        }
-        LaneMapMenuItem {
-            enabled: !!menus.view.chain && !menus.view.chain.lanes.includes(menus.laneId)
-            text: qsTr("Ajouter à l’enchaînement ouvert")
-            onTriggered: menus.view.addToChain(menus.laneId)
-        }
-        MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-mute"
             text: qsTr("Muet")
@@ -510,11 +490,6 @@ Item {
             onTriggered: menus.view.editDestinations(menus.laneId)
         }
         LaneMapMenuItem {
-            objectName: "lane-menu-list-hide"
-            text: menus.view.listHidden[menus.laneId] ? qsTr("Remettre dans la liste") : qsTr("Masquer de la liste")
-            onTriggered: menus.view.setListHidden(menus.laneId, !menus.view.listHidden[menus.laneId])
-        }
-        LaneMapMenuItem {
             text: qsTr("Ranger automatiquement")
             onTriggered: menus.canvas.arrange(menus.laneId)
         }
@@ -522,9 +497,9 @@ Item {
         LaneMapMenuItem {
             objectName: "lane-menu-remove-bus"
             danger: true
-            text: qsTr("Supprimer le bus")
+            text: qsTr("Supprimer le transit")
             enabled: menus.laneObject?.kind === "bus" && menus.view.editable && menus.laneObject?.canRemove === true
-            note: menus.laneObject?.kind !== "bus" ? qsTr("bus uniquement") : menus.laneObject?.canRemove === true ? "" : qsTr("des couloirs y arrivent encore")
+            note: menus.laneObject?.kind !== "bus" ? qsTr("transit uniquement") : menus.laneObject?.canRemove === true ? "" : qsTr("des couloirs y arrivent encore")
             onTriggered: menus.view.removeBus(menus.laneObject)
         }
     }
@@ -581,7 +556,7 @@ Item {
         }
         LaneMapMenuItem {
             text: qsTr("Ranger automatiquement")
-            enabled: !menus.view.chain
+            enabled: !!menus.view.currentLane
             onTriggered: menus.canvas.arrange(menus.view.currentLane)
         }
         MenuSeparator {}
