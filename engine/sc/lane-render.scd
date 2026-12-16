@@ -1,0 +1,81 @@
+// Snapshot the running source group in server order. Keep private bus numbers, but
+// replace the recorder with the existing lane tap writing to NRT output bus zero.
+{ |sourceId, stepId, filename|
+  var source = ~mxSources[sourceId], program = source[\laneProgram];
+  var record = program[\records][stepId], group = source[\group], width = source[\width];
+  var path = source[\file][\path], file = SoundFile.openRead(path), frames, channels;
+  var answer, cond = Condition(false), resp, cursor = 2, parseNode;
+  var commands = List.new, defs = Set.new, found = false, started = false, add;
+  if(file.isNil) { Error("Fichier audio illisible").throw };
+  channels = file.numChannels;
+  frames = (file.numFrames * (~mxServer.sampleRate / file.sampleRate)).round.asInteger;
+  file.close;
+  if(frames <= 0) { Error("Fichier audio vide").throw };
+  resp = OSCFunc({ |msg|
+    if(msg[2] == group.nodeID) { answer = msg; cond.test = true; cond.signal }
+  }, '/g_queryTree.reply', ~mxServer.addr);
+  protect {
+    ~mxServer.sendMsg('/g_queryTree', group.nodeID, 1);
+    SystemClock.sched(5, {cond.test = true; cond.signal; nil});
+    cond.wait
+  } { resp.free };
+  if(answer.isNil) { Error("Aucune réponse du groupe audio").throw };
+  add = { |def, vals|
+    var name = def.name, pairs = List.new;
+    if(defs.includes(name).not) {
+      var defFile = filename ++ "." ++ defs.size ++ ".scsyndef";
+      if(def.children.any { |u| [SendPeakRMS, SendReply].includes(u.class) }) {
+        def = SynthDef(name, def.func, metadata: (mxOfflineResponse: true));
+        if(def.children.any { |u| [SendPeakRMS, SendReply].includes(u.class) }) {
+          Error("Télémétrie non isolable : " ++ name).throw
+        }
+      };
+      File.use(defFile, "wb", { |f| f.write(def.asBytes) });
+      commands.add([\d_load, defFile]); defs.add(name)
+    };
+    vals.keysValuesDo { |key, value|
+      if(value.isNumber.not) { Error("Contrôle externe : " ++ key).throw };
+      pairs.add(key); pairs.add(value)
+    };
+    commands.add([\s_new, name, 1000 + commands.size, 1, 1] ++ pairs.asArray)
+  };
+  commands.add([\g_new, 1, 0, 0]);
+  commands.add([\b_alloc, 0, 65536, channels]);
+  commands.add([\b_read, 0, path, 0, 65536, 0, 1]);
+  parseNode = {
+    var id = answer[cursor], size = answer[cursor+1];
+    cursor = cursor + 2;
+    if(size < 0) {
+      var name = answer[cursor].asSymbol, count = answer[cursor+1], vals = ();
+      var info = program[\info][id], kind = info !? { info[\kind] };
+      var stage = source[\order].detect { |key| source[\nodes][key].notNil and: { source[\nodes][key].nodeID == id } };
+      cursor = cursor + 2;
+      count.do { vals[answer[cursor].asSymbol] = answer[cursor+1]; cursor = cursor + 2 };
+      if(found.not) {
+        case
+        { id == record[\node].nodeID } {
+          var tap = ~mxLaneDefs.(width).detect { |d| d.name == ~mxDefName.(\laneTap,width) };
+          add.(tap, (bus:record[\bus], left:0)); found = true
+        }
+        { stage == \input } {
+          add.(~mxLaneFileDef.(width,channels), (bus:source[\bus].index,buf:0,playing:1,loop:0,replace:1,level:1));
+          started = true
+        }
+        { [\laneMeter,\laneRecord].includes(kind) } {}
+        { name == ~mxDefName.(\laneSpectrum,width) or: { name.asString.beginsWith("mx_viz_") } } {}
+        { kind == \laneFile } { Error("Lecteur supplémentaire avant le rendu").throw }
+        { stage.notNil or: { kind.notNil } } {
+          var desc = SynthDescLib.global.at(name);
+          if(stage == \mix or: { (vals[\keyBus] ? 0) > 0 }) { Error("Mix ou commande externe avant le rendu").throw };
+          if(desc.isNil or: { desc.def.isNil }) { Error("Définition absente : " ++ name).throw };
+          add.(desc.def, vals)
+        }
+        { true } { Error("Nœud non pris en charge avant le rendu (vérifiez les inserts VST3) : " ++ name).throw }
+      }
+    } { size.do { parseNode.value } }
+  };
+  parseNode.value;
+  if(started.not or: { found.not }) { Error("Trajet du fichier à l’enregistreur introuvable").throw };
+  Score.write(commands.collect { |cmd| [0, cmd] }.asArray ++ [[frames / ~mxServer.sampleRate, [0]]], filename, (tempo:1));
+  frames.asString
+}

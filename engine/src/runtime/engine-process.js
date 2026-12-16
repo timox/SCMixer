@@ -1,3 +1,4 @@
+import { renderLane } from './lane-render.js';
 import { isDeepStrictEqual } from 'node:util';
 import { inputChannels } from '../session/source-inputs.js';
 import { createImpulseRenderer } from './impulse-render.js';
@@ -229,6 +230,8 @@ export class EngineProcess extends EventEmitter {
   #runtime = null;
   #recordingsDir = null;
   // Enregistreurs de couloir en cours (étape → fichier) et dernier fichier écrit par étape.
+  #offline = null;
+  #renderErrors = new Map();
   #laneRecordings = new Map();
   #laneRecordFiles = new Map();
   #laneRecordSeq = 0;
@@ -620,6 +623,7 @@ export class EngineProcess extends EventEmitter {
       removed.delete(lane.id);
     }
     for (const [laneId, revision] of removed) this.emit('lanes.changed', { laneId, revision: revision + 1 });
+    if (this.#offline && !this.#laneRecordingSurvives(this.#offline, session)) this.#offline.controller.abort();
     this.#endLaneRecordings((recording) => !this.#laneRecordingSurvives(recording, session));
     if (this.#laneRecordings.size) this.#confirmLaneRecordings();
     this.emit('session', { session: structuredClone(session), generation: this.#generation });
@@ -1074,6 +1078,10 @@ export class EngineProcess extends EventEmitter {
     const transition = Symbol();
     this.#transition = transition;
     try {
+      if (this.#offline) {
+        this.#offline.controller.abort();
+        await this.#offline.done;
+      }
       // Libérer les processus VST avant de demander à scsynth de finaliser le fichier audio.
       if (this.#ctx?.vst) {
         await this.#vst
@@ -1251,13 +1259,20 @@ export class EngineProcess extends EventEmitter {
 
   /** État de l'enregistreur d'une étape : en cours (fichier, début) ou arrêté (dernier fichier écrit). */
   laneRecording(stepId) {
+    if (this.#offline?.stepId === stepId) return { ...this.#offline.state };
     const active = this.#laneRecordings.get(stepId);
     if (active) {
       const { file, sampleFormat, sampleRate, startedAt } = active;
       return { state: 'recording', file, sampleFormat, sampleRate, startedAt };
     }
     const stopReason = this.#laneRecordStops.get(stepId);
-    return { state: 'stopped', file: this.#laneRecordFiles.get(stepId) ?? null, ...(stopReason && { stopReason }) };
+    const error = this.#renderErrors.get(stepId);
+    return {
+      state: 'stopped',
+      ...(error && { error }),
+      file: this.#laneRecordFiles.get(stepId) ?? null,
+      ...(stopReason && { stopReason }),
+    };
   }
 
   /**
@@ -1288,25 +1303,87 @@ export class EngineProcess extends EventEmitter {
   }
 
   /** Démarre l'enregistreur d'une étape dans un nouveau fichier WAV, sans modifier la session. */
-  startLaneRecording(laneId, stepId) {
+  #renderFile(lane, step, file) {
+    if (this.#offline) throw new ApiError('RECORDING_STATE', 409, 'Un rendu hors ligne est déjà en cours.');
+    const root = rootLane(this.#session.lanes, lane);
+    const source = this.#session.sources.find((s) => s.id === root?.sourceId);
+    if (!source?.file) throw new ApiError('VALIDATION', 400, 'Le rendu hors ligne nécessite une source fichier.');
+    const sampleRate = this.#audioClock.sampleRate;
+    const { sampleFormat } = step.settings;
+    const controller = new AbortController();
+    const options = this.#serverOptions();
+    const job = {
+      controller,
+      laneId: lane.id,
+      stepId: step.id,
+      rootId: root.id,
+      state: { state: 'recording', offline: true, file, sampleFormat, sampleRate, startedAt: new Date().toISOString() },
+    };
+    this.#offline = job;
+    const quote = (s) => JSON.stringify(s.replaceAll('\\', '/'));
+    const script = quote(path.join(SC_DIR, 'lane-render.scd'));
+    const prepare = (score) =>
+      this.diagnostic(
+        script + '.load.value(' + [JSON.stringify(source.id), JSON.stringify(step.id), quote(score)].join(',') + ')',
+      );
+    job.done = renderLane({
+      prepare,
+      file,
+      signal: controller.signal,
+      channels: source.width,
+      sampleRate,
+      sampleFormat,
+      options,
+      executable: process.platform === 'win32' ? path.join(this.#scDir, 'scsynth.exe') : 'scsynth',
+    })
+      .then(() => {
+        this.#laneRecordFiles.set(step.id, file);
+        this.#journalAppend('service', 'Rendu terminé : ' + file);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          this.#renderErrors.set(step.id, error.message);
+          this.#journalAppend('service', 'Échec du rendu : ' + error.message);
+        }
+      })
+      .finally(() => {
+        this.#offline = null;
+        this.#laneRecordingChanged(lane.id, step.id);
+      });
+    return this.#laneRecordingChanged(lane.id, step.id);
+  }
+
+  startLaneRecording(laneId, stepId, offline = false) {
     return this.#serializeMutation(async () => {
       const { lane, step } = this.#laneRecorder(laneId, stepId);
       if (step.bypass)
         throw new ApiError('VALIDATION', 400, 'Réactiver l’enregistreur avant de lancer l’enregistrement.');
-      if (this.#laneRecordings.has(stepId))
+      if (this.#laneRecordings.has(stepId) || this.#offline?.stepId === stepId)
         throw new ApiError('RECORDING_STATE', 409, 'Cet enregistreur est déjà en cours.');
       if (!this.#recordingsDir)
         throw new ApiError('RECORDING_OPEN_FAILED', 502, 'Aucun dossier d’enregistrement configuré.');
       this.#assertMutable();
       fs.mkdirSync(this.#recordingsDir, { recursive: true });
       const label = rootLane(this.#session.lanes, lane)?.name ?? lane.name;
-      const file = path.join(this.#recordingsDir, laneRecordingFileName(new Date(), label));
-      if (fs.existsSync(file) || [...this.#laneRecordings.values()].some((r) => r.file === file))
+      const file = path.join(
+        this.#recordingsDir,
+        laneRecordingFileName(new Date(), offline ? 'rendu-' + label : label),
+      );
+      if (
+        fs.existsSync(file) ||
+        this.#offline?.state.file === file ||
+        [...this.#laneRecordings.values()].some((r) => r.file === file)
+      )
         throw new ApiError(
           'RECORDING_FILE_EXISTS',
           409,
           `Le fichier existe déjà : ${file}. Réessayer dans une seconde.`,
         );
+      this.#renderErrors.delete(stepId);
+      if (offline) {
+        this.#laneRecordStops.delete(stepId);
+        return this.#renderFile(lane, step, file);
+      }
       const { sampleFormat } = step.settings;
       const ctx = this.#ctx;
       const reply = String(
@@ -1347,6 +1424,11 @@ export class EngineProcess extends EventEmitter {
   stopLaneRecording(laneId, stepId, reason = null) {
     return this.#serializeMutation(async () => {
       const { lane, step } = this.#laneRecorder(laneId, stepId);
+      if (this.#offline?.stepId === stepId) {
+        this.#offline.controller.abort();
+        await this.#offline.done;
+        return this.laneRecording(stepId);
+      }
       if (!this.#laneRecordings.has(stepId))
         throw new ApiError('RECORDING_STATE', 409, 'Aucun enregistrement en cours sur cet enregistreur.');
       this.#assertMutable();
@@ -1416,6 +1498,7 @@ export class EngineProcess extends EventEmitter {
 
   /** Oublie les enregistrements retenus par `ends` (tous sans filtre) et annonce leur arrêt. */
   #endLaneRecordings(ends) {
+    if (!ends) this.#offline?.controller.abort();
     for (const recording of [...this.#laneRecordings.values()]) {
       if (ends && !ends(recording)) continue;
       this.#laneRecordings.delete(recording.stepId);

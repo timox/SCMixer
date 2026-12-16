@@ -83,7 +83,7 @@ Une **source fichier** lit un WAV, un AIFF ou un FLAC comme n’importe quelle s
 
 Le **Répartiteur parallèle · copie** envoie le signal entier à chaque branche. Il sert à mélanger une version très traitée d’un son avec sa version propre, avec un niveau par branche. [Mode d’emploi](docs/guide-couloirs.md#6-mélanger-une-version-traitée-et-une-version-propre)
 
-L’**Enregistreur de fichier** enregistre en WAV le son d’un couloir à l’endroit choisi, sans le modifier. [Enregistrer le son d’un couloir](docs/guide-couloirs.md#7-enregistrer-le-son-dun-couloir)
+L’**Enregistreur de fichier** enregistre en WAV le son d’un couloir à l’endroit choisi, sans le modifier. Sur une source fichier, [Rendu hors ligne](docs/guide-couloirs.md#rendre-un-fichier-hors-ligne) calcule le WAV jusqu’à ce bloc sans dépendre de la cadence de lecture. [Enregistrer le son d’un couloir](docs/guide-couloirs.md#7-enregistrer-le-son-dun-couloir)
 
 Un répartiteur ouvre un sous-couloir par bande. Chaque bande possède ses traitements SC ou VST3 ; les branches rejoignent obligatoirement une somme avant la suite du couloir parent. Le placement graphique ne change ni les bus ni l’ordre d’exécution SC. Les traitements de sortie sont des nœuds indépendants : les insertions ne sont plus limitées à l’après-écrêteur.
 

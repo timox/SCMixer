@@ -243,7 +243,7 @@ server.waitForBoot({
 
     // Source fichier : aucune entrée TimoxVasio, l'étape d'entrée lit le fichier. Pause, lecture, retour au début.
     {
-      var path = PathName.tmp +/+ "mx-source-file-test.wav", file = SoundFile.new, readback, capture, level, first;
+      var path = ~mxOfflineDir +/+ "mx-source-file-test.wav", file = SoundFile.new, readback, capture, level, first;
       file.headerFormat_("WAV").sampleFormat_("float").numChannels_(2).sampleRate_(server.sampleRate);
       check.(file.openWrite(path), "fichier de test non écrit");
       file.writeData(FloatArray.fill(server.sampleRate.asInteger * 2, 0.25)); file.close;
@@ -255,6 +255,19 @@ server.waitForBoot({
       first = ~mxSources["file"][\nodes][\input];
       check.(first.defName.asString.beginsWith("mx_laneFile"), "lecteur de la source fichier : " ++ first.defName);
       check.(level.().notNil and: { readback.every { |v| v < 0.005 } }, "source fichier en pause : " ++ readback);
+      // Une prise hors ligne voit le gain avant le bloc, jamais le silence placé après.
+      {
+        var makeScore = (root +/+ "sc" +/+ "lane-render.scd").load, frames;
+        ~mxLaneInstall.("source","file",(busCount:0,blocks:[(anchors:["inputGain"],ops:[
+          (kind:"inputGain",bus:0,args:(gain:0.5,meterId:(-1))),
+          (kind:"laneRecord",id:"offline",bus:0),
+          (kind:"inputGain",bus:0,args:(gain:0,meterId:(-1)))
+        ])]));
+        frames = makeScore.("file","offline",~mxOfflineDir +/+ "score.osc");
+        check.(frames.asInteger == server.sampleRate.asInteger, "durée du rendu hors ligne");
+        ("MX-TEST-RENDER " ++ frames).postln;
+        ~mxLaneInstall.("source","file",(busCount:0,blocks:[]));
+      }.value;
       ~mxSourceFileSet.("file", (playing: 1, loop: 1));
       check.(level.().notNil and: { readback.every { |v| (v - 0.25).abs < 0.005 } }, "source fichier en lecture : " ++ readback);
       ~mxSourceFileRestart.("file", (playing: 1, loop: 1));
@@ -263,7 +276,7 @@ server.waitForBoot({
       ~mxRemoveSource.("file");
       capture.free;
       (~mxRemoveRamp.(server) + ~mxFadeMargin.(server) + 0.3).wait;
-      File.delete(path);
+      // Le test Node relit ce fichier en NRT avant de supprimer le dossier temporaire.
     }.value;
 
     {

@@ -794,7 +794,9 @@ paths:
       tags: [Couloirs]
       summary: Démarrer un enregistreur de fichier
       description: >-
-        Ouvre un nouveau fichier WAV dans le dossier des enregistrements (AAAA-MM-JJ_HH-MM-SS_couloir-<nom>.wav), à la
+        Avec offline=true, rend une source fichier une seule fois du début à la fin, jusqu’à cette étape,
+        dans un scsynth indépendant. Suivre laneRecordingChanged et utiliser record/stop pour annuler.
+        Sinon, ouvre un nouveau fichier WAV dans le dossier des enregistrements (AAAA-MM-JJ_HH-MM-SS_couloir-<nom>.wav), à la
         précision choisie dans l’étape, puis lance le nœud DiskOut de l’étape. Le signal du couloir n’est pas
         modifié. La session n’est pas modifiée (ni révision ni annulation). Moteur démarré requis (409
         ENGINE_NOT_RUNNING) ; 400 si l’étape est contournée ; 409 RECORDING_STATE si l’enregistreur est déjà en
@@ -803,7 +805,7 @@ paths:
         reconstruite (entrées, largeur) et à l’arrêt du moteur.
       requestBody:
         required: false
-        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+        content: { application/json: { schema: { type: object, properties: { offline: { type: boolean, default: false } }, additionalProperties: false } } }
       responses:
         '200': { description: Enregistrement en cours, content: { application/json: { schema: { $ref: '#/components/schemas/LaneRecording' } } } }
         '400': { $ref: '#/components/responses/Error' }
@@ -817,7 +819,7 @@ paths:
     post:
       tags: [Couloirs]
       summary: Arrêter un enregistreur de fichier
-      description: Suspend le nœud DiskOut puis ferme le fichier (en-tête WAV définitif). 409 RECORDING_STATE si aucun enregistrement n’est en cours.
+      description: Annule un rendu hors ligne sans publier la prise, ou suspend le nœud DiskOut puis ferme le fichier (en-tête WAV définitif). 409 RECORDING_STATE si aucun enregistrement n’est en cours.
       requestBody:
         required: false
         content: { application/json: { schema: { type: object, additionalProperties: false } } }
@@ -1870,6 +1872,8 @@ x-websocket:
           laneId: { type: string }
           stepId: { type: string }
           state: { type: string, enum: [recording, stopped] }
+          offline: { type: boolean }
+          error: { type: string }
           file: { type: [string, 'null'] }
           sampleFormat: { type: string, enum: [int16, int24, float] }
           sampleRate: { type: integer }
@@ -2112,6 +2116,9 @@ components:
       required: [state, file]
       properties:
         state: { type: string, enum: [recording, stopped] }
+        canRender: { type: boolean, description: Disponible dans un couloir de source fichier. }
+        offline: { type: boolean, description: Rendu hors ligne en cours. }
+        error: { type: string, description: Échec du dernier rendu hors ligne. }
         file: { type: [string, 'null'], description: Fichier en cours, ou dernier fichier écrit par cette étape depuis le démarrage du service. }
         sampleFormat: { type: string, enum: [int16, int24, float] }
         sampleRate: { type: integer, description: Fréquence du serveur à l’ouverture du fichier. }

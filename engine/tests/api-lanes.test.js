@@ -966,3 +966,55 @@ test('enregistreur de fichier : démarrer, continuer quand le couloir change, ar
   assert.ok(lang.commands().some((c) => c.includes('~mxLaneRecordCloseAll')));
   assert.equal(h.engine.laneRecording(step.id).state, 'stopped');
 });
+
+test('rendu hors ligne : source fichier en pause, événement de fin, échec explicite, aucun DiskOut', async (t) => {
+  const h = await startHarness({
+    lang: { reject: (code) => (code.includes('lane-render.scd') ? 'Contrôle externe incompatible' : null) },
+  });
+  t.after(() => h.close());
+  const dir = await mkdtemp(join(tmpdir(), 'mx-source-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'piste.wav');
+  await writeFile(file, Buffer.alloc(44));
+  const source = (await h.call('POST', '/api/sources', { file: { path: file } })).body;
+  const lanes = (await h.call('GET', '/api/lanes')).body;
+  for (const lane of [lanes.find((l) => l.outputId === 'master'), lanes.find((l) => l.sourceId === source.id)]) {
+    const base = '/api/lanes/' + lane.id;
+    const added = await h.call('POST', base + '/steps', {
+      type: 'processing',
+      stage: 'laneRecord',
+      after: lane.library.find((entry) => entry.stage === 'laneRecord').after.at(-1) ?? undefined,
+      revision: lane.revision,
+    });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    const step = added.body.lane.steps.find((s) => s.stage === 'laneRecord');
+    const at = base + '/steps/' + step.id + '/record/start';
+    assert.equal((await h.call('POST', at, { offline: 'true' })).status, 400);
+    if (lane.outputId) {
+      assert.equal((await h.call('POST', at, { offline: true })).status, 400);
+      continue;
+    }
+    assert.equal(step.recording.canRender, true);
+    const events = on(h.engine, 'laneRecording');
+    try {
+      const start = await h.call('POST', at, { offline: true });
+      assert.equal(start.status, 200, JSON.stringify(start.body));
+      assert.equal(start.body.offline, true);
+      assert.equal((await events.next()).value[0].state, 'recording');
+      const end = (await events.next()).value[0];
+      assert.equal(end.state, 'stopped');
+      assert.match(end.error, /Contrôle externe/);
+      assert.equal(end.file, null);
+      assert.equal(
+        h.langs
+          .at(-1)
+          .commands()
+          .some((code) => code.includes('~mxLaneRecordStart')),
+        false,
+      );
+      assert.deepEqual((await h.call('GET', '/api/sources/' + source.id)).body.file, source.file);
+    } finally {
+      await events.return();
+    }
+  }
+});

@@ -1,3 +1,4 @@
+import { renderLane } from '../src/runtime/lane-render.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -170,9 +171,33 @@ function fixtureScript(testFile) {
 async function runWithFixture(testFile) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-fixture-'));
   const file = path.join(dir, 'fixture.scd');
-  fs.writeFileSync(file, fixtureScript(testFile), 'utf8');
+  fs.writeFileSync(file, '~mxOfflineDir = thisProcess.nowExecutingPath.dirname;\n' + fixtureScript(testFile), 'utf8');
   try {
-    return await runSclang(file);
+    const result = await runSclang(file);
+    if (result.output.includes('MX-TEST-OK')) {
+      const frames = Number(/MX-TEST-RENDER (\d+)/.exec(result.output)?.[1]);
+      assert.ok(frames > 0);
+      const output = path.join(dir, 'offline.wav');
+      await renderLane({
+        file: output,
+        channels: 2,
+        sampleRate: frames,
+        sampleFormat: 'float',
+        options: { blockSize: 64, numAudioBusChannels: 2048, numWireBufs: 256, maxNodes: 1024, memSize: 65536 },
+        signal: AbortSignal.timeout(8000),
+        executable: process.env.SCSYNTH_PATH || path.join(path.dirname(sclang), 'scsynth.exe'),
+        prepare: (score) => {
+          fs.copyFileSync(path.join(dir, 'score.osc'), score);
+          return frames;
+        },
+      });
+      const wave = fs.readFileSync(output);
+      const start = wave.indexOf('data') + 8;
+      assert.equal(wave.length - start, frames * 8);
+      for (let i = 128; i < frames - 128; i++)
+        assert.ok(Math.abs(wave.readFloatLE(start + i * 8) - 0.125) < 0.001, 'trame ' + i);
+    }
+    return result;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

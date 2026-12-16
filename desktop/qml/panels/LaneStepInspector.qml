@@ -133,12 +133,26 @@ Column {
             readonly property bool recording: inspector.step?.recording?.state === "recording"
             visible: inspector.step?.stage === "laneRecord"
             enabled: inspector.controller.editable && (recording || inspector.step?.bypass === false)
-            label: recording ? qsTr("Arrêter l’enregistrement") : qsTr("Enregistrer")
+            readonly property bool rendering: inspector.step?.recording?.offline === true
+            label: rendering ? qsTr("Annuler le rendu") : recording ? qsTr("Arrêter l’enregistrement") : qsTr("Enregistrer")
             onClicked: {
                 const controller = inspector.controller;
                 controller.message = recording ? qsTr("Arrêt de l’enregistrement demandé…") : qsTr("Enregistrement demandé…");
                 // L'état affiché vient du couloir relu après laneRecordingChanged ; un refus s'affiche ici.
-                controller.resources.recordLaneStep(inspector.lane.id, inspector.step.id, !recording, controller, (body, error) => {
+                controller.resources.recordLaneStep(inspector.lane.id, inspector.step.id, !recording, false, controller, (body, error) => {
+                    controller.message = error || "";
+                });
+            }
+        }
+        ActionButton {
+            objectName: "lane-record-offline"
+            visible: inspector.step?.stage === "laneRecord" && inspector.step?.recording?.canRender === true && inspector.step.recording.state === "stopped"
+            enabled: inspector.controller.editable && inspector.step?.bypass === false
+            label: qsTr("Rendu hors ligne")
+            onClicked: {
+                const controller = inspector.controller;
+                controller.message = qsTr("Préparation du rendu…");
+                controller.resources.recordLaneStep(inspector.lane.id, inspector.step.id, true, true, controller, (body, error) => {
                     controller.message = error || "";
                 });
             }
@@ -294,6 +308,16 @@ Column {
                 instance: parent.open ? ({instanceId: parent.current.id, generation: parent.current.generation, status: "active"}) : null
             }
         }
+    }
+    Label {
+        objectName: "lane-render-info"
+        width: parent.width
+        visible: inspector.step?.stage === "laneRecord" && inspector.step?.recording?.canRender === true
+        wrapMode: Text.Wrap
+        color: inspector.step?.recording?.error ? Theme.mute : Theme.textSecondary
+        text: inspector.step?.recording?.error || (inspector.step?.recording?.offline
+              ? qsTr("Rendu hors ligne en cours… Le WAV sera disponible à la fin du calcul.")
+              : qsTr("Rendu hors ligne · Une seule lecture du fichier entier avec les traitements placés avant ce bloc."))
     }
     Label {
         objectName: "lane-record-file"

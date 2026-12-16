@@ -83,4 +83,17 @@ L’**Enregistreur de fichier** écrit dans un fichier WAV le son du couloir à 
 
 Chaque démarrage crée un nouveau fichier dans le dossier des enregistrements du Master. Son nom commence par la date et l’heure, suivies de « couloir- » et du nom du couloir. Ajouter, retirer ou déplacer un autre traitement du couloir n’interrompt pas l’enregistrement. Le fichier est fermé si vous retirez ou contournez l’enregistreur, si la source est reconstruite (entrées, largeur) ou si le moteur s’arrête. Un fichier WAV est limité à 4 Go, soit environ 3 h 50 en stéréo 24 bits à 48 kHz : l’enregistrement s’arrête de lui-même avant cette limite, ou si le disque est presque plein.
 
+### Rendre un fichier hors ligne
+
+Si la lecture décroche quand les traitements sollicitent trop le processeur, le rendu hors ligne permet de calculer le WAV au rythme de la machine. Une coupure déjà présente dans le fichier d’origine restera audible.
+
+1. Ajoutez une **source fichier** et laissez le moteur démarré. Vous pouvez garder la lecture en pause.
+2. Placez **Enregistreur de fichier · WAV** après le dernier effet que vous voulez entendre. Sur une branche, le bloc exporte le son de cette branche. Après **Somme**, il exporte le signal recombiné.
+3. Dans l’inspecteur, choisissez la précision, puis **Rendu hors ligne**. La position du lecteur et le réglage **Boucle** sont ignorés. Le fichier est relu une seule fois depuis le début dans une instance indépendante de SuperCollider.
+4. Attendez l’affichage du dernier fichier ou cliquez sur **Annuler le rendu**. Le WAV terminé se trouve dans le dossier des enregistrements, avec la mention `couloir-rendu-` dans son nom.
+
+Le rendu utilise les réglages au démarrage du calcul, la fréquence du moteur et la largeur mono ou stéréo de la source. Il s’arrête à la fin du fichier, sans prolonger les effets. Les traitements placés après le bloc, notamment le Master, restent hors du rendu.
+
+Un seul rendu peut être lancé à la fois. Les entrées en direct, les bus et le Master conservent l’enregistrement en temps réel. Un insert VST3 non reproductible, une commande externe ou un lecteur supplémentaire avant le bloc peuvent empêcher le rendu. L’inspecteur signale alors l’erreur. Retirer ou contourner le bloc ou arrêter le moteur annule le calcul.
+
 Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).
