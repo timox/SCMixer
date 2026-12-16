@@ -4,16 +4,22 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-${{ github.ref }}
+  group: linux-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   debian:
+    name: Linux · Debian 13 · Paquet .deb et tests PipeWire
     runs-on: ubuntu-latest
     # Image officielle Debian via ECR Public pour éviter les quotas Docker Hub des runners partagés.
     container: public.ecr.aws/docker/library/debian:13
@@ -29,8 +35,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Construire le paquet et contrôler PipeWire
+        env:
+          DEB_VERSION: ${{ inputs.version }}
         run: |
-          installer/linux/build-deb.sh build/linux dist
+          installer/linux/build-deb.sh build/linux dist "$DEB_VERSION"
           node --test engine/tests/pipewire.test.js
           cp installer/linux/README.md dist/
           cd dist

@@ -1,18 +1,20 @@
 # Workflows GitHub Actions
 
-Deux workflows sont définis dans `.github/workflows/` :
+Trois workflows sont définis dans `.github/workflows/` :
 
 - `ci.yml` vérifie les PR ;
-- `release.yml` construit et qualifie l’installateur Windows ; une release en brouillon est facultative.
+- `linux.yml` construit et teste le paquet Debian 13 pour PipeWire.
+- `release.yml` construit les installeurs choisis et peut créer un brouillon commun.
 
 ```mermaid
 flowchart LR
     PR["PR ouverte ou mise à jour"] --> CI["CI : style, moteur, interface Qt<br/>(selon les fichiers modifiés)"]
-    PR -- "touche installer/ ou release.yml" --> DRY["Release : essai à blanc<br/>(setup en artefact)"]
+    PR -- "touche installer/ hors linux/ ou release.yml" --> DRY["Release : essai à blanc<br/>(setup en artefact)"]
+    PR --> DEB["Linux · Debian 13 et tests PipeWire"]
     CI --> MERGE["fusion dans main"]
     MERGE -- "touche desktop/" --> WARM["CI : compilation Qt seule<br/>(remplit le cache)"]
     MERGE --> DISPATCH["Actions › Release › Run workflow<br/>(version X.Y.Z)"]
-    DISPATCH --> CHECK["Setup + empreintes + réparation isolée"]
+    DISPATCH --> CHECK["Windows, Linux ou les deux · SHA-256"]
     CHECK -- "draft_release activé" --> REL["étiquette vX.Y.Z<br/>+ release en brouillon"]
 ```
 
@@ -71,15 +73,17 @@ clang-format -i <fichiers C++ modifiés>
 
 Hors Windows, `npm test` échoue sur les tests qui appellent sclang ou `reg.exe` : ces échecs sont attendus.
 
-## Installeur Windows (`release.yml`)
+## Installeurs Windows et Linux (`release.yml`)
 
-Dans **Actions > Installeur Windows (manuel) > Run workflow**, choisir la branche et une version `X.Y.Z` (obligatoire). `draft_release` crée une release en brouillon avec les mêmes fichiers ; `prerelease` la marque comme préversion. Sans `draft_release`, seuls les artefacts sont créés. Une version ou une release existante n’est jamais remplacée.
+Dans **Actions > Installeurs Windows et Linux (manuel) > Run workflow**, choisir la branche, la plateforme (**Windows** par défaut, **Linux** ou **Windows et Linux**) et une version `X.Y.Z` (obligatoire). `draft_release` crée une release en brouillon avec les mêmes fichiers ; `prerelease` la marque comme préversion. Sans `draft_release`, seuls les artefacts sont créés. Une version ou une release existante n’est jamais remplacée.
 
 Avant de demander un brouillon, vérifiez que la version est libre dans les [releases, brouillons compris](https://github.com/timox/SCMixer/releases). Un brouillon peut déjà utiliser ce numéro même si le tag est absent. Le workflow vérifie les tags avant la compilation puis les releases au moment de créer le brouillon.
 
-Le workflow conserve la compilation Qt/MSYS2 et l’assemblage Qt Installer Framework existants. Il embarque SuperCollider 3.14.1 et produit `SCMixer-X.Y.Z-Setup.exe` et `SHA256SUMS.txt`. Télécharger l’archive `SCMixer-X.Y.Z-<sha>` dans **Summary > Artifacts** du run réussi. La publication d’un brouillon reste une action manuelle.
+**Linux** produit `scmixer_X.Y.Z_amd64.deb`, `SHA256SUMS` et le guide dans l’artefact `SCMixer-Debian13-amd64`. Le paquet est installé et son interface chargée sans écran sous Debian 13. Le choix **Windows et Linux** exécute les deux constructions en parallèle et attend leur réussite avant de créer le brouillon commun.
 
-Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workflow de release ou l’installateur lance aussi un assemblage à blanc en version `0.0.0`, sans release. `installer/build-installer.ps1` et `installer/release.ps1` restent disponibles pour le travail local.
+**Windows** conserve la compilation Qt/MSYS2 et l’assemblage Qt Installer Framework existants. Le Setup embarque SuperCollider 3.14.1 et produit `SCMixer-X.Y.Z-Setup.exe` et `SHA256SUMS.txt`. Télécharger l’archive `SCMixer-X.Y.Z-<sha>` dans **Summary > Artifacts** du run réussi. La publication d’un brouillon reste une action manuelle.
+
+Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workflow de release ou l’installateur Windows (`installer/**` hors `installer/linux/**`) lance aussi un assemblage à blanc en version `0.0.0`, sans release. `installer/build-installer.ps1` et `installer/release.ps1` restent disponibles pour le travail local.
 
 ### Compatibilité TimoxVasio
 
