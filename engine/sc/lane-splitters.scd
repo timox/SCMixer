@@ -67,7 +67,6 @@
       linear + (((x - linear) / divisor).tanh * span)
     };
     var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };
-    var tick = Impulse.kr(10);
     var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };
     // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.
     var weights = Array.fill(8,{ |i|
@@ -75,7 +74,7 @@
       (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)
     }).normalizeSum;
     var interpolate = { |samples| Mix.new(samples * weights) };
-    var even = input, odd, processed, peak, gain;
+    var even = input, odd, processed;
     if(twice) {
       var taps = delayed.(input);
       even = taps[4]; odd = interpolate.(taps);
@@ -84,9 +83,12 @@
     } {
       processed = shape.(even);
     };
-    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\max),tick);
-    gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);
-    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);
+    if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
+      var tick = Impulse.kr(10);
+      var peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\max),tick);
+      var gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);
+      SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);
+    };
     ReplaceOut.ar(bus,processed);
   })
 };

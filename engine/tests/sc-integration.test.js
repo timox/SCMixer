@@ -196,8 +196,11 @@ async function runWithFixture(testFile) {
       const wave = fs.readFileSync(output);
       const start = wave.indexOf('data') + 8;
       assert.equal(wave.length - start, frames * 8);
+      // 0,25 plafonné à 0,1, atténué de moitié puis adouci par la variante 2× à partir de zéro.
+      const expected = 0.1 * Math.tanh(0.5);
       for (let i = 128; i < frames - 128; i++)
-        assert.ok(Math.abs(wave.readFloatLE(start + i * 8) - 0.125) < 0.001, 'trame ' + i);
+        for (const offset of [0, 4])
+          assert.ok(Math.abs(wave.readFloatLE(start + i * 8 + offset) - expected) < 0.001, 'trame ' + i);
     }
     return result;
   } finally {

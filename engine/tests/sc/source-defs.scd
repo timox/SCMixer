@@ -255,11 +255,13 @@ server.waitForBoot({
       first = ~mxSources["file"][\nodes][\input];
       check.(first.defName.asString.beginsWith("mx_laneFile"), "lecteur de la source fichier : " ++ first.defName);
       check.(level.().notNil and: { readback.every { |v| v < 0.005 } }, "source fichier en pause : " ++ readback);
-      // Une prise hors ligne voit le gain avant le bloc, jamais le silence placé après.
+      // Les deux écrêteurs séparés par un gain précèdent la prise hors ligne. Le silence placé après reste sans effet.
       {
         var makeScore = (root +/+ "sc" +/+ "lane-render.scd").load, frames;
         ~mxLaneInstall.("source","file",(busCount:0,blocks:[(anchors:["inputGain"],ops:[
+          (kind:"laneClip",id:"hard",bus:0,args:(thresholdDb:(-20))),
           (kind:"inputGain",bus:0,args:(gain:0.5,meterId:(-1))),
+          (kind:"laneClip2x",id:"soft",bus:0,args:(thresholdDb:(-20),soft:1,startPct:0)),
           (kind:"laneRecord",id:"offline",bus:0),
           (kind:"inputGain",bus:0,args:(gain:0,meterId:(-1)))
         ])]));
