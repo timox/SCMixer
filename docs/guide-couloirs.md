@@ -6,31 +6,85 @@ La nouvelle galerie montre une source réelle Renoise, ses trois bandes, leur so
 
 Une piste arrive au casque mais semble absente du mix principal ? Commencez par vérifier sa destination. Si elle rejoint bien le Master, suivez le signal dans la carte pour trouver où son niveau change.
 
-## Couloir, bus et traitement
+## Une seule carte pour toute la session
 
-**Kick et Caisse claire rejoignent Bus batterie, puis Master.** Pour compresser les deux instruments ensemble, placez le compresseur dans le couloir de Bus batterie. Pour agir sur la grosse caisse seule, placez-le dans le couloir de Kick.
+Imaginez la session comme une grande carte. **Centrez-la sur Renoise** pour régler une étape. **Dézoomez** pour suivre ses envois jusqu’à Master et voir où Mixxx rejoint le trajet. Seul le cadrage change. Le routage et les traitements restent identiques.
 
-| Dans SCMixer | À quoi sert-il ? | Dans SuperCollider |
+Un **couloir** (*lane*) est un chemin du signal dans SCMixer. Son cadre contient les étapes de traitement. Un **envoi** relie un couloir à une destination. La **carte** est l’espace commun où se trouvent les couloirs.
+
+> **Limite de la version actuelle.** Dans **Traitements → Couloirs → Cartes**, le dézoom montre les couloirs déjà placés sur la carte. Il ne révèle pas encore automatiquement toute la session. Pour réunir les couloirs voulus, utilisez [les commandes de cadrage actuelles](#cadrer-plusieurs-couloirs).
+
+### Vue dézoomée de la session
+
+Dans cet exemple, chaque cadre représente un couloir. Les flèches entre les cadres représentent les envois audio.
+
+```mermaid
+flowchart LR
+    R["Entrée · Renoise"] --> T["Transit · Musique"]
+    X["Entrée · Mixxx"] --> T
+    T --> M["Sortie · Master"]
+    P["Entrée · Micro"] --> M
+    P --> C["Sortie · Cue"]
+    classDef entree fill:#174c50,color:#fff,stroke:#57c7c7
+    classDef transit fill:#674316,color:#fff,stroke:#e6ad58
+    classDef sortie fill:#28394c,color:#fff,stroke:#96b6da
+    class R,X,P entree
+    class T transit
+    class M,C sortie
+```
+
+| Couloir | Rôle | Exemple |
 |---|---|---|
-| **Couloir** | C’est le chemin du signal, avec ses étapes dans l’ordre. Une source, un bus et une sortie ont chacun leur couloir. Un répartiteur peut aussi ouvrir des sous-couloirs. | SCMixer organise des nœuds dans des groupes (`Group`) et les relie par des bus audio. Un couloir peut mobiliser plusieurs groupes et bus. |
-| **Bus de mixage** | Il reçoit et additionne les envois sur les canaux choisis. Son couloir permet ensuite de traiter la somme et de l’envoyer ailleurs. | `Bus.audio` réserve des indices de canaux audio privés. Les écritures avec `Out.ar` sur un même canal s’additionnent pendant le bloc audio. `In.ar` lit le signal. |
-| **Traitement** | C’est une opération dans le couloir, par exemple un égaliseur ou un compresseur. | Pour un traitement natif, la `SynthDef` décrit le calcul et un ou plusieurs nœuds `Synth` l’exécutent sur le serveur. |
+| **Entrée** (*input lane*) | Reçoit une source audio. | Un égaliseur dans **Renoise** agit uniquement sur Renoise. |
+| **Transit** (*transit lane*) | Reçoit un ou plusieurs envois, additionne les signaux sur les canaux communs et transmet le résultat. | Un compresseur dans **Musique** agit sur Renoise et Mixxx ensemble. Le micro le contourne. |
+| **Sortie** (*output lane*) | Traite le signal final et l’envoie aux canaux du périphérique. | **Master** reçoit la musique et le micro. **Cue** reçoit ici le micro seul. |
 
-Dans l’en-tête de la carte, dans chaque cadre d’un enchaînement et dans la liste, la pastille **SOURCE**, **BUS** ou **SORTIE** indique le type du couloir. Sur la carte, le fond translucide est turquoise pour une source, ambre pour un bus. Les sorties gardent le fond neutre. Le badge **BUS** à droite d’une carte de source indique la destination de l’envoi. Cliquez dessus pour ouvrir le couloir du bus.
+Le transit est facultatif. Un couloir d’entrée peut alimenter directement une sortie. Un transit peut aussi alimenter un autre transit, à condition de ne pas former de boucle.
 
-Pour retrouver le mécanisme dans le code, consultez [la matrice des envois](../engine/sc/lane-matrix.scd) et [l’ordre des traitements](modele-traitement-audio.md).
+> **Repères dans les versions existantes.** Les pastilles **SOURCE**, **BUS** et **SORTIE** correspondent respectivement à **Entrée**, **Transit** et **Sortie**. La commande **Nouveau bus…** crée un couloir de transit. Dans la documentation technique, `Bus` désigne la ressource SuperCollider qui transporte des signaux. La carte montre les couloirs de SCMixer et leurs envois. Elle ne représente pas l’arbre des nœuds de SuperCollider.
+
+### Zoom sur le couloir Renoise
+
+Voici un agrandissement du cadre **Renoise** de la même carte. Chaque bloc représente une étape. Suivez les flèches pour lire l’ordre des traitements, puis retrouvez à droite le même envoi vers **Musique**.
+
+```mermaid
+flowchart LR
+    subgraph R["Couloir d’entrée · Renoise"]
+        direction LR
+        A["Entrée"] --> D["Répartiteur"]
+        D -->|Grave| E["Égaliseur"]
+        D -->|Médium| F["Compresseur"]
+        D -->|Aigu| S["Somme"]
+        E --> S
+        F --> S
+        S --> M["Mix"]
+    end
+    M --> T["Transit · Musique"]
+    style T fill:#674316,color:#fff,stroke:#e6ad58
+```
+
+Les trois branches se rejoignent dans **Somme** avant de poursuivre vers **Mix**. Une branche reste à l’intérieur du couloir. Elle ne peut pas être choisie comme destination d’un envoi. En mode **copie**, chaque branche reçoit le signal entier au lieu d’une bande de fréquences.
+
+### Cadrer plusieurs couloirs
+
+Dans la version actuelle, un **enchaînement** mémorise les couloirs affichés ensemble sur la carte. Pour reproduire le schéma dans une session déjà câblée, partez de **Traitements → Couloirs → Cartes**.
+
+1. Dans le sélecteur de couloir, choisissez **Renoise**. Sur sa carte, faites un clic droit sur l’envoi vers **Musique** et choisissez **Ouvrir l’enchaînement jusqu’à Musique**. Avec les envois actifs du schéma, la carte réunit **Renoise**, **Musique** et **Master**.
+2. Pour voir aussi la seconde entrée, ouvrez le sélecteur, faites un clic droit sur **Mixxx** et choisissez **Ajouter à l’enchaînement ouvert**. Répétez pour **Micro** et **Cue**. L’ouverture automatique suit un trajet à la fois.
+3. Déplacez un cadre par son titre pour organiser la carte. Faites glisser le fond pour centrer Renoise. Utilisez **Ctrl + molette** autour du pointeur pour examiner une étape, puis dézoomez ou cliquez sur **Ajuster** pour retrouver les cadres réunis.
+4. **Fermer l’enchaînement** ramène le cadrage à un seul couloir. Le sélecteur propose **Gérer les enchaînements…** pour retrouver la composition enregistrée.
+
+**Ajouter un couloir à la carte ne crée aucun envoi.** Pour savoir ce que vous entendez, suivez les liaisons et vérifiez les niveaux et les sourdines. L’ordre des noms dans le titre indique quels couloirs sont affichés.
 
 ## 1. Vérifier les destinations
 
-Ouvrez **Traitements → Couloirs → Liste**. Lisez la colonne **Destinations** sur la ligne de la source, puis sur celle de son bus, le cas échéant.
+Sur la carte, faites un clic droit sur l’envoi de **Renoise** puis choisissez **Régler les envois…**. Dans **Destinations**, vérifiez que **Musique** est cochée. Faites la même vérification de **Musique** vers **Master**. Si Renoise alimente aussi Master directement, vous entendez deux fois son signal, dont une fois sans les traitements de Musique.
 
-[![Kick rejoint Cue et le Bus batterie, qui regroupe quatre sources et rejoint le Master](images/scmixer-liste.png)](images/scmixer-liste.png)
+Pour créer ce trajet, créez d’abord le transit **Musique** avec **Master** comme première destination. Dans le sélecteur, faites ensuite un clic droit sur chaque entrée à raccorder et choisissez **Régler les envois…**. Cochez **Musique** et décochez l’envoi direct vers **Master** si vous souhaitez uniquement le trajet traité.
 
-Dans cette session de démonstration, **Kick** arrive directement dans **Cue**. Pour la salle, son signal passe par **Bus batterie**, puis par **Master**. Si vous entendez la grosse caisse uniquement au casque, vérifiez aussi la sourdine **M** du bus. Un envoi direct supplémentaire vers le Master doublerait le trajet.
+### Affecter les canaux d’un envoi de transit
 
-### Affecter les canaux d’un envoi de bus
-
-Dans **Destinations**, cochez la cible. Quand l’envoi part d’un bus ou arrive sur un bus, vérifiez les paires proposées avant de cliquer sur **Appliquer les destinations**. Le premier numéro désigne le canal de départ, le second celui d’arrivée. La numérotation commence à 1 dans chaque couloir, indépendamment des indices de bus du serveur.
+Quand l’envoi part d’un transit ou arrive sur un transit, vérifiez les paires proposées avant de cliquer sur **Appliquer les destinations**. Le premier numéro désigne le canal de départ, le second celui d’arrivée. La numérotation commence à 1 dans chaque couloir.
 
 | Trajet voulu | Saisie au clavier |
 |---|---|
@@ -44,7 +98,7 @@ Si le départ possède plus de canaux que la destination, seuls les premiers son
 
 ## 2. Repérer les bandes sur la carte
 
-Double-cliquez sur **Master** pour ouvrir sa carte. Dans cette démonstration, le **Répartiteur** sépare le signal en trois bandes. Sélectionnez sa carte, ouvrez **Inspecteur**, puis **Coupures…** pour lire les fréquences de séparation.
+Choisissez **Master** dans le sélecteur de couloir. Dans cette démonstration, le **Répartiteur** sépare le signal en trois bandes. Sélectionnez sa carte, ouvrez **Inspecteur**, puis **Coupures…** pour lire les fréquences de séparation.
 
 [![Répartiteur du Master avec deux coupures à 250 Hz et 4 kHz](images/scmixer-coupures.png)](images/scmixer-coupures.png)
 
@@ -72,7 +126,7 @@ La sonde est placée sur le médium : comparez sa bande utile aux coupures du r�
 
 ## 4. Lire la réponse du Master
 
-Revenez à **Traitements → Vue d’ensemble**, choisissez **Master**, puis **Égaliseur**.
+Sur la carte de **Master**, faites un clic droit sur **Égaliseur** puis choisissez **Réglages…**.
 
 [![Bande médium à 1 kHz et courbes mesurées du centre et des côtés](images/scmixer-egaliseur-master.png)](images/scmixer-egaliseur-master.png)
 
@@ -88,13 +142,13 @@ Une **source fichier** lit un fichier WAV, AIFF ou FLAC directement dans SuperCo
 
 Son étape **Entrée** lit le fichier, puis viennent les traitements habituels, le Mix et les envois. Le fichier est lu en continu depuis le disque. Un fichier en 44,1 kHz joué par un moteur en 48 kHz est rééchantillonné. Un fichier mono alimente les deux côtés. La lecture est en pause à l’ouverture de la session et au redémarrage du moteur. Choisir un autre fichier remet la lecture en pause ; ajouter ou régler un traitement ne l’interrompt pas.
 
-Pour utiliser un couloir existant, ouvrez **Traitements → Couloirs → Bibliothèque** et insérez **Lecteur de fichier · WAV, AIFF, FLAC** avant vos effets. Dans l’inspecteur, choisissez le fichier et réglez son niveau. En direct, **Remplacer** coupe le signal entrant pendant la lecture. Décochez cette option pour mélanger les deux signaux.
+Pour utiliser un couloir existant, ouvrez **Traitements → Couloirs → Cartes → Bibliothèque** et insérez **Lecteur de fichier · WAV, AIFF, FLAC** avant vos effets. Dans l’inspecteur, choisissez le fichier et réglez son niveau. En direct, **Remplacer** coupe le signal entrant pendant la lecture. Décochez cette option pour mélanger les deux signaux.
 
 ## 6. Mélanger une version traitée et une version propre
 
 Pour mélanger une version très traitée d’un son avec sa version propre (compression parallèle, dite « New York », ou saturation, distorsion, égalisation…), utilisez le **Répartiteur parallèle · copie**. Contrairement au répartiteur de bandes, il ne filtre rien : chaque branche reçoit le signal entier.
 
-1. Ouvrez la carte du couloir, source, bus ou Master. Depuis la bibliothèque, déposez **Répartiteur parallèle · copie** sur un point **+**. Il crée **Branche 1**, **Branche 2** et leur **Somme**.
+1. Ouvrez la carte du couloir d’entrée, de transit ou de sortie. Depuis la bibliothèque, déposez **Répartiteur parallèle · copie** sur un point **+**. Il crée **Branche 1**, **Branche 2** et leur **Somme**.
 2. Laissez **Branche 1** sans traitement. Elle porte le son propre.
 3. Dans **Branche 2**, déposez les traitements agressifs : compresseur, écrêteur, égaliseur ou effet VST3.
 4. Sélectionnez le répartiteur. Dans l’inspecteur, réglez le niveau de chaque branche, de −60 à +12 dB. Commencez avec la branche traitée basse, puis remontez-la jusqu’au mélange voulu. Le niveau s’applique au relâchement du curseur, sans coupure du son.
@@ -128,6 +182,6 @@ Le rendu utilise les réglages au démarrage du calcul, la fréquence du moteur 
 
 Les **effets VST3** actifs avant l’enregistreur sont rouverts sans éditeur dans le moteur hors ligne. SCMixer y restaure leur programme et les paramètres automatisables. Les inserts contournés laissent passer le signal d’origine. Pour comparer, exportez une première fois avec l’effet actif, puis une seconde fois avec **Contourner**. Si un plug-in refuse la sauvegarde ou la réouverture, consultez l’erreur dans l’inspecteur. Certains effets exigent une licence permettant une seconde instance.
 
-Un seul rendu peut être lancé à la fois. Sur un bus ou le Master, le rendu nécessite un lecteur dans ce couloir ou dans une de ses branches en amont. Le rendu peut échouer si un VST3 ne se rouvre pas ou si un traitement dépend d’une commande externe. L’inspecteur signale alors l’erreur. Retirer ou contourner le bloc ou arrêter le moteur annule le calcul.
+Un seul rendu peut être lancé à la fois. Sur un couloir de transit ou sur le Master, le rendu nécessite un lecteur dans ce couloir ou dans une de ses branches en amont. Le rendu peut échouer si un VST3 ne se rouvre pas ou si un traitement dépend d’une commande externe. L’inspecteur signale alors l’erreur. Retirer ou contourner le bloc ou arrêter le moteur annule le calcul.
 
 Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).

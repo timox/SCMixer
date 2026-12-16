@@ -1,8 +1,21 @@
 # SCMixer
 
-[Démarrer](docs/guide-demarrage.md) · [Renoise](docs/renoise-timoxvasio-scmixer.md) · [Mixxx](docs/mixxx-timoxvasio-scmixer.md) · [Mixxx et Renoise](docs/mixxx-renoise-scmixer.md) · [Galerie de captures réelles](docs/captures.md)
+[Démarrer](docs/guide-demarrage.md) · [Carte des couloirs](docs/guide-couloirs.md) · [Renoise](docs/renoise-timoxvasio-scmixer.md) · [Mixxx](docs/mixxx-timoxvasio-scmixer.md) · [Mixxx et Renoise](docs/mixxx-renoise-scmixer.md) · [Galerie de captures réelles](docs/captures.md)
 
 **SCMixer est une console de mixage pour Windows.** Elle permet de régler le volume et les effets de plusieurs sources séparément, puis de choisir ce que le public entend et ce que vous écoutez au casque.
+
+**Une seule carte pour suivre le son.** Chaque couloir (*lane*) a un rôle. Le couloir d’**entrée** reçoit une source, le couloir de **transit** permet de traiter plusieurs signaux ensemble et le couloir de **sortie** les transmet au périphérique. Le transit est facultatif.
+
+```mermaid
+flowchart LR
+    R["Entrée · Renoise"] --> T["Transit · Musique"]
+    X["Entrée · Mixxx"] --> T
+    T --> M["Sortie · Master"]
+    P["Entrée · Micro"] --> M
+    P --> C["Sortie · Cue"]
+```
+
+Centrez la carte sur **Renoise** pour régler ses effets. Dézoomez pour voir comment Renoise et Mixxx rejoignent **Musique**. Dans la version actuelle, le zoom porte sur les couloirs affichés. [Réunir plusieurs couloirs sur la carte](docs/guide-couloirs.md#cadrer-plusieurs-couloirs)
 
 [![Couloir Renoise avec trois bandes de fréquences, leurs spectres et l’inspecteur VST3](docs/images/scmixer-renoise.png)](docs/images/scmixer-renoise.png)
 
@@ -13,7 +26,7 @@
 Les dix effets de [SC-DSP 1.0.0](https://github.com/timox/SC-DSP/tree/dfbefdbc1cd2872016701985e5111492c05662d3) sont embarqués et utilisables hors connexion. Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). Le [catalogue](https://github.com/timox/SC-DSP/blob/dfbefdbc1cd2872016701985e5111492c05662d3/catalog.json) indique les sources originales et les licences. Les adaptations sont sous GPLv3.
 
 1. Ouvrez **Dictionnaire DSP** et cherchez `SC-DSP` pour parcourir les dix fiches, même sans signal.
-2. Dans **Traitements → Couloirs → Bibliothèque**, cherchez `SC-DSP` et insérez par exemple **SC-DSP - Sleet DC** sur un couloir.
+2. Dans **Traitements → Couloirs → Cartes → Bibliothèque**, cherchez `SC-DSP` et insérez par exemple **SC-DSP - Sleet DC** sur un couloir.
 3. Sélectionnez la carte. Réglez `coef` dans l’inspecteur. La fiche DSP présente la formule, les arguments, leurs bornes, leur effet et la provenance. Chaque insertion conserve sa formule et ses réglages dans la session.
 
 Pour l’API, utilisez le `variantId` et le `stage` de la bibliothèque de couloir. L’enveloppe de variante `source.lp` fournit les entrées, la sortie et le contournement. L’expression remplace entièrement le filtre natif. Les fiches sont indexées par `variant.def` sous `source.lp.scDsp` dans `GET /api/parameters`. L’import de scripts libres reste exclu. Pour actualiser le catalogue depuis les sources, exécutez `python3 sync.py --mixer ../SCMixer` dans SC-DSP puis régénérez les fixtures Qt.
@@ -84,7 +97,7 @@ L'API est le seul point de passage entre l'interface et le moteur : l'interface 
 
 ## Carte des traitements
 
-La vue **Traitements** utilise les couloirs ; le parcours d’arbre est abandonné. La bibliothèque et l’inspecteur utilisent les panneaux communs : redimensionnement par séparateur, repli par onglet latéral et détachement. Les boutons − / + / 100 % et Ctrl + molette règlent le zoom de la carte. Glisser le corps d’une carte change sa position visuelle dans son couloir. Glisser son icône vers un point **+** change l’ordre audio ; Alt et les flèches gauche/droite restent disponibles. Depuis la bibliothèque, déposer un traitement sur un point **+** autorisé ; un dépôt ailleurs ne modifie pas la chaîne.
+Ouvrez **Traitements → Couloirs → Cartes**. La bibliothèque et l’inspecteur utilisent les panneaux communs : redimensionnement par séparateur, repli par onglet latéral et détachement. Les boutons − / + / 100 % et Ctrl + molette règlent le zoom de la carte. Glisser le corps d’une carte change sa position visuelle dans son couloir. Glisser son icône vers un point **+** change l’ordre audio ; Alt et les flèches gauche/droite restent disponibles. Depuis la bibliothèque, déposer un traitement sur un point **+** autorisé ; un dépôt ailleurs ne modifie pas la chaîne.
 
 Sur la carte d’un couloir, faites un clic droit sur une liaison pour choisir une action.
 
@@ -97,7 +110,7 @@ Le **Répartiteur parallèle · copie** envoie le signal entier à chaque branch
 
 L’**Enregistreur de fichier** enregistre en WAV le son d’un couloir à l’endroit choisi, sans le modifier. Avec une source fichier ou un bloc **Lecteur de fichier** en amont, [Rendu hors ligne](docs/guide-couloirs.md#rendre-un-fichier-hors-ligne) calcule le WAV jusqu’à ce bloc sans dépendre de la cadence de lecture. [Enregistrer le son d’un couloir](docs/guide-couloirs.md#7-enregistrer-le-son-dun-couloir)
 
-Un répartiteur ouvre un sous-couloir par bande. Chaque bande possède ses traitements SC ou VST3 ; les branches rejoignent obligatoirement une somme avant la suite du couloir parent. Le placement graphique ne change ni les bus ni l’ordre d’exécution SC. Les traitements de sortie sont des nœuds indépendants : les insertions ne sont plus limitées à l’après-écrêteur.
+Un répartiteur ouvre un sous-couloir par bande. Chaque bande possède ses traitements SC ou VST3 ; les branches rejoignent obligatoirement une somme avant la suite du couloir parent. Déplacer les cadres sur la carte conserve les envois et l’ordre des traitements. Les traitements de sortie sont des nœuds indépendants : les insertions ne sont plus limitées à l’après-écrêteur.
 
 [Suivre le signal dans un couloir](docs/guide-couloirs.md) · [Comprendre l’ordre de traitement](docs/modele-traitement-audio.md)
 
@@ -125,7 +138,7 @@ La console réunit les sources, les niveaux Master/Cue et leurs contrôles :
 
 *Boucle réelle Renoise, reçue sur les entrées 1/2. Le Cue reste silencieux. Le manifeste de l’installation photographiée déclare 0.2.13 ; la version publiée de référence est 0.2.14. [Provenance et limites des captures](docs/captures.md).*
 
-Dans **Traitements → Vue d’ensemble**, sélectionnez **Master**, puis **Égaliseur**. Les traits épais montrent la réponse mesurée de toute la chaîne pour le centre et les côtés. Les traits fins isolent la contribution théorique de chaque bande de l’égaliseur.
+Sur la carte du couloir de sortie **Master**, faites un clic droit sur **Égaliseur**, puis choisissez **Réglages…**. Les traits épais montrent la réponse mesurée de toute la chaîne pour le centre et les côtés. Les traits fins isolent la contribution théorique de chaque bande de l’égaliseur.
 
 [![Réponse en fréquence du Master et réglage de la bande médium à 1 kHz](docs/images/scmixer-egaliseur-master.png)](docs/images/scmixer-egaliseur-master.png)
 
