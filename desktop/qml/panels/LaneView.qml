@@ -1062,7 +1062,9 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
         ActionButton {
-            text: qsTr("Nouveau couloir…")
+            text: qsTr("Nouveau bus…")
+            Styled.ToolTip.visible: hovered || visualFocus
+            Styled.ToolTip.text: qsTr("Crée un couloir de bus. Les couloirs de source naissent avec chaque source, ceux des sorties existent déjà.")
             objectName: "lane-new-bus"
             enabled: view.editable && !!view.resources?.createBus && view.busTargets.length > 0
             onClicked: newBus.open()
@@ -1196,13 +1198,37 @@ ColumnLayout {
                 model: view.busTargets.map(d => Presentation.destinationName(d, view.lanes))
                 Accessible.name: qsTr("Première destination")
             }
+            Label {
+                text: qsTr("Canaux du bus → canaux de la destination")
+                color: Theme.textSecondary
+            }
             Styled.TextField {
                 id: busMap
+                objectName: "new-bus-map"
+                // Tant que l'utilisateur n'a pas écrit dans le champ, il suit la largeur et la destination choisies.
+                property bool edited: false
+                readonly property string suggested: Presentation.formatPairs(Presentation.defaultPairs(Number(busWidth.text), view.busTargets[busDestination.currentIndex]?.width))
                 font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
-                placeholderText: qsTr("Canaux du bus → destination (1→1, 2→2)")
-                Accessible.name: placeholderText
+                placeholderText: qsTr("Exemple stéréo : 1→1, 2→2")
+                Accessible.name: qsTr("Canaux du bus vers la destination")
+                onSuggestedChanged: if (!edited) text = suggested
+                onTextEdited: edited = true
+            }
+            Label {
+                objectName: "new-bus-hint"
+                readonly property string reason: !busName.text.trim() ? qsTr("Donnez un nom au bus.")
+                    : !busWidth.acceptableInput ? qsTr("Indiquez le nombre de canaux du bus (2 pour un bus stéréo).")
+                    : !createBus.pairs ? qsTr("Écrivez une paire par canal, séparées par des virgules : 1→1, 2→2. Chaque numéro doit exister dans le bus et dans la destination.")
+                    : ""
+                visible: reason !== ""
+                text: reason
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.maximumWidth: busMap.implicitWidth * 1.5
+                color: Theme.textSecondary
             }
             ActionButton {
+                id: createBus
                 readonly property var pairs: Presentation.parsePairs(busMap.text, Number(busWidth.text), view.busTargets[busDestination.currentIndex]?.width)
                 variant: "primary"
                 text: qsTr("Créer le bus")
@@ -1218,7 +1244,8 @@ ColumnLayout {
         onOpened: {
             busName.clear();
             busWidth.clear();
-            busMap.clear();
+            busMap.edited = false;
+            busMap.text = busMap.suggested;
             busName.forceActiveFocus();
         }
     }

@@ -87,6 +87,12 @@ function parsePairs(text, sourceWidth, targetWidth) {
     }
     return pairs
 }
+// Correspondance proposée par défaut : canal à canal, ou un bus mono réparti sur tous les canaux de la destination.
+function defaultPairs(sourceWidth, targetWidth) {
+    if (!(sourceWidth > 0 && targetWidth > 0)) return []
+    if (sourceWidth === 1) return Array.from({length: targetWidth}, (_, i) => ({from: 1, to: i + 1}))
+    return Array.from({length: Math.min(sourceWidth, targetWidth)}, (_, i) => ({from: i + 1, to: i + 1}))
+}
 function formatPairs(pairs) {
     return (pairs || []).map(p=>p.from+"→"+p.to).join(", ")
 }
