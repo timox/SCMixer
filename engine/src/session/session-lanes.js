@@ -288,12 +288,20 @@ export function silentLanes(lanes) {
   }));
 }
 
+/** Une source fichier ne reprend jamais sa lecture d'elle-même (chargement, preset, redémarrage). */
+export function silentSources(sources) {
+  if (!Array.isArray(sources)) return sources;
+  return sources.map((source) =>
+    source.file?.playing ? { ...source, file: { ...source.file, playing: false } } : source,
+  );
+}
+
 /** Session enregistrable sans les vues dérivées. */
 export function storedSession(session) {
   return {
     version: 5,
     nextSourceSeq: session.nextSourceSeq,
-    sources: session.sources.map(({ processing, variants, ...identity }) => structuredClone(identity)),
+    sources: silentSources(session.sources).map(({ processing, variants, ...identity }) => structuredClone(identity)),
     outputChannels: { ...session.outputChannels },
     outputDestinations: { master: null, cue: null, ...session.outputDestinations },
     lanes: structuredClone(silentLanes(session.lanes)),

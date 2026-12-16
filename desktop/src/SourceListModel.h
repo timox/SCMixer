@@ -24,7 +24,8 @@ public:
         PeakDbRole,
         RmsDbRole,
         InputsRole,
-        WarningsRole
+        WarningsRole,
+        FileRole
     };
     static constexpr double FloorDb = -120.0;
 

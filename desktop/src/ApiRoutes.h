@@ -296,6 +296,11 @@ inline Operation deleteSourcesById(const QString &id)
     return {QStringLiteral("DELETE"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
+inline Operation postSourcesByIdFileRestart(const QString &id)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/file/restart")};
+}
+
 inline Operation putSourcesByIdViz(const QString &id)
 {
     return {QStringLiteral("PUT"), QStringLiteral("/api/sources/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/viz")};

@@ -241,6 +241,31 @@ server.waitForBoot({
       (~mxRemoveRamp.(server) + ~mxFadeMargin.(server) + 0.1).wait;
     }.value;
 
+    // Source fichier : aucune entrée TimoxVasio, l'étape d'entrée lit le fichier. Pause, lecture, retour au début.
+    {
+      var path = PathName.tmp +/+ "mx-source-file-test.wav", file = SoundFile.new, readback, capture, level, first;
+      file.headerFormat_("WAV").sampleFormat_("float").numChannels_(2).sampleRate_(server.sampleRate);
+      check.(file.openWrite(path), "fichier de test non écrit");
+      file.writeData(FloatArray.fill(server.sampleRate.asInteger * 2, 0.25)); file.close;
+      capture = OSCFunc({ |msg| if(msg[2] == 24) { readback = msg.drop(3).clump(2).collect(_.first) } },
+        '/mx/source-meter', server.addr);
+      level = { readback = nil; 0.4.wait; readback };
+      ~mxAddSource.("file", 24, [], 2, defaultProc.(), [-1, 1], (path: path, playing: false, loop: true));
+      server.sync;
+      first = ~mxSources["file"][\nodes][\input];
+      check.(first.defName.asString.beginsWith("mx_laneFile"), "lecteur de la source fichier : " ++ first.defName);
+      check.(level.().notNil and: { readback.every { |v| v < 0.005 } }, "source fichier en pause : " ++ readback);
+      ~mxSourceFileSet.("file", (playing: 1, loop: 1));
+      check.(level.().notNil and: { readback.every { |v| (v - 0.25).abs < 0.005 } }, "source fichier en lecture : " ++ readback);
+      ~mxSourceFileRestart.("file", (playing: 1, loop: 1));
+      check.(~mxSources["file"][\nodes][\input] !== first, "lecteur non remplacé au retour au début");
+      check.(level.().notNil and: { readback.every { |v| (v - 0.25).abs < 0.005 } }, "source fichier relancée : " ++ readback);
+      ~mxRemoveSource.("file");
+      capture.free;
+      (~mxRemoveRamp.(server) + ~mxFadeMargin.(server) + 0.3).wait;
+      File.delete(path);
+    }.value;
+
     {
       var lane = ~mxSignalLane.("src-2", false).interpret;
       var output = ~mxSignalLane.("cue", true).interpret;

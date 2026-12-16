@@ -685,9 +685,9 @@
 
 // Création d'une source. `old` (source à remplacer, ou nil) : le fondu de sortie de l'ancienne chaîne et la création de la
 // nouvelle partent dans le MÊME bundle (mêmes blocs de contrôle), la nouvelle chaîne étant placée juste après l'ancienne.
-~mxCreateSource = { |id, meterId, inputChannels, width, proc, old, sides|
+~mxCreateSource = { |id, meterId, inputChannels, width, proc, old, sides, file|
   var server = ~mxServer;
-  var source, group, bus, keyBus, nodes, kinds, args, bands, channels;
+  var source, group, bus, keyBus, nodes, kinds, args, bands, channels, cue;
   var ramp = ~mxRemoveRamp.(server);
   if(old.isNil and: { ~mxSources[id].notNil }) {
     if(~mxSources[id][\pending] == true) { Error("Source en cours de création : " ++ id).throw };
@@ -696,10 +696,13 @@
   if(width.isInteger.not or: { width < 1 }) { Error("Largeur invalide : " ++ width).throw };
   // Les anciens appels sclang acceptent encore le premier canal d'un bloc contigu.
   channels = if(inputChannels.isInteger) { inputChannels + (0..(width-1)) } { inputChannels };
+  // Source fichier : aucune entrée TimoxVasio, la lecture du fichier remplace SoundIn.
+  if(file.notNil) { channels = [] } {
   if(channels.isArray.not or: { channels.size != width }
     or: { channels.any { |n| n.isInteger.not or: { n < 1 or: { n > ~mxInputChannels } } } }
     or: { channels.asSet.size != width }) {
     Error("Entrées invalides, répétées ou au-delà des " ++ ~mxInputChannels ++ " entrées : " ++ channels).throw;
+  };
   };
   sides = sides ?? { Array.fill(width, { |i| if(i.even and: { i == (width-1) }) { 0 } { if(i.even) { -1 } { 1 } } }) };
   if(sides.size != width or: { sides.any { |side| [-1, 0, 1].includes(side).not } }) {
@@ -714,8 +717,14 @@
     bands = ~mxStageValues.(proc, \bandCompressor);
     ~mxEnsureWidth.(width);
     if(old.notNil and: { old[\viz].notNil }) { ~mxVizEnsure.(server, width) };
+    if(file.notNil) {
+      cue = ~mxLaneFileCue.(file[\path], width);
+      kinds[\input] = ("laneFile" ++ cue[\channels]).asSymbol;
+    };
     args = (
-      input: ~mxForDef.(~mxDefName.(\in, width), ~mxControls.(proc[\input].reject { |v, k| [\gain, \dcBlock].includes(k) }), true),
+      input: if(file.notNil) {
+        [\buf, cue[\buffer].bufnum, \playing, file[\playing].binaryValue, \loop, file[\loop].binaryValue, \replace, 1, \level, 1]
+      } { ~mxForDef.(~mxDefName.(\in, width), ~mxControls.(proc[\input].reject { |v, k| [\gain, \dcBlock].includes(k) }), true) },
       inputGain: ~mxForDef.(~mxDefName.(\inputGain, width), ~mxControls.(proc[\input].select { |v, k| [\gain, \dcBlock, \controlLag].includes(k) }), true),
       smoothing: ~mxForDef.(~mxDefName.(\smoothing, width), ~mxControls.(proc[\smoothing] ? ()), true),
       inputCompressor: ~mxForDef.(~mxDefName.(\inputCompressor, width), ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
@@ -762,6 +771,7 @@
 
     source = (id: id, meterId: meterId, inputChannels: channels, width: width,
       group: group, bus: bus, keyBus: keyBus, nodes: nodes, kinds: kinds,
+      file: file !? { (path: file[\path], buffer: cue[\buffer]) },
       order: [\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix],
       pitchWindow: proc[\pitch][\windowSize]);
     ~mxSources[id] = source;
@@ -775,6 +785,7 @@
     if(group.notNil) { group.free };
     if(bus.notNil) { bus.free };
     if(keyBus.notNil) { keyBus.free };
+    if(cue.notNil) { ~mxLaneFileRelease.([cue[\buffer]]) };
     if(old.notNil) {
       if(group.notNil) {
         old[\nodes][\mix].set(\fadeGate, 1);
@@ -787,18 +798,18 @@
   ~mxNodeIds.(id)
 };
 
-~mxAddSource = { |id, meterId, inputChannels, width, proc, sides|
-  ~mxCreateSource.(id, meterId, inputChannels, width, proc, nil, sides)
+~mxAddSource = { |id, meterId, inputChannels, width, proc, sides, file|
+  ~mxCreateSource.(id, meterId, inputChannels, width, proc, nil, sides, file)
 };
 
 // Déplacement ou remplacement d'une source existante (PATCH de largeur ou de canaux) : les SynthDefs de la largeur sont
 // construits d'abord (~mxEnsureWidth, avec attente), puis un seul bundle fait descendre l'ancienne chaîne et monter la nouvelle.
-~mxReplaceSource = { |id, meterId, inputChannels, width, proc, sides|
+~mxReplaceSource = { |id, meterId, inputChannels, width, proc, sides, file|
   var old = ~mxSource.(id);
   ~mxEnsureWidth.(width);
   // L'attente ci-dessus a pu laisser passer une autre commande : l'ancienne chaîne doit être toujours la source de l'id.
   if(~mxSources[id] !== old) { Error("Source modifiée pendant la construction : " ++ id).throw };
-  ~mxCreateSource.(id, meterId, inputChannels, width, proc, old, sides)
+  ~mxCreateSource.(id, meterId, inputChannels, width, proc, old, sides, file)
 };
 
 // Libération différée du groupe et du bus d'une source dont le fondu de sortie est lancé.
@@ -808,6 +819,7 @@
     ~mxLaneForget.(source[\laneProgram]);
     source[\bus].free;
     source[\keyBus].free;
+    if(source[\file].notNil) { ~mxLaneFileRelease.([source[\file][\buffer]]) };
     nil
   });
 };

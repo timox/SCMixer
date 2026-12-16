@@ -38,6 +38,7 @@ export function assignInputs(source, requested) {
 
 export function migrateSourceInputs(source) {
   if (
+    source?.file !== undefined ||
     source?.inputs !== undefined ||
     !Number.isInteger(source?.firstChannel) ||
     !Number.isInteger(source.width) ||
@@ -49,6 +50,8 @@ export function migrateSourceInputs(source) {
 }
 
 export function inputGroups(source) {
+  // Source fichier : aucune entrée TimoxVasio.
+  if (source.file) return [];
   return (source.inputs ?? contiguousInputs(source.firstChannel, source.width)).map(({ first, width }) =>
     Array.from({ length: width }, (_, i) => first + i),
   );
@@ -59,7 +62,11 @@ export function inputChannels(source) {
 }
 
 export function sameInputRouting(a, b) {
-  return isDeepStrictEqual(inputGroups(a), inputGroups(b));
+  return (
+    isDeepStrictEqual(inputGroups(a), inputGroups(b)) &&
+    a.file?.path === b.file?.path &&
+    (!a.file || a.width === b.width)
+  );
 }
 
 export function checkSourceInputs(sources, capacity = MAX_CHANNELS) {
@@ -72,7 +79,7 @@ export function checkSourceInputs(sources, capacity = MAX_CHANNELS) {
       reject('Canal hors des entrées disponibles pour ' + source.id, 'CHANNEL_LIMIT');
     if (new Set(channels).size !== channels.length)
       reject('Un canal apparaît plusieurs fois dans la source ' + source.id, 'CHANNEL_OVERLAP');
-    if (source.width !== channels.length || source.firstChannel !== channels[0])
+    if (!source.file && (source.width !== channels.length || source.firstChannel !== channels[0]))
       reject('Largeur ou premier canal incohérent pour ' + source.id);
     for (const input of source.inputs) {
       const prefix = source.id + '.in';
@@ -91,6 +98,13 @@ export function checkSourceInputs(sources, capacity = MAX_CHANNELS) {
   if (total > 64) reject('TimoxVasio accepte 64 paires au plus pour SCMixer.', 'CHANNEL_LIMIT');
 }
 
+/** Nom d'un fichier sans dossier ni extension, en séparateurs Windows ou POSIX. */
+export const fileTitle = (path) =>
+  path
+    .split(/[\\/]/)
+    .pop()
+    .replace(/\.[^.]+$/, '');
+
 const interval = (input) =>
   input.width === 1 ? String(input.first) : input.first + '–' + (input.first + input.width - 1);
 
@@ -100,8 +114,9 @@ export function describeSources(sources, device = {}) {
   const allInputs = [];
   const result = sources.map((raw) => {
     const { nextInputSeq, ...s } = migrateSourceInputs(raw);
-    let defaultName =
-      s.inputs[0]?.feed?.application.replace(/\.exe$/i, '') ?? device?.applicationByChannel?.[s.firstChannel];
+    let defaultName = s.file
+      ? fileTitle(s.file.path)
+      : (s.inputs[0]?.feed?.application.replace(/\.exe$/i, '') ?? device?.applicationByChannel?.[s.firstChannel]);
     if (!defaultName) {
       while (names.has('Source ' + nextNumber)) nextNumber++;
       defaultName = 'Source ' + nextNumber;

@@ -116,7 +116,7 @@
   };
   buffer = Buffer.cueSoundFile(server, path, 0, channels, 65536);
   ~mxSync.(server);
-  (buffer: buffer, name: def.name)
+  (buffer: buffer, name: def.name, channels: channels)
 };
 // Tampons de lecture : fermés et libérés après la libération des nœuds qui les lisent.
 ~mxLaneFileRelease = { |buffers|
@@ -134,26 +134,22 @@
   if(answered.not) { Error("Aucune réponse scsynth pour le nœud " ++ nodeID).throw };
   reply
 };
-// « Revenir au début » : un nouveau lecteur, relu depuis le début, est créé en pause juste avant l'ancien.
+// « Revenir au début » : un nouveau lecteur, relu depuis le début, est créé en pause juste avant l'ancien `old`.
 // Sa présence et sa place sont vérifiées avant la bascule. En cas de refus, l'ancien lecteur reste en service.
-~mxLaneFileRestart = { |scope,id,step,args|
-  var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
-  var program = owner !? { owner[\laneProgram] }, entry = program !? { program[\files][step] }, cue, node, old, reply;
+// Rend (node, buffer, name) ; l'appelant libère l'ancien nœud et son tampon.
+~mxFileNodeRestart = { |old, path, width, bus, args, label|
+  var cue = ~mxLaneFileCue.(path, width), node = Synth.basicNew(cue[\name], ~mxServer), reply;
   var switchSent = false, nodeMayExist = true;
-  if(entry.isNil) { Error("Lecteur de fichier absent : " ++ step).throw };
-  old = entry[\node];
-  cue = ~mxLaneFileCue.(entry[\path], owner[\width] ? 2);
-  node = Synth.basicNew(cue[\name], ~mxServer);
   try {
     reply = ~mxLaneNodeQuery.([
-      node.newMsg(old, [\bus, entry[\bus], \buf, cue[\buffer].bufnum] ++ ~mxForDef.(cue[\name], args.asKeyValuePairs, false), \addBefore),
+      node.newMsg(old, [\bus, bus, \buf, cue[\buffer].bufnum] ++ ~mxForDef.(cue[\name], args.asKeyValuePairs, false), \addBefore),
       node.runMsg(false)
     ], node.nodeID);
     nodeMayExist = reply.notNil;
-    if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Lecteur de fichier non confirmé par scsynth : " ++ step).throw };
+    if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Lecteur de fichier non confirmé par scsynth : " ++ label).throw };
     switchSent = true;
     reply = ~mxLaneNodeQuery.([node.runMsg(true), old.runMsg(false)], node.nodeID);
-    if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Basculement du lecteur de fichier non confirmé : " ++ step).throw };
+    if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Basculement du lecteur de fichier non confirmé : " ++ label).throw };
   } { |error|
     var recovery = if(switchSent) { [old.runMsg(true)] } { [] };
     if(nodeMayExist) { recovery = recovery.add(node.freeMsg) };
@@ -161,13 +157,40 @@
     ~mxLaneFileRelease.([cue[\buffer]]);
     error.throw;
   };
+  (node: node, buffer: cue[\buffer], name: cue[\name])
+};
+~mxLaneFileRestart = { |scope,id,step,args|
+  var owner = switch(scope.asSymbol,\source,{ ~mxSource.(id) },\output,{ ~mxOutputs[id.asSymbol] },\bus,{ ~mxLaneBuses[id] });
+  var program = owner !? { owner[\laneProgram] }, entry = program !? { program[\files][step] }, old, fresh;
+  if(entry.isNil) { Error("Lecteur de fichier absent : " ++ step).throw };
+  old = entry[\node];
+  fresh = ~mxFileNodeRestart.(old, entry[\path], owner[\width] ? 2, entry[\bus], args, step);
   old.free;
   ~mxLaneFileRelease.([entry[\buffer]]);
-  program[\buffers].remove(entry[\buffer]); program[\buffers].add(cue[\buffer]);
-  program[\nodes].remove(old); program[\nodes].add(node);
-  program[\info][node.nodeID] = program[\info].removeAt(old.nodeID);
-  program[\anchors][step] = node;
-  entry[\node] = node; entry[\buffer] = cue[\buffer];
+  program[\buffers].remove(entry[\buffer]); program[\buffers].add(fresh[\buffer]);
+  program[\nodes].remove(old); program[\nodes].add(fresh[\node]);
+  program[\info][fresh[\node].nodeID] = program[\info].removeAt(old.nodeID);
+  program[\anchors][step] = fresh[\node];
+  entry[\node] = fresh[\node]; entry[\buffer] = fresh[\buffer];
+};
+// Source fichier : l'étape d'entrée est un lecteur de fichier (remplacement complet, niveau 1) au lieu de SoundIn.
+~mxSourceFileSet = { |id, args|
+  var source = ~mxSource.(id);
+  if(source[\file].isNil) { Error("La source " ++ id ++ " ne lit pas de fichier").throw };
+  source[\nodes][\input].set(*~mxForDef.(source[\nodes][\input].defName.asSymbol, args.asKeyValuePairs, false, true));
+  true
+};
+~mxSourceFileRestart = { |id, args|
+  var source = ~mxSource.(id), old, fresh;
+  if(source[\file].isNil) { Error("La source " ++ id ++ " ne lit pas de fichier").throw };
+  old = source[\nodes][\input];
+  fresh = ~mxFileNodeRestart.(old, source[\file][\path], source[\width], source[\bus].index,
+    args.copy.put(\replace, 1).put(\level, 1), id);
+  old.free;
+  ~mxLaneFileRelease.([source[\file][\buffer]]);
+  source[\nodes][\input] = fresh[\node];
+  source[\file][\buffer] = fresh[\buffer];
+  true
 };
 ~mxLaneBands = Dictionary.new;
 ~mxLaneChoice = { |scope,id,step,value|

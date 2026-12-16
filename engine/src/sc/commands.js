@@ -234,20 +234,39 @@ export function outputStageEventCode(stage, value) {
 }
 
 function mixSides(source) {
+  // Source fichier : une largeur de 2 forme une paire gauche/droite, une largeur de 1 est centrée.
+  if (source.file) return source.width === 2 ? '-1, 1' : '0';
   return inputGroups(source)
     .flatMap((group) => (group.length === 2 ? [-1, 1] : [0]))
     .join(', ');
 }
 
+/** Dernier argument : event sclang du fichier lu par une source fichier (rien pour une source TimoxVasio). */
+function sourceFileCode(source) {
+  const file = source.file;
+  if (!file) return '';
+  return `, (path: ${JSON.stringify(file.path)}, playing: ${file.playing === true}, loop: ${file.loop === true})`;
+}
+
 export function addSourceCode(source, meterId) {
   if (!Number.isInteger(meterId) || meterId < 0) throw new Error(`meterId invalide : ${meterId}`);
-  return `~mxAddSource.(${sourceId(source.id)}, ${meterId}, [${inputChannels(source).map(number).join(', ')}], ${number(source.width)}, ${processingEventCode(source.processing)}, [${mixSides(source)}])`;
+  return `~mxAddSource.(${sourceId(source.id)}, ${meterId}, [${inputChannels(source).map(number).join(', ')}], ${number(source.width)}, ${processingEventCode(source.processing)}, [${mixSides(source)}]${sourceFileCode(source)})`;
+}
+
+/** Lecture, pause ou boucle d'une source fichier, réglées en place sur son lecteur. */
+export function sourceFileSetCode(source) {
+  return `~mxSourceFileSet.(${sourceId(source.id)}, (playing: ${source.file.playing ? 1 : 0}, loop: ${source.file.loop ? 1 : 0}))`;
+}
+
+/** « Revenir au début » d'une source fichier : nouveau lecteur confirmé par scsynth, puis bascule. */
+export function sourceFileRestartCode(source) {
+  return `~mxSourceFileRestart.(${sourceId(source.id)}, (playing: ${source.file.playing ? 1 : 0}, loop: ${source.file.loop ? 1 : 0}))`;
 }
 
 /** Remplacement d'une source existante (déplacement) : construction de la largeur puis fondu enchaîné en un seul bundle. */
 export function replaceSourceCode(source, meterId) {
   if (!Number.isInteger(meterId) || meterId < 0) throw new Error(`meterId invalide : ${meterId}`);
-  return `~mxReplaceSource.(${sourceId(source.id)}, ${meterId}, [${inputChannels(source).map(number).join(', ')}], ${number(source.width)}, ${processingEventCode(source.processing)}, [${mixSides(source)}])`;
+  return `~mxReplaceSource.(${sourceId(source.id)}, ${meterId}, [${inputChannels(source).map(number).join(', ')}], ${number(source.width)}, ${processingEventCode(source.processing)}, [${mixSides(source)}]${sourceFileCode(source)})`;
 }
 
 export function ensureWidthCode(width) {
@@ -414,6 +433,7 @@ export function restoreSessionCode(previous, attempted, meterIds, viz) {
     }
     // Mise en conformité absolue : sclang a pu s'interrompre au milieu des opérations.
     statements.push(sourceConvergeCode(previous, id));
+    if (source.file) statements.push(sourceFileSetCode(source));
   }
   for (const output of OUTPUTS) {
     if (previous.outputChannels[output] !== attempted.outputChannels[output]) {

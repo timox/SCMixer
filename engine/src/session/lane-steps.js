@@ -13,21 +13,11 @@ import {
 import { variantSettingsSchema, defaultSourceProcessing } from '../contract/schemas.js';
 import { parse } from './session-model.js';
 
-const stages = [
-  'eq',
-  'hp',
-  'lp',
-  'smoothing',
-  'inputCompressor',
-  'pitch',
-  'bandCompressor',
-  'laneClip',
-  'laneTone',
-  'laneFile',
-];
+const stages = ['eq', 'hp', 'lp', 'smoothing', 'inputCompressor', 'pitch', 'bandCompressor', 'laneClip', 'laneTone'];
 const labels = {
   laneTone: 'Signal de test · sinusoïde',
   laneClip: 'Écrêteur · franc / doux',
+  // Plus proposé dans la bibliothèque : un fichier se lit comme source. Les étapes existantes restent lues.
   laneFile: 'Lecteur de fichier · WAV, AIFF, FLAC',
   eq: 'Égaliseur',
   hp: 'Passe-haut',

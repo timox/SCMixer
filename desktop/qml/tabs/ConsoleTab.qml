@@ -155,6 +155,8 @@ Item {
                         sourceId: model.sourceId
                         name: model.name
                         inputs: model.inputs
+                        file: model.file ?? null
+                        sourceCommands: tab.sourceCommands
                         warnings: model.warnings
                         channelCount: model.width
                         processing: model.processing
@@ -188,6 +190,7 @@ Item {
     SourceDialog {
         id: sourceDialog
         resource: tab.sourceCommands
+        client: tab.client
         sources: tab.sources
         device: tab.store?.inputDevice || ({})
     }

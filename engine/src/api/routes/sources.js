@@ -14,7 +14,14 @@ import {
   resetSource,
   parse,
 } from '../../session/session-model.js';
-import { addSourceCode, replaceSourceCode, removeSourceCode, resetMoogCode } from '../../sc/commands.js';
+import {
+  addSourceCode,
+  replaceSourceCode,
+  removeSourceCode,
+  resetMoogCode,
+  sourceFileSetCode,
+} from '../../sc/commands.js';
+import { assertLocal } from '../local-request.js';
 import { describeSources, sameInputRouting } from '../../session/source-inputs.js';
 import { sourceGraph } from '../../contract/chains.js';
 
@@ -77,6 +84,7 @@ export function registerSourceRoutes(api, engine) {
   api.post(
     '/sources',
     route(async (req, res) => {
+      if (req.body?.file !== undefined) assertLocal(req, 'Choix de fichier local attendu.');
       const device = await engine.inputDevice();
       let created;
       const session = await engine.configureSources((current, { meterIdFor }) => {
@@ -121,6 +129,7 @@ export function registerSourceRoutes(api, engine) {
     '/sources/:id',
     route(async (req, res) => {
       const { id } = req.params;
+      if (req.body?.file?.path !== undefined) assertLocal(req, 'Choix de fichier local attendu.');
       const device = await engine.inputDevice();
       const session = await engine.configureSources((current, { meterIdFor }) => {
         const before = find(current, id);
@@ -129,10 +138,22 @@ export function registerSourceRoutes(api, engine) {
         const moved = !sameInputRouting(before, after);
         // ~mxReplaceSource construit d'abord les SynthDefs de la nouvelle largeur (jusqu'à environ 9 s pour 256, l'ancienne chaîne reste audible),
         // puis fait descendre l'ancienne chaîne et monter la nouvelle dans un seul bundle.
-        const code = moved ? replaceSourceCode(after, meterIdFor(id)) : null;
+        // Lecture, pause et boucle d'une source fichier se règlent en place sur son lecteur.
+        const transport =
+          after.file && (before.file.playing !== after.file.playing || before.file.loop !== after.file.loop);
+        const code = moved ? replaceSourceCode(after, meterIdFor(id)) : transport ? sourceFileSetCode(after) : null;
         return { session: next, code };
       });
       res.json(sourceOf(session, id));
+    }),
+  );
+
+  // « Revenir au début » d'une source fichier, sans modifier la session.
+  api.post(
+    '/sources/:id/file/restart',
+    route(async (req, res) => {
+      await engine.restartSourceFile(req.params.id);
+      res.status(204).end();
     }),
   );
 

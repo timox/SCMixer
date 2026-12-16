@@ -5,7 +5,7 @@ import { Measurements } from './measurements.js';
 import { VstRack } from './vst-rack.js';
 import { MutationTransaction } from './mutation-transaction.js';
 import { laneSplitterCode, laneFileRestartCode } from '../sc/lane-splitters.js';
-import { materialize, silentLanes } from '../session/session-lanes.js';
+import { materialize, silentLanes, silentSources } from '../session/session-lanes.js';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import dgram from 'node:dgram';
@@ -23,6 +23,7 @@ import {
   processingModelsCode,
   setSourceVizCode,
   laneSpectrumCode,
+  sourceFileRestartCode,
 } from '../sc/commands.js';
 import { VIZ_MAX_INDEX } from '../contract/viz.js';
 import { LANE_SPECTRUM_BANDS_HZ, LANE_SPECTRUM_RATE_HZ } from '../contract/analyzer.js';
@@ -654,8 +655,9 @@ export class EngineProcess extends EventEmitter {
     this.#transition = transition;
     try {
       const lanes = silentLanes(this.#session.lanes);
-      if (!isDeepStrictEqual(lanes, this.#session.lanes))
-        this.#commitSession(materialize({ ...this.#session, lanes }, this.#session));
+      const sources = silentSources(this.#session.sources);
+      if (!isDeepStrictEqual(lanes, this.#session.lanes) || !isDeepStrictEqual(sources, this.#session.sources))
+        this.#commitSession(materialize({ ...this.#session, sources, lanes }, this.#session));
       // Une session persistée au-delà du dimensionnement ne peut pas être restaurée : refus avant tout démarrage.
       assertSessionFitsSizing(this.#session, this.#sizing);
       await this.#cleanup;
@@ -1182,6 +1184,19 @@ export class EngineProcess extends EventEmitter {
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la coupure des sorties');
       ctx.panic = enabled;
       this.emit('state', this.state());
+    });
+  }
+
+  /** Relance une source fichier depuis le début, sans modifier la session. */
+  restartSourceFile(sourceId) {
+    return this.#serializeMutation(async () => {
+      const source = this.#session.sources.find((s) => s.id === sourceId);
+      if (!source) throw new ApiError('NOT_FOUND', 404, `Source inconnue : ${sourceId}.`);
+      if (!source.file) throw new ApiError('VALIDATION', 400, 'Cette source ne lit pas de fichier.');
+      this.#assertMutable();
+      const ctx = this.#ctx;
+      await ctx.queue.run(sourceFileRestartCode(source));
+      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
     });
   }
 

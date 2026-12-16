@@ -36,13 +36,7 @@ import { outputChannelsCode } from '../../sc/commands.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { moveTargets, reorderLane, materialize } from '../../session/session-lanes.js';
 import { route } from '../async-route.js';
-
-/** Commande émise depuis cette machine (VST3, chemin de fichier) : refuse un appel relayé par une page web. */
-function assertLocal(req, message) {
-  const { host, origin } = req.headers;
-  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host ?? '') || (origin && origin !== 'http://' + host))
-    throw new ApiError('VALIDATION', 400, message);
-}
+import { assertLocal } from '../local-request.js';
 
 function findLane(session, id) {
   const lane = session.lanes.find((entry) => entry.id === id);

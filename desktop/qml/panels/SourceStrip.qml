@@ -19,6 +19,11 @@ Rectangle {
     property string sourceId: ""
     property string name: ""
     property var inputs: []
+    // Source fichier : { path, playing, loop } confirmé par le moteur ; null pour une source TimoxVasio.
+    property var file: null
+    // Commandes de source (Sources) : lecture, pause et retour au début d'une source fichier.
+    property var sourceCommands: null
+    property string fileError: ""
     property var warnings: []
     property int channelCount: 0
     property var processing: ({})
@@ -75,13 +80,50 @@ Rectangle {
         Text {
             Layout.fillWidth: true
             text: (strip.warnings.length ? "● " : "")
-                  + (strip.inputs.length ? qsTr("Entrées %1").arg(Contract.inputRange(strip.inputs[0])) + (strip.inputs.length > 1 ? " + " + (strip.inputs.length - 1) : "") : "—")
+                  + (strip.file ? qsTr("Fichier · %1").arg(strip.file.path.split(/[\\/]/).pop())
+                     : strip.inputs.length ? qsTr("Entrées %1").arg(Contract.inputRange(strip.inputs[0])) + (strip.inputs.length > 1 ? " + " + (strip.inputs.length - 1) : "") : "—")
             elide: Text.ElideRight
             color: strip.warnings.length ? Theme.warn : Theme.textMuted
             HoverHandler { id: channelHover }
             Styled.ToolTip.visible: channelHover.hovered
-            Styled.ToolTip.text: [strip.sourceId + " · " + Contract.inputSummary(strip.inputs, true), ...strip.warnings.map(w => w.text)].join("\n")
+            Styled.ToolTip.text: [strip.sourceId + " · " + (strip.file ? strip.file.path : Contract.inputSummary(strip.inputs, true)), ...strip.warnings.map(w => w.text)].join("\n")
             font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
+        }
+        // Source fichier : lecture et retour au début. L'état affiché est celui confirmé par le moteur.
+        RowLayout {
+            objectName: "strip-file-transport"
+            visible: !!strip.file
+            Layout.fillWidth: true
+            spacing: Theme.space2
+            ActionButton {
+                objectName: "strip-file-play"
+                label: strip.file?.playing ? qsTr("Pause") : qsTr("Lecture")
+                enabled: !!strip.sourceCommands
+                onClicked: {
+                    strip.fileError = "";
+                    strip.sourceCommands.save(strip.sourceId, {file: {playing: !strip.file.playing}}, strip,
+                                              (ok, message) => strip.fileError = ok ? "" : message);
+                }
+            }
+            ActionButton {
+                objectName: "strip-file-restart"
+                label: qsTr("Au début")
+                Accessible.name: qsTr("Revenir au début du fichier")
+                enabled: !!strip.sourceCommands
+                onClicked: {
+                    strip.fileError = "";
+                    strip.sourceCommands.restartFile(strip.sourceId, strip,
+                                                     (ok, message) => strip.fileError = ok ? "" : message);
+                }
+            }
+        }
+        Text {
+            visible: strip.fileError !== ""
+            Layout.fillWidth: true
+            text: strip.fileError
+            color: Theme.warn
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSmall
         }
 
         StripChainMap {
