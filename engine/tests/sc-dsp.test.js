@@ -153,3 +153,16 @@ test('SC-DSP : une copie reste privée jusqu’à publication, sans altérer la 
   assert.equal(lane.library.find((o) => o.variantId === copy.id).category, sheet.category);
   assert.equal((await h.call('PATCH', path + '/' + sheet.variantId, { published: true })).status, 404);
 });
+
+test('fiche publiée : une copie native conserve les réglages de coupure, gain et décalage', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const path = '/api/processing-variants';
+  const copy = await h.call('POST', path, { variantId: 'native-source-lp-LPF' });
+  const published = await h.call('PATCH', path + '/' + copy.body.id, { published: true });
+  const group = published.body.documentation.functions.find((g) => g.name === 'LPF.ar');
+  assert.deepEqual(
+    group.parameters.map((p) => p.controls),
+    [[], ['freq', 'minHz', 'maxHz'], ['mul'], ['add']],
+  );
+});

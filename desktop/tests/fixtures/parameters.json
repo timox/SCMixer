@@ -921,6 +921,10 @@
         {
           "key": "sidechainSourceId",
           "label": "Source de commande avant fader"
+        },
+        {
+          "key": "channels",
+          "label": "Canaux traités"
         }
       ],
       "label": "Compresseur d'entrée",
@@ -1892,7 +1896,13 @@
       },
       "ui": {
         "page": "compact"
-      }
+      },
+      "laneFields": [
+        {
+          "key": "channels",
+          "label": "Canaux traités"
+        }
+      ]
     },
     "eq": {
       "label": "Égaliseur",
@@ -4690,7 +4700,13 @@
             "doc": "DC"
           }
         ]
-      }
+      },
+      "laneFields": [
+        {
+          "key": "channels",
+          "label": "Canaux traités"
+        }
+      ]
     },
     "hp": {
       "label": "Passe-haut",
@@ -5902,7 +5918,13 @@
         "page": "filters",
         "graph": "filterResponse",
         "filter": "highpass"
-      }
+      },
+      "laneFields": [
+        {
+          "key": "channels",
+          "label": "Canaux traités"
+        }
+      ]
     },
     "lp": {
       "label": "Passe-bas",
@@ -7380,6 +7402,12 @@
         "graph": "filterResponse",
         "filter": "lowpass"
       },
+      "laneFields": [
+        {
+          "key": "channels",
+          "label": "Canaux traités"
+        }
+      ],
       "scDsp": {
         "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}": {
           "id": "gfx.lpf",
@@ -8839,7 +8867,13 @@
             "doc": "Select"
           }
         ]
-      }
+      },
+      "laneFields": [
+        {
+          "key": "channels",
+          "label": "Canaux traités"
+        }
+      ]
     },
     "bandCompressor": {
       "label": "Compresseur multibande",
@@ -9314,7 +9348,13 @@
               "doc": "Lag"
             }
           ]
-        }
+        },
+        "laneFields": [
+          {
+            "key": "channels",
+            "label": "Canaux traités"
+          }
+        ]
       },
       "mid": {
         "label": "Bande médium",
@@ -9777,7 +9817,13 @@
               "doc": "Lag"
             }
           ]
-        }
+        },
+        "laneFields": [
+          {
+            "key": "channels",
+            "label": "Canaux traités"
+          }
+        ]
       },
       "high": {
         "label": "Bande aiguë",
@@ -10240,7 +10286,13 @@
               "doc": "Lag"
             }
           ]
-        }
+        },
+        "laneFields": [
+          {
+            "key": "channels",
+            "label": "Canaux traités"
+          }
+        ]
       },
       "crossover": {
         "label": "Répartition",
@@ -10889,7 +10941,13 @@
               "doc": "Select"
             }
           ]
-        }
+        },
+        "laneFields": [
+          {
+            "key": "channels",
+            "label": "Canaux traités"
+          }
+        ]
       },
       "ui": {
         "page": "multiband",
@@ -17116,7 +17174,13 @@
             "doc": "DC"
           }
         ]
-      }
+      },
+      "laneFields": [
+        {
+          "key": "channels",
+          "label": "Canaux traités"
+        }
+      ]
     },
     "mx_laneClip2x_{width}": {
       "label": "Écrêteur",
@@ -17585,7 +17649,13 @@
             "doc": "DC"
           }
         ]
-      }
+      },
+      "laneFields": [
+        {
+          "key": "channels",
+          "label": "Canaux traités"
+        }
+      ]
     },
     "mx_laneTap_{width}": {
       "label": "mx_laneTap_{width}",

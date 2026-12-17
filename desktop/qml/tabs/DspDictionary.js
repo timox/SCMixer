@@ -20,12 +20,14 @@ function sectionName(category) {
     return category ? "SC-DSP · " + categoryLabel(category) : ""
 }
 
-function personalDescriptor(entry, effect) {
+function personalDescriptor(entry, effect, nativeStage = null) {
     const doc = entry.documentation || (effect?.code === entry.formula ? effect : null)
     const controls = {}
     for (const p of entry.controls || [])
         controls[p.name] = p.min + " – " + p.max + " · défaut " + p["default"]
-    return {label: entry.name, fields: [], variants:true, personalId:entry.id, effect:effect,
+    const model = nativeStage?.synthDefs?.find(m => m.id === entry.model)
+    const fields = effect ? [] : (nativeStage?.fields || []).filter(f => model?.gui?.includes(f.key))
+    return {label: entry.name, fields, variants:true, personalId:entry.id, effect:effect,
             implementation:{id:entry.id, name:entry.name, synthDef:entry.def, def:entry.def,
                             summary:entry.note, code:entry.formula, controls:controls,
                             parameters:entry.controls || [], functions:doc?.functions || [], calls:doc?.calls || []}}
@@ -67,7 +69,7 @@ function rows(parameters, query, personal = []) {
         const words = [entry.name, section, entry.note, entry.model, ...(entry.documentation?.calls || []).map(c => c.name), ...(entry.controls || []).map(p => p.name)]
         if (search && !words.some(word => (word || "").toLocaleLowerCase().includes(search))) continue
         extra.push({section, scope:entry.scope, stage:entry.stage, key:"variant." + entry.id,
-                    descriptor:personalDescriptor(entry, effect)})
+                    descriptor:personalDescriptor(entry, effect, parameters?.[entry.scope]?.[entry.stage])})
     }
     return result.concat(extra.sort((a,b) => a.section.localeCompare(b.section)))
 }

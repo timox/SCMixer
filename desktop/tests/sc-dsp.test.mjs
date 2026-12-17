@@ -22,6 +22,10 @@ test('SC-DSP : recherche et correspondance des fiches de couloir', () => {
     assert.equal(published.section,found[0].section);
     assert.equal(published.descriptor.implementation.code,copy.formula);
     assert.deepEqual(published.descriptor.implementation.functions,[]);
+    const entry = {id:'lp',name:'Filtre perso',published:true,scope:'source',stage:'lp',model:'LPF'};
+    const [personal] = rows(catalog,entry.name,[entry]);
+    assert.ok(personal.descriptor.fields.some(f=>f.key==='freq'));
+    assert.ok(!personal.descriptor.fields.some(f=>f.key==='q'));
     for (const {descriptor} of found) {
         const model = implementation(descriptor, {}, null);
         assert.equal(model.label, descriptor.label);
