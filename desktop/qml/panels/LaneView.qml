@@ -574,6 +574,16 @@ ColumnLayout {
     function channelLabels(lane, count) {
         if (!count || !lane || count >= lane.width) return [];
         const root = lane.kind === "band" ? lanes.find(l => l.id === LaneMap.rootId(lanes, lane.id)) : lane;
+        const split = root?.steps?.find(s => s.mode === "pairs")
+        if (split || root?.steps?.[0]?.inputFold) {
+            const branch = split?.bands?.findIndex(b => b.laneId === lane.id) ?? -1
+            const first = branch >= 0 ? root.inputPairs?.[branch] : null
+            return Array.from({length: lane.width - count + 1}, (_,i) => {
+                const local = channelRange(i + 1, count)
+                if (i + count > 2) return local + qsTr(" · hors de la paire stéréo")
+                return local + (first ? qsTr(" · entrées %1").arg(channelRange(first + i,count)) : qsTr(" · somme stéréo"))
+            })
+        }
         const index = sourceModel && root?.kind === "source" ? sourceModel.indexOf(root.sourceId) : -1;
         const inputs = index >= 0 ? sourceModel.get(index)?.inputs : null;
         const physical = [];
@@ -629,11 +639,13 @@ ColumnLayout {
     readonly property var bandNames: ({bandLow: qsTr("Grave"), bandLowMid: qsTr("Bas-médium"), bandMid: qsTr("Médium"),
         bandHighMid: qsTr("Haut-médium"), bandHigh: qsTr("Aigu"), bandAir: qsTr("Air")})
     function bandName(band) {
+        if (band.pair) return qsTr("Entrées %1").arg(channelRange(band.pair,2))
         if (band.copy)
             return qsTr("Branche %1").arg(band.number);
         return band.depth > 1 ? qsTr("Bande %1").arg(band.number) : bandNames[band.role] || qsTr("Bande %1").arg(band.number);
     }
     function bandRange(band) {
+        if (band.pair) return Theme.formatValue(band.levelDb ?? 0, "dB", 0.5)
         if (band.copy)
             return qsTr("copie · %1").arg(Theme.formatValue(band.levelDb ?? 0, "dB", 0.5));
         if (band.fromHz === null || band.toHz === null)
@@ -890,7 +902,13 @@ ColumnLayout {
         }
         return base;
     }
+    function setPairs(row, step, mode, gain) {
+        const pairRouting = mode === "all" ? {mode} : {mode, gain}
+        mutate(row, step.id, qsTr("Routage des paires…"), done =>
+            resources.editLaneStep(row.lane.id, step.id, {pairRouting}, row.lane.revision, view, done), "structural", false)
+    }
     function title(lane, step) {
+        if (step.mode === "pairs") return qsTr("Séparateur de voies")
         return stepDescriptor(lane, step)?.label || step.plugin?.name || (step.stage === "bandCompressor" ? qsTr("Compresseur multibande") : "") || ({
                 processing: qsTr("Traitement"),
                 splitter: qsTr("Répartiteur"),

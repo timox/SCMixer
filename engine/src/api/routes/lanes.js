@@ -3,10 +3,12 @@ import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { MAX_CHANNELS } from '../../contract/schemas.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
+import { pairGain } from '../../contract/lanes.js';
 import { ApiError } from '../../contract/errors.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import {
+  routePairs,
   checkLaneFile,
   library,
   locateStep,
@@ -79,6 +81,11 @@ function presentLane(lane, session, engine, variants) {
     ? [...variants.natives, ...laneEffects(), ...variants.read()].filter((v) => v.scope === 'source' || width === 2)
     : [];
   if (lane.kind === 'source') lane.masterRender = engine.laneRecording('master-render-' + lane.id);
+  if (lane.kind === 'source') {
+    const source = session.sources.find((s) => s.id === lane.sourceId);
+    if (!source.file && source.inputs?.length > 1 && source.inputs.every((p) => p.width === 2))
+      lane.inputPairs = source.inputs.map((p) => p.first);
+  }
   const band = lane.kind === 'band';
   lane.instrumented =
     band || lane.kind === 'bus'
@@ -164,6 +171,7 @@ function presentLane(lane, session, engine, variants) {
     }
     if (step.type === 'splitter') {
       step.mode = step.mode ?? 'bands';
+      if (step.mode === 'pairs') step.canBypass = false;
       step.canEditCuts = step.mode === 'bands';
       step.cutLimits = { min: Math.max(step.bands[0].fromHz, LANE_LIMITS.minCutHz), max: step.bands.at(-1).toHz };
     }
@@ -593,6 +601,13 @@ export function registerLaneRoutes(api, engine, variants) {
         z.union([
           z.strictObject({ ...version, after: z.string().min(1).nullable() }),
           z.strictObject({ ...version, bypass: z.boolean() }),
+          z.strictObject({
+            ...version,
+            pairRouting: z.union([
+              z.strictObject({ mode: z.literal('all') }),
+              z.strictObject({ mode: z.enum(['separate', 'sum']), gain: pairGain }),
+            ]),
+          }),
           z.strictObject({ ...version, channels: LaneChannels.nullable() }),
           z.strictObject({ ...version, firstChannel: z.number().int().min(1).max(MAX_CHANNELS) }),
           z.strictObject({ ...version, values: VariantValues }),
@@ -609,6 +624,10 @@ export function registerLaneRoutes(api, engine, variants) {
       const selected = locateStep(initial, req.params.stepId).step;
       if ('firstChannel' in edit && selected.type !== 'vst3')
         throw new ApiError('VALIDATION', 400, 'Choix des canaux réservé aux inserts VST3.');
+      if (edit.pairRouting)
+        return change(req, res, revision ?? initial.revision, (lane, next) =>
+          routePairs(next, lane, selected.id, edit.pairRouting, engine.state().audioClock.sampleRate / 2),
+        );
       if ('channels' in edit)
         return change(req, res, revision ?? initial.revision, (lane, next) => {
           const { step } = locateStep(lane, selected.id);

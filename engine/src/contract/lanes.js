@@ -44,10 +44,12 @@ export const LaneDestination = z.discriminatedUnion('kind', [
 // (traitement parallèle), chaque branche reçoit le signal entier : pas de coupure, toutes les branches
 // couvrent l'intervalle du couloir parent, et leur niveau dans la somme se règle par branche (levelDb).
 export const SPLITTER_MODES = ['bands', 'copy'];
+export const pairGain = z.enum(['unity', 'average']);
 const splitter = z.strictObject({
   ...base,
   type: z.literal('splitter'),
-  mode: z.enum(SPLITTER_MODES).optional(),
+  mode: z.enum([...SPLITTER_MODES, 'pairs']).optional(),
+  pairGain: pairGain.optional(),
   bands: z
     .array(z.strictObject({ laneId: id, fromHz: z.number().min(0), toHz: z.number().positive() }))
     .min(LANE_LIMITS.minBands)
@@ -110,6 +112,7 @@ export const LaneStep = z.discriminatedUnion('type', [
     ...base,
     type: z.literal('processing'),
     channels: LaneChannels.optional(),
+    inputFold: pairGain.optional(),
     stage: id,
     model: id,
     variantId: id.optional(),
@@ -285,6 +288,8 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
     let pending;
     for (const [j, step] of steps.entries()) {
       unique(step.id, [...path, j, 'id']);
+      if (step.inputFold && (lane.kind !== 'source' || step.stage !== 'input' || step.custom))
+        ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Somme réservée à l’entrée source.' });
       if (step.channels && !canRouteChannels(lane, step))
         ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Affectation de canaux impossible.' });
       if (
@@ -342,7 +347,18 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
       if (step.type === 'splitter') {
         if (laneDepth(lanes, lane) >= LANE_LIMITS.maxDepth)
           ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Deux niveaux de découpage au maximum.' });
-        const copy = step.mode === 'copy';
+        const pairs = step.mode === 'pairs';
+        if (
+          pairs !== !!step.pairGain ||
+          (pairs &&
+            (lane.kind !== 'source' || j !== 1 || steps[0]?.stage !== 'input' || steps[0].inputFold || step.bypass))
+        )
+          ctx.addIssue({
+            code: 'custom',
+            path: [...path, j],
+            message: 'Le séparateur de voies doit rester actif juste après Entrée.',
+          });
+        const copy = pairs || step.mode === 'copy';
         step.bands.forEach((b, k) => {
           const at = [...path, j, 'bands', k];
           if (b.fromHz >= b.toHz) ctx.addIssue({ code: 'custom', path: at, message: 'Intervalle de bande invalide.' });

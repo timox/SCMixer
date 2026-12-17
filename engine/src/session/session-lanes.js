@@ -1,3 +1,4 @@
+import { ApiError } from '../contract/errors.js';
 import { isDeepStrictEqual } from 'node:util';
 import { laneRenderInput, rootLane, splitterOwner } from '../contract/lanes.js';
 import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
@@ -18,7 +19,11 @@ export function moveTargets(lane, step) {
   const remaining = lane.steps.filter((s) => s !== step);
   const anchors = remaining
     .filter(
-      (s) => s.type !== 'splitter' && (s.stage !== 'mix' || lane.kind === 'output') && s.settings?.inserted !== false,
+      (s) =>
+        !(s.stage === 'input' && remaining[1]?.mode === 'pairs') &&
+        s.type !== 'splitter' &&
+        (s.stage !== 'mix' || lane.kind === 'output') &&
+        s.settings?.inserted !== false,
     )
     .map((s) => s.id);
   if (lane.kind === 'output') anchors.unshift(null);
@@ -226,6 +231,20 @@ export function materialize(session, previous = session) {
     if (next.kind === 'band') next.name = 'Bande ' + bandLabel(kept, next);
     if (next.kind === 'source') {
       const source = session.sources.find((s) => s.id === next.sourceId);
+      const split = next.steps.find((s) => s.mode === 'pairs');
+      if (split || next.steps[0]?.inputFold) {
+        if (
+          source.file ||
+          !(source.inputs?.length >= 2) ||
+          source.inputs.some((p) => p.width !== 2) ||
+          (split && split.bands.length !== source.inputs.length)
+        )
+          throw new ApiError(
+            'VALIDATION',
+            400,
+            'Rétablissez les canaux indépendants dans Entrée avant de modifier le nombre de paires.',
+          );
+      }
       next.name = source.name || source.id;
     }
     // Une réduction de largeur peut supprimer la paire sélectionnée.

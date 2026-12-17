@@ -19,7 +19,7 @@ function activeCuts(lanes, steps) {
   return steps.flatMap((step) =>
     step.type === 'splitter' && !step.bypass
       ? [
-          ...(step.mode === 'copy' ? [] : step.bands.slice(1).map((b) => b.fromHz)),
+          ...(['copy', 'pairs'].includes(step.mode) ? [] : step.bands.slice(1).map((b) => b.fromHz)),
           ...step.bands.flatMap((b) => activeCuts(lanes, bandLane(lanes, b).steps)),
         ]
       : [],
@@ -33,7 +33,7 @@ export function laneBandBusCount(lanes, steps) {
     (count, step) =>
       count +
       (step.type === 'splitter' && !step.bypass
-        ? (step.mode === 'copy' ? step.bands.length : 2 * step.bands.length - 2) +
+        ? (['copy', 'pairs'].includes(step.mode) ? step.bands.length : 2 * step.bands.length - 2) +
           step.bands.reduce((n, b) => n + laneBandBusCount(lanes, bandLane(lanes, b).steps), 0)
         : Number(step.type === 'selector')),
     0,
@@ -75,13 +75,22 @@ function plan(lane, session) {
         });
       } else if (step.type === 'splitter') {
         const bands = step.bands.map((b) => bandLane(lanes, b));
-        const copy = step.mode === 'copy';
+        const pairs = step.mode === 'pairs';
+        const copy = pairs || step.mode === 'copy';
         const cuts = copy ? [] : step.bands.slice(1).map((b) => b.fromHz);
         const nested = bands.map((b) => activeCuts(lanes, b.steps));
         const buses = bands.map(() => ++busCount);
         if (copy)
           // Traitement parallèle : chaque branche reçoit une copie du signal entier.
-          buses.forEach((left, i) => ops.push({ kind: 'laneTap', ...(i === 0 && { id: step.id }), bus, left }));
+          buses.forEach((left, i) =>
+            ops.push({
+              kind: 'laneTap',
+              ...(i === 0 && { id: step.id }),
+              bus,
+              left,
+              ...(pairs && { args: { pairIndex: i + 1 } }),
+            }),
+          );
         let upper = bus;
         cuts.forEach((hz, i) => {
           const next = i === cuts.length - 1 ? buses[i + 1] : ++busCount;
@@ -109,6 +118,13 @@ function plan(lane, session) {
             right: buses[i],
             args: { leftGain: i === 1 ? gain(bands[0]) : 1, rightGain: gain(bands[i]) },
             ...(i === 1 && { bands: bands.map((b, j) => [b.id, buses[j]]) }),
+          });
+        if (pairs)
+          ops.push({
+            kind: 'laneTap',
+            bus,
+            left: bus,
+            args: { pairIndex: 1, pairGain: step.pairGain === 'average' ? 1 / bands.length : 1 },
           });
       } else if (step.type === 'processing' && step.stage === 'laneTone') {
         const { frequency, replace, fade, emitting } = step.settings;
@@ -177,6 +193,20 @@ function plan(lane, session) {
     lane.steps,
     lane.kind === 'source' ? lane.steps.find((s) => !s.custom && s.stage === 'input')?.id : null,
   );
+  const fold = lane.steps[0]?.inputFold;
+  if (fold) {
+    const count = session.sources.find((s) => s.id === lane.sourceId).inputs.length;
+    const anchors = lane.steps
+      .slice(1)
+      .filter((s) => s.type === 'processing' && !s.custom)
+      .map((s) => (s.stage === 'bandCompressor' ? 'dyn' : s.stage));
+    blocks.push({
+      anchors,
+      ops: [
+        { kind: 'laneTap', bus: 0, left: 0, args: { pairIndex: -1, pairGain: fold === 'average' ? 1 / count : 1 } },
+      ],
+    });
+  }
   root.forEach((step, i) => {
     if (!(['splitter', 'tap', 'selector'].includes(step.type) || (step.custom && step.type === 'processing'))) return;
     if (step.bypass && step.type !== 'selector') return;

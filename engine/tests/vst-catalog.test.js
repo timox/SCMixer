@@ -100,7 +100,9 @@ test('scan récursif : JSON5, dédoublonnage par CID et exclusion des VST2 / ins
   catalog.configure({ directories: [extra, extra] });
   const result = await catalog.scan();
   assert.equal(result.scanning, false);
-  assert.deepEqual(result.effects, [{ cid, name: 'Delay', vendor: 'Éditeur', path: await fs.realpath(main) }]);
+  assert.deepEqual(result.effects, [
+    { cid, categories: ['delay'], name: 'Delay', vendor: 'Éditeur', path: await fs.realpath(main) },
+  ]);
   assert.equal(result.issues.length, 2);
   assert.ok(result.issues.some((entry) => entry.path === mixed && entry.message.includes('Plusieurs classes')));
   assert.equal(await catalog.resolve(main), await fs.realpath(main));

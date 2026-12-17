@@ -111,7 +111,18 @@ function classify(classes, modulePath) {
   if (!/^[\da-f]{32}$/i.test(c.CID) || typeof c.Name !== 'string' || !c.Name.trim()) {
     throw new Error('Identifiant ou nom de classe VST3 invalide.');
   }
-  return { cid: c.CID.toUpperCase(), name: c.Name, vendor: String(c.Vendor || ''), path: modulePath };
+  const categories = [c['Sub Categories']]
+    .flat()
+    .flatMap((v) => String(v).split('|'))
+    .map((v) => v.trim().toLowerCase())
+    .filter((v) => v && v !== 'fx');
+  return {
+    ...(categories.length && { categories }),
+    cid: c.CID.toUpperCase(),
+    name: c.Name,
+    vendor: String(c.Vendor || ''),
+    path: modulePath,
+  };
 }
 
 const cachedCatalog = z.object({
@@ -123,6 +134,7 @@ const cachedCatalog = z.object({
       cid: z.string().regex(/^[A-F0-9]{32}$/),
       name: z.string().min(1),
       vendor: z.string(),
+      categories: z.array(z.string()).optional(),
       path: z.string(),
       layout: z
         .object({ inputs: z.array(z.number().int().min(0)), outputs: z.array(z.number().int().min(0)) })

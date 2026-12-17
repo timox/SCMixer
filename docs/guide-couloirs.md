@@ -16,7 +16,23 @@ Un **couloir** (*lane*) est un chemin du signal dans SCMixer. Son cadre contient
 
 Ouvrez **Couloirs** pour voir la carte. Les anciennes captures de sessions réelles montrent parfois les libellés de versions antérieures.
 
-### Vue dézoomée de la session
+### Traiter deux paires d’entrée
+
+Dans **Couloirs**, sélectionnez **Entrée** puis ouvrez **Inspecteur**. Pour une source qui reçoit 1–2 et 3–4, les quatre canaux restent indépendants tant que vous ne choisissez aucun routage. Choisissez le gain de la somme avant de valider le trajet.
+
+- **Sommer dès l’entrée** réunit 1 et 3 à gauche, 2 et 4 à droite. Les traitements suivants reçoivent le mélange sur 1–2.
+- **Séparer puis sommer** crée une branche par paire dans l’ordre déclaré, avec une somme obligatoire. Placez par exemple Xrack sur la branche **Entrées 3–4**. Il reçoit cette paire sur ses canaux locaux 1–2. La branche 1–2 reste indépendante jusqu’à **Somme**. Après ce bloc, insérez les effets communs.
+- **Rétablir les canaux indépendants** revient au trajet multicanal. Retirez d’abord les effets des branches pour éviter de les perdre.
+
+**Moyenne** divise le résultat par le nombre de paires. **Somme** conserve le niveau de chaque paire et peut saturer. Le bus garde sa largeur initiale. À la sortie du séparateur dans chaque branche et juste après la somme, seuls les deux premiers canaux portent le signal. Pour contrôler le trajet, placez une mesure sur 1–2 dans chaque branche, puis une après la somme.
+
+Ce choix concerne les sources composées exclusivement de paires stéréo. La séparation accepte deux à six paires. Les branches suivent l’ordre des paires dans **Modifier la source**.
+
+## Retrouver un effet dans la bibliothèque
+
+Dépliez un thème dans **Couloirs → Bibliothèque**. La recherche parcourt aussi les groupes repliés. En revenant dans la bibliothèque, vous retrouvez le dernier effet choisi. Pour les VST3 déjà installés, lancez une fois **Effets VST3 → Analyser les dossiers** afin de récupérer les catégories déclarées. Les effets sans thème reconnu figurent dans **VST3 · Autres**.
+
+## Vue dézoomée de la session
 
 Dans cet exemple, chaque cadre représente un couloir. Les flèches entre les cadres représentent les envois audio.
 
