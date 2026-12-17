@@ -590,6 +590,26 @@ Rectangle {
             } finally { targets.change=null; root.standalone = true }
         }
 
+        function test_customCompressorCurve() {
+            const step = {id:"comp",stage:"inputCompressor",model:"Compander",type:"processing",custom:true,
+                bypass:false,canBypass:true,settings:{thresholdDb:-18,slopeAbove:0.5,slopeBelow:1,mul:1,bypass:false}}
+            targets.laneData = [{id:"voice",kind:"bus",name:"Voix",width:2,steps:[step],revision:1}]
+            openMap()
+            const view = laneView()
+            try {
+                tryVerify(() => view.editable && view.lanes.length === 1)
+                view.openLane("voice")
+                view.openSheet(view.rowOf("voice"),step)
+                tryVerify(() => !!child(view,"lane-compressor-graph")?.visible)
+                const graph = child(view,"lane-compressor-graph")
+                compare(graph.series[0].points.length,97)
+                compare(graph.thresholds[0].value,-18)
+                verify(graph.height > 0)
+                waitForPolish(view); waitForRendering(view)
+                verify(testBridge.captureMeasures(root.Window.window,"compresseur"))
+            } finally { root.standalone = true }
+        }
+
         function test_laneClip() {
             const step = {id:"clip",stage:"laneClip",model:"laneClip",type:"processing",custom:true,
                 bypass:true,canBypass:true,settings:{thresholdDb:0,soft:false,startPct:80,oversample:false}}
@@ -1016,7 +1036,12 @@ Rectangle {
             try {
                 const view=laneView()
                 tryVerify(()=>view.rows.length===1)
-                view.mutate(view.rows[0],bus.id,"Retrait",done=>targets.removeBus(bus.id,bus.revision,view,done),"removedBus",false)
+                verify(!view.canDeleteLane(Object.assign({},bus,{canRemove:false})))
+                view.confirmRemoval(bus)
+                const dialog = findChild(view,"lane-removal")
+                tryCompare(dialog,"visible",true)
+                mouseClick(findChild(dialog,"confirm-lane-removal"))
+                compare(targets.change.lane, bus.id)
                 targets.laneData=[]
                 targets.change.done({lane:bus,inverse:{token:"restore-bus",revision:8}},"")
                 tryVerify(()=>view.rows.length===0); verify(view.undo)
@@ -1346,6 +1371,52 @@ Rectangle {
                 targets.spectrumUnplaced=[]
                 targets.change=null; root.standalone = true
             }
+        }
+
+        function test_laneActions() {
+            const lanes = mapLanes()
+            lanes[0].sourceId = stateFixture.sources[0].id
+            lanes[0].mute = true
+            targets.laneData = lanes
+            const removed = []
+            tab.sourceCommands = {remove:(id, owner, done) => {removed.push(id); done(false,"Refus simulé")}}
+            const view = mapView("map-src")
+            try {
+                const canvas = child(view,"lane-map-canvas")
+                canvas.fit()
+                const mute = inMap(view,"lane-frame-mute-map-src")
+                tryVerify(() => mute.checked && canvas.chainLinks.some(link => link.mute))
+                verify(!inMap(view,"lane-frame-remove-map-master").visible)
+                waitForPolish(view); waitForRendering(view)
+                verify(testBridge.captureMeasures(root.Window.window,"muet"))
+                mouseClick(mute)
+                tryVerify(() => targets.change?.fields?.mute === false)
+                compare(targets.change.lane,"map-src")
+                targets.change.done(null,"Refus")
+                verify(mute.checked)
+                const button = inMap(view,"lane-frame-remove-map-src")
+                mouseClick(button)
+                const dialog = findChild(view,"lane-removal")
+                tryCompare(dialog,"visible",true)
+                dialog.reject()
+                compare(removed.length,0)
+                mouseClick(button)
+                tryCompare(dialog,"visible",true)
+                waitForPolish(view); waitForRendering(view)
+                verify(testBridge.captureMeasures(root.Window.window,"suppression"))
+                mouseClick(findChild(dialog,"confirm-lane-removal"))
+                tryCompare(dialog,"visible",false)
+                compare(removed,[lanes[0].sourceId])
+                compare(view.message,"Refus simulé")
+                view.confirmRemoval(lanes[0])
+                tryCompare(dialog,"visible",true)
+                const next = lanes.slice()
+                next[0] = Object.assign({}, lanes[0], {revision:2, name:"Renommée"})
+                view.lanes = next
+                tryCompare(findChild(dialog,"confirm-lane-removal"),"enabled",false)
+                dialog.reject()
+                compare(removed.length,1)
+            } finally { tab.sourceCommands = null; root.standalone = true }
         }
 
         function test_laneChangedReadsOnlyThatLane() {

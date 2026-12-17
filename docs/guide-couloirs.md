@@ -42,6 +42,14 @@ Cliquez sur **Régler** dans la carte de l’égaliseur. Le titre de l’inspect
 - **Masquer les contournés** change uniquement l’affichage. **Afficher les contournés** permet de les retrouver.
 - Les courbes des passe-haut et passe-bas sont **théoriques**. Dans **Mesures**, les panneaux **Suit la cible** changent avec la sélection. Le spectre **Master fixe** reste sur le Master.
 
+### Créer, couper et supprimer un couloir
+
+- **Nouveau couloir de transit…** crée un couloir vide, sans source. Donnez-lui un nom, une largeur et une destination. Pour un transit stéréo vers Master, saisissez `2` et vérifiez `1:1, 2:2`. Ajoutez les traitements voulus. Dans le bloc **Routage** d’une source, envoyez ensuite le signal à ce transit.
+- **Muet** coupe tout le couloir. Le bandeau change de couleur, le cadre et les liaisons sortantes passent en pointillés. Les réglages restent accessibles. Pour couper uniquement le départ vers Cue, utilisez **Muet** sur cet envoi dans **Routage**.
+- **Supprimer…** demande confirmation. Pour une entrée, la suppression retire aussi la source de **Mixage**, ses traitements et ses envois. Pour un transit, retirez d’abord tous les envois qui arrivent sur lui, même muets. Master et Cue restent en place.
+
+Le compresseur natif ajouté depuis la bibliothèque affiche sa courbe de transfert au-dessus des réglages. L’axe horizontal indique le niveau d’entrée, le vertical le niveau de sortie. Le trait de seuil suit le réglage en dB.
+
 ## Traiter deux paires d’entrée
 
 Dans **Couloirs**, sélectionnez **Entrée** puis ouvrez **Inspecteur**. Pour une source qui reçoit 1–2 et 3–4, les quatre canaux restent indépendants tant que vous ne choisissez aucun routage. Choisissez le gain de la somme avant de valider le trajet.
@@ -245,7 +253,7 @@ Dans **Session**, choisissez selon le résultat voulu.
 | Capturer le mix complet pendant la lecture | **Enregistrer le Master en direct** |
 | Calculer un WAV à partir d’une seule source fichier | **Rendu hors ligne…** ouvre le même dialogue que dans **Couloirs** |
 
-Depuis la version Windows 0.2.22, cherchez le bouton en haut à droite de **Couloirs**, juste avant **Nouveau transit…**. Dans une fenêtre étroite, son nom devient **Rendu…**.
+Depuis la version Windows 0.2.22, cherchez le bouton en haut à droite de **Couloirs**, à côté de la commande de création de transit. Dans une fenêtre étroite, son nom devient **Rendu…**.
 
 ![Bouton Rendu hors ligne dans la barre des couloirs](images/scmixer-bouton-rendu.png)
 

@@ -702,6 +702,7 @@ FenetrePanneaux {
                     vstCatalog: win.vstInserts?.catalog || null
                     vstInserts: win.vstInserts
                     id: traitements
+                    sourceCommands: win.sourceCommands
                     processingResources: win.processingResources
                     objectName: "processing"
                     anchors.fill: parent

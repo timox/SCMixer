@@ -490,10 +490,11 @@ Item {
         LaneMapMenuItem {
             objectName: "lane-menu-remove-bus"
             danger: true
-            text: qsTr("Supprimer le transit")
-            enabled: menus.laneObject?.kind === "bus" && menus.view.editable && menus.laneObject?.canRemove === true
-            note: menus.laneObject?.kind !== "bus" ? qsTr("transit uniquement") : menus.laneObject?.canRemove === true ? "" : qsTr("des couloirs y arrivent encore")
-            onTriggered: menus.view.removeBus(menus.laneObject)
+            visible: menus.laneObject?.kind === "source" || menus.laneObject?.kind === "bus"
+            text: menus.laneObject?.kind === "source" ? qsTr("Supprimer la source et son couloir…") : qsTr("Supprimer le transit…")
+            enabled: menus.view.canDeleteLane(menus.laneObject)
+            note: menus.laneObject?.kind === "bus" && !menus.laneObject.canRemove ? qsTr("des couloirs y arrivent encore") : ""
+            onTriggered: menus.view.confirmRemoval(menus.laneObject)
         }
     }
 

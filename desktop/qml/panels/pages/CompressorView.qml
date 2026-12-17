@@ -36,19 +36,6 @@ Item {
     property var store: null
     property alias controls: controls
 
-    readonly property var threshold: {
-        var list = descriptors && descriptors.fields ? descriptors.fields : [];
-        for (var i = 0; i < list.length; ++i)
-            if (list[i].key === "thresholdDb")
-                return list[i];
-        return ({});
-    }
-    readonly property real lowDb: Number(threshold.min)
-    readonly property real highDb: Number(threshold.max)
-    function makeup(v) { return v && v.mul > 0 ? 20 * Math.log(v.mul) / Math.LN10 : 0; }
-    readonly property real topOut: highDb + Math.max(0, Math.ceil(Math.max(makeup(value), makeup(controls.preview)) / 6) * 6)
-    function curve(v) { return curves && v ? curves.evaluate("compressorCurve", [v, lowDb, highDb, 97]) : []; }
-
     implicitWidth: body.implicitWidth
     implicitHeight: body.implicitHeight
 
@@ -67,32 +54,13 @@ Item {
         dsp: controls.dspView
         store: view.store
         sections: [controls]
-        graph: TransferGraph {
+        graph: CompressorGraph {
             id: graph
             objectName: "graph-transfer"
             anchors.fill: parent
-            emptyText: view.appliedVariant ? qsTr("Courbe de transfert indisponible pour %1").arg(view.appliedVariant.name) : ""
-            lowIn: view.lowDb
-            highIn: view.highDb
-            lowOut: view.lowDb
-            highOut: view.topOut
-            active: controls.active
-            series: {
-                if (view.appliedVariant)
-                    return [];
-                var list = [{ points: confirmedCurve.rows, xKey: "inDb", yKey: "outDb", color: Theme.dynamics, width: 2.5 }];
-                if (controls.dragging)
-                    list.push({ points: view.curve(controls.preview), xKey: "inDb", yKey: "outDb", color: Theme.preview, width: 1.5, dashed: true });
-                return list;
-            }
-            thresholds: {
-                if (view.appliedVariant)
-                    return [];
-                var list = [{ value: view.value.thresholdDb, label: "seuil " + Theme.decimal(view.value.thresholdDb, 1) + " dB", color: Theme.textPrimary }];
-                if (controls.dragging && controls.preview.thresholdDb !== view.value.thresholdDb)
-                    list.push({ value: controls.preview.thresholdDb, label: "aperçu", color: Theme.preview });
-                return list;
-            }
+            editor: controls
+            curves: view.curves
+            confirmed: confirmedCurve.rows
         }
         StageControls {
             dspLibrary: view.dspLibrary

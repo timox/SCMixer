@@ -11,6 +11,7 @@ Item {
     property var vstCatalog: null
     property var vstInserts: null
     property var dspLibrary: null
+    property var sourceCommands: null
     property var processingResources: null
     property var client: null
     property var store: null
@@ -118,6 +119,8 @@ Item {
             renderRate: tab.store?.engine?.audioClock?.sampleRate ?? 0
             stageDsp: workspace.stageDsp
             sourceModel: tab.sources
+            sourceCommands: tab.sourceCommands
+            curves: tab.curves
             vstCatalog: tab.vstCatalog
             vstInserts: tab.vstInserts
             dspLibrary: tab.dspLibrary
