@@ -7415,7 +7415,7 @@
           "name": "GFX LPF",
           "synthDef": "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}",
           "def": "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}",
-          "summary": "Passe-bas. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.lpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXLPF1.sc",
+          "summary": "Passe-bas. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.1.0 · gfx.lpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXLPF1.sc",
           "label": "SC-DSP - GFX LPF",
           "category": "Filters",
           "parameters": [
@@ -7509,7 +7509,7 @@
           "name": "GFX HPF",
           "synthDef": "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}",
           "def": "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}",
-          "summary": "Passe-haut. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.hpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXHPF1.sc",
+          "summary": "Passe-haut. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.1.0 · gfx.hpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXHPF1.sc",
           "label": "SC-DSP - GFX HPF",
           "category": "Filters",
           "parameters": [
@@ -7603,7 +7603,7 @@
           "name": "GFX RLPF",
           "synthDef": "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}",
           "def": "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}",
-          "summary": "Passe-bas résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.rlpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRLPF.sc",
+          "summary": "Passe-bas résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.1.0 · gfx.rlpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRLPF.sc",
           "label": "SC-DSP - GFX RLPF",
           "category": "Filters",
           "parameters": [
@@ -7714,7 +7714,7 @@
           "name": "GFX RHPF",
           "synthDef": "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}",
           "def": "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}",
-          "summary": "Passe-haut résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.0.0 · gfx.rhpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRHPF.sc",
+          "summary": "Passe-haut résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.1.0 · gfx.rhpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRHPF.sc",
           "label": "SC-DSP - GFX RHPF",
           "category": "Filters",
           "parameters": [
@@ -7825,7 +7825,7 @@
           "name": "GFX Soft",
           "synthDef": "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}",
           "def": "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}",
-          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.0.0 · gfx.soft · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXSoft.sc",
+          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.1.0 · gfx.soft · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXSoft.sc",
           "label": "SC-DSP - GFX Soft",
           "category": "Saturation",
           "parameters": [
@@ -7938,7 +7938,7 @@
           "name": "GFX Tanh",
           "synthDef": "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}",
           "def": "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}",
-          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.0.0 · gfx.tanh · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXTanh.sc",
+          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.1.0 · gfx.tanh · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXTanh.sc",
           "label": "SC-DSP - GFX Tanh",
           "category": "Saturation",
           "parameters": [
@@ -8051,7 +8051,7 @@
           "name": "Sleet DC",
           "synthDef": "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}",
           "def": "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}",
-          "summary": "Atténue la composante continue sur chaque canal. · SC-DSP 1.0.0 · sleet.dc · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/dynamics.scd",
+          "summary": "Atténue la composante continue sur chaque canal. · SC-DSP 1.1.0 · sleet.dc · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/dynamics.scd",
           "label": "SC-DSP - Sleet DC",
           "category": "Dynamics",
           "parameters": [
@@ -8117,7 +8117,7 @@
           "name": "Sleet Ring",
           "synthDef": "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}",
           "def": "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}",
-          "summary": "Modulation en anneau avec conservation du signal direct. · SC-DSP 1.0.0 · sleet.ring · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "summary": "Modulation en anneau avec conservation du signal direct. · SC-DSP 1.1.0 · sleet.ring · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
           "label": "SC-DSP - Sleet Ring",
           "category": "Modulation",
           "parameters": [
@@ -8270,7 +8270,7 @@
           "name": "Sleet Bitcrush",
           "synthDef": "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}",
           "def": "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}",
-          "summary": "Quantification par arrondi du signal. · SC-DSP 1.0.0 · sleet.bitcrush · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "summary": "Quantification par arrondi du signal. · SC-DSP 1.1.0 · sleet.bitcrush · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
           "label": "SC-DSP - Sleet Bitcrush",
           "category": "Lo-fi",
           "parameters": [
@@ -8415,7 +8415,7 @@
           "name": "Sleet Shaper",
           "synthDef": "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}",
           "def": "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}",
-          "summary": "Saturation rationnelle suivie du filtre anti-continu. · SC-DSP 1.0.0 · sleet.shaper · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "summary": "Saturation rationnelle suivie du filtre anti-continu. · SC-DSP 1.1.0 · sleet.shaper · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
           "label": "SC-DSP - Sleet Shaper",
           "category": "Saturation",
           "parameters": [
@@ -8490,6 +8490,1244 @@
             }
           ],
           "code": "LeakDC.ar(((1 + ((2 * shape) / (1 - shape))) * dry) / (1 + (((2 * shape) / (1 - shape)) * dry.abs)))"
+        },
+        "mx_variant_249a65fb03044a85b45a5cbfde2c26ef_02f70c1d1043_{width}": {
+          "id": "scmixer.band",
+          "variantId": "variant-249a65fb-0304-4a85-b45a-5cbfde2c26ef",
+          "name": "Band Pass",
+          "synthDef": "mx_variant_249a65fb03044a85b45a5cbfde2c26ef_02f70c1d1043_{width}",
+          "def": "mx_variant_249a65fb03044a85b45a5cbfde2c26ef_02f70c1d1043_{width}",
+          "summary": "Isole une plage autour de la fréquence centrale. · SC-DSP 1.1.0 · scmixer.band · SCMixer · BPF · GPL-3.0 · https://doc.sccode.org/Classes/BPF.html",
+          "label": "SC-DSP - Band Pass",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 30,
+              "max": 16000,
+              "default": 1000,
+              "unit": "Hz",
+              "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+            },
+            {
+              "name": "widthRq",
+              "min": 0.05,
+              "max": 2,
+              "default": 0.5,
+              "unit": "",
+              "help": "Inverse du facteur de qualité. Une petite valeur resserre la bande."
+            }
+          ],
+          "functions": [
+            {
+              "name": "BPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "hz",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "rq",
+                  "access": "direct",
+                  "impact": "widthRq",
+                  "controls": [
+                    "widthRq"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "BPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "doc": "BPF"
+            }
+          ],
+          "code": "BPF.ar(dry, hz, widthRq)"
+        },
+        "mx_variant_2e4a9bdbf1d843fcbf16e9ae231fd96e_ea011d8713dc_{width}": {
+          "id": "scmixer.notch",
+          "variantId": "variant-2e4a9bdb-f1d8-43fc-bf16-e9ae231fd96e",
+          "name": "Notch",
+          "synthDef": "mx_variant_2e4a9bdbf1d843fcbf16e9ae231fd96e_ea011d8713dc_{width}",
+          "def": "mx_variant_2e4a9bdbf1d843fcbf16e9ae231fd96e_ea011d8713dc_{width}",
+          "summary": "Atténue une bande étroite, par exemple un ronflement à 50 Hz. · SC-DSP 1.1.0 · scmixer.notch · SCMixer · BBandStop · GPL-3.0 · https://doc.sccode.org/Classes/BBandStop.html",
+          "label": "SC-DSP - Notch",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 30,
+              "max": 16000,
+              "default": 50,
+              "unit": "Hz",
+              "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+            },
+            {
+              "name": "octaves",
+              "min": 0.02,
+              "max": 2,
+              "default": 0.12,
+              "unit": "oct.",
+              "help": "Largeur de la zone rejetée en octaves."
+            }
+          ],
+          "functions": [
+            {
+              "name": "BBandStop.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "hz",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "bw",
+                  "access": "direct",
+                  "impact": "octaves",
+                  "controls": [
+                    "octaves"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "BBandStop.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "bw",
+                "mul",
+                "add"
+              ],
+              "doc": "BBandStop"
+            }
+          ],
+          "code": "BBandStop.ar(dry, hz, octaves)"
+        },
+        "mx_variant_220658d1a4424635b7ae8a2183bfc4a3_7a606113040b_{width}": {
+          "id": "scmixer.bell",
+          "variantId": "variant-220658d1-a442-4635-b7ae-8a2183bfc4a3",
+          "name": "Parametric Bell",
+          "synthDef": "mx_variant_220658d1a4424635b7ae8a2183bfc4a3_7a606113040b_{width}",
+          "def": "mx_variant_220658d1a4424635b7ae8a2183bfc4a3_7a606113040b_{width}",
+          "summary": "Corrige une zone du spectre sans modifier les extrémités. · SC-DSP 1.1.0 · scmixer.bell · SCMixer · BPeakEQ · GPL-3.0 · https://doc.sccode.org/Classes/BPeakEQ.html",
+          "label": "SC-DSP - Parametric Bell",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 30,
+              "max": 16000,
+              "default": 2400,
+              "unit": "Hz",
+              "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+            },
+            {
+              "name": "widthRq",
+              "min": 0.05,
+              "max": 2,
+              "default": 0.5,
+              "unit": "",
+              "help": "Inverse du facteur de qualité. Une petite valeur resserre la bande."
+            },
+            {
+              "name": "levelDb",
+              "min": -18,
+              "max": 9,
+              "default": -3,
+              "unit": "dB",
+              "help": "Atténuation ou amplification de la zone sélectionnée."
+            }
+          ],
+          "functions": [
+            {
+              "name": "BPeakEQ.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "hz",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "rq",
+                  "access": "direct",
+                  "impact": "widthRq",
+                  "controls": [
+                    "widthRq"
+                  ]
+                },
+                {
+                  "name": "db",
+                  "access": "direct",
+                  "impact": "levelDb",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "BPeakEQ.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "rq",
+                "db",
+                "mul",
+                "add"
+              ],
+              "doc": "BPeakEQ"
+            }
+          ],
+          "code": "BPeakEQ.ar(dry, hz, widthRq, levelDb)"
+        },
+        "mx_variant_a0121d4b7bdb4d668f7d5d911b323aa1_59c2833c8727_{width}": {
+          "id": "scmixer.low",
+          "variantId": "variant-a0121d4b-7bdb-4d66-8f7d-5d911b323aa1",
+          "name": "Low Shelf",
+          "synthDef": "mx_variant_a0121d4b7bdb4d668f7d5d911b323aa1_59c2833c8727_{width}",
+          "def": "mx_variant_a0121d4b7bdb4d668f7d5d911b323aa1_59c2833c8727_{width}",
+          "summary": "Règle le niveau sous la fréquence de transition. · SC-DSP 1.1.0 · scmixer.low · SCMixer · BLowShelf · GPL-3.0 · https://doc.sccode.org/Classes/BLowShelf.html",
+          "label": "SC-DSP - Low Shelf",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 30,
+              "max": 16000,
+              "default": 150,
+              "unit": "Hz",
+              "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+            },
+            {
+              "name": "levelDb",
+              "min": -18,
+              "max": 9,
+              "default": -3,
+              "unit": "dB",
+              "help": "Atténuation ou amplification de la zone sélectionnée."
+            }
+          ],
+          "functions": [
+            {
+              "name": "BLowShelf.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "hz",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "rs",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "db",
+                  "access": "direct",
+                  "impact": "levelDb",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "BLowShelf.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "rs",
+                "db",
+                "mul",
+                "add"
+              ],
+              "doc": "BLowShelf"
+            }
+          ],
+          "code": "BLowShelf.ar(dry, hz, 1, levelDb)"
+        },
+        "mx_variant_ba6c3b8d14cd4e7fac8e499d08f54b31_6e772979b7cd_{width}": {
+          "id": "scmixer.high",
+          "variantId": "variant-ba6c3b8d-14cd-4e7f-ac8e-499d08f54b31",
+          "name": "High Shelf",
+          "synthDef": "mx_variant_ba6c3b8d14cd4e7fac8e499d08f54b31_6e772979b7cd_{width}",
+          "def": "mx_variant_ba6c3b8d14cd4e7fac8e499d08f54b31_6e772979b7cd_{width}",
+          "summary": "Règle le niveau au-dessus de la fréquence de transition. · SC-DSP 1.1.0 · scmixer.high · SCMixer · BHiShelf · GPL-3.0 · https://doc.sccode.org/Classes/BHiShelf.html",
+          "label": "SC-DSP - High Shelf",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 30,
+              "max": 16000,
+              "default": 6000,
+              "unit": "Hz",
+              "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+            },
+            {
+              "name": "levelDb",
+              "min": -18,
+              "max": 9,
+              "default": -3,
+              "unit": "dB",
+              "help": "Atténuation ou amplification de la zone sélectionnée."
+            }
+          ],
+          "functions": [
+            {
+              "name": "BHiShelf.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "hz",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "rs",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "db",
+                  "access": "direct",
+                  "impact": "levelDb",
+                  "controls": [
+                    "levelDb"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "BHiShelf.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "rs",
+                "db",
+                "mul",
+                "add"
+              ],
+              "doc": "BHiShelf"
+            }
+          ],
+          "code": "BHiShelf.ar(dry, hz, 1, levelDb)"
+        },
+        "mx_variant_00e52d0692ed463399c5cbeef4012e17_01cd06c54646_{width}": {
+          "id": "scmixer.ladder",
+          "variantId": "variant-00e52d06-92ed-4633-99c5-cbeef4012e17",
+          "name": "Ladder",
+          "synthDef": "mx_variant_00e52d0692ed463399c5cbeef4012e17_01cd06c54646_{width}",
+          "def": "mx_variant_00e52d0692ed463399c5cbeef4012e17_01cd06c54646_{width}",
+          "summary": "Passe-bas résonant MoogFF. Surveillez les crêtes à forte résonance. · SC-DSP 1.1.0 · scmixer.ladder · SCMixer · MoogFF · GPL-3.0 · https://doc.sccode.org/Classes/MoogFF.html",
+          "label": "SC-DSP - Ladder",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 30,
+              "max": 16000,
+              "default": 1600,
+              "unit": "Hz",
+              "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+            },
+            {
+              "name": "resonance",
+              "min": 0,
+              "max": 3.5,
+              "default": 1,
+              "unit": "",
+              "help": "Accentuation autour de la coupure."
+            }
+          ],
+          "functions": [
+            {
+              "name": "MoogFF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "hz",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "gain",
+                  "access": "direct",
+                  "impact": "resonance",
+                  "controls": [
+                    "resonance"
+                  ]
+                },
+                {
+                  "name": "reset",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "MoogFF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "gain",
+                "reset",
+                "mul",
+                "add"
+              ],
+              "doc": "MoogFF"
+            }
+          ],
+          "code": "MoogFF.ar(dry, hz, resonance)"
+        },
+        "mx_variant_80f081f173f64b2c884ad2c76cce55a2_c8388765f0c0_{width}": {
+          "id": "scmixer.clip",
+          "variantId": "variant-80f081f1-73f6-4b2c-884a-d2c76cce55a2",
+          "name": "Hard Clip",
+          "synthDef": "mx_variant_80f081f173f64b2c884ad2c76cce55a2_c8388765f0c0_{width}",
+          "def": "mx_variant_80f081f173f64b2c884ad2c76cce55a2_c8388765f0c0_{width}",
+          "summary": "Limite les deux polarités au même seuil, sans compensation de niveau. · SC-DSP 1.1.0 · scmixer.clip · SCMixer · Clip · GPL-3.0 · https://doc.sccode.org/Classes/Clip.html",
+          "label": "SC-DSP - Hard Clip",
+          "category": "Saturation",
+          "parameters": [
+            {
+              "name": "ceiling",
+              "min": 0.01,
+              "max": 1,
+              "default": 0.5,
+              "unit": "",
+              "help": "Amplitude maximale en valeur absolue."
+            }
+          ],
+          "functions": [
+            {
+              "name": "Clip.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "lo",
+                  "access": "derived",
+                  "impact": "(0-ceiling)",
+                  "controls": [
+                    "ceiling"
+                  ]
+                },
+                {
+                  "name": "hi",
+                  "access": "direct",
+                  "impact": "ceiling",
+                  "controls": [
+                    "ceiling"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "Clip.ar",
+              "arguments": [
+                "in",
+                "lo",
+                "hi"
+              ],
+              "doc": "Clip"
+            }
+          ],
+          "code": "Clip.ar(dry, (0 - ceiling), ceiling)"
+        },
+        "mx_variant_a9f4624466e243f4a2c9db48c3cce14c_3c9656f945c1_{width}": {
+          "id": "scmixer.compress",
+          "variantId": "variant-a9f46244-66e2-43f4-a2c9-db48c3cce14c",
+          "name": "Compressor",
+          "synthDef": "mx_variant_a9f4624466e243f4a2c9db48c3cce14c_3c9656f945c1_{width}",
+          "def": "mx_variant_a9f4624466e243f4a2c9db48c3cce14c_3c9656f945c1_{width}",
+          "summary": "Réduit les écarts au-dessus du seuil, canal par canal. · SC-DSP 1.1.0 · scmixer.compress · SCMixer · Compander · GPL-3.0 · https://doc.sccode.org/Classes/Compander.html",
+          "label": "SC-DSP - Compressor",
+          "category": "Dynamics",
+          "parameters": [
+            {
+              "name": "thresholdDb",
+              "min": -72,
+              "max": 0,
+              "default": -18,
+              "unit": "dB",
+              "help": "Seuil de changement de pente."
+            },
+            {
+              "name": "slope",
+              "min": 0.1,
+              "max": 1,
+              "default": 0.5,
+              "unit": "",
+              "help": "Pente au-dessus du seuil. 0,5 correspond à un rapport de 2 pour 1."
+            },
+            {
+              "name": "attackSec",
+              "min": 0.001,
+              "max": 0.25,
+              "default": 0.01,
+              "unit": "s",
+              "help": "Temps de réaction à une hausse de niveau."
+            },
+            {
+              "name": "releaseSec",
+              "min": 0.01,
+              "max": 2,
+              "default": 0.15,
+              "unit": "s",
+              "help": "Temps de retour après une baisse de niveau."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "thresholdDb",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Compander.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "control",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "thresh",
+                  "access": "derived",
+                  "impact": "thresholdDb.dbamp",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                },
+                {
+                  "name": "slopeBelow",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "slopeAbove",
+                  "access": "direct",
+                  "impact": "slope",
+                  "controls": [
+                    "slope"
+                  ]
+                },
+                {
+                  "name": "clampTime",
+                  "access": "direct",
+                  "impact": "attackSec",
+                  "controls": [
+                    "attackSec"
+                  ]
+                },
+                {
+                  "name": "relaxTime",
+                  "access": "direct",
+                  "impact": "releaseSec",
+                  "controls": [
+                    "releaseSec"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "Compander.ar",
+              "arguments": [
+                "in",
+                "control",
+                "thresh",
+                "slopeBelow",
+                "slopeAbove",
+                "clampTime",
+                "relaxTime",
+                "mul",
+                "add"
+              ],
+              "doc": "Compander"
+            }
+          ],
+          "code": "Compander.ar(dry, dry, thresholdDb.dbamp, 1, slope, attackSec, releaseSec)"
+        },
+        "mx_variant_a7c7698297cf4e32a01f14efb96bba4d_12ec6680eccd_{width}": {
+          "id": "scmixer.expand",
+          "variantId": "variant-a7c76982-97cf-4e32-a01f-14efb96bba4d",
+          "name": "Expander",
+          "synthDef": "mx_variant_a7c7698297cf4e32a01f14efb96bba4d_12ec6680eccd_{width}",
+          "def": "mx_variant_a7c7698297cf4e32a01f14efb96bba4d_12ec6680eccd_{width}",
+          "summary": "Atténue les sons faibles sous le seuil. · SC-DSP 1.1.0 · scmixer.expand · SCMixer · Compander · GPL-3.0 · https://doc.sccode.org/Classes/Compander.html",
+          "label": "SC-DSP - Expander",
+          "category": "Dynamics",
+          "parameters": [
+            {
+              "name": "thresholdDb",
+              "min": -72,
+              "max": 0,
+              "default": -42,
+              "unit": "dB",
+              "help": "Seuil de changement de pente."
+            },
+            {
+              "name": "slope",
+              "min": 1,
+              "max": 5,
+              "default": 2,
+              "unit": "",
+              "help": "Pente sous le seuil."
+            },
+            {
+              "name": "attackSec",
+              "min": 0.001,
+              "max": 0.25,
+              "default": 0.01,
+              "unit": "s",
+              "help": "Temps de réaction à une hausse de niveau."
+            },
+            {
+              "name": "releaseSec",
+              "min": 0.01,
+              "max": 2,
+              "default": 0.15,
+              "unit": "s",
+              "help": "Temps de retour après une baisse de niveau."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "thresholdDb",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Compander.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "control",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "thresh",
+                  "access": "derived",
+                  "impact": "thresholdDb.dbamp",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                },
+                {
+                  "name": "slopeBelow",
+                  "access": "direct",
+                  "impact": "slope",
+                  "controls": [
+                    "slope"
+                  ]
+                },
+                {
+                  "name": "slopeAbove",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "clampTime",
+                  "access": "direct",
+                  "impact": "attackSec",
+                  "controls": [
+                    "attackSec"
+                  ]
+                },
+                {
+                  "name": "relaxTime",
+                  "access": "direct",
+                  "impact": "releaseSec",
+                  "controls": [
+                    "releaseSec"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "Compander.ar",
+              "arguments": [
+                "in",
+                "control",
+                "thresh",
+                "slopeBelow",
+                "slopeAbove",
+                "clampTime",
+                "relaxTime",
+                "mul",
+                "add"
+              ],
+              "doc": "Compander"
+            }
+          ],
+          "code": "Compander.ar(dry, dry, thresholdDb.dbamp, slope, 1, attackSec, releaseSec)"
+        },
+        "mx_variant_bdf96a08bd3f466eb24e4061d04b86cf_1f0a35e80f51_{width}": {
+          "id": "scmixer.tremolo",
+          "variantId": "variant-bdf96a08-bd3f-466e-b24e-4061d04b86cf",
+          "name": "Tremolo",
+          "synthDef": "mx_variant_bdf96a08bd3f466eb24e4061d04b86cf_1f0a35e80f51_{width}",
+          "def": "mx_variant_bdf96a08bd3f466eb24e4061d04b86cf_1f0a35e80f51_{width}",
+          "summary": "Oscillation du volume entre le niveau direct et le minimum choisi. Départ au maximum. · SC-DSP 1.1.0 · scmixer.tremolo · Principe de dirt_tremolo dans SuperDirt · Alex McLean et Julian Rohrhuber · GPL-3.0 · https://github.com/musikinformatik/SuperDirt/blob/650a1d6429245e0d1b4afa3312863394c1520004/synths/core-synths.scd#L305-L315",
+          "label": "SC-DSP - Tremolo",
+          "category": "Modulation",
+          "parameters": [
+            {
+              "name": "rateHz",
+              "min": 0.05,
+              "max": 25,
+              "default": 4,
+              "unit": "Hz",
+              "help": "Nombre de cycles par seconde."
+            },
+            {
+              "name": "depth",
+              "min": 0,
+              "max": 1,
+              "default": 0.5,
+              "unit": "",
+              "help": "À zéro, niveau constant. À un, le minimum atteint le silence."
+            }
+          ],
+          "functions": [
+            {
+              "name": "SinOsc.ar",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "rateHz",
+                  "controls": [
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "phase",
+                  "access": "fixed",
+                  "impact": "1.57079633",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "derived",
+                  "impact": "depth*0.5",
+                  "controls": [
+                    "depth"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "derived",
+                  "impact": "1-(depth*0.5)",
+                  "controls": [
+                    "depth"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "SinOsc.ar",
+              "arguments": [
+                "freq",
+                "phase",
+                "mul",
+                "add"
+              ],
+              "doc": "SinOsc"
+            }
+          ],
+          "code": "dry * SinOsc.ar(rateHz, 1.57079633, depth * 0.5, 1 - (depth * 0.5))"
+        },
+        "mx_variant_504dd12ccf024fc2ba9e0a2981137afa_ee8b67887738_{width}": {
+          "id": "scmixer.formants",
+          "variantId": "variant-504dd12c-cf02-4fc2-ba9e-0a2981137afa",
+          "name": "Three Formants",
+          "synthDef": "mx_variant_504dd12ccf024fc2ba9e0a2981137afa_ee8b67887738_{width}",
+          "def": "mx_variant_504dd12ccf024fc2ba9e0a2981137afa_ee8b67887738_{width}",
+          "summary": "Coloration vocale avec trois bandes en parallèle. Chaque canal reste indépendant. · SC-DSP 1.1.0 · scmixer.formants · Principe de dirt_vowel dans SuperDirt · Alex McLean et Julian Rohrhuber · GPL-3.0 · https://github.com/musikinformatik/SuperDirt/blob/650a1d6429245e0d1b4afa3312863394c1520004/synths/core-synths.scd#L212-L225",
+          "label": "SC-DSP - Three Formants",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "firstHz",
+              "min": 150,
+              "max": 1100,
+              "default": 730,
+              "unit": "Hz",
+              "help": "Premier formant."
+            },
+            {
+              "name": "secondHz",
+              "min": 600,
+              "max": 2700,
+              "default": 1090,
+              "unit": "Hz",
+              "help": "Deuxième formant."
+            },
+            {
+              "name": "thirdHz",
+              "min": 1800,
+              "max": 4500,
+              "default": 2440,
+              "unit": "Hz",
+              "help": "Troisième formant."
+            }
+          ],
+          "functions": [
+            {
+              "name": "BPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "firstHz",
+                  "controls": [
+                    "firstHz"
+                  ]
+                },
+                {
+                  "name": "rq",
+                  "access": "fixed",
+                  "impact": "0.14",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "BPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "secondHz",
+                  "controls": [
+                    "secondHz"
+                  ]
+                },
+                {
+                  "name": "rq",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "BPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "thirdHz",
+                  "controls": [
+                    "thirdHz"
+                  ]
+                },
+                {
+                  "name": "rq",
+                  "access": "fixed",
+                  "impact": "0.08",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "BPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "doc": "BPF"
+            }
+          ],
+          "code": "(BPF.ar(dry, firstHz, 0.14) * 0.5) + (BPF.ar(dry, secondHz, 0.1) * 0.3) + (BPF.ar(dry, thirdHz, 0.08) * 0.2)"
+        },
+        "mx_variant_f4100c99a1f54788a63aa73ab17c2ac5_5f729953bc4c_{width}": {
+          "id": "scmixer.cubic",
+          "variantId": "variant-f4100c99-a1f5-4788-a63a-a73ab17c2ac5",
+          "name": "Cubic Drive",
+          "synthDef": "mx_variant_f4100c99a1f54788a63aa73ab17c2ac5_5f729953bc4c_{width}",
+          "def": "mx_variant_f4100c99a1f54788a63aa73ab17c2ac5_5f729953bc4c_{width}",
+          "summary": "Courbe symétrique sans décalage. Le niveau maximal atteint deux tiers de la pleine échelle. · SC-DSP 1.1.0 · scmixer.cubic · Julius O. Smith III · Faust ef.cubicnl · STK 4.3 · https://github.com/grame-cncm/faustlibraries/blob/dbfeb706d05857868601919c4556bc1ee659ae64/misceffects.lib#L75-L119",
+          "label": "SC-DSP - Cubic Drive",
+          "category": "Saturation",
+          "parameters": [
+            {
+              "name": "drive",
+              "min": 1,
+              "max": 32,
+              "default": 2,
+              "unit": "×",
+              "help": "Multiplicateur avant la saturation cubique."
+            }
+          ],
+          "functions": [
+            {
+              "name": "Clip.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "dry*drive",
+                  "controls": [
+                    "drive"
+                  ]
+                },
+                {
+                  "name": "lo",
+                  "access": "fixed",
+                  "impact": "-1",
+                  "controls": []
+                },
+                {
+                  "name": "hi",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Clip.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "dry*drive",
+                  "controls": [
+                    "drive"
+                  ]
+                },
+                {
+                  "name": "lo",
+                  "access": "fixed",
+                  "impact": "-1",
+                  "controls": []
+                },
+                {
+                  "name": "hi",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.squared",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "Clip.ar(dry*drive,-1,1)",
+                  "controls": [
+                    "drive"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "Clip.ar",
+              "arguments": [
+                "in",
+                "lo",
+                "hi"
+              ],
+              "doc": "Clip"
+            },
+            {
+              "name": "AbstractFunction.squared",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "Clip.ar(dry * drive, -1, 1) * (1 - (Clip.ar(dry * drive, -1, 1).squared / 3))"
         }
       }
     },
