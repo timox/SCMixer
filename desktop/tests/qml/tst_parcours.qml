@@ -246,6 +246,7 @@ TestCase {
         compare(lock.modality,Qt.ApplicationModal)
         compare(lock.phase,"Interpolation")
         compare(lock.progress.percent,42)
+        compare(findChild(lock,"master-render-progress").value,0.42)
         compare(lock.progress.remaining,12)
         verify(findChild(lock,"cancel-master-render").enabled)
         findChild(lock,"master-render-panic").clicked()

@@ -68,11 +68,11 @@ FenetrePanneaux {
                 font.pixelSize: Theme.fontTitle
             }
             ProgressBar {
+                objectName: "master-render-progress"
                 Layout.fillWidth: true
                 Accessible.name: renderLock.phase
                 indeterminate: !renderLock.progress
-                to: 100
-                value: renderLock.progress?.percent ?? 0
+                value: (renderLock.progress?.percent ?? 0) / 100
             }
             Label {
                 Layout.fillWidth: true
