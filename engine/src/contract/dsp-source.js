@@ -32,7 +32,11 @@ export function readDspRegions(contents, file, locations) {
     const code = open.lines.join(newline).trim();
     if (!code) throw new Error(`${open.location} : extrait DSP vide (${id}).`);
     regions.set(id, code);
-    locations?.set(id, { file, from: open.from, to: index });
+    if (locations) {
+      // La plage doit suivre le texte après trim(), y compris entre deux extraits.
+      const from = open.from + open.lines.findIndex((line) => line.trim());
+      locations.set(id, { file, from, to: from + code.split(newline).length - 1 });
+    }
     open = null;
   }
   if (open) throw new Error(`${open.location} : extrait DSP sans fin (${open.id}).`);

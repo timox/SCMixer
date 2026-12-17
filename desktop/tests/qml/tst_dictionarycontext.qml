@@ -141,7 +141,9 @@ Item {
             page.selectedKey = "source.pitch"
             tryCompare(central.sheet, "stage", "pitch")
             verify(!sidebar.item.sharedRegion)
-            compare(code.highlight.from, parametersFixture.source.pitch.implementation.sourceRanges[0].from)
+            const ranges = parametersFixture.source.pitch.implementation.sourceRanges
+            verify(code.code.includes("PitchShift.ar"))
+            compare(code.highlight.from, ranges[ranges.length - 1].from)
             compare(code.firstLine, code.highlight.from)
             verify(note.text !== "Repère personnel du passe-haut latéral")
             page.selectedKey = "output.sideHpf"

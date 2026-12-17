@@ -7,15 +7,19 @@ test('extraits DSP : délimiteurs indépendants de l’indentation et de la fin 
   for (const newline of ['\n', '\r\n']) {
     const text = [
       '\t// dsp:begin mx_filter_{width}',
+      '  ',
       '  a {',
       '};',
       '  afterNestedBlock();',
+      '',
       '\t\t// dsp:end mx_filter_{width}',
     ].join(newline);
+    const locations = new Map();
     assert.equal(
-      readDspRegions(text, 'filters.scd').get('mx_filter_{width}'),
+      readDspRegions(text, 'filters.scd', locations).get('mx_filter_{width}'),
       ['a {', '};', '  afterNestedBlock();'].join(newline),
     );
+    assert.deepEqual(locations.get('mx_filter_{width}'), { file: 'filters.scd', from: 3, to: 5 });
   }
 });
 
