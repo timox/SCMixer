@@ -195,15 +195,6 @@ Item {
                 Layout.minimumWidth: 0
                 Layout.fillHeight: true
                 contentItem: ColumnLayout {
-                    Label {
-                        Layout.fillWidth: true
-                        objectName: "dictionary-stage-breadcrumb"
-                        text: [page.currentRow?.section, body.item?.sheet.targetLabel,
-                               body.item?.sheet.graphName || body.item?.sheet.implementation?.synthDef || body.item?.sheet.implementation?.def]
-                            .filter(Boolean).join(" · ")
-                        color: Theme.textSecondary
-                        elide: Text.ElideRight
-                    }
                     GridLayout {
                         id: headingRow
                         Layout.fillWidth: true
@@ -231,7 +222,7 @@ Item {
                                 anchors.leftMargin: Theme.space5
                                 anchors.baseline: stageTitle.baseline
                                 width: Math.min(implicitWidth, parent.width / 3)
-                                text: body.item?.sheet.stage || ""
+                                text: body.item?.sheet.stage === stageTitle.text ? "" : body.item?.sheet.stage || ""
                                 color: Theme.textSecondary
                                 font.family: Theme.fontMono
                                 font.pixelSize: Theme.fontMonoNormal
@@ -263,6 +254,17 @@ Item {
                                 detached.requestActivate()
                             }
                         }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        objectName: "dictionary-stage-breadcrumb"
+                        textFormat: Text.PlainText
+                        text: [body.item?.sheet.implementation?.summary?.split(". ")[0],
+                               page.currentRow?.section, body.item?.sheet.targetLabel,
+                               body.item?.sheet.graphName || body.item?.sheet.implementation?.synthDef || body.item?.sheet.implementation?.def]
+                            .filter(value => value && value !== stageTitle.text && value !== stageKey.text).join(" · ")
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
                     }
                     Loader {
                         id: body

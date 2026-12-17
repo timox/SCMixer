@@ -159,6 +159,13 @@ Control {
                 }
             }
         }
+        Label {
+            Layout.fillWidth: true
+            visible: panel.section === 0
+            text: qsTr("Classement par thème dans Couloirs › Bibliothèque")
+            color: Theme.textSecondary
+            wrapMode: Text.Wrap
+        }
         Styled.TextField {
             id: filter
             objectName: "vst-search"

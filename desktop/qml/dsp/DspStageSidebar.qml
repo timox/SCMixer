@@ -29,8 +29,8 @@ Pane {
         ScrollView {
             id: codeScroll
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.preferredHeight: Theme.sidePanelWidth
+            Layout.fillHeight: !!sidebar.excerpt.code
+            Layout.preferredHeight: sidebar.excerpt.code ? Theme.sidePanelWidth : emptyCode.implicitHeight + topPadding + bottomPadding
             contentWidth: availableWidth
             clip: true
             padding: Theme.graphSectionGap
@@ -47,6 +47,7 @@ Pane {
                     highlight: sidebar.sharedRegion ? null : sidebar.excerpt.range
                 }
                 Label {
+                    id: emptyCode
                     visible: !sidebar.excerpt.code
                     Layout.fillWidth: true
                     text: qsTr("Aucun extrait publié pour cet étage.")

@@ -462,6 +462,11 @@ Rectangle {
                 tryVerify(() => !child(view,"lane-library-new.vst3"))
                 search.text = "voix"
                 tryVerify(() => !!child(view,"lane-classify-new.vst3"))
+                tryVerify(() => child(view,nested)?.text.includes("Studio › Voix"))
+                search.text = ""
+                tryVerify(() => !!child(view,"lane-library-new.vst3"))
+                search.text = "voix"
+                tryVerify(() => !!child(view,"lane-classify-new.vst3"))
                 mouseClick(child(view,"lane-classify-new.vst3"))
                 tryVerify(() => dialog.visible)
                 compare(theme.editText,"Studio")
