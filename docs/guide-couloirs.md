@@ -16,7 +16,13 @@ Un **couloir** (*lane*) est un chemin du signal dans SCMixer. Son cadre contient
 
 Ouvrez **Couloirs** pour voir la carte. Les anciennes captures de sessions réelles montrent parfois les libellés de versions antérieures.
 
-### Traiter deux paires d’entrée
+### Passer d’un couloir à l’autre
+
+![Exemple Qt avec envoi actif vers le Master et envoi muet vers Cue](images/scmixer-renvois.png)
+
+Cliquez sur **Vers Master** pour cadrer la destination. Dans le Master, **Depuis rerenoise** ramène à la source. La flèche suit le signal de gauche à droite. La couleur indique le type du couloir à rejoindre. Le trait discontinu et la mention **muet** signalent un envoi coupé qui reste accessible. Les sorties physiques gardent leur fond neutre.
+
+## Traiter deux paires d’entrée
 
 Dans **Couloirs**, sélectionnez **Entrée** puis ouvrez **Inspecteur**. Pour une source qui reçoit 1–2 et 3–4, les quatre canaux restent indépendants tant que vous ne choisissez aucun routage. Choisissez le gain de la somme avant de valider le trajet.
 

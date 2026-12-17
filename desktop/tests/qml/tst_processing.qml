@@ -1010,6 +1010,32 @@ Rectangle {
             verify(!tab.settingsVisible)
         }
 
+        function test_lanePortalDirection() {
+            const lanes = mapLanes().slice(0,2)
+            lanes[0].name = "rerenoise"
+            lanes[0].destinations.push({kind:"lane",laneId:"cue",mute:true})
+            lanes[1].steps = lanes[1].steps.slice(0,1)
+            lanes.push({id:"cue",name:"Cue",kind:"output",outputId:"cue",width:2,revision:1,
+                        steps:[],destinations:[{kind:"physical",firstChannel:3,width:2}]})
+            targets.laneData = lanes
+            openMap()
+            const view = laneView()
+            view.openLane("map-src")
+            try {
+                waitForPolish(view); waitForRendering(view)
+                const send = inMap(view,"lane-portal-map-src#to#map-master")
+                const incoming = inMap(view,"lane-portal-map-master#from#map-src")
+                const muted = inMap(view,"lane-portal-map-src#to#cue")
+                compare(send.direction,"Vers")
+                compare(incoming.direction,"Depuis")
+                verify(send.linkLine !== incoming.linkLine)
+                verify(muted.node.mute && muted.navigable)
+                compare(muted.contentItem.opacity,1)
+                verify(!inMap(view,"lane-portal-map-master#phys").navigable)
+                verify(testBridge.captureMeasures(root.Window.window,"renvois"))
+            } finally { root.standalone = true }
+        }
+
         function test_laneMapFocusKeepsOtherFrames() {
             targets.laneData=mapLanes(); targets.change=null
             const view=mapView("map-master")
