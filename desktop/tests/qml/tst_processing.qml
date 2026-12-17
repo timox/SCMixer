@@ -414,6 +414,53 @@ Rectangle {
             } finally { root.standalone = true }
         }
 
+        function test_libraryManualGroup() {
+            targets.laneData = [{id:"vst-lib",kind:"bus",name:"Bus",width:2,steps:[],revision:1,
+                library:[{type:"vst3",after:[null]}]}]
+            openMap()
+            const view = laneView()
+            const saved = view.vstCatalog
+            function catalog(path, categories) {
+                return {document:{effects:[{cid:"test-class",path,name:"Test FX",categories}]},refresh:()=>{}}
+            }
+            try {
+                view.vstCatalog = catalog("old.vst3", [])
+                view.openLane("vst-lib")
+                view.libraryOpen = true
+                const search = child(view,"lane-library-search")
+                search.text = "Test FX"
+                tryVerify(() => !!child(view,"lane-classify-old.vst3"))
+                mouseClick(child(view,"lane-classify-old.vst3"))
+                const dialog = findChild(view,"vst-classification")
+                tryVerify(() => dialog.visible)
+                const theme = findChild(dialog,"vst-theme")
+                const sub = findChild(dialog,"vst-subgroup")
+                const save = findChild(dialog,"vst-save-group")
+                theme.editText = " "
+                verify(!save.enabled)
+                theme.editText = " Studio "
+                sub.editText = " Voix "
+                mouseClick(save)
+                tryVerify(() => !dialog.visible)
+                search.text = ""
+                view.vstCatalog = catalog("new.vst3", ["delay"])
+                const nested = "lane-library-section-" + JSON.stringify(["VST3 · Studio","Voix"])
+                tryVerify(() => !!child(view,nested) && !!child(view,"lane-library-new.vst3"))
+                mouseClick(child(view,nested))
+                tryVerify(() => !child(view,"lane-library-new.vst3"))
+                search.text = "voix"
+                tryVerify(() => !!child(view,"lane-classify-new.vst3"))
+                mouseClick(child(view,"lane-classify-new.vst3"))
+                tryVerify(() => dialog.visible)
+                compare(theme.editText,"Studio")
+                compare(sub.editText,"Voix")
+                mouseClick(findChild(dialog,"vst-automatic"))
+                search.text = ""
+                tryVerify(() => !!child(view,"lane-library-section-VST3 · Délais") && !!child(view,"lane-library-new.vst3"))
+                verify(!child(view,nested))
+            } finally { view.vstCatalog = saved; root.standalone = true }
+        }
+
         function test_libraryVstSections() {
             targets.laneData = [{id:"vst-lib",kind:"bus",name:"Bus",width:2,steps:[],revision:1,
                 library:[{type:"vst3",after:[null]}]}]
