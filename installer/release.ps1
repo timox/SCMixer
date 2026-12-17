@@ -3,10 +3,10 @@
   Publie une release GitHub de SCMixer : release.ps1 -Version X.Y.Z
 
 .DESCRIPTION
-  1. Vérifie : branche main, arbre de travail propre, main à jour avec origin, étiquette vX.Y.Z inexistante.
+  1. Vérifie : branche main, arbre de travail propre, main à jour avec origin, étiquette vX.Y.Z-windows inexistante.
   2. Exécute les tests du moteur (npm test) et de l'interface (ctest).
   3. Construit l'installateur (build-installer.ps1 -Version X.Y.Z).
-  4. Crée l'étiquette vX.Y.Z, la pousse, puis publie le setup (gh).
+  4. Crée l'étiquette vX.Y.Z-windows, la pousse, puis publie le setup (gh).
   Une étape en échec arrête le script avant toute étiquette ou publication.
 #>
 param(
@@ -17,7 +17,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$tag = "v$Version"
+$tag = "v$Version-windows"
 
 function Run($exe, [string[]]$arguments, $where = $root) {
     Push-Location $where
@@ -37,6 +37,13 @@ if ((Out git @('status', '--porcelain')) -ne '') { throw 'Arbre de travail non p
 Run git @('fetch', 'origin', 'main', '--tags')
 if ((Out git @('rev-parse', 'HEAD')) -ne (Out git @('rev-parse', 'origin/main'))) { throw 'main diffère de origin/main : pousser ou mettre à jour avant la release.' }
 if ((Out git @('tag', '--list', $tag)) -ne '') { throw "L'étiquette $tag existe déjà." }
+
+Push-Location $root
+try {
+    $releases = & gh api --paginate 'repos/{owner}/{repo}/releases' --jq '.[].tag_name'
+    if ($LASTEXITCODE -ne 0) { throw 'Impossible de vérifier les releases GitHub.' }
+} finally { Pop-Location }
+if ($releases -contains $tag) { throw "La release $tag existe déjà (brouillons compris)." }
 
 Write-Host '== Tests du moteur'
 Run npm @('ci', '--no-audit', '--no-fund') (Join-Path $root 'engine')

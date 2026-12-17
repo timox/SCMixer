@@ -7,7 +7,7 @@ flowchart LR
     REL["release.ps1 -Version X.Y.Z"] --> TESTS["npm test<br/>ctest"]
     TESTS --> BUILD["build-installer.ps1"]
     BUILD --> SETUP["dist/Setup.exe"]
-    SETUP --> TAG["étiquette vX.Y.Z"]
+    SETUP --> TAG["étiquette vX.Y.Z-windows"]
     TAG --> GH["release GitHub<br/>(gh release create)"]
 ```
 
@@ -47,7 +47,7 @@ Résultat : `installer\dist\SCMixer-X.Y.Z-Windows-Setup.exe`. Le staging est tem
 powershell -ExecutionPolicy Bypass -File installer\release.ps1 -Version X.Y.Z
 ```
 
-Le script refuse de publier hors de `main`, avec des modifications non commitées, un `main` différent de `origin/main` ou une étiquette existante. Il exécute les tests, construit les artefacts, crée et pousse l'étiquette `vX.Y.Z`, puis publie le setup en pièce jointe (`gh`, compte authentifié).
+Le script refuse de publier hors de `main`, avec des modifications non commitées, un `main` différent de `origin/main` ou une étiquette existante. Il exécute les tests, construit les artefacts, crée et pousse l'étiquette `vX.Y.Z-windows`, puis publie le setup en pièce jointe (`gh`, compte authentifié).
 
 Depuis GitHub : Actions › **Installeurs Windows et Linux (manuel)** › Run workflow sur `main`, choisir **Windows**, **Linux** ou **Windows et Linux**, puis saisir `X.Y.Z`. Les livrables sont déposés en artefact ; `draft_release` crée un brouillon GitHub et `prerelease` le marque comme préversion. La publication du brouillon reste explicite. Une PR qui touche `installer/` hors `installer/linux/` ou le workflow Windows construit un Setup de contrôle 0.0.0, sans tag ni publication.
 
