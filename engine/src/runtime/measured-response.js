@@ -29,7 +29,7 @@ export function previewSession(session, target, output, overrides) {
   return snapshot;
 }
 
-export function responseSettings(session, target, output, overrides) {
+export function responseSettings(session, target, output, overrides = {}) {
   const original = output ? session.outputs[target] : session.sources.find((s) => s.id === target);
   if (!original) throw new ApiError('NOT_FOUND', 404, 'Cible inconnue : ' + target);
   const snapshot = previewSession(session, target, output, overrides);
