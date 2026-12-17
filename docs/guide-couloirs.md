@@ -38,6 +38,8 @@ Ce choix concerne les sources composées exclusivement de paires stéréo. La s�
 
 Dépliez un thème dans **Couloirs → Bibliothèque**. La recherche parcourt aussi les groupes repliés. En revenant dans la bibliothèque, vous retrouvez le dernier effet choisi. Pour les VST3 déjà installés, lancez une fois **Effets VST3 → Analyser les dossiers** afin de récupérer les catégories déclarées. Les effets sans thème reconnu figurent dans **VST3 · Autres**.
 
+**Classer un VST3.** Recherchez l’effet dans la bibliothèque et cliquez sur **Classer** à côté de son nom. Choisissez un thème ou tapez votre propre nom. Vous pouvez ajouter un sous-thème, par exemple **Dynamique → Compresseurs**, ou laisser ce champ vide. Cliquez sur **Enregistrer**. Le classement s’applique à cet effet sur ce poste dans tous les couloirs, même après une nouvelle analyse si son identifiant VST3 reste le même. La recherche reconnaît aussi les sous-thèmes. Pour reprendre le thème déclaré par l’éditeur, choisissez **Classer → Automatique**.
+
 ## Vue dézoomée de la session
 
 Dans cet exemple, chaque cadre représente un couloir. Les flèches entre les cadres représentent les envois audio.

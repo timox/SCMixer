@@ -43,7 +43,7 @@ ColumnLayout {
                     if (e.path && (!e.status || e.status === "ready"))
                         choices.push(Object.assign({}, offer, {
                             label: e.name,
-                            pluginPath: e.path, categories: e.categories
+                            pluginPath: e.path, categories: e.categories, pluginId: e.cid || e.path
                         }));
         }
         if (row?.depth === controller.limits.maxDepth && !choices.some(e => e.type === "splitter"))
@@ -99,31 +99,119 @@ ColumnLayout {
         category: "LaneLibrary"
         property string lastChoice: ""
         property string lastSection: ""
+        property string lastSubgroup: ""
+        property string vstGroups: "{}"
+    }
+    readonly property var assignments: {
+        try { return JSON.parse(memory.vstGroups) || {} }
+        catch (error) { return {} }
+    }
+    readonly property var themes: ({
+        eq:"Égalisation", dynamics:"Dynamique", delay:"Délais", reverb:"Réverbération",
+        distortion:"Saturation", filter:"Filtres", modulation:"Modulation", spatial:"Spatialisation",
+        pitch:"Hauteur", tools:"Outils", analyzer:"Analyse", restoration:"Restauration",
+        mastering:"Mastering", guitar:"Guitare", surround:"Spatialisation", generator:"Générateurs"
+    })
+    function automaticTheme(e) {
+        const tag = (e.categories || []).find(c => typeof themes[c] === "string")
+        return tag ? themes[tag] : qsTr("Autres")
     }
     function sectionOf(e) {
-        if (e.type === "vst3") {
-            const names = {eq:"Égalisation", dynamics:"Dynamique", delay:"Délais", reverb:"Réverbération",
-                distortion:"Saturation", filter:"Filtres", modulation:"Modulation", spatial:"Spatialisation",
-                pitch:"Hauteur", tools:"Outils", analyzer:"Analyse", restoration:"Restauration",
-                mastering:"Mastering", guitar:"Guitare", surround:"Spatialisation", generator:"Générateurs"}
-            const tag = (e.categories || []).find(c => names[c])
-            return "VST3 · " + (names[tag] || qsTr("Autres"))
-        }
+        if (e.type === "vst3")
+            return "VST3 · " + (assignments[e.pluginId]?.theme || automaticTheme(e))
         if (e.category) return Dictionary.sectionName(e.category)
         if (["splitter","selector"].includes(e.type)) return qsTr("Routage")
         if (e.tool && e.type !== "fixed") return qsTr("Mesures et notes")
         return qsTr("Traitements")
     }
     function keyOf(e) {
-        return JSON.stringify([e.type,e.pluginPath || e.variantId || e.stage || e.mode || e.label])
+        return JSON.stringify([e.type,e.pluginId || e.pluginPath || e.variantId || e.stage || e.mode || e.label])
     }
     function remember(e) {
         memory.lastChoice = keyOf(e)
         memory.lastSection = e.section
-        if (!opened.includes(e.section)) opened = opened.concat(e.section)
+        memory.lastSubgroup = e.subgroup || ""
+        opened = Array.from(new Set(opened.concat(lastPath())))
+    }
+    function lastPath() {
+        const path = memory.lastSection ? [memory.lastSection] : []
+        if (memory.lastSubgroup) path.push(JSON.stringify([memory.lastSection, memory.lastSubgroup]))
+        return path
     }
     property var opened: []
-    Component.onCompleted: if (memory.lastSection) opened = [memory.lastSection]
+    Component.onCompleted: opened = lastPath()
+
+    component GroupChoice: Styled.ComboBox {
+        Layout.fillWidth: true
+        editable: true
+        currentIndex: -1
+        palette.base: Theme.bgInset
+        palette.text: Theme.textPrimary
+        palette.highlight: Theme.selection
+        palette.highlightedText: Theme.onAccent
+    }
+    Styled.Dialog {
+        id: classify
+        objectName: "vst-classification"
+        anchors.centerIn: Overlay.overlay
+        property var effect: null
+        title: qsTr("Classer · %1").arg(effect?.label || "")
+        help: effect ? qsTr("Thème automatique · %1. Choisissez un thème ou saisissez un nouveau nom.").arg(library.automaticTheme(effect)) : ""
+        function edit(e) {
+            effect = e
+            const saved = library.assignments[e.pluginId]
+            theme.currentIndex = -1
+            subgroup.currentIndex = -1
+            theme.editText = saved?.theme || library.automaticTheme(e)
+            subgroup.editText = saved?.subgroup || ""
+            open()
+        }
+        function save(automatic) {
+            const e = effect
+            const next = Object.assign({}, library.assignments)
+            if (automatic) delete next[e.pluginId]
+            else next[e.pluginId] = {theme:theme.editText.trim(), subgroup:subgroup.editText.trim()}
+            const group = next[e.pluginId]
+            close()
+            memory.vstGroups = JSON.stringify(next)
+            library.remember(Object.assign({}, e, {section:library.sectionOf(e), subgroup:group?.subgroup || ""}))
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            Label { text: qsTr("Thème"); color: Theme.textPrimary }
+            GroupChoice {
+                id: theme
+                objectName: "vst-theme"
+                Accessible.name: qsTr("Thème")
+                model: Array.from(new Set([...Object.values(library.themes), qsTr("Autres"),
+                    ...Object.values(library.assignments).map(g => g.theme)])).sort((a,b) => a.localeCompare(b))
+            }
+            Label { text: qsTr("Sous-thème facultatif"); color: Theme.textPrimary }
+            GroupChoice {
+                id: subgroup
+                objectName: "vst-subgroup"
+                Accessible.name: qsTr("Sous-thème facultatif")
+                model: Array.from(new Set(["", ...Object.values(library.assignments).map(g => g.subgroup)]))
+                    .sort((a,b) => a.localeCompare(b))
+            }
+        }
+        footer: Styled.DialogButtonBox {
+            ActionButton {
+                text: qsTr("Automatique")
+                objectName: "vst-automatic"
+                enabled: !!library.assignments[classify.effect?.pluginId]
+                onClicked: classify.save(true)
+            }
+            ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            ActionButton {
+                objectName: "vst-save-group"
+                text: qsTr("Enregistrer")
+                variant: "primary"
+                enabled: theme.editText.trim() !== ""
+                onClicked: classify.save(false)
+            }
+        }
+    }
     ListView {
         id: results
         Layout.fillHeight: true
@@ -136,16 +224,31 @@ ColumnLayout {
             const groups = new Map()
             for (const e of library.offers) {
                 const section = library.sectionOf(e)
-                if (![e.label || e.type, section, e.category || ""].some(s => s.toLocaleLowerCase().includes(query))) continue
+                const subgroup = e.type === "vst3" ? library.assignments[e.pluginId]?.subgroup || "" : ""
+                if (![e.label || e.type, section, subgroup, e.category || ""].some(s => s.toLocaleLowerCase().includes(query))) continue
                 if (!groups.has(section)) groups.set(section, [])
-                groups.get(section).push(Object.assign({}, e, {section}))
+                groups.get(section).push(Object.assign({}, e, {section, subgroup}))
             }
             const rows = []
             for (const section of Array.from(groups.keys()).sort((a,b) => a.localeCompare(b))) {
                 const items = groups.get(section)
                 const expanded = !!query || library.opened.includes(section)
                 rows.push({header:true, section, expanded, count:items.length})
-                if (expanded) rows.push(...items)
+                if (!expanded) continue
+                const children = new Map()
+                for (const item of items) {
+                    if (!item.subgroup) continue
+                    if (!children.has(item.subgroup)) children.set(item.subgroup, [])
+                    children.get(item.subgroup).push(item)
+                }
+                for (const subgroup of Array.from(children.keys()).sort((a,b) => a.localeCompare(b))) {
+                    const key = JSON.stringify([section, subgroup])
+                    const nested = children.get(subgroup)
+                    const open = !!query || library.opened.includes(key)
+                    rows.push({header:true, section:key, subgroup, expanded:open, count:nested.length})
+                    if (open) rows.push(...nested)
+                }
+                rows.push(...items.filter(item => !item.subgroup))
             }
             return rows
         }
@@ -165,8 +268,9 @@ ColumnLayout {
             ActionButton {
                 visible: !!entry.offer.header
                 Layout.fillWidth: true
+                Layout.leftMargin: entry.offer.subgroup ? Theme.space3 : 0
                 objectName: visible ? "lane-library-section-" + entry.offer.section : ""
-                text: (entry.offer.expanded ? "▾ " : "▸ ") + entry.offer.section + " · " + entry.offer.count
+                text: (entry.offer.expanded ? "▾ " : "▸ ") + (entry.offer.subgroup || entry.offer.section) + " · " + entry.offer.count
                 enabled: !filter.text.trim()
                 onClicked: {
                     const name = entry.offer.section
@@ -239,91 +343,108 @@ ColumnLayout {
             ToolTip.visible: !entry.offer.header && reasonHover.hovered && !!entry.reason
             ToolTip.text: entry.reason
             Layout.fillWidth: true
-            ActionButton {
-                id: tile
-                highlighted: !entry.offer.header && library.keyOf(entry.offer) === memory.lastChoice
+            RowLayout {
                 visible: !entry.offer.header
                 Layout.fillWidth: true
-                objectName: "lane-library-" + (entry.offer.type === "fixed" ? "fixed-" : "") + (entry.offer.variantId || entry.offer.pluginPath || entry.offer.stage || entry.offer.type) + (entry.offer.mode ? "-" + entry.offer.mode : "")
-                text: entry.offer.label || entry.offer.type
-                implicitHeight: 32
-                leftPadding: 8
-                rightPadding: 6
-                contentItem: Text {
-                    leftPadding: Theme.graphBadgeSize + 6
-                    GraphBadge {
-                        anchors.verticalCenter: parent.verticalCenter
-                        kind: Presentation.badges[entry.offer.type] || "synth"
-                        size: Theme.graphBadgeSize
+                Layout.leftMargin: entry.offer.subgroup ? Theme.space3 : 0
+                spacing: Theme.space1
+                ActionButton {
+                    id: tile
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
+                    highlighted: !entry.offer.header && library.keyOf(entry.offer) === memory.lastChoice
+                    visible: !entry.offer.header
+                    Layout.fillWidth: true
+                    objectName: "lane-library-" + (entry.offer.type === "fixed" ? "fixed-" : "") + (entry.offer.variantId || entry.offer.pluginPath || entry.offer.stage || entry.offer.type) + (entry.offer.mode ? "-" + entry.offer.mode : "")
+                    text: entry.offer.label || entry.offer.type
+                    implicitHeight: 32
+                    leftPadding: 8
+                    rightPadding: 6
+                    contentItem: Text {
+                        leftPadding: Theme.graphBadgeSize + 6
+                        GraphBadge {
+                            anchors.verticalCenter: parent.verticalCenter
+                            kind: Presentation.badges[entry.offer.type] || "synth"
+                            size: Theme.graphBadgeSize
+                        }
+                        text: tile.text
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                        color: tile.enabled ? Theme.textPrimary : Theme.textDisabled
+                        font.pixelSize: Theme.fontSmall
                     }
-                    text: tile.text
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-                    color: tile.enabled ? Theme.textPrimary : Theme.textDisabled
-                    font.pixelSize: Theme.fontSmall
-                }
-                background: Rectangle {
-                    color: tile.hovered || tile.highlighted ? Theme.bgRaised : Theme.bgSurface
-                    radius: Theme.radiusSmall
-                    border.color: tile.visualFocus ? Theme.focusRing : "transparent"
-                }
-                enabled: entry.allowed
-                onClicked: entry.activate()
-                MouseArea {
-                    id: pointer
-                    anchors.fill: parent
-                    preventStealing: true
-                    property point start
-                    property bool dragging: false
-                    onDraggingChanged: library.controller.libraryDragOffer = dragging ? entry.offer : null
-                    onPressed: mouse => {
-                        start = Qt.point(mouse.x, mouse.y);
-                        tile.forceActiveFocus();
+                    background: Rectangle {
+                        color: tile.hovered || tile.highlighted ? Theme.bgRaised : Theme.bgSurface
+                        radius: Theme.radiusSmall
+                        border.color: tile.visualFocus ? Theme.focusRing : "transparent"
                     }
-                    onPositionChanged: mouse => {
-                        if (library.target?.replacing || !pressed || (!dragging && Math.hypot(mouse.x - start.x, mouse.y - start.y) < Qt.styleHints.startDragDistance))
-                            return;
-                        const pos = mapToItem(ghost.parent, mouse.x, mouse.y);
-                        ghost.x = pos.x - ghost.width / 2;
-                        ghost.y = pos.y - ghost.height / 2;
-                        dragging = true;
-                        library.controller.locateOffer(entry, pointer, mouse.x, mouse.y);
-                    }
-                    onReleased: mouse => {
-                        if (dragging) {
-                            const hit = library.controller.locateOffer(entry, pointer, mouse.x, mouse.y);
-                            if (hit)
-                                entry.deposit(hit.after, library.controller.rows.find(r => r.owner.id === hit.owner));
+                    enabled: entry.allowed
+                    onClicked: entry.activate()
+                    MouseArea {
+                        id: pointer
+                        anchors.fill: parent
+                        preventStealing: true
+                        property point start
+                        property bool dragging: false
+                        onDraggingChanged: library.controller.libraryDragOffer = dragging ? entry.offer : null
+                        onPressed: mouse => {
+                            start = Qt.point(mouse.x, mouse.y);
+                            tile.forceActiveFocus();
+                        }
+                        onPositionChanged: mouse => {
+                            if (library.target?.replacing || !pressed || (!dragging && Math.hypot(mouse.x - start.x, mouse.y - start.y) < Qt.styleHints.startDragDistance))
+                                return;
+                            const pos = mapToItem(ghost.parent, mouse.x, mouse.y);
+                            ghost.x = pos.x - ghost.width / 2;
+                            ghost.y = pos.y - ghost.height / 2;
+                            dragging = true;
+                            library.controller.locateOffer(entry, pointer, mouse.x, mouse.y);
+                        }
+                        onReleased: mouse => {
+                            if (dragging) {
+                                const hit = library.controller.locateOffer(entry, pointer, mouse.x, mouse.y);
+                                if (hit)
+                                    entry.deposit(hit.after, library.controller.rows.find(r => r.owner.id === hit.owner));
+                                library.controller.dropHint = null;
+                            } else if (containsMouse)
+                                entry.activate();
+                            dragging = false;
+                        }
+                        onCanceled: {
+                            dragging = false;
                             library.controller.dropHint = null;
-                        } else if (containsMouse)
-                            entry.activate();
-                        dragging = false;
+                        }
                     }
-                    onCanceled: {
-                        dragging = false;
-                        library.controller.dropHint = null;
+                    Rectangle {
+                        id: ghost
+                        parent: Overlay.overlay
+                        width: Math.max(Theme.laneCardWidth, ghostLabel.implicitWidth + 12)
+                        height: ghostLabel.implicitHeight + 10
+                        visible: pointer.dragging
+                        color: Theme.bgRaised
+                        border.color: Theme.accent
+                        radius: Theme.radiusSmall
+                        Drag.active: pointer.dragging
+                        Drag.keys: ["lane-library"]
+                        Drag.source: entry
+                        Drag.hotSpot.x: width / 2
+                        Drag.hotSpot.y: height / 2
+                        Label {
+                            id: ghostLabel
+                            anchors.centerIn: parent
+                            text: tile.text + (entry.offer.type === "splitter" ? "\n" + (entry.offer.mode === "copy" ? qsTr("Copie le signal vers deux branches, puis les additionne") : qsTr("Crée une somme")) : "")
+                            color: Theme.textPrimary
+                        }
                     }
                 }
-                Rectangle {
-                    id: ghost
-                    parent: Overlay.overlay
-                    width: Math.max(Theme.laneCardWidth, ghostLabel.implicitWidth + 12)
-                    height: ghostLabel.implicitHeight + 10
-                    visible: pointer.dragging
-                    color: Theme.bgRaised
-                    border.color: Theme.accent
-                    radius: Theme.radiusSmall
-                    Drag.active: pointer.dragging
-                    Drag.keys: ["lane-library"]
-                    Drag.source: entry
-                    Drag.hotSpot.x: width / 2
-                    Drag.hotSpot.y: height / 2
-                    Label {
-                        id: ghostLabel
-                        anchors.centerIn: parent
-                        text: tile.text + (entry.offer.type === "splitter" ? "\n" + (entry.offer.mode === "copy" ? qsTr("Copie le signal vers deux branches, puis les additionne") : qsTr("Crée une somme")) : "")
-                        color: Theme.textPrimary
-                    }
+                ActionButton {
+                    visible: entry.offer.type === "vst3"
+                    objectName: "lane-classify-" + (entry.offer.pluginPath || "")
+                    text: qsTr("Classer")
+                    Accessible.name: qsTr("Classer %1").arg(entry.offer.label || "")
+                    variant: "subtle"
+                    size: "small"
+                    onClicked: classify.edit(entry.offer)
                 }
             }
             Label {
