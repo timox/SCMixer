@@ -412,7 +412,14 @@ export class EngineProcess extends EventEmitter {
 
   state() {
     return {
-      ...(this.masterRenderLane && { masterRenderLane: this.masterRenderLane }),
+      ...(this.masterRenderLane && {
+        masterRenderLane: this.masterRenderLane,
+        runningLaneTakes: Array.from(this.#laneRecordings.values(), ({ laneId, stepId, file }) => ({
+          laneId,
+          stepId,
+          name: path.basename(file),
+        })),
+      }),
       status: this.#status,
       panic: this.#ctx?.panic === true,
       error: this.#error,
@@ -1505,6 +1512,7 @@ export class EngineProcess extends EventEmitter {
   #laneRecordingChanged(laneId, stepId) {
     const state = this.laneRecording(stepId);
     this.emit('laneRecording', { laneId, stepId, ...state });
+    if (this.masterRenderLane && stepId !== this.#offline.stepId) this.emit('state', this.state());
     return state;
   }
 

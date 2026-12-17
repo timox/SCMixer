@@ -2975,6 +2975,16 @@ components:
       required: [status, error, scsynthPid, timoxVasio, audioClock, routing, models, panic, expectedInputChannels, openInputChannels, inputLatencyMs, outputLatencyMs]
       properties:
         status: { type: string, enum: [stopped, starting, waitingTimox, restoring, running, stopping, failed] }
+        runningLaneTakes:
+          type: array
+          description: Prises en direct qui peuvent être arrêtées pendant le rendu Master.
+          items:
+            type: object
+            required: [laneId, stepId, name]
+            properties:
+              laneId: { type: string }
+              stepId: { type: string }
+              name: { type: string }
         masterRenderLane: { type: string, description: Couloir source en rendu Master, absent hors calcul. }
         panic: { type: boolean, description: "Coupure transitoire confirmée du groupe de sorties Master et Cue. False lorsque le moteur est arrêté ou vient de redémarrer." }
         error: { type: [string, 'null'] }

@@ -54,7 +54,7 @@
     if(defs.includes(name).not) {
       var defFile = filename ++ "." ++ defs.size ++ ".scsyndef";
       if(def.children.any { |u| [SendPeakRMS, SendReply].includes(u.class) }) {
-        def = SynthDef(name, def.func, metadata: (mxOfflineResponse: true));
+        def = SynthDef(name, def.func, metadata: (mxOfflineResponse: true, mxFileToMaster: full));
         if(def.children.any { |u| [SendPeakRMS, SendReply].includes(u.class) }) {
           Error("Télémétrie non isolable : " ++ name).throw
         }

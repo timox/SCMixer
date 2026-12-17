@@ -226,9 +226,19 @@ TestCase {
         keyClick(Qt.Key_Space)
         compare(api.mutations, ["/api/processing/panic"])
     }
+    QtObject {
+        id: takeActions
+        function recordLaneStep(lane,step,start,offline,owner,done) {
+            api.mutations.push([lane,step,start,offline].join("/"))
+            done({}, "")
+        }
+    }
     function test_masterRender() {
+        fenetre.processingResources = takeActions
         const etat = JSON.parse(JSON.stringify(stateFixture))
         etat.engine.masterRenderLane = "music"
+        etat.engine.runningLaneTakes = [{laneId:"music",stepId:"live",name:"music.wav"}]
+        etat.recording = {state:"paused",recordedSeconds:1,sampleFormat:"float"}
         testBridge.applyState(etat)
         const lock = findChild(fenetre,"master-render-lock")
         tryCompare(lock,"visible",true)
@@ -236,6 +246,15 @@ TestCase {
         verify(findChild(lock,"cancel-master-render").enabled)
         findChild(lock,"master-render-panic").clicked()
         tryCompare(api,"mutations",["/api/processing/panic"])
+        const stopLane = findChild(lock,"render-lane-recording-stop")
+        verify(stopLane.visible && stopLane.enabled)
+        stopLane.clicked()
+        findChild(lock,"render-master-recording-stop").clicked()
+        tryCompare(api,"mutations",["/api/processing/panic","music/live/false/false","/api/recording/stop"])
+        etat.engine.runningLaneTakes = []
+        testBridge.applyState(etat)
+        tryCompare(stopLane,"visible",false)
+        verify(lock.visible)
         testBridge.applyState(stateFixture)
         tryCompare(lock,"visible",false)
     }

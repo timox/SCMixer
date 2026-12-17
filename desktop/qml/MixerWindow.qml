@@ -40,6 +40,7 @@ FenetrePanneaux {
         flags: Qt.Dialog | Qt.CustomizeWindowHint | Qt.WindowTitleHint
         title: qsTr("Rendu hors ligne")
         color: Theme.bgSurface
+        readonly property var takes: win.store.engine?.runningLaneTakes ?? []
         readonly property string sourceLane: win.store.engine?.masterRenderLane ?? ""
         visible: !!sourceLane && win.client.connected
         width: Theme.dialogWidth
@@ -61,6 +62,34 @@ FenetrePanneaux {
                 wrapMode: Text.Wrap
                 text: renderLock.failure || qsTr("Réglages verrouillés. PANIC coupe l’écoute en direct. Annuler interrompt le calcul et supprime le WAV temporaire.")
                 color: renderLock.failure ? Theme.mute : Theme.textSecondary
+            }
+            RecordStatus {
+                recording: win.store.recording || ({})
+                connected: win.client.connected
+                buttonName: "render-master-recording-stop"
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: renderLock.takes.length > 0
+                Styled.ComboBox {
+                    id: takeChoice
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Accessible.name: qsTr("Prise de couloir en cours")
+                    model: renderLock.takes.map(take => take.name)
+                    Styled.ToolTip.visible: hovered || visualFocus
+                    Styled.ToolTip.text: currentText
+                }
+                ActionButton {
+                    objectName: "render-lane-recording-stop"
+                    text: qsTr("Arrêter la prise")
+                    enabled: !!renderLock.takes[takeChoice.currentIndex]
+                    onClicked: {
+                        const take = renderLock.takes[takeChoice.currentIndex]
+                        win.processingResources.recordLaneStep(take.laneId, take.stepId, false, false, win,
+                            (body, error) => renderLock.failure = error || "")
+                    }
+                }
             }
             RowLayout {
                 Layout.fillWidth: true

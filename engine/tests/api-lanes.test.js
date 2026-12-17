@@ -1136,7 +1136,10 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
   assert.equal(started.status, 200, JSON.stringify(started.body));
   try {
     assert.equal(h.engine.state().masterRenderLane, lane.id);
+    assert.equal(h.engine.state().runningLaneTakes.length, 1);
+    assert.equal(h.engine.state().runningLaneTakes[0].laneId, master.id);
     assert.equal((await h.call('POST', recorder + 'stop')).status, 200);
+    assert.deepEqual(h.engine.state().runningLaneTakes, []);
     assert.equal(h.engine.state().masterRenderLane, lane.id);
     assert.equal((await h.call('POST', '/api/processing/reset', {})).status, 409);
     assert.equal((await h.call('POST', '/api/processing/panic', { enabled: true })).status, 200);
