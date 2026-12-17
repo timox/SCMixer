@@ -1,5 +1,7 @@
 # Galerie : une boucle réelle de Renoise dans SCMixer
 
+[Parcours illustré de Renoise au Master et publication d’une variante DSP](renoise-carte-et-dsp.md)
+
 Ces PNG proviennent du poste Windows le 15 décembre 2026. La boucle Renoise alimente réellement les vumètres, le spectre et l’onde. Aucun niveau audio n’a été fabriqué. Cliquez sur chaque illustration pour ouvrir le PNG à sa résolution d’origine.
 
 L’outil de capture a fourni des acquisitions JPEG en 1920 × 1032 pixels. Les copies publiées sont encodées en PNG sans nouvelle compression avec perte, sans redimensionnement ni retouche des données affichées. Elles ne constituent donc pas des acquisitions PNG natives. Les originaux JPEG sont conservés localement.
