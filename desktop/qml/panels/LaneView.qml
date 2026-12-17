@@ -21,6 +21,7 @@ ColumnLayout {
     required property bool running
     required property var parameters
     signal rootSelected(var lane)
+    signal returnToCard()
     readonly property alias settingsHost: settingsHost
     readonly property string settingsStage: settingsAvailable(currentRow, currentStep) ? currentStep.stage : ""
     property var stageDsp: null
@@ -1432,6 +1433,15 @@ ColumnLayout {
                 id: inspectorPanel
                 objectName: "lane-inspector-panel"
                 titre: qsTr("Inspecteur")
+                sousTitre: view.currentStep ? view.currentRow.title + " · " + view.title(view.currentRow.lane,view.currentStep) : ""
+                function restoreFocus() {
+                    if (!view.visible || flottant) return
+                    view.Window.window?.requestActivate()
+                    laneMapCanvas.forceActiveFocus(Qt.TabFocusReason)
+                    view.returnToCard()
+                }
+                onFlottantChanged: if (!flottant) Qt.callLater(restoreFocus)
+                onOuvertChanged: if (!ouvert) Qt.callLater(restoreFocus)
                 ouvert: false
                 echangeable: false
                 SplitView.minimumWidth: Math.min(160,lanePanes.width/4)
@@ -1474,10 +1484,15 @@ ColumnLayout {
                             objectName: "lane-inspector-title"
                             visible: !view.settingsStage
                             width: parent.width
-                            text: view.currentStep ? view.title(view.currentRow.lane,view.currentStep) : qsTr("Aucune étape sélectionnée")
+                            text: view.currentStep ? view.title(view.currentRow.lane,view.currentStep) : qsTr("Choisissez une carte pour régler le traitement.")
                             color: Theme.textPrimary
                             font.pixelSize: Theme.fontTitle
                             wrapMode: Text.Wrap
+                        }
+                        ActionButton {
+                            visible: !view.currentStep
+                            text: qsTr("Replier l’inspecteur")
+                            onClicked: view.inspectorOpen = false
                         }
                         Label {
                             width: parent.width

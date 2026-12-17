@@ -757,7 +757,7 @@ FenetrePanneaux {
                 dansOnglet: win.membres.includes(this)
                 titreMenu: "Onde avant / après"
                 famille: Theme.mesures
-                titre: qsTr("Onde avant / après")
+                titre: qsTr("Onde avant / après · Suit la cible")
                 sousTitre: win.measuresSource ? measuredWave.subtitle : measures.target?.label || ""
                 ouvert: true
                 SplitView.preferredHeight: Theme.measuresWaveHeight
@@ -794,7 +794,7 @@ FenetrePanneaux {
                 titreMenu: "Réponse en fréquence"
                 famille: Theme.mesures
                 hauteurCompacte: measuredResponse.expanded ? -1 : measuredResponse.implicitHeight
-                titre: qsTr("Réponse en fréquence")
+                titre: qsTr("Réponse en fréquence · Suit la cible")
                 sousTitre: [measures.target?.label, measuredResponse.scaleDescription].filter(Boolean).join(" · ")
                 ouvert: true
                 SplitView.fillHeight: true
@@ -922,7 +922,8 @@ FenetrePanneaux {
                 dansOnglet: win.membres.includes(this)
                 famille: Theme.mesures
                 hauteurCompacte: spectrum.expanded ? -1 : spectrum.implicitHeight
-                titre: "Spectre Master"
+                titreMenu: qsTr("Spectre Master")
+                titre: qsTr("Spectre · Master fixe")
                 ouvert: true
                 SplitView.fillHeight: true
                 AnalyzerPanel {
@@ -941,7 +942,8 @@ FenetrePanneaux {
                 objectName: "measured-outputs"
                 dansOnglet: win.membres.includes(this)
                 famille: Theme.mesures
-                titre: qsTr("Sorties")
+                titreMenu: qsTr("Sorties")
+                titre: qsTr("Sorties fixes · Master et Cue")
                 SplitView.preferredHeight: 154
                 MeasuredOutputs { anchors.fill: parent; store: win.store; running: win.client.connected && win.store.engine.status === "running" }
             }

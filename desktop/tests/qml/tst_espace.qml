@@ -255,6 +255,8 @@ TestCase {
         const processing = findChild(w, "processing")
         const selector = findChild(w, "measures-target")
         const response = findChild(w, "measures-response")
+        verify(findChild(w,"spectrum").titre.includes("Master fixe"))
+        verify(findChild(w,"response").titre.includes("Suit la cible"))
         const follow = findChild(w, "measures-follow")
         const master = selector.model.findIndex(entry => entry.id === "master")
         verify(master >= 0)

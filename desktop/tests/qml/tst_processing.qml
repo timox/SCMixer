@@ -1553,6 +1553,7 @@ Rectangle {
                 }
                 inspector.flottant = false
                 tryVerify(() => !!child(page(),"graph-filter")?.visible)
+                tryVerify(() => !!inMap(view,"lane-step-curve-lp")?.activeFocus)
                 compare(puts().length + patches().length,0)
             } finally { inspector.flottant = false; root.Window.window.requestActivate(); view.forceActiveFocus(); root.standalone = true }
         }
@@ -1742,6 +1743,7 @@ Rectangle {
                 verify(panel.control("freq").visible);
                 const graph = child(page(), "graph-filter");
                 tryVerify(() => graph.series.length === 1 && graph.series[0].key === stage + "Db");
+                verify(child(page(),"filter-curve-state").text.length > 0)
             }
             compare(puts().length, 0);
         }
