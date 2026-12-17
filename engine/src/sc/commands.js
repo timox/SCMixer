@@ -386,7 +386,7 @@ export function laneSpectrumCode(session, laneIds, bandsHz = LANE_SPECTRUM_BANDS
     const step = steps[index];
     const root = rootLane(session.lanes, lane) ?? lane;
     const fixed = step.type === 'processing' && !step.custom && (root.kind === 'source' || root.kind === 'output');
-    if (!fixed) return [location(root, JSON.stringify(step.id))];
+    if (!fixed || step.inputFold) return [location(root, JSON.stringify(step.id))];
     let key = step.stage === 'bandCompressor' ? 'dyn' : step.stage;
     // Le gain se situe après les étages mobiles. S'ils sont présents, le point de
     // sortie d'Entrée précède ces traitements et ne doit pas déjà les inclure.

@@ -669,9 +669,6 @@ ColumnLayout {
         dropHint = laneMapCanvas.offerAt(entry.offer, pointer, x, y);
         return dropHint;
     }
-    function openLibrary() {
-        libraryOpen = true;
-    }
     // Étapes de tous les couloirs dans l'ordre d'exécution : « Précédente » / « Suivante » de l'inspecteur.
     readonly property var stops: {
         const items = [];

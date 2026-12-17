@@ -46,7 +46,7 @@ import {
 } from '../../session/session-model.js';
 import { outputChannelsCode } from '../../sc/commands.js';
 import { assertModelsAvailable } from '../../contract/models.js';
-import { moveTargets, reorderLane, materialize } from '../../session/session-lanes.js';
+import { inputPairs, moveTargets, reorderLane, materialize } from '../../session/session-lanes.js';
 import { route } from '../async-route.js';
 import { assertLocal } from '../local-request.js';
 
@@ -82,9 +82,8 @@ function presentLane(lane, session, engine, variants) {
     : [];
   if (lane.kind === 'source') lane.masterRender = engine.laneRecording('master-render-' + lane.id);
   if (lane.kind === 'source') {
-    const source = session.sources.find((s) => s.id === lane.sourceId);
-    if (!source.file && source.inputs?.length > 1 && source.inputs.every((p) => p.width === 2))
-      lane.inputPairs = source.inputs.map((p) => p.first);
+    const pairs = inputPairs(session, lane);
+    if (pairs) lane.inputPairs = pairs;
   }
   const band = lane.kind === 'band';
   lane.instrumented =

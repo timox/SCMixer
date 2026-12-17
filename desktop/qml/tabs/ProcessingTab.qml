@@ -57,7 +57,6 @@ Item {
         if (step) view.openSheet(row, step)
         else closeInspector()
     }
-    function addProcessing() { laneLoader.item?.openLibrary() }
     function closeInspector() {
         workspace.closeSheet()
         if (laneLoader.item) laneLoader.item.inspectorOpen = false

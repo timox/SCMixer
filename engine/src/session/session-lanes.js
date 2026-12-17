@@ -185,6 +185,12 @@ export function newOutputLane(output, firstChannel, settings = defaultOutput(), 
   };
 }
 
+export function inputPairs(session, lane) {
+  const source = session.sources.find((s) => s.id === lane.sourceId);
+  if (source && !source.file && source.inputs?.length > 1 && source.inputs.every((p) => p.width === 2))
+    return source.inputs.map((p) => p.first);
+}
+
 function versionLane(lane, previous, original) {
   const { revision, ...content } = lane;
   // Couloir non confirmé (création) : sa révision est conservée telle quelle.
@@ -275,6 +281,14 @@ export function materialize(session, previous = session) {
     }
     const before = originals.find((l) => l.id === lane.id);
     const result = versionLane(next, before, lane);
+    // L’ordre des prises figure dans la vue du couloir, y compris si ses étapes restent identiques.
+    if (
+      next.kind === 'source' &&
+      previous !== session &&
+      before?.revision === result.revision &&
+      !isDeepStrictEqual(inputPairs(previous, before), inputPairs(session, next))
+    )
+      result.revision++;
     // Le lecteur peut être dans un autre couloir. L’inspecteur ignore les
     // notifications dont la révision est déjà connue.
     if (previous !== session && before?.revision === result.revision) {

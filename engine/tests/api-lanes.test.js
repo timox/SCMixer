@@ -4,6 +4,7 @@ import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
 import { responseSettings } from '../src/runtime/measured-response.js';
+import { laneSpectrumCode } from '../src/sc/commands.js';
 import { Lanes } from '../src/contract/lanes.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -1169,6 +1170,15 @@ test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somm
   assert.equal(await set({ mode: 'sum' }), 400);
   assert.equal(await set({ mode: 'sum', gain: 'average' }), 200);
   assert.equal(lane.steps[0].inputFold, 'average');
+  const inputId = lane.steps[0].id;
+  assert.ok(laneSpectrumCode(h.engine.session(), [lane.id + '@' + inputId]).includes(',"' + inputId + '"]'));
+  assert.ok(
+    h.langs
+      .at(-1)
+      .commands()
+      .at(-1)
+      .includes('id: "' + inputId + '"'),
+  );
   assert.match(h.langs.at(-1).commands().at(-1), /pairGain.*0\.5/);
   assert.equal(await set({ mode: 'separate', gain: 'unity' }), 200);
   assert.equal(lane.steps[0].inputFold, undefined);
@@ -1183,4 +1193,14 @@ test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somm
   assert.match(h.langs.at(-1).commands().at(-1), /pairIndex.*1.*pairIndex.*2/s);
   assert.equal(await set({ mode: 'all' }), 200);
   assert.ok(!lane.steps.some((s) => s.mode === 'pairs'));
+  const r = await h.call('PATCH', '/api/sources/' + lane.sourceId, {
+    inputs: [
+      { first: 3, width: 2 },
+      { first: 1, width: 2 },
+    ],
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const changed = (await h.call('GET', '/api/lanes/' + lane.id)).body;
+  assert.deepEqual(changed.inputPairs, [3, 1]);
+  assert.ok(changed.revision > lane.revision);
 });

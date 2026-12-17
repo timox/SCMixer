@@ -482,17 +482,12 @@ FenetrePanneaux {
         store: win.store
         connected: win.client.connected
         settingsMenu: navigation.panneauxMenu
-        primaryText: win.familleCourante === Theme.mixage.label ? qsTr("Ajouter une source")
-                   : win.familleCourante === Theme.traitements.label ? qsTr("Ajouter un traitement") : ""
-        primaryEnabled: win.client.connected && (win.familleCourante !== Theme.traitements.label || commonBar.running)
+        primaryText: win.familleCourante === Theme.mixage.label ? qsTr("Ajouter une source") : ""
+        primaryEnabled: win.client.connected && !!primaryText
         onPrimaryTriggered: {
-            if (win.familleCourante === Theme.mixage.label) {
-                win.ouvrir(consolePane)
-                consoleTab.dialog.openFor(null)
-            } else {
-                win.ouvrir(processingPane)
-                traitements.addProcessing()
-            }
+            if (win.familleCourante !== Theme.mixage.label) return
+            win.ouvrir(consolePane)
+            consoleTab.dialog.openFor(null)
         }
         workspaceError: win.erreurEspaces
         onInspectInsert: (sourceId, instanceId) => win.afficherInsert(sourceId, instanceId)

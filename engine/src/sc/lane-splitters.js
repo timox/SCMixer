@@ -204,7 +204,13 @@ function plan(lane, session) {
     blocks.push({
       anchors,
       ops: [
-        { kind: 'laneTap', bus: 0, left: 0, args: { pairIndex: -1, pairGain: fold === 'average' ? 1 / count : 1 } },
+        {
+          kind: 'laneTap',
+          id: lane.steps[0].id,
+          bus: 0,
+          left: 0,
+          args: { pairIndex: -1, pairGain: fold === 'average' ? 1 / count : 1 },
+        },
       ],
     });
   }
