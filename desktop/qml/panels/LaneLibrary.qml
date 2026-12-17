@@ -89,6 +89,9 @@ ColumnLayout {
     }
     Styled.TextField {
         id: filter
+        readonly property bool searching: !!text.trim()
+        onSearchingChanged: if (!searching && memory.lastChoice)
+            library.opened = Array.from(new Set(library.opened.concat(library.lastPath())))
         objectName: "lane-library-search"
         Layout.fillWidth: true
         placeholderText: qsTr("Rechercher…")
@@ -199,6 +202,9 @@ ColumnLayout {
             ActionButton {
                 text: qsTr("Automatique")
                 objectName: "vst-automatic"
+                Accessible.description: qsTr("Reprendre le thème de l’éditeur")
+                Styled.ToolTip.visible: hovered || visualFocus
+                Styled.ToolTip.text: Accessible.description
                 enabled: !!library.assignments[classify.effect?.pluginId]
                 onClicked: classify.save(true)
             }
@@ -245,7 +251,7 @@ ColumnLayout {
                     const key = JSON.stringify([section, subgroup])
                     const nested = children.get(subgroup)
                     const open = !!query || library.opened.includes(key)
-                    rows.push({header:true, section:key, subgroup, expanded:open, count:nested.length})
+                    rows.push({header:true, section:key, parentSection:section, subgroup, expanded:open, count:nested.length})
                     if (open) rows.push(...nested)
                 }
                 rows.push(...items.filter(item => !item.subgroup))
@@ -265,13 +271,24 @@ ColumnLayout {
             width: ListView.view.width
             required property var modelData
             readonly property var offer: modelData
-            ActionButton {
-                visible: !!entry.offer.header
+            readonly property string sectionName: "lane-library-section-" + offer.section
+            Label {
+                visible: !!entry.offer.header && filter.searching
+                objectName: visible ? entry.sectionName : ""
                 Layout.fillWidth: true
                 Layout.leftMargin: entry.offer.subgroup ? Theme.space3 : 0
-                objectName: visible ? "lane-library-section-" + entry.offer.section : ""
+                text: (entry.offer.subgroup ? entry.offer.parentSection + " › " + entry.offer.subgroup : entry.offer.section) + " · " + entry.offer.count
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font.weight: Font.DemiBold
+                color: Theme.textStrong
+            }
+            ActionButton {
+                visible: !!entry.offer.header && !filter.searching
+                Layout.fillWidth: true
+                Layout.leftMargin: entry.offer.subgroup ? Theme.space3 : 0
+                objectName: visible ? entry.sectionName : ""
                 text: (entry.offer.expanded ? "▾ " : "▸ ") + (entry.offer.subgroup || entry.offer.section) + " · " + entry.offer.count
-                enabled: !filter.text.trim()
                 onClicked: {
                     const name = entry.offer.section
                     const index = results.model.findIndex(e => e.header && e.section === name)
@@ -442,7 +459,7 @@ ColumnLayout {
                     objectName: "lane-classify-" + (entry.offer.pluginPath || "")
                     text: qsTr("Classer")
                     Accessible.name: qsTr("Classer %1").arg(entry.offer.label || "")
-                    variant: "subtle"
+                    variant: "ghost"
                     size: "small"
                     onClicked: classify.edit(entry.offer)
                 }
