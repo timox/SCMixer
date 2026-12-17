@@ -431,7 +431,7 @@ function laneMap(lanes, laneId, opts) {
             for (const d of sender.destinations || [])
                 if (d.kind === "lane" && d.laneId === lane.id)
                     inputs.push({id: lane.id + "#from#" + sender.id, kind: "arrival", owner: lane.id, lane: sender.id, senderKind: sender.kind,
-                                 name: sender.name || sender.id, mute: d.mute === true, levelDb: d.levelDb ?? 0})
+                                 name: sender.name || sender.id, channelMap: d.channelMap, mute: d.mute === true, levelDb: d.levelDb ?? 0})
     if (!inputs.length)
         inputs.push({id: lane.id + "#entry", kind: "entry", owner: lane.id, name: lane.name || lane.id})
     // Les renvois se raccordent en trait plein (pointillé si l'envoi est muet) ; la pastille des étapes
@@ -447,7 +447,7 @@ function laneMap(lanes, laneId, opts) {
     for (const d of lane.destinations || []) {
         if (d.kind === "lane")
             outputs.push({id: lane.id + "#to#" + d.laneId, kind: "send", owner: lane.id, target: d.laneId,
-                          name: byId.get(d.laneId)?.name || d.laneId, targetKind: byId.get(d.laneId)?.kind || "",
+                          channelMap: d.channelMap, name: byId.get(d.laneId)?.name || d.laneId, targetKind: byId.get(d.laneId)?.kind || "",
                           mute: d.mute === true, levelDb: d.levelDb ?? 0})
     }
     const physical = (lane.destinations || []).filter(d => d.kind === "physical")
@@ -501,6 +501,18 @@ function mapLayout(map, m, saved, arrangeWidth) {
         if (positions[id] && Number.isFinite(p?.x) && Number.isFinite(p?.y))
             positions[id] = Object.assign({}, positions[id], {x: Math.max(0, p.x), y: Math.max(0, p.y)})
     }
+    // Un bloc mobile, une poignée par destination. Reprendre le premier renvoi des anciennes cartes.
+    let routing = null
+    if (map.outputs[0]?.kind === "send") {
+        const first = positions[map.outputs[0].id]
+        const anchor = saved?.["#routing"]
+        const x = Number.isFinite(anchor?.x) ? Math.max(0, anchor.x) : first.x
+        const y = Number.isFinite(anchor?.y) ? Math.max(0, anchor.y) : first.y
+        routing = {x, y, w: m.nodeWidth, h: m.nodeHeaderHeight + map.outputs.length * io.h}
+        map.outputs.forEach((n, i) => {
+            positions[n.id] = {x, y: y + m.nodeHeaderHeight + i * io.h, w: routing.w, h: io.h}
+        })
+    }
     // Cadres de bande : ils épousent leurs nœuds et leurs sous-bandes, des plus profondes aux moins profondes.
     // Une bande vide suit son répartiteur.
     const frames = {}
@@ -524,7 +536,7 @@ function mapLayout(map, m, saved, arrangeWidth) {
     let width = 0, height = 0
     for (const id in positions) { width = Math.max(width, positions[id].x + positions[id].w); height = Math.max(height, positions[id].y + positions[id].h) }
     for (const id in frames) { width = Math.max(width, frames[id].x + frames[id].w); height = Math.max(height, frames[id].y + frames[id].h) }
-    return {positions, frames, width, height, defaults, ports: (saved || {})["#ports"] || {}}
+    return {positions, frames, width, height, defaults, routing, ports: (saved || {})["#ports"] || {}}
 }
 
 // Poignée d'un nœud de la carte : les renvois ont leurs poignées au milieu de leur hauteur.
@@ -591,6 +603,7 @@ function arrangeLayout(map, m) {
             y += size.h + m.ioGap
         }
     }
+    if (map.outputs[0]?.kind === "send") result["#routing"] = result[map.outputs[0].id]
     return result
 }
 

@@ -86,6 +86,7 @@ QtObject {
     readonly property string catOutLine: "#508969"
     readonly property string laneSourceTint: "#1439c6b0"
     readonly property string laneBusTint: "#14e0b354"
+    readonly property string laneOutputTint: "#0a6cc08b"
     readonly property string nodeMerge: "#ffd8ce"
     readonly property string nodeMergeBg: "#493531"
     readonly property string nodeMergeLine: "#b68d80"

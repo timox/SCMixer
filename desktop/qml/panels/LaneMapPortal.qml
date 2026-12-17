@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
+import "LanePresentation.js" as Presentation
 
 // Renvoi d'une carte de couloir (Couloirs § 10.2) : la source à gauche, un couloir qui arrive, un envoi
 // vers un autre couloir ou les sorties physiques à droite. Un renvoi vers un couloir est cliquable :
@@ -30,6 +31,17 @@ AbstractButton {
     readonly property color linkLine: tag[1] === Theme.catBus ? Theme.catBusLine
         : tag[1] === Theme.catSource ? Theme.catSourceLine : Theme.catOutLine
     readonly property string title: node.kind === "physical" ? qsTr("Sorties physiques") : node.name || ""
+    readonly property bool sending: node.kind === "send"
+    readonly property bool arriving: node.kind === "arrival"
+    readonly property string level: node.mute ? qsTr("Muet") : Theme.formatValue(node.levelDb ?? 0, "dB", 0.1)
+    readonly property string pathLabel: {
+        const sender = sending ? lane?.kind : node.senderKind
+        const destination = sending ? node.targetKind : lane?.kind
+        if (sender === "source" && destination === "output")
+            return sending ? qsTr("Mix stéréo · 1:1, 2:2") : "1:1, 2:2"
+        const pairs = Presentation.formatPairs(node.channelMap) || qsTr("Canaux non précisés")
+        return sending && sender === "source" ? qsTr("Avant Mix · %1").arg(pairs) : pairs
+    }
     readonly property string subtitle: {
         if (node.kind === "source") {
             const sources = view.sourceModel
@@ -38,15 +50,14 @@ AbstractButton {
             return inputs?.length ? qsTr("Entrées %1").arg(inputs.map(p => p.width === 1 ? p.first : p.first + "–" + (p.first + p.width - 1)).join(", "))
                                   : qsTr("%1 canaux").arg(lane?.width ?? "—")
         }
-        if (node.kind === "arrival") return view.receivedText(node.lane) + " · " + qsTr("envoi %1").arg(Theme.formatValue(node.levelDb, "dB", 0.1))
-        if (node.kind === "send") return view.receivedText(node.target)
+        if (navigable) return pathLabel
         if (node.kind === "entry") return qsTr("aucun couloir n’arrive")
         return view.destinationsText(node.destinations)
     }
     readonly property var measurement: node.kind === "source" ? view.readings[lane?.id + "/-1"] : null
     objectName: "lane-portal-" + node.id
     hoverEnabled: true
-    Accessible.name: navigable ? qsTr("%1 %2 · %3 · %4").arg(direction).arg(title).arg(tag[0]).arg(node.mute ? qsTr("muet") : subtitle) : title + " · " + subtitle
+    Accessible.name: navigable ? qsTr("%1 %2 · %3 · %4").arg(direction).arg(title).arg(tag[0]).arg(subtitle + " · " + level) : title + " · " + subtitle
     onClicked: if (navigable) view.openLane(target)
     TapHandler {
         acceptedButtons: Qt.RightButton
@@ -61,12 +72,19 @@ AbstractButton {
                                                                          centroid.scenePosition.y - centroid.scenePressPosition.y))
     }
     background: Rectangle {
-        radius: Theme.radiusCard
-        color: portal.navigable ? portal.tag[2] : Theme.bgSurface
+        radius: portal.sending ? 0 : Theme.radiusCard
+        Rectangle {
+            visible: portal.sending
+            x: Theme.space2
+            width: parent.width - 2 * x
+            height: 1
+            color: Theme.borderStrong
+        }
+        color: portal.sending ? (portal.hovered ? Theme.bgRaised : "transparent") : portal.navigable ? portal.tag[2] : Theme.bgSurface
         border.color: portal.lit || portal.visualFocus ? Theme.accent
-            : portal.navigable ? (portal.hovered ? portal.tag[1] : portal.linkLine) : Theme.borderStrong
+            : portal.sending ? "transparent" : portal.navigable ? (portal.hovered ? portal.tag[1] : portal.linkLine) : Theme.borderStrong
         border.width: portal.lit || portal.visualFocus ? Theme.focusRingWidth : 1
-        opacity: portal.node.mute ? Theme.bypassedOpacity : 1
+        opacity: portal.node.mute && !portal.visualFocus ? Theme.bypassedOpacity : 1
     }
     contentItem: Column {
         leftPadding: Theme.space3
@@ -93,30 +111,42 @@ AbstractButton {
                 }
             }
             Text {
-                width: parent.width - tagText.implicitWidth - 2 * Theme.space1 - Theme.space2 - (muteText.visible ? muteText.implicitWidth + Theme.space2 : 0)
+                width: parent.width - tagText.implicitWidth - 2 * Theme.space1 - Theme.space2 - (sendLevel.visible ? sendLevel.implicitWidth + Theme.space2 : 0)
                 text: portal.title
                 elide: Text.ElideRight
                 color: Theme.textStrong
                 font.weight: Font.DemiBold
-                font.pixelSize: Theme.fontCaption
+                font.pixelSize: portal.navigable ? Theme.fontSmall : Theme.fontCaption
             }
             Text {
-                id: muteText
-                visible: portal.node.mute === true
-                text: qsTr("muet")
-                color: Theme.stateDangerText
+                id: sendLevel
+                visible: portal.sending
+                text: portal.level
+                color: portal.node.mute ? Theme.stateDangerText : Theme.textSecondary
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.fontMonoTiny
+                font.pixelSize: Theme.fontMonoSmall
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
-        Text {
+        Row {
+            spacing: Theme.space2
             width: portal.width - 2 * Theme.space3
-            text: portal.navigable ? portal.tag[0] + " · " + portal.subtitle : portal.subtitle
-            elide: Text.ElideMiddle
-            color: portal.navigable ? Theme.textSecondary : Theme.textMuted
-            font.family: Theme.fontMono
-            font.pixelSize: Theme.fontMonoTiny
+            Text {
+                width: parent.width - (arrivalLevel.visible ? arrivalLevel.implicitWidth + Theme.space2 : 0)
+                text: portal.subtitle
+                elide: Text.ElideMiddle
+                color: portal.navigable ? Theme.textSecondary : Theme.textMuted
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.fontMonoSmall
+            }
+            Text {
+                id: arrivalLevel
+                visible: portal.arriving
+                text: portal.level
+                color: portal.node.mute ? Theme.stateDangerText : Theme.textSecondary
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.fontMonoSmall
+            }
         }
         Item {
             visible: portal.node.kind === "source"
@@ -132,6 +162,6 @@ AbstractButton {
             }
         }
     }
-    ToolTip.visible: hovered && navigable
-    ToolTip.text: qsTr("Ouvrir la carte de %1 · clic droit : actions").arg(title)
+    ToolTip.visible: (hovered || visualFocus) && navigable
+    ToolTip.text: Accessible.name + "\n" + qsTr("Ouvrir la carte de %1 · clic droit : actions").arg(title)
 }

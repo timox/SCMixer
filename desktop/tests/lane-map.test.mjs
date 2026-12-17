@@ -356,3 +356,30 @@ test('répartiteur parallèle : branches sans rôle de fréquence, marquées cop
     const node = group.nodes.find((n) => n.id === 'a-split');
     assert.deepEqual(node.bandHandles.map((h) => h.role), ['', '']);
 });
+
+test('routage : les envois restent groupés après déplacement, rangement et changement de destination', () => {
+    const source = source_('a');
+    source.destinations.push({kind: 'lane', laneId: 'cue', mute: true});
+    const cue = {...master([]), id: 'cue', name: 'Cue', outputId: 'cue'};
+    const lanes = [source, master(), cue];
+    const map = Map_.laneMap(lanes, 'a', defaults);
+    const old = {'a#to#master': {x: 730, y: 120}, 'a#to#cue': {x: 660, y: 444}};
+    const block = Map_.mapLayout(map, metrics, old);
+    assert.equal(block.routing.x, 730);
+    assert.equal(block.routing.y, 120);
+    const saved = {'#routing': {x: 930, y: 80}};
+    for (const placement of [old, saved, Map_.arrangeLayout(map, metrics)]) {
+        const {routing, positions, height} = Map_.mapLayout(map, metrics, placement);
+        const first = positions['a#to#master'], second = positions['a#to#cue'];
+        assert.equal(first.x, routing.x);
+        assert.equal(second.x, routing.x);
+        assert.equal(first.y, routing.y + metrics.nodeHeaderHeight);
+        assert.equal(second.y, first.y + first.h);
+        assert.ok(height >= second.y + second.h);
+    }
+    source.destinations.shift();
+    const remaining = Map_.mapLayout(Map_.laneMap(lanes, 'a', defaults), metrics, saved);
+    assert.equal(remaining.routing.x, 930);
+    assert.equal(remaining.routing.y, 80);
+    assert.equal(Map_.mapLayout(Map_.laneMap(lanes, 'master', defaults), metrics).routing, null);
+});

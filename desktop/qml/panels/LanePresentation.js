@@ -68,7 +68,8 @@ function destinationName(d, lanes) {
 // The choice also carries presentation and refusal metadata. Only routing fields belong in the command.
 function destination(d) {
     const result = d.kind === "physical" ? {kind:d.kind,firstChannel:d.firstChannel,width:d.width} : {kind:d.kind,laneId:d.laneId}
-    if (Array.isArray(d.channelMap)) result.channelMap = d.channelMap.map(pair=>({from:pair.from,to:pair.to}))
+    // Une QVariantList exposée par Qt peut échouer au test Array.isArray.
+    if (typeof d.channelMap?.map === "function") result.channelMap = Array.from(d.channelMap, pair=>({from:pair.from,to:pair.to}))
     if (Number.isFinite(d.levelDb)) result.levelDb = d.levelDb
     if (typeof d.mute === "boolean") result.mute = d.mute
     return result
