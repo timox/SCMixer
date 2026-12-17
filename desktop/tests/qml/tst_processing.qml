@@ -1523,8 +1523,16 @@ Rectangle {
         function test_detachedCurveInspector() {
             const id = stateFixture.sources[0].id
             const stages = ["eq","hp","lp"]
-            targets.laneData = [{id:"music",name:"Renoise",kind:"source",sourceId:id,width:2,revision:1,
-                steps:stages.map(stage => ({id:"curve-"+stage,stage,type:"processing",model:stage}))}]
+            const state = clone(stateFixture)
+            const source = state.sources[0]
+            for (const stage of stages) {
+                source.processing[stage].inserted = true
+                if (stage === "eq") source.processing.eq.bypass = false
+                else source.processing[stage].enabled = true
+            }
+            testBridge.applyState(state)
+            targets.laneData = [{id:"music",name:source.name,kind:"source",sourceId:id,width:source.width,revision:1,
+                steps:stages.map(stage => ({id:"curve-"+stage,stage,type:"processing",model:stage,inserted:true,bypass:false}))}]
             openMap()
             tab.focusTarget(id,false,"eq")
             tryVerify(() => tab.settingsVisible && tab.workspace.page === "eq")
@@ -1535,6 +1543,7 @@ Rectangle {
                 const eq = page()
                 const graph = child(eq,"graph-eq")
                 tryVerify(() => graph.visible && graph.height > 0)
+                verify(child(eq,"stage-activation").checked)
                 verify(testBridge.captureMeasures(root.Window.window,"eq-ancre"))
                 mouseClick(child(eq,"graph-handle-mid"))
                 tryVerify(() => child(eq,"eq-mid").expanded)
@@ -1550,6 +1559,7 @@ Rectangle {
                 for (const stage of ["hp","lp"]) {
                     view.select(view.rows[0],view.rows[0].steps.find(s => s.stage === stage))
                     tryVerify(() => tab.workspace.page === stage && !!child(page(),"graph-filter")?.visible)
+                    tryVerify(() => child(page(),"stage-activation")?.checked)
                 }
                 inspector.flottant = false
                 tryVerify(() => !!child(page(),"graph-filter")?.visible)
