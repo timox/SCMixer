@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { interpolationModes } from '../../runtime/render-interpolation.js';
 import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
@@ -82,6 +83,8 @@ function presentLane(lane, session, engine, variants) {
     : [];
   if (lane.kind === 'source') lane.masterRender = engine.laneRecording('master-render-' + lane.id);
   if (lane.kind === 'source') {
+    const file = session.sources.find((s) => s.id === lane.sourceId)?.file;
+    if (file) lane.sourceFile = file.path;
     const pairs = inputPairs(session, lane);
     if (pairs) lane.inputPairs = pairs;
   }
@@ -406,6 +409,16 @@ export function registerLaneRoutes(api, engine, variants) {
       const render = parse(
         LaneRecord.extend({
           path: LaneFile.shape.path.refine((p) => !!p && Array.from(p).every((ch) => ch.charCodeAt(0) >= 32)),
+          outputPath: z
+            .string()
+            .refine(
+              (p) =>
+                path.isAbsolute(p) &&
+                /\.wav$/i.test(p) &&
+                Array.from(p).every((ch) => ch.charCodeAt(0) >= 32) &&
+                (process.platform !== 'win32' || (/^[a-z]:[\\/]/i.test(p) && !p.slice(2).includes(':'))),
+              'Choisissez un nouveau WAV sur un disque local.',
+            ),
           interpolation: z.enum(interpolationModes),
         }),
         req.body,

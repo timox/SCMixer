@@ -793,7 +793,7 @@ paths:
     post:
       tags: [Couloirs]
       summary: Rendre un fichier sur une source puis le Master stéréo
-      description: Fichier local obligatoire, une lecture entière sans boucle. Le signal remplace la prise de la source, traverse son Mix puis le Master à gain d’envoi unitaire. Les autres sources, lecteurs, transits et Cue sont exclus. Fréquence du moteur. Conversion uniquement si les fréquences diffèrent. Réglages verrouillés pendant le calcul. Suivre engineStateChanged et laneRecordingChanged.
+      description: Source fichier obligatoire, une lecture entière sans boucle. Le signal traverse son Mix puis le Master à gain d’envoi unitaire. Écoute coupée pendant le calcul. Les autres sources, lecteurs, transits et Cue sont exclus. Fréquence du moteur. Conversion uniquement si les fréquences diffèrent. Réglages verrouillés pendant le calcul. Suivre engineStateChanged et laneRecordingChanged.
       requestBody:
         required: true
         content:
@@ -801,9 +801,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [path, sampleFormat, interpolation]
+              required: [path, outputPath, sampleFormat, interpolation]
               properties:
-                path: { type: string, minLength: 1, description: Chemin absolu vers un WAV, AIFF ou FLAC. }
+                path: { type: string, minLength: 1, description: Chemin du fichier de la source sélectionnée. }
+                outputPath: { type: string, description: Chemin absolu du nouveau WAV local. Aucun écrasement. }
                 sampleFormat: { type: string, enum: [int16, int24, float] }
                 interpolation: { type: string, enum: [nearest, linear, cubic, lanczos, sinc, sincHigh] }
       responses:
@@ -2102,6 +2103,7 @@ components:
         solo: { type: boolean }
         sidechainSourceId: { type: string, description: Source de commande avant fader. }
         removeReason: { type: string, readOnly: true }
+        sourceFile: { type: string, readOnly: true, description: Fichier du couloir source. }
         masterRender: { $ref: '#/components/schemas/LaneRecording', readOnly: true }
         instrumented: { $ref: '#/components/schemas/LaneMeterHint' }
         destinationMeters: { type: array, readOnly: true, items: { $ref: '#/components/schemas/LaneMeterHint' } }
@@ -2999,6 +3001,13 @@ components:
               laneId: { type: string }
               stepId: { type: string }
               name: { type: string }
+        masterRenderProgress:
+          type: object
+          required: [stage, percent]
+          properties:
+            stage: { type: string, enum: [decode, convert, render, finish] }
+            percent: { type: integer, minimum: 0, maximum: 100 }
+            remaining: { type: integer, description: Secondes restantes estimées pour cette étape. }
         masterRenderLane: { type: string, description: Couloir source en rendu Master, absent hors calcul. }
         panic: { type: boolean, description: "Coupure transitoire confirmée du groupe de sorties Master et Cue. False lorsque le moteur est arrêté ou vient de redémarrer." }
         error: { type: [string, 'null'] }

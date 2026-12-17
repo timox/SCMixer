@@ -1111,11 +1111,19 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
   const file = join(dir, 'source.wav');
   await writeFile(file, Buffer.alloc(44));
   await h.sourceWithStages({ firstChannel: 1, width: 2 });
-  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const live = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const source = (await h.call('POST', '/api/sources', { file: { path: file } })).body;
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.sourceId === source.id);
+  assert.equal(lane.sourceFile, file);
   const at = '/api/lanes/' + lane.id + '/render/';
-  const data = { path: file, sampleFormat: 'float', interpolation: 'sinc' };
+  const data = { path: file, outputPath: join(dir, 'résultat.wav'), sampleFormat: 'float', interpolation: 'sinc' };
+  assert.equal((await h.call('POST', '/api/lanes/' + live.id + '/render/start', data)).status, 400);
+  assert.equal((await h.call('POST', at + 'start', { ...data, outputPath: file })).status, 409);
   for (const change of [
     { path: '' },
+    { outputPath: undefined },
+    { outputPath: 'relative.wav' },
+    { outputPath: join(dir, 'test.txt') },
     { interpolation: undefined },
     { interpolation: 'invalid' },
     { sampleFormat: 'other' },
@@ -1127,6 +1135,21 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
   const recorder = base + '/' + added.body.lane.steps.find((s) => s.stage === 'laneRecord').id + '/record/';
   assert.equal((await h.call('POST', recorder + 'start')).status, 200);
   const saved = h.engine.session();
+  const originalDiagnostic = h.engine.diagnostic;
+  h.engine.diagnostic = async () => {
+    throw Error('Échec simulé du rendu');
+  };
+  assert.equal((await h.call('POST', at + 'start', data)).status, 200);
+  for (let i = 0; i < 100 && h.engine.state().masterRenderLane; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(h.engine.state().masterRenderLane, undefined);
+  assert.ok(
+    h.langs
+      .at(-1)
+      .commands()
+      .some((c) => c.includes('~mxOutputGroup.run(true)')),
+  );
+  h.engine.diagnostic = originalDiagnostic;
   let release;
   const prepared = new Promise((resolve) => {
     release = resolve;
@@ -1136,6 +1159,13 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
   const started = await h.call('POST', at + 'start', data);
   assert.equal(started.status, 200, JSON.stringify(started.body));
   try {
+    assert.equal(started.body.file, data.outputPath);
+    assert.ok(
+      h.langs
+        .at(-1)
+        .commands()
+        .some((c) => c.includes('~mxOutputGroup.run(false)')),
+    );
     assert.equal(h.engine.state().masterRenderLane, lane.id);
     assert.equal(h.engine.state().runningLaneTakes.length, 1);
     assert.equal(h.engine.state().runningLaneTakes[0].laneId, master.id);
@@ -1145,6 +1175,7 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
     assert.equal((await h.call('POST', '/api/processing/reset', {})).status, 409);
     assert.equal((await h.call('POST', '/api/processing/panic', { enabled: true })).status, 200);
     assert.equal(h.engine.state().panic, true);
+    assert.equal((await h.call('POST', '/api/processing/panic', { enabled: false })).status, 409);
   } finally {
     const stopping = h.call('POST', at + 'stop', {});
     setTimeout(() => release('100|master|2|48000|100'), 100);
@@ -1153,6 +1184,7 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
     assert.equal(stopped.body.error, undefined);
   }
   assert.equal(h.engine.state().masterRenderLane, undefined);
+  assert.equal(h.engine.state().panic, true);
   assert.deepEqual(h.engine.session(), saved);
 });
 

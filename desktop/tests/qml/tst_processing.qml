@@ -358,7 +358,7 @@ Rectangle {
 
         function test_masterRender() {
             const id = stateFixture.sources[0].id
-            targets.laneData = [{id:"music",name:"Renoise",kind:"source",sourceId:id,width:2,revision:1,
+            targets.laneData = [{id:"music",name:"Piano",kind:"source",sourceId:id,sourceFile:"C:/musique.wav",width:2,revision:1,
                                 steps:[{id:"transpose",stage:"pitch",type:"processing",model:"pitch"}]}]
             openMap()
             const view = laneView()
@@ -380,11 +380,18 @@ Rectangle {
                 interpolation.currentIndex = 2
                 precision.currentIndex = 1
                 verify(!start.enabled)
-                dialog.inputPath = "C:/musique.wav"
+                compare(dialog.inputPath,"C:/musique.wav")
+                dialog.outputPath = dialog.inputPath
+                verify(!start.enabled)
+                dialog.outputPath = "C:/piano-master.wav"
                 tryCompare(start,"enabled",true)
-                verify(dialog.height > 200 && dialog.height <= root.height)
+                tryVerify(() => dialog.height > 200 && dialog.height <= root.height)
                 waitForPolish(view); waitForRendering(view)
                 verify(testBridge.captureMeasures(root.Window.window,"dialog"))
+                view.lanes = [{id:"music",kind:"source",sourceId:id,name:"Entrée",steps:[]}]
+                tryCompare(dialog,"inputPath","")
+                compare(dialog.outputPath,"")
+                verify(!start.enabled)
                 dialog.close()
             } finally { root.standalone = true }
         }
