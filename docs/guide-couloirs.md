@@ -2,6 +2,8 @@
 
 [Démarrage](guide-demarrage.md) · [Trajet Renoise réel](renoise-timoxvasio-scmixer.md) · [Galerie de la session](captures.md)
 
+[Parcours illustré de Renoise au Master et publication d’une variante DSP](renoise-carte-et-dsp.md)
+
 La nouvelle galerie montre une source réelle Renoise, ses trois bandes, leur somme et les destinations Master/Cue. Les exemples ci-dessous conservent leurs sessions de démonstration et leurs propres valeurs de coupure ; ils ne décrivent pas tous le même montage.
 
 Une piste arrive au casque mais semble absente du mix principal ? Commencez par vérifier sa destination. Si elle rejoint bien le Master, suivez le signal dans la carte pour trouver où son niveau change.

@@ -23,6 +23,8 @@ Centrez la carte sur **Renoise** pour régler ses effets. Dézoomez pour voir co
 
 ## SC-DSP · dictionnaire partagé (branche de développement)
 
+[Parcours illustré de Renoise au Master et publication d’une variante DSP](docs/renoise-carte-et-dsp.md)
+
 Les dix effets de [SC-DSP 1.0.0](https://github.com/timox/SC-DSP/tree/dfbefdbc1cd2872016701985e5111492c05662d3) sont embarqués et utilisables hors connexion. Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). Le [catalogue](https://github.com/timox/SC-DSP/blob/dfbefdbc1cd2872016701985e5111492c05662d3/catalog.json) indique les sources originales et les licences. Les adaptations sont sous GPLv3.
 
 1. Ouvrez **Dictionnaire DSP** et cherchez `SC-DSP` pour parcourir les dix fiches, même sans signal.
