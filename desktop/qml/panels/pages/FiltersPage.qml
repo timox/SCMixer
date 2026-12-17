@@ -86,11 +86,27 @@ Item {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: Theme.space3
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        text: page.highPass ? qsTr("Passe-haut · atténue les graves") : qsTr("Passe-bas · atténue les aigus")
+                        wrapMode: Text.Wrap
+                        color: Theme.textStrong
+                        font.pixelSize: Theme.fontTitle
+                        font.weight: Font.DemiBold
+                    }
+                    Badge { text: qsTr("Théorique") }
+                }
                 Text {
-                    text: page.highPass ? qsTr("Passe-haut · atténue les graves") : qsTr("Passe-bas · atténue les aigus")
-                    color: Theme.textStrong
-                    font.pixelSize: Theme.fontTitle
-                    font.weight: Font.DemiBold
+                    objectName: "filter-curve-state"
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: page.value.inserted === false ? qsTr("Non inséré") :
+                          !page.value.enabled ? qsTr("Contourné · signal inchangé") :
+                          !Number.isFinite(page.rows[0]?.[page.gain]) ? qsTr("Calcul indisponible") :
+                          qsTr("Courbe calculée")
+                    color: Theme.textSecondary
                 }
                 FrequencyGraph {
                     objectName: "graph-filter"

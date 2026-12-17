@@ -468,6 +468,14 @@ Item {
                 Component {
                     id: cardNode
                     LaneTreatmentCard {
+                        id: stepCard
+                        Connections {
+                            target: laneItem.view
+                            function onReturnToCard() {
+                                if (stepCard.chosen && stepCard.visible && laneItem.view.selectedOwner === node.row?.owner.id)
+                                    stepCard.forceActiveFocus(Qt.TabFocusReason)
+                            }
+                        }
                         controller: laneItem.view
                         row: node.row
                         canvas: null
