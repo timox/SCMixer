@@ -288,10 +288,17 @@ Column {
             Label {
                 id: channelTitle
                 text: channelChoice.fixedWidth ? qsTr("Canaux traités par le VST3") : qsTr("Canaux traités")
-                color: Theme.textPrimary
+                color: channelChoice.highlightedBySheet ? Theme.focusRing : Theme.textPrimary
             }
             LaneChannelChoice {
                 id: channelChoice
+                readonly property var dsp: fixedWidth ? null : inspector.step?.custom
+                    ? customControls.item?.dspView : inspector.controller.stageDsp
+                readonly property bool highlightedBySheet: dsp?.highlightedKeys.includes("channels") ?? false
+                palette.buttonText: highlightedBySheet ? Theme.focusRing : Theme.textPrimary
+                HoverHandler {
+                    onHoveredChanged: channelChoice.dsp?.highlightControl("channels", hovered)
+                }
                 objectName: fixedWidth ? "lane-vst-channels" : "lane-effect-channels"
                 Layout.fillWidth: true
                 Accessible.name: channelTitle.text
@@ -372,6 +379,7 @@ Column {
     }
     Loader {
         width: parent.width
+        id: customControls
         active: inspector.step?.custom === true && inspector.step.type === "processing"
         sourceComponent: StageControls {
             objectName: "lane-custom-controls"

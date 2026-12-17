@@ -78,7 +78,8 @@ test('source : étages ordonnés, libellés du catalogue, ordre identique à ope
       .sort(),
   );
   const sourceDefs = fs.readFileSync(new URL('../sc/source-defs.scd', import.meta.url), 'utf8');
-  assert.ok(smoothing.implementation.code.startsWith('~mxSmoothWave = {'));
+  assert.ok(smoothing.implementation.code.startsWith('~mxChannelRoute = {'));
+  assert.ok(smoothing.implementation.code.includes('~mxSmoothWave = {'));
   for (const block of smoothing.implementation.code.split('\n\n')) assert.ok(sourceDefs.includes(block));
   assert.ok(smoothing.implementation.code.includes('SOS.ar'));
   assert.equal(smoothing.implementation.functions.filter(({ name }) => name.startsWith('SOS.ar')).length, 2);

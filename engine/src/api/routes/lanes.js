@@ -1,3 +1,4 @@
+import { MAX_CHANNELS } from '../../contract/schemas.js';
 import { laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { ApiError } from '../../contract/errors.js';
@@ -555,7 +556,7 @@ export function registerLaneRoutes(api, engine, variants) {
           z.strictObject({ ...version, after: z.string().min(1).nullable() }),
           z.strictObject({ ...version, bypass: z.boolean() }),
           z.strictObject({ ...version, channels: LaneChannels.nullable() }),
-          z.strictObject({ ...version, firstChannel: z.number().int().min(1).max(64) }),
+          z.strictObject({ ...version, firstChannel: z.number().int().min(1).max(MAX_CHANNELS) }),
           z.strictObject({ ...version, values: VariantValues }),
           z.strictObject({
             ...version,

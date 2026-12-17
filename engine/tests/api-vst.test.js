@@ -324,70 +324,81 @@ test('inserts de session : rappel du programme, plugin manquant, isolement, gén
   assert.ok(h.engine.log().lines.some((line) => line.text.includes('processus isolé du plug-in s’est arrêté')));
 });
 
-test('couloir à quatre canaux : déplacer un VST stéréo sans rouvrir son programme', async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scmixer-pair-'));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const file = path.join(dir, 'Pair.vst3');
-  await fs.writeFile(file, '');
-  const h = await startHarness({
-    engineOptions: { vstDirectory: dir, vstProbe, vstExtensionResolver: () => dir },
-    lang: {
-      reply: vstReply,
-      reject: (code) => {
-        if (code.includes('~mxVstOpen.') && code.includes(',nil)')) {
-          return 'VST3_LAYOUT : largeur demandée 4, entrées [2], sorties [2]';
-        }
+for (const width of [4, 66]) {
+  test('couloir de ' + width + ' canaux : déplacer un VST stéréo sans rouvrir son programme', async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scmixer-pair-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'Pair.vst3');
+    await fs.writeFile(file, '');
+    const h = await startHarness({
+      engineOptions: { vstDirectory: dir, vstProbe, vstExtensionResolver: () => dir },
+      lang: {
+        reply: vstReply,
+        reject: (code) => {
+          if (code.includes('~mxVstOpen.') && code.includes(',nil)')) {
+            return `VST3_LAYOUT : largeur demandée ${width}, entrées [2], sorties [2]`;
+          }
+        },
       },
-    },
+    });
+    t.after(() => h.close());
+    await h.sourceWithStages({
+      name: 'Paires',
+      inputs:
+        width === 66
+          ? Array.from({ length: 33 }, (_, i) => ({ first: 1 + 2 * i, width: 2 }))
+          : [
+              { first: 3, width: 2 },
+              { first: 1, width: 2 },
+            ],
+    });
+    const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.sourceId === 'src-1');
+    const base = '/api/lanes/' + lane.id;
+    const added = await h.call('POST', base + '/steps', {
+      type: 'vst3',
+      pluginPath: file,
+      revision: lane.revision,
+      after: lane.steps[0].id,
+    });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    const insert = (lane) => lane.steps.find((s) => s.type === 'vst3');
+    const step = insert(added.body.lane);
+    assert.equal(step.pluginWidth, 2);
+    const route = base + '/steps/' + step.id;
+    const patch = (firstChannel, revision = added.body.lane.revision) =>
+      h.call('PATCH', route, { firstChannel, revision });
+    assert.equal((await patch(width)).status, 400);
+    if (width === 66) {
+      const high = await patch(65);
+      assert.equal(high.status, 200, JSON.stringify(high.body.error));
+      assert.equal(insert(high.body.lane).firstChannel, 65);
+      return;
+    }
+    const moved = await patch(3);
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.equal(insert(moved.body.lane).generation, step.generation);
+    assert.equal(insert((await h.call('GET', base)).body).firstChannel, 3);
+    assert.deepEqual(moved.body.inverse, { firstChannel: 1 });
+    assert.ok(
+      h.langs
+        .at(-1)
+        .commands()
+        .some((c) => c.includes(`~mxVstChannels.("src-1","${step.id}",2)`)),
+    );
+    assert.equal((await patch(1)).status, 409);
+    await h.engine.stop();
+    await h.engine.start();
+    const restored = (await h.call('GET', base)).body;
+    assert.equal(insert(restored).firstChannel, 3);
+    assert.equal(insert(restored).pluginWidth, 2);
+    assert.equal(insert(restored).status, 'active');
+    assert.ok(
+      h.langs
+        .at(-1)
+        .commands()
+        .some((c) => c.includes('~mxVstOpen.') && c.includes(',2,2)')),
+    );
+    const undo = await patch(moved.body.inverse.firstChannel, restored.revision);
+    assert.equal(insert(undo.body.lane).firstChannel, 1);
   });
-  t.after(() => h.close());
-  await h.sourceWithStages({
-    name: 'Paires',
-    inputs: [
-      { first: 3, width: 2 },
-      { first: 1, width: 2 },
-    ],
-  });
-  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.sourceId === 'src-1');
-  const base = '/api/lanes/' + lane.id;
-  const added = await h.call('POST', base + '/steps', {
-    type: 'vst3',
-    pluginPath: file,
-    revision: lane.revision,
-    after: lane.steps[0].id,
-  });
-  assert.equal(added.status, 200, JSON.stringify(added.body));
-  const insert = (lane) => lane.steps.find((s) => s.type === 'vst3');
-  const step = insert(added.body.lane);
-  assert.equal(step.pluginWidth, 2);
-  const route = base + '/steps/' + step.id;
-  const patch = (firstChannel, revision = added.body.lane.revision) =>
-    h.call('PATCH', route, { firstChannel, revision });
-  assert.equal((await patch(4)).status, 400);
-  const moved = await patch(3);
-  assert.equal(moved.status, 200, JSON.stringify(moved.body));
-  assert.equal(insert(moved.body.lane).generation, step.generation);
-  assert.equal(insert((await h.call('GET', base)).body).firstChannel, 3);
-  assert.deepEqual(moved.body.inverse, { firstChannel: 1 });
-  assert.ok(
-    h.langs
-      .at(-1)
-      .commands()
-      .some((c) => c.includes(`~mxVstChannels.("src-1","${step.id}",2)`)),
-  );
-  assert.equal((await patch(1)).status, 409);
-  await h.engine.stop();
-  await h.engine.start();
-  const restored = (await h.call('GET', base)).body;
-  assert.equal(insert(restored).firstChannel, 3);
-  assert.equal(insert(restored).pluginWidth, 2);
-  assert.equal(insert(restored).status, 'active');
-  assert.ok(
-    h.langs
-      .at(-1)
-      .commands()
-      .some((c) => c.includes('~mxVstOpen.') && c.includes(',2,2)')),
-  );
-  const undo = await patch(moved.body.inverse.firstChannel, restored.revision);
-  assert.equal(insert(undo.body.lane).firstChannel, 1);
-});
+}

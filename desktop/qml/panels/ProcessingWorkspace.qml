@@ -47,6 +47,7 @@ Item {
         return out;
     }
 
+    readonly property var stageDsp: pageLoader.item?.stageDsp ?? null
     property var sheetRequest: null
     function openSheet(request) {
         sheetRequest = request

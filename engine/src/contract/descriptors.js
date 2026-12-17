@@ -963,6 +963,18 @@ for (const [scope, entries] of Object.entries(fixedStages)) {
   }
 }
 
+// La sélection appartient à l’étape du couloir, en dehors des réglages natifs de la source.
+for (const stage of [
+  ...Object.values(CATALOG.source),
+  ...Object.values(CATALOG.source.bandCompressor),
+  ...Object.values(CATALOG.internalSynthDefs),
+]) {
+  const models = stage.synthDefs ?? [stage.implementation];
+  if (models.some((model) => model?.mapping?.mxFirst === 'channels')) {
+    stage.laneFields = [...(stage.laneFields ?? []), { key: 'channels', label: 'Canaux traités' }];
+  }
+}
+
 /** Relie uniquement les contrôles réellement compilés aux champs du contrat. */
 export function graphStages(name, controls, nodes, variant) {
   const pattern = name.replace(/_([1-9]\d*)$/, '_{width}');
