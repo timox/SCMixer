@@ -1495,7 +1495,7 @@ Rectangle {
             // Lot 5 (V-18) : l'état de l'étape est l'interrupteur unique de l'en-tête de page.
             var toggle = child(page(), "stage-activation");
             compare(toggle.checked, false);
-            compare(toggle.stateText, "Inactif");
+            compare(toggle.stateText, "Contourné");
             state.outputs.master.sideHpf.enabled = true;
             testBridge.applyState(state);
             compare(toggle.checked, true);
@@ -2376,12 +2376,12 @@ Rectangle {
             var editor = child(page(), "stage-activation");
             tryVerify(function () { return editor.width > 0; });
             compare(child(page(), "param-inserted"), null);
-            compare(editor.stateText, "Inactif");
+            compare(editor.stateText, "Non inséré");
             mouseClick(editor);
             compare(patches().length, 1);
             compare(patches()[0].body.bypass, false);
             compare(patches()[0].body.inserted, true);
-            compare(editor.stateText, "Inactif", "état affiché avant confirmation");
+            compare(editor.stateText, "Non inséré", "état affiché avant confirmation");
             Object.assign(state.outputs.cue.compressor, patches()[0].body);
             testBridge.applyState(state);
             compare(editor.stateText, "Actif");

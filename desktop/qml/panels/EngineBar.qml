@@ -6,7 +6,7 @@ import "../controls"
 import SCMixer.Theme
 
 // Barre d'outils unique (lot 4) : marque, navigation fournie par la fenêtre, action principale de
-// l'écran, prise en cours, PANIC, Tout réinitialiser, réglages. L'état du moteur est dans la barre d'état.
+// l'écran, prise en cours, PANIC, Réinitialiser le mixage, réglages. L'état du moteur est dans la barre d'état.
 Rectangle {
     id: bar
     property var recordingResource: null
@@ -119,7 +119,7 @@ Rectangle {
         ConfirmButton {
             objectName: "bar-reset-all"
             implicitHeight: Theme.controlHeight
-            text: qsTr("Tout réinitialiser")
+            text: qsTr("Réinitialiser le mixage")
             confirmText: qsTr("Confirmer : tous les traitements et volumes")
             enabled: bar.connected && bar.running
             onConfirmed: bar.lifecycle("resetProcessing")

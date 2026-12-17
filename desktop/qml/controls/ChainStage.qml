@@ -20,7 +20,7 @@ Rectangle {
     objectName: "block-" + block.stage.stage
     activeFocusOnTab: true
     Accessible.role: Accessible.PageTab
-    Accessible.name: [...new Set([block.stage.label, Contract.activationLabel(block.stage.enabled), status.text].filter(Boolean))].join(", ")
+    Accessible.name: [...new Set([block.stage.label, Contract.activationLabel(block.stage.enabled, block.stage.inserted), status.text].filter(Boolean))].join(", ")
     Accessible.selected: block.current
     Accessible.onPressAction: block.picked()
     Keys.onReturnPressed: block.picked()
@@ -54,14 +54,14 @@ Rectangle {
         x: 6; y: 23; width: Math.max(0, parent.width - 12); elide: Text.ElideRight
         text: block.mismatch ? (block.mismatchStage.loadedModel || "…") + " ≠ " + block.mismatchStage.requestedModel
               : block.stage.members?.length ? block.stage.members.map(s => s.label).join(" · ")
-              : block.summary ?? (block.stage.variantName || block.stage.loadedModel || Contract.activationLabel(block.stage.enabled))
+              : block.summary ?? (block.stage.variantName || block.stage.loadedModel || Contract.activationLabel(block.stage.enabled, block.stage.inserted))
         color: block.mismatch ? Theme.warn : Theme.textSecondary
         font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
     }
     Text {
         visible: block.summary !== null
         x: 22; y: parent.height - height - 4
-        text: Contract.activationLabel(block.stage.enabled)
+        text: Contract.activationLabel(block.stage.enabled, block.stage.inserted)
         color: Theme.textSecondary
         font.pixelSize: Theme.fontCaption
     }

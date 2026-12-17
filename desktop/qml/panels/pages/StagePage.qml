@@ -153,9 +153,10 @@ Item {
                         Layout.alignment: Qt.AlignTop
                         label: ""
                         checked: body.active
-                        stateText: Contract.activationLabel(checked)
+                        stateText: Contract.activationLabel(checked, body.value?.inserted)
+                        hint: body.value?.inserted === false ? qsTr("Insérer") : checked ? qsTr("Contourner") : qsTr("Réactiver")
                         enabled: !!body.dspTarget
-                        Accessible.name: qsTr("État de l’étape %1").arg(body.title)
+                        Accessible.name: body.title + " · " + stateText + " · " + hint
                         onToggled: value => body.setActive(value)
                     }
                 }
@@ -194,8 +195,8 @@ Item {
                     ConfirmButton {
                         objectName: "stage-reset-all"
                         visible: !!body.dspTarget && body.sections.length > 0
-                        text: qsTr("Tout réinitialiser")
-                        confirmText: qsTr("Confirmer la réinitialisation")
+                        text: qsTr("Réinitialiser · %1").arg(body.title)
+                        confirmText: qsTr("Confirmer · %1").arg(body.title)
                         onConfirmed: body.resetAll()
                     }
                 }

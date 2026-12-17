@@ -339,7 +339,7 @@ TestCase {
             for (const stage of graphsFixture.outputs.master)
                 verify(!!findChild(pane,"block-" + stage.stage),stage.stage)
             compare(findChild(pane,"block-mix").gain, stateFixture.outputs.master.mix.volume)
-            verify(findChild(pane,"block-limiter").Accessible.name.includes("Inactif"))
+            verify(findChild(pane,"block-limiter").Accessible.name.includes("Non inséré"))
             for (const width of [1280,1440,355]) {
                 w.width = width
                 tryCompare(w,"width",width)

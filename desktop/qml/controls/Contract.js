@@ -130,8 +130,9 @@ function active(stageDescriptor, value, unavailable = []) {
     return value[s.field] === s.active;
 }
 
-function activationLabel(active) {
-    return active ? qsTr("Actif") : qsTr("Inactif");
+function activationLabel(active, inserted) {
+    if (inserted === false) return qsTr("Non inséré");
+    return active ? qsTr("Actif") : qsTr("Contourné");
 }
 
 function inputRange(input) {
