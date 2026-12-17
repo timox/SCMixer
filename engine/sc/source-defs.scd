@@ -430,7 +430,7 @@
       var splayLevel = lg.(\splayLevel, 1);
       var center = lg.(\center, 0);
       var levelComp = lg.(\levelComp, 0.5);
-      var level = volume * (1 - mute) * VarLag.kr(fadeGate, fadeSeconds, warp: \linear, start: 0);
+      var level = volume * (1 - mute) * if(UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) { 1 } { VarLag.kr(fadeGate, fadeSeconds, warp: \linear, start: 0) };
       var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {
         // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.
         var sides = Array.fill(w, { |i| ("pairSide" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });

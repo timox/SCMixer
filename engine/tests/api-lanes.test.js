@@ -1120,6 +1120,11 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
     { sampleFormat: 'other' },
   ])
     assert.equal((await h.call('POST', at + 'start', { ...data, ...change })).status, 400);
+  const master = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
+  const base = '/api/lanes/' + master.id + '/steps';
+  const added = await h.call('POST', base, { type: 'processing', stage: 'laneRecord', revision: master.revision });
+  const recorder = base + '/' + added.body.lane.steps.find((s) => s.stage === 'laneRecord').id + '/record/';
+  assert.equal((await h.call('POST', recorder + 'start')).status, 200);
   const saved = h.engine.session();
   let release;
   const prepared = new Promise((resolve) => {
@@ -1130,6 +1135,8 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
   const started = await h.call('POST', at + 'start', data);
   assert.equal(started.status, 200, JSON.stringify(started.body));
   try {
+    assert.equal(h.engine.state().masterRenderLane, lane.id);
+    assert.equal((await h.call('POST', recorder + 'stop')).status, 200);
     assert.equal(h.engine.state().masterRenderLane, lane.id);
     assert.equal((await h.call('POST', '/api/processing/reset', {})).status, 409);
     assert.equal((await h.call('POST', '/api/processing/panic', { enabled: true })).status, 200);

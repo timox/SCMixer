@@ -19,11 +19,15 @@
   direct = (channels == width) and: { file.sampleRate == ~mxServer.sampleRate };
   file.close;
   if(full) {
-    direct = true;
+    // scsynth -N maps a direct file onto buses 2..(channels+1). A wider
+    // file would alias the live snapshot's first private bus (Master sum).
+    // Stream that file at unity rate from a disk buffer instead.
+    direct = (2 + channels) <= ~mxServer.options.firstPrivateBus;
     if(channels > 256 or: { channels <= 0 }) { Error("Nombre de canaux du fichier incompatible").throw };
     // Decode at the original rate before the explicit interpolation pass.
     if(nativeRate != ~mxServer.sampleRate) {
       var decode = SynthDef(\mxDecodeFile, { Out.ar(0, In.ar(channels, channels)) });
+      if(direct.not) { path = filename.dirname +/+ "converted.wav" };
       File.use(filename ++ ".decode.scsyndef", "wb", { |f| f.write(decode.asBytes) });
       Score.write([[0,[\d_load,filename ++ ".decode.scsyndef"]],
         [0,[\s_new,\mxDecodeFile,1000,0,0]],
@@ -216,6 +220,6 @@
   if(direct.not) { finish = finish.add([\b_free, 0]) };
   Score.write(commands.collect { |cmd| [0, cmd] }.asArray ++ [finish], filename, (tempo:1));
   if(full) {
-    [frames,"master",channels,nativeRate,nativeFrames].join("|")
+    [frames,if(direct) { "master" } { "masterDisk" },channels,nativeRate,nativeFrames].join("|")
   } { frames.asString ++ if(direct) { "|input" } { "" } }
 }

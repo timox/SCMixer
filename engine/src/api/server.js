@@ -35,7 +35,10 @@ export function createServer({ engine, presets, variants, scDir }) {
     if (
       !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
       engine.masterRenderLane &&
-      !(req.method === 'POST' && /^\/(processing\/panic|lanes\/[^/]+\/render\/stop|recording\/stop)\/?$/.test(req.path))
+      !(
+        req.method === 'POST' &&
+        /^\/(processing\/panic|lanes\/[^/]+\/(render|steps\/[^/]+\/record)\/stop|recording\/stop)\/?$/.test(req.path)
+      )
     )
       return next(new ApiError('RECORDING_STATE', 409, 'Réglages verrouillés pendant le rendu Master.'));
     next();

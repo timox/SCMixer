@@ -238,7 +238,7 @@ function sourceMixFunctions() {
       signal('bus', 'Bus privé de la destination Master ou Cue.'),
       signal(
         'channelsArray',
-        'Signal stéréo après mixage multiplié par le gain de destination. masterSend vaut 1 par défaut. Le routage convertit les dB en amplitude et met le gain à zéro pour un envoi muet.',
+        'Signal stéréo après mixage multiplié par le gain de destination. Le rendu Master ignore le fondu de création de la source et fixe masterSend à 1. En direct, masterSend vaut 1 par défaut. Le routage convertit les dB en amplitude et met le gain à zéro pour un envoi muet.',
       ),
     ),
     fn(

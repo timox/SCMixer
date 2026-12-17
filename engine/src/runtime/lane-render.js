@@ -77,8 +77,8 @@ export async function renderLane({
     const [length, mode, sourceChannels, rate, count] = String(await prepare(score)).split('|');
     signal.throwIfAborted();
     const frames = Number(length);
-    const master = mode === 'master';
-    const direct = mode === 'input' || master;
+    const master = mode === 'master' || mode === 'masterDisk';
+    const direct = mode === 'input' || mode === 'master';
     if (Boolean(interpolation) !== master || (master && !interpolationModes.includes(interpolation)))
       throw Error('Mode de rendu incompatible.');
     const inputs = master ? Number(sourceChannels) : channels;

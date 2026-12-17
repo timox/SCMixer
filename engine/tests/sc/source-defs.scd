@@ -280,6 +280,18 @@ server.waitForBoot({
           frames = makeScore.("file","render",~mxOfflineDir +/+ ("master" ++ i ++ ".osc"),"source",nil,path);
           ("MX-MASTER " ++ frames).postln;
         };
+        // Canaux 7 et 8 sur les bus 8 et 9 si le fichier était lu en entrée directe.
+        path = ~mxOfflineDir +/+ "wide-input.wav";
+        file = SoundFile.new.headerFormat_("WAV").sampleFormat_("float").numChannels_(16).sampleRate_(server.sampleRate);
+        check.(file.openWrite(path), "entrée multicanale non écrite");
+        file.writeData(FloatArray.fill(16 * 4096,0.25)); file.close;
+        [0,1].do { |mute,i|
+          ~mxSources["file"][\nodes][\mix].set(\mute,mute);
+          server.sync;
+          frames = makeScore.("file","render",~mxOfflineDir +/+ ("wide" ++ i ++ ".osc"),"source",nil,path);
+          ("MX-WIDE " ++ frames).postln;
+        };
+        ~mxSources["file"][\nodes][\mix].set(\mute,0);
         setOut.(\master, \mix, outStage.(\mix, [\mixVolume, 0]));
         path = ~mxOfflineDir +/+ "mx-source-file-test.wav";
         // Sans source fichier sur le Master : lecture additive en pause, niveau divisé par deux.
