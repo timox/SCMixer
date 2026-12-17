@@ -123,6 +123,7 @@ Styled.Dialog {
                     visible: choice.indexInDraft >= 0
                     ValueField {
                         id: gain
+                        objectName: "lane-level-" + Presentation.destinationId(choice.modelData)
                         unit: "dB"
                         color: sendSheet.highlightedKeys.includes("levelDb") ? Theme.focusRing : Theme.textPrimary
                         HoverHandler {

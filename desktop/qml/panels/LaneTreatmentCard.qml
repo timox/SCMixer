@@ -135,7 +135,7 @@ Button {
                 elide: Text.ElideRight
                 color: Theme.textStrong
                 font.weight: Font.DemiBold
-                font.pixelSize: Theme.fontCaption
+                font.pixelSize: Theme.fontSmall
             }
             Badge {
                 visible: card.kind === "synth" || card.plugin

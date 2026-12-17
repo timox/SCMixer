@@ -1064,6 +1064,54 @@ Rectangle {
             verify(!tab.settingsVisible)
         }
 
+        function test_routingBlock() {
+            const lanes = mapLanes().slice(0,2)
+            lanes[0].name = "Renoise"
+            lanes[0].width = 4
+            lanes[0].destinations = [{kind:"lane",laneId:"voice",levelDb:-3,channelMap:[{from:3,to:1},{from:4,to:2}]}]
+            lanes[0].destinationTargets = [{kind:"lane",laneId:"voice",width:2}]
+            lanes[1].steps = lanes[1].steps.slice(0,1)
+            lanes.push({id:"voice",name:"Voix",kind:"bus",width:2,revision:1,steps:[],
+                        destinations:[{kind:"lane",laneId:"map-master",channelMap:[{from:1,to:1},{from:2,to:2}]}]})
+            targets.laneData = lanes
+            openMap()
+            const view = laneView()
+            try {
+                view.openLane("map-src")
+                const canvas = child(view,"lane-map-canvas")
+                canvas.fit()
+                waitForPolish(view); waitForRendering(view)
+                const send = inMap(view,"lane-portal-map-src#to#voice")
+                compare(send.subtitle,"Avant Mix · 3:1, 4:2")
+                compare(inMap(view,"lane-portal-voice#from#map-src").subtitle,"3:1, 4:2")
+                compare(inMap(view,"lane-portal-voice#to#map-master").subtitle,"1:1, 2:2")
+                compare(inMap(view,"lane-backdrop-map-src").color,Theme.laneSourceTint)
+                compare(inMap(view,"lane-backdrop-voice").color,Theme.laneBusTint)
+                compare(inMap(view,"lane-backdrop-map-master").color,Theme.laneOutputTint)
+                verify(inMap(view,"lane-routing-voice").visible)
+                verify(!inMap(view,"lane-routing-map-master").visible)
+                verify(testBridge.captureMeasures(root.Window.window,"transit"))
+                mouseClick(inMap(view,"lane-edit-routing-map-src"))
+                tryVerify(() => !!findChild(root.Window.window.contentItem,"lane-map-lane/voice")?.visible)
+                const overlay = root.Window.window.contentItem
+                compare(findChild(overlay,"lane-map-lane/voice").text,"3:1, 4:2")
+                const gain = findChild(overlay,"lane-level-lane/voice")
+                const apply = findChild(overlay,"lane-save-destinations")
+                verify(!apply.enabled)
+                targets.change = null
+                gain.forceActiveFocus()
+                gain.selectAll()
+                keyClick("-")
+                keyClick("6")
+                tryVerify(() => apply.enabled)
+                mouseClick(apply)
+                tryVerify(() => !!targets.change)
+                compare(targets.change.values[0].levelDb,-6)
+                compare(targets.change.values[0].channelMap,[{from:3,to:1},{from:4,to:2}])
+                targets.change.done(null,"Refus de test")
+            } finally { root.standalone = true }
+        }
+
         function test_lanePortalDirection() {
             const lanes = mapLanes().slice(0,2)
             lanes[0].name = "rerenoise"
@@ -1080,6 +1128,10 @@ Rectangle {
                 const send = inMap(view,"lane-portal-map-src#to#map-master")
                 const incoming = inMap(view,"lane-portal-map-master#from#map-src")
                 const muted = inMap(view,"lane-portal-map-src#to#cue")
+                child(view,"lane-map-canvas").fit()
+                waitForPolish(view); waitForRendering(view)
+                compare(send.pathLabel,"Mix stéréo · 1:1, 2:2")
+                compare(muted.level,"Muet")
                 compare(send.direction,"Vers")
                 compare(incoming.direction,"Depuis")
                 verify(send.linkLine !== incoming.linkLine)
@@ -1087,6 +1139,13 @@ Rectangle {
                 compare(muted.contentItem.opacity,1)
                 verify(!inMap(view,"lane-portal-map-master#phys").navigable)
                 verify(testBridge.captureMeasures(root.Window.window,"renvois"))
+                const group = inMap(view,"lane-routing-map-src")
+                const before = group.y
+                mouseDrag(group,group.width / 4,Theme.laneMapNodeHeaderHeight / 2,0,45)
+                tryVerify(() => group.y > before + 10)
+                const placed = inMap(view,"lane-map-lane-map-src").layout.positions
+                compare(placed[muted.node.id].y - placed[send.node.id].y,Theme.laneMapPortalHeight)
+                view.resetPlacements("map-src")
             } finally { root.standalone = true }
         }
 

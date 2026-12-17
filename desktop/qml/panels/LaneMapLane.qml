@@ -80,7 +80,7 @@ Item {
     }
     function moveNode(id, delta) {
         if (!dragOrigin[id]) {
-            const p = layout.positions[id]
+            const p = id === "#routing" ? layout.routing : layout.positions[id]
             if (!p) return
             dragOrigin = Object.assign({}, dragOrigin, {[id]: {x: p.x, y: p.y}})
         }
@@ -99,12 +99,21 @@ Item {
 
     // ---- Cadre du couloir : titre, compte, « Cadrer ↗ » ; on le déplace par son titre ----
     LaneBackdrop {
+        id: backdrop
+        objectName: "lane-backdrop-" + laneItem.laneId
         kind: laneItem.lane?.kind ?? ""
         radius: Theme.radiusCard
         border.color: laneItem.view.currentLane === laneItem.laneId ? Theme.accent : Theme.borderStrong
     }
     Item {
         id: frameHeader
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Theme.laneMapLinkWidthSelected
+            topLeftRadius: Theme.radiusCard
+            topRightRadius: Theme.radiusCard
+            color: backdrop.header
+        }
         TapHandler {
             onSingleTapped: laneItem.view.selectLaneOnly(laneItem.laneId)
             onDoubleTapped: laneItem.view.openLane(laneItem.laneId)
@@ -126,12 +135,20 @@ Item {
             width: parent.width - 2 * Theme.laneMapGroupPadding
             height: parent.height
             spacing: Theme.space2
+            Rectangle {
+                width: Theme.space1
+                height: Theme.subtleHeight
+                color: backdrop.stripe
+                radius: Theme.radiusTag
+            }
             LaneKindBadge { kind: laneItem.lane?.kind ?? "" }
             Label {
+                Layout.maximumWidth: frameHeader.width / 2
+                elide: Text.ElideRight
                 text: laneItem.map?.name ?? ""
                 color: Theme.textStrong
                 font.weight: Font.DemiBold
-                font.pixelSize: Theme.fontCaption
+                font.pixelSize: Theme.fontTitle
             }
             Label {
                 Layout.fillWidth: true
@@ -348,6 +365,46 @@ Item {
             }
         }
 
+        Rectangle {
+            id: routing
+            readonly property var box: laneItem.layout.routing
+            objectName: "lane-routing-" + laneItem.laneId
+            visible: !!box
+            x: box?.x ?? 0
+            y: box?.y ?? 0
+            width: box?.w ?? 0
+            height: box?.h ?? 0
+            radius: Theme.radiusCard
+            color: Theme.bgSurface
+            border.color: Theme.catOutLine
+            z: 1
+            RowLayout {
+                x: Theme.space3
+                width: parent.width - 2 * x
+                height: Theme.laneMapNodeHeaderHeight
+                Label {
+                    text: qsTr("Routage")
+                    color: Theme.textStrong
+                    font.pixelSize: Theme.fontNormal
+                    font.weight: Font.DemiBold
+                    Layout.fillWidth: true
+                    DragHandler {
+                        target: null
+                        onActiveTranslationChanged: laneItem.moveNode("#routing", activeTranslation)
+                        onActiveChanged: if (!active) laneItem.releaseNode("#routing")
+                    }
+                }
+                ActionButton {
+                    objectName: "lane-edit-routing-" + laneItem.laneId
+                    text: qsTr("Régler")
+                    variant: "subtle"
+                    Accessible.name: qsTr("Régler les envois de %1").arg(laneItem.map?.name ?? "")
+                    enabled: laneItem.view.editable
+                    onClicked: laneItem.view.editDestinations(laneItem.laneId)
+                }
+            }
+        }
+
         // Nœuds.
         Repeater {
             model: laneItem.map?.nodes ?? []
@@ -447,8 +504,9 @@ Item {
                         lit: laneItem.hoveredPortal === node.modelData.id
                         onHoveredChanged: laneItem.hoveredPortal = hovered ? node.modelData.id : (laneItem.hoveredPortal === node.modelData.id ? "" : laneItem.hoveredPortal)
                         onMenuRequested: (item, position) => laneItem.canvas.menus.openPortal(node.modelData, laneItem.laneId, item, position)
-                        onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
-                        onDragEnded: laneItem.releaseNode(node.modelData.id)
+                        readonly property string placementId: node.modelData.kind === "send" ? "#routing" : node.modelData.id
+                        onDragMoved: delta => laneItem.moveNode(placementId, delta)
+                        onDragEnded: laneItem.releaseNode(placementId)
                     }
                 }
                 // Poignées d'entrée et de sortie (cercles creux).
