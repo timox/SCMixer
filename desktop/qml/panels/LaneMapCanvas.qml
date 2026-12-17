@@ -221,7 +221,7 @@ Item {
                     Text {
                         id: hiddenLabel
                         anchors.verticalCenter: parent.verticalCenter
-                        text: map.view.revealHidden ? qsTr("étapes contournées affichées") : qsTr("%1 contournées masquées").arg(map.hiddenTotal)
+                        text: map.view.revealHidden ? qsTr("Visibles") : qsTr("%1 masqués").arg(map.hiddenTotal)
                         color: Theme.bypass
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.fontMonoTiny
@@ -230,7 +230,7 @@ Item {
                     Text {
                         id: hiddenAction
                         anchors.verticalCenter: parent.verticalCenter
-                        text: map.view.revealHidden ? qsTr("Cacher") : qsTr("Afficher")
+                        text: map.view.revealHidden ? qsTr("Masquer les contournés") : qsTr("Afficher les contournés")
                         color: Theme.textPrimary
                         font.pixelSize: Theme.fontSmall
                     }

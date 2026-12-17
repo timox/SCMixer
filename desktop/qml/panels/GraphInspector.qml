@@ -136,7 +136,7 @@ ScrollView {
                     text: inspector.isBus ? inspector.busSummary : inspector.isNode ? qsTr("Nœud #%1 · %2 · %3").arg(inspector.record.nodeId)
                         .arg(inspector.record.synthDef).arg(Theme.graphBadgeKinds[Theme.graphBadgeKind(inspector.entry.kind)].label)
                         + (inspector.record.hints?.processingActive === true ? qsTr(" · Actif")
-                           : inspector.record.hints?.processingActive === false ? qsTr(" · Inactif") : "") : ""
+                           : inspector.record.hints?.processingActive === false ? qsTr(" · Contourné") : "") : ""
                     wrapMode: Text.Wrap
                 }
             }

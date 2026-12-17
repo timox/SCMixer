@@ -88,7 +88,7 @@ Button {
         return result.slice(0, 2)
     }
     // Vocabulaire du design system (Couloirs § 1 et § 9.2 bis) : une étape est active ou contournée.
-    readonly property string stateText: alert || (bypassed ? qsTr("Contournée") : qsTr("Actif"))
+    readonly property string stateText: alert || (bypassed ? qsTr("Contourné") : qsTr("Actif"))
     Accessible.name: text + " · " + stateText
     background: Shape {
         preferredRendererType: Shape.CurveRenderer
@@ -194,7 +194,7 @@ Button {
             spacing: Theme.space1
             Badge {
                 objectName: "lane-state-" + card.modelData.id
-                text: "● " + (card.bypassed ? qsTr("Contournée") : qsTr("Actif"))
+                text: "● " + (card.bypassed ? qsTr("Contourné") : qsTr("Actif"))
                 tone: card.bypassed ? "bypass" : "ok"
             }
             ActionButton {

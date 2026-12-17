@@ -1116,8 +1116,14 @@ ColumnLayout {
             onClicked: view.inspectorOpen = checked
         }
         ActionButton {
-            text: qsTr("Annuler")
+            text: view.width < 1100 ? qsTr("Annuler modification") : qsTr("Annuler la dernière modification")
             objectName: "lane-undo"
+            Styled.ToolTip.visible: hovered || visualFocus
+            Styled.ToolTip.text: {
+                const lane = view.lanes.find(l => l.id === view.undo?.lane)
+                const step = lane?.steps?.find(s => s.id === view.undo?.step)
+                return qsTr("Annuler la dernière modification") + (view.undo ? " · " + (lane?.name || view.undo.lane) + (step ? " · " + view.title(lane,step) : "") : "")
+            }
             enabled: view.editable && !!view.undo
             onClicked: view.reverse()
         }
@@ -1490,7 +1496,7 @@ ColumnLayout {
                         Label {
                             width: parent.width
                             text: [view.currentStep?.plugin?.path,
-                                   view.currentStep?.bypass ? qsTr("Contournée") : "",view.currentStep?.reason].filter(Boolean).join("\n")
+                                   view.currentStep?.bypass ? qsTr("Contourné") : "",view.currentStep?.reason].filter(Boolean).join("\n")
                             visible: text.length > 0
                             color: Theme.textPrimary
                             wrapMode: Text.WrapAnywhere

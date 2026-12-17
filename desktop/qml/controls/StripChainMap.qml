@@ -1,4 +1,5 @@
 import QtQuick
+import "Contract.js" as Contract
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import SCMixer.Theme
@@ -39,7 +40,7 @@ RowLayout {
             Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
             Layout.preferredHeight: caption.implicitHeight + Theme.space1
             readonly property bool mismatch: !!modelData.requestedModel && modelData.inserted !== false && modelData.loadedModel !== modelData.requestedModel
-            Accessible.name: modelData.label + " · " + (mismatch ? qsTr("Modèle non confirmé") : modelData.enabled ? qsTr("Actif") : qsTr("Inactif"))
+            Accessible.name: modelData.label + " · " + (mismatch ? qsTr("Modèle non confirmé") : Contract.activationLabel(modelData.enabled, modelData.inserted))
             hoverEnabled: true
             Styled.ToolTip.visible: hovered || visualFocus
             Styled.ToolTip.text: Accessible.name

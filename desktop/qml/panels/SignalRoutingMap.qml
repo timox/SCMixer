@@ -317,7 +317,7 @@ Flickable {
                 detail:modelData.readerCard ? view.shortPorts(modelData.node)
                     : detailed ? view.detailLines(modelData.node).join("\n") : ""
                 opacity: processingActive === false ? Theme.graphInactiveOpacity : 1
-                tooltip:entry.label + (processingActive === true ? qsTr(" · Actif") : processingActive === false ? qsTr(" · Inactif") : "")
+                tooltip:entry.label + (processingActive === true ? qsTr(" · Actif") : processingActive === false ? qsTr(" · Contourné") : "")
                     + (signalLabel ? "\n" + signalLabel : "")
                     +"\n#"+modelData.node.nodeId+" "+modelData.node.synthDef+"\n"+portsText
                 Rectangle {

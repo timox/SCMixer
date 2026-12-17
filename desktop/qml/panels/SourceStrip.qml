@@ -66,6 +66,8 @@ Rectangle {
                 AbstractButton {
                     anchors.fill: parent; Accessible.name: qsTr("Modifier la source %1").arg(strip.name)
                     background: Rectangle { color: "transparent"; border.color: parent.visualFocus ? Theme.focusRing : "transparent" }
+                    Styled.ToolTip.visible: hovered || visualFocus
+                    Styled.ToolTip.text: strip.name + " · " + strip.sourceId
                     onClicked: strip.editRequested()
                 }
             }
