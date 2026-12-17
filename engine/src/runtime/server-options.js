@@ -14,8 +14,8 @@ import { ATTACK_MS_MAX, LIMITER_DUR_MAX_MS, MAX_CHANNELS, PITCH_WINDOW_MAX_SECON
  *    stéréo par sortie 4 = 8, plus les largeurs des sources et une commande mono par source. Au maximum :
  *    264 + 8 + 256 + 256 = 784.
  *  - interconnexions (numWireBufs) : maximum de sorties audio vivantes d'un SynthDef. Mesuré :
- *    mx_dyn_w = 5 w + 4 dès deux canaux (2 : 14, 3 : 19, 8 : 44, 64 : 324, 256 : 1284) ;
- *    pitch/eq/hp4/lp4/lpmoog 2 w + 1, in/mix environ w + 26 ; SynthDefs de sortie : maximum de 14.
+ *    mx_dyn_w = 6 w + 4 dès deux canaux (2 : 16, 3 : 22, 8 : 52, 64 : 388, 256 : 1540) ;
+ *    pitch/eq/hp4/lp4/lpmoog 3 w + 1, in/mix environ w + 26 ; SynthDefs de sortie : maximum de 14.
  *  - nœuds : 1 groupe + 10 Synths par source = 11 ; moteur : root, groupe par défaut, 3 groupes,
  *    2 lecteurs, 10 traitements, 2 compresseurs, 2 limiteurs, 2 écrivains et 1 sonde = 24.
  *  - mémoire temps réel : tampons de lignes à retard des UGens (PitchShift, DelayN, Limiter) et
@@ -77,7 +77,7 @@ function assertInt(name, value, min, max) {
 
 /** Interconnexions audio vivantes au plus pour un SynthDef de source de largeur `width` (mesure sclang). */
 export function wireBufsNeeded(width) {
-  return Math.max(5 * width + 4, OUTPUT_WIRE_BUFS);
+  return Math.max(6 * width + 4, OUTPUT_WIRE_BUFS);
 }
 
 function pitchBytesPerChannel(sampleRate) {

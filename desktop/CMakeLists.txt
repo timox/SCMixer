@@ -205,6 +205,7 @@ qt_add_qml_module(scmixer
         qml/panels/LaneStepInspector.qml
         qml/panels/LaneLibrary.qml
         qml/panels/LaneChannelField.qml
+        qml/panels/LaneChannelChoice.qml
         qml/panels/LaneDestinations.qml
         qml/panels/LaneView.qml
         qml/panels/StageSpectrumProbe.qml

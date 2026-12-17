@@ -53,6 +53,7 @@ export class VstRack {
       const i = positions.get(record.instanceId);
       if (i === undefined) continue;
       record.bypass = steps[i].bypass;
+      record.firstChannel = steps[i].firstChannel ?? 1;
       record.beforeStep = steps[i + 1]?.id;
       record.beforeStage = steps.slice(i + 1).find((s) => s.type === 'processing')?.stage ?? record.beforeStage;
     }

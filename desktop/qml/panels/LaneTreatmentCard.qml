@@ -47,6 +47,8 @@ Button {
     readonly property string alert: refused ? card.controller.message : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
     readonly property var rows: {
         let result = card.controller?.keySettings(lane, modelData) || []
+        if (plugin && modelData.pluginWidth)
+            result.push([qsTr("Canaux traités"), card.controller.channelRange(modelData.firstChannel ?? 1, modelData.pluginWidth)])
         if (modelData.stage === "laneFile") {
             const f = modelData.settings
             return [[qsTr("Lecture"), !f.path ? qsTr("Aucun fichier") : f.playing && !bypassed ? (f.replace ? qsTr("Remplacement") : qsTr("Mélange")) : qsTr("Pause")],
@@ -72,6 +74,10 @@ Button {
             result.push([qsTr("Bandes"), String(modelData.bands?.length ?? "—")], [qsTr("Coupures"), (modelData.bands || []).slice(0, -1).map(b => Theme.formatValue(b.toHz, "Hz", 1)).join(" · ") || "—"])
         if (modelData.type === "selector")
             result.push([qsTr("Écoute"), modelData.selectedB ? qsTr("Point B") : qsTr("Point A")])
+        if (modelData.channels) {
+            const range = modelData.channels
+            result.unshift([qsTr("Canaux traités"), card.controller.channelRange(range.first, range.width)])
+        }
         if (dynamicStep)
             result.splice(1, 1, [qsTr("Réduction"), gainText])
         return result.slice(0, 2)

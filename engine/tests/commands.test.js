@@ -73,7 +73,10 @@ test("étages à une seule SynthDef : champ seul ; étages de la SynthDef d'entr
   assert.match(code, /key: \\input, def: \\in, controls: \(mul: 1, add: 0, controlLag: 0\)/);
   assert.match(code, /key: \\inputGain, def: \\inputGain, controls: \(gain: 1, dcBlock: 0, controlLag: 0\)/);
   assert.match(code, /key: \\pitch, def: \\pitch, controls: \(semitones: 0, blend: -1, level: 1, windowSize: 0\.2, /);
-  assert.match(code, /key: \\smoothing, def: \\smoothing, controls: \(enabled: 0, amount: 0\.5, controlLag: 0\)/);
+  assert.match(
+    code,
+    /key: \\smoothing, def: \\smoothing, controls: \(enabled: 0, amount: 0\.5, controlLag: 0, mxFirst: 0, mxCount: 256\)/,
+  );
   assert.match(code, /\bband1Freq: 1000\b/);
 });
 

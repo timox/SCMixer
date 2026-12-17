@@ -214,6 +214,8 @@ for (const width of [1, 2, 3]) {
     const name = `mx_${kind}_${width}`;
     test(`SynthDef ${name} : contrôles et défauts du contrat`, async () => {
       const expected = sourceExpected(kind);
+      if (['smoothing', 'inputCompressor', 'eq', 'pitch', 'dyn'].includes(kind))
+        expected.push(['mxFirst', 0], ['mxCount', 256]);
       if (kind === 'mix') expected.push(['masterSend', 1], ['cueOverride', -1]);
       if (kind === 'mix' && width > 1)
         expected.push(...Array.from({ length: width }, (_, i) => ['pairSide' + i, i % 2 ? 1 : -1]));
@@ -229,6 +231,7 @@ for (const width of [1, 2, 3]) {
         const list = Object.entries(values)
           .filter(([key]) => !['model', 'inserted'].includes(key) && model.gui.includes(key))
           .map(([key, value]) => [key, num(value)]);
+        list.push(['mxFirst', 0], ['mxCount', 256]);
         checkControls((await defs()).get(name), list, [...structural, ...(model.actions || [])], name);
       });
     }
@@ -534,7 +537,7 @@ test('graphe compilé : plage native et lien de réglage d’une copie appliqué
   ];
   const [native] = graphStages('mx_hpHPF_2', controls, nodes);
   assert.deepEqual(native.nodeRange, { from: 0, to: 1 });
-  assert.equal(native.sourceRanges.length, 2);
+  assert.equal(native.sourceRanges.length, 3);
   assert.equal(controls[1].setting, null);
   const copy = { scope: 'source', stage: 'hp', model: 'HPF', def: 'mx_variant_test_{width}' };
   const copied = [{ name: 'freq' }];
@@ -565,4 +568,27 @@ test('spectre de couloir : SynthDefs introspectées en mono, stéréo et trois c
       ),
     );
   }
+});
+
+test('sélection des canaux : extrait commun, commandes et arguments des traitements compatibles', () => {
+  const { source, output, internalSynthDefs } = buildParameterCatalog();
+  for (const model of [
+    source.eq.implementation,
+    source.pitch.implementation,
+    source.smoothing.implementation,
+    source.inputCompressor.implementation,
+    source.bandCompressor.low.implementation,
+    ...source.hp.synthDefs,
+    ...source.lp.synthDefs,
+    internalSynthDefs['mx_laneClip_{width}'].implementation,
+  ]) {
+    assert.match(model.code, /~mxChannelRoute =/);
+    assert.equal(model.mapping.mxFirst, 'channels');
+    assert.equal(model.mapping.mxCount, 'channels');
+    assert.ok(model.calls.some((c) => c.name === 'Select.ar'));
+  }
+  assert.doesNotMatch(output.eq.implementation.code, /mxChannelRoute/);
+  const controls = [{ name: 'mxFirst' }, { name: 'mxCount' }];
+  graphStages('mx_hpHPF_2', controls, []);
+  for (const c of controls) assert.equal(c.setting.field, 'channels');
 });

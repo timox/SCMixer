@@ -72,7 +72,9 @@ export class MutationTransaction {
       .join('; ');
     // Les nœuds d'analyse suivent la fin des couloirs : reconstruits dans la même commande que la mutation.
     const previousPoints = new Set(ctx.laneSpectrum);
-    const spectrumPoints = new Set([...previousPoints].filter((point) => !spectrumPointProblem(session.lanes, point)));
+    const spectrumPoints = new Set(
+      [...previousPoints].filter((point) => !spectrumPointProblem(session.lanes, point, session.sources)),
+    );
     const spectrumCode = processingCode && ctx.laneSpectrum?.size ? laneSpectrumCode(session, spectrumPoints) : '';
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#host.sizing());

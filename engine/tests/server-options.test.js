@@ -19,25 +19,25 @@ test('dimensionnement par défaut (256 sources, largeur 256, 48 kHz) : valeurs �
     numInputBusChannels: 256,
     numOutputBusChannels: 8,
     numAudioBusChannels: 1024, // besoin 784 (264 + 8 + 256 + 256), puissance de deux suivante
-    numWireBufs: 2048, // besoin mesuré 1284 (mx_dyn_256), marge 25 % = 1605, puissance de deux suivante
+    numWireBufs: 2048, // besoin mesuré 1540 (mx_dyn_256), marge 25 % = 1925, puissance de deux suivante
     maxNodes: 8192, // besoin 11 x 256 + 24 = 2840, marge 50 % = 4260, puissance de deux suivante
     memSize: 163840, // Ko : 106 576 060 octets de besoin (dont une sonde transitoire de largeur 256 ; Synths mis à l'échelle des UGens de 8b-2) x 1,5, arrondi au multiple de 8192 Ko
     blockSize: 64,
   });
 });
 
-test("les besoins sont ceux de l'audit : bus 784, interconnexions 1284, nœuds 2840", () => {
+test("les besoins sont ceux de l'audit : bus 784, interconnexions 1540, nœuds 2840", () => {
   const needs = serverNeeds({ maxSourceWidth: 256, maxSources: 256 });
   assert.equal(needs.audioBuses, 784);
-  assert.equal(needs.wireBufs, 1284);
+  assert.equal(needs.wireBufs, 1540);
   assert.equal(needs.nodes, 2840);
   assert.equal(needs.firstPrivateBus, 264);
 });
 
-test('wireBufsNeeded : borne mesurée par sclang (5 w + 4, au moins 14 pour les SynthDefs de sortie)', () => {
-  assert.equal(wireBufsNeeded(256), 1284);
-  assert.equal(wireBufsNeeded(64), 324);
-  assert.equal(wireBufsNeeded(8), 44);
+test('wireBufsNeeded : borne mesurée par sclang (6 w + 4, au moins 14 pour les SynthDefs de sortie)', () => {
+  assert.equal(wireBufsNeeded(256), 1540);
+  assert.equal(wireBufsNeeded(64), 388);
+  assert.equal(wireBufsNeeded(8), 52);
   assert.equal(wireBufsNeeded(1), 14);
 });
 
@@ -141,8 +141,8 @@ test(
       max: Number(m[3]),
     }));
     assert.ok(
-      rows.some((r) => r.width === 256 && r.name === 'mx_dyn_256' && r.max === 1284),
-      'mx_dyn_256 doit mesurer 1284',
+      rows.some((r) => r.width === 256 && r.name === 'mx_dyn_256' && r.max === 1540),
+      'mx_dyn_256 doit mesurer 1540',
     );
     for (const row of rows) {
       const bound = wireBufsNeeded(row.width);

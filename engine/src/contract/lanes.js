@@ -1,3 +1,4 @@
+import { MAX_CHANNELS } from './channel-limits.js';
 import { z } from 'zod';
 import { ProcessingVariantSnapshot } from './schemas.js';
 
@@ -92,10 +93,23 @@ export const defaultLaneRecord = () => ({ sampleFormat: 'int24' });
 
 export const defaultLaneClip = () => ({ thresholdDb: 0, soft: false, startPct: 80, oversample: false });
 
+export const LaneChannels = z.strictObject({
+  first: channel.max(MAX_CHANNELS),
+  width: z.union([z.literal(1), z.literal(2)]),
+});
+export function canRouteChannels(lane, step) {
+  return (
+    step.type === 'processing' &&
+    step.scope !== 'output' &&
+    (step.custom || lane.kind === 'source') &&
+    ['smoothing', 'inputCompressor', 'hp', 'lp', 'pitch', 'eq', 'bandCompressor', 'laneClip'].includes(step.stage)
+  );
+}
 export const LaneStep = z.discriminatedUnion('type', [
   z.strictObject({
     ...base,
     type: z.literal('processing'),
+    channels: LaneChannels.optional(),
     stage: id,
     model: id,
     variantId: id.optional(),
@@ -108,7 +122,7 @@ export const LaneStep = z.discriminatedUnion('type', [
     ...base,
     type: z.literal('vst3'),
     // Premier canal de la source envoyé à l'effet (1 par défaut) ; les autres canaux passent tels quels.
-    firstChannel: z.number().int().min(1).max(64).optional(),
+    firstChannel: z.number().int().min(1).max(MAX_CHANNELS).optional(),
     plugin: z.strictObject({
       classId: id,
       path: id,
@@ -271,6 +285,8 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
     let pending;
     for (const [j, step] of steps.entries()) {
       unique(step.id, [...path, j, 'id']);
+      if (step.channels && !canRouteChannels(lane, step))
+        ctx.addIssue({ code: 'custom', path: [...path, j], message: 'Affectation de canaux impossible.' });
       if (
         step.stage === 'laneTone' &&
         (!step.custom ||
@@ -389,15 +405,24 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
  * sur le son : un nœud lit le bus, sans l'écrire.
  */
 export function parseSpectrumPoint(point) {
-  const at = point.indexOf('@');
-  return at < 0 ? { laneId: point, after: null } : { laneId: point.slice(0, at), after: point.slice(at + 1) };
+  const range = /#([1-9]\d{0,2}):([12])$/.exec(point);
+  const base = range ? point.slice(0, range.index) : point;
+  const at = base.indexOf('@');
+  const result = at < 0 ? { laneId: base, after: null } : { laneId: base.slice(0, at), after: base.slice(at + 1) };
+  if (range) result.channels = { first: Number(range[1]), width: Number(range[2]) };
+  return result;
 }
 
 /** Raison pour laquelle un point ne peut pas être mesuré dans `lanes`, ou null s'il est valide. */
-export function spectrumPointProblem(lanes, point) {
-  const { laneId, after } = parseSpectrumPoint(point);
+export function spectrumPointProblem(lanes, point, sources = []) {
+  const { laneId, after, channels } = parseSpectrumPoint(point);
   const lane = lanes.find((l) => l.id === laneId);
   if (!lane) return `Couloir inconnu : ${laneId}.`;
+  if (channels) {
+    const root = rootLane(lanes, lane);
+    const width = root?.kind === 'source' ? sources.find((s) => s.id === root.sourceId)?.width : (root?.width ?? 2);
+    if (!width || channels.first + channels.width - 1 > width) return 'Canaux de mesure hors du couloir.';
+  }
   if (after === null || after === 'entry') return null;
   const step = lane.steps.find((s) => s.id === after);
   if (!step) return `Étape inconnue dans ce couloir : ${after}.`;

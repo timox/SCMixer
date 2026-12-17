@@ -381,7 +381,7 @@ paths:
                 pluginPath: { type: string, description: Chemin absolu du fichier ou bundle .vst3 }
                 beforeStage: { const: mix }
                 beforeStep: { type: string, minLength: 1, description: Identifiant de l’étape de source à précéder. La destination par défaut est le mix. }
-                firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal de la source traité par l’effet quand il est plus étroit que la source (1 par défaut). }
+                firstChannel: { type: integer, minimum: 1, maximum: 256, description: Premier canal de la source traité par l’effet quand il est plus étroit que la source (1 par défaut). }
       responses:
         '200': { $ref: '#/components/responses/VstInsert' }
         '201': { $ref: '#/components/responses/VstInsert' }
@@ -666,7 +666,8 @@ paths:
       description: >
         Ensemble des points dont le moteur mesure le spectre en tiers d’octave (événement laneSpectrum). Un point
         est « couloir » (fin du couloir, avant ses envois), « couloir@entry » (entrée, y compris dans une bande) ou « couloir@étape » (juste après cette étape). La
-        mesure n’a aucun effet sur le son. Vide tant que le moteur ne tourne pas ; un redémarrage le vide.
+        mesure n’a aucun effet sur le son. Le suffixe optionnel « #premier:largeur » isole un canal ou deux canaux
+        consécutifs (par exemple « #3:2 » pour 3–4), numérotés à partir de 1. Vide tant que le moteur ne tourne pas ; un redémarrage le vide.
       responses:
         '200':
           description: État de l’analyse
@@ -1999,10 +2000,23 @@ components:
           after: { type: array, items: { type: [string, 'null'] } }
           variantId: { type: string }
           pointsAfter: { type: object, additionalProperties: { type: array, items: { type: string } } }
+    LaneChannels:
+      type: object
+      additionalProperties: false
+      required: [first, width]
+      properties:
+        first: { type: integer, minimum: 1, maximum: 256 }
+        width: { enum: [1, 2] }
     LaneStepEdit:
       type: object
       additionalProperties: false
       properties:
+        channels:
+          description: Canaux du traitement, null pour tous les canaux.
+          oneOf:
+            - { $ref: '#/components/schemas/LaneChannels' }
+            - { type: 'null' }
+        firstChannel: { type: integer, minimum: 1, maximum: 256, description: Premier canal du couloir pour un VST3 actif plus étroit. }
         after: { type: [string, 'null'], minLength: 1 }
         bypass: { type: boolean }
         values: { $ref: '#/components/schemas/VariantValues' }
@@ -2010,6 +2024,8 @@ components:
         revision: { type: integer, minimum: 1 }
       oneOf:
         - { required: [after] }
+        - { required: [firstChannel] }
+        - { required: [channels] }
         - { required: [bypass] }
         - { required: [settings] }
         - { required: [values] }
@@ -2147,6 +2163,7 @@ components:
         canBypass: { type: boolean }
         canRemove: { type: boolean }
         canEditCuts: { type: boolean }
+        canRouteChannels: { type: boolean, readOnly: true }
         status: { type: string, readOnly: true }
         reason: { type: string, readOnly: true }
         insertOwner: { type: string, readOnly: true, description: 'Propriétaire de l’instance VST3 (source, sortie ou bande) pour /api/sources/{id}/inserts.' }
@@ -2157,6 +2174,7 @@ components:
       oneOf:
         - properties:
             type: { const: processing }
+            channels: { $ref: '#/components/schemas/LaneChannels' }
             stage: { type: string, minLength: 1 }
             model: { type: string, minLength: 1 }
             settings: { type: object, additionalProperties: true }
@@ -2185,7 +2203,8 @@ components:
                     settings: { $ref: '#/components/schemas/LaneRecord' }
         - properties:
             type: { const: vst3 }
-            firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal de la source traité par l’effet (1 par défaut) ; les canaux hors de l’effet passent tels quels. }
+            pluginWidth: { type: integer, minimum: 1, readOnly: true, description: Nombre de canaux traités par le VST3 ouvert. }
+            firstChannel: { type: integer, minimum: 1, maximum: 256, description: Premier canal de la source traité par l’effet (1 par défaut) ; les canaux hors de l’effet passent tels quels. }
             plugin:
               type: object
               additionalProperties: false
@@ -2584,6 +2603,7 @@ components:
             sourceRanges: { $ref: '#/components/schemas/DspSourceRanges' }
             code: { type: string, description: "Extrait en lecture seule provenant du moteur embarqué." }
             fixed: { type: string }
+            mapping: { type: object, additionalProperties: { type: string }, description: "mxFirst et mxCount renvoient au réglage channels du couloir." }
             controls: { type: object, additionalProperties: { type: string }, description: "Correspondance avec les clés de fields." }
             functions:
               type: array
@@ -2817,6 +2837,8 @@ components:
         crestDb: { type: [number, 'null'], description: "Crête sur six trames moins RMS, en dB." }
         dcOffset: { type: number, description: "Maximum des valeurs absolues des moyennes par canal sur 400 ms, amplitude linéaire." }
         correlation: { type: number, minimum: -1, maximum: 1, description: "Corrélation stéréo centrée sur 400 ms, absente sans variance." }
+        channels: { $ref: '#/components/schemas/LaneChannels' }
+        channelRmsDb: { type: array, items: { type: number }, description: RMS sur 400 ms par canal en dBFS au-delà de deux canaux. }
         stereoRms: { type: array, minItems: 2, maxItems: 2, items: { type: number, minimum: 0 }, description: "Niveaux RMS gauche et droit hors composante continue, en amplitude linéaire." }
         truePeakDbtp: { type: number, description: "Estimation de crête en dBTP par interpolation ×4 en mono et stéréo." }
         invalidSignal: { type: boolean, description: "Une valeur invalide ou dénormalisée a été observée depuis la pose de la sonde." }

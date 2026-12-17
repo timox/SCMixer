@@ -469,11 +469,42 @@ const smoothingSOS = (input, a0, a1, a2) => ({
   ],
 });
 
-const withCalls = (entry) => ({
-  ...entry,
-  functions: entry.functions.map(({ callNames, ...group }) => group),
-  calls: catalogCalls(entry.functions),
-});
+const routing = [
+  {
+    name: '~mxChannelRoute',
+    parameters: [
+      argument(
+        'mxFirst',
+        'derived',
+        'Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.',
+        ['channels'],
+      ),
+      argument('mxCount', 'derived', 'Nombre de canaux traités. Tous les canaux correspond à 256.', ['channels']),
+    ],
+  },
+  { name: 'DC.ar', parameters: [argument('in', 'fixed', 'Zéro pour isoler les canaux en dehors de la sélection.')] },
+  {
+    name: 'Select.ar',
+    parameters: [
+      argument('which', 'derived', 'Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.', ['channels']),
+      argument(
+        'array',
+        'signal',
+        'Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.',
+      ),
+    ],
+  },
+];
+function withCalls(entry) {
+  const routed = entry.code?.includes('~mxChannelRoute =');
+  const functions = routed ? [...entry.functions, ...routing] : entry.functions;
+  return {
+    ...entry,
+    ...(routed && { mapping: { ...entry.mapping, mxFirst: 'channels', mxCount: 'channels' } }),
+    functions: functions.map(({ callNames, ...group }) => group),
+    calls: catalogCalls(functions),
+  };
+}
 
 // Les déclarations sont propres à chaque instance. Le modèle public emploie la même clé
 // que le générateur de SynthDef et les messages envoyés à scsynth.
@@ -616,7 +647,9 @@ function stage(schema, meta, defaults, prefix, label, appliesTable = {}, catalog
       );
       const wrongLinks = [
         ...model.gui.filter((key) => !links.has(key)),
-        ...[...links].filter((key) => !model.gui.includes(key)),
+        ...[...links].filter(
+          (key) => !model.gui.includes(key) && !Object.values(description.mapping ?? {}).includes(key),
+        ),
       ];
       if (wrongLinks.length)
         throw new Error(`${model.id} : liens de fiche DSP incohérents (${wrongLinks.join(', ')}).`);
@@ -930,6 +963,18 @@ for (const [scope, entries] of Object.entries(fixedStages)) {
   }
 }
 
+// La sélection appartient à l’étape du couloir, en dehors des réglages natifs de la source.
+for (const stage of [
+  ...Object.values(CATALOG.source),
+  ...Object.values(CATALOG.source.bandCompressor),
+  ...Object.values(CATALOG.internalSynthDefs),
+]) {
+  const models = stage.synthDefs ?? [stage.implementation];
+  if (models.some((model) => model?.mapping?.mxFirst === 'channels')) {
+    stage.laneFields = [...(stage.laneFields ?? []), { key: 'channels', label: 'Canaux traités' }];
+  }
+}
+
 /** Relie uniquement les contrôles réellement compilés aux champs du contrat. */
 export function graphStages(name, controls, nodes, variant) {
   const pattern = name.replace(/_([1-9]\d*)$/, '_{width}');
@@ -949,6 +994,7 @@ export function graphStages(name, controls, nodes, variant) {
       const stage = prefix + group;
       const fields = Object.fromEntries(entry.fields.map(({ key }) => [key, key]));
       const names = scope === 'source' ? sourceControls(group, fields) : outputControls(group, fields);
+      if (model.mapping?.mxFirst === 'channels') names.mxFirst = names.mxCount = 'channels';
       for (const control of controls) {
         if (Object.hasOwn(names, control.name)) control.setting = { scope, stage, field: names[control.name] };
       }

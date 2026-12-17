@@ -278,6 +278,47 @@ Column {
             }
         }
     }
+    Loader {
+        width: parent.width
+        active: inspector.step?.canRouteChannels === true ||
+                (inspector.step?.type === "vst3" && inspector.step.status === "active"
+                && inspector.step.pluginWidth > 0 && inspector.step.pluginWidth < inspector.lane.width)
+        sourceComponent: ColumnLayout {
+            spacing: Theme.space1
+            Label {
+                id: channelTitle
+                text: channelChoice.fixedWidth ? qsTr("Canaux traités par le VST3") : qsTr("Canaux traités")
+                color: channelChoice.highlightedBySheet ? Theme.focusRing : Theme.textPrimary
+            }
+            LaneChannelChoice {
+                id: channelChoice
+                readonly property var dsp: fixedWidth ? null : inspector.step?.custom
+                    ? customControls.item?.dspView : inspector.controller.stageDsp
+                readonly property bool highlightedBySheet: dsp?.highlightedKeys.includes("channels") ?? false
+                palette.buttonText: highlightedBySheet ? Theme.focusRing : Theme.textPrimary
+                HoverHandler {
+                    onHoveredChanged: channelChoice.dsp?.highlightControl("channels", hovered)
+                }
+                objectName: fixedWidth ? "lane-vst-channels" : "lane-effect-channels"
+                Layout.fillWidth: true
+                Accessible.name: channelTitle.text
+                controller: inspector.controller
+                lane: inspector.lane
+                fixedWidth: inspector.step?.pluginWidth ?? 0
+                channels: fixedWidth ? {first: inspector.step?.firstChannel ?? 1, width: fixedWidth} : inspector.step?.channels
+                enabled: controller.editable
+                onChosen: range => controller.edit(inspector.row, inspector.step,
+                    fixedWidth ? {firstChannel: range.first} : {channels: range}, false)
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: !!channelChoice.channels
+                text: qsTr("Les autres canaux passent sans cet effet.")
+                color: Theme.textSecondary
+                wrapMode: Text.Wrap
+            }
+        }
+    }
     // Étape VST3 : paramètres de l'effet et interface du plug-in, comme dans Inserts par source.
     Loader {
         width: parent.width
@@ -338,6 +379,7 @@ Column {
     }
     Loader {
         width: parent.width
+        id: customControls
         active: inspector.step?.custom === true && inspector.step.type === "processing"
         sourceComponent: StageControls {
             objectName: "lane-custom-controls"

@@ -22,6 +22,7 @@ ColumnLayout {
     signal rootSelected(var lane)
     readonly property alias settingsHost: settingsHost
     readonly property string settingsStage: settingsAvailable(currentRow, currentStep) ? currentStep.stage : ""
+    property var stageDsp: null
     property alias libraryOpen: libraryPanel.ouvert
     property alias inspectorOpen: inspectorPanel.ouvert
     property var lanes: []
@@ -154,7 +155,7 @@ ColumnLayout {
             const at = point.indexOf("@"), lane = lanes.find(l => l.id === point.slice(0, at))
             return at > 0 && !!lane && displayedLanes.includes(LaneMap.rootId(lanes, lane.id))
                 && (point.slice(at + 1) === "entry" || (lane.steps || []).some(st => st.id === point.slice(at + 1) && st.type !== "splitter" && !LaneMap.isAbsent(st)))
-        }).sort()
+        }).map(point => spectrumKey(point)).sort()
     }
     onSpectrumWantedChanged: {
         if (!spectrumWanted.length) { spectrumUpdate.stop(); sendSpectrum() }
@@ -212,6 +213,7 @@ ColumnLayout {
         // ne mesure que les points des couloirs affichés.
         property string circuitNotes: "{}"
         property string spectrumPoints: "{}"
+        property string spectrumChannels: "{}"
         property string spectrumFields: "{}"
     }
     property alias compactCards: mapSettings.compactCards
@@ -250,6 +252,22 @@ ColumnLayout {
         if (fields === null) delete next[point];
         else next[point] = fields;
         mapSettings.spectrumFields = JSON.stringify(next);
+    }
+    readonly property var spectrumChannels: readJson(mapSettings.spectrumChannels)
+    function measuredChannels(point) {
+        const range = spectrumChannels[point]
+        const width = lanes.find(l => l.id === point.split("@")[0])?.width
+        return range && range.first + range.width - 1 <= width ? range : null
+    }
+    function spectrumKey(point) {
+        const range = measuredChannels(point)
+        return range ? point + "#" + range.first + ":" + range.width : point
+    }
+    function setMeasuredChannels(point, range) {
+        const next = Object.assign({}, spectrumChannels)
+        if (range) next[point] = range
+        else delete next[point]
+        mapSettings.spectrumChannels = JSON.stringify(next)
     }
     function setSpectrumPoint(point, on) {
         const next = Object.assign({}, spectrumPoints);
@@ -525,6 +543,30 @@ ColumnLayout {
         return n === 1 ? qsTr("reçoit 1 couloir") : qsTr("reçoit %1 couloirs").arg(n);
     }
     // Entrées d'une source (« 1–2 »), ou null si la liste des sources ne les donne pas.
+    function channelRange(first, count) {
+        return count === 1 ? String(first) : first + "–" + (first + count - 1);
+    }
+    function channelLabels(lane, count) {
+        if (!count || !lane || count >= lane.width) return [];
+        const root = lane.kind === "band" ? lanes.find(l => l.id === LaneMap.rootId(lanes, lane.id)) : lane;
+        const index = sourceModel && root?.kind === "source" ? sourceModel.indexOf(root.sourceId) : -1;
+        const inputs = index >= 0 ? sourceModel.get(index)?.inputs : null;
+        const physical = [];
+        for (const input of inputs || [])
+            for (let i = 0; i < input.width; ++i) physical.push(input.first + i);
+        const choices = [];
+        for (let first = 1; first + count - 1 <= lane.width; ++first) {
+            let label = channelRange(first, count);
+            const ports = physical.slice(first - 1, first - 1 + count);
+            if (ports.length === count) {
+                const contiguous = ports.every((p, i) => p === ports[0] + i);
+                const names = contiguous ? channelRange(ports[0], count) : ports.join(", ");
+                label += count === 1 ? qsTr(" · entrée %1").arg(names) : qsTr(" · entrées %1").arg(names);
+            }
+            choices.push(label);
+        }
+        return choices;
+    }
     function sourceInputs(lane) {
         const index = sourceModel && lane?.sourceId ? sourceModel.indexOf(lane.sourceId) : -1;
         const inputs = index >= 0 ? sourceModel.get(index)?.inputs : null;
@@ -763,7 +805,7 @@ ColumnLayout {
             mutate(row, step.id, qsTr("Modification demandée…"), done => resources.editLaneStep(row.lane.id, step.id, fields, row.lane.revision, view, done), "step", true);
             return;
         }
-        const key = row.lane.id + "/" + step.id + (fields.values ? "/values" : ""), previous = editQueue[key];
+        const key = row.lane.id + "/" + step.id + (fields.values ? "/values" : Object.prototype.hasOwnProperty.call(fields, "channels") ? "/channels" : ""), previous = editQueue[key];
         const merged = Object.assign({}, previous ? previous.fields : {}, fields);
         if (previous?.fields.values && fields.values)
             merged.values = Object.assign({}, previous.fields.values, fields.values);

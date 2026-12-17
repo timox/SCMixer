@@ -127,7 +127,7 @@ test('écrêteur : réglages, fiche et contrôles liés dans les deux modes', ()
   for (const name of ['mx_laneClip_{width}', 'mx_laneClip2x_{width}']) {
     const entry = buildParameterCatalog().internalSynthDefs[name];
     const keys = new Set(entry.implementation.functions.flatMap((fn) => fn.parameters.flatMap((p) => p.controls)));
-    assert.deepEqual([...keys].sort(), leaves(LaneClip).sort());
+    assert.deepEqual([...keys].sort(), [...leaves(LaneClip), 'channels'].sort());
     for (const field of entry.fields) assert.equal(field.default, defaultLaneClip()[field.key]);
   }
 });

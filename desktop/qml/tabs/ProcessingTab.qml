@@ -97,6 +97,7 @@ Item {
         active: tab.visible
         onLoaded: Qt.callLater(tab.applyFocus)
         sourceComponent: LaneView {
+            stageDsp: workspace.stageDsp
             sourceModel: tab.sources
             vstCatalog: tab.vstCatalog
             vstInserts: tab.vstInserts

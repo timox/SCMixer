@@ -120,6 +120,18 @@ Faites un clic droit sur la liaison du médium, puis choisissez **Spectre et mes
 
 Dans cette autre session, les coupures sont à 120 Hz et 2,50 kHz. Les trois sondes sous le répartiteur montrent le contenu de chaque bande. Le plug-in **kHs Clipper** sélectionné à droite est un effet VST3 tiers. Les mesures de SCMixer fonctionnent aussi sans ce plug-in.
 
+### Suivre une paire dans un couloir à quatre canaux
+
+Dans l’**Inspecteur** d’un effet compatible, choisissez tous les canaux, un canal ou deux canaux voisins. Les autres poursuivent leur chemin sans passer par cet effet. Ce choix est disponible notamment pour les filtres de source, les effets SC-DSP et l’écrêteur de couloir. Les blocs de routage et les traitements fixes de sortie ne le proposent pas.
+
+Placez une mesure avant l’effet et une autre après. Ouvrez chaque mesure et choisissez **3–4** sur les deux pour comparer la même paire. Repassez sur **1–2** pour vérifier que l’autre paire reste intacte. La sélection d’une sonde modifie uniquement ce que vous observez. Sur un couloir de plus de deux canaux, les barres numérotées permettent aussi de repérer les canaux actifs.
+
+### Choisir les canaux d’un VST3
+
+Cliquez sur le bloc VST3. Si l’effet ouvert traite moins de canaux que le couloir, choisissez **Canaux traités par le VST3** dans l’Inspecteur. La carte indique les canaux du couloir. Les autres passent sans cet effet. Le choix reste enregistré dans la session.
+
+Par exemple, une source à quatre canaux reçoit les entrées 3–4 puis 1–2. Pour appliquer un VST3 stéréo à la seconde paire, choisissez **3–4 · entrées 1–2**. Pour traiter les deux paires indépendamment, ajoutez une seconde instance et choisissez une paire différente sur chacune.
+
 ### Repères sur la session réelle du 15 décembre
 
 La [galerie des couloirs](captures.md#explorer-le-répartiteur-et-mesurer-le-médium) montre séparément la bibliothèque, l’inspecteur, les coupures et le menu de la liaison. Sur cette session, Renoise alimente une seule source stéréo ; le répartiteur sépare à **120 Hz et 2,50 kHz**.

@@ -1,3 +1,4 @@
+import { MAX_CHANNELS } from '../../contract/schemas.js';
 import { z } from 'zod';
 import { route } from '../async-route.js';
 import { ApiError } from '../../contract/errors.js';
@@ -7,7 +8,7 @@ const insert = z.strictObject({
   pluginPath: z.string().min(1),
   beforeStage: z.literal('mix'),
   beforeStep: z.string().min(1).optional(),
-  firstChannel: z.number().int().min(1).max(64).optional(),
+  firstChannel: z.number().int().min(1).max(MAX_CHANNELS).optional(),
 });
 const generation = z.strictObject({ generation: z.number().int().positive().safe() });
 const instance = z.string().uuid();

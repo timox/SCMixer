@@ -228,6 +228,14 @@ export function materialize(session, previous = session) {
       const source = session.sources.find((s) => s.id === next.sourceId);
       next.name = source.name || source.id;
     }
+    // Une réduction de largeur peut supprimer la paire sélectionnée.
+    if (next.steps.some((s) => s.channels)) {
+      const root = rootLane(kept, lane);
+      const width =
+        root?.kind === 'source' ? session.sources.find((s) => s.id === root.sourceId)?.width : (root?.width ?? 2);
+      for (const step of next.steps)
+        if (step.channels && step.channels.first + step.channels.width - 1 > width) delete step.channels;
+    }
     if (next.kind === 'output') {
       const firstChannel = session.outputChannels[next.outputId];
       const [main, ...rest] = next.destinations;
