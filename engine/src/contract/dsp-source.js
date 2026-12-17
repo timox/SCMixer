@@ -69,6 +69,16 @@ const files = new Map(
 );
 
 function sc(source, ...ids) {
+  if (
+    ids.some((id) =>
+      files
+        .get(locations.get(id)?.file ?? source)
+        ?.get(id)
+        ?.includes('~mxChannelRoute.('),
+    )
+  ) {
+    ids.unshift('mxChannelRoute');
+  }
   const blocks = ids.map((id) => {
     const code = files.get(locations.get(id)?.file ?? source)?.get(id);
     if (!code) throw new Error(`Extrait DSP introuvable dans ${source} : ${id}.`);
@@ -82,7 +92,7 @@ export const SOURCE_SNIPPETS = {
   inputGain: sc(sourceFile, 'mx_inputGain_{width}'),
   inputCompressor: sc(sourceFile, 'mxLinkedControl', 'mxCompanderGain', 'mxBandCompress', 'mx_inputCompressor_{width}'),
   smoothing: sc(sourceFile, 'mxSmoothWave', 'mx_smoothing_{width}'),
-  eq: sc(sourceFile, 'mxLR4Bands', 'mxEqPointCoefs', 'mxEqChain'),
+  eq: sc(sourceFile, 'mxLR4Bands', 'mxEqPointCoefs', 'mxEqChain', 'mx_eq_{width}'),
   pitch: sc(sourceFile, 'mx_pitch_{width}'),
   mix: sc(sourceFile, 'mx_mix_{width}'),
   bandCompressor: sc(sourceFile, 'mxLR4Bands', 'mxCompanderGain', 'mxBandCompress', 'mx_dyn_{width}'),
@@ -106,7 +116,7 @@ export const LANE_SNIPPETS = {
 const outputBase = sc(outputFile, 'mxOutputDef');
 export const OUTPUT_SNIPPETS = {
   mix: outputBase,
-  eq: SOURCE_SNIPPETS.eq,
+  eq: sc(sourceFile, 'mxLR4Bands', 'mxEqPointCoefs', 'mxEqChain'),
   infraHpf: outputBase,
   sideHpf: outputBase,
   clipper: sc(outputFile, 'mxMeasuredGain', 'mxOutputDef'),

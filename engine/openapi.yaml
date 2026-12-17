@@ -2603,6 +2603,7 @@ components:
             sourceRanges: { $ref: '#/components/schemas/DspSourceRanges' }
             code: { type: string, description: "Extrait en lecture seule provenant du moteur embarqué." }
             fixed: { type: string }
+            mapping: { type: object, additionalProperties: { type: string }, description: "mxFirst et mxCount renvoient au réglage channels du couloir." }
             controls: { type: object, additionalProperties: { type: string }, description: "Correspondance avec les clés de fields." }
             functions:
               type: array

@@ -35,6 +35,7 @@
 ~mxDefName = { |kind, width| ("mx_" ++ kind ++ "_" ++ width).asSymbol };
 
 // Le détecteur lié ne reçoit que les canaux choisis. Le retour recopie les autres à l’identique.
+// dsp:begin mxChannelRoute
 ~mxChannelRoute = { |dry|
   var first = \mxFirst.kr(0), count = \mxCount.kr(256);
   var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });
@@ -42,6 +43,8 @@
   var input = select.(DC.ar(0) ! mask.size, dry);
   if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }
 };
+
+// dsp:end mxChannelRoute
 
 // Nom d'un contrôle : champ seul, ou <groupe><Champ> pour une SynthDef à plusieurs groupes.
 ~mxName = { |group, field|
@@ -288,10 +291,13 @@
     })),
     // dsp:end mx_inputGain_{width}
 
+    // dsp:begin mx_eq_{width}
     SynthDef(name.(\eq), { |bus|
       var route = ~mxChannelRoute.(In.ar(bus, w));
       ReplaceOut.ar(bus, route[1].(~mxEqChain.(route[0], nil, 80)));
     }),
+
+    // dsp:end mx_eq_{width}
 
     // EQ neutre : graphe distinct, sans UGen d'égalisation.
     SynthDef(name.(\eqdirect), { |bus|
