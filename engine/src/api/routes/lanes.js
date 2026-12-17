@@ -133,6 +133,7 @@ function presentLane(lane, session, engine, variants) {
       const state = inserts.find((r) => r.instanceId === step.id);
       step.status = state?.status ?? 'unavailable';
       step.canBypass = state?.status === 'active';
+      if (step.canBypass) step.pluginWidth = state.pluginWidth ?? width;
       // Inspecteur : propriétaire et génération de l'instance (paramètres, interface du plug-in).
       step.insertOwner = owner;
       if (state) step.generation = state.generation;
@@ -550,6 +551,7 @@ export function registerLaneRoutes(api, engine, variants) {
         z.union([
           z.strictObject({ ...version, after: z.string().min(1).nullable() }),
           z.strictObject({ ...version, bypass: z.boolean() }),
+          z.strictObject({ ...version, firstChannel: z.number().int().min(1).max(64) }),
           z.strictObject({ ...version, values: VariantValues }),
           z.strictObject({
             ...version,
@@ -562,6 +564,8 @@ export function registerLaneRoutes(api, engine, variants) {
       const { after, revision } = edit;
       const initial = findLane(engine.session(), req.params.id);
       const selected = locateStep(initial, req.params.stepId).step;
+      if ('firstChannel' in edit && selected.type !== 'vst3')
+        throw new ApiError('VALIDATION', 400, 'Choix des canaux réservé aux inserts VST3.');
       if (selected.stage === 'laneFile' && edit.settings && 'path' in edit.settings)
         assertLocal(req, 'Choix de fichier local attendu.');
       if (edit.values)
@@ -600,13 +604,29 @@ export function registerLaneRoutes(api, engine, variants) {
             'Le couloir a changé. Reprendre le déplacement dans son nouvel ordre.',
           );
         if (after === undefined) {
-          if (step.type === 'vst3' && 'bypass' in edit) {
+          if (step.type === 'vst3' && ('bypass' in edit || 'firstChannel' in edit)) {
             const owner = lane.kind === 'band' ? lane.id : (lane.sourceId ?? lane.outputId ?? lane.id);
             const record = engine.vstInserts(owner).find((r) => r.instanceId === step.id);
             if (record?.status !== 'active')
               throw new ApiError('ENGINE_BUSY', 409, 'Cet insert VST3 est indisponible.');
-            inverse = { bypass: step.bypass };
             const next = structuredClone(current);
+            if ('firstChannel' in edit) {
+              const width = widthOf(current, lane);
+              const n = record.pluginWidth ?? width;
+              if (n >= width || edit.firstChannel - 1 + n > width)
+                throw new ApiError('VALIDATION', 400, 'Les canaux du VST3 doivent tenir dans le couloir.');
+              const previous = step.firstChannel ?? 1;
+              inverse = { firstChannel: previous };
+              locateStep(findLane(next, lane.id), step.id).step.firstChannel = edit.firstChannel;
+              const channels = (first) =>
+                `~mxVstChannels.(${JSON.stringify(owner)},${JSON.stringify(step.id)},${first - 1})`;
+              return {
+                session: materialize(next, current),
+                code: channels(edit.firstChannel),
+                rollbackCode: channels(previous),
+              };
+            }
+            inverse = { bypass: step.bypass };
             locateStep(findLane(next, lane.id), step.id).step.bypass = edit.bypass;
             const bypassCode = (value) => `~mxVstBypass.(${JSON.stringify(owner)},${JSON.stringify(step.id)},${value})`;
             return {

@@ -525,6 +525,29 @@ ColumnLayout {
         return n === 1 ? qsTr("reçoit 1 couloir") : qsTr("reçoit %1 couloirs").arg(n);
     }
     // Entrées d'une source (« 1–2 »), ou null si la liste des sources ne les donne pas.
+    function vstChannels(first, count) {
+        return count === 1 ? String(first) : first + "–" + (first + count - 1);
+    }
+    function vstChoices(lane, count) {
+        if (!count || !lane || count >= lane.width) return [];
+        const index = sourceModel && lane.kind === "source" ? sourceModel.indexOf(lane.sourceId) : -1;
+        const inputs = index >= 0 ? sourceModel.get(index)?.inputs : null;
+        const physical = [];
+        for (const input of inputs || [])
+            for (let i = 0; i < input.width; ++i) physical.push(input.first + i);
+        const choices = [];
+        for (let first = 1; first + count - 1 <= lane.width; ++first) {
+            let label = vstChannels(first, count);
+            const ports = physical.slice(first - 1, first - 1 + count);
+            if (ports.length === count) {
+                const contiguous = ports.every((p, i) => p === ports[0] + i);
+                const names = contiguous ? vstChannels(ports[0], count) : ports.join(", ");
+                label += count === 1 ? qsTr(" · entrée %1").arg(names) : qsTr(" · entrées %1").arg(names);
+            }
+            choices.push(label);
+        }
+        return choices;
+    }
     function sourceInputs(lane) {
         const index = sourceModel && lane?.sourceId ? sourceModel.indexOf(lane.sourceId) : -1;
         const inputs = index >= 0 ? sourceModel.get(index)?.inputs : null;

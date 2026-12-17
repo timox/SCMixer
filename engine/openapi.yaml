@@ -2003,6 +2003,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal du couloir pour un VST3 actif plus étroit. }
         after: { type: [string, 'null'], minLength: 1 }
         bypass: { type: boolean }
         values: { $ref: '#/components/schemas/VariantValues' }
@@ -2010,6 +2011,7 @@ components:
         revision: { type: integer, minimum: 1 }
       oneOf:
         - { required: [after] }
+        - { required: [firstChannel] }
         - { required: [bypass] }
         - { required: [settings] }
         - { required: [values] }
@@ -2185,6 +2187,7 @@ components:
                     settings: { $ref: '#/components/schemas/LaneRecord' }
         - properties:
             type: { const: vst3 }
+            pluginWidth: { type: integer, minimum: 1, readOnly: true, description: Nombre de canaux traités par le VST3 ouvert. }
             firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal de la source traité par l’effet (1 par défaut) ; les canaux hors de l’effet passent tels quels. }
             plugin:
               type: object

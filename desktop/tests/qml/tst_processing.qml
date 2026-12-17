@@ -445,6 +445,31 @@ Rectangle {
             } finally { root.standalone = true }
         }
 
+        function test_vstChannelChoice() {
+            const step = {id:"rack",type:"vst3",plugin:{name:"Rack"},status:"active",pluginWidth:2}
+            const sourceId = stateFixture.sources[0].id
+            targets.laneData = [{id:"music",kind:"source",sourceId,name:"Paires",width:4,steps:[step],revision:2}]
+            targets.change = null
+            openMap()
+            const view = laneView()
+            tryVerify(() => view.editable && view.lanes.length === 1)
+            view.sourceModel = {indexOf: id => id === sourceId ? 0 : -1,
+                                get: i => ({inputs:[{first:3,width:2},{first:1,width:2}]})}
+            view.openSheet(view.rowOf("music"),step)
+            const combo = child(view,"lane-vst-channels")
+            verify(combo && combo.visible && combo.enabled)
+            compare(combo.model,["1–2 · entrées 3–4","2–3 · entrées 4, 1","3–4 · entrées 1–2"])
+            compare(view.vstChoices({kind:"bus",width:4},2),["1–2","2–3","3–4"])
+            compare(view.vstChoices({kind:"bus",width:2},2),[])
+            compare(combo.currentIndex,0)
+            combo.activated(2)
+            tryVerify(() => !!targets.change)
+            compare(targets.change.fields,{firstChannel:3})
+            compare(targets.change.step,"rack")
+            targets.change.done(null,"Refus de test")
+            compare(combo.currentIndex,0)
+        }
+
         function test_laneSidechain() {
             const step = {id:"comp",stage:"inputCompressor",model:"inputCompressor",type:"processing"}
             targets.laneData = [

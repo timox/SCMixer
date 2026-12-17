@@ -214,10 +214,15 @@
   var position, deadline, ports, width = source[\width] ? 2;
   var pw = pluginWidth ? width;
   var fxDef = ("mx_vst3_" ++ width).asSymbol, returnDef = ("mx_vst3_return_" ++ width).asSymbol;
-  if((first < 0) or: { first + pw > width }) { Error("VST3_LAYOUT : largeur demandée " ++ width ++ ", entrées [" ++ pw ++ "], sorties [" ++ pw ++ "]").throw };
+  // Sans disposition en cache, la largeur du couloir est provisoire. Sonder le plug-in
+  // avec le retour en direct avant de vérifier le décalage enregistré.
+  var checkRange = {
+    if((first < 0) or: { first + pw > width }) { Error("VST3_LAYOUT : largeur demandée " ++ width ++ ", entrées [" ++ pw ++ "], sorties [" ++ pw ++ "]").throw };
+  };
+  if(pluginWidth.notNil) { checkRange.() };
   if(~mxVstSlots[instanceId].notNil and: { ~mxVstSlots[instanceId][\direct] != true }) { Error("Instance VST3 déjà ouverte").throw };
   ~mxVstEnsureDefs.(width);
-  if((pw != width) or: { first != 0 }) { fxDef = ~mxVstEnsurePartialDef.(width, pw) };
+  if(pw != width) { fxDef = ~mxVstEnsurePartialDef.(width, pw) };
   group = source[\group] ?? { ~mxOutputGroup };
   anchor = (source[\anchors] ? ()) [before] ?? { ((source[\laneProgram] ? ()) [\anchors] ? ()) [before] };
   anchor = anchor ?? { (source[\nodes] ? ()) [if(before == "bandCompressor") { \dyn } { (before ? "mix").asSymbol }] };
@@ -230,7 +235,7 @@
   if(wet.index.isNil) { Error("Bus de retour VST3 indisponible").throw };
   fx = Synth.basicNew(fxDef, ~mxServer);
   selector = Synth.basicNew(returnDef, ~mxServer);
-  slot = (pluginPath: pluginPath, sourceId: sourceId, source: source, fx: fx, selector: selector, wet: wet, bus: source[\bus], width: width);
+  slot = (pluginPath: pluginPath, sourceId: sourceId, source: source, fx: fx, selector: selector, wet: wet, bus: source[\bus], width: width, pluginWidth: pw);
   ~mxVstSlots[instanceId] = slot;
   try {
     tree = ~mxQueryStageGroup.(group, [
@@ -264,6 +269,7 @@
     while { ready.isNil and: { Main.elapsedTime < deadline } } { 0.02.wait };
     if(ready != true) { Error("Ouverture du VST3 non confirmée").throw };
     ~mxVstCheckLayout.(controller.info,pw);
+    checkRange.();
     if(programPath.notNil) { ~mxVstProgram.(controller, programPath, false) };
     ~mxVstSetBypass.(slot, bypass);
     if(ready != true or: { slot[\direct] == true }) { Error("L’instance VST3 s’est arrêtée pendant l’insertion").throw };
@@ -280,6 +286,21 @@
   var value = bypass.asBoolean.asInteger;
   ~mxServer.sendBundle(nil, [\n_set, slot[\fx].nodeID, \bypass, value], [\n_set, slot[\selector].nodeID, \bypass, value]);
   ~mxSync.(~mxServer);
+};
+// Le synthé partiel sélectionne la même plage à l’entrée et au retour. Conserver l’instance et son programme.
+~mxVstChannels = { |sourceId, instanceId, first|
+  var slot = ~mxVstSlots[instanceId], node, actual, reply, cond = Condition(false);
+  if(slot.isNil or: { slot[\source] !== ~mxVstOwner.(sourceId) } or: { slot[\direct] == true }) { Error("Instance VST3 inactive").throw };
+  if(slot[\pluginWidth] >= slot[\width] or: { first < 0 } or: { first + slot[\pluginWidth] > slot[\width] }) {
+    Error("Canaux VST3 hors du couloir").throw
+  };
+  node = slot[\fx].nodeID;
+  reply = OSCFunc({ |msg| actual = msg[3]; cond.test = true; cond.signal },
+    '/n_set', ~mxServer.addr, argTemplate:[node,\first]).oneShot;
+  ~mxServer.sendBundle(nil, ['/n_set',node,\first,first], ['/s_get',node,\first]);
+  SystemClock.sched(~mxSynthDefTimeout,{ cond.test = true; cond.signal; nil });
+  cond.wait; reply.free;
+  if(actual != first) { Error("Canaux VST3 non confirmés").throw };
 };
 ~mxVstBypass = { |sourceId, instanceId, bypass|
   var slot = ~mxVstSlots[instanceId];

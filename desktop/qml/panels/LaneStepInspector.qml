@@ -278,6 +278,38 @@ Column {
             }
         }
     }
+    Loader {
+        width: parent.width
+        active: inspector.step?.type === "vst3" && inspector.step.status === "active"
+                && inspector.step.pluginWidth > 0 && inspector.step.pluginWidth < inspector.lane.width
+        sourceComponent: ColumnLayout {
+            spacing: Theme.space1
+            Label {
+                text: qsTr("Canaux traités par le VST3")
+                color: Theme.textPrimary
+            }
+            Styled.ComboBox {
+                objectName: "lane-vst-channels"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Canaux traités par le VST3")
+                enabled: inspector.controller.editable && !inspector.controller.pending
+                model: inspector.controller.vstChoices(inspector.lane, inspector.step?.pluginWidth)
+                readonly property int confirmed: (inspector.step?.firstChannel ?? 1) - 1
+                currentIndex: confirmed
+                onActivated: index => {
+                    currentIndex = Qt.binding(() => confirmed);
+                    if (index !== confirmed)
+                        inspector.controller.edit(inspector.row, inspector.step, {firstChannel: index + 1}, false);
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Les autres canaux passent sans cet effet.")
+                color: Theme.textSecondary
+                wrapMode: Text.Wrap
+            }
+        }
+    }
     // Étape VST3 : paramètres de l'effet et interface du plug-in, comme dans Inserts par source.
     Loader {
         width: parent.width
