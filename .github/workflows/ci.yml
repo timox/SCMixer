@@ -174,6 +174,9 @@ jobs:
           Write-Host "sclang : $($sclang.FullName)"
       - run: npm ci --no-audit --no-fund
         working-directory: engine
+      # Inclut installer/tests/controlscript.test.cjs. Les versions et les réponses de
+      # l’outil de maintenance sont simulées, notamment le code 3 « No updates available ».
+      # Le test du véritable exécutable Windows est dans release.yml.
       - run: npm test
         working-directory: engine
 

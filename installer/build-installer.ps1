@@ -56,7 +56,7 @@ $env:PATH = "$QtDir\bin;$QtTools\mingw1310_64\bin;$QtTools\CMake_64\bin;$QtTools
 $edition = if ($Alpha) { '-alpha' } else { '' }
 $setup = Join-Path $dist "SCMixer-$Version$edition-Windows-Setup.exe"
 if (Test-Path $setup) { throw "Installateur déjà présent : $setup" }
-$probe = [IO.File]::ReadAllText((Join-Path $here 'installed-version.ps1')).Replace('@VERSION@', $Version)
+$probe = [IO.File]::ReadAllText((Join-Path $here 'installed-version.ps1'))
 $nodeScript = [IO.File]::ReadAllText((Join-Path $here 'install-node.ps1'))
 $encodedNode = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($nodeScript))
 $encodedProbe = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))

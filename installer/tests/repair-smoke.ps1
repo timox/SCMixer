@@ -9,7 +9,7 @@ if(![IO.Path]::GetFullPath($root).StartsWith($runner,[StringComparison]::Ordinal
 New-Item -ItemType Directory -Force $work|Out-Null
 $setupExe=(Resolve-Path -LiteralPath $Setup).Path
 $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '../config/controlscript.qs'))
-$probe=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '../installed-version.ps1')).Replace('@VERSION@',$Version)
+$probe=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '../installed-version.ps1'))
 $source=$source.Replace('@VERSION_PROBE@',[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe)))
 $fresh=Join-Path $work 'fresh.qs'
 # Pas de faux pilote installé : le test désactive uniquement le prérequis matériel dans son contrôleur externe.
