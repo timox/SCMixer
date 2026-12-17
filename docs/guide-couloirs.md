@@ -209,11 +209,19 @@ Chaque démarrage crée un nouveau fichier dans le dossier des enregistrements d
 
 **Fichier → couloir source → Mix → Master → WAV stéréo**
 
+Depuis la version Windows 0.2.22, cherchez le bouton en haut à droite de **Couloirs**, juste avant **Nouveau transit…**. Dans une fenêtre étroite, son nom devient **Rendu…**.
+
+![Bouton Rendu hors ligne dans la barre des couloirs](images/scmixer-bouton-rendu.png)
+
 1. Démarrez le moteur et ouvrez **Couloirs → Rendu hors ligne…**. Il faut au moins un couloir source. Inutile de lancer la lecture ou de placer un lecteur et un enregistreur sur la carte.
 2. Choisissez un fichier WAV, AIFF ou FLAC et le couloir source dont vous voulez utiliser les traitements. Ce choix ne modifie pas les entrées de la session.
 3. Choisissez l’interpolation puis la précision du WAV (16 bits, 24 bits ou 32 bits flottants). La fréquence de sortie est celle du moteur. À fréquence identique, les échantillons sont lus directement.
 4. Cliquez sur **Lancer le rendu**. Les réglages restent verrouillés pendant le calcul. **PANIC** coupe les sorties en direct. Si une prise était en cours, vous pouvez arrêter la prise Master ou choisir une prise de couloir à arrêter depuis cette fenêtre. **Annuler le rendu** interrompt le calcul et supprime les fichiers temporaires.
-5. Le chemin du WAV s’affiche dans **Couloirs** à la fin. Chaque export crée un nouveau fichier dans le dossier des enregistrements.
+5. Le chemin du WAV s’affiche dans **Couloirs** à la fin. Chaque export crée un nouveau fichier dans le dossier des enregistrements, par défaut `Documents\SCMixer\Enregistrements` sous Windows.
+
+![Exemple de rendu Qt avec un fichier et le couloir Renoise](images/scmixer-rendu-hors-ligne.png)
+
+Dans cet exemple, l’utilisateur a choisi la conversion cubique et un WAV 24 bits. Les deux champs sont à renseigner.
 
 Le fichier remplace l’entrée du couloir le temps du calcul. Les traitements actifs, les branches, le volume, la coupure et le panoramique du Mix s’appliquent. Un envoi direct à 0 dB alimente le Master avec ses traitements et son niveau de sortie. Les autres sources, les lecteurs insérés, les couloirs de transit et Cue sont exclus. Vérifiez les coupures de la source et du Master en cas de silence.
 

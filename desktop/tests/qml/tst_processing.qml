@@ -366,6 +366,8 @@ Rectangle {
                 view.openLane("music")
                 const button = child(view,"lane-render-master")
                 verify(button.enabled)
+                waitForPolish(view); waitForRendering(view)
+                verify(testBridge.captureMeasures(root.Window.window,"bouton"))
                 button.clicked()
                 const dialog = findChild(view,"master-render-dialog")
                 tryCompare(dialog,"visible",true)
@@ -381,6 +383,8 @@ Rectangle {
                 dialog.inputPath = "C:/musique.wav"
                 tryCompare(start,"enabled",true)
                 verify(dialog.height > 200 && dialog.height <= root.height)
+                waitForPolish(view); waitForRendering(view)
+                verify(testBridge.captureMeasures(root.Window.window,"dialog"))
                 dialog.close()
             } finally { root.standalone = true }
         }
@@ -455,6 +459,9 @@ Rectangle {
                 search.text = "filtres"
                 tryVerify(() => !!child(view,"lane-library-section-SC-DSP · Filtres"))
                 tryVerify(() => !!child(view,"lane-library-lp"))
+                mouseClick(child(view,"lane-library-lp"))
+                tryVerify(() => findChild(root.Window.window.contentItem,"lane-confirm-processing")?.visible === true)
+                keyClick(Qt.Key_Escape)
             } finally { root.standalone = true }
         }
 

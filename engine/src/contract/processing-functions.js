@@ -626,9 +626,14 @@ export const INTERNAL_SYNTH_DEFS = {
     ),
     fn(
       'Select.ar',
-      signal('which', 'pairIndex vaut 0 pour copier, −1 pour la somme par côté ou le numéro de paire à partir de 1.'),
-      signal(
+      derived(
+        'which',
+        ['mode'],
+        'pairIndex vaut 0 pour copier, −1 pour la somme par côté ou le numéro de paire à partir de 1.',
+      ),
+      derived(
         'array',
+        ['gain'],
         'Paires stéréo dans l’ordre des entrées. Le gain pairGain vaut 1 ou 1/N selon le choix dans Entrée.',
       ),
     ),

@@ -117,6 +117,7 @@ const SOURCE_PATHS = leaves(SourceProcessing).map((p) => `source:${p}`);
 const OUTPUT_PATHS = leaves(Output).map((p) => `output:${p}`);
 const BENCH_PATHS = ['bench:eq.method', 'bench:eq.low', 'bench:eq.mid', 'bench:eq.high'];
 
+const PAIR_PATHS = ['mode', 'gain'].map((p) => 'internalSynthDefs:mx_laneTap_{width}.' + p);
 const TONE_PATHS = leaves(LaneTone).map((p) => 'internalSynthDefs:mx_laneTone_{width}.' + p);
 const FILE_PATHS = leaves(LaneFile).map((p) => 'internalSynthDefs:mx_laneFile_{width}.' + p);
 const RECORD_PATHS = leaves(LaneRecord).map((p) => 'internalSynthDefs:mx_laneRecord_{width}.' + p);
@@ -141,6 +142,7 @@ test('chaque champ du contrat a un descripteur, et aucun descripteur ne désigne
       ...BENCH_PATHS,
       ...CLIP_PATHS,
       ...TONE_PATHS,
+      ...PAIR_PATHS,
       ...FILE_PATHS,
       ...RECORD_PATHS,
     ].sort(),
@@ -275,6 +277,7 @@ test('GET /api/parameters : options selon les modèles chargés', async (t) => {
       BENCH_PATHS.length +
       CLIP_PATHS.length +
       TONE_PATHS.length +
+      PAIR_PATHS.length +
       FILE_PATHS.length +
       RECORD_PATHS.length,
   );

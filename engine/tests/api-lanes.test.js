@@ -1177,6 +1177,9 @@ test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somm
   assert.equal(split.bands.length, 2);
   assert.equal(lane.steps[2].splitterId, split.id);
   assert.equal(split.canBypass, false);
+  assert.deepEqual(lane.inputPairs, [1, 3]);
+  const program = h.langs.at(-1).commands().at(-1);
+  assert.ok(program.lastIndexOf('kind: "laneTap"') < program.indexOf('sumId: "' + lane.steps[2].id + '"'));
   assert.match(h.langs.at(-1).commands().at(-1), /pairIndex.*1.*pairIndex.*2/s);
   assert.equal(await set({ mode: 'all' }), 200);
   assert.ok(!lane.steps.some((s) => s.mode === 'pairs'));

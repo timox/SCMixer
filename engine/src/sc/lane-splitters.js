@@ -81,7 +81,7 @@ function plan(lane, session) {
         const nested = bands.map((b) => activeCuts(lanes, b.steps));
         const buses = bands.map(() => ++busCount);
         if (copy)
-          // Traitement parallèle : chaque branche reçoit une copie du signal entier.
+          // Une branche reçoit soit le signal complet, soit sa paire sur 1–2.
           buses.forEach((left, i) =>
             ops.push({
               kind: 'laneTap',
@@ -112,7 +112,7 @@ function plan(lane, session) {
           ops.push({
             kind: 'laneSum',
             id: step.id + '#sum' + i,
-            ...(sumId && i === bands.length - 1 && { sumId }),
+            ...(!pairs && sumId && i === bands.length - 1 && { sumId }),
             bus,
             left: i === 1 ? buses[0] : bus,
             right: buses[i],
@@ -122,6 +122,7 @@ function plan(lane, session) {
         if (pairs)
           ops.push({
             kind: 'laneTap',
+            ...(sumId && { sumId }),
             bus,
             left: bus,
             args: { pairIndex: 1, pairGain: step.pairGain === 'average' ? 1 / bands.length : 1 },

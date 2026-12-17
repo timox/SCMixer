@@ -22,15 +22,31 @@ Column {
         readonly property var pairs: inspector.lane?.inputPairs || []
         readonly property var split: inspector.lane?.steps?.find(s => s.mode === "pairs")
         readonly property string gain: split?.pairGain || inspector.step?.inputFold || ""
+        DspSheetButton {
+            id: pairSheet
+            objectName: "lane-pair-sheet"
+            stage: "mx_laneTap_{width}"
+            visible: !!inspector.controller.parameters?.internalSynthDefs?.[stage]
+            descriptors: inspector.controller.parameters?.internalSynthDefs?.[stage] || ({})
+            dspLibrary: inspector.controller.dspLibrary
+            dspTarget: ({scope:"synthdef",targetId:""})
+            context: ({width:inspector.lane?.width, targetLabel:inspector.row?.title})
+            onClicked: openDetached()
+        }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            color: Theme.textPrimary
+            color: pairSheet.highlightedKeys.includes("mode") ? Theme.focusRing : Theme.textPrimary
             text: qsTr("Entrées %1 · %2").arg(pairControls.pairs.map(p => inspector.controller.channelRange(p, 2)).join(", "))
                 .arg(pairControls.split ? qsTr("une branche par paire") : inspector.step?.inputFold ? qsTr("somme immédiate") : qsTr("tous les canaux indépendants"))
         }
+        Label {
+            text: qsTr("Gain de sommation")
+            color: pairSheet.highlightedKeys.includes("gain") ? Theme.focusRing : Theme.textSecondary
+        }
         Styled.ComboBox {
             id: pairLevel
+            HoverHandler { onHoveredChanged: pairSheet.highlightControl("gain", hovered) }
             objectName: "lane-pair-gain"
             Layout.fillWidth: true
             Accessible.name: qsTr("Gain de sommation")
@@ -41,6 +57,7 @@ Column {
         Flow {
             Layout.fillWidth: true
             spacing: Theme.space1
+            HoverHandler { onHoveredChanged: pairSheet.highlightControl("mode", hovered) }
             ActionButton {
                 objectName: "lane-pair-sum"
                 text: qsTr("Sommer dès l’entrée")

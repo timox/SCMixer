@@ -18897,7 +18897,33 @@
     },
     "mx_laneTap_{width}": {
       "label": "mx_laneTap_{width}",
-      "fields": [],
+      "fields": [
+        {
+          "key": "mode",
+          "type": "enum",
+          "default": "all",
+          "label": "Routage des paires",
+          "description": "Depuis Entrée, garder les canaux indépendants, séparer les paires ou sommer chaque côté.",
+          "group": "main",
+          "options": [
+            "all",
+            "separate",
+            "sum"
+          ]
+        },
+        {
+          "key": "gain",
+          "type": "enum",
+          "default": "unity",
+          "label": "Gain de sommation",
+          "description": "Choix obligatoire pour sommer. Unité ou division par le nombre de paires. Le gain de la copie simple vaut 1.",
+          "group": "main",
+          "options": [
+            "unity",
+            "average"
+          ]
+        }
+      ],
       "implementation": {
         "name": "mx_laneTap_{width}",
         "synthDef": "mx_laneTap_{width}",
@@ -18944,15 +18970,19 @@
             "parameters": [
               {
                 "name": "which",
-                "access": "signal",
+                "access": "derived",
                 "impact": "pairIndex vaut 0 pour copier, −1 pour la somme par côté ou le numéro de paire à partir de 1.",
-                "controls": []
+                "controls": [
+                  "mode"
+                ]
               },
               {
                 "name": "array",
-                "access": "signal",
+                "access": "derived",
                 "impact": "Paires stéréo dans l’ordre des entrées. Le gain pairGain vaut 1 ou 1/N selon le choix dans Entrée.",
-                "controls": []
+                "controls": [
+                  "gain"
+                ]
               }
             ]
           },

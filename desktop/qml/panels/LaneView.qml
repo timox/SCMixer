@@ -1175,8 +1175,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 elide: Text.ElideMiddle
                 text: renderDialog.inputPath
+                color: Theme.textPrimary
             }
-            Label { text: qsTr("Couloir source") }
+            Label { text: qsTr("Couloir source"); color: Theme.textPrimary }
             Styled.ComboBox {
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Couloir source")
@@ -1191,7 +1192,7 @@ ColumnLayout {
                 color: Theme.textSecondary
                 text: qsTr("Fichier entier → traitements du couloir → Mix → Master → WAV stéréo à %1 Hz. Envoi direct à 0 dB, sans autres sources, lecteurs, transits ni Cue.").arg(view.renderRate)
             }
-            Label { text: qsTr("Interpolation si la fréquence diffère") }
+            Label { text: qsTr("Interpolation si la fréquence diffère"); color: Theme.textPrimary }
             Styled.ComboBox {
                 id: interpolation
                 objectName: "render-interpolation"

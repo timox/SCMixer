@@ -122,7 +122,8 @@ ColumnLayout {
         memory.lastSection = e.section
         if (!opened.includes(e.section)) opened = opened.concat(e.section)
     }
-    property var opened: memory.lastSection ? [memory.lastSection] : []
+    property var opened: []
+    Component.onCompleted: if (memory.lastSection) opened = [memory.lastSection]
     ListView {
         id: results
         Layout.fillHeight: true
@@ -204,8 +205,8 @@ ColumnLayout {
             }
             function activate() {
                 if (!allowed) return;
-                library.remember(offer);
                 if (library.target?.replacing) {
+                    library.remember(offer);
                     library.controller.replaceStep(library.row, library.target.replacing, offer);
                     library.controller.libraryTarget = null;
                     return;
@@ -230,6 +231,7 @@ ColumnLayout {
                     openPlacement(after, row);
                     return;
                 }
+                library.remember(offer);
                 library.controller.insert(row, offer, after);
                 library.controller.libraryTarget = null;
             }
@@ -290,7 +292,6 @@ ColumnLayout {
                     onReleased: mouse => {
                         if (dragging) {
                             const hit = library.controller.locateOffer(entry, pointer, mouse.x, mouse.y);
-                            if (hit) library.remember(entry.offer);
                             if (hit)
                                 entry.deposit(hit.after, library.controller.rows.find(r => r.owner.id === hit.owner));
                             library.controller.dropHint = null;
@@ -402,6 +403,7 @@ ColumnLayout {
                                  && (!entry.selector || point.points[point.currentIndex] !== undefined)
                                  && hz.every((v, i) => Number.isFinite(v) && v >= floor && v > (i ? hz[i - 1] : entry.targetRow?.owner.fromHz || 0) && (!entry.targetRow?.depth || v < entry.targetRow.owner.toHz)) && (!hz.length || hz.length < library.controller.limits.maxBands)
                         onClicked: {
+                            library.remember(entry.offer);
                             library.controller.insert(entry.targetRow, entry.offer, entry.positions[anchor.currentIndex], hz, point.points[point.currentIndex]);
                             placement.close();
                             library.controller.libraryTarget = null;
