@@ -58,6 +58,7 @@ export async function finishWave(file, { frames, channels, sampleRate, sampleFor
 }
 
 export async function renderLane({
+  onProgress,
   prepare,
   interpolation,
   file,
@@ -109,34 +110,60 @@ export async function renderLane({
       ? path.join(path.dirname(executable), 'plugins')
       : process.env.SC_PLUGIN_PATH;
     const search = [plugins, hasVst && path.join(vstExtension, 'plugins')].filter(Boolean).join(path.delimiter);
+    // Suivre les octets réellement écrits par scsynth ou le worker, sans interroger le serveur audio.
+    async function track(stage, target, total, run) {
+      if (!onProgress) return run();
+      const start = performance.now();
+      onProgress({ stage, percent: 0 });
+      let active = true;
+      const timer = setInterval(async () => {
+        const stat = await fs.stat(target).catch(() => null);
+        if (!active || !stat) return;
+        const ratio = Math.min(1, Math.max(0, stat.size - 44) / total);
+        const elapsed = (performance.now() - start) / 1000;
+        onProgress({
+          stage,
+          percent: Math.min(99, Math.floor(ratio * 100)),
+          ...(ratio > 0 && ratio < 1 && elapsed >= 1 && { remaining: Math.ceil((elapsed * (1 - ratio)) / ratio) }),
+        });
+      }, 500);
+      try {
+        return await run();
+      } finally {
+        active = false;
+        clearInterval(timer);
+      }
+    }
     if (convert) {
       const decoded = path.join(dir, 'decoded.wav');
       const converted = path.join(dir, 'converted.wav');
-      await runSynth(
-        executable,
-        [
-          ...(plugins ? ['-U', plugins] : []),
-          '-D',
-          0,
-          '-i',
-          inputs,
-          '-o',
-          inputs,
-          '-z',
-          blockSize,
-          '-a',
-          Math.max(numAudioBusChannels, inputs * 2 + 16),
-          '-w',
-          Math.max(numWireBufs, inputs * 2),
-          '-N',
-          score + '.decode',
-          input,
-          decoded,
-          nativeRate,
-          'WAV',
-          'float',
-        ],
-        signal,
+      await track('decode', decoded, nativeFrames * inputs * 4, () =>
+        runSynth(
+          executable,
+          [
+            ...(plugins ? ['-U', plugins] : []),
+            '-D',
+            0,
+            '-i',
+            inputs,
+            '-o',
+            inputs,
+            '-z',
+            blockSize,
+            '-a',
+            Math.max(numAudioBusChannels, inputs * 2 + 16),
+            '-w',
+            Math.max(numWireBufs, inputs * 2),
+            '-N',
+            score + '.decode',
+            input,
+            decoded,
+            nativeRate,
+            'WAV',
+            'float',
+          ],
+          signal,
+        ),
       );
       const offset = await finishWave(decoded, {
         frames: nativeFrames,
@@ -145,19 +172,21 @@ export async function renderLane({
         sampleFormat: 'float',
         blockSize,
       });
-      await interpolateFile(
-        {
-          decoded,
-          converted,
-          offset,
-          channels: inputs,
-          frames,
-          nativeFrames,
-          nativeRate,
-          sampleRate,
-          mode: interpolation,
-        },
-        signal,
+      await track('convert', converted, frames * inputs * 4, () =>
+        interpolateFile(
+          {
+            decoded,
+            converted,
+            offset,
+            channels: inputs,
+            frames,
+            nativeFrames,
+            nativeRate,
+            sampleRate,
+            mode: interpolation,
+          },
+          signal,
+        ),
       );
       input = converted;
     }
@@ -189,7 +218,8 @@ export async function renderLane({
       'WAV',
       sampleFormat,
     ];
-    await runSynth(executable, args, signal);
+    await track('render', tmp, bytes, () => runSynth(executable, args, signal));
+    onProgress?.({ stage: 'finish', percent: 100 });
     await finishWave(tmp, { frames, channels, sampleRate, sampleFormat, blockSize });
     signal.throwIfAborted();
     // Exclusive publication on the same volume. Never replace an existing take.

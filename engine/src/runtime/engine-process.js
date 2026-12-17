@@ -414,6 +414,7 @@ export class EngineProcess extends EventEmitter {
     return {
       ...(this.masterRenderLane && {
         masterRenderLane: this.masterRenderLane,
+        masterRenderProgress: this.#offline.progress,
         runningLaneTakes: Array.from(this.#laneRecordings.values(), ({ laneId, stepId, file }) => ({
           laneId,
           stepId,
@@ -1237,6 +1238,10 @@ export class EngineProcess extends EventEmitter {
     return this.#serializeMutation(async () => {
       this.#assertMutable();
       const ctx = this.#ctx;
+      if (this.masterRenderLane && !enabled)
+        throw new ApiError('RECORDING_STATE', 409, 'Sorties coupées pendant le rendu.');
+      // Mémoriser PANIC avant l’attente pour ne pas rétablir les sorties si le rendu finit entre-temps.
+      if (this.masterRenderLane && enabled) ctx.panic = true;
       await ctx.queue.run(`~mxOutputGroup.run(${!enabled}); ~mxSync.(~mxServer)`);
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la coupure des sorties');
       ctx.panic = enabled;
@@ -1336,6 +1341,7 @@ export class EngineProcess extends EventEmitter {
     const { sampleFormat } = step.settings;
     const controller = new AbortController();
     const options = this.#serverOptions();
+    const ctx = this.#ctx;
     const job = {
       controller,
       master: !!render,
@@ -1351,8 +1357,10 @@ export class EngineProcess extends EventEmitter {
     }
     const quote = (s) => JSON.stringify(s.replaceAll('\\', '/'));
     const script = quote(path.join(SC_DIR, 'lane-render.scd'));
-    const prepare = (score) =>
-      this.diagnostic(
+    const prepare = async (score) => {
+      if (render) await ctx.queue.run('~mxOutputGroup.run(false); ~mxSync.(~mxServer)');
+      controller.signal.throwIfAborted();
+      return this.diagnostic(
         script +
           '.load.value(' +
           [
@@ -1365,7 +1373,14 @@ export class EngineProcess extends EventEmitter {
           ].join(',') +
           ')',
       );
+    };
     job.done = renderLane({
+      onProgress: render
+        ? (progress) => {
+            job.progress = progress;
+            this.emit('state', this.state());
+          }
+        : undefined,
       input: input.path,
       interpolation: render?.interpolation,
       vstExtension: this.#ctx?.vstExtension,
@@ -1388,7 +1403,15 @@ export class EngineProcess extends EventEmitter {
           this.#journalAppend('service', 'Échec du rendu : ' + error.message);
         }
       })
-      .finally(() => {
+      .finally(async () => {
+        if (render && this.#ctx === ctx && !ctx.panic) {
+          try {
+            await ctx.queue.run('~mxOutputGroup.run(true); ~mxSync.(~mxServer)');
+          } catch (error) {
+            ctx.panic = true;
+            this.#journalAppend('service', 'Rétablissement des sorties impossible : ' + error.message);
+          }
+        }
         this.#offline = null;
         if (render) this.emit('state', this.state());
         this.#laneRecordingChanged(lane.id, step.id);
@@ -1403,15 +1426,16 @@ export class EngineProcess extends EventEmitter {
         throw new ApiError('VALIDATION', 400, 'Réactiver l’enregistreur avant de lancer l’enregistrement.');
       if (this.#laneRecordings.has(stepId) || this.#offline?.stepId === stepId)
         throw new ApiError('RECORDING_STATE', 409, 'Cet enregistreur est déjà en cours.');
-      if (!this.#recordingsDir)
+      if (render && this.#session.sources.find((s) => s.id === lane.sourceId)?.file?.path !== render.path)
+        throw new ApiError('VALIDATION', 400, 'Choisissez une source fichier et vérifiez le chemin de son fichier.');
+      if (!render && !this.#recordingsDir)
         throw new ApiError('RECORDING_OPEN_FAILED', 502, 'Aucun dossier d’enregistrement configuré.');
       this.#assertMutable();
-      fs.mkdirSync(this.#recordingsDir, { recursive: true });
+      if (!render) fs.mkdirSync(this.#recordingsDir, { recursive: true });
       const label = rootLane(this.#session.lanes, lane)?.name ?? lane.name;
-      const file = path.join(
-        this.#recordingsDir,
-        laneRecordingFileName(new Date(), offline ? 'rendu-' + label : label),
-      );
+      const file =
+        render?.outputPath ??
+        path.join(this.#recordingsDir, laneRecordingFileName(new Date(), offline ? 'rendu-' + label : label));
       if (
         fs.existsSync(file) ||
         this.#offline?.state.file === file ||
@@ -1420,7 +1444,9 @@ export class EngineProcess extends EventEmitter {
         throw new ApiError(
           'RECORDING_FILE_EXISTS',
           409,
-          `Le fichier existe déjà : ${file}. Réessayer dans une seconde.`,
+          render
+            ? `Choisissez un autre nom, le fichier existe déjà : ${file}`
+            : `Le fichier existe déjà : ${file}. Réessayer dans une seconde.`,
         );
       this.#renderErrors.delete(stepId);
       if (offline) {

@@ -188,7 +188,9 @@ async function runWithFixture(testFile) {
         const multichannel = i >= 2;
         const name = multichannel ? 'wide' + (i - 2) : 'master' + i;
         const output = path.join(dir, 'out' + i + '.wav');
+        const stages = new Set();
         await renderLane({
+          onProgress: ({ stage }) => stages.add(stage),
           file: output,
           input: path.join(dir, multichannel ? 'wide-input.wav' : 'master-input.wav'),
           interpolation: 'sinc',
@@ -204,6 +206,10 @@ async function runWithFixture(testFile) {
             return multichannel ? wide : master;
           },
         });
+        assert.deepEqual(
+          [...stages],
+          multichannel || frames === 32000 ? ['render', 'finish'] : ['decode', 'convert', 'render', 'finish'],
+        );
         const wave = fs.readFileSync(output);
         const start = wave.indexOf('data') + 8;
         if (multichannel) {

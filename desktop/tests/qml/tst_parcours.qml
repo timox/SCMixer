@@ -237,12 +237,16 @@ TestCase {
         fenetre.processingResources = takeActions
         const etat = JSON.parse(JSON.stringify(stateFixture))
         etat.engine.masterRenderLane = "music"
+        etat.engine.masterRenderProgress = {stage:"convert", percent:42, remaining:12}
         etat.engine.runningLaneTakes = [{laneId:"music",stepId:"live",name:"music.wav"}]
         etat.recording = {state:"paused",recordedSeconds:1,sampleFormat:"float"}
         testBridge.applyState(etat)
         const lock = findChild(fenetre,"master-render-lock")
         tryCompare(lock,"visible",true)
         compare(lock.modality,Qt.ApplicationModal)
+        compare(lock.phase,"Interpolation")
+        compare(lock.progress.percent,42)
+        compare(lock.progress.remaining,12)
         verify(findChild(lock,"cancel-master-render").enabled)
         findChild(lock,"master-render-panic").clicked()
         tryCompare(api,"mutations",["/api/processing/panic"])

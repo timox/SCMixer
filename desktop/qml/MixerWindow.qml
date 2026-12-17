@@ -32,8 +32,18 @@ FenetrePanneaux {
     required property var vasio
     required property var waveformStream
 
+    Rectangle {
+        parent: Overlay.overlay
+        anchors.fill: parent
+        z: 1000
+        color: Theme.bgCanvas
+        visible: renderLock.visible
+    }
     Window {
         id: renderLock
+        readonly property var progress: win.store.engine?.masterRenderProgress
+        readonly property string phase: ({decode: qsTr("Décodage"), convert: qsTr("Interpolation"),
+            render: qsTr("Traitements et Master"), finish: qsTr("Finalisation du WAV")})[progress?.stage] ?? qsTr("Préparation")
         objectName: "master-render-lock"
         transientParent: win
         modality: Qt.ApplicationModal
@@ -53,14 +63,27 @@ FenetrePanneaux {
             anchors.fill: parent
             anchors.margins: Theme.space6
             Label {
-                text: qsTr("Rendu du Master en cours…")
+                text: renderLock.phase + (renderLock.progress ? " · " + renderLock.progress.percent + " %" : "…")
                 color: Theme.textStrong
                 font.pixelSize: Theme.fontTitle
+            }
+            ProgressBar {
+                Layout.fillWidth: true
+                Accessible.name: renderLock.phase
+                indeterminate: !renderLock.progress
+                to: 100
+                value: renderLock.progress?.percent ?? 0
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: !!renderLock.progress?.remaining
+                text: qsTr("Fin de cette étape dans environ %1 s").arg(renderLock.progress?.remaining ?? 0)
+                color: Theme.textPrimary
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: renderLock.failure || qsTr("Réglages verrouillés. PANIC coupe l’écoute en direct. Annuler interrompt le calcul et supprime le WAV temporaire.")
+                text: renderLock.failure || qsTr("Réglages verrouillés et écoute coupée. PANIC maintient la coupure après le rendu. Annuler interrompt le calcul et supprime le WAV temporaire.")
                 color: renderLock.failure ? Theme.mute : Theme.textSecondary
             }
             RecordStatus {
@@ -95,7 +118,8 @@ FenetrePanneaux {
                 Layout.fillWidth: true
                 ActionButton {
                     objectName: "master-render-panic"
-                    text: win.store.engine?.panic ? qsTr("Rétablir le son") : qsTr("PANIC")
+                    text: win.store.engine?.panic ? qsTr("PANIC activé") : qsTr("PANIC")
+                    enabled: !win.store.engine?.panic
                     variant: "danger"
                     onClicked: GlobalActions.panic()
                 }
