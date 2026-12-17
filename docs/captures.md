@@ -6,7 +6,7 @@ Ces PNG proviennent du poste Windows le 15 décembre 2026. La boucle Renoise ali
 
 L’outil de capture a fourni des acquisitions JPEG en 1920 × 1032 pixels. Les copies publiées sont encodées en PNG sans nouvelle compression avec perte, sans redimensionnement ni retouche des données affichées. Elles ne constituent donc pas des acquisitions PNG natives. Les originaux JPEG sont conservés localement.
 
-La version publiée de référence est **SCMixer 0.2.14**. Le manifeste de l’installation photographiée déclare **0.2.13** pour l’interface et le moteur. TimoxVasio est en 1.3.12, son pilote en 1.2.8, et Renoise en 3.5.5. Les valeurs de gain, fréquence et tampon sont des exemples de session.
+La référence historique de cette galerie est **SCMixer 0.2.14**. Le manifeste de l’installation photographiée déclare **0.2.13** pour l’interface et le moteur. TimoxVasio est en 1.3.12, son pilote en 1.2.8, et Renoise en 3.5.5. Les valeurs de gain, fréquence et tampon sont des exemples de session.
 
 ## Console et couloirs
 

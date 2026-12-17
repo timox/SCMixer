@@ -4,7 +4,9 @@
 
 [Parcours illustré de Renoise au Master et publication d’une variante DSP](renoise-carte-et-dsp.md)
 
-La nouvelle galerie montre une source réelle Renoise, ses trois bandes, leur somme et les destinations Master/Cue. Les exemples ci-dessous conservent leurs sessions de démonstration et leurs propres valeurs de coupure ; ils ne décrivent pas tous le même montage.
+**Repère de version.** Ce guide décrit la 0.2.25 en test. Sur la [0.2.20 Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.20-windows), la carte est déjà dans **Couloirs**, mais le rendu se lance depuis l’inspecteur de l’enregistreur. Les captures Qt du routage, de l’inspecteur et du rendu ci-dessous utilisent des données de démonstration.
+
+La galerie montre une source réelle Renoise, ses trois bandes, leur somme et les destinations Master/Cue. Les exemples ci-dessous conservent leurs sessions de démonstration et leurs propres valeurs de coupure ; ils ne décrivent pas tous le même montage.
 
 Une piste arrive au casque mais semble absente du mix principal ? Commencez par vérifier sa destination. Si elle rejoint bien le Master, suivez le signal dans la carte pour trouver où son niveau change.
 
@@ -30,6 +32,16 @@ Cliquez sur la flèche **Vers** à côté de **Master** pour cadrer la destinati
 
 Dans cet exemple, **Avant Mix · 3:1, 4:2** envoie les voies 3 et 4 de Renoise vers les voies 1 et 2 du transit Voix. Le transit transmet ensuite ces deux voies au Master. Un envoi direct de la source vers Master ou Cue utilise le **Mix stéréo** avec la correspondance fixe `1:1, 2:2`. Ces numéros décrivent les canaux entre couloirs. Les numéros des sorties matérielles figurent à droite, dans **Sorties physiques**.
 
+### Régler et comparer un effet
+
+Cliquez sur **Régler** dans la carte de l’égaliseur. Le titre de l’inspecteur rappelle le couloir et le traitement. Sélectionnez un point de la courbe pour ouvrir les réglages de la bande. Détachez l’inspecteur avec la flèche en haut à droite pour garder la carte visible.
+
+![Courbe mesurée de l’égaliseur au-dessus des réglages dans l’inspecteur](images/scmixer-inspecteur-eq.png)
+
+- **Contourné** indique que le traitement est présent. **Réactiver** le remet sur le trajet du son. Pour un effet **Non inséré**, choisissez **Insérer**.
+- **Masquer les contournés** change uniquement l’affichage. **Afficher les contournés** permet de les retrouver.
+- Les courbes des passe-haut et passe-bas sont **théoriques**. Dans **Mesures**, les panneaux **Suit la cible** changent avec la sélection. Le spectre **Master fixe** reste sur le Master.
+
 ## Traiter deux paires d’entrée
 
 Dans **Couloirs**, sélectionnez **Entrée** puis ouvrez **Inspecteur**. Pour une source qui reçoit 1–2 et 3–4, les quatre canaux restent indépendants tant que vous ne choisissez aucun routage. Choisissez le gain de la somme avant de valider le trajet.
@@ -46,7 +58,7 @@ Ce choix concerne les sources composées exclusivement de paires stéréo. La s�
 
 Dépliez un thème dans **Couloirs → Bibliothèque**. La recherche parcourt aussi les groupes repliés. En revenant dans la bibliothèque, vous retrouvez le dernier effet choisi. Pour les VST3 déjà installés, lancez une fois **Effets VST3 → Analyser les dossiers** afin de récupérer les catégories déclarées. Les effets sans thème reconnu figurent dans **VST3 · Autres**.
 
-**Classer un VST3.** Recherchez l’effet dans la bibliothèque et cliquez sur **Classer** à côté de son nom. Choisissez un thème ou tapez votre propre nom. Vous pouvez ajouter un sous-thème, par exemple **Dynamique → Compresseurs**, ou laisser ce champ vide. Cliquez sur **Enregistrer**. Le classement s’applique à cet effet sur ce poste dans tous les couloirs, même après une nouvelle analyse si son identifiant VST3 reste le même. La recherche reconnaît aussi les sous-thèmes. Pour reprendre le thème déclaré par l’éditeur, choisissez **Classer → Automatique**.
+**Classer un VST3.** Recherchez l’effet dans la bibliothèque et cliquez sur **Classer** à côté de son nom. Choisissez un thème ou tapez votre propre nom. Vous pouvez ajouter un sous-thème, par exemple **Dynamique → Compresseurs**, ou laisser ce champ vide. Cliquez sur **Enregistrer**. Le classement s’applique à cet effet sur ce poste dans tous les couloirs, même après une nouvelle analyse si son identifiant VST3 reste le même. Tapez le sous-thème dans la recherche pour afficher son chemin. Effacez le filtre pour retrouver le dernier effet choisi. Pour reprendre le thème déclaré par l’éditeur, choisissez **Classer → Automatique**.
 
 ## Vue dézoomée de la session
 
@@ -225,6 +237,14 @@ Chaque démarrage crée un nouveau fichier dans le dossier des enregistrements d
 
 **Fichier → couloir source → Mix → Master → WAV stéréo**
 
+Dans **Session**, choisissez selon le résultat voulu.
+
+| Résultat | Commande |
+|---|---|
+| Retrouver les réglages plus tard | **Sauvegarder la session** |
+| Capturer le mix complet pendant la lecture | **Enregistrer le Master en direct** |
+| Calculer un WAV à partir d’une seule source fichier | **Rendu hors ligne…** ouvre le même dialogue que dans **Couloirs** |
+
 Depuis la version Windows 0.2.22, cherchez le bouton en haut à droite de **Couloirs**, juste avant **Nouveau transit…**. Dans une fenêtre étroite, son nom devient **Rendu…**.
 
 ![Bouton Rendu hors ligne dans la barre des couloirs](images/scmixer-bouton-rendu.png)
@@ -234,7 +254,7 @@ Depuis la version Windows 0.2.22, cherchez le bouton en haut à droite de **Coul
 3. Cliquez sur **Choisir le WAV de sortie…**. Indiquez le dossier et un nouveau nom sur un disque local. Un fichier existant est toujours préservé.
 4. Choisissez l’interpolation puis la précision du WAV (16 bits, 24 bits ou 32 bits flottants). La fréquence de sortie est celle du moteur. À fréquence identique, la lecture est directe.
 5. Cliquez sur **Lancer le rendu**. L’écoute se coupe et la carte est masquée. La barre indique la progression de l’étape en cours. L’estimation repose sur la quantité de données écrites et peut varier. Le décodage et la conversion précèdent les traitements si la fréquence change.
-6. **Annuler le rendu** interrompt le calcul et supprime les fichiers temporaires. L’écoute revient à la fin ou à l’annulation, sauf si **PANIC** est activé. Vous pouvez aussi arrêter les prises déjà en cours. À la fin du calcul, **Couloirs** indique le chemin du WAV ou le motif de l’échec.
+6. **Annuler le rendu** interrompt le calcul et supprime les fichiers temporaires. L’écoute revient à la fin ou à l’annulation, sauf si **PANIC** est activé. **Arrêter la prise Master** et **Arrêter la prise du couloir** interrompent uniquement la prise indiquée. À la fin du calcul, **Couloirs** indique le chemin du WAV ou le motif de l’échec.
 
 ![Source Piano et fichier de sortie piano-master.wav](images/scmixer-rendu-hors-ligne.png)
 

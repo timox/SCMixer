@@ -4,7 +4,7 @@ Le résultat recherché est simple : recevoir une application sur une source de 
 
 ## Avant de commencer
 
-Il faut une sortie audio fonctionnelle, TimoxVasio configuré et SCMixer installé. [SCMixer 0.2.14](https://github.com/timox/SCMixer/releases/tag/v0.2.14) est la version de référence de ce guide. Les [captures de cette campagne](captures.md) proviennent d’une installation dont le manifeste déclare 0.2.13 ; aucune mise à jour n’a été effectuée pour les obtenir.
+Il faut une sortie audio fonctionnelle, TimoxVasio configuré et SCMixer installé. Pour Windows, téléchargez [SCMixer 0.2.20 et son empreinte](https://github.com/timox/SCMixer/releases/tag/v0.2.20-windows). Si une version plus récente est installée, gardez-la. Pour les commandes de la 0.2.25 en test, consultez le [guide des couloirs](guide-couloirs.md). Les [captures de cette campagne](captures.md) proviennent d’une installation dont le manifeste déclare 0.2.13 ; aucune mise à jour n’a été effectuée pour les obtenir.
 
 Une carte avec pilote ASIO peut servir de sortie principale. Une carte Windows sans ASIO peut aussi fonctionner au moyen d’un **pont WASAPI principal** de TimoxVasio, sans ASIO4ALL ni pilote ASIO de substitution. Cela ne remplace pas le matériel physique. Le trajet WASAPI principal n’a pas été essayé pendant cette campagne.
 
