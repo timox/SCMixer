@@ -204,7 +204,7 @@ export class MeterRelay {
     if (
       typeof point !== 'string' ||
       !point ||
-      ![31, 33, 38, 40].includes(values.length) ||
+      (![31, 33, 38].includes(values.length) && (values.length < 40 || values.length > 38 + 256)) ||
       !values.every(Number.isFinite)
     )
       return null;
@@ -227,6 +227,7 @@ export class MeterRelay {
         if (correlation >= -1 && correlation <= 1) data.correlation = correlation;
         if (truePeak >= 0) data.truePeakDbtp = toDb(truePeak);
         if (values.length === 40) data.stereoRms = values.slice(38);
+        if (values.length > 40) data.channelRmsDb = values.slice(38).map(toDb);
         if (power < 0) meter.loudness?.restartWindow();
         else if (meter.loudness) Object.assign(data, meter.loudness);
       }

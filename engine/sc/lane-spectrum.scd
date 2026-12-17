@@ -73,7 +73,7 @@
       A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)
     };
     SendReply.kr(tick, '/mx/lane-spectrum', values ++ [peak, power, bad, rms, offset, correlation, truePeak]
-      ++ if(width == 2) { variance.sqrt } { [] });
+      ++ if(width == 2) { variance.sqrt } { if(width > 2) { energy.sqrt } { [] } });
   });
   // dsp:end mx_laneSpectrum_{width}
 };
@@ -156,7 +156,7 @@
     { nil });
 };
 
-// entries : [[point, kind, ownerId, ancre], …] ; ancre nil = fin du couloir. Replace les nœuds d'analyse
+// entries : [[point, kind, ownerId, ancre, décalage facultatif, largeur facultative], …] ; ancre nil = fin du couloir. Replace les nœuds d'analyse
 // en un seul bundle. Le point (« couloir » ou « couloir@étape ») devient l'identifiant relayé.
 // Ne lève jamais d'erreur : une analyse manquée ne doit pas annuler une mutation audio.
 // Réponse « ok|id,id » avec les couloirs non placés, ou « failed|message ».
@@ -168,10 +168,11 @@
       var place = if(entry[3].isNil) { ~mxLaneSpectrumPlace.(entry[1], entry[2]) } {
         ~mxLaneSpectrumAfter.(entry[1], entry[2], entry[3])
       };
-      if(place.isNil or: { place[1].isNil } or: { place[2].isNil }) { skipped.add(entry[0]) } {
+      var offset = entry[4] ? 0, count = entry[5] ? (place !? { place[3] });
+      if(place.isNil or: { place[1].isNil } or: { place[2].isNil } or: { offset < 0 } or: { offset + count > place[3] }) { skipped.add(entry[0]) } {
         // Conserver les fenêtres de 400 ms et 3 s pendant les réglages. Un déplacement
         // explicite suit l’ancre même si un autre nœud vient de s’intercaler.
-        var key = [place[0], place[1].nodeID, place[2].index, place[3]];
+        var key = [place[0], place[1].nodeID, place[2].index + offset, count];
         var previous = ~mxLaneSpectrumSynths[entry[0]], node;
         if(previous.notNil and: { previous[0] == key }) {
           node = previous[1];
@@ -180,8 +181,8 @@
             \addBefore, { node.moveBeforeMsg(place[1]) },
             \addToHead, { node.moveToHeadMsg(place[1]) }));
         } {
-          node = Synth.basicNew(~mxLaneSpectrumEnsure.(server, place[3], bands, rate), server);
-          messages.add(node.newMsg(place[1], [\bus, place[2].index], place[0]));
+          node = Synth.basicNew(~mxLaneSpectrumEnsure.(server, count, bands, rate), server);
+          messages.add(node.newMsg(place[1], [\bus, place[2].index + offset], place[0]));
         };
         kept[entry[0]] = [key, node];
         targets[node.nodeID] = entry[0];

@@ -280,30 +280,32 @@ Column {
     }
     Loader {
         width: parent.width
-        active: inspector.step?.type === "vst3" && inspector.step.status === "active"
-                && inspector.step.pluginWidth > 0 && inspector.step.pluginWidth < inspector.lane.width
+        active: inspector.step?.canRouteChannels === true ||
+                (inspector.step?.type === "vst3" && inspector.step.status === "active"
+                && inspector.step.pluginWidth > 0 && inspector.step.pluginWidth < inspector.lane.width)
         sourceComponent: ColumnLayout {
             spacing: Theme.space1
             Label {
-                text: qsTr("Canaux traités par le VST3")
+                id: channelTitle
+                text: channelChoice.fixedWidth ? qsTr("Canaux traités par le VST3") : qsTr("Canaux traités")
                 color: Theme.textPrimary
             }
-            Styled.ComboBox {
-                objectName: "lane-vst-channels"
+            LaneChannelChoice {
+                id: channelChoice
+                objectName: fixedWidth ? "lane-vst-channels" : "lane-effect-channels"
                 Layout.fillWidth: true
-                Accessible.name: qsTr("Canaux traités par le VST3")
-                enabled: inspector.controller.editable && !inspector.controller.pending
-                model: inspector.controller.vstChoices(inspector.lane, inspector.step?.pluginWidth)
-                readonly property int confirmed: (inspector.step?.firstChannel ?? 1) - 1
-                currentIndex: confirmed
-                onActivated: index => {
-                    currentIndex = Qt.binding(() => confirmed);
-                    if (index !== confirmed)
-                        inspector.controller.edit(inspector.row, inspector.step, {firstChannel: index + 1}, false);
-                }
+                Accessible.name: channelTitle.text
+                controller: inspector.controller
+                lane: inspector.lane
+                fixedWidth: inspector.step?.pluginWidth ?? 0
+                channels: fixedWidth ? {first: inspector.step?.firstChannel ?? 1, width: fixedWidth} : inspector.step?.channels
+                enabled: controller.editable
+                onChosen: range => controller.edit(inspector.row, inspector.step,
+                    fixedWidth ? {firstChannel: range.first} : {channels: range}, false)
             }
             Label {
                 Layout.fillWidth: true
+                visible: !!channelChoice.channels
                 text: qsTr("Les autres canaux passent sans cet effet.")
                 color: Theme.textSecondary
                 wrapMode: Text.Wrap

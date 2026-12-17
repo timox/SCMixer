@@ -351,7 +351,7 @@ export class EngineProcess extends EventEmitter {
         for (const id of ctx.viz?.keys() ?? []) if (!alive.has(id)) ctx.viz.delete(id);
         // Un point dont le couloir ou l'étape a disparu (ou n'est plus mesurable) sort de l'ensemble.
         for (const point of ctx.laneSpectrum ?? [])
-          if (spectrumPointProblem(session.lanes, point)) ctx.laneSpectrum.delete(point);
+          if (spectrumPointProblem(session.lanes, point, session.sources)) ctx.laneSpectrum.delete(point);
         this.#meterIds = meterIds;
         this.#nextMeterId = nextMeterId;
         const previous = this.#session;
@@ -1568,7 +1568,7 @@ export class EngineProcess extends EventEmitter {
   setLaneSpectrum(points) {
     return this.#serializeMutation(async () => {
       for (const point of points) {
-        const problem = spectrumPointProblem(this.#session.lanes, point);
+        const problem = spectrumPointProblem(this.#session.lanes, point, this.#session.sources);
         if (!problem) continue;
         const unknown = problem.startsWith('Couloir inconnu');
         throw new ApiError(unknown ? 'NOT_FOUND' : 'VALIDATION', unknown ? 404 : 400, problem);

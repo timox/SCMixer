@@ -34,6 +34,15 @@
 
 ~mxDefName = { |kind, width| ("mx_" ++ kind ++ "_" ++ width).asSymbol };
 
+// Le détecteur lié ne reçoit que les canaux choisis. Le retour recopie les autres à l’identique.
+~mxChannelRoute = { |dry|
+  var first = \mxFirst.kr(0), count = \mxCount.kr(256);
+  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });
+  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };
+  var input = select.(DC.ar(0) ! mask.size, dry);
+  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }
+};
+
 // Nom d'un contrôle : champ seul, ou <groupe><Champ> pour une SynthDef à plusieurs groupes.
 ~mxName = { |group, field|
   var f = field.asString;
@@ -199,11 +208,11 @@
   SynthDef(name, {
     var bus = \bus.kr(0);
     var lg = { |field, default| ~mxLg.(nil, field, default) };
-    var dry = In.ar(bus, w);
+    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];
     var cutoff = lg.(\freq, freqDefault).linexp(0, 1, lg.(\minHz, 20), lg.(\maxHz, 20000));
     var filtered = filter.(dry, cutoff, lg);
     // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.
-    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\enabled, 0)))
+    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\enabled, 0))))
   })
 };
 // dsp:end mxPassDef
@@ -244,22 +253,22 @@
     // dsp:end mx_in_{width}
     // dsp:begin mx_smoothing_{width}
     ~mxFinalizeTrace.(SynthDef(name.(\smoothing), { |bus|
-      var sig = In.ar(bus, w);
+      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];
       // graph:begin smoothInput
       sig = ~mxTraceStage.(\smoothing, \smoothInput, { ~mxSmoothWave.(sig) });
       // graph:end smoothInput
-      ReplaceOut.ar(bus, sig);
+      ReplaceOut.ar(bus, route[1].(sig));
     })),
     // dsp:end mx_smoothing_{width}
     // dsp:begin mx_inputCompressor_{width}
     ~mxFinalizeTrace.(SynthDef(name.(\inputCompressor), { |bus, keyBus=0|
-      var sig = In.ar(bus, w);
+      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];
       // Si la source de commande suit cette piste, son dernier bloc reste disponible.
       var control = Select.ar(keyBus > 0, [linked.(sig, w), InFeedback.ar(keyBus, 1)]);
       // graph:begin compressInput
       sig = ~mxTraceStage.(\inputCompressor, \compressInput, { ~mxBandCompress.(sig, control, nil)[0] });
       // graph:end compressInput
-      ReplaceOut.ar(bus, sig);
+      ReplaceOut.ar(bus, route[1].(sig));
     })),
     // dsp:end mx_inputCompressor_{width}
     // dsp:begin mx_inputGain_{width}
@@ -280,7 +289,8 @@
     // dsp:end mx_inputGain_{width}
 
     SynthDef(name.(\eq), { |bus|
-      ReplaceOut.ar(bus, ~mxEqChain.(In.ar(bus, w), nil, 80));
+      var route = ~mxChannelRoute.(In.ar(bus, w));
+      ReplaceOut.ar(bus, route[1].(~mxEqChain.(route[0], nil, 80)));
     }),
 
     // EQ neutre : graphe distinct, sans UGen d'égalisation.
@@ -355,7 +365,7 @@
 
     // dsp:begin mx_pitch_{width}
     SynthDef(name.(\pitch), { |bus|
-      var sig = In.ar(bus, w);
+      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];
       var lg = { |field, default| ~mxLg.(nil, field, default) };
       // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.
       var window = \windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);
@@ -364,7 +374,7 @@
           lg.(\timeDispersion, 0.01), lg.(\mul, 1), lg.(\add, 0))
       };
       // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.
-      ReplaceOut.ar(bus, XFade2.ar(sig, shifted, lg.(\blend, -1), lg.(\level, 1)));
+      ReplaceOut.ar(bus, route[1].(XFade2.ar(sig, shifted, lg.(\blend, -1), lg.(\level, 1))));
     }),
     // dsp:end mx_pitch_{width}
 
@@ -374,7 +384,7 @@
     ~mxFinalizeTrace.(SynthDef(name.(\dyn), { |bus|
       // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut
       // sinon rester dans leur état et ressortir à la première bande réactivée.
-      var sig = Sanitize.ar(In.ar(bus, w));
+      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];
       var cl = { |field, default| ~mxLg.(\crossover, field, default) };
       // graph:begin crossoverBands
       var bands = ~mxTraceStage.('bandCompressor.crossover', \crossoverBands, {
@@ -393,7 +403,7 @@
       var processed = results.collect { |r| r[0] };
       var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });
       // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.
-      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));
+      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));
     })),
     // dsp:end mx_dyn_{width}
 

@@ -19,6 +19,8 @@ import {
   rootLane,
   laneRenderInput,
   splitterOwner,
+  LaneChannels,
+  canRouteChannels,
   LaneDestination,
   Lanes,
   LANE_LIMITS,
@@ -129,6 +131,7 @@ function presentLane(lane, session, engine, variants) {
       if (input) step.recording.canRender = true;
       if (input?.readerId) step.recording.readerId = input.readerId;
     }
+    if (width > 1 && canRouteChannels(lane, step)) step.canRouteChannels = true;
     if (step.type === 'vst3') {
       const state = inserts.find((r) => r.instanceId === step.id);
       step.status = state?.status ?? 'unavailable';
@@ -551,6 +554,7 @@ export function registerLaneRoutes(api, engine, variants) {
         z.union([
           z.strictObject({ ...version, after: z.string().min(1).nullable() }),
           z.strictObject({ ...version, bypass: z.boolean() }),
+          z.strictObject({ ...version, channels: LaneChannels.nullable() }),
           z.strictObject({ ...version, firstChannel: z.number().int().min(1).max(64) }),
           z.strictObject({ ...version, values: VariantValues }),
           z.strictObject({
@@ -566,6 +570,15 @@ export function registerLaneRoutes(api, engine, variants) {
       const selected = locateStep(initial, req.params.stepId).step;
       if ('firstChannel' in edit && selected.type !== 'vst3')
         throw new ApiError('VALIDATION', 400, 'Choix des canaux réservé aux inserts VST3.');
+      if ('channels' in edit)
+        return change(req, res, revision ?? initial.revision, (lane, next) => {
+          const { step } = locateStep(lane, selected.id);
+          const range = edit.channels;
+          if (!canRouteChannels(lane, step) || (range && range.first + range.width - 1 > widthOf(next, lane)))
+            throw new ApiError('VALIDATION', 400, 'Canaux incompatibles avec le traitement.');
+          if (range) step.channels = range;
+          else delete step.channels;
+        });
       if (selected.stage === 'laneFile' && edit.settings && 'path' in edit.settings)
         assertLocal(req, 'Choix de fichier local attendu.');
       if (edit.values)

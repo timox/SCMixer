@@ -354,12 +354,17 @@ export function laneSpectrumCode(session, laneIds, bandsHz = LANE_SPECTRUM_BANDS
   // Chaque entrée : [point, nature, propriétaire, ancre]. Ancre nil : fin du couloir ; symbole : nœud fixe d'une
   // source ou d'une sortie ; chaîne : étape d'un programme de couloir, cherchée dans le couloir racine.
   const entries = [...laneIds].flatMap((point) => {
-    const { laneId, after } = parseSpectrumPoint(point);
+    const { laneId, after, channels } = parseSpectrumPoint(point);
     const lane = session.lanes.find((l) => l.id === laneId);
     if (!lane) return [];
     const steps = lane.steps ?? [];
     const location = (owner, anchor) =>
-      '[' + [point, owner.kind, laneSpectrumOwner(owner)].map((v) => JSON.stringify(v)).join(',') + ',' + anchor + ']';
+      '[' +
+      [point, owner.kind, laneSpectrumOwner(owner)].map((v) => JSON.stringify(v)).join(',') +
+      ',' +
+      anchor +
+      (channels ? `,${channels.first - 1},${channels.width}` : '') +
+      ']';
     if (after === null) return [location(lane, 'nil')];
     let index = steps.findIndex((s) => s.id === after);
     if (after !== 'entry' && index < 0) return [];
@@ -467,7 +472,14 @@ function symbol(value) {
 /** Réglages d'un nœud fixe de source -> noms de contrôles de sa SynthDef. */
 function nodeControls(key, values) {
   if (key === 'input' || key === 'inputGain') return sourceControls('input', values);
-  if (key === 'dyn') return bandCompressorControls(values);
+  if (key === 'dyn') {
+    const { mxFirst, mxCount, ...groups } = values;
+    return {
+      ...bandCompressorControls(groups),
+      ...(mxFirst !== undefined && { mxFirst }),
+      ...(mxCount !== undefined && { mxCount }),
+    };
+  }
   return sourceControls(key, values);
 }
 

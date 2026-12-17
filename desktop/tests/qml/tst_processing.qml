@@ -445,6 +445,37 @@ Rectangle {
             } finally { root.standalone = true }
         }
 
+        function test_effectAndProbeChannels() {
+            const step = {id:"clip",type:"processing",custom:true,stage:"laneClip",settings:{thresholdDb:0},canRouteChannels:true}
+            targets.laneData = [{id:"trace",kind:"bus",width:4,name:"Trace",steps:[step],revision:1}]
+            targets.change = null
+            openMap()
+            const view = laneView()
+            const point = "trace@clip"
+            try {
+                tryVerify(() => view.editable && view.lanes.length === 1)
+                view.openSheet(view.rowOf("trace"),step)
+                const choice = child(view,"lane-effect-channels")
+                compare(choice.model[3],"3–4")
+                choice.activated(3)
+                tryVerify(() => !!targets.change)
+                compare(targets.change.fields,{channels:{first:3,width:2}})
+                targets.change.done(null,"Refus de test")
+                view.setSpectrumPoint(point,true)
+                tryVerify(() => !!inMap(view,"lane-spectrum-point-" + point))
+                const probe = inMap(view,"lane-spectrum-point-" + point)
+                probe.measurements.open()
+                const range = findChild(probe.measurements.contentItem,"lane-measure-channels")
+                range.activated(3)
+                tryVerify(() => view.spectrumWanted.includes(point + "#3:2"))
+                probe.measurements.close()
+            } finally {
+                view.setMeasuredChannels(point,null)
+                view.setSpectrumPoint(point,false)
+                root.standalone = true
+            }
+        }
+
         function test_vstChannelChoice() {
             const step = {id:"rack",type:"vst3",plugin:{name:"Rack"},status:"active",pluginWidth:2}
             const sourceId = stateFixture.sources[0].id
@@ -459,8 +490,8 @@ Rectangle {
             const combo = child(view,"lane-vst-channels")
             verify(combo && combo.visible && combo.enabled)
             compare(combo.model,["1–2 · entrées 3–4","2–3 · entrées 4, 1","3–4 · entrées 1–2"])
-            compare(view.vstChoices({kind:"bus",width:4},2),["1–2","2–3","3–4"])
-            compare(view.vstChoices({kind:"bus",width:2},2),[])
+            compare(view.channelLabels({kind:"bus",width:4},2),["1–2","2–3","3–4"])
+            compare(view.channelLabels({kind:"bus",width:2},2),[])
             compare(combo.currentIndex,0)
             combo.activated(2)
             tryVerify(() => !!targets.change)

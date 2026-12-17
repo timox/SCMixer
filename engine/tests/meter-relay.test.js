@@ -237,3 +237,14 @@ test('sonie : seuils, amorçage, reconstruction, LRA et remise à zéro', () => 
   r.retainPoints(new Set());
   assert.equal(frame().integratedLufs, undefined);
 });
+
+test('sonde multicanal : niveaux individuels et clé de la paire', () => {
+  const meter = relay();
+  const frame = (point, levels) =>
+    meter.handle({ address: '/mx/lane-spectrum', args: [point, ...Array(38).fill(0), ...levels] }).data;
+  assert.deepEqual(frame('music@eq', [0, 0.1, 1, 0.01]).channelRmsDb.map(Math.round), [-120, -20, 0, -40]);
+  const pair = frame('music@eq#3:2', [1, 0.01]);
+  assert.equal(pair.after, 'eq');
+  assert.equal(pair.point, 'music@eq#3:2');
+  assert.deepEqual(pair.channels, { first: 3, width: 2 });
+});

@@ -222,3 +222,36 @@ test('spectre : entrées, copies contournées et dernière somme de trois bandes
   assert.ok(check().includes('["bus@sum","bus","bus",\\laneEntry]'));
   assert.ok(check().includes('["bus@copy","bus","bus",\\laneEntry]'));
 });
+
+test('quatre canaux : isoler deux paires au même point et régler un traitement indépendamment', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({
+    inputs: [
+      { first: 3, width: 2 },
+      { first: 1, width: 2 },
+    ],
+  });
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const step = lane.steps.find((s) => s.stage === 'smoothing');
+  assert.equal(step.canRouteChannels, true);
+  const point = lane.id + '@' + step.id;
+  const probes = (...points) => h.call('PUT', '/api/lanes/spectrum', { points });
+  assert.equal((await probes(point + '#4:2')).status, 400);
+  const pair = await probes(point + '#1:2', point + '#3:2', point + '#4:1');
+  assert.equal(pair.status, 200);
+  const code = spectrumCommands(h).at(-1);
+  for (const range of ['0,2', '2,2', '3,1']) assert.ok(code.includes('\\smoothing,' + range + ']'));
+  const patch = (channels, id = step.id) => h.call('PATCH', '/api/lanes/' + lane.id + '/steps/' + id, { channels });
+  const channels = { first: 3, width: 2 };
+  assert.equal((await patch({ first: 4, width: 2 })).status, 400);
+  assert.equal((await patch(channels, lane.steps.find((s) => s.stage === 'mix').id)).status, 400);
+  const selected = await patch(channels);
+  assert.equal(selected.status, 200, JSON.stringify(selected.body));
+  assert.deepEqual(selected.body.lane.steps.find((s) => s.id === step.id).channels, channels);
+  assert.match(spectrumCommands(h).at(-1), /mxFirst: 2, mxCount: 2/);
+  const cleared = await patch(null);
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.lane.steps.find((s) => s.id === step.id).channels, undefined);
+  assert.match(spectrumCommands(h).at(-1), /mxFirst: 0, mxCount: 256/);
+});

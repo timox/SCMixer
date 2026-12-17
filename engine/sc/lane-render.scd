@@ -154,7 +154,7 @@
         started = true
       }
       { [\laneMeter,\laneRecord].includes(kind) } {}
-      { name == ~mxDefName.(\laneSpectrum,width) or: { name.asString.beginsWith("mx_viz_") } } {}
+      { name.asString.beginsWith("mx_laneSpectrum_") or: { name.asString.beginsWith("mx_viz_") } } {}
       { kind == \laneFile } {} // Un autre lecteur ne peut appartenir qu’à une branche indépendante.
       { stage.notNil or: { kind.notNil } } {
         var desc = SynthDescLib.global.at(name);

@@ -42,7 +42,9 @@ function node(id, def, values, fixed = {}, key) {
 const SOURCE_OPTIONAL = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
 
 function sourceStageNodes(step, options) {
-  const values = step.settings;
+  const values = SOURCE_OPTIONAL.has(step.stage)
+    ? { ...step.settings, mxFirst: (step.channels?.first ?? 1) - 1, mxCount: step.channels?.width ?? 256 }
+    : step.settings;
   const def = (base) => (options.variants ? (step.variant?.def ?? base) : base);
   const key = (name) => (step.custom ? undefined : name);
   if (SOURCE_OPTIONAL.has(step.stage) && values.inserted === false) return [];

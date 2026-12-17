@@ -214,6 +214,8 @@ for (const width of [1, 2, 3]) {
     const name = `mx_${kind}_${width}`;
     test(`SynthDef ${name} : contrôles et défauts du contrat`, async () => {
       const expected = sourceExpected(kind);
+      if (['smoothing', 'inputCompressor', 'eq', 'pitch', 'dyn'].includes(kind))
+        expected.push(['mxFirst', 0], ['mxCount', 256]);
       if (kind === 'mix') expected.push(['masterSend', 1], ['cueOverride', -1]);
       if (kind === 'mix' && width > 1)
         expected.push(...Array.from({ length: width }, (_, i) => ['pairSide' + i, i % 2 ? 1 : -1]));
@@ -229,6 +231,7 @@ for (const width of [1, 2, 3]) {
         const list = Object.entries(values)
           .filter(([key]) => !['model', 'inserted'].includes(key) && model.gui.includes(key))
           .map(([key, value]) => [key, num(value)]);
+        list.push(['mxFirst', 0], ['mxCount', 256]);
         checkControls((await defs()).get(name), list, [...structural, ...(model.actions || [])], name);
       });
     }

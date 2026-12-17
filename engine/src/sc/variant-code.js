@@ -29,7 +29,7 @@ export function buildVariant(variant, width) {
   return variantSynthDefCode({ scope, stage, nativeModel: model, defName, width, formula, controls: variant.controls });
 }
 
-function reconcile(target, scope, id, width, before) {
+function reconcile(target, scope, id, width, before, lane) {
   const statements = [];
   for (const stage of new Set([...Object.keys(before ?? {}), ...Object.keys(target.variants ?? {})])) {
     variantSlot(scope, stage);
@@ -46,6 +46,8 @@ function reconcile(target, scope, id, width, before) {
     const desired = factory ? copy.def.replace('{width}', width) : nativeName;
     const state = scope === 'output' ? `~mxOutputs[\\${id}]` : `~mxSource.("${id}")`;
     const values = scope === 'output' ? outputControls(stage, settings) : sourceControls(stage, settings);
+    const channels = lane?.steps.find((s) => !s.custom && s.stage === stage)?.channels;
+    if (channels) Object.assign(values, { mxFirst: channels.first - 1, mxCount: channels.width });
     const extra = copy?.controls?.length ? ', ' + toScEvent(variantArgs(copy)) : '';
     statements.push(
       `~mxApplyVariant.(${state}, \\${stage}, \\${nativeName}, \\${desired}, ${toScEvent(values)}, ${factory ? `{ ${factory} }` : 'nil'}${extra})`,
@@ -65,6 +67,7 @@ export function variantSessionCode(session, previous) {
         target.id,
         target.width,
         previous?.sources.find((source) => source.id === target.id)?.variants,
+        session.lanes?.find((l) => l.sourceId === target.id),
       ),
     );
   }

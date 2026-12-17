@@ -16,7 +16,9 @@ Rectangle {
     signal dragEnded(bool commit)
     readonly property var lane: view.lanes.find(l => l.id === node.owner)
     readonly property var after: (lane?.steps || []).find(s => s.id === node.after)
-    readonly property var frame: view.spectra[node.point]
+    readonly property string pointKey: view.spectrumKey(node.point)
+    readonly property var channels: view.measuredChannels(node.point)
+    readonly property var frame: view.spectra[pointKey]
     readonly property var bands: frame?.bands || []
     objectName: "lane-spectrum-point-" + node.point
     radius: Theme.radiusCard
@@ -40,7 +42,9 @@ Rectangle {
     readonly property bool historyMode: view.spectrumPoints[node.point] === "history"
     readonly property string positionName: after ? qsTr("après %1").arg(view.title(lane, after))
                                                 : lane?.kind === "band" ? qsTr("en entrée de bande") : qsTr("en entrée du couloir")
-    readonly property string caption: (historyMode ? qsTr("Spectrogramme · %1") : qsTr("Mesures · %1")).arg(positionName)
+    readonly property string channelText: channels ? qsTr("Can. %1 · ").arg(view.channelRange(channels.first, channels.width))
+                                                   : lane?.width > 2 ? qsTr("Tous · ") : ""
+    readonly property string caption: channelText + (historyMode ? qsTr("Spectrogramme · %1") : qsTr("Mesures · %1")).arg(positionName)
     activeFocusOnTab: true
     Keys.onReturnPressed: details.open()
     Keys.onSpacePressed: details.open()
@@ -97,7 +101,7 @@ Rectangle {
         Text {
             objectName: "lane-spectrum-unplaced-" + probe.node.point
             Layout.fillWidth: true
-            visible: probe.view.spectrumUnplaced.includes(probe.node.point)
+            visible: probe.view.spectrumUnplaced.includes(probe.pointKey)
             text: qsTr("Non mesuré : l’étape n’a pas de nœud actif dans le moteur")
             color: Theme.warn
             font.pixelSize: Theme.fontCaption
@@ -121,6 +125,40 @@ Rectangle {
             color: Theme.textStrong
             font.pixelSize: Theme.fontCaption
             elide: Text.ElideRight
+        }
+        RowLayout {
+            objectName: "lane-channel-levels"
+            Layout.fillWidth: true
+            visible: !probe.view.compactCards && !!probe.frame?.channelRmsDb?.length
+            spacing: Theme.space1
+            Repeater {
+                model: probe.frame?.channelRmsDb?.length ?? 0
+                delegate: Rectangle {
+                    required property int index
+                    readonly property real db: probe.frame?.channelRmsDb?.[index] ?? -120
+                    Layout.fillWidth: true
+                    implicitHeight: channelNumber.implicitHeight + Theme.space1
+                    color: Theme.bgInset
+                    clip: true
+                    Rectangle {
+                        width: parent.width * Math.min(1, Math.max(0, 1 + parent.db / 60))
+                        height: parent.height
+                        color: Theme.accent
+                        opacity: 0.35
+                    }
+                    Text {
+                        id: channelNumber
+                        anchors.centerIn: parent
+                        visible: parent.width >= implicitWidth
+                        text: parent.index + 1
+                        color: Theme.textStrong
+                        font.pixelSize: Theme.fontCaption
+                    }
+                    HoverHandler { id: channelHover }
+                    ToolTip.visible: channelHover.hovered
+                    ToolTip.text: qsTr("Canal %1 · RMS %2 dBFS").arg(index + 1).arg(db.toFixed(1))
+                }
+            }
         }
         LaneSpectrum {
             Layout.fillWidth: true
@@ -198,6 +236,16 @@ Rectangle {
         ]
         contentItem: ColumnLayout {
             spacing: Theme.space2
+            LaneChannelChoice {
+                objectName: "lane-measure-channels"
+                Layout.fillWidth: true
+                visible: probe.lane?.width > 1
+                Accessible.name: qsTr("Canaux mesurés")
+                controller: probe.view
+                lane: probe.lane
+                channels: probe.channels
+                onChosen: range => probe.view.setMeasuredChannels(probe.node.point, range)
+            }
             Text {
                 Layout.fillWidth: true
                 visible: !probe.frame || !!probe.frame?.invalidSignal

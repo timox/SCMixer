@@ -58,7 +58,7 @@
 ~mxLaneClipDef = { |width, twice|
   var kind = if(twice) { \laneClip2x } { \laneClip };
   SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|
-    var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;
+    var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus,width))), input = route[0], limit = thresholdDb.dbamp;
     var start = limit * (startPct / 100), span = limit - start;
     // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.
     var divisor = span + (span <= 0);
@@ -89,7 +89,7 @@
       var gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);
       SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);
     };
-    ReplaceOut.ar(bus,processed);
+    ReplaceOut.ar(bus,route[1].(processed));
   })
 };
 // dsp:end mxLaneClip

@@ -62,6 +62,7 @@ function plan(lane, session) {
   function compile(chain, bus, ops) {
     for (const step of chain) {
       if ((step.bypass && step.type !== 'selector') || step.type === 'sum' || step.type === 'vst3') continue;
+      const range = step.channels ? { mxFirst: step.channels.first - 1, mxCount: step.channels.width } : {};
       if (step.type === 'tap') {
         ops.push({ kind: 'laneTap', bus, left: step.left });
       } else if (step.type === 'selector') {
@@ -142,7 +143,7 @@ function plan(lane, session) {
           kind: oversample ? 'laneClip2x' : 'laneClip',
           id: step.id,
           bus,
-          args: { thresholdDb, soft: Number(soft), startPct },
+          args: { thresholdDb, soft: Number(soft), startPct, ...range },
         });
       } else if (step.type === 'processing' && (stages.has(step.stage) || step.scope === 'output')) {
         const { stage, settings } = step;
@@ -167,7 +168,7 @@ function plan(lane, session) {
         const args = Object.fromEntries(
           Object.entries(controls).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean'),
         );
-        Object.assign(args, variantArgs(step.variant));
+        Object.assign(args, variantArgs(step.variant), range);
         ops.push({ kind, id: step.id, bus, args, ...(definition && { definition }) });
       } else throw Error('Étape non prise en charge dans le couloir : ' + (step.stage ?? step.type));
     }
@@ -281,6 +282,7 @@ export function laneSplitterCode(session, previous, force = false, only) {
             const changed = Object.fromEntries(
               Object.entries(op.args).filter(([key, value]) => previousOp.args?.[key] !== value),
             );
+            if (previousOp.args?.mxCount && !op.args.mxCount) Object.assign(changed, { mxFirst: 0, mxCount: 256 });
             // Arguments lus à la création du UGen : le nœud doit être recréé.
             if (Object.keys(changed).some((key) => CREATION_ARGS.has(key))) continue;
             previousOp.args = op.args;
