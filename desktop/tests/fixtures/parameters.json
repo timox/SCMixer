@@ -557,8 +557,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 413,
-            "to": 450
+            "from": 419,
+            "to": 456
           }
         ],
         "calls": [
@@ -853,13 +853,13 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 244,
-            "to": 252
+            "from": 247,
+            "to": 255
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 275,
-            "to": 288
+            "from": 278,
+            "to": 291
           }
         ],
         "calls": [
@@ -1284,32 +1284,92 @@
                 ]
               }
             ]
+          },
+          {
+            "name": "~mxChannelRoute",
+            "parameters": [
+              {
+                "name": "mxFirst",
+                "access": "derived",
+                "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "mxCount",
+                "access": "derived",
+                "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                "controls": [
+                  "channels"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "DC.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "fixed",
+                "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "derived",
+                "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "signal",
+                "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                "controls": []
+              }
+            ]
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\\max) } { sig } };\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputCompressor), { |bus, keyBus=0|\n      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];\n      // Si la source de commande suit cette piste, son dernier bloc reste disponible.\n      var control = Select.ar(keyBus > 0, [linked.(sig, w), InFeedback.ar(keyBus, 1)]);\n      // graph:begin compressInput\n      sig = ~mxTraceStage.(\\inputCompressor, \\compressInput, { ~mxBandCompress.(sig, control, nil)[0] });\n      // graph:end compressInput\n      ReplaceOut.ar(bus, route[1].(sig));\n    })),",
+        "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\\max) } { sig } };\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputCompressor), { |bus, keyBus=0|\n      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];\n      // Si la source de commande suit cette piste, son dernier bloc reste disponible.\n      var control = Select.ar(keyBus > 0, [linked.(sig, w), InFeedback.ar(keyBus, 1)]);\n      // graph:begin compressInput\n      sig = ~mxTraceStage.(\\inputCompressor, \\compressInput, { ~mxBandCompress.(sig, control, nil)[0] });\n      // graph:end compressInput\n      ReplaceOut.ar(bus, route[1].(sig));\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 57,
-            "to": 57
+            "from": 39,
+            "to": 46
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 183,
-            "to": 189
+            "from": 60,
+            "to": 60
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 192,
-            "to": 201
+            "from": 186,
+            "to": 192
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 264,
-            "to": 272
+            "from": 195,
+            "to": 204
+          },
+          {
+            "file": "sc/source-defs.scd",
+            "from": 267,
+            "to": 275
           }
         ],
+        "mapping": {
+          "mxFirst": "channels",
+          "mxCount": "channels"
+        },
         "calls": [
           {
             "name": "In.ar",
@@ -1457,17 +1517,22 @@
         "synthDef": "mx_smoothing_{width}",
         "summary": "Savitzky–Golay quadratique. Fenêtre de 5 échantillons, degré 2, retard de 2 échantillons quand le lissage est actif.",
         "source": "sc/source-defs.scd",
-        "code": "~mxSmoothWave = { |sig|\n  var d2 = Delay2.ar(sig);\n  var smooth = SOS.ar(sig, -3/35, 12/35, 17/35, 0, 0) + SOS.ar(d2, 0, 12/35, -3/35, 0, 0);\n  var amount = ~mxLg.(nil, \\amount, 0.5);\n  var enabled = ~mxLg.(nil, \\enabled, 0);\n  var processed = d2 + ((smooth - d2) * amount);\n  sig + ((processed - sig) * enabled)\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\smoothing), { |bus|\n      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];\n      // graph:begin smoothInput\n      sig = ~mxTraceStage.(\\smoothing, \\smoothInput, { ~mxSmoothWave.(sig) });\n      // graph:end smoothInput\n      ReplaceOut.ar(bus, route[1].(sig));\n    })),",
+        "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxSmoothWave = { |sig|\n  var d2 = Delay2.ar(sig);\n  var smooth = SOS.ar(sig, -3/35, 12/35, 17/35, 0, 0) + SOS.ar(d2, 0, 12/35, -3/35, 0, 0);\n  var amount = ~mxLg.(nil, \\amount, 0.5);\n  var enabled = ~mxLg.(nil, \\enabled, 0);\n  var processed = d2 + ((smooth - d2) * amount);\n  sig + ((processed - sig) * enabled)\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\smoothing), { |bus|\n      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];\n      // graph:begin smoothInput\n      sig = ~mxTraceStage.(\\smoothing, \\smoothInput, { ~mxSmoothWave.(sig) });\n      // graph:end smoothInput\n      ReplaceOut.ar(bus, route[1].(sig));\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 171,
-            "to": 178
+            "from": 39,
+            "to": 46
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 255,
-            "to": 261
+            "from": 174,
+            "to": 181
+          },
+          {
+            "file": "sc/source-defs.scd",
+            "from": 258,
+            "to": 264
           }
         ],
         "fixed": "Onde lissée y[n] = (−3·x[n] + 12·x[n−1] + 17·x[n−2] + 12·x[n−3] − 3·x[n−4]) / 35.\nLes deux appels à SOS utilisent des coefficients donnés par SCMixer et une rétroaction b1 = b2 = 0.",
@@ -1699,8 +1764,63 @@
                 ]
               }
             ]
+          },
+          {
+            "name": "~mxChannelRoute",
+            "parameters": [
+              {
+                "name": "mxFirst",
+                "access": "derived",
+                "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "mxCount",
+                "access": "derived",
+                "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                "controls": [
+                  "channels"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "DC.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "fixed",
+                "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "derived",
+                "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "signal",
+                "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                "controls": []
+              }
+            ]
           }
         ],
+        "mapping": {
+          "mxFirst": "channels",
+          "mxCount": "channels"
+        },
         "calls": [
           {
             "name": "In.ar",
@@ -1752,6 +1872,21 @@
               "add"
             ],
             "doc": "Lag"
+          },
+          {
+            "name": "DC.ar",
+            "arguments": [
+              "in"
+            ],
+            "doc": "DC"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
           }
         ]
       },
@@ -4353,27 +4488,92 @@
                 ]
               }
             ]
+          },
+          {
+            "name": "~mxChannelRoute",
+            "parameters": [
+              {
+                "name": "mxFirst",
+                "access": "derived",
+                "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "mxCount",
+                "access": "derived",
+                "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                "controls": [
+                  "channels"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "DC.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "fixed",
+                "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "derived",
+                "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "signal",
+                "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                "controls": []
+              }
+            ]
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxEqPointCoefs = { |freq, bw, q, gain, shapes, steep|\n  var w0 = (2 * pi) * freq.min(SampleRate.ir * 0.45) * SampleDur.ir;\n  var c = w0.cos, s = w0.sin;\n  var octaves = 0.34657359028 * bw * w0 / s;\n  var alpha = s * 0.5 * (octaves.exp - octaves.neg.exp);\n  var a = (gain * 0.5).dbamp;\n  var pass = shapes[2] + shapes[3];\n  var passQ = q.max(0.01) ** (1 - (0.5 * steep * pass));\n  var alphaQ = s / (2 * passQ);\n  // rs = 1/S borné pour garder le radicande ≥ 0,04 : au-delà de la pente maximale pour ce gain, les pôles\n  // rejoindraient le cercle unité (choix SCMixer : résonance du plateau plafonnée, filtre toujours stable).\n  var shelfRs = q.max(0.01).reciprocal.max(1 - (1.96 / (a + a.reciprocal)));\n  var alphaS = s * 0.5 * ((a + a.reciprocal) * (shelfRs - 1) + 2).sqrt;\n  var k = 2 * a.sqrt * alphaS;\n  var cos2 = -2 * c, up = a + 1, down = a - 1, upC = up * c, downC = down * c;\n  var lowEdge = up - downC, highEdge = up + downC, lowSlope = down - upC, highSlope = down + upC;\n  var sets = [\n    [1 + (alpha * a), cos2, 1 - (alpha * a), 1 + (alpha / a), cos2, 1 - (alpha / a)],\n    [1, cos2, 1, 1 + alpha, cos2, 1 - alpha],\n    [alpha, 0, alpha.neg, 1 + alpha, cos2, 1 - alpha],\n    [(1 + c) * 0.5, (1 + c).neg, (1 + c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [(1 - c) * 0.5, 1 - c, (1 - c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [a * (lowEdge + k), 2 * a * lowSlope, a * (lowEdge - k), highEdge + k, -2 * highSlope, highEdge - k],\n    [a * (highEdge + k), -2 * a * highSlope, a * (highEdge - k), lowEdge + k, 2 * lowSlope, lowEdge - k]\n  ];\n  var which = shapes.collect { |on, i| on * (i + 1) }.sum;\n  var raw = 6.collect { |i| Select.kr(which, sets.collect { |set| set[i] }) };\n  var first = [raw[0], raw[1], raw[2], raw[4].neg, raw[5].neg] / raw[3];\n  var second = 5.collect { |i| Select.kr(steep * pass, [[1, 0, 0, 0, 0][i], first[i]]) };\n  [first, second]\n};\n\n~mxEqChain = { |sig, group, lowFreq|\n  var dry = sig;\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var range = lg.(\\rangeDb, 12);\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\n  var midHighFreq = lg.(\\midHighFreq, 4000);\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\n  var lowMute = lg.(\\lowMute, 0);\n  var midMute = lg.(\\midMute, 0);\n  var highMute = lg.(\\highMute, 0);\n  var lowSolo = lg.(\\lowSolo, 0);\n  var midSolo = lg.(\\midSolo, 0);\n  var highSolo = lg.(\\highSolo, 0);\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\n  var serial = BHiShelf.ar(\n    BPeakEQ.ar(\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);\n  var lowBand = BLowShelf.ar(bands[0],\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\n  var midBand = BPeakEQ.ar(bands[1],\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\n  var highBand = BHiShelf.ar(bands[2],\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\n  // Les opérateurs binaires de sclang ont la même priorité : pondérer chaque bande avant la somme.\n  var split = (lowBand * lowGate.lag(0.01)) + (midBand * midGate.lag(0.01)) + (highBand * highGate.lag(0.01));\n  sig = serial + ((split - serial) * isolated);\n  ~mxEqExtraBands.do { |band|\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\n    var shape = { |field| ~mxCtl.(group, (band ++ field).asSymbol, 0) };\n    var coefs = ~mxEqPointCoefs.(knob.(\"Freq\", 1000), knob.(\"Bandwidth\", 0.5), knob.(\"Q\", 0.71), knob.(\"Gain\", 0),\n      [shape.(\"Notch\"), shape.(\"BandPass\"), shape.(\"HighPass\"), shape.(\"LowPass\"), shape.(\"LowShelf\"), shape.(\"HighShelf\")],\n      shape.(\"Steep\"));\n    var filtered = SOS.ar(SOS.ar(sig, *coefs[0]), *coefs[1]);\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\n  };\n  Select.ar(~mxCtl.(group, \\bypass, 0), [sig, dry])\n};",
+        "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxEqPointCoefs = { |freq, bw, q, gain, shapes, steep|\n  var w0 = (2 * pi) * freq.min(SampleRate.ir * 0.45) * SampleDur.ir;\n  var c = w0.cos, s = w0.sin;\n  var octaves = 0.34657359028 * bw * w0 / s;\n  var alpha = s * 0.5 * (octaves.exp - octaves.neg.exp);\n  var a = (gain * 0.5).dbamp;\n  var pass = shapes[2] + shapes[3];\n  var passQ = q.max(0.01) ** (1 - (0.5 * steep * pass));\n  var alphaQ = s / (2 * passQ);\n  // rs = 1/S borné pour garder le radicande ≥ 0,04 : au-delà de la pente maximale pour ce gain, les pôles\n  // rejoindraient le cercle unité (choix SCMixer : résonance du plateau plafonnée, filtre toujours stable).\n  var shelfRs = q.max(0.01).reciprocal.max(1 - (1.96 / (a + a.reciprocal)));\n  var alphaS = s * 0.5 * ((a + a.reciprocal) * (shelfRs - 1) + 2).sqrt;\n  var k = 2 * a.sqrt * alphaS;\n  var cos2 = -2 * c, up = a + 1, down = a - 1, upC = up * c, downC = down * c;\n  var lowEdge = up - downC, highEdge = up + downC, lowSlope = down - upC, highSlope = down + upC;\n  var sets = [\n    [1 + (alpha * a), cos2, 1 - (alpha * a), 1 + (alpha / a), cos2, 1 - (alpha / a)],\n    [1, cos2, 1, 1 + alpha, cos2, 1 - alpha],\n    [alpha, 0, alpha.neg, 1 + alpha, cos2, 1 - alpha],\n    [(1 + c) * 0.5, (1 + c).neg, (1 + c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [(1 - c) * 0.5, 1 - c, (1 - c) * 0.5, 1 + alphaQ, cos2, 1 - alphaQ],\n    [a * (lowEdge + k), 2 * a * lowSlope, a * (lowEdge - k), highEdge + k, -2 * highSlope, highEdge - k],\n    [a * (highEdge + k), -2 * a * highSlope, a * (highEdge - k), lowEdge + k, 2 * lowSlope, lowEdge - k]\n  ];\n  var which = shapes.collect { |on, i| on * (i + 1) }.sum;\n  var raw = 6.collect { |i| Select.kr(which, sets.collect { |set| set[i] }) };\n  var first = [raw[0], raw[1], raw[2], raw[4].neg, raw[5].neg] / raw[3];\n  var second = 5.collect { |i| Select.kr(steep * pass, [[1, 0, 0, 0, 0][i], first[i]]) };\n  [first, second]\n};\n\n~mxEqChain = { |sig, group, lowFreq|\n  var dry = sig;\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var range = lg.(\\rangeDb, 12);\n  var lowMidFreq = lg.(\\lowMidFreq, 250);\n  var midHighFreq = lg.(\\midHighFreq, 4000);\n  var lowDb = (lg.(\\low, 0.5) * 2 - 1) * range;\n  var midDb = (lg.(\\mid, 0.5) * 2 - 1) * range;\n  var highDb = (lg.(\\high, 0.5) * 2 - 1) * range;\n  var lowMute = lg.(\\lowMute, 0);\n  var midMute = lg.(\\midMute, 0);\n  var highMute = lg.(\\highMute, 0);\n  var lowSolo = lg.(\\lowSolo, 0);\n  var midSolo = lg.(\\midSolo, 0);\n  var highSolo = lg.(\\highSolo, 0);\n  var anySolo = lowSolo.max(midSolo).max(highSolo);\n  var isolated = lowMute.max(midMute).max(highMute).max(anySolo).lag(0.01);\n  var serial = BHiShelf.ar(\n    BPeakEQ.ar(\n      BLowShelf.ar(sig, lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0)),\n      lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0)),\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var bands = ~mxLR4Bands.(sig, lowMidFreq, midHighFreq);\n  var lowBand = BLowShelf.ar(bands[0],\n    lg.(\\lowFreq, lowFreq), lg.(\\lowRs, 0.5), lowDb, lg.(\\lowMul, 1), lg.(\\lowAdd, 0));\n  var midBand = BPeakEQ.ar(bands[1],\n    lg.(\\midFreq, 1000), lg.(\\midRq, 0.7), midDb, lg.(\\midMul, 1), lg.(\\midAdd, 0));\n  var highBand = BHiShelf.ar(bands[2],\n    lg.(\\highFreq, 8000), lg.(\\highRs, 0.5), highDb, lg.(\\highMul, 1), lg.(\\highAdd, 0));\n  var lowGate = ((1 - anySolo) + lowSolo) * (1 - lowMute);\n  var midGate = ((1 - anySolo) + midSolo) * (1 - midMute);\n  var highGate = ((1 - anySolo) + highSolo) * (1 - highMute);\n  // Les opérateurs binaires de sclang ont la même priorité : pondérer chaque bande avant la somme.\n  var split = (lowBand * lowGate.lag(0.01)) + (midBand * midGate.lag(0.01)) + (highBand * highGate.lag(0.01));\n  sig = serial + ((split - serial) * isolated);\n  ~mxEqExtraBands.do { |band|\n    var knob = { |field, default| lg.((band ++ field).asSymbol, default) };\n    var shape = { |field| ~mxCtl.(group, (band ++ field).asSymbol, 0) };\n    var coefs = ~mxEqPointCoefs.(knob.(\"Freq\", 1000), knob.(\"Bandwidth\", 0.5), knob.(\"Q\", 0.71), knob.(\"Gain\", 0),\n      [shape.(\"Notch\"), shape.(\"BandPass\"), shape.(\"HighPass\"), shape.(\"LowPass\"), shape.(\"LowShelf\"), shape.(\"HighShelf\")],\n      shape.(\"Steep\"));\n    var filtered = SOS.ar(SOS.ar(sig, *coefs[0]), *coefs[1]);\n    sig = sig + ((filtered - sig) * knob.(\"Enabled\", 0));\n  };\n  Select.ar(~mxCtl.(group, \\bypass, 0), [sig, dry])\n};\n\nSynthDef(name.(\\eq), { |bus|\n      var route = ~mxChannelRoute.(In.ar(bus, w));\n      ReplaceOut.ar(bus, route[1].(~mxEqChain.(route[0], nil, 80)));\n    }),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 61,
-            "to": 76
+            "from": 39,
+            "to": 46
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 85,
-            "to": 115
+            "from": 64,
+            "to": 79
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 121,
-            "to": 166
+            "from": 88,
+            "to": 118
+          },
+          {
+            "file": "sc/source-defs.scd",
+            "from": 124,
+            "to": 169
+          },
+          {
+            "file": "sc/source-defs.scd",
+            "from": 295,
+            "to": 299
           }
         ],
+        "mapping": {
+          "mxFirst": "channels",
+          "mxCount": "channels"
+        },
         "calls": [
           {
             "name": "Select.ar",
@@ -4481,6 +4681,13 @@
               "add"
             ],
             "doc": "Lag"
+          },
+          {
+            "name": "DC.ar",
+            "arguments": [
+              "in"
+            ],
+            "doc": "DC"
           }
         ]
       }
@@ -4550,7 +4757,9 @@
           ],
           "mapping": {
             "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
-            "rq": "inverse du contrôle q"
+            "rq": "inverse du contrôle q",
+            "mxFirst": "channels",
+            "mxCount": "channels"
           },
           "gui": [
             "inserted",
@@ -4565,17 +4774,22 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpBHiPass), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      BHiPass.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpBHiPass), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      BHiPass.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 207,
-              "to": 217
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 309,
-              "to": 313
+              "from": 210,
+              "to": 220
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 315,
+              "to": 319
             }
           ],
           "functions": [
@@ -4671,6 +4885,57 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
@@ -4695,6 +4960,21 @@
                 "add"
               ],
               "doc": "Lag"
+            },
+            {
+              "name": "DC.ar",
+              "arguments": [
+                "in"
+              ],
+              "doc": "DC"
+            },
+            {
+              "name": "Select.ar",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
             }
           ]
         },
@@ -4716,7 +4996,9 @@
           ],
           "mapping": {
             "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz puis limitée par floorHz",
-            "rq": "inverse du contrôle q"
+            "rq": "inverse du contrôle q",
+            "mxFirst": "channels",
+            "mxCount": "channels"
           },
           "gui": [
             "inserted",
@@ -4732,17 +5014,22 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpRHPF), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      RHPF.ar(dry, cutoff.max(lg.(\\floorHz, 40)), lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpRHPF), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      RHPF.ar(dry, cutoff.max(lg.(\\floorHz, 40)), lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 207,
-              "to": 217
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 316,
-              "to": 320
+              "from": 210,
+              "to": 220
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 322,
+              "to": 326
             }
           ],
           "functions": [
@@ -4839,6 +5126,57 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
@@ -4863,6 +5201,21 @@
                 "add"
               ],
               "doc": "Lag"
+            },
+            {
+              "name": "DC.ar",
+              "arguments": [
+                "in"
+              ],
+              "doc": "DC"
+            },
+            {
+              "name": "Select.ar",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
             }
           ]
         },
@@ -4883,7 +5236,9 @@
           ],
           "mapping": {
             "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
-            "rq": "inverse du contrôle q"
+            "rq": "inverse du contrôle q",
+            "mxFirst": "channels",
+            "mxCount": "channels"
           },
           "gui": [
             "inserted",
@@ -4898,17 +5253,22 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpBHiPass4), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      BHiPass4.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpBHiPass4), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      BHiPass4.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 207,
-              "to": 217
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 323,
-              "to": 327
+              "from": 210,
+              "to": 220
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 329,
+              "to": 333
             }
           ],
           "functions": [
@@ -5004,6 +5364,57 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
@@ -5028,6 +5439,21 @@
                 "add"
               ],
               "doc": "Lag"
+            },
+            {
+              "name": "DC.ar",
+              "arguments": [
+                "in"
+              ],
+              "doc": "DC"
+            },
+            {
+              "name": "Select.ar",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
             }
           ]
         },
@@ -5046,7 +5472,9 @@
             "add"
           ],
           "mapping": {
-            "freq": "Coupure à −3 dB du filtre Butterworth du deuxième ordre, en Hz. Sa forme est propre à la fonction SuperCollider."
+            "freq": "Coupure à −3 dB du filtre Butterworth du deuxième ordre, en Hz. Sa forme est propre à la fonction SuperCollider.",
+            "mxFirst": "channels",
+            "mxCount": "channels"
           },
           "gui": [
             "inserted",
@@ -5060,17 +5488,22 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpHPF), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      HPF.ar(dry, cutoff, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpHPF), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      HPF.ar(dry, cutoff, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 207,
-              "to": 217
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 302,
-              "to": 306
+              "from": 210,
+              "to": 220
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 308,
+              "to": 312
             }
           ],
           "functions": [
@@ -5158,6 +5591,57 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
@@ -5181,6 +5665,21 @@
                 "add"
               ],
               "doc": "Lag"
+            },
+            {
+              "name": "DC.ar",
+              "arguments": [
+                "in"
+              ],
+              "doc": "DC"
+            },
+            {
+              "name": "Select.ar",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
             }
           ]
         }
@@ -5470,7 +5969,9 @@
           ],
           "mapping": {
             "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
-            "rq": "inverse du contrôle q"
+            "rq": "inverse du contrôle q",
+            "mxFirst": "channels",
+            "mxCount": "channels"
           },
           "gui": [
             "inserted",
@@ -5485,17 +5986,22 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpBLowPass), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      BLowPass.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpBLowPass), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      BLowPass.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 207,
-              "to": 217
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 337,
-              "to": 341
+              "from": 210,
+              "to": 220
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 343,
+              "to": 347
             }
           ],
           "functions": [
@@ -5589,6 +6095,57 @@
                   "controls": [
                     "enabled"
                   ]
+                }
+              ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
                 }
               ]
             }
@@ -5615,6 +6172,21 @@
                 "add"
               ],
               "doc": "Lag"
+            },
+            {
+              "name": "DC.ar",
+              "arguments": [
+                "in"
+              ],
+              "doc": "DC"
+            },
+            {
+              "name": "Select.ar",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
             }
           ]
         },
@@ -5635,7 +6207,9 @@
           ],
           "mapping": {
             "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
-            "rq": "inverse du contrôle q"
+            "rq": "inverse du contrôle q",
+            "mxFirst": "channels",
+            "mxCount": "channels"
           },
           "gui": [
             "inserted",
@@ -5650,17 +6224,22 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpRLPF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      RLPF.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpRLPF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      RLPF.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 207,
-              "to": 217
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 344,
-              "to": 348
+              "from": 210,
+              "to": 220
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 350,
+              "to": 354
             }
           ],
           "functions": [
@@ -5754,6 +6333,57 @@
                   "controls": [
                     "enabled"
                   ]
+                }
+              ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
                 }
               ]
             }
@@ -5780,6 +6410,21 @@
                 "add"
               ],
               "doc": "Lag"
+            },
+            {
+              "name": "DC.ar",
+              "arguments": [
+                "in"
+              ],
+              "doc": "DC"
+            },
+            {
+              "name": "Select.ar",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
             }
           ]
         },
@@ -5800,7 +6445,9 @@
           ],
           "mapping": {
             "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
-            "rq": "inverse du contrôle q"
+            "rq": "inverse du contrôle q",
+            "mxFirst": "channels",
+            "mxCount": "channels"
           },
           "gui": [
             "inserted",
@@ -5815,17 +6462,22 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpBLowPass4), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      BLowPass4.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpBLowPass4), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      BLowPass4.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 207,
-              "to": 217
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 351,
-              "to": 355
+              "from": 210,
+              "to": 220
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 357,
+              "to": 361
             }
           ],
           "functions": [
@@ -5921,6 +6573,57 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
@@ -5945,6 +6648,21 @@
                 "add"
               ],
               "doc": "Lag"
+            },
+            {
+              "name": "DC.ar",
+              "arguments": [
+                "in"
+              ],
+              "doc": "DC"
+            },
+            {
+              "name": "Select.ar",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
             }
           ]
         },
@@ -5966,7 +6684,9 @@
           "mapping": {
             "freq": "fréquence affichée en Hz, calculée avec minHz et maxHz",
             "gain": "gain de résonance MoogFF",
-            "reset": "action « Réinitialiser l’état du filtre »"
+            "reset": "action « Réinitialiser l’état du filtre »",
+            "mxFirst": "channels",
+            "mxCount": "channels"
           },
           "gui": [
             "inserted",
@@ -5984,17 +6704,22 @@
             "reset"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpMoogFF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      MoogFF.ar(dry, cutoff, lg.(\\gain, 2), \\reset.tr(0), lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpMoogFF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      MoogFF.ar(dry, cutoff, lg.(\\gain, 2), \\reset.tr(0), lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 207,
-              "to": 217
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 359,
-              "to": 363
+              "from": 210,
+              "to": 220
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 365,
+              "to": 369
             }
           ],
           "functions": [
@@ -6096,6 +6821,57 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
@@ -6121,6 +6897,21 @@
                 "add"
               ],
               "doc": "Lag"
+            },
+            {
+              "name": "DC.ar",
+              "arguments": [
+                "in"
+              ],
+              "doc": "DC"
+            },
+            {
+              "name": "Select.ar",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
             }
           ]
         },
@@ -6139,7 +6930,9 @@
             "add"
           ],
           "mapping": {
-            "freq": "Coupure à −3 dB du filtre Butterworth du deuxième ordre, en Hz. Sa forme est propre à la fonction SuperCollider."
+            "freq": "Coupure à −3 dB du filtre Butterworth du deuxième ordre, en Hz. Sa forme est propre à la fonction SuperCollider.",
+            "mxFirst": "channels",
+            "mxCount": "channels"
           },
           "gui": [
             "inserted",
@@ -6153,17 +6946,22 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpLPF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      LPF.ar(dry, cutoff, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpLPF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      LPF.ar(dry, cutoff, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 207,
-              "to": 217
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 330,
-              "to": 334
+              "from": 210,
+              "to": 220
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 336,
+              "to": 340
             }
           ],
           "functions": [
@@ -6251,6 +7049,57 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "availability": "UGen standard SuperCollider ; SynthDef vérifié au chargement de la chaîne.",
@@ -6274,6 +7123,21 @@
                 "add"
               ],
               "doc": "Lag"
+            },
+            {
+              "name": "DC.ar",
+              "arguments": [
+                "in"
+              ],
+              "doc": "DC"
+            },
+            {
+              "name": "Select.ar",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
             }
           ]
         }
@@ -7854,17 +8718,77 @@
                 ]
               }
             ]
+          },
+          {
+            "name": "~mxChannelRoute",
+            "parameters": [
+              {
+                "name": "mxFirst",
+                "access": "derived",
+                "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "mxCount",
+                "access": "derived",
+                "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                "controls": [
+                  "channels"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "DC.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "fixed",
+                "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "derived",
+                "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "signal",
+                "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                "controls": []
+              }
+            ]
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "SynthDef(name.(\\pitch), { |bus|\n      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.\n      var window = \\windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);\n      var shifted = if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] == true) { sig } {\n        PitchShift.ar(sig, window, lg.(\\semitones, 0).midiratio, lg.(\\pitchDispersion, 0),\n          lg.(\\timeDispersion, 0.01), lg.(\\mul, 1), lg.(\\add, 0))\n      };\n      // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.\n      ReplaceOut.ar(bus, route[1].(XFade2.ar(sig, shifted, lg.(\\blend, -1), lg.(\\level, 1))));\n    }),",
+        "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\nSynthDef(name.(\\pitch), { |bus|\n      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.\n      var window = \\windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);\n      var shifted = if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] == true) { sig } {\n        PitchShift.ar(sig, window, lg.(\\semitones, 0).midiratio, lg.(\\pitchDispersion, 0),\n          lg.(\\timeDispersion, 0.01), lg.(\\mul, 1), lg.(\\add, 0))\n      };\n      // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.\n      ReplaceOut.ar(bus, route[1].(XFade2.ar(sig, shifted, lg.(\\blend, -1), lg.(\\level, 1))));\n    }),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 367,
-            "to": 378
+            "from": 39,
+            "to": 46
+          },
+          {
+            "file": "sc/source-defs.scd",
+            "from": 373,
+            "to": 384
           }
         ],
+        "mapping": {
+          "mxFirst": "channels",
+          "mxCount": "channels"
+        },
         "calls": [
           {
             "name": "PitchShift.ar",
@@ -7898,6 +8822,21 @@
               "add"
             ],
             "doc": "Lag"
+          },
+          {
+            "name": "DC.ar",
+            "arguments": [
+              "in"
+            ],
+            "doc": "DC"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
           }
         ]
       }
@@ -8212,32 +9151,92 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 61,
-              "to": 76
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 183,
-              "to": 189
+              "from": 64,
+              "to": 79
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 192,
-              "to": 201
+              "from": 186,
+              "to": 192
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 384,
-              "to": 407
+              "from": 195,
+              "to": 204
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 390,
+              "to": 413
             }
           ],
+          "mapping": {
+            "mxFirst": "channels",
+            "mxCount": "channels"
+          },
           "calls": [
             {
               "name": "Sanitize.ar",
@@ -8615,32 +9614,92 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 61,
-              "to": 76
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 183,
-              "to": 189
+              "from": 64,
+              "to": 79
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 192,
-              "to": 201
+              "from": 186,
+              "to": 192
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 384,
-              "to": 407
+              "from": 195,
+              "to": 204
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 390,
+              "to": 413
             }
           ],
+          "mapping": {
+            "mxFirst": "channels",
+            "mxCount": "channels"
+          },
           "calls": [
             {
               "name": "Sanitize.ar",
@@ -9018,32 +10077,92 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 61,
-              "to": 76
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 183,
-              "to": 189
+              "from": 64,
+              "to": 79
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 192,
-              "to": 201
+              "from": 186,
+              "to": 192
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 384,
-              "to": 407
+              "from": 195,
+              "to": 204
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 390,
+              "to": 413
             }
           ],
+          "mapping": {
+            "mxFirst": "channels",
+            "mxCount": "channels"
+          },
           "calls": [
             {
               "name": "Sanitize.ar",
@@ -9636,22 +10755,82 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "~mxChannelRoute",
+              "parameters": [
+                {
+                  "name": "mxFirst",
+                  "access": "derived",
+                  "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "mxCount",
+                  "access": "derived",
+                  "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                  "controls": [
+                    "channels"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "DC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "fixed",
+                  "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.ar",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                  "controls": [
+                    "channels"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "signal",
+                  "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                  "controls": []
+                }
+              ]
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
+          "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 61,
-              "to": 76
+              "from": 39,
+              "to": 46
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 384,
-              "to": 407
+              "from": 64,
+              "to": 79
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 390,
+              "to": 413
             }
           ],
+          "mapping": {
+            "mxFirst": "channels",
+            "mxCount": "channels"
+          },
           "calls": [
             {
               "name": "LPF.ar",
@@ -9693,6 +10872,21 @@
                 "add"
               ],
               "doc": "Lag"
+            },
+            {
+              "name": "DC.ar",
+              "arguments": [
+                "in"
+              ],
+              "doc": "DC"
+            },
+            {
+              "name": "Select.ar",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
             }
           ]
         }
@@ -12382,18 +13576,18 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 61,
-            "to": 76
+            "from": 64,
+            "to": 79
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 85,
-            "to": 115
+            "from": 88,
+            "to": 118
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 121,
-            "to": 166
+            "from": 124,
+            "to": 169
           }
         ],
         "calls": [
@@ -13259,8 +14453,8 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 183,
-              "to": 189
+              "from": 186,
+              "to": 192
             },
             {
               "file": "sc/graph.scd",
@@ -13566,8 +14760,8 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 183,
-              "to": 189
+              "from": 186,
+              "to": 192
             },
             {
               "file": "sc/graph.scd",
@@ -13939,8 +15133,8 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 183,
-              "to": 189
+              "from": 186,
+              "to": 192
             },
             {
               "file": "sc/graph.scd",
@@ -15765,17 +16959,77 @@
                 }
               }
             ]
+          },
+          {
+            "name": "~mxChannelRoute",
+            "parameters": [
+              {
+                "name": "mxFirst",
+                "access": "derived",
+                "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "mxCount",
+                "access": "derived",
+                "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                "controls": [
+                  "channels"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "DC.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "fixed",
+                "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "derived",
+                "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "signal",
+                "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                "controls": []
+              }
+            ]
           }
         ],
         "source": "sc/lane-splitters.scd",
-        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|\n    var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus,width))), input = route[0], limit = thresholdDb.dbamp;\n    var start = limit * (startPct / 100), span = limit - start;\n    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.\n    var divisor = span + (span <= 0);\n    var smooth = { |x|\n      var linear = x.clip(start.neg, start);\n      linear + (((x - linear) / divisor).tanh * span)\n    };\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n      var tick = Impulse.kr(10);\n      var peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n      var gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);\n      SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    };\n    ReplaceOut.ar(bus,route[1].(processed));\n  })\n};",
+        "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|\n    var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus,width))), input = route[0], limit = thresholdDb.dbamp;\n    var start = limit * (startPct / 100), span = limit - start;\n    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.\n    var divisor = span + (span <= 0);\n    var smooth = { |x|\n      var linear = x.clip(start.neg, start);\n      linear + (((x - linear) / divisor).tanh * span)\n    };\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n      var tick = Impulse.kr(10);\n      var peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n      var gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);\n      SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    };\n    ReplaceOut.ar(bus,route[1].(processed));\n  })\n};",
         "sourceRanges": [
+          {
+            "file": "sc/source-defs.scd",
+            "from": 39,
+            "to": 46
+          },
           {
             "file": "sc/lane-splitters.scd",
             "from": 57,
             "to": 94
           }
         ],
+        "mapping": {
+          "mxFirst": "channels",
+          "mxCount": "channels"
+        },
         "calls": [
           {
             "name": "In.ar",
@@ -15853,6 +17107,13 @@
               "replyID"
             ],
             "doc": "SendReply"
+          },
+          {
+            "name": "DC.ar",
+            "arguments": [
+              "in"
+            ],
+            "doc": "DC"
           }
         ]
       }
@@ -16151,17 +17412,77 @@
                 }
               }
             ]
+          },
+          {
+            "name": "~mxChannelRoute",
+            "parameters": [
+              {
+                "name": "mxFirst",
+                "access": "derived",
+                "impact": "Premier canal traité, numéroté à partir de zéro. Dans l’Inspecteur, 3–4 donne 2.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "mxCount",
+                "access": "derived",
+                "impact": "Nombre de canaux traités. Tous les canaux correspond à 256.",
+                "controls": [
+                  "channels"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "DC.ar",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "fixed",
+                "impact": "Zéro pour isoler les canaux en dehors de la sélection.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "derived",
+                "impact": "Le canal est sélectionné à partir de mxFirst et sur mxCount canaux.",
+                "controls": [
+                  "channels"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "signal",
+                "impact": "Avant le traitement, silence ou entrée. Après le traitement, entrée originale ou sortie traitée.",
+                "controls": []
+              }
+            ]
           }
         ],
         "source": "sc/lane-splitters.scd",
-        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|\n    var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus,width))), input = route[0], limit = thresholdDb.dbamp;\n    var start = limit * (startPct / 100), span = limit - start;\n    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.\n    var divisor = span + (span <= 0);\n    var smooth = { |x|\n      var linear = x.clip(start.neg, start);\n      linear + (((x - linear) / divisor).tanh * span)\n    };\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n      var tick = Impulse.kr(10);\n      var peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n      var gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);\n      SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    };\n    ReplaceOut.ar(bus,route[1].(processed));\n  })\n};",
+        "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\n// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|\n    var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus,width))), input = route[0], limit = thresholdDb.dbamp;\n    var start = limit * (startPct / 100), span = limit - start;\n    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.\n    var divisor = span + (span <= 0);\n    var smooth = { |x|\n      var linear = x.clip(start.neg, start);\n      linear + (((x - linear) / divisor).tanh * span)\n    };\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n      var tick = Impulse.kr(10);\n      var peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n      var gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);\n      SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    };\n    ReplaceOut.ar(bus,route[1].(processed));\n  })\n};",
         "sourceRanges": [
+          {
+            "file": "sc/source-defs.scd",
+            "from": 39,
+            "to": 46
+          },
           {
             "file": "sc/lane-splitters.scd",
             "from": 57,
             "to": 94
           }
         ],
+        "mapping": {
+          "mxFirst": "channels",
+          "mxCount": "channels"
+        },
         "calls": [
           {
             "name": "In.ar",
@@ -16255,6 +17576,13 @@
               "replyID"
             ],
             "doc": "SendReply"
+          },
+          {
+            "name": "DC.ar",
+            "arguments": [
+              "in"
+            ],
+            "doc": "DC"
           }
         ]
       }
@@ -17070,8 +18398,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 275,
-            "to": 288
+            "from": 278,
+            "to": 291
           }
         ],
         "calls": [

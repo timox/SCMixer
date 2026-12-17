@@ -367,6 +367,14 @@ Rectangle {
                 view.libraryOpen = true
                 view.inspectorOpen = false
                 const search = child(view,"lane-library-search")
+                const data = {id:"source.lp",variantId:"mine",category:"Filters",label:"Mon filtre"}
+                fakeApi.eventReceived("dspVariants.changed",data)
+                compare(view.lanes[0].library.length,2)
+                const original = view.lanes
+                fakeApi.eventReceived("dspVariants.changed",data)
+                verify(original === view.lanes)
+                fakeApi.eventReceived("dspVariants.changed",Object.assign({},data,{removed:true}))
+                compare(view.lanes[0].library.length,1)
                 search.text = "filtres"
                 tryVerify(() => !!child(view,"lane-library-section-SC-DSP · Filtres"))
                 verify(!!child(view,"lane-library-lp"))

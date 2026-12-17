@@ -98,7 +98,7 @@ export function nativeVariantFormula(scope, stage, nativeModel) {
 }
 
 /** Analyse une expression DSP, puis reconstruit uniquement les éléments reconnus par la grammaire. */
-function validatedFormula(formula, template, controls) {
+function validatedFormula(formula, template, controls, document) {
   const validated = VariantControls.safeParse(controls);
   if (!validated.success) throw invalid('Déclarations de variables invalides.');
   const custom = new Map();
@@ -133,21 +133,24 @@ function validatedFormula(formula, template, controls) {
     }
     return value;
   }
-  function args() {
+  function args(raw) {
     take('(');
     const values = [];
     if (peek() !== ')') {
-      values.push(expression());
-      while (peek() === ',') {
-        take(',');
+      do {
+        if (values.length) take(',');
+        const start = cursor;
         values.push(expression());
-      }
+        raw?.push(list.slice(start, cursor));
+      } while (peek() === ',');
     }
     take(')');
     return values;
   }
   function call(name, target = name) {
-    const values = args();
+    const raw = document ? [] : null;
+    const values = args(raw);
+    document?.(name + '.ar', raw);
     const signature = dspCallArguments(`${name}.ar`);
     if (values.length < ugens[name] || values.length > signature.length)
       throw invalid(`Nombre d’arguments incorrect pour ${name}.ar.`);
@@ -212,6 +215,7 @@ function validatedFormula(formula, template, controls) {
   function term() {
     const negated = peek() === '-';
     if (negated) take('-');
+    const start = cursor;
     let value = primary();
     while (peek() === '.' || peek() === '[') {
       if (take() === '[') {
@@ -223,7 +227,9 @@ function validatedFormula(formula, template, controls) {
       }
       const method = take();
       if (!Object.hasOwn(methods, method)) throw invalid(`Opération DSP inconnue : ${method}.`);
-      const operands = peek() === '(' ? args() : [];
+      const raw = document ? [list.slice(start, cursor - 2)] : null;
+      const operands = peek() === '(' ? args(raw) : [];
+      document?.(method, raw);
       if (operands.length !== methods[method]) throw invalid(`Nombre d’arguments incorrect pour ${method}.`);
       value += `.${method}${operands.length ? `(${operands.join(', ')})` : ''}`;
     }
@@ -240,6 +246,11 @@ function validatedFormula(formula, template, controls) {
   if (cursor !== list.length) throw invalid(`Élément inattendu après la formule : ${peek()}.`);
   for (const key of custom.keys()) if (!used.has(key)) throw invalid('Variable non utilisée : ' + key);
   return result;
+}
+
+export function visitFormula(entry, document) {
+  const template = variantTemplate(entry.scope, entry.stage, entry.model);
+  validatedFormula(entry.formula, template, entry.controls ?? [], document);
 }
 
 /** Produit une expression qui construit une SynthDef dans l'environnement du graphe SCMixer. */

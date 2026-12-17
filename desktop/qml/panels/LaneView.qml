@@ -64,6 +64,30 @@ ColumnLayout {
             checkUndo();
         });
     }
+    function updateOffer(data) {
+        if (!data?.variantId || (!data.removed && !data.label)) return
+        const [scope,stage] = data.id.split(".")
+        let changed = false
+        const next = lanes.map(lane => {
+            if (!lane.library || (scope === "output" && lane.width !== 2)) return lane
+            const offers = lane.library.slice()
+            const index = offers.findIndex(o => o.variantId === data.variantId)
+            if (data.removed) {
+                if (index < 0) return lane
+                offers.splice(index,1)
+            } else {
+                if (index >= 0 && offers[index].label === data.label) return lane
+                const after = offers.find(o => o.type === "processing")?.after
+                if (!after) return lane
+                const offer = {type:"processing",stage,after,variantId:data.variantId,label:data.label,category:data.category}
+                if (index < 0) offers.push(offer)
+                else offers[index] = offer
+            }
+            changed = true
+            return Object.assign({},lane,{library:offers})
+        })
+        if (changed) lanes = next
+    }
     function checkUndo() {
         if (!undo)
             return;
@@ -946,7 +970,7 @@ ColumnLayout {
     Connections {
         target: view.client
         function onEventReceived(type, data) {
-            if (type === "dspVariants.changed") view.refresh();
+            if (type === "dspVariants.changed") view.updateOffer(data);
             if (type === "lanes.changed") {
                 view.laneChanged(data?.laneId, Number(data?.revision));
                 return;

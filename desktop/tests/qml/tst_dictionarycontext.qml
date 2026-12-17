@@ -82,6 +82,13 @@ Item {
                 verify(!findChild(page,"dsp-variant-apply").visible)
                 publish.clicked()
                 compare(library.saved,{id:"copy",fields:{published:true}})
+                const edited = Object.assign({},copy,{formula:"dry",controls:[]})
+                library.entries = before.concat([edited])
+                library.completed("save",edited)
+                findChild(page,"dsp-variant-reset-formula").clicked()
+                compare(library.saved.fields.formula,effect.code)
+                compare(library.saved.fields.controls,effect.parameters.map(p =>
+                    ({name:p.name, min:p.min, max:p.max, "default":p["default"]})))
                 library.entries = before.concat([Object.assign({},copy,{published:true})])
                 tryVerify(() => page.rows.some(r => r.key === "variant.copy"))
                 page.selectedKey = "variant.copy"

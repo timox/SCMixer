@@ -1,3 +1,4 @@
+import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { ApiError } from '../../contract/errors.js';
@@ -138,6 +139,7 @@ function presentLane(lane, session, engine, variants) {
       if (input) step.recording.canRender = true;
       if (input?.readerId) step.recording.readerId = input.readerId;
     }
+    if (step.variant?.originEffectId) step.variant = documentVariant(step.variant);
     if (width > 1 && canRouteChannels(lane, step)) step.canRouteChannels = true;
     if (step.type === 'vst3') {
       const state = inserts.find((r) => r.instanceId === step.id);

@@ -21,13 +21,14 @@ function sectionName(category) {
 }
 
 function personalDescriptor(entry, effect) {
+    const doc = entry.documentation || (effect?.code === entry.formula ? effect : null)
     const controls = {}
     for (const p of entry.controls || [])
         controls[p.name] = p.min + " – " + p.max + " · défaut " + p["default"]
     return {label: entry.name, fields: [], variants:true, personalId:entry.id, effect:effect,
             implementation:{id:entry.id, name:entry.name, synthDef:entry.def, def:entry.def,
                             summary:entry.note, code:entry.formula, controls:controls,
-                            parameters:entry.controls || [], functions:[], calls:[]}}
+                            parameters:entry.controls || [], functions:doc?.functions || [], calls:doc?.calls || []}}
 }
 
 function rows(parameters, query, personal = []) {
@@ -63,7 +64,7 @@ function rows(parameters, query, personal = []) {
         if (!entry.published || entry.native) continue
         const effect = effects.find(e => e.variantId && e.variantId === entry.originEffectId)
         const section = sectionName(effect?.category) || (entry.scope === "source" ? "Mes DSP · Filtres" : "Mes DSP · Dynamique")
-        const words = [entry.name, section, entry.note, entry.model, ...(entry.controls || []).map(p => p.name)]
+        const words = [entry.name, section, entry.note, entry.model, ...(entry.documentation?.calls || []).map(c => c.name), ...(entry.controls || []).map(p => p.name)]
         if (search && !words.some(word => (word || "").toLocaleLowerCase().includes(search))) continue
         extra.push({section, scope:entry.scope, stage:entry.stage, key:"variant." + entry.id,
                     descriptor:personalDescriptor(entry, effect)})

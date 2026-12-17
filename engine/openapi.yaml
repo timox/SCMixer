@@ -1820,6 +1820,8 @@ x-websocket:
           id: { type: string, pattern: '^(source|output)\.[A-Za-z]+$' }
           revision: { type: integer, minimum: 1 }
           variantId: { type: string, minLength: 1 }
+          label: { type: string }
+          category: { type: string }
           removed: { type: boolean, const: true }
     engineStateChanged:
       description: À chaque changement d'état du moteur.
@@ -3474,6 +3476,12 @@ components:
       properties:
         published: { type: boolean }
         originEffectId: { type: string }
+        documentation:
+          type: object
+          readOnly: true
+          properties:
+            functions: { type: array, items: { $ref: '#/components/schemas/DspFunction' } }
+            calls: { type: array, items: { $ref: '#/components/schemas/DspCall' } }
         id: { type: string, description: Identifiant stable de la variante. }
         scope: { type: string, enum: [source, output] }
         stage: { type: string, enum: [hp, lp, compressor, limiter] }

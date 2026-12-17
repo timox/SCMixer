@@ -130,6 +130,16 @@ test('SC-DSP : une copie reste privée jusqu’à publication, sans altérer la 
   assert.ok(!copy.published);
   const edit = (changes) => h.call('PATCH', path + '/' + copy.id, changes);
   assert.equal((await edit({ published: true, name: 'Mon Shaper' })).body.published, true);
+  assert.deepEqual(copy.documentation.calls, sheet.calls);
+  const modified = await edit({ formula: 'LPF.ar(dry, (shape * 3000) + 60).tanh' });
+  assert.equal(modified.status, 200, JSON.stringify(modified.body.error));
+  assert.deepEqual(
+    modified.body.documentation.calls.map((c) => c.name),
+    ['LPF.ar', 'AbstractFunction.tanh'],
+  );
+  assert.deepEqual(modified.body.documentation.functions[0].parameters[1].controls, ['shape']);
+  const restored = await edit({ formula: copy.formula, controls: copy.controls });
+  assert.deepEqual(restored.body.documentation, copy.documentation);
   const list = await h.call('GET', path + '?scope=source&stage=lp');
   assert.deepEqual(
     list.body.filter((v) => v.published).map((v) => v.name),

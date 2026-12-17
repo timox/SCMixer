@@ -34,7 +34,8 @@ ScrollView {
         const entries = resource?.entries || []
         if (!effect) return entries.filter(v => !v.originEffectId)
         const original = {id:effect.variantId, model:"LPF", name:effect.label, formula:effect.code,
-                          controls:effect.parameters, native:true, note:effect.summary}
+                          controls:effect.parameters.map(p => ({name:p.name, min:p.min, max:p.max, "default":p["default"]})),
+                          native:true, note:effect.summary}
         return [original].concat(entries.filter(v => v.originEffectId === effect.variantId))
     }
     property string selectedId: ""
