@@ -11,8 +11,22 @@ test('SC-DSP : recherche et correspondance des fiches de couloir', () => {
     const catalog = JSON.parse(fs.readFileSync(new URL('fixtures/parameters.json', import.meta.url)));
     const rows = load('tabs/DspDictionary.js', 'rows');
     const implementation = load('dsp/DspSheetModel.js', 'implementation');
-    const found = rows(catalog, 'SC-DSP').filter(row => row.section === 'SC-DSP');
-    assert.equal(found.length, 10);
+    const found = rows(catalog, 'SC-DSP').filter(row => row.section.startsWith('SC-DSP · '));
+    assert.equal(found.length, 22);
+    assert.ok(rows(catalog, 'Tremolo').some(row => row.stage === 'scmixer.tremolo'));
+    assert.equal(new Set(found.map(r => r.section)).size, 5);
+    assert.ok(rows(catalog,'filtres').some(r => r.stage === 'gfx.rlpf'));
+    const effect = found[0].descriptor.effect;
+    const copy = {id:'copy', name:'Ma copie', formula:'dry', originEffectId:effect.variantId};
+    assert.equal(rows(catalog,copy.name,[copy]).length,0);
+    const [published] = rows(catalog,copy.name,[{...copy,published:true}]);
+    assert.equal(published.section,found[0].section);
+    assert.equal(published.descriptor.implementation.code,copy.formula);
+    assert.deepEqual(published.descriptor.implementation.functions,[]);
+    const entry = {id:'lp',name:'Filtre perso',published:true,scope:'source',stage:'lp',model:'LPF'};
+    const [personal] = rows(catalog,entry.name,[entry]);
+    assert.ok(personal.descriptor.fields.some(f=>f.key==='freq'));
+    assert.ok(!personal.descriptor.fields.some(f=>f.key==='q'));
     for (const {descriptor} of found) {
         const model = implementation(descriptor, {}, null);
         assert.equal(model.label, descriptor.label);

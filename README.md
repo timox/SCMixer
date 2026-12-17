@@ -23,9 +23,11 @@ Centrez la carte sur **Renoise** pour régler ses effets. Dézoomez pour voir co
 
 ## SC-DSP · dictionnaire partagé (branche de développement)
 
-Les dix effets de [SC-DSP 1.0.0](https://github.com/timox/SC-DSP/tree/dfbefdbc1cd2872016701985e5111492c05662d3) sont embarqués et utilisables hors connexion. Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). Le [catalogue](https://github.com/timox/SC-DSP/blob/dfbefdbc1cd2872016701985e5111492c05662d3/catalog.json) indique les sources originales et les licences. Les adaptations sont sous GPLv3.
+[Parcours illustré de Renoise au Master et publication d’une variante DSP](docs/renoise-carte-et-dsp.md)
 
-1. Ouvrez **Dictionnaire DSP** et cherchez `SC-DSP` pour parcourir les dix fiches, même sans signal.
+Les 22 effets de [SC-DSP 1.1.0](https://github.com/timox/SC-DSP/tree/2a7056a9d7df2db2115c789438189050f2d228b3) sont embarqués et utilisables hors connexion. Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). Le [catalogue](https://github.com/timox/SC-DSP/blob/2a7056a9d7df2db2115c789438189050f2d228b3/catalog.json) indique les sources originales et les licences. La version 1.1.0 ajoute neuf traitements SuperCollider, un trémolo et un filtre à trois formants inspirés de SuperDirt, ainsi que Cubic Drive adapté de Faust (Julius O. Smith III, [licence STK](engine/src/contract/STK-4.3.0.md)).
+
+1. Ouvrez **Dictionnaire DSP** et cherchez `SC-DSP` pour parcourir les 22 fiches, même sans signal.
 2. Dans **Couloirs → Bibliothèque**, cherchez `SC-DSP` et insérez par exemple **SC-DSP - Sleet DC** sur un couloir.
 3. Sélectionnez la carte. Réglez `coef` dans l’inspecteur. La fiche DSP présente la formule, les arguments, leurs bornes, leur effet et la provenance. Chaque insertion conserve sa formule et ses réglages dans la session.
 

@@ -8,7 +8,8 @@ import { Lanes } from '../src/contract/lanes.js';
 
 test('SC-DSP : chaque fiche décrit les réglages des expressions validées', () => {
   const entries = laneEffects();
-  assert.equal(entries.length, 10);
+  assert.equal(entries.length, 22);
+  assert.equal(new Set(entries.map((e) => e.id)).size, entries.length);
   assert.equal(Object.keys(scDspSheets).length, entries.length);
   for (const { id } of entries) {
     const v = laneEffect(id);
@@ -16,7 +17,7 @@ test('SC-DSP : chaque fiche décrit les réglages des expressions validées', ()
     assert.equal(info.code, v.formula);
     assert.equal(info.label, v.name);
     assert.ok(v.settings.enabled);
-    for (const width of [1, 2, 3]) {
+    for (const width of [1, 2, 3, 4]) {
       const code = buildVariant(v, width);
       for (const [index, c] of v.controls.entries()) {
         assert.ok(code.includes('\\mxVar' + index));
@@ -94,7 +95,7 @@ test('SC-DSP : chaque appel de la formule publie une signature, une classe et le
     );
     assert.deepEqual(
       sheet.calls.map((c) => (c.name.endsWith('.ar') ? c.name : c.name.split('.')[1])).sort(),
-      calls.sort(),
+      [...new Set(calls)].sort(),
       sheet.id,
     );
     for (const call of sheet.calls) {
@@ -113,4 +114,56 @@ test('SC-DSP : chaque appel de la formule publie une signature, une classe et le
           );
     }
   }
+});
+
+test('SC-DSP : une copie reste privée jusqu’à publication, sans altérer la fiche d’origine', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const sheet = Object.values(scDspSheets).find((s) => s.id === 'sleet.shaper');
+  const path = '/api/processing-variants';
+  const create = await h.call('POST', path, { variantId: sheet.variantId });
+  assert.equal(create.status, 201, JSON.stringify(create.body.error));
+  const copy = create.body;
+  assert.equal(copy.originEffectId, sheet.variantId);
+  assert.notEqual(copy.id, sheet.variantId);
+  assert.equal(copy.formula, sheet.code);
+  assert.deepEqual(copy.controls, laneEffect(sheet.variantId).controls);
+  assert.ok(!copy.published);
+  const edit = (changes) => h.call('PATCH', path + '/' + copy.id, changes);
+  assert.equal((await edit({ published: true, name: 'Mon Shaper' })).body.published, true);
+  assert.deepEqual(copy.documentation.calls, sheet.calls);
+  const modified = await edit({ formula: 'LPF.ar(dry, (shape * 3000) + 60).tanh' });
+  assert.equal(modified.status, 200, JSON.stringify(modified.body.error));
+  assert.deepEqual(
+    modified.body.documentation.calls.map((c) => c.name),
+    ['LPF.ar', 'AbstractFunction.tanh'],
+  );
+  assert.deepEqual(modified.body.documentation.functions[0].parameters[1].controls, ['shape']);
+  const restored = await edit({ formula: copy.formula, controls: copy.controls });
+  assert.deepEqual(restored.body.documentation, copy.documentation);
+  const list = await h.call('GET', path + '?scope=source&stage=lp');
+  assert.deepEqual(
+    list.body.filter((v) => v.published).map((v) => v.name),
+    ['Mon Shaper'],
+  );
+  const other = await h.call('POST', path, { variantId: copy.id });
+  assert.ok(!other.body.published);
+  assert.equal(other.body.originEffectId, sheet.variantId);
+  assert.equal((await edit({ published: false })).body.published, false);
+  const lane = (await h.call('GET', '/api/lanes')).body[0];
+  assert.equal(lane.library.find((o) => o.variantId === copy.id).category, sheet.category);
+  assert.equal((await h.call('PATCH', path + '/' + sheet.variantId, { published: true })).status, 404);
+});
+
+test('fiche publiée : une copie native conserve les réglages de coupure, gain et décalage', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const path = '/api/processing-variants';
+  const copy = await h.call('POST', path, { variantId: 'native-source-lp-LPF' });
+  const published = await h.call('PATCH', path + '/' + copy.body.id, { published: true });
+  const group = published.body.documentation.functions.find((g) => g.name === 'LPF.ar');
+  assert.deepEqual(
+    group.parameters.map((p) => p.controls),
+    [[], ['freq', 'minHz', 'maxHz'], ['mul'], ['add']],
+  );
 });

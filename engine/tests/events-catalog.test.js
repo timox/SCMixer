@@ -123,7 +123,13 @@ test('dspVariants.changed : copie, modification et suppression d’une variante 
   assert.equal(natives.status, 200);
   const created = await h.call('POST', '/api/processing-variants', { variantId: natives.body[0].id, name: 'Copie' });
   assert.equal(created.status, 201, JSON.stringify(created.body));
-  assert.deepEqual(events.at(-1), { id: 'source.hp', revision: 1, variantId: created.body.id });
+  assert.deepEqual(events.at(-1), {
+    id: 'source.hp',
+    revision: 1,
+    variantId: created.body.id,
+    label: 'Copie',
+    category: undefined,
+  });
   assert.equal((await h.call('PATCH', '/api/processing-variants/' + created.body.id, { note: 'n' })).status, 200);
   assert.equal(events.at(-1).revision, 2);
   assert.equal((await h.call('DELETE', '/api/processing-variants/' + created.body.id)).status, 204);

@@ -295,6 +295,8 @@ export const VariantFormula = z
 export const ProcessingVariantSnapshot = z
   .strictObject({
     id: z.string().regex(VARIANT_ID),
+    originEffectId: z.string().regex(VARIANT_ID).optional(),
+    published: z.boolean().optional(),
     scope: z.enum(['source', 'output']),
     stage: z.string(),
     model: z.string(),

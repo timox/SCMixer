@@ -27,7 +27,27 @@ Item {
     readonly property bool contextVisible: contextAvailable && (wideContext ? contextExpanded : compactPanel === "context")
     onWideContextChanged: compactPanel = ""
     onWideStagesChanged: compactPanel = ""
-    readonly property var rows: Dictionary.rows(parameters || {}, filter.text)
+    // Les ressources suivent aussi les publications et retraits depuis une autre fiche.
+    property var catalogs: []
+    function loadCatalogs() {
+        if (!visible || !dspLibrary?.variants || catalogs.length) return
+        const stages = [["source","hp"], ["source","lp"], ["output","compressor"], ["output","limiter"]]
+        catalogs = stages.map(([scope,stage]) => dspLibrary.variants(scope, stage, page))
+        for (const catalog of catalogs) if (catalog.connected) catalog.refresh()
+    }
+    Component.onCompleted: loadCatalogs()
+    onVisibleChanged: loadCatalogs()
+    onDspLibraryChanged: { catalogs = []; loadCatalogs() }
+    Instantiator {
+        model: page.catalogs
+        delegate: Connections {
+            required property var modelData
+            target: modelData
+            function onConnectedChanged() { if (target.connected) target.refresh() }
+        }
+    }
+    readonly property var published: catalogs.reduce((all,c) => all.concat(c.entries || []), [])
+    readonly property var rows: Dictionary.rows(parameters || {}, filter.text, published)
     readonly property var currentRow: rows.find(row => row.key === selectedKey) || rows[0] || null
     readonly property var descriptor: requested?.descriptors || currentRow?.descriptor || {}
     readonly property var models: descriptor.synthDefs || []
@@ -46,7 +66,10 @@ Item {
         filter.clear()
         const ref = payload.stageRef || {}
         const matches = rows.filter(row => row.scope === ref.scope && row.stage === ref.stage)
-        const match = rows.find(row => row.descriptor.implementation?.id === ref.model && row.section === "SC-DSP") || matches[0] || rows.find(row => row.descriptor.implementation?.synthDef === ref.def)
+        const match = rows.find(row => row.descriptor.personalId && row.descriptor.personalId === payload.appliedVariant?.id)
+            || rows.find(row => row.descriptor.implementation?.id === ref.model && row.scope === "lane")
+            || matches.find(row => !row.descriptor.personalId)
+            || rows.find(row => row.descriptor.implementation?.synthDef === ref.def)
         selectedKey = match?.key || ""
         requested = payload
         compactPanel = ""
@@ -150,7 +173,7 @@ Item {
                             Accessible.name: modelData.descriptor.label
                             contentItem: RowLayout {
                                 Label { Layout.fillWidth: true; text: modelData.descriptor.label; elide: Text.ElideRight }
-                                Label { Layout.maximumWidth: stages.width / 2; text: modelData.stage; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal; color: Theme.textSecondary; elide: Text.ElideRight }
+                                Label { Layout.maximumWidth: stages.width / 2; text: modelData.descriptor.personalId ? qsTr("Personnel") : modelData.stage; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal; color: Theme.textSecondary; elide: Text.ElideRight }
                             }
                             onClicked: {
                                 page.requested = null

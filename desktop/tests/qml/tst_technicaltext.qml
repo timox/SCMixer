@@ -26,7 +26,7 @@ Item {
         function test_copyCode() {
             const copy = findChild(listing, "copy-code")
             mouseClick(copy)
-            compare(copy.text, "Copié")
+            compare(copy.text, "Code copié")
             clipboardReader.paste()
             compare(clipboardReader.text, listing.code)
         }

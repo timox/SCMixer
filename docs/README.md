@@ -6,6 +6,7 @@
 - [Configurer Renoise](renoise-timoxvasio-scmixer.md), [Mixxx](mixxx-timoxvasio-scmixer.md) ou [les deux ensemble](mixxx-renoise-scmixer.md)
 - [Suivre les couloirs d’entrée, de transit et de sortie sur une même carte](guide-couloirs.md) et [comparer l’onde avant et après traitement](visualisation-onde.md)
 - [Utiliser les effets VST3](vst3/README.md) et [régler les variables des SynthDef](../README.md#variables-de-synthdef)
+- [Parcours illustré de Renoise au Master et publication d’une variante DSP](renoise-carte-et-dsp.md)
 - [Consulter les captures de l’application](captures.md)
 
 ## Comprendre et vérifier le fonctionnement

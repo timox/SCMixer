@@ -49,8 +49,10 @@ ColumnLayout {
         variantEditor.setSource("DspVariantsTab.qml", {
             drafts: current.variantDrafts, copyOnOpen: copyRequested || current.copyRequested, library: current.dspLibrary,
             descriptors: Qt.binding(() => current.descriptors),
-            scope: current.stageRef.scope, originLabel: current.targetLabel, store: Qt.binding(() => page.store),
-            originTarget: current.stageRef.target, stage: current.stageRef.stage.split("/").join("."),
+            scope: current.descriptors.effect ? "source" : current.stageRef.scope,
+            originLabel: current.targetLabel, store: Qt.binding(() => current.descriptors.effect ? null : page.store),
+            originTarget: current.descriptors.effect ? "" : current.stageRef.target,
+            stage: current.descriptors.effect ? "lp" : current.stageRef.stage.split("/").join("."),
             modelId: current.stageRef.model, originSnapshot: Qt.binding(() => current.appliedVariant)
         })
         variantEditor.active = true
@@ -146,7 +148,7 @@ ColumnLayout {
         Layout.fillHeight: true
         currentIndex: sections.currentIndex
         DspParamsTab { sheet: page.sheet }
-        DspCodeTab { id: codeTab; sheet: page.sheet }
+        DspCodeTab { id: codeTab; sheet: page.sheet; onCreateVariant: page.createVariant() }
         Loader {
             id: variantEditor
             active: false

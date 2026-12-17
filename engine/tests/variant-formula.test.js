@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { laneEffect, laneEffects } from '../src/contract/sc-dsp.js';
+import { buildVariant } from '../src/sc/variant-code.js';
 import { SYNTHDEF_CATALOG } from '../src/contract/synthdef-catalog.js';
 import { nativeVariantFormula, variantSynthDefCode } from '../src/sc/variant-formula.js';
 
@@ -68,6 +70,12 @@ test('formules natives et variante modifi√©e : compilation sclang hors serveur √
           definitions.push('checkControl.(' + variable + ');');
         }
       }
+    }
+  }
+  for (const { id } of laneEffects()) {
+    const effect = laneEffect(id);
+    for (const width of [1, 2, 3, 4]) {
+      definitions.push(`check.(${buildVariant(effect, width)}, \\${effect.def.replace('{width}', width)}, ${width});`);
     }
   }
   const edited = variantSynthDefCode({ ...spec, formula: 'BHiPass.ar(dry, cutoff * 2, lg.(\\q, 1).reciprocal)' });

@@ -29,7 +29,15 @@ ScrollView {
 
     property var resource: null
     readonly property bool connected: resource?.connected ?? false
-    readonly property var variants: resource?.entries || []
+    readonly property var effect: descriptors?.effect
+    readonly property var variants: {
+        const entries = resource?.entries || []
+        if (!effect) return entries.filter(v => !v.originEffectId)
+        const original = {id:effect.variantId, model:"LPF", name:effect.label, formula:effect.code,
+                          controls:effect.parameters.map(p => ({name:p.name, min:p.min, max:p.max, "default":p["default"]})),
+                          native:true, note:effect.summary}
+        return [original].concat(entries.filter(v => v.originEffectId === effect.variantId))
+    }
     property string selectedId: ""
     required property var drafts
     property bool copyOnOpen: false
@@ -105,10 +113,11 @@ ScrollView {
         function onCompleted(action, entry) {
             switch (action) {
             case "list":
-                view.select(view.selected ? view.selectedId : (SheetModel.initialVariant(view.variants, view.appliedVariant, view.modelId) || {}).id || "");
+                const preferred = view.descriptors?.personalId ? {id:view.descriptors.personalId} : view.appliedVariant;
+                view.select(view.selected ? view.selectedId : SheetModel.initialVariant(view.variants, preferred, view.modelId)?.id || "");
                 if (view.copyOnOpen) {
                     view.copyOnOpen = false;
-                    if (view.target) view.resource.copyCurrent(view.target);
+                    if (view.target && !view.effect && !view.descriptors?.personalId) view.resource.copyCurrent(view.target);
                     else if (view.selectedId) view.resource.duplicate(view.selectedId);
                 }
                 break;

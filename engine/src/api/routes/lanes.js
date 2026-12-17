@@ -1,5 +1,6 @@
+import { documentVariant } from '../../sc/variant-documentation.js';
+import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { MAX_CHANNELS } from '../../contract/schemas.js';
-import { laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { ApiError } from '../../contract/errors.js';
 import { z } from 'zod';
@@ -89,7 +90,14 @@ function presentLane(lane, session, engine, variants) {
   const anchors = offers.find((e) => e.type === 'processing')?.after;
   if (anchors)
     offers.push(
-      ...models.map((v) => ({ type: 'processing', stage: v.stage, variantId: v.id, label: v.name, after: anchors })),
+      ...models.map((v) => ({
+        type: 'processing',
+        stage: v.stage,
+        variantId: v.id,
+        label: v.name,
+        category: effectCategory(v.originEffectId ?? v.id),
+        after: anchors,
+      })),
     );
   lane.moveTargets = Object.fromEntries(
     lane.steps.map((s) => [
@@ -132,6 +140,7 @@ function presentLane(lane, session, engine, variants) {
       if (input) step.recording.canRender = true;
       if (input?.readerId) step.recording.readerId = input.readerId;
     }
+    if (step.variant?.originEffectId) step.variant = documentVariant(step.variant);
     if (width > 1 && canRouteChannels(lane, step)) step.canRouteChannels = true;
     if (step.type === 'vst3') {
       const state = inserts.find((r) => r.instanceId === step.id);

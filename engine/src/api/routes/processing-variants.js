@@ -1,4 +1,6 @@
 import { VariantControls, VariantValues, setVariantValues } from '../../contract/variant-controls.js';
+import { documentVariant } from '../../sc/variant-documentation.js';
+import { effectCategory, laneEffect } from '../../contract/sc-dsp.js';
 import { ownerLane } from '../../session/session-lanes.js';
 import { z } from 'zod';
 import { ApiError } from '../../contract/errors.js';
@@ -22,7 +24,9 @@ const Create = z.union([
   z.strictObject({ ...selection, ...target, ...edits }),
   z.strictObject({ variantId: z.string().min(1), ...edits }),
 ]);
-const Edit = z.strictObject(edits).refine((value) => Object.keys(value).length > 0, 'aucune modification');
+const Edit = z
+  .strictObject({ ...edits, published: z.boolean().optional() })
+  .refine((value) => Object.keys(value).length > 0, 'aucune modification');
 const Apply = z.strictObject(target);
 const Validation = z.strictObject({ formula: VariantFormula, controls: VariantControls.optional() });
 const Values = z.strictObject({ ...target, values: VariantValues, def: z.string().optional() });
@@ -64,14 +68,14 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
       id: `${entry.scope}.${entry.stage}`,
       revision: ++eventRevision,
       variantId: entry.id,
-      ...(removed && { removed }),
+      ...(removed ? { removed } : { label: entry.name, category: effectCategory(entry.originEffectId) }),
     });
   api.get(
     '/processing-variants',
     route((req, res) => {
       const { scope, stage } = parse(Selection, req.query, 'Catalogue de variantes');
       checkStage(scope, stage);
-      res.json(variants.list(scope, stage));
+      res.json(variants.list(scope, stage).map(documentVariant));
     }),
   );
 
@@ -81,7 +85,8 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
       const data = parse(Create, req.body, 'Copie de variante');
       let template;
       if ('variantId' in data) {
-        template = variants.get(data.variantId);
+        const effect = laneEffect(data.variantId);
+        template = effect ? { ...effect, originEffectId: effect.id } : variants.get(data.variantId);
       } else {
         checkStage(data.scope, data.stage);
         template = templateFromTarget(engine.session(), data.scope, data.stage, data.target, variants);
@@ -90,7 +95,7 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
       await engine.validateProcessingVariant(draft);
       const created = variants.add(draft, data.name);
       changed(created);
-      res.status(201).json(created);
+      res.status(201).json(documentVariant(created));
     }),
   );
 
@@ -108,7 +113,7 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
       }
       const updated = variants.update(entry.id, changes);
       changed(updated);
-      res.json(updated);
+      res.json(documentVariant(updated));
     }),
   );
 
