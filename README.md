@@ -51,9 +51,13 @@ flowchart LR
 
 Ce montage nécessite deux sorties indépendantes pour les enceintes et le casque. Pour traiter une piste directement dans Renoise, vous pouvez aussi utiliser les effets **SC-VST**.
 
-## SCMixer 0.2.14
+## SCMixer pour Windows
 
-[Télécharger SCMixer 0.2.14 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.14) · [Installer les prérequis](#installation)
+[Télécharger SCMixer 0.2.20 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.20-windows) · [Installer les prérequis](#installation)
+
+**Quelle version utilisez-vous ?** Dans la 0.2.20, ouvrez **Couloirs** pour suivre le signal sur la carte. Pour le rendu hors ligne, utilisez [l’inspecteur de l’enregistreur](https://github.com/timox/SCMixer/releases/tag/v0.2.20-windows). Si vous avez déjà une version plus récente, conservez-la.
+
+La suite décrit la branche de développement. Le [guide des couloirs](docs/guide-couloirs.md) détaille les commandes de la 0.2.25 en test, dont le rendu d’une source fichier après le Master.
 
 ### Fonctionnalités
 
@@ -138,7 +142,7 @@ La console réunit les sources, les niveaux Master/Cue et leurs contrôles :
 
 [![Console SCMixer avec une source Renoise et le Master actifs](docs/images/scmixer-console.png)](docs/images/scmixer-console.png)
 
-*Boucle réelle Renoise, reçue sur les entrées 1/2. Le Cue reste silencieux. Le manifeste de l’installation photographiée déclare 0.2.13 ; la version publiée de référence est 0.2.14. [Provenance et limites des captures](docs/captures.md).*
+*Boucle réelle Renoise, reçue sur les entrées 1/2. Le Cue reste silencieux. Le manifeste de l’installation photographiée déclare 0.2.13 ; la galerie historique prend la 0.2.14 comme référence. [Provenance et limites des captures](docs/captures.md).*
 
 Sur la carte du couloir de sortie **Master**, faites un clic droit sur **Égaliseur**, puis choisissez **Réglages…**. Les traits épais montrent la réponse mesurée de toute la chaîne pour le centre et les côtés. Les traits fins isolent la contribution théorique de chaque bande de l’égaliseur.
 
@@ -167,7 +171,7 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 ## Installation
 
 1. Installez [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12) avec son pilote ASIO virtuel. [Configurez la sortie audio](https://github.com/timox/TimoxVasio/blob/v1.3.12/README.md) via le pilote ASIO de la carte ou un pont WASAPI. Les options TimoxConsole et SDK sont facultatives.
-2. Téléchargez [SCMixer-0.2.14-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.14/SCMixer-0.2.14-Setup.exe) et vérifiez son empreinte dans le fichier [SHA256SUMS.txt](https://github.com/timox/SCMixer/releases/download/v0.2.14/SHA256SUMS.txt) avant de le lancer. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
+2. Téléchargez [SCMixer-0.2.20-Windows-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.20-windows/SCMixer-0.2.20-Windows-Setup.exe) et vérifiez son empreinte dans le fichier [SHA256SUMS.txt](https://github.com/timox/SCMixer/releases/download/v0.2.20-windows/SHA256SUMS.txt) avant de le lancer. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
 3. Si Node.js 22 ou supérieur manque, acceptez le téléchargement de Node.js 24 LTS proposé par l’assistant. Conservez « Add to PATH ». Hors connexion ou en ligne de commande, installez [Node.js](https://nodejs.org/fr/download) au préalable.
 
 Les sessions, presets et journaux restent dans `%LOCALAPPDATA%\SCMixer` après désinstallation. **Avant de mettre à niveau une ancienne installation, sauvegardez ce dossier.** À la lecture, le moteur supprime sans migration les [sessions de format antérieur à 5 et les presets de format antérieur à 3](engine/README.md#données).
