@@ -482,6 +482,14 @@ Rectangle {
                 view.openSheet(view.rowOf("trace"),step)
                 const choice = child(view,"lane-effect-channels")
                 compare(choice.model[3],"3–4")
+                tryVerify(() => !!choice.dsp)
+                choice.dsp.sheet.hoveredRow = {keys:["channels"]}
+                verify(choice.highlightedBySheet)
+                choice.dsp.sheet.hoveredRow = null
+                verify(!choice.highlightedBySheet)
+                waitForPolish(view); waitForRendering(view)
+                mouseMove(choice,choice.width/2,choice.height/2)
+                tryCompare(choice.dsp,"hoveredControl","channels")
                 choice.activated(3)
                 tryVerify(() => !!targets.change)
                 compare(targets.change.fields,{channels:{first:3,width:2}})
@@ -515,6 +523,7 @@ Rectangle {
             const combo = child(view,"lane-vst-channels")
             verify(combo && combo.visible && combo.enabled)
             compare(combo.model,["1–2 · entrées 3–4","2–3 · entrées 4, 1","3–4 · entrées 1–2"])
+            compare(view.channelLabels({kind:"bus",width:66},2)[64],"65–66")
             compare(view.channelLabels({kind:"bus",width:4},2),["1–2","2–3","3–4"])
             compare(view.channelLabels({kind:"bus",width:2},2),[])
             compare(combo.currentIndex,0)

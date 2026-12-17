@@ -1,3 +1,4 @@
+import { MAX_CHANNELS } from './channel-limits.js';
 import { z } from 'zod';
 import { ProcessingVariantSnapshot } from './schemas.js';
 
@@ -92,7 +93,10 @@ export const defaultLaneRecord = () => ({ sampleFormat: 'int24' });
 
 export const defaultLaneClip = () => ({ thresholdDb: 0, soft: false, startPct: 80, oversample: false });
 
-export const LaneChannels = z.strictObject({ first: channel.max(256), width: z.union([z.literal(1), z.literal(2)]) });
+export const LaneChannels = z.strictObject({
+  first: channel.max(MAX_CHANNELS),
+  width: z.union([z.literal(1), z.literal(2)]),
+});
 export function canRouteChannels(lane, step) {
   return (
     step.type === 'processing' &&
@@ -118,7 +122,7 @@ export const LaneStep = z.discriminatedUnion('type', [
     ...base,
     type: z.literal('vst3'),
     // Premier canal de la source envoyé à l'effet (1 par défaut) ; les autres canaux passent tels quels.
-    firstChannel: z.number().int().min(1).max(64).optional(),
+    firstChannel: z.number().int().min(1).max(MAX_CHANNELS).optional(),
     plugin: z.strictObject({
       classId: id,
       path: id,

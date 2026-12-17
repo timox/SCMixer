@@ -1,10 +1,11 @@
+import { MAX_CHANNELS } from './channel-limits.js';
 import { VariantControls, VariantValues, validValues, clashesWithStage } from './variant-controls.js';
 import { z } from 'zod';
 import { Lanes, LaneClip, LaneTone, LaneFile, LaneRecord, LANE_FILE_EXTENSIONS } from './lanes.js';
 import { outputSynthDefModelIds, synthDefModelIds, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
 import { VARIANT_ID, variantDefName } from './variant-identity.js';
 
-export const MAX_CHANNELS = 256;
+export { MAX_CHANNELS };
 /** Maximum de la plage d'attaque (ms) : borne unique du contrat, dont dérive le délai maximal de CompanderD. */
 export const ATTACK_MS_MAX = 100;
 /**

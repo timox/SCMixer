@@ -51,6 +51,7 @@ Item {
 
     implicitHeight: body.implicitHeight
 
+    readonly property alias stageDsp: body.dsp
     StagePage {
         id: body
         anchors.fill: parent

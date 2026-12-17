@@ -22,6 +22,7 @@ ColumnLayout {
     signal rootSelected(var lane)
     readonly property alias settingsHost: settingsHost
     readonly property string settingsStage: settingsAvailable(currentRow, currentStep) ? currentStep.stage : ""
+    property var stageDsp: null
     property alias libraryOpen: libraryPanel.ouvert
     property alias inspectorOpen: inspectorPanel.ouvert
     property var lanes: []

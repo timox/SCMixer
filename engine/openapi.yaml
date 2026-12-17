@@ -381,7 +381,7 @@ paths:
                 pluginPath: { type: string, description: Chemin absolu du fichier ou bundle .vst3 }
                 beforeStage: { const: mix }
                 beforeStep: { type: string, minLength: 1, description: Identifiant de l’étape de source à précéder. La destination par défaut est le mix. }
-                firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal de la source traité par l’effet quand il est plus étroit que la source (1 par défaut). }
+                firstChannel: { type: integer, minimum: 1, maximum: 256, description: Premier canal de la source traité par l’effet quand il est plus étroit que la source (1 par défaut). }
       responses:
         '200': { $ref: '#/components/responses/VstInsert' }
         '201': { $ref: '#/components/responses/VstInsert' }
@@ -2019,7 +2019,7 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/LaneChannels' }
             - { type: 'null' }
-        firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal du couloir pour un VST3 actif plus étroit. }
+        firstChannel: { type: integer, minimum: 1, maximum: 256, description: Premier canal du couloir pour un VST3 actif plus étroit. }
         after: { type: [string, 'null'], minLength: 1 }
         bypass: { type: boolean }
         values: { $ref: '#/components/schemas/VariantValues' }
@@ -2207,7 +2207,7 @@ components:
         - properties:
             type: { const: vst3 }
             pluginWidth: { type: integer, minimum: 1, readOnly: true, description: Nombre de canaux traités par le VST3 ouvert. }
-            firstChannel: { type: integer, minimum: 1, maximum: 64, description: Premier canal de la source traité par l’effet (1 par défaut) ; les canaux hors de l’effet passent tels quels. }
+            firstChannel: { type: integer, minimum: 1, maximum: 256, description: Premier canal de la source traité par l’effet (1 par défaut) ; les canaux hors de l’effet passent tels quels. }
             plugin:
               type: object
               additionalProperties: false
