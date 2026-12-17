@@ -961,6 +961,7 @@ ColumnLayout {
     onConnectedChanged: {
         ++epoch;
         ++readId;
+        loaded = false;
         pending = "";
         editQueue = ({});
         knownRevisions = ({});
@@ -1232,13 +1233,14 @@ ColumnLayout {
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        color: Theme.textSecondary
+                        color: Theme.textStrong
                         text: qsTr("Fichier › Source › Mix › Master traité › WAV")
                         font.weight: Font.DemiBold
                     }
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
+                        color: Theme.textSecondary
                         text: qsTr("Fichier entier, WAV stéréo à %1 Hz. Envoi direct à 0 dB, sans autres sources, lecteurs, transits ni Cue.").arg(view.renderRate)
                     }
                     Label { text: qsTr("Interpolation si la fréquence diffère"); color: Theme.textPrimary }
