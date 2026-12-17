@@ -281,12 +281,14 @@ export function materialize(session, previous = session) {
     }
     const before = originals.find((l) => l.id === lane.id);
     const result = versionLane(next, before, lane);
-    // L’ordre des prises figure dans la vue du couloir, y compris si ses étapes restent identiques.
+    // La carte expose les prises et le chemin de la source fichier, même à étapes identiques.
     if (
       next.kind === 'source' &&
       previous !== session &&
       before?.revision === result.revision &&
-      !isDeepStrictEqual(inputPairs(previous, before), inputPairs(session, next))
+      (!isDeepStrictEqual(inputPairs(previous, before), inputPairs(session, next)) ||
+        previous.sources.find((s) => s.id === before.sourceId)?.file?.path !==
+          session.sources.find((s) => s.id === next.sourceId)?.file?.path)
     )
       result.revision++;
     // Le lecteur peut être dans un autre couloir. L’inspecteur ignore les
