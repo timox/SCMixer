@@ -1115,6 +1115,14 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
   const source = (await h.call('POST', '/api/sources', { file: { path: file } })).body;
   const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.sourceId === source.id);
   assert.equal(lane.sourceFile, file);
+  const other = join(dir, 'seconde.wav');
+  await writeFile(other, Buffer.alloc(44));
+  const changeFile = (path) => h.call('PATCH', '/api/sources/' + source.id, { file: { path } });
+  assert.equal((await changeFile(other)).status, 200);
+  const updated = (await h.call('GET', '/api/lanes/' + lane.id)).body;
+  assert.equal(updated.sourceFile, other);
+  assert.ok(updated.revision > lane.revision);
+  assert.equal((await changeFile(file)).status, 200);
   const at = '/api/lanes/' + lane.id + '/render/';
   const data = { path: file, outputPath: join(dir, 'résultat.wav'), sampleFormat: 'float', interpolation: 'sinc' };
   assert.equal((await h.call('POST', '/api/lanes/' + live.id + '/render/start', data)).status, 400);
@@ -1147,7 +1155,7 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
     h.langs
       .at(-1)
       .commands()
-      .some((c) => c.includes('~mxOutputGroup.run(true)')),
+      .some((c) => c.includes('~mxServer.unmute')),
   );
   h.engine.diagnostic = originalDiagnostic;
   let release;
@@ -1164,7 +1172,7 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
       h.langs
         .at(-1)
         .commands()
-        .some((c) => c.includes('~mxOutputGroup.run(false)')),
+        .some((c) => c.includes('~mxServer.mute')),
     );
     assert.equal(h.engine.state().masterRenderLane, lane.id);
     assert.equal(h.engine.state().runningLaneTakes.length, 1);
@@ -1185,6 +1193,14 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
   }
   assert.equal(h.engine.state().masterRenderLane, undefined);
   assert.equal(h.engine.state().panic, true);
+  assert.ok(
+    !h.langs
+      .at(-1)
+      .commands()
+      .some((c) => c.includes('~mxOutputGroup.run(false)')),
+  );
+  assert.equal((await h.call('POST', '/api/processing/panic', { enabled: false })).status, 200);
+  assert.ok(h.langs.at(-1).commands().at(-1).includes('~mxServer.unmute'));
   assert.deepEqual(h.engine.session(), saved);
 });
 

@@ -1242,7 +1242,11 @@ export class EngineProcess extends EventEmitter {
         throw new ApiError('RECORDING_STATE', 409, 'Sorties coupées pendant le rendu.');
       // Mémoriser PANIC avant l’attente pour ne pas rétablir les sorties si le rendu finit entre-temps.
       if (this.masterRenderLane && enabled) ctx.panic = true;
-      await ctx.queue.run(`~mxOutputGroup.run(${!enabled}); ~mxSync.(~mxServer)`);
+      await ctx.queue.run(
+        this.masterRenderLane
+          ? '~mxServer.mute; ~mxSync.(~mxServer)'
+          : `~mxOutputGroup.run(${!enabled}); ${enabled ? '' : '~mxServer.unmute; '}~mxSync.(~mxServer)`,
+      );
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la coupure des sorties');
       ctx.panic = enabled;
       this.emit('state', this.state());
@@ -1358,7 +1362,8 @@ export class EngineProcess extends EventEmitter {
     const quote = (s) => JSON.stringify(s.replaceAll('\\', '/'));
     const script = quote(path.join(SC_DIR, 'lane-render.scd'));
     const prepare = async (score) => {
-      if (render) await ctx.queue.run('~mxOutputGroup.run(false); ~mxSync.(~mxServer)');
+      // Volume est placé après le groupe par défaut, donc après les DiskOut des couloirs et du Master.
+      if (render) await ctx.queue.run('~mxServer.mute; ~mxSync.(~mxServer)');
       controller.signal.throwIfAborted();
       return this.diagnostic(
         script +
@@ -1406,7 +1411,7 @@ export class EngineProcess extends EventEmitter {
       .finally(async () => {
         if (render && this.#ctx === ctx && !ctx.panic) {
           try {
-            await ctx.queue.run('~mxOutputGroup.run(true); ~mxSync.(~mxServer)');
+            await ctx.queue.run('~mxServer.unmute; ~mxSync.(~mxServer)');
           } catch (error) {
             ctx.panic = true;
             this.#journalAppend('service', 'Rétablissement des sorties impossible : ' + error.message);
