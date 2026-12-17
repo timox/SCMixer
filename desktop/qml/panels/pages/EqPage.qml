@@ -41,7 +41,10 @@ Item {
     readonly property alias pointMenu: pointMenu
     readonly property var extraBands: descriptors.extraBands || []
     readonly property var activeBands: extraBands.filter(function (band) { return page.value[band + "Enabled"] === true; })
-    readonly property string editedBand: activeBands.indexOf(selectedBand) >= 0 ? selectedBand : (activeBands[0] || "")
+    readonly property string editedBand: columns.some(c => c.band === selectedBand) ? ""
+        : activeBands.includes(selectedBand) ? selectedBand : (activeBands[0] || "")
+    property bool commonOpen: false
+    onDspTargetChanged: { selectedBand = ""; commonOpen = false }
 
     readonly property var columns: [
         { band: "low", color: Theme.bandLow, keys: ["low", "lowMute", "lowSolo", "lowFreq", "lowRs", "lowMul", "lowAdd"] },
@@ -303,11 +306,18 @@ Item {
                             width: Theme.eqHandleSize; height: width; radius: width/2
                             x: (drag.dragging ? preview.x : responseGraph.xOf(page.value[band+"Freq"] ?? frequency?.min ?? 20)) - width/2
                             y: (drag.dragging ? preview.y : responseGraph.yOf(Contract.played(gain,page.value,page.value[band])?.value ?? 0)) - height/2
-                            color: modelData.color; border.color: Theme.bgInset; border.width: 2
+                            color: modelData.color; border.color: page.selectedBand === band ? Theme.textStrong : Theme.bgInset; border.width: 2
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: page.field(band)?.label || band
+                            Accessible.onPressAction: page.selectedBand = band
+                            Keys.onSpacePressed: page.selectedBand = band
+                            Keys.onReturnPressed: page.selectedBand = band
                             objectName: "graph-handle-" + band
                             Text { anchors.centerIn: parent; text: handle.band === "low" ? "G" : handle.band === "mid" ? "M" : "A"; color: Theme.onAccent; font.weight: Font.DemiBold; font.pixelSize: Theme.fontCaption }
                             MouseArea {
                                 id: drag
+                                onPressed: page.selectedBand = handle.band
                                 anchors.fill: parent; preventStealing: true
                                 property bool dragging: false
                                 onPositionChanged: event => {
@@ -364,7 +374,7 @@ Item {
         }
         GridLayout {
             Layout.fillWidth: true
-            columns: Math.max(1, Math.min(3, Math.floor(width / 230)))
+            columns: 1
             columnSpacing: Theme.space3
             Repeater {
                 id: bandRepeater
@@ -373,6 +383,8 @@ Item {
                     dspLibrary: page.dspLibrary
                     required property var modelData
                     objectName: "eq-" + modelData.band
+                    expanded: page.selectedBand === modelData.band || body.filterText.trim() !== ""
+                    toggleSection: () => { page.selectedBand = page.selectedBand === modelData.band ? "" : modelData.band }
                     collapsible: true
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
@@ -447,6 +459,8 @@ Item {
             dspLibrary: page.dspLibrary
             id: common
             objectName: "eq-common"
+            expanded: page.commonOpen || body.filterText.trim() !== ""
+            toggleSection: () => { page.commonOpen = !page.commonOpen }
             collapsible: true
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop

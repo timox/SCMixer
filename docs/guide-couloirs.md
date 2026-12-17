@@ -144,7 +144,13 @@ La sonde est placée sur le médium : comparez sa bande utile aux coupures du r�
 
 ## 4. Lire la réponse du Master
 
-Sur la carte de **Master**, cliquez sur **Égaliseur** pour ouvrir ses réglages dans l’**Inspecteur**.
+Sur la carte de **Master**, cliquez sur **Égaliseur**. La courbe apparaît en haut de l’**Inspecteur**. Si vous détachez et élargissez le panneau avec **↗**, les réglages passent à droite de la courbe.
+
+Cliquez sur **G**, **M** ou **A** pour ouvrir les réglages de la bande grave, médium ou aiguë. Le clic seul préserve le son. Faites glisser la poignée pour modifier la fréquence et le gain. Au clavier, utilisez Tab puis Espace sur une poignée. Le filtre de recherche permet de retrouver un réglage dans les groupes repliés.
+
+Les passe-haut et passe-bas affichent aussi leur courbe en premier. Si la fréquence d’échantillonnage est inconnue, démarrez le moteur pour voir la réponse. Le badge **mesurée** indique qu’une mesure est disponible.
+
+[Inspecteur ancré](images/eq-ancre.png) · [Inspecteur détaché](images/eq-detache.png) — Ces deux captures Qt illustrent la disposition avec les données de test.
 
 [![Bande médium à 1 kHz et courbes mesurées du centre et des côtés](images/scmixer-egaliseur-master.png)](images/scmixer-egaliseur-master.png)
 
