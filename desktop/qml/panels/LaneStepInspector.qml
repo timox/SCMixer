@@ -7,6 +7,7 @@ import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
 import "../dsp"
+import "../graphs"
 
 Column {
     id: inspector
@@ -431,6 +432,17 @@ Column {
         wrapMode: Text.WrapAnywhere
         color: Theme.textSecondary
         text: (inspector.step?.recording?.state === "recording" ? qsTr("En cours : %1") : qsTr("Dernier fichier : %1")).arg(inspector.step?.recording?.file ?? "")
+    }
+    Loader {
+        width: parent.width
+        active: customControls.active && customControls.item?.descriptors?.ui?.graph === "compressorCurve"
+        sourceComponent: CompressorGraph {
+            objectName: "lane-compressor-graph"
+            height: Theme.eqGraphHeight
+            active: !inspector.step?.bypass && !!customControls.item?.active
+            editor: customControls.item
+            curves: inspector.controller.curves
+        }
     }
     Loader {
         width: parent.width

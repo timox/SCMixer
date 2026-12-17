@@ -106,12 +106,26 @@ Item {
     }
 
     // ---- Cadre du couloir : titre, compte, « Cadrer ↗ » ; on le déplace par son titre ----
+    readonly property bool muted: lane?.mute === true
     LaneBackdrop {
         id: backdrop
         objectName: "lane-backdrop-" + laneItem.laneId
         kind: laneItem.lane?.kind ?? ""
         radius: Theme.radiusCard
         border.color: laneItem.view.currentLane === laneItem.laneId ? Theme.accent : Theme.borderStrong
+    }
+    Shape {
+        anchors.fill: parent
+        visible: laneItem.muted
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeColor: Theme.stateDangerText
+            strokeWidth: Theme.focusRingWidth
+            strokeStyle: ShapePath.DashLine
+            dashPattern: [3, 3]
+            fillColor: "transparent"
+            PathRectangle { x: 1; y: 1; width: laneItem.width - 2; height: laneItem.height - 2; radius: Theme.radiusCard }
+        }
     }
     Item {
         id: frameHeader
@@ -120,7 +134,7 @@ Item {
             anchors.margins: Theme.laneMapLinkWidthSelected
             topLeftRadius: Theme.radiusCard
             topRightRadius: Theme.radiusCard
-            color: backdrop.header
+            color: laneItem.muted ? Theme.dangerBg : backdrop.header
         }
         TapHandler {
             onSingleTapped: laneItem.view.selectLaneOnly(laneItem.laneId)
@@ -165,6 +179,16 @@ Item {
                 elide: Text.ElideRight
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fontMonoSmall
+            }
+            LaneMonitor { view: laneItem.view; lane: laneItem.lane; frame: true }
+            ActionButton {
+                objectName: "lane-frame-remove-" + laneItem.laneId
+                visible: laneItem.lane?.kind === "source" || laneItem.lane?.kind === "bus"
+                enabled: laneItem.view.canDeleteLane(laneItem.lane)
+                variant: "ghost"
+                text: qsTr("Supprimer…")
+                Accessible.name: qsTr("Supprimer le couloir %1").arg(laneItem.lane?.name ?? "")
+                onClicked: laneItem.view.confirmRemoval(laneItem.lane)
             }
             ActionButton {
                 objectName: "lane-frame-open-" + laneItem.laneId
@@ -469,6 +493,7 @@ Item {
                     id: cardNode
                     LaneTreatmentCard {
                         id: stepCard
+                        opacity: laneItem.muted && !activeFocus ? Theme.bypassedOpacity : 1
                         Connections {
                             target: laneItem.view
                             function onReturnToCard() {

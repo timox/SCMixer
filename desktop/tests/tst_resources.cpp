@@ -420,92 +420,52 @@ private slots:
         QCOMPARE(transport.requests.last().url.path(), QString("/api/sources/src-1"));
     }
 
-    void sourceRemovalWaitsForConfirmedState()
+    void sourceRemovalReportsRefusalWithoutReload()
     {
         FakeTransport transport;
         FakeChannel channel;
         ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
         Sources sources(&api);
         QJSEngine js;
-        const auto done = js.evaluate("(ok, msg) => { confirmed = ok; message = msg }");
-        sources.remove("src-1", this, done);
-        transport.reply(0, 204, "");
-        QVERIFY(js.globalObject().property("confirmed").isUndefined());
-        QCOMPARE(transport.requests.last().method, QString("GET"));
-        QCOMPARE(transport.requests.last().url.path(), QString("/api/state"));
-        transport.reply(1, 200, R"({"sources":[{"id":"src-1"}]})");
+        sources.remove("src-1", this, js.evaluate("(ok,msg) => { confirmed=ok; message=msg }"));
+        transport.reply(0, 409, R"({"error":{"code":"REFUSED","message":"Refus"}})");
+        QCOMPARE(transport.requests.size(), 1);
         QVERIFY(!js.globalObject().property("confirmed").toBool());
-        QVERIFY(!js.globalObject().property("message").toString().isEmpty());
+        QCOMPARE(js.globalObject().property("message").toString(), QString("Refus"));
     }
 
-    void sourceRemovalSynchronizesStoreWithoutWebSocketEvent()
+    void sourceRemovalUsesEvents_data()
     {
-        FakeTransport transport;
-        FakeChannel channel;
-        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
-        Sources sources(&api);
-        StateStore store;
-        store.applyState(QJsonObject{{"sources", QJsonArray{QJsonObject{{"id", "src-1"}, {"name", "renoise"}}}}});
-        connect(&sources, &Sources::stateConfirmed, &store, &StateStore::applyState);
-        QJSEngine js;
-        const auto done = js.evaluate("(ok,msg) => { confirmed=ok }");
-        sources.remove("src-1", this, done);
-        transport.reply(0, 204, "");
-        QCOMPARE(store.sources()->rowCount(), 1);
-        transport.reply(1, 200, R"({"sources":[]})");
-        QVERIFY(js.globalObject().property("confirmed").toBool());
-        QCOMPARE(store.sources()->rowCount(), 0);
+        QTest::addColumn<bool>("eventFirst");
+        QTest::newRow("event-first") << true;
+        QTest::newRow("reply-first") << false;
     }
 
-    void sourceRemovalDoesNotRestoreNewerDeletedSources()
+    void sourceRemovalUsesEvents()
     {
+        QFETCH(bool, eventFirst);
         FakeTransport transport;
         FakeChannel channel;
         ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
         Sources sources(&api);
         StateStore store;
         store.attach(&api);
-        connect(&sources, &Sources::stateConfirmed, &store, &StateStore::applyState);
-        QJSEngine js;
-        sources.remove("src-1", this, js.evaluate("(ok,msg) => { confirmed=ok }"));
-        transport.reply(0, 204, "");
-        emit channel.textReceived(R"({"type":"stateChanged","data":{"sources":[]}})");
-        transport.reply(1, 200, R"({"sources":[{"id":"src-2"}]})");
-        QCOMPARE(store.sources()->rowCount(), 0);
-        QVERIFY(js.globalObject().property("confirmed").toBool());
-    }
-
-    void overlappingSourceRemovalsDoNotRestoreOldHttpState_data()
-    {
-        QTest::addColumn<bool>("newestFirst");
-        QTest::newRow("newest-reply-first") << true;
-        QTest::newRow("oldest-reply-first") << false;
-    }
-
-    void overlappingSourceRemovalsDoNotRestoreOldHttpState()
-    {
-        QFETCH(bool, newestFirst);
-        FakeTransport transport;
-        FakeChannel channel;
-        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
-        Sources sources(&api);
-        StateStore store;
-        connect(&sources, &Sources::stateConfirmed, &store, &StateStore::applyState);
+        emit channel.textReceived(R"({"type":"stateChanged","data":{"sources":[{"id":"src-1"},{"id":"src-2"}]}})");
+        QCOMPARE(store.sources()->rowCount(), 2);
         QJSEngine js;
         const auto done = js.evaluate("(ok,msg) => { confirmed=ok }");
         sources.remove("src-1", this, done);
-        transport.reply(0, 204, "");
         sources.remove("src-2", this, done);
-        transport.reply(2, 204, "");
-        if (newestFirst) {
-            transport.reply(3, 200, R"({"sources":[]})");
-            transport.reply(1, 200, R"({"sources":[{"id":"src-2"}]})");
-        } else {
-            transport.reply(1, 200, R"({"sources":[{"id":"src-2"}]})");
-            transport.reply(3, 200, R"({"sources":[]})");
-        }
-        QCOMPARE(store.sources()->rowCount(), 0);
+        if (eventFirst)
+            emit channel.textReceived(R"({"type":"stateChanged","data":{"sources":[]}})");
+        transport.reply(1, 204, "");
+        transport.reply(0, 204, "");
+        QCOMPARE(transport.requests.size(), 2);
         QVERIFY(js.globalObject().property("confirmed").toBool());
+        QCOMPARE(store.sources()->rowCount(), eventFirst ? 0 : 2);
+        if (!eventFirst)
+            emit channel.textReceived(R"({"type":"stateChanged","data":{"sources":[]}})");
+        QCOMPARE(store.sources()->rowCount(), 0);
     }
 
     void workspaceCommandsUseTheSelectedTarget()

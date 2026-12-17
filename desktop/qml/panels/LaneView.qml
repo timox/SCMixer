@@ -158,6 +158,8 @@ ColumnLayout {
     property var vstCatalog: null
     property var vstInserts: null
     property var sourceModel:null
+    property var sourceCommands: null
+    property var curves: null
     property var dspLibrary: null
     property string limitsError: ""
     property var limits: ({})
@@ -553,9 +555,61 @@ ColumnLayout {
         if (!lane || !Number.isFinite(levelDb)) return;
         setDestinations(lane, (lane.destinations || []).map(d => d.kind === "lane" && d.laneId === target ? Object.assign({}, d, {levelDb}) : d), false);
     }
-    function removeBus(lane) {
-        if (!lane?.canRemove) return;
-        mutate(rowOf(lane.id), lane.id, qsTr("Retrait demandé…"), done => resources.removeBus(lane.id, lane.revision, view, done), "removedBus", false);
+    function canDeleteLane(lane) {
+        return editable && (lane?.kind === "source" ? !!lane.sourceId && !!sourceCommands
+                                                       : lane?.kind === "bus" && !!lane.canRemove)
+    }
+    function confirmRemoval(lane) {
+        if (!canDeleteLane(lane)) return
+        removal.connection = epoch
+        removal.target = lane
+        removal.open()
+    }
+    Styled.Dialog {
+        id: removal
+        objectName: "lane-removal"
+        property int connection: -1
+        property var target: null
+        readonly property bool source: target?.kind === "source"
+        readonly property var current: view.lanes.find(l => l.id === target?.id)
+        readonly property bool valid: connection === view.epoch && view.canDeleteLane(current) && current.kind === target.kind
+            && current.sourceId === target.sourceId && current.revision === target.revision && current.name === target.name
+        title: source ? qsTr("Supprimer la source et son couloir ?") : qsTr("Supprimer le transit ?")
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(Theme.dialogWidth, parent.width - Theme.space6)
+        contentItem: Label {
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: Theme.textPrimary
+            text: !removal.valid ? qsTr("Le couloir a changé ou est indisponible. Fermez puis vérifiez la carte.")
+                : removal.source ? qsTr("« %1 » (%2) disparaîtra aussi de Mixage. Ses traitements et ses envois seront supprimés. Cette action est irréversible.").arg(removal.target.name).arg(removal.target.sourceId)
+                : qsTr("Le transit « %1 », ses traitements et ses envois seront supprimés.").arg(removal.target.name)
+        }
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            ActionButton {
+                objectName: "confirm-lane-removal"
+                text: removal.source ? qsTr("Supprimer la source") : qsTr("Supprimer le transit")
+                variant: "danger"
+                enabled: removal.valid
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+        }
+        onAccepted: {
+            if (!valid) return
+            const lane = current
+            if (source) {
+                view.mutate(view.rowOf(lane.id), lane.id, qsTr("Suppression demandée…"), done =>
+                    view.sourceCommands.remove(lane.sourceId, view, (ok, error) => {
+                        done(null, ok ? "" : error || qsTr("Suppression refusée."))
+                    }), "source", false)
+            } else {
+                view.mutate(view.rowOf(lane.id), lane.id, qsTr("Retrait demandé…"), done =>
+                    view.resources.removeBus(lane.id, lane.revision, view, done), "removedBus", false)
+            }
+        }
     }
     // Textes des cadres et du sélecteur.
     function stepCounts(id) {
@@ -1089,9 +1143,9 @@ ColumnLayout {
             onClicked: view.openRender()
         }
         ActionButton {
-            text: view.width < 850 ? qsTr("Transit…") : qsTr("Nouveau transit…")
+            text: view.width < 850 ? qsTr("Transit…") : view.width < 1100 ? qsTr("Nouveau transit…") : qsTr("Nouveau couloir de transit…")
             Styled.ToolTip.visible: hovered || visualFocus
-            Styled.ToolTip.text: qsTr("Crée un couloir de transit pour réunir plusieurs entrées ou traiter un signal avant sa sortie.")
+            Styled.ToolTip.text: qsTr("Créer un couloir vide, sans source. Reliez ensuite les entrées depuis leur bloc Routage.")
             objectName: "lane-new-bus"
             enabled: view.editable && !!view.resources?.createBus && view.busTargets.length > 0
             onClicked: newBus.open()
@@ -1329,6 +1383,13 @@ ColumnLayout {
             ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         }
         ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                Layout.preferredWidth: Theme.sidePanelWidth
+                color: Theme.textSecondary
+                wrapMode: Text.Wrap
+                text: qsTr("Ce couloir démarre vide. Choisissez sa sortie ici. Pour lui envoyer du son, ouvrez ensuite Routage dans un autre couloir.")
+            }
             Styled.TextField {
                 id: busName
                 placeholderText: qsTr("Nom du transit")

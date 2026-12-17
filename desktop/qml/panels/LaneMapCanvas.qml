@@ -73,7 +73,7 @@ Item {
                 const from = a?.nodeBox(lane.id + "#to#" + d.laneId)
                 const to = b?.nodeBox(d.laneId + "#from#" + lane.id)
                 if (!from || !to) continue
-                result.push({id: lane.id + "→" + d.laneId, mute: !!d.mute,
+                result.push({id: lane.id + "→" + d.laneId, mute: !!lane.mute || !!d.mute,
                     path: LaneMap.route({x: from.x + from.w, y: from.y + from.h / 2, side: "right"},
                                        {x: to.x, y: to.y + to.h / 2, side: "left"}, metrics, Theme.laneMapSideGap / 2)})
             }
@@ -189,29 +189,7 @@ Item {
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fontMonoSmall
             }
-            Toggle {
-                objectName: "lane-map-mute"
-                visible: header.lane?.canMute === true
-                Layout.preferredWidth: Theme.laneMapGroupHeaderHeight - Theme.space2
-                hint: qsTr("Muet")
-                label: qsTr("M")
-                Accessible.name: qsTr("Muet")
-                checked: header.lane?.mute === true
-                enabled: map.view.editable
-                onColor: Theme.mute
-                onToggled: on => map.view.monitor(map.view.rowOf(header.lane.id), {mute: on}, false)
-            }
-            Toggle {
-                objectName: "lane-map-solo"
-                visible: header.lane?.canSolo === true
-                Layout.preferredWidth: Theme.laneMapGroupHeaderHeight - Theme.space2
-                hint: qsTr("Solo")
-                label: qsTr("S")
-                Accessible.name: qsTr("Solo")
-                checked: header.lane?.solo === true
-                enabled: map.view.editable
-                onToggled: on => map.view.monitor(map.view.rowOf(header.lane.id), {solo: on}, false)
-            }
+            LaneMonitor { view: map.view; lane: header.lane }
             // Rien ne disparaît sans trace (§ 10.4) : compte des étapes contournées cachées, « Afficher ».
             AbstractButton {
                 id: hiddenPill
