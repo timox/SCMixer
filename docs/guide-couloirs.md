@@ -70,7 +70,7 @@ Les trois branches se rejoignent dans **Somme** avant de poursuivre vers **Mix**
 1. Cliquez sur **Tout voir** pour ajuster la session à la fenêtre. Chaque couloir d’entrée, de transit ou de sortie possède son cadre. Les branches restent à l’intérieur de leur couloir.
 2. Choisissez un nom dans le sélecteur, utilisez les flèches précédente et suivante ou double-cliquez sur le titre du cadre. Le bouton **Cadrer ↗** du cadre permet aussi de centrer le couloir.
 3. Utilisez **Ctrl + molette** autour du pointeur ou les boutons **−** et **+**. Faites glisser le fond pour parcourir la carte. Cliquez sur le pourcentage pour revenir à 100 %.
-4. Après avoir réglé une étape dans son éditeur, cliquez sur **Retour à la carte**. Dézoomez ou utilisez **Tout voir** pour retrouver l’ensemble.
+4. Cliquez sur une étape pour la régler dans l’**Inspecteur**. La carte reste accessible. Cliquez sur un autre bloc pour modifier ses réglages ou appuyez sur **Échap** pour replier l’Inspecteur.
 
 Ces deux captures du banc Qt montrent la même session simulée. Quatre des dix entrées rejoignent le transit **Batterie**. Les traits pointillés indiquent des envois coupés.
 
@@ -130,7 +130,7 @@ La sonde est placée sur le médium : comparez sa bande utile aux coupures du r�
 
 ## 4. Lire la réponse du Master
 
-Sur la carte de **Master**, faites un clic droit sur **Égaliseur** puis choisissez **Réglages…**.
+Sur la carte de **Master**, cliquez sur **Égaliseur** pour ouvrir ses réglages dans l’**Inspecteur**.
 
 [![Bande médium à 1 kHz et courbes mesurées du centre et des côtés](images/scmixer-egaliseur-master.png)](images/scmixer-egaliseur-master.png)
 

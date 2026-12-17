@@ -174,18 +174,27 @@ Rectangle {
         dspLibrary: compiled
         processingResources: targets
         id: tab
+        inlineMeasures: root.standalone
         anchors.fill: parent
         client: fakeApi
         store: testStore
         curves: testCurves
     }
 
+    // Les tests unitaires des pages DSP dimensionnent directement la page hors de la carte.
+    property bool standalone: false
+    Binding {
+        target: tab.workspace
+        property: "parent"
+        value: tab
+        when: root.standalone
+    }
     function clone(v) { return JSON.parse(JSON.stringify(v)); }
     function laneView() { return child(tab, "lane-view") }
     // Chaque scénario injecte une session locale avant le chargement de la carte.
     function openMap() {
         tab.visible = false
-        tab.editing = false
+        root.standalone = false
         tab.visible = true
     }
     function child(item, name) {
@@ -210,7 +219,7 @@ Rectangle {
 
         function init() {
             testBridge.reset();
-            tab.editing = true
+            root.standalone = true
             tab.show(stateFixture.sources[0].id);
             waitForPolish(tab); waitForRendering(tab);
             fakeApi.calls = [];
@@ -297,7 +306,7 @@ Rectangle {
                 verify(testBridge.captureMeasures(root.Window.window,"couloirs-libres"))
             } finally {
                 view.resetPlacements("free-root")
-                tab.editing = true
+                root.standalone = true
             }
         }
 
@@ -344,7 +353,7 @@ Rectangle {
             canvas.zoomAt(1)
             waitForPolish(view); waitForRendering(view)
             verify(testBridge.captureMeasures(root.Window.window,"couloirs-panneaux-zoom"))
-            tab.editing = true
+            root.standalone = true
         }
 
         // Bibliothèque : une tuile lâchée sur une carte n'insère rien ; lâchée sur un lien, elle insère à cet endroit.
@@ -375,7 +384,7 @@ Rectangle {
                 compare(targets.change.body,{type:"processing",stage:"eq",after:"slot-eq"})
                 compare(view.lanes[0].steps.length,1)
                 targets.change.done(null,"Refus de test")
-            } finally { tab.editing = true }
+            } finally { root.standalone = true }
         }
 
         function test_laneToneSwitches() {
@@ -403,7 +412,7 @@ Rectangle {
                 compare(targets.change.fields,{bypass:false})
                 targets.change.done(null,"Refus de test")
                 verify(!active.checked && !controls.control("emitting").enabled)
-            } finally { targets.change=null; tab.editing = true }
+            } finally { targets.change=null; root.standalone = true }
         }
 
         function test_laneClip() {
@@ -433,7 +442,7 @@ Rectangle {
                 compare(targets.change.fields,{settings:{soft:true}})
                 targets.change.done(null,"Refus de test")
                 compare(controls.value.soft,false)
-            } finally { tab.editing = true }
+            } finally { root.standalone = true }
         }
 
         function test_laneSidechain() {
@@ -452,6 +461,7 @@ Rectangle {
                 view.select(view.rowOf("music"),step)
                 tryVerify(() => !!findChild(view,"lane-sidechain"))
                 const combo = child(view,"lane-sidechain")
+                tryVerify(() => combo.visible && tab.settingsVisible)
                 const sheet = child(view,"lane-sidechain-sheet")
                 sheet.sheet.hoveredRow = {keys:["sidechainSourceId"]}
                 verify(combo.highlightedBySheet)
@@ -464,7 +474,7 @@ Rectangle {
                 compare(targets.change.fields,{sidechainSourceId:"src-2"})
                 targets.change.done(null,"Refus de test")
                 compare(combo.currentIndex,0)
-            } finally { tab.editing = true }
+            } finally { root.standalone = true }
         }
 
         function test_laneInspectorWalksSteps() {
@@ -493,7 +503,7 @@ Rectangle {
                 compare(view.selectedStep,"walk-4")
                 keyClick(Qt.Key_Right)
                 compare(view.selectedStep,"walk-5")
-            } finally { tab.editing = true }
+            } finally { root.standalone = true }
         }
 
         // Réordonner au clavier (Alt + flèche) sur la carte : refus du moteur, réponse sans effet sur la vue,
@@ -549,7 +559,7 @@ Rectangle {
             targets.moveRequest.done({lane:initial, inverse:{after:"s2"}}, "")
             compare(view.lanes.length, 0)
             fakeApi.connected = true
-            tab.editing = true
+            root.standalone = true
         }
 
         function test_splitterCutSeparators_data() {
@@ -585,7 +595,7 @@ Rectangle {
                 compare(targets.change.body.cuts,data.cuts)
                 compare(targets.change.body.bands,3)
             }
-            tab.editing = true
+            root.standalone = true
         }
         function test_laneInsertionCutsAndConfirmedUndo() {
             const offers=[{type:"splitter",label:"Répartiteur",after:[null]},
@@ -650,7 +660,7 @@ Rectangle {
                 compare(view.readings["low/-1"].peakDb,-36)
                 targets.laneData=[Object.assign({},changed,{revision:6}),band("low"),band("high")]; view.refresh()
                 verify(!view.undo)
-            } finally { tab.editing = true }
+            } finally { root.standalone = true }
         }
 
         function test_laneCardsStateSettingsAndSheet() {
@@ -684,9 +694,13 @@ Rectangle {
                 targets.change.done(null,"Refus")
                 mouseClick(child(view,"lane-step-c1"))
                 verify(view.inspectorOpen)
-                mouseClick(child(view,"lane-card-sheet-c1"))
                 tryCompare(tab.workspace,"pickedStage","eq")
-            } finally { tab.editing = true }
+                verify(tab.settingsVisible && view.enabled)
+                waitForPolish(view)
+                mouseClick(child(view,"lane-pill-c2"))
+                tryCompare(tab.workspace,"pickedStage","smoothing")
+                verify(tab.settingsVisible && view.enabled)
+            } finally { root.standalone = true }
         }
 
         // Potentiomètre glissé pendant une commande : le réglage reste actif, les valeurs intermédiaires sont
@@ -727,7 +741,7 @@ Rectangle {
                 third.done(null,"Refus")
                 compare(Object.keys(view.editQueue).length,0)
                 compare(targets.change,third)
-            } finally { tab.editing = true }
+            } finally { root.standalone = true }
         }
 
         // « Copier les réglages de Master » : menu du couloir Cue sur la carte.
@@ -750,7 +764,7 @@ Rectangle {
                 item.triggered()
                 compare(fakeApi.calls[fakeApi.calls.length-1]?.path,"/api/outputs/cue/copy-master")
                 menu.close()
-            } finally { tab.editing = true }
+            } finally { root.standalone = true }
         }
 
         function test_busDeletionCanRestoreTheAbsentIdentity() {
@@ -769,7 +783,7 @@ Rectangle {
                 targets.laneData=[Object.assign({},bus,{revision:9})]
                 targets.change.done({lane:targets.laneData[0]},"")
                 tryVerify(()=>view.rows.length===1); compare(view.rows[0].lane.id,bus.id); verify(!view.undo)
-            } finally { tab.editing = true }
+            } finally { root.standalone = true }
         }
 
         // Cartes des couloirs (Couloirs § 10) : carte commune, renvois, étapes contournées cachées par
@@ -822,7 +836,7 @@ Rectangle {
             compare(tab.sourceId, lanes[0].sourceId)
             view.selectLaneOnly("map-master")
             compare(tab.scope, "output")
-            verify(!tab.editing)
+            verify(!tab.settingsVisible)
         }
 
         function test_laneMapFocusKeepsOtherFrames() {
@@ -892,7 +906,7 @@ Rectangle {
                 tryCompare(view,"currentLane","map-src")
                 tryVerify(() => !!inMap(view,"lane-map-lane-map-src") && !!inMap(view,"lane-map-lane-map-master"))
             } finally {
-                targets.change=null; tab.editing = true
+                targets.change=null; root.standalone = true
             }
         }
 
@@ -931,7 +945,7 @@ Rectangle {
                 view.libraryTarget=null
                 view.libraryOpen=false
                 view.setSpectrumPoint(point,false)
-                targets.change=null; tab.editing = true
+                targets.change=null; root.standalone = true
             }
         }
 
@@ -996,7 +1010,7 @@ Rectangle {
                 view.setVisibleFields("map-master@map-eq",null)
                 points.forEach(p => view.setSpectrumPoint(p, false))
                 targets.spectrumUnplaced=[]
-                targets.change=null; tab.editing = true
+                targets.change=null; root.standalone = true
             }
         }
 
@@ -1026,7 +1040,7 @@ Rectangle {
                 tryVerify(() => !view.lanes.some(l => l.id==="map-src"))
                 compare(targets.laneReads,reads)
             } finally {
-                tab.editing = true
+                root.standalone = true
             }
         }
 
@@ -1123,11 +1137,42 @@ Rectangle {
         }
 
 
+        function test_pitchFromMixerAndCard() {
+            const id = stateFixture.sources[0].id
+            targets.laneData = [{id:"music",kind:"source",sourceId:id,width:2,revision:1,
+                                steps:[{id:"transpose",stage:"pitch",type:"processing",model:"pitch"}]}]
+            openMap()
+            tab.focusTarget(id, false, "pitch")
+            tryVerify(() => tab.settingsVisible && tab.workspace.page === "pitch")
+            const view = laneView()
+            const controls = child(page(),"stage-controls")
+            compare(view.selectedStep,"transpose")
+            for (const shift of [5,-3]) {
+                if (shift < 0) {
+                    tab.closeInspector()
+                    waitForPolish(view); waitForRendering(view)
+                    mouseClick(child(view,"lane-step-transpose"))
+                    tryVerify(() => tab.settingsVisible)
+                    compare(child(page(),"stage-controls"),controls)
+                }
+                const field = controls.control("semitones")
+                verify(field && field.visible && field.enabled)
+                field.edited(shift)
+                compare(patches()[patches().length-1].path, "/api/sources/" + id + "/processing/pitch")
+                compare(patches()[patches().length-1].body,{semitones:shift})
+            }
+            compare(patches().length,2)
+        }
+
         function test_masterFilterFromMap() {
             var state = clone(stateFixture);
             state.outputs.master.sideHpf.enabled = false;
             testBridge.applyState(state);
+            targets.laneData = [{id:"main",kind:"output",outputId:"master",width:2,revision:1,
+                                steps:[{id:"side",type:"processing",stage:"sideHpf"}]}]
+            openMap()
             tab.focusTarget("master", true, "sideHpf")
+            tryVerify(() => tab.settingsVisible)
             compare(tab.output, "master")
             compare(tab.workspace.page, "sideHpf")
             // Lot 5 (V-18) : l'état de l'étape est l'interrupteur unique de l'en-tête de page.
@@ -1544,9 +1589,9 @@ Rectangle {
             rate.currentIndex = 0;
             compare(fakeApi.calls.length, count, "La cadence de lecture reste locale");
 
-            tab.editing = false;
+            root.standalone = false;
             tryCompare(loader, "item", null);
-            tab.editing = true;
+            root.standalone = true;
             tab.show(state.sources[0].id);
             tryVerify(function () { return loader.item !== null; });
             state.sources[0].vizEnabled = false;
@@ -2013,17 +2058,24 @@ Rectangle {
             }
         }
 
-        function test_editorReturnsToSameMap() {
+        function test_mixerShortcutKeepsMapInteractive() {
             targets.laneData=mapLanes(); targets.change=null
             const view=mapView("map-master")
             const canvas=child(view,"lane-map-canvas")
             const zoom=canvas.zoom
             tab.focusTarget("master",true,"eq")
-            tryVerify(() => tab.editing && tab.workspace.page==="eq")
-            mouseClick(child(tab,"lane-close-editor"))
-            compare(tab.editing,false)
+            tryVerify(() => tab.settingsVisible && tab.workspace.page==="eq")
+            tryVerify(() => view.inspectorOpen && canvas.visible && canvas.enabled && canvas.width > 0)
+            compare(view.selectedStep,"map-eq")
+            compare(tab.workspace.parent,view.settingsHost)
+            keyClick(Qt.Key_Escape)
+            tryCompare(tab,"settingsVisible",false)
             compare(laneView(),view)
             compare(canvas.zoom,zoom)
+            view.inspectorOpen = true
+            tryVerify(() => tab.settingsVisible)
+            view.openLane("map-src")
+            verify(!tab.settingsVisible)
             compare(targets.change,null)
         }
 

@@ -146,15 +146,13 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
                     const QString page = ui.value("group", stage).toString();
                     if (seen.contains(page))
                         continue;
-                    const bool firstSourcePage = target->isSource() && seen.isEmpty();
                     seen.insert(page);
                     const QString prefix = target->isSource() ? "source" : target->id();
                     steps.append({prefix + "-" + page, [=] {
-                                      if (firstSourcePage)
-                                          QMetaObject::invokeMethod(processing, "show", Q_ARG(QVariant, sourceId));
                                       showPanel(1);
-                                      processing->setProperty("editing", true);
-                                      workspace->setProperty("page", page);
+                                      QMetaObject::invokeMethod(
+                                          processing, "focusTarget", Q_ARG(QVariant, target->id()),
+                                          Q_ARG(QVariant, !target->isSource()), Q_ARG(QVariant, stage));
                                   }});
                     if (target->isSource() && ui.value("page").toString() == QStringLiteral("eq")) {
                         steps.append(

@@ -78,14 +78,6 @@ Button {
     }
     // Vocabulaire du design system (Couloirs § 1 et § 9.2 bis) : une étape est active ou contournée.
     readonly property string stateText: alert || (bypassed ? qsTr("Contournée") : qsTr("Actif"))
-    readonly property bool sheetAvailable: card.controller?.settingsAvailable(card.row, modelData) === true
-    function openSheet() {
-        choose();
-        if (sheetAvailable)
-            card.controller.stageSelected(lane, modelData);
-        else
-            card.controller.inspectorOpen = true;
-    }
     Accessible.name: text + " · " + stateText
     background: Shape {
         preferredRendererType: Shape.CurveRenderer
@@ -215,9 +207,9 @@ Button {
                 leftPadding: Theme.space1
                 rightPadding: Theme.space1
                 enabled: !card.plugin
-                text: qsTr("Fiche")
-                Accessible.name: qsTr("Fiche DSP de %1").arg(card.text)
-                onClicked: card.openSheet()
+                text: qsTr("Régler")
+                Accessible.name: qsTr("Régler %1").arg(card.text)
+                onClicked: card.pick()
             }
         }
     }
@@ -233,8 +225,7 @@ Button {
     }
     // Audit V-08 : l'inspecteur, replié par défaut, s'ouvre au clic sur une carte.
     function pick() {
-        choose();
-        card.controller.inspectorOpen = true;
+        card.controller.openSheet(card.row, modelData);
     }
     onClicked: pick()
     TapHandler {
@@ -248,8 +239,6 @@ Button {
         onActiveTranslationChanged: if (active) card.dragMoved(Qt.point(centroid.scenePosition.x - centroid.scenePressPosition.x,
                                                                        centroid.scenePosition.y - centroid.scenePressPosition.y))
     }
-    onDoubleClicked: if (card.controller?.settingsAvailable(card.row, modelData) === true)
-        card.controller.stageSelected(lane, modelData)
     Keys.onPressed: event => {
         if (event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
             choose();

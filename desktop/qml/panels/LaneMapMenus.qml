@@ -148,14 +148,7 @@ Item {
         LaneMapMenuItem {
             objectName: "lane-menu-settings"
             text: qsTr("Réglages…")
-            detail: qsTr("double-clic")
             enabled: !!menus.step && menus.step.type !== "sum"
-            onTriggered: menus.view.openSheet(menus.stepRow, menus.step)
-        }
-        LaneMapMenuItem {
-            objectName: "lane-menu-sheet"
-            text: qsTr("Fiche DSP")
-            enabled: menus.step?.type !== "vst3"
             onTriggered: menus.view.openSheet(menus.stepRow, menus.step)
         }
         LaneMapMenuItem {

@@ -430,7 +430,7 @@ FenetrePanneaux {
                 return win.store.sources.count === 1 ? qsTr("1 source") : qsTr("%1 sources").arg(win.store.sources.count)
             if (win.espaceMesures) return win.masterOverview ? "Master" : measures.target?.label || ""
             const ws = traitements?.workspace
-            if (win.familleCourante !== Theme.traitements.label || !ws || !traitements.editing) return ""
+            if (win.familleCourante !== Theme.traitements.label || !ws || !traitements.settingsVisible) return ""
             const target = ws.isSource ? [ws.source?.displayName || ws.source?.name,ws.target].filter(Boolean).join(" · ") : ws.target
             const stage = ws.chain.find(entry => entry.stage === (ws.pickedStage || ws.selectedStage))
             return [target,stage?.label].filter(Boolean).join(" › ")
@@ -759,7 +759,7 @@ FenetrePanneaux {
                 ouvert: false
                 EngineTab {
                     onJournalRequested: message => { win.ouvrir(logPane); diagnosticJournal.showMessage(message) }
-                    onLanesRequested: { win.ouvrir(processingPane); traitements.editing = false }
+                    onLanesRequested: { win.ouvrir(processingPane); traitements.closeInspector() }
                     notifications: win.engineLog; commands: win.engineCommands; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
             }
             Panneau {

@@ -5,7 +5,7 @@ import "../controls"
 import "../panels"
 import SCMixer.Theme
 
-// Carte de session et éditeur de l’étape sélectionnée. Le cadrage survit à la fermeture des réglages.
+// La carte reste active pendant le réglage de l’étape dans son inspecteur.
 Item {
     id: tab
     property var vstCatalog: null
@@ -21,7 +21,8 @@ Item {
     property string sourceId: ""
     property string output: "master"
     property string notice: ""
-    property bool editing: false
+    readonly property bool settingsVisible: workspace.visible
+    property string pendingStage: ""
     property bool pendingFocus: false
     property var source: null
     property alias workspace: workspace
@@ -39,22 +40,27 @@ Item {
     function focusTarget(id, isOutput, stage) {
         if (isOutput) showOutput(id)
         else show(id)
+        pendingStage = stage || ""
+        if (pendingStage) workspace.pick(pendingStage)
         pendingFocus = true
         applyFocus()
-        editing = !!stage
-        if (stage) workspace.pick(stage)
     }
     function applyFocus() {
         if (!pendingFocus || !laneLoader.item) return
         const lane = laneLoader.item.lanes.find(l => scope === "source" ? l.sourceId === sourceId : l.outputId === output)
         if (!lane) return
         pendingFocus = false
-        laneLoader.item.openLane(lane.id)
+        const view = laneLoader.item
+        view.openLane(lane.id)
+        const row = view.rowOf(lane.id)
+        const step = pendingStage && row?.steps.find(s => !s.custom && s.stage === pendingStage)
+        if (step) view.openSheet(row, step)
+        else closeInspector()
     }
-    function addProcessing() { editing = false; laneLoader.item?.openLibrary() }
-    function closeEditor() {
+    function addProcessing() { laneLoader.item?.openLibrary() }
+    function closeInspector() {
         workspace.closeSheet()
-        editing = false
+        if (laneLoader.item) laneLoader.item.inspectorOpen = false
         laneLoader.item?.forceActiveFocus()
     }
     function refresh() {
@@ -101,55 +107,33 @@ Item {
             parameters: tab.store?.parameters || ({})
             onLanesChanged: if (tab.pendingFocus) Qt.callLater(tab.applyFocus)
             onRootSelected: lane => tab.followLane(lane)
-            onStageSelected: (lane, step) => {
-                tab.followLane(lane)
-                workspace.pick(step.stage)
-                tab.editing = true
+            onSettingsStageChanged: {
+                if (settingsStage) workspace.pick(settingsStage)
+                else workspace.closeSheet()
             }
+            onInspectorOpenChanged: if (!inspectorOpen) workspace.closeSheet()
         }
-        enabled: !tab.editing
     }
 
-    Rectangle {
+    Shortcut {
+        sequence: "Escape"
+        enabled: tab.visible && !!laneLoader.item?.inspectorOpen && !workspace.sheetRequest
+        onActivated: tab.closeInspector()
+    }
+    ProcessingWorkspace {
+        dspLibrary: tab.dspLibrary
+        waveformStream: tab.waveformStream
+        id: workspace
+        dspTarget: tab.scope === "source" ? (tab.source ? tab.processingResources?.source(tab.sourceId) : null)
+                                            : tab.processingResources?.output(tab.output)
+        parent: laneLoader.item?.settingsHost ?? null
         anchors.fill: parent
-        color: Theme.bgCanvas
-        visible: tab.editing
-        Shortcut {
-            sequence: "Escape"
-            enabled: tab.visible && tab.editing && !workspace.sheetRequest
-            onActivated: tab.closeEditor()
-        }
-        ColumnLayout {
-            anchors.fill: parent
-            RowLayout {
-                ActionButton {
-                    objectName: "lane-close-editor"
-                    text: qsTr("Retour à la carte")
-                    onClicked: tab.closeEditor()
-                }
-                Label {
-                    Layout.fillWidth: true
-                    color: Theme.warn
-                    elide: Text.ElideRight
-                    text: tab.notice
-                }
-            }
-            ProcessingWorkspace {
-                dspLibrary: tab.dspLibrary
-                waveformStream: tab.waveformStream
-                id: workspace
-                dspTarget: tab.scope === "source" ? (tab.source ? tab.processingResources?.source(tab.sourceId) : null)
-                                                    : tab.processingResources?.output(tab.output)
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: tab.scope === "output" || tab.source !== null
-                client: tab.client
-                store: tab.store
-                curves: tab.curves
-                scope: tab.scope
-                target: tab.scope === "source" ? tab.sourceId : tab.output
-                source: tab.source
-            }
-        }
+        visible: !!parent && (tab.scope === "output" || tab.source !== null)
+        client: tab.client
+        store: tab.store
+        curves: tab.curves
+        scope: tab.scope
+        target: tab.scope === "source" ? tab.sourceId : tab.output
+        source: tab.source
     }
 }
