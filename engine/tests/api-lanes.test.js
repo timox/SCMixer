@@ -1101,3 +1101,56 @@ test('préchauffage de la mesure sans réglages temporaires sur les sources et l
     assert.equal(settings.width, output ? 2 : 4);
   }
 });
+
+test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et annulation', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const dir = await mkdtemp(join(tmpdir(), 'master-input-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'source.wav');
+  await writeFile(file, Buffer.alloc(44));
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const at = '/api/lanes/' + lane.id + '/render/';
+  const data = { path: file, sampleFormat: 'float', interpolation: 'sinc' };
+  for (const change of [
+    { path: '' },
+    { interpolation: undefined },
+    { interpolation: 'invalid' },
+    { sampleFormat: 'other' },
+  ])
+    assert.equal((await h.call('POST', at + 'start', { ...data, ...change })).status, 400);
+  const master = (await h.call('GET', '/api/lanes')).body.find((l) => l.outputId === 'master');
+  const base = '/api/lanes/' + master.id + '/steps';
+  const added = await h.call('POST', base, { type: 'processing', stage: 'laneRecord', revision: master.revision });
+  const recorder = base + '/' + added.body.lane.steps.find((s) => s.stage === 'laneRecord').id + '/record/';
+  assert.equal((await h.call('POST', recorder + 'start')).status, 200);
+  const saved = h.engine.session();
+  let release;
+  const prepared = new Promise((resolve) => {
+    release = resolve;
+  });
+  const original = h.engine.diagnostic.bind(h.engine);
+  h.engine.diagnostic = (code) => (code.includes('lane-render.scd') ? prepared : original(code));
+  const started = await h.call('POST', at + 'start', data);
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  try {
+    assert.equal(h.engine.state().masterRenderLane, lane.id);
+    assert.equal(h.engine.state().runningLaneTakes.length, 1);
+    assert.equal(h.engine.state().runningLaneTakes[0].laneId, master.id);
+    assert.equal((await h.call('POST', recorder + 'stop')).status, 200);
+    assert.deepEqual(h.engine.state().runningLaneTakes, []);
+    assert.equal(h.engine.state().masterRenderLane, lane.id);
+    assert.equal((await h.call('POST', '/api/processing/reset', {})).status, 409);
+    assert.equal((await h.call('POST', '/api/processing/panic', { enabled: true })).status, 200);
+    assert.equal(h.engine.state().panic, true);
+  } finally {
+    const stopping = h.call('POST', at + 'stop', {});
+    setTimeout(() => release('100|master|2|48000|100'), 100);
+    const stopped = await stopping;
+    assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+    assert.equal(stopped.body.error, undefined);
+  }
+  assert.equal(h.engine.state().masterRenderLane, undefined);
+  assert.deepEqual(h.engine.session(), saved);
+});

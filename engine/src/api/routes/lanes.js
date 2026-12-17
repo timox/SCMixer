@@ -1,3 +1,4 @@
+import { interpolationModes } from '../../runtime/render-interpolation.js';
 import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { MAX_CHANNELS } from '../../contract/schemas.js';
@@ -6,6 +7,7 @@ import { ApiError } from '../../contract/errors.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import {
+  checkLaneFile,
   library,
   locateStep,
   addLaneStep,
@@ -21,6 +23,8 @@ import {
   rootLane,
   laneRenderInput,
   splitterOwner,
+  LaneFile,
+  LaneRecord,
   LaneChannels,
   canRouteChannels,
   LaneDestination,
@@ -74,6 +78,7 @@ function presentLane(lane, session, engine, variants) {
   const models = variants
     ? [...variants.natives, ...laneEffects(), ...variants.read()].filter((v) => v.scope === 'source' || width === 2)
     : [];
+  if (lane.kind === 'source') lane.masterRender = engine.laneRecording('master-render-' + lane.id);
   const band = lane.kind === 'band';
   lane.instrumented =
     band || lane.kind === 'bus'
@@ -385,6 +390,30 @@ export function registerLaneRoutes(api, engine, variants) {
     route(async (req, res) => {
       await engine.restartLaneFile(req.params.id, req.params.stepId);
       res.status(204).end();
+    }),
+  );
+  api.post(
+    '/lanes/:id/render/start',
+    route(async (req, res) => {
+      assertLocal(req, 'Choix de fichier local attendu.');
+      const render = parse(
+        LaneRecord.extend({
+          path: LaneFile.shape.path.refine((p) => !!p && Array.from(p).every((ch) => ch.charCodeAt(0) >= 32)),
+          interpolation: z.enum(interpolationModes),
+        }),
+        req.body,
+        'Rendu Master',
+      );
+      checkLaneFile(render.path);
+      const lane = findLane(engine.session(), req.params.id);
+      if (lane.kind !== 'source') throw new ApiError('VALIDATION', 400, 'Choisir un couloir source.');
+      res.json(await engine.startLaneRecording(lane.id, 'master-render-' + lane.id, true, render));
+    }),
+  );
+  api.post(
+    '/lanes/:id/render/stop',
+    route(async (req, res) => {
+      res.json(await engine.stopLaneRecording(req.params.id, 'master-render-' + req.params.id));
     }),
   );
   // Enregistreur de fichier : démarrer et arrêter ne changent pas la session (ni révision ni annulation).

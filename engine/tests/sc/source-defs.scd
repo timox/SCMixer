@@ -269,6 +269,31 @@ server.waitForBoot({
         check.(frames.asInteger == server.sampleRate.asInteger, "durée du rendu hors ligne");
         ("MX-TEST-RENDER " ++ frames).postln;
         ~mxLaneInstall.("source","file",(busCount:0,blocks:[]));
+        // Fichier indépendant de la lecture en pause. Fréquence différente du moteur.
+        path = ~mxOfflineDir +/+ "master-input.wav";
+        file = SoundFile.new.headerFormat_("WAV").sampleFormat_("float").numChannels_(2).sampleRate_(32000);
+        check.(file.openWrite(path), "entrée de rendu non écrite");
+        file.writeData(FloatArray.fill(64000, { |i| 0.25 * sin(2pi * 440 * i.div(2) / 32000) })); file.close;
+        [0.25,0.5].do { |gain,i|
+          setOut.(\master, \mix, outStage.(\mix, [\mixVolume, gain]));
+          server.sync;
+          frames = makeScore.("file","render",~mxOfflineDir +/+ ("master" ++ i ++ ".osc"),"source",nil,path);
+          ("MX-MASTER " ++ frames).postln;
+        };
+        // Canaux 7 et 8 sur les bus 8 et 9 si le fichier était lu en entrée directe.
+        path = ~mxOfflineDir +/+ "wide-input.wav";
+        file = SoundFile.new.headerFormat_("WAV").sampleFormat_("float").numChannels_(16).sampleRate_(server.sampleRate);
+        check.(file.openWrite(path), "entrée multicanale non écrite");
+        file.writeData(FloatArray.fill(16 * 4096,0.25)); file.close;
+        [0,1].do { |mute,i|
+          ~mxSources["file"][\nodes][\mix].set(\mute,mute);
+          server.sync;
+          frames = makeScore.("file","render",~mxOfflineDir +/+ ("wide" ++ i ++ ".osc"),"source",nil,path);
+          ("MX-WIDE " ++ frames).postln;
+        };
+        ~mxSources["file"][\nodes][\mix].set(\mute,0);
+        setOut.(\master, \mix, outStage.(\mix, [\mixVolume, 0]));
+        path = ~mxOfflineDir +/+ "mx-source-file-test.wav";
         // Sans source fichier sur le Master : lecture additive en pause, niveau divisé par deux.
         ~mxLaneInstall.("output","master",(busCount:2,blocks:[(anchors:["infraHpf"],ops:[
           (kind:"laneTap",bus:0,left:1), (kind:"laneTap",bus:0,left:2),

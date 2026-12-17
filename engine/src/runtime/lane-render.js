@@ -1,3 +1,4 @@
+import { interpolateFile, interpolationModes } from './render-interpolation.js';
 import { mkdtempSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -46,7 +47,7 @@ export async function finishWave(file, { frames, channels, sampleRate, sampleFor
         await handle.truncate(end);
         if (bytes % 2) await handle.write(Buffer.alloc(1), 0, 1, end - 1);
         await handle.writeFile(header.subarray(0, start));
-        return;
+        return start;
       }
       i = start + size + (size % 2);
     }
@@ -58,6 +59,7 @@ export async function finishWave(file, { frames, channels, sampleRate, sampleFor
 
 export async function renderLane({
   prepare,
+  interpolation,
   file,
   executable,
   vstExtension,
@@ -72,16 +74,33 @@ export async function renderLane({
   try {
     const score = path.join(dir, 'score.osc'),
       tmp = path.join(dir, 'render.wav');
-    const [length, mode] = String(await prepare(score)).split('|');
-    const frames = Number(length);
-    const direct = mode === 'input';
-    if (direct && !input) throw Error('Source du rendu indisponible.');
+    const [length, mode, sourceChannels, rate, count] = String(await prepare(score)).split('|');
     signal.throwIfAborted();
+    const frames = Number(length);
+    const master = mode === 'master' || mode === 'masterDisk';
+    const direct = mode === 'input' || mode === 'master';
+    if (Boolean(interpolation) !== master || (master && !interpolationModes.includes(interpolation)))
+      throw Error('Mode de rendu incompatible.');
+    const inputs = master ? Number(sourceChannels) : channels;
+    const nativeRate = Number(rate),
+      nativeFrames = Number(count);
+    if (
+      master &&
+      (![nativeRate, nativeFrames, inputs].every((v) => Number.isSafeInteger(v) && v > 0) ||
+        inputs > 256 ||
+        Math.round((nativeFrames * sampleRate) / nativeRate) !== frames)
+    )
+      throw Error('Format audio incompatible.');
+    const convert = master && nativeRate !== sampleRate;
+    if (direct && !input) throw Error('Source du rendu indisponible.');
     if (!Number.isSafeInteger(frames) || frames <= 0) throw Error('Durée de rendu indisponible.');
     const bytes = frames * channels * SAMPLE_FORMAT_BYTES[sampleFormat];
     if (bytes >= RECORDING_MAX_DATA_BYTES) throw Error('Le rendu dépasse la capacité du fichier WAV.');
     const disk = await fs.statfs(dir);
-    if (disk.bavail * disk.bsize < bytes + RECORDING_MIN_FREE_BYTES)
+    const extra = convert ? (nativeFrames + frames) * inputs * 4 : 0;
+    if (convert && Math.max(nativeFrames, frames) * inputs * 4 >= RECORDING_MAX_DATA_BYTES)
+      throw Error('La conversion dépasse la capacité du WAV temporaire.');
+    if (disk.bavail * disk.bsize < bytes + extra + RECORDING_MIN_FREE_BYTES)
       throw Error('Espace disque insuffisant pour le rendu.');
     const { blockSize, numAudioBusChannels, numWireBufs, maxNodes, memSize } = options;
     const hasVst = (await fs.readdir(dir)).some((name) => name.endsWith('.vstpreset'));
@@ -90,6 +109,58 @@ export async function renderLane({
       ? path.join(path.dirname(executable), 'plugins')
       : process.env.SC_PLUGIN_PATH;
     const search = [plugins, hasVst && path.join(vstExtension, 'plugins')].filter(Boolean).join(path.delimiter);
+    if (convert) {
+      const decoded = path.join(dir, 'decoded.wav');
+      const converted = path.join(dir, 'converted.wav');
+      await runSynth(
+        executable,
+        [
+          ...(plugins ? ['-U', plugins] : []),
+          '-D',
+          0,
+          '-i',
+          inputs,
+          '-o',
+          inputs,
+          '-z',
+          blockSize,
+          '-a',
+          Math.max(numAudioBusChannels, inputs * 2 + 16),
+          '-w',
+          Math.max(numWireBufs, inputs * 2),
+          '-N',
+          score + '.decode',
+          input,
+          decoded,
+          nativeRate,
+          'WAV',
+          'float',
+        ],
+        signal,
+      );
+      const offset = await finishWave(decoded, {
+        frames: nativeFrames,
+        channels: inputs,
+        sampleRate: nativeRate,
+        sampleFormat: 'float',
+        blockSize,
+      });
+      await interpolateFile(
+        {
+          decoded,
+          converted,
+          offset,
+          channels: inputs,
+          frames,
+          nativeFrames,
+          nativeRate,
+          sampleRate,
+          mode: interpolation,
+        },
+        signal,
+      );
+      input = converted;
+    }
     const args = [
       ...(search ? ['-U', search] : []),
       '-Z',
@@ -97,7 +168,7 @@ export async function renderLane({
       '-D',
       0,
       '-i',
-      direct ? channels : 0,
+      direct ? inputs : 0,
       '-o',
       channels,
       '-z',
@@ -118,38 +189,7 @@ export async function renderLane({
       'WAV',
       sampleFormat,
     ];
-    await new Promise((resolve, reject) => {
-      const child = spawn(executable, args.map(String), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      let failure,
-        tail = '';
-      const cancel = () => child.kill();
-      signal.addEventListener('abort', cancel, { once: true });
-      if (signal.aborted) cancel();
-      child.on('error', (error) => {
-        failure = error;
-      });
-      for (const pipe of [child.stdout, child.stderr]) {
-        pipe.setEncoding('utf8');
-        let previous = '';
-        pipe.on('data', (data) => {
-          const msg = previous + data;
-          tail = (tail + data).slice(-600);
-          if (
-            /FAILURE IN SERVER|exception in GraphDef|NRT synthesis failed|ERROR:|UGen .*not (installed|defined)|could not open|failed to open|couldn't (open|load|read program)|VSTPlugin: (no plugin|couldn't set|plugin crashed)|not a valid VST/i.test(
-              msg,
-            )
-          )
-            failure ??= Error(msg.slice(-500));
-          previous = msg.slice(-120);
-        });
-      }
-      child.once('close', (code) => {
-        signal.removeEventListener('abort', cancel);
-        if (failure || code !== 0 || signal.aborted)
-          reject(failure ?? signal.reason ?? Error('Échec du rendu SuperCollider (' + code + '). ' + tail));
-        else resolve();
-      });
-    });
+    await runSynth(executable, args, signal);
     await finishWave(tmp, { frames, channels, sampleRate, sampleFormat, blockSize });
     signal.throwIfAborted();
     // Exclusive publication on the same volume. Never replace an existing take.
@@ -157,4 +197,39 @@ export async function renderLane({
   } finally {
     await fs.rm(dir, { force: true, recursive: true, maxRetries: 3 });
   }
+}
+
+function runSynth(executable, args, signal) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, args.map(String), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let failure,
+      tail = '';
+    const cancel = () => child.kill();
+    signal.addEventListener('abort', cancel, { once: true });
+    if (signal.aborted) cancel();
+    child.on('error', (error) => {
+      failure = error;
+    });
+    for (const pipe of [child.stdout, child.stderr]) {
+      pipe.setEncoding('utf8');
+      let previous = '';
+      pipe.on('data', (data) => {
+        const msg = previous + data;
+        tail = (tail + data).slice(-600);
+        if (
+          /FAILURE IN SERVER|exception in GraphDef|NRT synthesis failed|ERROR:|UGen .*not (installed|defined)|could not open|failed to open|couldn't (open|load|read program)|VSTPlugin: (no plugin|couldn't set|plugin crashed)|not a valid VST/i.test(
+            msg,
+          )
+        )
+          failure ??= Error(msg.slice(-500));
+        previous = msg.slice(-120);
+      });
+    }
+    child.once('close', (code) => {
+      signal.removeEventListener('abort', cancel);
+      if (failure || code !== 0 || signal.aborted)
+        reject(failure ?? signal.reason ?? Error('Échec du rendu SuperCollider (' + code + '). ' + tail));
+      else resolve();
+    });
+  });
 }

@@ -31,6 +31,18 @@ export function createServer({ engine, presets, variants, scDir }) {
   app.disable('x-powered-by');
   const api = express.Router();
   api.use(express.json());
+  api.use((req, res, next) => {
+    if (
+      !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+      engine.masterRenderLane &&
+      !(
+        req.method === 'POST' &&
+        /^\/(processing\/panic|lanes\/[^/]+\/(render|steps\/[^/]+\/record)\/stop|recording\/stop)\/?$/.test(req.path)
+      )
+    )
+      return next(new ApiError('RECORDING_STATE', 409, 'Réglages verrouillés pendant le rendu Master.'));
+    next();
+  });
   registerEngineRoutes(api, engine);
   registerLaneRoutes(api, engine, variants);
   registerResponseRoutes(api, engine);

@@ -356,6 +356,35 @@ Rectangle {
             root.standalone = true
         }
 
+        function test_masterRender() {
+            const id = stateFixture.sources[0].id
+            targets.laneData = [{id:"music",name:"Renoise",kind:"source",sourceId:id,width:2,revision:1,
+                                steps:[{id:"transpose",stage:"pitch",type:"processing",model:"pitch"}]}]
+            openMap()
+            const view = laneView()
+            try {
+                view.openLane("music")
+                const button = child(view,"lane-render-master")
+                verify(button.enabled)
+                button.clicked()
+                const dialog = findChild(view,"master-render-dialog")
+                tryCompare(dialog,"visible",true)
+                const interpolation = findChild(dialog,"render-interpolation")
+                const precision = findChild(dialog,"render-precision")
+                const start = findChild(dialog,"start-master-render")
+                compare(interpolation.currentIndex,-1)
+                compare(precision.currentIndex,-1)
+                verify(!start.enabled)
+                interpolation.currentIndex = 2
+                precision.currentIndex = 1
+                verify(!start.enabled)
+                dialog.inputPath = "C:/musique.wav"
+                tryCompare(start,"enabled",true)
+                verify(dialog.height > 200 && dialog.height <= root.height)
+                dialog.close()
+            } finally { root.standalone = true }
+        }
+
         function test_libraryCategories() {
             const offer = {type:"processing",stage:"lp",label:"GFX RLPF",category:"Filters",after:["eq"]}
             targets.laneData = [{id:"lib",kind:"bus",width:2,name:"Bus",revision:1,

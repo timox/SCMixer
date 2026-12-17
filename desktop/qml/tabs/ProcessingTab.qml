@@ -97,6 +97,7 @@ Item {
         active: tab.visible
         onLoaded: Qt.callLater(tab.applyFocus)
         sourceComponent: LaneView {
+            renderRate: tab.store?.engine?.audioClock?.sampleRate ?? 0
             stageDsp: workspace.stageDsp
             sourceModel: tab.sources
             vstCatalog: tab.vstCatalog
