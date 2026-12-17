@@ -453,10 +453,10 @@ ColumnLayout {
         id: destinationsEditor
         LaneDestinations {}
     }
-    function editDestinations(laneId) {
+    function editDestinations(laneId, targetId = "") {
         const lane = lanes.find(l => l.id === laneId);
         if (!lane) return;
-        const dialog = destinationsEditor.createObject(view, {controller: view, lane});
+        const dialog = destinationsEditor.createObject(view, {controller: view, lane, targetId});
         dialog.closed.connect(() => dialog.destroy());
         dialog.open();
     }
@@ -639,7 +639,7 @@ ColumnLayout {
     readonly property var bandNames: ({bandLow: qsTr("Grave"), bandLowMid: qsTr("Bas-médium"), bandMid: qsTr("Médium"),
         bandHighMid: qsTr("Haut-médium"), bandHigh: qsTr("Aigu"), bandAir: qsTr("Air")})
     function bandName(band) {
-        if (band.pair) return qsTr("Entrées %1").arg(channelRange(band.pair,2))
+        if (band.pair) return qsTr("%1 vers 1–2").arg(channelRange(band.pair,2))
         if (band.copy)
             return qsTr("Branche %1").arg(band.number);
         return band.depth > 1 ? qsTr("Bande %1").arg(band.number) : bandNames[band.role] || qsTr("Bande %1").arg(band.number);

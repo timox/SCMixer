@@ -29,7 +29,7 @@ Item {
             const target = findChild(dialog.contentItem, "lane-dest-lane/master")
             mouseClick(target)
             const field = findChild(dialog.contentItem, "lane-map-lane/master")
-            const apply = findChild(dialog.contentItem, "lane-save-destinations")
+            const apply = findChild(dialog.footer, "lane-save-destinations")
             compare(field.text, "1:1, 2:2")
             verify(apply.enabled)
             field.forceActiveFocus()
@@ -37,6 +37,8 @@ Item {
                 field.selectAll()
                 for (const ch of input) keyClick(ch)
                 compare(field.text, input)
+                verify(field.activeFocus)
+                verify(field.hint.includes(input === "1->3" ? "Master · canal 3" : input === "1->2, 1->2" ? "1:2 répétée" : "1 vers 2"))
                 compare(apply.enabled, input === "1:2, 2:1")
             }
             compare(backend.sent.length, 0)

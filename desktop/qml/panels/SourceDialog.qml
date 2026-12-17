@@ -108,6 +108,7 @@ Popup {
         }
     }
     function openFor(s) {
+        showGrid.checked = false
         ++revision
         source = s
         pending = false
@@ -379,7 +380,14 @@ Popup {
                     text: qsTr("CARTE DES ENTRÉES   ·   %1 · %2").arg(dialog.pipeWire ? "PipeWire" : "TimoxVasio").arg(dialog.announcedCapacity ? qsTr("%1 entrées").arg(dialog.announcedCapacity) : qsTr("capacité non lue, 256 entrées au plus"))
                     color: Theme.textStrong; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
                 }
-                SourcePairMap { Layout.fillWidth: true; visible: !dialog.fileMode && dialog.capacity > 0; editor: dialog }
+                Toggle {
+                    id: showGrid
+                    objectName: "source-toggle-grid"
+                    visible: !dialog.fileMode && dialog.capacity > 0
+                    label: checked ? qsTr("Replier la carte") : qsTr("Afficher la carte")
+                    onToggled: on => checked = on
+                }
+                SourcePairMap { Layout.fillWidth: true; visible: showGrid.visible && showGrid.checked; editor: dialog }
                 Label {
                     visible: !dialog.fileMode
                     Layout.fillWidth: true; padding: Theme.graphSectionGap

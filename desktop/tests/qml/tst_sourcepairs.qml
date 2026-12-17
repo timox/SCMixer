@@ -124,8 +124,17 @@ TestCase {
     function test_map_data() {
         return [8,16,32].map(n => ({tag:String(n),n:n}))
     }
+    function expandGrid(d) {
+        const toggle = findChild(d.contentItem, "source-toggle-grid")
+        verify(!toggle.checked)
+        waitForRendering(toggle)
+        mouseClick(toggle)
+        tryVerify(() => findChild(d.contentItem,"input-channel-grid").visible)
+        waitForPolish(d.contentItem)
+    }
     function test_map(data) {
         const d = openEditor(null,355,data.n).dialog
+        expandGrid(d)
         compare(d.inputs[0].first,3)
         const cell = findChild(d.contentItem,"channel-cell-" + (data.n-1))
         verify(cell)
@@ -190,6 +199,7 @@ TestCase {
     function test_traktorMap() {
         samples = Traktor.sources()
         const d = openEditor(samples[4], 1280, 256).dialog
+        expandGrid(d)
         const grid = findChild(d.contentItem, "input-channel-grid")
         verify(grid)
         waitForRendering(grid)
@@ -243,6 +253,7 @@ TestCase {
     function test_traktorMapNarrow() {
         samples = Traktor.sources()
         const d = openEditor(samples[4], 355, 256).dialog
+        expandGrid(d)
         const grid = findChild(d.contentItem, "input-channel-grid")
         waitForRendering(grid)
         const first = findChild(grid, "channel-cell-1")
