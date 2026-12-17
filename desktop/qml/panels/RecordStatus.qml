@@ -10,6 +10,7 @@ RowLayout {
     required property bool connected
     required property string buttonName
     property bool detailed: false
+    property string stopLabel: detailed ? qsTr("Arrêter la prise") : qsTr("Arrêter")
     readonly property string formatLabel: ({int16:"16 bits", int24:"24 bits", float:"32 bits flottants"}[recording.sampleFormat] || recording.sampleFormat || "")
     signal stopping()
     visible: recording.state === "recording" || recording.state === "paused"
@@ -38,7 +39,7 @@ RowLayout {
     }
     ActionButton {
         objectName: status.buttonName
-        label: status.detailed ? qsTr("Arrêter la prise") : qsTr("Arrêter")
+        label: status.stopLabel
         Layout.preferredHeight: status.detailed ? 32 : implicitHeight
         // Largeur naturelle, mais le bouton peut se réduire plutôt que déborder de la carte Prise.
         Layout.fillWidth: status.detailed

@@ -91,7 +91,7 @@ Rectangle {
             }
             ActionButton {
                 objectName: "rec-start"
-                label: "Enregistrer"
+                label: qsTr("Enregistrer le Master en direct")
                 visible: bar.recState === "stopped"
                 enabled: bar.connected && bar.engineRunning && visible
                 onClicked: bar.resource.start(format.currentValue)

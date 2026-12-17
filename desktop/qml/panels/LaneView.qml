@@ -33,6 +33,7 @@ ColumnLayout {
     property string message: ""
     property var undo: null
     property int readId: 0
+    property bool loaded: false
     property int epoch: 0
     property bool completed: false
     property string readError: ""
@@ -58,6 +59,7 @@ ColumnLayout {
         resources.readLanes(view, (data, error) => {
             if (read !== readId || !connected)
                 return;
+            loaded = true;
             readError = error || "";
             if (error)
                 return;
@@ -960,6 +962,7 @@ ColumnLayout {
     onConnectedChanged: {
         ++epoch;
         ++readId;
+        loaded = false;
         pending = "";
         editQueue = ({});
         knownRevisions = ({});
@@ -1083,12 +1086,7 @@ ColumnLayout {
             Styled.ToolTip.visible: hovered || visualFocus
             Styled.ToolTip.text: enabled ? qsTr("Rendre une source fichier avec les traitements du Master.") : qsTr("Démarrez le moteur et ajoutez une source pour le rendu.")
             enabled: view.editable
-            onClicked: {
-                renderDialog.sourceId = renderDialog.sources.find(l => l.id === view.currentLane)?.id ?? ""
-                renderDialog.outputPath = ""
-                renderDialog.failure = ""
-                renderDialog.open()
-            }
+            onClicked: view.openRender()
         }
         ActionButton {
             text: view.width < 850 ? qsTr("Transit…") : qsTr("Nouveau transit…")
@@ -1133,7 +1131,7 @@ ColumnLayout {
         Layout.fillWidth: true
         // Erreurs seulement : une commande en cours est signalée sur sa carte (contour pointillé). Un message de
         // progression ici décalait toute la carte à chaque réglage d'un potentiomètre.
-        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || (view.pending ? "" : view.message) || view.limitsError || view.spectrumError
+        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || (view.pending ? "" : view.message) || view.limitsError || view.spectrumError || (!view.running ? qsTr("Démarrez le moteur pour le rendu hors ligne.") : "")
         visible: text.length > 0
         color: Theme.warn
         wrapMode: Text.Wrap
@@ -1148,6 +1146,12 @@ ColumnLayout {
         }
     }
 
+    function openRender() {
+        renderDialog.sourceId = renderDialog.sources.find(l => l.id === currentLane)?.id ?? ""
+        renderDialog.outputPath = ""
+        renderDialog.failure = ""
+        renderDialog.open()
+    }
     property real renderRate: 0
     Dialogs.FileDialog {
         id: renderFile
@@ -1168,6 +1172,13 @@ ColumnLayout {
         anchors.centerIn: Overlay.overlay
         readonly property var sources: view.lanes.filter(l => l.kind === "source" && !!l.sourceFile)
         property string sourceId: ""
+        readonly property string missing: !view.running ? qsTr("Démarrez le moteur.") :
+            !sources.length ? qsTr("Ajoutez une source fichier dans Mixage.") :
+            !inputPath ? qsTr("Sélectionnez la source fichier.") :
+            !outputPath ? qsTr("Choisissez le WAV de sortie.") :
+            outputPath === inputPath ? qsTr("Le WAV de sortie doit différer du fichier source.") :
+            interpolation.currentIndex < 0 ? qsTr("Choisissez l’interpolation.") :
+            precision.currentIndex < 0 ? qsTr("Choisissez la précision du WAV.") : ""
         readonly property string inputPath: selected?.sourceFile ?? ""
         property string outputPath: ""
         onInputPathChanged: { outputPath = ""; failure = "" }
@@ -1229,8 +1240,15 @@ ColumnLayout {
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
+                        color: Theme.textStrong
+                        text: qsTr("Fichier › Source › Mix › Master traité › WAV")
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
                         color: Theme.textSecondary
-                        text: qsTr("Fichier entier → traitements du couloir → Mix → Master → WAV stéréo à %1 Hz. Envoi direct à 0 dB, sans autres sources, lecteurs, transits ni Cue.").arg(view.renderRate)
+                        text: qsTr("Fichier entier, WAV stéréo à %1 Hz. Envoi direct à 0 dB, sans autres sources, lecteurs, transits ni Cue.").arg(view.renderRate)
                     }
                     Label { text: qsTr("Interpolation si la fréquence diffère"); color: Theme.textPrimary }
                     Styled.ComboBox {
@@ -1268,7 +1286,7 @@ ColumnLayout {
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        text: renderDialog.failure || (renderDialog.outputPath && renderDialog.outputPath === renderDialog.inputPath ? qsTr("Le WAV de sortie doit différer du fichier source.") : qsTr("Choisissez un nouveau nom. Pendant le rendu, l’écoute est coupée et les réglages sont verrouillés."))
+                        text: renderDialog.failure || renderDialog.missing || qsTr("Pendant le rendu, l’écoute est coupée et les réglages sont verrouillés.")
                         color: renderDialog.failure ? Theme.mute : Theme.textSecondary
                     }
                 }
@@ -1280,7 +1298,7 @@ ColumnLayout {
                 objectName: "start-master-render"
                 text: qsTr("Lancer le rendu")
                 variant: "primary"
-                enabled: view.editable && !renderDialog.submitting && !!renderDialog.selected && !!renderDialog.inputPath && !!renderDialog.outputPath && renderDialog.inputPath !== renderDialog.outputPath && interpolation.currentIndex >= 0 && precision.currentIndex >= 0
+                enabled: view.editable && !renderDialog.submitting && !renderDialog.missing
                 onClicked: {
                     renderDialog.submitting = true
                     view.resources.renderMaster(renderDialog.sourceId, true, {
