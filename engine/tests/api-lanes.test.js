@@ -1088,3 +1088,16 @@ test('le lecteur du parent actualise le bouton de rendu dans une branche déjà 
     previous = current;
   }
 });
+
+test('préchauffage de la mesure sans réglages temporaires sur les sources et les sorties', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 4 });
+  const session = h.engine.session();
+  for (const id of ['master', 'cue', session.sources[0].id]) {
+    const output = id === 'master' || id === 'cue';
+    const settings = responseSettings(session, id, output);
+    assert.deepEqual(settings, responseSettings(session, id, output, {}));
+    assert.equal(settings.width, output ? 2 : 4);
+  }
+});
