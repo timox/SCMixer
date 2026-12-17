@@ -20,7 +20,18 @@
     // dsp:end mx_laneSum_{width}
     // dsp:begin mx_laneTap_{width}
     SynthDef(~mxDefName.(\laneTap,width), { |bus,left|
-      ReplaceOut.ar(left,In.ar(bus,width))
+      var input = In.ar(bus,width).asArray;
+      // 0 : copie intégrale, -1 : somme par côté, 1..n : une paire dans les deux premières voies.
+      var output = if(width.even and: { width > 2 }) {
+        var pairIndex = \pairIndex.kr(0), pairGain = \pairGain.kr(1);
+        Array.fill(width, { |i|
+          if(i < 2) {
+            var side = input.clump(2).collect { |pair| pair[i] };
+            Select.ar(pairIndex + 1, [Mix.new(side), input[i]] ++ side) * pairGain
+          } { input[i] * (pairIndex.abs < 0.5) }
+        })
+      } { input };
+      ReplaceOut.ar(left,output)
     }),
     // dsp:end mx_laneTap_{width}
     // dsp:begin mx_laneSelect_{width}

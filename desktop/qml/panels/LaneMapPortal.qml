@@ -7,7 +7,7 @@ import "../controls"
 
 // Renvoi d'une carte de couloir (Couloirs § 10.2) : la source à gauche, un couloir qui arrive, un envoi
 // vers un autre couloir ou les sorties physiques à droite. Un renvoi vers un couloir est cliquable :
-// il ouvre la carte de ce couloir (↗). Clic droit : menu de l'envoi.
+// il cadre ce couloir sur la carte. Clic droit : menu de l'envoi.
 AbstractButton {
     id: portal
     required property var view
@@ -26,6 +26,9 @@ AbstractButton {
         send: node.targetKind === "bus" ? [qsTr("TRANSIT"), Theme.catBus, Theme.catBusBg] : [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg],
         physical: [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg]
     })[node.kind] || [node.kind, Theme.textSecondary, Theme.bgSubtle]
+    readonly property string direction: node.kind === "send" ? qsTr("Vers") : qsTr("Depuis")
+    readonly property color linkLine: tag[1] === Theme.catBus ? Theme.catBusLine
+        : tag[1] === Theme.catSource ? Theme.catSourceLine : Theme.catOutLine
     readonly property string title: node.kind === "physical" ? qsTr("Sorties physiques") : node.name || ""
     readonly property string subtitle: {
         if (node.kind === "source") {
@@ -43,7 +46,7 @@ AbstractButton {
     readonly property var measurement: node.kind === "source" ? view.readings[lane?.id + "/-1"] : null
     objectName: "lane-portal-" + node.id
     hoverEnabled: true
-    Accessible.name: navigable ? qsTr("%1 · ouvrir sa carte").arg(title) : title + " · " + subtitle
+    Accessible.name: navigable ? qsTr("%1 %2 · %3 · %4").arg(direction).arg(title).arg(tag[0]).arg(node.mute ? qsTr("muet") : subtitle) : title + " · " + subtitle
     onClicked: if (navigable) view.openLane(target)
     TapHandler {
         acceptedButtons: Qt.RightButton
@@ -59,8 +62,9 @@ AbstractButton {
     }
     background: Rectangle {
         radius: Theme.radiusCard
-        color: portal.hovered && portal.navigable ? Theme.bgHover : Theme.bgSurface
-        border.color: portal.lit || portal.visualFocus ? Theme.accent : Theme.borderStrong
+        color: portal.navigable ? portal.tag[2] : Theme.bgSurface
+        border.color: portal.lit || portal.visualFocus ? Theme.accent
+            : portal.navigable ? (portal.hovered ? portal.tag[1] : portal.linkLine) : Theme.borderStrong
         border.width: portal.lit || portal.visualFocus ? Theme.focusRingWidth : 1
         opacity: portal.node.mute ? Theme.bypassedOpacity : 1
     }
@@ -69,7 +73,6 @@ AbstractButton {
         rightPadding: Theme.space3
         topPadding: Theme.space2
         spacing: Theme.space1
-        opacity: portal.node.mute ? Theme.bypassedOpacity : 1
         Row {
             spacing: Theme.space2
             width: portal.width - 2 * Theme.space3
@@ -77,15 +80,16 @@ AbstractButton {
                 width: tagText.implicitWidth + 2 * Theme.space1
                 height: tagText.implicitHeight
                 radius: Theme.radiusTag
-                color: portal.tag[2]
+                color: portal.navigable ? Theme.bgInset : portal.tag[2]
                 anchors.verticalCenter: parent.verticalCenter
                 Text {
                     id: tagText
                     anchors.centerIn: parent
-                    text: portal.tag[0]
+                    text: portal.navigable ? (portal.node.kind === "send" ? qsTr("→ Vers") : qsTr("Depuis →")) : portal.tag[0]
                     color: portal.tag[1]
-                    font.family: Theme.fontMono
-                    font.pixelSize: Theme.fontMonoTiny
+                    font.family: portal.navigable ? Theme.fontSans : Theme.fontMono
+                    font.weight: portal.navigable ? Font.DemiBold : Font.Normal
+                    font.pixelSize: portal.navigable ? Theme.fontCaption : Theme.fontMonoTiny
                 }
             }
             Text {
@@ -108,9 +112,9 @@ AbstractButton {
         }
         Text {
             width: portal.width - 2 * Theme.space3
-            text: portal.subtitle + (portal.navigable ? "  ↗" : "")
+            text: portal.navigable ? portal.tag[0] + " · " + portal.subtitle : portal.subtitle
             elide: Text.ElideMiddle
-            color: Theme.textMuted
+            color: portal.navigable ? Theme.textSecondary : Theme.textMuted
             font.family: Theme.fontMono
             font.pixelSize: Theme.fontMonoTiny
         }

@@ -15,10 +15,80 @@ Column {
     readonly property var lane: row?.lane
     readonly property var step: controller.currentStep
     spacing: 6
+    ColumnLayout {
+        id: pairControls
+        width: parent.width
+        visible: inspector.step?.stage === "input" && !!inspector.lane?.inputPairs?.length
+        readonly property var pairs: inspector.lane?.inputPairs || []
+        readonly property var split: inspector.lane?.steps?.find(s => s.mode === "pairs")
+        readonly property string gain: split?.pairGain || inspector.step?.inputFold || ""
+        DspSheetButton {
+            id: pairSheet
+            objectName: "lane-pair-sheet"
+            stage: "mx_laneTap_{width}"
+            visible: !!inspector.controller.parameters?.internalSynthDefs?.[stage]
+            descriptors: inspector.controller.parameters?.internalSynthDefs?.[stage] || ({})
+            dspLibrary: inspector.controller.dspLibrary
+            dspTarget: ({scope:"synthdef",targetId:""})
+            context: ({width:inspector.lane?.width, targetLabel:inspector.row?.title})
+            onClicked: openDetached()
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: pairSheet.highlightedKeys.includes("mode") ? Theme.focusRing : Theme.textPrimary
+            text: qsTr("Entrées %1 · %2").arg(pairControls.pairs.map(p => inspector.controller.channelRange(p, 2)).join(", "))
+                .arg(pairControls.split ? qsTr("une branche par paire") : inspector.step?.inputFold ? qsTr("somme immédiate") : qsTr("tous les canaux indépendants"))
+        }
+        Label {
+            text: qsTr("Gain de sommation")
+            color: pairSheet.highlightedKeys.includes("gain") ? Theme.focusRing : Theme.textSecondary
+        }
+        Styled.ComboBox {
+            id: pairLevel
+            HoverHandler { onHoveredChanged: pairSheet.highlightControl("gain", hovered) }
+            objectName: "lane-pair-gain"
+            Layout.fillWidth: true
+            Accessible.name: qsTr("Gain de sommation")
+            model: [qsTr("Choisir le gain de la somme…"),qsTr("Moyenne · 1/%1 par paire").arg(pairControls.pairs.length),qsTr("Somme · 0 dB par paire")]
+            currentIndex: pairControls.gain === "average" ? 1 : pairControls.gain === "unity" ? 2 : 0
+            readonly property string gain: currentIndex === 1 ? "average" : "unity"
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Theme.space1
+            HoverHandler { onHoveredChanged: pairSheet.highlightControl("mode", hovered) }
+            ActionButton {
+                objectName: "lane-pair-sum"
+                text: qsTr("Sommer dès l’entrée")
+                enabled: inspector.controller.editable && pairLevel.currentIndex > 0
+                onClicked: inspector.controller.setPairs(inspector.row, inspector.step, "sum", pairLevel.gain)
+            }
+            ActionButton {
+                objectName: "lane-pair-split"
+                text: qsTr("Séparer puis sommer")
+                enabled: inspector.controller.editable && pairLevel.currentIndex > 0 && pairControls.pairs.length <= inspector.controller.limits.maxBands
+                onClicked: inspector.controller.setPairs(inspector.row, inspector.step, "separate", pairLevel.gain)
+            }
+            ActionButton {
+                objectName: "lane-pair-all"
+                text: qsTr("Rétablir les canaux indépendants")
+                visible: !!pairControls.gain
+                enabled: inspector.controller.editable
+                onClicked: inspector.controller.setPairs(inspector.row, inspector.step, "all")
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Theme.textSecondary
+            text: qsTr("Après la somme, traitez les voies 1–2. À 0 dB par paire, la somme peut saturer. Séparation limitée à six paires.")
+        }
+    }
     Label {
         width: parent.width
         objectName: "lane-step-guide"
-        visible: inspector.step?.type === "selector" || inspector.step?.mode === "copy" || ["laneTone", "laneClip", "laneFile", "laneRecord"].includes(inspector.step?.stage)
+        visible: inspector.step?.type === "selector" || ["copy","pairs"].includes(inspector.step?.mode) || ["laneTone", "laneClip", "laneFile", "laneRecord"].includes(inspector.step?.stage)
         wrapMode: Text.Wrap
         color: Theme.textSecondary
         text: {
@@ -31,6 +101,8 @@ Column {
                 return qsTr("Enregistre le son à cet endroit du couloir dans un fichier WAV, sans le modifier. Chaque démarrage crée un nouveau fichier dans le dossier des enregistrements. Modifier le couloir n’interrompt pas l’enregistrement ; le retirer, le contourner, reconstruire la source ou arrêter le moteur ferme le fichier.");
             if (step?.stage === "laneTone")
                 return qsTr("Passez l’étape à Actif puis cochez Émettre. Sans émission, le son passe intact. Le mélange additionne les niveaux sans protection. Le contournement et le rechargement arrêtent l’émission.");
+            if (step?.mode === "pairs")
+                return qsTr("Chaque branche reçoit sa paire sur les voies locales 1–2. La somme rejoint la chaîne commune sur 1–2.")
             if (step?.mode === "copy")
                 return qsTr("Traitement parallèle : chaque branche reçoit le signal entier. Laissez une branche sans traitement, traitez l’autre franchement, puis dosez leur mélange avec les niveaux ci-dessous. Les retards ne sont pas compensés entre branches : un effet à latence (VST3 à anticipation, écrêteur ×2) peut creuser le son.");
             if (step?.type !== "selector") return "";
@@ -60,7 +132,7 @@ Column {
         }
         Repeater {
             id: stepSheets
-            model: inspector.step?.mode === "copy" ? ["mx_laneTap_{width}", "mx_laneSum_{width}"] : inspector.step?.type === "splitter" ? ["mx_laneSplit_{width}", "mx_lanePhase_{width}"] : inspector.step?.type === "sum" ? ["mx_laneSum_{width}"] : inspector.step?.type === "selector" ? ["mx_laneSelect_{width}", "mx_laneTap_{width}"] : []
+            model: ["copy","pairs"].includes(inspector.step?.mode) ? ["mx_laneTap_{width}", "mx_laneSum_{width}"] : inspector.step?.type === "splitter" ? ["mx_laneSplit_{width}", "mx_lanePhase_{width}"] : inspector.step?.type === "sum" ? ["mx_laneSum_{width}"] : inspector.step?.type === "selector" ? ["mx_laneSelect_{width}", "mx_laneTap_{width}"] : []
             delegate: DspSheetButton {
                 required property string modelData
                 visible: !!inspector.controller.parameters?.internalSynthDefs?.[modelData]
@@ -162,7 +234,7 @@ Column {
         id: branchLevels
         objectName: "lane-copy-levels"
         width: parent.width
-        visible: inspector.step?.type === "splitter" && inspector.step?.mode === "copy"
+        visible: inspector.step?.type === "splitter" && ["copy","pairs"].includes(inspector.step?.mode)
         columns: 3
         columnSpacing: Theme.space1
         readonly property var limits: inspector.controller.limits || ({})

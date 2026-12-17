@@ -16,7 +16,29 @@ Un **couloir** (*lane*) est un chemin du signal dans SCMixer. Son cadre contient
 
 Ouvrez **Couloirs** pour voir la carte. Les anciennes captures de sessions réelles montrent parfois les libellés de versions antérieures.
 
-### Vue dézoomée de la session
+### Passer d’un couloir à l’autre
+
+![Exemple Qt avec envoi actif vers le Master et envoi muet vers Cue](images/scmixer-renvois.png)
+
+Cliquez sur **Vers Master** pour cadrer la destination. Dans le Master, **Depuis rerenoise** ramène à la source. La flèche suit le signal de gauche à droite. La couleur indique le type du couloir à rejoindre. Le trait discontinu et la mention **muet** signalent un envoi coupé qui reste accessible. Les sorties physiques gardent leur fond neutre.
+
+## Traiter deux paires d’entrée
+
+Dans **Couloirs**, sélectionnez **Entrée** puis ouvrez **Inspecteur**. Pour une source qui reçoit 1–2 et 3–4, les quatre canaux restent indépendants tant que vous ne choisissez aucun routage. Choisissez le gain de la somme avant de valider le trajet.
+
+- **Sommer dès l’entrée** réunit 1 et 3 à gauche, 2 et 4 à droite. Les traitements suivants reçoivent le mélange sur 1–2.
+- **Séparer puis sommer** crée une branche par paire dans l’ordre déclaré, avec une somme obligatoire. Placez par exemple Xrack sur la branche **Entrées 3–4**. Il reçoit cette paire sur ses canaux locaux 1–2. La branche 1–2 reste indépendante jusqu’à **Somme**. Après ce bloc, insérez les effets communs.
+- **Rétablir les canaux indépendants** revient au trajet multicanal. Retirez d’abord les effets des branches pour éviter de les perdre.
+
+**Moyenne** divise le résultat par le nombre de paires. **Somme** conserve le niveau de chaque paire et peut saturer. Le bus garde sa largeur initiale. À la sortie du séparateur dans chaque branche et juste après la somme, seuls les deux premiers canaux portent le signal. Pour contrôler le trajet, placez une mesure sur 1–2 dans chaque branche, puis une après la somme.
+
+Ce choix concerne les sources composées exclusivement de paires stéréo. La séparation accepte deux à six paires. Les branches suivent l’ordre des paires dans **Modifier la source**.
+
+## Retrouver un effet dans la bibliothèque
+
+Dépliez un thème dans **Couloirs → Bibliothèque**. La recherche parcourt aussi les groupes repliés. En revenant dans la bibliothèque, vous retrouvez le dernier effet choisi. Pour les VST3 déjà installés, lancez une fois **Effets VST3 → Analyser les dossiers** afin de récupérer les catégories déclarées. Les effets sans thème reconnu figurent dans **VST3 · Autres**.
+
+## Vue dézoomée de la session
 
 Dans cet exemple, chaque cadre représente un couloir. Les flèches entre les cadres représentent les envois audio.
 
@@ -187,11 +209,19 @@ Chaque démarrage crée un nouveau fichier dans le dossier des enregistrements d
 
 **Fichier → couloir source → Mix → Master → WAV stéréo**
 
+Depuis la version Windows 0.2.22, cherchez le bouton en haut à droite de **Couloirs**, juste avant **Nouveau transit…**. Dans une fenêtre étroite, son nom devient **Rendu…**.
+
+![Bouton Rendu hors ligne dans la barre des couloirs](images/scmixer-bouton-rendu.png)
+
 1. Démarrez le moteur et ouvrez **Couloirs → Rendu hors ligne…**. Il faut au moins un couloir source. Inutile de lancer la lecture ou de placer un lecteur et un enregistreur sur la carte.
 2. Choisissez un fichier WAV, AIFF ou FLAC et le couloir source dont vous voulez utiliser les traitements. Ce choix ne modifie pas les entrées de la session.
 3. Choisissez l’interpolation puis la précision du WAV (16 bits, 24 bits ou 32 bits flottants). La fréquence de sortie est celle du moteur. À fréquence identique, les échantillons sont lus directement.
 4. Cliquez sur **Lancer le rendu**. Les réglages restent verrouillés pendant le calcul. **PANIC** coupe les sorties en direct. Si une prise était en cours, vous pouvez arrêter la prise Master ou choisir une prise de couloir à arrêter depuis cette fenêtre. **Annuler le rendu** interrompt le calcul et supprime les fichiers temporaires.
-5. Le chemin du WAV s’affiche dans **Couloirs** à la fin. Chaque export crée un nouveau fichier dans le dossier des enregistrements.
+5. Le chemin du WAV s’affiche dans **Couloirs** à la fin. Chaque export crée un nouveau fichier dans le dossier des enregistrements, par défaut `Documents\SCMixer\Enregistrements` sous Windows.
+
+![Exemple de rendu Qt avec un fichier et le couloir Renoise](images/scmixer-rendu-hors-ligne.png)
+
+Dans cet exemple, l’utilisateur a choisi la conversion cubique et un WAV 24 bits. Les deux champs sont à renseigner.
 
 Le fichier remplace l’entrée du couloir le temps du calcul. Les traitements actifs, les branches, le volume, la coupure et le panoramique du Mix s’appliquent. Un envoi direct à 0 dB alimente le Master avec ses traitements et son niveau de sortie. Les autres sources, les lecteurs insérés, les couloirs de transit et Cue sont exclus. Vérifiez les coupures de la source et du Master en cas de silence.
 

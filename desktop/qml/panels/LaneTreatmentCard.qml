@@ -47,6 +47,9 @@ Button {
     readonly property string alert: refused ? card.controller.message : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
     readonly property var rows: {
         let result = card.controller?.keySettings(lane, modelData) || []
+        if (modelData.stage === "input" && lane?.inputPairs?.length)
+            result.unshift([qsTr("Paires"), modelData.inputFold ? qsTr("Somme stéréo") :
+                lane.steps[1]?.mode === "pairs" ? qsTr("Séparées") : qsTr("Toutes · %1 canaux").arg(lane.width)])
         if (plugin && modelData.pluginWidth)
             result.push([qsTr("Canaux traités"), card.controller.channelRange(modelData.firstChannel ?? 1, modelData.pluginWidth)])
         if (modelData.stage === "laneFile") {
@@ -66,9 +69,11 @@ Button {
         }
         if (modelData.type === "sum") {
             const split=card.row?.steps?.find(step => step.id === modelData.splitterId)
-            result=[[split?.mode === "copy" ? qsTr("Branches") : qsTr("Bandes"),String(split?.bands?.length || 0)],[qsTr("Sortie"),qsTr("%1 canaux").arg(card.row?.lane?.width || 2)]]
+            result=[[split?.mode === "pairs" ? qsTr("Paires") : split?.mode === "copy" ? qsTr("Branches") : qsTr("Bandes"),String(split?.bands?.length || 0)],[qsTr("Sortie"),split?.mode === "pairs" ? qsTr("Stéréo · 1–2") : qsTr("%1 canaux").arg(card.row?.lane?.width || 2)]]
         }
-        if (modelData.type === "splitter" && modelData.mode === "copy")
+        if (modelData.mode === "pairs")
+            result.push([qsTr("Paires"), String(modelData.bands.length)], [qsTr("Somme"), modelData.pairGain === "average" ? qsTr("Moyenne") : qsTr("Unitaire")])
+        else if (modelData.type === "splitter" && modelData.mode === "copy")
             result.push([qsTr("Branches"), String(modelData.bands?.length ?? "—")], [qsTr("Mode"), qsTr("Copie, sans coupure")])
         else if (modelData.type === "splitter")
             result.push([qsTr("Bandes"), String(modelData.bands?.length ?? "—")], [qsTr("Coupures"), (modelData.bands || []).slice(0, -1).map(b => Theme.formatValue(b.toHz, "Hz", 1)).join(" · ") || "—"])

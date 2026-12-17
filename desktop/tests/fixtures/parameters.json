@@ -17560,8 +17560,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 33,
-            "to": 40
+            "from": 44,
+            "to": 51
           }
         ],
         "calls": [
@@ -17821,8 +17821,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 97,
-            "to": 115
+            "from": 108,
+            "to": 126
           }
         ],
         "calls": [
@@ -17950,8 +17950,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 43,
-            "to": 47
+            "from": 54,
+            "to": 58
           }
         ],
         "calls": [
@@ -18318,8 +18318,8 @@
           },
           {
             "file": "sc/lane-splitters.scd",
-            "from": 57,
-            "to": 94
+            "from": 68,
+            "to": 105
           }
         ],
         "mapping": {
@@ -18777,8 +18777,8 @@
           },
           {
             "file": "sc/lane-splitters.scd",
-            "from": 57,
-            "to": 94
+            "from": 68,
+            "to": 105
           }
         ],
         "mapping": {
@@ -18897,7 +18897,33 @@
     },
     "mx_laneTap_{width}": {
       "label": "mx_laneTap_{width}",
-      "fields": [],
+      "fields": [
+        {
+          "key": "mode",
+          "type": "enum",
+          "default": "all",
+          "label": "Routage des paires",
+          "description": "Depuis Entrée, garder les canaux indépendants, séparer les paires ou sommer chaque côté.",
+          "group": "main",
+          "options": [
+            "all",
+            "separate",
+            "sum"
+          ]
+        },
+        {
+          "key": "gain",
+          "type": "enum",
+          "default": "unity",
+          "label": "Gain de sommation",
+          "description": "Choix obligatoire pour sommer. Unité ou division par le nombre de paires. Le gain de la copie simple vaut 1.",
+          "group": "main",
+          "options": [
+            "unity",
+            "average"
+          ]
+        }
+      ],
       "implementation": {
         "name": "mx_laneTap_{width}",
         "synthDef": "mx_laneTap_{width}",
@@ -18928,25 +18954,57 @@
               {
                 "name": "bus",
                 "access": "signal",
-                "impact": "Bus privé réservé au point B, ou bus de la branche d’un répartiteur parallèle.",
+                "impact": "Bus du point B, de la branche ou du couloir après sommation.",
                 "controls": []
               },
               {
                 "name": "channelsArray",
                 "access": "signal",
-                "impact": "Copie de chaque canal à ce point du graphe.",
+                "impact": "Copie intégrale ou stéréo sur les deux premières voies, les autres à zéro.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Select.ar",
+            "parameters": [
+              {
+                "name": "which",
+                "access": "derived",
+                "impact": "pairIndex vaut 0 pour copier, −1 pour la somme par côté ou le numéro de paire à partir de 1.",
+                "controls": [
+                  "mode"
+                ]
+              },
+              {
+                "name": "array",
+                "access": "derived",
+                "impact": "Paires stéréo dans l’ordre des entrées. Le gain pairGain vaut 1 ou 1/N selon le choix dans Entrée.",
+                "controls": [
+                  "gain"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Mix.new",
+            "parameters": [
+              {
+                "name": "array",
+                "access": "signal",
+                "impact": "Somme des canaux gauches ou droits des paires avant les traitements, sans limiteur automatique.",
                 "controls": []
               }
             ]
           }
         ],
         "source": "sc/lane-splitters.scd",
-        "code": "SynthDef(~mxDefName.(\\laneTap,width), { |bus,left|\n      ReplaceOut.ar(left,In.ar(bus,width))\n    }),",
+        "code": "SynthDef(~mxDefName.(\\laneTap,width), { |bus,left|\n      var input = In.ar(bus,width).asArray;\n      // 0 : copie intégrale, -1 : somme par côté, 1..n : une paire dans les deux premières voies.\n      var output = if(width.even and: { width > 2 }) {\n        var pairIndex = \\pairIndex.kr(0), pairGain = \\pairGain.kr(1);\n        Array.fill(width, { |i|\n          if(i < 2) {\n            var side = input.clump(2).collect { |pair| pair[i] };\n            Select.ar(pairIndex + 1, [Mix.new(side), input[i]] ++ side) * pairGain\n          } { input[i] * (pairIndex.abs < 0.5) }\n        })\n      } { input };\n      ReplaceOut.ar(left,output)\n    }),",
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
             "from": 22,
-            "to": 24
+            "to": 35
           }
         ],
         "calls": [
@@ -18965,6 +19023,21 @@
               "channelsArray"
             ],
             "doc": "ReplaceOut"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
+          },
+          {
+            "name": "Mix.new",
+            "arguments": [
+              "array"
+            ],
+            "doc": "Mix"
           }
         ]
       }
@@ -19050,8 +19123,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 27,
-            "to": 30
+            "from": 38,
+            "to": 41
           }
         ],
         "calls": [
@@ -19167,8 +19240,8 @@
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 50,
-            "to": 52
+            "from": 61,
+            "to": 63
           }
         ],
         "calls": [

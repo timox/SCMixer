@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtCore
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import SCMixer.Style as Styled
@@ -42,7 +43,7 @@ ColumnLayout {
                     if (e.path && (!e.status || e.status === "ready"))
                         choices.push(Object.assign({}, offer, {
                             label: e.name,
-                            pluginPath: e.path
+                            pluginPath: e.path, categories: e.categories
                         }));
         }
         if (row?.depth === controller.limits.maxDepth && !choices.some(e => e.type === "splitter"))
@@ -93,7 +94,38 @@ ColumnLayout {
         placeholderText: qsTr("Rechercher…")
         Accessible.name: qsTr("Rechercher dans la bibliothèque")
     }
+    Settings {
+        id: memory
+        category: "LaneLibrary"
+        property string lastChoice: ""
+        property string lastSection: ""
+    }
+    function sectionOf(e) {
+        if (e.type === "vst3") {
+            const names = {eq:"Égalisation", dynamics:"Dynamique", delay:"Délais", reverb:"Réverbération",
+                distortion:"Saturation", filter:"Filtres", modulation:"Modulation", spatial:"Spatialisation",
+                pitch:"Hauteur", tools:"Outils", analyzer:"Analyse", restoration:"Restauration",
+                mastering:"Mastering", guitar:"Guitare", surround:"Spatialisation", generator:"Générateurs"}
+            const tag = (e.categories || []).find(c => names[c])
+            return "VST3 · " + (names[tag] || qsTr("Autres"))
+        }
+        if (e.category) return Dictionary.sectionName(e.category)
+        if (["splitter","selector"].includes(e.type)) return qsTr("Routage")
+        if (e.tool && e.type !== "fixed") return qsTr("Mesures et notes")
+        return qsTr("Traitements")
+    }
+    function keyOf(e) {
+        return JSON.stringify([e.type,e.pluginPath || e.variantId || e.stage || e.mode || e.label])
+    }
+    function remember(e) {
+        memory.lastChoice = keyOf(e)
+        memory.lastSection = e.section
+        if (!opened.includes(e.section)) opened = opened.concat(e.section)
+    }
+    property var opened: []
+    Component.onCompleted: if (memory.lastSection) opened = [memory.lastSection]
     ListView {
+        id: results
         Layout.fillHeight: true
         Layout.fillWidth: true
         clip: true
@@ -101,30 +133,56 @@ ColumnLayout {
         ScrollBar.vertical: ScrollBar {}
         model: {
             const query = filter.text.trim().toLocaleLowerCase()
-            return library.offers.map(e => Object.assign({}, e, {section:Dictionary.sectionName(e.category)}))
-                .filter(e => [e.label || e.type, e.section, e.category || ""].some(s => s.toLocaleLowerCase().includes(query)))
-                .sort((a,b) => a.section.localeCompare(b.section))
+            const groups = new Map()
+            for (const e of library.offers) {
+                const section = library.sectionOf(e)
+                if (![e.label || e.type, section, e.category || ""].some(s => s.toLocaleLowerCase().includes(query))) continue
+                if (!groups.has(section)) groups.set(section, [])
+                groups.get(section).push(Object.assign({}, e, {section}))
+            }
+            const rows = []
+            for (const section of Array.from(groups.keys()).sort((a,b) => a.localeCompare(b))) {
+                const items = groups.get(section)
+                const expanded = !!query || library.opened.includes(section)
+                rows.push({header:true, section, expanded, count:items.length})
+                if (expanded) rows.push(...items)
+            }
+            return rows
         }
-        section.property: "section"
-        section.delegate: Label {
-            required property string section
-            objectName: "lane-library-section-" + section
-            text: section
-            color: Theme.accent
-            font.weight: Font.DemiBold
-            topPadding: Theme.space5
-            height: section ? implicitHeight : 0
+        function restore() {
+            if (filter.text.trim()) { positionViewAtBeginning(); return }
+            const index = model.findIndex(e => !e.header && library.keyOf(e) === memory.lastChoice)
+            if (index >= 0) positionViewAtIndex(index, ListView.Contain)
         }
+        property bool toggling: false
+        onModelChanged: if (!toggling) Qt.callLater(restore)
+        onVisibleChanged: if (visible) Qt.callLater(restore)
         delegate: ColumnLayout {
             id: entry
             width: ListView.view.width
             required property var modelData
             readonly property var offer: modelData
+            ActionButton {
+                visible: !!entry.offer.header
+                Layout.fillWidth: true
+                objectName: visible ? "lane-library-section-" + entry.offer.section : ""
+                text: (entry.offer.expanded ? "▾ " : "▸ ") + entry.offer.section + " · " + entry.offer.count
+                enabled: !filter.text.trim()
+                onClicked: {
+                    const name = entry.offer.section
+                    const index = results.model.findIndex(e => e.header && e.section === name)
+                    results.toggling = true
+                    library.opened = entry.offer.expanded ? library.opened.filter(s => s !== name) : library.opened.concat(name)
+                    results.toggling = false
+                    Qt.callLater(() => results.positionViewAtIndex(index, ListView.Contain))
+                }
+            }
             // Remplacement : seuls un traitement ou un effet VST3 remplacent une étape (pas de répartiteur, de
             // sélecteur ni de somme), et seulement à la place de l'étape visée.
             readonly property bool replaceable: ["processing", "vst3"].includes(offer.type) && library.targetAfter(offer) !== undefined
             readonly property bool selector: offer.type === "selector"
             readonly property string reason: {
+                if (offer.header) return "";
                 if (offer.reason) return offer.reason;
                 if (library.target?.replacing && !replaceable) return qsTr("Remplacement impossible");
                 const after = library.targetAfter(offer);
@@ -148,6 +206,7 @@ ColumnLayout {
             function activate() {
                 if (!allowed) return;
                 if (library.target?.replacing) {
+                    library.remember(offer);
                     library.controller.replaceStep(library.row, library.target.replacing, offer);
                     library.controller.libraryTarget = null;
                     return;
@@ -172,15 +231,18 @@ ColumnLayout {
                     openPlacement(after, row);
                     return;
                 }
+                library.remember(offer);
                 library.controller.insert(row, offer, after);
                 library.controller.libraryTarget = null;
             }
             HoverHandler { id: reasonHover }
-            ToolTip.visible: reasonHover.hovered && !!entry.reason
+            ToolTip.visible: !entry.offer.header && reasonHover.hovered && !!entry.reason
             ToolTip.text: entry.reason
             Layout.fillWidth: true
             ActionButton {
                 id: tile
+                highlighted: !entry.offer.header && library.keyOf(entry.offer) === memory.lastChoice
+                visible: !entry.offer.header
                 Layout.fillWidth: true
                 objectName: "lane-library-" + (entry.offer.type === "fixed" ? "fixed-" : "") + (entry.offer.variantId || entry.offer.pluginPath || entry.offer.stage || entry.offer.type) + (entry.offer.mode ? "-" + entry.offer.mode : "")
                 text: entry.offer.label || entry.offer.type
@@ -201,7 +263,7 @@ ColumnLayout {
                     font.pixelSize: Theme.fontSmall
                 }
                 background: Rectangle {
-                    color: tile.hovered ? Theme.bgRaised : Theme.bgSurface
+                    color: tile.hovered || tile.highlighted ? Theme.bgRaised : Theme.bgSurface
                     radius: Theme.radiusSmall
                     border.color: tile.visualFocus ? Theme.focusRing : "transparent"
                 }
@@ -341,6 +403,7 @@ ColumnLayout {
                                  && (!entry.selector || point.points[point.currentIndex] !== undefined)
                                  && hz.every((v, i) => Number.isFinite(v) && v >= floor && v > (i ? hz[i - 1] : entry.targetRow?.owner.fromHz || 0) && (!entry.targetRow?.depth || v < entry.targetRow.owner.toHz)) && (!hz.length || hz.length < library.controller.limits.maxBands)
                         onClicked: {
+                            library.remember(entry.offer);
                             library.controller.insert(entry.targetRow, entry.offer, entry.positions[anchor.currentIndex], hz, point.points[point.currentIndex]);
                             placement.close();
                             library.controller.libraryTarget = null;

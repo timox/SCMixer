@@ -53,6 +53,7 @@ export function library(lanes, lane) {
     .filter(
       (s) =>
         s.type !== 'splitter' &&
+        !(s.stage === 'input' && steps[1]?.mode === 'pairs') &&
         (s.stage !== 'mix' || lane.kind === 'output') &&
         (s.custom || s.settings?.inserted !== false),
     )
@@ -92,6 +93,7 @@ export function locateStep(lane, stepId) {
 }
 
 export function customMoveTargets(lanes, lane, step) {
+  if (step.mode === 'pairs') return [];
   const steps = lane.steps;
   const i = steps.indexOf(step);
   const moved = steps.slice(i, i + (step.type === 'splitter' ? 2 : 1));
@@ -241,6 +243,39 @@ function dropBands(session, splitter) {
   }
 }
 
+// Le choix est atomique. Aucune branche contenant un traitement ne disparaît implicitement.
+export function routePairs(session, lane, stepId, route, nyquist) {
+  const input = lane.steps[0];
+  const source = session.sources.find((s) => s.id === lane.sourceId);
+  const n = source?.inputs?.length;
+  if (
+    lane.kind !== 'source' ||
+    input?.stage !== 'input' ||
+    input.id !== stepId ||
+    !n ||
+    n < 2 ||
+    source.file ||
+    source.inputs.some((p) => p.width !== 2)
+  )
+    fail('VALIDATION', 'Choisir une source avec plusieurs paires stéréo.');
+  const current = lane.steps.find((s) => s.mode === 'pairs');
+  if (current && route.mode === 'separate') {
+    current.pairGain = route.gain;
+    return;
+  }
+  if (current) {
+    if (current.bands.some((b) => session.lanes.find((l) => l.id === b.laneId).steps.length))
+      fail('VALIDATION', 'Retirez les traitements des branches avant de changer de routage.');
+    removeLaneStep(session, lane, current.id);
+  }
+  delete input.inputFold;
+  if (route.mode === 'sum') input.inputFold = route.gain;
+  if (route.mode === 'separate') {
+    const split = addLaneStep(session, lane, { type: 'splitter', mode: 'copy', after: input.id, bands: n }, nyquist);
+    split.mode = 'pairs';
+    split.pairGain = route.gain;
+  }
+}
 export function removeLaneStep(session, lane, stepId) {
   const { steps, index, step } = locateStep(lane, stepId);
   if (step.type === 'sum') fail('SUM_REQUIRED', 'La somme appartient au répartiteur.');
@@ -261,7 +296,7 @@ export function removeLaneStep(session, lane, stepId) {
 export function editCut(session, lane, stepId, hz, remove) {
   const { step } = locateStep(lane, stepId);
   if (step.type !== 'splitter') fail('VALIDATION', 'Sélectionner un répartiteur.');
-  if (step.mode === 'copy') fail('VALIDATION', 'Un répartiteur parallèle n’a pas de coupure.');
+  if (['copy', 'pairs'].includes(step.mode)) fail('VALIDATION', 'Un répartiteur parallèle n’a pas de coupure.');
   const laneOf = (band) => session.lanes.find((l) => l.id === band.laneId);
   if (remove) {
     const index = step.bands.findIndex((b) => b.fromHz === hz);

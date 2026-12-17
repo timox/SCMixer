@@ -366,6 +366,8 @@ Rectangle {
                 view.openLane("music")
                 const button = child(view,"lane-render-master")
                 verify(button.enabled)
+                waitForPolish(view); waitForRendering(view)
+                verify(testBridge.captureMeasures(root.Window.window,"bouton"))
                 button.clicked()
                 const dialog = findChild(view,"master-render-dialog")
                 tryCompare(dialog,"visible",true)
@@ -381,8 +383,58 @@ Rectangle {
                 dialog.inputPath = "C:/musique.wav"
                 tryCompare(start,"enabled",true)
                 verify(dialog.height > 200 && dialog.height <= root.height)
+                waitForPolish(view); waitForRendering(view)
+                verify(testBridge.captureMeasures(root.Window.window,"dialog"))
                 dialog.close()
             } finally { root.standalone = true }
+        }
+
+        function test_inputPairRouting() {
+            const step = {id:"pair-entry",stage:"input",type:"processing",model:"input"}
+            targets.laneData = [{id:"pairs",kind:"source",sourceId:stateFixture.sources[0].id,
+                name:"Renoise",width:4,inputPairs:[3,1],steps:[step],revision:2}]
+            targets.change = null
+            openMap()
+            const view = laneView()
+            try {
+                view.openLane("pairs")
+                view.inspectorOpen = true
+                view.select(view.rows[0],step)
+                tryVerify(() => !!child(view,"lane-pair-gain"))
+                const gain = child(view,"lane-pair-gain")
+                const split = child(view,"lane-pair-split")
+                verify(!split.enabled)
+                verify(!child(view,"lane-pair-sum").enabled)
+                gain.currentIndex = 1
+                tryVerify(() => split.enabled)
+                split.clicked()
+                tryVerify(() => !!targets.change)
+                compare(targets.change.fields.pairRouting.mode,"separate")
+                compare(targets.change.fields.pairRouting.gain,"average")
+            } finally { root.standalone = true }
+        }
+
+        function test_libraryVstSections() {
+            targets.laneData = [{id:"vst-lib",kind:"bus",name:"Bus",width:2,steps:[],revision:1,
+                library:[{type:"vst3",after:[null]}]}]
+            openMap()
+            const view = laneView()
+            const saved = view.vstCatalog
+            try {
+                view.vstCatalog = {document:{effects:[{path:"test.vst3",name:"Test EQ",categories:["eq"]}]},refresh:()=>{}}
+                view.openLane("vst-lib")
+                view.libraryOpen = true
+                const header = "lane-library-section-VST3 · Égalisation"
+                tryVerify(() => !!child(view,header))
+                verify(!child(view,"lane-library-test.vst3"))
+                mouseClick(child(view,header))
+                tryVerify(() => !!child(view,"lane-library-test.vst3"))
+                view.libraryOpen = false
+                view.libraryOpen = true
+                tryVerify(() => !!child(view,"lane-library-test.vst3"))
+                mouseClick(child(view,header))
+                tryVerify(() => !child(view,"lane-library-test.vst3"))
+            } finally { view.vstCatalog = saved; root.standalone = true }
         }
 
         function test_libraryCategories() {
@@ -406,7 +458,10 @@ Rectangle {
                 compare(view.lanes[0].library.length,1)
                 search.text = "filtres"
                 tryVerify(() => !!child(view,"lane-library-section-SC-DSP · Filtres"))
-                verify(!!child(view,"lane-library-lp"))
+                tryVerify(() => !!child(view,"lane-library-lp"))
+                mouseClick(child(view,"lane-library-lp"))
+                tryVerify(() => findChild(root.Window.window.contentItem,"lane-confirm-processing")?.visible === true)
+                keyClick(Qt.Key_Escape)
             } finally { root.standalone = true }
         }
 
@@ -422,6 +477,8 @@ Rectangle {
                 view.openLane("slot-owner")
                 view.libraryOpen=true; view.inspectorOpen=false
                 waitForPolish(view); waitForRendering(view)
+                tryVerify(() => !!child(view,"lane-library-section-Traitements"))
+                if (!child(view,"lane-library-eq")) mouseClick(child(view,"lane-library-section-Traitements"))
                 tryVerify(()=>!!child(view,"lane-library-eq") && !!child(view,"lane-step-slot-eq"))
                 const tile=child(view,"lane-library-eq"), card=child(view,"lane-step-slot-eq")
                 const invalid=tile.mapFromItem(card,card.width/2,card.height/2)
@@ -701,6 +758,8 @@ Rectangle {
             const view = laneView()
             tryVerify(() => view.editable && view.rows.length === 1)
             view.libraryOpen = true
+            tryVerify(() => !!child(view,"lane-library-section-Routage"))
+            if (!child(view,"lane-library-splitter")) mouseClick(child(view,"lane-library-section-Routage"))
             tryVerify(() => !!child(view,"lane-library-splitter"))
             waitForPolish(view); waitForRendering(view)
             mouseClick(child(view,"lane-library-splitter"))
@@ -956,6 +1015,32 @@ Rectangle {
             view.selectLaneOnly("map-master")
             compare(tab.scope, "output")
             verify(!tab.settingsVisible)
+        }
+
+        function test_lanePortalDirection() {
+            const lanes = mapLanes().slice(0,2)
+            lanes[0].name = "rerenoise"
+            lanes[0].destinations.push({kind:"lane",laneId:"cue",mute:true})
+            lanes[1].steps = lanes[1].steps.slice(0,1)
+            lanes.push({id:"cue",name:"Cue",kind:"output",outputId:"cue",width:2,revision:1,
+                        steps:[],destinations:[{kind:"physical",firstChannel:3,width:2}]})
+            targets.laneData = lanes
+            openMap()
+            const view = laneView()
+            view.openLane("map-src")
+            try {
+                waitForPolish(view); waitForRendering(view)
+                const send = inMap(view,"lane-portal-map-src#to#map-master")
+                const incoming = inMap(view,"lane-portal-map-master#from#map-src")
+                const muted = inMap(view,"lane-portal-map-src#to#cue")
+                compare(send.direction,"Vers")
+                compare(incoming.direction,"Depuis")
+                verify(send.linkLine !== incoming.linkLine)
+                verify(muted.node.mute && muted.navigable)
+                compare(muted.contentItem.opacity,1)
+                verify(!inMap(view,"lane-portal-map-master#phys").navigable)
+                verify(testBridge.captureMeasures(root.Window.window,"renvois"))
+            } finally { root.standalone = true }
         }
 
         function test_laneMapFocusKeepsOtherFrames() {

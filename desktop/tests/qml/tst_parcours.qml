@@ -322,11 +322,10 @@ TestCase {
             for (const commande of commandes)
                 tryVerify(() => tient(commande), 500, commande.objectName + " · " + fenetre.onglets[i] + " · " + data.largeur + " px")
         }
-        for (const famille of ["Mixage", "Couloirs"]) {
-            fenetre.choisir(fenetre.onglets.indexOf(famille))
-            tryVerify(() => tient(principale), 500, "action principale · " + famille)
-        }
+        fenetre.choisir(fenetre.onglets.indexOf("Couloirs"))
+        tryCompare(principale, "visible", false)
         fenetre.choisir(fenetre.onglets.indexOf("Mixage"))
+        tryVerify(() => tient(principale), 500, "Ajouter une source · Mixage")
         principale.forceActiveFocus()
         keyClick(Qt.Key_Space)
         const console = chercher(findChild(fenetre, "console"), item => item.dialog !== undefined && typeof item.sourceAt === "function")

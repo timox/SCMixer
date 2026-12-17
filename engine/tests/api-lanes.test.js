@@ -4,6 +4,7 @@ import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
 import { responseSettings } from '../src/runtime/measured-response.js';
+import { laneSpectrumCode } from '../src/sc/commands.js';
 import { Lanes } from '../src/contract/lanes.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -1153,4 +1154,53 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
   }
   assert.equal(h.engine.state().masterRenderLane, undefined);
   assert.deepEqual(h.engine.session(), saved);
+});
+
+test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somme obligatoire', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 4 });
+  let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const path = '/api/lanes/' + lane.id + '/steps/' + lane.steps[0].id;
+  const set = async (pairRouting) => {
+    const r = await h.call('PATCH', path, { pairRouting, revision: lane.revision });
+    if (r.status === 200) lane = r.body.lane;
+    return r.status;
+  };
+  assert.equal(await set({ mode: 'sum' }), 400);
+  assert.equal(await set({ mode: 'sum', gain: 'average' }), 200);
+  assert.equal(lane.steps[0].inputFold, 'average');
+  const inputId = lane.steps[0].id;
+  assert.ok(laneSpectrumCode(h.engine.session(), [lane.id + '@' + inputId]).includes(',"' + inputId + '"]'));
+  assert.ok(
+    h.langs
+      .at(-1)
+      .commands()
+      .at(-1)
+      .includes('id: "' + inputId + '"'),
+  );
+  assert.match(h.langs.at(-1).commands().at(-1), /pairGain.*0\.5/);
+  assert.equal(await set({ mode: 'separate', gain: 'unity' }), 200);
+  assert.equal(lane.steps[0].inputFold, undefined);
+  const split = lane.steps[1];
+  assert.equal(split.mode, 'pairs');
+  assert.equal(split.bands.length, 2);
+  assert.equal(lane.steps[2].splitterId, split.id);
+  assert.equal(split.canBypass, false);
+  assert.deepEqual(lane.inputPairs, [1, 3]);
+  const program = h.langs.at(-1).commands().at(-1);
+  assert.ok(program.lastIndexOf('kind: "laneTap"') < program.indexOf('sumId: "' + lane.steps[2].id + '"'));
+  assert.match(h.langs.at(-1).commands().at(-1), /pairIndex.*1.*pairIndex.*2/s);
+  assert.equal(await set({ mode: 'all' }), 200);
+  assert.ok(!lane.steps.some((s) => s.mode === 'pairs'));
+  const r = await h.call('PATCH', '/api/sources/' + lane.sourceId, {
+    inputs: [
+      { first: 3, width: 2 },
+      { first: 1, width: 2 },
+    ],
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const changed = (await h.call('GET', '/api/lanes/' + lane.id)).body;
+  assert.deepEqual(changed.inputPairs, [3, 1]);
+  assert.ok(changed.revision > lane.revision);
 });

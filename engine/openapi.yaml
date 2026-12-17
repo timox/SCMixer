@@ -2049,6 +2049,16 @@ components:
       type: object
       additionalProperties: false
       properties:
+        pairRouting:
+          type: object
+          additionalProperties: false
+          required: [mode]
+          properties:
+            mode: {enum: [all, sum, separate]}
+            gain: {enum: [unity, average]}
+          if: {properties: {mode: {const: all}}}
+          then: {not: {required: [gain]}}
+          else: {required: [gain]}
         channels:
           description: Canaux du traitement, null pour tous les canaux.
           oneOf:
@@ -2062,6 +2072,7 @@ components:
         revision: { type: integer, minimum: 1 }
       oneOf:
         - { required: [after] }
+        - { required: [pairRouting] }
         - { required: [firstChannel] }
         - { required: [channels] }
         - { required: [bypass] }
@@ -2115,7 +2126,7 @@ components:
           additionalProperties: { type: array, items: { type: string } }
         destinations: { type: array, items: { $ref: '#/components/schemas/LaneDestination' } }
       oneOf:
-        - properties: { kind: { const: source }, sourceId: { type: string, minLength: 1 }, destinations: { minItems: 1 } }
+        - properties: { kind: { const: source }, inputPairs: {type: array, readOnly: true, items: {type: integer, minimum: 1}}, sourceId: { type: string, minLength: 1 }, destinations: { minItems: 1 } }
           required: [sourceId]
         - properties: { kind: { const: bus }, width: { type: integer, minimum: 1 }, destinations: { minItems: 1 } }
           required: [width]
@@ -2213,6 +2224,7 @@ components:
       oneOf:
         - properties:
             type: { const: processing }
+            inputFold: {enum: [unity, average]}
             channels: { $ref: '#/components/schemas/LaneChannels' }
             stage: { type: string, minLength: 1 }
             model: { type: string, minLength: 1 }
@@ -2257,7 +2269,8 @@ components:
           required: [plugin]
         - properties:
             type: { const: splitter }
-            mode: { enum: [bands, copy], description: "bands : bandes contiguës séparées par des filtres LR4. copy : traitement parallèle, chaque branche reçoit le signal entier et couvre l'intervalle du couloir parent ; pas de coupure (canEditCuts faux)." }
+            pairGain: {enum: [unity, average]}
+            mode: { enum: [bands, copy, pairs], description: "pairs : une paire stéréo par branche depuis Entrée, suivie de la somme obligatoire. bands : bandes contiguës séparées par des filtres LR4. copy : traitement parallèle, chaque branche reçoit le signal entier et couvre l'intervalle du couloir parent ; pas de coupure (canEditCuts faux)." }
             bands: { type: array, minItems: 2, maxItems: 6, items: { $ref: '#/components/schemas/LaneBand' } }
           required: [bands]
         - properties: { type: { const: sum }, splitterId: { type: string, minLength: 1 } }
@@ -2298,6 +2311,7 @@ components:
               cid: {type: string}
               name: {type: string}
               vendor: {type: string}
+              categories: {type: array, items: {type: string}, description: Sous-catégories déclarées par le VST3 hors Fx.}
               path: {type: string}
               layout:
                 type: object

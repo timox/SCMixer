@@ -621,8 +621,28 @@ export const INTERNAL_SYNTH_DEFS = {
     ),
     fn(
       'ReplaceOut.ar',
-      signal('bus', 'Bus privé réservé au point B, ou bus de la branche d’un répartiteur parallèle.'),
-      signal('channelsArray', 'Copie de chaque canal à ce point du graphe.'),
+      signal('bus', 'Bus du point B, de la branche ou du couloir après sommation.'),
+      signal('channelsArray', 'Copie intégrale ou stéréo sur les deux premières voies, les autres à zéro.'),
+    ),
+    fn(
+      'Select.ar',
+      derived(
+        'which',
+        ['mode'],
+        'pairIndex vaut 0 pour copier, −1 pour la somme par côté ou le numéro de paire à partir de 1.',
+      ),
+      derived(
+        'array',
+        ['gain'],
+        'Paires stéréo dans l’ordre des entrées. Le gain pairGain vaut 1 ou 1/N selon le choix dans Entrée.',
+      ),
+    ),
+    fn(
+      'Mix.new',
+      signal(
+        'array',
+        'Somme des canaux gauches ou droits des paires avant les traitements, sans limiteur automatique.',
+      ),
     ),
   ],
   'mx_laneSelect_{width}': [

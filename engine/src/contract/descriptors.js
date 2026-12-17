@@ -844,6 +844,28 @@ CATALOG.internalSynthDefs = Object.fromEntries(
     },
   ]),
 );
+CATALOG.internalSynthDefs['mx_laneTap_{width}'].fields = [
+  describe(
+    z.enum(['all', 'separate', 'sum']),
+    [
+      'Routage des paires',
+      undefined,
+      'Depuis Entrée, garder les canaux indépendants, séparer les paires ou sommer chaque côté.',
+    ],
+    'all',
+    'pairRouting.mode',
+  ),
+  describe(
+    z.enum(['unity', 'average']),
+    [
+      'Gain de sommation',
+      undefined,
+      'Choix obligatoire pour sommer. Unité ou division par le nombre de paires. Le gain de la copie simple vaut 1.',
+    ],
+    'unity',
+    'pairRouting.gain',
+  ),
+];
 Object.assign(
   CATALOG.internalSynthDefs['mx_laneTone_{width}'],
   stage(
