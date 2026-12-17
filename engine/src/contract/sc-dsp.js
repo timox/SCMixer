@@ -1,4 +1,5 @@
 // Reviewed, offline SC-DSP snapshot. Session files still pass through the variant grammar.
+import { formulaFunctions } from '../sc/formula-functions.js';
 import catalog from './sc-dsp.json' with { type: 'json' };
 import { defaultSourceProcessing, ProcessingVariantSnapshot } from './schemas.js';
 import { variantDefName } from './variant-identity.js';
@@ -169,7 +170,7 @@ function effectFunctions(effect) {
 export const scDspSheets = Object.fromEntries(
   entries.map((entry, i) => {
     const effect = catalog.effects[i];
-    const functions = effectFunctions(effect);
+    const functions = effect.id.startsWith('scmixer.') ? formulaFunctions(entry) : effectFunctions(effect);
     const calls = catalogCalls(functions);
     return [
       entry.def,

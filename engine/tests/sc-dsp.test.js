@@ -8,7 +8,8 @@ import { Lanes } from '../src/contract/lanes.js';
 
 test('SC-DSP : chaque fiche décrit les réglages des expressions validées', () => {
   const entries = laneEffects();
-  assert.equal(entries.length, 10);
+  assert.equal(entries.length, 22);
+  assert.equal(new Set(entries.map((e) => e.id)).size, entries.length);
   assert.equal(Object.keys(scDspSheets).length, entries.length);
   for (const { id } of entries) {
     const v = laneEffect(id);
@@ -16,7 +17,7 @@ test('SC-DSP : chaque fiche décrit les réglages des expressions validées', ()
     assert.equal(info.code, v.formula);
     assert.equal(info.label, v.name);
     assert.ok(v.settings.enabled);
-    for (const width of [1, 2, 3]) {
+    for (const width of [1, 2, 3, 4]) {
       const code = buildVariant(v, width);
       for (const [index, c] of v.controls.entries()) {
         assert.ok(code.includes('\\mxVar' + index));
@@ -94,7 +95,7 @@ test('SC-DSP : chaque appel de la formule publie une signature, une classe et le
     );
     assert.deepEqual(
       sheet.calls.map((c) => (c.name.endsWith('.ar') ? c.name : c.name.split('.')[1])).sort(),
-      calls.sort(),
+      [...new Set(calls)].sort(),
       sheet.id,
     );
     for (const call of sheet.calls) {

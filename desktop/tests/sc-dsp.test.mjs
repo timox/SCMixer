@@ -12,7 +12,8 @@ test('SC-DSP : recherche et correspondance des fiches de couloir', () => {
     const rows = load('tabs/DspDictionary.js', 'rows');
     const implementation = load('dsp/DspSheetModel.js', 'implementation');
     const found = rows(catalog, 'SC-DSP').filter(row => row.section.startsWith('SC-DSP · '));
-    assert.equal(found.length, 10);
+    assert.equal(found.length, 22);
+    assert.ok(rows(catalog, 'Tremolo').some(row => row.stage === 'scmixer.tremolo'));
     assert.equal(new Set(found.map(r => r.section)).size, 5);
     assert.ok(rows(catalog,'filtres').some(r => r.stage === 'gfx.rlpf'));
     const effect = found[0].descriptor.effect;

@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "effects": [
     {
       "id": "gfx.lpf",
@@ -274,6 +274,386 @@
           "help": "Courbure du signal. La limite reprend le clip de Sleet."
         }
       ]
+    },
+    {
+      "id": "scmixer.band",
+      "uuid": "249a65fb-0304-4a85-b45a-5cbfde2c26ef",
+      "name": "Band Pass",
+      "category": "Filters",
+      "description": "Isole une plage autour de la fréquence centrale.",
+      "expression": "BPF.ar(input, hz, widthRq)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 30,
+          "max": 16000,
+          "default": 1000,
+          "unit": "Hz",
+          "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+        },
+        {
+          "name": "widthRq",
+          "min": 0.05,
+          "max": 2,
+          "default": 0.5,
+          "unit": "",
+          "help": "Inverse du facteur de qualité. Une petite valeur resserre la bande."
+        }
+      ],
+      "source": "https://doc.sccode.org/Classes/BPF.html",
+      "author": "SCMixer · BPF",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.notch",
+      "uuid": "2e4a9bdb-f1d8-43fc-bf16-e9ae231fd96e",
+      "name": "Notch",
+      "category": "Filters",
+      "description": "Atténue une bande étroite, par exemple un ronflement à 50 Hz.",
+      "expression": "BBandStop.ar(input, hz, octaves)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 30,
+          "max": 16000,
+          "default": 50,
+          "unit": "Hz",
+          "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+        },
+        {
+          "name": "octaves",
+          "min": 0.02,
+          "max": 2,
+          "default": 0.12,
+          "unit": "oct.",
+          "help": "Largeur de la zone rejetée en octaves."
+        }
+      ],
+      "source": "https://doc.sccode.org/Classes/BBandStop.html",
+      "author": "SCMixer · BBandStop",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.bell",
+      "uuid": "220658d1-a442-4635-b7ae-8a2183bfc4a3",
+      "name": "Parametric Bell",
+      "category": "Filters",
+      "description": "Corrige une zone du spectre sans modifier les extrémités.",
+      "expression": "BPeakEQ.ar(input, hz, widthRq, levelDb)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 30,
+          "max": 16000,
+          "default": 2400,
+          "unit": "Hz",
+          "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+        },
+        {
+          "name": "widthRq",
+          "min": 0.05,
+          "max": 2,
+          "default": 0.5,
+          "unit": "",
+          "help": "Inverse du facteur de qualité. Une petite valeur resserre la bande."
+        },
+        {
+          "name": "levelDb",
+          "min": -18,
+          "max": 9,
+          "default": -3,
+          "unit": "dB",
+          "help": "Atténuation ou amplification de la zone sélectionnée."
+        }
+      ],
+      "source": "https://doc.sccode.org/Classes/BPeakEQ.html",
+      "author": "SCMixer · BPeakEQ",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.low",
+      "uuid": "a0121d4b-7bdb-4d66-8f7d-5d911b323aa1",
+      "name": "Low Shelf",
+      "category": "Filters",
+      "description": "Règle le niveau sous la fréquence de transition.",
+      "expression": "BLowShelf.ar(input, hz, 1, levelDb)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 30,
+          "max": 16000,
+          "default": 150,
+          "unit": "Hz",
+          "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+        },
+        {
+          "name": "levelDb",
+          "min": -18,
+          "max": 9,
+          "default": -3,
+          "unit": "dB",
+          "help": "Atténuation ou amplification de la zone sélectionnée."
+        }
+      ],
+      "source": "https://doc.sccode.org/Classes/BLowShelf.html",
+      "author": "SCMixer · BLowShelf",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.high",
+      "uuid": "ba6c3b8d-14cd-4e7f-ac8e-499d08f54b31",
+      "name": "High Shelf",
+      "category": "Filters",
+      "description": "Règle le niveau au-dessus de la fréquence de transition.",
+      "expression": "BHiShelf.ar(input, hz, 1, levelDb)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 30,
+          "max": 16000,
+          "default": 6000,
+          "unit": "Hz",
+          "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+        },
+        {
+          "name": "levelDb",
+          "min": -18,
+          "max": 9,
+          "default": -3,
+          "unit": "dB",
+          "help": "Atténuation ou amplification de la zone sélectionnée."
+        }
+      ],
+      "source": "https://doc.sccode.org/Classes/BHiShelf.html",
+      "author": "SCMixer · BHiShelf",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.ladder",
+      "uuid": "00e52d06-92ed-4633-99c5-cbeef4012e17",
+      "name": "Ladder",
+      "category": "Filters",
+      "description": "Passe-bas résonant MoogFF. Surveillez les crêtes à forte résonance.",
+      "expression": "MoogFF.ar(input, hz, resonance)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 30,
+          "max": 16000,
+          "default": 1600,
+          "unit": "Hz",
+          "help": "Fréquence du filtre. Garder la fréquence sous la moitié de la fréquence d’échantillonnage."
+        },
+        {
+          "name": "resonance",
+          "min": 0,
+          "max": 3.5,
+          "default": 1,
+          "unit": "",
+          "help": "Accentuation autour de la coupure."
+        }
+      ],
+      "source": "https://doc.sccode.org/Classes/MoogFF.html",
+      "author": "SCMixer · MoogFF",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.clip",
+      "uuid": "80f081f1-73f6-4b2c-884a-d2c76cce55a2",
+      "name": "Hard Clip",
+      "category": "Saturation",
+      "description": "Limite les deux polarités au même seuil, sans compensation de niveau.",
+      "expression": "Clip.ar(input, (0 - ceiling), ceiling)",
+      "parameters": [
+        {
+          "name": "ceiling",
+          "min": 0.01,
+          "max": 1,
+          "default": 0.5,
+          "unit": "",
+          "help": "Amplitude maximale en valeur absolue."
+        }
+      ],
+      "source": "https://doc.sccode.org/Classes/Clip.html",
+      "author": "SCMixer · Clip",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.compress",
+      "uuid": "a9f46244-66e2-43f4-a2c9-db48c3cce14c",
+      "name": "Compressor",
+      "category": "Dynamics",
+      "description": "Réduit les écarts au-dessus du seuil, canal par canal.",
+      "expression": "Compander.ar(input, input, thresholdDb.dbamp, 1, slope, attackSec, releaseSec)",
+      "parameters": [
+        {
+          "name": "thresholdDb",
+          "min": -72,
+          "max": 0,
+          "default": -18,
+          "unit": "dB",
+          "help": "Seuil de changement de pente."
+        },
+        {
+          "name": "slope",
+          "min": 0.1,
+          "max": 1,
+          "default": 0.5,
+          "unit": "",
+          "help": "Pente au-dessus du seuil. 0,5 correspond à un rapport de 2 pour 1."
+        },
+        {
+          "name": "attackSec",
+          "min": 0.001,
+          "max": 0.25,
+          "default": 0.01,
+          "unit": "s",
+          "help": "Temps de réaction à une hausse de niveau."
+        },
+        {
+          "name": "releaseSec",
+          "min": 0.01,
+          "max": 2,
+          "default": 0.15,
+          "unit": "s",
+          "help": "Temps de retour après une baisse de niveau."
+        }
+      ],
+      "source": "https://doc.sccode.org/Classes/Compander.html",
+      "author": "SCMixer · Compander",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.expand",
+      "uuid": "a7c76982-97cf-4e32-a01f-14efb96bba4d",
+      "name": "Expander",
+      "category": "Dynamics",
+      "description": "Atténue les sons faibles sous le seuil.",
+      "expression": "Compander.ar(input, input, thresholdDb.dbamp, slope, 1, attackSec, releaseSec)",
+      "parameters": [
+        {
+          "name": "thresholdDb",
+          "min": -72,
+          "max": 0,
+          "default": -42,
+          "unit": "dB",
+          "help": "Seuil de changement de pente."
+        },
+        {
+          "name": "slope",
+          "min": 1,
+          "max": 5,
+          "default": 2,
+          "unit": "",
+          "help": "Pente sous le seuil."
+        },
+        {
+          "name": "attackSec",
+          "min": 0.001,
+          "max": 0.25,
+          "default": 0.01,
+          "unit": "s",
+          "help": "Temps de réaction à une hausse de niveau."
+        },
+        {
+          "name": "releaseSec",
+          "min": 0.01,
+          "max": 2,
+          "default": 0.15,
+          "unit": "s",
+          "help": "Temps de retour après une baisse de niveau."
+        }
+      ],
+      "source": "https://doc.sccode.org/Classes/Compander.html",
+      "author": "SCMixer · Compander",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.tremolo",
+      "uuid": "bdf96a08-bd3f-466e-b24e-4061d04b86cf",
+      "name": "Tremolo",
+      "category": "Modulation",
+      "description": "Oscillation du volume entre le niveau direct et le minimum choisi. Départ au maximum.",
+      "expression": "input * SinOsc.ar(rateHz, 1.57079633, depth * 0.5, 1 - (depth * 0.5))",
+      "parameters": [
+        {
+          "name": "rateHz",
+          "min": 0.05,
+          "max": 25,
+          "default": 4,
+          "unit": "Hz",
+          "help": "Nombre de cycles par seconde."
+        },
+        {
+          "name": "depth",
+          "min": 0,
+          "max": 1,
+          "default": 0.5,
+          "unit": "",
+          "help": "À zéro, niveau constant. À un, le minimum atteint le silence."
+        }
+      ],
+      "source": "https://github.com/musikinformatik/SuperDirt/blob/650a1d6429245e0d1b4afa3312863394c1520004/synths/core-synths.scd#L305-L315",
+      "author": "Principe de dirt_tremolo dans SuperDirt · Alex McLean et Julian Rohrhuber",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.formants",
+      "uuid": "504dd12c-cf02-4fc2-ba9e-0a2981137afa",
+      "name": "Three Formants",
+      "category": "Filters",
+      "description": "Coloration vocale avec trois bandes en parallèle. Chaque canal reste indépendant.",
+      "expression": "(BPF.ar(input, firstHz, 0.14) * 0.5) + (BPF.ar(input, secondHz, 0.1) * 0.3) + (BPF.ar(input, thirdHz, 0.08) * 0.2)",
+      "parameters": [
+        {
+          "name": "firstHz",
+          "min": 150,
+          "max": 1100,
+          "default": 730,
+          "unit": "Hz",
+          "help": "Premier formant."
+        },
+        {
+          "name": "secondHz",
+          "min": 600,
+          "max": 2700,
+          "default": 1090,
+          "unit": "Hz",
+          "help": "Deuxième formant."
+        },
+        {
+          "name": "thirdHz",
+          "min": 1800,
+          "max": 4500,
+          "default": 2440,
+          "unit": "Hz",
+          "help": "Troisième formant."
+        }
+      ],
+      "source": "https://github.com/musikinformatik/SuperDirt/blob/650a1d6429245e0d1b4afa3312863394c1520004/synths/core-synths.scd#L212-L225",
+      "author": "Principe de dirt_vowel dans SuperDirt · Alex McLean et Julian Rohrhuber",
+      "license": "GPL-3.0"
+    },
+    {
+      "id": "scmixer.cubic",
+      "uuid": "f4100c99-a1f5-4788-a63a-a73ab17c2ac5",
+      "name": "Cubic Drive",
+      "category": "Saturation",
+      "description": "Courbe symétrique sans décalage. Le niveau maximal atteint deux tiers de la pleine échelle.",
+      "expression": "Clip.ar(input * drive, -1, 1) * (1 - (Clip.ar(input * drive, -1, 1).squared / 3))",
+      "parameters": [
+        {
+          "name": "drive",
+          "min": 1,
+          "max": 32,
+          "default": 2,
+          "unit": "×",
+          "help": "Multiplicateur avant la saturation cubique."
+        }
+      ],
+      "source": "https://github.com/grame-cncm/faustlibraries/blob/dbfeb706d05857868601919c4556bc1ee659ae64/misceffects.lib#L75-L119",
+      "author": "Julius O. Smith III · Faust ef.cubicnl",
+      "license": "STK 4.3"
     }
   ]
 }
