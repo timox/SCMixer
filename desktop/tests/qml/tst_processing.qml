@@ -377,7 +377,12 @@ Rectangle {
                 compare(interpolation.currentIndex,-1)
                 compare(precision.currentIndex,-1)
                 verify(!start.enabled)
+                compare(dialog.missing, "Choisissez le WAV de sortie.")
+                dialog.outputPath = "C:/piano-master.wav"
+                compare(dialog.missing, "Choisissez l’interpolation.")
                 interpolation.currentIndex = 2
+                compare(dialog.missing, "Choisissez la précision du WAV.")
+                dialog.outputPath = ""
                 precision.currentIndex = 1
                 verify(!start.enabled)
                 compare(dialog.inputPath,"C:/musique.wav")

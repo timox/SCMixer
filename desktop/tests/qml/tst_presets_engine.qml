@@ -121,6 +121,13 @@ Item {
             tryVerify(() => !alert.visible);
         }
 
+        function test_routingLane() {
+            compare(logTab.routingLane("Erreur de routage · couloir : src-4"), "src-4")
+            compare(logTab.routingLane('Routing error {"laneId":"master"}'), "master")
+            compare(logTab.routingLane("Erreur de routage TimoxVasio"), "")
+            compare(logTab.routingLane("Enregistrement du couloir src-4"), "")
+        }
+
         function test_journalEnColonneEtroite() {
             const previousWidth = logTab.width;
             try {
@@ -280,8 +287,8 @@ Item {
             const row = logModel.count - 1;
             logView.positionViewAtIndex(row, ListView.Contain);
             tryVerify(() => !!logView.itemAtIndex(row));
-            compare(logView.itemAtIndex(row).text, engineTab.lastError);
-            compare(logView.itemAtIndex(row).stamp, "12:34:56.789");
+            compare(findChild(logView.itemAtIndex(row), "journal-line").text, engineTab.lastError);
+            compare(findChild(logView.itemAtIndex(row), "journal-line").stamp, "12:34:56.789");
         }
 
         function test_journal_filters_and_reveals_error() {

@@ -8,6 +8,8 @@ import SCMixer.Theme
 Item {
     id: tab
     required property var resource
+    signal renderRequested()
+    property bool running: false
     property alias list: presetList
     property double pendingSave: 0
 
@@ -29,13 +31,29 @@ Item {
             Layout.fillWidth: true
             Label { text: "Nom du preset"; color: Theme.textSecondary }
             Styled.TextField { id: nameField; objectName: "field-preset-name"; Layout.preferredWidth: 320 }
-            Toggle { objectName: "button-save"; label: "Enregistrer la session"; onToggled: tab.pendingSave = tab.resource.save(nameField.text) }
+            Toggle { objectName: "button-save"; label: qsTr("Sauvegarder la session"); onToggled: tab.pendingSave = tab.resource.save(nameField.text) }
             Item { Layout.fillWidth: true }
         }
         Text {
             text: "Un preset est un instantané complet : sources, réglages, Master et Cue. L'appliquer remplace toute la session."
             color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            ActionButton {
+                objectName: "session-render"
+                text: qsTr("Rendu hors ligne…")
+                enabled: tab.running
+                onClicked: tab.renderRequested()
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.textSecondary
+                text: tab.running && tab.enabled ? qsTr("Dans Couloirs, rendre une source fichier en WAV après le Master.")
+                                                 : qsTr("Démarrez le moteur pour rendre une source fichier.")
+            }
         }
         ErrorBanner { Layout.fillWidth: true; text: tab.resource?.error || ""; onDismissed: tab.resource.dismissError() }
 

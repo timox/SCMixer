@@ -13,6 +13,11 @@ Item {
     property bool connected: false
     readonly property string loadError: resource?.error || ""
 
+    signal laneRequested(string lane)
+    function routingLane(message) {
+        if (!/\b(routage|routing|destination|envoi)\b/i.test(message)) return ""
+        return /\b(?:laneId|couloir|lane)["']?\s*[:=]\s*["']?([a-z0-9_-]+)(?=["',;\s)]|\.$|$)/i.exec(message)?.[1] ?? ""
+    }
     property string stream: ""
     JournalFilter { id: filtered; sourceModel: tab.resource; stream: tab.stream; query: search.text }
     JournalFilter { id: errors; sourceModel: tab.resource; stream: "errors" }
@@ -127,20 +132,32 @@ Item {
                 onMovementEnded: if (!atYEnd) follow = false
                 onCountChanged: if (follow) Qt.callLater(positionViewAtEnd)
                 ScrollBar.vertical: Styled.ScrollBar { }
-                delegate: MonoLine {
+                delegate: Column {
                     required property int index
                     required property int seq
                     required property string time
                     required property string stream
                     required property string message
                     width: ListView.view.width - 12
-                    stamp: EngineStatus.timeLabel(time)
-                    fullStamp: time
-                    source: stream
-                    marked: index === view.currentIndex && !view.follow
-                    errorLine: stream === "error" || stream === "stderr"
-                    color: Theme[EngineStatus.streamColor(stream)]
-                    text: message
+                    id: entry
+                    readonly property string lane: tab.routingLane(message)
+                    MonoLine {
+                        objectName: "journal-line"
+                        width: parent.width
+                        stamp: EngineStatus.timeLabel(entry.time)
+                        fullStamp: entry.time
+                        source: entry.stream
+                        marked: entry.index === view.currentIndex && !view.follow
+                        errorLine: entry.stream === "error" || entry.stream === "stderr"
+                        color: Theme[EngineStatus.streamColor(entry.stream)]
+                        text: entry.message
+                    }
+                    ActionButton {
+                        visible: !!entry.lane
+                        enabled: tab.connected
+                        text: qsTr("Ouvrir le couloir %1").arg(entry.lane)
+                        onClicked: tab.laneRequested(entry.lane)
+                    }
                 }
             }
         }

@@ -45,7 +45,25 @@ Item {
         pendingFocus = true
         applyFocus()
     }
+    property var mapRequest: null
+    function requestMap(action, lane) {
+        pendingFocus = false
+        mapRequest = {action, lane}
+        Qt.callLater(applyFocus)
+    }
     function applyFocus() {
+        const request = mapRequest
+        if (request && laneLoader.item) {
+            const map = laneLoader.item
+            if (request.action === "lane" && !map.loaded && !map.readError) return
+            mapRequest = null
+            if (request.action === "render") map.openRender()
+            else if (map.lanes.some(l => l.id === request.lane)) {
+                closeInspector()
+                map.openLane(request.lane)
+            } else map.message = qsTr("Couloir introuvable · %1").arg(request.lane)
+            return
+        }
         if (!pendingFocus || !laneLoader.item) return
         const lane = laneLoader.item.lanes.find(l => scope === "source" ? l.sourceId === sourceId : l.outputId === output)
         if (!lane) return
@@ -94,6 +112,7 @@ Item {
         id: laneLoader
         anchors.fill: parent
         active: tab.visible
+        onActiveChanged: if (!active) tab.mapRequest = null
         onLoaded: Qt.callLater(tab.applyFocus)
         sourceComponent: LaneView {
             renderRate: tab.store?.engine?.audioClock?.sampleRate ?? 0
@@ -106,6 +125,7 @@ Item {
             client: tab.client
             running: tab.store?.engine.status === "running"
             parameters: tab.store?.parameters || ({})
+            onLoadedChanged: if (tab.mapRequest) Qt.callLater(tab.applyFocus)
             onLanesChanged: if (tab.pendingFocus) Qt.callLater(tab.applyFocus)
             onRootSelected: lane => tab.followLane(lane)
             onSettingsStageChanged: {

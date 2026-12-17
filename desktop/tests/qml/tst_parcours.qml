@@ -205,6 +205,22 @@ TestCase {
         mouseClick(bouton)
         compare(api.mutations, ["/api/recording/stop"])
     }
+    function test_sessionRender() {
+        const etat = JSON.parse(JSON.stringify(stateFixture))
+        etat.engine.status = "running"
+        testBridge.applyState(etat)
+        fenetre.choisir(fenetre.onglets.indexOf("Session"))
+        const link = findChild(fenetre, "session-render")
+        tryCompare(link, "visible", true)
+        verify(link.enabled)
+        link.clicked()
+        tryCompare(fenetre, "onglet", 1)
+        const dialog = findChild(fenetre, "master-render-dialog")
+        tryCompare(dialog, "visible", true)
+        verify(!findChild(dialog, "start-master-render").enabled)
+        dialog.close()
+        compare(api.mutations, [])
+    }
     function test_flecheAfficheCouloirs() {
         compare(fenetre.onglets.slice(0, 2), ["Mixage", "Couloirs"])
         const mixage = chercher(fenetre.header, item => item.text === "Mixage" && item.checkable)
@@ -253,6 +269,8 @@ TestCase {
         tryCompare(api,"mutations",["/api/processing/panic"])
         const stopLane = findChild(lock,"render-lane-recording-stop")
         verify(stopLane.visible && stopLane.enabled)
+        compare(stopLane.text, "Arrêter la prise du couloir")
+        compare(findChild(lock,"render-master-recording-stop").text, "Arrêter la prise Master")
         stopLane.clicked()
         findChild(lock,"render-master-recording-stop").clicked()
         tryCompare(api,"mutations",["/api/processing/panic","music/live/false/false","/api/recording/stop"])

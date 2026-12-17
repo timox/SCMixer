@@ -90,6 +90,7 @@ FenetrePanneaux {
                 recording: win.store.recording || ({})
                 connected: win.client.connected
                 buttonName: "render-master-recording-stop"
+                stopLabel: qsTr("Arrêter la prise Master")
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -105,7 +106,7 @@ FenetrePanneaux {
                 }
                 ActionButton {
                     objectName: "render-lane-recording-stop"
-                    text: qsTr("Arrêter la prise")
+                    text: qsTr("Arrêter la prise du couloir")
                     enabled: !!renderLock.takes[takeChoice.currentIndex]
                     onClicked: {
                         const take = renderLock.takes[takeChoice.currentIndex]
@@ -740,7 +741,13 @@ FenetrePanneaux {
                 famille: Theme.session
                 titre: "Presets"
                 ouvert: false
-                PresetsTab { anchors.fill: parent; resource: win.presetsResource; enabled: win.client.connected }
+                PresetsTab {
+                    anchors.fill: parent
+                    resource: win.presetsResource
+                    enabled: win.client.connected
+                    running: win.store.engine.status === "running"
+                    onRenderRequested: { win.ouvrir(processingPane); traitements.requestMap("render", "") }
+                }
             }
             Panneau {
                 id: routingPane
@@ -968,7 +975,7 @@ FenetrePanneaux {
                 dansOnglet: win.membres.includes(this)
                 famille: Theme.session
                 hauteurCompacte: transport.implicitHeight + 16
-                titre: "Enregistrement"
+                titre: qsTr("Prise du Master en direct")
                 ouvert: false
                 Flickable {
                     anchors.fill: parent
@@ -987,7 +994,13 @@ FenetrePanneaux {
                 famille: Theme.diagnostic
                 titre: "Journal"
                 ouvert: false
-                LogTab { id: diagnosticJournal; anchors.fill: parent; resource: win.engineLog; connected: win.client.connected }
+                LogTab {
+                    id: diagnosticJournal
+                    anchors.fill: parent
+                    resource: win.engineLog
+                    connected: win.client.connected
+                    onLaneRequested: lane => { win.ouvrir(processingPane); traitements.requestMap("lane", lane) }
+                }
             }
         }
     }
