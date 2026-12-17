@@ -41,8 +41,18 @@ Item {
     readonly property alias pointMenu: pointMenu
     readonly property var extraBands: descriptors.extraBands || []
     readonly property var activeBands: extraBands.filter(function (band) { return page.value[band + "Enabled"] === true; })
-    readonly property string editedBand: columns.some(c => c.band === selectedBand) ? ""
-        : activeBands.includes(selectedBand) ? selectedBand : (activeBands[0] || "")
+    readonly property string editedBand: {
+        const current = activeBands.includes(selectedBand) ? selectedBand : ""
+        const query = body.filterText.trim().toLowerCase()
+        if (query) {
+            const matches = band => pointKeys(band, true).some(key =>
+                ((field(key)?.label || "") + " " + key).toLowerCase().includes(query))
+            if (current && matches(current)) return current
+            return activeBands.find(matches) || ""
+        }
+        if (columns.some(c => c.band === selectedBand)) return ""
+        return current || activeBands[0] || ""
+    }
     property bool commonOpen: false
     onDspTargetChanged: { selectedBand = ""; commonOpen = false }
 
@@ -306,7 +316,7 @@ Item {
                             width: Theme.eqHandleSize; height: width; radius: width/2
                             x: (drag.dragging ? preview.x : responseGraph.xOf(page.value[band+"Freq"] ?? frequency?.min ?? 20)) - width/2
                             y: (drag.dragging ? preview.y : responseGraph.yOf(Contract.played(gain,page.value,page.value[band])?.value ?? 0)) - height/2
-                            color: modelData.color; border.color: page.selectedBand === band ? Theme.textStrong : Theme.bgInset; border.width: 2
+                            color: modelData.color; border.color: activeFocus || page.selectedBand === band ? Theme.textStrong : Theme.bgInset; border.width: 2
                             activeFocusOnTab: true
                             Accessible.role: Accessible.Button
                             Accessible.name: page.field(band)?.label || band

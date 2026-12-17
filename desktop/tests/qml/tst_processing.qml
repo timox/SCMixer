@@ -1379,7 +1379,10 @@ Rectangle {
                 mouseClick(handle)
                 tryVerify(() => mid.expanded && !low.expanded)
                 const bass = child(eq,"graph-handle-low")
+                const idleBorder = String(bass.border.color)
                 bass.forceActiveFocus()
+                tryVerify(() => bass.activeFocus && String(bass.border.color) !== idleBorder)
+                verify(mid.expanded)
                 keyClick(Qt.Key_Space)
                 tryVerify(() => !mid.expanded && low.expanded)
                 compare(puts().length + patches().length,0)
@@ -1834,6 +1837,24 @@ Rectangle {
                 compare(change.body,output ? {bypass:true} : {bypass:false, inserted:true})
                 compare(control.editor.checked, output, "l'état affiché reste celui confirmé par l'API")
             }
+        }
+
+        function test_eqSearchAfterFixedBandSelection() {
+            tab.workspace.page = "eq"
+            const state = clone(stateFixture)
+            state.sources[0].processing.eq.band1Enabled = true
+            state.sources[0].processing.eq.band2Enabled = true
+            testBridge.applyState(state)
+            const panel = child(page(), "eq-extra-band")
+            const filter = child(page(), "stage-filter")
+            page().selectedBand = "low"
+            verify(!panel.visible)
+            for (const key of ["band1Freq", "band2Freq"]) {
+                filter.text = key
+                tryVerify(() => panel.visible && !!panel.control(key))
+            }
+            filter.text = ""
+            verify(!panel.visible && child(page(), "eq-low").expanded)
         }
 
         function test_eqAddsEditsAndRemovesExtraNotch() {
