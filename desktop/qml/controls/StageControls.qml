@@ -10,7 +10,7 @@ import "Contract.js" as Contract
 // alimente uniquement les courbes d’aperçu. La valeur affichée reste celle du moteur.
 // rows (page d'étape, lot 5) : un réglage par ligne, sans carte ; filter ne garde que les réglages dont
 // le libellé contient le texte ; hideState retire le champ d'état quand l'en-tête de page le porte.
-// En lignes, un titre de groupe est un SectionLabel (lot 3), sans repli.
+// En lignes, un titre de groupe est un SectionLabel (lot 3), sauf si la page pilote le repli avec toggleSection.
 Rectangle {
     id: panel
     property var dspLibrary: null
@@ -27,6 +27,7 @@ Rectangle {
     property var appliedVariant: null
     property bool collapsible: false
     property bool expanded: true
+    property var toggleSection: null
     property bool advancedOpen: false
     property bool rows: true
     property bool hideState: false
@@ -175,21 +176,25 @@ Rectangle {
             }
             SectionLabel {
                 height: Theme.subtleHeight
-                visible: panel.title !== "" && panel.rows
+                visible: panel.title !== "" && panel.rows && !panel.toggleSection
                 text: panel.title
             }
             SectionButton {
                 objectName: "toggle-stage-controls"
-                visible: panel.title !== "" && panel.collapsible && !panel.rows
+                visible: panel.title !== "" && panel.collapsible && (!panel.rows || !!panel.toggleSection)
                 title: panel.title
                 titleColor: panel.active ? panel.titleColor : Theme.textSecondary
                 expanded: panel.expanded
-                onClicked: panel.expanded = !panel.expanded
+                onClicked: {
+                    if (panel.toggleSection) panel.toggleSection()
+                    else panel.expanded = !panel.expanded
+                }
             }
             Repeater {
                 id: barRepeater
                 model: panel.barModel
                 delegate: ParameterControl {
+                    visible: !panel.toggleSection || panel.expanded
                     required property var modelData
                     descriptor: modelData
                     row: panel.rows
@@ -205,7 +210,7 @@ Rectangle {
             }
             ActionButton {
                 objectName: "button-reset"
-                visible: panel.resettable && !!panel.dspTarget && panel.stage !== ""
+                visible: (!panel.toggleSection || panel.expanded) && panel.resettable && !!panel.dspTarget && panel.stage !== ""
                 enabled: panel.enabled
                 label: "↺"
                 Accessible.name: panel.resetHint

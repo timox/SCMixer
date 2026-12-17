@@ -1407,6 +1407,82 @@ Rectangle {
             compare(tab.workspace.page, "input", "première page = premier étage");
         }
 
+        function test_detachedCurveInspector() {
+            const id = stateFixture.sources[0].id
+            const stages = ["eq","hp","lp"]
+            targets.laneData = [{id:"music",name:"Renoise",kind:"source",sourceId:id,width:2,revision:1,
+                steps:stages.map(stage => ({id:"curve-"+stage,stage,type:"processing",model:stage}))}]
+            openMap()
+            tab.focusTarget(id,false,"eq")
+            tryVerify(() => tab.settingsVisible && tab.workspace.page === "eq")
+            const view = laneView()
+            const inspector = child(view,"lane-inspector-panel")
+            try {
+                waitForPolish(view); waitForRendering(view)
+                const eq = page()
+                const graph = child(eq,"graph-eq")
+                tryVerify(() => graph.visible && graph.height > 0)
+                verify(testBridge.captureMeasures(root.Window.window,"eq-ancre"))
+                mouseClick(child(eq,"graph-handle-mid"))
+                tryVerify(() => child(eq,"eq-mid").expanded)
+                inspector.flottant = true
+                const win = inspector.fenetreFlottante
+                tryCompare(win,"visible",true)
+                win.width = 1200
+                win.height = 760
+                tryVerify(() => eq.width > 840)
+                waitForPolish(eq); waitForRendering(eq)
+                verify(child(eq,"eq-mid").expanded)
+                verify(testBridge.captureMeasures(win,"eq-detache"))
+                for (const stage of ["hp","lp"]) {
+                    view.select(view.rows[0],view.rows[0].steps.find(s => s.stage === stage))
+                    tryVerify(() => tab.workspace.page === stage && !!child(page(),"graph-filter")?.visible)
+                }
+                inspector.flottant = false
+                tryVerify(() => !!child(page(),"graph-filter")?.visible)
+                compare(puts().length + patches().length,0)
+            } finally { inspector.flottant = false; root.Window.window.requestActivate(); view.forceActiveFocus(); root.standalone = true }
+        }
+
+        function test_curveFirstInInspector() {
+            const original = root.width
+            tab.workspace.pick("eq")
+            waitForPolish(tab.workspace); waitForRendering(tab.workspace)
+            root.width -= page().width - 550
+            try {
+                for (const stage of ["hp","lp","inputCompressor","eq"]) {
+                    tab.workspace.pick(stage)
+                    waitForPolish(tab.workspace); waitForRendering(tab.workspace)
+                    const graph = child(page(),stage === "eq" ? "graph-eq" : stage === "inputCompressor" ? "graph-transfer" : "graph-filter")
+                    const panel = child(page(),"stage-panel")
+                    tryVerify(() => graph.visible && graph.height > 0 && graph.mapToItem(page(),0,graph.height).y <= panel.mapToItem(page(),0,0).y, 2000,stage)
+                }
+                const eq = page()
+                const mid = child(eq,"eq-mid"), low = child(eq,"eq-low")
+                verify(!mid.expanded && !low.expanded && !child(eq,"eq-common").expanded)
+                const handle = child(eq,"graph-handle-mid")
+                mouseClick(handle)
+                tryVerify(() => mid.expanded && !low.expanded)
+                const bass = child(eq,"graph-handle-low")
+                const idleBorder = String(bass.border.color)
+                bass.forceActiveFocus()
+                tryVerify(() => bass.activeFocus && String(bass.border.color) !== idleBorder)
+                verify(mid.expanded)
+                keyClick(Qt.Key_Space)
+                tryVerify(() => !mid.expanded && low.expanded)
+                compare(puts().length + patches().length,0)
+                root.width = original
+                waitForPolish(tab.workspace); waitForRendering(tab.workspace)
+                const graph = child(eq,"graph-eq"), panel = child(eq,"stage-panel")
+                tryVerify(() => graph.mapToItem(eq,graph.width,0).x <= panel.mapToItem(eq,0,0).x)
+                verify(low.expanded)
+                const toggle = child(mid,"toggle-stage-controls")
+                verify(toggle.visible)
+                toggle.clicked()
+                verify(mid.expanded && !low.expanded)
+            } finally {root.width = original}
+        }
+
         function test_eqHandleAdjustsFrequencyAndGainTogether() {
             tab.workspace.page = "eq";
             const handle = child(page(),"graph-handle-mid");
@@ -1846,6 +1922,24 @@ Rectangle {
                 compare(change.body,output ? {bypass:true} : {bypass:false, inserted:true})
                 compare(control.editor.checked, output, "l'état affiché reste celui confirmé par l'API")
             }
+        }
+
+        function test_eqSearchAfterFixedBandSelection() {
+            tab.workspace.page = "eq"
+            const state = clone(stateFixture)
+            state.sources[0].processing.eq.band1Enabled = true
+            state.sources[0].processing.eq.band2Enabled = true
+            testBridge.applyState(state)
+            const panel = child(page(), "eq-extra-band")
+            const filter = child(page(), "stage-filter")
+            page().selectedBand = "low"
+            verify(!panel.visible)
+            for (const key of ["band1Freq", "band2Freq"]) {
+                filter.text = key
+                tryVerify(() => panel.visible && !!panel.control(key))
+            }
+            filter.text = ""
+            verify(!panel.visible && child(page(), "eq-low").expanded)
         }
 
         function test_eqAddsEditsAndRemovesExtraNotch() {

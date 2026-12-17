@@ -12,13 +12,15 @@ import SCMixer.Theme
 // de stageSettingsWidth à droite. En-tête : grande pastille, titre, contexte mono, un seul interrupteur
 // (l'état publié par le catalogue). Onglets Réglages, Fiche DSP et Variantes ; filtre des réglages,
 // compteur et « Tout réinitialiser » au-dessus des groupes (sections = StageControls de la page).
-// Sous la largeur des deux colonnes, la courbe passe sous les réglages et la page défile en entier.
+// En colonne, la courbe précède les réglages. Les indicateurs secondaires gardent leur place en bas.
 // embedded : sans en-tête ni carte, une colonne (bandes du compresseur multibande).
 Item {
     id: body
     property Item graph: null
     property bool hasGraph: !!graph
     property bool embedded: false
+    property bool graphFirst: hasGraph && !embedded
+    readonly property bool stackedGraph: graphFirst && !wide
     property string title: ""
     property string context: ""
     property var descriptors: ({ fields: [] })
@@ -32,7 +34,7 @@ Item {
     readonly property alias filterText: filter.text
     default property alias content: settingsColumn.data
 
-    readonly property bool wide: !embedded && width >= Theme.stageSettingsWidth + Theme.fieldWidth + Theme.space4
+    readonly property bool wide: !embedded && width >= Theme.stageSettingsWidth + (graphFirst ? Theme.eqGraphHeight : Theme.fieldWidth) + Theme.space4
     readonly property var stateField: descriptors?.state || null
     readonly property bool active: Contract.active(descriptors, value, unavailable)
     readonly property int shownCount: sections.reduce((sum, section) => sum + (section?.shownCount ?? 0), 0)
@@ -88,7 +90,7 @@ Item {
         Item {
             id: graphHost
             visible: body.hasGraph
-            Layout.row: body.wide ? 0 : 1
+            Layout.row: body.wide || body.stackedGraph ? 0 : 1
             Layout.column: 0
             Layout.fillWidth: true
             Layout.fillHeight: body.wide
@@ -98,7 +100,7 @@ Item {
         Rectangle {
             id: panel
             objectName: "stage-panel"
-            Layout.row: 0
+            Layout.row: body.stackedGraph ? 1 : 0
             Layout.column: body.wide ? 1 : 0
             Layout.fillWidth: !body.wide || !body.hasGraph
             Layout.fillHeight: body.wide

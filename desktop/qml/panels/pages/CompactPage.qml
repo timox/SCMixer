@@ -55,6 +55,7 @@ Item {
         store: page.store
         sections: [controls]
         hasGraph: page.indicator === "stereo"
+        graphFirst: false
         StageControls {
             dspLibrary: page.dspLibrary
             id: controls
