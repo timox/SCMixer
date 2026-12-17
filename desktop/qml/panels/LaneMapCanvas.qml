@@ -48,6 +48,18 @@ Item {
     objectName: "lane-map-canvas"
     clip: true
     property int built: 0
+    property Item hoveredEnd: null
+    property Item focusedEnd: null
+    readonly property string highlightedSend: (hoveredEnd || focusedEnd)?.sendId ?? ""
+    function frameSpot(item) {
+        if (zoom * item.width >= 24) return
+        const center = item.mapToItem(world, item.width/2, item.height/2)
+        pan.cancelFlick()
+        automatic = false
+        zoom = 1
+        pan.contentX = center.x
+        pan.contentY = center.y
+    }
     readonly property var chainLinks: {
         if (built < 0) return []
         const result = []
@@ -357,9 +369,9 @@ Item {
                         z: -1
                         preferredRendererType: Shape.CurveRenderer
                         ShapePath {
-                            strokeColor: chainLink.modelData.mute ? Theme.textMuted : Theme.accent
+                            strokeColor: map.highlightedSend === chainLink.modelData.id ? Theme.focusRing : chainLink.modelData.mute ? Theme.textMuted : Theme.accent
                             strokeStyle: chainLink.modelData.mute ? ShapePath.DashLine : ShapePath.SolidLine
-                            strokeWidth: Theme.laneMapLinkWidthSelected
+                            strokeWidth: Theme.laneMapLinkWidthSelected + (map.highlightedSend === chainLink.modelData.id ? Theme.focusRingWidth : 0)
                             fillColor: "transparent"
                             PathSvg { path: chainLink.modelData.path }
                         }

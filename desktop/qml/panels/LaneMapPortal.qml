@@ -58,7 +58,8 @@ AbstractButton {
     objectName: "lane-portal-" + node.id
     hoverEnabled: true
     Accessible.name: navigable ? qsTr("%1 %2 · %3 · %4").arg(direction).arg(title).arg(tag[0]).arg(subtitle + " · " + level) : title + " · " + subtitle
-    onClicked: if (navigable) view.openLane(target)
+    Accessible.description: navigable ? qsTr("Régler cet envoi. Utilisez la flèche pour cadrer le couloir.") : ""
+    onClicked: if (navigable) view.editDestinations(sending ? node.owner : node.lane, sending ? node.target : node.owner)
     TapHandler {
         acceptedButtons: Qt.RightButton
         onTapped: eventPoint => portal.menuRequested(portal, eventPoint.position)
@@ -95,6 +96,21 @@ AbstractButton {
             spacing: Theme.space2
             width: portal.width - 2 * Theme.space3
             Rectangle {
+                AbstractButton {
+                    id: navigate
+                    objectName: "lane-go-" + portal.node.id
+                    visible: portal.navigable
+                    anchors.centerIn: parent
+                    width: parent.width
+                    height: Math.max(parent.height, 24)
+                    Accessible.name: qsTr("Cadrer %1").arg(portal.title)
+                    onClicked: portal.view.openLane(portal.target)
+                    background: Rectangle {
+                        color: "transparent"
+                        border.color: navigate.visualFocus ? Theme.focusRing : "transparent"
+                        border.width: Theme.focusRingWidth
+                    }
+                }
                 width: tagText.implicitWidth + 2 * Theme.space1
                 height: tagText.implicitHeight
                 radius: Theme.radiusTag
@@ -163,5 +179,5 @@ AbstractButton {
         }
     }
     ToolTip.visible: (hovered || visualFocus) && navigable
-    ToolTip.text: Accessible.name + "\n" + qsTr("Ouvrir la carte de %1 · clic droit : actions").arg(title)
+    ToolTip.text: Accessible.name + "\n" + Accessible.description
 }

@@ -47,7 +47,15 @@ Item {
     }
     readonly property real chrome: Theme.laneMapGroupHeaderHeight + Theme.laneMapGroupPadding
     readonly property real pad: Theme.laneMapGroupPadding
-    property string hoveredPortal: ""
+    readonly property string hoveredPortal: map?.nodes.find(n => n.kind === "send" ?
+        laneId + "→" + n.target === canvas.highlightedSend :
+        n.kind === "arrival" && n.lane + "→" + laneId === canvas.highlightedSend)?.id ?? ""
+    function endpoint(id) {
+        const node = map?.nodes.find(n => n.id === id)
+        if (node?.step) return view.title(view.lanes.find(l=>l.id === node.owner) ?? lane, node.step)
+        if (node?.kind === "physical") return qsTr("Sorties physiques")
+        return node?.name || (node?.kind === "spectrum" ? qsTr("Mesures") : lane?.name || id)
+    }
     objectName: "lane-map-lane-" + laneId
     visible: !!map
     width: layout.width + 2 * pad
@@ -313,15 +321,15 @@ Item {
                 z: 3
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button
-                Accessible.name: qsTr("Ajouter sur cette connexion")
-                function open() { laneItem.canvas.menus.openLink(modelData, spot, Qt.point(width/2,height/2), laneItem.laneId) }
+                Accessible.name: qsTr("Insérer entre %1 et %2").arg(laneItem.endpoint(modelData.source)).arg(laneItem.endpoint(modelData.target))
+                function open() { laneItem.canvas.frameSpot(spot); laneItem.canvas.menus.openLink(modelData, spot, Qt.point(width/2,height/2), laneItem.laneId) }
                 Keys.onReturnPressed: open()
                 Keys.onSpacePressed: open()
                 Accessible.onPressAction: open()
                 HoverHandler { id: spotHover }
                 TapHandler {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onTapped: eventPoint => laneItem.canvas.menus.openLink(spot.modelData, spot, eventPoint.position, laneItem.laneId)
+                    onTapped: spot.open()
                 }
                 Rectangle {
                     objectName: "lane-hidden-" + spot.modelData.id
@@ -350,12 +358,12 @@ Item {
                     width: Theme.laneMapHandleSize + Theme.space1
                     height: width
                     radius: width / 2
-                    border.color: Theme.accent
-                    border.width: Theme.focusRingWidth
+                    border.color: spot.activeFocus || spotHover.hovered || spot.target ? Theme.accent : Theme.actionBorder
+                    border.width: spot.activeFocus ? Theme.focusRingWidth : 1
                     Text {
                         anchors.centerIn: parent
                         text: "+"
-                        color: Theme.accent
+                        color: spot.activeFocus || spotHover.hovered || spot.target ? Theme.accent : Theme.textSecondary
                         font.pixelSize: Theme.fontCaption
                     }
                 }
@@ -502,7 +510,15 @@ Item {
                         node: node.modelData
                         lane: laneItem.lane
                         lit: laneItem.hoveredPortal === node.modelData.id
-                        onHoveredChanged: laneItem.hoveredPortal = hovered ? node.modelData.id : (laneItem.hoveredPortal === node.modelData.id ? "" : laneItem.hoveredPortal)
+                        readonly property string sendId: sending ? laneItem.laneId + "→" + target : target + "→" + laneItem.laneId
+                        onHoveredChanged: {
+                            if (hovered && navigable) laneItem.canvas.hoveredEnd = this
+                            else if (laneItem.canvas.hoveredEnd === this) laneItem.canvas.hoveredEnd = null
+                        }
+                        onActiveFocusChanged: {
+                            if (activeFocus && navigable) laneItem.canvas.focusedEnd = this
+                            else if (laneItem.canvas.focusedEnd === this) laneItem.canvas.focusedEnd = null
+                        }
                         onMenuRequested: (item, position) => laneItem.canvas.menus.openPortal(node.modelData, laneItem.laneId, item, position)
                         readonly property string placementId: node.modelData.kind === "send" ? "#routing" : node.modelData.id
                         onDragMoved: delta => laneItem.moveNode(placementId, delta)

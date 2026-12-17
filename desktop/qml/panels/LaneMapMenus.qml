@@ -429,7 +429,7 @@ Item {
         LaneMapMenuItem {
             text: menus.portal?.kind === "arrival" ? qsTr("Régler les envois de %1…").arg(menus.portal?.name ?? "") : qsTr("Régler les envois…")
             enabled: menus.view.editable
-            onTriggered: menus.view.editDestinations(menus.portal.kind === "arrival" ? menus.portal.lane : menus.portalLane)
+            onTriggered: menus.view.editDestinations(menus.portal.kind === "arrival" ? menus.portal.lane : menus.portalLane, menus.portal.kind === "arrival" ? menus.portalLane : menus.portal.target)
         }
     }
 

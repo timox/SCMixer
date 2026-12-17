@@ -82,7 +82,7 @@ Column {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.textSecondary
-            text: qsTr("Après la somme, traitez les voies 1–2. À 0 dB par paire, la somme peut saturer. Séparation limitée à six paires.")
+            text: (pairLevel.currentIndex === 0 ? qsTr("Choisissez le gain pour sommer ou séparer. ") : "") + qsTr("Après la somme, traitez les voies 1–2. À 0 dB par paire, la somme peut saturer. Séparation limitée à six paires.")
         }
     }
     Label {

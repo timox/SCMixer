@@ -76,17 +76,29 @@ function destination(d) {
 }
 
 function parsePairs(text, sourceWidth, targetWidth) {
-    if (!(sourceWidth > 0 && targetWidth > 0)) return null
+    return inspectPairs(text, sourceWidth, targetWidth).pairs ?? null
+}
+function inspectPairs(text, sourceWidth, targetWidth, targetName = qsTr("Destination")) {
+    if (!(sourceWidth > 0 && targetWidth > 0)) return {hint: qsTr("Largeur de canal indisponible.")}
     const pairs = [], seen = new Set()
     for (const token of text.trim().split(/[,;]+/)) {
         const match = /^(\d+)\s*(?:→|-?>|:)\s*(\d+)$/.exec(token.trim())
-        if (!match) return null
+        if (!match) return {hint: qsTr("Saisissez départ:arrivée, par exemple 1:1, 2:2.")}
         const from = Number(match[1]), to = Number(match[2]), key = from + "/" + to
-        if (from < 1 || from > sourceWidth || to < 1 || to > targetWidth || seen.has(key)) return null
+        if (from < 1 || from > sourceWidth) return {hint: qsTr("Canal source %1 inexistant. Choisissez de 1 à %2.").arg(from).arg(sourceWidth)}
+        if (to < 1 || to > targetWidth) return {hint: qsTr("%1 · canal %2 inexistant. Entrées de 1 à %3.").arg(targetName).arg(to).arg(targetWidth)}
+        if (seen.has(key)) return {hint: qsTr("Paire %1:%2 répétée.").arg(from).arg(to)}
         pairs.push({from,to})
         seen.add(key)
     }
-    return pairs
+    const outputs = new Set()
+    const sums = new Set()
+    for (const p of pairs) {
+        if (outputs.has(p.to)) sums.add(p.to)
+        outputs.add(p.to)
+    }
+    const hint = pairs.map(p => qsTr("%1 vers %2").arg(p.from).arg(p.to)).join(", ")
+    return {pairs, hint: hint + (sums.size ? qsTr(" · Somme sur %1").arg(Array.from(sums).join(", ")) : "")}
 }
 // Correspondance proposée par défaut : canal à canal, ou un bus mono réparti sur tous les canaux de la destination.
 function defaultPairs(sourceWidth, targetWidth) {

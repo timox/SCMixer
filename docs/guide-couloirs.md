@@ -24,7 +24,7 @@ Le bloc **Routage** regroupe les envois. Cliquez sur **Régler** pour modifier l
 
 ![Exemple Qt avec envoi actif vers le Master et envoi muet vers Cue](images/scmixer-renvois.png)
 
-Cliquez sur **Vers Master** pour cadrer la destination. Dans le Master, **Depuis rerenoise** ramène à la source. La flèche suit le signal de gauche à droite. La couleur indique le type du couloir à rejoindre. Le trait discontinu et la mention **muet** signalent un envoi coupé qui reste accessible. Les sorties physiques gardent leur fond neutre.
+Cliquez sur la flèche **Vers** à côté de **Master** pour cadrer la destination. Dans le Master, la flèche **Depuis** ramène à la source. Cliquez sur le nom ou le niveau à chaque extrémité pour régler cet envoi. Le survol et le focus éclairent les deux extrémités. La flèche suit le signal de gauche à droite. La couleur indique le type du couloir à rejoindre. Le trait discontinu et la mention **muet** signalent un envoi coupé qui reste accessible. Les sorties physiques gardent leur fond neutre.
 
 ![Exemple Qt avec les entrées 3 et 4 envoyées vers les voies 1 et 2 du transit Voix puis vers le Master](images/scmixer-routage-transit.png)
 
@@ -116,7 +116,7 @@ Ces deux captures du banc Qt montrent la même session simulée. Quatre des dix 
 
 ## 1. Vérifier les destinations
 
-Dans le bloc **Routage** de **Renoise**, cliquez sur **Régler**. Le clic droit sur un envoi donne aussi accès à **Régler les envois…**. Dans **Destinations**, vérifiez que **Musique** est cochée. Faites la même vérification de **Musique** vers **Master**. Si Renoise alimente aussi Master directement, vous entendez deux fois son signal, dont une fois sans les traitements de Musique.
+Dans le bloc **Routage** de **Renoise**, cliquez sur **Régler**. Le clic droit sur un envoi donne aussi accès à **Régler les envois…**. Dans **Routage du couloir**, vérifiez que **Musique** est cochée. Faites la même vérification de **Musique** vers **Master**. Si Renoise alimente aussi Master directement, vous entendez deux fois son signal, dont une fois sans les traitements de Musique.
 
 Pour créer ce trajet, cliquez sur **Nouveau transit…** et créez **Musique** avec **Master** comme première destination. Dans le sélecteur, faites ensuite un clic droit sur chaque entrée à raccorder et choisissez **Régler les envois…**. Cochez **Musique** et décochez l’envoi direct vers **Master** si vous souhaitez uniquement le trajet traité.
 

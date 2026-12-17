@@ -1098,7 +1098,10 @@ Rectangle {
                 verify(inMap(view,"lane-routing-voice").visible)
                 verify(!inMap(view,"lane-routing-map-master").visible)
                 verify(testBridge.captureMeasures(root.Window.window,"transit"))
-                mouseClick(inMap(view,"lane-edit-routing-map-src"))
+                const arrival = inMap(view,"lane-portal-voice#from#map-src")
+                arrival.forceActiveFocus()
+                tryVerify(() => send.lit && arrival.lit)
+                mouseClick(arrival)
                 tryVerify(() => !!findChild(root.Window.window.contentItem,"lane-map-lane/voice")?.visible)
                 const overlay = root.Window.window.contentItem
                 compare(findChild(overlay,"lane-map-lane/voice").text,"3:1, 4:2")
@@ -1219,7 +1222,7 @@ Rectangle {
                 tryVerify(() => view.menuHost.stepMenu.opened)
                 view.menuHost.stepMenu.close()
                 // Le renvoi d'un couloir qui arrive ouvre sa carte.
-                mouseClick(inMap(view,"lane-portal-map-master#from#map-src"))
+                mouseClick(inMap(view,"lane-go-map-master#from#map-src"))
                 tryCompare(view,"currentLane","map-src")
                 tryVerify(() => !!inMap(view,"lane-map-lane-map-src") && !!inMap(view,"lane-map-lane-map-master"))
             } finally {
@@ -1237,7 +1240,11 @@ Rectangle {
                 const edge="map-split:band-2→map-sum:band-2"
                 tryVerify(() => !!inMap(view,"lane-plus-"+edge)?.visible)
                 const spot=inMap(view,"lane-spot-"+edge)
+                verify(spot.Accessible.name.includes("Insérer entre"))
+                const mapCanvas = child(view,"lane-map-canvas")
+                mapCanvas.zoom = 0.3
                 spot.open()
+                verify(spot.width * mapCanvas.zoom >= 24)
                 tryVerify(() => view.menuHost.linkMenu.opened)
                 const library=view.menuHost.linkMenu.itemAt(0)
                 compare(library.objectName,"lane-menu-library")

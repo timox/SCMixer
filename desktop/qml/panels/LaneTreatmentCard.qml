@@ -48,8 +48,8 @@ Button {
     readonly property var rows: {
         let result = card.controller?.keySettings(lane, modelData) || []
         if (modelData.stage === "input" && lane?.inputPairs?.length)
-            result.unshift([qsTr("Paires"), modelData.inputFold ? qsTr("Somme stéréo") :
-                lane.steps[1]?.mode === "pairs" ? qsTr("Séparées") : qsTr("Toutes · %1 canaux").arg(lane.width)])
+            result.unshift([lane.inputPairs.map(p => card.controller.channelRange(p, 2)).join(qsTr(" puis ")),
+                modelData.inputFold ? qsTr("Somme") : lane.steps[1]?.mode === "pairs" ? qsTr("Séparées") : qsTr("Indépendantes")])
         if (plugin && modelData.pluginWidth)
             result.push([qsTr("Canaux traités"), card.controller.channelRange(modelData.firstChannel ?? 1, modelData.pluginWidth)])
         if (modelData.stage === "laneFile") {
@@ -172,6 +172,9 @@ Button {
                     Label {
                         Layout.fillWidth: true
                         text: modelData[0]
+                        ToolTip.visible: keyHover.hovered && truncated
+                        ToolTip.text: text
+                        HoverHandler { id: keyHover }
                         elide: Text.ElideRight
                         color: Theme.textSecondary
                         font.family: Theme.fontMono

@@ -20,10 +20,21 @@ Styled.Dialog {
     function needsMap(d) {
         return d.kind === "lane" && (lane.kind === "bus" || controller.lanes.find(l => l.id === d.laneId)?.kind === "bus");
     }
-    title: qsTr("Destinations · %1").arg(lane.name)
+    property string targetId: ""
+    title: qsTr("Routage du couloir · %1").arg(lane.name)
     anchors.centerIn: Overlay.overlay
     height: Math.min(430, Overlay.overlay ? Overlay.overlay.height - 16 : 430)
     footer: Styled.DialogButtonBox {
+        ActionButton {
+            objectName: "lane-save-destinations"
+            variant: "primary"
+            text: qsTr("Appliquer les destinations")
+            enabled: editor.controller.editable && editor.lane.revision === editor.revision && editor.draft.length >= editor.controller.limits.minDestinations && !Object.keys(editor.invalidLevels).length && editor.draft.every(d => !editor.needsMap(d) || d.channelMap?.length) && JSON.stringify(editor.draft) !== JSON.stringify((editor.lane.destinations || []).map(Presentation.destination))
+            onClicked: {
+                editor.controller.setDestinations(editor.lane, editor.draft, false);
+                editor.close();
+            }
+        }
         ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
     }
     function index(d) {
@@ -54,7 +65,11 @@ Styled.Dialog {
             Layout.fillHeight: true
             clip: true
             spacing: 6
-            model: editor.lane.destinationTargets || []
+            model: {
+                const targets = editor.lane.destinationTargets || []
+                if (!editor.targetId) return targets
+                return Array.from(targets).sort((a,b) => Number(b.laneId === editor.targetId) - Number(a.laneId === editor.targetId))
+            }
             delegate: ColumnLayout {
                 id: choice
                 required property var modelData
@@ -99,6 +114,7 @@ Styled.Dialog {
                     objectName: "lane-map-" + Presentation.destinationId(choice.modelData)
                     sourceWidth: editor.lane.width
                     targetWidth: choice.modelData.width
+                    targetName: Presentation.destinationName(choice.modelData, editor.controller.lanes)
                     color: sendSheet.highlightedKeys.includes("channelMap") ? Theme.focusRing : Theme.textPrimary
                     HoverHandler {
                         onHoveredChanged: sendSheet.highlightControl("channelMap", hovered)
@@ -118,6 +134,11 @@ Styled.Dialog {
                     font.pixelSize: Theme.fontCaption
                     color: channels.pairs ? Theme.textSecondary : Theme.stateDangerText
                     text: channels.hint
+                }
+                Label {
+                    visible: choice.indexInDraft >= 0 && !editor.needsMap(choice.modelData) && choice.modelData.kind === "lane"
+                    text: qsTr("Mix stéréo · 1:1, 2:2 · fixe")
+                    color: Theme.textSecondary
                 }
                 RowLayout {
                     visible: choice.indexInDraft >= 0
@@ -177,15 +198,6 @@ Styled.Dialog {
                 })
             onClicked: openDetached()
         }
-        ActionButton {
-            objectName: "lane-save-destinations"
-            variant: "primary"
-            text: qsTr("Appliquer les destinations")
-            enabled: editor.controller.editable && editor.lane.revision === editor.revision && editor.draft.length >= editor.controller.limits.minDestinations && !Object.keys(editor.invalidLevels).length && editor.draft.every(d => !editor.needsMap(d) || d.channelMap?.length) && JSON.stringify(editor.draft) !== JSON.stringify((editor.lane.destinations || []).map(Presentation.destination))
-            onClicked: {
-                editor.controller.setDestinations(editor.lane, editor.draft, false);
-                editor.close();
-            }
-        }
+
     }
 }
