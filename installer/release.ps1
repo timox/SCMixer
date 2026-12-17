@@ -38,8 +38,11 @@ Run git @('fetch', 'origin', 'main', '--tags')
 if ((Out git @('rev-parse', 'HEAD')) -ne (Out git @('rev-parse', 'origin/main'))) { throw 'main diffère de origin/main : pousser ou mettre à jour avant la release.' }
 if ((Out git @('tag', '--list', $tag)) -ne '') { throw "L'étiquette $tag existe déjà." }
 
-$releases = & gh api --paginate 'repos/{owner}/{repo}/releases' --jq '.[].tag_name'
-if ($LASTEXITCODE -ne 0) { throw 'Impossible de vérifier les releases GitHub.' }
+Push-Location $root
+try {
+    $releases = & gh api --paginate 'repos/{owner}/{repo}/releases' --jq '.[].tag_name'
+    if ($LASTEXITCODE -ne 0) { throw 'Impossible de vérifier les releases GitHub.' }
+} finally { Pop-Location }
 if ($releases -contains $tag) { throw "La release $tag existe déjà (brouillons compris)." }
 
 Write-Host '== Tests du moteur'
