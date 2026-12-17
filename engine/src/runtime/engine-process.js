@@ -406,8 +406,13 @@ export class EngineProcess extends EventEmitter {
     this.analyzer = new Analyzer({ run: (code) => this.diagnostic(code) });
   }
 
+  get masterRenderLane() {
+    return this.#offline?.master ? this.#offline.laneId : null;
+  }
+
   state() {
     return {
+      ...(this.masterRenderLane && { masterRenderLane: this.masterRenderLane }),
       status: this.#status,
       panic: this.#ctx?.panic === true,
       error: this.#error,
@@ -1308,9 +1313,11 @@ export class EngineProcess extends EventEmitter {
   }
 
   /** Démarre l'enregistreur d'une étape dans un nouveau fichier WAV, sans modifier la session. */
-  #renderFile(lane, step, file) {
+  #renderFile(lane, step, file, render) {
     if (this.#offline) throw new ApiError('RECORDING_STATE', 409, 'Un rendu hors ligne est déjà en cours.');
-    const input = laneRenderInput(this.#session, lane, step.id);
+    const input = render
+      ? { root: lane, owner: lane.sourceId, path: render.path, width: 2 }
+      : laneRenderInput(this.#session, lane, step.id);
     if (!input)
       throw new ApiError(
         'VALIDATION',
@@ -1324,12 +1331,17 @@ export class EngineProcess extends EventEmitter {
     const options = this.#serverOptions();
     const job = {
       controller,
+      master: !!render,
       laneId: lane.id,
       stepId: step.id,
       rootId: root.id,
       state: { state: 'recording', offline: true, file, sampleFormat, sampleRate, startedAt: new Date().toISOString() },
     };
     this.#offline = job;
+    if (render) {
+      this.#laneRecordFiles.delete(step.id);
+      this.emit('state', this.state());
+    }
     const quote = (s) => JSON.stringify(s.replaceAll('\\', '/'));
     const script = quote(path.join(SC_DIR, 'lane-render.scd'));
     const prepare = (score) =>
@@ -1342,11 +1354,13 @@ export class EngineProcess extends EventEmitter {
             quote(score),
             JSON.stringify(root.kind),
             readerId ? JSON.stringify(readerId) : 'nil',
+            ...(render ? [quote(render.path)] : []),
           ].join(',') +
           ')',
       );
     job.done = renderLane({
       input: input.path,
+      interpolation: render?.interpolation,
       vstExtension: this.#ctx?.vstExtension,
       prepare,
       file,
@@ -1369,14 +1383,15 @@ export class EngineProcess extends EventEmitter {
       })
       .finally(() => {
         this.#offline = null;
+        if (render) this.emit('state', this.state());
         this.#laneRecordingChanged(lane.id, step.id);
       });
     return this.#laneRecordingChanged(lane.id, step.id);
   }
 
-  startLaneRecording(laneId, stepId, offline = false) {
+  startLaneRecording(laneId, stepId, offline = false, render) {
     return this.#serializeMutation(async () => {
-      const { lane, step } = this.#laneRecorder(laneId, stepId);
+      const { lane, step } = this.#laneRecorder(laneId, stepId, render);
       if (step.bypass)
         throw new ApiError('VALIDATION', 400, 'Réactiver l’enregistreur avant de lancer l’enregistrement.');
       if (this.#laneRecordings.has(stepId) || this.#offline?.stepId === stepId)
@@ -1403,7 +1418,7 @@ export class EngineProcess extends EventEmitter {
       this.#renderErrors.delete(stepId);
       if (offline) {
         this.#laneRecordStops.delete(stepId);
-        return this.#renderFile(lane, step, file);
+        return this.#renderFile(lane, step, file, render);
       }
       const { sampleFormat } = step.settings;
       const ctx = this.#ctx;
@@ -1471,9 +1486,16 @@ export class EngineProcess extends EventEmitter {
     this.#laneRecordTimer = null;
   }
 
-  #laneRecorder(laneId, stepId) {
+  #laneRecorder(laneId, stepId, render) {
     const lane = this.#session.lanes.find((l) => l.id === laneId);
     if (!lane) throw new ApiError('NOT_FOUND', 404, `Couloir inconnu : ${laneId}.`);
+    if (
+      stepId === 'master-render-' + laneId &&
+      lane.kind === 'source' &&
+      (render || this.#offline?.stepId === stepId)
+    ) {
+      return { lane, step: { id: stepId, settings: render } };
+    }
     const step = lane.steps.find((s) => s.id === stepId);
     if (step?.stage !== 'laneRecord')
       throw new ApiError('NOT_FOUND', 404, 'Enregistreur de fichier inconnu dans ce couloir.');
@@ -1491,6 +1513,8 @@ export class EngineProcess extends EventEmitter {
    * couloir. Les autres cas (source reconstruite par un recâblage ou un préréglage) sont relus dans scsynth.
    */
   #laneRecordingSurvives(recording, session) {
+    if (recording.stepId === 'master-render-' + recording.laneId)
+      return session.lanes.some((l) => l.id === recording.laneId);
     const lane = session.lanes.find((l) => l.steps.some((s) => s.id === recording.stepId));
     const step = lane?.steps.find((s) => s.id === recording.stepId);
     if (!step || step.bypass) return false;
@@ -1619,6 +1643,8 @@ export class EngineProcess extends EventEmitter {
   }
 
   #applyMutation(fn) {
+    if (this.masterRenderLane)
+      throw new ApiError('RECORDING_STATE', 409, 'Réglages verrouillés pendant le rendu Master.');
     return this.#transaction.apply(fn);
   }
 

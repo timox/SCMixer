@@ -185,21 +185,31 @@ Chaque démarrage crée un nouveau fichier dans le dossier des enregistrements d
 
 ### Rendre un fichier hors ligne
 
-Si la lecture décroche quand les traitements sollicitent trop le processeur, le rendu hors ligne permet de calculer le WAV au rythme de la machine. Une coupure déjà présente dans le fichier d’origine restera audible.
+**Fichier → couloir source → Mix → Master → WAV stéréo**
 
-1. Laissez le moteur démarré. Utilisez une **source fichier** ou sélectionnez un fichier dans un bloc **Lecteur de fichier** de votre couloir. Le lecteur doit être actif et peut rester en pause.
-2. Placez **Enregistreur de fichier · WAV** après le dernier effet que vous voulez entendre. Sur une branche, le bloc exporte le son de cette branche. Après **Somme**, il exporte le signal recombiné.
-3. Dans l’inspecteur, choisissez la précision, puis **Rendu hors ligne**. La position du lecteur et le réglage **Boucle** sont ignorés. Le fichier est relu une seule fois depuis le début dans une instance indépendante de SuperCollider.
-4. Attendez l’affichage du dernier fichier ou cliquez sur **Annuler le rendu**. Le WAV terminé se trouve dans le dossier des enregistrements, avec la mention `couloir-rendu-` dans son nom.
+1. Démarrez le moteur et ouvrez **Couloirs → Rendu hors ligne…**. Il faut au moins un couloir source. Inutile de lancer la lecture ou de placer un lecteur et un enregistreur sur la carte.
+2. Choisissez un fichier WAV, AIFF ou FLAC et le couloir source dont vous voulez utiliser les traitements. Ce choix ne modifie pas les entrées de la session.
+3. Choisissez l’interpolation puis la précision du WAV (16 bits, 24 bits ou 32 bits flottants). La fréquence de sortie est celle du moteur. À fréquence identique, les échantillons sont lus directement.
+4. Cliquez sur **Lancer le rendu**. Les réglages restent verrouillés pendant le calcul. **PANIC** coupe les sorties en direct. **Annuler le rendu** interrompt le calcul et supprime les fichiers temporaires.
+5. Le chemin du WAV s’affiche dans **Couloirs** à la fin. Chaque export crée un nouveau fichier dans le dossier des enregistrements.
 
-**Avec un lecteur dans le couloir**, le rendu commence à ce bloc. Son niveau et les traitements jusqu’à l’enregistreur sont pris en compte. Même si **Remplacer** est décoché, le fichier exporté exclut le son en direct et tout ce qui précède le lecteur, y compris une éventuelle source fichier. Pour enregistrer le mélange en direct, cliquez sur **Enregistrer**.
+Le fichier remplace l’entrée du couloir le temps du calcul. Les traitements actifs, les branches, le volume, la coupure et le panoramique du Mix s’appliquent. Un envoi direct à 0 dB alimente le Master avec ses traitements et son niveau de sortie. Les autres sources, les lecteurs insérés, les couloirs de transit et Cue sont exclus. Vérifiez les coupures de la source et du Master en cas de silence.
 
-Si **Rendu hors ligne** n’apparaît pas, arrêtez la prise en cours, vérifiez que le lecteur est placé avant l’enregistreur sur le même trajet et qu’il contient un fichier. Si plusieurs lecteurs alimentent le bloc, contournez ceux à exclure.
+Le calcul commence au premier échantillon et se termine à la fin du fichier. Les queues de réverbération ou de délai qui dépassent cette durée sont coupées. Pour inclure un mélange de plusieurs sources en direct, utilisez l’enregistrement en temps réel.
 
-Le rendu utilise les réglages au démarrage du calcul, la fréquence du moteur et la largeur du couloir. Il s’arrête à la fin du fichier, sans prolonger les effets. Les traitements placés après le bloc, notamment le Master, restent hors du rendu.
+#### Choisir l’interpolation
 
-Les **effets VST3** actifs avant l’enregistreur sont rouverts sans éditeur dans le moteur hors ligne. SCMixer y restaure leur programme et les paramètres automatisables. Les inserts contournés laissent passer le signal d’origine. Pour comparer, exportez une première fois avec l’effet actif, puis une seconde fois avec **Contourner**. Si un plug-in refuse la sauvegarde ou la réouverture, consultez l’erreur dans l’inspecteur. Certains effets exigent une licence permettant une seconde instance.
+| Mode | Effet lors d’un changement de fréquence |
+| --- | --- |
+| Au plus proche | Reprend l’échantillon le plus proche. Peut donner un grain numérique. |
+| Linéaire | Relie les deux échantillons voisins. Atténue les aigus. |
+| Cubique | Utilise quatre échantillons voisins. |
+| Lanczos | Utilise un sinc à trois lobes avec une fenêtre de Lanczos. |
+| Sinc · 16 lobes | Utilise une fenêtre de Blackman et limite le repliement spectral en réduisant la fréquence. |
+| Sinc · 64 lobes | Affine la transition du filtre au prix d’un calcul plus long. |
 
-Un seul rendu peut être lancé à la fois. Sur un couloir de transit ou sur le Master, le rendu nécessite un lecteur dans ce couloir ou dans une de ses branches en amont. Le rendu peut échouer si un VST3 ne se rouvre pas ou si un traitement dépend d’une commande externe. L’inspecteur signale alors l’erreur. Retirer ou contourner le bloc ou arrêter le moteur annule le calcul.
+Les trois premiers modes n’appliquent aucun filtre anti-repliement. Pour passer de 96 à 48 kHz, essayez un mode Sinc. L’interpolation s’applique au fichier avant les traitements. Elle ne modifie pas la fréquence de calcul des effets.
+
+Le changement de fréquence utilise deux WAV temporaires en flottant 32 bits. Chaque fichier doit rester sous 4 milliards d’octets. Les effets VST3 actifs sont rouverts sans éditeur dans un moteur indépendant avec leur programme et les paramètres automatisables. Certains exigent une licence pour une seconde instance. Une commande externe indisponible ou un plug-in qui refuse de se rouvrir peut empêcher le rendu.
 
 Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).

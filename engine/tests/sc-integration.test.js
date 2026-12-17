@@ -178,6 +178,37 @@ async function runWithFixture(testFile) {
       const duration = /MX-TEST-RENDER (\d+\|input)/.exec(result.output)?.[1];
       const frames = Number(duration?.split('|')[0]);
       assert.ok(frames > 0);
+      // Même fichier externe, même source en pause. Seul le gain du Master double.
+      const master = /MX-MASTER (\d+\|master\|2\|32000\|32000)/.exec(result.output)?.[1];
+      assert.ok(master);
+      const peaks = [];
+      for (const i of [0, 1]) {
+        const output = path.join(dir, 'out' + i + '.wav');
+        await renderLane({
+          file: output,
+          input: path.join(dir, 'master-input.wav'),
+          interpolation: 'sinc',
+          channels: 2,
+          sampleRate: frames,
+          sampleFormat: 'float',
+          options: { blockSize: 64, numAudioBusChannels: 2048, numWireBufs: 256, maxNodes: 1024, memSize: 65536 },
+          signal: AbortSignal.timeout(10000),
+          executable: process.env.SCSYNTH_PATH || path.join(path.dirname(sclang), 'scsynth.exe'),
+          prepare: (score) => {
+            for (const ext of frames === 32000 ? [''] : ['', '.decode'])
+              fs.copyFileSync(path.join(dir, 'master' + i + '.osc' + ext), score + ext);
+            return master;
+          },
+        });
+        const wave = fs.readFileSync(output);
+        const start = wave.indexOf('data') + 8;
+        assert.equal(wave.length - start, frames * 8);
+        let peak = 0;
+        for (let n = Math.floor(frames / 2); n < frames - 128; n++)
+          peak = Math.max(peak, Math.abs(wave.readFloatLE(start + n * 8)));
+        peaks.push(peak);
+      }
+      assert.ok(peaks[0] > 0.001 && Math.abs(peaks[1] / peaks[0] - 2) < 0.01, JSON.stringify(peaks));
       // Source écrêtée, puis lecteur de couloir avec son propre niveau et un gain en aval.
       for (const [name, expected] of [
         ['score', 0.1 * Math.tanh(0.5)],

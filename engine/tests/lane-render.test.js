@@ -95,3 +95,43 @@ test('le rendu suit la branche du prélèvement et refuse deux lecteurs à la so
   assert.equal(laneRenderInput(session, a, 'tap'), null);
   assert.equal(laneRenderInput(session, bus, 'out').readerId, 'parent');
 });
+
+test('interpolation explicite : phases, niveau continu, filtrage et séparation stéréo', async (t) => {
+  const { kernel, interpolateFile, interpolationModes } = await import('../src/runtime/render-interpolation.js');
+  const dir = await temp(t);
+  const decoded = path.join(dir, 'source.f32');
+  const source = new Float32Array(2 * 48000);
+  for (let i = 0; i < 48000; i++) {
+    source[2 * i] = 0.5;
+    source[2 * i + 1] = Math.sin((2 * Math.PI * 18000 * i) / 48000);
+  }
+  await fs.writeFile(decoded, source);
+  const results = new Set();
+  for (const mode of interpolationModes) {
+    const taps = kernel(mode, 0.25, 1.5);
+    assert.ok(Math.abs(taps.reduce((a, b) => a + b) - 1) < 1e-8);
+    const converted = path.join(dir, mode + '.wav');
+    await interpolateFile(
+      {
+        decoded,
+        converted,
+        offset: 0,
+        channels: 2,
+        frames: 22050,
+        nativeFrames: 48000,
+        nativeRate: 48000,
+        sampleRate: 22050,
+        mode,
+      },
+      new AbortController().signal,
+    );
+    const wav = await fs.readFile(converted);
+    assert.equal(wav.length, 44 + 22050 * 8);
+    results.add(wav.subarray(44, 300).toString('hex'));
+    for (let i = 128; i < 21900; i++) {
+      assert.equal(wav.readFloatLE(44 + 8 * i), 0.5);
+      if (mode.startsWith('sinc')) assert.ok(Math.abs(wav.readFloatLE(48 + 8 * i)) < 0.001);
+    }
+  }
+  assert.equal(results.size, interpolationModes.length);
+});

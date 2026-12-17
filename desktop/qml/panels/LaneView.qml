@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtCore
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import SCMixer.Style as Styled
@@ -978,6 +979,8 @@ ColumnLayout {
             }
             // Enregistreur de couloir démarré ou arrêté (sans nouvelle révision) : le couloir est relu.
             if (type === "laneRecordingChanged") {
+                if (data?.stepId === "master-render-" + data?.laneId && data.state === "stopped")
+                    view.message = data.error || (data.file ? qsTr("Rendu terminé · %1").arg(data.file) : qsTr("Rendu annulé"))
                 if (data?.laneId) {
                     view.laneQueue[data.laneId] = true;
                     laneFlush.restart();
@@ -1058,7 +1061,20 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
         ActionButton {
-            text: qsTr("Nouveau transit…")
+            objectName: "lane-render-master"
+            text: view.width < 850 ? qsTr("Rendu…") : qsTr("Rendu hors ligne…")
+            Accessible.name: qsTr("Rendu hors ligne")
+            Styled.ToolTip.visible: hovered || visualFocus
+            Styled.ToolTip.text: enabled ? qsTr("Choisir un fichier à traiter par une source et le Master.") : qsTr("Démarrez le moteur et ajoutez une source pour le rendu.")
+            enabled: view.editable && view.lanes.some(l => l.kind === "source")
+            onClicked: {
+                renderDialog.sourceId = renderDialog.sources.find(l => l.id === view.currentLane)?.id ?? ""
+                renderDialog.failure = ""
+                renderDialog.open()
+            }
+        }
+        ActionButton {
+            text: view.width < 850 ? qsTr("Transit…") : qsTr("Nouveau transit…")
             Styled.ToolTip.visible: hovered || visualFocus
             Styled.ToolTip.text: qsTr("Crée un couloir de transit pour réunir plusieurs entrées ou traiter un signal avant sa sortie.")
             objectName: "lane-new-bus"
@@ -1106,6 +1122,110 @@ ColumnLayout {
         onClicked: {
             view.readLimits();
             view.refresh();
+        }
+    }
+
+    property real renderRate: 0
+    Dialogs.FileDialog {
+        id: renderFile
+        title: qsTr("Choisir le fichier à rendre")
+        nameFilters: [qsTr("Fichiers audio (*.wav *.wave *.aif *.aiff *.flac)")]
+        onAccepted: renderDialog.inputPath = view.client.localPath(selectedFile)
+    }
+    Styled.Dialog {
+        id: renderDialog
+        objectName: "master-render-dialog"
+        title: qsTr("Rendu hors ligne")
+        anchors.centerIn: Overlay.overlay
+        readonly property var sources: view.lanes.filter(l => l.kind === "source")
+        property string sourceId: ""
+        property string inputPath: ""
+        property string failure: ""
+        property bool submitting: false
+        readonly property var selected: sources.find(l => l.id === sourceId)
+        readonly property var modes: ["nearest","linear","cubic","lanczos","sinc","sincHigh"]
+        readonly property var formats: ["int16","int24","float"]
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Theme.space2
+            ActionButton {
+                text: qsTr("Choisir le fichier d’entrée…")
+                onClicked: renderFile.open()
+            }
+            Label {
+                visible: !!text
+                Layout.fillWidth: true
+                elide: Text.ElideMiddle
+                text: renderDialog.inputPath
+            }
+            Label { text: qsTr("Couloir source") }
+            Styled.ComboBox {
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Couloir source")
+                model: renderDialog.sources.map(l => l.name)
+                displayText: currentIndex < 0 ? qsTr("Choisir un couloir source…") : currentText
+                currentIndex: renderDialog.sources.findIndex(l => l.id === renderDialog.sourceId)
+                onActivated: index => renderDialog.sourceId = renderDialog.sources[index].id
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.textSecondary
+                text: qsTr("Fichier entier → traitements du couloir → Mix → Master → WAV stéréo à %1 Hz. Envoi direct à 0 dB, sans autres sources, lecteurs, transits ni Cue.").arg(view.renderRate)
+            }
+            Label { text: qsTr("Interpolation si la fréquence diffère") }
+            Styled.ComboBox {
+                id: interpolation
+                objectName: "render-interpolation"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Interpolation")
+                model: [qsTr("Au plus proche"), qsTr("Linéaire"), qsTr("Cubique"), qsTr("Lanczos · 3 lobes"), qsTr("Sinc · 16 lobes"), qsTr("Sinc · 64 lobes")]
+                currentIndex: -1
+                displayText: currentIndex < 0 ? qsTr("Choisir l’interpolation…") : currentText
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.textSecondary
+                text: interpolation.currentIndex < 0 ? qsTr("À fréquence identique, aucune conversion.") :
+                    interpolation.currentIndex < 3 ? qsTr("Sans filtre anti-repliement. À fréquence identique, aucune conversion.") :
+                    qsTr("Filtrage anti-repliement en réduction de fréquence. Plus de lobes demandent plus de calcul.")
+            }
+            Styled.ComboBox {
+                id: precision
+                objectName: "render-precision"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Précision du WAV")
+                model: [qsTr("WAV · 16 bits"),qsTr("WAV · 24 bits"),qsTr("WAV · 32 bits flottants")]
+                currentIndex: -1
+                displayText: currentIndex < 0 ? qsTr("Choisir la précision du WAV…") : currentText
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: renderDialog.failure || qsTr("Nouveau WAV dans le dossier des enregistrements. Les réglages seront verrouillés jusqu’à la fin du calcul.")
+                color: renderDialog.failure ? Theme.mute : Theme.textSecondary
+            }
+        }
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Fermer"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            ActionButton {
+                objectName: "start-master-render"
+                text: qsTr("Lancer le rendu")
+                variant: "primary"
+                enabled: view.editable && !renderDialog.submitting && !!renderDialog.selected && !!renderDialog.inputPath && interpolation.currentIndex >= 0 && precision.currentIndex >= 0
+                onClicked: {
+                    renderDialog.submitting = true
+                    view.resources.renderMaster(renderDialog.sourceId, true, {
+                        path: renderDialog.inputPath, interpolation: renderDialog.modes[interpolation.currentIndex],
+                        sampleFormat: renderDialog.formats[precision.currentIndex]
+                    }, view, (body, error) => {
+                        renderDialog.submitting = false
+                        renderDialog.failure = error || ""
+                        if (!error) renderDialog.close()
+                    })
+                }
+            }
         }
     }
 

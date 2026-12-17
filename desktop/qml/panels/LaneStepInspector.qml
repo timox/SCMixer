@@ -144,19 +144,6 @@ Column {
                 });
             }
         }
-        ActionButton {
-            objectName: "lane-record-offline"
-            visible: inspector.step?.stage === "laneRecord" && inspector.step?.recording?.canRender === true && inspector.step.recording.state === "stopped"
-            enabled: inspector.controller.editable && inspector.step?.bypass === false
-            label: qsTr("Rendu hors ligne")
-            onClicked: {
-                const controller = inspector.controller;
-                controller.message = qsTr("Préparation du rendu…");
-                controller.resources.recordLaneStep(inspector.lane.id, inspector.step.id, true, true, controller, (body, error) => {
-                    controller.message = error || "";
-                });
-            }
-        }
         ConfirmButton {
             visible: inspector.step?.canRemove === true
             enabled: inspector.controller.editable
@@ -362,11 +349,7 @@ Column {
                 return take.error;
             if (take?.offline)
                 return qsTr("Rendu hors ligne en cours… Le WAV sera disponible à la fin du calcul.");
-            if (!take?.canRender)
-                return qsTr("Pour le rendu hors ligne, utilisez une source fichier ou placez un seul lecteur actif avant ce bloc et choisissez son fichier.");
-            if (take.readerId)
-                return qsTr("Rendu hors ligne · Du lecteur à cet enregistreur, avec le niveau du lecteur et les effets intermédiaires. Le son en direct est exclu.");
-            return qsTr("Rendu hors ligne · Une seule lecture du fichier entier avec les traitements placés avant ce bloc.");
+            return qsTr("Pour exporter un fichier avec le Master, ouvrez Rendu hors ligne… dans la barre des couloirs. Aucun bloc de lecture ou d’enregistrement à placer.");
         }
     }
     Label {

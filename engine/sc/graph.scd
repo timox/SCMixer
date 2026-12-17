@@ -320,9 +320,9 @@
 // dsp:begin mx_output_writer
 ~mxOutputWriterDef = SynthDef(\mx_output_writer, { |in, out, meterId=0, level=1|
   var sig = In.ar(in, 2);
-  SendPeakRMS.kr(sig[0], 10, 0.25, '/mx/output-meter', meterId);
-  SendPeakRMS.kr(sig[1], 10, 0.25, '/mx/output-meter', meterId + 1);
   if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
+    SendPeakRMS.kr(sig[0], 10, 0.25, '/mx/output-meter', meterId);
+    SendPeakRMS.kr(sig[1], 10, 0.25, '/mx/output-meter', meterId + 1);
     (sig * level).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };
   };
   Out.ar(out, sig * level);

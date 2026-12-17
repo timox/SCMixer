@@ -262,6 +262,13 @@ void ProcessingResources::restartLaneFile(const QString &lane, const QString &st
                       laneReply(owner, std::move(done)));
 }
 
+void ProcessingResources::renderMaster(const QString &lane, bool start, QVariantMap options, QObject *owner,
+                                       QJSValue done)
+{
+    m_client->request(start ? ApiRoutes::postLanesByIdRenderStart(lane) : ApiRoutes::postLanesByIdRenderStop(lane),
+                      owner, laneReply(owner, std::move(done)), options);
+}
+
 void ProcessingResources::recordLaneStep(const QString &lane, const QString &step, bool start, bool offline,
                                          QObject *owner, QJSValue done)
 {

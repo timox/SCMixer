@@ -226,6 +226,20 @@ TestCase {
         keyClick(Qt.Key_Space)
         compare(api.mutations, ["/api/processing/panic"])
     }
+    function test_masterRender() {
+        const etat = JSON.parse(JSON.stringify(stateFixture))
+        etat.engine.masterRenderLane = "music"
+        testBridge.applyState(etat)
+        const lock = findChild(fenetre,"master-render-lock")
+        tryCompare(lock,"visible",true)
+        compare(lock.modality,Qt.ApplicationModal)
+        verify(findChild(lock,"cancel-master-render").enabled)
+        findChild(lock,"master-render-panic").clicked()
+        tryCompare(api,"mutations",["/api/processing/panic"])
+        testBridge.applyState(stateFixture)
+        tryCompare(lock,"visible",false)
+    }
+
     function test_arretVisiblePendantPrise() {
         demarrerPriseSimulee()
         const transport = findChild(fenetre, "recording")

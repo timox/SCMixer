@@ -32,6 +32,54 @@ FenetrePanneaux {
     required property var vasio
     required property var waveformStream
 
+    Window {
+        id: renderLock
+        objectName: "master-render-lock"
+        transientParent: win
+        modality: Qt.ApplicationModal
+        flags: Qt.Dialog | Qt.CustomizeWindowHint | Qt.WindowTitleHint
+        title: qsTr("Rendu hors ligne")
+        color: Theme.bgSurface
+        readonly property string sourceLane: win.store.engine?.masterRenderLane ?? ""
+        visible: !!sourceLane && win.client.connected
+        width: Theme.dialogWidth
+        height: lockContent.implicitHeight + 2 * Theme.space6
+        onClosing: close => close.accepted = false
+        property string failure: ""
+        onVisibleChanged: failure = ""
+        ColumnLayout {
+            id: lockContent
+            anchors.fill: parent
+            anchors.margins: Theme.space6
+            Label {
+                text: qsTr("Rendu du Master en cours…")
+                color: Theme.textStrong
+                font.pixelSize: Theme.fontTitle
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: renderLock.failure || qsTr("Réglages verrouillés. PANIC coupe l’écoute en direct. Annuler interrompt le calcul et supprime le WAV temporaire.")
+                color: renderLock.failure ? Theme.mute : Theme.textSecondary
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                ActionButton {
+                    objectName: "master-render-panic"
+                    text: win.store.engine?.panic ? qsTr("Rétablir le son") : qsTr("PANIC")
+                    variant: "danger"
+                    onClicked: GlobalActions.panic()
+                }
+                Item { Layout.fillWidth: true }
+                ActionButton {
+                    objectName: "cancel-master-render"
+                    text: qsTr("Annuler le rendu")
+                    onClicked: win.processingResources.renderMaster(renderLock.sourceLane, false, {}, win, (body,error) => renderLock.failure = error || "")
+                }
+            }
+        }
+    }
+
     MeasuresContext {
         id: measures
         sources: win.store.sources

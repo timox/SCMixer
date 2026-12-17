@@ -787,6 +787,41 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
+  /api/lanes/{id}/render/start:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Couloirs]
+      summary: Rendre un fichier sur une source puis le Master stéréo
+      description: Fichier local obligatoire, une lecture entière sans boucle. Le signal remplace la prise de la source, traverse son Mix puis le Master à gain d’envoi unitaire. Les autres sources, lecteurs, transits et Cue sont exclus. Fréquence du moteur. Conversion uniquement si les fréquences diffèrent. Réglages verrouillés pendant le calcul. Suivre engineStateChanged et laneRecordingChanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [path, sampleFormat, interpolation]
+              properties:
+                path: { type: string, minLength: 1, description: Chemin absolu vers un WAV, AIFF ou FLAC. }
+                sampleFormat: { type: string, enum: [int16, int24, float] }
+                interpolation: { type: string, enum: [nearest, linear, cubic, lanczos, sinc, sincHigh] }
+      responses:
+        '200': { description: Rendu en cours, content: { application/json: { schema: { $ref: '#/components/schemas/LaneRecording' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/lanes/{id}/render/stop:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Couloirs]
+      summary: Annuler le rendu Master de cette source
+      responses:
+        '200': { description: Rendu arrêté, content: { application/json: { schema: { $ref: '#/components/schemas/LaneRecording' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/steps/{stepId}/record/start:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -2056,6 +2091,7 @@ components:
         solo: { type: boolean }
         sidechainSourceId: { type: string, description: Source de commande avant fader. }
         removeReason: { type: string, readOnly: true }
+        masterRender: { $ref: '#/components/schemas/LaneRecording', readOnly: true }
         instrumented: { $ref: '#/components/schemas/LaneMeterHint' }
         destinationMeters: { type: array, readOnly: true, items: { $ref: '#/components/schemas/LaneMeterHint' } }
         destinationTargets:
@@ -2939,6 +2975,7 @@ components:
       required: [status, error, scsynthPid, timoxVasio, audioClock, routing, models, panic, expectedInputChannels, openInputChannels, inputLatencyMs, outputLatencyMs]
       properties:
         status: { type: string, enum: [stopped, starting, waitingTimox, restoring, running, stopping, failed] }
+        masterRenderLane: { type: string, description: Couloir source en rendu Master, absent hors calcul. }
         panic: { type: boolean, description: "Coupure transitoire confirmée du groupe de sorties Master et Cue. False lorsque le moteur est arrêté ou vient de redémarrer." }
         error: { type: [string, 'null'] }
         scsynthPid: { type: [integer, 'null'] }

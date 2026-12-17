@@ -1,31 +1,50 @@
-// Snapshot the running audio group in server order. Keep private bus numbers, but
-// replace the recorder with the existing lane tap writing to NRT output bus zero.
-{ |ownerId, stepId, filename, scope="source", readerId|
+// Snapshot the running groups in server order. A Master export uses the external
+// file, source Mix and Master writer. Legacy tap exports stop at their recorder.
+{ |ownerId, stepId, filename, scope="source", readerId, renderPath|
   var owner = switch(scope.asSymbol,
     \source, { ~mxSources[ownerId] }, \bus, { ~mxLaneBuses[ownerId] }, \output, { ~mxOutputs[ownerId.asSymbol] });
-  var program = owner[\laneProgram], record = program[\records][stepId];
+  var full = renderPath.notNil, master = ~mxOutputs[\master];
+  var program = owner[\laneProgram] ? (), record = if(full.not) { program[\records][stepId] };
   var group = owner[\group] ?? { ~mxOutputGroup }, width = owner[\width] ? 2;
   var nodes = owner[\nodes] ? (), stages = owner[\order] ?? { nodes.keys };
   var reader = if(readerId.notNil) { program[\files][readerId] } { owner[\file] };
-  var path = reader !? { reader[\path] }, file = path !? { SoundFile.openRead(path) }, frames, channels;
-  var direct, finish, block = ~mxServer.options.blockSize;
-  var answer, cond = Condition(false), resp, cursor = 2, parseNode, chain = List.new;
+  var path = renderPath ?? { reader !? { reader[\path] } }, file = path !? { SoundFile.openRead(path) }, frames, channels;
+  var direct, finish, query, nativeRate, nativeFrames, block = ~mxServer.options.blockSize;
+  var answer, cursor = 2, parseNode, chain = List.new;
   var commands = List.new, defs = Set.new, found = false, started = false, add, insert, pending;
   if(file.isNil) { Error("Fichier audio illisible").throw };
   channels = file.numChannels;
+  nativeRate = file.sampleRate; nativeFrames = file.numFrames;
   frames = (file.numFrames * (~mxServer.sampleRate / file.sampleRate)).round.asInteger;
   direct = (channels == width) and: { file.sampleRate == ~mxServer.sampleRate };
   file.close;
+  if(full) {
+    direct = true;
+    if(channels > 256 or: { channels <= 0 }) { Error("Nombre de canaux du fichier incompatible").throw };
+    // Decode at the original rate before the explicit interpolation pass.
+    if(nativeRate != ~mxServer.sampleRate) {
+      var decode = SynthDef(\mxDecodeFile, { Out.ar(0, In.ar(channels, channels)) });
+      File.use(filename ++ ".decode.scsyndef", "wb", { |f| f.write(decode.asBytes) });
+      Score.write([[0,[\d_load,filename ++ ".decode.scsyndef"]],
+        [0,[\s_new,\mxDecodeFile,1000,0,0]],
+        [(nativeFrames.roundUp(block) + (block / 2)) / nativeRate,[0]]],filename ++ ".decode",(tempo:1))
+    }
+  };
   if(frames <= 0) { Error("Fichier audio vide").throw };
-  resp = OSCFunc({ |msg|
-    if(msg[2] == group.nodeID) { answer = msg; cond.test = true; cond.signal }
-  }, '/g_queryTree.reply', ~mxServer.addr);
-  protect {
-    ~mxServer.sendMsg('/g_queryTree', group.nodeID, 1);
-    SystemClock.sched(5, {cond.test = true; cond.signal; nil});
-    cond.wait
-  } { resp.free };
-  if(answer.isNil) { Error("Aucune réponse du groupe audio").throw };
+  query = { |target|
+    var cond = Condition(false), resp;
+    answer = nil; cursor = 2;
+    resp = OSCFunc({ |msg|
+      if(msg[2] == target.nodeID) { answer = msg; cond.test = true; cond.signal }
+    }, '/g_queryTree.reply', ~mxServer.addr);
+    protect {
+      ~mxServer.sendMsg('/g_queryTree', target.nodeID, 1);
+      SystemClock.sched(5, {cond.test = true; cond.signal; nil});
+      cond.wait
+    } { resp.free };
+    if(answer.isNil) { Error("Aucune réponse du groupe audio").throw };
+  };
+  query.(group);
   add = { |def, vals|
     var name = def.name, pairs = List.new, node;
     if(defs.includes(name).not) {
@@ -87,7 +106,7 @@
     cursor = cursor + 2;
     if(size < 0) {
       var name = answer[cursor].asSymbol, count = answer[cursor+1], vals = ();
-      var info = program[\info][id], kind = info !? { info[\kind] };
+      var info = program[\info] !? { |table| table[id] }, kind = info !? { info[\kind] };
       var stage = stages.detect { |key| nodes[key].notNil and: { nodes[key].nodeID == id } };
       cursor = cursor + 2;
       count.do { vals[answer[cursor].asSymbol] = answer[cursor+1]; cursor = cursor + 2 };
@@ -95,6 +114,18 @@
     } { size.do { parseNode.value } }
   };
   parseNode.value;
+  if(full) {
+    var sourceChain = chain, first, last;
+    // The output group also contains Cue. Only take nodes between the Master endpoints.
+    program = master[\laneProgram] ? (); nodes = master[\nodes]; stages = nodes.keys;
+    chain = List.new;
+    query.(~mxOutputGroup);
+    parseNode.value;
+    first = chain.detectIndex { |item| item[\id] == master[\reader].nodeID };
+    last = chain.detectIndex { |item| item[\id] == master[\writer].nodeID };
+    if(first.isNil or: { last.isNil } or: { first >= last }) { Error("Master introuvable").throw };
+    chain = sourceChain ++ chain.copyRange(first,last);
+  };
   if(readerId.notNil) {
     var first = chain.detectIndex { |item| item[\id] == reader[\node].nodeID };
     var last = chain.detectIndex { |item| item[\id] == record[\node].nodeID };
@@ -145,20 +176,33 @@
         pending = nil
       }
       { name.asString.beginsWith("mx_vst3_") } { insert.(id, name, vals) }
-      { id == record[\node].nodeID } {
+      { full and: { id == master[\reader].nodeID } } {
+        add.(~mxOutputReaderDef, vals)
+      }
+      { full and: { id == master[\writer].nodeID } } {
+        vals[\out] = 0;
+        add.(~mxOutputWriterDef, vals); found = true
+      }
+      { full.not and: { id == record[\node].nodeID } } {
         var tap = ~mxLaneDefs.(width).detect { |d| d.name == ~mxDefName.(\laneTap,width) };
         add.(tap, (bus:record[\bus], left:0)); found = true
       }
       { stage == \input } {
-        add.(~mxLaneFileDef.(width,channels,direct), (bus:owner[\bus].index,buf:0,playing:1,loop:0,replace:1,level:1));
+        add.(~mxLaneFileDef.(width,channels,direct,if(full) { 2 } { width }), (bus:owner[\bus].index,buf:0,playing:1,loop:0,replace:1,level:1));
         started = true
+      }
+      { full and: { stage == \mix and: { name.asString.beginsWith("mx_mix_") } } } {
+        // Fixed, unity send from this source only. Retain its own fader, mute and pan.
+        vals[\out] = ~mxMasterBus.index; vals[\masterSend] = 1;
+        vals[\cueOverride] = 0; vals[\cueOut] = ~mxCueBus.index;
+        add.(SynthDescLib.global.at(name).def, vals)
       }
       { [\laneMeter,\laneRecord].includes(kind) } {}
       { name.asString.beginsWith("mx_laneSpectrum_") or: { name.asString.beginsWith("mx_viz_") } } {}
       { kind == \laneFile } {} // Un autre lecteur ne peut appartenir qu’à une branche indépendante.
       { stage.notNil or: { kind.notNil } } {
         var desc = SynthDescLib.global.at(name);
-        if((stage == \mix and: { scope.asSymbol == \source }) or: { (vals[\keyBus] ? 0) > 0 }) { Error("Mix ou commande externe avant le rendu").throw };
+        if((full.not and: { stage == \mix and: { scope.asSymbol == \source } }) or: { (vals[\keyBus] ? 0) > 0 }) { Error("Mix ou commande externe avant le rendu").throw };
         if(desc.isNil or: { desc.def.isNil }) { Error("Définition absente : " ++ name).throw };
         add.(desc.def, vals)
       }
@@ -171,5 +215,7 @@
   finish = [(frames.roundUp(block) + (block / 2)) / ~mxServer.sampleRate, [\n_free, 1]];
   if(direct.not) { finish = finish.add([\b_free, 0]) };
   Score.write(commands.collect { |cmd| [0, cmd] }.asArray ++ [finish], filename, (tempo:1));
-  frames.asString ++ if(direct) { "|input" } { "" }
+  if(full) {
+    [frames,"master",channels,nativeRate,nativeFrames].join("|")
+  } { frames.asString ++ if(direct) { "|input" } { "" } }
 }
