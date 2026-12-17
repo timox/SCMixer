@@ -4,6 +4,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { ApiError, codes } from '../contract/errors.js';
 import { ProcessingVariantSnapshot, defaultOutput, defaultSourceProcessing } from '../contract/schemas.js';
+import { laneEffect } from '../contract/sc-dsp.js';
 import { SYNTHDEF_CATALOG } from '../contract/synthdef-catalog.js';
 import { variantDefName } from '../contract/variant-identity.js';
 import { nativeVariantFormula } from '../sc/variant-code.js';
@@ -83,6 +84,7 @@ export class ProcessingVariantStore {
       stage,
       model,
       native: false,
+      ...(template.originEffectId && { originEffectId: template.originEffectId }),
       settings,
       formula,
       note,
@@ -102,7 +104,7 @@ export class ProcessingVariantStore {
         throw fail('VARIANT_NAME_EXISTS', `Une variante porte déjà le nom « ${requested} ».`);
       return requested;
     }
-    const prefix = `${draft.model} · Variante `;
+    const prefix = `${laneEffect(draft.originEffectId)?.name ?? draft.model} · Variante `;
     let number = 1;
     while (used.has(nameKey(`${prefix}${number}`))) number += 1;
     return `${prefix}${number}`;

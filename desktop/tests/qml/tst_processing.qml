@@ -356,6 +356,23 @@ Rectangle {
             root.standalone = true
         }
 
+        function test_libraryCategories() {
+            const offer = {type:"processing",stage:"lp",label:"GFX RLPF",category:"Filters",after:["eq"]}
+            targets.laneData = [{id:"lib",kind:"bus",width:2,name:"Bus",revision:1,
+                steps:[{id:"eq",stage:"eq",type:"processing",custom:true}],library:[offer]}]
+            openMap()
+            const view = laneView()
+            try {
+                view.openLane("lib")
+                view.libraryOpen = true
+                view.inspectorOpen = false
+                const search = child(view,"lane-library-search")
+                search.text = "filtres"
+                tryVerify(() => !!child(view,"lane-library-section-SC-DSP · Filtres"))
+                verify(!!child(view,"lane-library-lp"))
+            } finally { root.standalone = true }
+        }
+
         // Bibliothèque : une tuile lâchée sur une carte n'insère rien ; lâchée sur un lien, elle insère à cet endroit.
         function test_libraryOnlyAcceptsExplicitConnection() {
             const offer={type:"processing",stage:"eq",label:"Égaliseur",after:["slot-eq"]}

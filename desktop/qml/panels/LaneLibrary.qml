@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
+import "../tabs/DspDictionary.js" as Dictionary
 import "LanePresentation.js" as Presentation
 
 ColumnLayout {
@@ -87,6 +88,7 @@ ColumnLayout {
     }
     Styled.TextField {
         id: filter
+        objectName: "lane-library-search"
         Layout.fillWidth: true
         placeholderText: qsTr("Rechercher…")
         Accessible.name: qsTr("Rechercher dans la bibliothèque")
@@ -97,7 +99,22 @@ ColumnLayout {
         clip: true
         spacing: 4
         ScrollBar.vertical: ScrollBar {}
-        model: library.offers.filter(e => (e.label || e.type).toLocaleLowerCase().includes(filter.text.trim().toLocaleLowerCase()))
+        model: {
+            const query = filter.text.trim().toLocaleLowerCase()
+            return library.offers.map(e => Object.assign({}, e, {section:Dictionary.sectionName(e.category)}))
+                .filter(e => [e.label || e.type, e.section, e.category || ""].some(s => s.toLocaleLowerCase().includes(query)))
+                .sort((a,b) => a.section.localeCompare(b.section))
+        }
+        section.property: "section"
+        section.delegate: Label {
+            required property string section
+            objectName: "lane-library-section-" + section
+            text: section
+            color: Theme.accent
+            font.weight: Font.DemiBold
+            topPadding: Theme.space5
+            height: section ? implicitHeight : 0
+        }
         delegate: ColumnLayout {
             id: entry
             width: ListView.view.width

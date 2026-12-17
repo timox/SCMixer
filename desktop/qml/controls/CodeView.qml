@@ -46,7 +46,7 @@ ColumnLayout {
         }
         ActionButton {
             objectName: "copy-code"
-            label: feedback.running ? qsTr("Copié") : qsTr("Copier")
+            label: feedback.running ? qsTr("Code copié") : qsTr("Copier le code")
             enabled: view.code.length > 0
             onClicked: {
                 copyBuffer.selectAll()

@@ -27,5 +27,5 @@ QtObject {
     readonly property var localDocs: Model.linkedDocs(signatures, docs)
     readonly property var variantDrafts: new Map()
     readonly property bool hasVariants: !!dspLibrary && descriptors.variants === true && !!stage
-        && (stageRef.scope === "source" || stageRef.scope === "output")
+        && (!!descriptors.effect || stageRef.scope === "source" || stageRef.scope === "output")
 }

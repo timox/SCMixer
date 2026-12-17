@@ -857,7 +857,12 @@ ColumnLayout {
             return parameters?.internalSynthDefs?.[step.settings?.oversample ? "mx_laneClip2x_{width}" : "mx_laneClip_{width}"];
         const base = parameters?.[step?.custom ? step.scope || "source" : lane?.kind]?.[step?.stage];
         const effect = base?.scDsp?.[step?.variant?.def];
-        return effect ? Dictionary.effectDescriptor(effect) : base;
+        if (effect) return Dictionary.effectDescriptor(effect);
+        if (step?.variant?.originEffectId) {
+            const origin = Object.values(base?.scDsp || {}).find(e => e.variantId === step.variant.originEffectId);
+            return Dictionary.personalDescriptor(step.variant, origin);
+        }
+        return base;
     }
     function title(lane, step) {
         return stepDescriptor(lane, step)?.label || step.plugin?.name || (step.stage === "bandCompressor" ? qsTr("Compresseur multibande") : "") || ({
@@ -941,6 +946,7 @@ ColumnLayout {
     Connections {
         target: view.client
         function onEventReceived(type, data) {
+            if (type === "dspVariants.changed") view.refresh();
             if (type === "lanes.changed") {
                 view.laneChanged(data?.laneId, Number(data?.revision));
                 return;

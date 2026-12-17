@@ -1994,6 +1994,7 @@ components:
         type: object
         required: [type, label, after]
         properties:
+          category: { type: string }
           type: { type: string }
           label: { type: string }
           stage: { type: string }
@@ -2564,6 +2565,8 @@ components:
             type: object
             required: [id, label, def, parameters, functions, calls, code, summary]
             properties:
+              category: { type: string }
+              variantId: { type: string }
               id: { type: string }
               def: { type: string }
               label: { type: string }
@@ -3458,6 +3461,7 @@ components:
       additionalProperties: false
       minProperties: 1
       properties:
+        published: { type: boolean, description: Affiche la copie enregistrée dans le dictionnaire local. }
         name: { type: string, minLength: 1, maxLength: 60 }
         note: { type: string, maxLength: 4000 }
         controls: { $ref: '#/components/schemas/VariantControls' }
@@ -3467,6 +3471,8 @@ components:
       additionalProperties: false
       required: [id, scope, stage, model, name, note, native, settings, formula, def]
       properties:
+        published: { type: boolean }
+        originEffectId: { type: string }
         id: { type: string, description: Identifiant stable de la variante. }
         scope: { type: string, enum: [source, output] }
         stage: { type: string, enum: [hp, lp, compressor, limiter] }

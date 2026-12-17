@@ -7,6 +7,7 @@ import "DspSheetModel.js" as SheetModel
 ScrollView {
     id: codeArea
     required property var sheet
+    signal createVariant()
     property var selectedRange: null
     function showRange(range) {
         selectedRange = range
@@ -24,6 +25,12 @@ ScrollView {
     ColumnLayout {
         width: codeArea.availableWidth
         spacing: 8
+        ActionButton {
+            objectName: "dsp-code-create-variant"
+            visible: codeArea.sheet.hasVariants
+            label: qsTr("Créer une variante…")
+            onClicked: codeArea.createVariant()
+        }
         Text {
             Layout.fillWidth: true
             visible: !!codeArea.sheet.appliedVariant

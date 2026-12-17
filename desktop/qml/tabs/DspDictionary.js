@@ -11,7 +11,26 @@ function sharedExcerpt(rows, selected, info) {
         }))
 }
 
-function rows(parameters, query) {
+function categoryLabel(category) {
+    return ({Filters: "Filtres", Saturation: "Saturation", Dynamics: "Dynamique",
+             Modulation: "Modulation", "Lo-fi": "Lo-fi"})[category] || category || ""
+}
+
+function sectionName(category) {
+    return category ? "SC-DSP · " + categoryLabel(category) : ""
+}
+
+function personalDescriptor(entry, effect) {
+    const controls = {}
+    for (const p of entry.controls || [])
+        controls[p.name] = p.min + " – " + p.max + " · défaut " + p["default"]
+    return {label: entry.name, fields: [], variants:true, personalId:entry.id, effect:effect,
+            implementation:{id:entry.id, name:entry.name, synthDef:entry.def, def:entry.def,
+                            summary:entry.note, code:entry.formula, controls:controls,
+                            parameters:entry.controls || [], functions:[], calls:[]}}
+}
+
+function rows(parameters, query, personal = []) {
     const search = query.trim().toLocaleLowerCase()
     const result = []
     for (const section of parameters.sections || []) {
@@ -31,17 +50,28 @@ function rows(parameters, query) {
                          key: section.path.concat(key).join("."), descriptor: descriptor})
         }
     }
-    for (const effect of Object.values(parameters?.source?.lp?.scDsp || {})) {
-        const words = [effect.label, effect.category, effect.id, ...effect.parameters.map(p => p.name),
+    const effects = Object.values(parameters?.source?.lp?.scDsp || {})
+    const extra = []
+    for (const effect of effects) {
+        const words = [effect.label, categoryLabel(effect.category), effect.category, effect.id, ...effect.parameters.map(p => p.name),
                        ...effect.calls.map(c => c.name)]
         if (search && !words.some(word => word.toLocaleLowerCase().includes(search))) continue
-        result.push({section: "SC-DSP", scope: "lane", stage: effect.id, key: "sc-dsp." + effect.id,
+        extra.push({section: sectionName(effect.category) || "SC-DSP", scope: "lane", stage: effect.id, key: "sc-dsp." + effect.id,
                      descriptor: effectDescriptor(effect)})
     }
-    return result
+    for (const entry of personal) {
+        if (!entry.published || entry.native) continue
+        const effect = effects.find(e => e.variantId && e.variantId === entry.originEffectId)
+        const section = sectionName(effect?.category) || (entry.scope === "source" ? "Mes DSP · Filtres" : "Mes DSP · Dynamique")
+        const words = [entry.name, section, entry.note, entry.model, ...(entry.controls || []).map(p => p.name)]
+        if (search && !words.some(word => (word || "").toLocaleLowerCase().includes(search))) continue
+        extra.push({section, scope:entry.scope, stage:entry.stage, key:"variant." + entry.id,
+                    descriptor:personalDescriptor(entry, effect)})
+    }
+    return result.concat(extra.sort((a,b) => a.section.localeCompare(b.section)))
 }
 
 // The host envelope owns routing and bypass. Do not expose unrelated filter controls.
 function effectDescriptor(effect) {
-    return {label: effect.label, fields: [], implementation: effect}
+    return {label: effect.label, fields: [], implementation: effect, effect: effect, variants: !!effect.variantId}
 }

@@ -216,20 +216,36 @@ ColumnLayout {
             }
         }
         ActionButton {
+            objectName: "dsp-variant-publish"
+            width: Math.min(implicitWidth, parent.width)
+            label: editor.selected?.published ? qsTr("Retirer du dictionnaire local") : qsTr("Publier dans le dictionnaire local")
+            enabled: editor.editable && editor.idle && !editor.modified
+            onClicked: editor.resource.save(editor.selectedId, {published:!editor.selected.published})
+        }
+        ActionButton {
             objectName: "dsp-variant-reset-formula"
             label: qsTr("Rétablir la formule d’origine")
-            enabled: editor.editable && editor.idle && !!editor.original && (form.formulaText !== editor.original.formula || form.controlRows.length > 0)
+            enabled: editor.editable && editor.idle && !!editor.original && (form.formulaText !== editor.original.formula || !form.sameControls(form.controls, editor.original.controls))
             onClicked: {
-                if (editor.selected.formula === editor.original.formula && !editor.selected.controls?.length) {
+                if (editor.selected.formula === editor.original.formula && form.sameControls(editor.selected.controls, editor.original.controls)) {
                     form.formulaText = editor.original.formula
-                    form.controlRows = []
+                    form.controlRows = editor.original.controls || []
                 }
                 else {
                     editor.restoringFormula = true
-                    editor.resource.save(editor.selectedId, {formula: editor.original.formula, controls: []})
+                    editor.resource.save(editor.selectedId, {formula: editor.original.formula, controls: editor.original.controls || []})
                 }
             }
         }
+    }
+    Label {
+        Layout.fillWidth: true
+        visible: editor.editable
+        text: editor.selected?.published
+            ? qsTr("Fiche locale publiée. Enregistrer met aussi la fiche à jour. La retirer conserve la variante dans la Bibliothèque.")
+            : qsTr("Après enregistrement, vous pouvez publier la formule, sa note et ses réglages dans le dictionnaire de ce poste.")
+        color: Theme.textSecondary
+        wrapMode: Text.Wrap
     }
     Rectangle {
         Layout.fillWidth: true
@@ -248,7 +264,7 @@ ColumnLayout {
         }
     }
     Label {
-        visible: editor.editable && !!editor.store
+        visible: editor.editable && !editor.effect && !!editor.store
         text: qsTr("Cible d’application")
         color: Theme.textSecondary
     }
@@ -256,7 +272,7 @@ ColumnLayout {
         id: targetPicker
         objectName: "dsp-variant-target"
         Layout.fillWidth: true
-        visible: editor.editable && !!editor.store
+        visible: editor.editable && !editor.effect && !!editor.store
         enabled: editor.idle && count > 1
         model: editor.targets.choices.map(row => Object.assign({}, row, {displayLabel:
             row.id && row.id !== row.label && editor.scope === "source" ? row.label + " · " + row.id : row.label}))
@@ -269,7 +285,8 @@ ColumnLayout {
     Label {
         visible: editor.editable && !editor.target
         Layout.fillWidth: true
-        text: editor.targets.choices.length > 1 ? qsTr("Choisissez une cible pour y appliquer la variante.")
+        text: editor.effect ? qsTr("Ajoutez cette variante depuis Couloirs · Bibliothèque.")
+             : editor.targets.choices.length > 1 ? qsTr("Choisissez une cible pour y appliquer la variante.")
                                                 : qsTr("Aucune cible compatible disponible.")
         color: Theme.textSecondary
         wrapMode: Text.Wrap
@@ -280,6 +297,7 @@ ColumnLayout {
         spacing: Theme.graphControlGap
         ActionButton {
             objectName: "dsp-variant-apply"
+            visible: !editor.effect
             label: form.older ? qsTr("Réappliquer à %1").arg(editor.targetLabel)
                  : editor.target ? qsTr("Appliquer à %1").arg(editor.targetLabel) : qsTr("Appliquer")
             width: Math.min(implicitWidth, parent.width)

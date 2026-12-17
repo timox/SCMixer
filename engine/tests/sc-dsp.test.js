@@ -114,3 +114,32 @@ test('SC-DSP : chaque appel de la formule publie une signature, une classe et le
     }
   }
 });
+
+test('SC-DSP : une copie reste privée jusqu’à publication, sans altérer la fiche d’origine', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const sheet = Object.values(scDspSheets).find((s) => s.id === 'sleet.shaper');
+  const path = '/api/processing-variants';
+  const create = await h.call('POST', path, { variantId: sheet.variantId });
+  assert.equal(create.status, 201, JSON.stringify(create.body.error));
+  const copy = create.body;
+  assert.equal(copy.originEffectId, sheet.variantId);
+  assert.notEqual(copy.id, sheet.variantId);
+  assert.equal(copy.formula, sheet.code);
+  assert.deepEqual(copy.controls, laneEffect(sheet.variantId).controls);
+  assert.ok(!copy.published);
+  const edit = (changes) => h.call('PATCH', path + '/' + copy.id, changes);
+  assert.equal((await edit({ published: true, name: 'Mon Shaper' })).body.published, true);
+  const list = await h.call('GET', path + '?scope=source&stage=lp');
+  assert.deepEqual(
+    list.body.filter((v) => v.published).map((v) => v.name),
+    ['Mon Shaper'],
+  );
+  const other = await h.call('POST', path, { variantId: copy.id });
+  assert.ok(!other.body.published);
+  assert.equal(other.body.originEffectId, sheet.variantId);
+  assert.equal((await edit({ published: false })).body.published, false);
+  const lane = (await h.call('GET', '/api/lanes')).body[0];
+  assert.equal(lane.library.find((o) => o.variantId === copy.id).category, sheet.category);
+  assert.equal((await h.call('PATCH', path + '/' + sheet.variantId, { published: true })).status, 404);
+});

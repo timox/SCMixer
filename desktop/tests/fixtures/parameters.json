@@ -288,7 +288,7 @@
               {
                 "name": "levelComp",
                 "access": "direct",
-                "impact": "Modifie la compensation de niveau liée au nombre de canaux.",
+                "impact": "Modifie la compensation de niveau liée au nombre de canaux. Avec SuperCollider 3.13, SCMixer multiplie level par (1 / nombre de canaux) élevé à cet exposant borné entre 0 et 1, puis passe false à levelComp. SuperCollider 3.14 applique directement cette formule.",
                 "controls": [
                   "levelComp"
                 ]
@@ -553,12 +553,12 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "SynthDef(name.(\\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1), keyOut=0|\n      var input = In.ar(bus, w);\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      var volume = lg.(\\volume, 1);\n      var cue = lg.(\\cue, 0);\n      var mute = lg.(\\mute, 0);\n      var position = lg.(\\balance, 0.5) * 2 - 1;\n      var panLevel = lg.(\\panLevel, 1);\n      var balanceLevel = lg.(\\balanceLevel, 1);\n      var useSplay = lg.(\\useSplay, 0);\n      var spread = lg.(\\spread, 1);\n      var splayLevel = lg.(\\splayLevel, 1);\n      var center = lg.(\\center, 0);\n      var levelComp = lg.(\\levelComp, 0.5);\n      var level = volume * (1 - mute) * VarLag.kr(fadeGate, fadeSeconds, warp: \\linear, start: 0);\n      var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {\n        // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.\n        var sides = Array.fill(w, { |i| (\"pairSide\" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });\n        var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];\n        var spatial = Splay.ar(input, spread, splayLevel, center, levelComp);\n        var pair = sum + ((spatial - sum) * useSplay);\n        Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)\n      };\n      var masterSig = Sanitize.ar(stereo * masterSend);\n      var cueSig = Sanitize.ar(stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]));\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };\n      };\n      // Détection liée avant volume, panoramique, mute, solo et envois.\n      Out.ar(keyOut, Sanitize.ar(linked.(input, w)) * (keyOut > 0));\n      Out.ar(out, masterSig);\n      Out.ar(cueOut, cueSig);\n    })",
+        "code": "SynthDef(name.(\\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1), keyOut=0|\n      var input = In.ar(bus, w);\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      var volume = lg.(\\volume, 1);\n      var cue = lg.(\\cue, 0);\n      var mute = lg.(\\mute, 0);\n      var position = lg.(\\balance, 0.5) * 2 - 1;\n      var panLevel = lg.(\\panLevel, 1);\n      var balanceLevel = lg.(\\balanceLevel, 1);\n      var useSplay = lg.(\\useSplay, 0);\n      var spread = lg.(\\spread, 1);\n      var splayLevel = lg.(\\splayLevel, 1);\n      var center = lg.(\\center, 0);\n      var levelComp = lg.(\\levelComp, 0.5);\n      var level = volume * (1 - mute) * VarLag.kr(fadeGate, fadeSeconds, warp: \\linear, start: 0);\n      var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {\n        // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.\n        var sides = Array.fill(w, { |i| (\"pairSide\" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });\n        var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];\n        var spatial = if(\\LevelComp.asClass.isNil) {\n          // SC 3.13 : Splay ne prend qu’un booléen. Même facteur que LevelComp en 3.14.\n          Splay.ar(input, spread, splayLevel * (w.reciprocal ** levelComp.clip(0, 1)), center, false)\n        } {\n          Splay.ar(input, spread, splayLevel, center, levelComp)\n        };\n        var pair = sum + ((spatial - sum) * useSplay);\n        Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)\n      };\n      var masterSig = Sanitize.ar(stereo * masterSend);\n      var cueSig = Sanitize.ar(stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]));\n      if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n        (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };\n      };\n      // Détection liée avant volume, panoramique, mute, solo et envois.\n      Out.ar(keyOut, Sanitize.ar(linked.(input, w)) * (keyOut > 0));\n      Out.ar(out, masterSig);\n      Out.ar(cueOut, cueSig);\n    })",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 403,
-            "to": 435
+            "from": 413,
+            "to": 450
           }
         ],
         "calls": [
@@ -853,13 +853,13 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 235,
-            "to": 243
+            "from": 244,
+            "to": 252
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 266,
-            "to": 279
+            "from": 275,
+            "to": 288
           }
         ],
         "calls": [
@@ -1287,27 +1287,27 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\\max) } { sig } };\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputCompressor), { |bus, keyBus=0|\n      var sig = In.ar(bus, w);\n      // Si la source de commande suit cette piste, son dernier bloc reste disponible.\n      var control = Select.ar(keyBus > 0, [linked.(sig, w), InFeedback.ar(keyBus, 1)]);\n      // graph:begin compressInput\n      sig = ~mxTraceStage.(\\inputCompressor, \\compressInput, { ~mxBandCompress.(sig, control, nil)[0] });\n      // graph:end compressInput\n      ReplaceOut.ar(bus, sig);\n    })),",
+        "code": "~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\\max) } { sig } };\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\inputCompressor), { |bus, keyBus=0|\n      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];\n      // Si la source de commande suit cette piste, son dernier bloc reste disponible.\n      var control = Select.ar(keyBus > 0, [linked.(sig, w), InFeedback.ar(keyBus, 1)]);\n      // graph:begin compressInput\n      sig = ~mxTraceStage.(\\inputCompressor, \\compressInput, { ~mxBandCompress.(sig, control, nil)[0] });\n      // graph:end compressInput\n      ReplaceOut.ar(bus, route[1].(sig));\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 48,
-            "to": 48
-          },
-          {
-            "file": "sc/source-defs.scd",
-            "from": 174,
-            "to": 180
+            "from": 57,
+            "to": 57
           },
           {
             "file": "sc/source-defs.scd",
             "from": 183,
-            "to": 192
+            "to": 189
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 255,
-            "to": 263
+            "from": 192,
+            "to": 201
+          },
+          {
+            "file": "sc/source-defs.scd",
+            "from": 264,
+            "to": 272
           }
         ],
         "calls": [
@@ -1457,17 +1457,17 @@
         "synthDef": "mx_smoothing_{width}",
         "summary": "Savitzky–Golay quadratique. Fenêtre de 5 échantillons, degré 2, retard de 2 échantillons quand le lissage est actif.",
         "source": "sc/source-defs.scd",
-        "code": "~mxSmoothWave = { |sig|\n  var d2 = Delay2.ar(sig);\n  var smooth = SOS.ar(sig, -3/35, 12/35, 17/35, 0, 0) + SOS.ar(d2, 0, 12/35, -3/35, 0, 0);\n  var amount = ~mxLg.(nil, \\amount, 0.5);\n  var enabled = ~mxLg.(nil, \\enabled, 0);\n  var processed = d2 + ((smooth - d2) * amount);\n  sig + ((processed - sig) * enabled)\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\smoothing), { |bus|\n      var sig = In.ar(bus, w);\n      // graph:begin smoothInput\n      sig = ~mxTraceStage.(\\smoothing, \\smoothInput, { ~mxSmoothWave.(sig) });\n      // graph:end smoothInput\n      ReplaceOut.ar(bus, sig);\n    })),",
+        "code": "~mxSmoothWave = { |sig|\n  var d2 = Delay2.ar(sig);\n  var smooth = SOS.ar(sig, -3/35, 12/35, 17/35, 0, 0) + SOS.ar(d2, 0, 12/35, -3/35, 0, 0);\n  var amount = ~mxLg.(nil, \\amount, 0.5);\n  var enabled = ~mxLg.(nil, \\enabled, 0);\n  var processed = d2 + ((smooth - d2) * amount);\n  sig + ((processed - sig) * enabled)\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\smoothing), { |bus|\n      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];\n      // graph:begin smoothInput\n      sig = ~mxTraceStage.(\\smoothing, \\smoothInput, { ~mxSmoothWave.(sig) });\n      // graph:end smoothInput\n      ReplaceOut.ar(bus, route[1].(sig));\n    })),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 162,
-            "to": 169
+            "from": 171,
+            "to": 178
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 246,
-            "to": 252
+            "from": 255,
+            "to": 261
           }
         ],
         "fixed": "Onde lissée y[n] = (−3·x[n] + 12·x[n−1] + 17·x[n−2] + 12·x[n−3] − 3·x[n−4]) / 35.\nLes deux appels à SOS utilisent des coefficients donnés par SCMixer et une rétroaction b1 = b2 = 0.",
@@ -4360,18 +4360,18 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 52,
-            "to": 67
+            "from": 61,
+            "to": 76
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 76,
-            "to": 106
+            "from": 85,
+            "to": 115
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 112,
-            "to": 157
+            "from": 121,
+            "to": 166
           }
         ],
         "calls": [
@@ -4565,17 +4565,17 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var dry = In.ar(bus, w);\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\n  })\n};\n\npass.(name.(\\hpBHiPass), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      BHiPass.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpBHiPass), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      BHiPass.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 198,
-              "to": 208
+              "from": 207,
+              "to": 217
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 299,
-              "to": 303
+              "from": 309,
+              "to": 313
             }
           ],
           "functions": [
@@ -4732,17 +4732,17 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var dry = In.ar(bus, w);\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\n  })\n};\n\npass.(name.(\\hpRHPF), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      RHPF.ar(dry, cutoff.max(lg.(\\floorHz, 40)), lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpRHPF), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      RHPF.ar(dry, cutoff.max(lg.(\\floorHz, 40)), lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 198,
-              "to": 208
+              "from": 207,
+              "to": 217
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 306,
-              "to": 310
+              "from": 316,
+              "to": 320
             }
           ],
           "functions": [
@@ -4898,17 +4898,17 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var dry = In.ar(bus, w);\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\n  })\n};\n\npass.(name.(\\hpBHiPass4), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      BHiPass4.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpBHiPass4), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      BHiPass4.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 198,
-              "to": 208
+              "from": 207,
+              "to": 217
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 313,
-              "to": 317
+              "from": 323,
+              "to": 327
             }
           ],
           "functions": [
@@ -5060,17 +5060,17 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var dry = In.ar(bus, w);\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\n  })\n};\n\npass.(name.(\\hpHPF), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      HPF.ar(dry, cutoff, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\hpHPF), w, 0, { |dry, cutoff, lg|\n      // formula:begin\n      HPF.ar(dry, cutoff, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 198,
-              "to": 208
+              "from": 207,
+              "to": 217
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 292,
-              "to": 296
+              "from": 302,
+              "to": 306
             }
           ],
           "functions": [
@@ -5485,17 +5485,17 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var dry = In.ar(bus, w);\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\n  })\n};\n\npass.(name.(\\lpBLowPass), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      BLowPass.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpBLowPass), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      BLowPass.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 198,
-              "to": 208
+              "from": 207,
+              "to": 217
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 327,
-              "to": 331
+              "from": 337,
+              "to": 341
             }
           ],
           "functions": [
@@ -5650,17 +5650,17 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var dry = In.ar(bus, w);\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\n  })\n};\n\npass.(name.(\\lpRLPF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      RLPF.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpRLPF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      RLPF.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 198,
-              "to": 208
+              "from": 207,
+              "to": 217
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 334,
-              "to": 338
+              "from": 344,
+              "to": 348
             }
           ],
           "functions": [
@@ -5815,17 +5815,17 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var dry = In.ar(bus, w);\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\n  })\n};\n\npass.(name.(\\lpBLowPass4), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      BLowPass4.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpBLowPass4), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      BLowPass4.ar(dry, cutoff, lg.(\\q, 1).reciprocal, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 198,
-              "to": 208
+              "from": 207,
+              "to": 217
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 341,
-              "to": 345
+              "from": 351,
+              "to": 355
             }
           ],
           "functions": [
@@ -5984,17 +5984,17 @@
             "reset"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var dry = In.ar(bus, w);\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\n  })\n};\n\npass.(name.(\\lpMoogFF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      MoogFF.ar(dry, cutoff, lg.(\\gain, 2), \\reset.tr(0), lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpMoogFF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      MoogFF.ar(dry, cutoff, lg.(\\gain, 2), \\reset.tr(0), lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 198,
-              "to": 208
+              "from": 207,
+              "to": 217
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 349,
-              "to": 353
+              "from": 359,
+              "to": 363
             }
           ],
           "functions": [
@@ -6153,17 +6153,17 @@
             "controlLag"
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var dry = In.ar(bus, w);\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, dry + ((filtered - dry) * lg.(\\enabled, 0)))\n  })\n};\n\npass.(name.(\\lpLPF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      LPF.ar(dry, cutoff, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
+          "code": "~mxPassDef = { |name, w, freqDefault, filter|\n  SynthDef(name, {\n    var bus = \\bus.kr(0);\n    var lg = { |field, default| ~mxLg.(nil, field, default) };\n    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];\n    var cutoff = lg.(\\freq, freqDefault).linexp(0, 1, lg.(\\minHz, 20), lg.(\\maxHz, 20000));\n    var filtered = filter.(dry, cutoff, lg);\n    // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.\n    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\\enabled, 0))))\n  })\n};\n\npass.(name.(\\lpLPF), w, 1, { |dry, cutoff, lg|\n      // formula:begin\n      LPF.ar(dry, cutoff, lg.(\\mul, 1), lg.(\\add, 0))\n      // formula:end\n    }),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 198,
-              "to": 208
+              "from": 207,
+              "to": 217
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 320,
-              "to": 324
+              "from": 330,
+              "to": 334
             }
           ],
           "functions": [
@@ -6519,6 +6519,7 @@
       "scDsp": {
         "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}": {
           "id": "gfx.lpf",
+          "variantId": "variant-b1447990-b700-4330-a237-5abd80f6c867",
           "name": "GFX LPF",
           "synthDef": "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}",
           "def": "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}",
@@ -6612,6 +6613,7 @@
         },
         "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}": {
           "id": "gfx.hpf",
+          "variantId": "variant-3cc3fabd-bfec-49bb-8ef8-dd85b94f3847",
           "name": "GFX HPF",
           "synthDef": "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}",
           "def": "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}",
@@ -6705,6 +6707,7 @@
         },
         "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}": {
           "id": "gfx.rlpf",
+          "variantId": "variant-4a004957-8cab-4969-a37b-98c31b9d232c",
           "name": "GFX RLPF",
           "synthDef": "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}",
           "def": "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}",
@@ -6815,6 +6818,7 @@
         },
         "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}": {
           "id": "gfx.rhpf",
+          "variantId": "variant-c1faada8-6b22-4c1b-8478-70484f2daf1b",
           "name": "GFX RHPF",
           "synthDef": "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}",
           "def": "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}",
@@ -6925,6 +6929,7 @@
         },
         "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}": {
           "id": "gfx.soft",
+          "variantId": "variant-c46deb3b-b6de-42f8-86ae-b3fd2a521222",
           "name": "GFX Soft",
           "synthDef": "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}",
           "def": "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}",
@@ -7037,6 +7042,7 @@
         },
         "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}": {
           "id": "gfx.tanh",
+          "variantId": "variant-8b945c25-3b1a-4173-be53-94e27c20cc79",
           "name": "GFX Tanh",
           "synthDef": "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}",
           "def": "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}",
@@ -7149,6 +7155,7 @@
         },
         "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}": {
           "id": "sleet.dc",
+          "variantId": "variant-28c835bf-fd91-46a4-ab01-bb722b514edb",
           "name": "Sleet DC",
           "synthDef": "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}",
           "def": "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}",
@@ -7214,6 +7221,7 @@
         },
         "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}": {
           "id": "sleet.ring",
+          "variantId": "variant-3261befd-fa29-4d69-9a86-d1b4768cb842",
           "name": "Sleet Ring",
           "synthDef": "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}",
           "def": "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}",
@@ -7366,6 +7374,7 @@
         },
         "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}": {
           "id": "sleet.bitcrush",
+          "variantId": "variant-dfe9b4df-0673-46c1-906b-d89b3f690016",
           "name": "Sleet Bitcrush",
           "synthDef": "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}",
           "def": "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}",
@@ -7510,6 +7519,7 @@
         },
         "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}": {
           "id": "sleet.shaper",
+          "variantId": "variant-5723172f-8c1c-4f17-b2ee-b90fa7df78ae",
           "name": "Sleet Shaper",
           "synthDef": "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}",
           "def": "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}",
@@ -7847,12 +7857,12 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "SynthDef(name.(\\pitch), { |bus|\n      var sig = In.ar(bus, w);\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.\n      var window = \\windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);\n      var shifted = if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] == true) { sig } {\n        PitchShift.ar(sig, window, lg.(\\semitones, 0).midiratio, lg.(\\pitchDispersion, 0),\n          lg.(\\timeDispersion, 0.01), lg.(\\mul, 1), lg.(\\add, 0))\n      };\n      // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.\n      ReplaceOut.ar(bus, XFade2.ar(sig, shifted, lg.(\\blend, -1), lg.(\\level, 1)));\n    }),",
+        "code": "SynthDef(name.(\\pitch), { |bus|\n      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.\n      var window = \\windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);\n      var shifted = if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] == true) { sig } {\n        PitchShift.ar(sig, window, lg.(\\semitones, 0).midiratio, lg.(\\pitchDispersion, 0),\n          lg.(\\timeDispersion, 0.01), lg.(\\mul, 1), lg.(\\add, 0))\n      };\n      // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.\n      ReplaceOut.ar(bus, route[1].(XFade2.ar(sig, shifted, lg.(\\blend, -1), lg.(\\level, 1))));\n    }),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 357,
-            "to": 368
+            "from": 367,
+            "to": 378
           }
         ],
         "calls": [
@@ -8205,27 +8215,27 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var sig = Sanitize.ar(In.ar(bus, w));\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 52,
-              "to": 67
-            },
-            {
-              "file": "sc/source-defs.scd",
-              "from": 174,
-              "to": 180
+              "from": 61,
+              "to": 76
             },
             {
               "file": "sc/source-defs.scd",
               "from": 183,
-              "to": 192
+              "to": 189
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 374,
-              "to": 397
+              "from": 192,
+              "to": 201
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 384,
+              "to": 407
             }
           ],
           "calls": [
@@ -8608,27 +8618,27 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var sig = Sanitize.ar(In.ar(bus, w));\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 52,
-              "to": 67
-            },
-            {
-              "file": "sc/source-defs.scd",
-              "from": 174,
-              "to": 180
+              "from": 61,
+              "to": 76
             },
             {
               "file": "sc/source-defs.scd",
               "from": 183,
-              "to": 192
+              "to": 189
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 374,
-              "to": 397
+              "from": 192,
+              "to": 201
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 384,
+              "to": 407
             }
           ],
           "calls": [
@@ -9011,27 +9021,27 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var sig = Sanitize.ar(In.ar(bus, w));\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxCompanderGain = { |control, threshold, below, above, attack, release, bypass, index|\n  if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n    // Un signal unité avec le même détecteur donne le gain du Compander avant mul et add.\n    var gain = Compander.ar(DC.ar(1),control,threshold,below,above,attack,release);\n    SendReply.kr(Impulse.kr(10) * (1-bypass), '/mx/gain-reduction', A2K.kr(gain.asArray.reduce(\\min)), index);\n  };\n};\n\n~mxBandCompress = { |input, control, group|\n  var lg = { |field, default| ~mxLg.(group, field, default) };\n  var compressed = Compander.ar(input, control, lg.(\\thresholdDb, -20).dbamp, lg.(\\slopeBelow, 1),\n    lg.(\\slopeAbove, 0.25), lg.(\\attackMs, 10) / 1000, lg.(\\releaseMs, 100) / 1000,\n    lg.(\\mul, 1), lg.(\\add, 0));\n  var bypass = ~mxCtl.(group, \\bypass, 1);\n  ~mxCompanderGain.(control,lg.(\\thresholdDb,-20).dbamp,lg.(\\slopeBelow,1),lg.(\\slopeAbove,0.25),\n    lg.(\\attackMs,10)/1000,lg.(\\releaseMs,100)/1000,bypass,[\\low,\\mid,\\high].indexOf(group) ? -1);\n  [Select.ar(bypass, [compressed, input]), bypass]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 52,
-              "to": 67
-            },
-            {
-              "file": "sc/source-defs.scd",
-              "from": 174,
-              "to": 180
+              "from": 61,
+              "to": 76
             },
             {
               "file": "sc/source-defs.scd",
               "from": 183,
-              "to": 192
+              "to": 189
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 374,
-              "to": 397
+              "from": 192,
+              "to": 201
+            },
+            {
+              "file": "sc/source-defs.scd",
+              "from": 384,
+              "to": 407
             }
           ],
           "calls": [
@@ -9629,17 +9639,17 @@
             }
           ],
           "source": "sc/source-defs.scd",
-          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var sig = Sanitize.ar(In.ar(bus, w));\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, Select.ar(allBypassed, [processed.sum, sig]));\n    })),",
+          "code": "~mxLR4Bands = { |sig, lowMid, midHigh, controls|\n  var pair = { |filter, input, freq, id|\n    2.do { |i|\n      var key = id ++ (i + 1);\n      input = if(controls.isNil) { filter.ar(input, freq) } {\n        filter.ar(input, freq, controls.((key ++ \"Mul\").asSymbol, 1), controls.((key ++ \"Add\").asSymbol, 0))\n      };\n    };\n    input\n  };\n  var low = pair.(LPF, sig, lowMid, \"lowLp\");\n  var upper = HPF.ar(HPF.ar(sig, lowMid), lowMid);\n  var midInput = if(controls.isNil) { upper } { pair.(HPF, sig, lowMid, \"midHp\") };\n  // Le passe-tout reproduit sur le grave la phase du deuxième raccord.\n  [BAllPass.ar(low, midHigh, 2.sqrt), pair.(LPF, midInput, midHigh, \"midLp\"), pair.(HPF, upper, midHigh, \"highHp\")]\n};\n\n~mxFinalizeTrace.(SynthDef(name.(\\dyn), { |bus|\n      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut\n      // sinon rester dans leur état et ressortir à la première bande réactivée.\n      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];\n      var cl = { |field, default| ~mxLg.(\\crossover, field, default) };\n      // graph:begin crossoverBands\n      var bands = ~mxTraceStage.('bandCompressor.crossover', \\crossoverBands, {\n        var lowMid = cl.(\\lowMidFreq, 250);\n        var midHigh = cl.(\\midHighFreq, 4000);\n        ~mxLR4Bands.(sig, lowMid, midHigh, cl)\n      });\n      // graph:end crossoverBands\n      var results = [\\low, \\mid, \\high].collect { |group, index|\n        // graph:begin compressBand\n        ~mxTraceStage.((\"bandCompressor.\" ++ group).asSymbol, \\compressBand, {\n          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)\n        })\n        // graph:end compressBand\n      };\n      var processed = results.collect { |r| r[0] };\n      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });\n      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.\n      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));\n    })),",
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 52,
-              "to": 67
+              "from": 61,
+              "to": 76
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 374,
-              "to": 397
+              "from": 384,
+              "to": 407
             }
           ],
           "calls": [
@@ -12372,18 +12382,18 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 52,
-            "to": 67
+            "from": 61,
+            "to": 76
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 76,
-            "to": 106
+            "from": 85,
+            "to": 115
           },
           {
             "file": "sc/source-defs.scd",
-            "from": 112,
-            "to": 157
+            "from": 121,
+            "to": 166
           }
         ],
         "calls": [
@@ -13249,8 +13259,8 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 174,
-              "to": 180
+              "from": 183,
+              "to": 189
             },
             {
               "file": "sc/graph.scd",
@@ -13556,8 +13566,8 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 174,
-              "to": 180
+              "from": 183,
+              "to": 189
             },
             {
               "file": "sc/graph.scd",
@@ -13929,8 +13939,8 @@
           "sourceRanges": [
             {
               "file": "sc/source-defs.scd",
-              "from": 174,
-              "to": 180
+              "from": 183,
+              "to": 189
             },
             {
               "file": "sc/graph.scd",
@@ -15317,12 +15327,12 @@
           }
         ],
         "source": "sc/lane-splitters.scd",
-        "code": "// Lecteur de fichier : lecture en continu depuis le disque, à la vitesse corrigée par BufRateScale (rééchantillonnage\n// cubique de VDiskIn quand la fréquence du fichier diffère de celle du serveur). Un fichier mono alimente tous les\n// canaux ; un fichier plus large que le couloir est replié canal par canal et atténué en proportion.\n~mxLaneFileDef = { |width, channels|\n  SynthDef(~mxDefName.((\"laneFile\" ++ channels).asSymbol, width), { |bus, buf, playing=0, loop=1, replace=0, level=1|\n    var input = In.ar(bus, width);\n    var run = VarLag.kr(playing, 0.01, warp:\\linear);\n    var file = VDiskIn.ar(channels, buf, BufRateScale.kr(buf) * (run > 0), loop).asArray;\n    var fold = (width / channels).min(1);\n    var sig = Array.fill(width, { |i|\n      var sources = (0..(channels-1)).select { |j| (j % width) == i };\n      if(sources.isEmpty) { file[i % channels] } { sources.collect { |j| file[j] }.sum * fold }\n    });\n    ReplaceOut.ar(bus, (input * (1 - (replace * run))) + (Sanitize.ar(sig) * level * run));\n  })\n};",
+        "code": "// Lecteur de fichier : lecture en continu depuis le disque, à la vitesse corrigée par BufRateScale (rééchantillonnage\n// cubique de VDiskIn quand la fréquence du fichier diffère de celle du serveur). Un fichier mono alimente tous les\n// canaux ; un fichier plus large que le couloir est replié canal par canal et atténué en proportion.\n~mxLaneFileDef = { |width, channels, nrtInput=false|\n  SynthDef(~mxDefName.((\"laneFile\" ++ channels).asSymbol, width), { |bus, buf, playing=0, loop=1, replace=0, level=1|\n    var input = In.ar(bus, width);\n    var run = VarLag.kr(playing, 0.01, warp:\\linear);\n    // scsynth -N places matching file channels immediately after the output buses.\n    var file = if(nrtInput) { In.ar(width, channels).asArray } {\n      VDiskIn.ar(channels, buf, BufRateScale.kr(buf) * (run > 0), loop).asArray\n    };\n    var fold = (width / channels).min(1);\n    var sig = Array.fill(width, { |i|\n      var sources = (0..(channels-1)).select { |j| (j % width) == i };\n      if(sources.isEmpty) { file[i % channels] } { sources.collect { |j| file[j] }.sum * fold }\n    });\n    ReplaceOut.ar(bus, (input * (1 - (replace * run))) + (Sanitize.ar(sig) * level * run));\n  })\n};",
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 95,
-            "to": 110
+            "from": 97,
+            "to": 115
           }
         ],
         "calls": [
@@ -15758,12 +15768,12 @@
           }
         ],
         "source": "sc/lane-splitters.scd",
-        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|\n    var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;\n    var start = limit * (startPct / 100), span = limit - start;\n    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.\n    var divisor = span + (span <= 0);\n    var smooth = { |x|\n      var linear = x.clip(start.neg, start);\n      linear + (((x - linear) / divisor).tanh * span)\n    };\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };\n    var tick = Impulse.kr(10);\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed, peak, gain;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n    gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);\n    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    ReplaceOut.ar(bus,processed);\n  })\n};",
+        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|\n    var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus,width))), input = route[0], limit = thresholdDb.dbamp;\n    var start = limit * (startPct / 100), span = limit - start;\n    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.\n    var divisor = span + (span <= 0);\n    var smooth = { |x|\n      var linear = x.clip(start.neg, start);\n      linear + (((x - linear) / divisor).tanh * span)\n    };\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n      var tick = Impulse.kr(10);\n      var peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n      var gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);\n      SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    };\n    ReplaceOut.ar(bus,route[1].(processed));\n  })\n};",
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
             "from": 57,
-            "to": 92
+            "to": 94
           }
         ],
         "calls": [
@@ -16144,12 +16154,12 @@
           }
         ],
         "source": "sc/lane-splitters.scd",
-        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|\n    var input = Sanitize.ar(In.ar(bus,width)), limit = thresholdDb.dbamp;\n    var start = limit * (startPct / 100), span = limit - start;\n    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.\n    var divisor = span + (span <= 0);\n    var smooth = { |x|\n      var linear = x.clip(start.neg, start);\n      linear + (((x - linear) / divisor).tanh * span)\n    };\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };\n    var tick = Impulse.kr(10);\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed, peak, gain;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n    gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);\n    SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    ReplaceOut.ar(bus,processed);\n  })\n};",
+        "code": "// Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.\n~mxLaneClipDef = { |width, twice|\n  var kind = if(twice) { \\laneClip2x } { \\laneClip };\n  SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|\n    var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus,width))), input = route[0], limit = thresholdDb.dbamp;\n    var start = limit * (startPct / 100), span = limit - start;\n    // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.\n    var divisor = span + (span <= 0);\n    var smooth = { |x|\n      var linear = x.clip(start.neg, start);\n      linear + (((x - linear) / divisor).tanh * span)\n    };\n    var shape = { |x| Select.ar(soft, [Clip.ar(x,limit.neg,limit), smooth.(x)]) };\n    var delayed = { |x| Array.fill(8, { var y = x; x = Delay1.ar(x); y }) };\n    // Demi-bande FIR : 8 coefficients de la phase décalée de 3,5 échantillons.\n    var weights = Array.fill(8,{ |i|\n      var t = i - 3.5;\n      (pi*t).sin / (pi*t) * (1 + (pi*t/4).cos)\n    }).normalizeSum;\n    var interpolate = { |samples| Mix.new(samples * weights) };\n    var even = input, odd, processed;\n    if(twice) {\n      var taps = delayed.(input);\n      even = taps[4]; odd = interpolate.(taps);\n      // Alignement à 7 échantillons. Le dernier Clip borne aussi les rebonds du FIR.\n      processed = Clip.ar((delayed.(shape.(even))[3] + interpolate.(delayed.(shape.(odd)))) * 0.5,limit.neg,limit);\n    } {\n      processed = shape.(even);\n    };\n    if(UGen.buildSynthDef.metadata[\\mxOfflineResponse] != true) {\n      var tick = Impulse.kr(10);\n      var peak = Peak.kr((even.asArray ++ (odd ? []).asArray).collect(_.abs).reduce(\\max),tick);\n      var gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);\n      SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);\n    };\n    ReplaceOut.ar(bus,route[1].(processed));\n  })\n};",
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
             "from": 57,
-            "to": 92
+            "to": 94
           }
         ],
         "calls": [
@@ -17060,8 +17070,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 266,
-            "to": 279
+            "from": 275,
+            "to": 288
           }
         ],
         "calls": [
@@ -18153,7 +18163,7 @@
           }
         ],
         "source": "sc/lane-spectrum.scd",
-        "code": "SynthDef(name, { |bus|\n    var raw = In.ar(bus, width);\n    var input = Sanitize.ar(raw);\n    var tick = Impulse.kr(rate);\n    // Détecter le défaut avant nettoyage, sans modifier le bus audio.\n    var bad = Peak.kr(CheckBadValues.ar(raw, 0, 0), tick).asArray.reduce(\\max);\n    var mid = Mix(input) / width;\n    var peak = Peak.kr(input, tick).asArray.reduce(\\max);\n    // Moyennes glissantes par blocs complets : aucun échantillon sauté à la décimation.\n    var average = { |sig, seconds|\n      var n = (seconds * fs / blockSize).round(1).max(1);\n      var block = A2K.kr(RunningSum.ar(sig, blockSize)) / blockSize;\n      RunningSum.kr(block, n) / n\n    };\n    var energy = average.(input.squared, 0.4).asArray.max(0);\n    var rms = (Mix(energy) / width).sqrt;\n    var means = average.(input, 0.4).asArray;\n    var offset = means.abs.reduce(\\max);\n    var variance = (energy - means.squared).max(0);\n    var correlation = if(width == 2) {\n      var covariance = average.(input[0] * input[1], 0.4) - (means[0] * means[1]);\n      var norm = (variance[0] * variance[1]).sqrt;\n      Select.kr(norm > 0, [-2, (covariance / norm.max(1e-30)).clip(-1,1)])\n    } { -2 };\n    // Estimation inter-échantillons x4, sinc fenêtrée de Hann, 16 taps par phase.\n    // Les coefficients sont calculés une seule fois lors de la construction de la SynthDef.\n    var truePeak = if(width <= 2) {\n      var taps = Array.new(16);\n      taps.add(input);\n      15.do { taps.add(Delay1.ar(taps.last)) };\n      [0.25,0.5,0.75].collect { |phase|\n        var weights = Array.fill(16,{ |i|\n          var x = (i - 7 - phase) * pi;\n          x.sin / x * (0.5 + (0.5 * (x / 8).cos))\n        });\n        var sample = Mix(taps * (weights / weights.sum));\n        Peak.kr(sample,tick).asArray.reduce(\\max)\n      }.reduce(\\max).max(peak)\n    } { -1 };\n    var short = -1;\n    // ITU-R BS.1770 : deux biquads K par canal, puis somme des puissances (pas du mid).\n    // Pas de LUFS au-delà de la stéréo sans affectation des haut-parleurs.\n    var power = if(width <= 2) {\n      var k = (pi * 1681.974450955533 / fs).tan, t = k / 0.7071752369554196;\n      var h = 10 ** (3.999843853973347 / 20), b = h ** 0.4996667741545416;\n      var d = 1 + t + k.squared;\n      var shelf = SOS.ar(input, (h + (b*t) + k.squared) / d, 2 * (k.squared - h) / d,\n        (h - (b*t) + k.squared) / d, 2 * (1 - k.squared) / d, (t - 1 - k.squared) / d);\n      var r = (pi * 38.13547087602444 / fs).tan, u = r / 0.5003270373238773;\n      var e = 1 + u + r.squared;\n      var weighted = SOS.ar(shelf, 1, -2, 1, 2 * (1 - r.squared) / e, (u - 1 - r.squared) / e);\n      var sum = Mix(weighted.squared);\n      var momentary = average.(sum,0.4).max(0);\n      var clock = Impulse.kr(10);\n      var count = PulseCount.kr(clock);\n      short = average.(sum,3).max(0);\n      SendReply.kr(clock, '/mx/lane-loudness', [count, momentary, short]);\n      momentary\n    } { -1 };\n    var values = bands.collect { |hz|\n      var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);\n      A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)\n    };\n    SendReply.kr(tick, '/mx/lane-spectrum', values ++ [peak, power, bad, rms, offset, correlation, truePeak]\n      ++ if(width == 2) { variance.sqrt } { [] });\n  });",
+        "code": "SynthDef(name, { |bus|\n    var raw = In.ar(bus, width);\n    var input = Sanitize.ar(raw);\n    var tick = Impulse.kr(rate);\n    // Détecter le défaut avant nettoyage, sans modifier le bus audio.\n    var bad = Peak.kr(CheckBadValues.ar(raw, 0, 0), tick).asArray.reduce(\\max);\n    var mid = Mix(input) / width;\n    var peak = Peak.kr(input, tick).asArray.reduce(\\max);\n    // Moyennes glissantes par blocs complets : aucun échantillon sauté à la décimation.\n    var average = { |sig, seconds|\n      var n = (seconds * fs / blockSize).round(1).max(1);\n      var block = A2K.kr(RunningSum.ar(sig, blockSize)) / blockSize;\n      RunningSum.kr(block, n) / n\n    };\n    var energy = average.(input.squared, 0.4).asArray.max(0);\n    var rms = (Mix(energy) / width).sqrt;\n    var means = average.(input, 0.4).asArray;\n    var offset = means.abs.reduce(\\max);\n    var variance = (energy - means.squared).max(0);\n    var correlation = if(width == 2) {\n      var covariance = average.(input[0] * input[1], 0.4) - (means[0] * means[1]);\n      var norm = (variance[0] * variance[1]).sqrt;\n      Select.kr(norm > 0, [-2, (covariance / norm.max(1e-30)).clip(-1,1)])\n    } { -2 };\n    // Estimation inter-échantillons x4, sinc fenêtrée de Hann, 16 taps par phase.\n    // Les coefficients sont calculés une seule fois lors de la construction de la SynthDef.\n    var truePeak = if(width <= 2) {\n      var taps = Array.new(16);\n      taps.add(input);\n      15.do { taps.add(Delay1.ar(taps.last)) };\n      [0.25,0.5,0.75].collect { |phase|\n        var weights = Array.fill(16,{ |i|\n          var x = (i - 7 - phase) * pi;\n          x.sin / x * (0.5 + (0.5 * (x / 8).cos))\n        });\n        var sample = Mix(taps * (weights / weights.sum));\n        Peak.kr(sample,tick).asArray.reduce(\\max)\n      }.reduce(\\max).max(peak)\n    } { -1 };\n    var short = -1;\n    // ITU-R BS.1770 : deux biquads K par canal, puis somme des puissances (pas du mid).\n    // Pas de LUFS au-delà de la stéréo sans affectation des haut-parleurs.\n    var power = if(width <= 2) {\n      var k = (pi * 1681.974450955533 / fs).tan, t = k / 0.7071752369554196;\n      var h = 10 ** (3.999843853973347 / 20), b = h ** 0.4996667741545416;\n      var d = 1 + t + k.squared;\n      var shelf = SOS.ar(input, (h + (b*t) + k.squared) / d, 2 * (k.squared - h) / d,\n        (h - (b*t) + k.squared) / d, 2 * (1 - k.squared) / d, (t - 1 - k.squared) / d);\n      var r = (pi * 38.13547087602444 / fs).tan, u = r / 0.5003270373238773;\n      var e = 1 + u + r.squared;\n      var weighted = SOS.ar(shelf, 1, -2, 1, 2 * (1 - r.squared) / e, (u - 1 - r.squared) / e);\n      var sum = Mix(weighted.squared);\n      var momentary = average.(sum,0.4).max(0);\n      var clock = Impulse.kr(10);\n      var count = PulseCount.kr(clock);\n      short = average.(sum,3).max(0);\n      SendReply.kr(clock, '/mx/lane-loudness', [count, momentary, short]);\n      momentary\n    } { -1 };\n    var values = bands.collect { |hz|\n      var filtered = BPF.ar(BPF.ar(mid, hz, 0.2316), hz, 0.2316);\n      A2K.kr(LPF.ar(filtered.squared, 8).max(0).sqrt)\n    };\n    SendReply.kr(tick, '/mx/lane-spectrum', values ++ [peak, power, bad, rms, offset, correlation, truePeak]\n      ++ if(width == 2) { variance.sqrt } { if(width > 2) { energy.sqrt } { [] } });\n  });",
         "sourceRanges": [
           {
             "file": "sc/lane-spectrum.scd",

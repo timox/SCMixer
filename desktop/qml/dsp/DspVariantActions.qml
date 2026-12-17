@@ -81,7 +81,7 @@ ColumnLayout {
         objectName: "dsp-variant-copy-current"
         Layout.fillWidth: true
         implicitWidth: 0
-        visible: editor.editable
+        visible: editor.editable && !editor.effect
         label: editor.target ? qsTr("Nouvelle variante depuis %1").arg(editor.targetLabel)
                              : qsTr("Nouvelle variante depuis la cible")
         clip: true

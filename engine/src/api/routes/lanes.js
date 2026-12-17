@@ -1,4 +1,4 @@
-import { laneEffects, laneEffect } from '../../contract/sc-dsp.js';
+import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { ApiError } from '../../contract/errors.js';
 import { z } from 'zod';
@@ -88,7 +88,14 @@ function presentLane(lane, session, engine, variants) {
   const anchors = offers.find((e) => e.type === 'processing')?.after;
   if (anchors)
     offers.push(
-      ...models.map((v) => ({ type: 'processing', stage: v.stage, variantId: v.id, label: v.name, after: anchors })),
+      ...models.map((v) => ({
+        type: 'processing',
+        stage: v.stage,
+        variantId: v.id,
+        label: v.name,
+        category: effectCategory(v.originEffectId ?? v.id),
+        after: anchors,
+      })),
     );
   lane.moveTargets = Object.fromEntries(
     lane.steps.map((s) => [

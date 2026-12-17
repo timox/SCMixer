@@ -38,6 +38,10 @@ export function laneEffects() {
   return entries.map(({ id, stage, name, scope }) => ({ id, stage, name, scope }));
 }
 
+export function effectCategory(id) {
+  return id && catalog.effects.find((effect) => 'variant-' + effect.uuid === id)?.category;
+}
+
 export function laneEffect(id) {
   const match = entries.find((entry) => entry.id === id);
   return match && structuredClone(match);
@@ -171,6 +175,7 @@ export const scDspSheets = Object.fromEntries(
       entry.def,
       {
         id: effect.id,
+        variantId: entry.id,
         name: effect.name,
         synthDef: entry.def,
         def: entry.def,
