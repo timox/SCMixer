@@ -1324,6 +1324,13 @@ Rectangle {
                 findChild(view,"beat-range").currentIndex = 1
                 findChild(view,"beat-loss").currentIndex = 1
                 findChild(view,"beat-click").currentIndex = 1
+                const clickSheet = findChild(view,"beat-click-sheet")
+                verify(clickSheet.available)
+                for (const key of ["level","meter","accent"]) {
+                    const editor = findChild(view,"beat-"+key)
+                    compare(editor.sheet,clickSheet)
+                    compare(editor.key,key)
+                }
                 findChild(view,"beat-link").text = "-12"
                 verify(start.enabled)
                 start.click()

@@ -24,6 +24,11 @@ ColumnLayout {
         return choices
     }
     component NumberField: RowLayout {
+        id: editor
+        property var sheet: null
+        property string key: ""
+        readonly property bool highlighted: !!sheet?.highlightedKeys.includes(key)
+        HoverHandler { onHoveredChanged: editor.sheet?.highlightControl(editor.key, hovered) }
         required property string title
         required property int initial
         property int low: -1000
@@ -32,7 +37,7 @@ ColumnLayout {
         readonly property bool valid: field.acceptableInput
         property alias input: field
         Layout.fillWidth: true
-        Label { text: parent.title; Layout.fillWidth: true; color: Theme.textPrimary; wrapMode: Text.Wrap }
+        Label { text: editor.title; Layout.fillWidth: true; color: editor.highlighted ? Theme.focusRing : Theme.textPrimary; wrapMode: Text.Wrap }
         Styled.TextField {
             id: field
             Layout.preferredWidth: 84
@@ -204,6 +209,9 @@ ColumnLayout {
                 model: [qsTr("Sans métronome"),qsTr("Métronome sur Cue")]
             }
             DspSheetButton {
+                id: clickSheet
+                objectName: "beat-click-sheet"
+                value: ({level:level.value, meter:meter.value, accent:accent.value})
                 stage: "mx_beatClick"
                 descriptors: panel.controller.parameters?.internalSynthDefs?.[stage] || ({})
                 visible: available && clickMode.currentIndex === 1
@@ -215,9 +223,9 @@ ColumnLayout {
         ColumnLayout {
             visible: clickMode.currentIndex === 1
             Layout.fillWidth: true
-            NumberField { id: level; title: qsTr("Niveau (dB)"); initial: -24; low: -90; high: 0 }
-            NumberField { id: meter; title: qsTr("Temps par mesure"); initial: 4; low: 1; high: 64 }
-            NumberField { id: accent; title: qsTr("Accent du premier temps (dB)"); initial: 0; low: 0; high: 90 }
+            NumberField { id: level; objectName: "beat-level"; sheet: clickSheet; key: "level"; title: qsTr("Niveau (dB)"); initial: -24; low: -90; high: 0 }
+            NumberField { id: meter; objectName: "beat-meter"; sheet: clickSheet; key: "meter"; title: qsTr("Temps par mesure"); initial: 4; low: 1; high: 64 }
+            NumberField { id: accent; objectName: "beat-accent"; sheet: clickSheet; key: "accent"; title: qsTr("Accent du premier temps (dB)"); initial: 0; low: 0; high: 90 }
             Label { visible: level.value + accent.value > 0; text: qsTr("Niveau + accent limité à 0 dB"); color: Theme.warn }
         }
         ActionButton {
