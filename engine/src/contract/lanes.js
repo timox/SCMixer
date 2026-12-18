@@ -55,6 +55,11 @@ const splitter = z.strictObject({
     .min(LANE_LIMITS.minBands)
     .max(LANE_LIMITS.maxBands),
 });
+export const BeatCue = z.strictObject({
+  level: z.number().int().min(-90).max(0),
+  meter: z.number().int().positive().max(64),
+  accent: z.number().int().min(0).max(90),
+});
 export const LaneTone = z.strictObject({
   frequency: z.number().min(20).max(20000),
   replace: z.boolean(),

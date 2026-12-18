@@ -1323,11 +1323,15 @@ Rectangle {
                 findChild(view,"beat-mode").currentIndex = 1
                 findChild(view,"beat-range").currentIndex = 1
                 findChild(view,"beat-loss").currentIndex = 1
+                findChild(view,"beat-click").currentIndex = 1
+                findChild(view,"beat-link").text = "-12"
                 verify(start.enabled)
                 start.click()
                 compare(targets.beatConfig.point,"map-master@map-eq#1:2")
                 compare(targets.beatConfig.mode,"publish")
                 compare(targets.beatConfig.loss,"pause")
+                compare(targets.beatConfig.linkMs,-12)
+                compare(targets.beatConfig.cue.level,-24)
                 verify(!view.beatActive)
                 const sheet = findChild(view,"beat-sheet")
                 verify(sheet.available)

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { scDspSheets } from './sc-dsp.js';
 import { controlKey } from './variant-controls.js';
 import {
+  BeatCue,
   LaneTone,
   defaultLaneTone,
   LaneClip,
@@ -833,7 +834,7 @@ CATALOG.internalSynthDefs = Object.fromEntries(
   Object.entries(INTERNAL_SYNTH_DEFS).map(([name, functions]) => [
     name,
     {
-      label: name === 'mx_laneBeat_{width}' ? 'Détection de tempo' : name,
+      label: name === 'mx_laneBeat_{width}' ? 'Détection de tempo' : name === 'mx_beatClick' ? 'Métronome Cue' : name,
       fields: [],
       implementation: withCalls({
         name,
@@ -844,6 +845,11 @@ CATALOG.internalSynthDefs = Object.fromEntries(
     },
   ]),
 );
+CATALOG.internalSynthDefs.mx_beatClick.fields = [
+  describe(BeatCue.shape.level, ['Niveau', 'dB', 'Niveau du clic sur Cue.'], -24, 'level'),
+  describe(BeatCue.shape.accent, ['Accent', 'dB', 'Ajout au premier temps, sans dépasser 0 dB.'], 0, 'accent'),
+  describe(BeatCue.shape.meter, ['Mesure', undefined, 'Nombre de temps entre accents.'], 4, 'meter'),
+];
 CATALOG.internalSynthDefs['mx_laneTap_{width}'].fields = [
   describe(
     z.enum(['all', 'separate', 'sum']),

@@ -59,6 +59,14 @@ Dans **Couloirs**, cliquez sur le **+** du lien à écouter puis **Détection de
 3. Cliquez sur **Lister les sorties**, sélectionnez l’appareil et réglez-le sur horloge MIDI externe. **Sans sortie MIDI** permet d’utiliser Link ou la grille seuls. SCMixer envoie 24 impulsions par noire. Lancez et arrêtez la lecture sur l’appareil. SCMixer n’envoie ni notes ni commandes de transport.
 4. Choisissez **Tempo fixe automatique** pour caler l’horloge sur la première estimation stable ou **Attendre la confirmation A et B** pour vérifier avant toute émission. Cliquez sur le bouton de démarrage. **Activer le pilotage Link** autorise la modification de la session partagée. En attente de confirmation, cette modification n’intervient qu’à la validation.
 
+### Vérifier le calage sur Cue
+
+Avant le démarrage, sélectionnez **Métronome sur Cue**. Commencez à faible niveau et vérifiez le routage physique de Cue. Le clic rejoint la somme Cue avant ses traitements. Il suit la grille et la règle de perte du signal. Le niveau et l’accent du premier temps s’additionnent en dB. Avec quatre temps par mesure et un accent de 6 dB, le premier clic à partir du repère A est deux fois plus fort en amplitude.
+
+Si l’appareil joue 15 ms trop tard, saisissez `-15` dans **Sortie MIDI** puis relancez. Un nombre positif retarde la sortie. **Publication Link** décale séparément l’origine proposée à Link. Le suivi laisse la session maîtresse de son tempo et de sa phase. Pour changer la compensation, arrêtez et déconnectez l’horloge.
+
+**Phase** indique l’écart de la dernière attaque proche de la grille. Une valeur positive indique un retard. **Dérive** estime l’évolution de cet écart sur la dernière minute, après au moins huit temps observés sur dix secondes. Les attaques éloignées de plus d’un cinquième de temps sont ignorées. Une perte de signal ou un nouveau calage relance la mesure. **Retard logiciel** mesure le retard maximal à l’envoi MIDI pendant le dernier dixième de seconde. La latence du câble, du pilote et de l’appareil reste à mesurer à l’écoute ou en boucle physique.
+
 ### Corriger le tempo avec deux attaques
 
 En haut de la grille, les traits représentent les temps. En bas, ils représentent les attaques sur les huit dernières secondes. Cliquez sur une attaque pour poser **A** et figer l’affichage. L’audio continue. Cliquez sur une attaque ultérieure pour poser **B**. Au clavier, utilisez les flèches gauche et droite puis Entrée. Échap revient au direct.
