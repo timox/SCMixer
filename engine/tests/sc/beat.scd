@@ -66,6 +66,13 @@ server.waitForBoot({
     node.run(false); 1.6.wait;
     check.(~mxBeat[\lost] and: { ~mxBeat[\sending] },"maintien absent");
     ~mxBeatStop.();
+    0.2.wait; cuePeak = 0;
+    check.(~mxBeatStart.(entry,\audio,-1,false,false,0,0,true,-24,4,0,0,120)=="ok","métronome refusé");
+    1.wait;
+    check.(cuePeak > 0 and: { masterPeak == 0 } and: { ~mxBeat[\node].isNil },"bip autonome absent");
+    ~mxBeatCue.(false); 0.3.wait; cuePeak = 0; 0.7.wait;
+    check.(cuePeak == 0,"bip après arrêt");
+    ~mxBeatStop.();
     "MX-TEST-OK".postln;
   } { |err| err.reportError; "MX-TEST-FAIL".postln };
   server.quit({ 0.exit }, { 1.exit });

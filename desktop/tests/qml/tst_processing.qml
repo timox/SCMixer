@@ -1386,6 +1386,18 @@ Rectangle {
                 verify(view.beatActive)
                 fakeApi.eventReceived("laneBeat",{mode:"off"})
                 verify(!view.beatActive)
+                findChild(view,"beat-mode").currentIndex=3
+                findChild(view,"beat-manual").text="96"
+                start.click()
+                compare(targets.beatConfig.mode,"metronome")
+                compare(targets.beatConfig.bpm,96)
+                compare(targets.beatConfig.port,undefined)
+                fakeApi.eventReceived("laneBeat",targets.beatConfig)
+                verify(!grid.visible)
+                verify(!findChild(view,"beat-toggle-click").visible)
+                findChild(view,"beat-stop").click()
+                compare(targets.beatConfig.mode,"off")
+                fakeApi.eventReceived("laneBeat",{mode:"off"})
             } finally { view.beatSelected=false; view.beatPoint=""; root.standalone=true }
         }
 

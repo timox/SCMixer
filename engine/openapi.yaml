@@ -1965,7 +1965,7 @@ x-websocket:
         type: object
         required: [mode]
         properties:
-          mode: { type: string, enum: [audio, publish, follow, 'off'] }
+          mode: { type: string, enum: [audio, publish, follow, metronome, 'off'] }
           point: { type: string }
           port: { type: integer }
           loss: { type: string, enum: [hold, pause] }
@@ -2993,6 +2993,23 @@ components:
           required: [mode]
           properties:
             mode: { type: string, const: 'off' }
+        - type: object
+          additionalProperties: false
+          required: [mode, point, bpm, cue]
+          properties:
+            mode: { type: string, const: metronome }
+            point: { type: string }
+            bpm: { type: number, minimum: 1, maximum: 600 }
+            cue: { $ref: '#/components/schemas/BeatCue' }
+        - type: object
+          additionalProperties: false
+          required: [mode, cue]
+          properties:
+            mode: { type: string, const: click }
+            cue:
+              oneOf:
+                - { $ref: '#/components/schemas/BeatCue' }
+                - { type: 'null' }
         - type: object
           additionalProperties: false
           required: [mode, a, b, count]

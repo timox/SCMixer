@@ -138,7 +138,7 @@ export class MutationTransaction {
         if (replaceAllSources || spectrumPointProblem(session.lanes, point, session.sources)) {
           await ctx.queue.run('~mxBeatStop.()');
           this.#host.beatOff(ctx);
-        } else if (processingCode && mode !== 'follow') {
+        } else if (processingCode && ['audio', 'publish'].includes(mode)) {
           const [entry] = laneProbeEntries(session, [point]);
           await ctx.queue.run('~mxBeatRefresh.(' + entry + ')');
         }

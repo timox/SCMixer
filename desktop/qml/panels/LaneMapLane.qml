@@ -538,7 +538,7 @@ Item {
                             spacing: Theme.space1
                             Label {
                                 Layout.fillWidth: true
-                                text: laneItem.view.compactCards ? qsTr("Tempo · %1").arg(laneItem.view.beatLabel) : qsTr("Détection de tempo")
+                                text: laneItem.view.compactCards ? qsTr("Tempo · %1").arg(laneItem.view.beatLabel) : beatCard.status?.mode === "metronome" ? qsTr("Métronome") : qsTr("Détection de tempo")
                                 elide: Text.ElideRight
                                 font.bold: true
                                 color: Theme.textStrong
@@ -560,7 +560,7 @@ Item {
                             Label {
                                 visible: !laneItem.view.compactCards
                                 text: !beatCard.status ? qsTr("Choisir les canaux") : beatCard.status.mode === "audio" ? qsTr("Autonome")
-                                    : beatCard.status.mode === "follow" ? qsTr("Suivi Link") : qsTr("Pilotage Link")
+                                    : beatCard.status.mode === "metronome" ? qsTr("Métronome · Cue") : beatCard.status.mode === "follow" ? qsTr("Suivi Link") : qsTr("Pilotage Link")
                                 color: Theme.textSecondary
                             }
                         }

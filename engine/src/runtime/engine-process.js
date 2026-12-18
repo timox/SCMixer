@@ -1697,8 +1697,21 @@ export class EngineProcess extends EventEmitter {
         await ctx.queue.run('~mxBeatStop.()');
         return this.#beatOff(ctx);
       }
+      const cueArgs = [!!config.cue, config.cue?.level ?? -24, config.cue?.meter ?? 4, config.cue?.accent ?? 0].join(
+        ',',
+      );
+      if (config.mode === 'click') {
+        const active = ctx.beat;
+        if (!active || active.mode === 'metronome') throw busy('Démarrez une horloge audio ou Link.');
+        const result = await ctx.queue.run('~mxBeatCue.(' + cueArgs + ')', { result: true });
+        if (result !== 'ok' || ctx.beat !== active) throw busy('Horloge arrêtée.');
+        ctx.beat = { ...active };
+        if (config.cue) ctx.beat.cue = config.cue;
+        else delete ctx.beat.cue;
+        return ctx.beat;
+      }
       if (config.mode === 'grid') {
-        if (!ctx.beat || ctx.beat.mode === 'follow')
+        if (!ctx.beat || !['publish', 'audio'].includes(ctx.beat.mode))
           throw busy('Démarrez une détection audio avant de confirmer la grille.');
         const { a, b, count } = config;
         const result = await ctx.queue.run(
@@ -1713,11 +1726,13 @@ export class EngineProcess extends EventEmitter {
       const problem = spectrumPointProblem(this.#session.lanes, config.point, this.#session.sources);
       if (problem) throw new ApiError('VALIDATION', 400, problem);
       const [entry] = laneProbeEntries(this.#session, [config.point]);
-      const mode = { audio: 'audio', publish: 'publish', follow: 'follow' }[config.mode];
-      if (!entry || !mode || !Number.isInteger(config.port))
+      const standalone = config.mode === 'metronome';
+      const port = standalone ? -1 : config.port;
+      const mode = { metronome: 'audio', audio: 'audio', publish: 'publish', follow: 'follow' }[config.mode];
+      if (!entry || !mode || !Number.isInteger(port))
         throw new ApiError('VALIDATION', 400, 'Configuration du tempo invalide.');
       const reply = await ctx.queue.run(
-        `~mxBeatStart.(${entry},\\${mode},${config.port},${config.loss === 'hold'},${config.review === true},${config.midiMs ?? 0},${config.linkMs ?? 0},${!!config.cue},${config.cue?.level ?? -24},${config.cue?.meter ?? 4},${config.cue?.accent ?? 0},${config.lowHz ?? 0})`,
+        `~mxBeatStart.(${entry},\\${mode},${port},${config.loss === 'hold'},${config.review === true},${config.midiMs ?? 0},${config.linkMs ?? 0},${cueArgs},${config.lowHz ?? 0},${standalone ? config.bpm : 0})`,
         {
           result: true,
         },
