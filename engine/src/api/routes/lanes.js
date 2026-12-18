@@ -605,11 +605,17 @@ export function registerLaneRoutes(api, engine, variants) {
           z
             .strictObject({
               mode: z.literal('grid'),
+              bpm: z.number().min(1).max(600).optional(),
+              offset: z.number().int().min(-1000).max(1000).optional(),
+              keepPhase: z.boolean().optional(),
               a: z.number().int().nonnegative(),
               b: z.number().int().positive(),
               count: z.number().int().positive(),
             })
-            .refine(({ a, b, count }) => b <= 2147483647 && b - a >= 100 * count),
+            .refine(
+              ({ a, b, count, offset = 0, keepPhase }) =>
+                b <= 2147483647 && b - a >= 100 * count && a + offset >= 0 && (!keepPhase || offset === 0),
+            ),
           z
             .strictObject({
               mode: z.enum(['audio', 'publish', 'follow']),
@@ -617,11 +623,15 @@ export function registerLaneRoutes(api, engine, variants) {
               port: z.number().int().min(-1).max(65535),
               loss: z.enum(['hold', 'pause']),
               review: z.boolean().optional(),
+              lowHz: z.number().int().min(20).max(20000).optional(),
               midiMs: z.number().int().min(-1000).max(1000).optional(),
               linkMs: z.number().int().min(-1000).max(1000).optional(),
               cue: BeatCue.refine((c) => c.level + c.accent <= 0).optional(),
             })
-            .refine((c) => (!c.linkMs || c.mode === 'publish') && (!c.midiMs || c.port >= 0)),
+            .refine(
+              (c) =>
+                (!c.lowHz || c.mode !== 'follow') && (!c.linkMs || c.mode === 'publish') && (!c.midiMs || c.port >= 0),
+            ),
         ]),
         req.body,
         'Détection de tempo',

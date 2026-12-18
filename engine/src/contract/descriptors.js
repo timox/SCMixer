@@ -845,6 +845,14 @@ CATALOG.internalSynthDefs = Object.fromEntries(
     },
   ]),
 );
+CATALOG.internalSynthDefs['mx_laneBeat_{width}'].fields = [
+  describe(
+    z.number().int().min(0).max(20000),
+    ['Filtre de détection', 'Hz', '0 pour le signal complet ou 20 à 20 000 Hz pour filtrer la copie analysée.'],
+    0,
+    'lowHz',
+  ),
+];
 CATALOG.internalSynthDefs.mx_beatClick.fields = [
   describe(BeatCue.shape.level, ['Niveau', 'dB', 'Niveau du clic sur Cue.'], -24, 'level'),
   describe(BeatCue.shape.accent, ['Accent', 'dB', 'Ajout au premier temps, sans dépasser 0 dB.'], 0, 'accent'),

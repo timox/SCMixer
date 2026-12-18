@@ -804,6 +804,11 @@ export class EngineProcess extends EventEmitter {
           phase,
           drift,
           late,
+          jitter,
+          confidence,
+          locked,
+          count = 0,
+          ...samples
         ] = message.args;
         if (ctx.beat?.point !== point || !Number.isFinite(bpm) || !Number.isInteger(peers)) return;
         if (bpm < 0) return this.#beatOff(ctx);
@@ -817,6 +822,11 @@ export class EngineProcess extends EventEmitter {
             mark,
             anchor,
             manual: !!manual,
+            jitterMs: Number.isFinite(jitter) ? jitter : null,
+            confidence: confidence ?? 0,
+            locked: !!locked,
+            attacks: samples.slice(0, count),
+            wave: samples.slice(count),
             detectedBpm: detected || null,
             phaseMs: Number.isFinite(phase) ? phase : null,
             driftMsMin: Number.isFinite(drift) ? drift : null,
@@ -1691,7 +1701,10 @@ export class EngineProcess extends EventEmitter {
         if (!ctx.beat || ctx.beat.mode === 'follow')
           throw busy('Démarrez une détection audio avant de confirmer la grille.');
         const { a, b, count } = config;
-        const result = await ctx.queue.run('~mxBeatConfirm.(' + [a, b, count].join(',') + ')', { result: true });
+        const result = await ctx.queue.run(
+          '~mxBeatConfirm.(' + [a, b, count, config.bpm ?? 0, config.offset ?? 0, !!config.keepPhase].join(',') + ')',
+          { result: true },
+        );
         if (result !== 'ok') throw new ApiError('VALIDATION', 400, String(result));
         return ctx.beat;
       }
@@ -1704,7 +1717,7 @@ export class EngineProcess extends EventEmitter {
       if (!entry || !mode || !Number.isInteger(config.port))
         throw new ApiError('VALIDATION', 400, 'Configuration du tempo invalide.');
       const reply = await ctx.queue.run(
-        `~mxBeatStart.(${entry},\\${mode},${config.port},${config.loss === 'hold'},${config.review === true},${config.midiMs ?? 0},${config.linkMs ?? 0},${!!config.cue},${config.cue?.level ?? -24},${config.cue?.meter ?? 4},${config.cue?.accent ?? 0})`,
+        `~mxBeatStart.(${entry},\\${mode},${config.port},${config.loss === 'hold'},${config.review === true},${config.midiMs ?? 0},${config.linkMs ?? 0},${!!config.cue},${config.cue?.level ?? -24},${config.cue?.meter ?? 4},${config.cue?.accent ?? 0},${config.lowHz ?? 0})`,
         {
           result: true,
         },

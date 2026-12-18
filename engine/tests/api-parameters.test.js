@@ -117,7 +117,10 @@ const SOURCE_PATHS = leaves(SourceProcessing).map((p) => `source:${p}`);
 const OUTPUT_PATHS = leaves(Output).map((p) => `output:${p}`);
 const BENCH_PATHS = ['bench:eq.method', 'bench:eq.low', 'bench:eq.mid', 'bench:eq.high'];
 
-const CLICK_PATHS = leaves(BeatCue).map((p) => 'internalSynthDefs:mx_beatClick.' + p);
+const CLICK_PATHS = [
+  ...leaves(BeatCue).map((p) => 'internalSynthDefs:mx_beatClick.' + p),
+  'internalSynthDefs:mx_laneBeat_{width}.lowHz',
+];
 const PAIR_PATHS = ['mode', 'gain'].map((p) => 'internalSynthDefs:mx_laneTap_{width}.' + p);
 const TONE_PATHS = leaves(LaneTone).map((p) => 'internalSynthDefs:mx_laneTone_{width}.' + p);
 const FILE_PATHS = leaves(LaneFile).map((p) => 'internalSynthDefs:mx_laneFile_{width}.' + p);
