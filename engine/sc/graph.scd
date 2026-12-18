@@ -584,6 +584,7 @@
 
 // Ordre physique et contrôles de câblage relus dans scsynth.
 ~mxSignalLane = { |id, output|
+  var beatProbe = (~mxBeat ? ()) [\node];
   var state, group, nodes, bus, rows, sum, channel, other, otherOutputNodes = [];
   if(output) {
     state = ~mxOutputs[id.asSymbol];
@@ -613,8 +614,10 @@
       rows.add([entry[0], vst[0], entry[2].asString, -1, nil, vst[1], -1])
     } { laneNode.notNil } {
       rows.add([entry[0],laneNode[\kind].asString,entry[2].asString,-1,nil,nil,-1]);
-    } { (~mxLaneSpectrumTargets ? ()) [entry[0]].notNil } {
-      // Sonde de spectre : lit le bus sans l'écrire, hors du trajet du signal.
+    } { (~mxLaneSpectrumTargets ? ()) [entry[0]].notNil or: {
+      beatProbe.notNil and: { beatProbe.nodeID == entry[0] }
+    } } {
+      // Les sondes de spectre et de tempo lisent le bus sans l'écrire.
     } { stage.notNil } {
       if([\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix, \reader, \infraHpf, \sideHpf, \clipper, \compressor, \limiter, \writer].includes(stage).not) {
         Error("Ports audio non décrits pour l’étage " ++ stage).throw

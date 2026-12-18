@@ -41,6 +41,7 @@
   OSCdef.all[\mxBeatAttack] !? { |def| def.free };
   state !? {
     state[\routine] !? { |task| task.stop };
+    state[\observer] !? { |observer| observer.remove };
     state[\clock] !? { |clock| clock.stop };
     state[\node] !? { |node| node.free };
   };
@@ -89,6 +90,26 @@
 ~mxBeatClock = { |state, tempo, anchor|
   var clock = state[\clock] ?? {
     if(state[\mode] == \audio) { TempoClock.new(tempo) } { \LinkClock.asClass.new(tempo) }
+  };
+  // À la découverte du premier pair, Link adopte d'abord le tempo du réseau.
+  // Réappliquer la grille autorisée une seule fois après la jonction.
+  if(state[\mode] == \publish) {
+    state[\gridTempo] = tempo;
+    state[\gridStart] = anchor;
+    if(state[\observer].isNil) {
+      state[\observer] = SimpleController(clock).put(\numPeers, {
+        var peers = clock.numPeers;
+        if(peers > 0 and: { (state[\peers] ? 0) == 0 }) {
+          SystemClock.sched(0, {
+            if((~mxBeat === state) and: { clock.numPeers > 0 }) {
+              ~mxBeatClock.(state, state[\gridTempo], state[\gridStart]);
+            };
+            nil
+          });
+        };
+        state[\peers] = peers;
+      });
+    };
   };
   clock.clear;
   if(anchor.notNil) {

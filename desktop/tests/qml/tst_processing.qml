@@ -1328,6 +1328,13 @@ Rectangle {
                 compare(targets.beatConfig.point,"map-master@map-eq#1:2")
                 compare(targets.beatConfig.mode,"publish")
                 compare(targets.beatConfig.loss,"pause")
+                verify(!view.beatActive)
+                const sheet = findChild(view,"beat-sheet")
+                verify(sheet.available)
+                compare(sheet.stage,"mx_laneBeat_{width}")
+                sheet.click()
+                tryVerify(() => !!sheet.popup?.visible)
+                sheet.popup.close()
                 fakeApi.eventReceived("laneBeat",Object.assign({},targets.beatConfig,{bpm:110,lost:true,sending:false}))
                 verify(view.beatLabel.includes("perdu"))
                 const grid = findChild(view,"beat-grid")
@@ -1344,6 +1351,8 @@ Rectangle {
                 compare(targets.beatConfig.count,4)
                 findChild(view,"beat-stop").click()
                 compare(targets.beatConfig.mode,"off")
+                verify(view.beatActive)
+                fakeApi.eventReceived("laneBeat",{mode:"off"})
                 verify(!view.beatActive)
             } finally { view.beatSelected=false; view.beatPoint=""; root.standalone=true }
         }
