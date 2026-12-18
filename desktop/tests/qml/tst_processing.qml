@@ -1390,7 +1390,10 @@ Rectangle {
                 fakeApi.eventReceived("laneBeat",{mode:"off"})
                 verify(!view.beatActive)
                 findChild(view,"beat-mode").currentIndex=3
-                findChild(view,"beat-manual").text="96"
+                const manual = findChild(view,"beat-manual")
+                compare(manual.parent.sheet,clickSheet)
+                compare(manual.parent.key,"bpm")
+                manual.text="96"
                 start.click()
                 compare(targets.beatConfig.mode,"metronome")
                 compare(targets.beatConfig.bpm,96)

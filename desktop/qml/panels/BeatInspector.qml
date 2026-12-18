@@ -181,7 +181,7 @@ ColumnLayout {
             Layout.fillWidth: true
             model: [qsTr("Tempo fixe automatique"), qsTr("Attendre la confirmation A et B")]
         }
-        NumberField { id: manual; input.objectName: "beat-manual"; visible: panel.standalone; title: qsTr("Tempo (BPM)"); initial: 120; low: 1; high: 600 }
+        NumberField { id: manual; sheet: clickSheet; key: "bpm"; input.objectName: "beat-manual"; visible: panel.standalone; title: qsTr("Tempo (BPM)"); initial: 120; low: 1; high: 600 }
         RowLayout {
             visible: !panel.standalone
             Label { text: qsTr("MIDI Clock"); color: Theme.textPrimary }
@@ -232,7 +232,7 @@ ColumnLayout {
             DspSheetButton {
                 id: clickSheet
                 objectName: "beat-click-sheet"
-                value: panel.cueSettings
+                value: panel.standalone ? Object.assign({bpm:manual.value},panel.cueSettings) : panel.cueSettings
                 stage: "mx_beatClick"
                 descriptors: panel.controller.parameters?.internalSynthDefs?.[stage] || ({})
                 visible: available && (panel.standalone || clickMode.currentIndex === 1)

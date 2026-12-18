@@ -114,6 +114,7 @@ export const LANE_SNIPPETS = {
   'mx_laneClip_{width}': sc(laneFile, 'mxLaneClip'),
   'mx_laneFile_{width}': sc(laneFile, 'mxLaneFile'),
   'mx_laneClip2x_{width}': sc(laneFile, 'mxLaneClip'),
+  mx_beatClick: sc(beatFile, 'beatManual', 'beatClock', 'mx_beatClick'),
   mx_output_writer: sc(outputFile, 'mx_output_writer'),
   mx_output_reader: sc(outputFile, 'mx_output_reader'),
 };

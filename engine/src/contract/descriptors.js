@@ -3,6 +3,7 @@ import { scDspSheets } from './sc-dsp.js';
 import { controlKey } from './variant-controls.js';
 import {
   BeatCue,
+  BeatBpm,
   LaneTone,
   defaultLaneTone,
   LaneClip,
@@ -854,6 +855,7 @@ CATALOG.internalSynthDefs['mx_laneBeat_{width}'].fields = [
   ),
 ];
 CATALOG.internalSynthDefs.mx_beatClick.fields = [
+  describe(BeatBpm, ['Tempo', 'BPM', 'Tempo de l’horloge locale en mode métronome seul.'], 120, 'bpm'),
   describe(BeatCue.shape.level, ['Niveau', 'dB', 'Niveau du clic sur Cue.'], -24, 'level'),
   describe(BeatCue.shape.accent, ['Accent', 'dB', 'Ajout au premier temps, sans dépasser 0 dB.'], 0, 'accent'),
   describe(BeatCue.shape.meter, ['Mesure', undefined, 'Nombre de temps entre accents.'], 4, 'meter'),

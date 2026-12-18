@@ -118,6 +118,7 @@ const OUTPUT_PATHS = leaves(Output).map((p) => `output:${p}`);
 const BENCH_PATHS = ['bench:eq.method', 'bench:eq.low', 'bench:eq.mid', 'bench:eq.high'];
 
 const CLICK_PATHS = [
+  'internalSynthDefs:mx_beatClick.bpm',
   ...leaves(BeatCue).map((p) => 'internalSynthDefs:mx_beatClick.' + p),
   'internalSynthDefs:mx_laneBeat_{width}.lowHz',
 ];

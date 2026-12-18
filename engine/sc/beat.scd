@@ -127,9 +127,11 @@
 };
 
 ~mxBeatClock = { |state, tempo, anchor|
+  // dsp:begin beatClock
   var clock = state[\clock] ?? {
     if(state[\mode] == \audio) { TempoClock.new(tempo) } { \LinkClock.asClass.new(tempo) }
   };
+  // dsp:end beatClock
   // À la découverte du premier pair, Link adopte d'abord le tempo du réseau.
   // Réappliquer la grille autorisée une seule fois après la jonction.
   if(state[\mode] == \publish) {
@@ -251,7 +253,9 @@
     };
     if(mode == \follow or: { manualBpm > 0 }) {
       if(manualBpm > 0) {
+        // dsp:begin beatManual
         ~mxBeatClock.(state, manualBpm / 60, Main.elapsedTime + 0.05);
+        // dsp:end beatManual
       } {
         ~mxBeatClock.(state, TempoClock.default.tempo);
       };

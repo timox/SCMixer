@@ -20710,6 +20710,18 @@
       "label": "Métronome Cue",
       "fields": [
         {
+          "key": "bpm",
+          "type": "number",
+          "default": 120,
+          "label": "Tempo",
+          "description": "Tempo de l’horloge locale en mode métronome seul.",
+          "group": "main",
+          "scale": "linear",
+          "min": 1,
+          "max": 600,
+          "unit": "BPM"
+        },
+        {
           "key": "level",
           "type": "integer",
           "default": -24,
@@ -20751,6 +20763,19 @@
         "name": "mx_beatClick",
         "synthDef": "mx_beatClick",
         "functions": [
+          {
+            "name": "Horloge locale",
+            "parameters": [
+              {
+                "name": "tempo",
+                "access": "derived",
+                "impact": "En mode métronome seul, SCMixer divise le tempo manuel (1 à 600 BPM) par 60 pour fournir les temps par seconde. Départ 50 ms après la commande.",
+                "controls": [
+                  "bpm"
+                ]
+              }
+            ]
+          },
           {
             "name": "Impulsion de Cue",
             "parameters": [
@@ -20817,8 +20842,18 @@
           }
         ],
         "source": "sc/beat.scd",
-        "code": "SynthDef(\\mx_beatClick, { |bus, t_click=0, level=0|\n    var env = Decay2.kr(t_click, 0.001, 0.025);\n    Out.ar(bus, (SinOsc.ar(1000) * env * level) ! 2);\n  })",
+        "code": "~mxBeatClock.(state, manualBpm / 60, Main.elapsedTime + 0.05);\n\nvar clock = state[\\clock] ?? {\n    if(state[\\mode] == \\audio) { TempoClock.new(tempo) } { \\LinkClock.asClass.new(tempo) }\n  };\n\nSynthDef(\\mx_beatClick, { |bus, t_click=0, level=0|\n    var env = Decay2.kr(t_click, 0.001, 0.025);\n    Out.ar(bus, (SinOsc.ar(1000) * env * level) ! 2);\n  })",
         "sourceRanges": [
+          {
+            "file": "sc/beat.scd",
+            "from": 257,
+            "to": 257
+          },
+          {
+            "file": "sc/beat.scd",
+            "from": 131,
+            "to": 133
+          },
           {
             "file": "sc/beat.scd",
             "from": 46,
@@ -20826,6 +20861,16 @@
           }
         ],
         "calls": [
+          {
+            "name": "TempoClock.new",
+            "arguments": [
+              "tempo",
+              "beats",
+              "seconds",
+              "queueSize"
+            ],
+            "doc": "TempoClock"
+          },
           {
             "name": "Decay2.kr",
             "arguments": [

@@ -4,7 +4,7 @@ import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { MAX_CHANNELS } from '../../contract/schemas.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
-import { BeatCue, pairGain } from '../../contract/lanes.js';
+import { BeatBpm, BeatCue, pairGain } from '../../contract/lanes.js';
 import { ApiError } from '../../contract/errors.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
@@ -608,13 +608,13 @@ export function registerLaneRoutes(api, engine, variants) {
           z.strictObject({
             mode: z.literal('metronome'),
             point: beatPoint,
-            bpm: z.number().min(1).max(600),
+            bpm: BeatBpm,
             cue: beatCue,
           }),
           z
             .strictObject({
               mode: z.literal('grid'),
-              bpm: z.number().min(1).max(600).optional(),
+              bpm: BeatBpm.optional(),
               offset: z.number().int().min(-1000).max(1000).optional(),
               keepPhase: z.boolean().optional(),
               a: z.number().int().nonnegative(),
