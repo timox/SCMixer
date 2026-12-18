@@ -1351,15 +1351,39 @@ Rectangle {
                 const grid = findChild(view,"beat-grid")
                 for (const mark of [100,600,1100,1600,2100])
                     fakeApi.eventReceived("laneBeat",Object.assign({},targets.beatConfig,{bpm:120,time:mark+20,mark,anchor:100}))
+                fakeApi.eventReceived("laneBeat",Object.assign({},targets.beatConfig,
+                    {bpm:120,time:2300,attacks:[2150,2220],wave:[2200,0.5],anchor:100,confidence:92,locked:true}))
+                compare(grid.attacks.length,7)
+                compare(grid.wave.length,2)
+                grid.tap(1000)
+                grid.tap(1500)
+                compare(grid.tapped,120)
+                grid.tapped=0
+                grid.taps=[]
                 grid.choose(100)
                 grid.choose(2100)
                 compare(grid.beats,4)
                 compare(grid.period,500)
+                grid.factor=0.5
+                compare(grid.period,1000)
+                grid.factor=1
+                grid.offset=5
+                compare(grid.first,105)
+                fakeApi.eventReceived("laneBeat",Object.assign({},targets.beatConfig,
+                    {bpm:120,time:2800,anchor:2750,locked:true}))
+                compare(grid.first,105)
+                grid.keepPhase=true
+                compare(grid.first,2750)
+                grid.keepPhase=false
+                grid.zoom=2
+                compare(grid.span,4000)
                 waitForPolish(view); waitForRendering(view)
                 verify(testBridge.captureMeasures(root.Window.window,"tempo"))
                 findChild(view,"beat-confirm").click()
                 compare(targets.beatConfig.mode,"grid")
                 compare(targets.beatConfig.count,4)
+                compare(targets.beatConfig.offset,5)
+                compare(targets.beatConfig.bpm,120)
                 findChild(view,"beat-stop").click()
                 compare(targets.beatConfig.mode,"off")
                 verify(view.beatActive)

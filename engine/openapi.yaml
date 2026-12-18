@@ -1983,6 +1983,12 @@ x-websocket:
           midiMs: { type: integer, minimum: -1000, maximum: 1000, description: Décalage de sortie MIDI en ms }
           linkMs: { type: integer, minimum: -1000, maximum: 1000, description: Décalage de publication Link en ms }
           cue: { $ref: '#/components/schemas/BeatCue' }
+          lowHz: { type: integer, minimum: 20, maximum: 20000 }
+          jitterMs: { type: [number, 'null'], description: Variation maximale du retard logiciel entre deux impulsions }
+          locked: { type: boolean }
+          confidence: { type: integer, minimum: 0, maximum: 100 }
+          attacks: { type: array, items: { type: integer }, description: Nouvelles attaques en ms }
+          wave: { type: array, items: { type: number }, description: Couples temps en ms et crête absolue }
           detectedBpm: { type: [number, 'null'] }
           phaseMs: { type: [number, 'null'] }
           driftMsMin: { type: [number, 'null'] }
@@ -2992,6 +2998,9 @@ components:
           required: [mode, a, b, count]
           properties:
             mode: { type: string, const: grid }
+            bpm: { type: number, minimum: 1, maximum: 600, description: Remplace le tempo calculé sur A et B }
+            offset: { type: integer, minimum: -1000, maximum: 1000, description: Décalage de A en ms }
+            keepPhase: { type: boolean, description: Conserver l’origine de la grille en cours }
             a: { type: integer, minimum: 0, description: Première attaque en ms }
             b: { type: integer, maximum: 2147483647, description: Seconde attaque en ms }
             count: { type: integer, minimum: 1, description: Nombre de temps entre les attaques (100 ms minimum par temps) }
@@ -3001,6 +3010,7 @@ components:
           properties:
             mode: { type: string, enum: [audio, publish, follow] }
             point: { type: string, description: 'couloir@étape#premier:largeur (1 ou 2), ou entry pour l’entrée' }
+            lowHz: { type: integer, minimum: 20, maximum: 20000, description: Passe-bas sur la copie analysée uniquement }
             review: { type: boolean, description: Attendre la confirmation des repères avant toute émission }
             midiMs: { type: integer, minimum: -1000, maximum: 1000, description: Décalage de sortie MIDI en ms }
             linkMs: { type: integer, minimum: -1000, maximum: 1000, description: Décalage de publication Link en ms }

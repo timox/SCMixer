@@ -952,6 +952,19 @@ export const INTERNAL_SYNTH_DEFS = {
       fixed('numChannels', 'Un canal ou la moyenne de deux canaux.', 'Sélection dans l’inspecteur.'),
     ),
     group(
+      'Filtre de détection',
+      ['LPF.ar', 'Select.ar'],
+      audio,
+      direct('freq', 'lowHz', 'Coupure en Hz sur la copie analysée uniquement.'),
+      derived('which', ['lowHz'], 'Zéro laisse passer la copie entière, sinon analyse du grave.'),
+    ),
+    group(
+      'Enveloppe',
+      ['Impulse.kr', 'Peak.kr', 'SendReply.kr'],
+      fixed('freq', '50 lectures par seconde.', 'Une crête absolue par fenêtre de 20 ms.'),
+      signal('trig', 'Réinitialise la crête et la transmet à la grille.'),
+    ),
+    group(
       'Analyse spectrale',
       ['LocalBuf.new', 'FFT.new'],
       fixed('numFrames', 'Taille de la FFT.', '1024 à 44,1 et 48 kHz, 2048 à 88,2 et 96 kHz selon BeatTrack.'),

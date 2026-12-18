@@ -20743,7 +20743,6 @@
           "description": "Nombre de temps entre accents.",
           "group": "main",
           "scale": "linear",
-          "min": 1,
           "max": 64,
           "step": 1
         }
@@ -20822,8 +20821,8 @@
         "sourceRanges": [
           {
             "file": "sc/beat.scd",
-            "from": 41,
-            "to": 44
+            "from": 46,
+            "to": 49
           }
         ],
         "calls": [
@@ -20861,7 +20860,21 @@
     },
     "mx_laneBeat_{width}": {
       "label": "Détection de tempo",
-      "fields": [],
+      "fields": [
+        {
+          "key": "lowHz",
+          "type": "integer",
+          "default": 0,
+          "label": "Filtre de détection",
+          "description": "0 pour le signal complet ou 20 à 20 000 Hz pour filtrer la copie analysée.",
+          "group": "main",
+          "scale": "log",
+          "min": 0,
+          "max": 20000,
+          "step": 1,
+          "unit": "Hz"
+        }
+      ],
       "implementation": {
         "name": "mx_laneBeat_{width}",
         "synthDef": "mx_laneBeat_{width}",
@@ -20883,6 +20896,53 @@
                 "constraint": {
                   "project": "Sélection dans l’inspecteur."
                 }
+              }
+            ]
+          },
+          {
+            "name": "Filtre de détection",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              },
+              {
+                "name": "freq",
+                "access": "direct",
+                "impact": "Coupure en Hz sur la copie analysée uniquement.",
+                "controls": [
+                  "lowHz"
+                ]
+              },
+              {
+                "name": "which",
+                "access": "derived",
+                "impact": "Zéro laisse passer la copie entière, sinon analyse du grave.",
+                "controls": [
+                  "lowHz"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Enveloppe",
+            "parameters": [
+              {
+                "name": "freq",
+                "access": "fixed",
+                "impact": "50 lectures par seconde.",
+                "controls": [],
+                "constraint": {
+                  "project": "Une crête absolue par fenêtre de 20 ms."
+                }
+              },
+              {
+                "name": "trig",
+                "access": "signal",
+                "impact": "Réinitialise la crête et la transmet à la grille.",
+                "controls": []
               }
             ]
           },
@@ -20930,12 +20990,12 @@
           }
         ],
         "source": "sc/beat.scd",
-        "code": "SynthDef(name, { |bus|\n    var input = Sanitize.ar(In.ar(bus, width));\n    var fft = FFT(LocalBuf(if(fs > 48000) { 2048 } { 1024 }), Mix(input) / width);\n    var beat = BeatTrack.kr(fft);\n    var attack = Onsets.kr(fft);\n    SendReply.kr(attack, '/mx/attack', [Timer.kr(attack), beat[3]]);\n  })",
+        "code": "SynthDef(name, { |bus, lowHz=0|\n    var input = Sanitize.ar(In.ar(bus, width));\n    var mono = Mix(input) / width;\n    var analysis = Select.ar(lowHz > 0, [mono, LPF.ar(mono, lowHz.max(20))]);\n    var pulse = Impulse.kr(50);\n    var fft = FFT(LocalBuf(if(fs > 48000) { 2048 } { 1024 }), analysis);\n    var beat = BeatTrack.kr(fft);\n    var attack = Onsets.kr(fft);\n    SendReply.kr(pulse, '/mx/beatPeak', Peak.kr(analysis, pulse));\n    SendReply.kr(attack, '/mx/attack', [Timer.kr(attack), beat[3]]);\n  })",
         "sourceRanges": [
           {
             "file": "sc/beat.scd",
             "from": 6,
-            "to": 12
+            "to": 16
           }
         ],
         "calls": [
@@ -20961,6 +21021,52 @@
               "array"
             ],
             "doc": "Mix"
+          },
+          {
+            "name": "LPF.ar",
+            "arguments": [
+              "in",
+              "freq",
+              "mul",
+              "add"
+            ],
+            "doc": "LPF"
+          },
+          {
+            "name": "Select.ar",
+            "arguments": [
+              "which",
+              "array"
+            ],
+            "doc": "Select"
+          },
+          {
+            "name": "Impulse.kr",
+            "arguments": [
+              "freq",
+              "phase",
+              "mul",
+              "add"
+            ],
+            "doc": "Impulse"
+          },
+          {
+            "name": "Peak.kr",
+            "arguments": [
+              "in",
+              "trig"
+            ],
+            "doc": "Peak"
+          },
+          {
+            "name": "SendReply.kr",
+            "arguments": [
+              "trig",
+              "cmdName",
+              "values",
+              "replyID"
+            ],
+            "doc": "SendReply"
           },
           {
             "name": "LocalBuf.new",
@@ -21011,16 +21117,6 @@
               "trig"
             ],
             "doc": "Timer"
-          },
-          {
-            "name": "SendReply.kr",
-            "arguments": [
-              "trig",
-              "cmdName",
-              "values",
-              "replyID"
-            ],
-            "doc": "SendReply"
           }
         ]
       }

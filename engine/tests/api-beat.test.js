@@ -32,6 +32,7 @@ test('tempo : validation des canaux, horloge unique, relais et arrêt explicite 
     { point: 'lane-master@entry#2:2' },
     { point: 'lane-master@entry' },
     { port: 0.5 },
+    { lowHz: 19 },
     { midiMs: -1001 },
     { mode: 'follow' },
     { cue: { level: -2, accent: 6, meter: 4 } },
@@ -60,7 +61,11 @@ test('tempo : validation des canaux, horloge unique, relais et arrêt explicite 
   const grid = { mode: 'grid', a: 120, b: 2120, count: 4 };
   assert.equal((await set({ ...grid, b: 120 })).status, 400);
   assert.equal((await set(grid)).status, 200);
-  assert.ok(lang.commands().at(-1).includes('~mxBeatConfirm.(120,2120,4)'));
+  assert.ok(lang.commands().at(-1).includes('~mxBeatConfirm.(120,2120,4,0,0,false)'));
+  assert.equal((await set({ ...grid, bpm: 601 })).status, 400);
+  assert.equal((await set({ ...grid, offset: -130 })).status, 400);
+  assert.equal((await set({ ...grid, bpm: 95.5, offset: 8 })).status, 200);
+  assert.ok(lang.commands().at(-1).includes('120,2120,4,95.5,8,false'));
   assert.equal(frames[0].peers, 2);
   assert.equal((await set({ mode: 'off' })).status, 200);
   send();

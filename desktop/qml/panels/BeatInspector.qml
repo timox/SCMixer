@@ -76,6 +76,8 @@ ColumnLayout {
             wrapMode: Text.Wrap
         }
         DspSheetButton {
+            id: beatSheet
+            value: ({lowHz: panel.controller.beatActive ? (panel.frame?.lowHz ?? 0) : (filterMode.currentIndex ? cutoff.value : 0)})
             objectName: "beat-sheet"
             stage: "mx_laneBeat_{width}"
             descriptors: panel.controller.parameters?.internalSynthDefs?.[stage] || ({})
@@ -100,6 +102,8 @@ ColumnLayout {
         color: Theme.textSecondary
         text: !panel.frame ? "" : [
             panel.frame.mode === "follow" ? "" : qsTr("Détection %1 BPM · Phase %2 ms · Dérive %3 ms/min").arg(panel.reading(panel.frame.detectedBpm)).arg(panel.reading(panel.frame.phaseMs)).arg(panel.reading(panel.frame.driftMsMin)),
+            panel.frame.mode === "follow" ? "" : qsTr("Confiance %1 % · %2").arg(panel.frame.confidence ?? 0).arg(panel.frame.locked ? qsTr("Tempo verrouillé") : qsTr("En attente")),
+            panel.frame.port >= 0 ? qsTr("Gigue logicielle max. %1 ms").arg(panel.reading(panel.frame.jitterMs)) : "",
             panel.frame.port >= 0 ? qsTr("MIDI %1 ms · Retard logiciel max. %2 ms").arg(panel.frame.midiMs ?? 0).arg(panel.reading(panel.frame.midiLateMs)) : "",
             panel.frame.mode === "publish" ? qsTr("Link %1 ms").arg(panel.frame.linkMs ?? 0) : "",
             panel.frame.cue ? qsTr("Clic Cue %1 dB · %2 temps").arg(panel.frame.cue.level).arg(panel.frame.cue.meter) : ""
@@ -147,6 +151,14 @@ ColumnLayout {
             currentIndex: -1
             displayText: currentIndex < 0 ? qsTr("Choisir un canal ou une paire…") : currentText
         }
+        Styled.ComboBox {
+            id: filterMode
+            HoverHandler { onHoveredChanged: beatSheet.highlightControl("lowHz", hovered) }
+            visible: mode.currentIndex !== 2
+            Layout.fillWidth: true
+            model: [qsTr("Analyser tout le spectre"),qsTr("Isoler le grave pour la détection")]
+        }
+        NumberField { id: cutoff; sheet: beatSheet; key: "lowHz"; visible: mode.currentIndex !== 2 && filterMode.currentIndex === 1; title: qsTr("Passe-bas (Hz)"); initial: 150; low: 20; high: 20000 }
         Label { visible: mode.currentIndex !== 2; text: qsTr("Perte du signal · MIDI Clock"); color: Theme.textPrimary }
         Styled.ComboBox {
             id: loss
@@ -232,16 +244,17 @@ ColumnLayout {
             objectName: "beat-start"
             text: mode.currentIndex === 1 ? qsTr("Activer le pilotage Link") : mode.currentIndex === 2 ? qsTr("Rejoindre Link") : qsTr("Démarrer la détection")
             enabled: panel.controller.editable && !!panel.owner && (mode.currentIndex === 2 || (range.currentIndex >= 0 && loss.currentIndex >= 0))
+                && (mode.currentIndex === 2 || !filterMode.currentIndex || cutoff.valid)
                 && (output.currentIndex <= 0 || midi.valid) && (mode.currentIndex !== 1 || link.valid)
                 && (!clickMode.currentIndex || (level.valid && meter.valid && accent.valid && level.value + accent.value <= 0))
-            onClicked: panel.controller.applyBeat({
+            onClicked: panel.controller.applyBeat(Object.assign({
                 midiMs: output.currentIndex > 0 ? midi.value : 0,
                 linkMs: mode.currentIndex === 1 ? link.value : 0,
-                cue: clickMode.currentIndex ? {level:level.value, meter:meter.value, accent:accent.value} : undefined,
                 mode: ["audio","publish","follow"][mode.currentIndex],
                 point: panel.point + "#" + (mode.currentIndex === 2 ? "1:1" : panel.ranges[range.currentIndex].key),
                 review: mode.currentIndex !== 2 && review.currentIndex === 1, port: output.currentIndex - 1, loss: loss.currentIndex === 0 ? "hold" : "pause"
-            })
+            }, mode.currentIndex !== 2 && filterMode.currentIndex ? {lowHz:cutoff.value} : {},
+               clickMode.currentIndex ? {cue:{level:level.value, meter:meter.value, accent:accent.value}} : {}))
         }
     }
     ActionButton {

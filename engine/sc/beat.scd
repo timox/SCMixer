@@ -3,11 +3,15 @@
 ~mxBeatDef = { |width, fs|
   var name = ~mxDefName.(\laneBeat, width);
   // dsp:begin mx_laneBeat_{width}
-  SynthDef(name, { |bus|
+  SynthDef(name, { |bus, lowHz=0|
     var input = Sanitize.ar(In.ar(bus, width));
-    var fft = FFT(LocalBuf(if(fs > 48000) { 2048 } { 1024 }), Mix(input) / width);
+    var mono = Mix(input) / width;
+    var analysis = Select.ar(lowHz > 0, [mono, LPF.ar(mono, lowHz.max(20))]);
+    var pulse = Impulse.kr(50);
+    var fft = FFT(LocalBuf(if(fs > 48000) { 2048 } { 1024 }), analysis);
     var beat = BeatTrack.kr(fft);
     var attack = Onsets.kr(fft);
+    SendReply.kr(pulse, '/mx/beatPeak', Peak.kr(analysis, pulse));
     SendReply.kr(attack, '/mx/attack', [Timer.kr(attack), beat[3]]);
   })
   // dsp:end mx_laneBeat_{width}
@@ -28,6 +32,7 @@
     var distance = (elapsed - t) / period;
     (distance - distance.round).abs < 0.15
   };
+  state[\confidence] = if(times.size >= 5) { (matches.size * 100 / times.size).round.asInteger } { 0 };
   duration = elapsed - matches.first;
   count = (duration / period).round;
   if((count >= 4) and: { matches.size >= (count * 0.7 + 1) } and: { matches.size >= (times.size * 0.3) }) {
@@ -69,6 +74,7 @@
 ~mxBeatStop = {
   var state = ~mxBeat;
   ~mxBeat = nil;
+  OSCdef.all[\mxBeatPeak] !? { |def| def.free };
   OSCdef.all[\mxBeatAttack] !? { |def| def.free };
   state !? {
     state[\routine] !? { |task| task.stop };
@@ -99,10 +105,11 @@
       if([44100,48000,88200,96000].includes(fs.round.asInteger).not) { Error("BeatTrack : fréquence non prise en charge").throw };
       def.send(~mxServer); ~mxSync.(~mxServer);
       node !? { node.free };
-      state[\node] = Synth(def.name, [\bus, key[2]], place[1], place[0]);
+      state[\node] = Synth(def.name, [\bus, key[2], \lowHz, state[\lowHz]], place[1], place[0]);
       state[\key] = key;
       state[\first] = nil;
       state[\marks].clear;
+      state[\wave].clear; state[\batch].clear;
       state[\times] = nil;
     } {
       switch(place[0],
@@ -170,6 +177,10 @@
               };
             } {
               state[\midi].midiClock;
+              state[\previousLate] !? { |last|
+                state[\jitter] = (state[\jitter] ? 0).max((late - last).abs * 1000)
+              };
+              state[\previousLate] = late;
               state[\late] = (state[\late] ? 0).max(late * 1000);
             };
           };
@@ -188,11 +199,13 @@
 
 // Les deux repères doivent appartenir à cette analyse. Le premier fixe la
 // phase, le nombre d'intervalles fixe le tempo, sans rejouer les temps passés.
-~mxBeatConfirm = { |a, b, count|
+~mxBeatConfirm = { |a, b, count, bpm=0, offset=0, keepPhase=false|
   var state = ~mxBeat, tempo = count * 1000 / (b - a);
-  if(state.isNil or: { state[\mode] == \follow } or: { [a,b].any { |x| state[\marks].includes(x).not } }) {
+  if(state.isNil or: { state[\mode] == \follow } or: { keepPhase and: { state[\clock].isNil } } or: { [a,b].any { |x| state[\marks].includes(x).not } }) {
     "Repères expirés. Reprendre la grille."
   } {
+    if(bpm > 0) { tempo = bpm / 60 };
+    a = if(keepPhase) { state[\anchor] } { a + offset };
     ~mxBeatClock.(state, tempo, state[\origin] + (a / 1000));
     state[\manual] = true;
     state[\anchor] = a;
@@ -202,9 +215,10 @@
   }
 };
 
-~mxBeatStart = { |entry, mode, port, hold, review=false, midiMs=0, linkMs=0, click=false, level= -24, meter=4, accent=0|
+~mxBeatStart = { |entry, mode, port, hold, review=false, midiMs=0, linkMs=0, click=false, level= -24, meter=4, accent=0, lowHz=0|
   var state = (mode: mode, sending: false, tick: false, attack: false, hold: hold,
     midiDelay: midiMs / 1000, linkDelay: if(mode == \publish) { linkMs / 1000 } { 0 },
+    lowHz: lowHz, wave: List.new, batch: List.new,
     level: level, meter: meter, accent: accent, origin: Main.elapsedTime, marks: List.new, manual: false);
   var relay = NetAddr("127.0.0.1", ~mxRelayPort);
   ~mxBeatStop.();
@@ -225,6 +239,11 @@
       state[\sending] = true;
     } {
       ~mxBeatPlace.(entry);
+      OSCdef(\mxBeatPeak, { |msg|
+        if(msg[1] == state[\node].nodeID and: { state[\wave].size < 100 }) {
+          state[\wave].add(((Main.elapsedTime - state[\origin]) * 1000).round.asInteger).add(msg[3]);
+        };
+      }, '/mx/beatPeak', ~mxServer.addr);
       OSCdef(\mxBeatAttack, { |msg|
         if(msg[1] == state[\node].nodeID) {
           var tempo = ~mxBeatAttack.(state, msg[3], msg[4]);
@@ -233,6 +252,7 @@
           state[\first] = state[\first] ?? { now - state[\elapsed] };
           mark = ((state[\first] + state[\elapsed] - state[\origin]) * 1000).round.asInteger;
           state[\marks].add(mark);
+          if(state[\batch].size < 64) { state[\batch].add(mark) };
           if(state[\marks].size > 512) { state[\marks].removeAt(0) };
           state[\lastAttack] = now;
           state[\attack] = true;
@@ -273,8 +293,11 @@
           state[\attack].asInteger, state[\tick].asInteger, lost.asInteger, state[\sending].asInteger,
           ((Main.elapsedTime - state[\origin]) * 1000).asInteger, state[\marks].last ? -1,
           state[\anchor] ? -1, state[\manual].asInteger,
-          (state[\estimate] ? 0) * 60, state[\phase] ? "na", state[\drift] ? "na", state[\late] ? "na");
-        state[\late] = nil;
+          (state[\estimate] ? 0) * 60, state[\phase] ? "na", state[\drift] ? "na", state[\late] ? "na",
+          state[\jitter] ? "na", if(lost) { 0 } { state[\confidence] ? 0 },
+          clock.notNil.asInteger, state[\batch].size, *(state[\batch].asArray ++ state[\wave].asArray));
+        state[\late] = nil; state[\jitter] = nil;
+        state[\wave].clear; state[\batch].clear;
         state[\attack] = false; state[\tick] = false;
         0.1.wait;
       };

@@ -69,9 +69,13 @@ Si l’appareil joue 15 ms trop tard, saisissez `-15` dans **Sortie MIDI** puis 
 
 ### Corriger le tempo avec deux attaques
 
-En haut de la grille, les traits représentent les temps. En bas, ils représentent les attaques sur les huit dernières secondes. Cliquez sur une attaque pour poser **A** et figer l’affichage. L’audio continue. Cliquez sur une attaque ultérieure pour poser **B**. Au clavier, utilisez les flèches gauche et droite puis Entrée. Échap revient au direct.
+Pour une grosse caisse noyée dans le mix, essayez **Isoler le grave pour la détection** et ajustez la fréquence du passe-bas. Seule la copie analysée est filtrée. La confiance indique la proportion d’attaques proches d’un temps de la période candidate. Elle ne tranche pas entre deux tempos multiples. La gigue logicielle indique la variation maximale du retard entre deux impulsions MIDI consécutives.
+
+La silhouette représente les crêtes sur 20 ms. **Zoom** agrandit la zone autour du dernier repère ou du curseur. En haut de la grille, les traits représentent les temps. En bas, ils représentent les attaques sur les huit dernières secondes. Cliquez sur une attaque pour poser **A** et figer l’affichage. L’audio continue. Cliquez sur une attaque ultérieure pour poser **B**. Au clavier, utilisez les flèches gauche et droite puis Entrée. Échap revient au direct.
 
 Vérifiez le nombre **d’intervalles** avec **−** et **+**. Par exemple, du premier temps d’une mesure à quatre temps au premier temps de la suivante, comptez **4**. Deux secondes entre ces repères donnent **120 BPM**. Espacez les repères pour réduire l’effet d’une petite erreur de placement. **Confirmer la grille fixe** recale les temps futurs à partir de A. La détection continue à afficher les attaques mais ne corrige plus le tempo. Une nouvelle confirmation permet de le modifier.
+
+**Tap tempo** prend la moyenne des derniers intervalles frappés. Posez A et B pour confirmer. Utilisez **Effacer** pour revenir au calcul entre A et B. Les boutons **÷2**, **×1** et **×2** corrigent une ambiguïté de pulsation. **Figer BPM** garde le tempo proposé pendant que vous replacez A au premier temps de la mesure. Affinez ce départ par pas de 1 ms. Pour corriger seulement le tempo d’une grille déjà lancée, choisissez **Garder l’origine**. Seule la confirmation applique ces changements.
 
 Le détecteur fonctionne à 44,1, 48, 88,2 et 96 kHz. Les rythmes syncopés peuvent produire une estimation double ou moitié. La grille ne détermine pas automatiquement le premier temps de la mesure. La précision dépend du tampon audio et du périphérique MIDI. Un autre participant Link peut changer le tempo partagé.
 
