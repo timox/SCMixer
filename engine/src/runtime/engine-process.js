@@ -29,6 +29,7 @@ import {
   processingModelsCode,
   setSourceVizCode,
   laneSpectrumCode,
+  laneProbeEntries,
   sourceFileRestartCode,
 } from '../sc/commands.js';
 import { VIZ_MAX_INDEX } from '../contract/viz.js';
@@ -341,6 +342,7 @@ export class EngineProcess extends EventEmitter {
       notRunning: (message) => this.#notRunning(message),
       failInternal: (error) => this.#failInternal(error),
       restoreVst: (ctx, session, strictId) => this.#vst.restore(ctx, session, strictId),
+      beatOff: (ctx) => this.#beatOff(ctx),
       acceptLaneSpectrum: (ctx, wanted, reply) => this.#acceptLaneSpectrum(ctx, wanted, reply),
       save: (session) => this.#store.save(session),
       inputCapacity: () => this.#bootInputs,
@@ -785,6 +787,28 @@ export class EngineProcess extends EventEmitter {
     let staleStatuses = 0;
     ctx.listener.on('message', (message) => {
       if (this.#ctx !== ctx) return;
+      if (message.address === '/mx/beat') {
+        const [point, bpm, peers, attack, tick, lost, sending, time, mark, anchor, manual] = message.args;
+        if (ctx.beat?.point !== point || !Number.isFinite(bpm) || !Number.isInteger(peers)) return;
+        if (bpm < 0) return this.#beatOff(ctx);
+        this.emit('meter', {
+          type: 'laneBeat',
+          data: {
+            ...ctx.beat,
+            bpm,
+            peers,
+            time,
+            mark,
+            anchor,
+            manual: !!manual,
+            attack: !!attack,
+            tick: !!tick,
+            lost: !!lost,
+            sending: !!sending,
+          },
+        });
+        return;
+      }
       if (message.address === '/viz') {
         const [id, tap, phase] = message.args;
         const index = this.vizIndex(id);
@@ -1249,6 +1273,10 @@ export class EngineProcess extends EventEmitter {
       );
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la coupure des sorties');
       ctx.panic = enabled;
+      if (enabled && ctx.beat) {
+        await ctx.queue.run('~mxBeatStop.()');
+        this.#beatOff(ctx);
+      }
       this.emit('state', this.state());
     });
   }
@@ -1330,6 +1358,7 @@ export class EngineProcess extends EventEmitter {
 
   /** Démarre l'enregistreur d'une étape dans un nouveau fichier WAV, sans modifier la session. */
   #renderFile(lane, step, file, render) {
+    if (this.#ctx?.beat) throw busy('Arrêtez la détection de tempo avant le rendu hors ligne.');
     if (this.#offline) throw new ApiError('RECORDING_STATE', 409, 'Un rendu hors ligne est déjà en cours.');
     const input = render
       ? { root: lane, owner: lane.sourceId, path: render.path, width: 2 }
@@ -1613,6 +1642,57 @@ export class EngineProcess extends EventEmitter {
       }
       this.emit('vizState');
       return structuredClone(source);
+    });
+  }
+
+  #beatOff(ctx) {
+    ctx.beat = null;
+    this.emit('meter', { type: 'laneBeat', data: { mode: 'off' } });
+    return { mode: 'off' };
+  }
+
+  beatPorts() {
+    return this.#serializeMutation(async () => {
+      this.#assertMutable();
+      const names = await this.#ctx.queue.run('~mxBeatPorts.()', { result: true });
+      return { ports: names ? String(names).split('\n') : [] };
+    });
+  }
+
+  setBeat(config) {
+    return this.#serializeMutation(async () => {
+      this.#assertMutable();
+      const ctx = this.#ctx;
+      if (config.mode === 'off') {
+        await ctx.queue.run('~mxBeatStop.()');
+        return this.#beatOff(ctx);
+      }
+      if (config.mode === 'grid') {
+        if (!ctx.beat || ctx.beat.mode === 'follow')
+          throw busy('Démarrez une détection audio avant de confirmer la grille.');
+        const { a, b, count } = config;
+        const result = await ctx.queue.run('~mxBeatConfirm.(' + [a, b, count].join(',') + ')', { result: true });
+        if (result !== 'ok') throw new ApiError('VALIDATION', 400, String(result));
+        return ctx.beat;
+      }
+      if (this.#offline || ctx.panic || ctx.beat)
+        throw busy('Arrêtez le rendu, PANIC ou l’horloge active avant de démarrer.');
+      const problem = spectrumPointProblem(this.#session.lanes, config.point, this.#session.sources);
+      if (problem) throw new ApiError('VALIDATION', 400, problem);
+      const [entry] = laneProbeEntries(this.#session, [config.point]);
+      const mode = { audio: 'audio', publish: 'publish', follow: 'follow' }[config.mode];
+      if (!entry || !mode || !Number.isInteger(config.port))
+        throw new ApiError('VALIDATION', 400, 'Configuration du tempo invalide.');
+      const reply = await ctx.queue.run(
+        `~mxBeatStart.(${entry},\\${mode},${config.port},${config.loss === 'hold'},${config.review === true})`,
+        {
+          result: true,
+        },
+      );
+      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
+      if (reply !== 'ok') throw new ApiError('SC_COMMAND_FAILED', 502, String(reply));
+      ctx.beat = config;
+      return config;
     });
   }
 

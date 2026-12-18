@@ -208,6 +208,7 @@
 // Les points non posés sont relayés au moteur (/mx/lane-spectrum-placement), qui met à jour son état et l'interface.
 ~mxLaneSpectrumRefresh = {
   var last = ~mxLaneSpectrumLast, reply;
+  if(~mxBeat.notNil and: { ~mxBeat[\entry].notNil }) { ~mxBeatRefresh.(~mxBeat[\entry]) };
   last !? {
     reply = ~mxLaneSpectrumSet.(*last);
     if(reply.beginsWith("ok|") and: { ~mxRelayPort.notNil }) {

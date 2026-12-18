@@ -592,6 +592,38 @@ export function registerLaneRoutes(api, engine, variants) {
   });
   api.get('/lanes/limits', (req, res) => res.json(LANE_LIMITS));
   // Spectre : l'interface envoie les points de mesure visibles, le moteur démarre et arrête les analyses.
+  api.get(
+    '/lanes/beat',
+    route(async (req, res) => res.json(await engine.beatPorts())),
+  );
+  api.put(
+    '/lanes/beat',
+    route(async (req, res) => {
+      const config = parse(
+        z.union([
+          z.strictObject({ mode: z.literal('off') }),
+          z
+            .strictObject({
+              mode: z.literal('grid'),
+              a: z.number().int().nonnegative(),
+              b: z.number().int().positive(),
+              count: z.number().int().positive(),
+            })
+            .refine(({ a, b, count }) => b <= 2147483647 && b - a >= 100 * count),
+          z.strictObject({
+            mode: z.enum(['audio', 'publish', 'follow']),
+            point: z.string().regex(/^[\w.-]+@[\w.-]+#[1-9]\d{0,2}:[12]$/),
+            port: z.number().int().min(-1).max(65535),
+            loss: z.enum(['hold', 'pause']),
+            review: z.boolean().optional(),
+          }),
+        ]),
+        req.body,
+        'Détection de tempo',
+      );
+      res.json(await engine.setBeat(config));
+    }),
+  );
   api.get('/lanes/spectrum', (req, res) => res.json(engine.laneSpectrumState()));
   api.put(
     '/lanes/spectrum',

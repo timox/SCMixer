@@ -3,6 +3,11 @@ const FILTER_ARGS = 'in freq rq mul add';
 const PASS_ARGS = 'in freq mul add';
 const SHELF_ARGS = 'in freq rs db mul add';
 const SIGNATURES = {
+  'FFT.new': 'buffer in hop wintype active winsize',
+  'LocalBuf.new': 'numFrames numChannels',
+  'BeatTrack.kr': 'chain lock',
+  'Onsets.kr': 'chain threshold odftype relaxtime floor mingap medianspan whtype rawodf',
+  'Timer.kr': 'trig',
   // Méthodes d’instance : le receveur figure dans la fiche, hors des arguments de la signature.
   'AbstractFunction.dbamp': '',
   'AbstractFunction.softclip': '',

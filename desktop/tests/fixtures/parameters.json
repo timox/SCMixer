@@ -12271,8 +12271,8 @@
         "sourceRanges": [
           {
             "file": "sc/graph.scd",
-            "from": 172,
-            "to": 225
+            "from": 173,
+            "to": 226
           }
         ],
         "calls": [
@@ -15135,8 +15135,8 @@
         "sourceRanges": [
           {
             "file": "sc/graph.scd",
-            "from": 172,
-            "to": 225
+            "from": 173,
+            "to": 226
           }
         ],
         "calls": [
@@ -15303,8 +15303,8 @@
         "sourceRanges": [
           {
             "file": "sc/graph.scd",
-            "from": 172,
-            "to": 225
+            "from": 173,
+            "to": 226
           }
         ],
         "calls": [
@@ -15578,13 +15578,13 @@
         "sourceRanges": [
           {
             "file": "sc/graph.scd",
-            "from": 161,
-            "to": 169
+            "from": 162,
+            "to": 170
           },
           {
             "file": "sc/graph.scd",
-            "from": 172,
-            "to": 225
+            "from": 173,
+            "to": 226
           }
         ],
         "calls": [
@@ -15754,18 +15754,18 @@
             },
             {
               "file": "sc/graph.scd",
-              "from": 161,
-              "to": 169
+              "from": 162,
+              "to": 170
             },
             {
               "file": "sc/graph.scd",
-              "from": 240,
-              "to": 258
+              "from": 241,
+              "to": 259
             },
             {
               "file": "sc/graph.scd",
-              "from": 287,
-              "to": 291
+              "from": 288,
+              "to": 292
             }
           ],
           "functions": [
@@ -16061,18 +16061,18 @@
             },
             {
               "file": "sc/graph.scd",
-              "from": 161,
-              "to": 169
+              "from": 162,
+              "to": 170
             },
             {
               "file": "sc/graph.scd",
-              "from": 240,
-              "to": 258
+              "from": 241,
+              "to": 259
             },
             {
               "file": "sc/graph.scd",
-              "from": 297,
-              "to": 302
+              "from": 298,
+              "to": 303
             }
           ],
           "functions": [
@@ -16434,18 +16434,18 @@
             },
             {
               "file": "sc/graph.scd",
-              "from": 161,
-              "to": 169
+              "from": 162,
+              "to": 170
             },
             {
               "file": "sc/graph.scd",
-              "from": 240,
-              "to": 258
+              "from": 241,
+              "to": 259
             },
             {
               "file": "sc/graph.scd",
-              "from": 308,
-              "to": 312
+              "from": 309,
+              "to": 313
             }
           ],
           "functions": [
@@ -17005,13 +17005,13 @@
           "sourceRanges": [
             {
               "file": "sc/graph.scd",
-              "from": 161,
-              "to": 169
+              "from": 162,
+              "to": 170
             },
             {
               "file": "sc/graph.scd",
-              "from": 262,
-              "to": 278
+              "from": 263,
+              "to": 279
             }
           ],
           "functions": [
@@ -20360,8 +20360,8 @@
         "sourceRanges": [
           {
             "file": "sc/graph.scd",
-            "from": 232,
-            "to": 234
+            "from": 233,
+            "to": 235
           }
         ],
         "calls": [
@@ -20472,8 +20472,8 @@
         "sourceRanges": [
           {
             "file": "sc/graph.scd",
-            "from": 321,
-            "to": 329
+            "from": 322,
+            "to": 330
           }
         ],
         "calls": [
@@ -20692,6 +20692,172 @@
               "add"
             ],
             "doc": "LPF"
+          },
+          {
+            "name": "SendReply.kr",
+            "arguments": [
+              "trig",
+              "cmdName",
+              "values",
+              "replyID"
+            ],
+            "doc": "SendReply"
+          }
+        ]
+      }
+    },
+    "mx_laneBeat_{width}": {
+      "label": "Détection de tempo",
+      "fields": [],
+      "implementation": {
+        "name": "mx_laneBeat_{width}",
+        "synthDef": "mx_laneBeat_{width}",
+        "functions": [
+          {
+            "name": "Lecture du signal",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Signal au point choisi, sans écriture sur le bus.",
+                "controls": []
+              },
+              {
+                "name": "numChannels",
+                "access": "fixed",
+                "impact": "Un canal ou la moyenne de deux canaux.",
+                "controls": [],
+                "constraint": {
+                  "project": "Sélection dans l’inspecteur."
+                }
+              }
+            ]
+          },
+          {
+            "name": "Analyse spectrale",
+            "parameters": [
+              {
+                "name": "numFrames",
+                "access": "fixed",
+                "impact": "Taille de la FFT.",
+                "controls": [],
+                "constraint": {
+                  "project": "1024 à 44,1 et 48 kHz, 2048 à 88,2 et 96 kHz selon BeatTrack."
+                }
+              },
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Signal entrant dans cet étage, fourni par le graphe.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Pulsation et attaques",
+            "parameters": [
+              {
+                "name": "chain",
+                "access": "signal",
+                "impact": "Spectre du signal. Tempo candidat en temps par seconde et attaques détectées.",
+                "controls": []
+              }
+            ]
+          },
+          {
+            "name": "Intervalles",
+            "parameters": [
+              {
+                "name": "trig",
+                "access": "signal",
+                "impact": "Chaque attaque transmet sa durée depuis la précédente et le tempo candidat à sclang.",
+                "controls": []
+              }
+            ]
+          }
+        ],
+        "source": "sc/beat.scd",
+        "code": "SynthDef(name, { |bus|\n    var input = Sanitize.ar(In.ar(bus, width));\n    var fft = FFT(LocalBuf(if(fs > 48000) { 2048 } { 1024 }), Mix(input) / width);\n    var beat = BeatTrack.kr(fft);\n    var attack = Onsets.kr(fft);\n    SendReply.kr(attack, '/mx/attack', [Timer.kr(attack), beat[3]]);\n  })",
+        "sourceRanges": [
+          {
+            "file": "sc/beat.scd",
+            "from": 6,
+            "to": 12
+          }
+        ],
+        "calls": [
+          {
+            "name": "In.ar",
+            "arguments": [
+              "bus",
+              "numChannels"
+            ],
+            "doc": "In"
+          },
+          {
+            "name": "Sanitize.ar",
+            "arguments": [
+              "in",
+              "replace"
+            ],
+            "doc": "Sanitize"
+          },
+          {
+            "name": "Mix.new",
+            "arguments": [
+              "array"
+            ],
+            "doc": "Mix"
+          },
+          {
+            "name": "LocalBuf.new",
+            "arguments": [
+              "numFrames",
+              "numChannels"
+            ],
+            "doc": "LocalBuf"
+          },
+          {
+            "name": "FFT.new",
+            "arguments": [
+              "buffer",
+              "in",
+              "hop",
+              "wintype",
+              "active",
+              "winsize"
+            ],
+            "doc": "FFT"
+          },
+          {
+            "name": "BeatTrack.kr",
+            "arguments": [
+              "chain",
+              "lock"
+            ],
+            "doc": "BeatTrack"
+          },
+          {
+            "name": "Onsets.kr",
+            "arguments": [
+              "chain",
+              "threshold",
+              "odftype",
+              "relaxtime",
+              "floor",
+              "mingap",
+              "medianspan",
+              "whtype",
+              "rawodf"
+            ],
+            "doc": "Onsets"
+          },
+          {
+            "name": "Timer.kr",
+            "arguments": [
+              "trig"
+            ],
+            "doc": "Timer"
           },
           {
             "name": "SendReply.kr",

@@ -298,6 +298,11 @@ Item {
             objectName: "lane-menu-spectrum-here"
             point: menus.choices.spectrumPoint || ""
         }
+        LaneMapMenuItem {
+            text: qsTr("Détection de tempo ici")
+            enabled: !!menus.choices.spectrumPoint && !menus.view.beatActive && !menus.view.beatPending
+            onTriggered: menus.view.openBeat(menus.choices.spectrumPoint)
+        }
         LaneMapMenuTitle {
             id: hiddenTitle
             visible: menus.choices.here.length > 0

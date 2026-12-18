@@ -18,7 +18,7 @@ export const EVENT_CATALOG = Object.freeze({
     id: null,
     revision: null,
     emitter: 'engine/src/api/server.js (session, vstState, vizState, connexion)',
-    subscribers: ['ApiClient.cpp', 'StateStore.cpp', 'Sources.cpp', 'ScGraphResource.cpp'],
+    subscribers: ['ApiClient.cpp', 'StateStore.cpp', 'ScGraphResource.cpp'],
   },
   'lanes.changed': {
     kind: 'object',
@@ -159,6 +159,13 @@ export const EVENT_CATALOG = Object.freeze({
     revision: null,
     emitter: 'engine/src/runtime/meter-relay.js',
     subscribers: ['StateStore.cpp'],
+  },
+  laneBeat: {
+    kind: 'measure',
+    id: null,
+    revision: null,
+    emitter: 'engine/src/runtime/engine-process.js',
+    subscribers: ['LaneView.qml'],
   },
   laneSpectrum: {
     kind: 'measure',

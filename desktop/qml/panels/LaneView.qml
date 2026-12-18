@@ -215,6 +215,7 @@ ColumnLayout {
         });
     }
     onRunningChanged: if (!running) {
+        resetBeat()
         readings = ({});
         reductions = ({});
     }
@@ -267,7 +268,7 @@ ColumnLayout {
     property var menuHost: laneMapCanvas.menus
     function mapOptions(laneId) {
         return {hidden: hiddenSteps, shown: shownSteps, hideBypassedFixed: hideBypassed, showHidden: revealHidden,
-                spectrumPoints: spectrumPoints, notes: notes};
+                spectrumPoints: spectrumPoints, notes: notes, beatPoint: beatPoint};
     }
     readonly property var notes: readJson(mapSettings.circuitNotes)
     readonly property var spectrumPoints: readJson(mapSettings.spectrumPoints)
@@ -471,11 +472,55 @@ ColumnLayout {
         libraryTarget = {owner: ownerId, candidates: candidates, replacing: replacing || null};
         libraryOpen = true;
     }
+    property string beatPoint: ""
+    property bool beatSelected: false
+    property bool beatPending: false
+    property var beatFrame: null
+    property string beatError: ""
+    readonly property bool beatActive: !!beatFrame && beatFrame.mode !== "off"
+    readonly property string beatLabel: !beatActive ? qsTr("Régler") : beatFrame.lost ? qsTr("Signal perdu")
+        : beatFrame.bpm ? Theme.decimal(beatFrame.bpm, 1) + " BPM" : qsTr("Recherche…")
+    function resetBeat() {
+        beatPending = false
+        beatFrame = null
+        beatError = ""
+    }
+    function openBeat(point) {
+        if (beatPending) return
+        if (beatActive && point !== beatPoint) {
+            message = qsTr("Arrêtez l’horloge active avant de déplacer le bloc.")
+            point = beatPoint
+        }
+        const row = rowOf(point.split("@")[0])
+        if (!row) return
+        select(row, null)
+        beatPoint = point
+        beatSelected = true
+        inspectorOpen = true
+    }
+    function receiveBeat(data) {
+        if (data.mode !== "off") beatPoint = data.point.split("#")[0]
+        beatFrame = data.mode === "off" ? null : data
+    }
+    function applyBeat(config, confirmed) {
+        if (beatPending || !connected || !running) return
+        const connection = epoch
+        beatPending = true
+        beatError = ""
+        resources.setBeat(config, view, (reply,error) => {
+            if (connection !== epoch || !running) return
+            beatPending = false
+            beatError = error || ""
+            if (!error && confirmed) confirmed()
+            if (!error && reply && (!beatActive || reply.mode === "off")) receiveBeat(reply)
+        })
+    }
     function toolOffers(row) {
         if (!row) return [];
         const steps = row.owner.steps || [];
         const after = [null].concat(steps.filter(s => s.type !== "splitter" && !LaneMap.isAbsent(s)).map(s => s.id));
         const tools = [
+            {type:"beat", label:qsTr("Détection de tempo · MIDI Clock et Link")},
             {type:"note", label:qsTr("Note sur le circuit")},
             {type:"spectrum", label:qsTr("Spectre et mesures · crête, RMS, LUFS…")},
             {type:"spectrogram", label:qsTr("Spectrogramme · évolution du spectre")}
@@ -745,6 +790,7 @@ ColumnLayout {
     }
     property double lastPick: 0
     function select(row, step) {
+        beatSelected = false
         lastPick = Date.now();
         selectRoot(row.lane.id);
         selectedLane = row.lane.id;
@@ -825,6 +871,7 @@ ColumnLayout {
         if (entry.tool) {
             const point = row.owner.id + "@" + (after ?? "entry");
             if (entry.type === "fixed") insertStage(row.owner.id, entry.step);
+            else if (entry.type === "beat") openBeat(point);
             else if (entry.type === "note") editNote(point);
             else setSpectrumPoint(point, entry.type === "spectrogram" ? "history" : true);
             return;
@@ -1014,6 +1061,7 @@ ColumnLayout {
         refresh();
     }
     onConnectedChanged: {
+        resetBeat()
         ++epoch;
         ++readId;
         loaded = false;
@@ -1066,6 +1114,10 @@ ColumnLayout {
                         [data.band]: data.reductionDb
                     })
                 });
+            if (type === "laneBeat" && view.connected && view.running) {
+                view.receiveBeat(data)
+                return
+            }
             if (type === "laneSpectrumPlacement") {
                 if (data?.bandsHz)
                     view.spectrumBandsHz = Array.from(data.bandsHz);
@@ -1567,7 +1619,7 @@ ColumnLayout {
                         spacing: 8
                         Label {
                             objectName: "lane-inspector-title"
-                            visible: !view.settingsStage
+                            visible: !view.settingsStage && !view.beatSelected
                             width: parent.width
                             text: view.currentStep ? view.title(view.currentRow.lane,view.currentStep) : qsTr("Choisissez une carte pour régler le traitement.")
                             color: Theme.textPrimary
@@ -1575,7 +1627,7 @@ ColumnLayout {
                             wrapMode: Text.Wrap
                         }
                         ActionButton {
-                            visible: !view.currentStep
+                            visible: !view.currentStep && !view.beatSelected
                             text: qsTr("Replier l’inspecteur")
                             onClicked: view.inspectorOpen = false
                         }
@@ -1595,7 +1647,13 @@ ColumnLayout {
                             color: Theme.textPrimary
                             wrapMode: Text.WrapAnywhere
                         }
+                        BeatInspector {
+                            width: parent.width
+                            visible: view.beatSelected
+                            controller: view
+                        }
                         Row {
+                            visible: !view.beatSelected
                             spacing: 5
                             ActionButton {
                                 text: qsTr("Précédente")

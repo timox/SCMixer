@@ -66,6 +66,8 @@ public:
                                      QObject *owner, QJSValue done);
     Q_INVOKABLE void readLaneLimits(QObject *owner, QJSValue done);
     // Colonne Spectre : remplace l'ensemble des couloirs analysés par le moteur (vide = arrêt).
+    Q_INVOKABLE void beatPorts(QObject *owner, QJSValue done);
+    Q_INVOKABLE void setBeat(const QVariantMap &config, QObject *owner, QJSValue done);
     Q_INVOKABLE void setLaneSpectrum(const QStringList &points, QObject *owner, QJSValue done);
     // Lecteur de fichier : relit le fichier depuis le début, sans modifier la session.
     Q_INVOKABLE void restartLaneFile(const QString &lane, const QString &step, QObject *owner, QJSValue done);

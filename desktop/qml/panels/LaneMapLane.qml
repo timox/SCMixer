@@ -455,7 +455,7 @@ Item {
                 Loader {
                     anchors.fill: parent
                     sourceComponent: node.io ? portalNode : node.modelData.kind === "bypassed" ? pillNode
-                                     : node.modelData.kind === "spectrum" ? spectrumNode : node.modelData.kind === "note" ? noteNode : cardNode
+                                     : node.modelData.kind === "beat" ? beatNode : node.modelData.kind === "spectrum" ? spectrumNode : node.modelData.kind === "note" ? noteNode : cardNode
                 }
                 Component {
                     id: noteNode
@@ -525,6 +525,52 @@ Item {
                         onMenuRequested: (item, position) => laneItem.canvas.menus.openStep(node.modelData, node.row, item, position)
                         onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
                         onDragEnded: laneItem.releaseNode(node.modelData.id)
+                    }
+                }
+                Component {
+                    id: beatNode
+                    ActionButton {
+                        id: beatCard
+                        objectName: "lane-beat-" + node.modelData.point
+                        readonly property var status: laneItem.view.beatFrame
+                        text: qsTr("Tempo · %1").arg(laneItem.view.beatLabel)
+                        contentItem: ColumnLayout {
+                            spacing: Theme.space1
+                            Label {
+                                Layout.fillWidth: true
+                                text: laneItem.view.compactCards ? qsTr("Tempo · %1").arg(laneItem.view.beatLabel) : qsTr("Détection de tempo")
+                                elide: Text.ElideRight
+                                font.bold: true
+                                color: Theme.textStrong
+                            }
+                            RowLayout {
+                                visible: !laneItem.view.compactCards
+                                Rectangle {
+                                    implicitWidth: Theme.space3
+                                    implicitHeight: width
+                                    radius: width/2
+                                    color: beatCard.status?.tick ? Theme.accent : Theme.borderHairline
+                                }
+                                Label {
+                                    text: laneItem.view.beatLabel
+                                    font.pixelSize: Theme.fontTitle
+                                    color: beatCard.status?.lost ? Theme.warn : Theme.accent
+                                }
+                            }
+                            Label {
+                                visible: !laneItem.view.compactCards
+                                text: !beatCard.status ? qsTr("Choisir les canaux") : beatCard.status.mode === "audio" ? qsTr("Autonome")
+                                    : beatCard.status.mode === "follow" ? qsTr("Suivi Link") : qsTr("Pilotage Link")
+                                color: Theme.textSecondary
+                            }
+                        }
+                        onClicked: laneItem.view.openBeat(node.modelData.point)
+                        DragHandler {
+                            target: null
+                            onActiveChanged: if (!active) laneItem.releaseNode(node.modelData.id)
+                            onActiveTranslationChanged: if (active) laneItem.moveNode(node.modelData.id, Qt.point(
+                                centroid.scenePosition.x - centroid.scenePressPosition.x, centroid.scenePosition.y - centroid.scenePressPosition.y))
+                        }
                     }
                 }
                 Component {

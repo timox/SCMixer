@@ -86,6 +86,7 @@
 (thisProcess.nowExecutingPath.dirname +/+ "lane-matrix.scd").load;
 (thisProcess.nowExecutingPath.dirname +/+ "viz.scd").load;
 (thisProcess.nowExecutingPath.dirname +/+ "lane-spectrum.scd").load;
+(thisProcess.nowExecutingPath.dirname +/+ "beat.scd").load;
 
 // Délai maximal du DelayN du modèle CompanderD : maximum de la plage d'attaque du contrat
 // (attackMs 1..100, soit 0.1 s). Constante de SynthDef : la taille du tampon est fixée à la

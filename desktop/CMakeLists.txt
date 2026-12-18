@@ -197,6 +197,8 @@ qt_add_qml_module(scmixer
         qml/panels/LaneMapMenus.qml
         qml/panels/LaneMapPill.qml
         qml/panels/LaneMapSpectrum.qml
+        qml/panels/BeatInspector.qml
+        qml/panels/BeatGrid.qml
         qml/panels/LaneBackdrop.qml
         qml/panels/LaneKindBadge.qml
         qml/panels/LaneMapPortal.qml
