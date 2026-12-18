@@ -32,7 +32,7 @@ ColumnLayout {
     readonly property real baseBpm: b > a ? 60000*beats/(b-a) : estimate
     readonly property real bpm: pinnedBpm || (tapped || baseBpm)*factor
     readonly property real period: bpm > 0 ? 60000/bpm : 0
-    readonly property int first: keepPhase || a < 0 ? origin : a+offset
+    readonly property int first: keepPhase ? (frame?.anchor ?? -1) : a < 0 ? origin : a+offset
     readonly property int focusTime: cursor >= 0 ? attacks[cursor] : endMs
     readonly property int startMs: Math.max(endMs-8000,Math.min(endMs-span, focusTime-span/2))
     function tap(now) {
