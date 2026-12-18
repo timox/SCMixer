@@ -1369,8 +1369,11 @@ Rectangle {
                 grid.factor=1
                 grid.offset=5
                 compare(grid.first,105)
+                fakeApi.eventReceived("laneBeat",Object.assign({},targets.beatConfig,
+                    {bpm:120,time:2800,anchor:2750,locked:true}))
+                compare(grid.first,105)
                 grid.keepPhase=true
-                compare(grid.first,100)
+                compare(grid.first,2750)
                 grid.keepPhase=false
                 grid.zoom=2
                 compare(grid.span,4000)
