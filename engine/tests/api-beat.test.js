@@ -17,27 +17,46 @@ test('tempo : validation des canaux, horloge unique, relais et arrêt explicite 
   const api = '/api/lanes/beat',
     set = (body) => h.call('PUT', api, body);
   assert.deepEqual((await h.call('GET', api)).body.ports, ['A', 'B']);
-  const config = { mode: 'publish', port: 1, loss: 'pause', point: 'lane-master@entry#1:2' };
+  const config = {
+    mode: 'publish',
+    port: 1,
+    midiMs: -23,
+    linkMs: 17,
+    cue: { level: -24, accent: 6, meter: 3 },
+    loss: 'pause',
+    point: 'lane-master@entry#1:2',
+  };
   for (const invalid of [
     { mode: 'bad' },
     { loss: undefined },
     { point: 'lane-master@entry#2:2' },
     { point: 'lane-master@entry' },
     { port: 0.5 },
+    { midiMs: -1001 },
+    { mode: 'follow' },
+    { cue: { level: -2, accent: 6, meter: 4 } },
+    { cue: { level: -24, accent: 0, meter: 0 } },
   ])
     assert.equal((await set({ ...config, ...invalid })).status, 400);
   const started = await set(config);
   assert.equal(started.status, 200, JSON.stringify(started.body));
   const lang = h.langs.at(-1);
-  assert.ok(lang.commands().at(-1).includes('\\publish,1,false'));
+  assert.ok(lang.commands().at(-1).includes('\\publish,1,false,false,-23,17,true,-24,3,6'));
   assert.equal((await set(config)).status, 409);
   const frames = [];
   h.engine.on('meter', (e) => {
     if (e.type === 'laneBeat') frames.push(e.data);
   });
-  const send = () => lang.listener.emit('message', { address: '/mx/beat', args: [config.point, 120, 2, 1, 1, 0, 1] });
+  const send = () =>
+    lang.listener.emit('message', {
+      address: '/mx/beat',
+      args: [config.point, 120, 2, 1, 1, 0, 1, 123, 100, 100, 1, 119, -5, 2, 0.3],
+    });
   send();
   assert.equal(frames[0].bpm, 120);
+  assert.equal(frames[0].phaseMs, -5);
+  assert.equal(frames[0].driftMsMin, 2);
+  assert.equal(frames[0].midiLateMs, 0.3);
   const grid = { mode: 'grid', a: 120, b: 2120, count: 4 };
   assert.equal((await set({ ...grid, b: 120 })).status, 400);
   assert.equal((await set(grid)).status, 200);
@@ -46,7 +65,7 @@ test('tempo : validation des canaux, horloge unique, relais et arrêt explicite 
   assert.equal((await set({ mode: 'off' })).status, 200);
   send();
   assert.deepEqual(frames.at(-1), { mode: 'off' });
-  assert.equal((await set({ ...config, mode: 'follow' })).status, 200);
+  assert.equal((await set({ ...config, linkMs: 0, mode: 'follow' })).status, 200);
   assert.equal((await set(grid)).status, 409);
   assert.equal((await h.call('POST', '/api/processing/panic', { enabled: true })).status, 200);
   assert.deepEqual(frames.at(-1), { mode: 'off' });

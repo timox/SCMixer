@@ -10,25 +10,39 @@ Server.default = server;
 ~mxSynthDefTimeout = 5;
 (root +/+ "sc" +/+ "graph.scd").load;
 server.waitForBoot({
-  var bus = Bus.audio(server,2), node, marks, reply, a, b, tempo;
+  var bus = Bus.audio(server,2), node, marks, reply, a, b, tempo, cuePeak=0, masterPeak=0;
+  var drift = (anchor:0, fixedRate:2);
   var entry = ["lane-test@entry#2:1","source","test",\laneEntry,1,1];
   ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
   ~mxRelayPort = NetAddr.langPort;
   ~mxServer = server;
   try {
+    1201.do { |i| ~mxBeatDrift.(drift, i * 500.05) };
+    check.((drift[\drift] - 6).abs < 0.01,"dérive sur dix minutes");
+    ~mxCueBus = Bus.audio(server,2); ~mxMasterBus = Bus.audio(server,2);
+    ~mxOutputGroup = Group.after(server.defaultGroup);
+    SynthDef(\testCue, {
+      var trig = Impulse.kr(20);
+      SendReply.kr(trig, '/mx/testCue', Peak.kr(In.ar(~mxCueBus.index,2) ++ In.ar(~mxMasterBus.index,2),trig))
+    }).add;
+    OSCdef(\testCue,{ |m|
+      cuePeak = cuePeak.max(m[3].min(m[4])); masterPeak = masterPeak.max(m[5].max(m[6]));
+    },'/mx/testCue',server.addr);
     SynthDef(\mxBeatClicks, { |bus|
       Out.ar(bus, [DC.ar(0), WhiteNoise.ar * Decay2.ar(Impulse.ar(2),0.001,0.04)])
     }).add;
     ~mxSync.(server);
+    Synth.tail(~mxOutputGroup, \testCue);
     node = Synth.head(server.defaultGroup,\mxBeatClicks,[\bus,bus.index]);
     ~mxSources = Dictionary.new;
     ~mxSources["test"] = (bus:bus, group:server.defaultGroup, width:2, inputChannels:[0,1], nodes:(input:node));
-    reply = ~mxBeatStart.(entry,\audio,-1,false,true);
+    reply = ~mxBeatStart.(entry,\audio,-1,false,true,-10,0,true,-24,4,0);
     check.(reply=="ok",reply);
     server.sync;
     check.(~mxSignalLane.("test",false).interpret[5].size == 1,"sonde incluse dans le trajet audio");
     6.wait;
     check.(~mxBeat[\clock].isNil,"émission avant confirmation");
+    check.(cuePeak == 0,"clic avant validation");
     marks = ~mxBeat[\marks];
     check.(marks.size >= 6,"attaques manquantes");
     check.(((~mxBeat[\estimate] ? 0) - 2).abs < 0.1,"tempo non détecté");
@@ -36,7 +50,8 @@ server.waitForBoot({
     check.(~mxBeatConfirm.(a,b,4) == "ok","grille refusée");
     tempo = ~mxBeat[\clock].tempo;
     check.((tempo - 2).abs < 0.05,"mauvaise grille");
-    0.5.wait;
+    1.wait;
+    check.(cuePeak > 0 and: { masterPeak == 0 },"clic absent ou audible sur Master");
     check.(~mxBeat[\clock].tempo == tempo,"tempo modifié");
     node.run(false);
     1.6.wait;

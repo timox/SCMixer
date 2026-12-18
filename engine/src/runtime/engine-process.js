@@ -788,7 +788,23 @@ export class EngineProcess extends EventEmitter {
     ctx.listener.on('message', (message) => {
       if (this.#ctx !== ctx) return;
       if (message.address === '/mx/beat') {
-        const [point, bpm, peers, attack, tick, lost, sending, time, mark, anchor, manual] = message.args;
+        const [
+          point,
+          bpm,
+          peers,
+          attack,
+          tick,
+          lost,
+          sending,
+          time,
+          mark,
+          anchor,
+          manual,
+          detected,
+          phase,
+          drift,
+          late,
+        ] = message.args;
         if (ctx.beat?.point !== point || !Number.isFinite(bpm) || !Number.isInteger(peers)) return;
         if (bpm < 0) return this.#beatOff(ctx);
         this.emit('meter', {
@@ -801,6 +817,10 @@ export class EngineProcess extends EventEmitter {
             mark,
             anchor,
             manual: !!manual,
+            detectedBpm: detected || null,
+            phaseMs: Number.isFinite(phase) ? phase : null,
+            driftMsMin: Number.isFinite(drift) ? drift : null,
+            midiLateMs: Number.isFinite(late) ? late : null,
             attack: !!attack,
             tick: !!tick,
             lost: !!lost,
@@ -1684,7 +1704,7 @@ export class EngineProcess extends EventEmitter {
       if (!entry || !mode || !Number.isInteger(config.port))
         throw new ApiError('VALIDATION', 400, 'Configuration du tempo invalide.');
       const reply = await ctx.queue.run(
-        `~mxBeatStart.(${entry},\\${mode},${config.port},${config.loss === 'hold'},${config.review === true})`,
+        `~mxBeatStart.(${entry},\\${mode},${config.port},${config.loss === 'hold'},${config.review === true},${config.midiMs ?? 0},${config.linkMs ?? 0},${!!config.cue},${config.cue?.level ?? -24},${config.cue?.meter ?? 4},${config.cue?.accent ?? 0})`,
         {
           result: true,
         },

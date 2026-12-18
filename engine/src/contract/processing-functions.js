@@ -924,6 +924,26 @@ export const INTERNAL_SYNTH_DEFS = {
       fixed('rate', 'Contrôle la cadence de mise à jour de la mesure.', '15 messages par seconde.'),
     ),
   ],
+  mx_beatClick: [
+    group(
+      'Impulsion de Cue',
+      ['Decay2.kr'],
+      signal('in', 'Déclenchement sur chaque temps de la grille.'),
+      fixed('attackTime', 'Attaque de 1 ms.', 'Clic court.'),
+      fixed('decayTime', 'Décroissance de 25 ms.', 'Clic court.'),
+    ),
+    group('Clic', ['SinOsc.ar'], fixed('freq', 'Sinusoïde de 1 kHz.', 'Repère audible.')),
+    group(
+      'Sortie',
+      ['Out.ar'],
+      signal('bus', 'Somme Cue avant traitements, sans envoi au Master.'),
+      derived(
+        'channelsArray',
+        ['level', 'accent', 'meter'],
+        'Deux copies du clic. Niveau en dB augmenté de l’accent au premier temps de la mesure puis converti en amplitude.',
+      ),
+    ),
+  ],
   'mx_laneBeat_{width}': [
     group(
       'Lecture du signal',

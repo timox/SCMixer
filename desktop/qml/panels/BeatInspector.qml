@@ -23,6 +23,31 @@ ColumnLayout {
         }
         return choices
     }
+    component NumberField: RowLayout {
+        id: editor
+        property var sheet: null
+        property string key: ""
+        readonly property bool highlighted: !!sheet?.highlightedKeys.includes(key)
+        HoverHandler { onHoveredChanged: editor.sheet?.highlightControl(editor.key, hovered) }
+        required property string title
+        required property int initial
+        property int low: -1000
+        property int high: 1000
+        readonly property int value: Number(field.text)
+        readonly property bool valid: field.acceptableInput
+        property alias input: field
+        Layout.fillWidth: true
+        Label { text: editor.title; Layout.fillWidth: true; color: editor.highlighted ? Theme.focusRing : Theme.textPrimary; wrapMode: Text.Wrap }
+        Styled.TextField {
+            id: field
+            Layout.preferredWidth: 84
+            Accessible.name: parent.title
+            text: String(parent.initial)
+            validator: IntValidator { bottom: field.parent.low; top: field.parent.high; locale: "C" }
+            color: acceptableInput ? Theme.textPrimary : Theme.warn
+        }
+    }
+    function reading(value) { return Number.isFinite(value) ? Theme.decimal(value, 2) : "—" }
     property var ports: []
     property string portError: ""
     onPointChanged: range.currentIndex = -1
@@ -66,6 +91,19 @@ ColumnLayout {
         text: panel.controller.beatLabel + (panel.frame?.lost ? (panel.frame.sending ? qsTr(" · maintien") : qsTr(" · pause")) : panel.frame?.manual ? qsTr(" · grille confirmée") : panel.frame?.review ? qsTr(" · à confirmer") : panel.frame?.sending ? qsTr(" · synchronisé") : "")
         color: panel.frame?.lost ? Theme.warn : Theme.textPrimary
         wrapMode: Text.Wrap
+    }
+    Label {
+        objectName: "beat-diagnostics"
+        Layout.fillWidth: true
+        visible: panel.controller.beatActive
+        wrapMode: Text.Wrap
+        color: Theme.textSecondary
+        text: !panel.frame ? "" : [
+            panel.frame.mode === "follow" ? "" : qsTr("Détection %1 BPM · Phase %2 ms · Dérive %3 ms/min").arg(panel.reading(panel.frame.detectedBpm)).arg(panel.reading(panel.frame.phaseMs)).arg(panel.reading(panel.frame.driftMsMin)),
+            panel.frame.port >= 0 ? qsTr("MIDI %1 ms · Retard logiciel max. %2 ms").arg(panel.frame.midiMs ?? 0).arg(panel.reading(panel.frame.midiLateMs)) : "",
+            panel.frame.mode === "publish" ? qsTr("Link %1 ms").arg(panel.frame.linkMs ?? 0) : "",
+            panel.frame.cue ? qsTr("Clic Cue %1 dB · %2 temps").arg(panel.frame.cue.level).arg(panel.frame.cue.meter) : ""
+        ].filter(Boolean).join("\n")
     }
     BeatGrid {
         controller: panel.controller
@@ -154,11 +192,52 @@ ColumnLayout {
             wrapMode: Text.Wrap
             color: Theme.warn
         }
+        Label {
+            visible: midi.visible || link.visible
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Compensation en ms · négatif pour avancer, positif pour retarder")
+            color: Theme.textSecondary
+        }
+        NumberField { id: midi; visible: output.currentIndex > 0; title: qsTr("Sortie MIDI"); initial: 0 }
+        NumberField { id: link; visible: mode.currentIndex === 1; title: qsTr("Publication Link"); initial: 0; input.objectName: "beat-link" }
+        RowLayout {
+            Styled.ComboBox {
+                id: clickMode
+                objectName: "beat-click"
+                Layout.fillWidth: true
+                model: [qsTr("Sans métronome"),qsTr("Métronome sur Cue")]
+            }
+            DspSheetButton {
+                id: clickSheet
+                objectName: "beat-click-sheet"
+                value: ({level:level.value, meter:meter.value, accent:accent.value})
+                stage: "mx_beatClick"
+                descriptors: panel.controller.parameters?.internalSynthDefs?.[stage] || ({})
+                visible: available && clickMode.currentIndex === 1
+                dspLibrary: panel.controller.dspLibrary
+                dspTarget: ({scope:"synthdef", targetId:""})
+                context: ({targetLabel:"Cue"})
+            }
+        }
+        ColumnLayout {
+            visible: clickMode.currentIndex === 1
+            Layout.fillWidth: true
+            NumberField { id: level; objectName: "beat-level"; sheet: clickSheet; key: "level"; title: qsTr("Niveau (dB)"); initial: -24; low: -90; high: 0 }
+            NumberField { id: meter; objectName: "beat-meter"; sheet: clickSheet; key: "meter"; title: qsTr("Temps par mesure"); initial: 4; low: 1; high: 64 }
+            NumberField { id: accent; objectName: "beat-accent"; sheet: clickSheet; key: "accent"; title: qsTr("Accent du premier temps (dB)"); initial: 0; low: 0; high: 90 }
+            Label { visible: level.value + accent.value > 0; text: qsTr("Niveau + accent limité à 0 dB"); color: Theme.warn }
+        }
         ActionButton {
             objectName: "beat-start"
             text: mode.currentIndex === 1 ? qsTr("Activer le pilotage Link") : mode.currentIndex === 2 ? qsTr("Rejoindre Link") : qsTr("Démarrer la détection")
             enabled: panel.controller.editable && !!panel.owner && (mode.currentIndex === 2 || (range.currentIndex >= 0 && loss.currentIndex >= 0))
+                && (output.currentIndex <= 0 || midi.valid) && (mode.currentIndex !== 1 || link.valid)
+                && (!clickMode.currentIndex || (level.valid && meter.valid && accent.valid && level.value + accent.value <= 0))
             onClicked: panel.controller.applyBeat({
+                midiMs: output.currentIndex > 0 ? midi.value : 0,
+                linkMs: mode.currentIndex === 1 ? link.value : 0,
+                cue: clickMode.currentIndex ? {level:level.value, meter:meter.value, accent:accent.value} : undefined,
                 mode: ["audio","publish","follow"][mode.currentIndex],
                 point: panel.point + "#" + (mode.currentIndex === 2 ? "1:1" : panel.ranges[range.currentIndex].key),
                 review: mode.currentIndex !== 2 && review.currentIndex === 1, port: output.currentIndex - 1, loss: loss.currentIndex === 0 ? "hold" : "pause"

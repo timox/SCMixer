@@ -4,7 +4,7 @@ import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { MAX_CHANNELS } from '../../contract/schemas.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
-import { pairGain } from '../../contract/lanes.js';
+import { BeatCue, pairGain } from '../../contract/lanes.js';
 import { ApiError } from '../../contract/errors.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
@@ -610,13 +610,18 @@ export function registerLaneRoutes(api, engine, variants) {
               count: z.number().int().positive(),
             })
             .refine(({ a, b, count }) => b <= 2147483647 && b - a >= 100 * count),
-          z.strictObject({
-            mode: z.enum(['audio', 'publish', 'follow']),
-            point: z.string().regex(/^[\w.-]+@[\w.-]+#[1-9]\d{0,2}:[12]$/),
-            port: z.number().int().min(-1).max(65535),
-            loss: z.enum(['hold', 'pause']),
-            review: z.boolean().optional(),
-          }),
+          z
+            .strictObject({
+              mode: z.enum(['audio', 'publish', 'follow']),
+              point: z.string().regex(/^[\w.-]+@[\w.-]+#[1-9]\d{0,2}:[12]$/),
+              port: z.number().int().min(-1).max(65535),
+              loss: z.enum(['hold', 'pause']),
+              review: z.boolean().optional(),
+              midiMs: z.number().int().min(-1000).max(1000).optional(),
+              linkMs: z.number().int().min(-1000).max(1000).optional(),
+              cue: BeatCue.refine((c) => c.level + c.accent <= 0).optional(),
+            })
+            .refine((c) => (!c.linkMs || c.mode === 'publish') && (!c.midiMs || c.port >= 0)),
         ]),
         req.body,
         'Détection de tempo',

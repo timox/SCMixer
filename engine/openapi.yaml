@@ -1980,6 +1980,13 @@ x-websocket:
           mark: { type: integer, description: Dernière attaque en ms ou -1 }
           anchor: { type: integer, description: Origine de la grille en ms ou -1 }
           manual: { type: boolean }
+          midiMs: { type: integer, minimum: -1000, maximum: 1000, description: Décalage de sortie MIDI en ms }
+          linkMs: { type: integer, minimum: -1000, maximum: 1000, description: Décalage de publication Link en ms }
+          cue: { $ref: '#/components/schemas/BeatCue' }
+          detectedBpm: { type: [number, 'null'] }
+          phaseMs: { type: [number, 'null'] }
+          driftMsMin: { type: [number, 'null'] }
+          midiLateMs: { type: [number, 'null'], description: Retard maximal de programmation sur la fenêtre }
     laneSpectrum:
       description: Spectre du mid d’un couloir en 31 bandes, à 15 Hz, pour les couloirs de PUT /api/lanes/spectrum.
       data: { $ref: '#/components/schemas/LaneSpectrum' }
@@ -2964,6 +2971,15 @@ components:
           maxItems: 31
           description: Niveau de chaque bande en dBFS, plancher −120, aux fréquences de bandsHz.
           items: { type: number, minimum: -120 }
+    BeatCue:
+      type: object
+      additionalProperties: false
+      description: Clic sur Cue uniquement. Niveau et accent cumulés au plus à 0 dB.
+      required: [level, meter, accent]
+      properties:
+        level: { type: integer, minimum: -90, maximum: 0 }
+        meter: { type: integer, minimum: 1, maximum: 64 }
+        accent: { type: integer, minimum: 0, maximum: 90 }
     BeatConfig:
       oneOf:
         - type: object
@@ -2986,6 +3002,9 @@ components:
             mode: { type: string, enum: [audio, publish, follow] }
             point: { type: string, description: 'couloir@étape#premier:largeur (1 ou 2), ou entry pour l’entrée' }
             review: { type: boolean, description: Attendre la confirmation des repères avant toute émission }
+            midiMs: { type: integer, minimum: -1000, maximum: 1000, description: Décalage de sortie MIDI en ms }
+            linkMs: { type: integer, minimum: -1000, maximum: 1000, description: Décalage de publication Link en ms }
+            cue: { $ref: '#/components/schemas/BeatCue' }
             port: { type: integer, minimum: -1, maximum: 65535, description: 'Indice de sortie MIDI ou -1 sans MIDI' }
             loss: { type: string, enum: [hold, pause] }
     LaneSpectrumState:

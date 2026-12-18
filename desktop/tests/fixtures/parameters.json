@@ -20706,6 +20706,159 @@
         ]
       }
     },
+    "mx_beatClick": {
+      "label": "Métronome Cue",
+      "fields": [
+        {
+          "key": "level",
+          "type": "integer",
+          "default": -24,
+          "label": "Niveau",
+          "description": "Niveau du clic sur Cue.",
+          "group": "main",
+          "scale": "linear",
+          "min": -90,
+          "max": 0,
+          "step": 1,
+          "unit": "dB"
+        },
+        {
+          "key": "accent",
+          "type": "integer",
+          "default": 0,
+          "label": "Accent",
+          "description": "Ajout au premier temps, sans dépasser 0 dB.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0,
+          "max": 90,
+          "step": 1,
+          "unit": "dB"
+        },
+        {
+          "key": "meter",
+          "type": "integer",
+          "default": 4,
+          "label": "Mesure",
+          "description": "Nombre de temps entre accents.",
+          "group": "main",
+          "scale": "linear",
+          "min": 1,
+          "max": 64,
+          "step": 1
+        }
+      ],
+      "implementation": {
+        "name": "mx_beatClick",
+        "synthDef": "mx_beatClick",
+        "functions": [
+          {
+            "name": "Impulsion de Cue",
+            "parameters": [
+              {
+                "name": "in",
+                "access": "signal",
+                "impact": "Déclenchement sur chaque temps de la grille.",
+                "controls": []
+              },
+              {
+                "name": "attackTime",
+                "access": "fixed",
+                "impact": "Attaque de 1 ms.",
+                "controls": [],
+                "constraint": {
+                  "project": "Clic court."
+                }
+              },
+              {
+                "name": "decayTime",
+                "access": "fixed",
+                "impact": "Décroissance de 25 ms.",
+                "controls": [],
+                "constraint": {
+                  "project": "Clic court."
+                }
+              }
+            ]
+          },
+          {
+            "name": "Clic",
+            "parameters": [
+              {
+                "name": "freq",
+                "access": "fixed",
+                "impact": "Sinusoïde de 1 kHz.",
+                "controls": [],
+                "constraint": {
+                  "project": "Repère audible."
+                }
+              }
+            ]
+          },
+          {
+            "name": "Sortie",
+            "parameters": [
+              {
+                "name": "bus",
+                "access": "signal",
+                "impact": "Somme Cue avant traitements, sans envoi au Master.",
+                "controls": []
+              },
+              {
+                "name": "channelsArray",
+                "access": "derived",
+                "impact": "Deux copies du clic. Niveau en dB augmenté de l’accent au premier temps de la mesure puis converti en amplitude.",
+                "controls": [
+                  "level",
+                  "accent",
+                  "meter"
+                ]
+              }
+            ]
+          }
+        ],
+        "source": "sc/beat.scd",
+        "code": "SynthDef(\\mx_beatClick, { |bus, t_click=0, level=0|\n    var env = Decay2.kr(t_click, 0.001, 0.025);\n    Out.ar(bus, (SinOsc.ar(1000) * env * level) ! 2);\n  })",
+        "sourceRanges": [
+          {
+            "file": "sc/beat.scd",
+            "from": 41,
+            "to": 44
+          }
+        ],
+        "calls": [
+          {
+            "name": "Decay2.kr",
+            "arguments": [
+              "in",
+              "attackTime",
+              "decayTime",
+              "mul",
+              "add"
+            ],
+            "doc": "Decay2"
+          },
+          {
+            "name": "SinOsc.ar",
+            "arguments": [
+              "freq",
+              "phase",
+              "mul",
+              "add"
+            ],
+            "doc": "SinOsc"
+          },
+          {
+            "name": "Out.ar",
+            "arguments": [
+              "bus",
+              "channelsArray"
+            ],
+            "doc": "Out"
+          }
+        ]
+      }
+    },
     "mx_laneBeat_{width}": {
       "label": "Détection de tempo",
       "fields": [],

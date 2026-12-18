@@ -94,6 +94,7 @@ describe = { |def|
 };
 
 [1, 2, 3].do { |w| (~mxBuildSourceDefs.(w) ++ ~mxLaneDefs.(w) ++ [~mxLaneClipDef.(w,false), ~mxLaneClipDef.(w,true)]).do { |def| describe.(def) } };
+describe.(~mxBeatClickDef.());
 [1,2].do { |w| describe.(~mxBeatDef.(w,48000)) };
 ~mxBuildOutputDefs.(true).do { |def| describe.(def) };
 [1,2,3].do { |w|

@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import { LaneTone, LaneClip, LaneFile, LaneRecord, defaultLaneClip } from '../src/contract/lanes.js';
+import { BeatCue, LaneTone, LaneClip, LaneFile, LaneRecord, defaultLaneClip } from '../src/contract/lanes.js';
 import { startHarness } from './helpers/api-harness.js';
 import {
   SourceProcessing,
@@ -117,6 +117,7 @@ const SOURCE_PATHS = leaves(SourceProcessing).map((p) => `source:${p}`);
 const OUTPUT_PATHS = leaves(Output).map((p) => `output:${p}`);
 const BENCH_PATHS = ['bench:eq.method', 'bench:eq.low', 'bench:eq.mid', 'bench:eq.high'];
 
+const CLICK_PATHS = leaves(BeatCue).map((p) => 'internalSynthDefs:mx_beatClick.' + p);
 const PAIR_PATHS = ['mode', 'gain'].map((p) => 'internalSynthDefs:mx_laneTap_{width}.' + p);
 const TONE_PATHS = leaves(LaneTone).map((p) => 'internalSynthDefs:mx_laneTone_{width}.' + p);
 const FILE_PATHS = leaves(LaneFile).map((p) => 'internalSynthDefs:mx_laneFile_{width}.' + p);
@@ -143,6 +144,7 @@ test('chaque champ du contrat a un descripteur, et aucun descripteur ne désigne
       ...CLIP_PATHS,
       ...TONE_PATHS,
       ...PAIR_PATHS,
+      ...CLICK_PATHS,
       ...FILE_PATHS,
       ...RECORD_PATHS,
     ].sort(),
@@ -278,6 +280,7 @@ test('GET /api/parameters : options selon les modèles chargés', async (t) => {
       CLIP_PATHS.length +
       TONE_PATHS.length +
       PAIR_PATHS.length +
+      CLICK_PATHS.length +
       FILE_PATHS.length +
       RECORD_PATHS.length,
   );

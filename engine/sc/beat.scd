@@ -35,6 +35,37 @@
   } { nil }
 };
 
+// Nœud persistant, avant la lecture de Cue. Le retrait annule aussi les clics à venir.
+~mxBeatClickDef = {
+  // dsp:begin mx_beatClick
+  SynthDef(\mx_beatClick, { |bus, t_click=0, level=0|
+    var env = Decay2.kr(t_click, 0.001, 0.025);
+    Out.ar(bus, (SinOsc.ar(1000) * env * level) ! 2);
+  })
+  // dsp:end mx_beatClick
+};
+
+// Régression de l'écart de phase sur les attaques proches d'un temps.
+// Un point par temps, fenêtre glissante de 60 s, pente en ms/min.
+~mxBeatDrift = { |state, mark|
+  var period = 1000 / state[\fixedRate];
+  var beat = ((mark - state[\anchor]) / period).round;
+  var error = mark - state[\anchor] - (period * beat);
+  var points = state[\errors] ?? { List.new };
+  var x, y;
+  while { points.notEmpty and: { mark - points.first[0] > 60000 } } { points.removeAt(0) };
+  if((error.abs < (period * 0.2)) and: { points.isEmpty or: { points.last[2] != beat } }) {
+    points.add([mark, error, beat]);
+  };
+  state[\errors] = points;
+  state[\phase] = if(points.notEmpty and: { mark - points.last[0] <= (period * 2) }) { points.last[1] };
+  state[\drift] = if(state[\phase].notNil and: { points.size >= 8 } and: { points.last[0] - points.first[0] >= 10000 }) {
+    x = points.collect { |pt| pt[0] }; y = points.collect { |pt| pt[1] };
+    x = x - x.mean;
+    60000 * (x * (y - y.mean)).sum / (x * x).sum
+  };
+};
+
 ~mxBeatStop = {
   var state = ~mxBeat;
   ~mxBeat = nil;
@@ -43,6 +74,7 @@
     state[\routine] !? { |task| task.stop };
     state[\observer] !? { |observer| observer.remove };
     state[\clock] !? { |clock| clock.stop };
+    state[\click] !? { |node| node.free };
     state[\node] !? { |node| node.free };
   };
   "ok"
@@ -113,22 +145,45 @@
   };
   clock.clear;
   if(anchor.notNil) {
+    state[\fixedRate] = tempo;
+    state[\errors] = nil; state[\phase] = nil; state[\drift] = nil;
     clock.tempo = tempo;
-    clock.beats = (thisThread.seconds - anchor) * tempo;
+    clock.beats = (thisThread.seconds - anchor - (state[\linkDelay] ? 0)) * tempo;
   };
   state[\clock] = clock;
-
-  clock.schedAbs(clock.beats.ceil, {
-    if(~mxBeat === state) {
-      // Ne pas envoyer de rafale de rattrapage si sclang a pris du retard.
-      var late = Main.elapsedTime - thisThread.seconds;
-      if((late < (1 / (24 * clock.tempo))) and: { state[\sending] }) {
-        state[\midi] !? { |out| out.midiClock };
-        if((thisThread.beats - thisThread.beats.round).abs < 0.0001) { state[\tick] = true };
-      };
-      1/24
-    } { nil }
-  });
+  // Deux départs indépendants. Une avance décale le prochain temps futur.
+  [0, state[\midiDelay] ? 0].do { |delay, index|
+    var shift = (delay - (state[\linkDelay] ? 0)) * clock.tempo;
+    var beat = (clock.beats - shift).ceil;
+    var step = if(index == 0) { 1 } { 1/24 };
+    if(index == 0 or: { state[\midi].notNil }) {
+      clock.schedAbs(beat + shift, {
+        if(~mxBeat === state) {
+          var late = Main.elapsedTime - thisThread.seconds;
+          var next;
+          if(state[\sending] and: { late < (1 / (24 * clock.tempo)) }) {
+            if(index == 0) {
+              state[\tick] = true;
+              state[\click] !? { |node|
+                var accent = if(beat.round.asInteger % state[\meter] == 0) { state[\accent] } { 0 };
+                node.set(\level, (state[\level] + accent).dbamp, \t_click, 1);
+              };
+            } {
+              state[\midi].midiClock;
+              state[\late] = (state[\late] ? 0).max(late * 1000);
+            };
+          };
+          beat = beat + step;
+          next = beat + ((delay - (state[\linkDelay] ? 0)) * clock.tempo);
+          if(next <= thisThread.beats) {
+            beat = beat + ((((thisThread.beats - next) / step).floor + 1) * step);
+            next = beat + ((delay - (state[\linkDelay] ? 0)) * clock.tempo);
+          };
+          next - thisThread.beats
+        } { nil }
+      });
+    };
+  };
 };
 
 // Les deux repères doivent appartenir à cette analyse. Le premier fixe la
@@ -147,14 +202,19 @@
   }
 };
 
-~mxBeatStart = { |entry, mode, port, hold, review=false|
+~mxBeatStart = { |entry, mode, port, hold, review=false, midiMs=0, linkMs=0, click=false, level= -24, meter=4, accent=0|
   var state = (mode: mode, sending: false, tick: false, attack: false, hold: hold,
-    origin: Main.elapsedTime, marks: List.new, manual: false);
+    midiDelay: midiMs / 1000, linkDelay: if(mode == \publish) { linkMs / 1000 } { 0 },
+    level: level, meter: meter, accent: accent, origin: Main.elapsedTime, marks: List.new, manual: false);
   var relay = NetAddr("127.0.0.1", ~mxRelayPort);
   ~mxBeatStop.();
   ~mxBeat = state;
   try {
     if((mode != \audio) and: { \LinkClock.asClass.isNil }) { Error("Ableton Link indisponible").throw };
+    if(click) {
+      ~mxBeatClickDef.().send(~mxServer); ~mxSync.(~mxServer);
+      state[\click] = Synth.before(~mxOutputGroup, \mx_beatClick, [\bus, ~mxCueBus.index]);
+    };
     if(port >= 0) {
       var ep = MIDIClient.destinations[port];
       if(ep.isNil) { Error("Sortie MIDI indisponible").throw };
@@ -176,13 +236,14 @@
           if(state[\marks].size > 512) { state[\marks].removeAt(0) };
           state[\lastAttack] = now;
           state[\attack] = true;
+          if(tempo.notNil) { state[\estimate] = tempo };
           if(clock.notNil) {
+            ~mxBeatDrift.(state, mark);
             // Tempo fixe pour le morceau. Une attaque rétablit l'envoi sans déplacer la grille.
             state[\last] = now;
             state[\sending] = true;
           } {
             if(tempo.notNil) {
-              state[\estimate] = tempo;
               state[\last] = now;
               state[\anchor] = mark;
               if(review.not and: { state[\times].size >= 9 }) {
@@ -198,9 +259,12 @@
       while { ~mxBeat === state } {
         var clock = state[\clock], lost = false;
         var rate = if(clock.isNil) { state[\estimate] ? 0 } { clock.tempo };
-        if(state[\last].notNil and: { Main.elapsedTime - state[\last] > (2 / rate) }) {
+        if(state[\last].notNil and: { rate <= 0 or: { Main.elapsedTime - state[\last] > (2 / rate) } }) {
           lost = true;
-          if(state[\lost] != true) { state[\times] = nil };
+          if(state[\lost] != true) {
+            state[\times] = nil; state[\estimate] = nil; state[\errors] = nil;
+            state[\phase] = nil; state[\drift] = nil;
+          };
           state[\sending] = hold and: { clock.notNil };
         };
         state[\lost] = lost;
@@ -208,7 +272,9 @@
           if(mode == \audio or: { clock.isNil }) { 0 } { clock.numPeers },
           state[\attack].asInteger, state[\tick].asInteger, lost.asInteger, state[\sending].asInteger,
           ((Main.elapsedTime - state[\origin]) * 1000).asInteger, state[\marks].last ? -1,
-          state[\anchor] ? -1, state[\manual].asInteger);
+          state[\anchor] ? -1, state[\manual].asInteger,
+          (state[\estimate] ? 0) * 60, state[\phase] ? "na", state[\drift] ? "na", state[\late] ? "na");
+        state[\late] = nil;
         state[\attack] = false; state[\tick] = false;
         0.1.wait;
       };
