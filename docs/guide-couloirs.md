@@ -87,6 +87,13 @@ Le détecteur fonctionne à 44,1, 48, 88,2 et 96 kHz. Les rythmes syncopés peuv
 
 Une seule horloge peut être active dans le moteur. Changer d’onglet la laisse fonctionner. **Arrêter et déconnecter** libère l’horloge avant de déplacer le bloc ou de lancer un rendu hors ligne. **PANIC** l’arrête aussi. Après un redémarrage, activez de nouveau la synchronisation explicitement.
 
+### Contrôler une sortie MIDI par câble
+
+1. Reliez la sortie MIDI choisie à une entrée libre. Désactivez toute retransmission MIDI Thru de cette entrée. Lancez une grille fixe et stable dans SCMixer.
+2. Depuis le dépôt et dans un terminal distinct, lancez `sclang -u 57809 engine/tools/beat-loopback.scd` pour lister les entrées. Le numéro identifie le retour physique.
+3. Pour l’entrée 0 à 120 BPM, lancez `sclang -u 57809 engine/tools/beat-loopback.scd 0 120`. Gardez le tempo et la lecture stables pendant 30 secondes. Le script écoute seulement les impulsions F8.
+4. À 120 BPM, comptez environ 1 440 impulsions en 30 secondes, espacées de 20,83 ms. Le script donne l’écart absolu moyen, le 95e percentile et le maximum. Cette mesure inclut les deux pilotes et la réception. Elle permet de repérer des irrégularités ou des impulsions manquantes. Pour régler un décalage constant, comparez le son de l’appareil au clic Cue.
+
 ## Traiter deux paires d’entrée
 
 Dans **Couloirs**, sélectionnez **Entrée** puis ouvrez **Inspecteur**. Pour une source qui reçoit 1–2 et 3–4, les quatre canaux restent indépendants tant que vous ne choisissez aucun routage. Choisissez le gain de la somme avant de valider le trajet.

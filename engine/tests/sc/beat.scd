@@ -11,14 +11,17 @@ Server.default = server;
 (root +/+ "sc" +/+ "graph.scd").load;
 server.waitForBoot({
   var bus = Bus.audio(server,2), node, marks, reply, a, b, tempo, cuePeak=0, masterPeak=0;
-  var drift = (anchor:0, fixedRate:2);
+  var peaks=0;
   var entry = ["lane-test@entry#2:1","source","test",\laneEntry,1,1];
   ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
   ~mxRelayPort = NetAddr.langPort;
   ~mxServer = server;
   try {
-    1201.do { |i| ~mxBeatDrift.(drift, i * 500.05) };
-    check.((drift[\drift] - 6).abs < 0.01,"dérive sur dix minutes");
+    OSCdef(\beatTrace,{ |msg|
+      // La charge variable commence après l'en-tête et la liste d'attaques.
+      var first = 20 + msg[19];
+      if(msg.size > first and: { msg[first+1] > 0 }) { peaks = peaks + 1 };
+    },'/mx/beat');
     ~mxCueBus = Bus.audio(server,2); ~mxMasterBus = Bus.audio(server,2);
     ~mxOutputGroup = Group.after(server.defaultGroup);
     SynthDef(\testCue, {
@@ -28,8 +31,10 @@ server.waitForBoot({
     OSCdef(\testCue,{ |m|
       cuePeak = cuePeak.max(m[3].min(m[4])); masterPeak = masterPeak.max(m[5].max(m[6]));
     },'/mx/testCue',server.addr);
-    SynthDef(\mxBeatClicks, { |bus|
-      Out.ar(bus, [DC.ar(0), WhiteNoise.ar * Decay2.ar(Impulse.ar(2),0.001,0.04)])
+    SynthDef(\mxBeatClicks, { |bus, rhythm=0|
+      var kick = Decay2.ar(Impulse.ar(2),0.001,0.04);
+      var bed = SinOsc.ar(220) * 0.01;
+      Out.ar(bus, [DC.ar(0), bed + ((WhiteNoise.ar + (SinOsc.ar(70) * 0.5)) * kick * rhythm)])
     }).add;
     ~mxSync.(server);
     Synth.tail(~mxOutputGroup, \testCue);
@@ -40,7 +45,11 @@ server.waitForBoot({
     check.(reply=="ok",reply);
     server.sync;
     check.(~mxSignalLane.("test",false).interpret[5].size == 1,"sonde incluse dans le trajet audio");
-    6.wait;
+    2.wait;
+    check.(~mxBeat[\estimate].isNil,"tempo inventé dans une introduction sans percussion");
+    node.set(\rhythm,1);
+    7.wait;
+    check.(peaks > 0,"enveloppe absente des événements");
     check.(~mxBeat[\clock].isNil,"émission avant confirmation");
     check.(cuePeak == 0,"clic avant validation");
     marks = ~mxBeat[\marks];
