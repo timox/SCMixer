@@ -926,6 +926,16 @@ export const INTERNAL_SYNTH_DEFS = {
   ],
   mx_beatClick: [
     group(
+      'Horloge locale',
+      ['TempoClock.new'],
+      derived(
+        'tempo',
+        ['bpm'],
+        'En mode métronome seul, SCMixer divise le tempo manuel (1 à 600 BPM) par 60 pour fournir les temps par seconde. Départ 50 ms après la commande.',
+      ),
+    ),
+
+    group(
       'Impulsion de Cue',
       ['Decay2.kr'],
       signal('in', 'Déclenchement sur chaque temps de la grille.'),

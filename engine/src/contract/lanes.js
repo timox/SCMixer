@@ -55,6 +55,7 @@ const splitter = z.strictObject({
     .min(LANE_LIMITS.minBands)
     .max(LANE_LIMITS.maxBands),
 });
+export const BeatBpm = z.number().min(1).max(600);
 export const BeatCue = z.strictObject({
   level: z.number().int().min(-90).max(0),
   meter: z.number().int().positive().max(64),

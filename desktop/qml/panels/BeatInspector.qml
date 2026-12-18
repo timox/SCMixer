@@ -12,6 +12,11 @@ ColumnLayout {
     required property var controller
     readonly property var frame: controller.beatFrame
     readonly property bool locked: controller.beatActive || controller.beatPending
+    readonly property bool standalone: mode.currentIndex === 3
+    readonly property bool localClick: frame?.mode === "metronome"
+    readonly property bool analyzes: frame?.mode === "publish" || frame?.mode === "audio"
+    readonly property bool cueValid: level.valid && meter.valid && accent.valid && level.value + accent.value <= 0
+    readonly property var cueSettings: ({level:level.value, meter:meter.value, accent:accent.value})
     readonly property string point: controller.beatPoint
     readonly property var owner: controller.rowOf(point.split("@")[0])?.owner
     readonly property int channels: owner?.width ?? 0
@@ -70,7 +75,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Label {
             Layout.fillWidth: true
-            text: qsTr("Détection de tempo")
+            text: panel.localClick ? qsTr("Métronome") : qsTr("Détection de tempo")
             font.pixelSize: Theme.fontTitle
             color: Theme.textPrimary
             wrapMode: Text.Wrap
@@ -101,8 +106,8 @@ ColumnLayout {
         wrapMode: Text.Wrap
         color: Theme.textSecondary
         text: !panel.frame ? "" : [
-            panel.frame.mode === "follow" ? "" : qsTr("Détection %1 BPM · Phase %2 ms · Dérive %3 ms/min").arg(panel.reading(panel.frame.detectedBpm)).arg(panel.reading(panel.frame.phaseMs)).arg(panel.reading(panel.frame.driftMsMin)),
-            panel.frame.mode === "follow" ? "" : qsTr("Confiance %1 % · %2").arg(panel.frame.confidence ?? 0).arg(panel.frame.locked ? qsTr("Tempo verrouillé") : qsTr("En attente")),
+            !panel.analyzes ? "" : qsTr("Détection %1 BPM · Phase %2 ms · Dérive %3 ms/min").arg(panel.reading(panel.frame.detectedBpm)).arg(panel.reading(panel.frame.phaseMs)).arg(panel.reading(panel.frame.driftMsMin)),
+            !panel.analyzes ? "" : qsTr("Confiance %1 % · %2").arg(panel.frame.confidence ?? 0).arg(panel.frame.locked ? qsTr("Tempo verrouillé") : qsTr("En attente")),
             panel.frame.port >= 0 ? qsTr("Gigue logicielle max. %1 ms").arg(panel.reading(panel.frame.jitterMs)) : "",
             panel.frame.port >= 0 ? qsTr("MIDI %1 ms · Retard logiciel max. %2 ms").arg(panel.frame.midiMs ?? 0).arg(panel.reading(panel.frame.midiLateMs)) : "",
             panel.frame.mode === "publish" ? qsTr("Link %1 ms").arg(panel.frame.linkMs ?? 0) : "",
@@ -111,15 +116,15 @@ ColumnLayout {
     }
     BeatGrid {
         controller: panel.controller
-        visible: panel.controller.beatActive && panel.frame?.mode !== "follow"
+        visible: panel.controller.beatActive && panel.analyzes
         Layout.fillWidth: true
     }
     Label {
         visible: panel.controller.beatActive
         text: !panel.frame ? "" : [
-            panel.frame.mode === "audio" ? qsTr("Autonome") : (panel.frame.mode === "publish" ? qsTr("Pilotage Link") : qsTr("Suivi Link")) + qsTr(" · %1 pair(s)").arg(panel.frame.peers ?? 0),
-            panel.frame.mode === "follow" ? "" : qsTr("Canaux %1").arg(panel.channelText(panel.frame.point)),
-            panel.frame.port < 0 ? qsTr("Sans MIDI") : qsTr("MIDI Clock · %1").arg(panel.ports[panel.frame.port] || (panel.frame.port + 1))
+            panel.localClick ? qsTr("Métronome · Cue seul") : panel.frame.mode === "audio" ? qsTr("Autonome") : (panel.frame.mode === "publish" ? qsTr("Pilotage Link") : qsTr("Suivi Link")) + qsTr(" · %1 pair(s)").arg(panel.frame.peers ?? 0),
+            !panel.analyzes ? "" : qsTr("Canaux %1").arg(panel.channelText(panel.frame.point)),
+            panel.localClick || panel.frame.port < 0 ? qsTr("Sans MIDI") : qsTr("MIDI Clock · %1").arg(panel.ports[panel.frame.port] || (panel.frame.port + 1))
         ].filter(Boolean).join(" · ")
         Layout.fillWidth: true
         wrapMode: Text.Wrap
@@ -134,17 +139,17 @@ ColumnLayout {
             id: mode
             objectName: "beat-mode"
             Layout.fillWidth: true
-            model: [qsTr("Audio · autonome"), qsTr("Audio · piloter Link"), qsTr("Suivre Link")]
+            model: [qsTr("Audio · autonome"), qsTr("Audio · piloter Link"), qsTr("Suivre Link"),qsTr("Métronome seul sur Cue")]
         }
         Label {
-            visible: mode.currentIndex !== 2
+            visible: mode.currentIndex < 2
             text: qsTr("Canaux à analyser")
             color: Theme.textPrimary
         }
         Styled.ComboBox {
             id: range
             objectName: "beat-range"
-            visible: mode.currentIndex !== 2
+            visible: mode.currentIndex < 2
             Layout.fillWidth: true
             model: panel.ranges
             textRole: "label"
@@ -154,17 +159,17 @@ ColumnLayout {
         Styled.ComboBox {
             id: filterMode
             HoverHandler { onHoveredChanged: beatSheet.highlightControl("lowHz", hovered) }
-            visible: mode.currentIndex !== 2
+            visible: mode.currentIndex < 2
             Layout.fillWidth: true
             model: [qsTr("Analyser tout le spectre"),qsTr("Isoler le grave pour la détection")]
         }
-        NumberField { id: cutoff; sheet: beatSheet; key: "lowHz"; visible: mode.currentIndex !== 2 && filterMode.currentIndex === 1; title: qsTr("Passe-bas (Hz)"); initial: 150; low: 20; high: 20000 }
-        Label { visible: mode.currentIndex !== 2; text: qsTr("Perte du signal · MIDI Clock"); color: Theme.textPrimary }
+        NumberField { id: cutoff; sheet: beatSheet; key: "lowHz"; visible: mode.currentIndex < 2 && filterMode.currentIndex === 1; title: qsTr("Passe-bas (Hz)"); initial: 150; low: 20; high: 20000 }
+        Label { visible: mode.currentIndex < 2; text: qsTr("Perte du signal · MIDI Clock"); color: Theme.textPrimary }
         Styled.ComboBox {
             id: loss
             objectName: "beat-loss"
             Layout.fillWidth: true
-            visible: mode.currentIndex !== 2
+            visible: mode.currentIndex < 2
             model: [qsTr("Garder le dernier tempo"), qsTr("Suspendre les impulsions")]
             currentIndex: -1
             displayText: currentIndex < 0 ? qsTr("Choisir le comportement…") : currentText
@@ -172,11 +177,13 @@ ColumnLayout {
         Styled.ComboBox {
             id: review
             objectName: "beat-review"
-            visible: mode.currentIndex !== 2
+            visible: mode.currentIndex < 2
             Layout.fillWidth: true
             model: [qsTr("Tempo fixe automatique"), qsTr("Attendre la confirmation A et B")]
         }
+        NumberField { id: manual; sheet: clickSheet; key: "bpm"; input.objectName: "beat-manual"; visible: panel.standalone; title: qsTr("Tempo (BPM)"); initial: 120; low: 1; high: 600 }
         RowLayout {
+            visible: !panel.standalone
             Label { text: qsTr("MIDI Clock"); color: Theme.textPrimary }
             ActionButton {
                 text: qsTr("Lister les sorties")
@@ -186,6 +193,7 @@ ColumnLayout {
         }
         Styled.ComboBox {
             id: output
+            visible: !panel.standalone
             objectName: "beat-port"
             Layout.fillWidth: true
             model: [qsTr("Sans sortie MIDI")].concat(panel.ports)
@@ -193,7 +201,7 @@ ColumnLayout {
         Label {
             Layout.fillWidth: true
             visible: text.length > 0
-            text: panel.portError
+            text: panel.standalone ? "" : panel.portError
             color: Theme.warn
             wrapMode: Text.Wrap
         }
@@ -211,11 +219,12 @@ ColumnLayout {
             text: qsTr("Compensation en ms · négatif pour avancer, positif pour retarder")
             color: Theme.textSecondary
         }
-        NumberField { id: midi; visible: output.currentIndex > 0; title: qsTr("Sortie MIDI"); initial: 0 }
+        NumberField { id: midi; visible: !panel.standalone && output.currentIndex > 0; title: qsTr("Sortie MIDI"); initial: 0 }
         NumberField { id: link; visible: mode.currentIndex === 1; title: qsTr("Publication Link"); initial: 0; input.objectName: "beat-link" }
         RowLayout {
             Styled.ComboBox {
                 id: clickMode
+                visible: !panel.standalone
                 objectName: "beat-click"
                 Layout.fillWidth: true
                 model: [qsTr("Sans métronome"),qsTr("Métronome sur Cue")]
@@ -223,17 +232,17 @@ ColumnLayout {
             DspSheetButton {
                 id: clickSheet
                 objectName: "beat-click-sheet"
-                value: ({level:level.value, meter:meter.value, accent:accent.value})
+                value: panel.standalone ? Object.assign({bpm:manual.value},panel.cueSettings) : panel.cueSettings
                 stage: "mx_beatClick"
                 descriptors: panel.controller.parameters?.internalSynthDefs?.[stage] || ({})
-                visible: available && clickMode.currentIndex === 1
+                visible: available && (panel.standalone || clickMode.currentIndex === 1)
                 dspLibrary: panel.controller.dspLibrary
                 dspTarget: ({scope:"synthdef", targetId:""})
                 context: ({targetLabel:"Cue"})
             }
         }
         ColumnLayout {
-            visible: clickMode.currentIndex === 1
+            visible: panel.standalone || clickMode.currentIndex === 1
             Layout.fillWidth: true
             NumberField { id: level; objectName: "beat-level"; sheet: clickSheet; key: "level"; title: qsTr("Niveau (dB)"); initial: -24; low: -90; high: 0 }
             NumberField { id: meter; objectName: "beat-meter"; sheet: clickSheet; key: "meter"; title: qsTr("Temps par mesure"); initial: 4; low: 1; high: 64 }
@@ -242,26 +251,35 @@ ColumnLayout {
         }
         ActionButton {
             objectName: "beat-start"
-            text: mode.currentIndex === 1 ? qsTr("Activer le pilotage Link") : mode.currentIndex === 2 ? qsTr("Rejoindre Link") : qsTr("Démarrer la détection")
-            enabled: panel.controller.editable && !!panel.owner && (mode.currentIndex === 2 || (range.currentIndex >= 0 && loss.currentIndex >= 0))
-                && (mode.currentIndex === 2 || !filterMode.currentIndex || cutoff.valid)
-                && (output.currentIndex <= 0 || midi.valid) && (mode.currentIndex !== 1 || link.valid)
-                && (!clickMode.currentIndex || (level.valid && meter.valid && accent.valid && level.value + accent.value <= 0))
-            onClicked: panel.controller.applyBeat(Object.assign({
+            text: panel.standalone ? qsTr("Démarrer les bips sur Cue") : mode.currentIndex === 1 ? qsTr("Activer le pilotage Link") : mode.currentIndex === 2 ? qsTr("Rejoindre Link") : qsTr("Démarrer la détection")
+            enabled: panel.controller.editable && !!panel.owner && (mode.currentIndex >= 2 || (range.currentIndex >= 0 && loss.currentIndex >= 0))
+                && (mode.currentIndex >= 2 || !filterMode.currentIndex || cutoff.valid)
+                && (panel.standalone || output.currentIndex <= 0 || midi.valid) && (mode.currentIndex !== 1 || link.valid)
+                && (panel.standalone ? manual.valid && panel.cueValid : !clickMode.currentIndex || panel.cueValid)
+            onClicked: panel.controller.applyBeat(panel.standalone
+                ? {mode:"metronome", point:panel.point+"#1:1", bpm:manual.value, cue:panel.cueSettings}
+                : Object.assign({
                 midiMs: output.currentIndex > 0 ? midi.value : 0,
                 linkMs: mode.currentIndex === 1 ? link.value : 0,
                 mode: ["audio","publish","follow"][mode.currentIndex],
                 point: panel.point + "#" + (mode.currentIndex === 2 ? "1:1" : panel.ranges[range.currentIndex].key),
-                review: mode.currentIndex !== 2 && review.currentIndex === 1, port: output.currentIndex - 1, loss: loss.currentIndex === 0 ? "hold" : "pause"
-            }, mode.currentIndex !== 2 && filterMode.currentIndex ? {lowHz:cutoff.value} : {},
-               clickMode.currentIndex ? {cue:{level:level.value, meter:meter.value, accent:accent.value}} : {}))
+                review: mode.currentIndex < 2 && review.currentIndex === 1, port: output.currentIndex - 1, loss: loss.currentIndex === 0 ? "hold" : "pause"
+            }, mode.currentIndex < 2 && filterMode.currentIndex ? {lowHz:cutoff.value} : {},
+               clickMode.currentIndex ? {cue:panel.cueSettings} : {}))
         }
+    }
+    ActionButton {
+        objectName: "beat-toggle-click"
+        visible: panel.controller.beatActive && !panel.localClick
+        enabled: !panel.controller.beatPending && (!!panel.frame?.cue || panel.cueValid)
+        text: panel.frame?.cue ? qsTr("Couper les bips sur Cue") : qsTr("Bips sur Cue · %1 dB").arg(level.value)
+        onClicked: panel.controller.applyBeat({mode:"click",cue:panel.frame.cue ? null : panel.cueSettings})
     }
     ActionButton {
         objectName: "beat-stop"
         visible: panel.controller.beatActive
         enabled: !panel.controller.beatPending
-        text: qsTr("Arrêter et déconnecter")
+        text: panel.localClick ? qsTr("Arrêter le métronome") : qsTr("Arrêter et déconnecter")
         onClicked: panel.controller.applyBeat({mode:"off"})
     }
     Label {

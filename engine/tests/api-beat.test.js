@@ -8,7 +8,7 @@ test('tempo : validation des canaux, horloge unique, relais et arrêt explicite 
       reply: (code) =>
         code.includes('~mxBeatPorts.')
           ? 'A\nB'
-          : code.includes('~mxBeatStart.') || code.includes('~mxBeatConfirm.')
+          : code.includes('~mxBeatCue.') || code.includes('~mxBeatStart.') || code.includes('~mxBeatConfirm.')
             ? 'ok'
             : undefined,
     },
@@ -39,6 +39,11 @@ test('tempo : validation des canaux, horloge unique, relais et arrêt explicite 
     { cue: { level: -24, accent: 0, meter: 0 } },
   ])
     assert.equal((await set({ ...config, ...invalid })).status, 400);
+  const manual = { mode: 'metronome', point: config.point, bpm: 99.5, cue: config.cue };
+  assert.equal((await set({ ...manual, port: 1 })).status, 400);
+  assert.equal((await set(manual)).status, 200);
+  assert.ok(h.langs.at(-1).commands().at(-1).includes('\\audio,-1,false,false,0,0,true,-24,3,6,0,99.5'));
+  assert.equal((await set({ mode: 'off' })).status, 200);
   const started = await set(config);
   assert.equal(started.status, 200, JSON.stringify(started.body));
   const lang = h.langs.at(-1);
@@ -58,6 +63,12 @@ test('tempo : validation des canaux, horloge unique, relais et arrêt explicite 
   assert.equal(frames[0].phaseMs, -5);
   assert.equal(frames[0].driftMsMin, 2);
   assert.equal(frames[0].midiLateMs, 0.3);
+  assert.equal((await set({ mode: 'click', cue: null })).status, 200);
+  send();
+  assert.equal(frames.at(-1).cue, undefined);
+  assert.equal((await set({ mode: 'click', cue: config.cue })).status, 200);
+  send();
+  assert.deepEqual(frames.at(-1).cue, config.cue);
   const grid = { mode: 'grid', a: 120, b: 2120, count: 4 };
   assert.equal((await set({ ...grid, b: 120 })).status, 400);
   assert.equal((await set(grid)).status, 200);

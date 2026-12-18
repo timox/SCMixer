@@ -3,6 +3,7 @@ const FILTER_ARGS = 'in freq rq mul add';
 const PASS_ARGS = 'in freq mul add';
 const SHELF_ARGS = 'in freq rs db mul add';
 const SIGNATURES = {
+  'TempoClock.new': 'tempo beats seconds queueSize',
   'Decay2.kr': 'in attackTime decayTime mul add',
   'FFT.new': 'buffer in hop wintype active winsize',
   'LocalBuf.new': 'numFrames numChannels',

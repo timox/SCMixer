@@ -127,9 +127,11 @@
 };
 
 ~mxBeatClock = { |state, tempo, anchor|
+  // dsp:begin beatClock
   var clock = state[\clock] ?? {
     if(state[\mode] == \audio) { TempoClock.new(tempo) } { \LinkClock.asClass.new(tempo) }
   };
+  // dsp:end beatClock
   // À la découverte du premier pair, Link adopte d'abord le tempo du réseau.
   // Réappliquer la grille autorisée une seule fois après la jonction.
   if(state[\mode] == \publish) {
@@ -215,7 +217,25 @@
   }
 };
 
-~mxBeatStart = { |entry, mode, port, hold, review=false, midiMs=0, linkMs=0, click=false, level= -24, meter=4, accent=0, lowHz=0|
+~mxBeatCue = { |enabled, level, meter, accent|
+  var state = ~mxBeat;
+  if(state.isNil) { "Horloge arrêtée" } {
+    if(enabled) {
+      if(state[\click].isNil) {
+        ~mxBeatClickDef.().send(~mxServer); ~mxSync.(~mxServer);
+        if(~mxBeat === state) {
+          state[\click] = Synth.before(~mxOutputGroup, \mx_beatClick, [\bus, ~mxCueBus.index]);
+        };
+      };
+      state[\level] = level; state[\meter] = meter; state[\accent] = accent;
+    } {
+      state[\click] !? { |node| node.free; state[\click] = nil };
+    };
+    if(~mxBeat === state) { "ok" } { "Horloge arrêtée" }
+  }
+};
+
+~mxBeatStart = { |entry, mode, port, hold, review=false, midiMs=0, linkMs=0, click=false, level= -24, meter=4, accent=0, lowHz=0, manualBpm=0|
   var state = (mode: mode, sending: false, tick: false, attack: false, hold: hold,
     midiDelay: midiMs / 1000, linkDelay: if(mode == \publish) { linkMs / 1000 } { 0 },
     lowHz: lowHz, wave: List.new, batch: List.new,
@@ -225,17 +245,20 @@
   ~mxBeat = state;
   try {
     if((mode != \audio) and: { \LinkClock.asClass.isNil }) { Error("Ableton Link indisponible").throw };
-    if(click) {
-      ~mxBeatClickDef.().send(~mxServer); ~mxSync.(~mxServer);
-      state[\click] = Synth.before(~mxOutputGroup, \mx_beatClick, [\bus, ~mxCueBus.index]);
-    };
+    if(click) { ~mxBeatCue.(true, level, meter, accent) };
     if(port >= 0) {
       var ep = MIDIClient.destinations[port];
       if(ep.isNil) { Error("Sortie MIDI indisponible").throw };
       state[\midi] = MIDIOut(port, ep.uid).latency_(0);
     };
-    if(mode == \follow) {
-      ~mxBeatClock.(state, TempoClock.default.tempo);
+    if(mode == \follow or: { manualBpm > 0 }) {
+      if(manualBpm > 0) {
+        // dsp:begin beatManual
+        ~mxBeatClock.(state, manualBpm / 60, Main.elapsedTime + 0.05);
+        // dsp:end beatManual
+      } {
+        ~mxBeatClock.(state, TempoClock.default.tempo);
+      };
       state[\sending] = true;
     } {
       ~mxBeatPlace.(entry);

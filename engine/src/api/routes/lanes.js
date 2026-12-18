@@ -4,7 +4,7 @@ import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
 import { MAX_CHANNELS } from '../../contract/schemas.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
-import { BeatCue, pairGain } from '../../contract/lanes.js';
+import { BeatBpm, BeatCue, pairGain } from '../../contract/lanes.js';
 import { ApiError } from '../../contract/errors.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
@@ -596,16 +596,25 @@ export function registerLaneRoutes(api, engine, variants) {
     '/lanes/beat',
     route(async (req, res) => res.json(await engine.beatPorts())),
   );
+  const beatPoint = z.string().regex(/^[\w.-]+@[\w.-]+#[1-9]\d{0,2}:[12]$/);
+  const beatCue = BeatCue.refine((c) => c.level + c.accent <= 0);
   api.put(
     '/lanes/beat',
     route(async (req, res) => {
       const config = parse(
         z.union([
           z.strictObject({ mode: z.literal('off') }),
+          z.strictObject({ mode: z.literal('click'), cue: beatCue.nullable() }),
+          z.strictObject({
+            mode: z.literal('metronome'),
+            point: beatPoint,
+            bpm: BeatBpm,
+            cue: beatCue,
+          }),
           z
             .strictObject({
               mode: z.literal('grid'),
-              bpm: z.number().min(1).max(600).optional(),
+              bpm: BeatBpm.optional(),
               offset: z.number().int().min(-1000).max(1000).optional(),
               keepPhase: z.boolean().optional(),
               a: z.number().int().nonnegative(),
@@ -619,14 +628,14 @@ export function registerLaneRoutes(api, engine, variants) {
           z
             .strictObject({
               mode: z.enum(['audio', 'publish', 'follow']),
-              point: z.string().regex(/^[\w.-]+@[\w.-]+#[1-9]\d{0,2}:[12]$/),
+              point: beatPoint,
               port: z.number().int().min(-1).max(65535),
               loss: z.enum(['hold', 'pause']),
               review: z.boolean().optional(),
               lowHz: z.number().int().min(20).max(20000).optional(),
               midiMs: z.number().int().min(-1000).max(1000).optional(),
               linkMs: z.number().int().min(-1000).max(1000).optional(),
-              cue: BeatCue.refine((c) => c.level + c.accent <= 0).optional(),
+              cue: beatCue.optional(),
             })
             .refine(
               (c) =>

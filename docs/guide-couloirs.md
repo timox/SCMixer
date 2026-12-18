@@ -59,6 +59,12 @@ Dans **Couloirs**, cliquez sur le **+** du lien à écouter puis **Détection de
 3. Cliquez sur **Lister les sorties**, sélectionnez l’appareil et réglez-le sur horloge MIDI externe. **Sans sortie MIDI** permet d’utiliser Link ou la grille seuls. SCMixer envoie 24 impulsions par noire. Lancez et arrêtez la lecture sur l’appareil. SCMixer n’envoie ni notes ni commandes de transport.
 4. Choisissez **Tempo fixe automatique** pour caler l’horloge sur la première estimation stable ou **Attendre la confirmation A et B** pour vérifier avant toute émission. Cliquez sur le bouton de démarrage. **Activer le pilotage Link** autorise la modification de la session partagée. En attente de confirmation, cette modification n’intervient qu’à la validation.
 
+### Écouter des bips à la demande
+
+Dans l’inspecteur de **Détection de tempo**, ouvrez **Source du tempo**, choisissez **Métronome seul sur Cue**, saisissez le BPM et cliquez sur **Démarrer les bips sur Cue**. Le bloc émet un bip simple par temps sans analyser le son, ouvrir de port MIDI ou rejoindre Link. Cliquez sur **Arrêter le métronome** pour terminer.
+
+Pendant une détection ou un suivi Link, **Bips sur Cue** et **Couper les bips sur Cue** agissent uniquement sur le clic. Si la grille attend une confirmation, les bips commencent après validation.
+
 ### Vérifier le calage sur Cue
 
 Avant le démarrage, sélectionnez **Métronome sur Cue**. Commencez à faible niveau et vérifiez le routage physique de Cue. Le clic rejoint la somme Cue avant ses traitements. Il suit la grille et la règle de perte du signal. Le niveau et l’accent du premier temps s’additionnent en dB. Avec quatre temps par mesure et un accent de 6 dB, le premier clic à partir du repère A est deux fois plus fort en amplitude.
