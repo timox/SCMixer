@@ -11,7 +11,7 @@ Server.default = server;
 (root +/+ "sc" +/+ "graph.scd").load;
 server.waitForBoot({
   var bus = Bus.audio(server,2), node, marks, reply, a, b, tempo;
-  var entry = ["lane-master@entry#2:1","output","master",\laneEntry,1,1];
+  var entry = ["lane-test@entry#2:1","source","test",\laneEntry,1,1];
   ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
   ~mxRelayPort = NetAddr.langPort;
   ~mxServer = server;
@@ -21,9 +21,12 @@ server.waitForBoot({
     }).add;
     ~mxSync.(server);
     node = Synth.head(server.defaultGroup,\mxBeatClicks,[\bus,bus.index]);
-    ~mxOutputs = (master:(bus:bus,reader:node));
+    ~mxSources = Dictionary.new;
+    ~mxSources["test"] = (bus:bus, group:server.defaultGroup, width:2, inputChannels:[0,1], nodes:(input:node));
     reply = ~mxBeatStart.(entry,\audio,-1,false,true);
     check.(reply=="ok",reply);
+    server.sync;
+    check.(~mxSignalLane.("test",false).interpret[5].size == 1,"sonde incluse dans le trajet audio");
     6.wait;
     check.(~mxBeat[\clock].isNil,"émission avant confirmation");
     marks = ~mxBeat[\marks];

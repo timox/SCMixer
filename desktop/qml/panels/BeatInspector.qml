@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
+import "../dsp"
 
 ColumnLayout {
     id: panel
@@ -40,10 +41,25 @@ ColumnLayout {
             output.currentIndex = 0
         })
     }
-    Label {
-        text: qsTr("Détection de tempo")
-        font.pixelSize: Theme.fontTitle
-        color: Theme.textPrimary
+    RowLayout {
+        Layout.fillWidth: true
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("Détection de tempo")
+            font.pixelSize: Theme.fontTitle
+            color: Theme.textPrimary
+            wrapMode: Text.Wrap
+        }
+        DspSheetButton {
+            objectName: "beat-sheet"
+            stage: "mx_laneBeat_{width}"
+            descriptors: panel.controller.parameters?.internalSynthDefs?.[stage] || ({})
+            visible: available
+            dspLibrary: panel.controller.dspLibrary
+            dspTarget: ({scope:"synthdef", targetId:""})
+            context: ({width:Number((panel.frame?.point?.split("#")[1] || panel.ranges[range.currentIndex]?.key || "").split(":")[1]) || undefined,
+                       targetLabel:panel.owner?.name || ""})
+        }
     }
     Label {
         Layout.fillWidth: true

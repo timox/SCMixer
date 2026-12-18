@@ -507,12 +507,11 @@ ColumnLayout {
         const connection = epoch
         beatPending = true
         beatError = ""
-        resources.setBeat(config, view, (reply,error) => {
+        resources.setBeat(config, view, (_,error) => {
             if (connection !== epoch || !running) return
             beatPending = false
             beatError = error || ""
             if (!error && confirmed) confirmed()
-            if (!error && reply && (!beatActive || reply.mode === "off")) receiveBeat(reply)
         })
     }
     function toolOffers(row) {
