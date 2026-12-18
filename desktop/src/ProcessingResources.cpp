@@ -251,6 +251,16 @@ void ProcessingResources::readLaneLimits(QObject *owner, QJSValue done)
     m_client->request(ApiRoutes::getLanesLimits(), owner, laneReply(owner, std::move(done)));
 }
 
+void ProcessingResources::beatPorts(QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::getLanesBeat(), owner, laneReply(owner, std::move(done)));
+}
+
+void ProcessingResources::setBeat(const QVariantMap &config, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::putLanesBeat(), owner, laneReply(owner, std::move(done)), config);
+}
+
 void ProcessingResources::setLaneSpectrum(const QStringList &points, QObject *owner, QJSValue done)
 {
     m_client->request(ApiRoutes::putLanesSpectrum(), owner, laneReply(owner, std::move(done)), {{"points", points}});

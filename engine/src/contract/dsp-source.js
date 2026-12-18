@@ -5,6 +5,7 @@ const outputFile = 'sc/graph.scd';
 const vstFile = 'sc/vst-host.scd';
 const matrixFile = 'sc/lane-matrix.scd';
 const laneFile = 'sc/lane-splitters.scd';
+const beatFile = 'sc/beat.scd';
 const spectrumFile = 'sc/lane-spectrum.scd';
 const marker = /^\s*\/\/ dsp:(begin|end) ([A-Za-z][A-Za-z0-9_]*(?:\{width\})?)\s*$/;
 
@@ -65,7 +66,7 @@ export const graphSourceRange = (id) => graphRanges.get(id) ?? null;
 
 const locations = new Map();
 const files = new Map(
-  [sourceFile, outputFile, vstFile, laneFile, matrixFile, spectrumFile].map((file) => {
+  [sourceFile, outputFile, vstFile, laneFile, matrixFile, spectrumFile, beatFile].map((file) => {
     const contents = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
     registerGraphRanges(contents, file);
     return [file, readDspRegions(contents, file, locations)];
@@ -106,7 +107,7 @@ export const SOURCE_SNIPPETS = {
 export const VST_SNIPPETS = Object.fromEntries([...files.get(vstFile).keys()].map((name) => [name, sc(vstFile, name)]));
 export const LANE_SNIPPETS = {
   ...Object.fromEntries(
-    [laneFile, matrixFile, spectrumFile].flatMap((file) =>
+    [laneFile, matrixFile, spectrumFile, beatFile].flatMap((file) =>
       [...files.get(file).keys()].map((name) => [name, sc(file, name)]),
     ),
   ),

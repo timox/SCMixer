@@ -833,7 +833,7 @@ CATALOG.internalSynthDefs = Object.fromEntries(
   Object.entries(INTERNAL_SYNTH_DEFS).map(([name, functions]) => [
     name,
     {
-      label: name,
+      label: name === 'mx_laneBeat_{width}' ? 'Détection de tempo' : name,
       fields: [],
       implementation: withCalls({
         name,

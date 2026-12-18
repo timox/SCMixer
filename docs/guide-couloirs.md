@@ -50,6 +50,25 @@ Cliquez sur **Régler** dans la carte de l’égaliseur. Le titre de l’inspect
 
 Le compresseur natif ajouté depuis la bibliothèque affiche sa courbe de transfert au-dessus des réglages. L’axe horizontal indique le niveau d’entrée, le vertical le niveau de sortie. Le trait de seuil suit le réglage en dB.
 
+## Synchroniser un appareil sur un morceau à tempo fixe
+
+Dans **Couloirs**, cliquez sur le **+** du lien à écouter puis **Détection de tempo ici**. Le bloc se trouve aussi dans **Bibliothèque → Mesures et synchronisation**. Cliquez sur sa carte pour retrouver l’inspecteur. La sonde lit le signal à cet endroit sans modifier le mix.
+
+1. Choisissez **Audio · autonome** pour envoyer le tempo à un appareil, **Audio · piloter Link** pour proposer le tempo à la session Link, ou **Suivre Link** pour reprendre la pulsation des autres participants. En suivi, le tempo extérieur fait référence et la correction audio est indisponible.
+2. En mode audio, choisissez un canal ou une paire. SCMixer analyse la moyenne de la paire. Si les deux canaux s’annulent, prenez un seul canal. Choisissez aussi la conduite à tenir après deux temps sans attaque. **Garder le dernier tempo** maintient la MIDI Clock. **Suspendre les impulsions** la coupe jusqu’au retour des attaques. Le temps continue de s’écouler dans les deux cas.
+3. Cliquez sur **Lister les sorties**, sélectionnez l’appareil et réglez-le sur horloge MIDI externe. **Sans sortie MIDI** permet d’utiliser Link ou la grille seuls. SCMixer envoie 24 impulsions par noire. Lancez et arrêtez la lecture sur l’appareil. SCMixer n’envoie ni notes ni commandes de transport.
+4. Choisissez **Tempo fixe automatique** pour caler l’horloge sur la première estimation stable ou **Attendre la confirmation A et B** pour vérifier avant toute émission. Cliquez sur le bouton de démarrage. **Activer le pilotage Link** autorise la modification de la session partagée. En attente de confirmation, cette modification n’intervient qu’à la validation.
+
+### Corriger le tempo avec deux attaques
+
+En haut de la grille, les traits représentent les temps. En bas, ils représentent les attaques sur les huit dernières secondes. Cliquez sur une attaque pour poser **A** et figer l’affichage. L’audio continue. Cliquez sur une attaque ultérieure pour poser **B**. Au clavier, utilisez les flèches gauche et droite puis Entrée. Échap revient au direct.
+
+Vérifiez le nombre **d’intervalles** avec **−** et **+**. Par exemple, du premier temps d’une mesure à quatre temps au premier temps de la suivante, comptez **4**. Deux secondes entre ces repères donnent **120 BPM**. Espacez les repères pour réduire l’effet d’une petite erreur de placement. **Confirmer la grille fixe** recale les temps futurs à partir de A. La détection continue à afficher les attaques mais ne corrige plus le tempo. Une nouvelle confirmation permet de le modifier.
+
+Le détecteur fonctionne à 44,1, 48, 88,2 et 96 kHz. Les rythmes syncopés peuvent produire une estimation double ou moitié. La grille ne détermine pas automatiquement le premier temps de la mesure. La précision dépend du tampon audio et du périphérique MIDI. Un autre participant Link peut changer le tempo partagé.
+
+Une seule horloge peut être active dans le moteur. Changer d’onglet la laisse fonctionner. **Arrêter et déconnecter** libère l’horloge avant de déplacer le bloc ou de lancer un rendu hors ligne. **PANIC** l’arrête aussi. Après un redémarrage, activez de nouveau la synchronisation explicitement.
+
 ## Traiter deux paires d’entrée
 
 Dans **Couloirs**, sélectionnez **Entrée** puis ouvrez **Inspecteur**. Pour une source qui reçoit 1–2 et 3–4, les quatre canaux restent indépendants tant que vous ne choisissez aucun routage. Choisissez le gain de la somme avant de valider le trajet.

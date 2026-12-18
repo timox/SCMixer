@@ -778,3 +778,13 @@ fork {
     assert.ok(order.indexOf('mix') < order.indexOf('clipper'));
   },
 );
+
+test(
+  'tempo fixe : détection sur canal 2, grille confirmée, perte et reprise',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'beat.scd'));
+    assert.equal(timedOut, false, output.slice(-4000));
+    assert.match(output, /^MX-TEST-OK$/m, output.slice(-4000));
+  },
+);

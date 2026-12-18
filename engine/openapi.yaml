@@ -659,6 +659,39 @@ paths:
                   minDestinations: { type: integer, const: 1 }
                   sumRequired: { type: boolean, const: true }
                   cyclesAllowed: { type: boolean, const: false }
+  /api/lanes/beat:
+    get:
+      tags: [Couloirs]
+      summary: Lister les destinations MIDI du moteur
+      responses:
+        '200':
+          description: Noms des sorties MIDI par indice à partir de zéro
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ports]
+                properties:
+                  ports: { type: array, items: { type: string } }
+        '409': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Couloirs]
+      summary: Démarrer ou arrêter la détection et la MIDI Clock
+      description: Une horloge par moteur. Activation explicite à chaque session. Le mode follow suit Link et ne publie aucun tempo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BeatConfig' }
+      responses:
+        '200':
+          description: Configuration appliquée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BeatConfig' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
   /api/lanes/spectrum:
     get:
       tags: [Couloirs]
@@ -1926,6 +1959,27 @@ x-websocket:
     masterSpectrum:
       description: Quatre courbes de 31 bandes, mises à jour à 15 Hz seulement pendant l’analyse.
       data: { $ref: '#/components/schemas/MasterSpectrum' }
+    laneBeat:
+      description: Horloge active à 10 Hz, ou mode off à l’arrêt. BPM nul pendant la recherche.
+      data:
+        type: object
+        required: [mode]
+        properties:
+          mode: { type: string, enum: [audio, publish, follow, 'off'] }
+          point: { type: string }
+          port: { type: integer }
+          loss: { type: string, enum: [hold, pause] }
+          bpm: { type: number }
+          peers: { type: integer }
+          attack: { type: boolean }
+          tick: { type: boolean }
+          lost: { type: boolean }
+          sending: { type: boolean }
+          review: { type: boolean }
+          time: { type: integer, description: Millisecondes depuis le départ }
+          mark: { type: integer, description: Dernière attaque en ms ou -1 }
+          anchor: { type: integer, description: Origine de la grille en ms ou -1 }
+          manual: { type: boolean }
     laneSpectrum:
       description: Spectre du mid d’un couloir en 31 bandes, à 15 Hz, pour les couloirs de PUT /api/lanes/spectrum.
       data: { $ref: '#/components/schemas/LaneSpectrum' }
@@ -2910,6 +2964,30 @@ components:
           maxItems: 31
           description: Niveau de chaque bande en dBFS, plancher −120, aux fréquences de bandsHz.
           items: { type: number, minimum: -120 }
+    BeatConfig:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [mode]
+          properties:
+            mode: { type: string, const: 'off' }
+        - type: object
+          additionalProperties: false
+          required: [mode, a, b, count]
+          properties:
+            mode: { type: string, const: grid }
+            a: { type: integer, minimum: 0, description: Première attaque en ms }
+            b: { type: integer, maximum: 2147483647, description: Seconde attaque en ms }
+            count: { type: integer, minimum: 1, description: Nombre de temps entre les attaques (100 ms minimum par temps) }
+        - type: object
+          additionalProperties: false
+          required: [mode, point, port, loss]
+          properties:
+            mode: { type: string, enum: [audio, publish, follow] }
+            point: { type: string, description: 'couloir@étape#premier:largeur (1 ou 2), ou entry pour l’entrée' }
+            review: { type: boolean, description: Attendre la confirmation des repères avant toute émission }
+            port: { type: integer, minimum: -1, maximum: 65535, description: 'Indice de sortie MIDI ou -1 sans MIDI' }
+            loss: { type: string, enum: [hold, pause] }
     LaneSpectrumState:
       type: object
       required: [points, unplaced, bandsHz, rateHz]

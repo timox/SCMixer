@@ -186,6 +186,16 @@ inline Operation getLanesLimits()
     return {QStringLiteral("GET"), QStringLiteral("/api/lanes/limits")};
 }
 
+inline Operation getLanesBeat()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/lanes/beat")};
+}
+
+inline Operation putLanesBeat()
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/lanes/beat")};
+}
+
 inline Operation getLanesSpectrum()
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/lanes/spectrum")};

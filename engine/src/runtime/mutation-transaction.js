@@ -10,6 +10,7 @@ import {
   laneSendCode,
   restoreSessionCode,
   laneSpectrumCode,
+  laneProbeEntries,
 } from '../sc/commands.js';
 import { materialize } from '../session/session-lanes.js';
 import { sameInputRouting } from '../session/source-inputs.js';
@@ -132,6 +133,16 @@ export class MutationTransaction {
       }
       if (this.#host.ctx() !== ctx) throw this.#host.notRunning('arrêt pendant la commande');
       await this.#host.restoreVst(ctx, session, strictVst);
+      if (ctx.beat) {
+        const { point, mode } = ctx.beat;
+        if (replaceAllSources || spectrumPointProblem(session.lanes, point, session.sources)) {
+          await ctx.queue.run('~mxBeatStop.()');
+          this.#host.beatOff(ctx);
+        } else if (processingCode && mode !== 'follow') {
+          const [entry] = laneProbeEntries(session, [point]);
+          await ctx.queue.run('~mxBeatRefresh.(' + entry + ')');
+        }
+      }
       this.#host.save(session);
     } catch (error) {
       if (this.#host.ctx() !== ctx) throw this.#host.notRunning('arrêt pendant la commande');
@@ -166,6 +177,10 @@ export class MutationTransaction {
             );
         }
         await this.#host.restoreVst(ctx, this.#host.session());
+        if (ctx.beat && dispatched) {
+          await ctx.queue.run('~mxBeatStop.()');
+          this.#host.beatOff(ctx);
+        }
       } catch (restoreError) {
         if (this.#host.ctx() === ctx) {
           const message = `Rétablissement audio non confirmé : ${restoreError.message}`;

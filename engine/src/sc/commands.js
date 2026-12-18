@@ -351,6 +351,11 @@ export function laneSpectrumCode(session, laneIds, bandsHz = LANE_SPECTRUM_BANDS
   if (!Array.isArray(bandsHz) || bandsHz.length !== 31 || bandsHz.some((v) => !Number.isFinite(v) || v <= 0))
     throw new Error('31 fréquences positives attendues');
   if (!Number.isFinite(rateHz) || rateHz <= 0) throw new Error('Cadence positive attendue');
+  const entries = laneProbeEntries(session, laneIds);
+  return `~mxLaneSpectrumSet.([${entries.join(',')}],[${bandsHz.map(number).join(',')}],${number(rateHz)})`;
+}
+
+export function laneProbeEntries(session, laneIds) {
   // Chaque entrée : [point, nature, propriétaire, ancre]. Ancre nil : fin du couloir ; symbole : nœud fixe d'une
   // source ou d'une sortie ; chaîne : étape d'un programme de couloir, cherchée dans le couloir racine.
   const entries = [...laneIds].flatMap((point) => {
@@ -398,7 +403,7 @@ export function laneSpectrumCode(session, laneIds, bandsHz = LANE_SPECTRUM_BANDS
     }
     return [location(root, symbol(key))];
   });
-  return `~mxLaneSpectrumSet.([${entries.join(',')}],[${bandsHz.map(number).join(',')}],${number(rateHz)})`;
+  return entries;
 }
 
 /** Application d'un preset en un seul passage : retraits (fondu sortant), remplacements (fondu enchaîné), ajouts, puis sorties. */

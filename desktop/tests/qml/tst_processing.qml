@@ -138,6 +138,8 @@ Rectangle {
             }
         }
         function committing(done) { return (reply, error) => { done(reply, error); if (!error) announce() } }
+        property var beatConfig: null
+        function setBeat(config, owner, done) { beatConfig = config; done(config,"") }
         property var spectrumRequests: []
         property var spectrumUnplaced: []
         // Listes rendues comme des séquences Qt (QVariantList) : semblables à un tableau, pas des Array.
@@ -1306,6 +1308,44 @@ Rectangle {
                 view.setSpectrumPoint(point,false)
                 targets.change=null; root.standalone = true
             }
+        }
+
+        function test_beatClock() {
+            targets.laneData = mapLanes()
+            targets.beatConfig = null
+            const view = mapView("map-master")
+            try {
+                const row = view.rowOf("map-master")
+                view.insert(row,view.toolOffers(row).find(t => t.type === "beat"),"map-eq")
+                tryVerify(() => !!inMap(view,"lane-beat-map-master@map-eq"))
+                const start = findChild(view,"beat-start")
+                compare(targets.beatConfig,null)
+                findChild(view,"beat-mode").currentIndex = 1
+                findChild(view,"beat-range").currentIndex = 1
+                findChild(view,"beat-loss").currentIndex = 1
+                verify(start.enabled)
+                start.click()
+                compare(targets.beatConfig.point,"map-master@map-eq#1:2")
+                compare(targets.beatConfig.mode,"publish")
+                compare(targets.beatConfig.loss,"pause")
+                fakeApi.eventReceived("laneBeat",Object.assign({},targets.beatConfig,{bpm:110,lost:true,sending:false}))
+                verify(view.beatLabel.includes("perdu"))
+                const grid = findChild(view,"beat-grid")
+                for (const mark of [100,600,1100,1600,2100])
+                    fakeApi.eventReceived("laneBeat",Object.assign({},targets.beatConfig,{bpm:120,time:mark+20,mark,anchor:100}))
+                grid.choose(100)
+                grid.choose(2100)
+                compare(grid.beats,4)
+                compare(grid.period,500)
+                waitForPolish(view); waitForRendering(view)
+                verify(testBridge.captureMeasures(root.Window.window,"tempo"))
+                findChild(view,"beat-confirm").click()
+                compare(targets.beatConfig.mode,"grid")
+                compare(targets.beatConfig.count,4)
+                findChild(view,"beat-stop").click()
+                compare(targets.beatConfig.mode,"off")
+                verify(!view.beatActive)
+            } finally { view.beatSelected=false; view.beatPoint=""; root.standalone=true }
         }
 
         function test_laneMapSpectrumPoint() {

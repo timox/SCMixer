@@ -924,6 +924,30 @@ export const INTERNAL_SYNTH_DEFS = {
       fixed('rate', 'Contrôle la cadence de mise à jour de la mesure.', '15 messages par seconde.'),
     ),
   ],
+  'mx_laneBeat_{width}': [
+    group(
+      'Lecture du signal',
+      ['In.ar', 'Sanitize.ar', 'Mix.new'],
+      signal('bus', 'Signal au point choisi, sans écriture sur le bus.'),
+      fixed('numChannels', 'Un canal ou la moyenne de deux canaux.', 'Sélection dans l’inspecteur.'),
+    ),
+    group(
+      'Analyse spectrale',
+      ['LocalBuf.new', 'FFT.new'],
+      fixed('numFrames', 'Taille de la FFT.', '1024 à 44,1 et 48 kHz, 2048 à 88,2 et 96 kHz selon BeatTrack.'),
+      audio,
+    ),
+    group(
+      'Pulsation et attaques',
+      ['BeatTrack.kr', 'Onsets.kr'],
+      signal('chain', 'Spectre du signal. Tempo candidat en temps par seconde et attaques détectées.'),
+    ),
+    group(
+      'Intervalles',
+      ['Timer.kr', 'SendReply.kr'],
+      signal('trig', 'Chaque attaque transmet sa durée depuis la précédente et le tempo candidat à sclang.'),
+    ),
+  ],
   'mx_laneSpectrum_{width}': [
     group(
       'In.ar / Mix',
