@@ -788,3 +788,9 @@ test(
     assert.match(output, /^MX-TEST-OK$/m, output.slice(-4000));
   },
 );
+
+test('grille de tempo : contretemps, dérive et phase MIDI compensée', { timeout: TIMEOUT_MS + 10000 }, async () => {
+  const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'beat-grid.scd'));
+  assert.equal(timedOut, false, output.slice(-4000));
+  assert.match(output, /^MX-TEST-OK$/m, output.slice(-4000));
+});
