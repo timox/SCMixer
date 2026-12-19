@@ -4,7 +4,7 @@
 
 [Parcours illustré de Renoise au Master et publication d’une variante DSP](renoise-carte-et-dsp.md)
 
-**Repère de version.** Ce guide décrit la 0.2.25 en test. Sur la [0.2.20 Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.20-windows), la carte est déjà dans **Couloirs**, mais le rendu se lance depuis l’inspecteur de l’enregistreur. Les captures Qt du routage, de l’inspecteur et du rendu ci-dessous utilisent des données de démonstration.
+**Repère de version.** Ce guide accompagne [SCMixer 0.2.28 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows). Les captures Qt du routage, de l’inspecteur et du rendu ci-dessous utilisent des données de démonstration.
 
 La galerie montre une source réelle Renoise, ses trois bandes, leur somme et les destinations Master/Cue. Les exemples ci-dessous conservent leurs sessions de démonstration et leurs propres valeurs de coupure ; ils ne décrivent pas tous le même montage.
 
