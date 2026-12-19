@@ -4,7 +4,7 @@ Le résultat recherché est simple : recevoir une application sur une source de 
 
 ## Avant de commencer
 
-Il faut une sortie audio fonctionnelle, TimoxVasio configuré et SCMixer installé. Pour Windows, téléchargez [SCMixer 0.2.20 et son empreinte](https://github.com/timox/SCMixer/releases/tag/v0.2.20-windows). Si une version plus récente est installée, gardez-la. Pour les commandes de la 0.2.25 en test, consultez le [guide des couloirs](guide-couloirs.md). Les [captures de cette campagne](captures.md) proviennent d’une installation dont le manifeste déclare 0.2.13 ; aucune mise à jour n’a été effectuée pour les obtenir.
+Il faut une sortie audio fonctionnelle, TimoxVasio configuré et SCMixer installé. Pour Windows, téléchargez [SCMixer 0.2.28 et son empreinte](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows). Si une version plus récente est installée, gardez-la. Pour la carte, le tempo et le rendu hors ligne, consultez le [guide des couloirs](guide-couloirs.md). Les [captures de cette campagne](captures.md) proviennent d’une installation dont le manifeste déclare 0.2.13 ; aucune mise à jour n’a été effectuée pour les obtenir.
 
 Une carte avec pilote ASIO peut servir de sortie principale. Une carte Windows sans ASIO peut aussi fonctionner au moyen d’un **pont WASAPI principal** de TimoxVasio, sans ASIO4ALL ni pilote ASIO de substitution. Cela ne remplace pas le matériel physique. Le trajet WASAPI principal n’a pas été essayé pendant cette campagne.
 
@@ -44,3 +44,19 @@ flowchart LR
 Ne reliez pas une sortie de retour à sa propre entrée : une boucle de rétroaction peut monter très vite en niveau. Une activité visuelle seule ne valide pas l’écoute sur le bon casque ou les bonnes enceintes.
 
 Pour aller plus loin : [Renoise](renoise-timoxvasio-scmixer.md), [Mixxx](mixxx-timoxvasio-scmixer.md), [les deux applications](mixxx-renoise-scmixer.md), [couloirs](guide-couloirs.md) et [onde avant/après](visualisation-onde.md).
+
+<a id="inputs16"></a>
+
+## Brancher Mixxx sur les entrées 9–10
+
+1. Dans [TimoxVasio 1.5.17](https://github.com/timox/TimoxVasio/releases/tag/v1.5.17), ouvrez **Configure ASIO channels** sur le bloc SCMixer (`scsynth.exe`). Réglez **Inputs** sur 16 et conservez le nombre de sorties voulu. Cliquez sur **Apply channels** puis **Validate** si une proposition apparaît.
+2. Dans SCMixer, affectez les paires 9–10 à 15–16 à la source puis enregistrez. Attendez la fin de l’activation. Les 16 entrées annoncées par le pilote deviennent utilisables quand le serveur audio les ouvre.
+3. Dans TimoxVasio, reliez les sorties 1–2 de Mixxx aux entrées 9–10 de SCMixer. Vérifiez le niveau de la tranche. Si un canal porte la mention **Closed**, vérifiez quel logiciel doit encore ouvrir ce canal.
+
+Le nombre de canaux vaut pour toutes les instances de `scsynth.exe`. Après une relance du serveur, vérifiez les câbles. TimoxVasio ne les rétablit pas avec cette préférence.
+
+## Envoyer le tempo à un appareil
+
+Dans **Couloirs**, ouvrez le **+** du lien à analyser et choisissez **Détection de tempo ici**. En mode **Audio · autonome**, sélectionnez la paire, puis la sortie MIDI. Pour passer par TimoxVasio, réservez un [groupe MIDI](https://github.com/timox/TimoxVasio/blob/main/docs/MIDI_PATCHBAY.md#groups) à SCMixer et reliez-le à la destination. Évitez de doubler ce trajet par un envoi direct.
+
+SCMixer envoie 24 impulsions par noire, sans commandes de transport. Lancez et arrêtez le motif sur l’appareil. Pour contrôler le calage à l’oreille, consultez le [guide des couloirs](guide-couloirs.md).
