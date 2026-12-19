@@ -1246,6 +1246,11 @@ export class EngineProcess extends EventEmitter {
       // The audio graph is restored from the latest saved session once the driver is ready.
       const { session } = fn(structuredClone(this.#session), { meterIdFor: () => 0 });
       assertSessionFitsSizing(session, this.#sizing);
+      // Pendant l’attente, scsynth est déjà lancé. Republier les noms ne redimensionne pas ses bus.
+      if (this.#status === 'waitingTimox') {
+        const inputs = inputChannelsNeeded(session);
+        if (inputs > this.#bootInputs) return this.#restartForInputs(session, inputs);
+      }
       this.#store.save(session);
       this.#commitSession(session);
       this.#rebuildMeterIds();

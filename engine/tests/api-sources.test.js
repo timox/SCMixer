@@ -575,3 +575,43 @@ test('source fichier : sans entrée TimoxVasio, lecture en place, retour au déb
   await h.engine.restart();
   assert.equal((await h.call('GET', '/api/sources/src-1')).body.file.playing, false);
 });
+
+test(
+  'attente TimoxVasio : passer de 8 à 16 entrées relance scsynth avec la dernière session',
+  { timeout: 5000 },
+  async (t) => {
+    const reports = [];
+    let release;
+    const timoxVasio = {
+      ...fakeTimoxVasio(),
+      publishInputs: async (session) => {
+        reports.push(session.sources.flatMap((source) => source.inputs.map((input) => input.first)));
+        if (reports.length === 1)
+          await new Promise((resolve) => {
+            release = resolve;
+          });
+      },
+      clearRouting: () => release?.(),
+    };
+    const h = await startHarness({ running: false, engineOptions: { timoxVasio, fixedInputChannels: null } });
+    t.after(() => h.close());
+    const add = (first) =>
+      h.call('POST', '/api/sources', {
+        inputs: [0, 2, 4, 6].map((offset) => ({ first: first + offset, width: 2 })),
+      });
+    assert.equal((await add(1)).status, 201);
+    assert.equal((await h.call('POST', '/api/engine/start')).body.status, 'waitingTimox');
+    assert.equal(h.engine.state().openInputChannels, 8);
+    assert.equal((await add(9)).status, 201);
+    const until = Date.now() + 2000;
+    while (h.engine.state().status !== 'running' && Date.now() < until)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(h.engine.state().status, 'running');
+    assert.equal(h.engine.state().openInputChannels, 16);
+    assert.equal(h.langs.length, 2);
+    assert.deepEqual(reports, [
+      [1, 3, 5, 7],
+      [1, 3, 5, 7, 9, 11, 13, 15],
+    ]);
+  },
+);

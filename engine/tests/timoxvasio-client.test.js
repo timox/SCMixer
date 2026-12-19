@@ -145,6 +145,7 @@ test(
                     pid: 42,
                     processStart: '777',
                     inputChannels: channels,
+                    announcedInputChannels: 16,
                     activity: { state: 'running', callbackCount: callbacks },
                   },
                 ],
@@ -154,6 +155,8 @@ test(
         };
       },
     });
+    const diagnostics = [];
+    mixer.on('routingError', (message) => diagnostics.push(message));
     try {
       const sources = [
         {
@@ -171,6 +174,8 @@ test(
       const session = { sources, outputChannels: { master: 5, cue: 1 } };
       await mixer.publishInputs(session, 42);
       assert.equal(readingsBeforeAttachment, 2);
+      assert.equal(diagnostics.length, 1);
+      assert.match(diagnostics[0], /PID 42 .*non ouvertes : 9, 10.*TimoxVasio : 16/);
       assert.equal(states.length, 0);
       assert.equal(w.wsCommands[0].command, 'client.routing.publish');
       assert.equal(w.wsCommands[0].payload.processStart, '777');
