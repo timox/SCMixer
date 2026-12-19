@@ -540,7 +540,6 @@ export class TimoxVasioClient extends EventEmitter {
         await sleep(this.#t.poll);
         continue;
       }
-      lastProblem = null;
       const engine = this.#checkBody(body);
       if (engine.state === 'error') {
         throw notReady(`TimoxVasio est en erreur : ${engine.lastError ?? 'cause non renseignée'}.`);
@@ -573,6 +572,14 @@ export class TimoxVasioClient extends EventEmitter {
         flowing
       )
         return;
+      const missing = expected.filter((channel) => !allocated.has(channel));
+      const problem =
+        missing.length && client
+          ? `scsynth PID ${processId} · entrées ASIO non ouvertes : ${missing.join(', ')}. ` +
+            `Entrées annoncées par TimoxVasio : ${client.announcedInputChannels ?? 'inconnues'}.`
+          : null;
+      if (problem && problem !== lastProblem) this.emit('routingError', problem);
+      lastProblem = problem;
       previousCallbacks = callbacks ?? null;
       await sleep(this.#t.poll);
     }
