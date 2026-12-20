@@ -82,7 +82,10 @@ function world({ reachable = () => true, state = body(), hosts = [], startFlipsT
               JSON.stringify({
                 id: msg.id,
                 success: true,
-                result: { accepted: true, ...(msg.command === 'client.routing.prepare' ? msg.payload : {}) },
+                result: {
+                  accepted: true,
+                  ...(msg.command === 'client.routing.prepare' ? { ...msg.payload, manageInputs: w.manageInputs } : {}),
+                },
               }),
             ),
           );
@@ -842,6 +845,51 @@ test('erreur avant attachement depuis le snapshot et depuis le WebSocket', async
       w.socket.emit('message', JSON.stringify({ event: 'engine.status', payload: error }));
     }
     await rejected;
+    mixer.clearRouting();
+  }
+});
+
+test('publication gérée : retrait de la dernière paire confirmé par lecture de l’état', async () => {
+  const w = world({ startFlipsTo: null });
+  w.manageInputs = true;
+  let reads = 0;
+  const mixer = mk(w, {
+    fetchImpl: async () => {
+      const reports = w.wsCommands.filter((c) => c.command === 'client.routing.publish').map((c) => c.payload);
+      const client = {
+        pid: 42,
+        processStart: '777',
+        inputChannels: [9, 10],
+        outputChannels: [1, 2, 3, 4],
+        activity: { state: 'running', callbackCount: ++reads },
+      };
+      return {
+        ok: true,
+        json: async () => ({
+          ...body(),
+          clientRoutings: reports,
+          virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }],
+        }),
+      };
+    },
+  });
+  try {
+    await mixer.prepareChannels(11, 256, 8);
+    const outputChannels = { master: 1, cue: 3 };
+    await mixer.publishInputs(
+      { sources: [{ id: 'src-1', name: 'Mixxx', firstChannel: 9, width: 2 }], outputChannels },
+      42,
+    );
+    await mixer.publishInputs({ sources: [], outputChannels }, 42);
+    assert.equal(reads, 4);
+    const [, add, remove] = w.wsCommands;
+    assert.equal(add.payload.manageInputs, true);
+    assert.equal(remove.payload.manageInputs, true);
+    assert.equal(remove.payload.processStart, '777');
+    assert.deepEqual(remove.payload.sources, []);
+    assert.deepEqual(remove.payload.routes, []);
+    assert.ok(remove.payload.revision > add.payload.revision);
+  } finally {
     mixer.clearRouting();
   }
 });

@@ -253,6 +253,7 @@ export class TimoxVasioClient extends EventEmitter {
   #routingSocket = null;
   #routingReconnect = null;
   #routingPayload = null;
+  #manageInputs = false;
   #routingRevision = 0;
   #activation = null;
   #commandSeq = 0;
@@ -309,9 +310,12 @@ export class TimoxVasioClient extends EventEmitter {
   }
 
   async prepareChannels(sclangPid, inputs, outputs) {
+    this.#manageInputs = false;
     const reply = await this.#command('client.routing.prepare', { sclangPid, inputs, outputs });
-    if (reply.success && reply.result?.accepted && reply.result.inputs === inputs && reply.result.outputs === outputs)
+    if (reply.success && reply.result?.accepted && reply.result.inputs === inputs && reply.result.outputs === outputs) {
+      this.#manageInputs = reply.result.manageInputs === true;
       return true;
+    }
     if (reply.error?.code === 'INVALID_CONFIGURATION' && reply.error?.message === 'Unsupported command') return false;
     throw notReady('Préparation ASIO non confirmée : ' + (reply.error?.message ?? 'capacité différente'));
   }
@@ -319,7 +323,7 @@ export class TimoxVasioClient extends EventEmitter {
   async publishInputs(session, processId) {
     if (!positiveInt(processId)) throw notReady('PID scsynth invalide pour déclarer ses entrées TimoxVasio.');
     const sources = reportedInputs(session, this.#inputDevice);
-    if (sources.length === 0) {
+    if (sources.length === 0 && !this.#manageInputs) {
       this.clearRouting();
       return;
     }
@@ -341,7 +345,7 @@ export class TimoxVasioClient extends EventEmitter {
   /** Actualisation après persistance et acquittement DSP, sans attendre les callbacks audio. */
   updateRouting(session, processId) {
     if (!positiveInt(processId)) return;
-    if (!session.sources.length) {
+    if (!session.sources.length && !(this.#manageInputs && this.#routingPayload?.processId === processId)) {
       this.clearRouting();
       return;
     }
@@ -519,7 +523,11 @@ export class TimoxVasioClient extends EventEmitter {
       JSON.stringify({
         id: 'scmixer-inputs-' + revision,
         command: 'client.routing.publish',
-        payload: { ...this.#routingPayload, revision },
+        payload: {
+          ...this.#routingPayload,
+          revision,
+          ...(this.#manageInputs && this.#routingPayload.processStart ? { manageInputs: true } : {}),
+        },
       }),
     );
   }
