@@ -360,10 +360,12 @@ export class EngineProcess extends EventEmitter {
         const previous = this.#session;
         this.#commitSession(session);
         // Les routes vers les entrées de scsynth attendent que TimoxVasio ait activé ces entrées.
+        const routesChanged = routingChanged(previous, session);
         const activateInputs =
-          portsChanged &&
-          (!isDeepStrictEqual(expectedInputChannels(previous), expectedInputChannels(session)) ||
-            !isDeepStrictEqual(previous.outputChannels, session.outputChannels));
+          (ctx.activationFailed && routesChanged) ||
+          (portsChanged &&
+            (!isDeepStrictEqual(expectedInputChannels(previous), expectedInputChannels(session)) ||
+              !isDeepStrictEqual(previous.outputChannels, session.outputChannels)));
         if (activateInputs) {
           const before = expectedInputChannels(previous);
           const after = expectedInputChannels(session);
@@ -378,6 +380,7 @@ export class EngineProcess extends EventEmitter {
           ? this.#publishTimoxInputs(session)
               .then(() => true)
               .catch((error) => {
+                if (ctx.activation === published) ctx.activationFailed = true;
                 if (this.#ctx === ctx && this.#session === session)
                   this.#journalAppend('timoxVasio', 'Activation ASIO non confirmée : ' + error.message);
                 return false;
@@ -391,8 +394,11 @@ export class EngineProcess extends EventEmitter {
             this.#journalAppend('timoxVasio', error.message);
           }
         }
-        if (published) ctx.activation = published;
-        if (routingChanged(previous, session) || (published && ctx.routesPending)) {
+        if (published) {
+          ctx.activation = published;
+          ctx.activationFailed = false;
+        }
+        if (routesChanged || (published && ctx.routesPending)) {
           ctx.routesPending = true;
           this.#applyRoutes(ctx, ctx.activation);
         }

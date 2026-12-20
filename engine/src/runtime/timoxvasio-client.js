@@ -457,6 +457,8 @@ export class TimoxVasioClient extends EventEmitter {
         return;
       }
       if (message?.id !== 'scmixer-inputs-' + this.#routingRevision) return;
+      const active = this.#activation;
+      if (active && (active.phase !== 'ack' || active.revision !== this.#routingRevision)) return;
       if (message.success !== true || message.result?.accepted !== true) {
         const reason =
           'Déclaration des entrées TimoxVasio refusée : ' +
@@ -471,7 +473,12 @@ export class TimoxVasioClient extends EventEmitter {
     socket.on('close', () => {
       if (this.#routingSocket !== socket) return;
       this.#routingSocket = null;
-      this.#cancelActivation('WebSocket TimoxVasio fermé avant confirmation des entrées.');
+      if (this.#activation) {
+        const { timer, resolve, reject } = this.#activation;
+        clearTimeout(timer);
+        this.#activation = { resolve, reject, phase: 'attach', previous: null };
+        this.emit('routingError', 'Confirmation ASIO suspendue pendant la reconnexion TimoxVasio.');
+      }
       this.#scheduleRoutingReconnect();
     });
   }
@@ -504,6 +511,7 @@ export class TimoxVasioClient extends EventEmitter {
     const a = this.#activation;
     if (a) {
       clearTimeout(a.timer);
+      a.revision = revision;
       a.phase = 'ack';
       a.timer = setTimeout(() => this.#cancelActivation('Publication TimoxVasio non acquittée.'), this.#t.command);
     }
