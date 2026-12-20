@@ -1147,6 +1147,7 @@ ColumnLayout {
                     const stats = ProbeAnalysis.accumulate(view.probeStats[point], data);
                     view.probeStats = Object.assign({}, view.probeStats, {[point]: stats});
                     const frame = Object.assign({}, data, {bands, clip: stats.clip, over: stats.over, receivedAt: Date.now()});
+                    Object.assign(frame, ProbeAnalysis.bandFeatures(bands,view.spectrumBandsHz,view.spectra[point]?.bands) || {});
                     view.spectra = Object.assign({}, view.spectra, {[point]: frame});
                 }
                 return;
@@ -1276,6 +1277,9 @@ ColumnLayout {
         renderDialog.open()
     }
     property real renderRate: 0
+    readonly property var parentView: view
+    ProbeCompare { id: comparisonPanel; view: parentView }
+    function compareProbes(point) { comparisonPanel.showFor(point); return comparisonPanel }
     readonly property var probeLog: resources?.probeLog ?? null
     property var loggedPoints: []
     function prepareLog(point) {
