@@ -54,10 +54,21 @@ Le compresseur natif ajouté depuis la bibliothèque affiche sa courbe de transf
 
 Dans **Couloirs**, cliquez sur le **+** du lien à écouter puis **Détection de tempo ici**. Le bloc se trouve aussi dans **Bibliothèque → Mesures et synchronisation**. Cliquez sur sa carte pour retrouver l’inspecteur. La sonde lit le signal à cet endroit sans modifier le mix.
 
-1. Choisissez **Audio · autonome** pour envoyer le tempo à un appareil, **Audio · piloter Link** pour proposer le tempo à la session Link, ou **Suivre Link** pour reprendre la pulsation des autres participants. En suivi, le tempo extérieur fait référence et la correction audio est indisponible.
-2. En mode audio, choisissez un canal ou une paire. SCMixer analyse la moyenne de la paire. Si les deux canaux s’annulent, prenez un seul canal. Choisissez aussi la conduite à tenir après deux temps sans attaque. **Garder le dernier tempo** maintient la MIDI Clock. **Suspendre les impulsions** la coupe jusqu’au retour des attaques. Le temps continue de s’écouler dans les deux cas.
-3. Cliquez sur **Lister les sorties**, sélectionnez l’appareil et réglez-le sur horloge MIDI externe. **Sans sortie MIDI** permet d’utiliser Link ou la grille seuls. SCMixer envoie 24 impulsions par noire. Lancez et arrêtez la lecture sur l’appareil. SCMixer n’envoie ni notes ni commandes de transport.
+1. Choisissez **Audio · autonome** pour mesurer le tempo avec ou sans sortie MIDI, **Audio · piloter Link** pour proposer le tempo à la session Link, ou **Suivre Link** pour reprendre la pulsation des autres participants. En suivi, le tempo extérieur fait référence et la correction audio est indisponible.
+2. En mode audio, choisissez un canal ou une paire. SCMixer analyse la moyenne de la paire. Si les deux canaux s’annulent, prenez un seul canal. Choisissez aussi la conduite à tenir après deux temps sans attaque. **Garder le dernier tempo** maintient la MIDI Clock. **Suspendre les impulsions et le clic** coupe aussi le clic Cue jusqu’au retour des attaques. Le temps continue de s’écouler dans les deux cas.
+3. Pour piloter un appareil, cliquez sur **Lister les sorties**, sélectionnez l’appareil et réglez-le sur horloge MIDI externe. **Sans sortie MIDI** permet d’utiliser Link ou la grille seuls. SCMixer envoie 24 impulsions par noire. Lancez et arrêtez la lecture sur l’appareil. SCMixer n’envoie ni notes ni commandes de transport.
 4. Choisissez **Tempo fixe automatique** pour caler l’horloge sur la première estimation stable ou **Attendre la confirmation A et B** pour vérifier avant toute émission. Cliquez sur le bouton de démarrage. **Activer le pilotage Link** autorise la modification de la session partagée. En attente de confirmation, cette modification n’intervient qu’à la validation.
+
+### Vérifier la détection sans MIDI
+
+Choisissez **Audio · autonome**, un canal portant une percussion régulière et **Sans sortie MIDI**. Sélectionnez le comportement en cas de perte du rythme, puis **Démarrer la détection**. La carte affiche le tempo en BPM. Le clic sur Cue reste facultatif.
+
+Dans **Diagnostic → Moteur et journal**, recherchez `Tempo ·`. Les mêmes repères figurent dans `logs/sclang.log`. Le premier bilan après deux secondes aide à localiser le problème. Le calcul du tempo peut prendre plus longtemps.
+
+- **Aucune mesure reçue** indique que le moteur ne reçoit pas les données de la sonde. Vérifiez le journal SuperCollider.
+- **Silence** indique que les mesures arrivent avec une crête nulle. Vérifiez le canal et le point choisi sur la carte.
+- **Signal présent** avec zéro attaque peut correspondre à une introduction ou à un son continu. Essayez un passage percussif.
+- **Attaques reçues** indique que la sonde recherche une pulsation régulière. En mode automatique, elle attend au moins neuf attaques et une estimation cohérente. En mode manuel, placez les repères A et B avant de confirmer la grille.
 
 ### Écouter des bips à la demande
 

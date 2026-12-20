@@ -14,6 +14,15 @@ Pour chaque réglage affiché, la fiche doit être accessible depuis le panneau 
 
 Extraire un composant Qt commun dès le deuxième usage du même comportement. Garder la première implémentation dans son contexte tant qu’elle reste unique.
 
+## Transparence des erreurs
+
+Pour toute création ou modification dans SCMixer, prévoir dès la conception comment rendre **chaque échec observable** dans l’interface, le journal accessible depuis Diagnostic ou la réponse de l’API, selon le contexte. Ne jamais ignorer une erreur ni présenter une absence de résultat comme une réussite.
+
+- Quand une action de l’utilisateur échoue ou reste en attente anormalement longtemps, le signaler à l’endroit de l’action, même si le détail figure dans le journal. Distinguer une réponse tardive, l’absence de données, un résultat valide mais vide et une erreur confirmée. Indiquer ce que l’utilisateur peut vérifier ou faire ensuite.
+- Pour les opérations asynchrones, tracer les étapes utiles au diagnostic, y compris les interruptions et la reprise. Préciser l’opération, le composant ou le point concerné, l’heure, la cause connue et le code d’erreur disponible. Si la cause reste inconnue, décrire le fait observé sans inventer d’explication.
+- Utiliser les événements et les changements d’état. Éviter les répétitions à chaque mesure, les boucles de surveillance et toute écriture de journal dans le traitement audio temps réel. Un avertissement ne justifie ni arrêt automatique ni verrouillage supplémentaire.
+- Tester le chemin d’échec et vérifier le message effectivement visible ou la trace produite. Pour une opération en attente de données, couvrir aussi l’absence de résultat et la reprise lorsqu’elle est possible.
+
 ## Style et vérifications avant commit
 
 Le style n’est pas un choix d’agent : il est fixé par les outils et vérifié par la CI (`.github/workflows/ci.yml`). Avant chaque commit :

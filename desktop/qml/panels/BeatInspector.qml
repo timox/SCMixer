@@ -53,6 +53,28 @@ ColumnLayout {
         }
     }
     function reading(value) { return Number.isFinite(value) ? Theme.decimal(value, 2) : "—" }
+    readonly property string progress: {
+        if (!controller.connected) return qsTr("Connexion au service interrompue.")
+        if (!controller.running) return qsTr("Démarrez le moteur audio pour mesurer le tempo.")
+        if (controller.beatError) return controller.beatError
+        if (controller.beatPending) return controller.commandDelayed ? qsTr("Le moteur tarde à répondre. Voir Diagnostic → Journal.") : qsTr("Commande en cours…")
+        if (!frame || !controller.beatActive) {
+            if (mode.currentIndex < 2 && range.currentIndex < 0) return qsTr("Choisissez les canaux à analyser.")
+            if (mode.currentIndex < 2 && loss.currentIndex < 0) return qsTr("Choisissez le comportement en cas de perte du rythme.")
+            return ""
+        }
+        if (frame.time === undefined) return controller.beatDelayed ? qsTr("Aucune mesure reçue. Voir Diagnostic → Journal.") : qsTr("En attente de la première mesure…")
+        if (controller.beatDelayed) return qsTr("Mesures interrompues. Dernières valeurs reçues affichées. Voir Diagnostic → Journal.")
+        if (!analyzes || frame.lost) return ""
+        if (frame.locked) return frame.manual ? qsTr("Grille confirmée") : qsTr("Tempo fixe actif")
+        if (frame.detectedBpm > 0) return frame.review ? qsTr("Placez A et B puis confirmez la grille.") : qsTr("Tempo estimé, stabilisation en cours.")
+        if (frame.mark >= 0) return qsTr("Attaques reçues, recherche d’un rythme régulier.")
+        const samples = frame.wave || []
+        if (!samples.length) return qsTr("En attente du niveau audio…")
+        for (let i = 1; i < samples.length; i += 2)
+            if (samples[i] > 0) return qsTr("Signal présent, aucune attaque détectée.")
+        return qsTr("Silence. Vérifiez le point de mesure et les canaux.")
+    }
     property var ports: []
     property string portError: ""
     onPointChanged: range.currentIndex = -1
@@ -95,9 +117,17 @@ ColumnLayout {
     }
     Label {
         Layout.fillWidth: true
-        text: panel.controller.beatLabel + (panel.frame?.lost ? (panel.frame.sending ? qsTr(" · maintien") : qsTr(" · pause")) : panel.frame?.manual ? qsTr(" · grille confirmée") : panel.frame?.review ? qsTr(" · à confirmer") : panel.frame?.sending ? qsTr(" · synchronisé") : "")
+        text: panel.controller.beatLabel + (panel.frame?.lost ? (panel.frame.sending ? qsTr(" · maintien") : qsTr(" · pause")) : panel.frame?.mode === "follow" && panel.frame?.peers > 0 ? qsTr(" · synchronisé") : "")
         color: panel.frame?.lost ? Theme.warn : Theme.textPrimary
         wrapMode: Text.Wrap
+    }
+    Label {
+        objectName: "beat-progress"
+        Layout.fillWidth: true
+        visible: text.length > 0
+        wrapMode: Text.Wrap
+        color: panel.controller.beatWarning || !panel.controller.running || !panel.controller.connected ? Theme.warn : Theme.textPrimary
+        text: panel.progress
     }
     Label {
         objectName: "beat-diagnostics"
@@ -164,13 +194,13 @@ ColumnLayout {
             model: [qsTr("Analyser tout le spectre"),qsTr("Isoler le grave pour la détection")]
         }
         NumberField { id: cutoff; sheet: beatSheet; key: "lowHz"; visible: mode.currentIndex < 2 && filterMode.currentIndex === 1; title: qsTr("Passe-bas (Hz)"); initial: 150; low: 20; high: 20000 }
-        Label { visible: mode.currentIndex < 2; text: qsTr("Perte du signal · MIDI Clock"); color: Theme.textPrimary }
+        Label { visible: mode.currentIndex < 2; text: qsTr("Si les attaques disparaissent"); color: Theme.textPrimary }
         Styled.ComboBox {
             id: loss
             objectName: "beat-loss"
             Layout.fillWidth: true
             visible: mode.currentIndex < 2
-            model: [qsTr("Garder le dernier tempo"), qsTr("Suspendre les impulsions")]
+            model: [qsTr("Garder le dernier tempo"), qsTr("Suspendre les impulsions et le clic")]
             currentIndex: -1
             displayText: currentIndex < 0 ? qsTr("Choisir le comportement…") : currentText
         }
@@ -282,17 +312,11 @@ ColumnLayout {
         text: panel.localClick ? qsTr("Arrêter le métronome") : qsTr("Arrêter et déconnecter")
         onClicked: panel.controller.applyBeat({mode:"off"})
     }
-    Label {
-        Layout.fillWidth: true
-        visible: text.length > 0
-        text: panel.controller.beatError
-        wrapMode: Text.Wrap
-        color: Theme.warn
-    }
     ActionButton {
         enabled: !panel.locked
         text: qsTr("Retirer le bloc")
         onClicked: {
+            panel.controller.resetBeat()
             panel.controller.beatSelected = false
             panel.controller.beatPoint = ""
         }
