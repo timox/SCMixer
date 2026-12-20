@@ -370,3 +370,13 @@ Dans le menu de la sonde, **Analyser un WAV…** lit une seconde du fichier choi
 - Pour deux sons, par exemple 997 et 1201 Hz, le rapport IMD additionne en puissance les produits somme et différence, puis 2A ± B et 2B ± A en valeur absolue, rapportés à la puissance cumulée des deux tons. Les fréquences communes sont comptées une fois, les fondamentales et les fréquences à partir de Nyquist sont exclues. Évitez les rapports harmoniques.
 
 Ces tests utilisent une projection sur une seconde entière à des fréquences entières. Même horloge, tons exacts et signal stable sont indispensables. Une dérive de fréquence, une attaque ou de la musique faussent le résultat. Ce ne sont pas des mesures normalisées de laboratoire. Aucune correction audio n’est appliquée.
+
+## Comparer deux prises audio
+
+Dans **Analyser un WAV…**, choisissez B en plus de A. Les deux fichiers doivent avoir la même fréquence d’échantillonnage et un début commun. Vous pouvez aussi ouvrir deux canaux du même fichier. Chaque analyse couvre une seconde au même instant dans les deux prises.
+
+Avec un retard maximal à zéro, la comparaison respecte la position originale. Pour rechercher un retard, indiquez une plage de 1 à 500 ms de chaque côté. Le maximum absolu de la corrélation croisée brute après retrait des moyennes estime le décalage en échantillons entiers. Un résultat positif indique B en retard. Une boucle répétitive, une absence de signal commun ou un maximum en bord de plage rendent ce résultat incertain. Une inversion de polarité peut donner une similarité proche de −1.
+
+Les niveaux, la similarité (produit scalaire normalisé) et la différence utilisent uniquement le segment commun après décalage, continu compris. **Ajuster A au RMS de B** compense un écart de niveau sans inverser la polarité. **Exporter la différence…** relance le calcul et écrit B moins A dans un nouveau WAV mono flottant 32 bits. Aucun écrasement, aucune lecture automatique. Vérifiez la crête avant écoute. Un décalage fractionnaire peut laisser un résidu important même sans distorsion.
+
+Le maximum spectral et les parts d’énergie sous 20 Hz et au-dessus de 20 kHz sont calculés sur A par FFT avec fenêtre de Hann, moyenne retirée. La bande haute est indisponible à 40 kHz d’échantillonnage ou moins. Une note tenue peut dominer le spectre sans être une résonance parasite.

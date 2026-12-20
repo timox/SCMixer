@@ -1,4 +1,6 @@
 #include "ProbeLog.h"
+#include <QDataStream>
+#include <limits>
 #include <QFileInfo>
 #include <QtEndian>
 #include <cmath>
@@ -140,6 +142,146 @@ QString tones(const Samples &s, int a, int b, double acPower)
         .arg(100 * std::sqrt(std::max(0., 2 * acPower - level * level)) / level, 0, 'g', 5)
         .arg(ratio(folded));
 }
+using Spectrum = std::vector<std::complex<double>>;
+void transform(Spectrum &v, bool inverse)
+{
+    const int n = int(v.size());
+    for (int i = 1, j = 0; i < n; ++i) {
+        int bit = n / 2;
+        for (; j & bit; bit >>= 1)
+            j ^= bit;
+        j ^= bit;
+        if (i < j)
+            std::swap(v[i], v[j]);
+    }
+    for (int length = 2; length <= n; length *= 2) {
+        auto step = std::polar(1., (inverse ? tau : -tau) / length);
+        for (int i = 0; i < n; i += length) {
+            std::complex<double> w = 1;
+            for (int j = 0; j < length / 2; ++j) {
+                auto a = v[i + j], b = w * v[i + j + length / 2];
+                v[i + j] = a + b;
+                v[i + j + length / 2] = a - b;
+                w *= step;
+            }
+        }
+    }
+    if (inverse)
+        for (auto &x : v)
+            x /= n;
+}
+Spectrum spectrum(const Samples &s, bool hann)
+{
+    int n = 1;
+    for (; n < 2 * int(s.size()); n *= 2) { }
+    Spectrum v(n);
+    const auto mean = std::accumulate(s.begin(), s.end(), 0.) / s.size();
+    for (size_t i = 0; i < s.size(); ++i)
+        v[i] = (s[i] - mean) * (hann ? .5 - .5 * std::cos(tau * i / s.size()) : 1.);
+    transform(v, false);
+    return v;
+}
+QString bands(const Samples &s)
+{
+    const auto v = spectrum(s, true);
+    double infra = 0, ultra = 0, total = 0;
+    int peak = 0;
+    for (int i = 1; i <= int(v.size() / 2); ++i) {
+        const auto hz = double(i) * s.size() / v.size();
+        double power = std::norm(v[i]) * (i == int(v.size() / 2) ? 1 : 2);
+        total += power;
+        if (hz < 20)
+            infra += power;
+        if (hz > 20000)
+            ultra += power;
+        if (!peak || std::norm(v[i]) > std::norm(v[peak]))
+            peak = i;
+    }
+    if (total == 0)
+        return "Spectre sans composante alternative.";
+    return QString("Maximum spectral %1 Hz · < 20 Hz %2 % · > 20 kHz %3")
+        .arg(double(peak) * s.size() / v.size(), 0, 'f', 1)
+        .arg(100 * infra / total, 0, 'g', 4)
+        .arg(s.size() > 40000 ? QString::number(100 * ultra / total, 'g', 4) + " %" : "—");
+}
+QString saveDifference(const QString &path, const Samples &diff, int rate)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::NewOnly | QIODevice::WriteOnly))
+        return "Export impossible · " + file.errorString();
+    QDataStream out(&file);
+    out.setByteOrder(QDataStream::LittleEndian);
+    out.setFloatingPointPrecision(QDataStream::SinglePrecision);
+    const quint32 bytes = quint32(diff.size() * 4);
+    out.writeRawData("RIFF", 4);
+    out << quint32(36 + bytes);
+    out.writeRawData("WAVEfmt ", 8);
+    out << quint32(16) << quint16(3) << quint16(1) << quint32(rate) << quint32(rate * 4) << quint16(4) << quint16(32);
+    out.writeRawData("data", 4);
+    out << bytes;
+    for (double x : diff)
+        out << float(x);
+    if (out.status() != QDataStream::Ok || !file.flush())
+        return "Échec de l’écriture · fichier incomplet.";
+    return "Différence WAV flottant · " + path;
+}
+QString compare(const Samples &a, const QVariantMap &o)
+{
+    Samples b;
+    const auto path = o["b"].toUrl().toLocalFile();
+    int channel = o["channelB"].toInt(), limit = o["limit"].toInt();
+    auto err = window(path, channel, o["ms"].toInt(), b);
+    if (!err.isEmpty())
+        return "B · " + err;
+    if (a.size() != b.size())
+        return "Même fréquence d’échantillonnage requise.";
+    if (limit < 0 || limit > 500)
+        return "Recherche entre 0 et 500 ms requise.";
+    int rate = int(a.size()), radius = rate * limit / 1000;
+    auto x = spectrum(a, false), y = spectrum(b, false);
+    for (size_t i = 0; i < x.size(); ++i)
+        x[i] = std::conj(x[i]) * y[i];
+    transform(x, true);
+    int lag = 0;
+    auto cross = [&](int i) {
+        return x[i < 0 ? int(x.size()) + i : i].real();
+    };
+    for (int i = -radius; i <= radius; ++i)
+        if (std::abs(cross(i)) > std::abs(cross(lag)))
+            lag = i;
+    const auto n = rate - std::abs(lag);
+    const auto left = a.begin() + std::max(0, -lag), right = b.cbegin() + std::max(0, lag);
+    double aa = std::inner_product(left, left + n, left, 0.), bb = std::inner_product(right, right + n, right, 0.);
+    if (aa == 0 || bb == 0)
+        return "Comparaison indéterminée · silence.";
+    double ab = std::inner_product(left, left + n, right, 0.);
+    double gain = o["match"].toBool() ? std::sqrt(bb / aa) : 1.;
+    Samples diff(n);
+    double peak = 0;
+    for (int i = 0; i < n; ++i) {
+        diff[i] = right[i] - gain * left[i];
+        peak = std::max(peak, std::abs(diff[i]));
+    }
+    const double residual = std::inner_product(diff.begin(), diff.end(), diff.begin(), 0.);
+    QStringList lines{QString("B · %1 · canal %2").arg(path).arg(channel),
+                      QString("Recherche ±%1 ms · retard estimé de B %2 échantillons (%3 ms)")
+                          .arg(limit)
+                          .arg(lag)
+                          .arg(lag * 1000. / rate),
+                      QString("Similarité signée après alignement %1 · RMS B/A %2 dB")
+                          .arg(ab / std::sqrt(aa * bb))
+                          .arg(db(std::sqrt(bb / aa))),
+                      QString("Gain appliqué à A %1 dB · B − A ajusté · RMS %2 dBFS · crête %3 dBFS")
+                          .arg(db(gain), db(std::sqrt(residual / n)), db(peak)),
+                      "Estimation ambiguë sur signaux périodiques ou indépendants."};
+    if (radius && std::abs(lag) == radius)
+        lines << "Maximum à la limite de recherche.";
+    const auto dest = o["dest"].toUrl().toLocalFile();
+    if (!dest.isEmpty())
+        lines << (peak > std::numeric_limits<float>::max() ? QString("Hors plage flottante.")
+                                                           : saveDifference(dest, diff, rate));
+    return lines.join('\n');
+}
 } // namespace
 QString ProbeLog::wave(const QVariantMap &o)
 {
@@ -174,5 +316,8 @@ QString ProbeLog::wave(const QVariantMap &o)
             .arg(1000. * at / s.size()),
         QString("50 Hz %1 dBFS · 60 Hz %2 dBFS (amplitude crête)").arg(db(amplitude(s, 50)), db(amplitude(s, 60))),
         tones(s, o["first"].toInt(), o["second"].toInt(), power - dc * dc)};
+    out << bands(s);
+    if (!o["b"].toUrl().isEmpty())
+        out << compare(s, o);
     return out.join('\n');
 }
