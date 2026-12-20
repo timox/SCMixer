@@ -58,3 +58,23 @@ test('superviseur : inscription au registre, oubli après arrêt, surveillance d
     null,
   );
 });
+
+test('journal : erreur disque visible une fois, lignes en mémoire et reprise', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-journal-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const logFile = path.join(dir, 'sclang.log');
+  fs.mkdirSync(logFile);
+  const journal = new EngineJournal({ logFile });
+  const write = journal.openRun();
+  write('stdout', 'test');
+  write('stdout', 'suite');
+  const { lines } = journal.read();
+  assert.equal(lines.length, 3);
+  assert.match(lines[0].text, /Journal disque indisponible/);
+  assert.equal(lines[0].stream, 'stderr');
+  assert.equal(lines[2].text, 'suite');
+  fs.rmdirSync(logFile);
+  write('stdout', 'après');
+  assert.match(journal.read(3).lines[0].text, /reprise/);
+  assert.equal(fs.readFileSync(logFile, 'utf8'), 'après\n');
+});
