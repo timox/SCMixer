@@ -200,6 +200,7 @@ qt_add_qml_module(scmixer
         qml/panels/LaneMapSpectrum.qml
         qml/panels/ProbeAnalysis.js
         qml/panels/ProbeCompare.qml
+        qml/panels/ProbeHistory.qml
         qml/panels/BeatInspector.qml
         qml/panels/BeatGrid.qml
         qml/panels/LaneBackdrop.qml
