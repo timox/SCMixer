@@ -380,7 +380,11 @@ export class EngineProcess extends EventEmitter {
             this.#journalAppend('timoxVasio', error.message);
           }
         }
-        if (routingChanged(previous, session)) this.#applyRoutes(ctx, published);
+        if (published) ctx.activation = published;
+        if (routingChanged(previous, session) || (published && ctx.routesPending)) {
+          ctx.routesPending = true;
+          this.#applyRoutes(ctx, ctx.activation);
+        }
       },
     });
     this.#vst = new VstRack({
@@ -509,7 +513,8 @@ export class EngineProcess extends EventEmitter {
   #applyRoutes(ctx, after = null) {
     if (!this.#timoxVasio.applyRoutes || !this.#scsynthPid) return Promise.resolve();
     const run = Promise.all([this.#routingRun, after]).then(async ([, confirmed]) => {
-      if (this.#ctx !== ctx || confirmed === false) return;
+      if (this.#ctx !== ctx || confirmed === false || after !== (ctx.activation ?? null)) return;
+      ctx.routesPending = false;
       // Session lue à l'exécution : une application demandée plus tôt prend la dernière session confirmée.
       const session = this.#session;
       try {

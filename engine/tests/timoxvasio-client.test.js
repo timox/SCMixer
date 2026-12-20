@@ -830,3 +830,18 @@ test('préparation par lanceur sans configuration globale', async () => {
   assert.equal(w.wsCommands[0].command, 'client.routing.prepare');
   assert.deepEqual(w.wsCommands[0].payload, { sclangPid: 11, inputs: 16, outputs: 8 });
 });
+
+test('erreur avant attachement depuis le snapshot et depuis le WebSocket', async () => {
+  for (const initial of [true, false]) {
+    const error = { state: 'error', lastError: { message: 'pilote indisponible' } };
+    const w = world({ state: body(initial ? error : {}) });
+    const mixer = mk(w);
+    const rejected = assert.rejects(mixer.publishInputs(publicationSession(), 42), notReady(/pilote indisponible/));
+    if (!initial) {
+      await new Promise(setImmediate);
+      w.socket.emit('message', JSON.stringify({ event: 'engine.status', payload: error }));
+    }
+    await rejected;
+    mixer.clearRouting();
+  }
+});

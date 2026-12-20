@@ -632,3 +632,33 @@ test(
     assert.equal(h.engine.state().openInputChannels, 8);
   },
 );
+
+test('une nouvelle publication reprend les routes en attente de confirmation', { timeout: 3000 }, async (t) => {
+  let rejectFirst, confirm;
+  const applied = [];
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    publishInputs: () =>
+      new Promise((resolve, reject) => {
+        if (!rejectFirst) {
+          rejectFirst = reject;
+          return;
+        }
+        rejectFirst(new Error('remplacée'));
+        confirm = resolve;
+      }),
+    applyRoutes: async (session) => {
+      applied.push(session.sources.length);
+      return { feeds: {} };
+    },
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio } });
+  t.after(() => h.close());
+  const feed = { application: 'mixxx.exe', channel: 1 };
+  assert.equal((await h.call('POST', '/api/sources', { inputs: [{ first: 1, width: 2, feed }] })).status, 201);
+  assert.equal((await h.call('POST', '/api/sources', { inputs: [{ first: 3, width: 2 }] })).status, 201);
+  assert.deepEqual(applied, [0]);
+  confirm();
+  await new Promise(setImmediate);
+  assert.deepEqual(applied, [0, 2]);
+});

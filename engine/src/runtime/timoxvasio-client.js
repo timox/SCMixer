@@ -487,8 +487,9 @@ export class TimoxVasioClient extends EventEmitter {
     try {
       const body = await this.#readState();
       if (this.#activation !== a || a.phase !== 'attach') return;
-      this.#checkBody(body);
-      this.#observe('devices.changed', body);
+      const engine = this.#checkBody(body);
+      this.#observe('engine.status', engine);
+      if (this.#activation === a) this.#observe('devices.changed', body);
     } catch (error) {
       if (this.#activation === a && a.phase === 'attach') this.#cancelActivation(error.message);
     }
@@ -537,6 +538,10 @@ export class TimoxVasioClient extends EventEmitter {
   #observe(event, data, check = true) {
     const a = this.#activation;
     if (!a || !data) return;
+    if (event === 'engine.status' && data.state === 'error')
+      return this.#cancelActivation(
+        'TimoxVasio en erreur : ' + (data.lastError?.message ?? data.lastError ?? 'cause non renseignée'),
+      );
     const p = this.#routingPayload;
     if (a.phase === 'read') {
       a.events.delete(event);
