@@ -458,8 +458,8 @@ export class TimoxVasioClient extends EventEmitter {
       }
       if (message?.id !== 'scmixer-inputs-' + this.#routingRevision) return;
       const active = this.#activation;
-      if (active && (active.phase !== 'ack' || active.revision !== this.#routingRevision)) return;
-      if (message.success !== true || message.result?.accepted !== true) {
+      if (active && active.revision !== this.#routingRevision) return;
+      if (message.success === false) {
         const reason =
           'Déclaration des entrées TimoxVasio refusée : ' +
           (message.error?.code ?? 'erreur') +
@@ -467,7 +467,7 @@ export class TimoxVasioClient extends EventEmitter {
           (message.error?.message ?? 'sans confirmation');
         this.#cancelActivation(reason);
         this.emit('routingError', reason);
-      } else if (this.#activation) this.#confirmed(this.#activation, this.#routingRevision);
+      }
     });
     socket.on('error', (error) => this.emit('routingError', `WebSocket de routage TimoxVasio : ${error.message}`));
     socket.on('close', () => {
@@ -512,8 +512,10 @@ export class TimoxVasioClient extends EventEmitter {
     if (a) {
       clearTimeout(a.timer);
       a.revision = revision;
-      a.phase = 'ack';
-      a.timer = setTimeout(() => this.#cancelActivation('Publication TimoxVasio non acquittée.'), this.#t.command);
+      a.retry = false;
+      a.deadline = Date.now() + this.#t.command;
+      a.phase = 'read';
+      a.events = new Map();
     }
     if (this.#routingSocket?.readyState !== this.#WebSocket.OPEN) {
       this.#cancelActivation('WebSocket TimoxVasio indisponible.');
@@ -521,7 +523,7 @@ export class TimoxVasioClient extends EventEmitter {
     }
     this.#routingSocket.send(
       JSON.stringify({
-        id: 'scmixer-inputs-' + revision,
+        ...(this.#manageInputs ? {} : { id: 'scmixer-inputs-' + revision }),
         command: 'client.routing.publish',
         payload: {
           ...this.#routingPayload,
@@ -530,12 +532,11 @@ export class TimoxVasioClient extends EventEmitter {
         },
       }),
     );
+    // La lecture est initiée par le client dès l'envoi, même si le serveur reste silencieux.
+    if (a && this.#activation === a) this.#readPublication(a, revision);
   }
 
-  async #confirmed(a, revision) {
-    clearTimeout(a.timer);
-    a.phase = 'read';
-    a.events = new Map();
+  async #readPublication(a, revision) {
     try {
       const body = await this.#readState();
       if (this.#activation !== a || revision !== this.#routingRevision) return;
@@ -600,6 +601,23 @@ export class TimoxVasioClient extends EventEmitter {
         r.processStart === p.processStart &&
         r.revision === this.#routingRevision,
     );
+    // Le GET peut dépasser la publication WebSocket. Ne pas attribuer les défauts de
+    // la révision précédente à celle qui vient de partir.
+    if (!report) {
+      if (Date.now() >= a.deadline) return this.#cancelActivation('Révision absente de l’état TimoxVasio.');
+      if (!a.retry) {
+        a.retry = true;
+        a.timer = setTimeout(() => {
+          if (a !== this.#activation || a.phase !== 'verify') return;
+          a.retry = false;
+          a.phase = 'read';
+          this.#readPublication(a, a.revision);
+        }, this.#t.poll);
+      }
+      return;
+    }
+    clearTimeout(a.timer);
+    a.retry = false;
     const matches = (list, rows, key) =>
       list.length === rows?.length &&
       list.every((x) => rows.some((y) => y.id === x.id && JSON.stringify(y[key]) === JSON.stringify(x[key])));

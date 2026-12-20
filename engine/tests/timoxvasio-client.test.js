@@ -60,6 +60,7 @@ function world({ reachable = () => true, state = body(), hosts = [], startFlipsT
       send(text) {
         const msg = JSON.parse(text);
         w.wsCommands.push(msg);
+        if (msg.command === 'client.routing.publish' && !w.wsFail) return;
         setImmediate(() => {
           this.emit('message', Buffer.from(JSON.stringify({ event: 'engine.status', payload: {} })));
           if (w.wsFail) {
@@ -129,7 +130,7 @@ const tmpRegistry = () =>
   new ProcessRegistry({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'mx-tv-')), listProcesses: async () => [] });
 
 test(
-  'publication des entrées : attend les canaux alloués et des callbacks actifs après acquittement',
+  'publication des entrées : attend les canaux alloués et des callbacks actifs après envoi',
   { timeout: 2000 },
   async () => {
     const w = world({ startFlipsTo: null });
@@ -232,37 +233,33 @@ test(
   },
 );
 
-test(
-  'publication des entrées : clearRouting interrompt la vérification après acquittement',
-  { timeout: 2000 },
-  async () => {
-    const w = world({ startFlipsTo: null });
-    let polled;
-    const firstPoll = new Promise((resolve) => {
-      polled = resolve;
-    });
-    const mixer = mk(w, {
-      fetchImpl: async () => {
-        if (w.wsCommands.length) polled();
-        return {
-          ok: true,
-          json: async () => ({
-            ...body(),
-            virtualDrivers: [{ id: 'TimoxVasio', clients: [{ pid: 42 }] }],
-          }),
-        };
-      },
-    });
-    const publishing = mixer.publishInputs(
-      { sources: [{ id: 'src-1', firstChannel: 1, width: 1 }], outputChannels: { master: 1, cue: 3 } },
-      42,
-    );
-    const cancelled = assert.rejects(publishing, notReady(/annulée/));
-    await firstPoll;
-    mixer.clearRouting();
-    await cancelled;
-  },
-);
+test('publication des entrées : clearRouting interrompt la vérification après envoi', { timeout: 2000 }, async () => {
+  const w = world({ startFlipsTo: null });
+  let polled;
+  const firstPoll = new Promise((resolve) => {
+    polled = resolve;
+  });
+  const mixer = mk(w, {
+    fetchImpl: async () => {
+      if (w.wsCommands.length) polled();
+      return {
+        ok: true,
+        json: async () => ({
+          ...body(),
+          virtualDrivers: [{ id: 'TimoxVasio', clients: [{ pid: 42 }] }],
+        }),
+      };
+    },
+  });
+  const publishing = mixer.publishInputs(
+    { sources: [{ id: 'src-1', firstChannel: 1, width: 1 }], outputChannels: { master: 1, cue: 3 } },
+    42,
+  );
+  const cancelled = assert.rejects(publishing, notReady(/annulée/));
+  await firstPoll;
+  mixer.clearRouting();
+  await cancelled;
+});
 
 test('hôte présent et running : horloge et informations, aucune commande, aucun lancement', async () => {
   const w = world({ hosts: [{ pid: 4242, name: 'TimoxVirtualAsioEngine.exe', command: `"${EXE}"` }] });
@@ -605,6 +602,7 @@ test('routes de sortie : configuration.apply avec la révision attendue, relectu
       const msg = JSON.parse(text);
       if (msg.command === 'configuration.apply' && conflicts-- > 0) {
         w.wsCommands.push(msg);
+        if (msg.command === 'client.routing.publish' && !w.wsFail) return;
         w.state = { ...w.state, configurationRevision: 8 };
         setImmediate(() =>
           this.emit(
@@ -867,7 +865,7 @@ test('publication gérée : retrait de la dernière paire confirmé par lecture 
         ok: true,
         json: async () => ({
           ...body(),
-          clientRoutings: reports,
+          clientRoutings: reads === 2 ? [] : reports,
           virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }],
         }),
       };
@@ -881,8 +879,9 @@ test('publication gérée : retrait de la dernière paire confirmé par lecture 
       42,
     );
     await mixer.publishInputs({ sources: [], outputChannels }, 42);
-    assert.equal(reads, 4);
+    assert.equal(reads, 5);
     const [, add, remove] = w.wsCommands;
+    assert.ok(!('id' in add) && !('id' in remove));
     assert.equal(add.payload.manageInputs, true);
     assert.equal(remove.payload.manageInputs, true);
     assert.equal(remove.payload.processStart, '777');
@@ -894,7 +893,7 @@ test('publication gérée : retrait de la dernière paire confirmé par lecture 
   }
 });
 
-test('un acquittement retardé ne court-circuite pas la publication suivante', { timeout: 2000 }, async () => {
+test('une lecture d’état retardée ne court-circuite pas la publication suivante', { timeout: 2000 }, async () => {
   const w = world({ startFlipsTo: null });
   const client = { pid: 42, processStart: '777' };
   const state = { ...body(), virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }] };
