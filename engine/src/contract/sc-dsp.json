@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "effects": [
     {
       "id": "gfx.lpf",
@@ -654,6 +654,186 @@
       "source": "https://github.com/grame-cncm/faustlibraries/blob/dbfeb706d05857868601919c4556bc1ee659ae64/misceffects.lib#L75-L119",
       "author": "Julius O. Smith III · Faust ef.cubicnl",
       "license": "STK 4.3"
+    },
+    {
+      "id": "scmixer.djeq",
+      "uuid": "ecb53459-4396-4e1a-a3d5-1c274d1d93d4",
+      "name": "DJ EQ 4",
+      "category": "Filters",
+      "source": "https://github.com/timox/SC-DSP/blob/main/DJ.md#eq",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Quatre bandes inspirées du manuel AP5345 p. 22. Largeurs et transition vers la coupure approximatives, sans mesure matérielle.",
+      "expression": "((BHiShelf.ar(BPeakEQ.ar(BPeakEQ.ar(((BLowShelf.ar(input, 250, 1, bassDb.max(-24)) * ((bassDb + 30) / 6).clip(0, 1)) + (HPF.ar(input, 250) * (1 - ((bassDb + 30) / 6).clip(0, 1)))), 350, bodyDb.linlin(-30, 6, 1.6, 0.6), bodyDb), 2000, presenceDb.linlin(-30, 6, 1.6, 0.6), presenceDb), 2500, 1, airDb.max(-24)) * ((airDb + 30) / 6).clip(0, 1)) + (LPF.ar(BPeakEQ.ar(BPeakEQ.ar(((BLowShelf.ar(input, 250, 1, bassDb.max(-24)) * ((bassDb + 30) / 6).clip(0, 1)) + (HPF.ar(input, 250) * (1 - ((bassDb + 30) / 6).clip(0, 1)))), 350, bodyDb.linlin(-30, 6, 1.6, 0.6), bodyDb), 2000, presenceDb.linlin(-30, 6, 1.6, 0.6), presenceDb), 2500) * (1 - ((airDb + 30) / 6).clip(0, 1))))",
+      "parameters": [
+        {
+          "name": "bassDb",
+          "min": -30,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Grave 250 Hz. De −24 à −30, transition vers un passe-haut à 12 dB/oct."
+        },
+        {
+          "name": "bodyDb",
+          "min": -30,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Bas médium 350 Hz. Coupe large, accentuation plus étroite."
+        },
+        {
+          "name": "presenceDb",
+          "min": -30,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Haut médium 2 kHz. Largeur estimée."
+        },
+        {
+          "name": "airDb",
+          "min": -30,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Aigu 2,5 kHz. À −30, passe-bas à 12 dB/oct."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.djvcf",
+      "uuid": "9f0d3317-390c-4ba9-bba5-ab6f8b86548f",
+      "name": "DJ VCF",
+      "category": "Filters",
+      "source": "https://github.com/timox/SC-DSP/blob/main/DJ.md#vcf",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Passe-bas, bande et haut combinables. Biquads numériques, sans saturation VCA. LFO sinusoïdal libre, sans synchronisation. Surveiller les crêtes.",
+      "expression": "(input * bandMix) + (BLowPass.ar(input, (centerHz * (2.pow(SinOsc.ar(cycleHz, 0, sweepOct)))).clip(30, 10000), filterQ.reciprocal, (lowMix - bandMix))) + (BHiPass.ar(input, (centerHz * (2.pow(SinOsc.ar(cycleHz, 0, sweepOct)))).clip(30, 10000), filterQ.reciprocal, (highMix - bandMix)))",
+      "parameters": [
+        {
+          "name": "centerHz",
+          "min": 30,
+          "max": 10000,
+          "default": 1000,
+          "unit": "Hz",
+          "help": "Fréquence de référence. Plage de ce modèle numérique, pas une calibration matérielle."
+        },
+        {
+          "name": "filterQ",
+          "min": 0.5,
+          "max": 6,
+          "default": 0.707,
+          "unit": "",
+          "help": "Facteur Q du modèle. La résonance peut créer des crêtes."
+        },
+        {
+          "name": "lowMix",
+          "min": 0,
+          "max": 1,
+          "default": 1,
+          "unit": "",
+          "help": "Contribution du passe-bas."
+        },
+        {
+          "name": "bandMix",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "unit": "",
+          "help": "Bande calculée par différence. Trois gains à 1 restituent le signal direct."
+        },
+        {
+          "name": "highMix",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "unit": "",
+          "help": "Contribution du passe-haut. Trois gains nuls coupent le signal."
+        },
+        {
+          "name": "cycleHz",
+          "min": 0.05,
+          "max": 10,
+          "default": 1,
+          "unit": "Hz",
+          "help": "Cycles par seconde. Pour un cycle par temps, BPM / 60."
+        },
+        {
+          "name": "sweepOct",
+          "min": 0,
+          "max": 4,
+          "default": 0,
+          "unit": "oct",
+          "help": "Excursion sinusoïdale de part et d’autre de la fréquence centrale."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.djcross",
+      "uuid": "692027c2-b31a-444d-bc23-5dd3473ea796",
+      "name": "DJ Crossfader",
+      "category": "Gain",
+      "source": "https://github.com/timox/SC-DSP/blob/main/DJ.md#cross",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Gain d’un côté du fondu X/Y. Piloter les deux côtés avec la même position. Courbe numérique, sans modèle des VCA.",
+      "expression": "input * ((crossPos - sideX.round(1)).abs.pow((1 - (sharpness * 0.95)) * 0.66438562))",
+      "parameters": [
+        {
+          "name": "crossPos",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "unit": "",
+          "help": "Position commune de X (0) à Y (1)."
+        },
+        {
+          "name": "sideX",
+          "min": 0,
+          "max": 1,
+          "default": 1,
+          "unit": "",
+          "help": "1 pour X, 0 pour Y. Affectation arrondie."
+        },
+        {
+          "name": "sharpness",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "unit": "",
+          "help": "0 donne −4 dB au centre par côté, 1 une attaque rapide."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.djmonitor",
+      "uuid": "675b90a0-3b5e-4b7f-90c6-5f19ae5d2403",
+      "name": "DJ Monitor",
+      "category": "Gain",
+      "source": "https://github.com/timox/SC-DSP/blob/main/DJ.md#monitor",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Gain de branche casque Cue ou Master avant sommation. Le prélèvement pré-fader et le routage stéréo relèvent de l’hôte. Sans Split Cue.",
+      "expression": "input * (listenMix - cueSide.round(1)).abs",
+      "parameters": [
+        {
+          "name": "listenMix",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "unit": "",
+          "help": "Fondu linéaire de Cue (0) au Master (1), commun aux deux branches."
+        },
+        {
+          "name": "cueSide",
+          "min": 0,
+          "max": 1,
+          "default": 1,
+          "unit": "",
+          "help": "1 pour la branche Cue, 0 pour le Master. Affectation arrondie."
+        }
+      ]
     }
   ]
 }
