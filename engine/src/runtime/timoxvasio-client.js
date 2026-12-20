@@ -565,9 +565,10 @@ export class TimoxVasioClient extends EventEmitter {
       if (this.#t.publicationDelay) await sleep(this.#t.publicationDelay);
       if (this.#activation !== a || revision !== this.#routingRevision) return;
       a.changed = false;
-      a.devicesChanged = false;
       const body = await this.#readState();
       if (this.#activation !== a || revision !== this.#routingRevision) return;
+      // Sans ordre commun HTTP/WebSocket, un événement pendant le GET invalide la lecture.
+      if (a.changed) return this.#readPublication(a, revision);
       a.engine = this.#checkBody(body).state;
       const p = this.#routingPayload;
       const same = (r) =>
@@ -589,17 +590,11 @@ export class TimoxVasioClient extends EventEmitter {
           return this.#cancelActivation(reason);
         }
         a.phase = 'waiting';
-        if (a.changed) this.#observe('client.routing.changed', {});
         return;
       }
       a.phase = 'verify';
       a.client = client;
       this.#verify();
-      // Un changement de buffers reçu pendant le GET peut être plus récent que son instantané.
-      if (this.#activation === a && a.devicesChanged && a.problem) {
-        a.phase = 'read';
-        this.#readPublication(a, revision);
-      }
     } catch (error) {
       if (this.#activation === a && revision === this.#routingRevision) this.#cancelActivation(error.message);
     }
@@ -608,22 +603,22 @@ export class TimoxVasioClient extends EventEmitter {
   #observe(event, data) {
     const a = this.#activation;
     if (!a || !data) return;
+    if (a.phase === 'read') {
+      if (['client.routing.changed', 'devices.changed', 'engine.status'].includes(event)) a.changed = true;
+      return;
+    }
     if (event === 'engine.status' && data.state === 'error')
       return this.#cancelActivation(
         'TimoxVasio en erreur : ' + (data.lastError?.message ?? data.lastError ?? 'cause non renseignée'),
       );
     const p = this.#routingPayload;
-    if (event === 'client.routing.changed') {
-      if (a.phase === 'read') a.changed = true;
-      else if (a.phase === 'waiting') {
+    if (a.phase === 'waiting') {
+      if (event === 'client.routing.changed') {
         a.phase = 'read';
-        a.changed = false;
         this.#readPublication(a, a.revision);
       }
       return;
     }
-    if (a.phase === 'read' && event === 'devices.changed') a.devicesChanged = true;
-    if (a.phase === 'read' || a.phase === 'waiting') return;
     if (event === 'devices.changed') {
       const client = data.virtualDrivers
         ?.find((d) => d.id === 'TimoxVasio')

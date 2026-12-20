@@ -983,3 +983,46 @@ test('refus sans id et remplacement du processus pendant le contrôle', async ()
     }
   }
 });
+
+test('un événement pendant le GET invalide une lecture périmée avant activation', async () => {
+  for (const disconnect of [true, false]) {
+    const w = world({ startFlipsTo: null });
+    let reads = 0;
+    const mixer = mk(w, {
+      fetchImpl: async () => {
+        ++reads;
+        const client = {
+          pid: 42,
+          processStart: '777',
+          inputChannels: [1, 2],
+          outputChannels: [1, 2, 3, 4],
+          activity: { state: 'running', callbackCount: reads },
+        };
+        const snapshot = {
+          ...body({ state: !disconnect && reads === 2 ? 'idle' : 'running' }),
+          virtualDrivers: [{ id: 'TimoxVasio', clients: disconnect && reads === 3 ? [] : [client] }],
+          clientRoutings: w.wsCommands.map((c) => c.payload),
+        };
+        if (reads === 2)
+          w.socket.emit(
+            'message',
+            JSON.stringify(
+              disconnect
+                ? { event: 'devices.changed', payload: { virtualDrivers: [] } }
+                : { event: 'engine.status', payload: { state: 'running' } },
+            ),
+          );
+        return { ok: true, json: async () => snapshot };
+      },
+    });
+    try {
+      const result = mixer.publishInputs(publicationSession(), 42);
+      if (disconnect) await assert.rejects(result, notReady(/déconnectée/));
+      else await result;
+      assert.equal(reads, 3);
+      assert.equal(w.wsCommands.length, 1);
+    } finally {
+      mixer.clearRouting();
+    }
+  }
+});
