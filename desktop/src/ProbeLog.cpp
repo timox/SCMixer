@@ -212,10 +212,7 @@ QString ProbeLog::summarize(const QString &path, double first, double last)
         } else if (type == "engineRuntimeChanged")
             stats["Moteur"].read(data, ms);
         else if (type == "laneGainReduction")
-            stats[tr("Réduction · %1 / %2 / %3")
-                      .arg(data["owner"].toString(), data["stage"].toString())
-                      .arg(data["band"].toInt())]
-                .read(data, ms);
+            stats[tr("Réduction · %1 / %2").arg(data["target"].toString()).arg(data["band"].toInt())].read(data, ms);
         else if (type == "lanes.changed" || type == "outputClip") {
             ++changes;
             if (events.size() < 20)
