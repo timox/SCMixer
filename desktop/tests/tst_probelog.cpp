@@ -25,6 +25,24 @@ class TestProbeLog : public QObject
         return QUrl::fromLocalFile(path);
     }
 private slots:
+    void delayedCopy()
+    {
+        QTemporaryDir tmp;
+        auto dest = QUrl::fromLocalFile(tmp.filePath("diff.wav"));
+        QVariantMap o{{"a", fixture(tmp.filePath("a.wav"), 1)},
+                      {"b", fixture(tmp.filePath("b.wav"), 26)},
+                      {"channel", 1},
+                      {"channelB", 1},
+                      {"limit", 10},
+                      {"dest", dest}};
+        auto result = ProbeLog::wave(o);
+        QVERIFY2(result.contains("25 échantillons"), qPrintable(result));
+        QVERIFY(result.contains("crête −∞"));
+        QCOMPARE(QFileInfo(dest.toLocalFile()).size(), 44 + 4 * (8000 - 25));
+        QVERIFY(ProbeLog::wave(o).contains("Export impossible"));
+        o["limit"] = 0;
+        QVERIFY(ProbeLog::wave(o).contains("retard estimé de B 0 échantillons"));
+    }
     void wave()
     {
         QTemporaryDir tmp;
