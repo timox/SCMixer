@@ -608,7 +608,8 @@ test(
     assert.equal((await add(1)).status, 201);
     assert.equal((await h.call('POST', '/api/engine/start')).body.status, 'waitingTimox');
     assert.equal(h.engine.state().openInputChannels, 8);
-    assert.equal((await add(9)).status, 201);
+    const high = await add(9);
+    assert.equal(high.status, 201);
     const until = Date.now() + 2000;
     while (h.engine.state().status !== 'running' && Date.now() < until)
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -623,5 +624,11 @@ test(
       [1, 3, 5, 7],
       [1, 3, 5, 7, 9, 11, 13, 15],
     ]);
+    assert.equal((await h.call('DELETE', '/api/sources/' + high.body.id)).status, 204);
+    assert.deepEqual(reports.at(-1), [1, 3, 5, 7]);
+    await h.engine.restart();
+    assert.deepEqual(prepared.at(-1), [8, 8]);
+    assert.deepEqual(reports.at(-1), [1, 3, 5, 7]);
+    assert.equal(h.engine.state().openInputChannels, 8);
   },
 );
