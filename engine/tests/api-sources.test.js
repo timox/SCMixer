@@ -581,9 +581,15 @@ test(
   { timeout: 5000 },
   async (t) => {
     const reports = [];
+    const prepared = [];
     let release;
     const timoxVasio = {
       ...fakeTimoxVasio(),
+      prepareChannels: async (pid, inputs, outputs) => {
+        assert.ok(pid > 0);
+        prepared.push([inputs, outputs]);
+        return true;
+      },
       publishInputs: async (session) => {
         reports.push(session.sources.flatMap((source) => source.inputs.map((input) => input.first)));
         if (reports.length === 1)
@@ -602,16 +608,89 @@ test(
     assert.equal((await add(1)).status, 201);
     assert.equal((await h.call('POST', '/api/engine/start')).body.status, 'waitingTimox');
     assert.equal(h.engine.state().openInputChannels, 8);
-    assert.equal((await add(9)).status, 201);
+    const high = await add(9);
+    assert.equal(high.status, 201);
     const until = Date.now() + 2000;
     while (h.engine.state().status !== 'running' && Date.now() < until)
       await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(h.engine.state().status, 'running');
     assert.equal(h.engine.state().openInputChannels, 16);
     assert.equal(h.langs.length, 2);
+    assert.deepEqual(prepared, [
+      [8, 8],
+      [16, 8],
+    ]);
     assert.deepEqual(reports, [
       [1, 3, 5, 7],
       [1, 3, 5, 7, 9, 11, 13, 15],
     ]);
+    assert.equal((await h.call('DELETE', '/api/sources/' + high.body.id)).status, 204);
+    assert.deepEqual(reports.at(-1), [1, 3, 5, 7]);
+    await h.engine.restart();
+    assert.deepEqual(prepared.at(-1), [8, 8]);
+    assert.deepEqual(reports.at(-1), [1, 3, 5, 7]);
+    assert.equal(h.engine.state().openInputChannels, 8);
   },
 );
+
+test('une nouvelle publication reprend les routes en attente de confirmation', { timeout: 3000 }, async (t) => {
+  let rejectFirst, confirm;
+  const applied = [];
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    publishInputs: () =>
+      new Promise((resolve, reject) => {
+        if (!rejectFirst) {
+          rejectFirst = reject;
+          return;
+        }
+        rejectFirst(new Error('remplacée'));
+        confirm = resolve;
+      }),
+    applyRoutes: async (session) => {
+      applied.push(session.sources.length);
+      return { feeds: {} };
+    },
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio } });
+  t.after(() => h.close());
+  const feed = { application: 'mixxx.exe', channel: 1 };
+  assert.equal((await h.call('POST', '/api/sources', { inputs: [{ first: 1, width: 2, feed }] })).status, 201);
+  assert.equal((await h.call('POST', '/api/sources', { inputs: [{ first: 3, width: 2 }] })).status, 201);
+  assert.deepEqual(applied, [0]);
+  confirm();
+  await new Promise(setImmediate);
+  assert.deepEqual(applied, [0, 2]);
+});
+
+test('une nouvelle destination reprend une confirmation refusée', async (t) => {
+  let attempts = 0;
+  const routes = [];
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    publishInputs: async () => {
+      if (++attempts === 1) throw new Error('refus');
+    },
+    physicalOutputs: async () => ({
+      driverId: 'rme',
+      driverName: 'RME',
+      pairs: [{ endpointId: 'physical:rme:output:1', name: 'Out 1 / Out 2', channels: [1, 2] }],
+    }),
+    applyRoutes: async (session) => {
+      routes.push(session.outputDestinations.master);
+      return { feeds: {} };
+    },
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio } });
+  t.after(() => h.close());
+  assert.equal((await h.call('POST', '/api/sources', { inputs: [{ first: 1, width: 2 }] })).status, 201);
+  await new Promise(setImmediate);
+  assert.equal(attempts, 1);
+  assert.equal(
+    (await h.call('PUT', '/api/outputs/master/destination', { endpointId: 'physical:rme:output:1' })).status,
+    200,
+  );
+  await new Promise(setImmediate);
+  assert.equal(attempts, 2);
+  assert.deepEqual(routes, [null, 'physical:rme:output:1']);
+});
