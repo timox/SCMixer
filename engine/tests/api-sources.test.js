@@ -581,9 +581,15 @@ test(
   { timeout: 5000 },
   async (t) => {
     const reports = [];
+    const prepared = [];
     let release;
     const timoxVasio = {
       ...fakeTimoxVasio(),
+      prepareChannels: async (pid, inputs, outputs) => {
+        assert.ok(pid > 0);
+        prepared.push([inputs, outputs]);
+        return true;
+      },
       publishInputs: async (session) => {
         reports.push(session.sources.flatMap((source) => source.inputs.map((input) => input.first)));
         if (reports.length === 1)
@@ -609,6 +615,10 @@ test(
     assert.equal(h.engine.state().status, 'running');
     assert.equal(h.engine.state().openInputChannels, 16);
     assert.equal(h.langs.length, 2);
+    assert.deepEqual(prepared, [
+      [8, 8],
+      [16, 8],
+    ]);
     assert.deepEqual(reports, [
       [1, 3, 5, 7],
       [1, 3, 5, 7, 9, 11, 13, 15],

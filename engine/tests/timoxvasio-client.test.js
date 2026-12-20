@@ -51,6 +51,7 @@ function world({ reachable = () => true, state = body(), hosts = [], startFlipsT
       constructor(url, protocol) {
         super();
         w.wsUrls.push([url, protocol]);
+        w.socket = this;
         setImmediate(() => {
           this.readyState = this.constructor.OPEN;
           this.emit('open');
@@ -75,7 +76,16 @@ function world({ reachable = () => true, state = body(), hosts = [], startFlipsT
             return;
           }
           if (startFlipsTo) w.state = body({ state: startFlipsTo });
-          this.emit('message', Buffer.from(JSON.stringify({ id: msg.id, success: true, result: { accepted: true } })));
+          this.emit(
+            'message',
+            Buffer.from(
+              JSON.stringify({
+                id: msg.id,
+                success: true,
+                result: { accepted: true, ...(msg.command === 'client.routing.prepare' ? msg.payload : {}) },
+              }),
+            ),
+          );
         });
       }
       close() {}
@@ -120,41 +130,25 @@ test(
   { timeout: 2000 },
   async () => {
     const w = world({ startFlipsTo: null });
-    const states = [
-      { channels: [13, 14], callbacks: 1 },
-      { channels: [13, 14], callbacks: 2 },
-      { channels: [9, 10, 13, 14], callbacks: 3 },
-    ];
-    let readingsBeforeAttachment = 0;
+    const client = {
+      pid: 42,
+      processStart: '777',
+      inputChannels: [13, 14],
+      outputChannels: [1, 2],
+      announcedInputChannels: 16,
+      activity: { state: 'running', callbackCount: 1 },
+    };
+    const devices = { virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }] };
+    let reads = 0;
     const mixer = mk(w, {
       fetchImpl: async () => {
-        if (!w.wsCommands.length && readingsBeforeAttachment++ === 0) {
-          return { ok: true, json: async () => body({ state: 'stopped' }) };
-        }
-        const { channels, callbacks } = w.wsCommands.length ? states.shift() : { channels: [], callbacks: 0 };
-        return {
-          ok: true,
-          json: async () => ({
-            ...body(),
-            clientRoutings: w.wsCommands.map((command) => command.payload),
-            virtualDrivers: [
-              {
-                id: 'TimoxVasio',
-                clients: [
-                  {
-                    pid: 42,
-                    processStart: '777',
-                    inputChannels: channels,
-                    announcedInputChannels: 16,
-                    activity: { state: 'running', callbackCount: callbacks },
-                  },
-                ],
-              },
-            ],
-          }),
-        };
+        ++reads;
+        const reports = w.wsCommands.map((c) => c.payload);
+        return { ok: true, json: async () => structuredClone({ ...body(), clientRoutings: reports, ...devices }) };
       },
     });
+    const notify = (event, payload) => w.socket.emit('message', Buffer.from(JSON.stringify({ event, payload })));
+    const activity = () => notify('clients.activity', { clients: [{ pid: 42, activity: client.activity }] });
     const diagnostics = [];
     mixer.on('routingError', (message) => diagnostics.push(message));
     try {
@@ -172,11 +166,23 @@ test(
         { id: 'src-2', name: 'Enregistreur', firstChannel: 13, width: 2 },
       ];
       const session = { sources, outputChannels: { master: 5, cue: 1 } };
-      await mixer.publishInputs(session, 42);
-      assert.equal(readingsBeforeAttachment, 2);
+      const pending = mixer.publishInputs(session, 42);
+      await new Promise(setImmediate);
+      await new Promise(setImmediate);
+      assert.equal(reads, 2);
       assert.equal(diagnostics.length, 1);
       assert.match(diagnostics[0], /PID 42 .*non ouvertes : 9, 10.*TimoxVasio : 16/);
-      assert.equal(states.length, 0);
+      assert.match(diagnostics[0], /sorties ASIO non ouvertes : 5, 6/);
+      client.inputChannels = [9, 10, 13, 14];
+      client.activity.callbackCount++;
+      notify('devices.changed', devices);
+      assert.match(diagnostics.at(-1), /sorties ASIO non ouvertes/);
+      client.outputChannels = [1, 2, 5, 6];
+      notify('devices.changed', devices);
+      client.activity.callbackCount++;
+      activity();
+      await pending;
+      assert.equal(reads, 2);
       assert.equal(w.wsCommands[0].command, 'client.routing.publish');
       assert.equal(w.wsCommands[0].payload.processStart, '777');
       assert.deepEqual(
@@ -197,8 +203,22 @@ test(
       assert.equal(w.wsCommands[0].payload.routes.length, 6);
       sources[1].inputs = [{ id: 'src-2.in1', first: 13, width: 2, name: 'Retour' }];
       sources[0].inputs[0].name = 'Basse';
-      states.push(...[4, 5, 6].map((callbacks) => ({ channels: [9, 10, 13, 14], callbacks })));
-      await mixer.publishInputs(session, 42);
+      const second = mixer.publishInputs(session, 42);
+      await new Promise(setImmediate);
+      await new Promise(setImmediate);
+      let done = false;
+      second.then(() => {
+        done = true;
+      });
+      notify('client.routing.changed', { clientRoutings: [w.wsCommands[0].payload] });
+      client.activity.callbackCount++;
+      activity();
+      await new Promise(setImmediate);
+      assert.equal(done, false);
+      notify('client.routing.changed', { clientRoutings: [w.wsCommands[1].payload] });
+      client.activity.callbackCount++;
+      activity();
+      await second;
       assert.equal(w.wsCommands[1].payload.sources[0].id, 'src-1.in1');
       assert.equal(w.wsCommands[1].payload.sources[0].name, 'Renoise · Basse');
       assert.equal(w.wsCommands[1].payload.sources[2].name, 'Enregistreur · Retour');
@@ -801,4 +821,12 @@ test('reconnection republishes the latest declarative controls', async () => {
   assert.equal(w.wsCommands[1].payload.routes[1].gain, 0.7);
   assert.ok(w.wsCommands[1].payload.revision > w.wsCommands[0].payload.revision);
   mixer.clearRouting();
+});
+
+test('préparation par lanceur sans configuration globale', async () => {
+  const w = world();
+  const mixer = mk(w);
+  assert.equal(await mixer.prepareChannels(11, 16, 8), true);
+  assert.equal(w.wsCommands[0].command, 'client.routing.prepare');
+  assert.deepEqual(w.wsCommands[0].payload, { sclangPid: 11, inputs: 16, outputs: 8 });
 });

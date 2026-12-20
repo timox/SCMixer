@@ -360,12 +360,17 @@ export class EngineProcess extends EventEmitter {
         this.#commitSession(session);
         // Les routes vers les entrées de scsynth attendent que TimoxVasio ait activé ces entrées.
         const activateInputs =
-          portsChanged && !isDeepStrictEqual(expectedInputChannels(previous), expectedInputChannels(session));
+          portsChanged &&
+          (!isDeepStrictEqual(expectedInputChannels(previous), expectedInputChannels(session)) ||
+            !isDeepStrictEqual(previous.outputChannels, session.outputChannels));
         const published = activateInputs
-          ? this.#publishTimoxInputs(session).catch((error) => {
-              if (this.#ctx === ctx && this.#session === session)
-                this.#journalAppend('timoxVasio', 'Activation des entrées en attente : ' + error.message);
-            })
+          ? this.#publishTimoxInputs(session)
+              .then(() => true)
+              .catch((error) => {
+                if (this.#ctx === ctx && this.#session === session)
+                  this.#journalAppend('timoxVasio', 'Activation ASIO non confirmée : ' + error.message);
+                return false;
+              })
           : null;
         if (!activateInputs) {
           try {
@@ -503,8 +508,8 @@ export class EngineProcess extends EventEmitter {
    */
   #applyRoutes(ctx, after = null) {
     if (!this.#timoxVasio.applyRoutes || !this.#scsynthPid) return Promise.resolve();
-    const run = Promise.all([this.#routingRun, after]).then(async () => {
-      if (this.#ctx !== ctx) return;
+    const run = Promise.all([this.#routingRun, after]).then(async ([, confirmed]) => {
+      if (this.#ctx !== ctx || confirmed === false) return;
       // Session lue à l'exécution : une application demandée plus tôt prend la dernière session confirmée.
       const session = this.#session;
       try {
@@ -571,7 +576,7 @@ export class EngineProcess extends EventEmitter {
     this.#routingChanged();
     this.#journalAppend(
       'timoxVasio',
-      `configuration appliquée : entrées ${channels} actives, canaux ASIO et callbacks confirmés`,
+      `configuration appliquée : entrées ${channels} actives, canaux ASIO et callbacks confirmés · Master ${session.outputChannels.master}–${session.outputChannels.master + 1} · Cue ${session.outputChannels.cue}–${session.outputChannels.cue + 1}`,
     );
   }
 
@@ -722,7 +727,7 @@ export class EngineProcess extends EventEmitter {
       const { audioClock: clock, info } = await this.#timoxVasio.prepare();
       this.#tvInfo = info;
       this.#audioClock = { sampleRate: clock.sampleRate, bufferFrames: clock.bufferFrames };
-      // scsynth requests only the session inputs; TimoxVasio's explicit process profile controls availability.
+      // Le nombre demandé à TimoxVasio est identique à celui passé à scsynth.
       this.#bootInputs = this.#fixedInputs ?? inputChannelsNeeded(this.#session);
       if (info.state === 'stopped') {
         this.#journalAppend(
@@ -928,6 +933,17 @@ export class EngineProcess extends EventEmitter {
       command: [sclang.spawnfile, ...(sclang.spawnargs ?? []).slice(1)].join(' '),
     });
 
+    if (this.#timoxVasio.prepareChannels) {
+      const { numInputBusChannels: inputs, numOutputBusChannels: outputs } = this.#serverOptions();
+      const ok = await this.#timoxVasio.prepareChannels(sclang.pid, inputs, outputs);
+      await this.#alive(ctx);
+      this.#journalAppend(
+        'timoxVasio',
+        ok
+          ? 'Capacité ASIO préparée pour scsynth · ' + inputs + ' entrées / ' + outputs + ' sorties'
+          : 'TimoxVasio sans préparation automatique · vérifier la capacité du profil scsynth.',
+      );
+    }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scmixer-engine-'));
     try {
       const file = path.join(dir, 'engine.scd');
