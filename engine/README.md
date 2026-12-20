@@ -151,3 +151,7 @@ Sur la carte, ouvrir le menu du lien après un traitement et choisir **Mesurer l
 - En mono et stéréo, la sonie utilise la pondération K par canal. Les fenêtres de 400 ms et de 3 s sont arrondies au bloc audio. Les mesures intégrées utilisent des classes de 0,1 LU, un seuil absolu de −70 LUFS et des seuils relatifs de −10 LU pour la sonie intégrée et −20 LU pour la plage de sonie. La crête vraie est une estimation par interpolation ×4. Ces mesures servent au diagnostic.
 - Un tiret indique une valeur absente, indéfinie ou en cours de calcul. Le signalement des échantillons invalides ou dénormalisés reste visible pendant la mesure. Retirer la sonde puis la reposer pour recommencer. Une interruption de la mesure met fin à l’historique.
 - Si le vumètre reste élevé sans musique, vérifier les réglages **Décalage**. Le **Filtre anti-DC · 5 Hz** de l’entrée élimine une composante continue avant le vumètre. Il est désactivé par défaut et conserve les réglages de la session.
+
+### Traitements DJ
+
+Le catalogue embarqué [SC-DSP 1.2](https://github.com/timox/SC-DSP/pull/3) ajoute DJ EQ 4, DJ VCF avec oscillateur basse fréquence, DJ Crossfader et DJ Monitor. Les deux derniers règlent le gain d’une branche. Ils ne créent ni départ casque, ni liaison entre deux curseurs. Les limites figurent sur chaque fiche et dans le [protocole de mesure](https://github.com/timox/SC-DSP/blob/6482345/DJ.md). Les mesures portent sur le calcul numérique, sans comparaison à une console physique.
