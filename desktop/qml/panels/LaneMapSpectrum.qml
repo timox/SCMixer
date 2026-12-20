@@ -18,6 +18,7 @@ Rectangle {
     readonly property var after: (lane?.steps || []).find(s => s.id === node.after)
     readonly property string pointKey: view.spectrumKey(node.point)
     readonly property var channels: view.measuredChannels(node.point)
+    readonly property var stats: view.probeStats[pointKey]
     readonly property var frame: view.spectra[pointKey]
     readonly property var bands: frame?.bands || []
     objectName: "lane-spectrum-point-" + node.point
@@ -91,12 +92,25 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: Theme.space2
         spacing: Theme.space1
-        Text {
+        RowLayout {
             Layout.fillWidth: true
-            text: probe.frame?.invalidSignal ? qsTr("Signal invalide détecté") : probe.caption
-            color: probe.frame?.invalidSignal ? Theme.warn : Theme.accent
-            font.pixelSize: Theme.fontCaption
-            elide: Text.ElideRight
+            spacing: Theme.space1
+            Text {
+                Layout.fillWidth: true
+                text: probe.frame?.invalidSignal ? qsTr("Signal invalide détecté") : probe.caption
+                color: probe.frame?.invalidSignal ? Theme.warn : Theme.accent
+                font.pixelSize: Theme.fontCaption
+                elide: Text.ElideRight
+            }
+            Text {
+                objectName: "probe-clip-" + probe.pointKey
+                text: (probe.stats?.clips ? "● CLIP " : "○ CLIP ") + (probe.stats?.windows ? probe.stats.clips : "—")
+                      + (probe.stats?.overs ? " · TP " + probe.stats.overs : "")
+                color: probe.stats?.clips || probe.stats?.overs ? Theme.warn : Theme.textSecondary
+                font.bold: true
+                font.pixelSize: Theme.fontCaption
+                Accessible.name: qsTr("Fenêtres à 0 dBFS ou plus et dépassements de crête vraie estimée. %1").arg(text)
+            }
         }
         Text {
             objectName: "lane-spectrum-unplaced-" + probe.node.point
@@ -201,6 +215,11 @@ Rectangle {
                         ctx.fillRect(Math.floor((capacity - columns.length + x) * dx), Math.floor(height - (y + 1) * dy),
                                      Math.ceil(dx), Math.ceil(dy));
                     }
+                    if (columns[x].clip || columns[x].over) {
+                        ctx.globalAlpha = 1;
+                        ctx.fillStyle = Theme.warn;
+                        ctx.fillRect(Math.floor((capacity - columns.length + x) * dx), 0, Math.ceil(dx), 4);
+                    }
                 }
                 ctx.globalAlpha = 1;
             }
@@ -236,6 +255,22 @@ Rectangle {
         ]
         contentItem: ColumnLayout {
             spacing: Theme.space2
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.textPrimary
+                text: qsTr("CLIP · %1 fenêtres sur %2 à ≥ 0 dBFS · %3 séries · maximum %4 dBFS")
+                    .arg(probe.stats?.clips ?? 0).arg(probe.stats?.windows ?? 0).arg(probe.stats?.episodes ?? 0)
+                    .arg(probe.stats?.maxDb?.toFixed(2) ?? "—")
+                    + "\n" + (probe.stats?.trueWindows
+                    ? qsTr("TP · %1 fenêtres au-dessus de 0 dBTP · maximum estimé %2 dBTP").arg(probe.stats.overs).arg(probe.stats.maxTp.toFixed(2))
+                    : qsTr("Crête vraie indisponible"))
+                    + "\n" + qsTr("Un dépassement indique un risque. Il ne prouve pas une saturation.")
+            }
+            Styled.Button {
+                text: qsTr("Remettre les compteurs à zéro")
+                onClicked: probe.view.resetProbe(probe.pointKey)
+            }
             LaneChannelChoice {
                 objectName: "lane-measure-channels"
                 Layout.fillWidth: true

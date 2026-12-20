@@ -330,3 +330,9 @@ Les trois premiers modes n’appliquent aucun filtre anti-repliement. Pour passe
 Le changement de fréquence utilise deux WAV temporaires en flottant 32 bits. Chaque fichier doit rester sous 4 milliards d’octets. Les effets VST3 actifs sont rouverts sans éditeur dans un moteur indépendant avec leur programme et les paramètres automatisables. Certains exigent une licence pour une seconde instance. Une commande externe indisponible ou un plug-in qui refuse de se rouvrir peut empêcher le rendu.
 
 Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).
+
+## Repérer les dépassements
+
+Clic droit sur un lien → **Spectre et mesures ici**. CLIP compte les fenêtres reçues dont au moins un canal mesuré atteint 0 dBFS. Une série regroupe des fenêtres consécutives en dépassement. TP compte séparément les crêtes vraies estimées au-dessus de 0 dBTP en mono et stéréo. Les traits ambrés en haut du spectrogramme repèrent ces fenêtres. Cliquez sur la carte pour lire les maxima et remettre les compteurs à zéro. La remise à zéro conserve le tracé. Retirer la sonde, interrompre son abonnement ou changer les canaux réinitialise la mesure.
+
+Ces compteurs ne dénombrent ni les échantillons ni les saturations internes d’un plug-in. Un dépassement sur un bus flottant peut rester récupérable. Une saturation en amont peut rester sous le seuil. Pour la localiser, comparez deux sondes avant et après le traitement. Le voyant de sortie indique séparément l’action de l’écrêteur.
