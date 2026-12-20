@@ -1324,6 +1324,8 @@ Rectangle {
                 const start = targets.beatConfig
                 compare(start.port,-1)
                 compare(start.mode,"audio")
+                verify(!view.beatActive)
+                fakeApi.eventReceived("laneBeat",start)
                 verify(findChild(view,"beat-stop").visible)
                 tryVerify(() => hint.text.includes("Aucune mesure"),4000)
                 const frame = data => fakeApi.eventReceived("laneBeat", Object.assign({},start,{time:3000,mark:-1,bpm:0},data))
@@ -1339,6 +1341,11 @@ Rectangle {
                 verify(view.beatWarning.length > 0)
                 frame({bpm:128,locked:true})
                 compare(view.beatWarning,"")
+                view.beatPending = true
+                tryVerify(() => view.commandDelayed,4000)
+                frame({bpm:128,locked:true})
+                verify(hint.text.includes("tarde"))
+                view.beatPending = false
                 findChild(view,"beat-stop").click()
                 fakeApi.eventReceived("laneBeat", {mode:"off", error:"point de mesure indisponible"})
                 compare(hint.text,"point de mesure indisponible")
@@ -1375,6 +1382,8 @@ Rectangle {
                 compare(targets.beatConfig.loss,"pause")
                 compare(targets.beatConfig.linkMs,-12)
                 compare(targets.beatConfig.cue.level,-24)
+                verify(!view.beatActive)
+                fakeApi.eventReceived("laneBeat",targets.beatConfig)
                 verify(view.beatActive)
                 const sheet = findChild(view,"beat-sheet")
                 verify(sheet.available)
@@ -1422,7 +1431,7 @@ Rectangle {
                 compare(targets.beatConfig.bpm,120)
                 findChild(view,"beat-stop").click()
                 compare(targets.beatConfig.mode,"off")
-                verify(!view.beatActive)
+                verify(view.beatActive)
                 fakeApi.eventReceived("laneBeat",{mode:"off"})
                 verify(!view.beatActive)
                 findChild(view,"beat-mode").currentIndex=3

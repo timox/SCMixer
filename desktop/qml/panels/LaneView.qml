@@ -489,7 +489,6 @@ ColumnLayout {
     property bool beatSelected: false
     property bool beatPending: false
     property var beatFrame: null
-    property int beatEvents: 0
     property bool beatDelayed: false
     property bool commandDelayed: false
     Timer {
@@ -530,8 +529,7 @@ ColumnLayout {
         inspectorOpen = true
     }
     function receiveBeat(data) {
-        if (data.error) beatError = data.error
-        ++beatEvents
+        if (data.mode === "off" || data.time === undefined) beatError = data.error || ""
         beatDelayed = false
         if (data.mode !== "off") beatPoint = data.point.split("#")[0]
         beatFrame = data.mode === "off" ? null : data
@@ -541,18 +539,13 @@ ColumnLayout {
     function applyBeat(config, confirmed) {
         if (beatPending || !connected || !running) return
         const connection = epoch
-        const events = beatEvents
         beatPending = true
         beatError = ""
-        resources.setBeat(config, view, (reply,error) => {
+        resources.setBeat(config, view, (_,error) => {
             if (connection !== epoch || !running) return
             beatPending = false
             commandDelayed = false
             if (error) beatError = error
-            // A confirmed start can be stopped even before the first OSC measurement arrives.
-            if (!error && events === beatEvents && reply?.point && !beatActive)
-                receiveBeat(reply)
-            if (!error && config.mode === "off") resetBeat()
             if (!error && confirmed) confirmed()
         })
     }

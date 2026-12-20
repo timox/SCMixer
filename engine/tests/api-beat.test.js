@@ -100,7 +100,13 @@ test('tempo sans MIDI : journal par transition et absence de trame distincte du 
       .map((l) => l.text)
       .join('\n');
   const lang = h.langs.at(-1);
-  assert.equal((await set({ mode: 'audio', port: -1, point, loss: 'pause' })).status, 200);
+  const start = { mode: 'audio', port: -1, point, loss: 'pause' };
+  const events = [];
+  h.engine.on('meter', (event) => {
+    if (event.type === 'laneBeat') events.push(event.data);
+  });
+  assert.equal((await set(start)).status, 200);
+  assert.deepEqual(events, [start]);
   assert.ok(lang.commands().at(-1).includes('\\audio,-1'));
   assert.ok(!lang.commands().some((c) => c.includes('~mxBeatPorts.')));
   assert.match(logs(), /sans MIDI/);

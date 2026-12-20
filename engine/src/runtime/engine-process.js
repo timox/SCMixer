@@ -1849,6 +1849,7 @@ export class EngineProcess extends EventEmitter {
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
       if (reply !== 'ok') throw new ApiError('SC_COMMAND_FAILED', 502, String(reply));
       ctx.beat = config;
+      this.emit('meter', { type: 'laneBeat', data: config });
       const trace = (ctx.beatTrace = { attacks: 0 });
       ctx.tempoLog(
         [
