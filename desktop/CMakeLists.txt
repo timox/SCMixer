@@ -23,6 +23,7 @@ add_library(desktop_core STATIC
     src/EngineLog.h src/EngineLog.cpp src/JournalFilter.h
     src/NotesStore.h
     src/ProcessingResources.h src/ProcessingResources.cpp
+    src/ProbeLog.h src/ProbeLog.cpp
     src/VstInserts.h src/VstInserts.cpp
     src/DspLibrary.h src/DspVariantsResource.cpp src/DspVariantsResource.h
     src/EngineCommands.h
@@ -281,6 +282,7 @@ endfunction()
 desktop_test(tst_statestore)
 desktop_test(tst_apiclient)
 desktop_test(tst_resources)
+desktop_test(tst_probelog)
 desktop_test(tst_curvemath)
 desktop_test(tst_graphlayout)
 desktop_test(tst_engineautostart)

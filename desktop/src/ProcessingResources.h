@@ -2,6 +2,7 @@
 
 #include <optional>
 #include "ApiClient.h"
+#include "ProbeLog.h"
 #include "SourceListModel.h"
 
 class ProcessingTarget : public QObject
@@ -57,6 +58,8 @@ class ProcessingResources : public QObject
 {
     Q_OBJECT
 public:
+    Q_PROPERTY(QObject *probeLog READ probeLog CONSTANT)
+    QObject *probeLog() { return &m_probeLog; }
     ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent = nullptr);
     Q_INVOKABLE void readLanes(QObject *owner, QJSValue done);
     // Un seul couloir (GET /api/lanes/:id), pour appliquer l'événement lanes.changed qui le désigne :
@@ -103,5 +106,6 @@ public:
 private:
     ApiClient *m_client;
     SourceListModel *m_sources;
+    ProbeLog m_probeLog;
     QHash<QString, ProcessingTarget *> m_sourceTargets, m_outputTargets;
 };

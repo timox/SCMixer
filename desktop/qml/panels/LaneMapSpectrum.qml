@@ -78,6 +78,11 @@ Rectangle {
             onTriggered: probe.view.setSpectrumPoint(probe.node.point, probe.historyMode ? true : "history")
         }
         LaneMapMenuItem {
+            text: qsTr("Enregistrer les mesures…")
+            enabled: !!probe.view.probeLog && !probe.view.probeLog.active && !!probe.frame
+            onTriggered: probe.view.prepareLog(probe.pointKey)
+        }
+        LaneMapMenuItem {
             text: qsTr("Choisir les mesures affichées…")
             onTriggered: details.open()
         }
@@ -270,6 +275,11 @@ Rectangle {
             Styled.Button {
                 text: qsTr("Remettre les compteurs à zéro")
                 onClicked: probe.view.resetProbe(probe.pointKey)
+            }
+            Styled.Button {
+                text: qsTr("Enregistrer les mesures…")
+                enabled: !!probe.view.probeLog && !probe.view.probeLog.active && !!probe.frame
+                onClicked: { details.close(); probe.view.prepareLog(probe.pointKey) }
             }
             LaneChannelChoice {
                 objectName: "lane-measure-channels"

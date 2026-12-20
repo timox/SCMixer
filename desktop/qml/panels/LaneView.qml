@@ -195,6 +195,8 @@ ColumnLayout {
         }).map(point => spectrumKey(point)).sort()
     }
     onSpectrumWantedChanged: {
+        if (loggedPoints?.some(point => !spectrumWanted.includes(point)))
+            stopCapture(qsTr("Abonnement interrompu"))
         if (!spectrumWanted.length) { spectrumUpdate.stop(); sendSpectrum() }
         else spectrumUpdate.restart()
     }
@@ -1274,6 +1276,96 @@ ColumnLayout {
         renderDialog.open()
     }
     property real renderRate: 0
+    readonly property var probeLog: resources?.probeLog ?? null
+    property var loggedPoints: []
+    function prepareLog(point) {
+        logDialog.point = point
+        allPoints.checked = false
+        logDialog.open()
+    }
+    function stopCapture(reason) {
+        if (loggedPoints.length && probeLog?.active) probeLog.finish(reason)
+        loggedPoints = []
+    }
+    Component.onDestruction: stopCapture(qsTr("Carte fermée"))
+    Styled.Dialog {
+        id: logDialog
+        property string point: ""
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("Enregistrer les mesures")
+        help: qsTr("Nouveau fichier JSONL, sans audio. Gardez la carte ouverte. Retirer une sonde enregistrée ou changer ses canaux arrête la prise.")
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WrapAnywhere
+                color: Theme.textPrimary
+                text: logDialog.point
+            }
+            Styled.CheckBox {
+                id: allPoints
+                text: qsTr("Toutes les sondes visibles (%1)").arg(view.spectrumWanted.length)
+            }
+            Styled.TextField {
+                id: durationField
+                maximumLength: 7
+                Layout.fillWidth: true
+                placeholderText: qsTr("Durée en secondes · vide pour arrêt manuel")
+                validator: RegularExpressionValidator { regularExpression: /[1-9][0-9]{0,6}/ }
+                Accessible.name: placeholderText
+            }
+            Styled.Button {
+                text: qsTr("Choisir le fichier et démarrer…")
+                enabled: !view.probeLog?.active && view.spectrumWanted.includes(logDialog.point) && (!durationField.text || (durationField.acceptableInput && Number(durationField.text) <= 2147483))
+                onClicked: logFile.open()
+            }
+        }
+    }
+    Dialogs.FileDialog {
+        id: logFile
+        title: qsTr("Créer un nouveau journal de mesures")
+        fileMode: Dialogs.FileDialog.SaveFile
+        defaultSuffix: "jsonl"
+        nameFilters: [qsTr("Mesures SCMixer (*.jsonl)")]
+        options: Dialogs.FileDialog.DontConfirmOverwrite
+        onAccepted: {
+            const ids = allPoints.checked ? view.spectrumWanted.slice() : [logDialog.point]
+            const points = {}
+            for (const id of ids) {
+                if (!view.spectrumWanted.includes(id)) continue
+                const lane = view.lanes.find(l => l.id === id.split("@")[0])
+                const step = lane?.steps.find(s => s.id === id.split("@")[1].split("#")[0])
+                points[id] = {lane: lane?.name, width: lane?.width, position: step ? view.title(lane,step) : qsTr("Entrée")}
+            }
+            logDialog.close()
+            if (view.probeLog.start(selectedFile, parseInt(durationField.text,10) || 0, points, view.spectrumBandsHz))
+                view.loggedPoints = Object.keys(points)
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !!view.probeLog?.status && !dismissed
+        property bool dismissed: false
+        Connections {
+            target: view.probeLog
+            function onChanged() { logBar.dismissed = false; if (!view.probeLog?.active) view.loggedPoints = [] }
+        }
+        id: logBar
+        Label {
+            Layout.fillWidth: true
+            elide: Text.ElideMiddle
+            text: view.probeLog?.status ?? ""
+            textFormat: Text.PlainText
+            color: Theme.textPrimary
+        }
+        ActionButton {
+            text: view.probeLog?.active ? qsTr("Arrêter l’enregistrement") : qsTr("Fermer")
+            onClicked: {
+                if (view.probeLog?.active) view.probeLog.finish(qsTr("Arrêt manuel"))
+                else logBar.dismissed = true
+            }
+        }
+    }
     Dialogs.FileDialog {
         id: renderFile
         title: qsTr("Créer un nouveau WAV")

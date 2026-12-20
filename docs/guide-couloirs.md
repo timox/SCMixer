@@ -336,3 +336,11 @@ Pour comparer le signal d’une source dans le temps, passez à [Onde avant / ap
 Clic droit sur un lien → **Spectre et mesures ici**. CLIP compte les fenêtres reçues dont au moins un canal mesuré atteint 0 dBFS. Une série regroupe des fenêtres consécutives en dépassement. TP compte séparément les crêtes vraies estimées au-dessus de 0 dBTP en mono et stéréo. Les traits ambrés en haut du spectrogramme repèrent ces fenêtres. Cliquez sur la carte pour lire les maxima et remettre les compteurs à zéro. La remise à zéro conserve le tracé. Retirer la sonde, interrompre son abonnement ou changer les canaux réinitialise la mesure.
 
 Ces compteurs ne dénombrent ni les échantillons ni les saturations internes d’un plug-in. Un dépassement sur un bus flottant peut rester récupérable. Une saturation en amont peut rester sous le seuil. Pour la localiser, comparez deux sondes avant et après le traitement. Le voyant de sortie indique séparément l’action de l’écrêteur.
+
+## Enregistrer les mesures
+
+Cliquez sur le bloc **Mesures** puis sur **Enregistrer les mesures…**. Le menu contextuel propose la même commande. Pour comparer plusieurs points sur la même période, cochez **Toutes les sondes visibles**. La sélection est fixée au démarrage. Laissez la durée vide pour arrêter manuellement ou indiquez des secondes entières de 1 à 2 147 483 (limite du minuteur Qt en millisecondes). Choisissez un nouveau fichier local. Aucun fichier existant ne sera remplacé.
+
+Gardez la carte ouverte. La perte d’un abonnement enregistré, un changement de canaux ou une déconnexion arrête la prise. La barre d’état permet d’arrêter à tout moment. Une sonde sans nœud actif peut ne produire aucune trame. La fin du journal indique le motif et le nombre total de trames. Son absence indique un fichier potentiellement incomplet.
+
+Le fichier JSONL contient une ligne JSON par événement. L’en-tête donne les noms, identifiants, canaux, fréquences et origine UTC. Les lignes suivantes donnent le temps écoulé en millisecondes à réception sur le poste, le type et les données de mesure ou de changement du graphe. Ce temps inclut la transmission. Il ne permet pas de mesurer un retard à l’échantillon près. Les noms de couloirs peuvent être personnels. Le journal ne contient aucun échantillon audio.
