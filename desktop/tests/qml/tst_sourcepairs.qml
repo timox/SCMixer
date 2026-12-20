@@ -88,6 +88,8 @@ TestCase {
         verify(!d.invalid)
         d.submit()
         verify(d.opened && d.pending)
+        verify(!d.delayed)
+        verify(findChild(d.contentItem, "button-close-source").enabled)
         compare(commands.saved.inputs[1].id,"src-10.in3")
         commands.reply(false,"Refus de test")
         compare(d.errorText,"Refus de test")

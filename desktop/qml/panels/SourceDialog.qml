@@ -36,6 +36,13 @@ Popup {
     property int revision: 0
     property int previewRevision: 0
     property bool pending: false
+    property bool delayed: false
+    signal backgroundResult(bool ok, string message)
+    Timer {
+        interval: 2000
+        running: dialog.pending && dialog.visible
+        onTriggered: dialog.delayed = true
+    }
     property alias rowsColumn: rows
     readonly property bool compact: width < Theme.sidePanelWidth
     readonly property int channels: inputs.reduce((n, input) => n + input.width, 0)
@@ -58,7 +65,7 @@ Popup {
     padding: compact ? Theme.space5 : Theme.space5 * 2
     width: Math.min(600, parent ? Math.max(0, parent.width - Theme.space5 * 2) : 600)
     height: Math.min(content.implicitHeight + 2 * padding, parent ? parent.height - Theme.space5 * 2 : 720)
-    closePolicy: pending ? Popup.NoAutoClose : Popup.CloseOnEscape
+    closePolicy: Popup.CloseOnEscape
     background: Rectangle { radius: Theme.radiusCard; color: Theme.bgSurface; border.color: Theme.actionBorder }
 
     function range(p) { return p.width === 1 ? String(p.first) : p.first + "–" + (p.first + p.width - 1) }
@@ -211,10 +218,14 @@ Popup {
     function submit(removing = false) {
         if (!resource || pending || (!removing && invalid)) return
         const request = ++revision
+        delayed = false
         pending = true
         errorText = ""
         const finish = (ok, message) => {
-            if (request !== revision) return
+            if (request !== revision || !visible) {
+                dialog.backgroundResult(ok, message || "")
+                return
+            }
             pending = false
             if (ok) close()
             else errorText = message
@@ -225,7 +236,7 @@ Popup {
     onCapacityChanged: if (visible && !source && !fileMode && !inputs.length) addInput(nextInput(2) || nextInput(1))
     onModeChanged: schedulePreview()
     onInputsChanged: schedulePreview()
-    onClosed: { ++revision; ++previewRevision; previewTimer.stop() }
+    onClosed: { pending = false; ++revision; ++previewRevision; previewTimer.stop() }
     Timer {
         id: previewTimer
         interval: 120
@@ -420,6 +431,13 @@ Popup {
                 ErrorBanner { Layout.fillWidth: true; text: dialog.errorText || dialog.invalid || dialog.previewError || dialog.applicationsError; onDismissed: { dialog.errorText = ""; dialog.previewError = ""; dialog.applicationsError = "" } }
             }
         }
+        Label {
+            Layout.fillWidth: true
+            visible: dialog.pending
+            color: dialog.delayed ? Theme.warn : Theme.textSecondary
+            wrapMode: Text.Wrap
+            text: dialog.delayed ? qsTr("Le moteur tarde à répondre. Fermer cette fenêtre laisse la demande en cours. Consultez le résultat dans la console.") : qsTr("Demande en cours…")
+        }
         GridLayout {
             Layout.fillWidth: true
             columns: dialog.compact ? 2 : 4
@@ -433,7 +451,7 @@ Popup {
                 onConfirmed: dialog.submit(true)
             }
             Item { visible: !dialog.compact; Layout.fillWidth: true }
-            ActionButton { label: qsTr("Annuler"); enabled: !dialog.pending; onClicked: dialog.close() }
+            ActionButton { objectName: "button-close-source"; label: dialog.pending ? qsTr("Fermer") : qsTr("Annuler"); onClicked: dialog.close() }
             ActionButton { objectName: "button-submit"; label: qsTr("Enregistrer"); variant: "primary"; enabled: !dialog.pending && !dialog.invalid && !dialog.previewError; onClicked: dialog.submit() }
         }
     }

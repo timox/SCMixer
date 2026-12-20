@@ -54,11 +54,16 @@ export class MutationTransaction {
     };
     const {
       session: requested,
+      unchanged,
       code,
       replaceAllSources,
       rollbackCode,
       strictVst,
     } = fn(structuredClone(this.#host.session()), { meterIdFor });
+    if (unchanged) {
+      this.#host.retryInputs(ctx);
+      return structuredClone(this.#host.session());
+    }
     const session = materialize(requested, this.#host.session());
     const processingCode = [
       code,

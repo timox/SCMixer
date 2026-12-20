@@ -189,6 +189,9 @@ Item {
 
     SourceDialog {
         id: sourceDialog
+        onBackgroundResult: (ok, message) => {
+            tab.notice = ok ? qsTr("Modification de source terminée.") : (message || qsTr("Modification non confirmée."))
+        }
         resource: tab.sourceCommands
         client: tab.client
         sources: tab.sources
