@@ -154,7 +154,10 @@ paths:
       summary: Routage lu dans TimoxVasio par le moteur (onglet Routage)
       description: >
         État brut de TimoxVasio (GET /api/v1/state de son API) et PID de scsynth. L'interface ne s'adresse pas
-        à TimoxVasio : elle relit ce point à l'affichage et à chaque routing.changed.
+        à TimoxVasio. Dans state.virtualDrivers[].clients[], routingConfiguration indique si les canaux publiés
+        tiennent dans la capacité annoncée (configured), même à l’arrêt. buffersReady indique l’ouverture des
+        buffers. Ces champs sont facultatifs sur les anciens moteurs. Pour confirmer l’activité, contrôler
+        aussi la progression de activity.callbackCount sur la même instance (pid et processStart).
       responses:
         '200':
           description: Routage

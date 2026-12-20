@@ -256,6 +256,11 @@ export class TimoxVasioClient extends EventEmitter {
   #manageInputs = false;
   #routingRevision = 0;
   #activation = null;
+  #routesReady = true;
+
+  get routesReady() {
+    return this.#routesReady;
+  }
   #commandSeq = 0;
   #inputDevice = describeDevice(null);
 
@@ -330,7 +335,8 @@ export class TimoxVasioClient extends EventEmitter {
     }
     const processStart = this.#routingPayload?.processId === processId ? this.#routingPayload.processStart : undefined;
     const payload = timoxRoutingPayload(session, processId, processStart, this.#inputDevice);
-    this.#cancelActivation('Déclaration remplacée par une configuration plus récente.');
+    this.#routesReady = false;
+    this.#cancelActivation('Déclaration remplacée par une configuration plus récente.', true);
     this.#routingPayload = payload;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(
@@ -412,6 +418,7 @@ export class TimoxVasioClient extends EventEmitter {
   }
 
   clearRouting() {
+    this.#routesReady = true;
     this.#routingPayload = null;
     clearTimeout(this.#routingReconnect);
     this.#routingReconnect = null;
@@ -420,11 +427,16 @@ export class TimoxVasioClient extends EventEmitter {
     this.#routingSocket = null;
   }
 
-  #cancelActivation(reason) {
+  #cancelActivation(reason, replacing = false) {
     const pending = this.#activation;
     if (!pending) return;
     clearTimeout(pending.timer);
     this.#activation = null;
+    if (pending.configured) {
+      this.#routesReady = !this.#routingPayload;
+      if (this.#routingPayload && !replacing) this.emit('routingError', reason);
+      return;
+    }
     if (pending.background) {
       if (this.#routingPayload) this.emit('routingError', reason);
     } else pending.reject(notReady(reason));
@@ -476,7 +488,8 @@ export class TimoxVasioClient extends EventEmitter {
     socket.on('close', () => {
       if (this.#routingSocket !== socket) return;
       this.#routingSocket = null;
-      if (this.#activation?.background) {
+      this.#routesReady = false;
+      if (this.#activation?.background || this.#activation?.configured) {
         clearTimeout(this.#activation.timer);
         this.#activation = null;
       } else if (this.#activation) {
@@ -530,15 +543,15 @@ export class TimoxVasioClient extends EventEmitter {
     const revision = ++this.#routingRevision;
     const a = (this.#activation ??= { background: true });
     clearTimeout(a.timer);
+    if (a.configured) a.background = true;
+    a.configured = false;
     a.revision = revision;
     a.phase = 'read';
     a.changed = false;
     a.problem = null;
     a.timer = setTimeout(() => {
       const reason =
-        a.phase === 'verify'
-          ? (a.problem ?? 'Progression des callbacks ASIO non confirmée.')
-          : 'Révision absente de l’état TimoxVasio.';
+        a.phase === 'verify' ? (a.problem ?? 'Capacité ASIO non confirmée.') : 'Révision absente de l’état TimoxVasio.';
       this.#cancelActivation(reason);
     }, this.#t.command);
     if (this.#routingSocket?.readyState !== this.#WebSocket.OPEN) {
@@ -593,11 +606,13 @@ export class TimoxVasioClient extends EventEmitter {
         a.phase = 'waiting';
         return;
       }
-      // Les compteurs progressent en continu. Seul un désaccord sur l’état exige une relecture.
-      if (a.activity && client) {
-        if (a.activity.state !== client.activity?.state) return this.#readPublication(a, revision);
-        if (a.activity.callbackCount > client.activity?.callbackCount) client.activity = a.activity;
-      }
+      // Une transition audio ne retarde pas la confirmation de la configuration.
+      if (
+        a.activity &&
+        client &&
+        (a.activity.state !== client.activity?.state || a.activity.callbackCount > client.activity?.callbackCount)
+      )
+        client.activity = a.activity;
       a.phase = 'verify';
       a.client = client;
       this.#verify();
@@ -616,7 +631,7 @@ export class TimoxVasioClient extends EventEmitter {
       if (a.phase === 'read') a.activity = row.activity;
       else if (a.phase === 'verify' && a.client) {
         a.client.activity = row.activity;
-        this.#verify();
+        if (a.configured) this.#verifyAudio(a);
       }
       return;
     }
@@ -648,8 +663,10 @@ export class TimoxVasioClient extends EventEmitter {
         return;
       }
       a.client = client;
-    } else if (event === 'engine.status' && data.state) a.engine = data.state;
-    else return;
+    } else if (event === 'engine.status' && data.state) {
+      a.engine = data.state;
+      if (a.configured && a.phase === 'verify') return this.#verifyAudio(a);
+    } else return;
     this.#verify();
   }
 
@@ -668,33 +685,57 @@ export class TimoxVasioClient extends EventEmitter {
     const missing = (list, key) => [...new Set(list.flatMap((s) => s[key]))].filter((c) => !client[key]?.includes(c));
     const ins = missing(p.sources, 'inputChannels'),
       outs = missing(p.outputs, 'outputChannels');
-    const count = client.activity?.callbackCount;
-    const flowing =
-      client.activity?.state === 'running' && Number.isInteger(count) && a.previous !== null && count > a.previous;
-    a.previous = count ?? null;
-    const problems = [];
-    if (!matches(p.sources, report?.sources, 'inputChannels') || !matches(p.outputs, report?.outputs, 'outputChannels'))
-      problems.push('déclaration non confirmée');
-    if (ins.length)
-      problems.push(
-        'entrées ASIO non ouvertes : ' +
-          ins.join(', ') +
-          '. Entrées annoncées par TimoxVasio : ' +
-          client.announcedInputChannels,
-      );
-    if (outs.length) problems.push('sorties ASIO non ouvertes : ' + outs.join(', '));
-    if (client.activity?.state === 'stopped') problems.push('callbacks arrêtés');
-    if (problems.length) {
+    const fits = (rows, key, capacity, closed) =>
+      Number.isInteger(capacity) ? rows.every((r) => r[key].every((n) => n <= capacity)) : closed.length === 0;
+    const mapped =
+      matches(p.sources, report.sources, 'inputChannels') && matches(p.outputs, report.outputs, 'outputChannels');
+    // Sur un ancien moteur, un buffer ouvert prouve aussi la capacité du canal.
+    const configured =
+      mapped &&
+      fits(p.sources, 'inputChannels', client.announcedInputChannels, ins) &&
+      fits(p.outputs, 'outputChannels', client.announcedOutputChannels, outs);
+    if (!configured) {
+      a.buffersReady = false;
+      this.#routesReady = false;
+      a.problem = mapped ? 'Capacité ASIO insuffisante pour les canaux publiés.' : 'Affectations ASIO non confirmées.';
+      return;
+    }
+    const waiting = a.configured;
+    if (!waiting) {
+      clearTimeout(a.timer);
+      a.configured = true;
+      a.resolve?.();
+    }
+    a.buffersReady = !ins.length && !outs.length;
+    if (!a.buffersReady && a.engine === 'running' && client.activity?.state === 'running') {
+      const problems = [];
+      if (ins.length)
+        problems.push(
+          'entrées ASIO non ouvertes : ' +
+            ins.join(', ') +
+            '. Entrées annoncées par TimoxVasio : ' +
+            client.announcedInputChannels,
+        );
+      if (outs.length) problems.push('sorties ASIO non ouvertes : ' + outs.join(', '));
       const reason = 'scsynth PID ' + p.processId + ' · ' + problems.join(' · ');
       if (a.problem !== reason) this.emit('routingError', reason);
       a.problem = reason;
+    } else a.problem = null;
+    this.#verifyAudio(a, waiting || a.background);
+  }
+
+  #verifyAudio(a, notify = true) {
+    const activity = a.client.activity;
+    const count = activity?.callbackCount;
+    const flowing = Number.isInteger(count) && Number.isInteger(a.previous) && count > a.previous;
+    a.previous = count;
+    if (!a.buffersReady || activity?.state !== 'running' || a.engine !== 'running') {
+      this.#routesReady = false;
       return;
     }
-    a.problem = null;
-    if (!a.background && (!flowing || a.engine !== 'running')) return;
-    clearTimeout(a.timer);
-    this.#activation = null;
-    a.resolve?.();
+    if (!flowing || this.#routesReady) return;
+    this.#routesReady = true;
+    if (notify) this.emit('routingActive');
   }
 
   /** @returns {Promise<object>} corps de /api/v1/state, ou { unreachable } si aucune réponse. */

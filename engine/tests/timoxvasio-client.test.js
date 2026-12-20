@@ -140,6 +140,7 @@ test(
       inputChannels: [13, 14],
       outputChannels: [1, 2],
       announcedInputChannels: 16,
+      announcedOutputChannels: 8,
       activity: { state: 'running', callbackCount: 1 },
     };
     const devices = { virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }] };
@@ -174,6 +175,8 @@ test(
       await new Promise(setImmediate);
       await new Promise(setImmediate);
       assert.equal(reads, 2);
+      await pending;
+      assert.equal(mixer.routesReady, false);
       assert.equal(diagnostics.length, 1);
       assert.match(diagnostics[0], /PID 42 .*non ouvertes : 9, 10.*TimoxVasio : 16/);
       assert.match(diagnostics[0], /sorties ASIO non ouvertes : 5, 6/);
@@ -185,7 +188,7 @@ test(
       notify('devices.changed', devices);
       client.activity.callbackCount++;
       activity();
-      await pending;
+      assert.equal(mixer.routesReady, true);
       assert.equal(reads, 2);
       assert.equal(w.wsCommands[0].command, 'client.routing.publish');
       assert.equal(w.wsCommands[0].payload.processStart, '777');
@@ -1065,12 +1068,63 @@ test('arrêt des callbacks pendant le GET puis reprise sans nouvelle publication
       confirmed = true;
     });
     await new Promise(setImmediate);
-    assert.equal(confirmed, false);
-    assert.equal(reads, 3);
+    assert.equal(confirmed, true);
+    assert.equal(mixer.routesReady, false);
+    assert.equal(reads, 2);
     activity('running', 4);
     await pending;
     assert.equal(w.wsCommands.length, 1);
-    assert.equal(reads, 3);
+    assert.equal(mixer.routesReady, true);
+    assert.equal(reads, 2);
+  } finally {
+    mixer.clearRouting();
+  }
+});
+
+test('configuration à l’arrêt puis ouverture des buffers et reprise sans republier', async () => {
+  const w = world({ startFlipsTo: null });
+  const client = {
+    pid: 42,
+    processStart: '777',
+    announcedInputChannels: 8,
+    announcedOutputChannels: 8,
+    inputChannels: [],
+    outputChannels: [],
+    activity: { state: 'stopped', callbackCount: 0 },
+  };
+  const devices = { virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }] };
+  let reads = 0;
+  const mixer = mk(w, {
+    fetchImpl: async () => {
+      reads++;
+      return {
+        ok: true,
+        json: async () =>
+          structuredClone({
+            ...body({ state: 'stopped' }),
+            ...devices,
+            clientRoutings: w.wsCommands.map((c) => c.payload),
+          }),
+      };
+    },
+  });
+  const notify = (event, payload) => w.socket.emit('message', JSON.stringify({ event, payload }));
+  let resumed = 0;
+  mixer.on('routingActive', () => resumed++);
+  try {
+    await mixer.publishInputs(publicationSession(), 42);
+    assert.equal(mixer.routesReady, false);
+    notify('engine.status', { state: 'running' });
+    client.inputChannels = [1, 2];
+    client.outputChannels = [1, 2, 3, 4];
+    notify('devices.changed', devices);
+    assert.equal(mixer.routesReady, false);
+    for (const callbackCount of [1, 2])
+      notify('clients.activity', { clients: [{ pid: 42, activity: { state: 'running', callbackCount } }] });
+    assert.equal(mixer.routesReady, true);
+    assert.equal(resumed, 1);
+    assert.equal(w.wsCommands.length, 1);
+    assert.equal(reads, 2);
   } finally {
     mixer.clearRouting();
   }
