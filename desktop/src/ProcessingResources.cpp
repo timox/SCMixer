@@ -381,6 +381,11 @@ ProcessingResources::ProcessingResources(ApiClient *client, SourceListModel *sou
     , m_client(client)
     , m_sources(sources)
 {
+    connect(client, &ApiClient::eventReceived, &m_probeLog, &ProbeLog::receive);
+    connect(client, &ApiClient::connectedChanged, this, [this] {
+        if (!m_client->isConnected())
+            m_probeLog.finish(tr("Moteur déconnecté"));
+    });
     connect(sources, &SourceListModel::rowsRemoved, this, [this] {
         for (auto it = m_sourceTargets.begin(); it != m_sourceTargets.end();) {
             if (m_sources->indexOf(it.key()) < 0) {
