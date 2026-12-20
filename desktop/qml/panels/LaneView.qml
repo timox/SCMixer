@@ -9,6 +9,7 @@ import SCMixer.Theme
 import "../controls"
 import "../espace"
 import "LanePresentation.js" as Presentation
+import "ProbeAnalysis.js" as ProbeAnalysis
 import "LaneMap.js" as LaneMap
 import "../tabs/DspDictionary.js" as Dictionary
 import "../controls/Contract.js" as Contract
@@ -171,6 +172,12 @@ ColumnLayout {
     property var reductions: ({})
     // Spectre : points posés sur les cartes affichées, envoyés au moteur ; mesures reçues par laneSpectrum.
     property var spectra: ({})
+    property var probeStats: ({})
+    function resetProbe(point) {
+        const kept = Object.assign({}, probeStats);
+        delete kept[point];
+        probeStats = kept;
+    }
     property var spectrumBandsHz: []
     property string spectrumSent: "[]"
     property string spectrumError: ""
@@ -198,6 +205,10 @@ ColumnLayout {
             if (spectra[point] && !spectrumUnplaced.includes(point))
                 kept[point] = spectra[point];
         spectra = kept;
+        const stats = {};
+        for (const point of Object.keys(kept))
+            if (probeStats[point]) stats[point] = probeStats[point];
+        probeStats = stats;
     }
     function sendSpectrum() {
         const ids = spectrumWanted, key = JSON.stringify(ids);
@@ -1079,6 +1090,7 @@ ColumnLayout {
         reductions = {};
         refused = "";
         spectra = {};
+        probeStats = {};
         spectrumError = "";
         spectrumUnplaced = [];
         // Après une reconnexion, la colonne repart d'un ensemble vide : rien n'est envoyé tant qu'elle reste fermée.
@@ -1129,8 +1141,12 @@ ColumnLayout {
                 const bands = typeof data?.bands === "object" && data.bands !== null ? Array.from(data.bands) : [];
                 // Clé : le point mesuré (« couloir » en fin de couloir, « couloir@étape » sur la carte).
                 const point = data?.point || data?.laneId;
-                if (view.connected && view.running && view.spectrumWanted.includes(point) && !view.spectrumUnplaced.includes(point) && bands.length === 31 && bands.every(Number.isFinite))
-                    view.spectra = Object.assign({}, view.spectra, {[point]: Object.assign({}, data, {bands})});
+                if (view.connected && view.running && view.spectrumWanted.includes(point) && !view.spectrumUnplaced.includes(point) && bands.length === 31 && bands.every(Number.isFinite)) {
+                    const stats = ProbeAnalysis.accumulate(view.probeStats[point], data);
+                    view.probeStats = Object.assign({}, view.probeStats, {[point]: stats});
+                    const frame = Object.assign({}, data, {bands, clip: stats.clip, over: stats.over, receivedAt: Date.now()});
+                    view.spectra = Object.assign({}, view.spectra, {[point]: frame});
+                }
                 return;
             }
             if (!view.connected || !view.running || !Number.isFinite(data?.peakDb)) return;
