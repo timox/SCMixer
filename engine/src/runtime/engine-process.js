@@ -1,5 +1,6 @@
 import { renderLane } from './lane-render.js';
 import { isDeepStrictEqual } from 'node:util';
+import { MAX_CHANNELS } from '../contract/channel-limits.js';
 import { inputChannels } from '../session/source-inputs.js';
 import { createImpulseRenderer } from './impulse-render.js';
 import { Measurements } from './measurements.js';
@@ -206,7 +207,7 @@ export class EngineProcess extends EventEmitter {
   #routing = { master: null, cue: null, feeds: {}, error: null };
   #routingRun = null;
   #fixedInputs = null;
-  #bootInputs = null; // entrées ouvertes par scsynth à ce démarrage (canal le plus haut de la session)
+  #bootInputs = null; // capacité demandée au lancement de scsynth
   #audioClock = null;
   #scDir;
   #langPort;
@@ -363,6 +364,16 @@ export class EngineProcess extends EventEmitter {
           portsChanged &&
           (!isDeepStrictEqual(expectedInputChannels(previous), expectedInputChannels(session)) ||
             !isDeepStrictEqual(previous.outputChannels, session.outputChannels));
+        if (activateInputs) {
+          const before = expectedInputChannels(previous);
+          const after = expectedInputChannels(session);
+          const added = after.filter((n) => !before.includes(n));
+          const removed = before.filter((n) => !after.includes(n));
+          this.#journalAppend(
+            'timoxVasio',
+            `Publication scsynth PID ${this.#scsynthPid} · entrées ajoutées ${added.join(', ') || '—'} · retirées ${removed.join(', ') || '—'}`,
+          );
+        }
         const published = activateInputs
           ? this.#publishTimoxInputs(session)
               .then(() => true)
@@ -728,7 +739,8 @@ export class EngineProcess extends EventEmitter {
       this.#tvInfo = info;
       this.#audioClock = { sampleRate: clock.sampleRate, bufferFrames: clock.bufferFrames };
       // Le nombre demandé à TimoxVasio est identique à celui passé à scsynth.
-      this.#bootInputs = this.#fixedInputs ?? inputChannelsNeeded(this.#session);
+      this.#bootInputs =
+        this.#fixedInputs ?? (this.#timoxVasio.prepareChannels ? MAX_CHANNELS : inputChannelsNeeded(this.#session));
       if (info.state === 'stopped') {
         this.#journalAppend(
           'timoxVasio',
@@ -935,7 +947,12 @@ export class EngineProcess extends EventEmitter {
 
     if (this.#timoxVasio.prepareChannels) {
       const { numInputBusChannels: inputs, numOutputBusChannels: outputs } = this.#serverOptions();
+      this.#journalAppend(
+        'timoxVasio',
+        `Réservation ASIO demandée · sclang PID ${sclang.pid} · ${inputs} entrées / ${outputs} sorties`,
+      );
       const ok = await this.#timoxVasio.prepareChannels(sclang.pid, inputs, outputs);
+      if (!ok) this.#bootInputs = this.#fixedInputs ?? inputChannelsNeeded(this.#session);
       await this.#alive(ctx);
       this.#journalAppend(
         'timoxVasio',

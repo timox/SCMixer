@@ -577,7 +577,7 @@ test('source fichier : sans entrée TimoxVasio, lecture en place, retour au déb
 });
 
 test(
-  'attente TimoxVasio : passer de 8 à 16 entrées relance scsynth avec la dernière session',
+  'attente TimoxVasio : réserver une fois et publier 8, 16 puis 8 entrées sans redémarrage',
   { timeout: 5000 },
   async (t) => {
     const reports = [];
@@ -607,28 +607,27 @@ test(
       });
     assert.equal((await add(1)).status, 201);
     assert.equal((await h.call('POST', '/api/engine/start')).body.status, 'waitingTimox');
-    assert.equal(h.engine.state().openInputChannels, 8);
-    const high = await add(9);
-    assert.equal(high.status, 201);
+    assert.equal(h.engine.state().openInputChannels, 256);
+    const extra = await add(9);
+    assert.equal(extra.status, 201);
     const until = Date.now() + 2000;
     while (h.engine.state().status !== 'running' && Date.now() < until)
       await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(h.engine.state().status, 'running');
-    assert.equal(h.engine.state().openInputChannels, 16);
-    assert.equal(h.langs.length, 2);
-    assert.deepEqual(prepared, [
-      [8, 8],
-      [16, 8],
-    ]);
+    assert.equal(h.engine.state().openInputChannels, 256);
+    assert.equal((await h.call('DELETE', `/api/sources/${extra.body.id}`)).status, 204);
+    const last = await add(249);
+    assert.equal(last.status, 201);
+    assert.equal((await h.call('DELETE', '/api/sources/' + last.body.id)).status, 204);
+    assert.equal(h.engine.state().status, 'running');
+    assert.equal(h.langs.length, 1);
+    assert.deepEqual(prepared, [[256, 8]]);
     assert.deepEqual(reports, [
       [1, 3, 5, 7],
       [1, 3, 5, 7, 9, 11, 13, 15],
+      [1, 3, 5, 7],
+      [1, 3, 5, 7, 249, 251, 253, 255],
+      [1, 3, 5, 7],
     ]);
-    assert.equal((await h.call('DELETE', '/api/sources/' + high.body.id)).status, 204);
-    assert.deepEqual(reports.at(-1), [1, 3, 5, 7]);
-    await h.engine.restart();
-    assert.deepEqual(prepared.at(-1), [8, 8]);
-    assert.deepEqual(reports.at(-1), [1, 3, 5, 7]);
-    assert.equal(h.engine.state().openInputChannels, 8);
   },
 );
