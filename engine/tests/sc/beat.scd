@@ -20,7 +20,7 @@ server.waitForBoot({
     OSCdef(\beatTrace,{ |msg|
       // La charge variable commence après l'en-tête et la liste d'attaques.
       var first = 20 + msg[19];
-      if(msg[1] == entry[0] and: { msg[18] == 1 }) { relayBpm = msg[2] };
+      if(msg[1].asString == entry[0] and: { msg[18] == 1 }) { relayBpm = msg[2] };
       if(msg.size > first and: { msg[first+1] > 0 }) { peaks = peaks + 1 };
     },'/mx/beat');
     ~mxCueBus = Bus.audio(server,2); ~mxMasterBus = Bus.audio(server,2);
