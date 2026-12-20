@@ -298,9 +298,14 @@ Item {
             verify(tab.dialog.opened);
             tab.dialog.submit();
             const stale = fakeSources.done;
-            tab.dialog.close();
+            tryVerify(() => tab.dialog.delayed, 4000);
+            const closeButton = findChild(tab.dialog.contentItem, "button-close-source");
+            verify(closeButton.enabled);
+            mouseClick(closeButton);
+            tryVerify(() => !tab.dialog.opened);
             tab.dialog.openFor(tab.sourceAt("src-2"));
-            stale(true, "");
+            stale(false, "Délai dépassé");
+            compare(tab.notice, "Délai dépassé");
             tryVerify(() => tab.dialog.opened);
             tab.dialog.submit();
             fakeSources.done(true, "");

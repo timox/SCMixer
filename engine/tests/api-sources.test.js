@@ -693,3 +693,84 @@ test('une nouvelle destination reprend une confirmation refusée', async (t) => 
   assert.equal(attempts, 2);
   assert.deepEqual(routes, [null, 'physical:rme:output:1']);
 });
+
+test(
+  'Traktor et Mixxx : réenregistrer sans effet, déplacer une paire et réessayer après refus',
+  { timeout: 6000 },
+  async (t) => {
+    const reports = [];
+    let fail = false;
+    const timoxVasio = {
+      ...fakeTimoxVasio(),
+      publishInputs: async (session) => {
+        reports.push(session.sources.flatMap((s) => s.inputs.map((p) => p.first)));
+        if (fail) throw new Error('publication refusée');
+      },
+    };
+    const h = await startHarness({ engineOptions: { timoxVasio } });
+    t.after(() => h.close());
+    for (const [name, first] of [
+      ['Traktor', 1],
+      ['Mixxx', 9],
+    ]) {
+      assert.equal(
+        (
+          await h.call('POST', '/api/sources', {
+            name,
+            inputs: [0, 2, 4, 6].map((n) => ({ first: first + n, width: 2 })),
+          })
+        ).status,
+        201,
+      );
+    }
+    const save = async (first) => {
+      const { inputs, name } = h.engine.session().sources[1];
+      inputs[3].first = first;
+      const r = await h.call('PATCH', '/api/sources/src-2', { name, inputs });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(r.body.inputs[3].first, first);
+    };
+    const writes = t.mock.method(h.store, 'save');
+    const before = h.langs[0].commands().length;
+    for (let i = 0; i < 5; i++) await save(15);
+    assert.equal(h.langs[0].commands().length, before);
+    assert.equal(reports.length, 2);
+    assert.equal(writes.mock.callCount(), 0);
+    await save(17);
+    await save(17);
+    fail = true;
+    await save(15);
+    await new Promise(setImmediate);
+    fail = false;
+    await save(15);
+    await save(15);
+    assert.deepEqual(
+      reports.map((r) => r.at(-1)),
+      [7, 15, 17, 15, 15],
+    );
+    assert.equal(writes.mock.callCount(), 2);
+    assert.equal(h.langs.length, 1);
+  },
+);
+
+test('un PATCH suivi du même PATCH répond même si la publication ASIO ne finit pas', { timeout: 5000 }, async (t) => {
+  let finish;
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    publishInputs: async (session) => {
+      if (session.sources[0]?.inputs[0].first === 9)
+        await new Promise((resolve) => {
+          finish = resolve;
+        });
+    },
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio } });
+  t.after(() => {
+    finish?.();
+    return h.close();
+  });
+  const created = await h.call('POST', '/api/sources', NEW);
+  const inputs = [{ id: created.body.inputs[0].id, first: 9, width: 2 }];
+  for (let i = 0; i < 3; i++) assert.equal((await h.call('PATCH', '/api/sources/src-1', { inputs })).status, 200);
+  assert.equal(typeof finish, 'function');
+});

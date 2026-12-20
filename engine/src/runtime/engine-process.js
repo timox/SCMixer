@@ -352,6 +352,11 @@ export class EngineProcess extends EventEmitter {
       beatOff: (ctx) => this.#beatOff(ctx),
       acceptLaneSpectrum: (ctx, wanted, reply) => this.#acceptLaneSpectrum(ctx, wanted, reply),
       save: (session) => this.#store.save(session),
+      retryInputs: (ctx) => {
+        if (!ctx.activationFailed) return;
+        this.#activateInputs(ctx, this.#session);
+        if (ctx.routesPending) this.#applyRoutes(ctx, ctx.activation);
+      },
       inputCapacity: () => this.#bootInputs,
       restartForInputs: (session, inputs) => this.#restartForInputs(session, inputs),
       commit: (session, { ctx, meterIds, nextMeterId, portsChanged }) => {
@@ -382,16 +387,7 @@ export class EngineProcess extends EventEmitter {
             `Publication scsynth PID ${this.#scsynthPid} · entrées ajoutées ${added.join(', ') || '—'} · retirées ${removed.join(', ') || '—'}`,
           );
         }
-        const published = activateInputs
-          ? this.#publishTimoxInputs(session)
-              .then(() => true)
-              .catch((error) => {
-                if (ctx.activation === published) ctx.activationFailed = true;
-                if (this.#ctx === ctx && this.#session === session)
-                  this.#journalAppend('timoxVasio', 'Configuration ASIO non confirmée : ' + error.message);
-                return false;
-              })
-          : null;
+        if (activateInputs) this.#activateInputs(ctx, session);
         if (!activateInputs) {
           try {
             this.#timoxVasio.updateRouting?.(session, this.#scsynthPid);
@@ -400,11 +396,7 @@ export class EngineProcess extends EventEmitter {
             this.#journalAppend('timoxVasio', error.message);
           }
         }
-        if (published) {
-          ctx.activation = published;
-          ctx.activationFailed = false;
-        }
-        if (routesChanged || (published && ctx.routesPending)) {
+        if (routesChanged || (activateInputs && ctx.routesPending)) {
           ctx.routesPending = true;
           this.#applyRoutes(ctx, ctx.activation);
         }
@@ -589,6 +581,20 @@ export class EngineProcess extends EventEmitter {
 
   vizIndex(id) {
     return this.#ctx?.viz?.get(id) ?? null;
+  }
+
+  #activateInputs(ctx, session) {
+    const published = this.#publishTimoxInputs(session)
+      .then(() => true)
+      .catch((error) => {
+        if (ctx.activation === published && this.#ctx === ctx) {
+          ctx.activationFailed = true;
+          this.#journalAppend('timoxVasio', 'Configuration ASIO non confirmée : ' + error.message);
+        }
+        return false;
+      });
+    ctx.activation = published;
+    ctx.activationFailed = false;
   }
 
   async #publishTimoxInputs(session) {
@@ -1297,7 +1303,8 @@ export class EngineProcess extends EventEmitter {
     return this.#serializeMutation(() => {
       if (!['stopped', 'failed', 'waitingTimox'].includes(this.#status)) return this.#applyMutation(fn);
       // The audio graph is restored from the latest saved session once the driver is ready.
-      const { session } = fn(structuredClone(this.#session), { meterIdFor: () => 0 });
+      const { session, unchanged } = fn(structuredClone(this.#session), { meterIdFor: () => 0 });
+      if (unchanged && this.#status !== 'waitingTimox') return structuredClone(this.#session);
       assertSessionFitsSizing(session, this.#sizing);
       // Pendant l’attente, scsynth est déjà lancé. Republier les noms ne redimensionne pas ses bus.
       if (this.#status === 'waitingTimox') {

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { SOURCE_STAGES, BAND_GROUPS, SourcePatch } from '../../contract/schemas.js';
 import { stageResponse } from './curve-response.js';
@@ -135,6 +136,7 @@ export function registerSourceRoutes(api, engine) {
         const before = find(current, id);
         const next = patchSource(current, id, req.body, device.inputChannelCount);
         const after = find(next, id);
+        if (isDeepStrictEqual(before, after)) return { session: current, unchanged: true };
         const moved = !sameInputRouting(before, after);
         // ~mxReplaceSource construit d'abord les SynthDefs de la nouvelle largeur (jusqu'à environ 9 s pour 256, l'ancienne chaîne reste audible),
         // puis fait descendre l'ancienne chaîne et monter la nouvelle dans un seul bundle.
