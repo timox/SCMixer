@@ -253,6 +253,7 @@ export class TimoxVasioClient extends EventEmitter {
   #routingSocket = null;
   #routingReconnect = null;
   #routingPayload = null;
+  #manageInputs = false;
   #routingRevision = 0;
   #activation = null;
   #commandSeq = 0;
@@ -309,9 +310,12 @@ export class TimoxVasioClient extends EventEmitter {
   }
 
   async prepareChannels(sclangPid, inputs, outputs) {
+    this.#manageInputs = false;
     const reply = await this.#command('client.routing.prepare', { sclangPid, inputs, outputs });
-    if (reply.success && reply.result?.accepted && reply.result.inputs === inputs && reply.result.outputs === outputs)
+    if (reply.success && reply.result?.accepted && reply.result.inputs === inputs && reply.result.outputs === outputs) {
+      this.#manageInputs = reply.result.manageInputs === true;
       return true;
+    }
     if (reply.error?.code === 'INVALID_CONFIGURATION' && reply.error?.message === 'Unsupported command') return false;
     throw notReady('Préparation ASIO non confirmée : ' + (reply.error?.message ?? 'capacité différente'));
   }
@@ -319,7 +323,7 @@ export class TimoxVasioClient extends EventEmitter {
   async publishInputs(session, processId) {
     if (!positiveInt(processId)) throw notReady('PID scsynth invalide pour déclarer ses entrées TimoxVasio.');
     const sources = reportedInputs(session, this.#inputDevice);
-    if (sources.length === 0) {
+    if (sources.length === 0 && !this.#manageInputs) {
       this.clearRouting();
       return;
     }
@@ -341,7 +345,7 @@ export class TimoxVasioClient extends EventEmitter {
   /** Actualisation après persistance et acquittement DSP, sans attendre les callbacks audio. */
   updateRouting(session, processId) {
     if (!positiveInt(processId)) return;
-    if (!session.sources.length) {
+    if (!session.sources.length && !(this.#manageInputs && this.#routingPayload?.processId === processId)) {
       this.clearRouting();
       return;
     }
@@ -487,8 +491,9 @@ export class TimoxVasioClient extends EventEmitter {
     try {
       const body = await this.#readState();
       if (this.#activation !== a || a.phase !== 'attach') return;
-      this.#checkBody(body);
-      this.#observe('devices.changed', body);
+      const engine = this.#checkBody(body);
+      this.#observe('engine.status', engine);
+      if (this.#activation === a) this.#observe('devices.changed', body);
     } catch (error) {
       if (this.#activation === a && a.phase === 'attach') this.#cancelActivation(error.message);
     }
@@ -510,7 +515,11 @@ export class TimoxVasioClient extends EventEmitter {
       JSON.stringify({
         id: 'scmixer-inputs-' + revision,
         command: 'client.routing.publish',
-        payload: { ...this.#routingPayload, revision },
+        payload: {
+          ...this.#routingPayload,
+          revision,
+          ...(this.#manageInputs && this.#routingPayload.processStart ? { manageInputs: true } : {}),
+        },
       }),
     );
   }
@@ -537,6 +546,10 @@ export class TimoxVasioClient extends EventEmitter {
   #observe(event, data, check = true) {
     const a = this.#activation;
     if (!a || !data) return;
+    if (event === 'engine.status' && data.state === 'error')
+      return this.#cancelActivation(
+        'TimoxVasio en erreur : ' + (data.lastError?.message ?? data.lastError ?? 'cause non renseignée'),
+      );
     const p = this.#routingPayload;
     if (a.phase === 'read') {
       a.events.delete(event);
