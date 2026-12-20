@@ -251,6 +251,7 @@ int main(int argc, char *argv[])
     const QString scDir = installRoot.filePath(QStringLiteral("supercollider"));
     // Service lancé par l'interface : il est arrêté à la sortie, aucun processus Node ne reste actif.
     qint64 managedPid = 0;
+    bool reusedService = false;
     if (!checking && envUrl.isEmpty()
         && QFileInfo::exists(QDir(engineDir).filePath(QStringLiteral("tools/engine-launcher.mjs")))
         && QFileInfo::exists(QDir(scDir).filePath(QStringLiteral("sclang.exe")))) {
@@ -277,7 +278,9 @@ int main(int argc, char *argv[])
             return 1;
         }
         // Un service réutilisé reste sous la responsabilité de son lanceur.
-        managedPid = process.readAllStandardOutput().trimmed().toLongLong();
+        const auto service = process.readAllStandardOutput().trimmed();
+        managedPid = service.toLongLong();
+        reusedService = service == "0";
     } else if (!checking && envUrl.isEmpty()) {
         startupLog(QStringLiteral("Connexion au service SCMixer local"));
     }
@@ -391,7 +394,8 @@ int main(int argc, char *argv[])
     } else {
         startupLog(QStringLiteral("Qt/QML : thème introuvable, police système conservée"));
     }
-    engine.setInitialProperties({{QStringLiteral("ownsService"), managedPid > 0}});
+    engine.setInitialProperties(
+        {{QStringLiteral("ownsService"), managedPid > 0}, {QStringLiteral("reusedService"), reusedService}});
     engine.loadFromModule("SCMixer.Desktop", "Main");
     if (engine.rootObjects().isEmpty()) {
         const QString message = QStringLiteral("Qt/QML : le module SCMixer.Desktop/Main ne s'est pas chargé.");

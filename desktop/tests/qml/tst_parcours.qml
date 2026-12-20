@@ -137,6 +137,28 @@ TestCase {
         quitCommands.ack(true, "")
         tryCompare(fenetre, "visible", false)
     }
+    function test_moteurRetrouve() {
+        quitCommands.calls = 0
+        fenetre.ownsService = false
+        fenetre.engineCommands = quitCommands
+        const banner = findChild(fenetre, "recovered-engine")
+        verify(!banner.visible)
+        fenetre.reusedService = true
+        tryCompare(banner, "visible", true)
+        mouseClick(findChild(banner, "keep-engine"))
+        tryCompare(banner, "visible", false)
+        compare(quitCommands.calls, 0)
+        fenetre.reusedService = true
+        const stop = findChild(banner, "stop-recovered")
+        tryCompare(stop, "visible", true)
+        mouseClick(stop)
+        compare(quitCommands.calls, 0)
+        mouseClick(stop)
+        compare(quitCommands.calls, 1)
+        quitCommands.ack(true, "")
+        tryCompare(banner, "visible", false)
+        verify(fenetre.visible)
+    }
     function test_serviceExterne_data() {
         return [{tag: "menu", menu: true}, {tag: "fenêtre", menu: false}]
     }

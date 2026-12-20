@@ -13,6 +13,8 @@ Rectangle {
     property var commands: null
     property var store: null
     property bool connected: false
+    property bool reusedService: false
+    signal serviceKept()
     property var notifications: null
     property string workspaceError: ""
     property string primaryText: ""
@@ -44,6 +46,43 @@ Rectangle {
     onWorkspaceErrorChanged: if (workspaceError) notifications?.reportError(workspaceError)
 
     implicitHeight: Theme.toolbarHeight + (alerts.visible ? alerts.implicitHeight + Theme.space1 : 0)
+                    + (recovery.visible ? recovery.implicitHeight + Theme.space2 : 0)
+    RowLayout {
+        id: recovery
+        objectName: "recovered-engine"
+        visible: bar.reusedService && bar.connected && (bar.running || bar.status === "waitingTimox")
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Theme.space3
+        y: Theme.toolbarHeight + Theme.space1
+        Text {
+            Layout.fillWidth: true
+            color: Theme.textPrimary
+            font.pixelSize: Theme.fontNormal
+            wrapMode: Text.Wrap
+            text: qsTr("Moteur déjà lancé. Fermer cette fenêtre le laisse actif. L’arrêt coupe le son et libère les ports ASIO.")
+        }
+        ActionButton {
+            objectName: "keep-engine"
+            label: qsTr("Garder actif")
+            onClicked: bar.serviceKept()
+        }
+        ConfirmButton {
+            objectName: "stop-recovered"
+            property bool pending: false
+            enabled: !!bar.commands && !pending
+            text: qsTr("Arrêter le moteur")
+            confirmText: qsTr("Couper le son ?")
+            onConfirmed: {
+                pending = true
+                bar.commands.stop(bar, (ok, message) => {
+                    pending = false
+                    if (ok) bar.serviceKept()
+                    else bar.notifications?.reportError(message)
+                })
+            }
+        }
+    }
     color: Theme.bgPanel
     Rectangle { y: Theme.toolbarHeight - 1; width: parent.width; height: 1; color: Theme.borderHairline }
     InsertFailureBanner {
