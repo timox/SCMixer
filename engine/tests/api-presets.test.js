@@ -141,3 +141,55 @@ test('presets : suppression, inconnu, nom invalide, moteur arrêté', async (t) 
   assert.equal(r.status, 409);
   assert.equal(r.body.error.code, 'ENGINE_NOT_RUNNING');
 });
+
+test('Mixxx crée un modèle indépendant, quatre paires et deux traitements par platine', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const post = (path, body) => h.call('POST', '/api/presets' + path, body);
+  const before = (await h.call('GET', '/api/state')).body;
+  const saved = await post('', { name: 'Mixxx', template: 'fourStereo' });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  assert.equal(saved.body.withOutputs, true);
+  assert.deepEqual(snapshot((await h.call('GET', '/api/state')).body), snapshot(before));
+  const applied = await post('/' + saved.body.id + '/apply');
+  assert.equal(applied.status, 200, JSON.stringify(applied.body).slice(0, 200));
+  const session = h.store.load();
+  assert.deepEqual(
+    session.sources.map((s) => s.inputs.map((i) => [i.first, i.width])),
+    [1, 3, 5, 7].map((n) => [[n, 2]]),
+  );
+  for (const source of session.sources) {
+    assert.equal(source.processing.mix.volume, 1);
+    assert.equal(source.processing.mix.cue, 0);
+    const lane = session.lanes.find((l) => l.sourceId === source.id);
+    assert.deepEqual(
+      lane.steps.filter((s) => s.custom).map((s) => [s.variant.name, s.bypass]),
+      [
+        ['SC-DSP - DJ EQ 4', false],
+        ['SC-DSP - DJ VCF', true],
+      ],
+    );
+  }
+});
+
+test('Les modèles rétablissent les paires physiques et les déconnexions, les presets classiques les conservent', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const set = async (output, endpointId) =>
+    assert.equal((await h.call('PUT', '/api/outputs/' + output + '/destination', { endpointId })).status, 200);
+  const a = 'physical:rme:output:5',
+    b = 'physical:rme:output:7';
+  for (const template of ['session', 'fourStereo', undefined]) {
+    await set('master', a);
+    await set('cue', null);
+    const saved = await h.call('POST', '/api/presets', { name: 'Sorties', template });
+    assert.equal(saved.status, 201);
+    const listed = (await h.call('GET', '/api/presets')).body.find((p) => p.id === saved.body.id);
+    assert.equal(!!listed.withOutputs, !!template);
+    await set('master', null);
+    await set('cue', b);
+    const applied = await h.call('POST', '/api/presets/' + saved.body.id + '/apply');
+    assert.equal(applied.status, 200);
+    assert.deepEqual(applied.body.outputDestinations, template ? { master: a, cue: null } : { master: null, cue: b });
+  }
+});

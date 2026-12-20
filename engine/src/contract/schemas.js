@@ -450,7 +450,7 @@ export const Session = z.strictObject({
   lanes: z.lazy(() => Lanes),
 });
 
-export const PresetCreate = z.strictObject({ name: name() });
+export const PresetCreate = z.strictObject({ name: name(), template: z.enum(['session', 'fourStereo']).optional() });
 
 /** Bancs de mesure : méthodes du banc EQ (bruit rose à la place de Master) et durée du banc compresseur. */
 export const EQ_BENCH_METHODS = ['legacyStack', 'threeBand'];

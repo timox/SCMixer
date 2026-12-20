@@ -14,6 +14,7 @@ public:
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE quint64 save(const QString &name);
+    Q_INVOKABLE quint64 saveModel(const QString &name, bool mixxx);
     Q_INVOKABLE void load(const QString &id);
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void dismissError() { setError({}); }

@@ -194,3 +194,14 @@ SuperCollider est distribué sous licence GPL version 3 (`COPYING`, copié dans 
 ## Livraisons
 
 [Télécharger la dernière version publiée](https://github.com/timox/SCMixer/releases/latest) · [Consulter les vérifications automatisées](https://github.com/timox/SCMixer/actions/workflows/ci.yml) · [Construire un installeur](docs/workflows.md)
+
+### Mixxx en mixage externe
+
+1. Dans Mixxx, choisir le mixage externe et affecter les platines 1 à 4 aux paires 1–2, 3–4, 5–6 et 7–8. Acheminer séparément ces huit canaux vers les entrées correspondantes de SCMixer. Éviter un second trajet direct au Master.
+2. Choisir les sorties Master et Cue dans SCMixer. Dans **Session**, cliquer sur **Créer le modèle Mixxx**. Le modèle garde ces sorties. Cette création laisse le mix en cours intact.
+3. Baisser le niveau d’écoute avant de confirmer **Appliquer**. Les quatre faders démarrent à 0 dB et la somme peut saturer. Tester une platine à la fois, puis les quatre ensemble.
+4. Ajuster les cartes dans **Couloirs**. Pour conserver le résultat, donner un nom et choisir **Enregistrer comme modèle**. L’application remplace la session et rétablit aussi les destinations physiques, y compris les déconnexions. Si la paire manque, vérifier le routage TimoxVasio. **Sauvegarder la session** conserve le fonctionnement des presets classiques, qui laissent les destinations physiques actuelles en place au rappel.
+
+Chaque platine reçoit DJ EQ 4 neutre puis DJ VCF contourné. Le Cue est à zéro et suit le volume de la voie une fois ouvert. Le crossfader est sans affectation. DJ Crossfader et DJ Monitor sont des gains par branche disponibles en bibliothèque. Le modèle ne lie pas leurs commandes et ne fournit ni préécoute indépendante du fader ni deux filtres partagés. Il ne configure pas Mixxx ou son contrôleur. Les traitements sont des approximations numériques [documentées et testées séparément](https://github.com/timox/SC-DSP/blob/f391f7b543b6db098a3f8578ec3b7834394a93e7/DJ.md). Aucune équivalence sonore avec une Xone:92 matérielle n’a été mesurée.
+
+[Guide des quatre platines, du rappel et de l’API](docs/mixxx-timoxvasio-scmixer.md#mixage-externe-sur-quatre-platines) · [Étude comparative DJM-600](docs/essai-djm600.md)

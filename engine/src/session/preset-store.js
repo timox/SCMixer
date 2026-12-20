@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { SourceIdentity, OutputChannels, PresetCreate } from '../contract/schemas.js';
+import { SourceIdentity, OutputChannels, OutputDestinations, PresetCreate } from '../contract/schemas.js';
 import { ApiError, codes } from '../contract/errors.js';
 import { checkLaneOwners, migrateLegacyOutputFields, validateChannels } from './session-model.js';
 import { writeJsonAtomic } from './atomic-file.js';
@@ -24,6 +24,7 @@ const PresetFile = z.strictObject({
   content: z.strictObject({
     sources: z.array(SourceIdentity),
     outputChannels: OutputChannels.default({ master: 1, cue: 3 }),
+    outputDestinations: OutputDestinations.optional(),
     lanes: Lanes,
   }),
 });
@@ -75,8 +76,8 @@ export class PresetStore {
       const m = FILE.exec(f);
       if (!m) continue;
       try {
-        const { id, name, createdAt } = this.read(m[1]);
-        out.push({ id, name, createdAt });
+        const { id, name, createdAt, content } = this.read(m[1]);
+        out.push({ id, name, createdAt, ...(content.outputDestinations && { withOutputs: true }) });
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
       }
@@ -105,7 +106,7 @@ export class PresetStore {
     return max;
   }
 
-  create(name, session) {
+  create(name, session, withOutputs = false) {
     const fmt = (r) => r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; ');
     const parsed = PresetCreate.safeParse({ name });
     if (!parsed.success) throw fail('VALIDATION', `Preset invalide (${fmt(parsed)})`);
@@ -113,6 +114,7 @@ export class PresetStore {
     const content = PresetFile.shape.content.safeParse({
       sources: stored.sources,
       outputChannels: stored.outputChannels,
+      ...(withOutputs && { outputDestinations: stored.outputDestinations }),
       lanes: stored.lanes,
     });
     if (!content.success) throw fail('VALIDATION', `Contenu de preset invalide (${fmt(content)})`);

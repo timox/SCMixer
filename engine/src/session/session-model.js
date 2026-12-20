@@ -376,8 +376,11 @@ export function replaceSessionContent(session, content) {
     nextSourceSeq: Math.max(session.nextSourceSeq, seq),
     sources: clone(sources),
     outputChannels: parse(shape.outputChannels, content?.outputChannels, 'Canaux de sortie'),
-    // Les paires physiques dépendent de la machine : un preset ne les change pas.
-    outputDestinations: { master: null, cue: null, ...session.outputDestinations },
+    // Seuls les modèles explicites contiennent les paires physiques, y compris les déconnexions.
+    outputDestinations:
+      content.outputDestinations === undefined
+        ? { master: null, cue: null, ...session.outputDestinations }
+        : parse(shape.outputDestinations, content.outputDestinations, 'Sorties physiques'),
     lanes: clone(lanes),
   };
   const result = materialize(incoming, session);
