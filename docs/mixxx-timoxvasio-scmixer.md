@@ -24,19 +24,41 @@ flowchart LR
 
 Si ASIO n’est pas proposé par votre édition de Mixxx, la copie du son partagé du processus par un pont WASAPI TimoxVasio peut servir de source, lorsque le moteur et Windows l’autorisent. Cette copie ne transforme pas automatiquement le casque en sortie indépendante et ne remplace pas le choix d’un périphérique Windows fonctionnel. Ce parcours n’a pas été testé ici.
 
-## Mixage externe
+## Mixage externe sur quatre platines
 
-Pour mixer les platines dans SCMixer, affectez chaque platine à une paire différente dans Mixxx, puis chaque paire à une source différente. Le crossfader et le mixage principal sont alors à organiser en fonction de ce trajet : ne présumez pas que le Master interne Mixxx reste la source à utiliser.
+Le modèle **Mixxx · 4 platines** prépare quatre entrées stéréo dans SCMixer. Il conserve les paires de sortie choisies et crée des traitements Master et Cue avec leurs réglages initiaux. Pour garder votre mix précédent avec ses réglages et ses sorties physiques, donnez-lui un nom dans **Session** et choisissez **Enregistrer comme modèle** avant de continuer.
 
-```mermaid
-flowchart LR
-    D1[Mixxx platine 1] --> P1[Paire ASIO 1]
-    D2[Mixxx platine 2] --> P2[Paire ASIO 2]
-    P1 --> S1[Source SCMixer 1]
-    P2 --> S2[Source SCMixer 2]
-    S1 --> M[Master / Cue SCMixer]
-    S2 --> M
-```
+1. Dans Mixxx, ouvrez **Préférences → Matériel sonore**. Affectez une sortie à chaque platine en mixage externe. Vérifiez que le pilote choisi expose huit canaux. Évitez de doubler le trajet en envoyant aussi le Master de Mixxx aux enceintes.
+2. Dans TimoxVasio, reliez chaque paire de Mixxx aux entrées correspondantes de SCMixer. Le modèle ne crée pas les connexions de Mixxx dans le pilote.
+
+| Sortie Mixxx | Entrées SCMixer | Couloir |
+| --- | --- | --- |
+| Platine 1 | 1–2 | Platine 1 |
+| Platine 2 | 3–4 | Platine 2 |
+| Platine 3 | 5–6 | Platine 3 |
+| Platine 4 | 7–8 | Platine 4 |
+
+3. Choisissez les sorties physiques Master et Cue dans SCMixer. Dans **Session**, cliquez sur **Créer le modèle Mixxx**. Le nouveau modèle apparaît dans la liste. La session active continue de jouer.
+4. Baissez le niveau d’écoute avant de confirmer **Appliquer**. Les quatre faders démarrent à 0 dB et la somme peut saturer. Le rappel remplace toute la session. Si une paire physique mémorisée manque, vérifiez le routage et choisissez à nouveau la sortie.
+5. Lancez une seule platine. Contrôlez ses canaux gauche et droit, puis le Master. Répétez pour les autres platines. Pour vérifier l’indépendance, ajustez le grave de la platine 2, puis activez son VCF dans **Couloirs**. Utilisez **Afficher** pour retrouver les traitements contournés. Les trois autres voies doivent rester inchangées.
+
+### Ce que fait le modèle
+
+Chaque voie suit le trajet Entrée → DJ EQ 4 neutre → DJ VCF contourné → Mix. Le départ Master est ouvert et le Cue coupé. Le Cue suit le volume de la voie. Descendre son fader coupe donc aussi cette écoute. Pour préécouter indépendamment du fader, utilisez une sortie casque séparée de Mixxx si votre configuration le permet.
+
+Les DSP cherchent à se rapprocher de certaines commandes de la Xone:92. Ici, chaque voie possède son filtre. Les deux filtres partagés de la console, la préécoute avant fader et la commande commune X/Y restent à réaliser. Le crossfader est sans affectation. DJ Crossfader et DJ Monitor agissent chacun sur une branche et se trouvent dans la bibliothèque. Aucune comparaison avec une console physique ni validation de bout en bout avec Mixxx et le pilote de votre poste n’a été effectuée.
+
+### Rappel et API
+
+| Action dans Session | Corps JSON envoyé à POST `/api/presets` | Sorties physiques lors du rappel |
+| --- | --- | --- |
+| Sauvegarder la session | `{"name":"Répétition"}` | Les destinations du poste restent en place |
+| Enregistrer comme modèle | `{"name":"Scène","template":"session"}` | Restaure les destinations enregistrées, même déconnectées |
+| Créer le modèle Mixxx | `{"name":"Mixxx · 4 platines","template":"fourStereo"}` | Restaure celles choisies à la création du modèle |
+
+Ces trois commandes enregistrent un nouvel élément. `GET /api/presets` indique les modèles par `withOutputs: true`. Pour appliquer un modèle avec le moteur démarré, utilisez `POST /api/presets/{id}/apply` avec son identifiant. Cet appel remplace la session directement. La confirmation en deux temps appartient à l’interface.
+
+[Manuel Mixxx](https://manual.mixxx.org/) · [Fiches SC-DSP, sources et protocole de mesure](https://github.com/timox/SC-DSP/blob/f391f7b543b6db098a3f8578ec3b7834394a93e7/DJ.md)
 
 ## Contrôler le résultat
 

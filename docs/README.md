@@ -9,7 +9,11 @@
 - [Parcours illustré de Renoise au Master et publication d’une variante DSP](renoise-carte-et-dsp.md)
 - [Consulter les captures de l’application](captures.md)
 
+- [Utiliser le modèle quatre platines et rappeler les sorties physiques](mixxx-timoxvasio-scmixer.md#mixage-externe-sur-quatre-platines)
+
 ## Comprendre et vérifier le fonctionnement
+
+- [Essai DJM-600 et limites des sources](essai-djm600.md)
 
 - [Ordre des traitements](modele-traitement-audio.md) et [publication des tranches dans TimoxVasio](timoxvasio-console-publication.md)
 - [Moteur](../engine/README.md), [API](../engine/openapi.yaml) et [événements](design/pilotage-evenements/evenements.md)
