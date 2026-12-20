@@ -35,7 +35,10 @@ Item {
         property string error: ""
         property string loaded: ""
         signal saved(double request, string name)
+        property string modelName: ""
+        property bool mixxx: false
         function save(name) { return 7 }
+        function saveModel(name, dj) { modelName = name; mixxx = dj; return 8 }
         function load(id) { loaded = id }
         function refresh() {}
     }
@@ -186,6 +189,20 @@ Item {
             field.text = "Nouveau nom";
             presetModel.saved(7, "Soirée");
             compare(field.text, "Nouveau nom");
+        }
+
+        function test_modelsRequireSeparateApply() {
+            presetModel.loaded = "";
+            var field = child(presets, "field-preset-name");
+            field.text = "Soirée";
+            child(presets, "create-mixxx").clicked();
+            verify(presetModel.mixxx);
+            compare(presetModel.modelName, "Mixxx · 4 platines");
+            compare(field.text, "Soirée");
+            child(presets, "save-model").clicked();
+            verify(!presetModel.mixxx);
+            compare(presetModel.modelName, "Soirée");
+            compare(presetModel.loaded, "");
         }
 
         function test_applyNeedsConfirmation() {

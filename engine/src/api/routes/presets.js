@@ -1,3 +1,4 @@
+import { mixxxSession } from '../../session/mixxx.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
 import { assertModelsAvailable } from '../../contract/models.js';
@@ -23,10 +24,11 @@ export function registerPresetRoutes(api, engine, presets) {
   api.post(
     '/presets',
     route(async (req, res) => {
-      const { name } = parse(PresetCreate, req.body, 'Preset');
-      const { id, createdAt } = presets.create(name, await engine.presetSession());
+      const { name, template } = parse(PresetCreate, req.body, 'Preset');
+      const session = template === 'mixxx' ? mixxxSession(engine.session()) : await engine.presetSession();
+      const { id, createdAt } = presets.create(name, session, !!template);
       changed(id);
-      res.status(201).json({ id, name, createdAt });
+      res.status(201).json({ id, name, createdAt, ...(template && { withOutputs: true }) });
     }),
   );
 

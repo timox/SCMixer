@@ -1540,7 +1540,7 @@ paths:
         '200': { description: Presets, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PresetSummary' } } } } }
     post:
       tags: [Presets]
-      summary: Enregistre la session courante (sources, réglages, Master, Cue) ; moteur arrêté ou démarré
+      summary: Enregistre un preset ou crée un modèle avec les sorties physiques
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/PresetCreate' } } }
@@ -1561,6 +1561,7 @@ paths:
       tags: [Presets]
       summary: Remplace toute la session par le contenu du preset, en une seule mutation
       description: >
+        Un modèle (withOutputs) rétablit aussi les destinations physiques Master et Cue, même déconnectées.
         Contenu validé avant tout code sclang (canaux, identifiants, modèles disponibles) : un preset invalide
         est refusé en bloc, session et fichier inchangés. Sources absentes du preset : retrait en fondu ;
         sources conservées : remplacement en fondu enchaîné (~mxReplaceSource) ; sources nouvelles : ajout en
@@ -2473,6 +2474,10 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 60 }
+        template:
+          type: string
+          enum: [session, mixxx]
+          description: "Sans ce champ, preset classique sans destinations physiques. session mémorise aussi les sorties physiques. mixxx prépare quatre platines stéréo sur 1–8 avec les sorties actuelles, sans appliquer le modèle."
     PresetSummary:
       type: object
       required: [id, name, createdAt]
@@ -2480,6 +2485,7 @@ components:
         id: { type: string, pattern: '^preset-[1-9][0-9]*$' }
         name: { type: string }
         createdAt: { type: string, format: date-time }
+        withOutputs: { type: boolean, description: "Restaure aussi les destinations physiques Master et Cue." }
     EqBench:
       type: object
       additionalProperties: false
