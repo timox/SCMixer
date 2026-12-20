@@ -1,8 +1,44 @@
+#include <cmath>
 #include "ProbeLog.h"
 #include <QtTest>
 class TestProbeLog : public QObject
 {
     Q_OBJECT
+    static QUrl fixture(const QString &path, int delay = 0)
+    {
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly))
+            return {};
+        QDataStream out(&f);
+        out.setByteOrder(QDataStream::LittleEndian);
+        out.setFloatingPointPrecision(QDataStream::SinglePrecision);
+        f.write("RIFF");
+        out << quint32(32036);
+        f.write("WAVEfmt ");
+        out << quint32(16) << quint16(3) << quint16(1) << quint32(8000) << quint32(32000) << quint16(4) << quint16(32);
+        f.write("data");
+        out << quint32(32000);
+        for (int i = 0; i < 8000; ++i) {
+            const auto t = (i - delay) * 6.283185307179586 / 8000;
+            out << float(delay == 0 ? .5 * std::sin(300 * t) + .005 * std::sin(600 * t) : (i - delay == 100 ? .8 : 0));
+        }
+        return QUrl::fromLocalFile(path);
+    }
+private slots:
+    void wave()
+    {
+        QTemporaryDir tmp;
+        QVariantMap o{{"a", fixture(tmp.filePath("sine.wav"))}, {"channel", 1}, {"first", 300}};
+        ProbeLog log;
+        log.analyzeWave(o);
+        QTRY_VERIFY(!log.busy());
+        QVERIFY2(log.reportText().contains("THD H2–H10 1 %"), qPrintable(log.reportText()));
+        o["channel"] = 2;
+        QVERIFY(ProbeLog::wave(o).contains("invalide"));
+        o["channel"] = 1;
+        o["ms"] = 1;
+        QVERIFY(ProbeLog::wave(o).contains("seconde"));
+    }
 private slots:
     void filtersAndCloses()
     {

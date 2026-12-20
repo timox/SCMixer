@@ -91,6 +91,10 @@ Rectangle {
             onTriggered: probe.view.openHistory()
         }
         LaneMapMenuItem {
+            text: qsTr("Analyser un WAV…")
+            onTriggered: probe.view.openWave()
+        }
+        LaneMapMenuItem {
             text: qsTr("Choisir les mesures affichées…")
             onTriggered: details.open()
         }

@@ -22,6 +22,8 @@ Styled.Dialog {
         onAccepted: panel.path = selectedFile
     }
     property url path
+    property bool requested: false
+    onClosed: requested = false
     contentItem: ColumnLayout {
         Styled.Button {
             enabled: !panel.journal?.busy
@@ -54,7 +56,7 @@ Styled.Dialog {
                 text: panel.journal?.busy ? qsTr("Analyse…") : qsTr("Analyser")
                 enabled: !!panel.journal && !panel.journal.busy && panel.path.toString().length > 0
                     && (!begin.text || begin.acceptableInput) && (!end.text || end.acceptableInput)
-                onClicked: panel.journal.analyze(panel.path,Number(begin.text.replace(",",".")),end.text ? Number(end.text.replace(",",".")) : -1)
+                onClicked: { panel.requested = true; panel.journal.analyze(panel.path,Number(begin.text.replace(",",".")),end.text ? Number(end.text.replace(",",".")) : -1) }
             }
         }
         ScrollView {
@@ -62,7 +64,7 @@ Styled.Dialog {
             Layout.fillHeight: true
             clip: true
             TextArea {
-                text: panel.journal?.reportText ?? ""
+                text: panel.requested ? (panel.journal?.reportText ?? "") : ""
                 color: Theme.textPrimary
                 textFormat: TextEdit.PlainText
                 readOnly: true

@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFutureWatcher>
@@ -33,6 +34,8 @@ public:
     bool busy() const { return analyzing; }
     QString reportText() const { return result; }
     Q_INVOKABLE void analyze(const QUrl &url, double first, double last);
+    Q_INVOKABLE void analyzeWave(const QVariantMap &options);
+    static QString wave(const QVariantMap &options);
     static QString summarize(const QString &path, double first, double last);
     bool active() const { return file.isOpen(); }
     QString status() const { return message; }
@@ -45,6 +48,7 @@ signals:
     void analysisChanged();
 
 private:
+    void run(std::function<QString()> task);
     bool write(QJsonObject line);
     void report(const QString &text);
     QFutureWatcher<QString> watcher;
