@@ -845,3 +845,30 @@ test('erreur avant attachement depuis le snapshot et depuis le WebSocket', async
     mixer.clearRouting();
   }
 });
+
+test('un acquittement retardé ne court-circuite pas la publication suivante', { timeout: 2000 }, async () => {
+  const w = world({ startFlipsTo: null });
+  const client = { pid: 42, processStart: '777' };
+  const state = { ...body(), virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }] };
+  let release;
+  const mixer = mk(w, {
+    fetchImpl: async () => {
+      if (w.wsCommands.length === 1)
+        await new Promise((resolve) => {
+          release = resolve;
+        });
+      return { ok: true, json: async () => state };
+    },
+  });
+  const first = assert.rejects(mixer.publishInputs(publicationSession(), 42), notReady(/remplacée/));
+  await new Promise(setImmediate);
+  assert.equal(w.wsCommands.length, 1);
+  const second = assert.rejects(mixer.publishInputs(publicationSession(), 42), notReady(/annulée/));
+  await first;
+  await new Promise(setImmediate);
+  release();
+  await new Promise(setImmediate);
+  assert.equal(w.wsCommands.length, 2);
+  mixer.clearRouting();
+  await second;
+});

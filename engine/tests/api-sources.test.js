@@ -662,3 +662,35 @@ test('une nouvelle publication reprend les routes en attente de confirmation', {
   await new Promise(setImmediate);
   assert.deepEqual(applied, [0, 2]);
 });
+
+test('une nouvelle destination reprend une confirmation refusée', async (t) => {
+  let attempts = 0;
+  const routes = [];
+  const timoxVasio = {
+    ...fakeTimoxVasio(),
+    publishInputs: async () => {
+      if (++attempts === 1) throw new Error('refus');
+    },
+    physicalOutputs: async () => ({
+      driverId: 'rme',
+      driverName: 'RME',
+      pairs: [{ endpointId: 'physical:rme:output:1', name: 'Out 1 / Out 2', channels: [1, 2] }],
+    }),
+    applyRoutes: async (session) => {
+      routes.push(session.outputDestinations.master);
+      return { feeds: {} };
+    },
+  };
+  const h = await startHarness({ engineOptions: { timoxVasio } });
+  t.after(() => h.close());
+  assert.equal((await h.call('POST', '/api/sources', { inputs: [{ first: 1, width: 2 }] })).status, 201);
+  await new Promise(setImmediate);
+  assert.equal(attempts, 1);
+  assert.equal(
+    (await h.call('PUT', '/api/outputs/master/destination', { endpointId: 'physical:rme:output:1' })).status,
+    200,
+  );
+  await new Promise(setImmediate);
+  assert.equal(attempts, 2);
+  assert.deepEqual(routes, [null, 'physical:rme:output:1']);
+});
