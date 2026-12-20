@@ -344,3 +344,11 @@ Cliquez sur le bloc **Mesures** puis sur **Enregistrer les mesures…**. Le menu
 Gardez la carte ouverte. La perte d’un abonnement enregistré, un changement de canaux ou une déconnexion arrête la prise. La barre d’état permet d’arrêter à tout moment. Une sonde sans nœud actif peut ne produire aucune trame. La fin du journal indique le motif et le nombre total de trames. Son absence indique un fichier potentiellement incomplet.
 
 Le fichier JSONL contient une ligne JSON par événement. L’en-tête donne les noms, identifiants, canaux, fréquences et origine UTC. Les lignes suivantes donnent le temps écoulé en millisecondes à réception sur le poste, le type et les données de mesure ou de changement du graphe. Ce temps inclut la transmission. Il ne permet pas de mesurer un retard à l’échantillon près. Les noms de couloirs peuvent être personnels. Le journal ne contient aucun échantillon audio.
+
+## Comparer deux sondes
+
+Sur une carte de mesure, choisissez **Comparer les sondes…**. Cette carte devient A. Choisissez B dans la liste des autres points visibles, puis **Figer les deux fenêtres** pour lire les écarts B − A. La réception peut être décalée. Les dernières fenêtres reçues ne sont pas un alignement des échantillons. Comparez un passage stable et vérifiez les canaux avant de conclure.
+
+Le recouvrement compare les 31 bandes du signal moyen. Chaque niveau en dB est converti en énergie relative puis divisé par la somme des énergies de la sonde. Le score additionne les minima des deux distributions. Deux spectres de même forme donnent 100 % même si un fader est plus bas. Le silence au plancher de −120 dB rend la comparaison indéterminée. La bande principale est la plus grande contribution commune. Un son en opposition de phase peut être absent de la moyenne stéréo. Vérifiez aussi la corrélation et les niveaux individuels.
+
+Le centre spectral pondère les fréquences par leur énergie. La dominante correspond au maximum. La variation est la distance entre deux répartitions successives de la même sonde (100 moins leur recouvrement). Ces indices décrivent la répartition des bandes, sans prouver un masquage ni une dégradation.

@@ -78,6 +78,10 @@ Rectangle {
             onTriggered: probe.view.setSpectrumPoint(probe.node.point, probe.historyMode ? true : "history")
         }
         LaneMapMenuItem {
+            text: qsTr("Comparer les sondes…")
+            onTriggered: probe.view.compareProbes(probe.pointKey)
+        }
+        LaneMapMenuItem {
             text: qsTr("Enregistrer les mesures…")
             enabled: !!probe.view.probeLog && !probe.view.probeLog.active && !!probe.frame
             onTriggered: probe.view.prepareLog(probe.pointKey)
@@ -275,6 +279,10 @@ Rectangle {
             Styled.Button {
                 text: qsTr("Remettre les compteurs à zéro")
                 onClicked: probe.view.resetProbe(probe.pointKey)
+            }
+            Styled.Button {
+                text: qsTr("Comparer les sondes…")
+                onClicked: { details.close(); probe.view.compareProbes(probe.pointKey) }
             }
             Styled.Button {
                 text: qsTr("Enregistrer les mesures…")

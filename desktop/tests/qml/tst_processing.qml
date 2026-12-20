@@ -1446,6 +1446,12 @@ Rectangle {
                     fakeApi.eventReceived("laneSpectrum",{point:points[0],bands:Array(31).fill(-30),peakDb:peakDb})
                 compare(probe.stats.clips,3)
                 compare(probe.stats.episodes,2)
+                fakeApi.eventReceived("laneSpectrum",{point:points[1],bands:Array(31).fill(-50),peakDb:-3})
+                const panel = view.compareProbes(points[0])
+                panel.second = points[1]
+                tryVerify(() => panel.opened)
+                verify(panel.comparison.percent > 99.99)
+                panel.close()
                 verify(inMap(view,"probe-clip-"+points[0]).text.includes("CLIP 3"))
                 view.resetProbe(points[0])
                 verify(!probe.stats)
