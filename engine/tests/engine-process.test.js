@@ -810,3 +810,23 @@ test('persisted DSP controls and names refresh metadata without activation; refu
     await engine.stop();
   }
 });
+
+test('configuration confirmée sans son : seules les routes attendent la reprise ASIO', async (t) => {
+  let applied = 0;
+  const timoxVasio = Object.assign(new EventEmitter(), fakeTimoxVasio(), {
+    routesReady: false,
+    publishInputs: async () => {},
+    applyRoutes: async () => {
+      applied++;
+      return { feeds: {} };
+    },
+  });
+  const { engine } = setup({ session: sessionWithSource(), timoxVasio });
+  t.after(() => engine.stop());
+  await engine.start();
+  assert.equal(applied, 0);
+  timoxVasio.routesReady = true;
+  timoxVasio.emit('routingActive');
+  await new Promise(setImmediate);
+  assert.equal(applied, 1);
+});

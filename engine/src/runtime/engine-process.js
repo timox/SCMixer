@@ -306,6 +306,12 @@ export class EngineProcess extends EventEmitter {
       timoxVasio ??
       new TimoxVasioClient({ apiUrl, registry: this.#processes.registry, engineExe: timoxVasioEngineExe });
     this.#timoxVasio.on?.('routingError', (message) => this.#journalAppend('timoxVasio', message));
+    this.#timoxVasio.on?.('routingActive', () => {
+      const ctx = this.#ctx;
+      if (!ctx) return;
+      this.#journalAppend('timoxVasio', 'Audio ASIO actif · buffers ouverts et callbacks en progression');
+      if (ctx.routesPending) this.#applyRoutes(ctx, ctx.activation);
+    });
     this.#scDir = scDir;
     this.#measurements = new Measurements(
       {
@@ -382,7 +388,7 @@ export class EngineProcess extends EventEmitter {
               .catch((error) => {
                 if (ctx.activation === published) ctx.activationFailed = true;
                 if (this.#ctx === ctx && this.#session === session)
-                  this.#journalAppend('timoxVasio', 'Activation ASIO non confirmée : ' + error.message);
+                  this.#journalAppend('timoxVasio', 'Configuration ASIO non confirmée : ' + error.message);
                 return false;
               })
           : null;
@@ -531,6 +537,10 @@ export class EngineProcess extends EventEmitter {
     if (!this.#timoxVasio.applyRoutes || !this.#scsynthPid) return Promise.resolve();
     const run = Promise.all([this.#routingRun, after]).then(async ([, confirmed]) => {
       if (this.#ctx !== ctx || confirmed === false || after !== (ctx.activation ?? null)) return;
+      if (this.#timoxVasio.routesReady === false) {
+        ctx.routesPending = true;
+        return;
+      }
       ctx.routesPending = false;
       // Session lue à l'exécution : une application demandée plus tôt prend la dernière session confirmée.
       const session = this.#session;
@@ -591,14 +601,13 @@ export class EngineProcess extends EventEmitter {
     const channels = inputs.join(', ');
     this.#journalAppend(
       'timoxVasio',
-      `attente de l'activation par TimoxVasio des entrées ${channels} de scsynth PID ${this.#scsynthPid}`,
+      `vérification de la configuration des entrées ${channels} de scsynth PID ${this.#scsynthPid}`,
     );
     await this.#timoxVasio.publishInputs(session, this.#scsynthPid);
-    this.#tvInfo = { ...this.#tvInfo, state: 'running' };
     this.#routingChanged();
     this.#journalAppend(
       'timoxVasio',
-      `configuration appliquée : entrées ${channels} actives, canaux ASIO et callbacks confirmés · Master ${session.outputChannels.master}–${session.outputChannels.master + 1} · Cue ${session.outputChannels.cue}–${session.outputChannels.cue + 1}`,
+      `configuration ASIO confirmée · entrées ${channels} · Master ${session.outputChannels.master}–${session.outputChannels.master + 1} · Cue ${session.outputChannels.cue}–${session.outputChannels.cue + 1}`,
     );
   }
 
