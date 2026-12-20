@@ -46,10 +46,15 @@ test('OscListener reçoit un message UDP sur un port choisi par le système', as
   assert.ok(port > 0);
   const got = new Promise((resolve) => listener.once('message', resolve));
   const sock = dgram.createSocket('udp4');
+  const issues = [];
+  listener.on('diagnostic', (message) => issues.push(message));
+  sock.send('invalid', port, '127.0.0.1');
+  sock.send('invalid', port, '127.0.0.1');
   sock.send(oscMessage('/mx/ack', 3, 'ok', 'x'), port, '127.0.0.1');
   const msg = await got;
   sock.close();
   listener.stop();
+  assert.deepEqual(issues, ['Décodage OSC · Adresse OSC invalide']);
   assert.deepEqual(msg, { address: '/mx/ack', args: [3, 'ok', 'x'] });
 });
 

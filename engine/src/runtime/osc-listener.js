@@ -47,16 +47,24 @@ export class OscListener extends EventEmitter {
         resolve();
       });
     });
+    let lastIssue;
+    const report = (stage, error) => {
+      const issue = stage + ' · ' + error.message;
+      if (lastIssue !== issue) this.emit('diagnostic', issue);
+      lastIssue = issue;
+    };
     socket.on('message', (buf) => {
       let message;
       try {
         message = decodeOsc(buf);
-      } catch {
+      } catch (error) {
+        report('Décodage OSC', error);
         return;
       }
+      lastIssue = null;
       this.emit('message', message);
     });
-    socket.on('error', () => {});
+    socket.on('error', (error) => report('Réception OSC', error));
     this.#socket = socket;
     return socket.address().port;
   }

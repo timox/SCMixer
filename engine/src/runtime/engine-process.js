@@ -828,6 +828,9 @@ export class EngineProcess extends EventEmitter {
     );
     ctx.relay = relay;
     let staleStatuses = 0;
+    ctx.listener.on('diagnostic', (message) => {
+      if (this.#ctx === ctx) this.#journalAppend('stderr', message);
+    });
     ctx.listener.on('message', (message) => {
       if (this.#ctx !== ctx) return;
       if (message.address === '/mx/beat') {

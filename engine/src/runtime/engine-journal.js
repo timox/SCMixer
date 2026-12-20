@@ -39,19 +39,29 @@ export class EngineJournal {
 
   /** Ouvre un nouveau bloc horodaté du fichier et renvoie l'écriveur de sortie sclang (fichier et journal). */
   openRun() {
+    let failure;
     const write = (text) => {
       if (!this.#logFile) return;
       try {
         fs.appendFileSync(this.#logFile, text);
-      } catch {
-        /* le journal ne doit jamais faire échouer le moteur */
+      } catch (error) {
+        const cause = error.code || error.message;
+        if (failure !== cause)
+          this.append(
+            'stderr',
+            'Journal disque indisponible · ' + error.message + ' · consultation en mémoire uniquement',
+          );
+        failure = cause;
+        return;
       }
+      if (failure) this.append('service', 'Journal disque · reprise de l’écriture');
+      failure = null;
     };
     if (this.#logFile) {
       try {
         fs.mkdirSync(path.dirname(this.#logFile), { recursive: true });
       } catch {
-        /* idem */
+        /* La tentative d’écriture signalera le fichier inaccessible. */
       }
     }
     write(`\n===== ${new Date().toISOString()} démarrage du moteur =====\n`);
