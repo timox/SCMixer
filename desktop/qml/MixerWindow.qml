@@ -229,6 +229,7 @@ FenetrePanneaux {
         appliquerDisposition()
     }
     property bool ownsService: true
+    property bool reusedService: false
     property bool quitRequested: false
     property bool stopForQuitPending: false
     property bool quitConfirmed: false
@@ -262,6 +263,7 @@ FenetrePanneaux {
     Connections {
         target: win.store
         function onEngineChanged() {
+            if (["stopped", "failed"].includes(win.store.engine.status)) win.reusedService = false
             if (win.quitRequested) Qt.callLater(win.finishQuit)
         }
     }
@@ -500,6 +502,8 @@ FenetrePanneaux {
 
     header: EngineBar {
         id: commonBar
+        reusedService: win.reusedService
+        onServiceKept: win.reusedService = false
         notifications: win.engineLog
         recordingResource: win.recordingResource
         objectName: "engine-bar"
