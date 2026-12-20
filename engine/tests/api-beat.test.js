@@ -87,3 +87,68 @@ test('tempo : validation des canaux, horloge unique, relais et arrêt explicite 
   assert.deepEqual(frames.at(-1), { mode: 'off' });
   assert.equal((await set(config)).status, 409);
 });
+
+test('tempo sans MIDI : journal par transition et absence de trame distincte du silence', async (t) => {
+  const h = await startHarness({ lang: { reply: (code) => (code.includes('~mxBeatStart.') ? 'ok' : undefined) } });
+  t.after(() => h.close());
+  const point = 'lane-master@entry#1:2';
+  const set = (body) => h.call('PUT', '/api/lanes/beat', body);
+  const logs = () =>
+    h.engine
+      .log()
+      .lines.filter((l) => l.text.startsWith('Tempo ·'))
+      .map((l) => l.text)
+      .join('\n');
+  const lang = h.langs.at(-1);
+  assert.equal((await set({ mode: 'audio', port: -1, point, loss: 'pause' })).status, 200);
+  assert.ok(lang.commands().at(-1).includes('\\audio,-1'));
+  assert.ok(!lang.commands().some((c) => c.includes('~mxBeatPorts.')));
+  assert.match(logs(), /sans MIDI/);
+  await new Promise((resolve) => setTimeout(resolve, 2100));
+  assert.match(logs(), /Aucune mesure reçue/);
+  const frame = (peak, bpm = 0, lost = 0) =>
+    lang.listener.emit('message', {
+      address: '/mx/beat',
+      args: [
+        point,
+        bpm,
+        0,
+        0,
+        0,
+        lost,
+        0,
+        3000,
+        -1,
+        -1,
+        0,
+        bpm,
+        'na',
+        'na',
+        'na',
+        'na',
+        90,
+        bpm ? 1 : 0,
+        1,
+        2900,
+        3000,
+        peak,
+      ],
+    });
+  lang.listener.emit('message', {
+    address: '/mx/beat',
+    args: [point, 0, 0, 0, 0, 0, 0, 2100, -1, -1, 0, 0, 'na', 'na', 'na', 'na', 0, 0, 0, 2100, 0],
+  });
+  assert.match(logs(), /Silence/);
+  frame(0.5);
+  assert.match(logs(), /Signal reçu · crête -6.0 dBFS/);
+  assert.match(logs(), /Première attaque/);
+  frame(0.5, 128);
+  assert.match(logs(), /Tempo verrouillé · 128.00 BPM/);
+  const stable = logs();
+  for (let i = 0; i < 100; i++) frame(0.5, 128);
+  assert.equal(logs(), stable);
+  frame(0, 128, 1);
+  assert.match(logs(), /Signal perdu/);
+  assert.equal((await set({ mode: 'off' })).status, 200);
+  assert.match(logs(), /arrêt/);
+});

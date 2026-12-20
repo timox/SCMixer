@@ -11,7 +11,7 @@ Server.default = server;
 (root +/+ "sc" +/+ "graph.scd").load;
 server.waitForBoot({
   var bus = Bus.audio(server,2), node, marks, reply, a, b, tempo, cuePeak=0, masterPeak=0;
-  var peaks=0;
+  var peaks=0, relayBpm=0;
   var entry = ["lane-test@entry#2:1","source","test",\laneEntry,1,1];
   ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
   ~mxRelayPort = NetAddr.langPort;
@@ -20,6 +20,7 @@ server.waitForBoot({
     OSCdef(\beatTrace,{ |msg|
       // La charge variable commence après l'en-tête et la liste d'attaques.
       var first = 20 + msg[19];
+      if(msg[1] == entry[0] and: { msg[18] == 1 }) { relayBpm = msg[2] };
       if(msg.size > first and: { msg[first+1] > 0 }) { peaks = peaks + 1 };
     },'/mx/beat');
     ~mxCueBus = Bus.audio(server,2); ~mxMasterBus = Bus.audio(server,2);
@@ -69,9 +70,11 @@ server.waitForBoot({
     check.(~mxBeat[\sending],"reprise absente");
     ~mxBeatStop.();
     check.(~mxBeat.isNil,"horloge restante");
+    relayBpm = 0;
     check.(~mxBeatStart.(entry,\audio,-1,true,false)=="ok","démarrage automatique refusé");
     6.wait;
     check.(~mxBeat[\sending],"mode automatique sans émission");
+    check.((relayBpm - 120).abs < 6,"tempo autonome absent ou incorrect sur /mx/beat");
     node.run(false); 1.6.wait;
     check.(~mxBeat[\lost] and: { ~mxBeat[\sending] },"maintien absent");
     ~mxBeatStop.();

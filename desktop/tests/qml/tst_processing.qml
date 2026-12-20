@@ -1310,6 +1310,37 @@ Rectangle {
             }
         }
 
+        function test_beatWithoutMidi() {
+            targets.laneData = mapLanes()
+            const view = mapView("map-master")
+            try {
+                view.openBeat("map-master@map-eq")
+                const hint = findChild(view,"beat-progress")
+                findChild(view,"beat-mode").currentIndex = 0
+                findChild(view,"beat-port").currentIndex = 0
+                findChild(view,"beat-range").currentIndex = 1
+                findChild(view,"beat-loss").currentIndex = 1
+                findChild(view,"beat-start").click()
+                const start = targets.beatConfig
+                compare(start.port,-1)
+                compare(start.mode,"audio")
+                verify(findChild(view,"beat-stop").visible)
+                tryVerify(() => hint.text.includes("Aucune mesure"),4000)
+                const frame = data => fakeApi.eventReceived("laneBeat", Object.assign({},start,{time:3000,mark:-1,bpm:0},data))
+                frame({wave:[3000,0]})
+                verify(hint.text.includes("Silence"))
+                frame({wave:[3000,0.2]})
+                verify(hint.text.includes("Signal présent"))
+                frame({mark:2900})
+                verify(hint.text.includes("Attaques"))
+                frame({bpm:128,locked:true})
+                verify(view.beatLabel.includes("128"))
+                findChild(view,"beat-stop").click()
+                fakeApi.eventReceived("laneBeat", {mode:"off", error:"point de mesure indisponible"})
+                compare(hint.text,"point de mesure indisponible")
+                verify(!view.beatActive)
+            } finally { view.beatSelected=false; view.beatPoint=""; root.standalone=true }
+        }
         function test_beatClock() {
             targets.laneData = mapLanes()
             targets.beatConfig = null
@@ -1339,7 +1370,7 @@ Rectangle {
                 compare(targets.beatConfig.loss,"pause")
                 compare(targets.beatConfig.linkMs,-12)
                 compare(targets.beatConfig.cue.level,-24)
-                verify(!view.beatActive)
+                verify(view.beatActive)
                 const sheet = findChild(view,"beat-sheet")
                 verify(sheet.available)
                 compare(sheet.stage,"mx_laneBeat_{width}")
@@ -1386,7 +1417,7 @@ Rectangle {
                 compare(targets.beatConfig.bpm,120)
                 findChild(view,"beat-stop").click()
                 compare(targets.beatConfig.mode,"off")
-                verify(view.beatActive)
+                verify(!view.beatActive)
                 fakeApi.eventReceived("laneBeat",{mode:"off"})
                 verify(!view.beatActive)
                 findChild(view,"beat-mode").currentIndex=3

@@ -848,7 +848,55 @@ export class EngineProcess extends EventEmitter {
           ...samples
         ] = message.args;
         if (ctx.beat?.point !== point || !Number.isFinite(bpm) || !Number.isInteger(peers)) return;
-        if (bpm < 0) return this.#beatOff(ctx);
+        if (bpm < 0) return this.#beatOff(ctx, 'point de mesure indisponible');
+        const trace = ctx.beatTrace;
+        if (trace) {
+          if (!trace.received) {
+            trace.received = true;
+            ctx.tempoLog('Première mesure reçue · ' + point);
+          }
+          if (['audio', 'publish'].includes(ctx.beat.mode)) {
+            trace.attacks += count;
+            for (let i = count + 1; i < samples.length; i += 2) {
+              trace.peak = Math.max(trace.peak ?? 0, samples[i]);
+            }
+            if (!trace.signal && trace.peak > 0) {
+              trace.signal = true;
+              ctx.tempoLog('Signal reçu · crête ' + (20 * Math.log10(trace.peak)).toFixed(1) + ' dBFS');
+            }
+            if (trace.attacks && trace.attacks === count) ctx.tempoLog('Première attaque détectée');
+            if (!trace.summary && time >= 2000) {
+              trace.summary = true;
+              const level =
+                trace.peak == null
+                  ? 'Aucune mesure de niveau'
+                  : trace.signal
+                    ? 'Signal présent'
+                    : 'Silence sur les canaux sélectionnés';
+              ctx.tempoLog(level + ' · ' + trace.attacks + ' attaque(s) en ' + (time / 1000).toFixed(1) + ' s');
+            }
+            const phase = lost
+              ? 'Signal perdu'
+              : manual
+                ? 'Grille confirmée'
+                : locked
+                  ? 'Tempo verrouillé'
+                  : detected > 0
+                    ? 'Tempo estimé'
+                    : 'Recherche';
+            if (trace.phase !== phase) {
+              trace.phase = phase;
+              const rate = locked ? bpm : detected;
+              ctx.tempoLog(
+                phase +
+                  (!lost && rate > 0 ? ' · ' + rate.toFixed(2) + ' BPM' : '') +
+                  ' · confiance ' +
+                  (confidence ?? 0) +
+                  ' %',
+              );
+            }
+          }
+        }
         this.emit('meter', {
           type: 'laneBeat',
           data: {
@@ -937,6 +985,7 @@ export class EngineProcess extends EventEmitter {
     ctx.vstExtension = this.#vstExtensionResolver();
     if (ctx.vstExtension) includePaths.push(ctx.vstExtension);
     const writeLog = this.#journal.openRun();
+    ctx.tempoLog = (text) => writeLog('service', 'Tempo · ' + text);
     writeLog(
       'stdout',
       `MX-SIZING ${JSON.stringify({ ...this.#sizing, sampleRate: this.#audioClock.sampleRate, ...this.#serverOptions() })}`,
@@ -1733,9 +1782,11 @@ export class EngineProcess extends EventEmitter {
     });
   }
 
-  #beatOff(ctx) {
+  #beatOff(ctx, reason) {
+    if (ctx.beat) ctx.tempoLog((reason || 'arrêt') + ' · ' + ctx.beat.point);
+    ctx.beatTrace = null;
     ctx.beat = null;
-    this.emit('meter', { type: 'laneBeat', data: { mode: 'off' } });
+    this.emit('meter', { type: 'laneBeat', data: reason ? { mode: 'off', error: reason } : { mode: 'off' } });
     return { mode: 'off' };
   }
 
@@ -1798,7 +1849,27 @@ export class EngineProcess extends EventEmitter {
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
       if (reply !== 'ok') throw new ApiError('SC_COMMAND_FAILED', 502, String(reply));
       ctx.beat = config;
+      const trace = (ctx.beatTrace = { attacks: 0 });
+      ctx.tempoLog(
+        [
+          config.point,
+          config.mode,
+          port < 0 ? 'sans MIDI' : 'port MIDI ' + port,
+          config.lowHz ? 'passe-bas ' + config.lowHz + ' Hz' : null,
+          config.review ? 'confirmation A/B' : null,
+          config.cue ? 'clic Cue' : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      );
+      setTimeout(() => {
+        if (this.#ctx === ctx && ctx.beatTrace === trace && !trace.received)
+          ctx.tempoLog('Aucune mesure reçue de SuperCollider après 2 s · ' + config.point);
+      }, 2000).unref();
       return config;
+    }).catch((error) => {
+      this.#ctx?.tempoLog?.('Échec ' + config.mode + ' · ' + error.message);
+      throw error;
     });
   }
 
