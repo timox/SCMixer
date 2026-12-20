@@ -1026,3 +1026,52 @@ test('un événement pendant le GET invalide une lecture périmée avant activat
     }
   }
 });
+
+test('arrêt des callbacks pendant le GET puis reprise sans nouvelle publication', async () => {
+  const w = world({ startFlipsTo: null });
+  const activity = (state, callbackCount) =>
+    w.socket.emit(
+      'message',
+      JSON.stringify({
+        event: 'clients.activity',
+        payload: { clients: [{ pid: 42, activity: { state, callbackCount } }] },
+      }),
+    );
+  let reads = 0;
+  const mixer = mk(w, {
+    fetchImpl: async () => {
+      ++reads;
+      const client = {
+        pid: 42,
+        processStart: '777',
+        inputChannels: [1, 2],
+        outputChannels: [1, 2, 3, 4],
+        activity: { state: reads === 3 ? 'stopped' : 'running', callbackCount: reads },
+      };
+      if (reads >= 2) activity('stopped', 3);
+      return {
+        ok: true,
+        json: async () => ({
+          ...body(),
+          virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }],
+          clientRoutings: w.wsCommands.map((c) => c.payload),
+        }),
+      };
+    },
+  });
+  try {
+    let confirmed = false;
+    const pending = mixer.publishInputs(publicationSession(), 42).then(() => {
+      confirmed = true;
+    });
+    await new Promise(setImmediate);
+    assert.equal(confirmed, false);
+    assert.equal(reads, 3);
+    activity('running', 4);
+    await pending;
+    assert.equal(w.wsCommands.length, 1);
+    assert.equal(reads, 3);
+  } finally {
+    mixer.clearRouting();
+  }
+});

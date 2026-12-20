@@ -565,6 +565,7 @@ export class TimoxVasioClient extends EventEmitter {
       if (this.#t.publicationDelay) await sleep(this.#t.publicationDelay);
       if (this.#activation !== a || revision !== this.#routingRevision) return;
       a.changed = false;
+      a.activity = null;
       const body = await this.#readState();
       if (this.#activation !== a || revision !== this.#routingRevision) return;
       // Sans ordre commun HTTP/WebSocket, un événement pendant le GET invalide la lecture.
@@ -592,6 +593,11 @@ export class TimoxVasioClient extends EventEmitter {
         a.phase = 'waiting';
         return;
       }
+      // Les compteurs progressent en continu. Seul un désaccord sur l’état exige une relecture.
+      if (a.activity && client) {
+        if (a.activity.state !== client.activity?.state) return this.#readPublication(a, revision);
+        if (a.activity.callbackCount > client.activity?.callbackCount) client.activity = a.activity;
+      }
       a.phase = 'verify';
       a.client = client;
       this.#verify();
@@ -603,6 +609,17 @@ export class TimoxVasioClient extends EventEmitter {
   #observe(event, data) {
     const a = this.#activation;
     if (!a || !data) return;
+    const p = this.#routingPayload;
+    if (event === 'clients.activity') {
+      const row = data.clients?.find((c) => c.pid === p.processId);
+      if (!row?.activity || (row.processStart && row.processStart !== p.processStart)) return;
+      if (a.phase === 'read') a.activity = row.activity;
+      else if (a.phase === 'verify' && a.client) {
+        a.client.activity = row.activity;
+        this.#verify();
+      }
+      return;
+    }
     if (a.phase === 'read') {
       if (['client.routing.changed', 'devices.changed', 'engine.status'].includes(event)) a.changed = true;
       return;
@@ -611,7 +628,6 @@ export class TimoxVasioClient extends EventEmitter {
       return this.#cancelActivation(
         'TimoxVasio en erreur : ' + (data.lastError?.message ?? data.lastError ?? 'cause non renseignée'),
       );
-    const p = this.#routingPayload;
     if (a.phase === 'waiting') {
       if (event === 'client.routing.changed') {
         a.phase = 'read';
@@ -632,10 +648,6 @@ export class TimoxVasioClient extends EventEmitter {
         return;
       }
       a.client = client;
-    } else if (event === 'clients.activity') {
-      const row = data.clients?.find((c) => c.pid === p.processId);
-      if (!row || !a.client || (row.processStart && row.processStart !== p.processStart)) return;
-      a.client.activity = row.activity;
     } else if (event === 'engine.status' && data.state) a.engine = data.state;
     else return;
     this.#verify();
