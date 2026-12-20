@@ -87,6 +87,10 @@ Rectangle {
             onTriggered: probe.view.prepareLog(probe.pointKey)
         }
         LaneMapMenuItem {
+            text: qsTr("Analyser un journal…")
+            onTriggered: probe.view.openHistory()
+        }
+        LaneMapMenuItem {
             text: qsTr("Choisir les mesures affichées…")
             onTriggered: details.open()
         }

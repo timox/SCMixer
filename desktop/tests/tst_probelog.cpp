@@ -22,6 +22,29 @@ private slots:
         QCOMPARE(QJsonDocument::fromJson(f.readLine()).object()["frames"].toInt(), 1);
         QVERIFY(f.atEnd());
     }
+    void intervals()
+    {
+        QTemporaryDir tmp;
+        const auto path = tmp.filePath("ranges.jsonl");
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(R"({"format":"scmixer.probes.v1","points":{"p":{}}}
+{"ms":0,"type":"laneSpectrum","data":{"point":"p","peakDb":-3}}
+{"ms":100,"type":"laneSpectrum","data":{"point":"p","peakDb":1}}
+{"ms":200,"type":"laneSpectrum","data":{"point":"p","peakDb":2}}
+{"ms":201,"type":"laneGainReduction","data":{"target":"stageA","band":1,"reductionDb":3}}
+{"ms":202,"type":"laneGainReduction","data":{"target":"stageB","band":1,"reductionDb":2}}
+{"ms":220,"end":"test","frames":3}
+)");
+        f.close();
+        QVERIFY(ProbeLog::summarize(path, 0.1, 0.2).contains("CLIP 1 / 1"));
+        ProbeLog log;
+        log.analyze(QUrl::fromLocalFile(path), 0, -1);
+        QTRY_VERIFY(!log.busy());
+        QVERIFY(log.reportText().contains("CLIP 2 / 3"));
+        QVERIFY(log.reportText().contains("stageA / 1"));
+        QVERIFY(log.reportText().contains("stageB / 1"));
+    }
     void timed()
     {
         QTemporaryDir tmp;

@@ -1281,6 +1281,8 @@ ColumnLayout {
     ProbeCompare { id: comparisonPanel; view: parentView }
     function compareProbes(point) { comparisonPanel.showFor(point); return comparisonPanel }
     readonly property var probeLog: resources?.probeLog ?? null
+    ProbeHistory { id: historyDialog; journal: view.probeLog }
+    function openHistory() { historyDialog.open() }
     property var loggedPoints: []
     function prepareLog(point) {
         logDialog.point = point
