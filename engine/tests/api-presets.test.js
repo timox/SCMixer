@@ -147,7 +147,7 @@ test('Mixxx crée un modèle indépendant, quatre paires et deux traitements par
   t.after(() => h.close());
   const post = (path, body) => h.call('POST', '/api/presets' + path, body);
   const before = (await h.call('GET', '/api/state')).body;
-  const saved = await post('', { name: 'Mixxx', template: 'mixxx' });
+  const saved = await post('', { name: 'Mixxx', template: 'fourStereo' });
   assert.equal(saved.status, 201, JSON.stringify(saved.body));
   assert.equal(saved.body.withOutputs, true);
   assert.deepEqual(snapshot((await h.call('GET', '/api/state')).body), snapshot(before));
@@ -179,7 +179,7 @@ test('Les modèles rétablissent les paires physiques et les déconnexions, les 
     assert.equal((await h.call('PUT', '/api/outputs/' + output + '/destination', { endpointId })).status, 200);
   const a = 'physical:rme:output:5',
     b = 'physical:rme:output:7';
-  for (const template of ['session', 'mixxx', undefined]) {
+  for (const template of ['session', 'fourStereo', undefined]) {
     await set('master', a);
     await set('cue', null);
     const saved = await h.call('POST', '/api/presets', { name: 'Sorties', template });

@@ -4,13 +4,13 @@ import { fixedStep, materialize, ownerLane } from './session-lanes.js';
 import { addLaneStep } from './lane-steps.js';
 
 // Prépare un instantané indépendant. Seule l'application du modèle engage les routes.
-export function mixxxSession(current) {
+export function fourStereoSession(current) {
   let session = emptySession();
   session.nextSourceSeq = current.nextSourceSeq;
   for (const output of ['master', 'cue']) session = setOutputChannels(session, output, current.outputChannels[output]);
   session.outputDestinations = structuredClone(current.outputDestinations);
   for (let deck = 1; deck <= 4; deck++) {
-    session = addSource(session, { name: 'Mixxx · Platine ' + deck, firstChannel: 2 * deck - 1, width: 2 }).session;
+    session = addSource(session, { name: 'Platine ' + deck, firstChannel: 2 * deck - 1, width: 2 }).session;
   }
   for (const source of session.sources) {
     const lane = ownerLane(session, 'source', source.id);

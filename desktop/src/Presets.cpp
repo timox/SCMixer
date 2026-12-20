@@ -54,7 +54,7 @@ quint64 Presets::save(const QString &name)
 quint64 Presets::saveModel(const QString &name, bool mixxx)
 {
     const quint64 request = ++m_save;
-    const auto kind = mixxx ? QStringLiteral("mixxx") : QStringLiteral("session");
+    const auto kind = mixxx ? QStringLiteral("fourStereo") : QStringLiteral("session");
     mutate(ApiRoutes::postPresets(), {{"name", name}, {"template", kind}}, request);
     return request;
 }

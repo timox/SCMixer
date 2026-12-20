@@ -2476,8 +2476,8 @@ components:
         name: { type: string, minLength: 1, maxLength: 60 }
         template:
           type: string
-          enum: [session, mixxx]
-          description: "Sans ce champ, preset classique sans destinations physiques. session mémorise aussi les sorties physiques. mixxx prépare quatre platines stéréo sur 1–8 avec les sorties actuelles, sans appliquer le modèle."
+          enum: [session, fourStereo]
+          description: "Sans ce champ, preset classique sans destinations physiques. session mémorise aussi les sorties physiques. fourStereo prépare quatre platines stéréo sur 1–8 avec les sorties actuelles, sans appliquer le modèle."
     PresetSummary:
       type: object
       required: [id, name, createdAt]
