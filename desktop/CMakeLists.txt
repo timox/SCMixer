@@ -23,7 +23,7 @@ add_library(desktop_core STATIC
     src/EngineLog.h src/EngineLog.cpp src/JournalFilter.h
     src/NotesStore.h
     src/ProcessingResources.h src/ProcessingResources.cpp
-    src/ProbeLog.h src/ProbeLog.cpp
+    src/ProbeLog.h src/ProbeLog.cpp src/ProbeWave.cpp
     src/VstInserts.h src/VstInserts.cpp
     src/DspLibrary.h src/DspVariantsResource.cpp src/DspVariantsResource.h
     src/EngineCommands.h
@@ -201,6 +201,8 @@ qt_add_qml_module(scmixer
         qml/panels/ProbeAnalysis.js
         qml/panels/ProbeCompare.qml
         qml/panels/ProbeHistory.qml
+        qml/panels/ProbeAnalysisDialog.qml
+        qml/panels/ProbeWaveDialog.qml
         qml/panels/BeatInspector.qml
         qml/panels/BeatGrid.qml
         qml/panels/LaneBackdrop.qml

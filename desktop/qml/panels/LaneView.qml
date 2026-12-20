@@ -1283,6 +1283,8 @@ ColumnLayout {
     readonly property var probeLog: resources?.probeLog ?? null
     ProbeHistory { id: historyDialog; journal: view.probeLog }
     function openHistory() { historyDialog.open() }
+    ProbeWaveDialog { id: waveDialog; journal: view.probeLog }
+    function openWave() { waveDialog.open() }
     property var loggedPoints: []
     function prepareLog(point) {
         logDialog.point = point

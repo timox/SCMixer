@@ -99,6 +99,20 @@ void ProbeLog::finish(const QString &reason)
 
 void ProbeLog::analyze(const QUrl &url, double first, double last)
 {
+    run([path = url.toLocalFile(), first, last] {
+        return path + "\n"
+            + QString("Intervalle (s) [%1, %2[\n")
+                  .arg(first)
+                  .arg(last < 0 ? QStringLiteral("fin") : QString::number(last))
+            + ProbeLog::summarize(path, first, last);
+    });
+}
+void ProbeLog::analyzeWave(const QVariantMap &options)
+{
+    run([options] { return wave(options); });
+}
+void ProbeLog::run(std::function<QString()> task)
+{
     if (busy())
         return;
     analyzing = true;
@@ -106,13 +120,9 @@ void ProbeLog::analyze(const QUrl &url, double first, double last)
     emit analysisChanged();
     QPromise<QString> job;
     watcher.setFuture(job.future());
-    QThreadPool::globalInstance()->start([job = std::move(job), path = url.toLocalFile(), first, last]() mutable {
+    QThreadPool::globalInstance()->start([job = std::move(job), task = std::move(task)]() mutable {
         job.start();
-        job.addResult(path + "\n"
-                      + QString("Intervalle (s) [%1, %2[\n")
-                            .arg(first)
-                            .arg(last < 0 ? QStringLiteral("fin") : QString::number(last))
-                      + ProbeLog::summarize(path, first, last));
+        job.addResult(task());
         job.finish();
     });
 }
