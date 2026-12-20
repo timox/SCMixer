@@ -57,13 +57,14 @@ ColumnLayout {
         if (!controller.connected) return qsTr("Connexion au service interrompue.")
         if (!controller.running) return qsTr("Démarrez le moteur audio pour mesurer le tempo.")
         if (controller.beatError) return controller.beatError
-        if (controller.beatPending) return controller.beatDelayed ? qsTr("Le moteur tarde à répondre. Voir Diagnostic → Journal.") : qsTr("Commande en cours…")
+        if (controller.beatPending) return controller.commandDelayed ? qsTr("Le moteur tarde à répondre. Voir Diagnostic → Journal.") : qsTr("Commande en cours…")
         if (!frame || !controller.beatActive) {
             if (mode.currentIndex < 2 && range.currentIndex < 0) return qsTr("Choisissez les canaux à analyser.")
             if (mode.currentIndex < 2 && loss.currentIndex < 0) return qsTr("Choisissez le comportement en cas de perte du rythme.")
             return ""
         }
         if (frame.time === undefined) return controller.beatDelayed ? qsTr("Aucune mesure reçue. Voir Diagnostic → Journal.") : qsTr("En attente de la première mesure…")
+        if (controller.beatDelayed) return qsTr("Mesures interrompues. Dernières valeurs reçues affichées. Voir Diagnostic → Journal.")
         if (!analyzes || frame.lost) return ""
         if (frame.locked) return frame.manual ? qsTr("Grille confirmée") : qsTr("Tempo fixe actif")
         if (frame.detectedBpm > 0) return frame.review ? qsTr("Placez A et B puis confirmez la grille.") : qsTr("Tempo estimé, stabilisation en cours.")
@@ -125,7 +126,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: text.length > 0
         wrapMode: Text.Wrap
-        color: panel.controller.beatDelayed || panel.controller.beatError || !panel.controller.running || !panel.controller.connected ? Theme.warn : Theme.textPrimary
+        color: panel.controller.beatWarning || !panel.controller.running || !panel.controller.connected ? Theme.warn : Theme.textPrimary
         text: panel.progress
     }
     Label {
@@ -315,6 +316,7 @@ ColumnLayout {
         enabled: !panel.locked
         text: qsTr("Retirer le bloc")
         onClicked: {
+            panel.controller.resetBeat()
             panel.controller.beatSelected = false
             panel.controller.beatPoint = ""
         }

@@ -1335,9 +1335,14 @@ Rectangle {
                 verify(hint.text.includes("Attaques"))
                 frame({bpm:128,locked:true})
                 verify(view.beatLabel.includes("128"))
+                tryVerify(() => hint.text.includes("interrompues"),4000)
+                verify(view.beatWarning.length > 0)
+                frame({bpm:128,locked:true})
+                compare(view.beatWarning,"")
                 findChild(view,"beat-stop").click()
                 fakeApi.eventReceived("laneBeat", {mode:"off", error:"point de mesure indisponible"})
                 compare(hint.text,"point de mesure indisponible")
+                compare(view.beatLabel,"Erreur")
                 verify(!view.beatActive)
             } finally { view.beatSelected=false; view.beatPoint=""; root.standalone=true }
         }

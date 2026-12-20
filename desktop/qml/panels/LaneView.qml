@@ -491,23 +491,33 @@ ColumnLayout {
     property var beatFrame: null
     property int beatEvents: 0
     property bool beatDelayed: false
+    property bool commandDelayed: false
     Timer {
         interval: 2000
-        running: view.beatPending || (view.beatActive && view.beatFrame?.time === undefined)
+        running: view.beatPending
+        onTriggered: view.commandDelayed = true
+    }
+    Timer {
+        interval: 2000
+        id: measurementDelay
         onTriggered: view.beatDelayed = true
     }
     property string beatError: ""
     readonly property bool beatActive: !!beatFrame && beatFrame.mode !== "off"
-    readonly property string beatLabel: !beatActive ? qsTr("Régler") : beatFrame.lost ? qsTr("Signal perdu")
-        : beatFrame.bpm ? Theme.decimal(beatFrame.bpm, 1) + " BPM" : qsTr("Recherche…")
+    readonly property string beatWarning: beatError ? qsTr("Erreur") : commandDelayed ? qsTr("Réponse lente")
+        : beatDelayed ? qsTr("Sans mesure") : ""
+    readonly property string beatLabel: beatWarning || (!beatActive ? qsTr("Régler") : beatFrame.lost ? qsTr("Signal perdu")
+        : beatFrame.bpm ? Theme.decimal(beatFrame.bpm, 1) + " BPM" : qsTr("Recherche…"))
     function resetBeat() {
+        measurementDelay.stop()
+        commandDelayed = false
         beatDelayed = false
         beatPending = false
         beatFrame = null
         beatError = ""
     }
     function openBeat(point) {
-        if (beatPending) return
+        if (beatPending && point !== beatPoint) return
         if (beatActive && point !== beatPoint) {
             message = qsTr("Arrêtez l’horloge active avant de déplacer le bloc.")
             point = beatPoint
@@ -525,17 +535,19 @@ ColumnLayout {
         beatDelayed = false
         if (data.mode !== "off") beatPoint = data.point.split("#")[0]
         beatFrame = data.mode === "off" ? null : data
+        if (beatActive) measurementDelay.restart()
+        else measurementDelay.stop()
     }
     function applyBeat(config, confirmed) {
         if (beatPending || !connected || !running) return
         const connection = epoch
         const events = beatEvents
-        beatDelayed = false
         beatPending = true
         beatError = ""
         resources.setBeat(config, view, (reply,error) => {
             if (connection !== epoch || !running) return
             beatPending = false
+            commandDelayed = false
             if (error) beatError = error
             // A confirmed start can be stopped even before the first OSC measurement arrives.
             if (!error && events === beatEvents && reply?.point && !beatActive)
