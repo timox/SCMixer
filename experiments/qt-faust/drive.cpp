@@ -8,8 +8,28 @@ jack_port_t *in[4], *out[8];
 float signal8[8][1024], capture[4][196608];
 std::atomic<bool> done{false};
 unsigned pos;
-int generate(jack_nframes_t n, void *)
+std::atomic<bool> recording{false}, interrupted{false};
+int xrun(void *)
 {
+    if (recording.load())
+        interrupted = true;
+    return 0;
+}
+struct Timeline
+{
+    jack_client_t *client;
+    jack_nframes_t expected = 0;
+    void check(jack_nframes_t n)
+    {
+        const auto now = jack_last_frame_time(client);
+        if (recording.load() && (n != 1024 || now != expected))
+            interrupted = true;
+        expected = now + n;
+    }
+};
+int generate(jack_nframes_t n, void *ptr)
+{
+    static_cast<Timeline *>(ptr)->check(n);
     for (int i = 0; i < 8; i++) {
         auto p = (float *)jack_port_get_buffer(out[i], n);
         for (unsigned j = 0; j < n; j++)
@@ -17,14 +37,21 @@ int generate(jack_nframes_t n, void *)
     }
     return 0;
 }
-int process(jack_nframes_t n, void *)
+int process(jack_nframes_t n, void *ptr)
 {
+    static_cast<Timeline *>(ptr)->check(n);
     if (pos >= 196608 && pos + n <= 393216)
         for (int i = 0; i < 4; i++)
             memcpy(&capture[i][pos - 196608], jack_port_get_buffer(in[i], n), n * sizeof(float));
     pos += n;
-    if (pos >= 393216)
+    if (pos == 196608)
+        recording = true;
+    if (n != 1024)
+        interrupted = true;
+    if (pos >= 393216) {
+        recording = false;
         done = true;
+    }
     return 0;
 }
 int main(int argc, char **argv)
@@ -59,9 +86,12 @@ int main(int argc, char **argv)
         if (!in[i])
             return fail("recorder port failed");
     }
-    if (jack_set_process_callback(g, generate, nullptr) || jack_activate(g))
+    Timeline play{g}, record{c};
+    if (jack_set_xrun_callback(g, xrun, nullptr) || jack_set_xrun_callback(c, xrun, nullptr))
+        return fail("JACK xrun monitor unavailable");
+    if (jack_set_process_callback(g, generate, &play) || jack_activate(g))
         return fail("generator failed");
-    if (jack_set_process_callback(c, process, nullptr) || jack_activate(c))
+    if (jack_set_process_callback(c, process, &record) || jack_activate(c))
         return fail("recorder failed");
     for (int i = 0; i < 8; i++) {
         char b[40];
@@ -81,12 +111,8 @@ int main(int argc, char **argv)
     jack_client_close(c);
     if (!done)
         return fail("capture incomplete");
-    auto f = fopen(argv[2], "wbx");
-    if (!f)
-        return fail("cannot create recording");
-    bool ok = fwrite(capture, sizeof(capture), 1, f) == 1;
-    if (fclose(f) || !ok)
-        return fail("recording failed");
+    if (interrupted)
+        return fail("JACK xrun or discontinuous frame clock during recording");
     for (unsigned j = 0; j < 196608; j++) {
         bool silent = true;
         for (auto &ch : capture) {
@@ -98,4 +124,10 @@ int main(int argc, char **argv)
         if (silent)
             return fail("unexpected silence in test signal");
     }
+    auto f = fopen(argv[2], "wbx");
+    if (!f)
+        return fail("cannot create recording");
+    bool ok = fwrite(capture, sizeof(capture), 1, f) == 1;
+    if (fclose(f) || !ok)
+        return fail("recording failed");
 }

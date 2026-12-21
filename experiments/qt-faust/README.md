@@ -189,3 +189,10 @@ moteurs. Les mesures comparées aux premières références neutre et VCF donnen
 moins de 0,003 dB d’écart entre moyennes spectrales et 0,001 LU sur les
 moyennes de sonie momentanée et courte. Vérifier séparément les transitoires,
 modulations et changements de paramètres avant toute intégration.
+
+Les mesures initiales précèdent le contrôle des interruptions JACK. Un signal
+de période 1 024 peut masquer une période répétée. Le lanceur actuel refuse la
+capture si le générateur ou l’enregistreur relève un xrun ou une rupture du
+compteur de trames JACK pendant l’enregistrement. Il ne valide pas les anciens
+fichiers rétroactivement. Même en cas de succès, cela ne garantit pas la
+continuité à l’intérieur d’un moteur ou sur un autre système.
