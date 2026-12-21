@@ -818,6 +818,7 @@ private slots:
         int i = transport.requests.size() - 1;
         transport.reply(i, 200,
                         R"([{"id":"a","name":"A","withOutputs":true},{"id":"b","name":"B","withOutputs":true}])");
+        QSignalSpy previews(&presets, &Presets::previewRequested);
         presets.preparePortable("a");
         QCOMPARE(transport.requests.last().method, QString("GET"));
         QCOMPARE(transport.requests.last().url.path(), QString("/api/presets/a/portable"));
@@ -836,6 +837,9 @@ private slots:
         transport.reply(i + 4, 200,
                         QJsonDocument(QJsonObject{{"first", QJsonArray{1, 3, 5, 7, 1, 3}}, {"strips", rows}}).toJson());
         QCOMPARE(presets.portable()["phase"].toString(), QString("ready"));
+        QCOMPARE(previews.size(), 1);
+        QCOMPARE(previews.first().first().toString(), QString("A"));
+        QCOMPARE(QJsonDocument::fromJson(previews.first().last().toByteArray()).object()["strips"].toArray(), rows);
         presets.dismissPortable();
         QVERIFY(presets.portable().isEmpty());
     }

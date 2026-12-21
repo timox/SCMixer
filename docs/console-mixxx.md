@@ -108,11 +108,21 @@ de 196 608 échantillons par canal après autant de chauffe, par stimulus.
 
 ## Compiler une console Windows depuis SCMixer
 
-Installer [GitHub CLI](https://cli.github.com/) sur le poste qui exécute SCMixer, puis se connecter une fois avec `gh auth login` à github.com. Le compte doit pouvoir lancer les workflows de timox/SCMixer (Actions en écriture). Le poste de lecture du ZIP n’a besoin ni de GitHub CLI ni de SuperCollider.
+L’aperçu et l’export local fonctionnent sans compte GitHub. Dans **Session**, choisir **Aperçu Mixer…** sur la ligne d’un modèle sauvegardé avec ses sorties. Le moteur vérifie la copie enregistrée sans appliquer la session. Une incompatibilité est indiquée dans Session. La fenêtre Qt montre les mêmes six tranches que le portable en lecture seule, sans ouvrir de pilote. Les sondes restent au repos. La disposition des commandes est fixe.
+
+**Exporter pour GitHub Actions…** enregistre un fichier local `Mixer.scmixer.json`. Le format `scmixer.mixer4.v1` fixe le graphe et les six sondes. `first` donne les premiers canaux des quatre paires puis de Master et Cue. Chaque ligne de `strips` contient gain, air, présence, corps, grave, fréquence, résonance, activation du VCF, volume, muet et envoi Cue. Pour les deux sorties, air, présence et grave pilotent les trois bandes. Le fichier contient les nombres à leur précision d’origine, sans nom privé ni chemin. Ce fichier dépend du générateur du dépôt. Garder le modèle SCMixer pour les modifications.
+
+Pour envoyer le fichier plus tard, même après avoir fermé SCMixer, utiliser GitHub CLI dans son dossier. Le nom public est facultatif.
+
+```sh
+gh workflow run mixxx-portable.yml --repo timox/SCMixer --ref main -F model=@Mixer.scmixer.json -f "model_name=4x2 input from Mixxx - 2EQ - output Master and Cue"
+```
+
+Pour lancer la compilation, installer [GitHub CLI](https://cli.github.com/) sur le poste qui exécute SCMixer, puis se connecter une fois avec `gh auth login` à github.com. Le compte doit pouvoir lancer les workflows de timox/SCMixer (Actions en écriture). Le poste de lecture du ZIP n’a besoin ni de GitHub CLI ni de SuperCollider.
 
 1. Dans **Session**, créer un modèle Mixxx ou enregistrer une configuration DJ compatible comme modèle. Les simples sauvegardes de session ne disposent pas de ce bouton.
-2. Sur la ligne du modèle, cliquer sur **Optimiser…**. Le moteur lit la copie enregistrée sans remplacer la session. Vérifier les quatre paires ASIO, Master et Cue. Pour changer les réglages, enregistrer un nouveau modèle puis le sélectionner.
-3. **Compiler sur GitHub Actions** transmet les numéros de canaux et les valeurs numériques à la branche main du dépôt. Les personnes ayant accès au workflow et à ses archives peuvent les voir. Les noms, chemins, fichiers audio, scripts et identifiants locaux restent sur le poste. GitHub reçoit aussi un numéro de suivi aléatoire. SCMixer utilise l’authentification de gh sans stocker de jeton.
+2. Sur la ligne du modèle, cliquer sur **Aperçu Mixer…**. Le moteur lit la copie enregistrée sans remplacer la session. Vérifier les quatre paires ASIO, Master et Cue. Pour changer les réglages, enregistrer un nouveau modèle puis le sélectionner.
+3. Depuis Session, **Envoyer et compiler sur GitHub Actions** transmet directement les numéros de canaux et les valeurs numériques à la branche main du dépôt. Les personnes ayant accès au workflow et à ses archives peuvent les voir. Les noms, chemins, fichiers audio, scripts et identifiants locaux restent sur le poste. GitHub reçoit aussi un numéro de suivi aléatoire. SCMixer utilise l’authentification de gh sans stocker de jeton.
 4. **Suivre sur GitHub** ouvre l’exécution ou, à défaut, la liste où rechercher ce numéro. Une demande acceptée peut encore échouer. Attendre la réussite de portable, verify-zip puis draft. Ouvrir le brouillon depuis le résumé GitHub, extraire tout le ZIP et lancer l’exécutable SCMixer-Mixxx versionné. En cas de réponse tardive, vérifier le numéro avant de renvoyer. Aucun contrôle périodique ni nouvelle tentative automatique.
 
 Le générateur accepte quatre tranches stéréo avec le gain, DJ EQ 4, DJ VCF passe-bas (actif ou contourné), volume, muet et envoi Cue post-fader à 0 dB. Master et Cue ont leur EQ trois bandes et leur niveau. Conserver les fréquences et les autres traitements du modèle Mixxx d’origine. Les paires peuvent être réordonnées. Les états Muet sont conservés sur les tranches et les sorties. Les solos, les effets actifs limités à un côté de la paire, les VST même contournés, les bus supplémentaires et les formules modifiées sont refusés. Six sondes fixes remplacent la disposition des mesures. Les libellés de tranches sont génériques. La console fonctionne à 48 kHz avec taille du tampon et paires ASIO réglables avant démarrage. Les réglages de jeu sont temporaires. Voir le [guide du ZIP](../experiments/qt-faust/portable/README.md).

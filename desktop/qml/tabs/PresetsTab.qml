@@ -151,7 +151,7 @@ Item {
                 ActionButton {
                     objectName: "dispatch-model"
                     visible: tab.buildInfo.phase === "ready"
-                    text: qsTr("Compiler sur GitHub Actions")
+                    text: qsTr("Envoyer et compiler sur GitHub Actions")
                     onClicked: tab.resource.dispatchPortable()
                 }
                 ActionButton {
@@ -190,7 +190,7 @@ Item {
                         objectName: "optimize-model"
                         visible: !!modelData.withOutputs
                         enabled: tab.buildInfo.phase !== "sending"
-                        text: qsTr("Optimiser…")
+                        text: qsTr("Aperçu Mixer…")
                         onClicked: tab.resource.preparePortable(modelData.id)
                     }
                     ConfirmButton {

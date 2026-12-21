@@ -7,6 +7,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include "MixerPreview.h"
 #include <QIcon>
 #include <QQmlError>
 #include <QQmlApplicationEngine>
@@ -213,7 +214,7 @@ void captureTabs(QQmlApplicationEngine *engine, ApiClient *api, StateStore *stor
 
 int main(int argc, char *argv[])
 {
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("SCMixer"));
 #ifdef Q_OS_LINUX
     app.setOrganizationName(QStringLiteral("SCMixer"));
@@ -328,6 +329,12 @@ int main(int argc, char *argv[])
     Sources sources(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Sources", &sources);
     Presets presets(&api, &app);
+    QObject::connect(&presets, &Presets::previewRequested, &app, [](const QString &name, const QByteArray &profile) {
+        auto preview = new MixerPreview(name, profile);
+        preview->setAttribute(Qt::WA_DeleteOnClose);
+        preview->setAttribute(Qt::WA_QuitOnClose, false);
+        preview->show();
+    });
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Presets", &presets);
     PhysicalOutputs physicalOutputs(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "PhysicalOutputs", &physicalOutputs);

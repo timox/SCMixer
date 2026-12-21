@@ -32,6 +32,9 @@ def validate(data):
 
 def generate(payload, folder, model_name=""):
     data = json.loads(payload) if payload else dict(first=[1, 3, 5, 7, 1, 3], strips=[DEFAULT]*6)
+    if isinstance(data, dict) and "format" in data:
+        if data.pop("format") != "scmixer.mixer4.v1":
+            raise ValueError("Format Mixer inconnu")
     validate(data)
     literal = lambda a: json.dumps(a, allow_nan=False).replace("[", "{").replace("]", "}")
     (folder / "Profile.h").write_text(

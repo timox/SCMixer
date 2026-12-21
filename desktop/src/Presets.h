@@ -27,6 +27,7 @@ public:
 
 signals:
     void portableChanged();
+    void previewRequested(const QString &name, const QByteArray &profile);
     void probesLoaded(const QVariantList &probes);
     void listChanged();
     void errorChanged();

@@ -140,6 +140,11 @@ struct PortableWindow : QWidget
             if (!QDesktopServices::openUrl(QUrl::fromLocalFile(journalPath())))
                 message("Journal · " + journalPath());
         });
+        auto settings = new QPushButton("Configuration audio");
+        settings->setCheckable(true);
+        settings->setChecked(true);
+        connect(settings, &QPushButton::toggled, panel, &QWidget::setVisible);
+        bar->addWidget(settings);
         bar->addWidget(logs);
         verify->hide();
         bar->addWidget(verify);

@@ -166,6 +166,7 @@ void Presets::preparePortable(const QString &id)
                          "canaux et réglages "
                          "numériques seront transmis à timox/SCMixer sur GitHub Actions et visibles dans son archive.")
                           .arg(pairs.mid(0, 4).join(", "), pairs[4], pairs[5]));
+        emit previewRequested(m_selected, m_profile);
     });
 }
 
