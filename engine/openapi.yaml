@@ -128,6 +128,7 @@ paths:
     post:
       tags: [Moteur]
       summary: Lire les capacités du pilote ou ouvrir son panneau ASIO
+      description: Inspection limitée à dix secondes. Seul le processus de la sonde est arrêté au dépassement. Le panneau constructeur interactif reste ouvert sans délai imposé.
       requestBody:
         required: true
         content:
