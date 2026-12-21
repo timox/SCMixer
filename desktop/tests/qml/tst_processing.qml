@@ -1435,7 +1435,7 @@ Rectangle {
                 fakeApi.eventReceived("laneSpectrum",{point:point,bands:Array(31).fill(-20),peakDb:-5})
                 tryVerify(() => !!inMap(view,"lane-spectrogram-"+point)?.visible)
                 fakeApi.eventReceived("laneSpectrum",{point:point,bands:Array(31).fill(-40),peakDb:-8})
-                tryVerify(() => inMap(view,"lane-spectrogram-"+point).columns.length===2)
+                tryVerify(() => inMap(view,"lane-spectrogram-"+point).count===2)
                 compare(targets.change,null)
             } finally {
                 view.menuHost.linkMenu.close()

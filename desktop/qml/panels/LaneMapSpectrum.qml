@@ -215,47 +215,12 @@ Rectangle {
             bandsHz: probe.view.spectrumBandsHz
             barColor: Theme.accent
         }
-        ThemeCanvas {
-            id: waterfall
+        ProbeHistoryImage {
             objectName: "lane-spectrogram-" + probe.node.point
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: !probe.view.compactCards && probe.historyMode && !!probe.frame
-            Accessible.role: Accessible.Graphic
-            Accessible.name: qsTr("Spectrogramme en tiers d’octave. Graves en bas, aigus en haut, présent à droite.")
-            readonly property int capacity: 96
-            property var columns: []
-            readonly property var sample: probe.historyMode ? probe.frame : null
-            onSampleChanged: {
-                if (!sample) columns = [];
-                else if (columns[columns.length - 1] !== sample) columns = columns.slice(1 - capacity).concat([sample]);
-                requestPaint();
-            }
-            onVisibleChanged: if (visible) requestPaint()
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                ctx.fillStyle = Theme.bgInset;
-                ctx.fillRect(0, 0, width, height);
-                const dx = width / capacity;
-                for (let x = 0; x < columns.length; ++x) {
-                    const values = columns[x].bands;
-                    const dy = height / values.length;
-                    for (let y = 0; y < values.length; ++y) {
-                        const db = values[y];
-                        ctx.fillStyle = db >= 0 ? Theme.warn : Theme.accent;
-                        ctx.globalAlpha = Math.min(1, Math.max(0, (db + 72) / 72));
-                        ctx.fillRect(Math.floor((capacity - columns.length + x) * dx), Math.floor(height - (y + 1) * dy),
-                                     Math.ceil(dx), Math.ceil(dy));
-                    }
-                    if (columns[x].clip || columns[x].over) {
-                        ctx.globalAlpha = 1;
-                        ctx.fillStyle = Theme.warn;
-                        ctx.fillRect(Math.floor((capacity - columns.length + x) * dx), 0, Math.ceil(dx), 4);
-                    }
-                }
-                ctx.globalAlpha = 1;
-            }
+            sample: probe.historyMode ? probe.frame : null
         }
         Text {
             visible: !probe.view.compactCards && probe.historyMode && !!probe.frame

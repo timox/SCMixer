@@ -1,3 +1,4 @@
+#include "SpectrumHistory.h"
 #include "WaveformView.h"
 
 #include <QPainter>
@@ -365,6 +366,7 @@ QSGNode *WaveformView::updatePaintNode(QSGNode *root, UpdatePaintNodeData *)
 void registerWaveformTypes()
 {
     qmlRegisterType<WaveformView>("SCMixer.Viz", 1, 0, "WaveformView");
+    qmlRegisterType<SpectrumHistory>("SCMixer.Viz", 1, 0, "SpectrumHistory");
     qmlRegisterUncreatableType<WaveformStream>("SCMixer.Viz", 1, 0, "WaveformStream",
                                                QStringLiteral("Fourni par SCMixer"));
 }
