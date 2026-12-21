@@ -20,6 +20,13 @@ export const EVENT_CATALOG = Object.freeze({
     emitter: 'engine/src/api/server.js (session, vstState, vizState, connexion)',
     subscribers: ['ApiClient.cpp', 'StateStore.cpp', 'ScGraphResource.cpp'],
   },
+  modelProbes: {
+    kind: 'state',
+    id: null,
+    revision: null,
+    emitter: 'engine/src/api/routes/presets.js',
+    subscribers: ['Presets.cpp'],
+  },
   'lanes.changed': {
     kind: 'object',
     id: 'laneId',
