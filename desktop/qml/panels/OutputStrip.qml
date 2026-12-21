@@ -77,7 +77,8 @@ Rectangle {
             }
             Text {
                 Layout.fillWidth: true
-                text: strip.firstChannel ? qsTr("Sorties %1–%2").arg(strip.firstChannel).arg(strip.firstChannel + 1) : "—"
+                readonly property string only: strip.store?.engine?.audioSelection?.only || ""
+                text: only ? (only === strip.output ? qsTr("Sorties 1–2") : qsTr("Sans sortie ASIO")) : strip.firstChannel ? qsTr("Sorties %1–%2").arg(strip.firstChannel).arg(strip.firstChannel + 1) : "—"
                 elide: Text.ElideRight
                 color: Theme.textMuted
                 font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
@@ -91,7 +92,7 @@ Rectangle {
             implicitHeight: linkText.implicitHeight
             hoverEnabled: true
             Accessible.name: qsTr("Sorties physiques")
-            Accessible.description: strip.store?.engine?.audioBackend === "pipewire" ? qsTr("Reliez les ports de sortie dans PipeWire.") : qsTr("La paire de sortie se règle dans le routage TimoxVasio. Ouvre le panneau Routage, en lecture seule.")
+            Accessible.description: strip.store?.engine?.audioBackend === "asio" ? qsTr("Routage ASIO direct") : strip.store?.engine?.audioBackend === "pipewire" ? qsTr("Reliez les ports de sortie dans PipeWire.") : qsTr("La paire de sortie se règle dans le routage TimoxVasio. Ouvre le panneau Routage, en lecture seule.")
             Styled.ToolTip.visible: hovered || visualFocus
             Styled.ToolTip.text: Accessible.description
             onClicked: strip.routingRequested()

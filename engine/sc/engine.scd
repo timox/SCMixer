@@ -37,6 +37,7 @@ Server.default = s;
 // (Server.sc, clientID_ -> newAllocators) ; avant cela le premier bus alloué serait l'indice 4 (entrée matérielle).
 ~mxPreBootAudioTop = s.audioBusAllocator.top;
 options = s.options;
+~mxOnly = __MX_ONLY__;
 options.device = "__MX_DEVICE__";
 options.sampleRate = __MX_SAMPLE_RATE__;
 options.hardwareBufferSize = __MX_BUFFER__;

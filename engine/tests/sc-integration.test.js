@@ -366,6 +366,7 @@ function testEngineSource(options) {
   // dimensionnement sont ceux de computeServerOptions.
   const tokens = {
     __MX_SC_DIR__: path.resolve(here, '..', 'sc').replaceAll('\\', '/'),
+    __MX_ONLY__: 'nil',
     __MX_DEVICE__: process.env.SCMIXER_TEST_AUDIO_DEVICE ?? 'MME : Mappeur de sons Microsoft - Output',
     __MX_SAMPLE_RATE__: '48000',
     __MX_BUFFER__: '1024',

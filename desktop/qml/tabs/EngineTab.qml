@@ -1,4 +1,5 @@
 import QtQuick
+import SCMixer.Style as Styled
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../controls"
@@ -26,6 +27,39 @@ Item {
     property alias startButton: startButton
     property alias stopButton: stopButton
     property alias restartButton: restartButton
+
+    property bool readingDriver: false
+    property var drivers: []
+    property var caps: null
+    property string audioError: ""
+    readonly property var audio: engine.audioSelection || ({})
+    function configure(action) {
+        const name = driver.currentIndex > 0 ? driver.currentText : null
+        const only = caps && caps.outputs < 4 ? (single.currentIndex === 0 ? "master" : "cue") : null
+        const fields = action === "list" ? {} : action === "select" ? {driver:name, only:only} : {driver:name}
+        readingDriver = true
+        audioError = ""
+        if (action !== "select") caps = null
+        commands.audio(action, fields, tab, (ok,message,json) => {
+            readingDriver = false
+            if (!ok) {
+                audioError = message
+                notifications?.reportError(message)
+                return
+            }
+            const result = JSON.parse(json)
+            if (action === "list") {
+                drivers = ["TimoxVasio"].concat(result.drivers)
+                driver.currentIndex = drivers.indexOf(audio.driver || "TimoxVasio")
+                if (!result.drivers.length) audioError = qsTr("Aucun autre pilote ASIO détecté.")
+            } else if (action === "select") {
+                drivers = []
+            } else {
+                caps = result
+                single.currentIndex = name === audio.driver && audio.only ? (audio.only === "master" ? 0 : 1) : -1
+            }
+        })
+    }
 
     function lifecycle(action) {
         commands[action](tab, (ok, message) => { if (!ok) notifications?.reportError(message) });
@@ -111,6 +145,82 @@ Item {
                     }
                     ActionButton { label: qsTr("Voir dans le journal"); onClicked: tab.journalRequested(tab.lastError) }
                 }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: tab.engine.audioSelection !== undefined
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.fillWidth: true
+                            color: Theme.textPrimary
+                            elide: Text.ElideRight
+                            text: "ASIO · " + (tab.audio.driver || "TimoxVasio") + (tab.audio.only ? " · " + tab.audio.only + " → 1–2" : "")
+                        }
+                        ActionButton {
+                            label: tab.readingDriver ? qsTr("Lecture…") : qsTr("Choisir le pilote…")
+                            enabled: tab.canStart && !tab.readingDriver
+                            onClicked: tab.configure("list")
+                        }
+                    }
+                    ActionButton {
+                        visible: !!tab.audio.probing
+                        label: qsTr("Arrêter la sonde ou fermer le panneau ASIO")
+                        onClicked: tab.lifecycle("cancelProbe")
+                    }
+                    ColumnLayout {
+                        visible: tab.drivers.length > 0 && tab.canStart
+                        enabled: !tab.readingDriver
+                        Layout.fillWidth: true
+                        Styled.ComboBox {
+                            id: driver
+                            objectName: "audio-driver"
+                            Layout.fillWidth: true
+                            model: tab.drivers
+                            Accessible.name: qsTr("Pilote ASIO")
+                            onActivated: {
+                                tab.caps = null
+                                tab.audioError = ""
+                                if (currentIndex > 0) tab.configure("inspect")
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: Theme.textSecondary
+                            text: tab.caps ? qsTr("%1 entrées · %2 sorties · %3 Hz · tampon préféré %4").arg(tab.caps.inputs).arg(tab.caps.outputs).arg(tab.caps.sampleRate).arg(tab.caps.bufferFrames)
+                                  : driver.currentIndex === 0 ? qsTr("Routage entre applications via TimoxVasio.") : qsTr("ASIO direct. Le pilote peut être exclusif.")
+                        }
+                        Styled.ComboBox {
+                            id: single
+                            objectName: "audio-only"
+                            visible: !!tab.caps && tab.caps.outputs < 4
+                            Layout.fillWidth: true
+                            Accessible.name: qsTr("Écoute sur les sorties 1–2")
+                            model: [qsTr("Master seul → 1–2"), qsTr("Cue seul → 1–2")]
+                            displayText: currentIndex < 0 ? qsTr("Choisir l’écoute sur 1–2") : currentText
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: Theme.graphControlGap
+                            ActionButton { visible: driver.currentIndex > 0; label: qsTr("Lire les capacités"); onClicked: tab.configure("inspect") }
+                            ActionButton { visible: driver.currentIndex > 0; label: qsTr("Panneau ASIO…"); onClicked: tab.configure("panel") }
+                            ActionButton {
+                                objectName: "audio-save"
+                                label: qsTr("Enregistrer le pilote")
+                                enabled: driver.currentIndex === 0 || (driver.currentIndex > 0 && !!tab.caps && (tab.caps.outputs >= 4 || single.currentIndex >= 0))
+                                onClicked: tab.configure("select")
+                            }
+                            ActionButton { label: qsTr("Annuler"); onClicked: { tab.drivers = []; tab.audioError = "" } }
+                        }
+                    }
+                    Text {
+                        visible: !tab.canStart || !!tab.audioError
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: tab.audioError ? Theme.mute : Theme.textSecondary
+                        text: tab.audioError || qsTr("Arrêtez le moteur pour changer de pilote.")
+                    }
+                }
                 Flow {
                     Layout.fillWidth: true
                     spacing: Theme.graphControlGap
@@ -130,7 +240,7 @@ Item {
                         Label { text: qsTr("Audio"); font.capitalization: Font.AllUppercase; font.weight: Font.DemiBold; color: Theme.textSecondary }
                         Repeater {
                             model: [
-                                [qsTr("Pilote"), tab.engine.audioBackend === "pipewire" ? "PipeWire (JACK)" : tab.engine.timoxVasio?.physicalDriverId],
+                                [qsTr("Pilote"), tab.engine.audioBackend === "pipewire" ? "PipeWire (JACK)" : tab.audio.driver || tab.engine.timoxVasio?.physicalDriverId],
                                 [qsTr("Fréquence"), tab.engine.audioClock?.sampleRate, "Hz"],
                                 [qsTr("Bloc de calcul"), tab.runtime?.blockSize, qsTr("échantillons")],
                                 [qsTr("Tampon matériel"), tab.engine.audioClock?.bufferFrames, qsTr("trames")],

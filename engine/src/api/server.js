@@ -132,6 +132,7 @@ export function createServer({ engine, presets, variants, scDir }) {
       'dspVariants.changed': (data) => send('dspVariants.changed', data),
       session: ({ session }) => send('stateChanged', statePayload(engine, session)),
       vstState: () => send('stateChanged', statePayload(engine)),
+      audioDevice: () => send('stateChanged', statePayload(engine)),
       vizState: () => send('stateChanged', statePayload(engine)),
       state: (state) => send('engineStateChanged', state),
       runtime: (event) => send('engineRuntimeChanged', event.data),

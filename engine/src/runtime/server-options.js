@@ -101,11 +101,12 @@ export function serverNeeds({
   maxSourceWidth = DEFAULT_SIZING.maxSourceWidth,
   maxSources = DEFAULT_SIZING.maxSources,
   sampleRate = 48000,
+  outputChannels = NUM_OUTPUTS,
   inputChannels = NUM_INPUTS,
 } = {}) {
   const channels = Math.min(maxSources * maxSourceWidth, NUM_INPUTS);
   const sources = Math.min(maxSources, channels);
-  const firstPrivateBus = inputChannels + NUM_OUTPUTS;
+  const firstPrivateBus = inputChannels + outputChannels;
   const audioBuses = firstPrivateBus + ENGINE_PRIVATE_BUSES + channels + sources; // un bus mono de commande par source
   const wireBufs = wireBufsNeeded(maxSourceWidth);
   const nodes = NODES_PER_SOURCE * sources + ENGINE_NODES;
@@ -133,16 +134,17 @@ export function computeServerOptions({
   maxSourceWidth = DEFAULT_SIZING.maxSourceWidth,
   maxSources = DEFAULT_SIZING.maxSources,
   sampleRate = 48000,
+  outputChannels = NUM_OUTPUTS,
   inputChannels = NUM_INPUTS,
 } = {}) {
   assertInt('maxSourceWidth', maxSourceWidth, 1, MAX_CHANNELS);
   assertInt('maxSources', maxSources, 1, MAX_CHANNELS);
   assertInt('sampleRate', sampleRate, 8000, 384000);
   assertInt('inputChannels', inputChannels, 0, MAX_CHANNELS);
-  const needs = serverNeeds({ maxSourceWidth, maxSources, sampleRate, inputChannels });
+  const needs = serverNeeds({ maxSourceWidth, maxSources, sampleRate, inputChannels, outputChannels });
   return {
     numInputBusChannels: inputChannels,
-    numOutputBusChannels: NUM_OUTPUTS,
+    numOutputBusChannels: outputChannels,
     // Puissance de deux suivante (528 -> 1024 avec 256 entrées) : marge pour des bus de bancs ou d'évolutions.
     numAudioBusChannels: pow2ceil(needs.audioBuses),
     numWireBufs: Math.max(MIN_WIRE_BUFS, pow2ceil(Math.ceil(needs.wireBufs * WIRE_MARGIN))),

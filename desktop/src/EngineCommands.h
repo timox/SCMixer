@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QJSValue>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "ApiClient.h"
 
 class EngineCommands : public QObject
@@ -11,6 +13,26 @@ public:
         : QObject(parent)
         , m_client(client)
     { }
+    Q_INVOKABLE void audio(const QString &action, const QVariantMap &fields, QObject *owner, QJSValue done)
+    {
+        auto route = action == "list" ? ApiRoutes::getEngineAudio()
+            : action == "select"      ? ApiRoutes::putEngineAudio()
+                                      : ApiRoutes::postEngineAudio();
+        auto body = fields;
+        if (action == "inspect" || action == "panel")
+            body.insert("action", action);
+        m_client->request(
+            route, owner,
+            [done](const ApiClient::Result &result) {
+                done.call({result.code.isEmpty(), result.message,
+                           QString::fromUtf8(QJsonDocument::fromVariant(result.body).toJson(QJsonDocument::Compact))});
+            },
+            body);
+    }
+    Q_INVOKABLE void cancelProbe(QObject *owner, QJSValue done)
+    {
+        m_client->command(ApiRoutes::deleteEngineAudioProbe(), owner, done);
+    }
     Q_INVOKABLE void start(QObject *owner, QJSValue done)
     {
         m_client->command(ApiRoutes::postEngineStart(), owner, done);

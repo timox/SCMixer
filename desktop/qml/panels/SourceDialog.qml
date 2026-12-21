@@ -17,6 +17,7 @@ Popup {
     property string filePath: ""
     property bool fileLoop: true
     property int fileWidth: 2
+    property bool asio: false
     property bool pipeWire: false
     property var device: ({})
     property var source: null
@@ -24,7 +25,7 @@ Popup {
     // Capacité annoncée par TimoxVasio, sinon la borne du moteur (256 canaux) : une source ne dépend pas de
     // l'inventaire TimoxVasio, SCMixer déclare lui-même les entrées qu'il utilise.
     readonly property int announcedCapacity: device?.inputChannelCount || 0
-    readonly property int capacity: announcedCapacity || 256
+    readonly property int capacity: asio && device?.inputChannelCount != null ? announcedCapacity : announcedCapacity || 256
     property var inputs: []
     property var otherInputs: []
     // Applications clientes de TimoxVasio : [{ application, pid, outputChannels }] (GET /api/sources/applications).
@@ -149,7 +150,7 @@ Popup {
     // Sorties d'application proposées pour une entrée de largeur size, plus l'alimentation courante si elle
     // n'est plus proposée (application fermée) pour qu'elle ne disparaisse pas en silence.
     function feedChoices(size, current) {
-        const list = [{feed: null, text: pipeWire ? qsTr("Routage dans PipeWire") : qsTr("Aucune · route faite dans TimoxVasio")}]
+        const list = [{feed: null, text: asio ? qsTr("Entrée ASIO directe") : pipeWire ? qsTr("Routage dans PipeWire") : qsTr("Aucune · route faite dans TimoxVasio")}]
         for (const app of applications) {
             const name = app.application.replace(/\.exe$/i, "")
             for (const channel of app.outputChannels) {
@@ -302,7 +303,7 @@ Popup {
                     spacing: Theme.graphControlGap
                     ActionButton {
                         objectName: "source-mode-inputs"
-                        label: dialog.pipeWire ? qsTr("Entrées PipeWire") : qsTr("Entrées TimoxVasio")
+                        label: dialog.asio ? qsTr("Entrées ASIO") : dialog.pipeWire ? qsTr("Entrées PipeWire") : qsTr("Entrées TimoxVasio")
                         checkable: true
                         checked: !dialog.fileMode
                         onClicked: dialog.mode = "inputs"
@@ -388,7 +389,7 @@ Popup {
                 Label {
                     visible: !dialog.fileMode
                     Layout.fillWidth: true
-                    text: qsTr("CARTE DES ENTRÉES   ·   %1 · %2").arg(dialog.pipeWire ? "PipeWire" : "TimoxVasio").arg(dialog.announcedCapacity ? qsTr("%1 entrées").arg(dialog.announcedCapacity) : qsTr("capacité non lue, 256 entrées au plus"))
+                    text: qsTr("CARTE DES ENTRÉES   ·   %1 · %2").arg(dialog.asio ? "ASIO" : dialog.pipeWire ? "PipeWire" : "TimoxVasio").arg(dialog.announcedCapacity ? qsTr("%1 entrées").arg(dialog.announcedCapacity) : qsTr("capacité non lue, 256 entrées au plus"))
                     color: Theme.textStrong; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap
                 }
                 Toggle {

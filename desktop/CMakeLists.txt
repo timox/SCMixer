@@ -54,6 +54,11 @@ target_link_libraries(desktop_waveform PUBLIC Qt6::Quick Qt6::WebSockets)
 
 # Icône de l'exécutable (raccourcis, barre des tâches) : resources/scmixer.ico, rendu de assets/logo/scmix-icon.svg.
 qt_add_executable(scmixer src/main.cpp resources/scmixer.rc)
+if(WIN32)
+    add_executable(scmixer-asio src/AsioProbe.cpp)
+    target_link_libraries(scmixer-asio PRIVATE Qt6::Core ole32 user32)
+    add_dependencies(scmixer scmixer-asio)
+endif()
 qt_add_resources(scmixer "icons" PREFIX "/icons" BASE resources FILES
     resources/scmixer-16.png resources/scmixer-32.png resources/scmixer-64.png resources/scmixer-256.png)
 # Polices IBM Plex (licence SIL OFL 1.1, OFL.txt embarqué avec elles), chargées au démarrage par src/main.cpp.
@@ -268,6 +273,10 @@ target_link_libraries(scmixer PRIVATE scmixer_themeplugin scmixer_styleplugin de
 set_target_properties(scmixer PROPERTIES WIN32_EXECUTABLE ON)
 
 enable_testing()
+if(WIN32)
+    add_test(NAME asio_drivers COMMAND scmixer-asio list)
+    set_tests_properties(asio_drivers PROPERTIES PASS_REGULAR_EXPRESSION "drivers")
+endif()
 find_program(NODE_EXECUTABLE NAMES node REQUIRED)
 add_test(NAME api_contract COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-api-boundary.mjs")
 add_test(NAME tst_contrast COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/contrast.test.mjs")

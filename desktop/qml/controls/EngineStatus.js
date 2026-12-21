@@ -34,6 +34,7 @@ function insertionUnavailable(status) {
 function timox(connected, engine) {
     const status = engine.status || "stopped"
     const pid = engine.scsynthPid ? " · PID " + engine.scsynthPid : ""
+    if (engine.audioBackend === "asio") return {text: "ASIO · " + engine.audioSelection.driver + " · " + (connected ? label(status) : qsTr("API indisponible")), tone: !connected || status === "failed" ? "mute" : status === "running" ? "ok" : "neutral"}
     if (engine.audioBackend === "pipewire") {
         if (!connected) return {text: qsTr("PipeWire · API indisponible"), tone: "mute"}
         return {text: "PipeWire · " + label(status) + pid, tone: status === "running" ? "ok" : status === "failed" ? "mute" : "neutral"}

@@ -203,6 +203,9 @@ export class EngineProcess extends EventEmitter {
   #watchMs;
   #timoxVasio;
   #audioDevice;
+  #windows;
+  #virtual;
+
   #tvInfo = null;
   #routing = { master: null, cue: null, feeds: {}, error: null };
   #routingRun = null;
@@ -266,6 +269,7 @@ export class EngineProcess extends EventEmitter {
     timoxVasioEngineExe = process.env.SCMIXER_TIMOXVASIO_ENGINE_EXE || DEFAULT_TIMOXVASIO_ENGINE_EXE,
     scDir = DEFAULT_SC_DIR,
     timoxVasio,
+    windowsAudio = null,
     audioDevice = AUDIO_DEVICE,
     impulseRenderer = createImpulseRenderer(),
     vstDirectory,
@@ -312,6 +316,12 @@ export class EngineProcess extends EventEmitter {
       this.#journalAppend('timoxVasio', 'Audio ASIO actif · buffers ouverts et callbacks en progression');
       if (ctx.routesPending) this.#applyRoutes(ctx, ctx.activation);
     });
+    this.#windows = windowsAudio;
+    this.#virtual = this.#timoxVasio;
+    if (windowsAudio) {
+      this.#switchAudio();
+      windowsAudio.on('probe', () => this.emit('state', this.state()));
+    }
     this.#scDir = scDir;
     this.#measurements = new Measurements(
       {
@@ -325,6 +335,7 @@ export class EngineProcess extends EventEmitter {
         sizingOptions: () =>
           computeServerOptions({
             ...this.#sizing,
+            outputChannels: this.#timoxVasio.outputChannels,
             inputChannels: this.#bootInputs ?? inputChannelsNeeded(this.#session),
           }),
         serialize: (fn) => this.#serializeMutation(fn),
@@ -357,7 +368,8 @@ export class EngineProcess extends EventEmitter {
         this.#activateInputs(ctx, this.#session);
         if (ctx.routesPending) this.#applyRoutes(ctx, ctx.activation);
       },
-      inputCapacity: () => this.#bootInputs,
+      validateAudio: (session) => this.#timoxVasio.validate?.(session),
+      inputCapacity: () => (this.#timoxVasio.backend === 'asio' ? null : this.#bootInputs),
       restartForInputs: (session, inputs) => this.#restartForInputs(session, inputs),
       commit: (session, { ctx, meterIds, nextMeterId, portsChanged }) => {
         const alive = new Set(session.sources.map((s) => s.id));
@@ -447,6 +459,9 @@ export class EngineProcess extends EventEmitter {
           name: path.basename(file),
         })),
       }),
+      ...(this.#windows && {
+        audioSelection: { ...this.#windows.choice, ...this.#windows.info, probing: !!this.#windows.pending },
+      }),
       status: this.#status,
       panic: this.#ctx?.panic === true,
       error: this.#error,
@@ -475,6 +490,42 @@ export class EngineProcess extends EventEmitter {
   /** Session courante (copie profonde). */
   session() {
     return structuredClone(this.#session);
+  }
+
+  #switchAudio() {
+    const { driver } = this.#windows.choice;
+    this.#timoxVasio = driver ? this.#windows : this.#virtual;
+    this.#audioDevice = driver ? 'ASIO : ' + driver : AUDIO_DEVICE;
+    this.#bootInputs = null;
+    this.#audioClock = null;
+    this.#tvInfo = null;
+    this.#routing = { master: null, cue: null, feeds: {}, error: null };
+  }
+
+  async audio(action, driver, only) {
+    if (!this.#windows) throw new ApiError('VALIDATION', 400, 'Sélection ASIO réservée à Windows.');
+    if (action === 'cancel') {
+      this.#windows.cancel();
+      return this.state();
+    }
+    if (this.#transition || !['stopped', 'failed'].includes(this.#status))
+      throw busy('Arrêtez le moteur avant de changer de pilote.');
+    this.#transition = Symbol();
+    try {
+      await this.#cleanup;
+      if (action === 'list') return { drivers: await this.#windows.list() };
+      if (action === 'inspect' || action === 'panel') return await this.#windows.inspect(driver, action === 'panel');
+      await this.#windows.select({ driver, only });
+      this.#switchAudio();
+      this.#setStatus('stopped');
+      this.emit('audioDevice');
+      return this.state();
+    } catch (error) {
+      this.#journalAppend('service', 'ASIO · ' + error.message);
+      throw error;
+    } finally {
+      this.#transition = false;
+    }
   }
 
   cachedInputDevice() {
@@ -704,6 +755,7 @@ export class EngineProcess extends EventEmitter {
     return computeServerOptions({
       ...this.#sizing,
       sampleRate: this.#audioClock.sampleRate,
+      outputChannels: this.#timoxVasio.outputChannels,
       inputChannels: this.#bootInputs ?? inputChannelsNeeded(this.#session),
     });
   }
@@ -722,6 +774,7 @@ export class EngineProcess extends EventEmitter {
       __MX_SYNTHDEF_TIMEOUT__: String(SYNTHDEF_TIMEOUT_SECONDS),
       __MX_SC_DIR__: fwd(SC_DIR),
       __MX_VST_DIR__: vstExtension ? JSON.stringify(fwd(vstExtension)) : 'nil',
+      __MX_ONLY__: this.#windows?.choice.only ? '\\' + this.#windows.choice.only : 'nil',
       __MX_DEVICE__: this.#audioDevice,
       __MX_SAMPLE_RATE__: String(sampleRate),
       __MX_BUFFER__: String(bufferFrames),
@@ -762,11 +815,15 @@ export class EngineProcess extends EventEmitter {
       this.#tvInfo = null;
       this.#routing = { master: null, cue: null, feeds: {}, error: null };
       const { audioClock: clock, info } = await this.#timoxVasio.prepare();
+      if (this.#windows) this.emit('audioDevice');
+      this.#timoxVasio.validate?.(this.#session);
       this.#tvInfo = info;
       this.#audioClock = { sampleRate: clock.sampleRate, bufferFrames: clock.bufferFrames };
       // Le nombre demandé à TimoxVasio est identique à celui passé à scsynth.
       this.#bootInputs =
-        this.#fixedInputs ?? (this.#timoxVasio.prepareChannels ? MAX_CHANNELS : inputChannelsNeeded(this.#session));
+        this.#timoxVasio.inputs ??
+        this.#fixedInputs ??
+        (this.#timoxVasio.prepareChannels ? MAX_CHANNELS : inputChannelsNeeded(this.#session));
       if (info.state === 'stopped') {
         this.#journalAppend(
           'timoxVasio',
@@ -790,6 +847,10 @@ export class EngineProcess extends EventEmitter {
         this.#abortBoot = null;
       }
       return this.state();
+    } catch (error) {
+      if (this.#timoxVasio.backend === 'asio' && !this.#ctx && this.#status !== 'failed')
+        this.#setStatus('failed', error.message);
+      throw error;
     } finally {
       if (this.#transition === transition) this.#transition = false;
     }

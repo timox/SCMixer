@@ -26,9 +26,10 @@ Item {
         }
         return id
     }
+    readonly property bool asio: engine?.audioBackend === "asio"
     readonly property bool pipeWire: engine?.audioBackend === "pipewire"
     function refresh() {
-        if (pipeWire) return
+        if (pipeWire || asio) return
         if (vasio && client)
             vasio.refreshFromEngine(client.baseUrl);
         if (physical)
@@ -70,6 +71,48 @@ Item {
     }
 
     ColumnLayout {
+        visible: tab.asio
+        anchors.fill: parent
+        anchors.margins: Theme.space4
+        spacing: Theme.space3
+        SectionLabel { text: "ASIO · " + (tab.engine.audioSelection?.driver || "") }
+        Text {
+            Layout.fillWidth: true
+            color: Theme.textPrimary
+            font.pixelSize: Theme.fontNormal
+            wrapMode: Text.WordWrap
+            text: tab.engine.audioSelection?.only ? qsTr("%1 seul sur 1–2. Pour changer, arrêtez le moteur et choisissez le pilote.").arg(tab.engine.audioSelection.only)
+                : qsTr("Sélectionnez les entrées dans Mixage. Les paires de sortie ci-dessous sont enregistrées dans la session.")
+        }
+        Repeater {
+            model: tab.asio && !tab.engine.audioSelection?.only ? ["master", "cue"] : []
+            delegate: RowLayout {
+                id: directRow
+                required property string modelData
+                readonly property int first: tab.store?.outputChannels?.[modelData] || 0
+                Text {
+                    Layout.preferredWidth: 75
+                    color: Theme.textPrimary
+                    text: directRow.modelData === "master" ? qsTr("Master") : qsTr("Cue")
+                }
+                Styled.ComboBox {
+                    Layout.preferredWidth: 240
+                    Accessible.name: qsTr("Sorties ASIO de %1").arg(directRow.modelData)
+                    model: [1,3,5,7].filter(n => n < (tab.engine.audioSelection?.outputs || 0)).map(n => n + "–" + (n+1))
+                    currentIndex: directRow.first > 0 && directRow.first < count*2 ? (directRow.first-1)/2 : -1
+                    displayText: currentIndex < 0 ? qsTr("Paire indisponible") : currentText
+                    onActivated: index => {
+                        currentIndex = Qt.binding(() => directRow.first > 0 && directRow.first < count*2 ? (directRow.first-1)/2 : -1)
+                        if (tab.physical && index*2+1 !== directRow.first)
+                            tab.physical.chooseAsio(directRow.modelData, index*2+1)
+                    }
+                }
+            }
+        }
+        ErrorBanner { Layout.fillWidth: true; text: tab.physical ? tab.physical.error : "" }
+        Item { Layout.fillHeight: true }
+    }
+    ColumnLayout {
         visible: tab.pipeWire
         anchors.fill: parent
         anchors.margins: Theme.space4
@@ -92,7 +135,7 @@ Item {
         Item { Layout.fillHeight: true }
     }
     ColumnLayout {
-        visible: !tab.pipeWire
+        visible: !tab.pipeWire && !tab.asio
         anchors.fill: parent
         anchors.margins: 10
         spacing: 8
