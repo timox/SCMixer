@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+static jack_nframes_t period;
 #ifdef TRANSLATED
 #include "Deck.h"
 static Deck decks[4];
@@ -58,7 +59,7 @@ static void probe(int id, const float *l, const float *r)
 }
 static int process(jack_nframes_t n, void *)
 {
-    if (n != 1024 || block + 16 > 12800) {
+    if (n != period || block + n / N > 12800) {
         failed = true;
         return 1;
     }
@@ -127,8 +128,8 @@ int main(int argc, char **argv)
             inputs[i].eq[0] = shelf(250, 1, false, 6);
 #endif
     auto c = jack_client_open("MixBench", jack_options_t(JackNoStartServer | JackUseExactName), nullptr);
-    if (!c || jack_get_sample_rate(c) != 48000 || jack_get_buffer_size(c) != 1024) {
-        fprintf(stderr, "need JACK 48000 / 1024\n");
+    if (!c || jack_get_sample_rate(c) != 48000 || ((period = jack_get_buffer_size(c)) != 256 && period != 1024)) {
+        fprintf(stderr, "need JACK 48000 / 256 or 1024\n");
         return 1;
     }
     for (int i = 0; i < 12; i++) {

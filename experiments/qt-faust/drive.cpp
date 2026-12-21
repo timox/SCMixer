@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <unistd.h>
 #include <cstring>
+static jack_nframes_t period;
 jack_port_t *in[4], *out[8];
 float signal8[8][1024], capture[4][196608];
 std::atomic<bool> done{false};
@@ -19,34 +20,38 @@ struct Timeline
 {
     jack_client_t *client;
     jack_nframes_t expected = 0;
-    void check(jack_nframes_t n)
+    unsigned check(jack_nframes_t n)
     {
         const auto now = jack_last_frame_time(client);
-        if (recording.load() && (n != 1024 || now != expected))
+        if (recording.load() && (n != period || now != expected))
             interrupted = true;
         expected = now + n;
+        // The stimulus still spans 1024 samples, even at smaller JACK periods.
+        return (now / period * period) % 1024;
     }
 };
 int generate(jack_nframes_t n, void *ptr)
 {
-    static_cast<Timeline *>(ptr)->check(n);
+    const unsigned phase = static_cast<Timeline *>(ptr)->check(n);
     for (int i = 0; i < 8; i++) {
         auto p = (float *)jack_port_get_buffer(out[i], n);
         for (unsigned j = 0; j < n; j++)
-            p[j] = signal8[i][j % 1024];
+            p[j] = signal8[i][(phase + j) % 1024];
     }
     return 0;
 }
 int process(jack_nframes_t n, void *ptr)
 {
-    static_cast<Timeline *>(ptr)->check(n);
+    const unsigned phase = static_cast<Timeline *>(ptr)->check(n);
+    if (!pos && phase)
+        return 0;
     if (pos >= 196608 && pos + n <= 393216)
         for (int i = 0; i < 4; i++)
             memcpy(&capture[i][pos - 196608], jack_port_get_buffer(in[i], n), n * sizeof(float));
     pos += n;
     if (pos == 196608)
         recording = true;
-    if (n != 1024)
+    if (n != period)
         interrupted = true;
     if (pos >= 393216) {
         recording = false;
@@ -66,8 +71,9 @@ int main(int argc, char **argv)
     };
     auto c = jack_client_open("mixxxQA", JackNoStartServer, nullptr);
     auto g = jack_client_open("mixxxQAplay", JackNoStartServer, nullptr);
-    if (!g || !c || jack_get_buffer_size(c) != 1024 || jack_get_sample_rate(c) != 48000)
-        return fail("need JACK 48000 / 1024");
+    if (!g || !c || ((period = jack_get_buffer_size(c)) != 256 && period != 1024) || jack_get_sample_rate(c) != 48000)
+        return fail("need JACK 48000 / 256 or 1024");
+    fprintf(stderr, "JACK 48000 Hz / %u frames\n", period);
     for (int i = 0; i < 8; i++) {
         char b[20];
         sprintf(b, "deck%d", i);

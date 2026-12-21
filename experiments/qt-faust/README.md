@@ -196,3 +196,13 @@ capture si le générateur ou l’enregistreur relève un xrun ou une rupture du
 compteur de trames JACK pendant l’enregistrement. Il ne valide pas les anciens
 fichiers rétroactivement. Même en cas de succès, cela ne garantit pas la
 continuité à l’intérieur d’un moteur ou sur un autre système.
+
+### Tampon JACK de 256 échantillons
+
+Régler le graphe JACK isolé à 48 kHz avec une période de 256 avant le démarrage.
+Le banc lit la taille effective du serveur, accepte 256 ou 1 024 et affiche
+la taille observée. Il ne reconfigure aucun pilote. À 256, un rappel audio
+dispose de 5,33 ms pour traiter quatre blocs DSP de 64. La fréquence des sondes
+reste identique. Le générateur parcourt le motif de 1 024 échantillons sur
+quatre rappels consécutifs, en calant la capture sur la même origine de phase.
+Une interruption invalide le passage, même si les niveaux semblent corrects.
