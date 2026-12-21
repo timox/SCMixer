@@ -1,4 +1,8 @@
 import json
+import os
+from contextlib import chdir
+from unittest.mock import patch
+from version import stamp
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,6 +11,21 @@ from profile_data import DEFAULT, generate
 
 
 class ProfileTest(unittest.TestCase):
+    def test_versioned_retry(self):
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp), patch("version.subprocess.run"), patch.dict(
+            os.environ, GITHUB_RUN_NUMBER="42", GITHUB_RUN_ATTEMPT="1", GITHUB_SHA="a"*40,
+            GITHUB_RUN_ID="123", GITHUB_OUTPUT="outputs"
+        ):
+            folder = Path(".")
+            generate("", folder)
+            first = stamp(folder)
+            self.assertTrue(first.name.endswith("-build.42.exe"))
+            os.environ["GITHUB_RUN_ATTEMPT"] = "2"
+            retry = stamp(folder)
+            self.assertEqual(retry.name, first.stem + "-r2.exe")
+            self.assertIn(retry.name, Path("version.rc").read_text())
+            self.assertEqual(json.loads(Path("build.json").read_text())["fileVersion"][-1], 42)
+
     def test_numeric_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
