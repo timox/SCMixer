@@ -61,8 +61,20 @@ Controller.prototype.IntroductionPageCallback = function ()
     if (!interactive)
         installer.autoAcceptMessageBoxes();
     var missing = ensureNode(interactive);
-    if (!missing)
+    if (!missing) {
+        if (interactive && !this.offeredTimox) {
+            this.offeredTimox = true;
+            var url = "https://github.com/timox/TimoxVasio/releases/latest";
+            if (QMessageBox.question("scmixer.timox.download", "TimoxVasio (facultatif)",
+                    "Vous pouvez utiliser directement le pilote ASIO de votre interface.\n\n"
+                    + "Ouvrir la page officielle pour télécharger TimoxVasio (fichier Setup.exe) ? "
+                    + "L’installation de SCMixer continuera dans les deux cas.",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) === QMessageBox.Yes
+                    && !installer.executeDetached("explorer.exe", [url]))
+                QMessageBox.warning("scmixer.timox.open", "Ouverture impossible", url, QMessageBox.Ok);
+        }
         return;
+    }
     QMessageBox.critical("scmixer.prerequisites", "Prérequis manquants",
                          missing + "\n\nL’installation est arrêtée.", QMessageBox.Ok);
     gui.rejectWithoutPrompt();

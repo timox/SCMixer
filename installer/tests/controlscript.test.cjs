@@ -149,7 +149,7 @@ test('installation complète sans sélection de composants', () => {
     }
 });
 
-function introduction({ initial = [], cli = false, accept = true, install = true,
+function introduction({ initial = [], download = false, cli = false, accept = true, install = true,
                         code = 0, after = 'v24.24.0' } = {}) {
     const executable = 'C:/Program Files/nodejs/node.exe';
     const calls = [];
@@ -158,6 +158,7 @@ function introduction({ initial = [], cli = false, accept = true, install = true
             isInstaller: () => install,
             isCommandLineInstance: () => cli,
             autoAcceptMessageBoxes() {},
+            executeDetached(program, args) { calls.push(args[0]); return true; },
             execute(program, args) {
                 calls.push(program);
                 if (program === 'node') return initial;
@@ -172,7 +173,7 @@ function introduction({ initial = [], cli = false, accept = true, install = true
         },
         QMessageBox: {
             Yes: 1, No: 2,
-            question() { calls.push('question'); return accept ? 1 : 2; },
+            question(id) { if (id === 'scmixer.timox.download') { calls.push('offer'); return download ? 1 : 2; } calls.push('question'); return accept ? 1 : 2; },
             critical(id, title, text) { calls.push(text); }
         },
         gui: { rejectWithoutPrompt() { calls.push('stop'); } }
@@ -183,14 +184,17 @@ function introduction({ initial = [], cli = false, accept = true, install = true
 }
 
 test('Node 22+ déjà disponible, maintenance et absence du pilote', () => {
-    assert.deepEqual(introduction({ initial: ['v22.0.0\r\n', 0] }), ['node']);
+    assert.deepEqual(introduction({ initial: ['v22.0.0\r\n', 0] }), ['node', 'offer']);
+    assert.deepEqual(introduction({ initial: ['v22.0.0', 0], cli: true }), ['node']);
+    assert.deepEqual(introduction({ initial: ['v22.0.0', 0], download: true }),
+        ['node', 'offer', 'https://github.com/timox/TimoxVasio/releases/latest']);
     assert.deepEqual(introduction({ install: false }), []);
 });
 
 test('Node absent ou trop ancien, téléchargement accepté et nouvelle vérification', () => {
     for (const initial of [[], ['v21.3.0', 0], ['v22.1.1', 1], ['version inconnue', 0]])
         assert.deepEqual(introduction({ initial }),
-            ['node', 'question', 'powershell.exe', 'C:/Program Files/nodejs/node.exe']);
+            ['node', 'question', 'powershell.exe', 'C:/Program Files/nodejs/node.exe', 'offer']);
 });
 
 test('aucun téléchargement en ligne de commande ou après refus', () => {
