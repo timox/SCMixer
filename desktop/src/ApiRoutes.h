@@ -31,6 +31,11 @@ inline Operation getSupercolliderHelpByName(const QString &name)
     return {QStringLiteral("GET"), QStringLiteral("/api/supercollider/help/") + QString::fromLatin1(QUrl::toPercentEncoding(name))};
 }
 
+inline Operation deleteEngineAudioProbe()
+{
+    return {QStringLiteral("DELETE"), QStringLiteral("/api/engine/audio/probe")};
+}
+
 inline Operation getEngineAudio()
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/engine/audio")};

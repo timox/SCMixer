@@ -29,6 +29,10 @@ public:
             },
             body);
     }
+    Q_INVOKABLE void cancelProbe(QObject *owner, QJSValue done)
+    {
+        m_client->command(ApiRoutes::deleteEngineAudioProbe(), owner, done);
+    }
     Q_INVOKABLE void start(QObject *owner, QJSValue done)
     {
         m_client->command(ApiRoutes::postEngineStart(), owner, done);

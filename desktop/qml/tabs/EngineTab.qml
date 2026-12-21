@@ -162,12 +162,18 @@ Item {
                             onClicked: tab.configure("list")
                         }
                     }
+                    ActionButton {
+                        visible: !!tab.audio.probing
+                        label: qsTr("Arrêter la sonde ou fermer le panneau ASIO")
+                        onClicked: tab.lifecycle("cancelProbe")
+                    }
                     ColumnLayout {
                         visible: tab.drivers.length > 0 && tab.canStart
                         enabled: !tab.readingDriver
                         Layout.fillWidth: true
                         Styled.ComboBox {
                             id: driver
+                            objectName: "audio-driver"
                             Layout.fillWidth: true
                             model: tab.drivers
                             Accessible.name: qsTr("Pilote ASIO")
@@ -186,6 +192,7 @@ Item {
                         }
                         Styled.ComboBox {
                             id: single
+                            objectName: "audio-only"
                             visible: !!tab.caps && tab.caps.outputs < 4
                             Layout.fillWidth: true
                             Accessible.name: qsTr("Écoute sur les sorties 1–2")
@@ -198,6 +205,7 @@ Item {
                             ActionButton { visible: driver.currentIndex > 0; label: qsTr("Lire les capacités"); onClicked: tab.configure("inspect") }
                             ActionButton { visible: driver.currentIndex > 0; label: qsTr("Panneau ASIO…"); onClicked: tab.configure("panel") }
                             ActionButton {
+                                objectName: "audio-save"
                                 label: qsTr("Enregistrer le pilote")
                                 enabled: driver.currentIndex === 0 || (driver.currentIndex > 0 && !!tab.caps && (tab.caps.outputs >= 4 || single.currentIndex >= 0))
                                 onClicked: tab.configure("select")

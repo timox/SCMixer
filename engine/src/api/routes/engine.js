@@ -41,6 +41,10 @@ async function startResponse(engine, action, res) {
 }
 
 export function registerEngineRoutes(api, engine) {
+  api.delete(
+    '/engine/audio/probe',
+    route(async (req, res) => res.json(await engine.audio('cancel'))),
+  );
   api.get(
     '/engine/audio',
     route(async (req, res) => res.json(await engine.audio('list'))),

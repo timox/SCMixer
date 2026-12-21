@@ -1,3 +1,7 @@
+import { WindowsAudio } from '../src/runtime/asio.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
@@ -488,4 +492,35 @@ test('anti-DC facultatif : session historique, activation aprÃ¨s le gain puis rÃ
   assert.match(h.langs[0].commands().at(-1), /key: \\inputGain, controls: \(dcBlock: 1\)/);
   assert.equal((await h.call('PUT', path, legacy)).status, 200);
   assert.equal((await h.call('GET', '/api/sources/src-1')).body.processing.input.dcBlock, false);
+});
+
+test('API ASIO direct : corriger les paires hors ligne, filtrer les sorties et refuser les canaux absents', async (t) => {
+  const windowsAudio = new WindowsAudio(fs.mkdtempSync(path.join(os.tmpdir(), 'mx-ports-')), async (action) =>
+    action === 'list' ? { drivers: ['Interface'] } : { inputs: 2, outputs: 6, sampleRate: 48000, bufferFrames: 64 },
+  );
+  const h = await startHarness({ running: false, engineOptions: { windowsAudio } });
+  t.after(() => h.close());
+  const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
+  const messages = collect(ws);
+  await until(() => messages.length > 0);
+  const url = '/api/engine/audio';
+  assert.deepEqual((await h.call('GET', url)).body.drivers, ['Interface']);
+  assert.equal((await h.call('POST', url, { action: 'inspect', driver: 'Interface' })).body.outputs, 6);
+  assert.equal((await h.call('PUT', url, { driver: 'Interface', only: null })).status, 200);
+  await until(() => messages.some((m) => m.type === 'stateChanged' && m.data.inputDevice.inputChannelCount === 2));
+  ws.close();
+  assert.equal(messages.filter((m) => m.type === 'stateChanged').at(-1).data.inputDevice.inputChannelCount, 2);
+  const cue = '/api/outputs/cue/channels';
+  assert.equal((await h.call('PUT', cue, { firstChannel: 7 })).status, 400);
+  assert.equal((await h.call('PUT', cue, { firstChannel: 5 })).status, 200);
+  const state = (await h.call('GET', '/api/state')).body;
+  assert.equal(state.outputChannels.cue, 5);
+  assert.equal(state.inputDevice.inputChannelCount, 2);
+  const lane = (await h.call('GET', '/api/lanes/lane-cue')).body;
+  assert.deepEqual(
+    lane.destinationTargets.map((d) => d.firstChannel),
+    [1, 3, 5],
+  );
+  assert.equal((await h.call('POST', '/api/engine/start')).status, 200);
+  assert.equal((await h.call('PUT', url, { driver: null, only: null })).status, 409);
 });

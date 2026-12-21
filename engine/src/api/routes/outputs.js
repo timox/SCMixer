@@ -28,7 +28,12 @@ export function registerOutputRoutes(api, engine) {
     '/outputs/:output/channels',
     route(async (req, res) => {
       const output = checkOutput(req.params.output);
-      const session = await engine.mutate((current) => {
+      const state = engine.state();
+      const direct = state.audioBackend === 'asio';
+      if (direct && (state.audioSelection.only || req.body?.firstChannel >= state.audioSelection.outputs))
+        throw new ApiError('VALIDATION', 400, 'Paire ASIO indisponible. Vérifiez le pilote et le choix Master/Cue.');
+      const apply = direct ? 'configureSources' : 'mutate';
+      const session = await engine[apply]((current) => {
         const next = setOutputChannels(current, output, req.body?.firstChannel);
         return { session: next, code: outputChannelsCode(output, next.outputChannels[output]) };
       });

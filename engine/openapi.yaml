@@ -111,6 +111,12 @@ paths:
                   warnings: { type: array, items: { type: string } }
                   examples: { type: array, items: { type: string } }
         '404': { description: Classe sans aide locale }
+  /api/engine/audio/probe:
+    delete:
+      tags: [Moteur]
+      summary: Annuler uniquement la sonde ou le panneau ASIO en cours sur demande explicite
+      responses:
+        '200': { $ref: '#/components/responses/EngineState' }
   /api/engine/audio:
     get:
       tags: [Moteur]
@@ -1431,6 +1437,7 @@ paths:
     parameters: [ { $ref: '#/components/parameters/Output' } ]
     put:
       tags: [Sorties]
+      description: En ASIO direct, la paire principale est aussi modifiable moteur arrêté, dans la limite des sorties du pilote. Sur une seule paire, utiliser le choix exclusif dans /api/engine/audio.
       summary: Affecte le bus Master ou Cue à une paire de sorties scsynth (1/2, 3/4, 5/6 ou 7/8)
       requestBody:
         required: true
@@ -3220,6 +3227,7 @@ components:
           properties:
             driver: { type: [string, 'null'] }
             only: { enum: [master, cue, null] }
+            probing: { type: boolean }
             inputs: { type: integer }
             outputs: { type: integer }
             sampleRate: { type: integer }
