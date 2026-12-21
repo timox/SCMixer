@@ -15,7 +15,7 @@ export function statePayload(engine, session = engine.session()) {
   return {
     engine: engine.state(),
     inputDevice: { inputChannelCount: device.inputChannelCount, pairAlignment: device.pairAlignment },
-    sources: describeSources(session.sources, device).map((source) => sourcePayload(engine, source)),
+    sources: describeSources(session.sources, device).map((source) => sourcePayload(engine, source, session)),
     outputs: session.outputs,
     outputChannels: session.outputChannels,
     outputDestinations: { master: null, cue: null, ...session.outputDestinations },

@@ -633,7 +633,7 @@ ColumnLayout {
         if (entry.stage) body.stage = entry.stage;
         if (entry.variantId) body.variantId = entry.variantId;
         if (entry.pluginPath) body.pluginPath = entry.pluginPath;
-        mutate(row, step.id, qsTr("Remplacement demandé…"), done => resources.replaceLaneStep(row.lane.id, step.id, body, row.lane.revision, view, done), "structural", false);
+        withVstPair(row, body, () => mutate(row, step.id, qsTr("Remplacement demandé…"), done => resources.replaceLaneStep(row.lane.id, step.id, body, row.lane.revision, view, done), "structural", false));
     }
     // « Dupliquer vers un autre couloir » : le type est instancié en fin de couloir, avec les réglages copiés.
     function duplicateTo(laneId, step, entry, after) {
@@ -645,7 +645,7 @@ ColumnLayout {
         if (entry.type === "processing" && step.settings) body.settings = step.settings;
         if (entry.type === "vst3") body.pluginPath = step.plugin?.path;
         if (body.after === undefined) delete body.after;
-        mutate(row, "dup-" + step.id, qsTr("Copie demandée…"), done => resources.insertLaneStep(laneId, body, row.lane.revision, view, done), "structural", false);
+        withVstPair(row, body, () => mutate(row, "dup-" + step.id, qsTr("Copie demandée…"), done => resources.insertLaneStep(laneId, body, row.lane.revision, view, done), "structural", false));
     }
     function renameLane(laneId, name) {
         const lane = lanes.find(l => l.id === laneId);
@@ -923,6 +923,67 @@ ColumnLayout {
             lane
         }, lane.id, qsTr("Destinations demandées…"), done => resources.setDestinations(lane.id, values, lane.revision, view, done), "destinations", reversing);
     }
+    function withVstPair(row, body, commit) {
+        if (body.type !== "vst3") return commit()
+        const root = lanes.find(l => l.id === LaneMap.rootId(lanes, row.owner.id))
+        const width = root?.width ?? row.owner.width
+        if (!(width > 2) || root?.steps?.[0]?.inputFold || root?.steps?.[1]?.mode === "pairs") return commit()
+        const n = vstCatalog?.document?.effects?.find(e => e.path === body.pluginPath)?.layout?.inputs?.[0]
+        if (n && n !== 2) return commit()
+        const options = n ? [] : [{first:0,label:qsTr("Bus entier · vérifier le format du VST3")}]
+        const labels = channelLabels(root ?? row.owner, 2)
+        for (let i = 0; i < labels.length; i += root?.inputPairs?.length ? 2 : 1)
+            options.push({first:i + 1,label:root?.inputPairs?.length
+                          ? qsTr("Entrées %1").arg(channelRange(root.inputPairs[i / 2], 2)) : labels[i]})
+        vstPair.options = options
+        vstPair.target = row.owner
+        vstPair.connection = epoch
+        vstPair.applyChoice = first => {
+            if (first) body.firstChannel = first
+            commit()
+        }
+        pairList.currentIndex = -1
+        vstPair.open()
+    }
+    Styled.Dialog {
+        id: vstPair
+        objectName: "lane-vst-pair"
+        property var options: []
+        property var target
+        property int connection
+        property var applyChoice
+        title: qsTr("Canaux du VST3")
+        modal: true
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(Theme.dialogWidth, parent.width - Theme.space6)
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.textPrimary
+                text: qsTr("Choisissez la paire à traiter. Les autres passent sans cet effet. Pour traiter chaque paire séparément, annulez et choisissez « Séparer puis sommer » dans Entrée.")
+            }
+            Styled.ComboBox {
+                id: pairList
+                objectName: "lane-vst-pair-list"
+                Layout.fillWidth: true
+                Accessible.name: vstPair.title
+                model: vstPair.options
+                textRole: "label"
+            }
+        }
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            ActionButton {
+                text: qsTr("Insérer")
+                enabled: pairList.currentIndex >= 0 && view.editable && view.epoch === vstPair.connection
+                    && view.rowOf(vstPair.target?.id)?.owner.revision === vstPair.target?.revision
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+        }
+        onAccepted: applyChoice(options[pairList.currentIndex].first)
+    }
     function insert(row, offer, after, cuts, pointB) {
         const entry = matchingOffer(row, offer);
         if (!entry || entry.reason || !entry.after?.includes(after))
@@ -960,7 +1021,7 @@ ColumnLayout {
         }
         if (after != null)
             body.after = after;
-        mutate(row, row.owner.id, qsTr("Insertion demandée…"), done => resources.insertLaneStep(row.lane.id, body, row.lane.revision, view, done), "structural", false, {owner:row.owner.id, after, label:offer.label || offer.type});
+        withVstPair(row, body, () => mutate(row, row.owner.id, qsTr("Insertion demandée…"), done => resources.insertLaneStep(row.lane.id, body, row.lane.revision, view, done), "structural", false, {owner:row.owner.id, after, label:offer.label || offer.type}));
     }
     function monitor(row, fields, reversing) {
         const patch = Object.assign({}, fields);

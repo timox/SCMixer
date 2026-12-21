@@ -41,6 +41,7 @@ test('VST3_LAYOUT : disposition lue dans le refus de SuperCollider, message de l
   const layout = parseVstLayout('ERROR: VST3_LAYOUT : largeur demandée 4, entrées [2], sorties [2]');
   assert.deepEqual(layout, { width: 4, inputs: [2], outputs: [2] });
   // Effet stéréo sur une source à 4 canaux : canaux 1-2, 2-3 ou 3-4, pas au-delà.
+  assert.equal(vstLayoutFits(layout, 4, 0), false);
   assert.equal(vstLayoutFits(layout, 4), true);
   assert.equal(vstLayoutFits(layout, 4, 3), true);
   assert.equal(vstLayoutFits(layout, 4, 4), false);

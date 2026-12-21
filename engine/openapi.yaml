@@ -384,7 +384,7 @@ paths:
                 pluginPath: { type: string, description: Chemin absolu du fichier ou bundle .vst3 }
                 beforeStage: { const: mix }
                 beforeStep: { type: string, minLength: 1, description: Identifiant de l’étape de source à précéder. La destination par défaut est le mix. }
-                firstChannel: { type: integer, minimum: 1, maximum: 256, description: Premier canal de la source traité par l’effet quand il est plus étroit que la source (1 par défaut). }
+                firstChannel: { type: integer, minimum: 1, maximum: 256, description: Premier canal traité. Choix obligatoire pour un VST3 stéréo sur plus de deux canaux. }
       responses:
         '200': { $ref: '#/components/responses/VstInsert' }
         '201': { $ref: '#/components/responses/VstInsert' }
@@ -2077,6 +2077,7 @@ components:
         mode: { enum: [bands, copy], description: "Répartiteur seulement. bands (défaut) sépare par fréquence ; copy (traitement parallèle) envoie le signal entier à chaque branche, sans coupure (cuts refusé), 2 branches par défaut." }
         pointB: { type: string }
         pluginPath: { type: string, minLength: 1 }
+        firstChannel: { type: integer, minimum: 1, maximum: 256, description: VST3 uniquement. Premier canal local de la paire obligatoire pour un effet stéréo sur plus de deux canaux. }
         stage: { type: string }
         variantId: { type: string }
         revision: { type: integer, minimum: 1 }
@@ -2286,6 +2287,7 @@ components:
         canBypass: { type: boolean }
         canRemove: { type: boolean }
         canEditCuts: { type: boolean }
+        routedWidth: { type: integer, minimum: 1, readOnly: true, description: Canaux disponibles pour cet effet après routage. Une branche de paire et la somme stéréo ont deux canaux. }
         canRouteChannels: { type: boolean, readOnly: true }
         status: { type: string, readOnly: true }
         reason: { type: string, readOnly: true }
@@ -3548,6 +3550,7 @@ components:
         defaultName: { type: string, readOnly: true }
         firstChannel: { type: integer, minimum: 1, maximum: 256, readOnly: true, deprecated: true, description: Absent pour une source fichier. }
         width: { type: integer, minimum: 1, maximum: 256, readOnly: true }
+        routedWidth: { type: integer, minimum: 1, readOnly: true, description: Largeur après routage si différente de width. }
         inputs: { type: array, items: { $ref: '#/components/schemas/SourcePair' }, description: Vide pour une source fichier. }
         file: { $ref: '#/components/schemas/SourceFile' }
         warnings:

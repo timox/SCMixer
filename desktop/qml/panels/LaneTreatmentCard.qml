@@ -44,14 +44,13 @@ Button {
     readonly property string gainText: modelData.bypass ? "—" : reduction ? Object.entries(reduction).sort((a, b) => Number(a[0]) - Number(b[0])).map(e => Theme.formatValue(e[1], "", 0.1)).join(" / ") + " dB" : qsTr("non mesurée")
     // Message prioritaire du moteur (demande, refus, écart) ; sinon les deux réglages clés.
     // Une demande en cours ne remplace pas les réglages (contour pointillé seulement) : seul un refus s'affiche.
-    readonly property string alert: refused ? card.controller.message : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
+    readonly property bool outside: !!modelData.channels && modelData.channels.first - 1 + modelData.channels.width > (modelData.routedWidth ?? lane.width)
+    readonly property string alert: refused ? card.controller.message : outside ? qsTr("Canaux hors routage · modifier la sélection") : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
     readonly property var rows: {
         let result = card.controller?.keySettings(lane, modelData) || []
         if (modelData.stage === "input" && lane?.inputPairs?.length)
             result.unshift([lane.inputPairs.map(p => card.controller.channelRange(p, 2)).join(qsTr(" puis ")),
                 modelData.inputFold ? qsTr("Somme") : lane.steps[1]?.mode === "pairs" ? qsTr("Séparées") : qsTr("Indépendantes")])
-        if (plugin && modelData.pluginWidth)
-            result.push([qsTr("Canaux traités"), card.controller.channelRange(modelData.firstChannel ?? 1, modelData.pluginWidth)])
         if (modelData.stage === "laneFile") {
             const f = modelData.settings
             return [[qsTr("Lecture"), !f.path ? qsTr("Aucun fichier") : f.playing && !bypassed ? (f.replace ? qsTr("Remplacement") : qsTr("Mélange")) : qsTr("Pause")],
@@ -79,9 +78,11 @@ Button {
             result.push([qsTr("Bandes"), String(modelData.bands?.length ?? "—")], [qsTr("Coupures"), (modelData.bands || []).slice(0, -1).map(b => Theme.formatValue(b.toHz, "Hz", 1)).join(" · ") || "—"])
         if (modelData.type === "selector")
             result.push([qsTr("Écoute"), modelData.selectedB ? qsTr("Point B") : qsTr("Point A")])
-        if (modelData.channels) {
-            const range = modelData.channels
-            result.unshift([qsTr("Canaux traités"), card.controller.channelRange(range.first, range.width)])
+        if (modelData.channels || (plugin && modelData.pluginWidth)) {
+            const range = modelData.channels ?? {first: modelData.firstChannel ?? 1, width: modelData.pluginWidth}
+            const total = modelData.routedWidth ?? lane.width
+            result.unshift([range.width < total ? qsTr("Partiel · %1/%2").arg(range.width).arg(total) : qsTr("Canaux traités"),
+                            card.controller.channelRange(range.first, range.width)])
         }
         if (dynamicStep)
             result.splice(1, 1, [qsTr("Réduction"), gainText])

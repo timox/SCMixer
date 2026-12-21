@@ -1,6 +1,6 @@
 import { ApiError } from '../contract/errors.js';
 import { isDeepStrictEqual } from 'node:util';
-import { laneRenderInput, rootLane, splitterOwner } from '../contract/lanes.js';
+import { laneRenderInput, routedWidth, rootLane, splitterOwner } from '../contract/lanes.js';
 import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
 import { defaultSourceProcessing, defaultOutput, SourceProcessing, Output } from '../contract/schemas.js';
 
@@ -253,13 +253,22 @@ export function materialize(session, previous = session) {
       }
       next.name = source.name || source.id;
     }
-    // Une réduction de largeur peut supprimer la paire sélectionnée.
+    const before = originals.find((l) => l.id === lane.id);
+    // Garder les anciennes sélections hors paire éditables, sans les étendre au bus entier.
     if (next.steps.some((s) => s.channels)) {
-      const root = rootLane(kept, lane);
-      const width =
-        root?.kind === 'source' ? session.sources.find((s) => s.id === root.sourceId)?.width : (root?.width ?? 2);
+      const width = routedWidth({ ...session, lanes: kept }, next);
       for (const step of next.steps)
-        if (step.channels && step.channels.first + step.channels.width - 1 > width) delete step.channels;
+        if (
+          step.channels &&
+          step.channels.first + step.channels.width - 1 > width &&
+          before &&
+          routedWidth(previous, before) > width
+        )
+          throw new ApiError(
+            'VALIDATION',
+            400,
+            `${next.name} · ${step.stage} : sélection hors des ${width} canaux routés. Modifiez les canaux du traitement avant de changer le routage.`,
+          );
     }
     if (next.kind === 'output') {
       const firstChannel = session.outputChannels[next.outputId];
@@ -279,7 +288,7 @@ export function materialize(session, previous = session) {
           : step,
       );
     }
-    const before = originals.find((l) => l.id === lane.id);
+
     const result = versionLane(next, before, lane);
     // La carte expose les prises et le chemin de la source fichier, même à étapes identiques.
     if (

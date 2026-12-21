@@ -96,6 +96,20 @@ Item {
             compare(panel.source, null)
             testBridge.reset()
         }
+        function test_source_routed_pairs() {
+            const source = {id:"src-pairs",name:"Platines",width:8,inputs:[9,11,13,15].map(first=>({first,width:2})),inserts:[]}
+            try {
+                testBridge.applyState(Object.assign({},stateFixture,{sources:[source]}))
+                inventory.document = {effects:[{name:"Delay",path:root.path,layout:{inputs:[2],outputs:[2]}}]}
+                const panel = createTemporaryObject(sourcePanel,root)
+                panel.chooseEffect(root.path)
+                const list = findChild(panel,"vst-insert-channels")
+                compare(list.model.map(c=>c.first),[1,3,5,7])
+                compare(list.currentIndex,-1)
+                testBridge.applyState(Object.assign({},stateFixture,{sources:[Object.assign({},source,{routedWidth:2})]}))
+                tryCompare(list,"count",0)
+            } finally { testBridge.reset() }
+        }
         function test_source_choices_show_ids() {
             const panel = createTemporaryObject(sourcePanel, root)
             verify(panel)

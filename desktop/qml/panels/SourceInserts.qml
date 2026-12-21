@@ -24,13 +24,18 @@ ColumnLayout {
     property string focusInstance: ""
     property string selectedPath: ""
     // Premier canal de la source envoyé à l'effet quand il est plus étroit que la source.
-    property int firstChannel: 1
+    readonly property int signalWidth: source?.routedWidth ?? source?.width ?? 2
+    property int firstChannel: 0
+    readonly property string channelMap: JSON.stringify([sourceId, signalWidth, source?.inputs])
+    onChannelMapChanged: firstChannel = 0
     readonly property int effectWidth: selectedEffect?.layout?.inputs?.[0] ?? 0
     readonly property var channelChoices: {
-        const width = source?.width || 2
+        const width = panel.signalWidth
         const n = effectWidth
         if (!n || n >= width) return []
         const list = []
+        if (n === 2 && source?.inputs?.length && source.inputs.every(p => p.width === 2))
+            return source.inputs.map((p,i) => ({first:2*i+1, label:qsTr("Entrées %1–%2").arg(p.first).arg(p.first+1)}))
         for (let first = 1; first - 1 + n <= width; ++first)
             list.push({first, label: n === 1 ? qsTr("Canal %1").arg(first) : qsTr("Canaux %1 à %2").arg(first).arg(first + n - 1)})
         return list
@@ -46,7 +51,7 @@ ColumnLayout {
     // Bibliothèque proposée sur place : effets prêts du catalogue, ceux d'une autre largeur signalés.
     readonly property var libraryChoices: (catalog.effects || []).filter(e => !e.status || e.status === "ready").map(e => ({
         path: e.path,
-        label: e.name + (e.vendor ? " · " + e.vendor : "") + (e.layout && e.layout.inputs?.[0] !== (source?.width || 2) ? qsTr(" — %1 canaux").arg(e.layout.inputs?.[0] ?? 0) : "")
+        label: e.name + (e.vendor ? " · " + e.vendor : "") + (e.layout && e.layout.inputs?.[0] !== (panel.signalWidth) ? qsTr(" — %1 canaux").arg(e.layout.inputs?.[0] ?? 0) : "")
     }))
     property string chosenBefore: ""
     readonly property var positions: graph.filter(stage => stage.beforeStep)
@@ -79,12 +84,13 @@ ColumnLayout {
         if (incident) return incident.message || qsTr("Incident à l’analyse de cet effet.")
         const effect = (catalog.effects || []).find(e => e.path === path)
         if (effect && effect.status && effect.status !== "ready") return qsTr("Cet effet n’est pas prêt.")
-        const width = source?.width || 2
+        const width = panel.signalWidth
         const n = effect?.layout?.inputs?.[0]
         if (n !== undefined && (n !== effect.layout.outputs?.[0] || n < 1))
             return qsTr("Effet à %1 entrées et %2 sorties : entrées et sorties doivent avoir la même largeur.").arg(n).arg(effect.layout.outputs?.[0] ?? 0)
         if (n !== undefined && n > width)
             return qsTr("Effet à %1 canaux : cette source n’en a que %2.").arg(n).arg(width)
+        if (n === 2 && width > 2 && !firstChannel) return qsTr("Choisissez une paire ou séparez les entrées.")
         if (n !== undefined && firstChannel - 1 + n > width)
             return qsTr("Canaux %1 à %2 hors de la source (%3 canaux).").arg(firstChannel).arg(firstChannel - 1 + n).arg(width)
         if (!effect && !fromBrowser) return qsTr("Cet effet ne figure plus dans le catalogue.")
@@ -92,14 +98,14 @@ ColumnLayout {
     }
     function chooseEffect(path, fromBrowser = false) {
         selectedPath = path || ""
-        firstChannel = 1
+        firstChannel = 0
         browsed = fromBrowser
         errorText = ""
     }
     function insertEffect(path) {
         if (path !== selectedPath) chooseEffect(path)
         if (problemFor(path, browsed)) return false
-        if (firstChannel > 1) resource.insertOnChannels(sourceId, path, selectedPosition?.beforeStep ?? "", firstChannel, panel, begin("add"))
+        if (firstChannel >= 1) resource.insertOnChannels(sourceId, path, selectedPosition?.beforeStep ?? "", firstChannel, panel, begin("add"))
         else if (selectedPosition) resource.addBefore(sourceId,path,selectedPosition.beforeStep,panel,begin("add"))
         else resource.add(sourceId,path,panel,begin("add"))
         return true
@@ -229,7 +235,7 @@ ColumnLayout {
         visible: false
         dspLibrary: panel.dspLibrary
         descriptors: panel.returnEnvelope || ({})
-        context: ({width: panel.source?.width, targetLabel: panel.source?.name})
+        context: ({width: panel.signalWidth, targetLabel: panel.source?.name})
         dspTarget: ({scope: "insert", targetId: panel.sourceId})
         stage: "inserts/return"
     }
@@ -238,7 +244,7 @@ ColumnLayout {
         visible: false
         dspLibrary: panel.dspLibrary
         descriptors: panel.dspEnvelope || ({})
-        context: ({width: panel.source?.width, targetLabel: panel.source?.name})
+        context: ({width: panel.signalWidth, targetLabel: panel.source?.name})
         dspTarget: ({scope: "insert", targetId: panel.sourceId})
         stage: "inserts"
     }

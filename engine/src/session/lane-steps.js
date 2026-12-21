@@ -137,6 +137,7 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
       id: randomUUID(),
       type: 'vst3',
       bypass: false,
+      ...(request.firstChannel && { firstChannel: request.firstChannel }),
       plugin: { classId: effect.cid, path: effect.path, name: effect.name },
     };
     chain.steps.splice(position, 0, step);

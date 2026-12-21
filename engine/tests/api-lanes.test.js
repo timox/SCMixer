@@ -5,6 +5,7 @@ import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
 import { responseSettings } from '../src/runtime/measured-response.js';
 import { laneSpectrumCode } from '../src/sc/commands.js';
+import { materialize } from '../src/session/session-lanes.js';
 import { Lanes } from '../src/contract/lanes.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -1218,6 +1219,24 @@ test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somm
   assert.equal(await set({ mode: 'sum' }), 400);
   assert.equal(await set({ mode: 'sum', gain: 'average' }), 200);
   assert.equal(lane.steps[0].inputFold, 'average');
+  const dsp = lane.steps.find((s) => s.canRouteChannels);
+  assert.equal(dsp.routedWidth, 2);
+  const old = structuredClone(h.engine.session());
+  const selection = (s) => s.lanes.find((l) => l.id === lane.id).steps.find((step) => step.id === dsp.id);
+  selection(old).channels = { first: 3, width: 2 };
+  assert.deepEqual(selection(materialize(old)).channels, selection(old).channels);
+  const wide = structuredClone(old);
+  delete wide.lanes.find((l) => l.id === lane.id).steps[0].inputFold;
+  assert.throws(() => materialize(old, wide), /sélection hors/);
+  assert.equal(
+    (
+      await h.call('PATCH', '/api/lanes/' + lane.id + '/steps/' + dsp.id, {
+        revision: lane.revision,
+        channels: { first: 3, width: 2 },
+      })
+    ).status,
+    400,
+  );
   const inputId = lane.steps[0].id;
   assert.ok(laneSpectrumCode(h.engine.session(), [lane.id + '@' + inputId]).includes(',"' + inputId + '"]'));
   assert.ok(

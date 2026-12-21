@@ -342,7 +342,7 @@ Column {
         width: parent.width
         active: inspector.step?.canRouteChannels === true ||
                 (inspector.step?.type === "vst3" && inspector.step.status === "active"
-                && inspector.step.pluginWidth > 0 && inspector.step.pluginWidth < inspector.lane.width)
+                && inspector.step.pluginWidth > 0 && inspector.step.pluginWidth < (inspector.step.routedWidth ?? inspector.lane.width))
         sourceComponent: ColumnLayout {
             spacing: Theme.space1
             Label {
@@ -363,18 +363,21 @@ Column {
                 Layout.fillWidth: true
                 Accessible.name: channelTitle.text
                 controller: inspector.controller
-                lane: inspector.lane
+                lane: inspector.step?.routedWidth && inspector.step.routedWidth < inspector.lane.width
+                    ? Object.assign({}, inspector.lane, {width: inspector.step.routedWidth}) : inspector.lane
                 fixedWidth: inspector.step?.pluginWidth ?? 0
-                channels: fixedWidth ? {first: inspector.step?.firstChannel ?? 1, width: fixedWidth} : inspector.step?.channels
+                channels: fixedWidth ? {first: inspector.step?.firstChannel ?? 1, width: fixedWidth}
+                    : inspector.step?.channels?.first === 1 && inspector.step.channels.width === lane.width ? null : inspector.step?.channels
                 enabled: controller.editable
                 onChosen: range => controller.edit(inspector.row, inspector.step,
                     fixedWidth ? {firstChannel: range.first} : {channels: range}, false)
             }
             Label {
                 Layout.fillWidth: true
-                visible: !!channelChoice.channels
-                text: qsTr("Les autres canaux passent sans cet effet.")
-                color: Theme.textSecondary
+                visible: !!channelChoice.channels && (channelChoice.confirmed < 0 || channelChoice.channels.width < channelChoice.lane.width)
+                text: channelChoice.confirmed < 0 ? qsTr("Sélection hors routage. Choisissez les canaux à traiter.")
+                      : qsTr("%1 canaux traités sur %2. Les autres passent sans cet effet.").arg(channelChoice.channels?.width ?? 0).arg(channelChoice.lane?.width ?? 0)
+                color: Theme.warn
                 wrapMode: Text.Wrap
             }
         }

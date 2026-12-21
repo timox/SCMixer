@@ -234,13 +234,14 @@ private slots:
         const auto body = QJsonDocument::fromJson(add.body).object();
         QCOMPARE(body["pluginPath"].toString(), QString("C:/Test.vst3"));
         QCOMPARE(body["beforeStage"].toString(), QString("mix"));
+        QVERIFY(!body.contains("firstChannel"));
         inserts.addBefore("src-1", "C:/Test.vst3", "stable-step", this, done);
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["beforeStep"].toString(),
                  QString("stable-step"));
         inserts.insertOnChannels("src-1", "C:/Test.vst3", "stable-step", 3, this, done);
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("firstChannel").toInt(), 3);
         inserts.insertOnChannels("src-1", "C:/Test.vst3", "", 1, this, done);
-        QVERIFY(!QJsonDocument::fromJson(transport.requests.last().body).object().contains("firstChannel"));
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("firstChannel").toInt(), 1);
         inserts.replace("src-1", id, "C:/New.vst3", this, done);
         QCOMPARE(transport.requests.last().url, add.url);
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object()["pluginPath"].toString(),
