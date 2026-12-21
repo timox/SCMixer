@@ -17,10 +17,11 @@ probe = ~mxLaneSpectrumDef.(2, bands, 15, 48000, 64);
         var id = 100;
         var make = { |def|
             messages.add([0.0, [\d_recv, def.asBytes]]);
-            messages.add([0.0, [\s_new, def.name, id, 1, 0]]);
+            messages.add([0.0, [\s_new, def.name, id, 1, 1]]);
             id = id + 1;
         };
         var process = { |input| if(active) { vcf.(eq.(input)) } { eq.(input) } };
+        messages.add([0.0,[\g_new,1,0,0]]);
         if(buses) {
             4.do { |i|
                 make.(SynthDef(("input" ++ i).asSymbol, {
@@ -47,10 +48,11 @@ probe = ~mxLaneSpectrumDef.(2, bands, 15, 48000, 64);
         };
         messages.add([0.0,[\d_recv,probe.asBytes]]);
         [4,6,8,10,0,2].do { |bus|
-            messages.add([0.0,[\s_new,probe.name,id,1,0,\bus,bus]]);
+            messages.add([0.0,[\s_new,probe.name,id,1,1,\bus,bus]]);
             id=id+1;
         };
-        messages.add([8.192,[0]]);
+        // Release nodes before scsynth unloads UGen libraries (see lane-render.scd).
+        messages.add([(393216 + 32) / 48000,[\n_free,1]]);
         Score.write(messages.asArray,path +/+ (mode ++ "-" ++ route ++ ".osc"), (tempo:1));
     };
 };

@@ -34,7 +34,7 @@ du banc. Aucune distribution des bibliothèques ou des exécutables générés.
   intermédiaires et la sommation directe. Il ne reproduit pas l’ordonnanceur
   de SuperCollider. Les contrôles Faust restent les mêmes dans les deux cas.
   Le temps CPU du thread concerne la boucle de rendu avec les six sondes,
-  hors initialisation et fichiers. Les options standard et local changent
+  hors initialisation et fichiers. Les options standard, fma et local changent
   la cible du compilateur en conservant la même précision et -ffp-contract=off.
 - Trois passages par routage sur 8,192 s de son, dans les deux ordres.
   Le contrôle des quatre sorties porte sur la seconde moitié du rendu.
