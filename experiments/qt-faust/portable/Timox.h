@@ -20,6 +20,8 @@ struct Timox : QObject
     const Routing &routing;
     QLabel *status = new QLabel;
     QNetworkAccessManager net;
+    QUrl wsUrl{"ws://127.0.0.1:52525/api/v1/ws?events=client.routing.changed"};
+    QUrl stateUrl{"http://127.0.0.1:52525/api/v1/state"};
     QWebSocket socket;
     QTimer change;
     int generation = 0, revision = 0;
@@ -136,7 +138,7 @@ struct Timox : QObject
         start = QString::number((quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime);
         active = true;
         show("Connexion WebSocket /api/v1/ws · vasio.api.v1…");
-        socket.open(QUrl("ws://127.0.0.1:52525/api/v1/ws?events=client.routing.changed"), handshake());
+        socket.open(wsUrl, handshake());
     }
     void publish()
     {
@@ -150,7 +152,7 @@ struct Timox : QObject
             return;
         }
         journal("WS envoyé · " + QString::fromUtf8(bytes));
-        QTimer::singleShot(400, this, [this, token] {
+        QTimer::singleShot(100, this, [this, token] {
             if (active && token == generation) {
                 pending = true;
                 read(true);
@@ -215,8 +217,34 @@ struct Timox : QObject
                     .arg(failure["code"].toString(), failure["message"].toString());
             }
         }
-        if (matches(state["clientRoutings"].toArray()))
+        // Same contract as TimoxVasioClient: check bus IDs and ordered channels,
+        // independently of the order of the rows in the snapshot.
+        const auto expected = report();
+        for (auto item : state["clientRoutings"].toArray()) {
+            auto row = item.toObject();
+            if (!matches({row}))
+                continue;
+            auto mapped = [&](QString section, QString key) {
+                auto wanted = expected[section].toArray(), actual = row[section].toArray();
+                if (wanted.size() != actual.size())
+                    return false;
+                for (auto entry : wanted) {
+                    bool found = false;
+                    auto port = entry.toObject();
+                    for (auto candidate : actual) {
+                        auto peer = candidate.toObject();
+                        if (peer["id"] == port["id"] && peer[key] == port[key])
+                            found = true;
+                    }
+                    if (!found)
+                        return false;
+                }
+                return true;
+            };
+            if (!mapped("sources", "inputChannels") || !mapped("outputs", "outputChannels"))
+                return "Affectations ASIO différentes de la publication.";
             return {};
+        }
         return QString("Révision %1 absente de clientRoutings.").arg(revision);
     }
     static QWebSocketHandshakeOptions handshake()
@@ -239,7 +267,7 @@ struct Timox : QObject
     {
         status->show();
         int token = ++generation;
-        QNetworkRequest req(QUrl("http://127.0.0.1:52525/api/v1/state"));
+        QNetworkRequest req(stateUrl);
         req.setTransferTimeout(4000);
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         journal(QString("GET %1 · %2")

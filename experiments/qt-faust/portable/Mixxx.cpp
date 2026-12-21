@@ -3,6 +3,7 @@
 #include "Profile.h"
 #include "DevicePanel.h"
 #include "Timox.h"
+#include "TestPublish.h"
 #include <QtWidgets>
 #include <QWinEventNotifier>
 #include <cstdio>
@@ -439,7 +440,18 @@ int test(Window &w)
     state["clientRoutings"] = QJsonArray{payload};
     if (!t.inspect(state, true).isEmpty())
         return 17;
+    auto wrong = payload;
+    wrong["outputs"] = QJsonArray{};
+    state["clientRoutings"] = QJsonArray{wrong};
+    if (t.inspect(state, true).isEmpty())
+        return 29;
+    t.reset();
+    if (!testPublish(t, inputs, outputs))
+        return 28;
+    t.active = true;
+    t.start = "1234";
     auto original = d.routing;
+    state.remove("clientRoutingErrors");
     d.routing = {{1, 3, 5, 7, 0, 1}};
     outputs = QJsonArray{1, 2};
     inputs = QJsonArray{1, 2, 3, 4, 5, 6, 7, 8};
@@ -576,9 +588,10 @@ int test(Window &w)
 }
 int main(int argc, char **argv)
 {
-    journal("Ouverture Mixxx");
     QApplication app(argc, argv);
     bool check = app.arguments().contains("--test");
+    syntheticTest = check;
+    journal("Ouverture Mixxx");
     bool fast
         = __builtin_cpu_supports("fma") && __builtin_cpu_supports("avx") && !app.arguments().contains("--generic");
     QLibrary lib(app.applicationDirPath() + (fast ? "/mix-fma.dll" : "/mix-x64.dll"));

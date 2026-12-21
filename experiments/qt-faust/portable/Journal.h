@@ -5,9 +5,11 @@
 #include <QtCore/QFile>
 #include <QtCore/QMutex>
 #include <windows.h>
+inline bool syntheticTest = false;
 inline QString journalPath()
 {
-    return QDir(qEnvironmentVariable("LOCALAPPDATA")).absoluteFilePath("SCMixer/Mixxx/console.log");
+    return QDir(qEnvironmentVariable("LOCALAPPDATA"))
+        .absoluteFilePath(syntheticTest ? "SCMixer/Mixxx/test.log" : "SCMixer/Mixxx/console.log");
 }
 // Only called from the control and GUI threads.
 inline bool journal(QString text)
