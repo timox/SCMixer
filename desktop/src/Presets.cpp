@@ -224,7 +224,7 @@ void Presets::dispatchPortable()
         const auto id = QJsonDocument::fromJson(child->readAllStandardOutput()).object()["workflow_run_id"].toInteger();
         portableState(
             "sent",
-            tr("Demande acceptée · %1. Suivez la compilation puis téléchargez Mixxx-Windows-x64 dans Artifacts.")
+            tr("Demande acceptée · %1. Ouvrez le résumé GitHub pour télécharger le ZIP du brouillon Mixxx.")
                 .arg(key),
             id > 0 ? QString("https://github.com/timox/SCMixer/actions/runs/%1").arg(id) : workflow);
     });

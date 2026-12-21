@@ -1,0 +1,91 @@
+"""Generate and verify the portable console's Windows version resource."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import subprocess
+
+
+def stamp(folder):
+    model = folder / "model.json"
+    version = json.loads(model.read_bytes())["version"]
+    major, minor, patch = map(int, version.split("."))
+    run = int(os.environ["GITHUB_RUN_NUMBER"])
+    attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+    commit = os.environ["GITHUB_SHA"]
+    digest = hashlib.sha256(model.read_bytes()).hexdigest()
+    numbers = (major, minor, patch, run)
+    if not all(0 <= n <= 65535 for n in numbers):
+        raise ValueError("VERSIONINFO requires four unsigned 16-bit integers")
+    numeric = ",".join(map(str, numbers))
+    label = f"{version}-build.{run}" + (f"-r{attempt}" if attempt > 1 else "")
+    base = f"SCMixer-Mixxx-{label}"
+    info = dict(version=label, fileVersion=list(numbers), executable=base+".exe",
+                commit=commit, modelSha256=digest, run=os.environ["GITHUB_RUN_ID"], attempt=attempt)
+    (folder / "build.json").write_text(json.dumps(info, indent=2))
+    Path("version.rc").write_text(f'''
+1 VERSIONINFO
+FILEVERSION {numeric}
+PRODUCTVERSION {numeric}
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "FileDescription", "SCMixer DJ - Mixxx"
+   VALUE "ProductName", "SCMixer Mixxx"
+   VALUE "FileVersion", "{label}"
+   VALUE "ProductVersion", "{label}"
+   VALUE "OriginalFilename", "{base}.exe"
+   VALUE "Comments", "SCMixer {commit} / model.json SHA256 {digest}"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END
+''', encoding="ascii")
+    subprocess.run(["windres", "version.rc", "-O", "coff", "-o", "version.o"], check=True)
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print(f"base={base}", file=output)
+    return folder / info["executable"]
+
+
+def verify():
+    import ctypes as c
+    info = json.loads(Path("build.json").read_bytes())
+    exe = str(Path(info["executable"]).resolve())
+    api = c.windll.version
+    size = api.GetFileVersionInfoSizeW(exe, None)
+    buf = c.create_string_buffer(size)
+    if not size or not api.GetFileVersionInfoW(exe, 0, size, buf):
+        raise RuntimeError("Missing VERSIONINFO")
+
+    def query(key):
+        ptr, length = c.c_void_p(), c.c_uint()
+        if not api.VerQueryValueW(buf, key, c.byref(ptr), c.byref(length)):
+            raise RuntimeError(f"Missing resource {key}")
+        return ptr
+
+    fixed = c.cast(query("\\"), c.POINTER(c.c_uint32))
+    major, minor, patch, run = info["fileVersion"]
+    words = [(major << 16) | minor, (patch << 16) | run]
+    if fixed[2:6] != words * 2:
+        raise RuntimeError("Unexpected Windows file/product version")
+    for key, value in [("FileVersion", info["version"]), ("ProductVersion", info["version"]),
+                       ("OriginalFilename", info["executable"])]:
+        if c.wstring_at(query("\\StringFileInfo\\040904B0\\" + key)) != value:
+            raise RuntimeError(f"Incorrect {key}")
+    if info["commit"] != os.environ["GITHUB_SHA"] or info["modelSha256"] != hashlib.sha256(Path("model.json").read_bytes()).hexdigest():
+        raise RuntimeError("Incorrect commit or model")
+    print(info, flush=True)
+    env = dict(os.environ, PATH=r"C:\Windows\System32;C:\Windows")
+    for options in [[], ["--generic"]]:
+        subprocess.run([exe, "--test", *options], env=env, check=True, timeout=120)
+
+
+if __name__ == "__main__":
+    verify()
