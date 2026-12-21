@@ -1,7 +1,7 @@
 #pragma once
 #include "Audio.h"
 #include "Journal.h"
-#include "Profile.h"
+#include "Routing.h"
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkProxy>
@@ -9,6 +9,7 @@
 #include <QWebSocketHandshakeOptions>
 #include <QJsonObject>
 #include <QLabel>
+#include <QPushButton>
 #include <QTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -16,25 +17,45 @@
 
 struct Timox : QObject
 {
+    using Describe = void (*)(const Data &, const Routing &, QJsonArray &, QJsonArray &, QJsonArray &);
+    Describe describe;
+    QString title;
+    QPushButton *retry = new QPushButton("Republier");
     Data &data;
+    const Routing &routing;
     QLabel *status = new QLabel;
     QNetworkAccessManager net;
+    QUrl wsUrl{"ws://127.0.0.1:52525/api/v1/ws?events=client.routing.changed"};
+    QUrl stateUrl{"http://127.0.0.1:52525/api/v1/state"};
     QWebSocket socket;
     QTimer change;
     int generation = 0, revision = 0;
     bool active = false, pending = false;
     QString start, description;
     const int pid = int(GetCurrentProcessId());
-    const QString clientId = QString("scmixer-dj-%1").arg(pid);
+    const QString clientId = QString("scmixer-portable-%1").arg(pid);
 
     void show(QString s)
     {
         status->setText(s);
         journal("TimoxVasio · " + s);
     }
-    explicit Timox(Data &d)
-        : data(d)
+    Timox(Data &d, const Routing &r, QString name, Describe describePorts)
+        : describe(describePorts)
+        , title(name)
+        , data(d)
+        , routing(r)
     {
+        retry->hide();
+        connect(retry, &QPushButton::clicked, this, [this] {
+            if (!active)
+                return;
+            change.stop();
+            if (socket.state() == QAbstractSocket::ConnectedState)
+                publish();
+            else if (socket.state() == QAbstractSocket::UnconnectedState)
+                attach();
+        });
         status->setWordWrap(true);
         status->setTextFormat(Qt::PlainText);
         status->hide();
@@ -59,16 +80,21 @@ struct Timox : QObject
                 read(true);
         });
         connect(&socket, &QWebSocket::disconnected, this, [this] {
-            if (active)
-                show("Publication déconnectée. Cliquez sur Vérifier TimoxVasio.");
+            if (active) {
+                retry->show();
+                show("Publication déconnectée. Cliquez sur Republier.");
+            }
         });
         connect(&socket, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
-            if (active)
+            if (active) {
+                retry->show();
                 show("WebSocket indisponible · " + socket.errorString());
+            }
         });
     }
     void reset()
     {
+        retry->hide();
         active = pending = false;
         ++generation;
         change.stop();
@@ -80,56 +106,48 @@ struct Timox : QObject
     }
     void edited()
     {
-        if (active)
+        if (active && retry->isHidden())
             change.start(300);
     }
     QJsonObject report() const
     {
         QJsonArray sources, outputs, routes;
-        for (int i = 0; i < 6; i++) {
-            auto &p = data.strip[i].p;
-            auto amp = [](float v) {
-                return v <= -60 ? 0. : pow(10., v / 20.);
-            };
-            QJsonArray pair{firstChannel[i], firstChannel[i] + 1};
-            if (i < 4) {
-                auto id = QString("deck-%1").arg(i + 1);
-                sources.append(QJsonObject{{"id", id},
-                                           {"name", QString("Platine %1").arg(i + 1)},
-                                           {"inputChannels", pair},
-                                           {"gain", amp(p[Gain]) * amp(p[Level])},
-                                           {"mute", bool(p[Mute].load())}});
-                routes.append(QJsonObject{{"sourceId", id}, {"outputId", "master"}, {"gain", 1}});
-                routes.append(QJsonObject{{"sourceId", id}, {"outputId", "cue"}, {"gain", double(p[Cue].load())}});
-            } else
-                outputs.append(QJsonObject{{"id", i == 4 ? "master" : "cue"},
-                                           {"name", i == 4 ? "Master" : "Cue"},
-                                           {"outputChannels", pair},
-                                           {"gain", p[Mute] ? 0. : amp(p[Level])}});
-        }
-        return {{"clientId", clientId},
-                {"processId", pid},
-                {"processStart", start},
-                {"processName", QFileInfo(QCoreApplication::applicationFilePath()).fileName()},
-                {"displayName", "SCMixer DJ · Mixxx"},
-                {"revision", revision},
-                {"sources", sources},
-                {"outputs", outputs},
+        describe(data, routing, sources, outputs, routes);
+        return {{"clientId", clientId},  {"processId", pid},
+                {"processStart", start}, {"processName", QFileInfo(QCoreApplication::applicationFilePath()).fileName()},
+                {"displayName", title},  {"revision", revision},
+                {"sources", sources},    {"outputs", outputs},
                 {"routes", routes}};
+    }
+    void attach()
+    {
+        ++generation;
+        status->show();
+        FILETIME created{}, exited{}, kernel{}, user{};
+        if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) {
+            show(QString("client.routing.publish impossible · GetProcessTimes %1").arg(GetLastError()));
+            return;
+        }
+        start = QString::number((quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime);
+        active = true;
+        show("Connexion WebSocket /api/v1/ws · vasio.api.v1…");
+        socket.open(wsUrl, handshake());
     }
     void publish()
     {
+        retry->hide();
         pending = false;
         ++revision;
         const auto token = ++generation;
         auto bytes = QJsonDocument(QJsonObject{{"command", "client.routing.publish"}, {"payload", report()}})
                          .toJson(QJsonDocument::Compact);
         if (socket.sendTextMessage(QString::fromUtf8(bytes)) <= 0) {
+            retry->show();
             show("Publication impossible · " + socket.errorString());
             return;
         }
-        journal(QString("client.routing.publish · révision %1 · processStart %2").arg(revision).arg(start));
-        QTimer::singleShot(400, this, [this, token] {
+        journal("WS envoyé · " + QString::fromUtf8(bytes));
+        QTimer::singleShot(100, this, [this, token] {
             if (active && token == generation) {
                 pending = true;
                 read(true);
@@ -158,6 +176,18 @@ struct Timox : QObject
             description += " · " + detail;
         if (!active)
             return {};
+        if (verify) {
+            for (auto item : state["clientRoutingErrors"].toArray()) {
+                if (matches({item.toObject()})) {
+                    pending = false;
+                    change.stop();
+                    retry->show();
+                    auto failure = item.toObject()["error"].toObject();
+                    return QString("Publication refusée · %1 · %2")
+                        .arg(failure["code"].toString(), failure["message"].toString());
+                }
+            }
+        }
         QJsonObject client;
         for (auto item : state["virtualDrivers"].toArray()) {
             auto v = item.toObject();
@@ -174,26 +204,46 @@ struct Timox : QObject
             return "Instance du client ASIO non confirmée.";
         start = stamp;
         QStringList missing;
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < Routing::inputs + Routing::outputs; i++)
             for (int j = 0; j < 2; j++) {
-                int ch = firstChannel[i] + j;
-                if (!client[i < 4 ? "inputChannels" : "outputChannels"].toArray().contains(ch))
-                    missing << (i < 4 ? "In " : "Out ") + QString::number(ch);
+                if (!routing.channel(i))
+                    continue;
+                int ch = routing.channel(i) + j;
+                if (!client[i < Routing::inputs ? "inputChannels" : "outputChannels"].toArray().contains(ch))
+                    missing << (i < Routing::inputs ? "In " : "Out ") + QString::number(ch);
             }
         if (!missing.isEmpty())
             return "Canaux fermés · " + missing.join(", ");
         if (!verify)
             return {};
-        for (auto item : state["clientRoutingErrors"].toArray()) {
-            if (matches({item.toObject()})) {
-                pending = false;
-                auto failure = item.toObject()["error"].toObject();
-                return QString("Publication refusée · %1 · %2")
-                    .arg(failure["code"].toString(), failure["message"].toString());
-            }
-        }
-        if (matches(state["clientRoutings"].toArray()))
+        // Same contract as TimoxVasioClient: check bus IDs and ordered channels,
+        // independently of the order of the rows in the snapshot.
+        const auto expected = report();
+        for (auto item : state["clientRoutings"].toArray()) {
+            auto row = item.toObject();
+            if (!matches({row}))
+                continue;
+            auto mapped = [&](QString section, QString key) {
+                auto wanted = expected[section].toArray(), actual = row[section].toArray();
+                if (wanted.size() != actual.size())
+                    return false;
+                for (auto entry : wanted) {
+                    bool found = false;
+                    auto port = entry.toObject();
+                    for (auto candidate : actual) {
+                        auto peer = candidate.toObject();
+                        if (peer["id"] == port["id"] && peer[key] == port[key])
+                            found = true;
+                    }
+                    if (!found)
+                        return false;
+                }
+                return true;
+            };
+            if (!mapped("sources", "inputChannels") || !mapped("outputs", "outputChannels"))
+                return "Affectations ASIO différentes de la publication.";
             return {};
+        }
         return QString("Révision %1 absente de clientRoutings.").arg(revision);
     }
     static QWebSocketHandshakeOptions handshake()
@@ -216,9 +266,12 @@ struct Timox : QObject
     {
         status->show();
         int token = ++generation;
-        QNetworkRequest req(QUrl("http://127.0.0.1:52525/api/v1/state"));
+        QNetworkRequest req(stateUrl);
         req.setTransferTimeout(4000);
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        journal(QString("GET %1 · %2")
+                    .arg(req.url().toString(),
+                         verify ? QString("vérification révision %1").arg(revision) : QString("état du pilote")));
         auto reply = net.get(req);
         if (!verify)
             show("Lecture de l’état TimoxVasio…");
@@ -230,6 +283,8 @@ struct Timox : QObject
                 show("GET /api/v1/state · 127.0.0.1:52525 · " + reply->errorString());
                 return;
             }
+            journal(QString("GET /api/v1/state · HTTP %1")
+                        .arg(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()));
             auto obj = QJsonDocument::fromJson(reply->readAll()).object();
             if (obj["apiVersion"] != "2.0" || !obj["engine"].isObject()) {
                 show("État TimoxVasio invalide · API 2.0 attendue.");
@@ -237,7 +292,9 @@ struct Timox : QObject
             }
             auto error = inspect(obj, verify);
             if (!error.isEmpty()) {
-                show(description + " · " + error + " Vérifiez TimoxVasio puis réessayez.");
+                show(
+                    description + " · " + error
+                    + (retry->isHidden() ? " Vérifiez TimoxVasio." : " Corrigez la cause puis cliquez sur Republier."));
                 return;
             }
             if (!active) {
@@ -245,18 +302,16 @@ struct Timox : QObject
                 return;
             }
             if (verify) {
+                retry->hide();
                 pending = false;
                 show(description
-                     + QString(" · SCMixer DJ · PID %1 · 8 entrées et 4 sorties ouvertes · publication %2 confirmée")
+                     + QString(" · PID %1 · %4 entrées et %3 sorties ouvertes · publication %2 confirmée")
                            .arg(pid)
-                           .arg(revision));
+                           .arg(revision)
+                           .arg(routing.count())
+                           .arg(routing.count(true)));
                 return;
             }
-            show(description + " · Publication du routage…");
-            if (socket.state() == QAbstractSocket::ConnectedState)
-                publish();
-            else if (socket.state() == QAbstractSocket::UnconnectedState)
-                socket.open(QUrl("ws://127.0.0.1:52525/api/v1/ws?events=client.routing.changed"), handshake());
         });
     }
 };

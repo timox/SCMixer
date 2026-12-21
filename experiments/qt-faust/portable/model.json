@@ -3,7 +3,7 @@
   "name": "Mixxx · 4 platines",
   "presetSha256": "7da5118d394bc6385fa29215155e2d92b3c181b487c6fcd248ea65a0d3edba9b",
   "sampleRate": 48000,
-  "frames": 256,
+  "frames": "driver-or-user",
   "inputs": [
     {
       "name": "Platine 1",

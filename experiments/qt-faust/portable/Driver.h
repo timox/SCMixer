@@ -1,7 +1,7 @@
 #pragma once
 #include "Journal.h"
 #include "Audio.h"
-#include "Profile.h"
+#include "Routing.h"
 #include <QUuid>
 #include <cstring>
 // Préfixe de la table COM IASIO x64, dans l'ordre de l'ABI ASIO 2.
@@ -51,13 +51,27 @@ static_assert(sizeof(Info) == 52 && sizeof(Buffer) == 24);
 struct Driver
 {
     Asio *asio = nullptr;
-    Buffer buffers[12]{};
-    long format[12]{};
-    float input[8][256], output[4][256];
+    static constexpr int ins = Routing::inputs * 2, outs = Routing::outputs * 2;
+    Buffer buffers[ins + outs]{};
+    int slot[ins + outs]{};
+    int prepare()
+    {
+        std::fill_n(slot, ins + outs, -1);
+        routing.map([this](int index, int logical, int physical, bool inputChannel) {
+            slot[logical] = index;
+            buffers[index] = {inputChannel, physical, {}};
+        });
+        return routing.count(true) + routing.count();
+    }
+    long format[ins + outs]{};
+    float input[ins][64], output[outs][64];
+    long frames = 256;
+    int filled = 0;
     std::atomic<bool> received{false};
     bool created = false, started = false;
     Audio *audio = nullptr;
     Data data;
+    Routing routing;
     std::atomic<int> issue{0};
     static inline Driver *current = nullptr;
     static void signal(int code)
@@ -91,11 +105,26 @@ struct Driver
     static int bytes(long type) { return type == 16 ? 2 : type == 17 ? 3 : 4; }
     void run(int page)
     {
-        for (int c = 0; c < 8; c++) {
-            auto ptr = (unsigned char *)buffers[c].page[page];
-            long type = format[c];
+        for (long offset = 0; offset < frames;) {
+            const int count = int(std::min<long>(64 - filled, frames - offset));
+            slice(page, offset, count);
+            filled = (filled + count) % 64;
+            offset += count;
+        }
+    }
+    void slice(int page, long offset, int count)
+    {
+        for (int c = 0; c < ins; c++) {
+            if (slot[c] < 0) {
+                std::fill_n(input[c], count, 0.f);
+                continue;
+            }
+            auto ptr = (unsigned char *)buffers[slot[c]].page[page];
+            long type = format[slot[c]];
             int n = bytes(type);
-            for (auto &v : input[c]) {
+            ptr += size_t(offset) * n;
+            for (int j = 0; j < count; j++) {
+                auto &v = input[c][j];
                 if (type == 19)
                     std::memcpy(&v, ptr, 4);
                 else {
@@ -114,12 +143,16 @@ struct Driver
             received = true;
             SetEvent(data.event);
         }
-        audio->process(input, output);
-        for (int c = 0; c < 4; c++) {
-            auto ptr = (unsigned char *)buffers[8 + c].page[page];
-            long type = format[8 + c];
+        audio->process(input, output, filled, count);
+        for (int c = 0; c < outs; c++) {
+            if (slot[ins + c] < 0)
+                continue;
+            auto ptr = (unsigned char *)buffers[slot[ins + c]].page[page];
+            long type = format[slot[ins + c]];
             int n = bytes(type);
-            for (float v : output[c]) {
+            ptr += size_t(offset) * n;
+            for (int j = 0; j < count; j++) {
+                float v = output[c][j];
                 if (!std::isfinite(v)) {
                     v = 0;
                     issue = 8;
@@ -151,9 +184,20 @@ struct Driver
         if (audio)
             audio->destroy();
         audio = nullptr;
+        filled = 0;
         return {};
     }
-    QString open(QUuid id, Factory factory, HWND window)
+    static bool supported(long n, long lo, long hi, long step)
+    {
+        if (n <= 0 || n < lo || n > hi)
+            return false;
+        if (lo == hi)
+            return true;
+        if (step == -1)
+            return (n & (n - 1)) == 0;
+        return step == 0 || (step > 0 && (n - lo) % step == 0);
+    }
+    QString open(QUuid id, Factory factory, HWND window, long requested = 0)
     {
         auto fail = [this](QString reason) {
             journal(reason);
@@ -192,10 +236,14 @@ struct Driver
         if (auto code = asio->buffers(&lo, &hi, &size, &step))
             return failed("getBufferSize", code);
         journal(QString("ASIO tampon %1 · min %2 · max %3 · pas %4").arg(size).arg(lo).arg(hi).arg(step));
-        const int needIn = *std::max_element(firstChannel, firstChannel + 4) + 1;
-        const int needOut = std::max(firstChannel[4], firstChannel[5]) + 1;
-        if (in < needIn || out < needOut || rate != 48000 || size != 256)
-            return fail(QString("Pilote · %1 entrées, %2 sorties, %3 Hz, %4 échantillons. Réglez 48 kHz, 256, au moins "
+        const int needIn = routing.last(true);
+        const int needOut = routing.last();
+        if (out < needOut)
+            return fail(QString("Pilote · %1 sorties. Choisissez une paire disponible ou désactivez "
+                                "la sortie inutilisée.")
+                            .arg(out));
+        if (in < needIn || rate != 48000)
+            return fail(QString("Pilote · %1 entrées, %2 sorties, %3 Hz, %4 échantillons. Réglez 48 kHz, au moins "
                                 "%5 entrées et %6 sorties.")
                             .arg(in)
                             .arg(out)
@@ -203,14 +251,26 @@ struct Driver
                             .arg(size)
                             .arg(needIn)
                             .arg(needOut));
+        frames = requested ? requested : size;
+        if (!supported(frames, lo, hi, step))
+            return fail(QString("Tampon %1 refusé · pilote %2 · plage %3–%4 · %5")
+                            .arg(frames)
+                            .arg(size)
+                            .arg(lo)
+                            .arg(hi)
+                            .arg(lo == hi         ? QString("taille fixe")
+                                     : step == -1 ? QString("puissances de deux")
+                                                  : QString("pas %1").arg(step)));
         current = this;
-        for (int c = 0; c < 12; c++)
-            buffers[c] = {c < 8, firstChannel[c / 2] - 1 + c % 2, {}};
-        journal("ASIO createBuffers · 8 in / 4 out");
-        if (auto error = asio->createBuffers(buffers, 12, 256, &callbacks))
+        const int channels = prepare();
+        journal(QString("ASIO createBuffers · %1 in / %2 out · tampon %3")
+                    .arg(routing.count(true))
+                    .arg(routing.count())
+                    .arg(frames));
+        if (auto error = asio->createBuffers(buffers, channels, frames, &callbacks))
             return failed("createBuffers", error);
         created = true;
-        for (int c = 0; c < 12; c++) {
+        for (int c = 0; c < channels; c++) {
             auto &b = buffers[c];
             Info info{b.index, b.input};
             if (auto code = asio->channelInfo(&info))
@@ -221,9 +281,9 @@ struct Driver
             if (info.type < 16 || info.type > 19)
                 return fail(QString("Format ASIO non pris en charge · %1").arg(info.type));
             format[c] = info.type;
-            if (c >= 8)
+            if (!b.input)
                 for (auto p : b.page)
-                    std::memset(p, 0, bytes(info.type) * 256);
+                    std::memset(p, 0, size_t(bytes(info.type)) * frames);
         }
         journal("ASIO start");
         if (auto error = asio->start())
