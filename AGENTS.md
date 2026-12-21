@@ -14,6 +14,12 @@ Pour chaque réglage affiché, la fiche doit être accessible depuis le panneau 
 
 Extraire un composant Qt commun dès le deuxième usage du même comportement. Garder la première implémentation dans son contexte tant qu’elle reste unique.
 
+## Entrées et sorties des traitements
+
+Pour chaque DSP, VST3 ou sonde, vérifier au point d’insertion les canaux fournis par le routage, ceux que le traitement accepte en entrée et en sortie, et le devenir des canaux restants. Distinguer les entrées physiques, les canaux locaux et la largeur du bus. Le silence ne permet jamais de déduire le nombre de canaux. Montrer les canaux traités et signaler les incompatibilités. Tester au moins une paire isolée et un bus plus large lorsque ces cas sont pris en charge.
+
+Tous les modèles de mixeur DJ suivent la même organisation. Chaque paire d’entrée a sa propre tranche stéréo avec gain, égaliseur, filtre, fader et départ Cue indépendants. Utiliser le routage existant pour sommer les contributions vers le Master et régler le niveau général. Conserver l’ordre des entrées choisi par le musicien.
+
 ## Transparence des erreurs
 
 Pour toute création ou modification dans SCMixer, prévoir dès la conception comment rendre **chaque échec observable** dans l’interface, le journal accessible depuis Diagnostic ou la réponse de l’API, selon le contexte. Ne jamais ignorer une erreur ni présenter une absence de résultat comme une réussite.

@@ -342,6 +342,14 @@ Le changement de fréquence utilise deux WAV temporaires en flottant 32 bits. Ch
 
 Pour comparer le signal d’une source dans le temps, passez à [Onde avant / après](visualisation-onde.md).
 
+## Créer un mixeur à partir des entrées existantes
+
+Dans **Session**, ouvrez le sélecteur **Mixxx · 4 platines sur 1–8** et choisissez une source composée de plusieurs paires stéréo. Vérifiez la liste des entrées et cliquez sur **Créer le modèle · 4 tranches** pour quatre paires. La session active continue de jouer. Le modèle est un instantané de la session à cet instant.
+
+Dans cette copie, quatre paires 9–10, 11–12, 13–14 et 15–16 donnent quatre colonnes dans **Mixage**. La chaîne et les envois de la source choisie sont remplacés. Les traitements et VST3 de cette source ne sont pas recopiés. Chaque paire garde son nom s’il est renseigné. Les autres sources et les sorties physiques restent celles de l’instantané. Si une autre tranche utilise cette source en sidechain, réaffectez cette écoute avant la création.
+
+**Appliquer** remplace la session après confirmation. Baissez le niveau d’écoute avant le rappel. Chaque tranche commence avec gain et fader à 0 dB, DJ EQ 4 neutre, DJ VCF contourné et Cue coupé. Ouvrez **Couloirs** pour régler les effets. Le fader de chaque tranche règle sa contribution à la somme et son départ Cue est post-fader. Le Master règle le niveau global. Une sonde ou un VST3 stéréo sur une tranche reçoit uniquement sa paire. Pour garder la chaîne d’origine, enregistrez aussi la session initiale comme modèle avant le rappel.
+
 ## Repérer les dépassements
 
 Clic droit sur un lien → **Spectre et mesures ici**. CLIP compte les fenêtres reçues dont au moins un canal mesuré atteint 0 dBFS. Une série regroupe des fenêtres consécutives en dépassement. TP compte séparément les crêtes vraies estimées au-dessus de 0 dBTP en mono et stéréo. Les traits ambrés en haut du spectrogramme repèrent ces fenêtres. Cliquez sur la carte pour lire les maxima et remettre les compteurs à zéro. La remise à zéro conserve le tracé. Retirer la sonde, interrompre son abonnement ou changer les canaux réinitialise la mesure.

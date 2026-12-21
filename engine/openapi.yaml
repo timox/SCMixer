@@ -2479,8 +2479,12 @@ components:
         name: { type: string, minLength: 1, maxLength: 60 }
         template:
           type: string
-          enum: [session, fourStereo]
-          description: "Sans ce champ, preset classique sans destinations physiques. session mémorise aussi les sorties physiques. fourStereo prépare quatre platines stéréo sur 1–8 avec les sorties actuelles, sans appliquer le modèle."
+          enum: [session, fourStereo, pairStrips]
+          description: "Sans ce champ, preset classique sans destinations physiques. session mémorise aussi les sorties physiques. fourStereo prépare quatre platines stéréo sur 1–8 avec les sorties actuelles, sans appliquer le modèle. pairStrips remplace la source sélectionnée dans une copie de session par une tranche DJ par paire, avec Master et Cue."
+        sourceId: { type: string, minLength: 1, description: "Source à plusieurs paires stéréo pour pairStrips." }
+      if: { required: [template], properties: { template: { const: pairStrips } } }
+      then: { required: [sourceId] }
+      else: { not: { required: [sourceId] } }
     PresetSummary:
       type: object
       required: [id, name, createdAt]

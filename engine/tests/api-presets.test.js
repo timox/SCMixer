@@ -193,3 +193,73 @@ test('Les modèles rétablissent les paires physiques et les déconnexions, les 
     assert.deepEqual(applied.body.outputDestinations, template ? { master: a, cue: null } : { master: null, cue: b });
   }
 });
+
+test('Mixeur par paires : entrée séparée par tranche vers le même Master, départs Cue indépendants', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const post = (body) => h.call('POST', '/api/presets', body);
+  const { a, b } = await sessionWithAB(h);
+  const pairs = [13, 9, 11, 15];
+  const src = await h.call('POST', '/api/sources', {
+    name: 'Mixxx',
+    inputs: pairs.map((first) => ({ first, width: 2, name: 'DJ ' + first })),
+  });
+  assert.equal(src.status, 201, JSON.stringify(src.body).slice(0, 200));
+  const before = h.store.load();
+  const model = { name: 'DJ', template: 'pairStrips' };
+  for (const sourceId of [undefined, a.id, b.id, 'absente'])
+    assert.equal((await post({ ...model, sourceId })).status, 400);
+  const saved = await post({ ...model, sourceId: src.body.id });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  assert.deepEqual(h.store.load(), before);
+  const applied = await h.call('POST', '/api/presets/' + saved.body.id + '/apply');
+  assert.equal(applied.status, 200, JSON.stringify(applied.body).slice(0, 200));
+  const session = h.store.load();
+  assert.equal(session.sources.length, 6);
+  assert.deepEqual(session.sources.slice(0, 2), before.sources.slice(0, 2));
+  assert.deepEqual(session.outputChannels, before.outputChannels);
+  assert.deepEqual(session.outputs, before.outputs);
+  const strips = session.sources.slice(2);
+  assert.deepEqual(
+    strips.map((s) => s.firstChannel),
+    pairs,
+  );
+  for (const source of strips) {
+    assert.equal(source.name, 'DJ ' + source.firstChannel);
+    assert.equal(source.width, 2);
+    assert.equal(source.processing.input.gain, 1);
+    assert.equal(source.processing.mix.volume, 1);
+    const lane = session.lanes.find((l) => l.sourceId === source.id);
+    assert.deepEqual(
+      lane.steps.filter((s) => s.custom).map((s) => s.variant.name),
+      ['SC-DSP - DJ EQ 4', 'SC-DSP - DJ VCF'],
+    );
+    assert.deepEqual(
+      lane.destinations.map((d) => [d.laneId, d.mute]),
+      [
+        ['lane-master', false],
+        ['lane-cue', true],
+      ],
+    );
+  }
+  const changed = await h.call('PUT', '/api/sources/' + strips[1].id + '/processing/mix', {
+    ...strips[1].processing.mix,
+    volume: 0.4,
+    cue: 0.6,
+  });
+  assert.equal(changed.status, 200);
+  assert.deepEqual(
+    h.store
+      .load()
+      .sources.slice(2)
+      .map((s) => s.processing.mix.volume),
+    [1, 0.4, 1, 1],
+  );
+  assert.deepEqual(
+    h.store
+      .load()
+      .sources.slice(2)
+      .map((s) => s.processing.mix.cue > 0),
+    [false, true, false, false],
+  );
+});

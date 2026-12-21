@@ -1,4 +1,4 @@
-import { fourStereoSession } from '../../session/dj-four.js';
+import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
 import { assertModelsAvailable } from '../../contract/models.js';
@@ -24,8 +24,9 @@ export function registerPresetRoutes(api, engine, presets) {
   api.post(
     '/presets',
     route(async (req, res) => {
-      const { name, template } = parse(PresetCreate, req.body, 'Preset');
-      const session = template === 'fourStereo' ? fourStereoSession(engine.session()) : await engine.presetSession();
+      const { name, template, sourceId } = parse(PresetCreate, req.body, 'Preset');
+      const current = template === 'fourStereo' ? fourStereoSession(engine.session()) : await engine.presetSession();
+      const session = template === 'pairStrips' ? pairStripsSession(current, sourceId) : current;
       const { id, createdAt } = presets.create(name, session, !!template);
       changed(id);
       res.status(201).json({ id, name, createdAt, ...(template && { withOutputs: true }) });

@@ -8,6 +8,24 @@ import SCMixer.Theme
 Item {
     id: tab
     required property var resource
+    property var sources: null
+    property var mixers: []
+    function refreshMixers() {
+        const choices = []
+        for (let i=0; i<(sources?.count ?? 0); ++i) {
+            const source = sources.get(i)
+            const inputs = source.inputs || []
+            if (inputs.length < 2 || !inputs.every(input => input.width === 2)) continue
+            const pairs = inputs.map(input => input.first + "–" + (input.first + 1)).join(", ")
+            choices.push({id:source.id, name:source.name || source.id, count:inputs.length, pairs})
+        }
+        mixers = choices
+    }
+    onSourcesChanged: refreshMixers()
+    Connections {
+        target: tab.sources
+        function onConfigurationChanged() { tab.refreshMixers() }
+    }
     signal renderRequested()
     property bool running: false
     property alias list: presetList
@@ -61,17 +79,32 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true
+            Styled.ComboBox {
+                id: mixer
+                objectName: "mixer-source"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Entrées du mixeur DJ")
+                model: [qsTr("Mixxx · 4 platines sur 1–8")].concat(tab.mixers.map(s => s.name + " · " + s.pairs))
+                readonly property var source: tab.mixers[currentIndex-1]
+            }
             ActionButton {
                 objectName: "create-mixxx"
-                text: qsTr("Créer le modèle Mixxx")
-                onClicked: tab.resource.saveModel(qsTr("Mixxx · 4 platines"), true)
+                enabled: mixer.currentIndex >= 0
+                text: mixer.source ? qsTr("Créer le modèle · %1 tranches").arg(mixer.source.count) : qsTr("Créer le modèle Mixxx")
+                onClicked: {
+                    if (mixer.source)
+                        tab.resource.saveMixer(nameField.text.trim() || qsTr("DJ · %1 tranches · %2").arg(mixer.source.count).arg(mixer.source.name).slice(0,60),mixer.source.id)
+                    else tab.resource.saveModel(qsTr("Mixxx · 4 platines"), true)
+                }
             }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                color: Theme.textSecondary
-                text: qsTr("4 paires stéréo sur 1–8 · 0 dB · EQ neutres · VCF et Cue coupés · sans crossfader. Cliquez sur Appliquer pour charger.")
-            }
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSmall
+            text: (mixer.source ? qsTr("Dans la copie, %1 et sa chaîne sont remplacées par une tranche par paire (%2). Les autres sources restent en place. ").arg(mixer.source.name).arg(mixer.source.pairs) : qsTr("Nouvelle session à quatre platines. "))
+                + qsTr("Gain et fader à 0 dB, EQ neutre, VCF contourné. Somme vers Master, Cue post-fader coupé. Vérifiez le niveau avant d’appliquer.")
         }
         RowLayout {
             Layout.fillWidth: true

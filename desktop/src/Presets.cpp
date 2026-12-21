@@ -59,6 +59,13 @@ quint64 Presets::saveModel(const QString &name, bool mixxx)
     return request;
 }
 
+quint64 Presets::saveMixer(const QString &name, const QString &sourceId)
+{
+    const quint64 request = ++m_save;
+    mutate(ApiRoutes::postPresets(), {{"name", name}, {"template", "pairStrips"}, {"sourceId", sourceId}}, request);
+    return request;
+}
+
 void Presets::load(const QString &id)
 {
     mutate(ApiRoutes::postPresetsByIdApply(id));

@@ -37,6 +37,8 @@ Item {
         signal saved(double request, string name)
         property string modelName: ""
         property bool mixxx: false
+        property string mixerId: ""
+        function saveMixer(name,id) { mixerId = id; modelName = name; return 9 }
         function save(name) { return 7 }
         function saveModel(name, dj) { modelName = name; mixxx = dj; return 8 }
         function load(id) { loaded = id }
@@ -189,6 +191,19 @@ Item {
             field.text = "Nouveau nom";
             presetModel.saved(7, "Soirée");
             compare(field.text, "Nouveau nom");
+        }
+
+        function test_mixerByInput() {
+            presetModel.loaded = ""
+            const combo = child(presets,"mixer-source")
+            presets.mixers = [{id:"src-8",name:"DJ",count:4,pairs:"9–10, 11–12, 13–14, 15–16"}]
+            try {
+                combo.currentIndex = 1
+                verify(combo.currentText.includes("15–16"))
+                child(presets,"create-mixxx").clicked()
+                compare(presetModel.mixerId,"src-8")
+                compare(presetModel.loaded,"")
+            } finally { combo.currentIndex = 0; presets.mixers = [] }
         }
 
         function test_modelsRequireSeparateApply() {
