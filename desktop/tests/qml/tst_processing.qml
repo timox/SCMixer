@@ -1588,6 +1588,44 @@ Rectangle {
             } finally { view.beatSelected=false; view.beatPoint=""; root.standalone=true }
         }
 
+        function test_fixedConsole() {
+            const stage=(stage,settings={})=>({id:stage,type:"processing",stage,settings,bypass:false})
+            const dj=(id,names)=>({id:id,type:"processing",custom:true,stage:"lp",variant:{
+                controls:names.map(name=>({name,min:0,max:10,default:1}))},settings:{},bypass:id==="vcf"})
+            const lanes=[1,2,3,4].map(i=>({id:"deck"+i,kind:"source",sourceId:"src"+i,name:"D"+i,width:2,revision:1,canMute:true,
+                steps:[stage("input",{gain:1}),dj("dj",["airDb","presenceDb","bodyDb","bassDb"]),
+                       dj("vcf",["centerHz","filterQ"]),stage("mix",{volume:1})],
+                destinations:[{kind:"lane",laneId:"main"},{kind:"lane",laneId:"phones",mute:true}]}))
+            for(const output of ["master","cue"])lanes.push({kind:"output",outputId:output,id:output==="master"?"main":"phones",
+                name:output,width:2,revision:1,steps:[stage("eq",{low:0.5,mid:0.5,high:0.5,rangeDb:12}),stage("mix",{volume:1})],
+                destinations:[{kind:"physical",firstChannel:output==="master"?1:3,width:2}]})
+            targets.laneData=lanes
+            targets.change=null
+            openMap()
+            const view=child(tab,"lane-view")
+            tryVerify(()=>view.lanes.length===6)
+            view.openFixed()
+            tryVerify(()=>!!child(view,"fixed-console"))
+            verify(!child(view,"lane-map-canvas"))
+            compare(view.spectrumWanted,["deck1@entry","deck2@entry","deck3@entry","deck4@entry","main","phones"])
+            const strip=child(view,"fixed-deck2")
+            fakeApi.eventReceived("laneSpectrum",{point:"deck2@entry",bands:Array(31).fill(-20),stereoRms:[0.5,0.25],peakDb:1})
+            compare(strip.clips,1)
+            compare(strip.levels[1],0.25)
+            compare(child(view,"fixed-deck1").clips,0)
+            child(strip,"fixed-airDb").moved(2)
+            compare(targets.change.lane,"deck2")
+            compare(targets.change.step,"dj")
+            compare(targets.change.fields.values.airDb,2)
+            targets.change.done(null,"Réglage refusé")
+            tryVerify(()=>view.message.includes("refusé"))
+            lanes[0].steps.push({id:"plugin",type:"vst3",bypass:true})
+            view.lanes=root.clone(lanes)
+            tryVerify(()=>!view.fixedMode)
+            verify(view.message.includes("VST3"))
+            tryVerify(()=>!!child(view,"lane-map-canvas"))
+            tab.visible=false
+        }
         function test_laneMapSpectrumPoint() {
             targets.laneData=mapLanes(); targets.change=null; targets.spectrumRequests=[]
             const view=mapView("map-master")
