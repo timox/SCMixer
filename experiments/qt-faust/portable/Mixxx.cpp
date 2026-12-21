@@ -409,6 +409,12 @@ int test(Window &w)
     stale["revision"] = t.revision + 1;
     if (!Timox::handshake().subprotocols().contains("vasio.api.v1") || t.matches({stale}) || !t.matches({payload}))
         return 19;
+    auto rejected = payload;
+    rejected["error"] = QJsonObject{{"code", "INVALID_CLIENT_ROUTING"}, {"message", "test refus"}};
+    state["clientRoutingErrors"] = QJsonArray{rejected};
+    if (!t.inspect(state, true).contains("test refus"))
+        return 20;
+    state["clientRoutingErrors"] = QJsonArray{stale};
     state["clientRoutings"] = QJsonArray{payload};
     if (!t.inspect(state, true).isEmpty())
         return 17;

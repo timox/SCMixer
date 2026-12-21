@@ -183,6 +183,13 @@ struct Timox : QObject
             return "Canaux fermés · " + missing.join(", ");
         if (!verify)
             return {};
+        for (auto item : state["clientRoutingErrors"].toArray()) {
+            if (matches({item.toObject()})) {
+                auto failure = item.toObject()["error"].toObject();
+                return QString("Publication refusée · %1 · %2")
+                    .arg(failure["code"].toString(), failure["message"].toString());
+            }
+        }
         if (matches(state["clientRoutings"].toArray()))
             return {};
         return QString("Révision %1 absente de clientRoutings.").arg(revision);
