@@ -186,6 +186,7 @@ Les DSP cherchent à se rapprocher de certaines commandes de la Xone:92. Ici, ch
 | --- | --- | --- |
 | Sauvegarder la session | `{"name":"Répétition"}` | Les destinations du poste restent en place |
 | Enregistrer comme modèle | `{"name":"Scène","template":"session"}` | Restaure les destinations enregistrées, même déconnectées |
+| [Une tranche par paire](../docs/guide-couloirs.md#créer-un-mixeur-à-partir-des-entrées-existantes) | `{"name":"DJ","template":"pairStrips","sourceId":"src-8"}` | Restaure les sorties de la session copiée |
 | Créer le modèle Mixxx | `{"name":"Mixxx · 4 platines","template":"fourStereo"}` | Restaure celles choisies à la création du modèle |
 
 Ces trois commandes enregistrent un nouvel élément. `GET /api/presets` indique les modèles par `withOutputs: true`. Pour appliquer un modèle avec le moteur démarré, utilisez `POST /api/presets/{id}/apply` avec son identifiant. Cet appel remplace la session directement. La confirmation en deux temps appartient à l’interface.

@@ -749,6 +749,7 @@ FenetrePanneaux {
                 PresetsTab {
                     anchors.fill: parent
                     resource: win.presetsResource
+                    sources: win.store.sources
                     enabled: win.client.connected
                     running: win.store.engine.status === "running"
                     onRenderRequested: { win.ouvrir(processingPane); traitements.requestMap("render", "") }

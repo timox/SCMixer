@@ -450,7 +450,10 @@ export const Session = z.strictObject({
   lanes: z.lazy(() => Lanes),
 });
 
-export const PresetCreate = z.strictObject({ name: name(), template: z.enum(['session', 'fourStereo']).optional() });
+export const PresetCreate = z.union([
+  z.strictObject({ name: name(), template: z.enum(['session', 'fourStereo']).optional() }),
+  z.strictObject({ name: name(), template: z.literal('pairStrips'), sourceId: z.string().min(1) }),
+]);
 
 /** Bancs de mesure : méthodes du banc EQ (bruit rose à la place de Master) et durée du banc compresseur. */
 export const EQ_BENCH_METHODS = ['legacyStack', 'threeBand'];
