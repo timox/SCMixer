@@ -53,11 +53,10 @@ struct Timox : QObject
             if (!active || !pending)
                 return;
             const auto msg = QJsonDocument::fromJson(text.toUtf8()).object();
-            if (msg["event"] == "client.routing.changed"
-                && matches(msg["payload"].toObject()["clientRoutings"].toArray())) {
-                pending = false;
+            // The event only carries accepted routes. A refusal also advances
+            // the revision, but its reason is only available in GET /state.
+            if (msg["event"] == "client.routing.changed")
                 read(true);
-            }
         });
         connect(&socket, &QWebSocket::disconnected, this, [this] {
             if (active)
@@ -120,7 +119,7 @@ struct Timox : QObject
     }
     void publish()
     {
-        pending = true;
+        pending = false;
         ++revision;
         const auto token = ++generation;
         auto bytes = QJsonDocument(QJsonObject{{"command", "client.routing.publish"}, {"payload", report()}})
@@ -131,8 +130,10 @@ struct Timox : QObject
         }
         journal(QString("client.routing.publish · révision %1 · processStart %2").arg(revision).arg(start));
         QTimer::singleShot(400, this, [this, token] {
-            if (active && token == generation)
+            if (active && token == generation) {
+                pending = true;
                 read(true);
+            }
         });
     }
     QString inspect(QJsonObject state, bool verify)
@@ -185,6 +186,7 @@ struct Timox : QObject
             return {};
         for (auto item : state["clientRoutingErrors"].toArray()) {
             if (matches({item.toObject()})) {
+                pending = false;
                 auto failure = item.toObject()["error"].toObject();
                 return QString("Publication refusée · %1 · %2")
                     .arg(failure["code"].toString(), failure["message"].toString());

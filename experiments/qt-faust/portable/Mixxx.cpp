@@ -412,7 +412,8 @@ int test(Window &w)
     auto rejected = payload;
     rejected["error"] = QJsonObject{{"code", "INVALID_CLIENT_ROUTING"}, {"message", "test refus"}};
     state["clientRoutingErrors"] = QJsonArray{rejected};
-    if (!t.inspect(state, true).contains("test refus"))
+    t.pending = true;
+    if (!t.inspect(state, true).contains("test refus") || t.pending)
         return 20;
     state["clientRoutingErrors"] = QJsonArray{stale};
     state["clientRoutings"] = QJsonArray{payload};
